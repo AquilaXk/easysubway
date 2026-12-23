@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
@@ -159,7 +160,7 @@ Future<void> _pumpBody(
 }
 
 void main() {
-  testWidgets('역 상세는 방향 문맥·실시간·액션·출구·시설·주소·전화·안내·그 밖의 시설·역 안 이동 순으로 읽힌다', (
+  testWidgets('역 상세는 방향 문맥·실시간·액션·출구·시설·주소·전화·안내·역 안 이동 순으로 읽힌다', (
     tester,
   ) async {
     await _pumpBody(
@@ -191,10 +192,9 @@ void main() {
         .getTopLeft(find.byKey(const Key('stationDetailActionRow')))
         .dy;
     final exitTop = tester.getTopLeft(find.text('출구 정보')).dy;
-    final infoTop = tester.getTopLeft(find.text('시설정보')).dy;
+    final infoTop = tester.getTopLeft(find.text('편의시설')).dy;
     final contactTop = tester.getTopLeft(find.text('주소 및 전화번호')).dy;
     final guideTop = tester.getTopLeft(find.text('안내')).dy;
-    final extraTop = tester.getTopLeft(find.text('그 밖의 시설')).dy;
     final layoutTop = tester.getTopLeft(find.text('역 안 이동')).dy;
     expect(directionTop, lessThan(realtimeTop));
     expect(realtimeTop, lessThan(actionTop));
@@ -202,8 +202,8 @@ void main() {
     expect(exitTop, lessThan(infoTop));
     expect(infoTop, lessThan(contactTop));
     expect(contactTop, lessThan(guideTop));
-    expect(guideTop, lessThan(extraTop));
-    expect(extraTop, lessThan(layoutTop));
+    expect(guideTop, lessThan(layoutTop));
+    expect(find.text('그 밖의 시설'), findsNothing);
     expect(find.text('지금 열차'), findsNothing);
     expect(find.text('역정보'), findsNothing);
   });
@@ -224,13 +224,19 @@ void main() {
     expect(find.text('시설 상세 및 고장 신고'), findsNothing);
     expect(find.text('시설 제보'), findsNothing);
 
-    final gridItem = find.byKey(const Key('stationFacilityCard-ev-1'));
+    final gridItem = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
+    await tester.scrollUntilVisible(
+      gridItem,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     expect(gridItem, findsOneWidget);
     await tester.tap(gridItem);
     await tester.pumpAndSettle();
 
     expect(find.byType(FacilityDetailScreen), findsOneWidget);
-    expect(find.text('9, 10번 출구 사이'), findsOneWidget);
+    expect(find.text(keepWordsWhole('9, 10번 출구 사이')), findsOneWidget);
     expect(reported, isNull);
 
     final reportButton = find.byKey(
@@ -277,10 +283,10 @@ void main() {
     }
   });
 
-  testWidgets('개별 시설 카드는 출구·안내 뒤에 압축 목록으로 두고 출구를 밀지 않는다', (tester) async {
+  testWidgets('개별 시설은 메인 화면 카드 목록을 만들지 않고 유형별 목록에서 숫자 순으로 고른다', (tester) async {
     final facilities = [
-      _facility('ev-1', name: '1번 출구 엘리베이터', description: '1번 출구 앞'),
       _facility('ev-2', name: '2번 출구 엘리베이터', description: '2번 출구 앞'),
+      _facility('ev-1', name: '1번 출구 엘리베이터', description: '1번 출구 앞'),
       for (var i = 0; i < 8; i++)
         _facility(
           'toilet-$i',
@@ -292,14 +298,30 @@ void main() {
     await _pumpBody(tester, detail: _station, facilities: facilities);
 
     final exitTop = tester.getTopLeft(find.text('출구 정보')).dy;
-    final extraTop = tester
-        .getTopLeft(find.byKey(const Key('stationFacilityCard-ev-2')))
-        .dy;
-    expect(exitTop, lessThan(extraTop));
+    final summaryItem = find.byKey(
+      const Key('stationFacilitySummaryItem-엘리베이터'),
+    );
+    await tester.scrollUntilVisible(
+      summaryItem,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(exitTop, lessThan(tester.getTopLeft(summaryItem).dy));
+    expect(find.text('그 밖의 시설'), findsNothing);
+    for (final id in ['ev-1', 'ev-2', 'toilet-0']) {
+      expect(find.byKey(Key('stationFacilityCard-$id')), findsNothing);
+    }
+
+    await tester.tap(summaryItem);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stationFacilityListScreen')), findsOneWidget);
     expect(find.byKey(const Key('stationFacilityCard-ev-1')), findsOneWidget);
     expect(
-      find.byKey(const Key('stationFacilityCard-toilet-0')),
-      findsOneWidget,
+      tester.getTopLeft(find.byKey(const Key('stationFacilityCard-ev-1'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('stationFacilityCard-ev-2'))).dy,
+      ),
     );
   });
 

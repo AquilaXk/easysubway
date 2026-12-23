@@ -136,11 +136,6 @@ const _allowlist = <_Allowed>[
     '게이트 밖',
     '시설 원문에서 안/밖을 가려내는 매칭 키. 화면에는 개찰구 안/밖으로 표시한다.',
   ),
-  _Allowed(
-    'lib/features/stations/presentation/station_facility_card.dart',
-    '게이트 안',
-    '시설 원문에서 안/밖을 가려내는 매칭 키. 화면에는 표시하지 않는다.',
-  ),
 ];
 
 class _Allowed {

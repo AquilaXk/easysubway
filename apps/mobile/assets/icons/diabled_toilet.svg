@@ -1,24 +1,6 @@
-<!--
-tags: [wheelchair, accessibility, accessible, disabled, handicap, a11y, wheels, mobility]
-category: Vehicles
-version: "1.68"
-unicode: "f1db"
--->
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M3 16a5 5 0 1 0 10 0a5 5 0 1 0 -10 0" />
-  <path d="M17 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
-  <path d="M19 17a3 3 0 0 0 -3 -3h-3.4" />
-  <path d="M3 3h1a2 2 0 0 1 2 2v6" />
-  <path d="M6 8h11" />
-  <path d="M15 8v6" />
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="7" cy="5" r="2"/>
+  <path d="M4.5 20v-5.5l-1-1V9.8a1.3 1.3 0 0 1 1.3-1.3h4.4a1.3 1.3 0 0 1 1.3 1.3v3.7l-1 1V20"/>
+  <circle cx="17" cy="5" r="2"/>
+  <path d="M17 20v-4h-2.2l2.1-6.4a1.2 1.2 0 0 1 1.2-.8h1.8a1.2 1.2 0 0 1 1.2.8L23 16h-2.2v4"/>
 </svg>

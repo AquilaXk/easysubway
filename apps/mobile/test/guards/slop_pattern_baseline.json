@@ -27,7 +27,6 @@
       "lib/features/network_map/presentation/structured_route_map_painter.dart": 1,
       "lib/features/stations/presentation/station_exit_map_preview.dart": 4,
       "lib/features/stations/presentation/station_exit_section.dart": 1,
-      "lib/features/stations/presentation/station_facility_card.dart": 1,
       "lib/features/stations/presentation/station_timetable_controls.dart": 1,
       "lib/features/stations/presentation/station_timetable_screen.dart": 2,
       "lib/search_field.dart": 1
@@ -58,7 +57,6 @@
       "lib/features/onboarding/onboarding.dart": 1,
       "lib/features/stations/presentation/service_pattern_badge.dart": 1,
       "lib/features/stations/presentation/station_exit_map_preview.dart": 4,
-      "lib/features/stations/presentation/station_facility_card.dart": 1,
       "lib/features/stations/presentation/station_facility_detail_screen.dart": 1,
       "lib/features/stations/presentation/station_info_basis_disclosure.dart": 1,
       "lib/features/stations/presentation/station_layout_summary.dart": 1,

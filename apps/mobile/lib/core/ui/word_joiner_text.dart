@@ -16,3 +16,7 @@ String keepWordsWhole(String text) {
       )
       .join('\n');
 }
+
+/// 공백이 있는 문구에만 어절 보호를 적용한다. 한 단어 값은 원문을 그대로 둔다.
+String keepWordsWholeIfSpaced(String text) =>
+    text.contains(' ') ? keepWordsWhole(text) : text;

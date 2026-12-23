@@ -3,16 +3,22 @@ part of 'station_detail_body.dart';
 /// 상용 지하철 서비스와 같은 역정보 섹션.
 ///
 /// 1. 시설정보 2열 태그 (승강장, 화장실, 내리는 문, 반대편 연결)
-/// 2. 구분선 아래 편의시설·교통약자 시설 2열 묶음
+/// 2. 편의시설 2열 아이콘 목록 (고객안내센터, 엘리베이터, 에스컬레이터 등)
+/// 3. 교통약자정보 아이콘·라벨·값 표
 ///
-/// 태그와 묶음 모두 원천이 설치를 확인한 항목만 그린다. 미설치로 확인된 유형과
-/// 설치 여부를 모르는 유형은 그리지 않으며, 표시할 항목이 없으면 묶음 제목과
-/// 구역 제목까지 뺀다. 묶음은 읽기 전용이고, 개별 시설 상세는 `그 밖의 시설`
-/// 카드에서 연다.
+/// 미설치로 확인된 유형과 설치 여부를 모르는 유형은 그리지 않으며, 표시할
+/// 항목이 없으면 묶음 제목까지 뺀다. 상세 위치가 있는 유형은 항목을 눌러
+/// 시설 상세나 유형별 목록으로 들어간다.
 class _StationInfoSection extends StatelessWidget {
-  const _StationInfoSection({required this.content});
+  const _StationInfoSection({
+    required this.content,
+    required this.station,
+    required this.onOpenFacilityReport,
+  });
 
   final _StationInfoContent content;
+  final StationDetail station;
+  final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
 
   static const _insideGateKeywords = _stationInfoInsideGateKeywords;
   static const _outsideGateKeywords = _stationInfoOutsideGateKeywords;
@@ -63,14 +69,25 @@ class _StationInfoSection extends StatelessWidget {
     'CULTURE_SPOT',
   };
 
-  /// 설치 시설 요약에 표시하는 편의시설 이름과 아이콘 순서.
-  static const _amenitySummaryKinds = [
+  /// 참조 앱 홈의 `편의시설` 순서·이름·아이콘.
+  static const _amenityKinds = [
     _FacilityKind(
-      label: '환승주차장',
-      assetPath: 'assets/icons/tabler/parking.svg',
-      types: ['PARKING'],
-      keywords: ['주차장'],
-      matchesDescription: true,
+      label: '고객안내센터',
+      assetPath: 'assets/icons/tabler/info-circle.svg',
+      types: ['CUSTOMER_CENTER', 'STATION_OFFICE'],
+      keywords: ['고객안내센터', '고객센터', '역무실'],
+    ),
+    _FacilityKind(
+      label: '엘리베이터',
+      assetPath: 'assets/icons/elevator.svg',
+      types: ['ELEVATOR'],
+      keywords: ['엘리베이터', '승강기'],
+    ),
+    _FacilityKind(
+      label: '에스컬레이터',
+      assetPath: 'assets/icons/escalator.svg',
+      types: ['ESCALATOR'],
+      keywords: ['에스컬레이터'],
     ),
     _FacilityKind(
       label: '자전거보관소',
@@ -80,16 +97,41 @@ class _StationInfoSection extends StatelessWidget {
       matchesDescription: true,
     ),
     _FacilityKind(
-      label: '무인민원발급기',
-      assetPath: 'assets/icons/tabler/file-search.svg',
-      types: ['DOCUMENT_MACHINE', 'MINWON_KIOSK'],
-      keywords: ['무인민원발급기'],
+      label: '휠체어 리프트',
+      assetPath: 'assets/icons/wheelchair_lift.svg',
+      types: ['WHEELCHAIR_LIFT'],
+      keywords: ['리프트'],
     ),
     _FacilityKind(
-      label: '고객안내센터',
-      assetPath: 'assets/icons/tabler/headset.svg',
-      types: ['CUSTOMER_CENTER', 'STATION_OFFICE'],
-      keywords: ['고객안내센터', '고객센터', '역무실'],
+      label: '경사로',
+      assetPath: 'assets/icons/wheelchair_lift.svg',
+      types: ['RAMP'],
+      keywords: ['경사로', '램프'],
+    ),
+    _FacilityKind(
+      label: '만남의장소',
+      assetPath: 'assets/icons/meeting_point.svg',
+      types: ['MEETING_POINT', 'MEETING_AREA'],
+      keywords: ['만남의장소', '만남의 장소'],
+    ),
+    _FacilityKind(
+      label: '문화공간',
+      assetPath: 'assets/icons/culture_space.svg',
+      types: ['CULTURE_SPACE', 'CULTURE_SPOT'],
+      keywords: ['문화공간'],
+    ),
+    _FacilityKind(
+      label: '민원발급기',
+      assetPath: 'assets/icons/kiosk.svg',
+      types: ['DOCUMENT_MACHINE', 'MINWON_KIOSK'],
+      keywords: ['무인민원발급기', '민원발급기'],
+    ),
+    _FacilityKind(
+      label: '환승주차장',
+      assetPath: 'assets/icons/tabler/parking.svg',
+      types: ['PARKING'],
+      keywords: ['주차장'],
+      matchesDescription: true,
     ),
     _FacilityKind(
       label: '관광안내소',
@@ -104,46 +146,44 @@ class _StationInfoSection extends StatelessWidget {
       keywords: ['기차표예매소'],
     ),
     _FacilityKind(
-      label: '만남의장소',
-      assetPath: 'assets/icons/tabler/flag.svg',
-      types: ['MEETING_POINT', 'MEETING_AREA'],
-      keywords: ['만남의장소', '만남의 장소'],
+      label: '유실물센터',
+      assetPath: 'assets/icons/lost_item.svg',
+      types: ['LOST_ITEM', 'LOST_AND_FOUND'],
+      keywords: ['유실물'],
     ),
     _FacilityKind(
-      label: '문화공간',
-      assetPath: 'assets/icons/tabler/building.svg',
-      types: ['CULTURE_SPACE', 'CULTURE_SPOT'],
-      keywords: ['문화공간'],
+      label: '물품보관소',
+      assetPath: 'assets/icons/tabler/archive.svg',
+      types: ['LOCKER', 'STORAGE'],
+      keywords: ['물품보관', '물품 보관'],
     ),
   ];
 
-  /// 참조 앱의 `교통약자 시설` 묶음과 같은 순서·이름·아이콘.
-  static const _accessibleSummaryKinds = [
+  /// 참조 앱 `교통약자정보` 표에 두는 유형과 순서.
+  static const _accessibleKinds = [
     _FacilityKind(
-      label: '장애인화장실',
+      label: '장애인 화장실',
       assetPath: 'assets/icons/diabled_toilet.svg',
       types: ['ACCESSIBLE_TOILET'],
       keywords: ['장애인화장실', '장애인 화장실'],
     ),
     _FacilityKind(
-      label: '엘리베이터',
-      assetPath: 'assets/icons/elevator.svg',
-      types: ['ELEVATOR'],
-      keywords: ['엘리베이터'],
-      absenceType: 'ELEVATOR',
-    ),
-    _FacilityKind(
-      label: '수유실',
+      label: '수유시설',
       assetPath: 'assets/icons/nursing.svg',
       types: ['NURSING_ROOM'],
-      keywords: ['수유실'],
+      keywords: ['수유실', '수유시설'],
     ),
     _FacilityKind(
       label: '휠체어 리프트',
       assetPath: 'assets/icons/wheelchair_lift.svg',
       types: ['WHEELCHAIR_LIFT'],
       keywords: ['리프트'],
-      absenceType: 'WHEELCHAIR_LIFT',
+    ),
+    _FacilityKind(
+      label: '휠체어 충전',
+      assetPath: 'assets/icons/charge.svg',
+      types: ['WHEELCHAIR_CHARGER', 'CHARGER', 'CHARGE'],
+      keywords: ['충전'],
     ),
   ];
 
@@ -154,42 +194,21 @@ class _StationInfoSection extends StatelessWidget {
     StationPlatformInfo platformInfo = const StationPlatformInfo(),
   }) {
     final tags = _facilityTags(facilities, platformInfo);
-    final firstByType = <String, StationFacilityInfo>{};
-    for (final facility in facilities) {
-      firstByType.putIfAbsent(facility.type, () => facility);
-    }
-    final absentTypes = station.confirmedAbsentFacilityTypes;
-    List<Widget> itemsOf(List<_FacilityKind> kinds) => [
-      for (final kind in kinds)
-        if (kind.knowledgeOf(
-              kind.findInstalled(facilities, firstByType),
-              absentTypes,
-            ) ==
-            _FacilityKnowledge.exists)
-          _FacilityTagItem(
-            key: Key('stationFacilitySummaryItem-${kind.label}'),
-            assetPath: kind.assetPath,
-            label: kind.label,
-          ),
-    ];
-    final summaryGroups = <_StationInfoSummaryGroup>[
-      for (final (title, kinds) in [
-        ('편의시설', _amenitySummaryKinds),
-        ('교통약자 시설', _accessibleSummaryKinds),
-      ])
-        if (itemsOf(kinds) case final items when items.isNotEmpty)
-          _StationInfoSummaryGroup(title: title, items: items),
-    ];
-    return _StationInfoContent(tags: tags, summaryGroups: summaryGroups);
+    return _StationInfoContent(
+      tags: tags,
+      amenities: _entriesOf(_amenityKinds, facilities),
+      accessibility: _entriesOf(_accessibleKinds, facilities),
+    );
   }
 
-  /// 요약 목록에 넣지 않은 개별 시설. 탭하면 시설 상세를 연다.
-  static List<StationFacilityInfo> extraFacilitiesOf({
-    required List<StationFacilityInfo> facilities,
-  }) {
+  static List<_FacilityEntry> _entriesOf(
+    List<_FacilityKind> kinds,
+    List<StationFacilityInfo> facilities,
+  ) {
     return [
-      for (final facility in facilities)
-        if (facility.type != 'PLATFORM') facility,
+      for (final kind in kinds)
+        if (kind.findAll(facilities) case final matched when matched.isNotEmpty)
+          _FacilityEntry(kind: kind, facilities: matched),
     ];
   }
 
@@ -357,46 +376,24 @@ class _StationInfoSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasTags = content.tags.isNotEmpty;
-    final hasSummary = content.summaryGroups.isNotEmpty;
+    final hasAmenities = content.amenities.isNotEmpty;
     return Column(
       key: const Key('stationInfoSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _StationDetailSectionTitle(title: '시설정보'),
         if (hasTags) ...[
+          const _StationDetailSectionTitle(title: '시설정보'),
           const SizedBox(height: EasySubwaySpacing.lg),
           _FacilityTagGrid(items: content.tags),
         ],
-        if (hasSummary) ...[
-          if (hasTags) ...[
-            const SizedBox(height: 18),
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: EasySubwayPalette.of(context).borderSubtle,
-            ),
-            const SizedBox(height: 14),
-          ] else
-            const SizedBox(height: EasySubwaySpacing.md),
-          Column(
-            key: const Key('stationFacilitySummary'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, group) in content.summaryGroups.indexed) ...[
-                if (index > 0) ...[
-                  const SizedBox(height: 18),
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: EasySubwayPalette.of(context).borderSubtle,
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                _StationDetailSectionTitle(title: group.title),
-                const SizedBox(height: 12),
-                _FacilityTagGrid(items: group.items),
-              ],
-            ],
+        if (hasAmenities) ...[
+          if (hasTags) const SizedBox(height: 26),
+          const _StationDetailSectionTitle(title: '편의시설'),
+          const SizedBox(height: 6),
+          _FacilitySummaryGrid(
+            entries: content.amenities,
+            station: station,
+            onOpenFacilityReport: onOpenFacilityReport,
           ),
         ],
       ],
@@ -404,28 +401,256 @@ class _StationInfoSection extends StatelessWidget {
   }
 }
 
+class _StationAccessibilitySection extends StatelessWidget {
+  const _StationAccessibilitySection({
+    required this.entries,
+    required this.station,
+    required this.onOpenFacilityReport,
+  });
+
+  final List<_FacilityEntry> entries;
+  final StationDetail station;
+  final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const Key('stationAccessibilitySection'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _StationDetailSectionTitle(title: '교통약자정보'),
+        const SizedBox(height: 6),
+        for (var index = 0; index < entries.length; index++) ...[
+          _AccessibilityInfoRow(
+            entry: entries[index],
+            station: station,
+            onOpenFacilityReport: onOpenFacilityReport,
+          ),
+          if (index < entries.length - 1)
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: EasySubwayPalette.of(context).line,
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _AccessibilityInfoRow extends StatelessWidget {
+  const _AccessibilityInfoRow({
+    required this.entry,
+    required this.station,
+    required this.onOpenFacilityReport,
+  });
+
+  final _FacilityEntry entry;
+  final StationDetail station;
+  final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final attention = entry.attentionFacility;
+    final severity = entry.primary.statusPresentation.severity;
+    var valueColor = colors.text;
+    if (severity == FacilityStatusSeverity.blocked) {
+      valueColor = colors.danger;
+    } else if (severity == FacilityStatusSeverity.caution) {
+      valueColor = colors.warn;
+    }
+    final labelColor = attention == null ? colors.secondaryText : valueColor;
+    final value = attention != null
+        ? attention.statusTitle
+        : entry.primary.accessibilitySummaryValue;
+    final hasDetail = entry.hasDetail;
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final label = Text(
+      entry.kind.label,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        fontSize: 15,
+        color: labelColor,
+        height: 1.3,
+      ),
+    );
+    final valueText = Text(
+      keepWordsWholeIfSpaced(value),
+      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+        fontSize: 15,
+        color: valueColor,
+        height: 1.35,
+      ),
+    );
+    final icon = AppSvgIcon(
+      entry.kind.assetPath,
+      size: 22,
+      color: attention == null ? colors.secondaryText : valueColor,
+    );
+    final row = Padding(
+      padding: EdgeInsets.symmetric(vertical: stacked ? 12 : 15),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SizedBox(width: 24, height: 24, child: Center(child: icon)),
+                    const SizedBox(width: 12),
+                    Expanded(child: label),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 36),
+                  child: valueText,
+                ),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 24, height: 24, child: Center(child: icon)),
+                const SizedBox(width: 12),
+                SizedBox(width: 104, child: label),
+                const SizedBox(width: 12),
+                Expanded(child: valueText),
+              ],
+            ),
+    );
+    final semanticLabel = [
+      entry.kind.label,
+      value,
+      if (hasDetail) '시설 상세 보기',
+    ].join(', ');
+    return Semantics(
+      key: Key('stationAccessibilityItem-${entry.kind.label}'),
+      container: true,
+      button: hasDetail,
+      label: semanticLabel,
+      onTap: hasDetail
+          ? () => _openFacilityEntry(
+              context,
+              entry: entry,
+              station: station,
+              onOpenFacilityReport: onOpenFacilityReport,
+            )
+          : null,
+      excludeSemantics: true,
+      child: hasDetail
+          ? Material(
+              color: colors.surface,
+              child: InkWell(
+                onTap: () => _openFacilityEntry(
+                  context,
+                  entry: entry,
+                  station: station,
+                  onOpenFacilityReport: onOpenFacilityReport,
+                ),
+                child: row,
+              ),
+            )
+          : row,
+    );
+  }
+}
+
+void _openFacilityEntry(
+  BuildContext context, {
+  required _FacilityEntry entry,
+  required StationDetail station,
+  required Future<void> Function(FacilityReportTarget) onOpenFacilityReport,
+}) {
+  final detailed = entry.detailedFacilities;
+  if (detailed.isEmpty) {
+    return;
+  }
+  if (detailed.length == 1) {
+    final facility = detailed.single;
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => FacilityDetailScreen(
+            station: station,
+            facility: facility,
+            onReportTap: () {
+              unawaited(
+                onOpenFacilityReport(
+                  FacilityReportTarget.fromStationFacility(
+                    station: station,
+                    facility: facility,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    return;
+  }
+  unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StationFacilityListScreen(
+          station: station,
+          title: entry.kind.label,
+          facilities: detailed,
+          onOpenFacilityReport: onOpenFacilityReport,
+        ),
+      ),
+    ),
+  );
+}
+
 class _StationInfoContent {
-  const _StationInfoContent({required this.tags, required this.summaryGroups});
+  const _StationInfoContent({
+    required this.tags,
+    required this.amenities,
+    required this.accessibility,
+  });
 
   final List<Widget> tags;
-  final List<_StationInfoSummaryGroup> summaryGroups;
+  final List<_FacilityEntry> amenities;
+  final List<_FacilityEntry> accessibility;
 
-  bool get isEmpty => tags.isEmpty && summaryGroups.isEmpty;
+  bool get hasFacilityInfo => tags.isNotEmpty || amenities.isNotEmpty;
+
+  bool get hasAccessibility => accessibility.isNotEmpty;
+
+  bool get isEmpty => !hasFacilityInfo && !hasAccessibility;
 }
 
-class _StationInfoSummaryGroup {
-  const _StationInfoSummaryGroup({required this.title, required this.items});
+class _FacilityEntry {
+  const _FacilityEntry({required this.kind, required this.facilities});
 
-  final String title;
-  final List<Widget> items;
+  final _FacilityKind kind;
+  final List<StationFacilityInfo> facilities;
+
+  StationFacilityInfo? get attentionFacility {
+    for (final facility in facilities) {
+      if (facility.needsAttention) {
+        return facility;
+      }
+    }
+    return null;
+  }
+
+  StationFacilityInfo get primary => attentionFacility ?? facilities.first;
+
+  List<StationFacilityInfo> get detailedFacilities {
+    final detailed = [
+      for (final facility in facilities)
+        if (facility.hasDetail) facility,
+    ];
+    detailed.sort(compareFacilityNaturalOrder);
+    return detailed;
+  }
+
+  bool get hasDetail => detailedFacilities.isNotEmpty;
 }
 
-/// 시설 유형 하나에 대해 이 역이 아는 상태.
-/// 설치 기록이 있으면 항상 [exists]이고, 기록이 없을 때만 원천이 없다고
-/// 확인한 유형이 [confirmedAbsent]가 된다. 그 밖에는 모르는 값이라 목록에 넣지 않는다.
-enum _FacilityKnowledge { exists, confirmedAbsent, unknown }
-
-/// 원천 시설 목록에서 한 유형을 찾는 규칙과 그 칸의 표시 정보.
+/// 원천 시설 목록에서 한 유형의 시설을 찾는 규칙과 그 칸의 표시 정보.
 class _FacilityKind {
   const _FacilityKind({
     required this.label,
@@ -433,7 +658,6 @@ class _FacilityKind {
     required this.types,
     required this.keywords,
     this.matchesDescription = false,
-    this.absenceType,
   });
 
   final String label;
@@ -442,25 +666,21 @@ class _FacilityKind {
   final List<String> keywords;
   final bool matchesDescription;
 
-  /// 원천이 NOT_EXISTS로 확인할 수 있는 유형 코드. 확인 수단이 없으면 null.
-  final String? absenceType;
-
-  StationFacilityInfo? findInstalled(
-    List<StationFacilityInfo> facilities,
-    Map<String, StationFacilityInfo> firstByType,
-  ) {
-    for (final type in types) {
-      final direct = firstByType[type];
-      if (direct != null) {
-        return direct;
-      }
+  List<StationFacilityInfo> findAll(List<StationFacilityInfo> facilities) {
+    final direct = [
+      for (final facility in facilities)
+        if (types.contains(facility.type)) facility,
+    ];
+    final matched = direct.isNotEmpty
+        ? direct
+        : [
+            for (final facility in facilities)
+              if (_matchesKeywordFallback(facility)) facility,
+          ];
+    if (matched.length > 1) {
+      matched.sort(compareFacilityNaturalOrder);
     }
-    for (final facility in facilities) {
-      if (_matchesKeywordFallback(facility)) {
-        return facility;
-      }
-    }
-    return null;
+    return matched;
   }
 
   bool _matchesKeywordFallback(StationFacilityInfo facility) =>
@@ -470,16 +690,6 @@ class _FacilityKind {
             facility.name.contains(keyword) ||
             (matchesDescription && facility.description.contains(keyword)),
       );
-
-  _FacilityKnowledge knowledgeOf(
-    StationFacilityInfo? installed,
-    Set<String> absentTypes,
-  ) {
-    if (installed != null) return _FacilityKnowledge.exists;
-    return absentTypes.contains(absenceType)
-        ? _FacilityKnowledge.confirmedAbsent
-        : _FacilityKnowledge.unknown;
-  }
 }
 
 /// 소문자로 바꾼 설명에 [keywords] 중 하나가 있으면 [tag]를 붙이는 규칙.
@@ -494,7 +704,6 @@ class _TagRule {
 
 class _FacilityTagItem extends StatelessWidget {
   const _FacilityTagItem({
-    super.key,
     required this.assetPath,
     required this.label,
     this.tag,
@@ -509,21 +718,25 @@ class _FacilityTagItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = tag == null ? label : '$label $tag';
-    // 상용 지하철 서비스처럼 `승강장 중앙` 한 줄 글자로 쓴다. 값을 상자로 감싸지 않는다.
+    // 상용 지하철 서비스처럼 `승강장 양쪽` 한 줄 글자로 쓴다. 값을 상자로 감싸지 않는다.
     return Semantics(
       container: true,
       label: announcement ?? text,
       excludeSemantics: true,
       child: Row(
         children: [
-          _FacilityIconCircle(
-            child: AppSvgIcon(
-              assetPath,
-              size: 18,
-              color: EasySubwayPalette.of(context).secondaryText,
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: Center(
+              child: AppSvgIcon(
+                assetPath,
+                size: 22,
+                color: EasySubwayPalette.of(context).secondaryText,
+              ),
             ),
           ),
-          const SizedBox(width: EasySubwaySpacing.md),
+          const SizedBox(width: 12),
           Flexible(
             child: Text(
               text,
@@ -540,23 +753,160 @@ class _FacilityTagItem extends StatelessWidget {
   }
 }
 
-class _FacilityIconCircle extends StatelessWidget {
-  const _FacilityIconCircle({required this.child});
+class _FacilitySummaryItem extends StatelessWidget {
+  const _FacilitySummaryItem({
+    super.key,
+    required this.entry,
+    required this.station,
+    required this.onOpenFacilityReport,
+  });
 
-  final Widget child;
+  final _FacilityEntry entry;
+  final StationDetail station;
+  final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 25,
-      height: 25,
-      alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        shape: CircleBorder(
-          side: BorderSide(color: EasySubwayPalette.of(context).secondaryText),
+    final colors = EasySubwayPalette.of(context);
+    final attention = entry.attentionFacility;
+    final severity = entry.primary.statusPresentation.severity;
+    Color? attentionColor;
+    if (attention != null) {
+      attentionColor = severity == FacilityStatusSeverity.blocked
+          ? colors.danger
+          : colors.warn;
+    }
+    final hasDetail = entry.hasDetail;
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: attention == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: attention == null ? 0 : 2),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: Center(
+                  child: AppSvgIcon(
+                    entry.kind.assetPath,
+                    size: 22,
+                    color: attentionColor ?? colors.secondaryText,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    entry.kind.label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: EasySubwayFontWeight.regular,
+                      color: attentionColor ?? colors.secondaryText,
+                      height: 1.3,
+                    ),
+                  ),
+                  if (attention != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      attention.statusTitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        color: attentionColor,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      child: child,
+    );
+    void openDetail() => _openFacilityEntry(
+      context,
+      entry: entry,
+      station: station,
+      onOpenFacilityReport: onOpenFacilityReport,
+    );
+    final labelParts = [
+      entry.kind.label,
+      if (attention != null) attention.statusTitle,
+      if (hasDetail) '시설 상세 보기',
+    ];
+    return Semantics(
+      container: true,
+      button: hasDetail,
+      label: labelParts.join(', '),
+      onTap: hasDetail ? openDetail : null,
+      excludeSemantics: true,
+      child: hasDetail
+          ? InkWell(
+              onTap: openDetail,
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+              child: content,
+            )
+          : content,
+    );
+  }
+}
+
+class _FacilitySummaryGrid extends StatelessWidget {
+  const _FacilitySummaryGrid({
+    required this.entries,
+    required this.station,
+    required this.onOpenFacilityReport,
+  });
+
+  final List<_FacilityEntry> entries;
+  final StationDetail station;
+  final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final stackSingleColumn = MediaQuery.textScalerOf(context).scale(14) > 20;
+    Widget item(_FacilityEntry entry) => _FacilitySummaryItem(
+      key: Key('stationFacilitySummaryItem-${entry.kind.label}'),
+      entry: entry,
+      station: station,
+      onOpenFacilityReport: onOpenFacilityReport,
+    );
+    if (stackSingleColumn) {
+      return Column(
+        key: const Key('stationFacilitySummary'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final entry in entries) item(entry)],
+      );
+    }
+    return Column(
+      key: const Key('stationFacilitySummary'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < entries.length; index += 2)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: item(entries[index])),
+              const SizedBox(width: 8),
+              Expanded(
+                child: index + 1 < entries.length
+                    ? item(entries[index + 1])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -569,13 +919,13 @@ class _FacilityTagGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stackSingleColumn = MediaQuery.textScalerOf(context).scale(14) > 22;
+    final stackSingleColumn = MediaQuery.textScalerOf(context).scale(14) > 20;
     if (stackSingleColumn) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var index = 0; index < items.length; index++) ...[
-            if (index > 0) const SizedBox(height: 18),
+            if (index > 0) const SizedBox(height: 14),
             items[index],
           ],
         ],
@@ -585,11 +935,11 @@ class _FacilityTagGrid extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var index = 0; index < items.length; index += 2) ...[
-          if (index > 0) const SizedBox(height: 18),
+          if (index > 0) const SizedBox(height: 14),
           Row(
             children: [
               Expanded(child: items[index]),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Expanded(
                 child: index + 1 < items.length
                     ? items[index + 1]

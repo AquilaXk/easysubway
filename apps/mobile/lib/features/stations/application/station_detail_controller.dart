@@ -115,7 +115,7 @@ class StationDetailState {
       if (priority != 0) {
         return priority;
       }
-      return left.name.compareTo(right.name);
+      return compareFacilityNaturalOrder(left, right);
     });
     return List.unmodifiable(sorted);
   }

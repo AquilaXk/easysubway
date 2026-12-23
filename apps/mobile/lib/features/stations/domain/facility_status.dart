@@ -164,6 +164,9 @@ final _directionLabelPattern = RegExp(
   r'(?:(\d+호선)\s+)?([가-힣a-zA-Z0-9]+)\s+(?:방향|방면)',
 );
 final _descExitNumberPattern = RegExp(r'(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구');
+final _descSlashExitNumberPattern = RegExp(
+  r'(\d+)\s*번\s*[/·]\s*(\d+)\s*번\s*(?:출입구|출구)',
+);
 final _installedCountPattern = RegExp(r'(\d+)대\s*설치');
 final _escalatorUnitPattern = RegExp(
   r'(?:ESCALATOR|escalator|에스컬레이터|호기)\s*#?\s*(\d+)',
@@ -344,19 +347,33 @@ String formatFacilityDisplayName({
       // (a) 방면/방향 (예: '한대앞방향', '반월방향', '총신대입구방면')
       final normalizedDesc = normalizeFacilityDescriptionSpacing(cleanDesc);
       final dirMatch = _directionLabelPattern.firstMatch(normalizedDesc);
-      if (dirMatch != null) {
+      final directionName = dirMatch?.group(2);
+      if (dirMatch != null &&
+          directionName != null &&
+          directionName != '출입구' &&
+          directionName != '출구') {
         final lineNumber = dirMatch.group(1);
-        final directionName = dirMatch.group(2)!;
         final dir = lineNumber == null
             ? directionName
             : '$lineNumber $directionName';
         if (unitNumber != null) {
-          return '$dir 방면 승강기 $unitNumber호기';
+          return '$dir 방면 엘리베이터 $unitNumber호기';
         }
-        return '$dir 방면 승강기';
+        return '$dir 방면 엘리베이터';
       }
 
-      // (b) 출구 번호 (예: '9,10번출구사이', '1번출구 앞')
+      // (b) 출구 번호 (예: '9,10번출구사이', '4번/5번출입구방향', '1번출구 앞')
+      final slashExitMatch = _descSlashExitNumberPattern.firstMatch(
+        normalizedDesc,
+      );
+      if (slashExitMatch != null) {
+        final exitNum =
+            '${slashExitMatch.group(1)}, ${slashExitMatch.group(2)}';
+        if (unitNumber != null) {
+          return '$exitNum번 출구 엘리베이터 ($unitNumber호기)';
+        }
+        return '$exitNum번 출구 엘리베이터';
+      }
       final descExitMatch = _descExitNumberPattern.firstMatch(cleanDesc);
       if (descExitMatch != null) {
         final exitNum = descExitMatch
@@ -371,13 +388,13 @@ String formatFacilityDisplayName({
       // (c) 층간 동선 (지상 ↔ 대합실 등)
       if (cleanDesc.contains('지상') && cleanDesc.contains('대합실')) {
         if (unitNumber != null) {
-          return '승강기 $unitNumber호기 (지상 ↔ 대합실)';
+          return '엘리베이터 $unitNumber호기 (지상 ↔ 대합실)';
         }
         return '지상 ↔ 대합실 엘리베이터';
       }
       if (cleanDesc.contains('대합실') && cleanDesc.contains('승강장')) {
         if (unitNumber != null) {
-          return '승강기 $unitNumber호기 (대합실 ↔ 승강장)';
+          return '엘리베이터 $unitNumber호기 (대합실 ↔ 승강장)';
         }
         return '대합실 ↔ 승강장 엘리베이터';
       }
@@ -388,7 +405,7 @@ String formatFacilityDisplayName({
     final fTo = _formatFloor(floorTo);
     if (fFrom.isNotEmpty && fTo.isNotEmpty) {
       if (unitNumber != null) {
-        return '승강기 $unitNumber호기 ($fFrom ↔ $fTo)';
+        return '엘리베이터 $unitNumber호기 ($fFrom ↔ $fTo)';
       }
       return '엘리베이터 ($fFrom ↔ $fTo)';
     }
@@ -404,7 +421,7 @@ String formatFacilityDisplayName({
 
     // 5. 호기 번호만 확인되는 경우
     if (unitNumber != null) {
-      return '승강기 $unitNumber호기';
+      return '엘리베이터 $unitNumber호기';
     }
 
     // 6. raw ELEVATOR 단어 제거

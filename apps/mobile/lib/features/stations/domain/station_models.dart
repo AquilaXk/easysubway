@@ -617,6 +617,41 @@ class StationFacilityInfo {
     return label;
   }
 
+  /// 교통약자정보 표의 값 칸에 넣을 위치·설치 대수 요약.
+  /// 위치 설명이 없으면 층, 그것도 없으면 설치 사실만 적는다.
+  String get accessibilitySummaryValue {
+    final detail = detailLocationLabel;
+    if (detail.isNotEmpty) {
+      return detail;
+    }
+    final raw = description.trim();
+    if (raw.isNotEmpty) {
+      final countMatch = _installedCountLabelPattern.firstMatch(raw);
+      if (countMatch != null) {
+        return countMatch.group(1)!;
+      }
+      final normalized = _normalizeFacilityLocationSpacing(
+        raw
+            .replaceAll(_countMetaPattern, '')
+            .replaceAll(_fieldVerificationMetaPattern, '')
+            .replaceAll(_adminVerifiedMetaPattern, '')
+            .replaceAll(_locationWhitespacePattern, ' ')
+            .trim(),
+      );
+      if (normalized.isNotEmpty &&
+          normalized != '미설치' &&
+          normalized != '역내 위치 안내 참조' &&
+          !_aggregateFacilityDescriptionPattern.hasMatch(normalized)) {
+        return normalized;
+      }
+    }
+    final floor = detailFloorLabel;
+    if (floor.isNotEmpty) {
+      return floor;
+    }
+    return '설치';
+  }
+
   /// 상세 화면에서 보여 줄 층 정보(예: `B1 ↔ 1F`). 없으면 빈 값.
   String get detailFloorLabel {
     final from = floorFrom.trim();
@@ -668,6 +703,133 @@ class StationFacilityInfo {
       if (hasDetail) '시설 상세 보기',
     ].join(', ');
   }
+}
+
+/// 시설 유형을 참조 앱 편의시설 순서에 맞춘다.
+int facilityTypeSortOrder(String type) {
+  return switch (type.trim().toUpperCase()) {
+    'ELEVATOR' => 10,
+    'ESCALATOR' => 20,
+    'WHEELCHAIR_LIFT' => 30,
+    'RAMP' => 40,
+    'ACCESSIBLE_TOILET' => 50,
+    'TOILET' => 60,
+    'NURSING_ROOM' => 70,
+    'CUSTOMER_CENTER' || 'STATION_OFFICE' => 80,
+    'BICYCLE' || 'BICYCLE_RACK' => 90,
+    'PARKING' => 100,
+    'MEETING_POINT' || 'MEETING_AREA' => 110,
+    'CULTURE_SPACE' || 'CULTURE_SPOT' => 120,
+    'DOCUMENT_MACHINE' || 'MINWON_KIOSK' => 130,
+    'TOURIST_CENTER' || 'TOURIST_INFORMATION' => 140,
+    'TRAIN_OFFICE' => 150,
+    'LOST_ITEM' || 'LOST_AND_FOUND' => 160,
+    'LOCKER' || 'STORAGE' => 170,
+    _ => 900,
+  };
+}
+
+/// 같은 유형 안에서 `11호기`가 `2호기`보다 앞서지 않도록 숫자를 수로 비교한다.
+int compareFacilityNaturalOrder(
+  StationFacilityInfo left,
+  StationFacilityInfo right,
+) {
+  final typeOrder = facilityTypeSortOrder(
+    left.type,
+  ).compareTo(facilityTypeSortOrder(right.type));
+  if (typeOrder != 0) {
+    return typeOrder;
+  }
+  final typeName = left.type.compareTo(right.type);
+  if (typeName != 0) {
+    return typeName;
+  }
+  final unitOrder = _compareNullableInt(
+    _facilityUnitNumber(left),
+    _facilityUnitNumber(right),
+  );
+  if (unitOrder != 0) {
+    return unitOrder;
+  }
+  final nameOrder = compareNaturalText(left.displayName, right.displayName);
+  if (nameOrder != 0) {
+    return nameOrder;
+  }
+  final sourceNameOrder = compareNaturalText(left.name, right.name);
+  if (sourceNameOrder != 0) {
+    return sourceNameOrder;
+  }
+  final locationOrder = compareNaturalText(
+    left.locationLabel,
+    right.locationLabel,
+  );
+  if (locationOrder != 0) {
+    return locationOrder;
+  }
+  return left.id.compareTo(right.id);
+}
+
+final _facilityUnitNumberPattern = RegExp(r'(\d+)\s*호기');
+final _facilityTrailingNumberPattern = RegExp(r'(\d+)\s*$');
+
+int? _facilityUnitNumber(StationFacilityInfo facility) {
+  final fromDisplay = _facilityUnitNumberPattern
+      .firstMatch(facility.displayName)
+      ?.group(1);
+  if (fromDisplay != null) {
+    return int.tryParse(fromDisplay);
+  }
+  final fromName = _facilityTrailingNumberPattern
+      .firstMatch(facility.name.trim())
+      ?.group(1);
+  return int.tryParse(fromName ?? '');
+}
+
+int _compareNullableInt(int? left, int? right) {
+  if (left == right) {
+    return 0;
+  }
+  if (left == null) {
+    return 1;
+  }
+  if (right == null) {
+    return -1;
+  }
+  return left.compareTo(right);
+}
+
+int compareNaturalText(String left, String right) {
+  final leftTokens = _naturalTokens(left);
+  final rightTokens = _naturalTokens(right);
+  final length = leftTokens.length < rightTokens.length
+      ? leftTokens.length
+      : rightTokens.length;
+  for (var index = 0; index < length; index++) {
+    final leftToken = leftTokens[index];
+    final rightToken = rightTokens[index];
+    final leftNumber = int.tryParse(leftToken);
+    final rightNumber = int.tryParse(rightToken);
+    if (leftNumber != null && rightNumber != null) {
+      final numeric = leftNumber.compareTo(rightNumber);
+      if (numeric != 0) {
+        return numeric;
+      }
+      continue;
+    }
+    final textOrder = leftToken.compareTo(rightToken);
+    if (textOrder != 0) {
+      return textOrder;
+    }
+  }
+  return leftTokens.length.compareTo(rightTokens.length);
+}
+
+final _naturalTokenPattern = RegExp(r'\d+|\D+');
+
+List<String> _naturalTokens(String value) {
+  return [
+    for (final match in _naturalTokenPattern.allMatches(value)) match.group(0)!,
+  ];
 }
 
 class SubwayLineOption {

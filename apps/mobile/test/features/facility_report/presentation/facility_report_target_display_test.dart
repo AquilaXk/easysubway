@@ -126,7 +126,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final detailButton = find.byKey(
-        const Key('stationFacilityCard-facility-sadang-elevator-1'),
+        const Key('stationFacilitySummaryItem-엘리베이터'),
       );
       expect(detailButton, findsOneWidget);
       await tester.tap(detailButton);
@@ -142,7 +142,7 @@ void main() {
 
       expect(reportedTarget, isNotNull);
       expect(reportedTarget!.stationName, '사당역');
-      expect(reportedTarget!.facilityName, '승강기 1호기');
+      expect(reportedTarget!.facilityName, '엘리베이터 1호기');
       expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
       expect(reportedTarget!.facilityStatusLabel, '정상 운행');
 
@@ -157,14 +157,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('사당역'), findsOneWidget);
-      expect(find.text('승강기 1호기'), findsOneWidget);
+      expect(find.text('엘리베이터 1호기'), findsOneWidget);
       expect(find.text('엘리베이터'), findsOneWidget);
       expect(find.text('정상 운행'), findsOneWidget);
       expect(find.text('ELEVATOR'), findsNothing);
       expect(find.text('UNKNOWN'), findsNothing);
       expect(find.text('사당역 ELEVATOR 1'), findsNothing);
       expect(
-        find.bySemanticsLabel('사당역, 승강기 1호기, 엘리베이터, 현재 정상 운행'),
+        find.bySemanticsLabel('사당역, 엘리베이터 1호기, 엘리베이터, 현재 정상 운행'),
         findsOneWidget,
       );
       expect(find.text('엘리베이터 이용 불가'), findsOneWidget);
@@ -209,7 +209,7 @@ void main() {
 
       expect(reportedTarget, isNotNull);
       expect(reportedTarget!.stationName, '사당역');
-      expect(reportedTarget!.facilityName, '승강기 1호기');
+      expect(reportedTarget!.facilityName, '엘리베이터 1호기');
       expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
       expect(reportedTarget!.facilityStatusLabel, '정상 운행');
 
@@ -227,7 +227,7 @@ void main() {
       expect(find.text('UNKNOWN'), findsNothing);
       expect(find.text('사당역 ELEVATOR 1'), findsNothing);
       expect(
-        find.bySemanticsLabel('사당역, 승강기 1호기, 엘리베이터, 현재 정상 운행'),
+        find.bySemanticsLabel('사당역, 엘리베이터 1호기, 엘리베이터, 현재 정상 운행'),
         findsOneWidget,
       );
       expect(find.text('엘리베이터 이용 불가'), findsOneWidget);

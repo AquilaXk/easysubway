@@ -136,72 +136,84 @@ void _registerStationDetailWidgetTests() {
         expect(find.bySemanticsLabel('1번 출구, 계단 없는 이동 가능'), findsOneWidget);
 
         await tester.scrollUntilVisible(
-          find.text('시설정보'),
+          find.text('편의시설'),
           120,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('시설정보'), findsOneWidget);
-        expect(find.text('교통약자 시설'), findsOneWidget);
+        expect(find.text('시설정보'), findsNothing);
+        expect(find.text('편의시설'), findsOneWidget);
         expect(
           find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
           findsOneWidget,
         );
-
-        // 개별 시설은 아래 압축 목록의 카드로 둔다.
-        expect(find.text('시설 제보'), findsNothing);
-        await tester.scrollUntilVisible(
-          find.text('1번 출구 엘리베이터'),
-          120,
-          scrollable: find.byType(Scrollable).first,
+        expect(
+          find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
+          findsOneWidget,
         );
+
+        // 개별 시설은 메인 화면 카드 목록 없이 유형별 목록으로 들어간다.
+        expect(find.text('그 밖의 시설'), findsNothing);
+        for (final id in const [
+          'facility-sangnoksu-elevator-1',
+          'facility-sangnoksu-elevator-2',
+          'facility-sangnoksu-operation-unknown',
+        ]) {
+          expect(find.byKey(Key('stationFacilityCard-$id')), findsNothing);
+        }
+        expect(find.text('시설 제보'), findsNothing);
+        final elevatorSummary = find.byKey(
+          const Key('stationFacilitySummaryItem-엘리베이터'),
+        );
+        expect(
+          tester.getSemantics(elevatorSummary).label,
+          contains('이용할 수 없어요'),
+        );
+        await tester.tap(elevatorSummary);
         await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('stationFacilityListScreen')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
+            const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
+          ),
+          findsOneWidget,
+        );
         expect(
           find.byKey(
             const Key('stationFacilityCard-facility-sangnoksu-elevator-2'),
           ),
           findsOneWidget,
         );
-        expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
-        expect(find.text('1번 출구 앞'), findsOneWidget);
         expect(
           find.bySemanticsLabel(
             '1번 출구 엘리베이터, 엘리베이터, 정상 운행, 1번 출구 앞, 최근 확인 3일 전, 시설 상세 보기',
           ),
           findsOneWidget,
         );
-        expect(find.text('시설 제보'), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.byKey(
-            const Key(
-              'stationFacilityCard-facility-sangnoksu-operation-unknown',
-            ),
-          ),
+          find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
           120,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('3번 출구 에스컬레이터'), findsOneWidget);
-        // 정상 운행 시설은 상용 앱 기준 시각 상태 필을 띄우지 않고 조용히 노출(needsAttention == false)
+        final escalatorSummary = find.byKey(
+          const Key('stationFacilitySummaryItem-에스컬레이터'),
+        );
         expect(
-          find.descendant(
-            of: find.byKey(
-              const Key(
-                'stationFacilityCard-facility-sangnoksu-operation-unknown',
-              ),
-            ),
-            matching: find.text('정상 운행'),
-          ),
+          find.descendant(of: escalatorSummary, matching: find.text('정상 운행')),
           findsNothing,
         );
         expect(
-          find.bySemanticsLabel(
-            '3번 출구 에스컬레이터, 에스컬레이터, 정상 운행, 3번 출구 앞, 최근 확인 5일 전, 시설 상세 보기',
-          ),
-          findsOneWidget,
+          tester.getSemantics(escalatorSummary).label,
+          isNot(contains('정상 운행')),
         );
-        // 카드 전체 탭이 상세를 열고, 시설 제보 버튼은 상세 화면에만 둔다.
+        // 메인 화면에는 시설 제보 버튼을 두지 않는다.
         expect(find.text('상세 보기'), findsNothing);
         expect(find.widgetWithText(TextButton, '시설 제보'), findsNothing);
 
@@ -368,9 +380,7 @@ void _registerStationDetailWidgetTests() {
       findsNothing,
     );
     expect(
-      find.byKey(
-        const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
-      ),
+      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
       findsOneWidget,
     );
 
@@ -381,9 +391,7 @@ void _registerStationDetailWidgetTests() {
       find.byKey(const Key('stationDetailDetailColumn')),
     );
     final facilityRect = tester.getRect(
-      find.byKey(
-        const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
-      ),
+      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
     );
 
     expect(primaryRect.right, lessThan(detailRect.left));
@@ -460,34 +468,25 @@ void _registerStationDetailWidgetTests() {
         findsNothing,
       );
       // 정상 시설은 조용히, 문제(고장·주의)만 상태 필로 렌더링.
-      final gridItem = find.byKey(
-        const Key('stationFacilityCard-facility-broken'),
+      final brokenItem = find.byKey(
+        const Key('stationFacilitySummaryItem-엘리베이터'),
       );
       await tester.scrollUntilVisible(
-        gridItem,
+        brokenItem,
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(gridItem, findsOneWidget);
+      expect(brokenItem, findsOneWidget);
       expect(find.text('이용할 수 없어요'), findsOneWidget);
       expect(find.text('이용 가능'), findsNothing);
-      final quietCard = find.byKey(
-        const Key('stationFacilityCard-facility-normal'),
-      );
-      await tester.scrollUntilVisible(
-        quietCard,
-        120,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
+      expect(find.text('1번 출구 엘리베이터'), findsNothing);
       expect(find.text('정상 운행'), findsNothing);
-      final cautionCard = find.byKey(
-        const Key('stationFacilityCard-facility-needs-check'),
+      final cautionItem = find.byKey(
+        const Key('stationFacilitySummaryItem-에스컬레이터'),
       );
       await tester.scrollUntilVisible(
-        cautionCard,
+        cautionItem,
         120,
         scrollable: find.byType(Scrollable).last,
       );
@@ -531,17 +530,13 @@ void _registerStationDetailWidgetTests() {
         reportRepository: reportRepository,
       );
       await tester.scrollUntilVisible(
-        find.byKey(
-          const Key('stationFacilityCard-facility-sangnoksu-elevator-2'),
-        ),
+        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(
-          const Key('stationFacilityCard-facility-sangnoksu-elevator-2'),
-        ),
+        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
       );
       await tester.pumpAndSettle();
 
@@ -552,7 +547,7 @@ void _registerStationDetailWidgetTests() {
         ),
         findsOneWidget,
       );
-      expect(find.text('시설 정보'), findsOneWidget);
+      expect(find.text('시설정보'), findsOneWidget);
       expect(find.text('상록수역'), findsOneWidget);
       expect(find.text('이용할 수 없어요'), findsOneWidget);
       expect(find.text('고장·폐쇄, 고장'), findsOneWidget);
@@ -560,8 +555,8 @@ void _registerStationDetailWidgetTests() {
       expect(find.text('이용 안내'), findsNothing);
       expect(find.text('이동 전 다른 출구와 역무원 안내를 확인하세요.'), findsOneWidget);
       expect(find.text('연결 층'), findsOneWidget);
-      expect(find.text('B1 ↔ 1F'), findsOneWidget);
-      expect(find.text('2번 출구 앞'), findsOneWidget);
+      expect(find.text(keepWordsWhole('B1 ↔ 1F')), findsOneWidget);
+      expect(find.text(keepWordsWhole('2번 출구 앞')), findsOneWidget);
       expect(find.text('최근 확인'), findsOneWidget);
       expect(find.text('어제'), findsOneWidget);
       expect(find.text('정보 신뢰도 높음'), findsNothing);
@@ -570,6 +565,10 @@ void _registerStationDetailWidgetTests() {
         find.widgetWithText(OutlinedButton, '안내 확인 방법 보기'),
         findsOneWidget,
       );
+      await tester.ensureVisible(
+        find.widgetWithText(OutlinedButton, '안내 확인 방법 보기'),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(OutlinedButton, '안내 확인 방법 보기'));
       await tester.pumpAndSettle();
       expect(find.text('안내 확인 방법'), findsOneWidget);
@@ -703,9 +702,7 @@ void _registerStationDetailWidgetTests() {
       expect(find.text('출구 정보'), findsOneWidget);
       expect(find.text('시설정보'), findsNothing);
       expect(
-        find.byKey(
-          const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
-        ),
+        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
         findsNothing,
       );
     } finally {
@@ -745,34 +742,25 @@ void _registerStationDetailWidgetTests() {
         reportRepository: FakeFacilityReportRepository(),
       );
 
-      // 출구가 없으면 출구 정보 섹션을 숨기고 시설정보 섹션만 그린다.
+      // 출구가 없으면 출구 정보 섹션을 숨기고 편의시설 섹션만 그린다.
       expect(find.text('출구 안내를 준비 중이에요.'), findsNothing);
       expect(find.text('출구 정보'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('시설정보'),
+        find.text('편의시설'),
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(find.text('시설정보'), findsOneWidget);
-      expect(find.text('교통약자 시설'), findsOneWidget);
+      expect(find.text('편의시설'), findsOneWidget);
       expect(
         find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
         findsOneWidget,
       );
-      await tester.scrollUntilVisible(
-        find.byKey(
-          const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
-        ),
-        120,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
       expect(
         find.byKey(
           const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
         ),
-        findsOneWidget,
+        findsNothing,
       );
     } finally {
       semanticsHandle.dispose();
@@ -1565,15 +1553,18 @@ void _registerStationDetailWidgetTests() {
     expect(find.textContaining('내리는 문'), findsNothing);
     expect(find.textContaining('반대편'), findsNothing);
 
-    // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 묶음째 뺀다.
-    expect(find.text('편의시설'), findsNothing);
+    // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 목록에서 뺀다.
+    expect(find.text('편의시설'), findsOneWidget);
     expect(find.text('자전거보관소'), findsNothing);
-    expect(find.text('교통약자 시설'), findsOneWidget);
+    expect(find.text('교통약자정보'), findsNothing);
+    final summaryItem = find.byKey(
+      const Key('stationFacilitySummaryItem-엘리베이터'),
+    );
+    expect(summaryItem, findsOneWidget);
     expect(
-      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+      find.descendant(of: summaryItem, matching: find.text('엘리베이터')),
       findsOneWidget,
     );
-    expect(find.text('엘리베이터'), findsWidgets);
   });
 
   testWidgets('역 상세는 1행 4칸 액션 줄(출발, 도착, 시간표, 즐겨찾기)을 노출하고 시간표를 연다', (

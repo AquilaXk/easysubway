@@ -56,7 +56,7 @@ class FacilityDetailScreen extends StatelessWidget {
       if (showDisplayLabel) displayLabel,
       if (guidance.isNotEmpty) guidance,
     ].join(', ');
-    final titleText = keepWordsWhole(facility.displayName);
+    final titleText = keepWordsWholeIfSpaced(facility.displayName);
     final titleHeight = _measureFacilityTitleHeight(
       context,
       titleText,
@@ -192,7 +192,7 @@ class FacilityDetailScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            const _FacilityDetailSectionTitle(title: '시설 정보'),
+            const _FacilityDetailSectionTitle(title: '시설정보'),
             _FacilityDetailInfoTable(rows: rows),
             Divider(height: 1, thickness: 1, color: colors.line),
             const SizedBox(height: 20),
@@ -311,8 +311,8 @@ class _FacilityDetailSectionTitle extends StatelessWidget {
         header: true,
         child: Text(
           title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontSize: 17,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontSize: 20,
             color: EasySubwayPalette.of(context).text,
             fontWeight: EasySubwayFontWeight.emphasis,
             height: 1.25,
@@ -373,22 +373,22 @@ class _FacilityDetailInfoRow extends StatelessWidget {
     final colors = EasySubwayPalette.of(context);
     final stacked = MediaQuery.textScalerOf(context).scale(14) > 20;
     final icon = data.assetPath != null
-        ? AppSvgIcon(data.assetPath!, size: 20, color: colors.mutedText)
+        ? AppSvgIcon(data.assetPath!, size: 22, color: colors.secondaryText)
         : AppSvgIcon.tabler(
             data.svgIconName!,
-            size: 20,
-            color: colors.mutedText,
+            size: 22,
+            color: colors.secondaryText,
           );
     final label = Text(
       data.label,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        fontSize: 14,
+        fontSize: 15,
         color: colors.secondaryText,
         height: 1.3,
       ),
     );
     final value = Text(
-      data.value,
+      keepWordsWholeIfSpaced(data.value),
       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
         fontSize: 15,
         color: colors.text,
@@ -398,7 +398,7 @@ class _FacilityDetailInfoRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: _facilityDetailHorizontalPadding,
-        vertical: 14,
+        vertical: 15,
       ),
       child: stacked
           ? Column(
@@ -406,22 +406,22 @@ class _FacilityDetailInfoRow extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    SizedBox(width: 18, height: 18, child: icon),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 24, height: 24, child: Center(child: icon)),
+                    const SizedBox(width: 12),
                     Expanded(child: label),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Padding(padding: const EdgeInsets.only(left: 26), child: value),
+                Padding(padding: const EdgeInsets.only(left: 36), child: value),
               ],
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 18, height: 18, child: icon),
-                const SizedBox(width: 8),
-                SizedBox(width: 64, child: label),
-                const SizedBox(width: 10),
+                SizedBox(width: 24, height: 24, child: Center(child: icon)),
+                const SizedBox(width: 12),
+                SizedBox(width: 104, child: label),
+                const SizedBox(width: 12),
                 Expanded(child: value),
               ],
             ),

@@ -6,14 +6,14 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_badge.dart';
-import '../../../design_tokens.dart';
+import '../../../core/ui/word_joiner_text.dart';
 import '../domain/facility_status.dart';
 import '../domain/station_models.dart';
 import 'station_facility_detail_screen.dart';
 import 'station_facility_visuals.dart';
 
-/// 시설 상세 목록의 압축 행. 상세 데이터가 있는 시설만 탭하면
-/// [FacilityDetailScreen]을 열고, 제보 버튼은 상세 화면 안에만 둔다.
+/// 시설 유형 목록·상세의 압축 행. 참조 앱 시설정보 표처럼 아이콘·제목·위치를
+/// 한 행에 두고, 상세 데이터가 있는 시설만 탭해 [FacilityDetailScreen]을 연다.
 class StationFacilityCard extends StatelessWidget {
   const StationFacilityCard({
     required this.facility,
@@ -33,21 +33,6 @@ class StationFacilityCard extends StatelessWidget {
     final style = resolveFacilityCardStyle(facility, colors);
     final hasDetail = facility.hasDetail;
     final locationText = facility.cardLocationLabel;
-    final isToilet =
-        facility.type == 'TOILET' ||
-        facility.type == 'ACCESSIBLE_TOILET' ||
-        facility.name.contains('화장실');
-    final toiletText =
-        '${facility.name} ${facility.description} ${facility.floorFrom}'
-            .toLowerCase();
-    final isInsideGate =
-        toiletText.contains('안쪽') ||
-        toiletText.contains('내부') ||
-        toiletText.contains('운임구역 내') ||
-        toiletText.contains('승강장') ||
-        toiletText.contains('게이트 안') ||
-        toiletText.contains('개찰구 안') ||
-        (toiletText.contains(' 안') && !toiletText.contains('안내'));
 
     void openDetail() {
       unawaited(
@@ -65,18 +50,13 @@ class StationFacilityCard extends StatelessWidget {
 
     final cardKey = Key('stationFacilityCard-${facility.id}');
     final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: style.iconBgColor,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: style.iconBorderColor, width: 1),
-            ),
+          SizedBox(
+            width: 24,
+            height: 24,
             child: Center(
               child: SvgPicture.asset(
                 style.svgAsset,
@@ -93,50 +73,25 @@ class StationFacilityCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  facility.displayName,
+                  keepWordsWholeIfSpaced(facility.displayName),
                   style: textTheme.titleMedium?.copyWith(
                     fontSize: 15,
                     fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayPalette.of(context).text,
-                    height: 1.25,
+                    color: colors.text,
+                    height: 1.3,
                   ),
                 ),
-                if (isToilet || facility.needsAttention) ...[
-                  const SizedBox(height: 5),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      if (isToilet)
-                        isInsideGate
-                            ? const SubwayBadge.primary(
-                                label: '개찰구 안쪽 (운임구역 내)',
-                                fontSize: 11,
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 3,
-                                ),
-                              )
-                            : const SubwayBadge(
-                                label: '개찰구 바깥쪽 (대합실)',
-                                fontSize: 11,
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 3,
-                                ),
-                              ),
-                      if (facility.needsAttention)
-                        _facilityStatusBadge(facility),
-                    ],
-                  ),
+                if (facility.needsAttention) ...[
+                  const SizedBox(height: 4),
+                  _facilityStatusBadge(facility),
                 ],
                 if (locationText.isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
-                    locationText,
+                    keepWordsWholeIfSpaced(locationText),
                     style: textTheme.bodySmall?.copyWith(
-                      color: EasySubwayPalette.of(context).secondaryText,
-                      height: 1.3,
+                      color: colors.secondaryText,
+                      height: 1.35,
                     ),
                   ),
                 ],
@@ -147,7 +102,7 @@ class StationFacilityCard extends StatelessWidget {
             const SizedBox(width: 6),
             AppSvgIcon.tabler(
               'chevron-right',
-              color: EasySubwayPalette.of(context).mutedText,
+              color: colors.mutedText,
               size: 18,
             ),
           ],
@@ -161,12 +116,7 @@ class StationFacilityCard extends StatelessWidget {
       label: facility.cardSemanticLabel,
       button: hasDetail,
       child: Material(
-        color: EasySubwayPalette.of(context).surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          side: BorderSide(color: EasySubwayPalette.of(context).line),
-        ),
-        clipBehavior: Clip.antiAlias,
+        color: colors.surface,
         child: hasDetail
             ? InkWell(
                 key: cardKey,

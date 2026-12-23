@@ -10,6 +10,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
+import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../facility_report/domain/facility_report_target.dart';
@@ -17,13 +18,15 @@ import '../../../core/ui/nearby_station_line_bar.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
+import '../domain/facility_status.dart';
 import '../domain/station_direction_context.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 import 'station_detail_route_actions.dart';
 import 'station_exit_section.dart';
-import 'station_facility_card.dart';
+import 'station_facility_detail_screen.dart';
+import 'station_facility_list_screen.dart';
 import 'station_layout_summary.dart';
 import 'station_line_badges.dart';
 import 'station_realtime_summary.dart';
@@ -326,9 +329,6 @@ class _StationDetailContent extends StatelessWidget {
       facilities: facilities,
       platformInfo: primaryLine?.platformInfo ?? const StationPlatformInfo(),
     );
-    final extraFacilities = _StationInfoSection.extraFacilitiesOf(
-      facilities: facilities,
-    );
 
     final detailSections = <Widget>[
       if (hasExits)
@@ -338,7 +338,18 @@ class _StationDetailContent extends StatelessWidget {
           mapLauncher: mapLauncher,
           mapPreviewBuilder: mapPreviewBuilder,
         ),
-      if (!stationInfo.isEmpty) _StationInfoSection(content: stationInfo),
+      if (stationInfo.hasFacilityInfo)
+        _StationInfoSection(
+          content: stationInfo,
+          station: detail,
+          onOpenFacilityReport: onOpenFacilityReport,
+        ),
+      if (stationInfo.hasAccessibility)
+        _StationAccessibilitySection(
+          entries: stationInfo.accessibility,
+          station: detail,
+          onOpenFacilityReport: onOpenFacilityReport,
+        ),
       if (detail.contacts.isNotEmpty)
         _StationOfficeContactSection(detail: detail),
       if (detail.nameSub.trim().isNotEmpty)
@@ -356,30 +367,6 @@ class _StationDetailContent extends StatelessWidget {
                 height: 1.2,
               ),
             ),
-          ],
-        ),
-      if (extraFacilities.isNotEmpty)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _StationDetailSectionTitle(
-              title: context.l10n.stationDetailOtherFacilities,
-            ),
-            const SizedBox(height: 8),
-            for (final facility in extraFacilities)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: StationFacilityCard(
-                  facility: facility,
-                  station: detail,
-                  onReportTap: () => onOpenFacilityReport(
-                    FacilityReportTarget.fromStationFacility(
-                      station: detail,
-                      facility: facility,
-                    ),
-                  ),
-                ),
-              ),
           ],
         ),
       if (layoutSummaryItems.isNotEmpty)

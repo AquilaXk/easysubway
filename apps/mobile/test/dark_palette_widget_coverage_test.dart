@@ -2,6 +2,7 @@ import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/app/app_components.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/facility_report/presentation/facility_report_form_components.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_direction_title.dart';
@@ -193,7 +194,7 @@ void main() {
       ),
     );
 
-    expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
+    expect(find.text(keepWordsWhole('1번 출구 엘리베이터')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

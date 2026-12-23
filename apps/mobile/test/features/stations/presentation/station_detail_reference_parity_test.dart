@@ -293,7 +293,7 @@ void main() {
     expect(find.text('화장실 개찰구 밖'), findsOneWidget);
     expect(find.text('반대편 이동 불가능'), findsOneWidget);
     expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
-    expect(find.text('교통약자 시설'), findsOneWidget);
+    expect(find.text('편의시설'), findsOneWidget);
     expect(
       find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
       findsOneWidget,

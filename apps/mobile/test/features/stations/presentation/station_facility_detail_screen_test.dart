@@ -16,7 +16,7 @@ const _station = StationDetail(
 );
 
 void main() {
-  testWidgets('UNKNOWN 상태 시설 상세는 상태를 단정하지 않고 시설 정보만 표로 보여 준다', (tester) async {
+  testWidgets('UNKNOWN 상태 시설 상세는 상태를 단정하지 않고 시설정보만 표로 보여 준다', (tester) async {
     const facility = StationFacilityInfo(
       id: 'facility-sangnoksu-unknown-1',
       stationId: 'station-sangnoksu',
@@ -41,15 +41,15 @@ void main() {
       ),
     );
 
-    expect(find.text('시설 정보'), findsOneWidget);
+    expect(find.text('시설정보'), findsOneWidget);
     expect(find.text('종류'), findsOneWidget);
     expect(find.text('엘리베이터'), findsOneWidget);
     expect(find.text('역'), findsOneWidget);
     expect(find.text('상록수역'), findsOneWidget);
     expect(find.text('위치'), findsOneWidget);
-    expect(find.text('1번 출구 앞'), findsOneWidget);
+    expect(find.text(keepWordsWhole('1번 출구 앞')), findsOneWidget);
     expect(find.text('연결 층'), findsOneWidget);
-    expect(find.text('B1 ↔ 1F'), findsOneWidget);
+    expect(find.text(keepWordsWhole('B1 ↔ 1F')), findsOneWidget);
     expect(find.text('최근 확인'), findsOneWidget);
     expect(find.text('2026-06-12'), findsOneWidget);
 
@@ -68,7 +68,7 @@ void main() {
     expect(find.text('역내 위치 안내 참조'), findsNothing);
   });
 
-  testWidgets('주의 상태 시설 상세는 상태 안내와 시설 정보 표만 남기고 일반 안내 문구를 넣지 않는다', (
+  testWidgets('주의 상태 시설 상세는 상태 안내와 시설정보 표만 남기고 일반 안내 문구를 넣지 않는다', (
     tester,
   ) async {
     const facility = StationFacilityInfo(
@@ -137,9 +137,11 @@ void main() {
       ),
     );
 
-    expect(find.text(keepWordsWhole('2호선 역삼 방면 승강기 2호기')), findsOneWidget);
+    expect(find.text(keepWordsWhole('2호선 역삼 방면 엘리베이터 2호기')), findsOneWidget);
     expect(
-      find.text('(B2) 2호선 역삼 방향 승강장 7-1 출입문 근처, (B3) 환승통로 잠실 방면 근처'),
+      find.text(
+        keepWordsWhole('(B2) 2호선 역삼 방향 승강장 7-1 출입문 근처, (B3) 환승통로 잠실 방면 근처'),
+      ),
       findsOneWidget,
     );
     expect(find.text('B3'), findsOneWidget);
@@ -176,7 +178,7 @@ void main() {
     final titleFinder = _facilityTitleFinder();
     expect(titleFinder, findsOneWidget);
     final title = tester.widget<Text>(titleFinder);
-    expect(title.data, keepWordsWhole('2호선 역삼 방면 승강기 2호기'));
+    expect(title.data, keepWordsWhole('2호선 역삼 방면 엘리베이터 2호기'));
     expect(title.overflow, isNot(TextOverflow.ellipsis));
     final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
     expect(paragraph.didExceedMaxLines, isFalse);
@@ -211,14 +213,16 @@ void main() {
     final titleFinder = _facilityTitleFinder();
     expect(titleFinder, findsOneWidget);
     final title = tester.widget<Text>(titleFinder);
-    expect(title.data, keepWordsWhole('양재시민의숲역 방면 승강기 3호기'));
+    expect(title.data, keepWordsWhole('양재시민의숲역 방면 엘리베이터 3호기'));
     expect(title.data, isNot(contains('곳안쪽')));
     expect(title.overflow, isNot(TextOverflow.ellipsis));
     final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(
       find.text(
-        '(B1) 표 내는 곳 안쪽 양재시민의숲역 방향 에스컬레이터 (B3) 양재시민의숲역 방향 승강장 4-4 출입문 앞',
+        keepWordsWhole(
+          '(B1) 표 내는 곳 안쪽 양재시민의숲역 방향 에스컬레이터 (B3) 양재시민의숲역 방향 승강장 4-4 출입문 앞',
+        ),
       ),
       findsOneWidget,
     );

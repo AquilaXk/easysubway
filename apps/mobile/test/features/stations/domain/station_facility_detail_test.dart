@@ -84,6 +84,22 @@ void main() {
     );
   });
 
+  test('교통약자정보 값은 위치 설명·설치 대수·층·설치 순으로 정리한다', () {
+    expect(
+      _facility(description: '아이센터측(B2)').accessibilitySummaryValue,
+      '아이센터측 (B2)',
+    );
+    expect(
+      _facility(
+        name: '동매역 엘리베이터 설치 정보',
+        description: '부산교통공사 편의시설 API 기준 엘리베이터 10대 설치 정보이며 실시간 운행 상태가 아닙니다.',
+      ).accessibilitySummaryValue,
+      '10대 설치',
+    );
+    expect(_facility(floorFrom: 'B2').accessibilitySummaryValue, 'B2');
+    expect(_facility().accessibilitySummaryValue, '설치');
+  });
+
   test('상세 없는 시설의 카드 시맨틱은 상세 보기 동작을 안내하지 않는다', () {
     final noDetail = _facility(
       name: '인덕원역 ESCALATOR 1',

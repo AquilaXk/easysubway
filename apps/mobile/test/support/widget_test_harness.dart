@@ -231,17 +231,33 @@ Future<void> _openFacilityDetailFromStation(
   WidgetTester tester,
   String facilityId,
 ) async {
-  final detailButton = find.byKey(Key('stationFacilityCard-$facilityId'));
-  if (detailButton.evaluate().isEmpty) {
+  var target = find.byKey(Key('stationFacilityCard-$facilityId'));
+  if (target.evaluate().isEmpty) {
+    final summary = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
     await tester.scrollUntilVisible(
-      detailButton,
+      summary,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(summary);
+    await tester.pumpAndSettle();
+    await tester.tap(summary);
+    await tester.pumpAndSettle();
+    target = find.byKey(Key('stationFacilityCard-$facilityId'));
+    if (target.evaluate().isEmpty) {
+      return;
+    }
+  }
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      target,
       120,
       scrollable: find.byType(Scrollable).last,
     );
   }
-  await tester.ensureVisible(detailButton);
+  await tester.ensureVisible(target);
   await tester.pumpAndSettle();
-  await tester.tap(detailButton);
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 

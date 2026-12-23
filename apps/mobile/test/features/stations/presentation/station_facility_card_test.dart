@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_facility_card.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_facility_detail_screen.dart';
@@ -52,8 +53,8 @@ void main() {
 
     // 엘리베이터 아이콘 컨테이너
     expect(find.byKey(const Key('facilityCardIcon')), findsOneWidget);
-    expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
-    expect(find.text('1번 출구 앞'), findsOneWidget);
+    expect(find.text(keepWordsWhole('1번 출구 엘리베이터')), findsOneWidget);
+    expect(find.text(keepWordsWhole('1번 출구 앞')), findsOneWidget);
 
     // 단독 시설명 텍스트 및 정상 상태 배지는 표시되지 않는다
     expect(find.text('엘리베이터'), findsNothing);
@@ -116,7 +117,7 @@ void main() {
 
     // 에스컬레이터 전용 아이콘
     expect(find.byKey(const Key('facilityCardIcon')), findsOneWidget);
-    expect(find.text('2번 출구 에스컬레이터'), findsOneWidget);
+    expect(find.text(keepWordsWhole('2번 출구 에스컬레이터')), findsOneWidget);
 
     // 주의 상태 뱃지 노출
     expect(find.text('가기 전에 확인해 주세요'), findsOneWidget);
@@ -167,7 +168,7 @@ void main() {
       (icon.bytesLoader as SvgAssetLoader).assetName,
       'assets/icons/wheelchair_lift.svg',
     );
-    expect(find.text('3번 출구 휠체어 리프트'), findsOneWidget);
+    expect(find.text(keepWordsWhole('3번 출구 휠체어 리프트')), findsOneWidget);
     expect(find.text('이용할 수 없어요'), findsOneWidget);
     expect(find.text('휠체어 리프트'), findsNothing);
   });
@@ -220,9 +221,15 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('facilityCardIcon')), findsOneWidget);
-      expect(find.text('10번 출구 환승통로 방면 내부 에스컬레이터 (상행/하행 전용)'), findsOneWidget);
+      expect(
+        find.text(keepWordsWhole('10번 출구 환승통로 방면 내부 에스컬레이터 (상행/하행 전용)')),
+        findsOneWidget,
+      );
       expect(find.text('가기 전에 확인해 주세요'), findsOneWidget);
-      expect(find.text('지하 3층 승강장에서 2층 대합실 및 환승 이동 통로 방면'), findsOneWidget);
+      expect(
+        find.text(keepWordsWhole('지하 3층 승강장에서 2층 대합실 및 환승 이동 통로 방면')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -234,8 +241,8 @@ void main() {
         ('ACCESSIBLE_TOILET', 'assets/icons/diabled_toilet.svg'),
         ('TOILET', 'assets/icons/toilet.svg'),
         ('NURSING_ROOM', 'assets/icons/nursing.svg'),
-        ('CUSTOMER_CENTER', 'assets/icons/tabler/headset.svg'),
-        ('STATION_OFFICE', 'assets/icons/tabler/headset.svg'),
+        ('CUSTOMER_CENTER', 'assets/icons/tabler/info-circle.svg'),
+        ('STATION_OFFICE', 'assets/icons/tabler/info-circle.svg'),
         ('UNKNOWN_TYPE', 'assets/icons/tabler/info-circle.svg'),
       ];
 
@@ -274,54 +281,50 @@ void main() {
     },
   );
 
-  testWidgets(
-    'StationFacilityCard은 Material 위젯으로 InkWell을 호스팅하여 잉크 반응과 둥근 모서리 클리핑을 보장한다',
-    (tester) async {
-      const elevator = StationFacilityInfo(
-        id: 'facility-ink-test',
-        stationId: 'station-sangnoksu',
-        exitId: 'exit-1',
-        type: 'ELEVATOR',
-        name: '1번 출구 엘리베이터',
-        floorFrom: 'B1',
-        floorTo: '1F',
-        description: '1번 출구 앞',
-        status: 'NORMAL',
-        dataConfidence: 'HIGH',
-        lastUpdatedAt: '2026-06-12',
-      );
+  testWidgets('StationFacilityCard은 Material 위젯으로 InkWell을 호스팅해 잉크 반응을 보장한다', (
+    tester,
+  ) async {
+    const elevator = StationFacilityInfo(
+      id: 'facility-ink-test',
+      stationId: 'station-sangnoksu',
+      exitId: 'exit-1',
+      type: 'ELEVATOR',
+      name: '1번 출구 엘리베이터',
+      floorFrom: 'B1',
+      floorTo: '1F',
+      description: '1번 출구 앞',
+      status: 'NORMAL',
+      dataConfidence: 'HIGH',
+      lastUpdatedAt: '2026-06-12',
+    );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StationFacilityCard(
-              facility: elevator,
-              station: testStation,
-              onReportTap: () {},
-            ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationFacilityCard(
+            facility: elevator,
+            station: testStation,
+            onReportTap: () {},
           ),
         ),
-      );
+      ),
+    );
 
-      final materialFinder = find.descendant(
-        of: find.byType(StationFacilityCard),
-        matching: find.byType(Material),
-      );
-      expect(materialFinder, findsWidgets);
+    final materialFinder = find.descendant(
+      of: find.byType(StationFacilityCard),
+      matching: find.byType(Material),
+    );
+    expect(materialFinder, findsWidgets);
 
-      final cardMaterial = tester.widget<Material>(materialFinder.first);
-      expect(cardMaterial.clipBehavior, Clip.antiAlias);
-      expect(cardMaterial.color, EasySubwayAccessibleColors.surface);
+    final cardMaterial = tester.widget<Material>(materialFinder.first);
+    expect(cardMaterial.color, EasySubwayAccessibleColors.surface);
 
-      final inkWellFinder = find.descendant(
-        of: materialFinder.first,
-        matching: find.byKey(
-          const Key('stationFacilityCard-facility-ink-test'),
-        ),
-      );
-      expect(inkWellFinder, findsOneWidget);
-    },
-  );
+    final inkWellFinder = find.descendant(
+      of: materialFinder.first,
+      matching: find.byKey(const Key('stationFacilityCard-facility-ink-test')),
+    );
+    expect(inkWellFinder, findsOneWidget);
+  });
 
   testWidgets('StationFacilityCard은 미설치 기록을 노출하지 않고 n대 설치·위치만 자연어로 정제한다', (
     tester,
@@ -364,7 +367,13 @@ void main() {
       if (expected == null) {
         expect(find.text('연결 위치 안내 참조'), findsNothing, reason: rawDesc);
       } else {
-        expect(find.text(expected), findsOneWidget, reason: rawDesc);
+        expect(
+          find.text(
+            expected.contains(' ') ? keepWordsWhole(expected) : expected,
+          ),
+          findsOneWidget,
+          reason: rawDesc,
+        );
       }
     }
   });
@@ -401,7 +410,7 @@ void main() {
         const Key('stationFacilityCard-facility-indeokwon-escalator-1'),
       );
       expect(cardFinder, findsOneWidget);
-      expect(find.text('에스컬레이터 1호기'), findsOneWidget);
+      expect(find.text(keepWordsWhole('에스컬레이터 1호기')), findsOneWidget);
       expect(find.text('역내 위치 안내 참조'), findsNothing);
       expect(
         find.byWidgetPredicate(
@@ -456,7 +465,7 @@ void main() {
         ),
       );
 
-      expect(find.text('역내 엘리베이터 (10대 설치)'), findsOneWidget);
+      expect(find.text(keepWordsWhole('역내 엘리베이터 (10대 설치)')), findsOneWidget);
       expect(find.text('10대 설치'), findsNothing);
       expect(find.textContaining('실시간 운행 상태가 아닙니다'), findsNothing);
       final node = tester.getSemantics(

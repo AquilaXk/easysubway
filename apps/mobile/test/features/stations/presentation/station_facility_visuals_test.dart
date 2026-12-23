@@ -18,8 +18,14 @@ void main() {
       'CHARGE': 'assets/icons/charge.svg',
       'WHEELCHAIR_LIFT': 'assets/icons/wheelchair_lift.svg',
       'RAMP': 'assets/icons/wheelchair_lift.svg',
-      'CUSTOMER_CENTER': 'assets/icons/tabler/headset.svg',
-      'STATION_OFFICE': 'assets/icons/tabler/headset.svg',
+      'CUSTOMER_CENTER': 'assets/icons/tabler/info-circle.svg',
+      'STATION_OFFICE': 'assets/icons/tabler/info-circle.svg',
+      'MEETING_POINT': 'assets/icons/meeting_point.svg',
+      'MEETING_AREA': 'assets/icons/meeting_point.svg',
+      'CULTURE_SPACE': 'assets/icons/culture_space.svg',
+      'CULTURE_SPOT': 'assets/icons/culture_space.svg',
+      'DOCUMENT_MACHINE': 'assets/icons/kiosk.svg',
+      'MINWON_KIOSK': 'assets/icons/kiosk.svg',
       'UNKNOWN_TYPE': 'assets/icons/tabler/info-circle.svg',
     };
     for (final entry in expected.entries) {
@@ -27,7 +33,7 @@ void main() {
     }
   });
 
-  test('상태별 카드 스타일 색과 자산을 고른다', () {
+  test('상태별 카드 아이콘 색과 자산을 고른다', () {
     StationFacilityInfo facility(String status) => StationFacilityInfo(
       id: 'facility-$status',
       stationId: 'station-sangnoksu',
@@ -48,7 +54,6 @@ void main() {
     );
     expect(blocked.svgAsset, 'assets/icons/elevator.svg');
     expect(blocked.iconColor, EasySubwayPalette.light.danger);
-    expect(blocked.iconBgColor, EasySubwayPalette.light.surfaceSubtle);
 
     final caution = resolveFacilityCardStyle(
       facility('UNDER_CONSTRUCTION'),
@@ -56,12 +61,42 @@ void main() {
     );
     expect(caution.iconColor, EasySubwayPalette.light.warn);
 
+    final needsInfo = resolveFacilityCardStyle(
+      facility('NEEDS_REPORT'),
+      EasySubwayPalette.light,
+    );
+    expect(needsInfo.iconColor, EasySubwayPalette.light.secondaryText);
+
     final normal = resolveFacilityCardStyle(
       facility('NORMAL'),
       EasySubwayPalette.dark,
     );
-    expect(normal.iconColor, EasySubwayPalette.dark.primary);
-    expect(normal.iconBgColor, EasySubwayPalette.dark.surfaceBrandChrome);
-    expect(normal.iconBorderColor, EasySubwayPalette.dark.line);
+    expect(normal.iconColor, EasySubwayPalette.dark.secondaryText);
+  });
+
+  test('같은 유형의 시설은 호기 숫자를 수로 비교해 정렬한다', () {
+    StationFacilityInfo escalator(int unit) => StationFacilityInfo(
+      id: 'facility-escalator-$unit',
+      stationId: 'station-gangnam',
+      exitId: '',
+      type: 'ESCALATOR',
+      name: '강남역 ESCALATOR $unit',
+      floorFrom: '',
+      floorTo: '',
+      description: '$unit번 출구',
+      status: 'UNKNOWN',
+      dataConfidence: 'HIGH',
+      lastUpdatedAt: '2026-12-23',
+    );
+
+    final sorted = [escalator(11), escalator(2), escalator(10), escalator(3)]
+      ..sort(compareFacilityNaturalOrder);
+
+    expect(sorted.map((facility) => facility.displayName).toList(), [
+      '에스컬레이터 2호기',
+      '에스컬레이터 3호기',
+      '에스컬레이터 10호기',
+      '에스컬레이터 11호기',
+    ]);
   });
 }

@@ -80,7 +80,7 @@ void main() {
         type: 'ELEVATOR',
         description: '(1층)표내는곳내한대앞방향계단옆',
       ),
-      '한대앞 방면 승강기 2호기',
+      '한대앞 방면 엘리베이터 2호기',
     );
 
     // 2. 상록수역 반월 방면 엘리베이터
@@ -90,7 +90,7 @@ void main() {
         type: 'ELEVATOR',
         description: '(1층)표내는곳내반월방향계단옆',
       ),
-      '반월 방면 승강기 1호기',
+      '반월 방면 엘리베이터 1호기',
     );
 
     // 3. 층간 이동 정보가 있는 경우
@@ -101,7 +101,7 @@ void main() {
         floorFrom: 'B1',
         floorTo: '1F',
       ),
-      '승강기 3호기 (지하 1층 ↔ 지상 1층)',
+      '엘리베이터 3호기 (지하 1층 ↔ 지상 1층)',
     );
 
     // 4. 출구 번호가 포함된 경우
@@ -131,7 +131,7 @@ void main() {
         type: 'ELEVATOR',
         description: '지상 대합실 연결',
       ),
-      '승강기 2호기 (지상 ↔ 대합실)',
+      '엘리베이터 2호기 (지상 ↔ 대합실)',
     );
     expect(
       formatFacilityDisplayName(
@@ -139,7 +139,7 @@ void main() {
         type: 'ELEVATOR',
         description: '대합실 승강장 연결',
       ),
-      '승강기 2호기 (대합실 ↔ 승강장)',
+      '엘리베이터 2호기 (대합실 ↔ 승강장)',
     );
 
     // 7. 설치 정보 및 대수
@@ -155,7 +155,15 @@ void main() {
     // 8. 호기 번호 단독 및 raw ELEVATOR 단독
     expect(
       formatFacilityDisplayName(name: '승강기 5호기', type: 'ELEVATOR'),
-      '승강기 5호기',
+      '엘리베이터 5호기',
+    );
+    expect(
+      formatFacilityDisplayName(
+        name: '인덕원역 ELEVATOR 1',
+        type: 'ELEVATOR',
+        description: '(B1)4번/5번출입구방향',
+      ),
+      '4, 5번 출구 엘리베이터 (1호기)',
     );
     expect(
       formatFacilityDisplayName(name: 'ELEVATOR', type: 'ELEVATOR'),
@@ -198,7 +206,7 @@ void main() {
         floorFrom: 'M1',
         floorTo: 'M2',
       ),
-      '승강기 1호기 (M1 ↔ M2)',
+      '엘리베이터 1호기 (M1 ↔ M2)',
     );
 
     // 12. 호선명과 역 방면이 붙어 있는 원천 설명
@@ -208,7 +216,7 @@ void main() {
         type: 'ELEVATOR',
         description: '(B2)2호선교대방향승강장4-4출입문근처,(B3)환승통로교대방면근처',
       ),
-      '2호선 교대 방면 승강기 7호기',
+      '2호선 교대 방면 엘리베이터 7호기',
     );
 
     // 13. 표내는곳·화장실옆·양재시민의숲역이 붙은 원천 설명
@@ -218,7 +226,7 @@ void main() {
         type: 'ELEVATOR',
         description: '(B1)표내는곳안쪽화장실옆(B3)판교역방향승강장3-1출입문앞',
       ),
-      '판교역 방면 승강기 2호기',
+      '판교역 방면 엘리베이터 2호기',
     );
     expect(
       formatFacilityDisplayName(
@@ -228,7 +236,7 @@ void main() {
             '(B1)표내는곳안쪽양재시민의숲역방향에스컬레이터'
             '(B3)양재시민의숲역방향승강장4-4출입문앞',
       ),
-      '양재시민의숲역 방면 승강기 3호기',
+      '양재시민의숲역 방면 엘리베이터 3호기',
     );
   });
 
@@ -244,7 +252,7 @@ void main() {
       '양재시민의숲역 방향 승강장 4-4 출입문 앞': '양재시민의숲역 방향 승강장 4-4 출입문 앞',
       '대합실 수유실 옆': '대합실 수유실 옆',
       '1번 출구 앞': '1번 출구 앞',
-      '2호선 교대 방면 승강기 7호기': '2호선 교대 방면 승강기 7호기',
+      '2호선 교대 방면 엘리베이터 7호기': '2호선 교대 방면 엘리베이터 7호기',
       '현장 안내와 다르면 시설 제보로 알려 주세요.': '현장 안내와 다르면 시설 제보로 알려 주세요.',
     };
     for (final entry in cases.entries) {
