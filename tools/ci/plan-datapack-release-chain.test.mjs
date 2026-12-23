@@ -429,8 +429,8 @@ test("candidate chain skips RC only for byte-identical candidate files and rerun
     assert.equal(rebound.output, "current=true\n");
 
     // 후보 파일 바이트가 전혀 바뀌지 않은 push에서만 건너뛴다.
-    await writeFile(path.join(origin, "README.md"), "unrelated\n");
-    git(origin, "add", "README.md");
+    await writeFile(path.join(origin, "tools/datapack/release/hash-evidence.json"), "{}\n");
+    git(origin, "add", "tools/datapack/release/hash-evidence.json");
     git(origin, "commit", "-q", "-m", "unrelated push after candidate");
     const commit3 = git(origin, "rev-parse", "HEAD");
     const unchanged = await runWithBefore(commit3, commit2);

@@ -184,8 +184,9 @@ test("RC chain은 RC 성공 뒤 main이 움직였으면 후보 파일이 그대�
     const rcSha = git(origin, "rev-parse", "HEAD");
     git(base, "clone", "-q", origin, clone);
     // unrelated push after RC: candidate files stay identical.
-    await writeFile(path.join(origin, "README.md"), "moved\n");
-    git(origin, "add", "README.md");
+    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await writeFile(path.join(origin, "tools/datapack/release/hash-evidence.json"), "{}\n");
+    git(origin, "add", "tools/datapack/release/hash-evidence.json");
     git(origin, "commit", "-q", "-m", "unrelated main move");
     const unrelatedSha = git(origin, "rev-parse", "HEAD");
 
