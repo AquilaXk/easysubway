@@ -37,7 +37,7 @@ class FacilityReportPhotoUploadIntent {
   Uri uploadUri(Uri baseUri, {bool isReleaseMode = kReleaseMode}) {
     final parsed = Uri.tryParse(uploadUrl.trim());
     if (parsed == null || (!parsed.hasScheme && parsed.hasAuthority)) {
-      throw const FacilityReportException(facilityReportSubmitFailureMessage);
+      throw FacilityReportException(facilityReportSubmitFailureMessage);
     }
     final resolved = parsed.hasScheme ? parsed : baseUri.resolveUri(parsed);
     final isLoopbackHttp =
@@ -47,7 +47,7 @@ class FacilityReportPhotoUploadIntent {
     if (resolved.userInfo.isNotEmpty ||
         resolved.host.isEmpty ||
         (resolved.scheme != 'https' && !isLoopbackHttp)) {
-      throw const FacilityReportException(facilityReportSubmitFailureMessage);
+      throw FacilityReportException(facilityReportSubmitFailureMessage);
     }
     return resolved;
   }
@@ -70,11 +70,11 @@ Map<String, String> _optionalStringMap(
     return const {};
   }
   if (value is! Map<String, Object?>) {
-    throw const FacilityReportException(facilityReportSubmitFailureMessage);
+    throw FacilityReportException(facilityReportSubmitFailureMessage);
   }
   return value.map((key, mapValue) {
     if (mapValue is! String) {
-      throw const FacilityReportException(facilityReportSubmitFailureMessage);
+      throw FacilityReportException(facilityReportSubmitFailureMessage);
     }
     return MapEntry(key, mapValue);
   });

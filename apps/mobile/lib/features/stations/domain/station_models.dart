@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import '../../../core/format/station_name_format.dart';
+import '../../../core/l10n/l10n.dart';
 import 'facility_status.dart';
 import 'station_line.dart';
 
@@ -37,19 +38,28 @@ class FavoriteStation {
 
   String get dataQualityLabel => _dataQualityLabel(dataQualityLevel);
 
-  String get dataSourceLabel => _dataSourceLabel(dataSourceType);
+  String get dataSourceLabel => dataSourceLabelOf(_koL10n);
 
-  String get lineLabel {
+  String dataSourceLabelOf(AppLocalizations l10n) =>
+      _dataSourceLabel(dataSourceType, l10n);
+
+  String get lineLabel => lineLabelOf(_koL10n);
+
+  String lineLabelOf(AppLocalizations l10n) {
     if (lines.isEmpty) {
-      return '노선 정보 없음';
+      return l10n.stationLineNoInfo;
     }
     return lines.map((line) => line.name).join(', ');
   }
 
-  String get semanticLabel {
-    return '즐겨찾기 역, $nameKo, $lineLabel, $region';
+  String get semanticLabel => semanticLabelOf(_koL10n);
+
+  String semanticLabelOf(AppLocalizations l10n) {
+    return l10n.favoriteStationSemantic(nameKo, lineLabelOf(l10n), region);
   }
 }
+
+final _koL10n = lookupAppLocalizations(const Locale('ko'));
 
 /// 로컬 즐겨찾기 키(stationId + lineId). lineId 빈 값은 역 전체(레거시).
 String favoriteStationLineKey(String stationId, [String? lineId]) =>
@@ -120,32 +130,42 @@ class StationSearchResult {
     return _dataQualityLabel(dataQualityLevel);
   }
 
-  String get dataSourceLabel => _dataSourceLabel(dataSourceType);
+  String get dataSourceLabel => dataSourceLabelOf(_koL10n);
 
-  String get lineLabel {
+  String dataSourceLabelOf(AppLocalizations l10n) =>
+      _dataSourceLabel(dataSourceType, l10n);
+
+  String get lineLabel => lineLabelOf(_koL10n);
+
+  String lineLabelOf(AppLocalizations l10n) {
     if (lines.isEmpty) {
-      return '노선 정보 없음';
+      return l10n.stationLineNoInfo;
     }
     return lines.map((line) => line.name).join(', ');
   }
 
-  String get distanceLabel {
+  String get distanceLabel => distanceLabelOf(_koL10n);
+
+  String distanceLabelOf(AppLocalizations l10n) {
     final distance = distanceMeters;
     if (distance == null) {
       return '';
     }
-    if (distance < 1000) {
-      return '현재 위치에서 ${distance}m';
-    }
-    return '현재 위치에서 ${(distance / 1000).toStringAsFixed(1)}km';
+    final formatted = distance < 1000
+        ? '${distance}m'
+        : '${(distance / 1000).toStringAsFixed(1)}km';
+    return l10n.stationDistanceFromHere(formatted);
   }
 
-  String get semanticLabel {
-    final distance = distanceLabel;
+  String get semanticLabel => semanticLabelOf(_koL10n);
+
+  String semanticLabelOf(AppLocalizations l10n) {
+    final distance = distanceLabelOf(l10n);
+    final line = lineLabelOf(l10n);
     if (distance.isEmpty) {
-      return '$nameKo, $lineLabel, $region';
+      return '$nameKo, $line, $region';
     }
-    return '$nameKo, $distance, $lineLabel, $region';
+    return '$nameKo, $distance, $line, $region';
   }
 }
 
@@ -322,19 +342,26 @@ class StationDetail {
 
   String get dataQualityLabel => _dataQualityLabel(dataQualityLevel);
 
-  String get dataSourceLabel => _dataSourceLabel(dataSourceType);
+  String get dataSourceLabel => dataSourceLabelOf(_koL10n);
 
-  String get lineLabel {
+  String dataSourceLabelOf(AppLocalizations l10n) =>
+      _dataSourceLabel(dataSourceType, l10n);
+
+  String get lineLabel => lineLabelOf(_koL10n);
+
+  String lineLabelOf(AppLocalizations l10n) {
     if (lines.isEmpty) {
-      return '노선 정보 없음';
+      return l10n.stationLineNoInfo;
     }
     return lines.map((line) => line.name).join(', ');
   }
 
   String get displayName => formatKoreanStationName(nameKo);
 
-  String get semanticLabel {
-    return '$displayName 자세한 안내, $lineLabel';
+  String get semanticLabel => semanticLabelOf(_koL10n);
+
+  String semanticLabelOf(AppLocalizations l10n) {
+    return l10n.stationDetailSemantic(displayName, lineLabelOf(l10n));
   }
 }
 
@@ -403,17 +430,22 @@ class StationExitInfo {
 
   bool get hasCoordinate => latitude != null && longitude != null;
 
-  String? get stairPathLabel {
+  String? get stairPathLabel => stairPathLabelOf(_koL10n);
+
+  String? stairPathLabelOf(AppLocalizations l10n) {
     return switch (hasStairOnlyPath) {
-      StairOnlyPathStatus.present => '계단만 있는 길 있음',
-      StairOnlyPathStatus.absent => '계단 없는 이동 가능',
+      StairOnlyPathStatus.present => l10n.stationExitStairPresent,
+      StairOnlyPathStatus.absent => l10n.stationExitStairAbsent,
       StairOnlyPathStatus.unknown => null,
     };
   }
 
   String get confidenceLabel => _dataConfidenceLabel(dataConfidence);
 
-  String get dataSourceLabel => _dataSourceLabel(dataSourceType);
+  String get dataSourceLabel => dataSourceLabelOf(_koL10n);
+
+  String dataSourceLabelOf(AppLocalizations l10n) =>
+      _dataSourceLabel(dataSourceType, l10n);
 
   String get fieldValidationLabel =>
       _fieldValidationLabel(fieldValidationStatus);
@@ -421,22 +453,28 @@ class StationExitInfo {
   String get verificationStatusLabel =>
       _fieldVerificationStatusLabel(fieldValidationStatus);
 
-  String get semanticLabel {
+  String get semanticLabel => semanticLabelOf(_koL10n);
+
+  String semanticLabelOf(AppLocalizations l10n) {
     final parts = <String>[name];
     final desc = description.trim();
     if (desc.isNotEmpty) {
       parts.add(desc);
     }
-    final stairLabel = stairPathLabel;
+    final stairLabel = stairPathLabelOf(l10n);
     if (stairLabel != null) {
       parts.add(stairLabel);
     }
     if (hasNearbyDoorHint) {
-      parts.add('출구와 가까운 하차문 ${nearbyDoorHint!.trim()}');
+      parts.add(l10n.stationExitNearDoorSemantic(nearbyDoorHint!.trim()));
     }
     final verifiedAt = lastVerifiedAt.trim();
     if (verifiedAt.isNotEmpty) {
-      parts.add('최근 확인 ${stationVerifiedRelativeLabel(verifiedAt)}');
+      parts.add(
+        l10n.stationExitVerifiedRecently(
+          stationVerifiedRelativeLabel(verifiedAt, l10n: l10n),
+        ),
+      );
     }
     return parts.join(', ');
   }
@@ -514,47 +552,64 @@ class StationFacilityInfo {
   final String lastUpdatedAt;
   final String fieldValidationStatus;
 
-  String get typeLabel {
+  String get typeLabel => typeLabelOf(_koL10n);
+
+  String typeLabelOf(AppLocalizations l10n) {
     return switch (type) {
-      'ELEVATOR' => '엘리베이터',
-      'ESCALATOR' => '에스컬레이터',
-      'WHEELCHAIR_LIFT' => '휠체어 리프트',
-      'RAMP' => '경사로',
-      'ACCESSIBLE_TOILET' => '장애인 화장실',
-      'TOILET' => '화장실',
-      'NURSING_ROOM' => '수유실',
-      'CUSTOMER_CENTER' => '고객센터',
-      'STATION_OFFICE' => '역무실',
-      _ => '시설',
+      'ELEVATOR' => l10n.facilityNameElevator,
+      'ESCALATOR' => l10n.facilityNameEscalator,
+      'WHEELCHAIR_LIFT' => l10n.facilityNameWheelchairLift,
+      'RAMP' => l10n.facilityTypeRamp,
+      'ACCESSIBLE_TOILET' => l10n.facilityTypeAccessibleToilet,
+      'TOILET' => l10n.facilityTypeToilet,
+      'NURSING_ROOM' => l10n.facilityTypeNursingRoom,
+      'CUSTOMER_CENTER' => l10n.facilityTypeCustomerCenter,
+      'STATION_OFFICE' => l10n.facilityTypeStationOffice,
+      _ => l10n.facilityNameFacility,
     };
   }
 
-  String get statusLabel {
+  String get statusLabel => statusLabelOf(_koL10n);
+
+  String statusLabelOf(AppLocalizations l10n) {
     return switch (status) {
-      'NORMAL' => '정상',
-      'BROKEN' => '고장',
-      'UNDER_CONSTRUCTION' => '공사 중',
-      'CONSTRUCTION' => '공사 중',
-      'CLOSED' => '폐쇄',
-      'UNKNOWN' => '정상 운행',
-      'USER_REPORTED' => '제보됨',
-      'ADMIN_VERIFIED' => '확인 완료',
-      'NEEDS_REPORT' => '현장 확인',
-      'NEEDS_CHECK' => '정상 운행',
-      _ => '정상 운행',
+      'NORMAL' => l10n.facilityStatusNormalLabel,
+      'BROKEN' => l10n.facilityStatusBrokenShort,
+      'UNDER_CONSTRUCTION' ||
+      'CONSTRUCTION' => l10n.facilityStatusUnderConstruction,
+      'CLOSED' => l10n.facilityStatusClosed,
+      'USER_REPORTED' => l10n.facilityStatusUserReported,
+      'ADMIN_VERIFIED' => l10n.facilityStatusAdminVerified,
+      'NEEDS_REPORT' => l10n.facilityStatusNeedsFieldCheck,
+      _ => l10n.facilityStatusNormalTitle,
     };
   }
 
   FacilityStatusPresentation get statusPresentation =>
-      facilityStatusPresentation(status);
+      statusPresentationOf(_koL10n);
+
+  FacilityStatusPresentation statusPresentationOf(AppLocalizations l10n) =>
+      facilityStatusPresentation(status, l10n);
 
   String get severityLabel => statusPresentation.severityLabel;
 
+  String severityLabelOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).severityLabel;
+
   String get statusTitle => statusPresentation.statusTitle;
+
+  String statusTitleOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).statusTitle;
 
   String get nextActionLabel => statusPresentation.nextActionLabel;
 
+  String nextActionLabelOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).nextActionLabel;
+
   String get nextActionDescription => statusPresentation.nextActionDescription;
+
+  String nextActionDescriptionOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).nextActionDescription;
 
   bool get needsAttention => statusPresentation.needsAttention;
 
@@ -562,7 +617,10 @@ class StationFacilityInfo {
 
   String get confidenceLabel => _dataConfidenceLabel(dataConfidence);
 
-  String get dataSourceLabel => _dataSourceLabel(dataSourceType);
+  String get dataSourceLabel => dataSourceLabelOf(_koL10n);
+
+  String dataSourceLabelOf(AppLocalizations l10n) =>
+      _dataSourceLabel(dataSourceType, l10n);
 
   String get fieldValidationLabel =>
       _fieldValidationLabel(fieldValidationStatus);
@@ -570,10 +628,13 @@ class StationFacilityInfo {
   String get verificationStatusLabel =>
       _fieldVerificationStatusLabel(fieldValidationStatus);
 
-  String get locationLabel => formatFacilityLocationLabel(
+  String get locationLabel => locationLabelOf(_koL10n);
+
+  String locationLabelOf(AppLocalizations l10n) => formatFacilityLocationLabel(
     description: description,
     floorFrom: floorFrom,
     floorTo: floorTo,
+    l10n: l10n,
   );
 
   /// 원천이 UNKNOWN/빈 값일 때는 운행 상태를 단정하지 않는다.
@@ -584,14 +645,16 @@ class StationFacilityInfo {
 
   /// 상세 화면에서 보여 줄 구체적 위치 설명. 설치 대수 요약·미설치 로그처럼
   /// 시설별 상세가 없는 문구는 빈 값으로 둔다.
-  String get detailLocationLabel {
+  String get detailLocationLabel => detailLocationLabelOf(_koL10n);
+
+  String detailLocationLabelOf(AppLocalizations l10n) {
     final raw = description.trim();
     if (raw.isEmpty || _aggregateFacilityDescriptionPattern.hasMatch(raw)) {
       return '';
     }
-    final label = _facilityUserLocationLabel(raw);
+    final label = _facilityUserLocationLabel(raw, l10n);
     if (label.isEmpty ||
-        label == '미설치' ||
+        label == l10n.stationFacilityNotInstalled ||
         _countOnlyLocationPattern.hasMatch(label)) {
       return '';
     }
@@ -600,16 +663,18 @@ class StationFacilityInfo {
 
   /// 교통약자정보 표의 값 칸에 넣을 위치·설치 대수 요약.
   /// 위치 설명이 없으면 층, 그것도 없으면 설치 사실만 적는다.
-  String get accessibilitySummaryValue {
-    final detail = detailLocationLabel;
+  String get accessibilitySummaryValue => accessibilitySummaryValueOf(_koL10n);
+
+  String accessibilitySummaryValueOf(AppLocalizations l10n) {
+    final detail = detailLocationLabelOf(l10n);
     if (detail.isNotEmpty) {
       return detail;
     }
     final raw = description.trim();
     if (raw.isNotEmpty) {
-      final countMatch = _installedCountLabelPattern.firstMatch(raw);
+      final countMatch = _installedCountNumberPattern.firstMatch(raw);
       if (countMatch != null) {
-        return countMatch.group(1)!;
+        return l10n.stationFacilityCountInstalled(countMatch.group(1)!);
       }
       final normalized = _normalizeFacilityLocationSpacing(
         raw
@@ -630,7 +695,7 @@ class StationFacilityInfo {
     if (floor.isNotEmpty) {
       return floor;
     }
-    return '설치';
+    return l10n.stationFacilityInstalled;
   }
 
   /// 상세 화면에서 보여 줄 층 정보(예: `B1 ↔ 1F`). 없으면 빈 값.
@@ -651,12 +716,15 @@ class StationFacilityInfo {
 
   /// 사용자 친화적 한국어 표준 시설 명칭.
   /// (예: '1번 출구 엘리베이터', '승강기 2호기 (지상 ↔ 대합실)', '한대앞 방면 승강기 2호기')
-  String get displayName => formatFacilityDisplayName(
+  String get displayName => displayNameOf(_koL10n);
+
+  String displayNameOf(AppLocalizations l10n) => formatFacilityDisplayName(
     name: name,
     type: type,
     description: description,
     floorFrom: floorFrom,
     floorTo: floorTo,
+    l10n: l10n,
   );
 }
 
@@ -949,7 +1017,7 @@ String _fieldValidationLabel(String fieldValidationStatus) => '';
 
 String _fieldVerificationStatusLabel(String fieldValidationStatus) => '';
 
-final _installedCountLabelPattern = RegExp(r'(\d+대\s*설치)');
+final _installedCountNumberPattern = RegExp(r'(\d+)\s*대\s*설치');
 final _countMetaPattern = RegExp(r'\(?\s*count\s*=\s*\d+\s*\)?');
 final _fieldVerificationMetaPattern = RegExp(r'현장\s*(검[증]됨|검[증] 전|재확인\s*필요)');
 final _adminVerifiedMetaPattern = RegExp(r'관리자\s*검[수]');
@@ -965,27 +1033,29 @@ String formatFacilityLocationLabel({
   required String description,
   required String floorFrom,
   required String floorTo,
+  AppLocalizations? l10n,
 }) {
-  final descriptionLabel = _facilityUserLocationLabel(description);
+  final labels = l10n ?? _koL10n;
+  final descriptionLabel = _facilityUserLocationLabel(description, labels);
   if (descriptionLabel.isNotEmpty) {
     return descriptionLabel;
   }
   if (floorFrom.trim().isNotEmpty && floorTo.trim().isNotEmpty) {
     return '$floorFrom-$floorTo';
   }
-  return '역내 위치 안내 참조';
+  return labels.stationFacilityLocationRef;
 }
 
-String _facilityUserLocationLabel(String description) {
+String _facilityUserLocationLabel(String description, AppLocalizations labels) {
   var label = description.trim();
   // 정적 데이터팩의 개발자·감사용 로그성 문자열 정제(미설치(count=0) 등)
   if (label.contains('미설치')) {
-    return '미설치';
+    return labels.stationFacilityNotInstalled;
   }
   // 공공데이터 API/운영기관 기준 n대 설치 정보 정제
-  final countMatch = _installedCountLabelPattern.firstMatch(label);
+  final countMatch = _installedCountNumberPattern.firstMatch(label);
   if (countMatch != null) {
-    return countMatch.group(1)!;
+    return labels.stationFacilityCountInstalled(countMatch.group(1)!);
   }
   label = label.replaceAll(_countMetaPattern, '');
   label = label.replaceAll(_fieldVerificationMetaPattern, '');
@@ -1003,14 +1073,13 @@ String _facilityUserLocationLabel(String description) {
 String _normalizeFacilityLocationSpacing(String label) =>
     normalizeFacilityDescriptionSpacing(label);
 
-String _dataSourceLabel(String dataSourceType) {
+String _dataSourceLabel(String dataSourceType, AppLocalizations l10n) {
   return switch (dataSourceType) {
-    'OFFICIAL_API' => '공식 안내',
-    'OFFICIAL_FILE' => '공식 안내',
-    'OPERATOR_PAGE' => '운영기관 안내',
-    'USER_REPORT' => '이용자 제보',
-    'ADMIN_VERIFIED' => '확인된 안내',
-    'PARTNER_FEED' => '연계 안내',
+    'OFFICIAL_API' || 'OFFICIAL_FILE' => l10n.stationDataSourceOfficial,
+    'OPERATOR_PAGE' => l10n.stationDataSourceOperator,
+    'USER_REPORT' => l10n.stationDataSourceUserReport,
+    'ADMIN_VERIFIED' => l10n.stationDataSourceAdminVerified,
+    'PARTNER_FEED' => l10n.stationDataSourcePartnerFeed,
     _ => '',
   };
 }
@@ -1018,7 +1087,12 @@ String _dataSourceLabel(String dataSourceType) {
 /// 확인 시점('YYYY-MM-DD' 또는 ISO datetime)을 오늘 기준 상대 표현으로 바꾼다.
 /// '오늘 / 어제 / n일 전 / n주 전'으로 최신성을 한눈에 보여주고, 파싱 불가·미래·
 /// 4주 이상 과거는 원문 날짜를 그대로 둬 오래된 안내는 정확한 날짜로 드러낸다.
-String stationVerifiedRelativeLabel(String rawVerifiedAt, {DateTime? now}) {
+String stationVerifiedRelativeLabel(
+  String rawVerifiedAt, {
+  DateTime? now,
+  AppLocalizations? l10n,
+}) {
+  final labels = l10n ?? _koL10n;
   final raw = rawVerifiedAt.trim();
   if (raw.isEmpty) {
     return raw;
@@ -1039,16 +1113,16 @@ String stationVerifiedRelativeLabel(String rawVerifiedAt, {DateTime? now}) {
     return raw;
   }
   if (days == 0) {
-    return '오늘';
+    return labels.stationVerifiedToday;
   }
   if (days == 1) {
-    return '어제';
+    return labels.stationVerifiedYesterday;
   }
   if (days < 7) {
-    return '$days일 전';
+    return labels.stationVerifiedDaysAgo(days);
   }
   if (days < 28) {
-    return '${days ~/ 7}주 전';
+    return labels.stationVerifiedWeeksAgo(days ~/ 7);
   }
   return raw;
 }

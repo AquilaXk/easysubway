@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../design_tokens.dart';
@@ -246,7 +247,7 @@ class _SheetButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       key: const Key('routeMapLineSheetButton'),
-      tooltip: '노선 선택',
+      tooltip: context.l10n.routeMapLineSelect,
       onPressed: onPressed,
       style: IconButton.styleFrom(
         shape: CircleBorder(
@@ -354,7 +355,7 @@ class _SheetHeader extends StatelessWidget {
             child: Semantics(
               header: true,
               child: Text(
-                '노선 선택',
+                context.l10n.routeMapLineSelect,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: _sheetTitleFontSize,
@@ -365,7 +366,7 @@ class _SheetHeader extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: '닫기',
+            tooltip: context.l10n.commonClose,
             onPressed: () => Navigator.of(context).pop(),
             icon: AppSvgIcon.tabler(
               'x',
@@ -409,7 +410,7 @@ class _LineTable extends StatelessWidget {
         children: [
           _SheetCell(
             key: const Key('routeMapLineSheetAll'),
-            label: '전체 노선',
+            label: context.l10n.routeMapLineAll,
             selected: selectedLineId == null,
             centered: true,
             onTap: () => onSelected(null),

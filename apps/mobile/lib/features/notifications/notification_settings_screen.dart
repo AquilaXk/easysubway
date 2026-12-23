@@ -35,6 +35,12 @@ class _NotificationSettingsScreenState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.l10n = context.l10n;
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -47,7 +53,7 @@ class _NotificationSettingsScreenState
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('notificationSettingsAppBar'),
-        title: '알림 설정',
+        title: context.l10n.settingsNotificationSettings,
         dividerKey: const Key('notificationSettingsHeaderDivider'),
       ),
       body: SafeArea(
@@ -95,22 +101,21 @@ class _NotificationSettingsScreenState
     if (provider == null || _isRequestingNotificationPermission) {
       return;
     }
+    final l10n = context.l10n;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('알림 받기'),
-        content: const Text(
-          '즐겨찾는 역과 경로의 시설 변경, 제보 진행 상황, 최신 안내를 알립니다. 알림은 설정에서 변경합니다.',
-        ),
+        title: Text(l10n.notificationPermissionDialogTitle),
+        content: Text(l10n.notificationPermissionDialogBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('나중에'),
+            child: Text(l10n.notificationPermissionLater),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('켜기'),
+            child: Text(l10n.notificationPermissionAllow),
           ),
         ],
       ),
@@ -132,8 +137,8 @@ class _NotificationSettingsScreenState
       setState(() {
         _notificationPermissionMessage =
             status == NotificationPermissionStatus.granted
-            ? '알림이 켜졌어요.'
-            : '휴대전화 설정에서 알림을 허용해 주세요.';
+            ? l10n.notificationPermissionGranted
+            : l10n.notificationPermissionDeniedHint;
       });
     } on NotificationSettingsException catch (error) {
       if (!mounted) {
@@ -152,7 +157,9 @@ class _NotificationSettingsScreenState
         return;
       }
       setState(() {
-        _notificationPermissionMessage = _notificationPermissionErrorMessage;
+        _notificationPermissionMessage = _notificationPermissionErrorMessage(
+          l10n,
+        );
       });
     } finally {
       if (mounted) {
@@ -191,6 +198,7 @@ class _NotificationSettingsContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final settings = state.settings!;
     final isSaving = state.isSaving;
     final subOptionsEnabled = !isSaving && isMasterPushAlertsEnabled;
@@ -217,22 +225,24 @@ class _NotificationSettingsContent extends StatelessWidget {
               tiles: [
                 _NotificationSwitchTile(
                   key: const Key('notificationSwitch-masterPushAlerts'),
-                  title: '푸시 알림 받기',
+                  title: l10n.notificationMasterPush,
                   value: isMasterPushAlertsEnabled,
                   enabled: !isSaving,
                   onChanged: onMasterPushAlertsChanged,
                 ),
               ],
             ),
-            const SubwaySettingsSectionHeader(title: '이용 및 시설 알림'),
+            SubwaySettingsSectionHeader(title: l10n.notificationSectionUsage),
             _NotificationSwitchGroup(
               tiles: [
                 _NotificationSwitchTile(
                   key: const Key(
                     'notificationSwitch-favoriteStationFacilityAlerts',
                   ),
-                  title: '역 시설 알림',
-                  subtitle: keepWordsWhole('즐겨찾는 역의 승강기·리프트 고장·점검'),
+                  title: l10n.notificationStationFacilityTitle,
+                  subtitle: keepWordsWhole(
+                    l10n.notificationStationFacilitySubtitle,
+                  ),
                   value: settings.favoriteStationFacilityAlerts,
                   enabled: subOptionsEnabled,
                   onChanged: onFavoriteStationFacilityAlertsChanged,
@@ -241,21 +251,23 @@ class _NotificationSettingsContent extends StatelessWidget {
                   key: const Key(
                     'notificationSwitch-favoriteRouteFacilityAlerts',
                   ),
-                  title: '경로 시설 알림',
-                  subtitle: keepWordsWhole('저장한 경로의 환승 편의시설 운행 상태'),
+                  title: l10n.notificationRouteFacilityTitle,
+                  subtitle: keepWordsWhole(
+                    l10n.notificationRouteFacilitySubtitle,
+                  ),
                   value: settings.favoriteRouteFacilityAlerts,
                   enabled: subOptionsEnabled,
                   onChanged: onFavoriteRouteFacilityAlertsChanged,
                 ),
               ],
             ),
-            const SubwaySettingsSectionHeader(title: '공지 및 서비스 안내'),
+            SubwaySettingsSectionHeader(title: l10n.notificationSectionNotice),
             _NotificationSwitchGroup(
               tiles: [
                 _NotificationSwitchTile(
                   key: const Key('notificationSwitch-dataQualityAlerts'),
-                  title: '최신 안내 알림',
-                  subtitle: '서비스 점검 및 지하철 운행 공지',
+                  title: l10n.notificationDataQualityTitle,
+                  subtitle: l10n.notificationDataQualitySubtitle,
                   value: settings.dataQualityAlerts,
                   enabled: subOptionsEnabled,
                   onChanged: onDataQualityAlertsChanged,
@@ -272,7 +284,7 @@ class _NotificationSettingsContent extends StatelessWidget {
             child: Semantics(
               key: const Key('notificationSettingsSavingIndicator'),
               liveRegion: true,
-              label: '알림 설정 저장 중',
+              label: l10n.notificationSettingsSavingSemantics,
               child: const LinearProgressIndicator(minHeight: 2),
             ),
           ),
@@ -294,7 +306,11 @@ class _NotificationPermissionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = isRequestingNotificationPermission ? '알림 확인 중' : '알림 켜기';
+    final l10n = context.l10n;
+    final idleLabel = l10n.notificationPermissionEnable;
+    final label = isRequestingNotificationPermission
+        ? l10n.notificationPermissionCheckingLabel
+        : idleLabel;
     return Padding(
       padding: const EdgeInsets.only(bottom: EasySubwaySpacing.md),
       child: Column(
@@ -321,8 +337,8 @@ class _NotificationPermissionSection extends StatelessWidget {
                         context,
                       ).contentSecondary,
                       title: isRequestingNotificationPermission
-                          ? '확인 중'
-                          : '알림 켜기',
+                          ? l10n.notificationPermissionCheckingShort
+                          : idleLabel,
                       enabled: !isRequestingNotificationPermission,
                       onTap: onRequestNotificationPermission,
                       trailing: isRequestingNotificationPermission
@@ -358,8 +374,10 @@ class _NotificationSettingsMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final shouldShowNextAction =
-        _shouldShowNotificationRegistrationFailureNextAction(message);
+        _shouldShowNotificationRegistrationFailureNextAction(message, l10n);
+    final nextAction = l10n.notificationRegistrationFailureNextAction;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,9 +403,9 @@ class _NotificationSettingsMessage extends StatelessWidget {
             container: true,
             excludeSemantics: true,
             liveRegion: true,
-            label: '도움말, $_notificationRegistrationFailureNextAction',
+            label: l10n.notificationHelpSemantics(nextAction),
             child: Text(
-              _notificationRegistrationFailureNextAction,
+              nextAction,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: EasySubwayPalette.of(context).mutedText,
                 height: 1.35,
@@ -400,9 +418,12 @@ class _NotificationSettingsMessage extends StatelessWidget {
   }
 }
 
-bool _shouldShowNotificationRegistrationFailureNextAction(String message) {
-  return message == _deviceRegistrationErrorMessage ||
-      message == _notificationPermissionErrorMessage;
+bool _shouldShowNotificationRegistrationFailureNextAction(
+  String message,
+  AppLocalizations l10n,
+) {
+  return message == _deviceRegistrationErrorMessage(l10n) ||
+      message == _notificationPermissionErrorMessage(l10n);
 }
 
 class _NotificationSwitchTile extends StatelessWidget {
@@ -423,10 +444,14 @@ class _NotificationSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Semantics(
       container: true,
       excludeSemantics: true,
-      label: '$title ${value ? '켜짐' : '꺼짐'}',
+      label: l10n.notificationSwitchSemantics(
+        title,
+        value ? l10n.settingsOn : l10n.settingsOff,
+      ),
       hint: subtitle,
       toggled: value,
       enabled: enabled,
@@ -469,7 +494,7 @@ class _NotificationSettingsLoading extends StatelessWidget {
     return Center(
       child: Semantics(
         liveRegion: true,
-        label: '알림 설정 불러오는 중',
+        label: context.l10n.notificationSettingsLoadingSemantics,
         child: const CircularProgressIndicator(),
       ),
     );
@@ -507,7 +532,7 @@ class _NotificationSettingsFailure extends StatelessWidget {
           key: const Key('notificationSettingsRetryButton'),
           onPressed: onRetry,
           icon: const AppSvgIcon.tabler('refresh', size: 20),
-          label: const Text('다시 시도'),
+          label: Text(context.l10n.commonRetry),
         ),
       ],
     );

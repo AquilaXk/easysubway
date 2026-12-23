@@ -6,6 +6,7 @@ import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/external/kakao_map_configuration.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
@@ -56,16 +57,16 @@ enum _StationExitMapFailure {
   network,
   unavailable;
 
-  String get message => switch (this) {
-    auth => '지도 인증에 실패했습니다.',
-    network => '네트워크 오류가 발생했습니다.',
-    unavailable => '지도 미리보기를 표시하지 못했습니다.',
+  String message(AppLocalizations l10n) => switch (this) {
+    auth => l10n.stationExitMapAuthFailed,
+    network => l10n.stationExitMapNetworkFailed,
+    unavailable => l10n.stationExitMapUnavailableFailed,
   };
 
-  String get detail => switch (this) {
-    auth => '지도 미리보기를 표시할 수 없어요.',
-    network => '네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
-    unavailable => '지도 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
+  String detail(AppLocalizations l10n) => switch (this) {
+    auth => l10n.stationExitMapAuthDetail,
+    network => l10n.stationExitMapNetworkDetail,
+    unavailable => l10n.stationExitMapUnavailableDetail,
   };
 }
 
@@ -216,10 +217,11 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     final retryColor = MediaQuery.highContrastOf(context)
         ? EasySubwayPalette.of(context).highContrastPrimary
         : EasySubwayPalette.of(context).interactionOnBrand;
+    final l10n = context.l10n;
     if (widget.nativeAppKey.trim().isEmpty || !nativeSdkInitialized) {
       return _MapMessagePanel(
-        message: _StationExitMapFailure.unavailable.message,
-        detail: _StationExitMapFailure.unavailable.detail,
+        message: _StationExitMapFailure.unavailable.message(l10n),
+        detail: _StationExitMapFailure.unavailable.detail(l10n),
         action: canRetrySdkInit
             ? TextButton(
                 key: const Key('stationExitMapRetryButton'),
@@ -230,7 +232,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
                     EasySubwayTouchTarget.iconOnly,
                   ),
                 ),
-                child: const Text('다시 시도'),
+                child: Text(l10n.commonRetry),
               )
             : null,
       );
@@ -238,8 +240,8 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     final mapFailure = _mapFailure;
     if (mapFailure != null) {
       return _MapMessagePanel(
-        message: mapFailure.message,
-        detail: mapFailure.detail,
+        message: mapFailure.message(l10n),
+        detail: mapFailure.detail(l10n),
         action: TextButton(
           key: const Key('stationExitMapRetryButton'),
           onPressed: _retry,
@@ -247,7 +249,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
             foregroundColor: retryColor,
             minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
           ),
-          child: const Text('다시 시도'),
+          child: Text(l10n.commonRetry),
         ),
       );
     }
@@ -306,7 +308,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '지도 앱에서 보기',
+                      l10n.stationExitMapOpenInApp,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).text,
                         fontSize: 11,
@@ -322,8 +324,13 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
             Semantics(
               button: true,
               label: selectedTarget.usesStationFallback
-                  ? '${selectedExit.name} 지도 앱에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다'
-                  : '${widget.station.displayName} ${selectedExit.name} 지도 앱에서 보기, 새 앱이 열립니다',
+                  ? l10n.stationExitMapOpenInAppFallbackSemantics(
+                      selectedExit.name,
+                    )
+                  : l10n.stationExitMapOpenInAppSemantics(
+                      widget.station.displayName,
+                      selectedExit.name,
+                    ),
               onTap: widget.onOpenSelected,
               child: ExcludeSemantics(
                 child: GestureDetector(

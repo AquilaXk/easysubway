@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../../core/l10n/l10n.dart';
 import '../../core/network/api_client.dart';
 import '../../mobile_error_reporter.dart';
 
@@ -218,14 +219,19 @@ class RealtimeTrainCongestionQuery {
 }
 
 enum RealtimeTrainCongestionGrade {
-  relaxed('여유'),
-  normal('보통'),
-  caution('주의'),
-  crowded('혼잡');
+  relaxed,
+  normal,
+  caution,
+  crowded;
 
-  const RealtimeTrainCongestionGrade(this.label);
+  String get label => labelOf(lookupAppLocalizations(const Locale('ko')));
 
-  final String label;
+  String labelOf(AppLocalizations l10n) => switch (this) {
+    RealtimeTrainCongestionGrade.relaxed => l10n.realtimeCongestionRelaxed,
+    RealtimeTrainCongestionGrade.normal => l10n.realtimeCongestionNormal,
+    RealtimeTrainCongestionGrade.caution => l10n.realtimeCongestionCaution,
+    RealtimeTrainCongestionGrade.crowded => l10n.realtimeCongestionCrowded,
+  };
 
   static RealtimeTrainCongestionGrade? fromLabel(String value) {
     return switch (value.trim()) {

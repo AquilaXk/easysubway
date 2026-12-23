@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/l10n/l10n.dart';
 import '../domain/facility_status.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../mobile_error_reporter.dart';
@@ -13,6 +14,7 @@ import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 
+final _koDetailL10n = lookupAppLocalizations(const Locale('ko'));
 const _favoriteStationStatusErrorMessage = '즐겨찾기를 확인하지 못했어요.';
 const _favoriteStationChangeErrorMessage = '즐겨찾기를 바꾸지 못했어요.';
 
@@ -124,27 +126,38 @@ class StationDetailState {
     return facilities.where((facility) => facility.needsAttention).length;
   }
 
-  String get facilityAttentionSummary {
+  String get facilityAttentionSummary =>
+      facilityAttentionSummaryOf(_koDetailL10n);
+
+  String facilityAttentionSummaryOf(AppLocalizations l10n) {
     final count = attentionFacilityCount;
     if (count == 0) {
       return '';
     }
     return buildFacilityAttentionSummary(
       facilities.map((facility) => facility.status),
+      l10n,
     );
   }
 
-  String get facilityAttentionSemanticLabel {
+  String get facilityAttentionSemanticLabel =>
+      facilityAttentionSemanticLabelOf(_koDetailL10n);
+
+  String facilityAttentionSemanticLabelOf(AppLocalizations l10n) {
     final count = attentionFacilityCount;
     if (count == 0) {
-      return '다시 볼 시설이 없어요';
+      return l10n.facilityAttentionNoneState;
     }
     return buildFacilityAttentionSemanticLabel(
       facilities.map((facility) => facility.status),
+      l10n,
     );
   }
 
-  List<StationLayoutSummaryItem> get layoutSummaryItems {
+  List<StationLayoutSummaryItem> get layoutSummaryItems =>
+      layoutSummaryItemsOf(_koDetailL10n);
+
+  List<StationLayoutSummaryItem> layoutSummaryItemsOf(AppLocalizations l10n) {
     final items = <StationLayoutSummaryItem>[];
     // 역 전체 구조를 짧게 보여주기 위해 엘리베이터 연결 출구를 우선 시작점으로 삼는다.
     final accessibleExit = exits
@@ -162,25 +175,33 @@ class StationDetailState {
       items.add(
         StationLayoutSummaryItem(
           svgIconName: facility.layoutSummarySvgIconName,
-          text: facility.typeLabel,
+          text: facility.typeLabelOf(l10n),
         ),
       );
     }
 
     if (items.isNotEmpty) {
       items.add(
-        const StationLayoutSummaryItem(svgIconName: 'train', text: '승강장'),
+        StationLayoutSummaryItem(
+          svgIconName: 'train',
+          text: l10n.stationTagPlatform,
+        ),
       );
     }
     return List.unmodifiable(items);
   }
 
-  String get layoutSummarySemanticLabel {
-    final items = layoutSummaryItems;
+  String get layoutSummarySemanticLabel =>
+      layoutSummarySemanticLabelOf(_koDetailL10n);
+
+  String layoutSummarySemanticLabelOf(AppLocalizations l10n) {
+    final items = layoutSummaryItemsOf(l10n);
     if (items.isEmpty) {
-      return '역 안 이동 안내가 아직 없어요';
+      return l10n.stationLayoutEmpty;
     }
-    return '역 안 이동 안내, ${items.map((item) => item.text).join(', ')}';
+    return l10n.stationLayoutSemantic(
+      items.map((item) => item.text).join(', '),
+    );
   }
 
   List<StationFacilityInfo> _layoutSummaryFacilities() {

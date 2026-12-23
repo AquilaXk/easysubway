@@ -1,3 +1,5 @@
+import '../../core/l10n/l10n.dart';
+import '../../core/l10n/station_name_l10n.dart';
 import '../stations/domain/facility_status.dart';
 import '../stations/domain/station_models.dart';
 
@@ -57,57 +59,80 @@ class FavoriteFacility {
   final String lastUpdatedAt;
   final String addedAt;
 
-  String get stationLabel => '$stationNameKo역';
+  String get stationLabel => stationLabelOf(_koFavoriteL10n);
 
-  String get displayName => formatFacilityDisplayName(
+  String stationLabelOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(l10n, stationNameKo);
+
+  String get displayName => displayNameOf(_koFavoriteL10n);
+
+  String displayNameOf(AppLocalizations l10n) => formatFacilityDisplayName(
     name: name,
     type: type,
     description: description,
     floorFrom: floorFrom,
     floorTo: floorTo,
+    l10n: l10n,
   );
 
-  String get typeLabel {
+  String get typeLabel => typeLabelOf(_koFavoriteL10n);
+
+  String typeLabelOf(AppLocalizations l10n) {
     return switch (type) {
-      'ELEVATOR' => '엘리베이터',
-      'ESCALATOR' => '에스컬레이터',
-      'WHEELCHAIR_LIFT' => '휠체어 리프트',
-      'RAMP' => '경사로',
-      'ACCESSIBLE_TOILET' => '장애인 화장실',
-      'TOILET' => '화장실',
-      'NURSING_ROOM' => '수유실',
-      'CUSTOMER_CENTER' => '고객센터',
-      'STATION_OFFICE' => '역무실',
-      _ => '시설',
+      'ELEVATOR' => l10n.facilityNameElevator,
+      'ESCALATOR' => l10n.facilityNameEscalator,
+      'WHEELCHAIR_LIFT' => l10n.facilityNameWheelchairLift,
+      'RAMP' => l10n.facilityTypeRamp,
+      'ACCESSIBLE_TOILET' => l10n.facilityTypeAccessibleToilet,
+      'TOILET' => l10n.facilityTypeToilet,
+      'NURSING_ROOM' => l10n.facilityTypeNursingRoom,
+      'CUSTOMER_CENTER' => l10n.facilityTypeCustomerCenter,
+      'STATION_OFFICE' => l10n.facilityTypeStationOffice,
+      _ => l10n.facilityNameFacility,
     };
   }
 
-  String get statusLabel {
+  String get statusLabel => statusLabelOf(_koFavoriteL10n);
+
+  String statusLabelOf(AppLocalizations l10n) {
     return switch (status) {
-      'NORMAL' => '정상',
-      'BROKEN' => '고장',
-      'UNDER_CONSTRUCTION' => '공사 중',
-      'CONSTRUCTION' => '공사 중',
-      'CLOSED' => '폐쇄',
-      'UNKNOWN' => '정상 운행',
-      'USER_REPORTED' => '제보됨',
-      'ADMIN_VERIFIED' => '확인 완료',
-      'NEEDS_REPORT' => '현장 확인',
-      'NEEDS_CHECK' => '정상 운행',
-      _ => '정상 운행',
+      'NORMAL' => l10n.facilityStatusNormalLabel,
+      'BROKEN' => l10n.facilityStatusBrokenShort,
+      'UNDER_CONSTRUCTION' ||
+      'CONSTRUCTION' => l10n.facilityStatusUnderConstruction,
+      'CLOSED' => l10n.facilityStatusClosed,
+      'USER_REPORTED' => l10n.facilityStatusUserReported,
+      'ADMIN_VERIFIED' => l10n.facilityStatusAdminVerified,
+      'NEEDS_REPORT' => l10n.facilityStatusNeedsFieldCheck,
+      _ => l10n.facilityStatusNormalTitle,
     };
   }
 
   FacilityStatusPresentation get statusPresentation =>
-      facilityStatusPresentation(status);
+      statusPresentationOf(_koFavoriteL10n);
+
+  FacilityStatusPresentation statusPresentationOf(AppLocalizations l10n) =>
+      facilityStatusPresentation(status, l10n);
 
   String get severityLabel => statusPresentation.severityLabel;
 
+  String severityLabelOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).severityLabel;
+
   String get statusTitle => statusPresentation.statusTitle;
+
+  String statusTitleOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).statusTitle;
 
   String get nextActionLabel => statusPresentation.nextActionLabel;
 
+  String nextActionLabelOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).nextActionLabel;
+
   String get nextActionDescription => statusPresentation.nextActionDescription;
+
+  String nextActionDescriptionOf(AppLocalizations l10n) =>
+      statusPresentationOf(l10n).nextActionDescription;
 
   bool get needsAttention => statusPresentation.needsAttention;
 
@@ -118,33 +143,54 @@ class FavoriteFacility {
 
   String get confidenceLabel => _dataConfidenceLabel(dataConfidence);
 
-  String get dataSourceLabel => _dataSourceLabel(dataSourceType);
+  String get dataSourceLabel => dataSourceLabelOf(_koFavoriteL10n);
 
-  String get locationLabel => formatFacilityLocationLabel(
+  String dataSourceLabelOf(AppLocalizations l10n) =>
+      _dataSourceLabel(dataSourceType, l10n);
+
+  String get locationLabel => locationLabelOf(_koFavoriteL10n);
+
+  String locationLabelOf(AppLocalizations l10n) => formatFacilityLocationLabel(
     description: description,
     floorFrom: floorFrom,
     floorTo: floorTo,
+    l10n: l10n,
   );
 
-  String get updatedLabel => '최근 확인 $lastUpdatedAt';
+  String get updatedLabel => updatedLabelOf(_koFavoriteL10n);
 
-  String get semanticLabel =>
-      '즐겨찾기 시설, $name, $stationLabel, $typeLabel, $statusTitle, $locationLabel, $updatedLabel, $nextActionLabel';
+  String updatedLabelOf(AppLocalizations l10n) =>
+      l10n.stationExitVerifiedRecently(lastUpdatedAt);
+
+  String get semanticLabel => semanticLabelOf(_koFavoriteL10n);
+
+  String semanticLabelOf(AppLocalizations l10n) {
+    return l10n.favoriteFacilitySemantic(
+      name,
+      stationLabelOf(l10n),
+      typeLabelOf(l10n),
+      statusPresentationOf(l10n).statusTitle,
+      locationLabelOf(l10n),
+      updatedLabelOf(l10n),
+      statusPresentationOf(l10n).nextActionLabel,
+    );
+  }
 }
+
+final _koFavoriteL10n = lookupAppLocalizations(const Locale('ko'));
 
 // #1578: 내부 데이터 품질·검증 상태 라벨은 사용자에게 노출하지 않는다(소스 중립화).
 String _dataConfidenceLabel(String dataConfidence) => '';
 
 String _facilityVerificationStatusLabel(String fieldValidationStatus) => '';
 
-String _dataSourceLabel(String dataSourceType) {
+String _dataSourceLabel(String dataSourceType, AppLocalizations l10n) {
   return switch (dataSourceType) {
-    'OFFICIAL_API' => '공식 안내',
-    'OFFICIAL_FILE' => '공식 안내',
-    'OPERATOR_PAGE' => '운영기관 안내',
-    'USER_REPORT' => '이용자 제보',
-    'ADMIN_VERIFIED' => '확인된 안내',
-    'PARTNER_FEED' => '연계 안내',
+    'OFFICIAL_API' || 'OFFICIAL_FILE' => l10n.stationDataSourceOfficial,
+    'OPERATOR_PAGE' => l10n.stationDataSourceOperator,
+    'USER_REPORT' => l10n.stationDataSourceUserReport,
+    'ADMIN_VERIFIED' => l10n.stationDataSourceAdminVerified,
+    'PARTNER_FEED' => l10n.stationDataSourcePartnerFeed,
     _ => '',
   };
 }

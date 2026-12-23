@@ -14,6 +14,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
   /// 요일 탭과 필터 칩. 큰 글자에서 한 줄에 다 들어가지 않으면 필터 칩이 다음
   /// 줄로 내려가 잘리지 않고 위쪽 선택 밑줄과도 간격을 둔다.
   Widget _buildDayAndFilterBar() {
+    final l10n = context.l10n;
     return ColoredBox(
       color: EasySubwayPalette.of(context).surface,
       child: Padding(
@@ -36,7 +37,8 @@ extension _StationTimetableControls on _StationTimetableScreenState {
               spacing: 6,
               children: [
                 _buildFilterCapsule(
-                  label: '첫·막차',
+                  label: l10n.stationTimetableFilterFirstLast,
+                  semanticLabel: l10n.stationTimetableFilterFirstLastSemantics,
                   isSelected: _filterFirstLast,
                   onTap: () {
                     _updateState(() {
@@ -45,7 +47,8 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                   },
                 ),
                 _buildFilterCapsule(
-                  label: '급행',
+                  label: l10n.stationTimetableFilterExpress,
+                  semanticLabel: l10n.stationTimetableFilterExpressSemantics,
                   isSelected: _filterExpress,
                   onTap: () {
                     _updateState(() {
@@ -128,14 +131,10 @@ extension _StationTimetableControls on _StationTimetableScreenState {
 
   Widget _buildFilterCapsule({
     required String label,
+    required String semanticLabel,
     required bool isSelected,
     required VoidCallback onTap,
   }) {
-    final semanticLabel = switch (label) {
-      '첫·막차' => '첫·막차만 보기',
-      '급행' => '급행만 보기',
-      _ => label,
-    };
     return Semantics(
       key: Key('stationTimetableFilter-$label'),
       button: true,
@@ -225,7 +224,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
 
   Widget _buildHourPill(int hour, List<int> sortedDepHours) {
     final isSelected = _selectedHour == hour;
-    final label = hour == 24 ? '24시' : '$hour시';
+    final label = context.l10n.stationTimetableHourLabel(hour);
     void onTap() => _scrollToHour(hour, sortedDepHours);
     return Padding(
       key: _hourPillKeys.putIfAbsent(hour, GlobalKey.new),
@@ -371,6 +370,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
           : null,
       nextStation: sameLineAsDetailNeighbors ? widget.nextStation : null,
       directionIndex: index,
+      l10n: context.l10n,
     );
     final isSelected =
         _selectedDirectionFilter == direction.name ||
@@ -442,7 +442,15 @@ extension _StationTimetableControls on _StationTimetableScreenState {
   }
 
   Widget _buildTerminusFilterDropdown(StationTimetableDirection direction) {
-    final current = _getDefaultTerminus(direction);
+    final l10n = context.l10n;
+    final currentRaw = _getDefaultTerminus(direction);
+    final current = currentRaw == _allTerminus
+        ? l10n.stationTimetableAllDestinations
+        : currentRaw.endsWith('행')
+        ? l10n.realtimeDirectionBound(
+            currentRaw.substring(0, currentRaw.length - 1),
+          )
+        : currentRaw;
     final destinations = direction.departures
         .map((d) => d.destination.trim())
         .where((d) => d.isNotEmpty)
@@ -492,23 +500,27 @@ extension _StationTimetableControls on _StationTimetableScreenState {
 
     return PopupMenuButton<String>(
       key: Key('stationTimetableTerminusDropdown-${direction.name}'),
-      tooltip: '종착역 선택',
+      tooltip: l10n.stationTimetableSelectTerminus,
       onSelected: (val) {
         _updateState(() {
           _destinationFilters[direction.name] = val;
         });
       },
       itemBuilder: (context) => [
-        const PopupMenuItem(
-          key: Key('stationTimetableTerminusItem-all'),
-          value: '전체',
-          child: Text('전체'),
+        PopupMenuItem(
+          key: const Key('stationTimetableTerminusItem-all'),
+          value: _allTerminus,
+          child: Text(l10n.stationTimetableAllDestinations),
         ),
         for (final dest in destinations)
           PopupMenuItem(
             key: Key('stationTimetableTerminusItem-$dest'),
             value: dest,
-            child: Text(dest.endsWith('행') ? dest : '$dest행'),
+            child: Text(
+              l10n.realtimeDirectionBound(
+                dest.endsWith('행') ? dest.substring(0, dest.length - 1) : dest,
+              ),
+            ),
           ),
       ],
       child: dropdownChild,

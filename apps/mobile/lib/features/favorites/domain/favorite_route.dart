@@ -1,3 +1,4 @@
+import '../../../core/l10n/l10n.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
 
 abstract class FavoriteRouteRepository {
@@ -21,22 +22,24 @@ enum RouteTransportScope {
   final String serverValue;
 }
 
-const _routeEtaSourceLabels = <String, String>{
-  'REALTIME': '실시간 도착정보',
-  'MIXED': '일부 실시간 도착정보',
-  'PLANNED': '시간표 기준',
-  'STATIC_BACKEND_ESTIMATE': '시간표 기준',
-  'STATIC_ESTIMATE': '시간표 기준',
-  'UNSUPPORTED': '',
-  'STALE': '저장된 데이터 기준',
-};
+final _koFavoriteRouteL10n = lookupAppLocalizations(const Locale('ko'));
 
-String routeEtaSourceLabel(String value) {
+String routeEtaSourceLabel(String value, [AppLocalizations? l10n]) {
+  final labels = l10n ?? _koFavoriteRouteL10n;
   final trimmed = value.trim();
   if (trimmed.isEmpty) {
-    return '도착 정보를 확인하고 있어요';
+    return labels.routeEtaChecking;
   }
-  return _routeEtaSourceLabels[trimmed] ?? '도착 정보를 확인하고 있어요';
+  return switch (trimmed) {
+    'REALTIME' => labels.routeEtaRealtime,
+    'MIXED' => labels.routeEtaMixed,
+    'PLANNED' ||
+    'STATIC_BACKEND_ESTIMATE' ||
+    'STATIC_ESTIMATE' => labels.realtimeTitleTimetableBased,
+    'STALE' => labels.routeEtaSaved,
+    'UNSUPPORTED' => '',
+    _ => labels.routeEtaChecking,
+  };
 }
 
 class FavoriteRouteException implements Exception {
@@ -120,47 +123,66 @@ class FavoriteRoute {
   final RouteTransportScope transportScope;
   final bool needsResearch;
 
-  String get statusLabel => needsResearch ? '다시 검색 필요' : status;
+  String get statusLabel => statusLabelOf(_koFavoriteRouteL10n);
 
-  String get summaryTitle => '$originStationName에서 $destinationStationName까지';
+  String statusLabelOf(AppLocalizations l10n) =>
+      needsResearch ? l10n.favoriteNeedsResearch : status;
+
+  String get summaryTitle => summaryTitleOf(_koFavoriteRouteL10n);
+
+  String summaryTitleOf(AppLocalizations l10n) =>
+      l10n.favoriteRouteFromTo(originStationName, destinationStationName);
 
   String get lineLabel => lineName;
 
   bool get hasLine => lineName.isNotEmpty;
 
-  String get mobilityLabel => _mobilityLabelForFavoriteRoute(mobilityType);
+  String get mobilityLabel => mobilityLabelOf(_koFavoriteRouteL10n);
+
+  String mobilityLabelOf(AppLocalizations l10n) =>
+      _mobilityLabelForFavoriteRoute(mobilityType, l10n);
 
   bool get canReSearch =>
       mobilityPresetFromRepresentativeMobilityType(mobilityType) != null;
 
-  String get etaSourceLabel => routeEtaSourceLabel(etaSource);
+  String get etaSourceLabel => etaSourceLabelOf(_koFavoriteRouteL10n);
 
-  String get scoreBasisText {
+  String etaSourceLabelOf(AppLocalizations l10n) =>
+      routeEtaSourceLabel(etaSource, l10n);
+
+  String get scoreBasisText => scoreBasisTextOf(_koFavoriteRouteL10n);
+
+  String scoreBasisTextOf(AppLocalizations l10n) {
     return [
-      '$mobilityLabel 조건',
+      l10n.favoriteCondition(mobilityLabelOf(l10n)),
       if (hasLine) lineLabel,
-      _favoriteRouteDateLabel(routeCreatedAt),
-      if (etaSourceLabel.isNotEmpty) etaSourceLabel,
+      _favoriteRouteDateLabel(routeCreatedAt, l10n),
+      if (etaSourceLabelOf(l10n).isNotEmpty) etaSourceLabelOf(l10n),
     ].join(' · ');
   }
 
-  String get scoreBasisSemanticLabel {
+  String get scoreBasisSemanticLabel =>
+      scoreBasisSemanticLabelOf(_koFavoriteRouteL10n);
+
+  String scoreBasisSemanticLabelOf(AppLocalizations l10n) {
     return [
-      '$mobilityLabel 조건',
+      l10n.favoriteCondition(mobilityLabelOf(l10n)),
       if (hasLine) lineLabel,
-      _favoriteRouteDateLabel(routeCreatedAt),
-      if (etaSourceLabel.isNotEmpty) etaSourceLabel,
+      _favoriteRouteDateLabel(routeCreatedAt, l10n),
+      if (etaSourceLabelOf(l10n).isNotEmpty) etaSourceLabelOf(l10n),
     ].join(', ');
   }
 
-  String get semanticLabel {
+  String get semanticLabel => semanticLabelOf(_koFavoriteRouteL10n);
+
+  String semanticLabelOf(AppLocalizations l10n) {
     return [
-      '즐겨찾기 경로',
-      summaryTitle,
+      l10n.favoriteRouteSemanticPrefix,
+      summaryTitleOf(l10n),
       if (hasLine) lineLabel,
-      mobilityLabel,
-      if (needsResearch) statusLabel,
-      scoreBasisSemanticLabel,
+      mobilityLabelOf(l10n),
+      if (needsResearch) statusLabelOf(l10n),
+      scoreBasisSemanticLabelOf(l10n),
     ].join(', ');
   }
 }
@@ -172,20 +194,23 @@ RouteTransportScope _favoriteRouteTransportScopeFromValue(Object? value) {
   };
 }
 
-String _mobilityLabelForFavoriteRoute(String mobilityType) {
+String _mobilityLabelForFavoriteRoute(
+  String mobilityType,
+  AppLocalizations l10n,
+) {
   final preset = mobilityPresetFromRepresentativeMobilityType(mobilityType);
   if (preset != null) {
-    return mobilityPresetDisplayName(preset);
+    return mobilityPresetDisplayName(preset, l10n);
   }
-  return '이동 조건을 다시 선택해 주세요';
+  return l10n.favoriteMobilityReselect;
 }
 
-String _favoriteRouteDateLabel(String value) {
+String _favoriteRouteDateLabel(String value, AppLocalizations l10n) {
   final trimmed = value.trim();
   if (trimmed.length >= 10) {
-    return '최근 확인 ${trimmed.substring(0, 10)}';
+    return l10n.stationExitVerifiedRecently(trimmed.substring(0, 10));
   }
-  return '최근 확인일이 아직 없어요';
+  return l10n.favoriteRecentCheckMissing;
 }
 
 String _requiredFavoriteRouteString(Map<String, Object?> json, String key) {

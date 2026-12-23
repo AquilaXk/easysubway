@@ -57,7 +57,9 @@ class _StationHeading extends StatelessWidget {
     return Semantics(
       button: tap != null,
       header: true,
-      label: tap == null ? semanticsLabel : '$semanticsLabel, 역 정보 보기',
+      label: tap == null
+          ? semanticsLabel
+          : context.l10n.journeyStationHeadingSemantics(semanticsLabel),
       onTap: tap,
       excludeSemantics: true,
       child: tap == null
@@ -182,7 +184,7 @@ class _TrainCard extends StatelessWidget {
                 runSpacing: 2,
                 children: [
                   Text(
-                    '${node.departureTime} 출발',
+                    context.l10n.journeyDepartureTimeShort(node.departureTime),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: EasySubwayFontWeight.emphasis,

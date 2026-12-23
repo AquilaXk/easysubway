@@ -1,3 +1,5 @@
+import '../../../core/l10n/l10n.dart';
+
 enum FacilityReportStatusTone { info, caution, positive, negative, muted }
 
 FacilityReportStatusTone facilityReportStatusTone(String status) {
@@ -50,43 +52,51 @@ class FacilityReportResult {
 
   FacilityReportStatusTone get statusTone => facilityReportStatusTone(status);
 
-  String get displayReceiptCode {
+  String get displayReceiptCode => displayReceiptCodeOf(_koReportL10n);
+
+  String displayReceiptCodeOf(AppLocalizations l10n) {
     final code = publicReceiptCode?.trim();
     if (code == null || code.isEmpty) {
-      return '발급 전';
+      return l10n.reportReceiptPending;
     }
     return code;
   }
 
-  String get statusLabel {
+  String get statusLabel => statusLabelOf(_koReportL10n);
+
+  String statusLabelOf(AppLocalizations l10n) {
     return switch (status) {
-      'SUBMITTED' => '접수됨',
-      'UNDER_REVIEW' => '확인 중',
-      'ACCEPTED' => '반영됨',
-      'REJECTED' => '반려됨',
-      'DUPLICATE' => '중복 제보',
-      'RESOLVED' => '확인 완료',
-      _ => '접수 상태를 불러오지 못했어요',
+      'SUBMITTED' => l10n.reportStatusSubmitted,
+      'UNDER_REVIEW' => l10n.reportStatusUnderReview,
+      'ACCEPTED' => l10n.reportStatusAccepted,
+      'REJECTED' => l10n.reportStatusRejected,
+      'DUPLICATE' => l10n.reportStatusDuplicate,
+      'RESOLVED' => l10n.facilityStatusAdminVerified,
+      _ => l10n.reportStatusUnknown,
     };
   }
 
-  String get reportTypeLabel {
+  String get reportTypeLabel => reportTypeLabelOf(_koReportL10n);
+
+  String reportTypeLabelOf(AppLocalizations l10n) {
     return switch (reportType) {
-      'BROKEN' => '고장',
-      'UNDER_CONSTRUCTION' => '공사 중',
-      'CLOSED' => '폐쇄',
-      'ROUTE_BLOCKED' => '경로가 막혔어요',
-      'ELEVATOR_UNAVAILABLE' => '엘리베이터 이용 불가',
-      'STAIRS_PRESENT' => '계단이 있어요',
-      'ETA_INACCURATE' => '도착 시간이 달라요',
-      'TRANSFER_IMPOSSIBLE' => '환승이 어려워요',
-      'LOCATION_WRONG' => '위치가 달라요',
-      'INFORMATION_WRONG' => '정보가 달라요',
-      'RECOVERED' => '다시 정상',
-      _ => '시설 제보',
+      'BROKEN' => l10n.facilityStatusBrokenShort,
+      'UNDER_CONSTRUCTION' => l10n.facilityStatusUnderConstruction,
+      'CLOSED' => l10n.facilityStatusClosed,
+      'ROUTE_BLOCKED' => l10n.reportTypeRouteBlocked,
+      'ELEVATOR_UNAVAILABLE' => l10n.reportTypeElevatorUnavailable,
+      'STAIRS_PRESENT' => l10n.reportTypeStairsPresent,
+      'ETA_INACCURATE' => l10n.reportTypeEtaInaccurate,
+      'TRANSFER_IMPOSSIBLE' => l10n.reportTypeTransferImpossible,
+      'LOCATION_WRONG' => l10n.reportTypeLocationWrong,
+      'INFORMATION_WRONG' => l10n.reportTypeInformationWrong,
+      'RECOVERED' => l10n.reportTypeRecovered,
+      _ => l10n.facilityStatusReportAction,
     };
   }
 }
+
+final _koReportL10n = lookupAppLocalizations(const Locale('ko'));
 
 String _requiredReportString(Map<String, Object?> json, String key) {
   final value = json[key];

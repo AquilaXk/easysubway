@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../realtime/realtime_repository.dart';
@@ -630,6 +631,7 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     NetworkMapData data,
     NetworkMapGeometry geometry,
   ) {
+    final l10n = context.l10n;
     final lookup = _stationLookup(data.stations);
     final originStation = lookup.byId(widget.originStationId);
     final waypointStation = lookup.byId(widget.waypointStationId);
@@ -645,9 +647,11 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
           // 환승역은 캡슐 중심, 일반역은 노드 중심(역 말풍선과 동일 앵커).
           anchorSource: _stationPopoverAnchorSource(originStation, geometry),
           camera: camera,
-          label: '출발',
+          label: l10n.networkMapRouteSlotOrigin,
           role: EasySubwayFanMenuColors.departureRole,
-          semanticSuffix: '출발 지정됨',
+          semanticSuffix: l10n.networkMapDraftPinSuffix(
+            l10n.networkMapRouteSlotOrigin,
+          ),
           clearButtonKey: const Key('networkMapDraftPinClear-origin'),
           ignorePointers: _gestureActive,
           onClear: widget.onClearOrigin,
@@ -658,9 +662,11 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
           station: waypointStation,
           anchorSource: _stationPopoverAnchorSource(waypointStation, geometry),
           camera: camera,
-          label: '경유',
+          label: l10n.networkMapRouteSlotWaypoint,
           role: EasySubwayFanMenuColors.waypointRole,
-          semanticSuffix: '경유 지정됨',
+          semanticSuffix: l10n.networkMapDraftPinSuffix(
+            l10n.networkMapRouteSlotWaypoint,
+          ),
           clearButtonKey: const Key('networkMapDraftPinClear-waypoint'),
           ignorePointers: _gestureActive,
           onClear: widget.onClearWaypoint,
@@ -674,9 +680,11 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
             geometry,
           ),
           camera: camera,
-          label: '도착',
+          label: l10n.networkMapRouteSlotDestination,
           role: EasySubwayFanMenuColors.arrivalRole,
-          semanticSuffix: '도착 지정됨',
+          semanticSuffix: l10n.networkMapDraftPinSuffix(
+            l10n.networkMapRouteSlotDestination,
+          ),
           clearButtonKey: const Key('networkMapDraftPinClear-destination'),
           ignorePointers: _gestureActive,
           onClear: widget.onClearDestination,

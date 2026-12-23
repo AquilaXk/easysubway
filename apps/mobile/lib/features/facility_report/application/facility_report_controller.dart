@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/l10n/l10n.dart';
 import '../../../mobile_error_reporter.dart';
 import '../domain/facility_report_exception.dart';
 import '../domain/facility_report_photo.dart';
@@ -13,6 +14,7 @@ class FacilityReportController extends ChangeNotifier {
   FacilityReportController({required this.repository});
 
   final FacilityReportRepository repository;
+  AppLocalizations? l10n;
 
   FacilityReportState _state = const FacilityReportState.idle();
   bool _disposed = false;
@@ -29,21 +31,22 @@ class FacilityReportController extends ChangeNotifier {
       return;
     }
 
+    final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
     final normalizedDescription = description.trim();
     if (normalizedDescription.isEmpty) {
       _emitState(
-        const FacilityReportState(
+        FacilityReportState(
           status: FacilityReportViewStatus.failure,
-          message: facilityReportDescriptionRequiredMessage,
+          message: labels.facilityReportDescriptionRequired,
         ),
       );
       return;
     }
 
     _emitState(
-      const FacilityReportState(
+      FacilityReportState(
         status: FacilityReportViewStatus.loading,
-        message: '제보 보내는 중',
+        message: labels.facilityReportSending,
       ),
     );
 
@@ -62,7 +65,7 @@ class FacilityReportController extends ChangeNotifier {
       _emitState(
         FacilityReportState(
           status: FacilityReportViewStatus.success,
-          message: '제보를 보냈어요.',
+          message: labels.facilityReportSent,
           result: result,
         ),
       );
@@ -80,9 +83,9 @@ class FacilityReportController extends ChangeNotifier {
         context: '시설 제보 화면 제출 처리 중 예외가 발생했습니다.',
       );
       _emitState(
-        const FacilityReportState(
+        FacilityReportState(
           status: FacilityReportViewStatus.failure,
-          message: facilityReportSubmitFailureMessage,
+          message: labels.facilityReportSubmitFailure,
         ),
       );
     }
@@ -96,10 +99,11 @@ class FacilityReportController extends ChangeNotifier {
       return;
     }
 
+    final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
     _emitState(
       FacilityReportState(
         status: FacilityReportViewStatus.loading,
-        message: '제보 진행 상황 확인 중',
+        message: labels.facilityReportCheckingStatus,
         result: currentResult,
       ),
     );
@@ -109,7 +113,7 @@ class FacilityReportController extends ChangeNotifier {
       _emitState(
         FacilityReportState(
           status: FacilityReportViewStatus.success,
-          message: '제보 진행 상황을 확인했어요.',
+          message: labels.facilityReportStatusChecked,
           result: result,
         ),
       );
@@ -132,7 +136,7 @@ class FacilityReportController extends ChangeNotifier {
       _emitState(
         FacilityReportState(
           status: FacilityReportViewStatus.failure,
-          message: '제보 진행 상황을 확인하지 못했어요.',
+          message: labels.facilityReportStatusFailure,
           result: currentResult,
         ),
       );

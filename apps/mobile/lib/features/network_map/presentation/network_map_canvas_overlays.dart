@@ -45,9 +45,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     NetworkMapStationHitGeometry hitGeometry,
     NetworkMapGeometry geometry,
   ) {
+    final l10n = context.l10n;
     return Semantics(
-      label: '노선도',
-      hint: '역을 눌러 출발, 도착, 역 정보를 선택합니다',
+      label: l10n.networkMapCanvasSemantics,
+      hint: l10n.networkMapCanvasHint,
       child: Listener(
         onPointerCancel: (_) => _endScaleGesture(),
         child: GestureDetector(
@@ -487,8 +488,13 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                     height: hitHeight,
                     child: Semantics(
                       button: true,
-                      label:
-                          '${marker.train.lineName} ${marker.train.trainNo}열차 ${marker.train.statusSummary}',
+                      label: [
+                        context.l10n.realtimeTrainLabel(
+                          marker.train.lineName,
+                          marker.train.trainNo,
+                        ),
+                        marker.train.statusSummaryOf(context.l10n),
+                      ].join(' '),
                       child: GestureDetector(
                         key: Key('realtimeTrainHitTarget-${marker.train.id}'),
                         behavior: HitTestBehavior.translucent,

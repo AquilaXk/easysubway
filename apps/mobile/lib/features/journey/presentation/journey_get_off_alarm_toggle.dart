@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../get_off_alarm/get_off_alarm_port.dart';
 import '../../get_off_alarm/get_off_alarm_scheduler.dart';
@@ -101,6 +102,7 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
 
   Future<void> _toggle(bool enabled) async {
     if (_busy) return;
+    final l10n = context.l10n;
     final snapshot = widget.snapshot;
     final controller = widget.controller;
     final stationNameResolver = widget.stationNameResolver;
@@ -115,7 +117,7 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
         await controller.disable();
         _finish(generation);
       } on Object {
-        _finish(generation, error: '알림을 끄지 못했어요. 다시 시도해 주세요.');
+        _finish(generation, error: l10n.journeyAlarmDisableFailed);
       }
       return;
     }
@@ -127,7 +129,7 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
         now: currentTime,
       );
     } on JourneyAlarmBindingException {
-      _finish(generation, error: '이 경로로 하차 알림을 켤 수 없어요.');
+      _finish(generation, error: l10n.journeyAlarmCannotEnable);
       return;
     }
 
@@ -147,7 +149,7 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
                 .trim();
         if (!_isCurrent(generation)) return;
         if (stationName.isEmpty || stationName == input.stationId) {
-          _finish(generation, error: '역 이름을 확인하지 못해 알림을 켜지 않았어요.');
+          _finish(generation, error: l10n.journeyAlarmStationNameUnavailable);
           return;
         }
         stops.add(
@@ -163,7 +165,7 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
         );
       }
     } on Object {
-      _finish(generation, error: '역 이름을 확인하지 못해 알림을 켜지 않았어요.');
+      _finish(generation, error: l10n.journeyAlarmStationNameUnavailable);
       return;
     }
     if (!_isCurrent(generation)) return;
@@ -186,7 +188,7 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
       }
       _finish(generation);
     } on Object {
-      _finish(generation, error: '하차 알림을 켜지 못했어요. 다시 시도해 주세요.');
+      _finish(generation, error: l10n.journeyAlarmEnableFailed);
     }
   }
 
@@ -202,6 +204,7 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final enabled = _enabled;
     final state = widget.controller.state;
     final notice = enabled ? state.inexactNotice : state.permissionNotice;
@@ -221,8 +224,8 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
                   ? EasySubwayPalette.of(context).interactionPrimary
                   : EasySubwayPalette.of(context).contentSecondary,
             ),
-            title: const Text('하차 알림'),
-            subtitle: _busy ? const Text('알림을 준비하고 있어요.') : null,
+            title: Text(l10n.journeyAlarmTitle),
+            subtitle: _busy ? Text(l10n.journeyAlarmPreparing) : null,
             value: enabled,
             onChanged: _busy ? null : _toggle,
           ),

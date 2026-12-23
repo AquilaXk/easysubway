@@ -3,6 +3,7 @@ part of 'journey_search_screen.dart';
 extension _JourneySearchDetailSections on _JourneySearchScreenState {
   Widget? _outOfStationTransferBadge(JourneyTransferLeg leg) {
     if (leg.transferType != 'OUT_OF_STATION') return null;
+    final l10n = context.l10n;
     final minutes = (leg.durationSeconds + 59) ~/ 60;
 
     if (widget.hasUnlimitedTransitPass &&
@@ -20,7 +21,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
           ),
         ),
         child: Text(
-          '노외 환승 (기후동행카드 적용)',
+          l10n.journeyOutOfStationPassApplied,
           style: TextStyle(
             fontSize: 11,
             fontWeight: EasySubwayFontWeight.emphasis,
@@ -40,19 +41,19 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       bgColor = EasySubwayPalette.of(context).statusSuccessSurface;
       textColor = EasySubwayPalette.of(context).statusSuccessContent;
       borderColor = EasySubwayPalette.of(context).statusSuccessContent;
-      label = '노외 환승 (여유)';
+      label = l10n.journeyOutOfStationPlenty;
       key = const Key('out-of-station-badge-green');
     } else if (minutes <= 30) {
       bgColor = EasySubwayPalette.of(context).statusWarningSurface;
       textColor = EasySubwayPalette.of(context).statusWarningContent;
       borderColor = EasySubwayPalette.of(context).statusWarningContent;
-      label = '노외 환승 (주의)';
+      label = l10n.journeyOutOfStationCaution;
       key = const Key('out-of-station-badge-amber');
     } else {
       bgColor = EasySubwayPalette.of(context).statusDangerSurface;
       textColor = EasySubwayPalette.of(context).statusDangerContent;
       borderColor = EasySubwayPalette.of(context).statusDangerContent;
-      label = '노외 환승 (시간 초과)';
+      label = l10n.journeyOutOfStationExpired;
       key = const Key('out-of-station-badge-red');
     }
 
@@ -80,8 +81,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
   /// 재승차(역 밖 환승 제한 시간 초과)는 사실만 알린다. 금액은 여정 총운임(fare)에만 있다.
   Widget? _reboardingFareNotice(JourneyTransferLeg leg) {
     if (!leg.farePenaltyApplies) return null;
+    final label = context.l10n.journeyReboardingFareNotice;
     return Semantics(
-      label: JourneyTransferNode.reboardingFareLabel,
+      label: label,
       child: ExcludeSemantics(
         child: Container(
           key: const Key('reboarding-fare-notice'),
@@ -93,7 +95,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
             ),
           ),
           child: Text(
-            JourneyTransferNode.reboardingFareLabel,
+            label,
             style: TextStyle(
               fontSize: 11,
               color: EasySubwayPalette.of(context).contentSecondary,
@@ -334,16 +336,27 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       return const SizedBox.shrink();
     }
 
+    final l10n = context.l10n;
     final platformLabel = isBoarding
-        ? context.l10n.journeyBoardingPlatform
-        : context.l10n.journeyAlightingPlatform;
+        ? l10n.journeyBoardingPlatform
+        : l10n.journeyAlightingPlatform;
     final lines = <Widget>[];
 
     if (topNarrow.isNotEmpty) {
-      final narrowText =
-          '틈이 좁은 문 ${topNarrow.map((g) => '${g.carNumber}-${g.doorNumber}').join(' · ')}';
-      final narrowSemantics =
-          '$platformLabel, 틈이 좁은 문 ${topNarrow.map((g) => '${g.carNumber}호차 ${g.doorNumber}번').join(', ')}';
+      final narrowText = l10n.journeyPlatformGapNarrowDoors(
+        topNarrow.map((g) => '${g.carNumber}-${g.doorNumber}').join(' · '),
+      );
+      final narrowSemantics = l10n.journeyPlatformGapNarrowSemantics(
+        platformLabel,
+        topNarrow
+            .map(
+              (g) => l10n.journeyCarDoorShort(
+                g.carNumber.toString(),
+                g.doorNumber.toString(),
+              ),
+            )
+            .join(', '),
+      );
       lines.add(
         _buildPlatformGapLine(
           text: narrowText,
@@ -358,8 +371,11 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     }
 
     if (wideCount >= 1) {
-      final wideText = '틈 넓은 곳 $wideCount곳';
-      final wideSemantics = '$platformLabel, 틈 넓은 곳 $wideCount곳, 목록 보기';
+      final wideText = l10n.journeyPlatformGapWidePlaces(wideCount);
+      final wideSemantics = l10n.journeyPlatformGapWideSemantics(
+        platformLabel,
+        wideCount,
+      );
       lines.add(
         _buildPlatformGapLine(
           text: wideText,
@@ -511,31 +527,52 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                               ? '${gap.carNumber}-${gap.doorNumber}'
                               : gap.platformPosition;
 
+                          final l10n = context.l10n;
                           final gapGradeKo = switch (gap.gapGrade) {
-                            PlatformGapGrade.wide => '넓음',
-                            PlatformGapGrade.normal => '보통',
-                            PlatformGapGrade.narrow => '좁음',
+                            PlatformGapGrade.wide =>
+                              l10n.journeyPlatformGapGradeWide,
+                            PlatformGapGrade.normal =>
+                              l10n.journeyPlatformGapGradeNormal,
+                            PlatformGapGrade.narrow =>
+                              l10n.journeyPlatformGapGradeNarrow,
                           };
 
                           final heightGradeKo = switch (gap.heightDiffGrade) {
-                            PlatformHeightDiffGrade.high => '높음',
-                            PlatformHeightDiffGrade.normal => '보통',
-                            PlatformHeightDiffGrade.low => '낮음',
+                            PlatformHeightDiffGrade.high =>
+                              l10n.journeyPlatformHeightHigh,
+                            PlatformHeightDiffGrade.normal =>
+                              l10n.journeyPlatformHeightNormal,
+                            PlatformHeightDiffGrade.low =>
+                              l10n.journeyPlatformHeightLow,
                           };
 
-                          final curveSuffix = gap.curved ? ' · 곡선 승강장' : '';
-                          final rowText =
-                              '$position · 틈 $gapGradeKo · 높이차 $heightGradeKo$curveSuffix';
+                          final curveSuffix = gap.curved
+                              ? l10n.journeyPlatformCurveSuffix
+                              : '';
+                          final rowText = l10n.journeyPlatformGapRowText(
+                            position,
+                            gapGradeKo,
+                            heightGradeKo,
+                            curveSuffix,
+                          );
 
                           final semanticsPosition =
                               (gap.carNumber != null && gap.doorNumber != null)
-                              ? '${gap.carNumber}호차 ${gap.doorNumber}번 문'
+                              ? l10n.journeyCarDoorShortSemantics(
+                                  gap.carNumber.toString(),
+                                  gap.doorNumber.toString(),
+                                )
                               : gap.platformPosition;
                           final semanticsCurveSuffix = gap.curved
-                              ? ', 곡선 승강장'
+                              ? l10n.journeyPlatformCurveSemanticSuffix
                               : '';
-                          final rowSemantics =
-                              '$semanticsPosition, 틈 $gapGradeKo, 높이차 $heightGradeKo$semanticsCurveSuffix';
+                          final rowSemantics = l10n
+                              .journeyPlatformGapRowSemantics(
+                                semanticsPosition,
+                                gapGradeKo,
+                                heightGradeKo,
+                                semanticsCurveSuffix,
+                              );
 
                           return Semantics(
                             label: rowSemantics,
@@ -582,13 +619,13 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     final stairStatus =
         journeyShowsStairStatus(snapshot.requestPolicy) &&
             journey.accessibility.stairFree
-        ? journeyStairFreeCategoryLabel
+        ? context.l10n.journeyCriterionStairFree
         : null;
     final details = [
       summary.durationLabel,
       summary.transferLabel,
       ?summary.fareLabel,
-      '${summary.arrivalTime} 도착',
+      context.l10n.journeyShareArrival(summary.arrivalTime),
       ?stairStatus,
     ];
     return '${_draft.origin!.displayName} → ${_draft.destination!.displayName}\n'

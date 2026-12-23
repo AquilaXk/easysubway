@@ -17,16 +17,16 @@ class UnavailableFacilityReportRepository implements FacilityReportRepository {
   Future<FacilityReportResult> createReport(
     FacilityReportRequest request,
   ) async {
-    throw const FacilityReportException(facilityReportSubmitFailureMessage);
+    throw FacilityReportException(facilityReportSubmitFailureMessage);
   }
 
   @override
   Future<FacilityReportResult> getReport(String reportId) async {
-    throw const FacilityReportException(facilityReportStatusFailureMessage);
+    throw FacilityReportException(facilityReportStatusFailureMessage);
   }
 
   @override
   Future<List<FacilityReportResult>> listMyReports() async {
-    throw const FacilityReportException(facilityReportListFailureMessage);
+    throw FacilityReportException(facilityReportListFailureMessage);
   }
 }

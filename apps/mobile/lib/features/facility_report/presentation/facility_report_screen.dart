@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../app/easy_subway_family_app_bar.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../core/ui/word_joiner_text.dart';
@@ -11,7 +12,6 @@ import '../../../mobile_error_reporter.dart';
 import '../application/facility_report_controller.dart';
 import '../application/facility_report_state.dart';
 import '../data/image_picker_facility_report_photo_picker.dart';
-import '../domain/facility_report_exception.dart';
 import '../domain/facility_report_photo.dart';
 import '../domain/facility_report_repository.dart';
 import '../domain/facility_report_target.dart';
@@ -19,10 +19,6 @@ import '../domain/facility_report_type.dart';
 import 'facility_report_form_components.dart';
 import 'facility_report_type_options.dart';
 
-const _facilityReportUploadDisclosureTitle = '사진 전송 확인';
-const _facilityReportUploadDisclosurePurpose = '사진은 시설 제보 확인에만 사용됩니다.';
-const _facilityReportUploadDisclosureScope =
-    '제보 내용은 접수 담당자에게 전달되며 앱 사용자에게 공개되지 않습니다.';
 const _facilityReportPagePadding = EdgeInsets.fromLTRB(16, 16, 16, 32);
 const _facilityReportContentPadding = EdgeInsets.zero;
 // 계약 `report-api.openapi.yaml`의 description maxLength와 맞춘다.
@@ -81,14 +77,23 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       ..addListener(_onReportStateChanged);
     _defaultPhotoPicker = ImagePickerFacilityReportPhotoPicker();
     _photoAttachment = widget.initialPhotoAttachment;
-    if (_photoAttachment != null) {
-      _photoMessage = '사진 1장 추가됨';
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_restoreLostPhoto());
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final l10n = context.l10n;
+    _controller.l10n = l10n;
+    if (widget.initialPhotoAttachment != null &&
+        _photoMessage.isEmpty &&
+        !_isPhotoFailure) {
+      _photoMessage = l10n.facilityReportPhotoAdded;
+    }
   }
 
   @override
@@ -102,6 +107,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final state = _controller.state;
     final isLoading = state.status == FacilityReportViewStatus.loading;
     final reportResult = state.result;
@@ -111,11 +117,11 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     return Scaffold(
       key: const Key('facilityReportScreen'),
       backgroundColor: EasySubwayPalette.of(context).surfaceScaffold,
-      appBar: const EasySubwayFamilyAppBar(
-        key: Key('facilityReportAppBar'),
-        title: Text('시설 제보'),
-        backButtonKey: Key('facilityReportBackButton'),
-        dividerKey: Key('facilityReportHeaderDivider'),
+      appBar: EasySubwayFamilyAppBar(
+        key: const Key('facilityReportAppBar'),
+        title: Text(l10n.facilityStatusReportAction),
+        backButtonKey: const Key('facilityReportBackButton'),
+        dividerKey: const Key('facilityReportHeaderDivider'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -123,11 +129,13 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const FacilityReportSectionTitle(title: '대상'),
+              FacilityReportSectionTitle(
+                title: l10n.facilityReportSectionTarget,
+              ),
               FacilityReportHeader(target: widget.target),
               const SizedBox(height: EasySubwaySpacing.lg),
               SubwayTileGroup(
-                header: '어떤 일인가요?',
+                header: l10n.facilityReportQuestionWhat,
                 children: [
                   for (final option in _reportTypeOptions)
                     FacilityReportTypeRow(
@@ -140,7 +148,9 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                 ],
               ),
               const SizedBox(height: EasySubwaySpacing.lg),
-              const FacilityReportSectionTitle(title: '내용 (필수)'),
+              FacilityReportSectionTitle(
+                title: l10n.facilityReportSectionDetails,
+              ),
               DecoratedBox(
                 decoration: ShapeDecoration(
                   color: EasySubwayPalette.of(context).surfaceDefault,
@@ -176,7 +186,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                           ),
                           decoration: InputDecoration(
                             hintText: keepWordsWhole(
-                              '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)',
+                              l10n.facilityReportDescriptionHint,
                             ),
                             hintMaxLines: 3,
                             hintStyle: TextStyle(
@@ -219,7 +229,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '사진 (선택)',
+                              l10n.facilityReportPhotoOptional,
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: EasySubwayFontWeight.emphasis,
@@ -231,7 +241,9 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                             ),
                           ),
                           Text(
-                            '${_photoAttachment == null ? 0 : 1}/1 (최대 1장)',
+                            l10n.facilityReportPhotoCount(
+                              _photoAttachment == null ? 0 : 1,
+                            ),
                             key: const Key('facilityReportPhotoCount'),
                             style: TextStyle(
                               fontSize: 12,
@@ -283,7 +295,9 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                                   ).secondaryText,
                                 ),
                           label: Text(
-                            _photoAttachment == null ? '사진 추가' : '사진 바꾸기',
+                            _photoAttachment == null
+                                ? l10n.facilityReportPhotoAdd
+                                : l10n.facilityReportPhotoChange,
                             style: const TextStyle(
                               fontWeight: EasySubwayFontWeight.regular,
                               fontSize: 15,
@@ -374,7 +388,11 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                               color: EasySubwayPalette.of(context).onPrimary,
                             ),
                           ),
-                    label: Text(hasSubmittedReport ? '제보 완료' : '보내기'),
+                    label: Text(
+                      hasSubmittedReport
+                          ? l10n.facilityReportSubmitted
+                          : l10n.facilityReportSubmit,
+                    ),
                   ),
                 ),
               ),
@@ -418,6 +436,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   }
 
   Future<void> _showDescriptionRequiredDialog() async {
+    final l10n = context.l10n;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -427,9 +446,9 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
           size: 36,
           color: EasySubwayPalette.of(context).red,
         ),
-        content: const Text(
-          facilityReportDescriptionRequiredMessage,
-          key: Key('facilityReportDescriptionMessage'),
+        content: Text(
+          l10n.facilityReportDescriptionRequired,
+          key: const Key('facilityReportDescriptionMessage'),
           textAlign: TextAlign.center,
         ),
         actions: [
@@ -438,7 +457,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
             child: FilledButton(
               key: const Key('facilityReportDescriptionRequiredConfirmButton'),
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('확인'),
+              child: Text(l10n.commonConfirm),
             ),
           ),
         ],
@@ -462,17 +481,18 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   }
 
   Future<bool> _confirmReportUpload() async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text(_facilityReportUploadDisclosureTitle),
-        content: const Column(
+        title: Text(l10n.facilityReportUploadDisclosureTitle),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_facilityReportUploadDisclosurePurpose),
-            SizedBox(height: 8),
-            Text(_facilityReportUploadDisclosureScope),
+            Text(l10n.facilityReportUploadDisclosurePurpose),
+            const SizedBox(height: 8),
+            Text(l10n.facilityReportUploadDisclosureScope),
           ],
         ),
         actions: [
@@ -481,7 +501,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('취소'),
+                  child: Text(l10n.commonCancel),
                 ),
               ),
               const SizedBox(width: 8),
@@ -489,7 +509,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                 child: FilledButton(
                   key: const Key('facilityReportUploadConfirmButton'),
                   onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('보내기'),
+                  child: Text(l10n.facilityReportSubmit),
                 ),
               ),
             ],
@@ -501,17 +521,18 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   }
 
   Future<bool> _confirmPhotoUse() async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('사진 확인'),
-        content: const Column(
+        title: Text(l10n.facilityReportPhotoConfirmTitle),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('사진은 제보 내용 확인에만 사용합니다.'),
-            SizedBox(height: 8),
-            Text('얼굴이나 전화번호가 보이면 가려 주세요.'),
+            Text(l10n.facilityReportPhotoConfirmPrivacy),
+            const SizedBox(height: 8),
+            Text(l10n.facilityReportPhotoConfirmMasking),
           ],
         ),
         actions: [
@@ -520,14 +541,14 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('취소'),
+                  child: Text(l10n.commonCancel),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton(
                   onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('계속'),
+                  child: Text(l10n.facilityReportContinue),
                 ),
               ),
             ],
@@ -542,6 +563,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     if (_isConfirmingPhotoUse || _isPickingPhoto) {
       return;
     }
+    final l10n = context.l10n;
     setState(() => _isConfirmingPhotoUse = true);
     final confirmed = await _confirmPhotoUse();
     if (!mounted) {
@@ -566,7 +588,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       }
       setState(() {
         _photoAttachment = photo;
-        _photoMessage = '사진 1장 추가됨';
+        _photoMessage = l10n.facilityReportPhotoAdded;
         _isPhotoFailure = false;
       });
     } on FacilityReportPhotoException catch (error) {
@@ -586,7 +608,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       if (mounted) {
         setState(() {
           _photoAttachment = null;
-          _photoMessage = '사진을 추가하지 못했어요.';
+          _photoMessage = l10n.facilityReportPhotoAddFailed;
           _isPhotoFailure = true;
         });
       }
@@ -606,6 +628,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     if (restorer == null) {
       return;
     }
+    final l10n = context.l10n;
     try {
       final photo = await restorer();
       if (!mounted || photo == null || _photoAttachment != null) {
@@ -613,7 +636,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       }
       setState(() {
         _photoAttachment = photo;
-        _photoMessage = '사진 1장 추가됨';
+        _photoMessage = l10n.facilityReportPhotoAdded;
         _isPhotoFailure = false;
       });
     } on FacilityReportPhotoException catch (error) {
@@ -631,7 +654,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       );
       if (mounted) {
         setState(() {
-          _photoMessage = '사진을 다시 선택해 주세요.';
+          _photoMessage = l10n.facilityReportPhotoReselect;
           _isPhotoFailure = true;
         });
       }
@@ -667,6 +690,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
         widget.deviceCameraPhotoPicker ?? _defaultPhotoPicker.takePhoto;
     final pickFromGallery =
         widget.deviceGalleryPhotoPicker ?? _defaultPhotoPicker.pickFromGallery;
+    final l10n = context.l10n;
     final picker = await showModalBottomSheet<FacilityReportPhotoPicker>(
       context: context,
       builder: (context) => SafeArea(
@@ -679,7 +703,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                 size: 20,
                 color: EasySubwayPalette.of(context).contentSecondary,
               ),
-              title: const Text('사진 찍기'),
+              title: Text(l10n.facilityReportTakePhoto),
               onTap: () => Navigator.of(context).pop(takePhoto),
             ),
             ListTile(
@@ -688,7 +712,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                 size: 20,
                 color: EasySubwayPalette.of(context).contentSecondary,
               ),
-              title: const Text('앨범에서 선택'),
+              title: Text(l10n.facilityReportPickFromAlbum),
               onTap: () => Navigator.of(context).pop(pickFromGallery),
             ),
           ],

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../core/format/station_name_format.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../favorites/favorite_facility.dart';
 import '../../stations/domain/station_models.dart';
 
@@ -18,26 +19,32 @@ class FacilityReportTarget {
   factory FacilityReportTarget.fromStationFacility({
     required StationDetail station,
     required StationFacilityInfo facility,
+    AppLocalizations? l10n,
   }) {
+    final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
     return FacilityReportTarget(
       stationId: station.id,
       stationName: formatKoreanStationName(station.nameKo),
       facilityId: facility.id,
-      facilityName: facility.displayName,
-      facilityTypeLabel: facility.typeLabel,
-      facilityStatusLabel: facility.statusLabel,
+      facilityName: facility.displayNameOf(labels),
+      facilityTypeLabel: facility.typeLabelOf(labels),
+      facilityStatusLabel: facility.statusLabelOf(labels),
     );
   }
 
   /// 즐겨찾기 시설에서 제보 대상을 만들 때도 같은 표시값 규칙을 적용한다.
-  factory FacilityReportTarget.fromFavoriteFacility(FavoriteFacility favorite) {
+  factory FacilityReportTarget.fromFavoriteFacility(
+    FavoriteFacility favorite, {
+    AppLocalizations? l10n,
+  }) {
+    final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
     return FacilityReportTarget(
       stationId: favorite.stationId,
       stationName: formatKoreanStationName(favorite.stationNameKo),
       facilityId: favorite.facilityId,
-      facilityName: favorite.displayName,
-      facilityTypeLabel: favorite.typeLabel,
-      facilityStatusLabel: favorite.statusLabel,
+      facilityName: favorite.displayNameOf(labels),
+      facilityTypeLabel: favorite.typeLabelOf(labels),
+      facilityStatusLabel: favorite.statusLabelOf(labels),
     );
   }
 

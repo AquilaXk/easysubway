@@ -48,7 +48,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
         stackTrace,
         context: '시설 제보 접수 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const FacilityReportException(facilityReportSubmitFailureMessage);
+      throw FacilityReportException(facilityReportSubmitFailureMessage);
     }
   }
 
@@ -79,7 +79,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
       }
 
       if (response.statusCode != HttpStatus.created && !response.isOk) {
-        throw const FacilityReportException(facilityReportSubmitFailureMessage);
+        throw FacilityReportException(facilityReportSubmitFailureMessage);
       }
 
       final result = facilityReportResultFromJsonEnvelope(
@@ -89,7 +89,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
       await _saveReceiptIfPresentSafely(result);
       return result;
     }
-    throw const FacilityReportException(facilityReportSubmitFailureMessage);
+    throw FacilityReportException(facilityReportSubmitFailureMessage);
   }
 
   Future<FacilityReportRequest> _prepareReportRequest(
@@ -138,7 +138,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
 
     if (uploadResponse.statusCode != HttpStatus.created &&
         !uploadResponse.isOk) {
-      throw const FacilityReportException(facilityReportSubmitFailureMessage);
+      throw FacilityReportException(facilityReportSubmitFailureMessage);
     }
     return FacilityReportPhotoUploadIntent.fromJson(
       uploadResponse.jsonBody,
@@ -152,7 +152,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
     List<int> photoBytes,
   ) async {
     if (uploadIntent.uploadMethod.trim().toUpperCase() != 'PUT') {
-      throw const FacilityReportException(facilityReportSubmitFailureMessage);
+      throw FacilityReportException(facilityReportSubmitFailureMessage);
     }
 
     for (
@@ -172,9 +172,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
         }
         if (!_isRetryablePhotoUploadStatus(uploadResponse.statusCode) ||
             attempt == _facilityReportPhotoUploadMaxAttempts - 1) {
-          throw const FacilityReportException(
-            facilityReportSubmitFailureMessage,
-          );
+          throw FacilityReportException(facilityReportSubmitFailureMessage);
         }
       } on ApiException {
         if (attempt == _facilityReportPhotoUploadMaxAttempts - 1) {
@@ -182,7 +180,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
         }
       }
     }
-    throw const FacilityReportException(facilityReportSubmitFailureMessage);
+    throw FacilityReportException(facilityReportSubmitFailureMessage);
   }
 
   Future<void> _saveReceiptIfPresentSafely(FacilityReportResult result) async {
@@ -231,7 +229,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
   }) async {
     final trimmedReportId = reportId.trim();
     if (trimmedReportId.isEmpty) {
-      throw const FacilityReportException(facilityReportStatusFailureMessage);
+      throw FacilityReportException(facilityReportStatusFailureMessage);
     }
 
     try {
@@ -248,7 +246,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
       );
 
       if (!response.isOk) {
-        throw const FacilityReportException(facilityReportStatusFailureMessage);
+        throw FacilityReportException(facilityReportStatusFailureMessage);
       }
 
       return facilityReportResultFromJsonEnvelope(
@@ -263,7 +261,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
         stackTrace,
         context: '시설 제보 진행 상황 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const FacilityReportException(facilityReportStatusFailureMessage);
+      throw FacilityReportException(facilityReportStatusFailureMessage);
     }
   }
 
@@ -299,7 +297,7 @@ class FacilityReportApiRepository implements FacilityReportRepository {
         stackTrace,
         context: '내 시설 제보 목록 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const FacilityReportException(facilityReportListFailureMessage);
+      throw FacilityReportException(facilityReportListFailureMessage);
     }
   }
 

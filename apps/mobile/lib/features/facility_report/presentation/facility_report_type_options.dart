@@ -1,19 +1,28 @@
+import '../../../core/l10n/l10n.dart';
 import '../domain/facility_report_type.dart';
 
+final _koFacilityReportL10n = lookupAppLocalizations(const Locale('ko'));
+
 extension FacilityReportTypeOptionLabel on FacilityReportTypeOption {
-  String get label {
+  String get label => labelOf(_koFacilityReportL10n);
+
+  String labelOf(AppLocalizations l10n) {
     return switch (this) {
-      FacilityReportTypeOption.broken => '고장',
-      FacilityReportTypeOption.underConstruction => '공사 중',
-      FacilityReportTypeOption.closed => '폐쇄',
-      FacilityReportTypeOption.routeBlocked => '경로가 막혔어요',
-      FacilityReportTypeOption.elevatorUnavailable => '엘리베이터 이용 불가',
-      FacilityReportTypeOption.stairsPresent => '계단이 있어요',
-      FacilityReportTypeOption.etaInaccurate => '도착 시간이 달라요',
-      FacilityReportTypeOption.transferImpossible => '환승이 어려워요',
-      FacilityReportTypeOption.locationWrong => '위치가 달라요',
-      FacilityReportTypeOption.informationWrong => '정보가 달라요',
-      FacilityReportTypeOption.recovered => '다시 정상',
+      FacilityReportTypeOption.broken => l10n.facilityStatusBrokenShort,
+      FacilityReportTypeOption.underConstruction =>
+        l10n.facilityStatusUnderConstruction,
+      FacilityReportTypeOption.closed => l10n.facilityStatusClosed,
+      FacilityReportTypeOption.routeBlocked => l10n.reportTypeRouteBlocked,
+      FacilityReportTypeOption.elevatorUnavailable =>
+        l10n.reportTypeElevatorUnavailable,
+      FacilityReportTypeOption.stairsPresent => l10n.reportTypeStairsPresent,
+      FacilityReportTypeOption.etaInaccurate => l10n.reportTypeEtaInaccurate,
+      FacilityReportTypeOption.transferImpossible =>
+        l10n.reportTypeTransferImpossible,
+      FacilityReportTypeOption.locationWrong => l10n.reportTypeLocationWrong,
+      FacilityReportTypeOption.informationWrong =>
+        l10n.reportTypeInformationWrong,
+      FacilityReportTypeOption.recovered => l10n.reportTypeRecovered,
     };
   }
 

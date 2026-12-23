@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../design_tokens.dart';
+import '../../../core/l10n/l10n.dart';
 import '../domain/station_models.dart';
 
 /// 운행 정보 배지.
@@ -21,7 +22,8 @@ import '../domain/station_models.dart';
 /// semantics에서 제외하고, TalkBack용 라벨은 행/leg semanticLabel이 한 번만 제공한다.
 class ServicePatternBadge extends StatelessWidget {
   const ServicePatternBadge({required this.departure, super.key})
-    : _forcedLabel = null,
+    : _forcedExpress = false,
+      _forcedItx = false,
       _badgeKey = _expressBadgeKey;
 
   /// 시간표 출발 행이 아닌 곳(길찾기 승차 leg 등)에서 급행 배지를 재사용하기 위한
@@ -29,7 +31,8 @@ class ServicePatternBadge extends StatelessWidget {
   /// 뒤 항상 배지를 그린다. 시각·semantics 규칙은 시간표 배지와 동일하다.
   const ServicePatternBadge.express({super.key})
     : departure = null,
-      _forcedLabel = '급행',
+      _forcedExpress = true,
+      _forcedItx = false,
       _badgeKey = _expressBadgeKey;
 
   /// 길찾기 승차 leg에서 ITX-청춘 좌석 지정 서비스를 같은 중립 pill로 식별 표시하는
@@ -37,7 +40,8 @@ class ServicePatternBadge extends StatelessWidget {
   /// 그린다. 일반 전동차와 화면상 구분되지 않으면 오인 위험이 있어 별도 표시한다.
   const ServicePatternBadge.itxCheongchun({super.key})
     : departure = null,
-      _forcedLabel = 'ITX-청춘',
+      _forcedExpress = false,
+      _forcedItx = true,
       _badgeKey = _itxCheongchunBadgeKey;
 
   static const Key _expressBadgeKey = Key('servicePatternExpressBadge');
@@ -46,13 +50,17 @@ class ServicePatternBadge extends StatelessWidget {
   );
 
   final StationTimetableDeparture? departure;
-  final String? _forcedLabel;
+  final bool _forcedExpress;
+  final bool _forcedItx;
   final Key _badgeKey;
 
   @override
   Widget build(BuildContext context) {
-    final label =
-        _forcedLabel ?? ((departure?.isExpress ?? false) ? '급행' : null);
+    final label = _forcedItx
+        ? 'ITX-청춘'
+        : (_forcedExpress || (departure?.isExpress ?? false))
+        ? context.l10n.stationTimetableFilterExpress
+        : null;
     if (label == null) {
       return const SizedBox.shrink();
     }

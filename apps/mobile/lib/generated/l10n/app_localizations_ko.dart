@@ -889,4 +889,1401 @@ class AppLocalizationsKo extends AppLocalizations {
   String journeyTrainDepartureSemantics(String time) {
     return '$time 출발 열차';
   }
+
+  @override
+  String get realtimeTitleArrivals => '도착 정보';
+
+  @override
+  String get realtimeTitleRecentArrivals => '최근 도착 정보';
+
+  @override
+  String get realtimeTitleTimetableBased => '시간표 기준';
+
+  @override
+  String get realtimeTitleChecking => '실시간 정보 확인 중';
+
+  @override
+  String get realtimeSummaryFallback => '역 정보와 경로 검색은 계속 제공합니다.';
+
+  @override
+  String realtimeSummaryWithMessage(String message) {
+    return '$message 역 정보와 경로 검색은 계속 제공합니다.';
+  }
+
+  @override
+  String get realtimeSemanticPrefix => '실시간 열차';
+
+  @override
+  String realtimeDirectionToward(String station) {
+    return '$station 방면';
+  }
+
+  @override
+  String realtimeDirectionBound(String destination) {
+    return '$destination행';
+  }
+
+  @override
+  String get realtimeTrainFallback => '열차';
+
+  @override
+  String get realtimeTrainArrivingTitle => '열차 도착';
+
+  @override
+  String get realtimeOuterLoopSuffix => '(외선)';
+
+  @override
+  String get realtimeInnerLoopSuffix => '(내선)';
+
+  @override
+  String get realtimeArrivingSoon => '곧 도착';
+
+  @override
+  String get realtimeAtPreviousStation => '전역';
+
+  @override
+  String get realtimeAtPreviousStationArriving => '전역 도착';
+
+  @override
+  String get realtimeArrived => '도착';
+
+  @override
+  String realtimeDurationHoursMinutes(int hours, int minutes) {
+    return '$hours시간 $minutes분';
+  }
+
+  @override
+  String realtimeDurationHours(int hours) {
+    return '$hours시간';
+  }
+
+  @override
+  String realtimeDurationMinutesSeconds(int minutes, int seconds) {
+    return '$minutes분 $seconds초';
+  }
+
+  @override
+  String get realtimeServiceUnsupportedMessage =>
+      '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.';
+
+  @override
+  String get realtimeEmptyArrivalsMessage =>
+      '지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.';
+
+  @override
+  String get facilityStatusBlockedLabel => '고장·폐쇄';
+
+  @override
+  String get facilityStatusBlockedTitle => '이용할 수 없어요';
+
+  @override
+  String get facilityStatusBlockedAction => '대체 출구 보기';
+
+  @override
+  String get facilityStatusBlockedDescription => '이동 전 다른 출구와 역무원 안내를 확인하세요.';
+
+  @override
+  String get facilityStatusCautionLabel => '가기 전 살펴보기';
+
+  @override
+  String get facilityStatusCautionTitle => '가기 전에 확인해 주세요';
+
+  @override
+  String get facilityStatusCautionAction => '역무원 도움 요청';
+
+  @override
+  String get facilityStatusCautionDescription =>
+      '현장 안내를 확인하고 필요하면 역무원 도움을 요청하세요.';
+
+  @override
+  String get facilityStatusNormalLabel => '정상';
+
+  @override
+  String get facilityStatusNormalTitle => '정상 운행';
+
+  @override
+  String get facilityStatusNormalAction => '자세히 보기';
+
+  @override
+  String get facilityStatusNormalDescription => '현장 안내를 확인해 주세요.';
+
+  @override
+  String get facilityStatusReportAction => '시설 제보';
+
+  @override
+  String get facilityStatusReportDescription => '시설 안내가 다르면 알려 주세요.';
+
+  @override
+  String facilityAttentionSummaryItem(String label, int count) {
+    return '$label $count개';
+  }
+
+  @override
+  String facilityAttentionSemanticPrefix(String summary) {
+    return '살펴볼 시설, $summary';
+  }
+
+  @override
+  String get facilityAttentionNone => '살펴볼 시설이 없어요';
+
+  @override
+  String get facilityAttentionNoneState => '다시 볼 시설이 없어요';
+
+  @override
+  String facilityNameExitElevatorWithUnit(String exit, String unit) {
+    return '$exit번 출구 엘리베이터 ($unit호기)';
+  }
+
+  @override
+  String facilityNameExitElevator(String exit) {
+    return '$exit번 출구 엘리베이터';
+  }
+
+  @override
+  String facilityNameDirectionElevatorWithUnit(String direction, String unit) {
+    return '$direction 방면 엘리베이터 $unit호기';
+  }
+
+  @override
+  String facilityNameDirectionElevator(String direction) {
+    return '$direction 방면 엘리베이터';
+  }
+
+  @override
+  String facilityNameStreetToConcourseElevatorWithUnit(String unit) {
+    return '엘리베이터 $unit호기 (지상 ↔ 대합실)';
+  }
+
+  @override
+  String get facilityNameStreetToConcourseElevator => '지상 ↔ 대합실 엘리베이터';
+
+  @override
+  String facilityNameConcourseToPlatformElevatorWithUnit(String unit) {
+    return '엘리베이터 $unit호기 (대합실 ↔ 승강장)';
+  }
+
+  @override
+  String get facilityNameConcourseToPlatformElevator => '대합실 ↔ 승강장 엘리베이터';
+
+  @override
+  String facilityNameElevatorUnitWithFloors(
+    String unit,
+    String from,
+    String to,
+  ) {
+    return '엘리베이터 $unit호기 ($from ↔ $to)';
+  }
+
+  @override
+  String facilityNameElevatorWithFloors(String from, String to) {
+    return '엘리베이터 ($from ↔ $to)';
+  }
+
+  @override
+  String facilityNameStationElevatorCount(String count) {
+    return '역내 엘리베이터 ($count대 설치)';
+  }
+
+  @override
+  String get facilityNameStationElevator => '역사 엘리베이터';
+
+  @override
+  String facilityNameElevatorUnit(String unit) {
+    return '엘리베이터 $unit호기';
+  }
+
+  @override
+  String get facilityNameElevator => '엘리베이터';
+
+  @override
+  String facilityNameEscalatorUnit(String unit) {
+    return '에스컬레이터 $unit호기';
+  }
+
+  @override
+  String get facilityNameEscalator => '에스컬레이터';
+
+  @override
+  String facilityNameWheelchairLiftUnit(String unit) {
+    return '휠체어 리프트 $unit호기';
+  }
+
+  @override
+  String get facilityNameWheelchairLift => '휠체어 리프트';
+
+  @override
+  String get facilityNameFacility => '시설';
+
+  @override
+  String facilityFloorBasement(String floor) {
+    return '지하 $floor층';
+  }
+
+  @override
+  String facilityFloorGround(String floor) {
+    return '지상 $floor층';
+  }
+
+  @override
+  String get facilityTypeRamp => '경사로';
+
+  @override
+  String get facilityTypeAccessibleToilet => '장애인 화장실';
+
+  @override
+  String get facilityTypeToilet => '화장실';
+
+  @override
+  String get facilityTypeNursingRoom => '수유실';
+
+  @override
+  String get facilityTypeCustomerCenter => '고객센터';
+
+  @override
+  String get facilityTypeStationOffice => '역무실';
+
+  @override
+  String get facilityStatusBrokenShort => '고장';
+
+  @override
+  String get facilityStatusUnderConstruction => '공사 중';
+
+  @override
+  String get facilityStatusClosed => '폐쇄';
+
+  @override
+  String get facilityStatusUserReported => '제보됨';
+
+  @override
+  String get facilityStatusAdminVerified => '확인 완료';
+
+  @override
+  String get facilityStatusNeedsFieldCheck => '현장 확인';
+
+  @override
+  String get facilityLabelCustomerInfoCenter => '고객안내센터';
+
+  @override
+  String get facilityLabelTransferParking => '환승주차장';
+
+  @override
+  String get facilityLabelBicycleStorage => '자전거보관소';
+
+  @override
+  String get facilityLabelMeetingPoint => '만남의장소';
+
+  @override
+  String get facilityLabelCultureSpace => '문화공간';
+
+  @override
+  String get facilityLabelDocumentKiosk => '민원발급기';
+
+  @override
+  String get facilityLabelWheelchairCharging => '휠체어 충전';
+
+  @override
+  String get facilityLabelNursingFacility => '수유시설';
+
+  @override
+  String get stationInfoFacilityTitle => '시설정보';
+
+  @override
+  String get stationInfoAmenitiesTitle => '편의시설';
+
+  @override
+  String get stationInfoAccessibilityTitle => '교통약자정보';
+
+  @override
+  String get stationInfoExitTitle => '출구정보';
+
+  @override
+  String stationInfoFacilityAccessibilitySemantic(String label, String value) {
+    return '$label, $value';
+  }
+
+  @override
+  String get stationTagPlatform => '승강장';
+
+  @override
+  String get stationTagDoor => '내리는 문';
+
+  @override
+  String get stationTagOpposite => '반대편';
+
+  @override
+  String get stationTagBothSides => '양쪽';
+
+  @override
+  String get stationTagSideLeft => '왼쪽';
+
+  @override
+  String get stationTagSideRight => '오른쪽';
+
+  @override
+  String get stationTagPlatformCenter => '중앙';
+
+  @override
+  String get stationTagPlatformOneSide => '한쪽';
+
+  @override
+  String get stationTagPlatformDoubleTrack => '복선';
+
+  @override
+  String get stationTagCrossConnected => '이동 가능';
+
+  @override
+  String get stationTagCrossBlocked => '이동 불가능';
+
+  @override
+  String get stationTagToiletInside => '개찰구 안';
+
+  @override
+  String get stationTagToiletOutside => '개찰구 밖';
+
+  @override
+  String get stationTagToiletBoth => '개찰구 안/밖';
+
+  @override
+  String stationTagPlatformSemantics(String side) {
+    return '플랫폼 승강장 $side';
+  }
+
+  @override
+  String get stationContactTitle => '주소 및 전화번호';
+
+  @override
+  String get stationContactPhoneLabel => '전화번호';
+
+  @override
+  String stationContactCallSemantics(String phone) {
+    return '역무실에 전화하기, $phone';
+  }
+
+  @override
+  String stationContactCallWithLineSemantics(String line, String phone) {
+    return '$line, 역무실에 전화하기, $phone';
+  }
+
+  @override
+  String stationContactCallFailed(String phone) {
+    return '전화 앱을 열 수 없어요. $phone 번호로 직접 연락해 주세요.';
+  }
+
+  @override
+  String get stationActionTimetableLabel => '시간표';
+
+  @override
+  String get stationActionTimetableSemantics => '시간표 보기';
+
+  @override
+  String stationActionOriginSet(String station) {
+    return '$station을 출발역으로 설정했습니다';
+  }
+
+  @override
+  String stationActionDestinationSet(String station) {
+    return '$station을 도착역으로 설정했습니다';
+  }
+
+  @override
+  String get stationFavoriteChecking => '즐겨찾기 확인 중';
+
+  @override
+  String get stationFavoriteRemove => '즐겨찾기 해제';
+
+  @override
+  String get stationFavoriteSave => '즐겨찾기 저장';
+
+  @override
+  String get stationFavoriteSavedMessage => '즐겨찾기에 저장했습니다.';
+
+  @override
+  String get stationFavoriteRemovedMessage => '즐겨찾기에서 해제했습니다.';
+
+  @override
+  String get stationFavoriteCheckFailed => '즐겨찾기를 확인하지 못했어요.';
+
+  @override
+  String get stationFavoriteChangeFailed => '즐겨찾기를 바꾸지 못했어요.';
+
+  @override
+  String get stationDetailLoadFailed => '역 안내를 불러오지 못했어요.';
+
+  @override
+  String get stationLayoutEmpty => '역 안 이동 안내가 아직 없어요';
+
+  @override
+  String stationLayoutSemantic(String items) {
+    return '역 안 이동 안내, $items';
+  }
+
+  @override
+  String get stationLineNoInfo => '노선 정보 없음';
+
+  @override
+  String get stationVerifiedToday => '오늘';
+
+  @override
+  String get stationVerifiedYesterday => '어제';
+
+  @override
+  String stationVerifiedDaysAgo(int days) {
+    return '$days일 전';
+  }
+
+  @override
+  String stationVerifiedWeeksAgo(int weeks) {
+    return '$weeks주 전';
+  }
+
+  @override
+  String get stationExitStairPresent => '계단만 있는 길 있음';
+
+  @override
+  String get stationExitStairAbsent => '계단 없는 이동 가능';
+
+  @override
+  String get stationExitNearDoorTitle => '출구와 가까운 하차문';
+
+  @override
+  String stationExitNearDoorSemantic(String hint) {
+    return '출구와 가까운 하차문 $hint';
+  }
+
+  @override
+  String stationExitVerifiedRecently(String date) {
+    return '최근 확인 $date';
+  }
+
+  @override
+  String get stationFacilityLocationRef => '역내 위치 안내 참조';
+
+  @override
+  String get stationFacilityInstalled => '설치';
+
+  @override
+  String get stationFacilityNotInstalled => '미설치';
+
+  @override
+  String stationFacilityCountInstalled(String count) {
+    return '$count대 설치';
+  }
+
+  @override
+  String get stationExitMapAuthFailed => '지도 인증에 실패했습니다.';
+
+  @override
+  String get stationExitMapAuthDetail => '지도 미리보기를 표시할 수 없어요.';
+
+  @override
+  String get stationExitMapNetworkFailed => '네트워크 오류가 발생했습니다.';
+
+  @override
+  String get stationExitMapNetworkDetail => '네트워크 상태를 확인한 뒤 다시 시도해 주세요.';
+
+  @override
+  String get stationExitMapUnavailableFailed => '지도 미리보기를 표시하지 못했습니다.';
+
+  @override
+  String get stationExitMapUnavailableDetail =>
+      '지도 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get stationExitMapOpenInApp => '지도 앱에서 보기';
+
+  @override
+  String stationExitMapOpenInAppFallbackSemantics(String exit) {
+    return '$exit 지도 앱에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다';
+  }
+
+  @override
+  String stationExitMapOpenInAppSemantics(String station, String exit) {
+    return '$station $exit 지도 앱에서 보기, 새 앱이 열립니다';
+  }
+
+  @override
+  String favoriteStationSemantic(String name, String line, String region) {
+    return '즐겨찾기 역, $name, $line, $region';
+  }
+
+  @override
+  String stationDistanceFromHere(String distance) {
+    return '현재 위치에서 $distance';
+  }
+
+  @override
+  String stationDetailSemantic(String name, String line) {
+    return '$name 자세한 안내, $line';
+  }
+
+  @override
+  String get stationDataSourceOfficial => '공식 안내';
+
+  @override
+  String get stationDataSourceOperator => '운영기관 안내';
+
+  @override
+  String get stationDataSourceUserReport => '이용자 제보';
+
+  @override
+  String get stationDataSourceAdminVerified => '확인된 안내';
+
+  @override
+  String get stationDataSourcePartnerFeed => '연계 안내';
+
+  @override
+  String get stationTimetableNoTrains => '해당하는 열차가 없습니다';
+
+  @override
+  String get stationTimetableFilterFirstLast => '첫·막차';
+
+  @override
+  String get stationTimetableFilterExpress => '급행';
+
+  @override
+  String get stationTimetableFilterFirstLastSemantics => '첫·막차만 보기';
+
+  @override
+  String get stationTimetableFilterExpressSemantics => '급행만 보기';
+
+  @override
+  String get stationTimetableFirstTrainBadge => '첫차';
+
+  @override
+  String get stationTimetableLastTrainBadge => '막차';
+
+  @override
+  String get stationTimetableAllDestinations => '전체';
+
+  @override
+  String get stationTimetableSelectTerminus => '종착역 선택';
+
+  @override
+  String stationTimetableCountdownMinutes(int minutes) {
+    return '$minutes분 뒤 도착';
+  }
+
+  @override
+  String stationTimetableCountdownHours(int hours) {
+    return '$hours시간 뒤 도착';
+  }
+
+  @override
+  String stationTimetableCountdownHoursMinutes(int minutes, int hours) {
+    return '$hours시간 $minutes분 뒤 도착';
+  }
+
+  @override
+  String stationTimetableHourLabel(int hour) {
+    return '$hour시';
+  }
+
+  @override
+  String stationTimetableDepartureTime(String hour, String minute) {
+    return '$hour시 $minute분 출발';
+  }
+
+  @override
+  String journeyDepartureNodeSemantics(
+    String station,
+    String time,
+    String walk,
+  ) {
+    return '$station, $time 출발, $walk';
+  }
+
+  @override
+  String journeyArrivalNodeSemantics(String station, String time, String walk) {
+    return '$station, $time 도착, $walk';
+  }
+
+  @override
+  String journeyTimelineDepartureTitle(String station) {
+    return '$station 출발';
+  }
+
+  @override
+  String journeyTimelineArrivalTitle(String station) {
+    return '$station 도착';
+  }
+
+  @override
+  String get journeyExpressBadge => '급행';
+
+  @override
+  String get journeyCarDoorPrefixTransfer => '빠른 환승';
+
+  @override
+  String get journeyCarDoorPrefixElevator => '엘리베이터 가까운 문';
+
+  @override
+  String get journeyCarDoorPrefixEscalator => '에스컬레이터 가까운 문';
+
+  @override
+  String get journeyCarDoorPrefixStair => '계단 가까운 문';
+
+  @override
+  String get journeyCarDoorPrefixWheelchairLift => '휠체어 리프트 가까운 문';
+
+  @override
+  String get journeyCarDoorSemanticPrefixTransfer => '빠른 환승';
+
+  @override
+  String get journeyCarDoorSemanticPrefixElevator => '엘리베이터 가까운';
+
+  @override
+  String get journeyCarDoorSemanticPrefixEscalator => '에스컬레이터 가까운';
+
+  @override
+  String get journeyCarDoorSemanticPrefixStair => '계단 가까운';
+
+  @override
+  String get journeyCarDoorSemanticPrefixWheelchairLift => '휠체어 리프트 가까운';
+
+  @override
+  String journeyCarDoorSemantic(String prefix, String car, String door) {
+    return '$prefix $car호차 $door번 문';
+  }
+
+  @override
+  String journeyCarDoorShort(String car, String door) {
+    return '$car호차 $door번';
+  }
+
+  @override
+  String journeyCarDoorShortSemantics(String car, String door) {
+    return '$car호차 $door번 문';
+  }
+
+  @override
+  String get journeyReboardingFareNotice => '재승차 운임 발생';
+
+  @override
+  String get journeyLineUnknown => '노선';
+
+  @override
+  String journeyLineNumber(String number) {
+    return '$number호선';
+  }
+
+  @override
+  String journeyDepartureTimeShort(String time) {
+    return '$time 출발';
+  }
+
+  @override
+  String journeyTimelineRealtimeSemantics(String station) {
+    return '$station 실시간 도착 정보';
+  }
+
+  @override
+  String journeyTimelineTimetableSemantics(String station) {
+    return '$station 시간표';
+  }
+
+  @override
+  String journeyTimelineAlightingSemantics(String station, String time) {
+    return '$station 하차, $time 도착';
+  }
+
+  @override
+  String journeyStationHeadingSemantics(String label) {
+    return '$label, 역 정보 보기';
+  }
+
+  @override
+  String get journeyDepartureSheetTitle => '출발 시각 설정';
+
+  @override
+  String get journeyDepartureSheetDepartAt => '출발 시각';
+
+  @override
+  String get journeyDepartureSheetDateWheel => '날짜';
+
+  @override
+  String get journeyDepartureSheetAmPmWheel => '오전 오후';
+
+  @override
+  String get journeyDepartureSheetAm => '오전';
+
+  @override
+  String get journeyDepartureSheetPm => '오후';
+
+  @override
+  String get journeyDepartureSheetHourWheel => '시';
+
+  @override
+  String get journeyDepartureSheetMinuteWheel => '분';
+
+  @override
+  String get journeyDepartureSheetNow => '지금 출발';
+
+  @override
+  String get journeyDepartureSheetConfirm => '확인';
+
+  @override
+  String get journeyAlarmDisableFailed => '알림을 끄지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String get journeyAlarmCannotEnable => '이 경로로 하차 알림을 켤 수 없어요.';
+
+  @override
+  String get journeyAlarmStationNameUnavailable => '역 이름을 확인하지 못해 알림을 켜지 않았어요.';
+
+  @override
+  String get journeyAlarmEnableFailed => '하차 알림을 켜지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String get journeyAlarmTitle => '하차 알림';
+
+  @override
+  String get journeyAlarmPreparing => '알림을 준비하고 있어요.';
+
+  @override
+  String get journeyShowStandardRoutes => '일반 경로 보기';
+
+  @override
+  String journeyTransferGuideStepsCount(int count) {
+    return '이동 방법 $count단계';
+  }
+
+  @override
+  String journeyPlatformGapNarrowDoors(String doors) {
+    return '틈이 좁은 문 $doors';
+  }
+
+  @override
+  String journeyPlatformGapNarrowSemantics(String platform, String doors) {
+    return '$platform, 틈이 좁은 문 $doors';
+  }
+
+  @override
+  String journeyPlatformGapWidePlaces(int count) {
+    return '틈 넓은 곳 $count곳';
+  }
+
+  @override
+  String journeyPlatformGapWideSemantics(String platform, int count) {
+    return '$platform, 틈 넓은 곳 $count곳, 목록 보기';
+  }
+
+  @override
+  String get journeyPlatformGapGradeWide => '넓음';
+
+  @override
+  String get journeyPlatformGapGradeNormal => '보통';
+
+  @override
+  String get journeyPlatformGapGradeNarrow => '좁음';
+
+  @override
+  String get journeyPlatformHeightHigh => '높음';
+
+  @override
+  String get journeyPlatformHeightNormal => '보통';
+
+  @override
+  String get journeyPlatformHeightLow => '낮음';
+
+  @override
+  String get journeyPlatformCurveSuffix => ' · 곡선 승강장';
+
+  @override
+  String get journeyPlatformCurveSemanticSuffix => ', 곡선 승강장';
+
+  @override
+  String journeyPlatformGapRowText(
+    String position,
+    String gap,
+    String height,
+    String curve,
+  ) {
+    return '$position · 틈 $gap · 높이차 $height$curve';
+  }
+
+  @override
+  String journeyPlatformGapRowSemantics(
+    String position,
+    String gap,
+    String height,
+    String curve,
+  ) {
+    return '$position, 틈 $gap, 높이차 $height$curve';
+  }
+
+  @override
+  String get journeyOutOfStationPassApplied => '노외 환승 (기후동행카드 적용)';
+
+  @override
+  String get journeyOutOfStationPlenty => '노외 환승 (여유)';
+
+  @override
+  String get journeyOutOfStationCaution => '노외 환승 (주의)';
+
+  @override
+  String get journeyOutOfStationExpired => '노외 환승 (시간 초과)';
+
+  @override
+  String journeyShareArrival(String time) {
+    return '$time 도착';
+  }
+
+  @override
+  String get nearbyUnavailableLive => '실시간 정보 없음';
+
+  @override
+  String get nearbyUnavailableLiveHint => '(시간표를 확인해 주세요.)';
+
+  @override
+  String get nearbyTimetableUnavailable => '시간표 정보 없음';
+
+  @override
+  String get nearbyServiceEnded => '운행종료';
+
+  @override
+  String get nearbyLoadingLabel => '불러오는 중';
+
+  @override
+  String nearbyToggleSelectedSemantics(String label) {
+    return '$label 선택됨';
+  }
+
+  @override
+  String get nearbyToggleSwitchLive => '실시간으로 전환';
+
+  @override
+  String get nearbyToggleSwitchTimetable => '시간표로 전환';
+
+  @override
+  String nearbyTimetableFirstTrain(String time) {
+    return '첫차 $time';
+  }
+
+  @override
+  String nearbyFirstTrainSemantics(String direction, String time) {
+    return '$direction 방면, 첫차 $time 출발';
+  }
+
+  @override
+  String get networkMapCanvasSemantics => '노선도';
+
+  @override
+  String get networkMapCanvasHint => '역을 눌러 출발, 도착, 역 정보를 선택합니다';
+
+  @override
+  String networkMapDraftPinSemanticSuffix(String role) {
+    return '$role 지정됨';
+  }
+
+  @override
+  String networkMapDraftPinClear(String label) {
+    return '$label 지우기';
+  }
+
+  @override
+  String get routeMapLineSelect => '노선 선택';
+
+  @override
+  String get routeMapLineAll => '전체 노선';
+
+  @override
+  String get realtimeMotionApproaching => '진입';
+
+  @override
+  String get realtimeMotionArrived => '도착(정차)';
+
+  @override
+  String get realtimeMotionDeparted => '출발';
+
+  @override
+  String get realtimeMotionInTransit => '운행 중';
+
+  @override
+  String get realtimeDirectionUpInner => '내선';
+
+  @override
+  String get realtimeDirectionUpOuter => '외선';
+
+  @override
+  String get realtimeDirectionUpbound => '상행';
+
+  @override
+  String get realtimeDirectionDownbound => '하행';
+
+  @override
+  String realtimeTrainStatusSummary(String station, String status) {
+    return '$station역 $status';
+  }
+
+  @override
+  String realtimeTrainLabel(String line, String trainNo) {
+    return '$line $trainNo열차';
+  }
+
+  @override
+  String get realtimeTrainPositionNote => '운행 정보 기준 위치';
+
+  @override
+  String get realtimeCarCongestionTitle => '칸별 혼잡도';
+
+  @override
+  String realtimeCarCongestionSemantics(String title, String summary) {
+    return '$title $summary';
+  }
+
+  @override
+  String realtimeCarLabel(String car) {
+    return '$car칸';
+  }
+
+  @override
+  String get realtimeCongestionRelaxed => '여유';
+
+  @override
+  String get realtimeCongestionNormal => '보통';
+
+  @override
+  String get realtimeCongestionCaution => '주의';
+
+  @override
+  String get realtimeCongestionCrowded => '혼잡';
+
+  @override
+  String realtimeTrainNumberLabel(String trainNo) {
+    return '$trainNo열차';
+  }
+
+  @override
+  String get favoriteSectionStations => '역';
+
+  @override
+  String get favoriteSectionRoutes => '경로';
+
+  @override
+  String get favoriteSectionFacilities => '시설';
+
+  @override
+  String get favoriteEmpty => '즐겨찾기한 항목이 없습니다.';
+
+  @override
+  String get favoriteSearchStationCta => '지하철역 검색하러 가기';
+
+  @override
+  String get favoriteLoadFailedTitle => '즐겨찾기를 불러오지 못했어요';
+
+  @override
+  String get favoriteLoadFailedBody => '잠시 후 다시 불러와 주세요.';
+
+  @override
+  String favoriteStationSemanticShort(String name) {
+    return '즐겨찾기 역, $name';
+  }
+
+  @override
+  String favoriteRouteFromTo(String origin, String destination) {
+    return '$origin에서 $destination까지';
+  }
+
+  @override
+  String get favoriteRouteDelete => '즐겨찾기 경로 삭제';
+
+  @override
+  String get favoriteRouteSemanticPrefix => '즐겨찾기 경로';
+
+  @override
+  String get favoriteFacilityDelete => '즐겨찾기 시설 삭제';
+
+  @override
+  String get favoriteNeedsResearch => '다시 검색 필요';
+
+  @override
+  String get routeEtaRealtime => '실시간 도착정보';
+
+  @override
+  String get routeEtaMixed => '일부 실시간 도착정보';
+
+  @override
+  String get routeEtaSaved => '저장된 데이터 기준';
+
+  @override
+  String get routeEtaChecking => '도착 정보를 확인하고 있어요';
+
+  @override
+  String get favoriteMobilityReselect => '이동 조건을 다시 선택해 주세요';
+
+  @override
+  String get favoriteRecentCheckMissing => '최근 확인일이 아직 없어요';
+
+  @override
+  String favoriteCondition(String mobility) {
+    return '$mobility 조건';
+  }
+
+  @override
+  String favoriteFacilitySemantic(
+    String name,
+    String station,
+    String type,
+    String status,
+    String location,
+    String updated,
+    String action,
+  ) {
+    return '즐겨찾기 시설, $name, $station, $type, $status, $location, $updated, $action';
+  }
+
+  @override
+  String favoriteStationSemanticLine(String name, String line) {
+    return '즐겨찾기 역, $name, $line';
+  }
+
+  @override
+  String get notificationPermissionDialogTitle => '알림 받기';
+
+  @override
+  String get notificationPermissionDialogBody =>
+      '즐겨찾는 역과 경로의 시설 변경, 제보 진행 상황, 최신 안내를 알립니다. 알림은 설정에서 변경합니다.';
+
+  @override
+  String get notificationPermissionLater => '나중에';
+
+  @override
+  String get notificationPermissionAllow => '켜기';
+
+  @override
+  String get notificationPermissionGranted => '알림이 켜졌어요.';
+
+  @override
+  String get notificationPermissionDeniedHint => '휴대전화 설정에서 알림을 허용해 주세요.';
+
+  @override
+  String get notificationPermissionCheckingShort => '확인 중';
+
+  @override
+  String get notificationPermissionCheckingLabel => '알림 확인 중';
+
+  @override
+  String get notificationPermissionEnable => '알림 켜기';
+
+  @override
+  String get notificationSettingsSavingSemantics => '알림 설정 저장 중';
+
+  @override
+  String get notificationSectionUsage => '이용 및 시설 알림';
+
+  @override
+  String get notificationSectionNotice => '공지 및 서비스 안내';
+
+  @override
+  String get notificationMasterPush => '푸시 알림 받기';
+
+  @override
+  String get notificationStationFacilityTitle => '역 시설 알림';
+
+  @override
+  String get notificationStationFacilitySubtitle => '즐겨찾는 역의 승강기·리프트 고장·점검';
+
+  @override
+  String get notificationRouteFacilityTitle => '경로 시설 알림';
+
+  @override
+  String get notificationRouteFacilitySubtitle => '저장한 경로의 환승 편의시설 운행 상태';
+
+  @override
+  String get notificationDataQualityTitle => '최신 안내 알림';
+
+  @override
+  String get notificationDataQualitySubtitle => '서비스 점검 및 지하철 운행 공지';
+
+  @override
+  String get notificationLoadFailed => '알림 설정을 불러오지 못했어요.';
+
+  @override
+  String get notificationSaveFailed => '알림 설정을 저장하지 못했어요.';
+
+  @override
+  String get notificationDeviceRegistrationFailed => '알림을 켜지 못했어요.';
+
+  @override
+  String get notificationPermissionCheckFailed => '알림을 켤 수 있는지 확인하지 못했어요.';
+
+  @override
+  String get notificationRegistrationFailureNextAction =>
+      '휴대전화 알림 설정과 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+
+  @override
+  String notificationHelpSemantics(String text) {
+    return '도움말, $text';
+  }
+
+  @override
+  String get notificationSettingsLoadingSemantics => '알림 설정 불러오는 중';
+
+  @override
+  String notificationSwitchSemantics(String title, String value) {
+    return '$title $value';
+  }
+
+  @override
+  String get inboxTitle => '알림';
+
+  @override
+  String get inboxLoadFailedTitle => '알림을 불러오지 못했어요';
+
+  @override
+  String get inboxLoadFailedSubtitle => '잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get inboxFacilityLoadFailed => '시설을 불러오지 못했어요';
+
+  @override
+  String get inboxReportLoadFailed => '제보를 불러오지 못했어요';
+
+  @override
+  String get inboxRetryFacilities => '시설 다시 시도';
+
+  @override
+  String get inboxRetryReports => '제보 다시 시도';
+
+  @override
+  String get inboxEmpty => '새 알림이 없습니다';
+
+  @override
+  String get inboxKindFacility => '시설';
+
+  @override
+  String get inboxKindReport => '제보';
+
+  @override
+  String inboxReportNumber(String code) {
+    return '제보 번호 $code';
+  }
+
+  @override
+  String inboxReportLabel(String status) {
+    return '제보 $status';
+  }
+
+  @override
+  String inboxSummaryFacility(int count) {
+    return '시설 알림 $count건';
+  }
+
+  @override
+  String inboxSummaryReport(int count) {
+    return '제보 알림 $count건';
+  }
+
+  @override
+  String inboxReceivedAt(String time) {
+    return '$time 접수';
+  }
+
+  @override
+  String get reportTypeRouteBlocked => '경로가 막혔어요';
+
+  @override
+  String get reportTypeElevatorUnavailable => '엘리베이터 이용 불가';
+
+  @override
+  String get reportTypeStairsPresent => '계단이 있어요';
+
+  @override
+  String get reportTypeEtaInaccurate => '도착 시간이 달라요';
+
+  @override
+  String get reportTypeTransferImpossible => '환승이 어려워요';
+
+  @override
+  String get reportTypeLocationWrong => '위치가 달라요';
+
+  @override
+  String get reportTypeInformationWrong => '정보가 달라요';
+
+  @override
+  String get reportTypeRecovered => '다시 정상';
+
+  @override
+  String get reportStatusSubmitted => '접수됨';
+
+  @override
+  String get reportStatusUnderReview => '확인 중';
+
+  @override
+  String get reportStatusAccepted => '반영됨';
+
+  @override
+  String get reportStatusRejected => '반려됨';
+
+  @override
+  String get reportStatusDuplicate => '중복 제보';
+
+  @override
+  String get reportStatusUnknown => '접수 상태를 불러오지 못했어요';
+
+  @override
+  String get reportReceiptPending => '발급 전';
+
+  @override
+  String reportTargetSemantics(
+    String station,
+    String facility,
+    String type,
+    String status,
+  ) {
+    return '$station, $facility, $type, 현재 $status';
+  }
+
+  @override
+  String get facilityReportFailureNextAction =>
+      '내용을 확인한 뒤 네트워크 상태를 보고 다시 보내 주세요.';
+
+  @override
+  String get facilityReportReceiptNumber => '제보 번호';
+
+  @override
+  String get facilityReportProgressLabel => '진행 상황';
+
+  @override
+  String facilityReportStatusSemantics(String code, String status) {
+    return '제보 번호 $code, 현재 상태 $status';
+  }
+
+  @override
+  String get facilityReportRefreshStatus => '진행 상황 확인';
+
+  @override
+  String get facilityReportTypeStateUnavailable => '선택 불가';
+
+  @override
+  String get facilityReportTypeStateSelected => '선택됨';
+
+  @override
+  String get facilityReportTypeStateSelectable => '선택 가능';
+
+  @override
+  String get facilityReportUploadDisclosureTitle => '사진 전송 확인';
+
+  @override
+  String get facilityReportUploadDisclosurePurpose => '사진은 시설 제보 확인에만 사용됩니다.';
+
+  @override
+  String get facilityReportUploadDisclosureScope =>
+      '제보 내용은 접수 담당자에게 전달되며 앱 사용자에게 공개되지 않습니다.';
+
+  @override
+  String get facilityReportPhotoAdded => '사진 1장 추가됨';
+
+  @override
+  String get facilityReportSectionTarget => '대상';
+
+  @override
+  String get facilityReportQuestionWhat => '어떤 일인가요?';
+
+  @override
+  String get facilityReportSectionDetails => '내용 (필수)';
+
+  @override
+  String get facilityReportDescriptionHint =>
+      '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)';
+
+  @override
+  String get facilityReportPhotoOptional => '사진 (선택)';
+
+  @override
+  String facilityReportPhotoCount(int count) {
+    return '$count/1 (최대 1장)';
+  }
+
+  @override
+  String get facilityReportPhotoAdd => '사진 추가';
+
+  @override
+  String get facilityReportPhotoChange => '사진 바꾸기';
+
+  @override
+  String get facilityReportSubmit => '보내기';
+
+  @override
+  String get facilityReportSubmitted => '제보 완료';
+
+  @override
+  String get facilityReportPhotoConfirmTitle => '사진 확인';
+
+  @override
+  String get facilityReportPhotoConfirmPrivacy => '사진은 제보 내용 확인에만 사용합니다.';
+
+  @override
+  String get facilityReportPhotoConfirmMasking => '얼굴이나 전화번호가 보이면 가려 주세요.';
+
+  @override
+  String get facilityReportContinue => '계속';
+
+  @override
+  String get facilityReportPhotoAddFailed => '사진을 추가하지 못했어요.';
+
+  @override
+  String get facilityReportPhotoReselect => '사진을 다시 선택해 주세요.';
+
+  @override
+  String get facilityReportTakePhoto => '사진 찍기';
+
+  @override
+  String get facilityReportPickFromAlbum => '앨범에서 선택';
+
+  @override
+  String get commonConfirm => '확인';
+
+  @override
+  String get myReportsSectionHeader => '접수 내역';
+
+  @override
+  String get myReportsLoading => '제보 내역 불러오는 중';
+
+  @override
+  String get myReportsEmpty => '접수한 제보가 없습니다.';
+
+  @override
+  String get myReportsDetailTitle => '제보 상세';
+
+  @override
+  String myReportsDetailSemantics(String type, String status, String code) {
+    return '내 제보 상세, $type, 현재 상태 $status, 제보 번호 $code';
+  }
+
+  @override
+  String get myReportsStatusSection => '진행 상태';
+
+  @override
+  String get myReportsInfoSection => '제보 정보';
+
+  @override
+  String get myReportsReceivedAt => '접수 시각';
+
+  @override
+  String get myReportsDetailsLabel => '제보 내용';
+
+  @override
+  String get facilityReportDescriptionRequired => '제보 내용을 입력해 주세요.';
+
+  @override
+  String get facilityReportSubmitFailure => '제보를 보내지 못했어요.';
+
+  @override
+  String get facilityReportStatusFailure => '제보 진행 상황을 확인하지 못했어요.';
+
+  @override
+  String get facilityReportListFailure => '제보 내역을 불러오지 못했어요.';
+
+  @override
+  String get facilityReportSending => '제보 보내는 중';
+
+  @override
+  String get facilityReportSent => '제보를 보냈어요.';
+
+  @override
+  String get facilityReportCheckingStatus => '제보 진행 상황 확인 중';
+
+  @override
+  String get facilityReportStatusChecked => '제보 진행 상황을 확인했어요.';
 }

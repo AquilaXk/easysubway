@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
-import '../domain/facility_report_exception.dart';
 import '../domain/facility_report_repository.dart';
 import '../domain/facility_report_result.dart';
 import 'facility_report_result_labels.dart';
@@ -38,13 +38,14 @@ class _MyFacilityReportListScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       key: const Key('myReportsScreen'),
       backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('myReportsAppBar'),
-        title: '내 제보',
+        title: l10n.settingsMyReports,
         backButtonKey: const Key('myReportsBackButton'),
         dividerKey: const Key('myReportsHeaderDivider'),
       ),
@@ -77,7 +78,7 @@ class _MyFacilityReportListScreenState
                       child: Semantics(
                         header: true,
                         child: Text(
-                          '접수 내역',
+                          l10n.myReportsSectionHeader,
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
                                 color: EasySubwayPalette.of(
@@ -123,7 +124,7 @@ class _MyReportLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: '제보 내역 불러오는 중',
+      label: context.l10n.myReportsLoading,
       liveRegion: true,
       child: const Center(child: CircularProgressIndicator()),
     );
@@ -149,7 +150,7 @@ class _MyReportEmpty extends StatelessWidget {
             AppSvgIcon.tabler('receipt', size: _iconSize, color: emptyTone),
             const SizedBox(height: EasySubwaySpacing.md),
             Text(
-              '접수한 제보가 없습니다.',
+              context.l10n.myReportsEmpty,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: emptyTone,
@@ -178,7 +179,7 @@ class _MyReportError extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              facilityReportListFailureMessage,
+              context.l10n.facilityReportListFailure,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: EasySubwayPalette.of(context).text,
@@ -191,7 +192,7 @@ class _MyReportError extends StatelessWidget {
               key: const Key('myReportsRetryButton'),
               onPressed: onRetry,
               icon: const AppSvgIcon.tabler('refresh', size: 18),
-              label: const Text('다시 시도'),
+              label: Text(context.l10n.commonRetry),
             ),
           ],
         ),
@@ -208,12 +209,17 @@ class _MyReportListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
+    final reportTypeLabel = report.reportTypeLabelOf(l10n);
+    final statusLabel = report.statusLabelOf(l10n);
     final description = report.description.isEmpty
-        ? report.reportTypeLabel
+        ? reportTypeLabel
         : report.description;
     final createdAtLabel = report.createdAtLabel(now: now());
-    final receivedAt = createdAtLabel == null ? null : '$createdAtLabel 접수';
+    final receivedAt = createdAtLabel == null
+        ? null
+        : l10n.inboxReceivedAt(createdAtLabel);
     final metaStyle = textTheme.bodyMedium?.copyWith(
       color: EasySubwayPalette.of(context).mutedText,
       height: 1.3,
@@ -231,10 +237,10 @@ class _MyReportListItem extends StatelessWidget {
 
     return Semantics(
       label: [
-        '내 제보',
-        report.reportTypeLabel,
-        '제보 번호 ${report.displayReceiptCode}',
-        report.statusLabel,
+        l10n.settingsMyReports,
+        reportTypeLabel,
+        l10n.inboxReportNumber(report.displayReceiptCodeOf(l10n)),
+        statusLabel,
         description,
         ?receivedAt,
       ].join(', '),
@@ -249,7 +255,7 @@ class _MyReportListItem extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           tileColor: EasySubwayPalette.of(context).surface,
           title: Text(
-            report.reportTypeLabel,
+            reportTypeLabel,
             style: textTheme.bodyLarge?.copyWith(
               color: EasySubwayPalette.of(context).text,
               height: 1.25,
@@ -268,7 +274,10 @@ class _MyReportListItem extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text('제보 번호 ${report.displayReceiptCode}', style: metaStyle),
+                Text(
+                  l10n.inboxReportNumber(report.displayReceiptCodeOf(l10n)),
+                  style: metaStyle,
+                ),
                 if (receivedAt != null) Text(receivedAt, style: metaStyle),
               ],
             ),
@@ -276,10 +285,7 @@ class _MyReportListItem extends StatelessWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _MyReportStatusLabel(
-                status: report.status,
-                label: report.statusLabel,
-              ),
+              _MyReportStatusLabel(status: report.status, label: statusLabel),
               const SizedBox(width: 4),
               AppSvgIcon.tabler(
                 'chevron-right',
@@ -306,8 +312,12 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final reportTypeLabel = report.reportTypeLabelOf(l10n);
+    final statusLabel = report.statusLabelOf(l10n);
+    final receiptCode = report.displayReceiptCodeOf(l10n);
     final description = report.description.isEmpty
-        ? report.reportTypeLabel
+        ? reportTypeLabel
         : report.description;
     final createdAtLabel = report.createdAtLabel(now: now());
     final textTheme = Theme.of(context).textTheme;
@@ -318,14 +328,17 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('myReportDetailAppBar'),
-        title: '제보 상세',
+        title: l10n.myReportsDetailTitle,
         backButtonKey: const Key('myReportDetailBackButton'),
         dividerKey: const Key('myReportDetailHeaderDivider'),
       ),
       body: SafeArea(
         child: Semantics(
-          label:
-              '내 제보 상세, ${report.reportTypeLabel}, 현재 상태 ${report.statusLabel}, 제보 번호 ${report.displayReceiptCode}',
+          label: l10n.myReportsDetailSemantics(
+            reportTypeLabel,
+            statusLabel,
+            receiptCode,
+          ),
           child: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
@@ -338,7 +351,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        '진행 상태',
+                        l10n.myReportsStatusSection,
                         style: textTheme.bodyMedium?.copyWith(
                           color: EasySubwayPalette.of(context).secondaryText,
                           fontWeight: EasySubwayFontWeight.emphasis,
@@ -357,7 +370,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        report.reportTypeLabel,
+                        reportTypeLabel,
                         style: textTheme.bodyLarge?.copyWith(
                           color: EasySubwayPalette.of(context).text,
                           fontWeight: EasySubwayFontWeight.emphasis,
@@ -367,7 +380,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                       const SizedBox(height: 10),
                       _MyReportDetailStatus(
                         status: report.status,
-                        label: report.statusLabel,
+                        label: statusLabel,
                       ),
                     ],
                   ),
@@ -382,7 +395,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        '제보 정보',
+                        l10n.myReportsInfoSection,
                         style: textTheme.bodyMedium?.copyWith(
                           color: EasySubwayPalette.of(context).secondaryText,
                           fontWeight: EasySubwayFontWeight.emphasis,
@@ -394,8 +407,8 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                 ),
               ),
               _MyReportDetailRow(
-                label: '제보 번호',
-                value: report.displayReceiptCode,
+                label: l10n.facilityReportReceiptNumber,
+                value: receiptCode,
               ),
               Divider(
                 height: 1,
@@ -405,7 +418,10 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                 color: EasySubwayPalette.of(context).line,
               ),
               if (createdAtLabel != null)
-                _MyReportDetailRow(label: '접수 시각', value: createdAtLabel),
+                _MyReportDetailRow(
+                  label: l10n.myReportsReceivedAt,
+                  value: createdAtLabel,
+                ),
               Divider(
                 height: 1,
                 thickness: 1,
@@ -413,7 +429,10 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                 endIndent: 20,
                 color: EasySubwayPalette.of(context).line,
               ),
-              _MyReportDetailRow(label: '제보 내용', value: description),
+              _MyReportDetailRow(
+                label: l10n.myReportsDetailsLabel,
+                value: description,
+              ),
             ],
           ),
         ),

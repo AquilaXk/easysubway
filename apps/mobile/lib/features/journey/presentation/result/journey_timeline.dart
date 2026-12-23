@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../accessible_design.dart';
+import '../../../../core/l10n/l10n.dart';
 import '../../../../core/ui/app_svg_icon.dart';
 import '../../../../core/ui/line_mark.dart';
 import '../../../../design_tokens.dart';
@@ -146,7 +147,8 @@ class JourneyTimeline extends StatelessWidget {
                         content: _endpointWalkContent(
                           context,
                           contentWidth: contentWidth,
-                          stationTitle: '$stationHeading 출발',
+                          stationTitle: context.l10n
+                              .journeyTimelineDepartureTitle(stationHeading),
                           walkLabel: walkLabel,
                           semanticsLabel: semanticsLabel,
                         ),
@@ -177,7 +179,8 @@ class JourneyTimeline extends StatelessWidget {
                         content: _endpointWalkContent(
                           context,
                           contentWidth: contentWidth,
-                          stationTitle: '$stationHeading 도착',
+                          stationTitle: context.l10n
+                              .journeyTimelineArrivalTitle(stationHeading),
                           walkLabel: walkLabel,
                           semanticsLabel: semanticsLabel,
                         ),
@@ -411,7 +414,7 @@ class JourneyTimeline extends StatelessWidget {
         showDivider: true,
         topPadding: stationTapTop,
         bottomPadding: 14.0,
-        content: _alightingContent(node),
+        content: _alightingContent(context, node),
       ),
     ];
   }
@@ -430,20 +433,25 @@ class JourneyTimeline extends StatelessWidget {
     final hasChips = onOpenStation != null || onOpenStationTimetable != null;
     final inlineChips = hasChips && !isScaledUp && contentWidth >= 240;
     const inlineChipAlignment = Alignment(0, -0.4);
+    final l10n = context.l10n;
     final chips = <Widget>[
       if (onOpenStation case final open?)
         _StationChip(
           key: Key('journey-ride-realtime-${node.legIndex}'),
-          label: '실시간',
-          semanticsLabel: '${node.boardingHeading} 실시간 도착 정보',
+          label: l10n.stationDetailBadgeRealtime,
+          semanticsLabel: l10n.journeyTimelineRealtimeSemantics(
+            node.boardingHeading,
+          ),
           pillAlignment: inlineChips ? inlineChipAlignment : Alignment.center,
           onPressed: () => open(node.boardingStationId),
         ),
       if (onOpenStationTimetable case final open?)
         _StationChip(
           key: Key('journey-ride-timetable-${node.legIndex}'),
-          label: '시간표',
-          semanticsLabel: '${node.boardingHeading} 시간표',
+          label: l10n.stationDetailBadgeTimetable,
+          semanticsLabel: l10n.journeyTimelineTimetableSemantics(
+            node.boardingHeading,
+          ),
           pillAlignment: inlineChips ? inlineChipAlignment : Alignment.center,
           onPressed: () => open(node.boardingStationId),
         ),
@@ -466,7 +474,7 @@ class JourneyTimeline extends StatelessWidget {
             if (node.isItxCheongchun)
               _itxCheongchunBadge(context, colors)
             else if (node.isExpress)
-              Text('급행', style: _expressStyle(colors)),
+              Text(l10n.journeyExpressBadge, style: _expressStyle(colors)),
             for (final line in node.carDoorLines)
               _carDoorLine(
                 line,
@@ -625,11 +633,14 @@ class JourneyTimeline extends StatelessWidget {
             TextSpan(
               children: [
                 TextSpan(
-                  text: '${node.stopCount}개 역 이동',
+                  text: context.l10n.journeyStopCount(node.stopCount),
                   style: secondaryStyle,
                 ),
                 TextSpan(text: ' · ', style: _mutedDotStyle(colors)),
-                TextSpan(text: '${node.rideMinutes}분', style: emphasisStyle),
+                TextSpan(
+                  text: context.l10n.journeyRideMinutes(node.rideMinutes),
+                  style: emphasisStyle,
+                ),
               ],
             ),
           );
@@ -726,14 +737,17 @@ class JourneyTimeline extends StatelessWidget {
     );
   }
 
-  Widget _alightingContent(JourneyRideNode node) {
+  Widget _alightingContent(BuildContext context, JourneyRideNode node) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StationHeading(
           key: Key('journey-alight-heading-${node.legIndex}'),
           stationHeading: node.alightingHeading,
-          semanticsLabel: '${node.alightingHeading} 하차, ${node.arrivalTime} 도착',
+          semanticsLabel: context.l10n.journeyTimelineAlightingSemantics(
+            node.alightingHeading,
+            node.arrivalTime,
+          ),
           onTap: _openStation(node.alightingStationId),
         ),
         alightingExtras(node),

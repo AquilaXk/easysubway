@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 
@@ -31,10 +32,22 @@ class NearbyDataSourceToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final liveLabel = l10n.stationDetailBadgeRealtime;
+    final timetableLabel = l10n.stationDetailBadgeTimetable;
+    final liveSemantics = isRealtime
+        ? l10n.nearbyToggleSelectedSemantics(liveLabel)
+        : l10n.nearbyToggleSwitchLive;
+    final timetableSemantics = !isRealtime
+        ? l10n.nearbyToggleSelectedSemantics(timetableLabel)
+        : l10n.nearbyToggleSwitchTimetable;
     final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final neededWidth = _measureHorizontalWidth(scaler);
+        final neededWidth = _measureHorizontalWidth(scaler, [
+          liveLabel,
+          timetableLabel,
+        ]);
         final stackVertically =
             scaler.scale(13) >= 19 ||
             (constraints.hasBoundedWidth && constraints.maxWidth < neededWidth);
@@ -45,14 +58,16 @@ class NearbyDataSourceToggle extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildStackedSegment(
-                label: '실시간',
+                label: liveLabel,
+                semanticsLabel: liveSemantics,
                 iconName: 'clock',
                 selected: isRealtime,
                 showIcon: true,
               ),
               const SizedBox(height: 2),
               _buildStackedSegment(
-                label: '시간표',
+                label: timetableLabel,
+                semanticsLabel: timetableSemantics,
                 iconName: 'calendar',
                 selected: !isRealtime,
                 showIcon: true,
@@ -108,10 +123,10 @@ class NearbyDataSourceToggle extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _SegmentVisual(
-                          segmentKey: const ValueKey(
-                            'networkMapNearbyDataSourceToggleSegment-실시간',
+                          segmentKey: ValueKey(
+                            'networkMapNearbyDataSourceToggleSegment-$liveLabel',
                           ),
-                          label: '실시간',
+                          label: liveLabel,
                           iconName: 'clock',
                           selected: isRealtime,
                           enabled: enabled,
@@ -119,10 +134,10 @@ class NearbyDataSourceToggle extends StatelessWidget {
                           radius: _segmentRadius,
                         ),
                         _SegmentVisual(
-                          segmentKey: const ValueKey(
-                            'networkMapNearbyDataSourceToggleSegment-시간표',
+                          segmentKey: ValueKey(
+                            'networkMapNearbyDataSourceToggleSegment-$timetableLabel',
                           ),
-                          label: '시간표',
+                          label: timetableLabel,
                           iconName: 'calendar',
                           selected: !isRealtime,
                           enabled: enabled,
@@ -139,13 +154,13 @@ class NearbyDataSourceToggle extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _buildHitTarget(
-                        label: '실시간',
+                        semanticsLabel: liveSemantics,
                         selected: isRealtime,
                       ),
                     ),
                     Expanded(
                       child: _buildHitTarget(
-                        label: '시간표',
+                        semanticsLabel: timetableSemantics,
                         selected: !isRealtime,
                       ),
                     ),
@@ -159,7 +174,10 @@ class NearbyDataSourceToggle extends StatelessWidget {
     );
   }
 
-  static double _measureHorizontalWidth(TextScaler scaler) {
+  static double _measureHorizontalWidth(
+    TextScaler scaler,
+    List<String> labels,
+  ) {
     const textStyle = TextStyle(
       fontSize: 13,
       fontWeight: EasySubwayFontWeight.emphasis,
@@ -167,7 +185,7 @@ class NearbyDataSourceToggle extends StatelessWidget {
     );
     final iconSize = scaler.scale(14).clamp(14.0, 22.0);
     var total = 6.0; // outer border + track padding
-    for (final label in const ['실시간', '시간표']) {
+    for (final label in labels) {
       final painter = TextPainter(
         text: const TextSpan(text: '', style: textStyle),
         textDirection: TextDirection.ltr,
@@ -183,23 +201,15 @@ class NearbyDataSourceToggle extends StatelessWidget {
     return total;
   }
 
-  static String _semanticsLabel(String label, {required bool selected}) {
-    if (selected) {
-      return '$label 선택됨';
-    }
-    return switch (label) {
-      '실시간' => '실시간으로 전환',
-      '시간표' => '시간표로 전환',
-      _ => '$label로 전환',
-    };
-  }
-
-  Widget _buildHitTarget({required String label, required bool selected}) {
+  Widget _buildHitTarget({
+    required String semanticsLabel,
+    required bool selected,
+  }) {
     return Semantics(
       button: true,
       enabled: enabled,
       selected: selected,
-      label: _semanticsLabel(label, selected: selected),
+      label: semanticsLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: enabled && !selected ? onToggle : null,
@@ -210,6 +220,7 @@ class NearbyDataSourceToggle extends StatelessWidget {
 
   Widget _buildStackedSegment({
     required String label,
+    required String semanticsLabel,
     required String iconName,
     required bool selected,
     required bool showIcon,
@@ -218,7 +229,7 @@ class NearbyDataSourceToggle extends StatelessWidget {
       button: true,
       enabled: enabled,
       selected: selected,
-      label: _semanticsLabel(label, selected: selected),
+      label: semanticsLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled && !selected ? onToggle : null,

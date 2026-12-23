@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../realtime/realtime_repository.dart';
 import '../domain/station_direction_context.dart';
 
@@ -32,13 +33,14 @@ class StationRealtimeSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final isUnavailable = snapshot.status == RealtimeSnapshotStatus.unavailable;
     final title = switch (snapshot.status) {
-      RealtimeSnapshotStatus.fresh => '도착 정보',
-      RealtimeSnapshotStatus.stale => '최근 도착 정보',
-      RealtimeSnapshotStatus.unsupported => '시간표 기준',
+      RealtimeSnapshotStatus.fresh => l10n.realtimeTitleArrivals,
+      RealtimeSnapshotStatus.stale => l10n.realtimeTitleRecentArrivals,
+      RealtimeSnapshotStatus.unsupported => l10n.realtimeTitleTimetableBased,
       RealtimeSnapshotStatus.unavailable => '',
-      RealtimeSnapshotStatus.loading => '실시간 정보 확인 중',
+      RealtimeSnapshotStatus.loading => l10n.realtimeTitleChecking,
     };
     final isRealtimeResult =
         snapshot.status == RealtimeSnapshotStatus.fresh ||
@@ -47,6 +49,7 @@ class StationRealtimeSummary extends StatelessWidget {
         ? const <_RealtimeGroup>[]
         : _groupRealtimeArrivals(
             snapshot.arrivals,
+            l10n: l10n,
             previousStation: previousStation,
             nextStation: nextStation,
             lineDirectionContexts: lineDirectionContexts,
@@ -61,21 +64,21 @@ class StationRealtimeSummary extends StatelessWidget {
         ? snapshot.summaryText
         : snapshot.message;
     final summary = rawSummary.trim().isEmpty
-        ? '역 정보와 경로 검색은 계속 제공합니다.'
+        ? l10n.realtimeSummaryFallback
         : rawSummary.trim();
     final updatedClock = isRealtimeResult
         ? formatRealtimeReceivedAt(snapshot.receivedAt)
         : null;
     final updatedSpokenLabel = updatedClock == null
         ? ''
-        : '${updatedClock.spoken} 기준';
+        : l10n.journeyBasisLabel(updatedClock.spoken);
     final semanticParts = [
-      '실시간 열차',
+      l10n.realtimeSemanticPrefix,
       if (title.isNotEmpty) title,
       if (showArrivals)
         for (final group in groups)
           for (final arrival in group.arrivals)
-            '${_realtimeDestinationLabel(arrival)} ${_realtimeTimeLabel(arrival)}'
+            '${_realtimeDestinationLabel(arrival, l10n)} ${_realtimeTimeLabel(arrival, l10n)}'
       else
         summary,
       if (updatedSpokenLabel.isNotEmpty) updatedSpokenLabel,
@@ -171,26 +174,29 @@ class _RealtimeColumn extends StatelessWidget {
   }
 }
 
-String _realtimeDestinationLabel(RealtimeArrival arrival) {
+String _realtimeDestinationLabel(
+  RealtimeArrival arrival,
+  AppLocalizations l10n,
+) {
   final cleanDest = arrival.destination.trim();
   final fallback = arrival.direction.trim().replaceAll('방면', '').trim();
   var source = cleanDest.isNotEmpty ? cleanDest : fallback;
   if (source.isEmpty || _isPureDirectionWord(source)) {
-    return '열차';
+    return l10n.realtimeTrainFallback;
   }
   if (source.endsWith('행')) {
     source = source.substring(0, source.length - 1);
   }
   final rawDirection = arrival.direction;
   final circularSuffix = rawDirection.contains('외선')
-      ? '(외선)'
-      : (rawDirection.contains('내선') ? '(내선)' : null);
+      ? l10n.realtimeOuterLoopSuffix
+      : (rawDirection.contains('내선') ? l10n.realtimeInnerLoopSuffix : null);
   if (circularSuffix != null &&
       !source.contains('외선') &&
       !source.contains('내선')) {
     source = '$source$circularSuffix';
   }
-  return '$source행';
+  return l10n.realtimeDirectionBound(source);
 }
 
 bool _isPureDirectionWord(String value) {
@@ -201,36 +207,37 @@ bool _isPureDirectionWord(String value) {
       trimmed == '외선';
 }
 
-String _realtimeTimeLabel(RealtimeArrival arrival) {
+String _realtimeTimeLabel(RealtimeArrival arrival, AppLocalizations l10n) {
   final eta = arrival.etaSeconds;
   if (eta != null && eta > 0) {
     if (eta < 60) {
-      return '곧 도착';
+      return l10n.realtimeArrivingSoon;
     }
     final hours = eta ~/ 3600;
     final minutes = (eta % 3600) ~/ 60;
     final seconds = eta % 60;
     if (hours > 0) {
-      return minutes == 0 ? '$hours시간' : '$hours시간 $minutes분';
+      return minutes == 0
+          ? l10n.realtimeDurationHours(hours)
+          : l10n.realtimeDurationHoursMinutes(hours, minutes);
     }
-    return seconds == 0 ? '$minutes분' : '$minutes분 $seconds초';
+    return seconds == 0
+        ? l10n.journeyMinutesLabel(minutes)
+        : l10n.realtimeDurationMinutesSeconds(minutes, seconds);
   }
   final message = arrival.message.trim();
   final normalized = _normalizeProviderMessage(message);
-  final isProviderStatus =
-      normalized == '곧 도착' || _providerStatusMessagePattern.hasMatch(message);
-  if (normalized == '전역' || normalized == '전역 도착') {
-    return normalized;
+  if (normalized == _providerPrevArriving) {
+    return l10n.realtimeAtPreviousStationArriving;
   }
-  if (normalized == '곧 도착' ||
-      (isProviderStatus &&
-          (message.contains('당역') ||
-              message.contains('진입') ||
-              message.contains('도착')))) {
-    return '곧 도착';
+  if (normalized == _providerPrev) {
+    return l10n.realtimeAtPreviousStation;
+  }
+  if (normalized == _providerArriving) {
+    return l10n.realtimeArrivingSoon;
   }
   if (eta != null && eta <= 0) {
-    return '도착';
+    return l10n.realtimeArrived;
   }
   if (normalized.isNotEmpty) {
     return normalized;
@@ -239,7 +246,7 @@ String _realtimeTimeLabel(RealtimeArrival arrival) {
   if (position.isNotEmpty) {
     return position;
   }
-  return '도착';
+  return l10n.realtimeArrived;
 }
 
 class _RealtimeArrivalLine extends StatelessWidget {
@@ -257,7 +264,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
         runSpacing: 2,
         children: [
           Text(
-            _realtimeDestinationLabel(arrival),
+            _realtimeDestinationLabel(arrival, context.l10n),
             style: TextStyle(
               color: EasySubwayPalette.of(context).text,
               fontSize: 16,
@@ -266,7 +273,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
             ),
           ),
           Text(
-            _realtimeTimeLabel(arrival),
+            _realtimeTimeLabel(arrival, context.l10n),
             style: TextStyle(
               color: EasySubwayPalette.of(context).red,
               fontSize: 16,
@@ -289,6 +296,7 @@ class _RealtimeGroup {
 
 List<_RealtimeGroup> _groupRealtimeArrivals(
   List<RealtimeArrival> arrivals, {
+  required AppLocalizations l10n,
   String? previousStation,
   String? nextStation,
   Map<String, StationDirectionContext> lineDirectionContexts = const {},
@@ -304,6 +312,7 @@ List<_RealtimeGroup> _groupRealtimeArrivals(
     );
     final dir = _resolveDirectionLabel(
       arrival,
+      l10n,
       previousStation: previous,
       nextStation: next,
     );
@@ -321,7 +330,8 @@ String? _trimmedOrNull(String? value) {
 }
 
 String _resolveDirectionLabel(
-  RealtimeArrival arrival, {
+  RealtimeArrival arrival,
+  AppLocalizations l10n, {
   String? previousStation,
   String? nextStation,
 }) {
@@ -332,34 +342,35 @@ String _resolveDirectionLabel(
 
   if (isDown && !isUp) {
     if (nextStation != null) {
-      return '$nextStation 방면';
+      return l10n.realtimeDirectionToward(nextStation);
     }
   } else if (isUp && !isDown) {
     if (previousStation != null) {
-      return '$previousStation 방면';
+      return l10n.realtimeDirectionToward(previousStation);
     }
   } else if (previousStation != null &&
       (rawDir.contains(previousStation) || dest.contains(previousStation))) {
-    return '$previousStation 방면';
+    return l10n.realtimeDirectionToward(previousStation);
   } else if (nextStation != null &&
       (rawDir.contains(nextStation) || dest.contains(nextStation))) {
-    return '$nextStation 방면';
+    return l10n.realtimeDirectionToward(nextStation);
   }
 
   if (rawDir.isNotEmpty && !_isGenericDirectionWord(rawDir)) {
-    final cleanRaw = rawDir.endsWith('행')
-        ? rawDir.substring(0, rawDir.length - 1)
-        : rawDir;
-    return cleanRaw.endsWith('방면') ? cleanRaw : '$cleanRaw 방면';
+    final cleaned = rawDir.replaceAll('방면', '').trim();
+    final cleanRaw = cleaned.endsWith('행')
+        ? cleaned.substring(0, cleaned.length - 1)
+        : cleaned;
+    return l10n.realtimeDirectionToward(cleanRaw);
   }
 
   final cleanDest = dest.endsWith('행')
       ? dest.substring(0, dest.length - 1)
       : dest;
   if (cleanDest.isNotEmpty && !_isGenericDirectionWord(cleanDest)) {
-    return '$cleanDest행';
+    return l10n.realtimeDirectionBound(cleanDest);
   }
-  return '열차 도착';
+  return l10n.realtimeTrainArrivingTitle;
 }
 
 bool _isGenericDirectionWord(String value) {
@@ -378,22 +389,26 @@ final _providerStatusMessagePattern = RegExp(
 );
 final _etaMessagePattern = RegExp(r'^\d+\s*분\s*(후|이내)$');
 
+const _providerArriving = 'arriving';
+const _providerPrev = 'previous_station';
+const _providerPrevArriving = 'previous_station_arriving';
+
 String _normalizeProviderMessage(String message) {
   final value = message.trim();
   if (value.isEmpty) {
     return '';
   }
   if (value == '곧 도착') {
-    return '곧 도착';
+    return _providerArriving;
   }
   if (!_providerStatusMessagePattern.hasMatch(value)) {
     return value;
   }
   if (value.contains('전역')) {
-    return value.contains('도착') ? '전역 도착' : '전역';
+    return value.contains('도착') ? _providerPrevArriving : _providerPrev;
   }
   if (value.contains('당역') || value.contains('진입') || value.contains('도착')) {
-    return '곧 도착';
+    return _providerArriving;
   }
   return value;
 }

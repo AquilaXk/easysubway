@@ -103,7 +103,7 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
   String _getDefaultTerminus(StationTimetableDirection direction) {
     final selected = _destinationFilters[direction.name];
     if (selected != null && selected.isNotEmpty) {
-      if (selected == '전체') return '전체';
+      if (selected == _allTerminus) return _allTerminus;
       return selected.endsWith('행') ? selected : '$selected행';
     }
 
@@ -130,7 +130,7 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     if (destinations.isNotEmpty) {
       return destinations.last;
     }
-    return '전체';
+    return _allTerminus;
   }
 
   List<StationTimetableDeparture> _filterDepartures(
@@ -139,7 +139,9 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     var list = direction.departures;
 
     final destFilter = _destinationFilters[direction.name];
-    if (destFilter != null && destFilter.isNotEmpty && destFilter != '전체') {
+    if (destFilter != null &&
+        destFilter.isNotEmpty &&
+        destFilter != _allTerminus) {
       final cleanFilter = destFilter.replaceAll('행', '').trim();
       list = list.where((dep) {
         final d = dep.destination.trim();
@@ -207,18 +209,23 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
   String _formatDestinationLabel(
     StationTimetableDeparture departure,
     StationTimetableDirection direction,
+    AppLocalizations l10n,
   ) {
-    if (departure.destinationLabel.isNotEmpty) {
-      return departure.destinationLabel;
+    final destinationLabel = departure.destinationLabelOf(l10n);
+    if (destinationLabel.isNotEmpty) {
+      return destinationLabel;
     }
     final fallback = direction.name.replaceAll('방면', '').trim();
     if (fallback.isNotEmpty) {
       if (fallback.contains('순환')) {
         return fallback;
       }
-      return fallback.endsWith('행') ? fallback : '$fallback행';
+      final base = fallback.endsWith('행')
+          ? fallback.substring(0, fallback.length - 1)
+          : fallback;
+      return l10n.realtimeDirectionBound(base);
     }
-    return '열차';
+    return l10n.realtimeTrainFallback;
   }
 }
 
@@ -261,7 +268,11 @@ bool _isLateNightCandidate(
           seconds < 4 * Duration.secondsPerHour);
 }
 
-String _formatStationDepartureCountdown(int seconds, DateTime now) {
+String _formatStationDepartureCountdown(
+  int seconds,
+  DateTime now,
+  AppLocalizations l10n,
+) {
   final wall = journeySeoulWallTime(now);
   final currentSeconds =
       wall.hour * Duration.secondsPerHour +
@@ -278,18 +289,20 @@ String _formatStationDepartureCountdown(int seconds, DateTime now) {
   }
 
   if (diffSeconds < 60) {
-    return '곧 도착';
+    return l10n.realtimeArrivingSoon;
   }
   final minutes = (diffSeconds / 60).round();
   if (minutes <= 0) {
-    return '곧 도착';
+    return l10n.realtimeArrivingSoon;
   }
   if (minutes < 60) {
-    return '$minutes분 뒤 도착';
+    return l10n.stationTimetableCountdownMinutes(minutes);
   }
   final hours = minutes ~/ 60;
   final remMin = minutes % 60;
-  return remMin == 0 ? '$hours시간 뒤 도착' : '$hours시간 $remMin분 뒤 도착';
+  return remMin == 0
+      ? l10n.stationTimetableCountdownHours(hours)
+      : l10n.stationTimetableCountdownHoursMinutes(hours, remMin);
 }
 
 String formatStationDirectionName(
@@ -297,17 +310,19 @@ String formatStationDirectionName(
   String? previousStation,
   String? nextStation,
   int? directionIndex,
+  AppLocalizations? l10n,
 }) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   final clean = rawName.trim();
   final prev = previousStation?.trim();
   final next = nextStation?.trim();
 
   // 1. Direct match with adjacent station names
   if (prev != null && prev.isNotEmpty && clean.contains(prev)) {
-    return '$prev 방면';
+    return labels.realtimeDirectionToward(prev);
   }
   if (next != null && next.isNotEmpty && clean.contains(next)) {
-    return '$next 방면';
+    return labels.realtimeDirectionToward(next);
   }
 
   // 2. Generic transit tokens (상행/상선/내선 vs 하행/하선/외선)
@@ -324,10 +339,10 @@ String formatStationDirectionName(
       clean.contains('외선순환');
 
   if (isUpboundToken && prev != null && prev.isNotEmpty) {
-    return '$prev 방면';
+    return labels.realtimeDirectionToward(prev);
   }
   if (isDownboundToken && next != null && next.isNotEmpty) {
-    return '$next 방면';
+    return labels.realtimeDirectionToward(next);
   }
 
   // 3. Fallback based on 2-column index (0 = Upbound / Previous, 1 = Downbound / Next)
@@ -335,13 +350,13 @@ String formatStationDirectionName(
       prev != null &&
       prev.isNotEmpty &&
       !isDownboundToken) {
-    return '$prev 방면';
+    return labels.realtimeDirectionToward(prev);
   }
   if (directionIndex == 1 &&
       next != null &&
       next.isNotEmpty &&
       !isUpboundToken) {
-    return '$next 방면';
+    return labels.realtimeDirectionToward(next);
   }
 
   // 4. Terminal stations where only one neighbor station exists
@@ -349,16 +364,16 @@ String formatStationDirectionName(
       prev.isNotEmpty &&
       (next == null || next.isEmpty) &&
       !isDownboundToken) {
-    return '$prev 방면';
+    return labels.realtimeDirectionToward(prev);
   }
   if (next != null &&
       next.isNotEmpty &&
       (prev == null || prev.isEmpty) &&
       !isUpboundToken) {
-    return '$next 방면';
+    return labels.realtimeDirectionToward(next);
   }
 
-  return clean.contains('방면') ? clean : '$clean 방면';
+  return clean.contains('방면') ? clean : labels.realtimeDirectionToward(clean);
 }
 
 Color _parseLineColor(String? colorStr) {

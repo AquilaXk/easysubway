@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import 'nearby_direction_columns.dart';
 import 'nearby_direction_title.dart';
 
@@ -45,9 +46,6 @@ class NearbyArrivalPanel extends StatelessWidget {
     super.key,
   });
 
-  /// 상용 지하철 서비스가 실시간 도착이 없는 방면에 쓰는 문구.
-  static const unavailableMessage = ['실시간 정보 없음', '(시간표를 확인해 주세요.)'];
-
   final NearbyArrivalPanelData data;
   final String? leftName;
   final String? rightName;
@@ -56,9 +54,15 @@ class NearbyArrivalPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final unavailableMessage = [
+      l10n.nearbyUnavailableLive,
+      l10n.nearbyUnavailableLiveHint,
+    ];
     final arrivals = [
       for (final arrival in data.arrivals)
-        if (_formatArrivalEta(arrival, now: now).isNotEmpty) arrival,
+        if (_formatArrivalEta(arrival, now: now, l10n: l10n).isNotEmpty)
+          arrival,
     ];
     final hasData =
         (data.status == NearbyArrivalPanelStatus.fresh ||
@@ -70,6 +74,7 @@ class NearbyArrivalPanel extends StatelessWidget {
       for (final arrival in arrivals) {
         final dir = _resolveNearbyArrivalDirection(
           arrival,
+          l10n: l10n,
           leftName: leftName,
           rightName: rightName,
         );
@@ -82,12 +87,14 @@ class NearbyArrivalPanel extends StatelessWidget {
         for (final group in dataGroups)
           _resolveNearbyArrivalDirection(
             group.first,
+            l10n: l10n,
             leftName: leftName,
             rightName: rightName,
           ),
       ],
       leftName: leftName,
       rightName: rightName,
+      l10n: l10n,
     );
     final loading = data.status == NearbyArrivalPanelStatus.loading;
     if (slots.isEmpty) {
@@ -101,8 +108,9 @@ class NearbyArrivalPanel extends StatelessWidget {
             title: slot.title,
             emptyMessage: unavailableMessage,
             loading: loading,
+            loadingLabel: l10n.nearbyLoadingLabel,
           ),
-          final index => _arrivalColumn(slot.title, dataGroups[index]),
+          final index => _arrivalColumn(slot.title, dataGroups[index], l10n),
         },
     ];
 
@@ -113,7 +121,7 @@ class NearbyArrivalPanel extends StatelessWidget {
       children: [
         if (isStale) ...[
           Text(
-            '최근 도착 정보',
+            l10n.realtimeTitleRecentArrivals,
             style: TextStyle(
               color: EasySubwayPalette.of(context).mutedText,
               fontSize: 12,
@@ -130,13 +138,14 @@ class NearbyArrivalPanel extends StatelessWidget {
   NearbyPanelColumn _arrivalColumn(
     String title,
     List<NearbyArrivalData> arrivals,
+    AppLocalizations l10n,
   ) {
     final visible = arrivals.take(2).toList(growable: false);
     final rows = [
       for (final arrival in visible)
         (
           destination: _destinationOf(arrival),
-          eta: _formatArrivalEta(arrival, now: now),
+          eta: _formatArrivalEta(arrival, now: now, l10n: l10n),
         ),
     ];
     return NearbyPanelColumn(
@@ -152,7 +161,7 @@ class NearbyArrivalPanel extends StatelessWidget {
       rowsLabel: [
         for (final row in rows)
           [
-            _destinationSpoken(row.destination),
+            _destinationSpoken(row.destination, l10n),
             row.eta,
           ].where((part) => part.isNotEmpty).join(' '),
       ].join(', '),
@@ -168,31 +177,39 @@ String _destinationOf(NearbyArrivalData arrival) {
 }
 
 /// 스크린리더는 `약수행`처럼 행선지임을 읽는다.
-String _destinationSpoken(String destination) {
+String _destinationSpoken(String destination, AppLocalizations l10n) {
   if (destination.isEmpty ||
       nearbyDirectionWords.contains(destination) ||
       destination.endsWith('행')) {
     return destination;
   }
-  return '$destination행';
+  return l10n.realtimeDirectionBound(destination);
 }
 
-String _formatArrivalEta(NearbyArrivalData arrival, {DateTime? now}) {
+String _formatArrivalEta(
+  NearbyArrivalData arrival, {
+  DateTime? now,
+  required AppLocalizations l10n,
+}) {
   final eta = arrival.etaSeconds;
   final pos = arrival.positionMessage.trim();
   final msg = arrival.message.trim();
 
   if (eta != null && eta > 0) {
     if (eta < 60) {
-      return '곧 도착';
+      return l10n.realtimeArrivingSoon;
     }
     if (eta <= 3600) {
       final minutes = (eta / 60).round();
-      return minutes <= 0 ? '곧 도착' : '$minutes분';
+      return minutes <= 0
+          ? l10n.realtimeArrivingSoon
+          : l10n.journeyMinutesLabel(minutes);
     }
     final hours = eta ~/ 3600;
     final minutes = (eta % 3600) ~/ 60;
-    return minutes == 0 ? '$hours시간' : '$hours시간 $minutes분';
+    return minutes == 0
+        ? l10n.realtimeDurationHours(hours)
+        : l10n.realtimeDurationHoursMinutes(hours, minutes);
   }
 
   if (msg == '곧 도착' && pos.isNotEmpty) {
@@ -204,10 +221,12 @@ String _formatArrivalEta(NearbyArrivalData arrival, {DateTime? now}) {
   if (msg == '곧 도착' ||
       msg.contains('당역') ||
       (!msg.contains('전역') && (msg.contains('도착') || msg.contains('진입')))) {
-    return '곧 도착';
+    return l10n.realtimeArrivingSoon;
   }
   if (msg.contains('전역')) {
-    return msg.isNotEmpty ? msg : (pos.isNotEmpty ? pos : '전역 도착');
+    return msg.isNotEmpty
+        ? msg
+        : (pos.isNotEmpty ? pos : l10n.realtimeAtPreviousStationArriving);
   }
   if (pos.isNotEmpty) {
     return pos;
@@ -224,6 +243,7 @@ String _fallbackDestination(String direction) {
 
 String _resolveNearbyArrivalDirection(
   NearbyArrivalData arrival, {
+  required AppLocalizations l10n,
   String? leftName,
   String? rightName,
 }) {
@@ -245,33 +265,37 @@ String _resolveNearbyArrivalDirection(
 
   if (isDown && !isUp) {
     if (right != null && right.isNotEmpty) {
-      return '$right 방면';
+      return l10n.realtimeDirectionToward(right);
     }
-    return cleanRaw.endsWith('방면') ? cleanRaw : '$cleanRaw 방면';
+    final cleaned = cleanRaw.replaceAll('방면', '').trim();
+    return l10n.realtimeDirectionToward(cleaned);
   }
 
   if (isUp && !isDown) {
     if (left != null && left.isNotEmpty) {
-      return '$left 방면';
+      return l10n.realtimeDirectionToward(left);
     }
-    return cleanRaw.endsWith('방면') ? cleanRaw : '$cleanRaw 방면';
+    final cleaned = cleanRaw.replaceAll('방면', '').trim();
+    return l10n.realtimeDirectionToward(cleaned);
   }
 
   if (left != null &&
       left.isNotEmpty &&
       (rawDir.contains(left) || dest.contains(left))) {
-    return '$left 방면';
+    return l10n.realtimeDirectionToward(left);
   }
   if (right != null &&
       right.isNotEmpty &&
       (rawDir.contains(right) || dest.contains(right))) {
-    return '$right 방면';
+    return l10n.realtimeDirectionToward(right);
   }
   if (cleanRaw.isNotEmpty) {
-    return cleanRaw.endsWith('방면') ? cleanRaw : '$cleanRaw 방면';
+    final cleaned = cleanRaw.replaceAll('방면', '').trim();
+    return l10n.realtimeDirectionToward(cleaned);
   }
   if (cleanDest.isNotEmpty) {
-    return cleanDest.endsWith('방면') ? cleanDest : '$cleanDest 방면';
+    final cleaned = cleanDest.replaceAll('방면', '').trim();
+    return l10n.realtimeDirectionToward(cleaned);
   }
   return '';
 }

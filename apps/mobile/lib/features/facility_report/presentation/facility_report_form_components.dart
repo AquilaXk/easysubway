@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/format/station_name_format.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_badge.dart';
 import '../../../core/ui/word_joiner_text.dart';
@@ -17,8 +18,6 @@ const facilityReportCardRadius = BorderRadius.all(
   Radius.circular(EasySubwayRadius.control),
 );
 
-const _facilityReportFailureNextAction = '내용을 확인한 뒤 네트워크 상태를 보고 다시 보내 주세요.';
-
 class FacilityReportStatusPanel extends StatelessWidget {
   const FacilityReportStatusPanel({
     required this.result,
@@ -33,6 +32,9 @@ class FacilityReportStatusPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final receiptCode = result.displayReceiptCodeOf(l10n);
+    final statusLabel = result.statusLabelOf(l10n);
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: EasySubwayPalette.of(context).surface,
@@ -48,21 +50,23 @@ class FacilityReportStatusPanel extends StatelessWidget {
           children: [
             Semantics(
               // 제보 번호와 상태를 한 문장으로 묶어 스크린리더가 상태 변화를 읽게 한다.
-              label:
-                  '제보 번호 ${result.displayReceiptCode}, 현재 상태 ${result.statusLabel}',
+              label: l10n.facilityReportStatusSemantics(
+                receiptCode,
+                statusLabel,
+              ),
               liveRegion: true,
               child: ExcludeSemantics(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _FacilityReportStatusRow(
-                      label: '제보 번호',
-                      value: result.displayReceiptCode,
+                      label: l10n.facilityReportReceiptNumber,
+                      value: receiptCode,
                     ),
                     const SizedBox(height: 10),
                     _FacilityReportStatusRow(
-                      label: '진행 상황',
-                      value: result.statusLabel,
+                      label: l10n.facilityReportProgressLabel,
+                      value: statusLabel,
                       valueColor: facilityReportStatusColor(
                         result.status,
                         EasySubwayPalette.of(context),
@@ -78,7 +82,11 @@ class FacilityReportStatusPanel extends StatelessWidget {
               key: const Key('facilityReportRefreshButton'),
               onPressed: isLoading ? null : onRefresh,
               icon: const AppSvgIcon.tabler('refresh', size: 18),
-              label: Text(isLoading ? '확인 중' : '진행 상황 확인'),
+              label: Text(
+                isLoading
+                    ? l10n.notificationPermissionCheckingShort
+                    : l10n.facilityReportRefreshStatus,
+              ),
             ),
           ],
         ),
@@ -136,12 +144,17 @@ class FacilityReportHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final stationDisplayName = formatKoreanStationName(target.stationName);
 
     return Semantics(
-      label:
-          '$stationDisplayName, ${target.facilityName}, ${target.facilityTypeLabel}, 현재 ${target.facilityStatusLabel}',
+      label: l10n.reportTargetSemantics(
+        stationDisplayName,
+        target.facilityName,
+        target.facilityTypeLabel,
+        target.facilityStatusLabel,
+      ),
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: ShapeDecoration(
@@ -233,12 +246,18 @@ class FacilityReportTypeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final optionLabel = option.labelOf(l10n);
     final textColor = selected
         ? EasySubwayPalette.of(context).primary
         : EasySubwayPalette.of(context).text;
     final enabled = onTap != null;
-    final stateLabel = !enabled ? '선택 불가' : (selected ? '선택됨' : '선택 가능');
-    final semanticsLabel = '${option.label} $stateLabel';
+    final stateLabel = !enabled
+        ? l10n.facilityReportTypeStateUnavailable
+        : (selected
+              ? l10n.facilityReportTypeStateSelected
+              : l10n.facilityReportTypeStateSelectable);
+    final semanticsLabel = '$optionLabel $stateLabel';
     final isLargeScale = MediaQuery.textScalerOf(context).scale(16) > 22;
 
     return Semantics(
@@ -285,7 +304,7 @@ class FacilityReportTypeRow extends StatelessWidget {
             ),
           ),
           title: Text(
-            option.label,
+            optionLabel,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               color: textColor,
               fontWeight: selected
@@ -318,12 +337,14 @@ class FacilityReportMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final isFailure = state.status == FacilityReportViewStatus.failure;
     final color = isFailure
         ? EasySubwayPalette.of(context).red
         : EasySubwayPalette.of(context).primary;
     final svgIconName = isFailure ? 'alert-circle' : 'circle-check';
     final shouldShowNextAction = _shouldShowFailureNextAction(state);
+    final nextAction = l10n.facilityReportFailureNextAction;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,9 +378,9 @@ class FacilityReportMessage extends StatelessWidget {
             container: true,
             excludeSemantics: true,
             liveRegion: true,
-            label: '도움말, $_facilityReportFailureNextAction',
+            label: l10n.notificationHelpSemantics(nextAction),
             child: Text(
-              _facilityReportFailureNextAction,
+              nextAction,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: EasySubwayPalette.of(context).mutedText,
                 height: 1.35,

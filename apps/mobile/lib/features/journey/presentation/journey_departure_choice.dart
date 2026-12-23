@@ -1,5 +1,3 @@
-import 'package:flutter/widgets.dart' show Locale;
-
 import '../../../core/format/date_time_labels.dart';
 import '../../../core/l10n/l10n.dart';
 

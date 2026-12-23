@@ -61,7 +61,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
           padding: const EdgeInsets.symmetric(vertical: 48),
           child: Center(
             child: Text(
-              '해당하는 열차가 없습니다',
+              context.l10n.stationTimetableNoTrains,
               style: TextStyle(
                 color: EasySubwayPalette.of(context).secondaryText,
                 fontSize: 14,
@@ -206,7 +206,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
         padding: const EdgeInsets.symmetric(vertical: 48),
         child: Center(
           child: Text(
-            '해당하는 열차가 없습니다',
+            context.l10n.stationTimetableNoTrains,
             style: TextStyle(
               color: EasySubwayPalette.of(context).secondaryText,
               fontSize: 14,
@@ -274,10 +274,11 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
     required bool isPast,
     required DateTime effectiveNow,
   }) {
-    final dest = _formatDestinationLabel(departure, direction);
+    final l10n = context.l10n;
+    final dest = _formatDestinationLabel(departure, direction, l10n);
 
     return Semantics(
-      label: departure.semanticLabel,
+      label: departure.semanticLabelOf(l10n),
       child: ExcludeSemantics(
         child: ColoredBox(
           color: isNext
@@ -314,19 +315,19 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                       ),
                     ),
                     if (isFirst)
-                      const SubwayBadge.primary(
-                        label: '첫차',
+                      SubwayBadge.primary(
+                        label: l10n.stationTimetableFirstTrainBadge,
                         fontSize: 10,
-                        padding: EdgeInsets.symmetric(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 6,
                           vertical: 2,
                         ),
                       ),
                     if (isLast)
-                      const SubwayBadge.danger(
-                        label: '막차',
+                      SubwayBadge.danger(
+                        label: l10n.stationTimetableLastTrainBadge,
                         fontSize: 10,
-                        padding: EdgeInsets.symmetric(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 6,
                           vertical: 2,
                         ),
@@ -341,16 +342,16 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                       final countdown = _formatStationDepartureCountdown(
                         departure.seconds,
                         effectiveNow,
+                        l10n,
                       );
-                      final isImminent = countdown == '곧 도착';
+                      final isImminent = countdown == l10n.realtimeArrivingSoon;
                       final isWarning =
                           !isImminent &&
-                          (countdown == '1분 뒤 도착' ||
-                              countdown == '2분 뒤 도착' ||
-                              countdown == '3분 뒤 도착' ||
-                              countdown.startsWith('1분') ||
-                              countdown.startsWith('2분') ||
-                              countdown.startsWith('3분'));
+                          [1, 2, 3].any(
+                            (minute) =>
+                                countdown ==
+                                l10n.stationTimetableCountdownMinutes(minute),
+                          );
                       final Color countdownColor = isImminent
                           ? EasySubwayColorPrimitives.statusDanger
                           : (isWarning

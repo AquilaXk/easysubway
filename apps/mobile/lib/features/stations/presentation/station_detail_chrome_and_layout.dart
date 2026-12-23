@@ -63,7 +63,7 @@ class _StationDetailContextChrome extends StatelessWidget {
             if (onClose != null)
               IconButton(
                 key: const Key('stationDetailChromeCloseButton'),
-                tooltip: '닫기',
+                tooltip: context.l10n.commonClose,
                 onPressed: onClose,
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(EasySubwayTouchTarget.general),
@@ -147,8 +147,8 @@ class _NeighborStationButton extends StatelessWidget {
         ),
         child: Text(
           alignment == Alignment.centerRight
-              ? '${value.displayName} >'
-              : '< ${value.displayName}',
+              ? '${localizedStationNameWithSuffix(context.l10n, value.nameKo)} >'
+              : '< ${localizedStationNameWithSuffix(context.l10n, value.nameKo)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: alignment == Alignment.centerRight
@@ -188,7 +188,7 @@ class _StationDetailDirectionBar extends StatelessWidget {
     return Semantics(
       container: true,
       header: true,
-      label: detail.semanticLabel,
+      label: detail.semanticLabelOf(context.l10n),
       child: Padding(
         key: const Key('stationDetailDirectionBar'),
         padding: const EdgeInsets.symmetric(vertical: 4),

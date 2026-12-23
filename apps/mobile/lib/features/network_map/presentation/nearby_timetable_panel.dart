@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 
 import '../../../core/format/date_time_labels.dart';
+import '../../../core/l10n/l10n.dart';
 import 'nearby_direction_columns.dart';
 import 'nearby_direction_title.dart';
 
@@ -45,7 +46,10 @@ class NearbyTimetableDepartureData {
   final bool isFirstTrain;
 
   /// 열차 종착역 행선지 라벨 (예: '사당행', '진접행').
-  String get destinationLabel {
+  String get destinationLabel =>
+      destinationLabelOf(lookupAppLocalizations(const Locale('ko')));
+
+  String destinationLabelOf(AppLocalizations l10n) {
     final trimmed = destination.trim();
     if (trimmed.isEmpty) {
       return '';
@@ -53,7 +57,10 @@ class NearbyTimetableDepartureData {
     if (trimmed.contains('순환')) {
       return trimmed;
     }
-    return trimmed.endsWith('행') ? trimmed : '$trimmed행';
+    final base = trimmed.endsWith('행')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+    return l10n.realtimeDirectionBound(base);
   }
 }
 
@@ -70,12 +77,6 @@ class NearbyTimetablePanel extends StatefulWidget {
     this.tickerInterval = const Duration(seconds: 5),
     super.key,
   });
-
-  /// 시간표를 받았는데 그 방면에 줄 수 있는 시간이 없을 때.
-  static const unavailableMessage = ['시간표 정보 없음'];
-
-  /// 그 방면에 남은 출발이 없을 때. 상용 지하철 서비스의 표기를 따른다.
-  static const serviceEndedMessage = ['운행종료'];
 
   final NearbyTimetablePanelData? data;
 
@@ -169,8 +170,14 @@ class _NearbyTimetablePanelState extends State<NearbyTimetablePanel>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final unavailableMessage = [l10n.nearbyTimetableUnavailable];
     // 로컬 조회 중이어도 스피너 대신 인접역 방면 카드를 즉시 그린다(#2453).
-    final departures = _nextTimetableDepartures(widget.data, _effectiveNow);
+    final departures = _nextTimetableDepartures(
+      widget.data,
+      _effectiveNow,
+      l10n,
+    );
     final dataGroups = <List<_NextTimetableDeparture>>[];
     for (final departure in departures) {
       if (dataGroups.isEmpty ||
@@ -184,10 +191,11 @@ class _NearbyTimetablePanelState extends State<NearbyTimetablePanel>
       dataTitles: [for (final group in dataGroups) group.first.directionLabel],
       leftName: widget.leftName,
       rightName: widget.rightName,
+      l10n: l10n,
     );
     if (slots.isEmpty) {
       return NearbyDataUnavailable(
-        lines: NearbyTimetablePanel.unavailableMessage,
+        lines: unavailableMessage,
         loading: widget.loading,
       );
     }
@@ -197,10 +205,11 @@ class _NearbyTimetablePanelState extends State<NearbyTimetablePanel>
         switch (slot.dataIndex) {
           null => NearbyPanelColumn(
             title: slot.title,
-            emptyMessage: NearbyTimetablePanel.unavailableMessage,
+            emptyMessage: unavailableMessage,
             loading: widget.loading,
+            loadingLabel: l10n.nearbyLoadingLabel,
           ),
-          final index => _timetableColumn(slot.title, dataGroups[index]),
+          final index => _timetableColumn(slot.title, dataGroups[index], l10n),
         },
     ];
     return KeyedSubtree(
@@ -217,11 +226,12 @@ class _NearbyTimetablePanelState extends State<NearbyTimetablePanel>
   NearbyPanelColumn _timetableColumn(
     String title,
     List<_NextTimetableDeparture> group,
+    AppLocalizations l10n,
   ) {
     if (group.first.isServiceEnded) {
       return NearbyPanelColumn(
         title: title,
-        emptyMessage: NearbyTimetablePanel.serviceEndedMessage,
+        emptyMessage: [l10n.nearbyServiceEnded],
       );
     }
     final now = _effectiveNow;
@@ -238,7 +248,10 @@ class _NearbyTimetablePanelState extends State<NearbyTimetablePanel>
       rowsLabel: [
         for (final item in group)
           item.isFirstTrain
-              ? '${item.departure!.directionName} 방면, 첫차 ${item.departure!.timeLabel} 출발'
+              ? l10n.nearbyFirstTrainSemantics(
+                  item.departure!.directionName,
+                  item.departure!.timeLabel,
+                )
               : item.departure!.semanticLabel,
       ].join(', '),
     );
@@ -262,6 +275,7 @@ class _NextTimetableDeparture {
 List<_NextTimetableDeparture> _nextTimetableDepartures(
   NearbyTimetablePanelData? data,
   DateTime now,
+  AppLocalizations l10n,
 ) {
   if (data == null) {
     return const [];
@@ -283,9 +297,8 @@ List<_NextTimetableDeparture> _nextTimetableDepartures(
     final rawDirection = direction.name.trim().isEmpty
         ? direction.departures.first.directionName.trim()
         : direction.name.trim();
-    final label = rawDirection.endsWith('방면')
-        ? rawDirection
-        : '$rawDirection 방면';
+    final cleanDirection = rawDirection.replaceAll('방면', '').trim();
+    final label = l10n.realtimeDirectionToward(cleanDirection);
 
     List<_NextTimetableDeparture> departures = [];
 
@@ -389,10 +402,11 @@ class _NearbyTimetableDepartureView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final departure = data.departure!;
-    final destinationLabel = departure.destinationLabel;
+    final destinationLabel = departure.destinationLabelOf(l10n);
     final leading = data.isFirstTrain
-        ? '첫차 ${departure.timeLabel}'
+        ? l10n.nearbyTimetableFirstTrain(departure.timeLabel)
         : (destinationLabel.isNotEmpty
               ? nearbyDestinationName(destinationLabel)
               : departure.timeLabel);
@@ -417,7 +431,7 @@ class _NearbyTimetableDepartureView extends StatelessWidget {
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
         child: Text(
-          _formatCountdownFromSeconds(diffSeconds),
+          _formatCountdownFromSeconds(diffSeconds, l10n),
           maxLines: 1,
           softWrap: false,
           style: isUrgent
@@ -447,18 +461,20 @@ int _departureCountdownSeconds(
   return departure.seconds - currentSeconds;
 }
 
-String _formatCountdownFromSeconds(int diffSeconds) {
+String _formatCountdownFromSeconds(int diffSeconds, AppLocalizations l10n) {
   if (diffSeconds < 60) {
-    return '곧 도착';
+    return l10n.realtimeArrivingSoon;
   }
   final minutes = (diffSeconds / 60).round();
   if (minutes <= 0) {
-    return '곧 도착';
+    return l10n.realtimeArrivingSoon;
   }
   if (minutes < 60) {
-    return '$minutes분';
+    return l10n.journeyMinutesLabel(minutes);
   }
   final hours = minutes ~/ 60;
   final remMin = minutes % 60;
-  return remMin == 0 ? '$hours시간' : '$hours시간 $remMin분';
+  return remMin == 0
+      ? l10n.realtimeDurationHours(hours)
+      : l10n.realtimeDurationHoursMinutes(hours, remMin);
 }

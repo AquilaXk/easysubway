@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Color, Offset, Rect, Size;
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../realtime/realtime_repository.dart';
 import 'map_camera.dart';
 import 'network_map_models.dart';
@@ -111,11 +112,13 @@ enum RealtimeTrainMotionState {
   departed,
   inTransit;
 
-  String get koreanLabel => switch (this) {
-    RealtimeTrainMotionState.approaching => '진입',
-    RealtimeTrainMotionState.arrived => '도착(정차)',
-    RealtimeTrainMotionState.departed => '출발',
-    RealtimeTrainMotionState.inTransit => '운행 중',
+  String get koreanLabel => labelOf(lookupAppLocalizations(const Locale('ko')));
+
+  String labelOf(AppLocalizations l10n) => switch (this) {
+    RealtimeTrainMotionState.approaching => l10n.realtimeMotionApproaching,
+    RealtimeTrainMotionState.arrived => l10n.realtimeMotionArrived,
+    RealtimeTrainMotionState.departed => l10n.realtimeMotionDeparted,
+    RealtimeTrainMotionState.inTransit => l10n.realtimeMotionInTransit,
   };
 }
 
@@ -124,10 +127,22 @@ enum RealtimeTrainDirection {
   up,
   down;
 
-  String koreanLabel({required bool isCircularLine}) => switch (this) {
-    RealtimeTrainDirection.up => isCircularLine ? '내선' : '상행',
-    RealtimeTrainDirection.down => isCircularLine ? '외선' : '하행',
-  };
+  String koreanLabel({required bool isCircularLine}) => labelOf(
+    lookupAppLocalizations(const Locale('ko')),
+    isCircularLine: isCircularLine,
+  );
+
+  String labelOf(AppLocalizations l10n, {required bool isCircularLine}) =>
+      switch (this) {
+        RealtimeTrainDirection.up =>
+          isCircularLine
+              ? l10n.realtimeDirectionUpInner
+              : l10n.realtimeDirectionUpbound,
+        RealtimeTrainDirection.down =>
+          isCircularLine
+              ? l10n.realtimeDirectionUpOuter
+              : l10n.realtimeDirectionDownbound,
+      };
 }
 
 /// 운행 상태 코드/문자열을 정규화한다. 빈 값·미지 코드는 추정하지 않고 null을 반환한다.
@@ -200,13 +215,20 @@ class ProjectedRealtimeTrain {
   final bool isCircularLine;
 
   String get directionLabel =>
-      direction.koreanLabel(isCircularLine: isCircularLine);
+      directionLabelOf(lookupAppLocalizations(const Locale('ko')));
+
+  String directionLabelOf(AppLocalizations l10n) =>
+      direction.labelOf(l10n, isCircularLine: isCircularLine);
 
   /// 팝오버·접근성 안내용 행선지 문자열('성수종착' -> '성수행', '응암순환(상선)' -> '응암순환').
-  String get destinationLabel {
+  String get destinationLabel =>
+      destinationLabelOf(lookupAppLocalizations(const Locale('ko')));
+
+  String destinationLabelOf(AppLocalizations l10n) {
+    final labels = directionLabelOf(l10n);
     final trimmed = destination.trim();
     if (trimmed.isEmpty) {
-      return directionLabel;
+      return labels;
     }
     var display = trimmed;
     if (display.endsWith('종착') && display.length > 2) {
@@ -217,19 +239,25 @@ class ProjectedRealtimeTrain {
       if (paren > 0) {
         display = display.substring(0, paren);
       }
-      return '$display · $directionLabel';
+      return '$display · $labels';
     }
     if (display.endsWith('지선') || display.endsWith('행')) {
-      return '$display · $directionLabel';
+      return '$display · $labels';
     }
-    return '$display행 · $directionLabel';
+    return '${l10n.realtimeDirectionBound(display)} · $labels';
   }
 
-  String get statusSummary {
-    final stationLabel = stationName.endsWith('역')
-        ? stationName
-        : '$stationName역';
-    return '$stationLabel ${motionState.koreanLabel}';
+  String get statusSummary =>
+      statusSummaryOf(lookupAppLocalizations(const Locale('ko')));
+
+  String statusSummaryOf(AppLocalizations l10n) {
+    final stationBase = stationName.endsWith('역')
+        ? stationName.substring(0, stationName.length - 1)
+        : stationName;
+    return l10n.realtimeTrainStatusSummary(
+      stationBase,
+      motionState.labelOf(l10n),
+    );
   }
 
   ProjectedRealtimeTrain copyWith({

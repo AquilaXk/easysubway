@@ -186,7 +186,7 @@ class _NetworkMapMenuHeader extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    '쉬운 지하철',
+                    context.l10n.appTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

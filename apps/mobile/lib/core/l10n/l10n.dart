@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+export 'dart:ui' show Locale;
+
 import '../../generated/l10n/app_localizations.dart';
 
 export '../../generated/l10n/app_localizations.dart';

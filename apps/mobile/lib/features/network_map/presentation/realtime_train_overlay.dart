@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../../realtime/realtime_repository.dart';
@@ -554,14 +555,20 @@ class RealtimeTrainPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final destinationText = train.destinationLabel;
+    final l10n = context.l10n;
+    final destinationText = train.destinationLabelOf(l10n);
+    final trainLabel = l10n.realtimeTrainLabel(train.lineName, train.trainNo);
     final cars = congestion?.status == RealtimeSnapshotStatus.fresh
         ? congestion!.cars
         : const <RealtimeTrainCarCongestion>[];
     return Semantics(
       container: true,
-      label:
-          '${train.lineName} ${train.trainNo}열차, $destinationText, ${train.statusSummary}, 운행 정보 기준 위치',
+      label: [
+        trainLabel,
+        destinationText,
+        train.statusSummaryOf(l10n),
+        l10n.realtimeTrainPositionNote,
+      ].join(', '),
       child: Material(
         key: Key('realtimeTrainPopover-${train.id}'),
         color: EasySubwayPopoverColors.surface,
@@ -608,7 +615,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      '${train.trainNo}열차',
+                      l10n.realtimeTrainNumberLabel(train.trainNo),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -626,7 +633,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                       key: const Key('realtimeTrainPopoverCloseButton'),
                       padding: EdgeInsets.zero,
                       iconSize: 16,
-                      tooltip: '닫기',
+                      tooltip: l10n.commonClose,
                       color: EasySubwayPopoverColors.onSurface,
                       onPressed: onClose,
                       icon: const AppSvgIcon.tabler(
@@ -651,7 +658,7 @@ class RealtimeTrainPopover extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                train.statusSummary,
+                train.statusSummaryOf(l10n),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -667,7 +674,7 @@ class RealtimeTrainPopover extends StatelessWidget {
               ],
               const SizedBox(height: 4),
               Text(
-                '운행 정보 기준 위치',
+                l10n.realtimeTrainPositionNote,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -715,12 +722,20 @@ class _TrainCarCongestionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final summary = cars
-        .map((car) => '${car.carNumber}칸 ${car.grade.label} ${car.rateLabel}')
+        .map(
+          (car) =>
+              '${l10n.realtimeCarLabel(car.carNumber.toString())} '
+              '${car.grade.labelOf(l10n)} ${car.rateLabel}',
+        )
         .join(', ');
     return Semantics(
       container: true,
-      label: '칸별 혼잡도 $summary',
+      label: l10n.realtimeCarCongestionSemantics(
+        l10n.realtimeCarCongestionTitle,
+        summary,
+      ),
       child: ExcludeSemantics(
         child: Column(
           key: const Key('realtimeTrainCongestionSection'),
@@ -733,9 +748,9 @@ class _TrainCarCongestionSection extends StatelessWidget {
               child: ColoredBox(color: EasySubwayPopoverColors.actionSurface),
             ),
             const SizedBox(height: 8),
-            const Text(
-              '칸별 혼잡도',
-              style: TextStyle(
+            Text(
+              l10n.realtimeCarCongestionTitle,
+              style: const TextStyle(
                 color: EasySubwayPopoverColors.onSurface,
                 fontSize: 11,
                 fontWeight: EasySubwayFontWeight.emphasis,
@@ -802,7 +817,7 @@ class _CongestionLegendItem extends StatelessWidget {
         ),
         const SizedBox(width: 3),
         Text(
-          grade.label,
+          grade.labelOf(context.l10n),
           style: TextStyle(
             color: EasySubwayPopoverColors.onSurface.withValues(alpha: 0.78),
             fontSize: 8.5,
@@ -834,7 +849,7 @@ class _TrainCarCongestionCell extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                '${car.carNumber}칸',
+                context.l10n.realtimeCarLabel(car.carNumber.toString()),
                 maxLines: 1,
                 style: TextStyle(
                   color: secondary,
@@ -862,7 +877,7 @@ class _TrainCarCongestionCell extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     child: Text(
-                      car.grade.label,
+                      car.grade.labelOf(context.l10n),
                       maxLines: 1,
                       style: TextStyle(
                         color: palette.content,

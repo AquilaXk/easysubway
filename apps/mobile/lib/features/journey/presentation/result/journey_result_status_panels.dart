@@ -210,7 +210,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
             ),
           ),
           onPressed: onShowStandardRoutes,
-          child: const Text('일반 경로 보기'),
+          child: Text(context.l10n.journeyShowStandardRoutes),
         ),
         const SizedBox(height: 8),
         OutlinedButton(
@@ -222,7 +222,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
             ),
           ),
           onPressed: onReselectStations,
-          child: const Text('출발·도착역 다시 선택'),
+          child: Text(context.l10n.journeyActionChangeStations),
         ),
       ],
     );
@@ -248,7 +248,7 @@ class JourneyTransferGuideSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (steps.isEmpty) return const SizedBox.shrink();
-    final label = '이동 방법 ${steps.length}단계';
+    final label = context.l10n.journeyTransferGuideStepsCount(steps.length);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

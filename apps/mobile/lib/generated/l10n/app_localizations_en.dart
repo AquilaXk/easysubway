@@ -909,4 +909,1433 @@ class AppLocalizationsEn extends AppLocalizations {
   String journeyTrainDepartureSemantics(String time) {
     return 'Train departing $time';
   }
+
+  @override
+  String get realtimeTitleArrivals => 'Arrival info';
+
+  @override
+  String get realtimeTitleRecentArrivals => 'Recent arrivals';
+
+  @override
+  String get realtimeTitleTimetableBased => 'Based on timetable';
+
+  @override
+  String get realtimeTitleChecking => 'Checking live info';
+
+  @override
+  String get realtimeSummaryFallback =>
+      'Station info and route search are still available.';
+
+  @override
+  String realtimeSummaryWithMessage(String message) {
+    return '$message Station info and route search are still available.';
+  }
+
+  @override
+  String get realtimeSemanticPrefix => 'Live trains';
+
+  @override
+  String realtimeDirectionToward(String station) {
+    return 'To $station';
+  }
+
+  @override
+  String realtimeDirectionBound(String destination) {
+    return 'To $destination';
+  }
+
+  @override
+  String get realtimeTrainFallback => 'Train';
+
+  @override
+  String get realtimeTrainArrivingTitle => 'Train arriving';
+
+  @override
+  String get realtimeOuterLoopSuffix => ' (outer loop)';
+
+  @override
+  String get realtimeInnerLoopSuffix => ' (inner loop)';
+
+  @override
+  String get realtimeArrivingSoon => 'Arriving';
+
+  @override
+  String get realtimeAtPreviousStation => 'Previous station';
+
+  @override
+  String get realtimeAtPreviousStationArriving =>
+      'Arriving at previous station';
+
+  @override
+  String get realtimeArrived => 'Arrived';
+
+  @override
+  String realtimeDurationHoursMinutes(int hours, int minutes) {
+    return '$hours hr $minutes min';
+  }
+
+  @override
+  String realtimeDurationHours(int hours) {
+    return '$hours hr';
+  }
+
+  @override
+  String realtimeDurationMinutesSeconds(int minutes, int seconds) {
+    return '$minutes min $seconds sec';
+  }
+
+  @override
+  String get realtimeServiceUnsupportedMessage =>
+      'Live arrival info isn\'t available for this station and line. Check the timetable.';
+
+  @override
+  String get realtimeEmptyArrivalsMessage =>
+      'No live arrivals right now. Check the timetable.';
+
+  @override
+  String get facilityStatusBlockedLabel => 'Out of service';
+
+  @override
+  String get facilityStatusBlockedTitle => 'Not in service';
+
+  @override
+  String get facilityStatusBlockedAction => 'View other exits';
+
+  @override
+  String get facilityStatusBlockedDescription =>
+      'Check other exits and station staff guidance before you travel.';
+
+  @override
+  String get facilityStatusCautionLabel => 'Check before you go';
+
+  @override
+  String get facilityStatusCautionTitle => 'Please check before you go';
+
+  @override
+  String get facilityStatusCautionAction => 'Ask station staff';
+
+  @override
+  String get facilityStatusCautionDescription =>
+      'Check on-site signs and ask station staff if you need help.';
+
+  @override
+  String get facilityStatusNormalLabel => 'Normal';
+
+  @override
+  String get facilityStatusNormalTitle => 'Operating normally';
+
+  @override
+  String get facilityStatusNormalAction => 'View details';
+
+  @override
+  String get facilityStatusNormalDescription => 'Check the on-site guidance.';
+
+  @override
+  String get facilityStatusReportAction => 'Report facility';
+
+  @override
+  String get facilityStatusReportDescription =>
+      'Let us know if the facility info is different.';
+
+  @override
+  String facilityAttentionSummaryItem(String label, int count) {
+    return '$count $label';
+  }
+
+  @override
+  String facilityAttentionSemanticPrefix(String summary) {
+    return 'Facilities to check, $summary';
+  }
+
+  @override
+  String get facilityAttentionNone => 'No facilities to check';
+
+  @override
+  String get facilityAttentionNoneState => 'No facilities to review';
+
+  @override
+  String facilityNameExitElevatorWithUnit(String exit, String unit) {
+    return 'Exit $exit elevator (No. $unit)';
+  }
+
+  @override
+  String facilityNameExitElevator(String exit) {
+    return 'Exit $exit elevator';
+  }
+
+  @override
+  String facilityNameDirectionElevatorWithUnit(String direction, String unit) {
+    return 'Elevator to $direction (No. $unit)';
+  }
+
+  @override
+  String facilityNameDirectionElevator(String direction) {
+    return 'Elevator to $direction';
+  }
+
+  @override
+  String facilityNameStreetToConcourseElevatorWithUnit(String unit) {
+    return 'Elevator No. $unit (Street ↔ Concourse)';
+  }
+
+  @override
+  String get facilityNameStreetToConcourseElevator =>
+      'Street ↔ Concourse elevator';
+
+  @override
+  String facilityNameConcourseToPlatformElevatorWithUnit(String unit) {
+    return 'Elevator No. $unit (Concourse ↔ Platform)';
+  }
+
+  @override
+  String get facilityNameConcourseToPlatformElevator =>
+      'Concourse ↔ Platform elevator';
+
+  @override
+  String facilityNameElevatorUnitWithFloors(
+    String unit,
+    String from,
+    String to,
+  ) {
+    return 'Elevator No. $unit ($from ↔ $to)';
+  }
+
+  @override
+  String facilityNameElevatorWithFloors(String from, String to) {
+    return 'Elevator ($from ↔ $to)';
+  }
+
+  @override
+  String facilityNameStationElevatorCount(String count) {
+    return 'Station elevator ($count installed)';
+  }
+
+  @override
+  String get facilityNameStationElevator => 'Station elevator';
+
+  @override
+  String facilityNameElevatorUnit(String unit) {
+    return 'Elevator No. $unit';
+  }
+
+  @override
+  String get facilityNameElevator => 'Elevator';
+
+  @override
+  String facilityNameEscalatorUnit(String unit) {
+    return 'Escalator No. $unit';
+  }
+
+  @override
+  String get facilityNameEscalator => 'Escalator';
+
+  @override
+  String facilityNameWheelchairLiftUnit(String unit) {
+    return 'Wheelchair lift No. $unit';
+  }
+
+  @override
+  String get facilityNameWheelchairLift => 'Wheelchair lift';
+
+  @override
+  String get facilityNameFacility => 'Facility';
+
+  @override
+  String facilityFloorBasement(String floor) {
+    return 'Basement $floor';
+  }
+
+  @override
+  String facilityFloorGround(String floor) {
+    return 'Above ground $floor';
+  }
+
+  @override
+  String get facilityTypeRamp => 'Ramp';
+
+  @override
+  String get facilityTypeAccessibleToilet => 'Accessible restroom';
+
+  @override
+  String get facilityTypeToilet => 'Restroom';
+
+  @override
+  String get facilityTypeNursingRoom => 'Nursing room';
+
+  @override
+  String get facilityTypeCustomerCenter => 'Customer center';
+
+  @override
+  String get facilityTypeStationOffice => 'Station office';
+
+  @override
+  String get facilityStatusBrokenShort => 'Broken';
+
+  @override
+  String get facilityStatusUnderConstruction => 'Under construction';
+
+  @override
+  String get facilityStatusClosed => 'Closed';
+
+  @override
+  String get facilityStatusUserReported => 'Reported';
+
+  @override
+  String get facilityStatusAdminVerified => 'Verified';
+
+  @override
+  String get facilityStatusNeedsFieldCheck => 'Check on site';
+
+  @override
+  String get facilityLabelCustomerInfoCenter => 'Info center';
+
+  @override
+  String get facilityLabelTransferParking => 'Park-and-ride';
+
+  @override
+  String get facilityLabelBicycleStorage => 'Bicycle storage';
+
+  @override
+  String get facilityLabelMeetingPoint => 'Meeting point';
+
+  @override
+  String get facilityLabelCultureSpace => 'Cultural space';
+
+  @override
+  String get facilityLabelDocumentKiosk => 'Document kiosk';
+
+  @override
+  String get facilityLabelWheelchairCharging => 'Wheelchair charging';
+
+  @override
+  String get facilityLabelNursingFacility => 'Nursing room';
+
+  @override
+  String get stationInfoFacilityTitle => 'Facility info';
+
+  @override
+  String get stationInfoAmenitiesTitle => 'Amenities';
+
+  @override
+  String get stationInfoAccessibilityTitle => 'Accessibility';
+
+  @override
+  String get stationInfoExitTitle => 'Exits';
+
+  @override
+  String stationInfoFacilityAccessibilitySemantic(String label, String value) {
+    return '$label, $value';
+  }
+
+  @override
+  String get stationTagPlatform => 'Platform';
+
+  @override
+  String get stationTagDoor => 'Door side';
+
+  @override
+  String get stationTagOpposite => 'Opposite side';
+
+  @override
+  String get stationTagBothSides => 'Both sides';
+
+  @override
+  String get stationTagSideLeft => 'Left';
+
+  @override
+  String get stationTagSideRight => 'Right';
+
+  @override
+  String get stationTagPlatformCenter => 'Center';
+
+  @override
+  String get stationTagPlatformOneSide => 'One side';
+
+  @override
+  String get stationTagPlatformDoubleTrack => 'Double track';
+
+  @override
+  String get stationTagCrossConnected => 'Connected';
+
+  @override
+  String get stationTagCrossBlocked => 'No connection';
+
+  @override
+  String get stationTagToiletInside => 'Inside gates';
+
+  @override
+  String get stationTagToiletOutside => 'Outside gates';
+
+  @override
+  String get stationTagToiletBoth => 'Inside/outside gates';
+
+  @override
+  String stationTagPlatformSemantics(String side) {
+    return 'Platform, $side';
+  }
+
+  @override
+  String get stationContactTitle => 'Address & phone';
+
+  @override
+  String get stationContactPhoneLabel => 'Phone';
+
+  @override
+  String stationContactCallSemantics(String phone) {
+    return 'Call station office, $phone';
+  }
+
+  @override
+  String stationContactCallWithLineSemantics(String line, String phone) {
+    return '$line, call station office, $phone';
+  }
+
+  @override
+  String stationContactCallFailed(String phone) {
+    return 'Couldn\'t open the phone app. Please call $phone directly.';
+  }
+
+  @override
+  String get stationActionTimetableLabel => 'Timetable';
+
+  @override
+  String get stationActionTimetableSemantics => 'View timetable';
+
+  @override
+  String stationActionOriginSet(String station) {
+    return '$station set as origin';
+  }
+
+  @override
+  String stationActionDestinationSet(String station) {
+    return '$station set as destination';
+  }
+
+  @override
+  String get stationFavoriteChecking => 'Checking favorite';
+
+  @override
+  String get stationFavoriteRemove => 'Remove from favorites';
+
+  @override
+  String get stationFavoriteSave => 'Save to favorites';
+
+  @override
+  String get stationFavoriteSavedMessage => 'Saved to favorites.';
+
+  @override
+  String get stationFavoriteRemovedMessage => 'Removed from favorites.';
+
+  @override
+  String get stationFavoriteCheckFailed => 'Couldn\'t check your favorites.';
+
+  @override
+  String get stationFavoriteChangeFailed => 'Couldn\'t update your favorites.';
+
+  @override
+  String get stationDetailLoadFailed => 'Couldn\'t load station info.';
+
+  @override
+  String get stationLayoutEmpty => 'No station layout info yet';
+
+  @override
+  String stationLayoutSemantic(String items) {
+    return 'Station layout, $items';
+  }
+
+  @override
+  String get stationLineNoInfo => 'No line info';
+
+  @override
+  String get stationVerifiedToday => 'Today';
+
+  @override
+  String get stationVerifiedYesterday => 'Yesterday';
+
+  @override
+  String stationVerifiedDaysAgo(int days) {
+    return '$days days ago';
+  }
+
+  @override
+  String stationVerifiedWeeksAgo(int weeks) {
+    return '$weeks weeks ago';
+  }
+
+  @override
+  String get stationExitStairPresent => 'Stairs only';
+
+  @override
+  String get stationExitStairAbsent => 'Step-free access';
+
+  @override
+  String get stationExitNearDoorTitle => 'Door closest to this exit';
+
+  @override
+  String stationExitNearDoorSemantic(String hint) {
+    return 'Door closest to this exit $hint';
+  }
+
+  @override
+  String stationExitVerifiedRecently(String date) {
+    return 'Last checked $date';
+  }
+
+  @override
+  String get stationFacilityLocationRef => 'See the on-site location guide';
+
+  @override
+  String get stationFacilityInstalled => 'Installed';
+
+  @override
+  String get stationFacilityNotInstalled => 'Not installed';
+
+  @override
+  String stationFacilityCountInstalled(String count) {
+    return '$count installed';
+  }
+
+  @override
+  String get stationExitMapAuthFailed => 'Map authentication failed.';
+
+  @override
+  String get stationExitMapAuthDetail => 'The map preview can\'t be shown.';
+
+  @override
+  String get stationExitMapNetworkFailed => 'A network error occurred.';
+
+  @override
+  String get stationExitMapNetworkDetail =>
+      'Check your connection and try again.';
+
+  @override
+  String get stationExitMapUnavailableFailed =>
+      'Couldn\'t show the map preview.';
+
+  @override
+  String get stationExitMapUnavailableDetail =>
+      'Couldn\'t load the map service. Please try again shortly.';
+
+  @override
+  String get stationExitMapOpenInApp => 'Open in map app';
+
+  @override
+  String stationExitMapOpenInAppFallbackSemantics(String exit) {
+    return 'Open $exit in map app. No exit coordinates, so it opens at the station.';
+  }
+
+  @override
+  String stationExitMapOpenInAppSemantics(String station, String exit) {
+    return 'Open $station $exit in map app. Opens a new app.';
+  }
+
+  @override
+  String favoriteStationSemantic(String name, String line, String region) {
+    return 'Favorite station, $name, $line, $region';
+  }
+
+  @override
+  String stationDistanceFromHere(String distance) {
+    return '$distance from your location';
+  }
+
+  @override
+  String stationDetailSemantic(String name, String line) {
+    return '$name details, $line';
+  }
+
+  @override
+  String get stationDataSourceOfficial => 'Official info';
+
+  @override
+  String get stationDataSourceOperator => 'Operator info';
+
+  @override
+  String get stationDataSourceUserReport => 'User report';
+
+  @override
+  String get stationDataSourceAdminVerified => 'Verified info';
+
+  @override
+  String get stationDataSourcePartnerFeed => 'Partner info';
+
+  @override
+  String get stationTimetableNoTrains => 'No trains match these filters.';
+
+  @override
+  String get stationTimetableFilterFirstLast => 'First/last';
+
+  @override
+  String get stationTimetableFilterExpress => 'Express';
+
+  @override
+  String get stationTimetableFilterFirstLastSemantics =>
+      'Show first and last trains only';
+
+  @override
+  String get stationTimetableFilterExpressSemantics =>
+      'Show express trains only';
+
+  @override
+  String get stationTimetableFirstTrainBadge => 'First';
+
+  @override
+  String get stationTimetableLastTrainBadge => 'Last';
+
+  @override
+  String get stationTimetableAllDestinations => 'All';
+
+  @override
+  String get stationTimetableSelectTerminus => 'Select terminus';
+
+  @override
+  String stationTimetableCountdownMinutes(int minutes) {
+    return '$minutes min until arrival';
+  }
+
+  @override
+  String stationTimetableCountdownHours(int hours) {
+    return '$hours hr until arrival';
+  }
+
+  @override
+  String stationTimetableCountdownHoursMinutes(int minutes, int hours) {
+    return '$hours hr $minutes min until arrival';
+  }
+
+  @override
+  String stationTimetableHourLabel(int hour) {
+    return '$hour:00';
+  }
+
+  @override
+  String stationTimetableDepartureTime(String hour, String minute) {
+    return '$hour:$minute departure';
+  }
+
+  @override
+  String journeyDepartureNodeSemantics(
+    String station,
+    String time,
+    String walk,
+  ) {
+    return '$station, departs $time, $walk';
+  }
+
+  @override
+  String journeyArrivalNodeSemantics(String station, String time, String walk) {
+    return '$station, arrives $time, $walk';
+  }
+
+  @override
+  String journeyTimelineDepartureTitle(String station) {
+    return '$station departure';
+  }
+
+  @override
+  String journeyTimelineArrivalTitle(String station) {
+    return '$station arrival';
+  }
+
+  @override
+  String get journeyExpressBadge => 'Express';
+
+  @override
+  String get journeyCarDoorPrefixTransfer => 'Quick transfer';
+
+  @override
+  String get journeyCarDoorPrefixElevator => 'Door near elevator';
+
+  @override
+  String get journeyCarDoorPrefixEscalator => 'Door near escalator';
+
+  @override
+  String get journeyCarDoorPrefixStair => 'Door near stairs';
+
+  @override
+  String get journeyCarDoorPrefixWheelchairLift => 'Door near wheelchair lift';
+
+  @override
+  String get journeyCarDoorSemanticPrefixTransfer => 'Quick transfer';
+
+  @override
+  String get journeyCarDoorSemanticPrefixElevator => 'Near elevator';
+
+  @override
+  String get journeyCarDoorSemanticPrefixEscalator => 'Near escalator';
+
+  @override
+  String get journeyCarDoorSemanticPrefixStair => 'Near stairs';
+
+  @override
+  String get journeyCarDoorSemanticPrefixWheelchairLift =>
+      'Near wheelchair lift';
+
+  @override
+  String journeyCarDoorSemantic(String prefix, String car, String door) {
+    return '$prefix, car $car, door $door';
+  }
+
+  @override
+  String journeyCarDoorShort(String car, String door) {
+    return 'car $car, door $door';
+  }
+
+  @override
+  String journeyCarDoorShortSemantics(String car, String door) {
+    return 'car $car, door $door';
+  }
+
+  @override
+  String get journeyReboardingFareNotice => 'Extra fare for reboarding';
+
+  @override
+  String get journeyLineUnknown => 'Line';
+
+  @override
+  String journeyLineNumber(String number) {
+    return 'Line $number';
+  }
+
+  @override
+  String journeyDepartureTimeShort(String time) {
+    return 'Departs $time';
+  }
+
+  @override
+  String journeyTimelineRealtimeSemantics(String station) {
+    return '$station live arrivals';
+  }
+
+  @override
+  String journeyTimelineTimetableSemantics(String station) {
+    return '$station timetable';
+  }
+
+  @override
+  String journeyTimelineAlightingSemantics(String station, String time) {
+    return '$station alight, arrive $time';
+  }
+
+  @override
+  String journeyStationHeadingSemantics(String label) {
+    return '$label, view station info';
+  }
+
+  @override
+  String get journeyDepartureSheetTitle => 'Set departure time';
+
+  @override
+  String get journeyDepartureSheetDepartAt => 'Depart at';
+
+  @override
+  String get journeyDepartureSheetDateWheel => 'Date';
+
+  @override
+  String get journeyDepartureSheetAmPmWheel => 'AM/PM';
+
+  @override
+  String get journeyDepartureSheetAm => 'AM';
+
+  @override
+  String get journeyDepartureSheetPm => 'PM';
+
+  @override
+  String get journeyDepartureSheetHourWheel => 'Hour';
+
+  @override
+  String get journeyDepartureSheetMinuteWheel => 'Minute';
+
+  @override
+  String get journeyDepartureSheetNow => 'Leave now';
+
+  @override
+  String get journeyDepartureSheetConfirm => 'Done';
+
+  @override
+  String get journeyAlarmDisableFailed =>
+      'Couldn\'t turn off the alert. Please try again.';
+
+  @override
+  String get journeyAlarmCannotEnable =>
+      'Can\'t turn on the arrival alert for this route.';
+
+  @override
+  String get journeyAlarmStationNameUnavailable =>
+      'Couldn\'t confirm the station names, so the alert wasn\'t turned on.';
+
+  @override
+  String get journeyAlarmEnableFailed =>
+      'Couldn\'t turn on the arrival alert. Please try again.';
+
+  @override
+  String get journeyAlarmTitle => 'Arrival alert';
+
+  @override
+  String get journeyAlarmPreparing => 'Preparing the alert.';
+
+  @override
+  String get journeyShowStandardRoutes => 'Show standard routes';
+
+  @override
+  String journeyTransferGuideStepsCount(int count) {
+    return '$count transfer steps';
+  }
+
+  @override
+  String journeyPlatformGapNarrowDoors(String doors) {
+    return 'Narrow gap doors $doors';
+  }
+
+  @override
+  String journeyPlatformGapNarrowSemantics(String platform, String doors) {
+    return '$platform, narrow gap doors $doors';
+  }
+
+  @override
+  String journeyPlatformGapWidePlaces(int count) {
+    return '$count wide gap spots';
+  }
+
+  @override
+  String journeyPlatformGapWideSemantics(String platform, int count) {
+    return '$platform, $count wide gap spots, view list';
+  }
+
+  @override
+  String get journeyPlatformGapGradeWide => 'Wide';
+
+  @override
+  String get journeyPlatformGapGradeNormal => 'Standard';
+
+  @override
+  String get journeyPlatformGapGradeNarrow => 'Narrow';
+
+  @override
+  String get journeyPlatformHeightHigh => 'High';
+
+  @override
+  String get journeyPlatformHeightNormal => 'Standard';
+
+  @override
+  String get journeyPlatformHeightLow => 'Low';
+
+  @override
+  String get journeyPlatformCurveSuffix => ' · curved platform';
+
+  @override
+  String get journeyPlatformCurveSemanticSuffix => ', curved platform';
+
+  @override
+  String journeyPlatformGapRowText(
+    String position,
+    String gap,
+    String height,
+    String curve,
+  ) {
+    return '$position · gap $gap · height difference $height$curve';
+  }
+
+  @override
+  String journeyPlatformGapRowSemantics(
+    String position,
+    String gap,
+    String height,
+    String curve,
+  ) {
+    return '$position, gap $gap, height difference $height$curve';
+  }
+
+  @override
+  String get journeyOutOfStationPassApplied =>
+      'Out-of-station transfer (Climate Card applied)';
+
+  @override
+  String get journeyOutOfStationPlenty =>
+      'Out-of-station transfer (Plenty of time)';
+
+  @override
+  String get journeyOutOfStationCaution => 'Out-of-station transfer (Tight)';
+
+  @override
+  String get journeyOutOfStationExpired =>
+      'Out-of-station transfer (Time exceeded)';
+
+  @override
+  String journeyShareArrival(String time) {
+    return 'Arrive $time';
+  }
+
+  @override
+  String get nearbyUnavailableLive => 'No live info';
+
+  @override
+  String get nearbyUnavailableLiveHint => '(Check the timetable.)';
+
+  @override
+  String get nearbyTimetableUnavailable => 'No timetable info';
+
+  @override
+  String get nearbyServiceEnded => 'Service ended';
+
+  @override
+  String get nearbyLoadingLabel => 'Loading';
+
+  @override
+  String nearbyToggleSelectedSemantics(String label) {
+    return '$label selected';
+  }
+
+  @override
+  String get nearbyToggleSwitchLive => 'Switch to live';
+
+  @override
+  String get nearbyToggleSwitchTimetable => 'Switch to timetable';
+
+  @override
+  String nearbyTimetableFirstTrain(String time) {
+    return 'First train $time';
+  }
+
+  @override
+  String nearbyFirstTrainSemantics(String direction, String time) {
+    return 'To $direction, first train departs $time';
+  }
+
+  @override
+  String get networkMapCanvasSemantics => 'Network map';
+
+  @override
+  String get networkMapCanvasHint =>
+      'Tap a station to choose origin, destination, or station info.';
+
+  @override
+  String networkMapDraftPinSemanticSuffix(String role) {
+    return '$role set';
+  }
+
+  @override
+  String networkMapDraftPinClear(String label) {
+    return 'Clear $label';
+  }
+
+  @override
+  String get routeMapLineSelect => 'Select line';
+
+  @override
+  String get routeMapLineAll => 'All lines';
+
+  @override
+  String get realtimeMotionApproaching => 'Approaching';
+
+  @override
+  String get realtimeMotionArrived => 'Arrived (stopped)';
+
+  @override
+  String get realtimeMotionDeparted => 'Departed';
+
+  @override
+  String get realtimeMotionInTransit => 'In transit';
+
+  @override
+  String get realtimeDirectionUpInner => 'Inner loop';
+
+  @override
+  String get realtimeDirectionUpOuter => 'Outer loop';
+
+  @override
+  String get realtimeDirectionUpbound => 'Upbound';
+
+  @override
+  String get realtimeDirectionDownbound => 'Downbound';
+
+  @override
+  String realtimeTrainStatusSummary(String station, String status) {
+    return '$station $status';
+  }
+
+  @override
+  String realtimeTrainLabel(String line, String trainNo) {
+    return '$line train $trainNo';
+  }
+
+  @override
+  String get realtimeTrainPositionNote => 'Position based on service info';
+
+  @override
+  String get realtimeCarCongestionTitle => 'Car crowding';
+
+  @override
+  String realtimeCarCongestionSemantics(String title, String summary) {
+    return '$title: $summary';
+  }
+
+  @override
+  String realtimeCarLabel(String car) {
+    return 'Car $car';
+  }
+
+  @override
+  String get realtimeCongestionRelaxed => 'Quiet';
+
+  @override
+  String get realtimeCongestionNormal => 'Moderate';
+
+  @override
+  String get realtimeCongestionCaution => 'Busy';
+
+  @override
+  String get realtimeCongestionCrowded => 'Crowded';
+
+  @override
+  String realtimeTrainNumberLabel(String trainNo) {
+    return 'Train $trainNo';
+  }
+
+  @override
+  String get favoriteSectionStations => 'Stations';
+
+  @override
+  String get favoriteSectionRoutes => 'Routes';
+
+  @override
+  String get favoriteSectionFacilities => 'Facilities';
+
+  @override
+  String get favoriteEmpty => 'No favorites yet.';
+
+  @override
+  String get favoriteSearchStationCta => 'Search for a station';
+
+  @override
+  String get favoriteLoadFailedTitle => 'Couldn\'t load favorites';
+
+  @override
+  String get favoriteLoadFailedBody => 'Please try again shortly.';
+
+  @override
+  String favoriteStationSemanticShort(String name) {
+    return 'Favorite station, $name';
+  }
+
+  @override
+  String favoriteRouteFromTo(String origin, String destination) {
+    return 'From $origin to $destination';
+  }
+
+  @override
+  String get favoriteRouteDelete => 'Remove saved route';
+
+  @override
+  String get favoriteRouteSemanticPrefix => 'Saved route';
+
+  @override
+  String get favoriteFacilityDelete => 'Remove saved facility';
+
+  @override
+  String get favoriteNeedsResearch => 'Search again';
+
+  @override
+  String get routeEtaRealtime => 'Live arrival info';
+
+  @override
+  String get routeEtaMixed => 'Some live arrivals';
+
+  @override
+  String get routeEtaSaved => 'Based on saved data';
+
+  @override
+  String get routeEtaChecking => 'Checking arrival info';
+
+  @override
+  String get favoriteMobilityReselect => 'Choose your travel conditions again';
+
+  @override
+  String get favoriteRecentCheckMissing => 'No last-checked date yet';
+
+  @override
+  String favoriteCondition(String mobility) {
+    return '$mobility conditions';
+  }
+
+  @override
+  String favoriteFacilitySemantic(
+    String name,
+    String station,
+    String type,
+    String status,
+    String location,
+    String updated,
+    String action,
+  ) {
+    return 'Saved facility, $name, $station, $type, $status, $location, $updated, $action';
+  }
+
+  @override
+  String favoriteStationSemanticLine(String name, String line) {
+    return 'Favorite station, $name, $line';
+  }
+
+  @override
+  String get notificationPermissionDialogTitle => 'Turn on notifications';
+
+  @override
+  String get notificationPermissionDialogBody =>
+      'Get alerts for facility changes at favorite stations and routes, report progress, and the latest notices. You can change alerts in Settings.';
+
+  @override
+  String get notificationPermissionLater => 'Later';
+
+  @override
+  String get notificationPermissionAllow => 'Turn on';
+
+  @override
+  String get notificationPermissionGranted => 'Notifications are on.';
+
+  @override
+  String get notificationPermissionDeniedHint =>
+      'Please allow notifications in your phone settings.';
+
+  @override
+  String get notificationPermissionCheckingShort => 'Checking';
+
+  @override
+  String get notificationPermissionCheckingLabel => 'Checking notifications';
+
+  @override
+  String get notificationPermissionEnable => 'Turn on notifications';
+
+  @override
+  String get notificationSettingsSavingSemantics =>
+      'Saving notification settings';
+
+  @override
+  String get notificationSectionUsage => 'Usage & facility alerts';
+
+  @override
+  String get notificationSectionNotice => 'Notices & service info';
+
+  @override
+  String get notificationMasterPush => 'Receive push notifications';
+
+  @override
+  String get notificationStationFacilityTitle => 'Station facility alerts';
+
+  @override
+  String get notificationStationFacilitySubtitle =>
+      'Elevator and lift faults or checks at favorite stations';
+
+  @override
+  String get notificationRouteFacilityTitle => 'Route facility alerts';
+
+  @override
+  String get notificationRouteFacilitySubtitle =>
+      'Transfer facility status on saved routes';
+
+  @override
+  String get notificationDataQualityTitle => 'Updates & notices';
+
+  @override
+  String get notificationDataQualitySubtitle =>
+      'Service maintenance and subway operation notices';
+
+  @override
+  String get notificationLoadFailed => 'Couldn\'t load notification settings.';
+
+  @override
+  String get notificationSaveFailed => 'Couldn\'t save notification settings.';
+
+  @override
+  String get notificationDeviceRegistrationFailed =>
+      'Couldn\'t turn on notifications.';
+
+  @override
+  String get notificationPermissionCheckFailed =>
+      'Couldn\'t check whether notifications can be turned on.';
+
+  @override
+  String get notificationRegistrationFailureNextAction =>
+      'Check your phone notification settings and internet connection, then try again.';
+
+  @override
+  String notificationHelpSemantics(String text) {
+    return 'Help, $text';
+  }
+
+  @override
+  String get notificationSettingsLoadingSemantics =>
+      'Loading notification settings';
+
+  @override
+  String notificationSwitchSemantics(String title, String value) {
+    return '$title $value';
+  }
+
+  @override
+  String get inboxTitle => 'Notifications';
+
+  @override
+  String get inboxLoadFailedTitle => 'Couldn\'t load notifications';
+
+  @override
+  String get inboxLoadFailedSubtitle => 'Please try again shortly.';
+
+  @override
+  String get inboxFacilityLoadFailed => 'Couldn\'t load facilities';
+
+  @override
+  String get inboxReportLoadFailed => 'Couldn\'t load reports';
+
+  @override
+  String get inboxRetryFacilities => 'Retry facilities';
+
+  @override
+  String get inboxRetryReports => 'Retry reports';
+
+  @override
+  String get inboxEmpty => 'No new notifications';
+
+  @override
+  String get inboxKindFacility => 'Facility';
+
+  @override
+  String get inboxKindReport => 'Report';
+
+  @override
+  String inboxReportNumber(String code) {
+    return 'Report no. $code';
+  }
+
+  @override
+  String inboxReportLabel(String status) {
+    return 'Report $status';
+  }
+
+  @override
+  String inboxSummaryFacility(int count) {
+    return '$count facility alerts';
+  }
+
+  @override
+  String inboxSummaryReport(int count) {
+    return '$count report alerts';
+  }
+
+  @override
+  String inboxReceivedAt(String time) {
+    return 'Received $time';
+  }
+
+  @override
+  String get reportTypeRouteBlocked => 'Route blocked';
+
+  @override
+  String get reportTypeElevatorUnavailable => 'Elevator out of service';
+
+  @override
+  String get reportTypeStairsPresent => 'Stairs present';
+
+  @override
+  String get reportTypeEtaInaccurate => 'Arrival time is different';
+
+  @override
+  String get reportTypeTransferImpossible => 'Transfer is difficult';
+
+  @override
+  String get reportTypeLocationWrong => 'Location is different';
+
+  @override
+  String get reportTypeInformationWrong => 'Info is different';
+
+  @override
+  String get reportTypeRecovered => 'Back to normal';
+
+  @override
+  String get reportStatusSubmitted => 'Received';
+
+  @override
+  String get reportStatusUnderReview => 'Under review';
+
+  @override
+  String get reportStatusAccepted => 'Applied';
+
+  @override
+  String get reportStatusRejected => 'Rejected';
+
+  @override
+  String get reportStatusDuplicate => 'Duplicate report';
+
+  @override
+  String get reportStatusUnknown => 'Couldn\'t load the report status';
+
+  @override
+  String get reportReceiptPending => 'Pending';
+
+  @override
+  String reportTargetSemantics(
+    String station,
+    String facility,
+    String type,
+    String status,
+  ) {
+    return '$station, $facility, $type, current status $status';
+  }
+
+  @override
+  String get facilityReportFailureNextAction =>
+      'Check your details and connection, then try sending again.';
+
+  @override
+  String get facilityReportReceiptNumber => 'Report number';
+
+  @override
+  String get facilityReportProgressLabel => 'Status';
+
+  @override
+  String facilityReportStatusSemantics(String code, String status) {
+    return 'Report no. $code, status $status';
+  }
+
+  @override
+  String get facilityReportRefreshStatus => 'Check status';
+
+  @override
+  String get facilityReportTypeStateUnavailable => 'Unavailable';
+
+  @override
+  String get facilityReportTypeStateSelected => 'Selected';
+
+  @override
+  String get facilityReportTypeStateSelectable => 'Available';
+
+  @override
+  String get facilityReportUploadDisclosureTitle => 'Confirm photo upload';
+
+  @override
+  String get facilityReportUploadDisclosurePurpose =>
+      'Photos are used only to verify facility reports.';
+
+  @override
+  String get facilityReportUploadDisclosureScope =>
+      'Report details go to the receiving staff and are not shown to app users.';
+
+  @override
+  String get facilityReportPhotoAdded => '1 photo added';
+
+  @override
+  String get facilityReportSectionTarget => 'Target';
+
+  @override
+  String get facilityReportQuestionWhat => 'What happened?';
+
+  @override
+  String get facilityReportSectionDetails => 'Details (required)';
+
+  @override
+  String get facilityReportDescriptionHint =>
+      'e.g. The elevator at Exit 4 is out of service. (Up to 1000 characters)';
+
+  @override
+  String get facilityReportPhotoOptional => 'Photo (optional)';
+
+  @override
+  String facilityReportPhotoCount(int count) {
+    return '$count/1 (up to 1)';
+  }
+
+  @override
+  String get facilityReportPhotoAdd => 'Add photo';
+
+  @override
+  String get facilityReportPhotoChange => 'Change photo';
+
+  @override
+  String get facilityReportSubmit => 'Send';
+
+  @override
+  String get facilityReportSubmitted => 'Report sent';
+
+  @override
+  String get facilityReportPhotoConfirmTitle => 'Check photo';
+
+  @override
+  String get facilityReportPhotoConfirmPrivacy =>
+      'Photos are used only to verify the report.';
+
+  @override
+  String get facilityReportPhotoConfirmMasking =>
+      'Cover any faces or phone numbers.';
+
+  @override
+  String get facilityReportContinue => 'Continue';
+
+  @override
+  String get facilityReportPhotoAddFailed => 'Couldn\'t add the photo.';
+
+  @override
+  String get facilityReportPhotoReselect => 'Please choose a photo again.';
+
+  @override
+  String get facilityReportTakePhoto => 'Take a photo';
+
+  @override
+  String get facilityReportPickFromAlbum => 'Choose from album';
+
+  @override
+  String get commonConfirm => 'OK';
+
+  @override
+  String get myReportsSectionHeader => 'Submitted reports';
+
+  @override
+  String get myReportsLoading => 'Loading reports';
+
+  @override
+  String get myReportsEmpty => 'No reports submitted.';
+
+  @override
+  String get myReportsDetailTitle => 'Report details';
+
+  @override
+  String myReportsDetailSemantics(String type, String status, String code) {
+    return 'My report details, $type, status $status, report no. $code';
+  }
+
+  @override
+  String get myReportsStatusSection => 'Status';
+
+  @override
+  String get myReportsInfoSection => 'Report info';
+
+  @override
+  String get myReportsReceivedAt => 'Received at';
+
+  @override
+  String get myReportsDetailsLabel => 'Report details';
+
+  @override
+  String get facilityReportDescriptionRequired =>
+      'Please enter report details.';
+
+  @override
+  String get facilityReportSubmitFailure => 'Couldn\'t send the report.';
+
+  @override
+  String get facilityReportStatusFailure =>
+      'Couldn\'t check the report status.';
+
+  @override
+  String get facilityReportListFailure => 'Couldn\'t load reports.';
+
+  @override
+  String get facilityReportSending => 'Sending report';
+
+  @override
+  String get facilityReportSent => 'Report sent.';
+
+  @override
+  String get facilityReportCheckingStatus => 'Checking report status';
+
+  @override
+  String get facilityReportStatusChecked => 'Report status checked.';
 }

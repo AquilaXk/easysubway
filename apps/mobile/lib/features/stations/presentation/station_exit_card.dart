@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../design_tokens.dart';
 import '../domain/station_models.dart';
 
@@ -36,7 +37,8 @@ class StationExitCard extends StatelessWidget {
       fontWeight: EasySubwayFontWeight.emphasis,
       color: colors.ink,
     );
-    final access = exit.stairPathLabel;
+    final l10n = context.l10n;
+    final access = exit.stairPathLabelOf(l10n);
     final description = exit.description.trim();
     final doorHint = exit.hasNearbyDoorHint
         ? exit.nearbyDoorHint!.trim()
@@ -48,7 +50,7 @@ class StationExitCard extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('출구와 가까운 하차문', style: titleStyle),
+            Text(l10n.stationExitNearDoorTitle, style: titleStyle),
             const SizedBox(height: EasySubwaySpacing.xs),
             Text(doorHint, style: bodyStyle),
           ],
@@ -56,7 +58,7 @@ class StationExitCard extends StatelessWidget {
     ];
     return Semantics(
       container: true,
-      label: exit.semanticLabel,
+      label: exit.semanticLabelOf(l10n),
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

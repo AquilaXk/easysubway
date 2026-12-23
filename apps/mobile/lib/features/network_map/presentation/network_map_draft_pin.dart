@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../domain/map_camera.dart';
@@ -202,7 +203,7 @@ class NetworkMapDraftPin extends StatelessWidget {
               height: EasySubwayTouchTarget.general,
               child: Semantics(
                 button: true,
-                label: '$label 지우기',
+                label: context.l10n.networkMapDraftPinClear(label),
                 onTap: onClear,
                 child: ExcludeSemantics(
                   child: GestureDetector(

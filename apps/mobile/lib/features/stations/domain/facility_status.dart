@@ -1,3 +1,5 @@
+import '../../../core/l10n/l10n.dart';
+
 enum FacilityStatusSeverity { blocked, caution, needsInfo, normal }
 
 class FacilityStatusPresentation {
@@ -20,93 +22,111 @@ class FacilityStatusPresentation {
   bool get needsAttention => severity != FacilityStatusSeverity.normal;
 }
 
-const _blockedPresentation = FacilityStatusPresentation(
-  severity: FacilityStatusSeverity.blocked,
-  severityLabel: '고장·폐쇄',
-  statusTitle: '이용할 수 없어요',
-  nextActionLabel: '대체 출구 보기',
-  nextActionDescription: '이동 전 다른 출구와 역무원 안내를 확인하세요.',
-  priority: 10,
-);
+FacilityStatusPresentation _presentation(
+  AppLocalizations l10n,
+  FacilityStatusSeverity severity,
+) {
+  return switch (severity) {
+    FacilityStatusSeverity.blocked => FacilityStatusPresentation(
+      severity: FacilityStatusSeverity.blocked,
+      severityLabel: l10n.facilityStatusBlockedLabel,
+      statusTitle: l10n.facilityStatusBlockedTitle,
+      nextActionLabel: l10n.facilityStatusBlockedAction,
+      nextActionDescription: l10n.facilityStatusBlockedDescription,
+      priority: 10,
+    ),
+    FacilityStatusSeverity.caution => FacilityStatusPresentation(
+      severity: FacilityStatusSeverity.caution,
+      severityLabel: l10n.facilityStatusCautionLabel,
+      statusTitle: l10n.facilityStatusCautionTitle,
+      nextActionLabel: l10n.facilityStatusCautionAction,
+      nextActionDescription: l10n.facilityStatusCautionDescription,
+      priority: 20,
+    ),
+    FacilityStatusSeverity.needsInfo => FacilityStatusPresentation(
+      severity: FacilityStatusSeverity.normal,
+      severityLabel: l10n.facilityStatusNormalLabel,
+      statusTitle: l10n.facilityStatusNormalTitle,
+      nextActionLabel: l10n.facilityStatusNormalAction,
+      nextActionDescription: l10n.facilityStatusNormalDescription,
+      priority: 40,
+    ),
+    FacilityStatusSeverity.normal => FacilityStatusPresentation(
+      severity: FacilityStatusSeverity.normal,
+      severityLabel: l10n.facilityStatusNormalLabel,
+      statusTitle: l10n.facilityStatusNormalTitle,
+      nextActionLabel: l10n.facilityStatusReportAction,
+      nextActionDescription: l10n.facilityStatusReportDescription,
+      priority: 40,
+    ),
+  };
+}
 
-const _cautionPresentation = FacilityStatusPresentation(
-  severity: FacilityStatusSeverity.caution,
-  severityLabel: '가기 전 살펴보기',
-  statusTitle: '가기 전에 확인해 주세요',
-  nextActionLabel: '역무원 도움 요청',
-  nextActionDescription: '현장 안내를 확인하고 필요하면 역무원 도움을 요청하세요.',
-  priority: 20,
-);
-
-const _needsInfoPresentation = FacilityStatusPresentation(
-  severity: FacilityStatusSeverity.normal,
-  severityLabel: '정상',
-  statusTitle: '정상 운행',
-  nextActionLabel: '자세히 보기',
-  nextActionDescription: '현장 안내를 확인해 주세요.',
-  priority: 40,
-);
-
-const _unknownPresentation = FacilityStatusPresentation(
-  severity: FacilityStatusSeverity.normal,
-  severityLabel: '정상',
-  statusTitle: '정상 운행',
-  nextActionLabel: '자세히 보기',
-  nextActionDescription: '현장 안내를 확인해 주세요.',
-  priority: 40,
-);
-
-const _normalPresentation = FacilityStatusPresentation(
-  severity: FacilityStatusSeverity.normal,
-  severityLabel: '정상',
-  statusTitle: '정상 운행',
-  nextActionLabel: '시설 제보',
-  nextActionDescription: '시설 안내가 다르면 알려 주세요.',
-  priority: 40,
-);
-
-FacilityStatusPresentation facilityStatusPresentation(String status) {
-  return switch (status.trim().toUpperCase()) {
+FacilityStatusPresentation facilityStatusPresentation(
+  String status, [
+  AppLocalizations? l10n,
+]) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
+  final severity = switch (status.trim().toUpperCase()) {
     'BROKEN' ||
     'CLOSED' ||
     'OUT_OF_SERVICE' ||
-    'UNAVAILABLE' => _blockedPresentation,
+    'UNAVAILABLE' => FacilityStatusSeverity.blocked,
     'UNDER_CONSTRUCTION' ||
     'CONSTRUCTION' ||
-    'USER_REPORTED' => _cautionPresentation,
-    'UNKNOWN' => _unknownPresentation,
+    'USER_REPORTED' => FacilityStatusSeverity.caution,
+    'UNKNOWN' ||
     'NEEDS_REPORT' ||
     'NEEDS_CHECK' ||
-    'CHECK_REQUIRED' => _needsInfoPresentation,
+    'CHECK_REQUIRED' => FacilityStatusSeverity.needsInfo,
     'NORMAL' ||
     'ADMIN_VERIFIED' ||
     'AVAILABLE' ||
     'IN_SERVICE' ||
     'OPERATING' ||
-    'OPEN' => _normalPresentation,
-    _ => _needsInfoPresentation,
+    'OPEN' => FacilityStatusSeverity.normal,
+    _ => FacilityStatusSeverity.needsInfo,
   };
+  return _presentation(labels, severity);
 }
 
-String buildFacilityAttentionSummary(Iterable<String> statuses) {
+String buildFacilityAttentionSummary(
+  Iterable<String> statuses, [
+  AppLocalizations? l10n,
+]) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   final counts = _attentionCounts(statuses);
   if (counts.isEmpty) {
     return '';
   }
   return counts.entries
-      .map((entry) => '${entry.key.severityLabel} ${entry.value}개')
+      .map(
+        (entry) => labels.facilityAttentionSummaryItem(
+          _presentation(labels, entry.key).severityLabel,
+          entry.value,
+        ),
+      )
       .join(', ');
 }
 
-String buildFacilityAttentionSemanticLabel(Iterable<String> statuses) {
+String buildFacilityAttentionSemanticLabel(
+  Iterable<String> statuses, [
+  AppLocalizations? l10n,
+]) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   final counts = _attentionCounts(statuses);
   if (counts.isEmpty) {
-    return '살펴볼 시설이 없어요';
+    return labels.facilityAttentionNone;
   }
   final summary = counts.entries
-      .map((entry) => '${entry.key.severityLabel} ${entry.value}개')
+      .map(
+        (entry) => labels.facilityAttentionSummaryItem(
+          _presentation(labels, entry.key).severityLabel,
+          entry.value,
+        ),
+      )
       .join(', ');
-  return '살펴볼 시설, $summary';
+  return labels.facilityAttentionSemanticPrefix(summary);
 }
 
 String facilityStatusDisplayLabel({
@@ -129,25 +149,21 @@ String facilityStatusSemanticLabel({
   return '$statusLabel, $severityLabel';
 }
 
-Map<FacilityStatusPresentation, int> _attentionCounts(
-  Iterable<String> statuses,
-) {
-  final counts = <FacilityStatusPresentation, int>{};
+Map<FacilityStatusSeverity, int> _attentionCounts(Iterable<String> statuses) {
+  final counts = <FacilityStatusSeverity, int>{};
   for (final status in statuses) {
     final presentation = facilityStatusPresentation(status);
     if (!presentation.needsAttention) {
       continue;
     }
-    counts[presentation] = (counts[presentation] ?? 0) + 1;
+    counts[presentation.severity] = (counts[presentation.severity] ?? 0) + 1;
   }
   return {
-    for (final presentation in const [
-      _blockedPresentation,
-      _cautionPresentation,
-      _needsInfoPresentation,
-      _unknownPresentation,
+    for (final severity in const [
+      FacilityStatusSeverity.blocked,
+      FacilityStatusSeverity.caution,
     ])
-      if (counts[presentation] != null) presentation: counts[presentation]!,
+      if (counts[severity] != null) severity: counts[severity]!,
   };
 }
 
@@ -298,7 +314,9 @@ String formatFacilityDisplayName({
   String description = '',
   String floorFrom = '',
   String floorTo = '',
+  AppLocalizations? l10n,
 }) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   final cleanName = name.trim();
   final cleanDesc = description.trim();
   final upperType = type.trim().toUpperCase();
@@ -312,8 +330,8 @@ String formatFacilityDisplayName({
         .replaceAll(_exitNumberSeparatorPattern, ', ');
     final unitNum = exitElevatorMatch.group(2);
     return unitNum != null
-        ? '$exitNum번 출구 엘리베이터 ($unitNum호기)'
-        : '$exitNum번 출구 엘리베이터';
+        ? labels.facilityNameExitElevatorWithUnit(exitNum, unitNum)
+        : labels.facilityNameExitElevator(exitNum);
   }
 
   final hasRawEnglishId =
@@ -357,9 +375,9 @@ String formatFacilityDisplayName({
             ? directionName
             : '$lineNumber $directionName';
         if (unitNumber != null) {
-          return '$dir 방면 엘리베이터 $unitNumber호기';
+          return labels.facilityNameDirectionElevatorWithUnit(dir, unitNumber);
         }
-        return '$dir 방면 엘리베이터';
+        return labels.facilityNameDirectionElevator(dir);
       }
 
       // (b) 출구 번호 (예: '9,10번출구사이', '4번/5번출입구방향', '1번출구 앞')
@@ -370,9 +388,9 @@ String formatFacilityDisplayName({
         final exitNum =
             '${slashExitMatch.group(1)}, ${slashExitMatch.group(2)}';
         if (unitNumber != null) {
-          return '$exitNum번 출구 엘리베이터 ($unitNumber호기)';
+          return labels.facilityNameExitElevatorWithUnit(exitNum, unitNumber);
         }
-        return '$exitNum번 출구 엘리베이터';
+        return labels.facilityNameExitElevator(exitNum);
       }
       final descExitMatch = _descExitNumberPattern.firstMatch(cleanDesc);
       if (descExitMatch != null) {
@@ -380,59 +398,67 @@ String formatFacilityDisplayName({
             .group(1)!
             .replaceAll(_exitNumberSeparatorPattern, ', ');
         if (unitNumber != null) {
-          return '$exitNum번 출구 엘리베이터 ($unitNumber호기)';
+          return labels.facilityNameExitElevatorWithUnit(exitNum, unitNumber);
         }
-        return '$exitNum번 출구 엘리베이터';
+        return labels.facilityNameExitElevator(exitNum);
       }
 
       // (c) 층간 동선 (지상 ↔ 대합실 등)
       if (cleanDesc.contains('지상') && cleanDesc.contains('대합실')) {
         if (unitNumber != null) {
-          return '엘리베이터 $unitNumber호기 (지상 ↔ 대합실)';
+          return labels.facilityNameStreetToConcourseElevatorWithUnit(
+            unitNumber,
+          );
         }
-        return '지상 ↔ 대합실 엘리베이터';
+        return labels.facilityNameStreetToConcourseElevator;
       }
       if (cleanDesc.contains('대합실') && cleanDesc.contains('승강장')) {
         if (unitNumber != null) {
-          return '엘리베이터 $unitNumber호기 (대합실 ↔ 승강장)';
+          return labels.facilityNameConcourseToPlatformElevatorWithUnit(
+            unitNumber,
+          );
         }
-        return '대합실 ↔ 승강장 엘리베이터';
+        return labels.facilityNameConcourseToPlatformElevator;
       }
     }
 
     // (d) 층 정보(floorFrom, floorTo) 기반 동선
-    final fFrom = _formatFloor(floorFrom);
-    final fTo = _formatFloor(floorTo);
+    final fFrom = _formatFloor(floorFrom, labels);
+    final fTo = _formatFloor(floorTo, labels);
     if (fFrom.isNotEmpty && fTo.isNotEmpty) {
       if (unitNumber != null) {
-        return '엘리베이터 $unitNumber호기 ($fFrom ↔ $fTo)';
+        return labels.facilityNameElevatorUnitWithFloors(
+          unitNumber,
+          fFrom,
+          fTo,
+        );
       }
-      return '엘리베이터 ($fFrom ↔ $fTo)';
+      return labels.facilityNameElevatorWithFloors(fFrom, fTo);
     }
 
     // 4. '설치 정보'로 끝나는 공공데이터 메타 (예: '까치울역 엘리베이터 설치 정보')
     if (cleanName.contains('설치 정보')) {
       final countMatch = _installedCountPattern.firstMatch(cleanDesc);
       if (countMatch != null) {
-        return '역내 엘리베이터 (${countMatch.group(1)}대 설치)';
+        return labels.facilityNameStationElevatorCount(countMatch.group(1)!);
       }
-      return '역사 엘리베이터';
+      return labels.facilityNameStationElevator;
     }
 
     // 5. 호기 번호만 확인되는 경우
     if (unitNumber != null) {
-      return '엘리베이터 $unitNumber호기';
+      return labels.facilityNameElevatorUnit(unitNumber);
     }
 
     // 6. raw ELEVATOR 단어 제거
     if (cleanName.toUpperCase().contains('ELEVATOR')) {
-      return '역사 엘리베이터';
+      return labels.facilityNameStationElevator;
     }
 
     if (cleanName.isNotEmpty) {
       return cleanName;
     }
-    return '엘리베이터';
+    return labels.facilityNameElevator;
   }
 
   // 에스컬레이터
@@ -440,9 +466,9 @@ String formatFacilityDisplayName({
       cleanName.toUpperCase().contains('ESCALATOR')) {
     final unitMatch = _escalatorUnitPattern.firstMatch(cleanName);
     if (unitMatch != null) {
-      return '에스컬레이터 ${unitMatch.group(1)}호기';
+      return labels.facilityNameEscalatorUnit(unitMatch.group(1)!);
     }
-    return cleanName.isNotEmpty ? cleanName : '에스컬레이터';
+    return cleanName.isNotEmpty ? cleanName : labels.facilityNameEscalator;
   }
 
   // 휠체어 리프트
@@ -450,24 +476,26 @@ String formatFacilityDisplayName({
       cleanName.toUpperCase().contains('LIFT')) {
     final unitMatch = _liftUnitPattern.firstMatch(cleanName);
     if (unitMatch != null) {
-      return '휠체어 리프트 ${unitMatch.group(1)}호기';
+      return labels.facilityNameWheelchairLiftUnit(unitMatch.group(1)!);
     }
     final normalizedName = cleanName.replaceAll('휠체어리프트', '휠체어 리프트');
-    return normalizedName.isNotEmpty ? normalizedName : '휠체어 리프트';
+    return normalizedName.isNotEmpty
+        ? normalizedName
+        : labels.facilityNameWheelchairLift;
   }
 
-  return cleanName.isNotEmpty ? cleanName : '시설';
+  return cleanName.isNotEmpty ? cleanName : labels.facilityNameFacility;
 }
 
-String _formatFloor(String floor) {
+String _formatFloor(String floor, AppLocalizations labels) {
   final clean = floor.trim().toUpperCase();
   final bMatch = _basementFloorPattern.firstMatch(clean);
   if (bMatch != null) {
-    return '지하 ${bMatch.group(1)}층';
+    return labels.facilityFloorBasement(bMatch.group(1)!);
   }
   final fMatch = _aboveGroundFloorPattern.firstMatch(clean);
   if (fMatch != null) {
-    return '지상 ${fMatch.group(1)}층';
+    return labels.facilityFloorGround(fMatch.group(1)!);
   }
   return floor.trim();
 }

@@ -1,5 +1,3 @@
-import 'package:flutter/widgets.dart' show Locale;
-
 import '../../../../generated/journey_v3/journey_v3_contract.dart';
 import '../../../route_draft/domain/route_draft.dart';
 import '../../../stations/domain/station_line.dart';
@@ -59,6 +57,7 @@ class JourneyResultViewModel {
               walkLabel: t.journeyWalkToPlatform(
                 _minutesLabel(durationSeconds, l10n: t),
               ),
+              l10n: t,
             ),
           );
         case final JourneyRideLeg leg:
@@ -67,6 +66,7 @@ class JourneyResultViewModel {
             leg,
             stationName,
             basis: basis,
+            l10n: t,
           );
           segments.add(JourneyResultSegment._ride(node));
           timeline.add(node);
@@ -84,6 +84,7 @@ class JourneyResultViewModel {
               walkMinutesLabel: _minutesLabel(leg.durationSeconds, l10n: t),
               waitSeconds: _transferWaitSeconds(legs, index),
               leg: leg,
+              l10n: t,
             ),
           );
         case JourneyExitLeg(:final fromStationId, :final durationSeconds):
@@ -101,6 +102,7 @@ class JourneyResultViewModel {
               walkLabel: t.journeyWalkToExit(
                 _minutesLabel(durationSeconds, l10n: t),
               ),
+              l10n: t,
             ),
           );
       }
@@ -288,15 +290,18 @@ final class JourneyDepartureNode extends JourneyTimelineNode {
     required this.stationName,
     required this.departureTime,
     required this.walkLabel,
+    required this.l10n,
   }) : super(legIndex);
 
   final String stationName;
   final String departureTime;
   final String walkLabel;
+  final AppLocalizations l10n;
 
   String get stationHeading => stationNameWithSuffix(stationName);
 
-  String get semanticsLabel => '$stationName, $departureTime 출발, $walkLabel';
+  String get semanticsLabel =>
+      l10n.journeyDepartureNodeSemantics(stationName, departureTime, walkLabel);
 }
 
 final class JourneyRideNode extends JourneyTimelineNode {
@@ -322,6 +327,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
     required this.alightingPlatformGaps,
     required this.rideSeconds,
     required this.remainingMinutes,
+    required this.l10n,
   }) : super(legIndex);
 
   factory JourneyRideNode._fromLeg(
@@ -329,6 +335,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
     JourneyRideLeg leg,
     JourneyStationNameLookup stationName, {
     required DateTime? basis,
+    required AppLocalizations l10n,
   }) {
     final departure = _effectiveDeparture(leg);
     final arrival = _effectiveArrival(leg);
@@ -339,10 +346,12 @@ final class JourneyRideNode extends JourneyTimelineNode {
     return JourneyRideNode._(
       legIndex: legIndex,
       lineId: leg.lineId,
-      lineName: journeyLineName(leg.lineId),
+      lineName: journeyLineName(leg.lineId, l10n: l10n),
       directionLabel: leg.directionStationId.isEmpty
           ? null
-          : '${stationNameWithSuffix(stationName(leg.directionStationId))} 방면',
+          : l10n.realtimeDirectionToward(
+              stationNameWithSuffix(stationName(leg.directionStationId)),
+            ),
       departureTime: kstTime(departure),
       arrivalTime: kstTime(arrival),
       isExpress: leg.servicePattern == JourneyServicePattern.express,
@@ -352,7 +361,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
       carDoorLines: List.unmodifiable(
         doors.map(
           (door) =>
-              '${_carDoorPrefix(door.targetFacilityType)}: '
+              '${_carDoorPrefix(door.targetFacilityType, l10n)}: '
               '${door.carNumber}-${door.doorNumber}',
         ),
       ),
@@ -360,9 +369,11 @@ final class JourneyRideNode extends JourneyTimelineNode {
           ? null
           : doors
                 .map(
-                  (door) =>
-                      '${_carDoorSemanticsPrefix(door.targetFacilityType)} '
-                      '${door.carNumber}호차 ${door.doorNumber}번 문',
+                  (door) => l10n.journeyCarDoorSemantic(
+                    _carDoorSemanticsPrefix(door.targetFacilityType, l10n),
+                    door.carNumber.toString(),
+                    door.doorNumber.toString(),
+                  ),
                 )
                 .join(', '),
       stopCount: stops.length - 1,
@@ -396,6 +407,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
           _minutes(realtime.difference(from).inSeconds),
         _ => null,
       },
+      l10n: l10n,
     );
   }
 
@@ -433,6 +445,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
 
   /// 서버가 실시간 출발을 준 열차만 기준 시각부터 출발까지 남은 분이 있다.
   final int? remainingMinutes;
+  final AppLocalizations l10n;
 
   String get boardingHeading => stationNameWithSuffix(boardingStationName);
 
@@ -440,28 +453,33 @@ final class JourneyRideNode extends JourneyTimelineNode {
 
   /// 열차 카드의 남은 분(`11분`).
   String? get remainingLabel => switch (remainingMinutes) {
-    final int minutes => '$minutes분',
+    final int minutes => l10n.journeyMinutesLabel(minutes),
     null => null,
   };
 
   String get trainSemanticsLabel => [
-    '$departureTime 출발 열차',
-    if (remainingLabel case final remaining?) '$remaining 남음',
+    l10n.journeyTrainDepartureSemantics(departureTime),
+    if (remainingLabel case final remaining?)
+      l10n.journeyRemainingSuffix(remaining),
   ].join(', ');
 
-  String get stopToggleLabel => '$stopCount개 역 이동 · $rideMinutes분';
+  String get stopToggleLabel =>
+      l10n.journeyStopCountWithMinutes(stopCount, rideMinutes);
 
   String get semanticsLabel => [
     [
       lineName,
-      if (isItxCheongchun) 'ITX-청춘' else if (isExpress) '급행',
+      if (isItxCheongchun)
+        'ITX-청춘'
+      else if (isExpress)
+        l10n.journeyExpressBadge,
       ?directionLabel,
-      '탑승',
+      l10n.journeyBoardingWord,
     ].join(' '),
-    '$departureTime 출발',
+    l10n.journeyDepartureTimeShort(departureTime),
     ?carDoorSemanticsLabel,
-    '$stopCount개 역 이동',
-    '$rideMinutes분',
+    l10n.journeyStopCount(stopCount),
+    l10n.journeyRideMinutes(rideMinutes),
   ].join(', ');
 }
 
@@ -472,6 +490,7 @@ final class JourneyTransferNode extends JourneyTimelineNode {
     required this.walkMinutesLabel,
     required this.waitSeconds,
     required this.leg,
+    required this.l10n,
   }) : super(legIndex);
 
   final String stationName;
@@ -482,21 +501,24 @@ final class JourneyTransferNode extends JourneyTimelineNode {
 
   /// 역 밖 환승 배지·재승차 안내가 읽는 원본 환승 구간.
   final JourneyTransferLeg leg;
+  final AppLocalizations l10n;
 
-  /// 재승차가 있으면 환승 노드에 이 문구만 표시한다(금액은 표시하지 않는다).
-  static const reboardingFareLabel = '재승차 운임 발생';
-
-  String get walkLabel => '도보 $walkMinutesLabel';
+  String get walkLabel => l10n.journeyWalkLabel(walkMinutesLabel);
 
   /// `환승 대기 3분`. 대기가 1분 미만이거나 앞뒤가 탑승이 아니면 null이다.
   String? get waitLabel => switch (waitSeconds) {
     final int seconds when seconds >= Duration.secondsPerMinute =>
-      '환승 대기 ${journeyDurationLabel(_minutes(seconds))}',
+      l10n.journeyTransferWait(
+        journeyDurationLabel(_minutes(seconds), l10n: l10n),
+      ),
     _ => null,
   };
 
-  String get semanticsLabel =>
-      ['$stationName 환승', walkLabel, ?waitLabel].join(', ');
+  String get semanticsLabel => [
+    l10n.journeyStationTransferSemantics(stationName),
+    walkLabel,
+    ?waitLabel,
+  ].join(', ');
 }
 
 final class JourneyArrivalNode extends JourneyTimelineNode {
@@ -505,15 +527,18 @@ final class JourneyArrivalNode extends JourneyTimelineNode {
     required this.stationName,
     required this.arrivalTime,
     required this.walkLabel,
+    required this.l10n,
   }) : super(legIndex);
 
   final String stationName;
   final String arrivalTime;
   final String walkLabel;
+  final AppLocalizations l10n;
 
   String get stationHeading => stationNameWithSuffix(stationName);
 
-  String get semanticsLabel => '$stationName, $arrivalTime 도착, $walkLabel';
+  String get semanticsLabel =>
+      l10n.journeyArrivalNodeSemantics(stationName, arrivalTime, walkLabel);
 }
 
 class JourneyIntermediateStop {
@@ -541,9 +566,6 @@ class JourneyCriterionTab {
 
   String get label => _label;
 }
-
-/// 계단 없는 경로 라벨. 상용 지하철 서비스의 계단 없는 경로 분류를 쉬운 말로 쓴다(#441 QA).
-const journeyStairFreeCategoryLabel = '계단 없는 경로';
 
 /// 계단 표시(계단 없는 경로 라벨, 계단 상태 안내)가 필요한 검색인지(#441 QA).
 /// 계단 없는 경로가 필요한 이동 프로필(NO_STAIRS·STEP_FREE)이거나 계단 없는 경로를
@@ -630,12 +652,6 @@ class JourneyStairStatusNotice {
   String get semanticsLabel => '$title. $body';
 }
 
-const _stairFreeNotFoundNotice = JourneyStairStatusNotice._(
-  JourneyStairStatusNoticeKind.stairFreeNotFound,
-  '계단 없이 갈 수 있는 경로가 없어요',
-  '찾은 경로는 모두 환승할 때 계단을 지나요.',
-);
-
 /// 서버의 계단 없는 대안 결과(backend #471 `JourneyStairFreeAlternative`)를
 /// 안내로 바꾼다. 계단 없는 경로가 실제로 없다고 확인된 경우(NOT_FOUND)만
 /// 알린다. 확인되지 않은 것(계단 정보 없음, 엘리베이터 운행 여부 미관측)은
@@ -645,15 +661,14 @@ List<JourneyStairStatusNotice> journeyStairStatusNotices(
   AppLocalizations? l10n,
 }) {
   if (alternative == null) return const [];
+  final t = l10n ?? _koL10n;
   return List.unmodifiable([
     if (alternative.status == JourneyStairFreeAlternativeStatus.notFound)
-      l10n == null
-          ? _stairFreeNotFoundNotice
-          : JourneyStairStatusNotice._(
-              JourneyStairStatusNoticeKind.stairFreeNotFound,
-              l10n.journeyStairFreeUnavailableTitle,
-              l10n.journeyStairFreeUnavailableBody,
-            ),
+      JourneyStairStatusNotice._(
+        JourneyStairStatusNoticeKind.stairFreeNotFound,
+        t.journeyStairFreeUnavailableTitle,
+        t.journeyStairFreeUnavailableBody,
+      ),
   ]);
 }
 
@@ -678,8 +693,8 @@ class JourneyFailureCopy {
 const _accessibilityConstraintUnsatisfiedResourceKey =
     'journeyErrorAccessibilityConstraintUnsatisfied';
 
-const journeyAllJourneysExcludedFailureCopy = JourneyFailureCopy._(
-  message: '제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.',
+final journeyAllJourneysExcludedFailureCopy = JourneyFailureCopy._(
+  message: _koL10n.journeyFailureExcludedLines,
 );
 
 JourneyFailureCopy journeyExcludedLinesFailureCopy([AppLocalizations? l10n]) {
@@ -766,11 +781,12 @@ String journeyLineName(String lineId, {AppLocalizations? l10n}) {
     'gimpo-gold': '김포골드라인',
   };
   if (knownLines[clean] case final name?) return name;
-  if (int.tryParse(clean) != null) return '$clean호선';
+  final t = l10n ?? _koL10n;
+  if (int.tryParse(clean) != null) return t.journeyLineNumber(clean);
   if (journeyLineCanonicalKey(trimmed) case final key?) {
     if (journeyLineLabelForKey(key) case final label?) return label;
   }
-  return '노선';
+  return t.journeyLineUnknown;
 }
 
 int _minutes(int seconds) => (seconds + 59) ~/ 60;
@@ -788,19 +804,29 @@ String _groupThousands(int value) {
   return buffer.toString();
 }
 
-String _carDoorPrefix(AlightingTargetFacilityType type) => switch (type) {
-  AlightingTargetFacilityType.transfer => '빠른 환승',
-  AlightingTargetFacilityType.elevator => '엘리베이터 가까운 문',
-  AlightingTargetFacilityType.escalator => '에스컬레이터 가까운 문',
-  AlightingTargetFacilityType.stair => '계단 가까운 문',
-  AlightingTargetFacilityType.wheelchairLift => '휠체어 리프트 가까운 문',
+String _carDoorPrefix(
+  AlightingTargetFacilityType type,
+  AppLocalizations l10n,
+) => switch (type) {
+  AlightingTargetFacilityType.transfer => l10n.journeyCarDoorPrefixTransfer,
+  AlightingTargetFacilityType.elevator => l10n.journeyCarDoorPrefixElevator,
+  AlightingTargetFacilityType.escalator => l10n.journeyCarDoorPrefixEscalator,
+  AlightingTargetFacilityType.stair => l10n.journeyCarDoorPrefixStair,
+  AlightingTargetFacilityType.wheelchairLift =>
+    l10n.journeyCarDoorPrefixWheelchairLift,
 };
 
-String _carDoorSemanticsPrefix(AlightingTargetFacilityType type) =>
-    switch (type) {
-      AlightingTargetFacilityType.transfer => '빠른 환승',
-      AlightingTargetFacilityType.elevator => '엘리베이터 가까운',
-      AlightingTargetFacilityType.escalator => '에스컬레이터 가까운',
-      AlightingTargetFacilityType.stair => '계단 가까운',
-      AlightingTargetFacilityType.wheelchairLift => '휠체어 리프트 가까운',
-    };
+String _carDoorSemanticsPrefix(
+  AlightingTargetFacilityType type,
+  AppLocalizations l10n,
+) => switch (type) {
+  AlightingTargetFacilityType.transfer =>
+    l10n.journeyCarDoorSemanticPrefixTransfer,
+  AlightingTargetFacilityType.elevator =>
+    l10n.journeyCarDoorSemanticPrefixElevator,
+  AlightingTargetFacilityType.escalator =>
+    l10n.journeyCarDoorSemanticPrefixEscalator,
+  AlightingTargetFacilityType.stair => l10n.journeyCarDoorSemanticPrefixStair,
+  AlightingTargetFacilityType.wheelchairLift =>
+    l10n.journeyCarDoorSemanticPrefixWheelchairLift,
+};

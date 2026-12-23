@@ -1,12 +1,20 @@
+import '../../../core/l10n/l10n.dart';
+
 enum StationTimetableDayType {
-  weekday('평일'),
-  saturday('토요일'),
-  sundayHoliday('일요일·공휴일');
+  weekday,
+  saturday,
+  sundayHoliday;
 
-  const StationTimetableDayType(this.label);
+  String get label => labelOf(_koL10n);
 
-  final String label;
+  String labelOf(AppLocalizations l10n) => switch (this) {
+    StationTimetableDayType.weekday => l10n.stationTimetableWeekday,
+    StationTimetableDayType.saturday => l10n.stationTimetableSaturday,
+    StationTimetableDayType.sundayHoliday => l10n.stationTimetableSundayHoliday,
+  };
 }
+
+final _koL10n = lookupAppLocalizations(const Locale('ko'));
 
 class StationTimetable {
   const StationTimetable({
@@ -91,24 +99,39 @@ class StationTimetableDeparture {
   }
 
   /// 열차 종착역 행선지 라벨 (예: '사당행', '진접행').
-  String get destinationLabel {
+  String get destinationLabel => destinationLabelOf(_koL10n);
+
+  String destinationLabelOf(AppLocalizations l10n) {
     final trimmed = destination.trim();
     if (trimmed.isEmpty) {
       return '';
     }
-    return trimmed.endsWith('행') ? trimmed : '$trimmed행';
+    final base = trimmed.endsWith('행')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+    return l10n.realtimeDirectionBound(base);
   }
 
-  String get semanticLabel {
+  String get semanticLabel => semanticLabelOf(_koL10n);
+
+  String semanticLabelOf(AppLocalizations l10n) {
     final normalized = seconds % Duration.secondsPerDay;
-    final hour = normalized ~/ Duration.secondsPerHour;
+    final hour = (normalized ~/ Duration.secondsPerHour).toString().padLeft(
+      2,
+      '0',
+    );
     final minute =
-        (normalized % Duration.secondsPerHour) ~/ Duration.secondsPerMinute;
-    final expressLabel = isExpress ? '급행, ' : '';
-    final dest = destinationLabel.isNotEmpty ? '$destinationLabel, ' : '';
-    return '$directionName, $dest$expressLabel'
-        '${hour.toString().padLeft(2, '0')}시 '
-        '${minute.toString().padLeft(2, '0')}분 출발';
+        ((normalized % Duration.secondsPerHour) ~/ Duration.secondsPerMinute)
+            .toString()
+            .padLeft(2, '0');
+    final time = l10n.stationTimetableDepartureTime(hour, minute);
+    final dest = destinationLabelOf(l10n);
+    return [
+      directionName,
+      if (dest.isNotEmpty) dest,
+      if (isExpress) l10n.stationTimetableFilterExpress,
+      time,
+    ].join(', ');
   }
 }
 

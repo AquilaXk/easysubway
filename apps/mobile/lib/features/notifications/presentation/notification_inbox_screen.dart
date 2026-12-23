@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../stations/domain/facility_status.dart';
 import '../../favorites/favorite_facility.dart';
@@ -51,6 +52,8 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
     _reports,
   ];
 
+  var _didStartLoading = false;
+
   @override
   void initState() {
     super.initState();
@@ -59,12 +62,22 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
           ? const _SectionLoaded([])
           : const _SectionLoading(),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didStartLoading) {
+      return;
+    }
+    _didStartLoading = true;
     unawaited(_loadFacilities());
     unawaited(_loadReports());
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final slots = _activeSlots;
     final states = [for (final slot in slots) slot.state];
     final items = [
@@ -78,12 +91,12 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('notificationInboxAppBar'),
-        title: '알림',
+        title: l10n.inboxTitle,
         dividerKey: const Key('notificationInboxHeaderDivider'),
         actions: [
           if (widget.notificationRepository != null)
             IconButton(
-              tooltip: '알림 설정',
+              tooltip: l10n.settingsNotificationSettings,
               onPressed: _openSettings,
               icon: const AppSvgIcon(
                 'assets/icons/notice_settings.svg',
@@ -105,9 +118,9 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
                 HomeStateCard(
                   key: const Key('notificationInboxErrorState'),
                   svgIconName: 'alert-circle',
-                  title: '알림을 불러오지 못했어요',
-                  subtitle: '잠시 후 다시 시도해 주세요.',
-                  actionLabel: '다시 시도',
+                  title: l10n.inboxLoadFailedTitle,
+                  subtitle: l10n.inboxLoadFailedSubtitle,
+                  actionLabel: l10n.commonRetry,
                   onAction: _retryAll,
                 )
               else if (isEmptyState)
@@ -117,15 +130,15 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
                 ..._sectionRows(
                   _facilities,
                   errorKey: const Key('notificationInboxFacilityErrorRow'),
-                  errorTitle: '시설을 불러오지 못했어요',
-                  retryLabel: '시설 다시 시도',
+                  errorTitle: l10n.inboxFacilityLoadFailed,
+                  retryLabel: l10n.inboxRetryFacilities,
                   onRetry: _loadFacilities,
                 ),
                 ..._sectionRows(
                   _reports,
                   errorKey: const Key('notificationInboxReportErrorRow'),
-                  errorTitle: '제보를 불러오지 못했어요',
-                  retryLabel: '제보 다시 시도',
+                  errorTitle: l10n.inboxReportLoadFailed,
+                  retryLabel: l10n.inboxRetryReports,
                   onRetry: _loadReports,
                 ),
               ],
@@ -158,8 +171,8 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
           key: errorKey,
           svgIconName: 'alert-circle',
           title: errorTitle,
-          subtitle: '잠시 후 다시 시도해 주세요.',
-          actionLabel: '다시 시도',
+          subtitle: context.l10n.inboxLoadFailedSubtitle,
+          actionLabel: context.l10n.commonRetry,
           actionSemanticsLabel: retryLabel,
           onAction: () => unawaited(onRetry()),
         ),
@@ -178,6 +191,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
     if (repository == null) {
       return Future.value();
     }
+    final l10n = context.l10n;
     return _loadSection(
       _facilities,
       errorContext: '알림함 즐겨찾기 시설 상태를 불러오는 중 예외가 발생했습니다.',
@@ -186,18 +200,19 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
             in (await repository.listFavoriteFacilities()).where(
               isFacilityAlert,
             ))
-          _NotificationInboxItem.facility(facility),
+          _NotificationInboxItem.facility(facility, l10n),
       ],
     );
   }
 
   Future<void> _loadReports() {
+    final l10n = context.l10n;
     return _loadSection(
       _reports,
       errorContext: '알림함 제보 상태를 불러오는 중 예외가 발생했습니다.',
       fetch: () async => [
         for (final report in await widget.reportRepository.listMyReports())
-          _NotificationInboxItem.report(report, now: widget.now()),
+          _NotificationInboxItem.report(report, now: widget.now(), l10n: l10n),
       ],
     );
   }
@@ -281,11 +296,11 @@ class _NotificationInboxEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const EasySubwayEmptyState(
-      contentKey: Key('notificationInboxEmptyContent'),
-      iconKey: Key('notificationInboxEmptyIcon'),
+    return EasySubwayEmptyState(
+      contentKey: const Key('notificationInboxEmptyContent'),
+      iconKey: const Key('notificationInboxEmptyIcon'),
       svgAssetPath: 'assets/icons/notice_bell_empty.svg',
-      message: '새 알림이 없습니다',
+      message: context.l10n.inboxEmpty,
     );
   }
 }
@@ -296,57 +311,67 @@ class _NotificationInboxItem {
     required this.title,
     required this.subtitle,
     required this.semanticLabel,
-    required this.kind,
+    required this.isFacility,
     this.report,
     this.facility,
     this.severity = FacilityStatusSeverity.normal,
     this.actionLabel = '',
   });
 
-  factory _NotificationInboxItem.facility(FavoriteFacility facility) {
-    final name = facility.displayName.trim().isEmpty
-        ? facility.typeLabel
-        : facility.displayName;
+  factory _NotificationInboxItem.facility(
+    FavoriteFacility facility,
+    AppLocalizations l10n,
+  ) {
+    final displayName = facility.displayNameOf(l10n);
+    final typeLabel = facility.typeLabelOf(l10n);
+    final name = displayName.trim().isEmpty ? typeLabel : displayName;
+    final stationLabel = facility.stationLabelOf(l10n);
+    final statusLabel = facility.statusLabelOf(l10n);
+    final severityLabel = facility.severityLabelOf(l10n);
+    final updatedLabel = facility.updatedLabelOf(l10n);
+    final dataSourceLabel = facility.dataSourceLabelOf(l10n);
+    final actionLabel = facility.nextActionLabelOf(l10n);
     // 출처 라벨이 비어 있을 수 있어(무표시) 빈 값은 걸러 Semantics에 ", ," 유령
     // 세그먼트를 남기지 않는다(#2078).
     final semanticParts = <String>[
-      '${facility.stationLabel} $name',
-      '${facility.typeLabel} ${facility.statusLabel}',
-      facility.severityLabel,
-      facility.updatedLabel,
-      facility.dataSourceLabel,
-      facility.nextActionLabel,
+      '$stationLabel $name',
+      '$typeLabel $statusLabel',
+      severityLabel,
+      updatedLabel,
+      dataSourceLabel,
+      actionLabel,
     ].where((part) => part.trim().isNotEmpty);
     return _NotificationInboxItem(
       svgIconName: _facilitySvgIcon(facility.type),
-      title: '${facility.stationLabel} $name',
-      subtitle:
-          '${facility.severityLabel} · ${facility.typeLabel} ${facility.statusLabel}',
+      title: '$stationLabel $name',
+      subtitle: '$severityLabel · $typeLabel $statusLabel',
       semanticLabel: semanticParts.join(', '),
-      kind: '시설',
+      isFacility: true,
       facility: facility,
-      severity: facility.statusPresentation.severity,
-      actionLabel: facility.nextActionLabel,
+      severity: facility.statusPresentationOf(l10n).severity,
+      actionLabel: actionLabel,
     );
   }
 
   factory _NotificationInboxItem.report(
     FacilityReportResult report, {
     required DateTime now,
+    required AppLocalizations l10n,
   }) {
     final statusLabel = report.statusLabel;
     final receiptCode = report.displayReceiptCode;
+    final reportNumber = l10n.inboxReportNumber(receiptCode);
     return _NotificationInboxItem(
       svgIconName: _reportSvgIcon(report.status),
       title: statusLabel,
-      subtitle: '제보 번호 $receiptCode',
+      subtitle: reportNumber,
       // 제보 번호가 아직 없는 제보끼리 구분되도록 접수 시각을 스크린리더 라벨에만 더한다.
       semanticLabel: [
-        '제보 $statusLabel',
-        '제보 번호 $receiptCode',
-        ?_reportReceivedLabel(report.createdAt, now),
+        l10n.inboxReportLabel(statusLabel),
+        reportNumber,
+        ?_reportReceivedLabel(report.createdAt, now, l10n),
       ].join(', '),
-      kind: '제보',
+      isFacility: false,
       report: report,
     );
   }
@@ -355,7 +380,7 @@ class _NotificationInboxItem {
   final String title;
   final String subtitle;
   final String semanticLabel;
-  final String kind;
+  final bool isFacility;
   final FacilityReportResult? report;
   final FavoriteFacility? facility;
   final FacilityStatusSeverity severity;
@@ -369,12 +394,13 @@ class _NotificationInboxSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
-    final facilityCount = items.where((item) => item.kind == '시설').length;
+    final facilityCount = items.where((item) => item.isFacility).length;
     final reportCount = items.length - facilityCount;
     final parts = <String>[
-      if (facilityCount > 0) '시설 알림 $facilityCount건',
-      if (reportCount > 0) '제보 알림 $reportCount건',
+      if (facilityCount > 0) l10n.inboxSummaryFacility(facilityCount),
+      if (reportCount > 0) l10n.inboxSummaryReport(reportCount),
     ];
     if (parts.isEmpty) {
       return const SizedBox.shrink();
@@ -408,6 +434,9 @@ class _NotificationInboxRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = EasySubwayPalette.of(context);
+    final kindLabel = item.isFacility
+        ? context.l10n.inboxKindFacility
+        : context.l10n.inboxKindReport;
     final report = item.report;
     final facility = item.facility;
     final VoidCallback? onTap;
@@ -461,7 +490,7 @@ class _NotificationInboxRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      item.kind,
+                      kindLabel,
                       style: TextStyle(
                         color: colors.inkSecondary,
                         fontSize: 12,
@@ -527,9 +556,13 @@ class _NotificationInboxRow extends StatelessWidget {
 }
 
 /// 접수 시각을 "10월 1일 09:00 접수"로 읽는다. 시각을 해석할 수 없으면 생략한다.
-String? _reportReceivedLabel(String createdAt, DateTime now) {
+String? _reportReceivedLabel(
+  String createdAt,
+  DateTime now,
+  AppLocalizations l10n,
+) {
   final label = tryFormatServerDateTime(createdAt, now: now);
-  return label == null ? null : '$label 접수';
+  return label == null ? null : l10n.inboxReceivedAt(label);
 }
 
 class _FacilitySeverityAccent {

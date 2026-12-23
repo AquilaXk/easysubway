@@ -7,6 +7,7 @@ import '../../../accessible_design.dart';
 import '../../../adaptive_layout.dart';
 import '../../../core/external/kakao_map_launcher.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
@@ -61,8 +62,6 @@ class StationDetailNeighbor {
 
   final String stationId;
   final String nameKo;
-
-  String get displayName => nameKo.endsWith('역') ? nameKo : '$nameKo역';
 }
 
 /// 전국 전역에 공통 적용되는 상용 지하철 서비스와 같은 역 상세 화면 본문.
@@ -129,8 +128,10 @@ class StationDetailBody extends StatelessWidget {
         detail: state.detail!,
         exits: state.exits,
         facilities: state.prioritizedFacilities,
-        layoutSummaryItems: state.layoutSummaryItems,
-        layoutSummarySemanticLabel: state.layoutSummarySemanticLabel,
+        layoutSummaryItems: state.layoutSummaryItemsOf(context.l10n),
+        layoutSummarySemanticLabel: state.layoutSummarySemanticLabelOf(
+          context.l10n,
+        ),
         realtimeSnapshot: state.realtimeSnapshot,
         realtimeLineSnapshots: state.realtimeLineSnapshots,
         realtimeDirectionContexts: state.realtimeDirectionContexts,
@@ -322,9 +323,11 @@ class _StationDetailContent extends StatelessWidget {
     ];
 
     final hasExits = exits.isNotEmpty;
+    final l10n = context.l10n;
     final stationInfo = _StationInfoSection.contentOf(
       station: detail,
       facilities: facilities,
+      l10n: l10n,
       platformInfo: primaryLine?.platformInfo ?? const StationPlatformInfo(),
     );
 

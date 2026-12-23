@@ -11,6 +11,8 @@ import 'mobility_profile_policy.dart';
 
 export '../../generated/journey_v3/journey_v3_enums.dart' show WalkingPace;
 
+final _koMobilityL10n = lookupAppLocalizations(const Locale('ko'));
+
 /// 이동 프리셋 표시명의 로케일별 문구.
 String localizedMobilityPresetDisplayName(
   AppLocalizations l10n,
@@ -107,32 +109,16 @@ MobilityPreset? mobilityPresetFromServerString(String value) {
 }
 
 /// 프리셋 표시명(UI 노출 문구).
-String mobilityPresetDisplayName(MobilityPreset preset) {
-  switch (preset) {
-    case MobilityPreset.standard:
-      return '보통 걸음';
-    case MobilityPreset.slow:
-      return '천천히';
-    case MobilityPreset.noStairs:
-      return '계단 없이';
-    case MobilityPreset.stepFree:
-      return '휠체어 이용';
-  }
-}
+String mobilityPresetDisplayName(
+  MobilityPreset preset, [
+  AppLocalizations? l10n,
+]) => localizedMobilityPresetDisplayName(l10n ?? _koMobilityL10n, preset);
 
 /// 프리셋 부가 설명(UI 노출 문구).
-String mobilityPresetDescription(MobilityPreset preset) {
-  switch (preset) {
-    case MobilityPreset.standard:
-      return '일반적인 걸음 속도';
-    case MobilityPreset.slow:
-      return '여유 있는 걸음 속도';
-    case MobilityPreset.noStairs:
-      return '에스컬레이터·엘리베이터 우선';
-    case MobilityPreset.stepFree:
-      return '엘리베이터 전용 경로\n유모차 동반 가능';
-  }
-}
+String mobilityPresetDescription(
+  MobilityPreset preset, [
+  AppLocalizations? l10n,
+]) => localizedMobilityPresetDescription(l10n ?? _koMobilityL10n, preset);
 
 /// 프리셋 → 대표 이동 유형 문자열(요청·저장에 실리는 mobilityType).
 String mobilityPresetRepresentativeMobilityType(MobilityPreset preset) {
@@ -242,16 +228,8 @@ MobilityPreset presetFromDimensions(
 }
 
 /// 보행 속도 표시명.
-String walkingPaceDisplayName(WalkingPace pace) {
-  switch (pace) {
-    case WalkingPace.slow:
-      return '느린 걸음';
-    case WalkingPace.standard:
-      return '보통 걸음';
-    case WalkingPace.fast:
-      return '빠른 걸음';
-  }
-}
+String walkingPaceDisplayName(WalkingPace pace, [AppLocalizations? l10n]) =>
+    localizedWalkingPaceDisplayName(l10n ?? _koMobilityL10n, pace);
 
 /// 보행 속도 수치 라벨.
 String walkingPaceSpeedLabel(WalkingPace pace) {
@@ -301,28 +279,18 @@ String walkingPaceSvgIcon(WalkingPace pace) {
 }
 
 /// 시설 제약 표시명.
-String facilityConstraintDisplayName(FacilityConstraint constraint) {
-  switch (constraint) {
-    case FacilityConstraint.none:
-      return '일반';
-    case FacilityConstraint.noStairs:
-      return '계단 없이';
-    case FacilityConstraint.elevatorOnly:
-      return '휠체어·유모차';
-  }
-}
+String facilityConstraintDisplayName(
+  FacilityConstraint constraint, [
+  AppLocalizations? l10n,
+]) =>
+    localizedFacilityConstraintDisplayName(l10n ?? _koMobilityL10n, constraint);
 
 /// 시설 제약 부가설명.
-String facilityConstraintDescription(FacilityConstraint constraint) {
-  switch (constraint) {
-    case FacilityConstraint.none:
-      return '계단 포함';
-    case FacilityConstraint.noStairs:
-      return '에스컬레이터·승강기';
-    case FacilityConstraint.elevatorOnly:
-      return '승강기 전용';
-  }
-}
+String facilityConstraintDescription(
+  FacilityConstraint constraint, [
+  AppLocalizations? l10n,
+]) =>
+    localizedFacilityConstraintDescription(l10n ?? _koMobilityL10n, constraint);
 
 /// 시설 제약 Tabler SVG 아이콘 이름.
 String facilityConstraintSvgIcon(FacilityConstraint constraint) {

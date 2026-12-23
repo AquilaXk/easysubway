@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
@@ -13,10 +15,6 @@ import '../domain/favorite_route.dart';
 import '../../facility_report/domain/facility_report_target.dart';
 import '../../stations/domain/station_models.dart';
 import '../../stations/domain/station_repositories.dart';
-
-String _stationNameWithSuffix(String name) {
-  return name.endsWith('역') ? name : '$name역';
-}
 
 class FavoriteHomeScreen extends StatefulWidget {
   const FavoriteHomeScreen({
@@ -60,13 +58,14 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       key: const Key('favoriteHomeScreen'),
       backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('favoriteHomeAppBar'),
-        title: '즐겨찾기',
+        title: l10n.networkMapMenuFavorites,
         backButtonKey: const Key('favoriteHomeBackButton'),
         dividerKey: const Key('favoriteHomeHeaderDivider'),
         onBack: () {
@@ -137,7 +136,9 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
                         // ListView 자식은 헤더/행 단위로 펼쳐 IndexedSemantics가
                         // 행 라벨을 섹션 헤더에 합치지 않게 한다(#1569·#2436).
                         if (data.stations.isNotEmpty) ...[
-                          const _FavoriteHomeSectionHeader(title: '역'),
+                          _FavoriteHomeSectionHeader(
+                            title: l10n.favoriteSectionStations,
+                          ),
                           for (
                             var index = 0;
                             index < data.stations.length;
@@ -156,7 +157,9 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
                           ],
                         ],
                         if (data.routes.isNotEmpty) ...[
-                          const _FavoriteHomeSectionHeader(title: '경로'),
+                          _FavoriteHomeSectionHeader(
+                            title: l10n.favoriteSectionRoutes,
+                          ),
                           for (
                             var index = 0;
                             index < data.routes.length;
@@ -177,7 +180,9 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
                           ],
                         ],
                         if (data.facilities.isNotEmpty) ...[
-                          const _FavoriteHomeSectionHeader(title: '시설'),
+                          _FavoriteHomeSectionHeader(
+                            title: l10n.favoriteSectionFacilities,
+                          ),
                           for (
                             var index = 0;
                             index < data.facilities.length;
@@ -286,8 +291,9 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
   Future<void> _openFacilityReportFromFavorite(
     FavoriteFacility favorite,
   ) async {
+    final l10n = context.l10n;
     await widget.onOpenFacilityReport(
-      FacilityReportTarget.fromFavoriteFacility(favorite),
+      FacilityReportTarget.fromFavoriteFacility(favorite, l10n: l10n),
     );
     await _reloadFavoritesAfterReturn();
   }
@@ -383,6 +389,7 @@ class _FavoriteHomeEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final emptyTone = EasySubwayPalette.of(context).inkMuted;
     // 높이는 호출부가 viewport로 채운다. 내 제보처럼 Align만 둔다.
     return Align(
@@ -395,7 +402,7 @@ class _FavoriteHomeEmptyState extends StatelessWidget {
             AppSvgIcon.tabler('star', size: _iconSize, color: emptyTone),
             const SizedBox(height: EasySubwaySpacing.md),
             Text(
-              '즐겨찾기한 항목이 없습니다.',
+              l10n.favoriteEmpty,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: emptyTone,
@@ -408,7 +415,7 @@ class _FavoriteHomeEmptyState extends StatelessWidget {
               key: const Key('favoriteHomeSearchStationButton'),
               onPressed: onSearchStation,
               icon: const AppSvgIcon.tabler('search', size: 20),
-              label: const Text('지하철역 검색하러 가기'),
+              label: Text(l10n.favoriteSearchStationCta),
             ),
           ],
         ),
@@ -424,6 +431,7 @@ class _FavoriteHomeErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Align(
       key: const Key('favoriteHomeErrorState'),
       alignment: const Alignment(0, -0.55),
@@ -433,7 +441,7 @@ class _FavoriteHomeErrorState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              '즐겨찾기를 불러오지 못했어요',
+              l10n.favoriteLoadFailedTitle,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: EasySubwayPalette.of(context).text,
@@ -443,7 +451,7 @@ class _FavoriteHomeErrorState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '잠시 후 다시 불러와 주세요.',
+              l10n.favoriteLoadFailedBody,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: EasySubwayPalette.of(context).mutedText,
@@ -455,7 +463,7 @@ class _FavoriteHomeErrorState extends StatelessWidget {
               key: const Key('favoriteHomeRetryButton'),
               onPressed: onRetry,
               icon: const AppSvgIcon.tabler('refresh', size: 18),
-              label: const Text('다시 시도'),
+              label: Text(l10n.commonRetry),
             ),
           ],
         ),
@@ -472,13 +480,16 @@ class _FavoriteHomeStationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = _stationNameWithSuffix(station.nameKo);
-    final lineLabel = station.lineLabel;
+    final l10n = context.l10n;
+    final name = localizedStationNameWithSuffix(l10n, station.nameKo);
+    final lineLabel = station.lineLabelOf(l10n);
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       button: true,
       enabled: onTap != null,
-      label: lineLabel.isEmpty ? '즐겨찾기 역, $name' : '즐겨찾기 역, $name, $lineLabel',
+      label: lineLabel.isEmpty
+          ? l10n.favoriteStationSemanticShort(name)
+          : l10n.favoriteStationSemanticLine(name, lineLabel),
       onTap: onTap,
       child: ExcludeSemantics(
         child: InkWell(
@@ -562,20 +573,26 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final originName = _stationNameWithSuffix(route.originStationName);
-    final destinationName = _stationNameWithSuffix(
+    final l10n = context.l10n;
+    final originName = localizedStationNameWithSuffix(
+      l10n,
+      route.originStationName,
+    );
+    final destinationName = localizedStationNameWithSuffix(
+      l10n,
       route.destinationStationName,
     );
+    final mobilityLabel = route.mobilityLabelOf(l10n);
     final detailParts = [
       if (route.lineLabel.trim().isNotEmpty) route.lineLabel.trim(),
-      if (route.mobilityLabel.trim().isNotEmpty) route.mobilityLabel.trim(),
-      if (route.needsResearch) route.statusLabel,
+      if (mobilityLabel.trim().isNotEmpty) mobilityLabel.trim(),
+      if (route.needsResearch) route.statusLabelOf(l10n),
     ];
     final subtitle = detailParts.join(' · ');
     // 행 라벨과 삭제 버튼 라벨이 같은 정보량을 쓰도록 한 곳에서 만든다. 같은 역 쌍이라도
     // 노선이나 이동 유형이 다르면 삭제 버튼을 구분할 수 있다.
     final routeDescriptionParts = [
-      '$originName에서 $destinationName까지',
+      l10n.favoriteRouteFromTo(originName, destinationName),
       ...detailParts,
     ];
     final textTheme = Theme.of(context).textTheme;
@@ -584,7 +601,10 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
       explicitChildNodes: true,
       button: true,
       enabled: onTap != null,
-      label: ['즐겨찾기 경로', ...routeDescriptionParts].join(', '),
+      label: [
+        l10n.favoriteRouteSemanticPrefix,
+        ...routeDescriptionParts,
+      ].join(', '),
       onTap: onTap,
       child: ColoredBox(
         color: EasySubwayPalette.of(context).surface,
@@ -643,7 +663,10 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
               Semantics(
                 button: true,
                 enabled: true,
-                label: [...routeDescriptionParts, '즐겨찾기 경로 삭제'].join(', '),
+                label: [
+                  ...routeDescriptionParts,
+                  l10n.favoriteRouteDelete,
+                ].join(', '),
                 onTap: onRemove,
                 child: ExcludeSemantics(
                   child: IconButton(
@@ -651,7 +674,7 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
                       'favoriteRouteRemoveButton-${route.favoriteRouteId}',
                     ),
                     onPressed: onRemove,
-                    tooltip: '즐겨찾기 경로 삭제',
+                    tooltip: l10n.favoriteRouteDelete,
                     style: IconButton.styleFrom(
                       minimumSize: const Size.square(
                         EasySubwayTouchTarget.general,
@@ -703,6 +726,9 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final displayName = facility.displayNameOf(l10n);
+    final stationLabel = facility.stationLabelOf(l10n);
     final textTheme = Theme.of(context).textTheme;
     final highContrast = MediaQuery.highContrastOf(context);
     final scaledForStack = MediaQuery.textScalerOf(context).scale(16) >= 24;
@@ -711,7 +737,8 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
         : Semantics(
             button: true,
             enabled: true,
-            label: '${facility.displayName}, ${facility.stationLabel}, 시설 제보',
+            label:
+                '$displayName, $stationLabel, ${l10n.facilityStatusReportAction}',
             onTap: onReportTap,
             child: ExcludeSemantics(
               child: TextButton(
@@ -727,7 +754,7 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                   ),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('시설 제보'),
+                child: Text(l10n.facilityStatusReportAction),
               ),
             ),
           );
@@ -737,13 +764,13 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
             button: true,
             enabled: !isRemoving,
             label:
-                '${facility.displayName}, ${facility.stationLabel}, 즐겨찾기 시설 삭제',
+                '$displayName, $stationLabel, ${l10n.favoriteFacilityDelete}',
             onTap: isRemoving ? null : onRemove,
             child: ExcludeSemantics(
               child: IconButton(
                 key: Key('favoriteFacilityRemoveButton-${facility.facilityId}'),
                 onPressed: isRemoving ? null : onRemove,
-                tooltip: '즐겨찾기 시설 삭제',
+                tooltip: l10n.favoriteFacilityDelete,
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(EasySubwayTouchTarget.general),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -799,7 +826,7 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            keepWordsWhole(facility.displayName),
+                            keepWordsWhole(displayName),
                             style: textTheme.bodyLarge?.copyWith(
                               color: EasySubwayPalette.of(context).text,
                               height: 1.25,
@@ -807,7 +834,7 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            facility.stationLabel,
+                            stationLabel,
                             style: textTheme.bodyMedium?.copyWith(
                               color: highContrast
                                   ? EasySubwayPalette.of(

@@ -881,4 +881,1393 @@ class AppLocalizationsZh extends AppLocalizations {
   String journeyTrainDepartureSemantics(String time) {
     return '$time出发列车';
   }
+
+  @override
+  String get realtimeTitleArrivals => '到站信息';
+
+  @override
+  String get realtimeTitleRecentArrivals => '最近到站信息';
+
+  @override
+  String get realtimeTitleTimetableBased => '按时刻表';
+
+  @override
+  String get realtimeTitleChecking => '正在确认实时信息';
+
+  @override
+  String get realtimeSummaryFallback => '车站信息和路线搜索仍可正常使用。';
+
+  @override
+  String realtimeSummaryWithMessage(String message) {
+    return '$message 车站信息和路线搜索仍可正常使用。';
+  }
+
+  @override
+  String get realtimeSemanticPrefix => '实时列车';
+
+  @override
+  String realtimeDirectionToward(String station) {
+    return '开往$station方向';
+  }
+
+  @override
+  String realtimeDirectionBound(String destination) {
+    return '开往$destination';
+  }
+
+  @override
+  String get realtimeTrainFallback => '列车';
+
+  @override
+  String get realtimeTrainArrivingTitle => '列车到达';
+
+  @override
+  String get realtimeOuterLoopSuffix => '（外圈）';
+
+  @override
+  String get realtimeInnerLoopSuffix => '（内圈）';
+
+  @override
+  String get realtimeArrivingSoon => '即将到站';
+
+  @override
+  String get realtimeAtPreviousStation => '上一站';
+
+  @override
+  String get realtimeAtPreviousStationArriving => '即将到达上一站';
+
+  @override
+  String get realtimeArrived => '已到站';
+
+  @override
+  String realtimeDurationHoursMinutes(int hours, int minutes) {
+    return '$hours小时$minutes分钟';
+  }
+
+  @override
+  String realtimeDurationHours(int hours) {
+    return '$hours小时';
+  }
+
+  @override
+  String realtimeDurationMinutesSeconds(int minutes, int seconds) {
+    return '$minutes分钟$seconds秒';
+  }
+
+  @override
+  String get realtimeServiceUnsupportedMessage => '此车站和线路不支持实时到站信息，请查看时刻表。';
+
+  @override
+  String get realtimeEmptyArrivalsMessage => '目前没有可确认的实时到站信息，请查看时刻表。';
+
+  @override
+  String get facilityStatusBlockedLabel => '故障·关闭';
+
+  @override
+  String get facilityStatusBlockedTitle => '无法使用';
+
+  @override
+  String get facilityStatusBlockedAction => '查看其他出口';
+
+  @override
+  String get facilityStatusBlockedDescription => '出发前请确认其他出口和工作人员引导。';
+
+  @override
+  String get facilityStatusCautionLabel => '出行前确认';
+
+  @override
+  String get facilityStatusCautionTitle => '出行前请确认';
+
+  @override
+  String get facilityStatusCautionAction => '联系工作人员';
+
+  @override
+  String get facilityStatusCautionDescription => '请查看现场引导，需要时请联系工作人员。';
+
+  @override
+  String get facilityStatusNormalLabel => '正常';
+
+  @override
+  String get facilityStatusNormalTitle => '正常运行';
+
+  @override
+  String get facilityStatusNormalAction => '查看详情';
+
+  @override
+  String get facilityStatusNormalDescription => '请查看现场引导。';
+
+  @override
+  String get facilityStatusReportAction => '报告设施';
+
+  @override
+  String get facilityStatusReportDescription => '如设施信息有误，请告诉我们。';
+
+  @override
+  String facilityAttentionSummaryItem(String label, int count) {
+    return '$label $count个';
+  }
+
+  @override
+  String facilityAttentionSemanticPrefix(String summary) {
+    return '需确认的设施，$summary';
+  }
+
+  @override
+  String get facilityAttentionNone => '没有需确认的设施';
+
+  @override
+  String get facilityAttentionNoneState => '没有需再次确认的设施';
+
+  @override
+  String facilityNameExitElevatorWithUnit(String exit, String unit) {
+    return '$exit号出口电梯（$unit号）';
+  }
+
+  @override
+  String facilityNameExitElevator(String exit) {
+    return '$exit号出口电梯';
+  }
+
+  @override
+  String facilityNameDirectionElevatorWithUnit(String direction, String unit) {
+    return '开往$direction方向电梯（$unit号）';
+  }
+
+  @override
+  String facilityNameDirectionElevator(String direction) {
+    return '开往$direction方向电梯';
+  }
+
+  @override
+  String facilityNameStreetToConcourseElevatorWithUnit(String unit) {
+    return '$unit号电梯（地面 ↔ 站厅）';
+  }
+
+  @override
+  String get facilityNameStreetToConcourseElevator => '地面 ↔ 站厅电梯';
+
+  @override
+  String facilityNameConcourseToPlatformElevatorWithUnit(String unit) {
+    return '$unit号电梯（站厅 ↔ 站台）';
+  }
+
+  @override
+  String get facilityNameConcourseToPlatformElevator => '站厅 ↔ 站台电梯';
+
+  @override
+  String facilityNameElevatorUnitWithFloors(
+    String unit,
+    String from,
+    String to,
+  ) {
+    return '$unit号电梯（$from ↔ $to）';
+  }
+
+  @override
+  String facilityNameElevatorWithFloors(String from, String to) {
+    return '电梯（$from ↔ $to）';
+  }
+
+  @override
+  String facilityNameStationElevatorCount(String count) {
+    return '站内电梯（$count台）';
+  }
+
+  @override
+  String get facilityNameStationElevator => '车站电梯';
+
+  @override
+  String facilityNameElevatorUnit(String unit) {
+    return '$unit号电梯';
+  }
+
+  @override
+  String get facilityNameElevator => '电梯';
+
+  @override
+  String facilityNameEscalatorUnit(String unit) {
+    return '$unit号扶梯';
+  }
+
+  @override
+  String get facilityNameEscalator => '扶梯';
+
+  @override
+  String facilityNameWheelchairLiftUnit(String unit) {
+    return '$unit号轮椅升降机';
+  }
+
+  @override
+  String get facilityNameWheelchairLift => '轮椅升降机';
+
+  @override
+  String get facilityNameFacility => '设施';
+
+  @override
+  String facilityFloorBasement(String floor) {
+    return '地下$floor层';
+  }
+
+  @override
+  String facilityFloorGround(String floor) {
+    return '地上$floor层';
+  }
+
+  @override
+  String get facilityTypeRamp => '坡道';
+
+  @override
+  String get facilityTypeAccessibleToilet => '无障碍卫生间';
+
+  @override
+  String get facilityTypeToilet => '卫生间';
+
+  @override
+  String get facilityTypeNursingRoom => '母婴室';
+
+  @override
+  String get facilityTypeCustomerCenter => '客服中心';
+
+  @override
+  String get facilityTypeStationOffice => '站务室';
+
+  @override
+  String get facilityStatusBrokenShort => '故障';
+
+  @override
+  String get facilityStatusUnderConstruction => '施工中';
+
+  @override
+  String get facilityStatusClosed => '关闭';
+
+  @override
+  String get facilityStatusUserReported => '已报告';
+
+  @override
+  String get facilityStatusAdminVerified => '已确认';
+
+  @override
+  String get facilityStatusNeedsFieldCheck => '现场确认';
+
+  @override
+  String get facilityLabelCustomerInfoCenter => '客服中心';
+
+  @override
+  String get facilityLabelTransferParking => '换乘停车场';
+
+  @override
+  String get facilityLabelBicycleStorage => '自行车停放处';
+
+  @override
+  String get facilityLabelMeetingPoint => '集合地点';
+
+  @override
+  String get facilityLabelCultureSpace => '文化空间';
+
+  @override
+  String get facilityLabelDocumentKiosk => '自助办证机';
+
+  @override
+  String get facilityLabelWheelchairCharging => '轮椅充电';
+
+  @override
+  String get facilityLabelNursingFacility => '母婴室';
+
+  @override
+  String get stationInfoFacilityTitle => '设施信息';
+
+  @override
+  String get stationInfoAmenitiesTitle => '便民设施';
+
+  @override
+  String get stationInfoAccessibilityTitle => '无障碍信息';
+
+  @override
+  String get stationInfoExitTitle => '出口信息';
+
+  @override
+  String stationInfoFacilityAccessibilitySemantic(String label, String value) {
+    return '$label，$value';
+  }
+
+  @override
+  String get stationTagPlatform => '站台';
+
+  @override
+  String get stationTagDoor => '下车门';
+
+  @override
+  String get stationTagOpposite => '对面';
+
+  @override
+  String get stationTagBothSides => '两侧';
+
+  @override
+  String get stationTagSideLeft => '左侧';
+
+  @override
+  String get stationTagSideRight => '右侧';
+
+  @override
+  String get stationTagPlatformCenter => '中央';
+
+  @override
+  String get stationTagPlatformOneSide => '一侧';
+
+  @override
+  String get stationTagPlatformDoubleTrack => '双线';
+
+  @override
+  String get stationTagCrossConnected => '可通行';
+
+  @override
+  String get stationTagCrossBlocked => '不可通行';
+
+  @override
+  String get stationTagToiletInside => '闸机内';
+
+  @override
+  String get stationTagToiletOutside => '闸机外';
+
+  @override
+  String get stationTagToiletBoth => '闸机内外';
+
+  @override
+  String stationTagPlatformSemantics(String side) {
+    return '站台 $side';
+  }
+
+  @override
+  String get stationContactTitle => '地址和电话';
+
+  @override
+  String get stationContactPhoneLabel => '电话';
+
+  @override
+  String stationContactCallSemantics(String phone) {
+    return '致电站务室，$phone';
+  }
+
+  @override
+  String stationContactCallWithLineSemantics(String line, String phone) {
+    return '$line，致电站务室，$phone';
+  }
+
+  @override
+  String stationContactCallFailed(String phone) {
+    return '无法打开电话应用，请直接拨打$phone。';
+  }
+
+  @override
+  String get stationActionTimetableLabel => '时刻表';
+
+  @override
+  String get stationActionTimetableSemantics => '查看时刻表';
+
+  @override
+  String stationActionOriginSet(String station) {
+    return '已将$station设为出发站';
+  }
+
+  @override
+  String stationActionDestinationSet(String station) {
+    return '已将$station设为终点站';
+  }
+
+  @override
+  String get stationFavoriteChecking => '正在确认收藏';
+
+  @override
+  String get stationFavoriteRemove => '取消收藏';
+
+  @override
+  String get stationFavoriteSave => '收藏';
+
+  @override
+  String get stationFavoriteSavedMessage => '已收藏。';
+
+  @override
+  String get stationFavoriteRemovedMessage => '已取消收藏。';
+
+  @override
+  String get stationFavoriteCheckFailed => '无法确认收藏状态。';
+
+  @override
+  String get stationFavoriteChangeFailed => '无法更改收藏。';
+
+  @override
+  String get stationDetailLoadFailed => '无法加载车站信息。';
+
+  @override
+  String get stationLayoutEmpty => '暂无站内换乘引导';
+
+  @override
+  String stationLayoutSemantic(String items) {
+    return '站内换乘引导，$items';
+  }
+
+  @override
+  String get stationLineNoInfo => '无线路信息';
+
+  @override
+  String get stationVerifiedToday => '今天';
+
+  @override
+  String get stationVerifiedYesterday => '昨天';
+
+  @override
+  String stationVerifiedDaysAgo(int days) {
+    return '$days天前';
+  }
+
+  @override
+  String stationVerifiedWeeksAgo(int weeks) {
+    return '$weeks周前';
+  }
+
+  @override
+  String get stationExitStairPresent => '仅有楼梯';
+
+  @override
+  String get stationExitStairAbsent => '无楼梯可通行';
+
+  @override
+  String get stationExitNearDoorTitle => '靠近此出口的下车门';
+
+  @override
+  String stationExitNearDoorSemantic(String hint) {
+    return '靠近此出口的下车门 $hint';
+  }
+
+  @override
+  String stationExitVerifiedRecently(String date) {
+    return '最近确认 $date';
+  }
+
+  @override
+  String get stationFacilityLocationRef => '请查看站内位置指引';
+
+  @override
+  String get stationFacilityInstalled => '已安装';
+
+  @override
+  String get stationFacilityNotInstalled => '未安装';
+
+  @override
+  String stationFacilityCountInstalled(String count) {
+    return '已安装$count台';
+  }
+
+  @override
+  String get stationExitMapAuthFailed => '地图认证失败。';
+
+  @override
+  String get stationExitMapAuthDetail => '无法显示地图预览。';
+
+  @override
+  String get stationExitMapNetworkFailed => '发生网络错误。';
+
+  @override
+  String get stationExitMapNetworkDetail => '请检查网络连接后重试。';
+
+  @override
+  String get stationExitMapUnavailableFailed => '无法显示地图预览。';
+
+  @override
+  String get stationExitMapUnavailableDetail => '无法加载地图服务，请稍后重试。';
+
+  @override
+  String get stationExitMapOpenInApp => '在地图应用中查看';
+
+  @override
+  String stationExitMapOpenInAppFallbackSemantics(String exit) {
+    return '在地图应用中查看$exit。无出口坐标，将按车站位置打开。';
+  }
+
+  @override
+  String stationExitMapOpenInAppSemantics(String station, String exit) {
+    return '在地图应用中查看$station $exit。将打开新应用。';
+  }
+
+  @override
+  String favoriteStationSemantic(String name, String line, String region) {
+    return '收藏车站，$name，$line，$region';
+  }
+
+  @override
+  String stationDistanceFromHere(String distance) {
+    return '距当前位置$distance';
+  }
+
+  @override
+  String stationDetailSemantic(String name, String line) {
+    return '$name详细信息，$line';
+  }
+
+  @override
+  String get stationDataSourceOfficial => '官方信息';
+
+  @override
+  String get stationDataSourceOperator => '运营机构信息';
+
+  @override
+  String get stationDataSourceUserReport => '用户报告';
+
+  @override
+  String get stationDataSourceAdminVerified => '已确认信息';
+
+  @override
+  String get stationDataSourcePartnerFeed => '合作方信息';
+
+  @override
+  String get stationTimetableNoTrains => '没有符合条件的列车。';
+
+  @override
+  String get stationTimetableFilterFirstLast => '首末班';
+
+  @override
+  String get stationTimetableFilterExpress => '急行';
+
+  @override
+  String get stationTimetableFilterFirstLastSemantics => '仅显示首末班';
+
+  @override
+  String get stationTimetableFilterExpressSemantics => '仅显示急行';
+
+  @override
+  String get stationTimetableFirstTrainBadge => '首班';
+
+  @override
+  String get stationTimetableLastTrainBadge => '末班';
+
+  @override
+  String get stationTimetableAllDestinations => '全部';
+
+  @override
+  String get stationTimetableSelectTerminus => '选择终点站';
+
+  @override
+  String stationTimetableCountdownMinutes(int minutes) {
+    return '$minutes分钟后到站';
+  }
+
+  @override
+  String stationTimetableCountdownHours(int hours) {
+    return '$hours小时后到站';
+  }
+
+  @override
+  String stationTimetableCountdownHoursMinutes(int minutes, int hours) {
+    return '$hours小时$minutes分钟后到站';
+  }
+
+  @override
+  String stationTimetableHourLabel(int hour) {
+    return '$hour时';
+  }
+
+  @override
+  String stationTimetableDepartureTime(String hour, String minute) {
+    return '$hour:$minute发车';
+  }
+
+  @override
+  String journeyDepartureNodeSemantics(
+    String station,
+    String time,
+    String walk,
+  ) {
+    return '$station，$time出发，$walk';
+  }
+
+  @override
+  String journeyArrivalNodeSemantics(String station, String time, String walk) {
+    return '$station，$time到达，$walk';
+  }
+
+  @override
+  String journeyTimelineDepartureTitle(String station) {
+    return '$station 出发';
+  }
+
+  @override
+  String journeyTimelineArrivalTitle(String station) {
+    return '$station 到达';
+  }
+
+  @override
+  String get journeyExpressBadge => '急行';
+
+  @override
+  String get journeyCarDoorPrefixTransfer => '快速换乘';
+
+  @override
+  String get journeyCarDoorPrefixElevator => '靠近电梯的车门';
+
+  @override
+  String get journeyCarDoorPrefixEscalator => '靠近扶梯的车门';
+
+  @override
+  String get journeyCarDoorPrefixStair => '靠近楼梯的车门';
+
+  @override
+  String get journeyCarDoorPrefixWheelchairLift => '靠近轮椅升降机的车门';
+
+  @override
+  String get journeyCarDoorSemanticPrefixTransfer => '快速换乘';
+
+  @override
+  String get journeyCarDoorSemanticPrefixElevator => '靠近电梯';
+
+  @override
+  String get journeyCarDoorSemanticPrefixEscalator => '靠近扶梯';
+
+  @override
+  String get journeyCarDoorSemanticPrefixStair => '靠近楼梯';
+
+  @override
+  String get journeyCarDoorSemanticPrefixWheelchairLift => '靠近轮椅升降机';
+
+  @override
+  String journeyCarDoorSemantic(String prefix, String car, String door) {
+    return '$prefix $car号车厢$door号门';
+  }
+
+  @override
+  String journeyCarDoorShort(String car, String door) {
+    return '$car号车厢$door号';
+  }
+
+  @override
+  String journeyCarDoorShortSemantics(String car, String door) {
+    return '$car号车厢$door号门';
+  }
+
+  @override
+  String get journeyReboardingFareNotice => '重新乘车需另付车费';
+
+  @override
+  String get journeyLineUnknown => '线路';
+
+  @override
+  String journeyLineNumber(String number) {
+    return '$number号线';
+  }
+
+  @override
+  String journeyDepartureTimeShort(String time) {
+    return '$time出发';
+  }
+
+  @override
+  String journeyTimelineRealtimeSemantics(String station) {
+    return '$station 实时到站信息';
+  }
+
+  @override
+  String journeyTimelineTimetableSemantics(String station) {
+    return '$station 时刻表';
+  }
+
+  @override
+  String journeyTimelineAlightingSemantics(String station, String time) {
+    return '$station 下车，$time到达';
+  }
+
+  @override
+  String journeyStationHeadingSemantics(String label) {
+    return '$label，查看车站信息';
+  }
+
+  @override
+  String get journeyDepartureSheetTitle => '设置出发时间';
+
+  @override
+  String get journeyDepartureSheetDepartAt => '出发时间';
+
+  @override
+  String get journeyDepartureSheetDateWheel => '日期';
+
+  @override
+  String get journeyDepartureSheetAmPmWheel => '上午/下午';
+
+  @override
+  String get journeyDepartureSheetAm => '上午';
+
+  @override
+  String get journeyDepartureSheetPm => '下午';
+
+  @override
+  String get journeyDepartureSheetHourWheel => '时';
+
+  @override
+  String get journeyDepartureSheetMinuteWheel => '分';
+
+  @override
+  String get journeyDepartureSheetNow => '现在出发';
+
+  @override
+  String get journeyDepartureSheetConfirm => '确定';
+
+  @override
+  String get journeyAlarmDisableFailed => '无法关闭提醒，请重试。';
+
+  @override
+  String get journeyAlarmCannotEnable => '无法为这条路线开启下车提醒。';
+
+  @override
+  String get journeyAlarmStationNameUnavailable => '无法确认站名，未开启提醒。';
+
+  @override
+  String get journeyAlarmEnableFailed => '无法开启下车提醒，请重试。';
+
+  @override
+  String get journeyAlarmTitle => '下车提醒';
+
+  @override
+  String get journeyAlarmPreparing => '正在准备提醒。';
+
+  @override
+  String get journeyShowStandardRoutes => '查看普通路线';
+
+  @override
+  String journeyTransferGuideStepsCount(int count) {
+    return '换乘步骤 $count步';
+  }
+
+  @override
+  String journeyPlatformGapNarrowDoors(String doors) {
+    return '间隙较窄的车门 $doors';
+  }
+
+  @override
+  String journeyPlatformGapNarrowSemantics(String platform, String doors) {
+    return '$platform，间隙较窄的车门 $doors';
+  }
+
+  @override
+  String journeyPlatformGapWidePlaces(int count) {
+    return '间隙较宽处 $count处';
+  }
+
+  @override
+  String journeyPlatformGapWideSemantics(String platform, int count) {
+    return '$platform，间隙较宽处 $count处，查看列表';
+  }
+
+  @override
+  String get journeyPlatformGapGradeWide => '宽';
+
+  @override
+  String get journeyPlatformGapGradeNormal => '适中';
+
+  @override
+  String get journeyPlatformGapGradeNarrow => '窄';
+
+  @override
+  String get journeyPlatformHeightHigh => '高';
+
+  @override
+  String get journeyPlatformHeightNormal => '适中';
+
+  @override
+  String get journeyPlatformHeightLow => '低';
+
+  @override
+  String get journeyPlatformCurveSuffix => ' · 曲线站台';
+
+  @override
+  String get journeyPlatformCurveSemanticSuffix => '，曲线站台';
+
+  @override
+  String journeyPlatformGapRowText(
+    String position,
+    String gap,
+    String height,
+    String curve,
+  ) {
+    return '$position · 间隙$gap · 高度差$height$curve';
+  }
+
+  @override
+  String journeyPlatformGapRowSemantics(
+    String position,
+    String gap,
+    String height,
+    String curve,
+  ) {
+    return '$position，间隙$gap，高度差$height$curve';
+  }
+
+  @override
+  String get journeyOutOfStationPassApplied => '站外换乘（气候同行卡适用）';
+
+  @override
+  String get journeyOutOfStationPlenty => '站外换乘（时间充裕）';
+
+  @override
+  String get journeyOutOfStationCaution => '站外换乘（注意）';
+
+  @override
+  String get journeyOutOfStationExpired => '站外换乘（超时）';
+
+  @override
+  String journeyShareArrival(String time) {
+    return '$time到达';
+  }
+
+  @override
+  String get nearbyUnavailableLive => '无实时信息';
+
+  @override
+  String get nearbyUnavailableLiveHint => '（请查看时刻表。）';
+
+  @override
+  String get nearbyTimetableUnavailable => '无时刻表信息';
+
+  @override
+  String get nearbyServiceEnded => '运营结束';
+
+  @override
+  String get nearbyLoadingLabel => '加载中';
+
+  @override
+  String nearbyToggleSelectedSemantics(String label) {
+    return '已选择$label';
+  }
+
+  @override
+  String get nearbyToggleSwitchLive => '切换到实时';
+
+  @override
+  String get nearbyToggleSwitchTimetable => '切换到时刻表';
+
+  @override
+  String nearbyTimetableFirstTrain(String time) {
+    return '首班 $time';
+  }
+
+  @override
+  String nearbyFirstTrainSemantics(String direction, String time) {
+    return '开往$direction方向，首班$time出发';
+  }
+
+  @override
+  String get networkMapCanvasSemantics => '线路图';
+
+  @override
+  String get networkMapCanvasHint => '点击车站选择出发站、到达站或车站信息。';
+
+  @override
+  String networkMapDraftPinSemanticSuffix(String role) {
+    return '已设为$role';
+  }
+
+  @override
+  String networkMapDraftPinClear(String label) {
+    return '清除$label';
+  }
+
+  @override
+  String get routeMapLineSelect => '选择线路';
+
+  @override
+  String get routeMapLineAll => '全部线路';
+
+  @override
+  String get realtimeMotionApproaching => '进站';
+
+  @override
+  String get realtimeMotionArrived => '到站（停车）';
+
+  @override
+  String get realtimeMotionDeparted => '发车';
+
+  @override
+  String get realtimeMotionInTransit => '行驶中';
+
+  @override
+  String get realtimeDirectionUpInner => '内圈';
+
+  @override
+  String get realtimeDirectionUpOuter => '外圈';
+
+  @override
+  String get realtimeDirectionUpbound => '上行';
+
+  @override
+  String get realtimeDirectionDownbound => '下行';
+
+  @override
+  String realtimeTrainStatusSummary(String station, String status) {
+    return '$station站 $status';
+  }
+
+  @override
+  String realtimeTrainLabel(String line, String trainNo) {
+    return '$line $trainNo次列车';
+  }
+
+  @override
+  String get realtimeTrainPositionNote => '基于运营信息的位置';
+
+  @override
+  String get realtimeCarCongestionTitle => '各车厢拥挤度';
+
+  @override
+  String realtimeCarCongestionSemantics(String title, String summary) {
+    return '$title $summary';
+  }
+
+  @override
+  String realtimeCarLabel(String car) {
+    return '$car号车厢';
+  }
+
+  @override
+  String get realtimeCongestionRelaxed => '空闲';
+
+  @override
+  String get realtimeCongestionNormal => '一般';
+
+  @override
+  String get realtimeCongestionCaution => '较拥挤';
+
+  @override
+  String get realtimeCongestionCrowded => '拥挤';
+
+  @override
+  String realtimeTrainNumberLabel(String trainNo) {
+    return '$trainNo次列车';
+  }
+
+  @override
+  String get favoriteSectionStations => '车站';
+
+  @override
+  String get favoriteSectionRoutes => '路线';
+
+  @override
+  String get favoriteSectionFacilities => '设施';
+
+  @override
+  String get favoriteEmpty => '暂无收藏。';
+
+  @override
+  String get favoriteSearchStationCta => '搜索地铁站';
+
+  @override
+  String get favoriteLoadFailedTitle => '无法加载收藏';
+
+  @override
+  String get favoriteLoadFailedBody => '请稍后重试。';
+
+  @override
+  String favoriteStationSemanticShort(String name) {
+    return '收藏车站，$name';
+  }
+
+  @override
+  String favoriteRouteFromTo(String origin, String destination) {
+    return '从$origin到$destination';
+  }
+
+  @override
+  String get favoriteRouteDelete => '删除收藏路线';
+
+  @override
+  String get favoriteRouteSemanticPrefix => '收藏路线';
+
+  @override
+  String get favoriteFacilityDelete => '删除收藏设施';
+
+  @override
+  String get favoriteNeedsResearch => '需要重新搜索';
+
+  @override
+  String get routeEtaRealtime => '实时到站信息';
+
+  @override
+  String get routeEtaMixed => '部分实时到站信息';
+
+  @override
+  String get routeEtaSaved => '按已保存数据';
+
+  @override
+  String get routeEtaChecking => '正在确认到站信息';
+
+  @override
+  String get favoriteMobilityReselect => '请重新选择出行条件';
+
+  @override
+  String get favoriteRecentCheckMissing => '暂无最近确认日期';
+
+  @override
+  String favoriteCondition(String mobility) {
+    return '$mobility条件';
+  }
+
+  @override
+  String favoriteFacilitySemantic(
+    String name,
+    String station,
+    String type,
+    String status,
+    String location,
+    String updated,
+    String action,
+  ) {
+    return '收藏设施，$name，$station，$type，$status，$location，$updated，$action';
+  }
+
+  @override
+  String favoriteStationSemanticLine(String name, String line) {
+    return '收藏车站，$name，$line';
+  }
+
+  @override
+  String get notificationPermissionDialogTitle => '开启通知';
+
+  @override
+  String get notificationPermissionDialogBody =>
+      '接收收藏车站和路线的设施变更、报告进度及最新公告。可在设置中更改通知。';
+
+  @override
+  String get notificationPermissionLater => '稍后';
+
+  @override
+  String get notificationPermissionAllow => '开启';
+
+  @override
+  String get notificationPermissionGranted => '通知已开启。';
+
+  @override
+  String get notificationPermissionDeniedHint => '请在手机设置中允许通知。';
+
+  @override
+  String get notificationPermissionCheckingShort => '确认中';
+
+  @override
+  String get notificationPermissionCheckingLabel => '正在检查通知';
+
+  @override
+  String get notificationPermissionEnable => '开启通知';
+
+  @override
+  String get notificationSettingsSavingSemantics => '正在保存通知设置';
+
+  @override
+  String get notificationSectionUsage => '使用及设施通知';
+
+  @override
+  String get notificationSectionNotice => '公告及服务信息';
+
+  @override
+  String get notificationMasterPush => '接收推送通知';
+
+  @override
+  String get notificationStationFacilityTitle => '车站设施通知';
+
+  @override
+  String get notificationStationFacilitySubtitle => '收藏车站的电梯、升降机故障或检修';
+
+  @override
+  String get notificationRouteFacilityTitle => '路线设施通知';
+
+  @override
+  String get notificationRouteFacilitySubtitle => '已保存路线的换乘设施运行状态';
+
+  @override
+  String get notificationDataQualityTitle => '最新信息通知';
+
+  @override
+  String get notificationDataQualitySubtitle => '服务检修及地铁运营公告';
+
+  @override
+  String get notificationLoadFailed => '无法加载通知设置。';
+
+  @override
+  String get notificationSaveFailed => '无法保存通知设置。';
+
+  @override
+  String get notificationDeviceRegistrationFailed => '无法开启通知。';
+
+  @override
+  String get notificationPermissionCheckFailed => '无法确认是否可以开启通知。';
+
+  @override
+  String get notificationRegistrationFailureNextAction => '请检查手机通知设置和网络连接后重试。';
+
+  @override
+  String notificationHelpSemantics(String text) {
+    return '帮助，$text';
+  }
+
+  @override
+  String get notificationSettingsLoadingSemantics => '正在加载通知设置';
+
+  @override
+  String notificationSwitchSemantics(String title, String value) {
+    return '$title $value';
+  }
+
+  @override
+  String get inboxTitle => '通知';
+
+  @override
+  String get inboxLoadFailedTitle => '无法加载通知';
+
+  @override
+  String get inboxLoadFailedSubtitle => '请稍后重试。';
+
+  @override
+  String get inboxFacilityLoadFailed => '无法加载设施';
+
+  @override
+  String get inboxReportLoadFailed => '无法加载报告';
+
+  @override
+  String get inboxRetryFacilities => '重试设施';
+
+  @override
+  String get inboxRetryReports => '重试报告';
+
+  @override
+  String get inboxEmpty => '暂无新通知';
+
+  @override
+  String get inboxKindFacility => '设施';
+
+  @override
+  String get inboxKindReport => '报告';
+
+  @override
+  String inboxReportNumber(String code) {
+    return '报告编号 $code';
+  }
+
+  @override
+  String inboxReportLabel(String status) {
+    return '报告 $status';
+  }
+
+  @override
+  String inboxSummaryFacility(int count) {
+    return '设施通知 $count条';
+  }
+
+  @override
+  String inboxSummaryReport(int count) {
+    return '报告通知 $count条';
+  }
+
+  @override
+  String inboxReceivedAt(String time) {
+    return '$time受理';
+  }
+
+  @override
+  String get reportTypeRouteBlocked => '路线受阻';
+
+  @override
+  String get reportTypeElevatorUnavailable => '电梯无法使用';
+
+  @override
+  String get reportTypeStairsPresent => '有楼梯';
+
+  @override
+  String get reportTypeEtaInaccurate => '到达时间有误';
+
+  @override
+  String get reportTypeTransferImpossible => '换乘困难';
+
+  @override
+  String get reportTypeLocationWrong => '位置有误';
+
+  @override
+  String get reportTypeInformationWrong => '信息有误';
+
+  @override
+  String get reportTypeRecovered => '恢复正常';
+
+  @override
+  String get reportStatusSubmitted => '已受理';
+
+  @override
+  String get reportStatusUnderReview => '确认中';
+
+  @override
+  String get reportStatusAccepted => '已采纳';
+
+  @override
+  String get reportStatusRejected => '已驳回';
+
+  @override
+  String get reportStatusDuplicate => '重复报告';
+
+  @override
+  String get reportStatusUnknown => '无法加载受理状态';
+
+  @override
+  String get reportReceiptPending => '待发放';
+
+  @override
+  String reportTargetSemantics(
+    String station,
+    String facility,
+    String type,
+    String status,
+  ) {
+    return '$station，$facility，$type，当前状态$status';
+  }
+
+  @override
+  String get facilityReportFailureNextAction => '请确认内容并检查网络状态后重新发送。';
+
+  @override
+  String get facilityReportReceiptNumber => '报告编号';
+
+  @override
+  String get facilityReportProgressLabel => '处理进度';
+
+  @override
+  String facilityReportStatusSemantics(String code, String status) {
+    return '报告编号$code，当前状态$status';
+  }
+
+  @override
+  String get facilityReportRefreshStatus => '查看进度';
+
+  @override
+  String get facilityReportTypeStateUnavailable => '不可选择';
+
+  @override
+  String get facilityReportTypeStateSelected => '已选择';
+
+  @override
+  String get facilityReportTypeStateSelectable => '可选择';
+
+  @override
+  String get facilityReportUploadDisclosureTitle => '确认发送照片';
+
+  @override
+  String get facilityReportUploadDisclosurePurpose => '照片仅用于核实设施报告。';
+
+  @override
+  String get facilityReportUploadDisclosureScope => '报告内容仅转交受理人员，不会向应用用户公开。';
+
+  @override
+  String get facilityReportPhotoAdded => '已添加1张照片';
+
+  @override
+  String get facilityReportSectionTarget => '对象';
+
+  @override
+  String get facilityReportQuestionWhat => '发生了什么？';
+
+  @override
+  String get facilityReportSectionDetails => '内容（必填）';
+
+  @override
+  String get facilityReportDescriptionHint => '例如：4号出口电梯停运了。（最多1000字）';
+
+  @override
+  String get facilityReportPhotoOptional => '照片（可选）';
+
+  @override
+  String facilityReportPhotoCount(int count) {
+    return '$count/1（最多1张）';
+  }
+
+  @override
+  String get facilityReportPhotoAdd => '添加照片';
+
+  @override
+  String get facilityReportPhotoChange => '更换照片';
+
+  @override
+  String get facilityReportSubmit => '发送';
+
+  @override
+  String get facilityReportSubmitted => '报告已发送';
+
+  @override
+  String get facilityReportPhotoConfirmTitle => '确认照片';
+
+  @override
+  String get facilityReportPhotoConfirmPrivacy => '照片仅用于确认报告内容。';
+
+  @override
+  String get facilityReportPhotoConfirmMasking => '如出现人脸或电话号码，请遮挡。';
+
+  @override
+  String get facilityReportContinue => '继续';
+
+  @override
+  String get facilityReportPhotoAddFailed => '无法添加照片。';
+
+  @override
+  String get facilityReportPhotoReselect => '请重新选择照片。';
+
+  @override
+  String get facilityReportTakePhoto => '拍照';
+
+  @override
+  String get facilityReportPickFromAlbum => '从相册选择';
+
+  @override
+  String get commonConfirm => '确定';
+
+  @override
+  String get myReportsSectionHeader => '受理记录';
+
+  @override
+  String get myReportsLoading => '正在加载报告记录';
+
+  @override
+  String get myReportsEmpty => '暂无已受理的报告。';
+
+  @override
+  String get myReportsDetailTitle => '报告详情';
+
+  @override
+  String myReportsDetailSemantics(String type, String status, String code) {
+    return '我的报告详情，$type，当前状态$status，报告编号$code';
+  }
+
+  @override
+  String get myReportsStatusSection => '处理状态';
+
+  @override
+  String get myReportsInfoSection => '报告信息';
+
+  @override
+  String get myReportsReceivedAt => '受理时间';
+
+  @override
+  String get myReportsDetailsLabel => '报告内容';
+
+  @override
+  String get facilityReportDescriptionRequired => '请输入报告内容。';
+
+  @override
+  String get facilityReportSubmitFailure => '无法发送报告。';
+
+  @override
+  String get facilityReportStatusFailure => '无法查看报告进度。';
+
+  @override
+  String get facilityReportListFailure => '无法加载报告记录。';
+
+  @override
+  String get facilityReportSending => '正在发送报告';
+
+  @override
+  String get facilityReportSent => '报告已发送。';
+
+  @override
+  String get facilityReportCheckingStatus => '正在查看报告进度';
+
+  @override
+  String get facilityReportStatusChecked => '已查看报告进度。';
 }

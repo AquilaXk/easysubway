@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../design_tokens.dart';
 import 'nearby_direction_title.dart';
 
 /// 응답을 기다리는 동안 열차 행 자리에 쓰는 대시와 그 낭독 문장. 응답이 없다고
 /// 확정된 뒤의 [NearbyPanelColumn.emptyMessage]와 구분한다.
 const nearbyLoadingGlyph = ['-'];
-const nearbyLoadingLabel = '불러오는 중';
 
 /// 방면 카드 하나. 열차 행([rows])이 있으면 행을 그리고, 없으면 [emptyMessage]
 /// 줄을 가운데에 그린다(상용 지하철 서비스의 "실시간 정보 없음"·"운행종료" 자리).
@@ -20,6 +20,7 @@ class NearbyPanelColumn {
     this.rowsLabel = '',
     this.emptyMessage = const <String>[],
     this.loading = false,
+    this.loadingLabel,
   });
 
   final String title;
@@ -27,6 +28,7 @@ class NearbyPanelColumn {
   final String rowsLabel;
   final List<String> emptyMessage;
   final bool loading;
+  final String? loadingLabel;
 
   bool get hasData => rows.isNotEmpty;
 
@@ -37,7 +39,10 @@ class NearbyPanelColumn {
     if (hasData) {
       return rowsLabel;
     }
-    return loading ? nearbyLoadingLabel : emptyMessage.join(' ');
+    return loading
+        ? (loadingLabel ??
+              lookupAppLocalizations(const Locale('ko')).nearbyLoadingLabel)
+        : emptyMessage.join(' ');
   }
 
   String get semanticsLabel =>
@@ -66,7 +71,9 @@ List<NearbyColumnSlot> resolveNearbyColumnSlots({
   required List<String> dataTitles,
   String? leftName,
   String? rightName,
+  AppLocalizations? l10n,
 }) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   final left = _trimToNull(leftName);
   final right = _trimToNull(rightName);
 
@@ -85,7 +92,7 @@ List<NearbyColumnSlot> resolveNearbyColumnSlots({
       return [dataSlot];
     }
     final dashSlot = NearbyColumnSlot(
-      title: _directionTitle(other.name),
+      title: _directionTitle(other.name, labels),
       dataIndex: null,
     );
     return other.isLeft ? [dashSlot, dataSlot] : [dataSlot, dashSlot];
@@ -93,13 +100,14 @@ List<NearbyColumnSlot> resolveNearbyColumnSlots({
 
   return [
     if (left != null)
-      NearbyColumnSlot(title: _directionTitle(left), dataIndex: null),
+      NearbyColumnSlot(title: _directionTitle(left, labels), dataIndex: null),
     if (right != null)
-      NearbyColumnSlot(title: _directionTitle(right), dataIndex: null),
+      NearbyColumnSlot(title: _directionTitle(right, labels), dataIndex: null),
   ];
 }
 
-String _directionTitle(String name) => '$name 방면';
+String _directionTitle(String name, AppLocalizations l10n) =>
+    l10n.realtimeDirectionToward(name);
 
 String? _trimToNull(String? value) {
   final trimmed = value?.trim() ?? '';
@@ -278,8 +286,9 @@ class NearbyDataUnavailable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final loadingLabel = context.l10n.nearbyLoadingLabel;
     return Semantics(
-      label: loading ? nearbyLoadingLabel : lines.join(' '),
+      label: loading ? loadingLabel : lines.join(' '),
       excludeSemantics: true,
       child: Padding(
         key: const Key('networkMapNearbyDataUnavailable'),

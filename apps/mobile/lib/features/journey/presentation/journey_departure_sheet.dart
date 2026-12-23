@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import 'journey_departure_choice.dart';
@@ -154,6 +155,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final itemExtent = MediaQuery.textScalerOf(context).scale(40);
     final labelBaseDay = _mode == _SheetMode.lastTrain
         ? journeyCurrentServiceDay(widget.now)
@@ -175,8 +177,11 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
               spacing: EasySubwaySpacing.sm,
               runSpacing: EasySubwaySpacing.sm,
               children: [
-                _modeChip(_SheetMode.departAt, '출발 시각'),
-                _modeChip(_SheetMode.lastTrain, '막차'),
+                _modeChip(
+                  _SheetMode.departAt,
+                  l10n.journeyDepartureSheetDepartAt,
+                ),
+                _modeChip(_SheetMode.lastTrain, l10n.journeyLastTrainTab),
               ],
             ),
           ),
@@ -213,7 +218,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                         child: _wheel(
                           key: 'journey-departure-sheet-date',
                           controller: _dayWheel,
-                          semanticsLabel: '날짜',
+                          semanticsLabel: l10n.journeyDepartureSheetDateWheel,
                           itemExtent: itemExtent,
                           selected: _dayIndex,
                           labels: [
@@ -228,10 +233,13 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                           child: _wheel(
                             key: 'journey-departure-sheet-ampm',
                             controller: _halfDayWheel,
-                            semanticsLabel: '오전 오후',
+                            semanticsLabel: l10n.journeyDepartureSheetAmPmWheel,
                             itemExtent: itemExtent,
                             selected: _halfDay,
-                            labels: const ['오전', '오후'],
+                            labels: [
+                              l10n.journeyDepartureSheetAm,
+                              l10n.journeyDepartureSheetPm,
+                            ],
                             onChanged: (index) => _halfDay = index,
                           ),
                         ),
@@ -239,7 +247,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                           child: _wheel(
                             key: 'journey-departure-sheet-hour',
                             controller: _hourWheel,
-                            semanticsLabel: '시',
+                            semanticsLabel: l10n.journeyDepartureSheetHourWheel,
                             itemExtent: itemExtent,
                             selected: _hourIndex,
                             labels: [
@@ -263,7 +271,8 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                           child: _wheel(
                             key: 'journey-departure-sheet-minute',
                             controller: _minuteWheel,
-                            semanticsLabel: '분',
+                            semanticsLabel:
+                                l10n.journeyDepartureSheetMinuteWheel,
                             itemExtent: itemExtent,
                             selected: _minute,
                             labels: [
@@ -291,7 +300,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                 Expanded(
                   child: _sheetButton(
                     key: 'journey-departure-sheet-now',
-                    label: '지금 출발',
+                    label: l10n.journeyDepartureSheetNow,
                     background: EasySubwayPalette.of(context).contentMuted,
                     onPressed: () =>
                         Navigator.of(context).pop(const JourneyDepartNow()),
@@ -301,7 +310,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                 Expanded(
                   child: _sheetButton(
                     key: 'journey-departure-sheet-confirm',
-                    label: '확인',
+                    label: l10n.journeyDepartureSheetConfirm,
                     background: EasySubwayPalette.of(context).primary,
                     onPressed: () =>
                         Navigator.of(context).pop(_confirmedChoice()),
@@ -316,6 +325,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
   }
 
   Widget _header(BuildContext context) {
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         EasySubwaySpacing.xxl + EasySubwaySpacing.lg,
@@ -329,7 +339,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
             child: Semantics(
               header: true,
               child: Text(
-                '출발 시각 설정',
+                l10n.journeyDepartureSheetTitle,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 18,
@@ -340,7 +350,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
             ),
           ),
           IconButton(
-            tooltip: '닫기',
+            tooltip: l10n.commonClose,
             onPressed: () => Navigator.of(context).pop(),
             icon: AppSvgIcon.tabler(
               'x',

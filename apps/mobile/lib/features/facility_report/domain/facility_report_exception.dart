@@ -1,7 +1,15 @@
-const facilityReportDescriptionRequiredMessage = '제보 내용을 입력해 주세요.';
-const facilityReportSubmitFailureMessage = '제보를 보내지 못했어요.';
-const facilityReportStatusFailureMessage = '제보 진행 상황을 확인하지 못했어요.';
-const facilityReportListFailureMessage = '제보 내역을 불러오지 못했어요.';
+import '../../../core/l10n/l10n.dart';
+
+final _koFacilityExceptionL10n = lookupAppLocalizations(const Locale('ko'));
+
+String get facilityReportDescriptionRequiredMessage =>
+    _koFacilityExceptionL10n.facilityReportDescriptionRequired;
+String get facilityReportSubmitFailureMessage =>
+    _koFacilityExceptionL10n.facilityReportSubmitFailure;
+String get facilityReportStatusFailureMessage =>
+    _koFacilityExceptionL10n.facilityReportStatusFailure;
+String get facilityReportListFailureMessage =>
+    _koFacilityExceptionL10n.facilityReportListFailure;
 
 class FacilityReportException implements Exception {
   const FacilityReportException(this.message);

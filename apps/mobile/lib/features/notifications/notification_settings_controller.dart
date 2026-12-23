@@ -4,6 +4,7 @@ class NotificationSettingsController extends ChangeNotifier {
   NotificationSettingsController({required this.repository});
 
   final NotificationSettingsRepository repository;
+  AppLocalizations? l10n;
 
   NotificationSettingsState _state = const NotificationSettingsState.loading();
   bool? _masterPushAlertsOverride;
@@ -95,7 +96,7 @@ class NotificationSettingsController extends ChangeNotifier {
         stackTrace,
         context: '알림 설정 화면 조회 처리 중 예외가 발생했습니다.',
       );
-      _emitFailure(_notificationSettingsLoadErrorMessage);
+      _emitFailure(_notificationSettingsLoadErrorMessage(l10n));
     }
   }
 
@@ -170,10 +171,10 @@ class NotificationSettingsController extends ChangeNotifier {
         NotificationSettingsState(
           status: NotificationSettingsStatus.ready,
           settings: rollback,
-          message: _notificationSettingsSaveErrorMessage,
+          message: _notificationSettingsSaveErrorMessage(l10n),
         ),
       );
-      onSaveError?.call(_notificationSettingsSaveErrorMessage);
+      onSaveError?.call(_notificationSettingsSaveErrorMessage(l10n));
     }
   }
 

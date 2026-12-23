@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 
@@ -28,13 +29,14 @@ class NearbyPanelControlRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final time = receivedAtLabel;
     final refresh = onRefresh;
     final timeWidget = time == null
         ? null
         : Semantics(
-            label: '${time.spoken} 기준',
+            label: l10n.journeyBasisLabel(time.spoken),
             excludeSemantics: true,
             child: Text(
               time.visible,
@@ -47,7 +49,7 @@ class NearbyPanelControlRow extends StatelessWidget {
     final refreshWidget = refresh == null
         ? null
         : IconButton.outlined(
-            tooltip: '새로고침',
+            tooltip: l10n.commonRefresh,
             onPressed: refresh,
             style: IconButton.styleFrom(
               minimumSize: const Size(

@@ -2,7 +2,7 @@ part of 'station_detail_body.dart';
 
 double _contactLabelWidth(BuildContext context, TextStyle style) {
   final painter = TextPainter(
-    text: TextSpan(text: '전화번호', style: style),
+    text: TextSpan(text: context.l10n.stationContactPhoneLabel, style: style),
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
     maxLines: 1,
@@ -38,7 +38,7 @@ class _StationOfficeContactSection extends StatelessWidget {
       key: const Key('stationOfficeContactSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _StationDetailSectionTitle(title: '주소 및 전화번호'),
+        _StationDetailSectionTitle(title: context.l10n.stationContactTitle),
         const SizedBox(height: 10),
         for (var index = 0; index < contacts.length; index++) ...[
           if (index > 0) const SizedBox(height: EasySubwaySpacing.xs),
@@ -81,7 +81,9 @@ class _StationOfficeContactButton extends StatelessWidget {
         ScaffoldMessenger.maybeOf(context)
           ?..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(content: Text('전화 앱을 열 수 없어요. $phone 번호로 직접 연락해 주세요.')),
+            SnackBar(
+              content: Text(context.l10n.stationContactCallFailed(phone)),
+            ),
           );
       }
     }
@@ -95,10 +97,14 @@ class _StationOfficeContactButton extends StatelessWidget {
       fontWeight: EasySubwayFontWeight.regular,
       color: EasySubwayAccessibleColors.secondaryText,
     );
+    final l10n = context.l10n;
     final labelWidth = _contactLabelWidth(context, labelStyle);
     final semanticLabel = hasLineName
-        ? '$lineName, 역무실에 전화하기, ${contact.spokenPhone}'
-        : '역무실에 전화하기, ${contact.spokenPhone}';
+        ? l10n.stationContactCallWithLineSemantics(
+            lineName,
+            contact.spokenPhone,
+          )
+        : l10n.stationContactCallSemantics(contact.spokenPhone);
     void handleTap() => _callStationOffice(context);
     return Semantics(
       container: true,
@@ -115,7 +121,7 @@ class _StationOfficeContactButton extends StatelessWidget {
                 ? Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: Text(
-                      '전화번호',
+                      l10n.stationContactPhoneLabel,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.visible,
@@ -194,7 +200,7 @@ class _StationExitInfoSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _StationDetailSectionTitle(title: '출구정보'),
+        _StationDetailSectionTitle(title: context.l10n.stationInfoExitTitle),
         const SizedBox(height: 12),
         StationExitSection(
           key: ValueKey('stationExitSection-${station.id}'),

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../accessible_design.dart';
 import '../../app/app_components.dart';
 import '../../auth_headers.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ui/app_svg_icon.dart';
 import '../../core/ui/subway_tile_group.dart';
@@ -23,12 +24,19 @@ part 'notification_settings_controller.dart';
 part 'notification_settings_screen.dart';
 
 const _notificationSettingsTimeout = Duration(seconds: 8);
-const _notificationSettingsLoadErrorMessage = '알림 설정을 불러오지 못했어요.';
-const _notificationSettingsSaveErrorMessage = '알림 설정을 저장하지 못했어요.';
-const _deviceRegistrationErrorMessage = '알림을 켜지 못했어요.';
-const _notificationPermissionErrorMessage = '알림을 켤 수 있는지 확인하지 못했어요.';
-const _notificationRegistrationFailureNextAction =
-    '휴대전화 알림 설정과 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+final _koNotificationL10n = lookupAppLocalizations(const Locale('ko'));
+
+String _notificationSettingsLoadErrorMessage([AppLocalizations? l10n]) =>
+    (l10n ?? _koNotificationL10n).notificationLoadFailed;
+
+String _notificationSettingsSaveErrorMessage([AppLocalizations? l10n]) =>
+    (l10n ?? _koNotificationL10n).notificationSaveFailed;
+
+String _deviceRegistrationErrorMessage([AppLocalizations? l10n]) =>
+    (l10n ?? _koNotificationL10n).notificationDeviceRegistrationFailed;
+
+String _notificationPermissionErrorMessage([AppLocalizations? l10n]) =>
+    (l10n ?? _koNotificationL10n).notificationPermissionCheckFailed;
 const _notificationSettingsContentPadding = EdgeInsets.only(
   top: EasySubwaySpacing.lg,
   bottom: EasySubwaySpacing.xl,
@@ -74,8 +82,8 @@ class MethodChannelNotificationPermissionProvider
           : NotificationPermissionStatus.denied;
     } on PlatformException catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '알림 권한 확인 중 예외가 발생했습니다.');
-      throw const NotificationSettingsException(
-        _notificationPermissionErrorMessage,
+      throw NotificationSettingsException(
+        _notificationPermissionErrorMessage(),
       );
     }
   }
@@ -115,11 +123,11 @@ class NotificationSettingsApiRepository
     final data = await _requestData(
       'GET',
       '/api/v1/me/notification-settings',
-      errorMessage: _notificationSettingsLoadErrorMessage,
+      errorMessage: _notificationSettingsLoadErrorMessage(),
     );
     if (data is! Map<String, Object?>) {
-      throw const NotificationSettingsException(
-        _notificationSettingsLoadErrorMessage,
+      throw NotificationSettingsException(
+        _notificationSettingsLoadErrorMessage(),
       );
     }
 
@@ -131,8 +139,8 @@ class NotificationSettingsApiRepository
         stackTrace,
         context: '알림 설정 조회 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const NotificationSettingsException(
-        _notificationSettingsLoadErrorMessage,
+      throw NotificationSettingsException(
+        _notificationSettingsLoadErrorMessage(),
       );
     }
   }
@@ -144,12 +152,12 @@ class NotificationSettingsApiRepository
     final data = await _requestData(
       'PUT',
       '/api/v1/me/notification-settings',
-      errorMessage: _notificationSettingsSaveErrorMessage,
+      errorMessage: _notificationSettingsSaveErrorMessage(),
       body: settings.toRequestJson(),
     );
     if (data is! Map<String, Object?>) {
-      throw const NotificationSettingsException(
-        _notificationSettingsSaveErrorMessage,
+      throw NotificationSettingsException(
+        _notificationSettingsSaveErrorMessage(),
       );
     }
 
@@ -161,8 +169,8 @@ class NotificationSettingsApiRepository
         stackTrace,
         context: '알림 설정 저장 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const NotificationSettingsException(
-        _notificationSettingsSaveErrorMessage,
+      throw NotificationSettingsException(
+        _notificationSettingsSaveErrorMessage(),
       );
     }
   }
@@ -261,9 +269,7 @@ class DeviceRegistrationApiRepository implements DeviceRegistrationRepository {
         stackTrace,
         context: '알림 등록 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const NotificationSettingsException(
-        _deviceRegistrationErrorMessage,
-      );
+      throw NotificationSettingsException(_deviceRegistrationErrorMessage());
     }
   }
 
@@ -294,29 +300,23 @@ class DeviceRegistrationApiRepository implements DeviceRegistrationRepository {
       }
 
       if (!response.isSuccess) {
-        throw const NotificationSettingsException(
-          _deviceRegistrationErrorMessage,
-        );
+        throw NotificationSettingsException(_deviceRegistrationErrorMessage());
       }
 
       return _registeredDeviceFromJson(response.jsonBody);
     }
-    throw const NotificationSettingsException(_deviceRegistrationErrorMessage);
+    throw NotificationSettingsException(_deviceRegistrationErrorMessage());
   }
 
   RegisteredDevice _registeredDeviceFromJson(Object? decoded) {
     try {
       if (decoded is! Map<String, Object?> || decoded['success'] != true) {
-        throw const NotificationSettingsException(
-          _deviceRegistrationErrorMessage,
-        );
+        throw NotificationSettingsException(_deviceRegistrationErrorMessage());
       }
 
       final data = decoded['data'];
       if (data is! Map<String, Object?>) {
-        throw const NotificationSettingsException(
-          _deviceRegistrationErrorMessage,
-        );
+        throw NotificationSettingsException(_deviceRegistrationErrorMessage());
       }
 
       return RegisteredDevice.fromJson(data);
@@ -328,9 +328,7 @@ class DeviceRegistrationApiRepository implements DeviceRegistrationRepository {
         stackTrace,
         context: '알림 등록 응답 파싱 중 예외가 발생했습니다.',
       );
-      throw const NotificationSettingsException(
-        _deviceRegistrationErrorMessage,
-      );
+      throw NotificationSettingsException(_deviceRegistrationErrorMessage());
     }
   }
 }
@@ -354,8 +352,8 @@ enum DevicePlatform {
     return switch (value) {
       'ANDROID' => DevicePlatform.android,
       'IOS' => DevicePlatform.ios,
-      _ => throw const NotificationSettingsException(
-        _deviceRegistrationErrorMessage,
+      _ => throw NotificationSettingsException(
+        _deviceRegistrationErrorMessage(),
       ),
     };
   }

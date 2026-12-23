@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../../route_draft/domain/route_draft.dart';
@@ -36,32 +37,42 @@ class StationDetailRouteActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final favorite = favoriteController;
     final cells = <Widget>[
       _StationActionCell(
         buttonKey: const Key('stationDetailSetOriginButton'),
-        semanticsLabel: '출발역으로 설정',
+        semanticsLabel: l10n.networkMapRoleSetOriginVerb,
         backgroundColor: colors.interactionSecondarySurface,
         foregroundColor: colors.accent,
         onTap: () => _setOrigin(context),
-        child: _StationActionLabel('출발', color: colors.accent),
+        child: _StationActionLabel(
+          l10n.networkMapRouteSlotOrigin,
+          color: colors.accent,
+        ),
       ),
       _StationActionCell(
         buttonKey: const Key('stationDetailSetDestinationButton'),
-        semanticsLabel: '도착역으로 설정',
+        semanticsLabel: l10n.networkMapRoleSetDestinationVerb,
         backgroundColor: colors.accent,
         foregroundColor: colors.onPrimary,
         onTap: () => _setDestination(context),
-        child: _StationActionLabel('도착', color: colors.onPrimary),
+        child: _StationActionLabel(
+          l10n.networkMapRouteSlotDestination,
+          color: colors.onPrimary,
+        ),
       ),
       _StationActionCell(
         buttonKey: const Key('stationTimetableButton'),
-        semanticsLabel: '시간표 보기',
+        semanticsLabel: l10n.stationActionTimetableSemantics,
         backgroundColor: colors.surface,
         foregroundColor: colors.ink,
         onTap: () => _openTimetable(context),
-        child: _StationActionLabel('시간표', color: colors.ink),
+        child: _StationActionLabel(
+          l10n.stationActionTimetableLabel,
+          color: colors.ink,
+        ),
       ),
       if (favorite != null)
         _StationFavoriteCell(detail: detail, controller: favorite),
@@ -97,7 +108,9 @@ class StationDetailRouteActions extends StatelessWidget {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${station.displayName}을 출발역으로 설정했습니다')),
+      SnackBar(
+        content: Text(context.l10n.stationActionOriginSet(station.displayName)),
+      ),
     );
   }
 
@@ -108,7 +121,11 @@ class StationDetailRouteActions extends StatelessWidget {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${station.displayName}을 도착역으로 설정했습니다')),
+      SnackBar(
+        content: Text(
+          context.l10n.stationActionDestinationSet(station.displayName),
+        ),
+      ),
     );
   }
 
@@ -214,13 +231,14 @@ class _StationFavoriteCell extends StatelessWidget {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
+        final l10n = context.l10n;
         final state = controller.state;
         final isFavorite = state.isFavorite;
         final actionLabel = state.status == StationFavoriteToggleStatus.checking
-            ? '즐겨찾기 확인 중'
+            ? l10n.stationFavoriteChecking
             : isFavorite
-            ? '즐겨찾기 해제'
-            : '즐겨찾기 저장';
+            ? l10n.stationFavoriteRemove
+            : l10n.stationFavoriteSave;
         final onPressed = state.isBusy
             ? null
             : () async {
