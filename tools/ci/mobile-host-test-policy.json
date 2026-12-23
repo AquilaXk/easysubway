@@ -272,6 +272,20 @@
       "owner": "https://github.com/AquilaXk/easysubway-mobile/issues/511",
       "reason": "Fan menu goldens were removed with the radial menu; station_popover_menu_golden_test.dart is the new golden suite and Mobile Golden CI mutation probe.",
       "reviewTrigger": "Mobile #511 station fan menu replacement"
+    },
+    {
+      "path": "apps/mobile/test/features/stations/presentation/station_facility_card_test.dart",
+      "classification": "OBSOLETE_DELETE",
+      "owner": "https://github.com/AquilaXk/easysubway-mobile/issues/431",
+      "reason": "StationFacilityCard and the facility list/detail screens were removed in the station facility structure redesign; station_detail_facility_knowledge_test.dart and facility_status_test.dart cover the surviving facility rows, icons, and status labels.",
+      "reviewTrigger": "Mobile #431 station detail orphan source removal"
+    },
+    {
+      "path": "apps/mobile/test/features/stations/presentation/station_facility_detail_screen_test.dart",
+      "classification": "OBSOLETE_DELETE",
+      "owner": "https://github.com/AquilaXk/easysubway-mobile/issues/431",
+      "reason": "StationFacilityDetailScreen was removed in the station facility structure redesign; station_detail_facility_knowledge_test.dart covers the facility table layout, icon sizes, and tap behavior.",
+      "reviewTrigger": "Mobile #431 station detail orphan source removal"
     }
   ]
 }
