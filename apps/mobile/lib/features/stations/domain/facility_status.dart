@@ -182,7 +182,6 @@ final _facilityFloorParenPrefixPattern = RegExp(
 final _facilityLineNumberPattern = RegExp(r'(\d+호선)\s*(?=[가-힣])');
 final _facilityTransferPassagePattern = RegExp(r'(환승통로)\s*(?=[가-힣])');
 final _facilityPlatformNumberPattern = RegExp(r'(승강장)\s*(\d+)');
-final _facilityTicketGateInsidePattern = RegExp(r'(표내는곳내)\s*(?=[가-힣])');
 final _facilityTicketGateSpacedPattern = RegExp(
   r'(표 내는 곳 내|표 내는 곳)\s*(?=[가-힣])',
 );
@@ -249,10 +248,6 @@ String _applyFacilityDescriptionSpacing(String label) {
   value = value.replaceAllMapped(
     _facilityPlatformNumberPattern,
     (match) => '${match[1]} ${match[2]}',
-  );
-  value = value.replaceAllMapped(
-    _facilityTicketGateInsidePattern,
-    (match) => '${match[1]} ',
   );
   value = value.replaceAllMapped(
     _facilityTicketGateSpacedPattern,
