@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { buildImmutableDartSourceGraph, tokenizeDartStructure } from "./lib/mobile-dart-source-graph.mjs";
@@ -70,7 +70,7 @@ test("same-feature and other-feature domain imports are not concrete-boundary vi
 test("current policy is byte-bound to the reviewed repository inventory", () => {
   const reviewedInventory = verifyInventoryBinding(policy, reviewedInventoryBytes);
   assert.equal(reviewedInventory.featureRoots.length, 24);
-  assert.equal(reviewedInventory.publicApis.length, 30);
+  assert.equal(reviewedInventory.publicApis.length, 29);
   assert.equal(reviewedInventory.migrationExceptions.length, 0);
   assert.equal(policy.terminalZeroRequired, true);
   for (const adapter of [
@@ -89,6 +89,13 @@ test("current policy is byte-bound to the reviewed repository inventory", () => 
       terminalDisposition: "RETAIN_TYPED_CONTRACT",
     },
   );
+});
+
+test("reviewed public API inventory는 실재하는 production 파일만 가리킨다", () => {
+  const reviewedInventory = verifyInventoryBinding(policy, reviewedInventoryBytes);
+  for (const entry of reviewedInventory.publicApis) {
+    assert.equal(existsSync(entry.path), true, `${entry.path} must exist`);
+  }
 });
 
 test("production과 test/fixture imports는 disjoint source set으로 분리 분류한다", () => {
