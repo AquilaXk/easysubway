@@ -671,7 +671,7 @@
   },
   "productionScopePolicy": {
     "path": "tools/datapack/nationwide-coverage-targets.json",
-    "sha256": "33ad00894592652f1fed7c02e8070d4c612d49f17de56bcb6b8565ceb35bea5e"
+    "sha256": "cb13d06709d1f42dd3370af419f4905edd1c783f0d73d34c93437ae5b780a302"
   },
   "productionScopeId": "nationwide_routing_android_v1",
   "networkEdgeEvidence": {

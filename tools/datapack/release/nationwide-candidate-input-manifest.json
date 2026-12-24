@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
   "candidateId": "nationwide-candidate-20261224-seq226",
-  "candidateBuildSpecSha256": "1ced62d1e4c6c2bbba7a4b8ce0392999e65e472603cbae5b5318d78daac8e163",
+  "candidateBuildSpecSha256": "fc860103aab3d6ad8b25b314c63354840f43cbbdbc149efdfeef11118d19d94a",
   "preparationSha256": "96c4c5c69385ea5d1d3b4f9a791ff10c7367e5c7e1c4f0d2c6d3cd79d6dcee17",
   "fanInSha256": "856c3942ec6ab526bb426beba70f21fdfeea06e4be5b156f564f4a3fb5c0a8b7",
   "objectKeyPrefix": "candidate-inputs/sha256/",
