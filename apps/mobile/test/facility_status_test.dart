@@ -70,6 +70,20 @@ void main() {
       facilityStatusSemanticLabel(statusLabel: '정상 운행', severityLabel: '정상'),
       '정상 운행',
     );
+    expect(
+      facilityStatusDisplayLabel(
+        statusLabel: 'Operating normally',
+        severityLabel: 'Normal',
+      ),
+      'Operating normally',
+    );
+    expect(
+      facilityStatusSemanticLabel(
+        statusLabel: 'Operating normally',
+        severityLabel: 'Normal',
+      ),
+      'Operating normally',
+    );
   });
 
   test('formatFacilityDisplayName은 raw 영문 식별자를 한국어 친화 명칭으로 정규화한다', () {

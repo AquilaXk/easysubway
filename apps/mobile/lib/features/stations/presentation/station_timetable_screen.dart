@@ -36,6 +36,8 @@ class StationTimetableScreen extends StatefulWidget {
     this.repository,
     this.previousStation,
     this.nextStation,
+    this.previousStationDisplayName,
+    this.nextStationDisplayName,
     this.now,
     this.initialFilterFirstLast = false,
     this.initialLineId,
@@ -50,8 +52,14 @@ class StationTimetableScreen extends StatefulWidget {
   final String stationNameZhHant;
   final List<StationSearchLine> lines;
   final StationTimetableRepository? repository;
+
+  /// 원천 방면 문자열과 대조할 한국어 인접역명.
   final String? previousStation;
   final String? nextStation;
+
+  /// 화면 표시용 번역 인접역명. 없으면 [previousStation]·[nextStation]을 쓴다.
+  final String? previousStationDisplayName;
+  final String? nextStationDisplayName;
   final DateTime? now;
   final bool initialFilterFirstLast;
 

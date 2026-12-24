@@ -23,6 +23,8 @@ class StationDetailRouteActions extends StatelessWidget {
     this.timetableRepository,
     this.previousStationName,
     this.nextStationName,
+    this.previousStationRawName,
+    this.nextStationRawName,
     this.selectedLineId,
     super.key,
   });
@@ -33,6 +35,10 @@ class StationDetailRouteActions extends StatelessWidget {
   final StationTimetableRepository? timetableRepository;
   final String? previousStationName;
   final String? nextStationName;
+
+  /// 시간표 방면 문자열과 대조할 한국어 인접역명.
+  final String? previousStationRawName;
+  final String? nextStationRawName;
   final String? selectedLineId;
 
   @override
@@ -157,8 +163,10 @@ class StationDetailRouteActions extends StatelessWidget {
             stationNameZhHant: detail.nameZhHant,
             lines: detail.lines,
             repository: timetableRepository,
-            previousStation: previousStationName,
-            nextStation: nextStationName,
+            previousStation: previousStationRawName ?? previousStationName,
+            nextStation: nextStationRawName ?? nextStationName,
+            previousStationDisplayName: previousStationName,
+            nextStationDisplayName: nextStationName,
             initialLineId: selectedLineId,
           ),
         ),

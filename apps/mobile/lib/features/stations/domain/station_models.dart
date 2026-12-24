@@ -752,12 +752,11 @@ class StationFacilityInfo {
     if (raw.isEmpty || _aggregateFacilityDescriptionPattern.hasMatch(raw)) {
       return '';
     }
-    final label = _facilityUserLocationLabel(raw, l10n);
-    if (label.isEmpty ||
-        label == l10n.stationFacilityNotInstalled ||
-        _countOnlyLocationPattern.hasMatch(label)) {
+    // 원천 설명의 미설치·설치 대수 표기는 표시 언어로 바꾸기 전에 판별한다.
+    if (raw.contains('미설치') || _installedCountNumberPattern.hasMatch(raw)) {
       return '';
     }
+    final label = _facilityUserLocationLabel(raw, l10n);
     return label;
   }
 
@@ -1130,7 +1129,6 @@ final _fieldVerificationMetaPattern = RegExp(r'현장\s*(검[증]됨|검[증] �
 final _adminVerifiedMetaPattern = RegExp(r'관리자\s*검[수]');
 final _locationWhitespacePattern = RegExp(r'\s+');
 final _aggregateFacilityDescriptionPattern = RegExp(r'실시간 운행 상태가 아닙니다');
-final _countOnlyLocationPattern = RegExp(r'^\d+대\s*설치$');
 
 /// 시설 위치 원천 설명을 표시용 사용자 문구로 정리한다.
 ///

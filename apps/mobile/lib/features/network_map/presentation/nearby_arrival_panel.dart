@@ -41,6 +41,8 @@ class NearbyArrivalPanel extends StatelessWidget {
     required this.data,
     required this.leftName,
     required this.rightName,
+    this.leftRawName,
+    this.rightRawName,
     this.onOpenDirection,
     this.now,
     super.key,
@@ -49,6 +51,10 @@ class NearbyArrivalPanel extends StatelessWidget {
   final NearbyArrivalPanelData data;
   final String? leftName;
   final String? rightName;
+
+  /// 원천 방면 문자열과 대조할 한국어 역명. 없으면 표시 이름으로 대조한다.
+  final String? leftRawName;
+  final String? rightRawName;
   final VoidCallback? onOpenDirection;
   final DateTime? now;
 
@@ -77,6 +83,8 @@ class NearbyArrivalPanel extends StatelessWidget {
           l10n: l10n,
           leftName: leftName,
           rightName: rightName,
+          leftRawName: leftRawName,
+          rightRawName: rightRawName,
         );
         groups.putIfAbsent(dir, () => []).add(arrival);
       }
@@ -90,6 +98,8 @@ class NearbyArrivalPanel extends StatelessWidget {
             l10n: l10n,
             leftName: leftName,
             rightName: rightName,
+            leftRawName: leftRawName,
+            rightRawName: rightRawName,
           ),
       ],
       leftName: leftName,
@@ -246,9 +256,13 @@ String _resolveNearbyArrivalDirection(
   required AppLocalizations l10n,
   String? leftName,
   String? rightName,
+  String? leftRawName,
+  String? rightRawName,
 }) {
   final left = leftName?.trim();
   final right = rightName?.trim();
+  final rawLeft = (leftRawName ?? leftName)?.trim();
+  final rawRight = (rightRawName ?? rightName)?.trim();
   final rawDir = arrival.direction.trim();
   final dest = arrival.destination.trim();
 
@@ -279,15 +293,19 @@ String _resolveNearbyArrivalDirection(
     return l10n.realtimeDirectionToward(cleaned);
   }
 
-  if (left != null &&
-      left.isNotEmpty &&
-      (rawDir.contains(left) || dest.contains(left))) {
-    return l10n.realtimeDirectionToward(left);
+  if (rawLeft != null &&
+      rawLeft.isNotEmpty &&
+      (rawDir.contains(rawLeft) || dest.contains(rawLeft))) {
+    return l10n.realtimeDirectionToward(
+      left != null && left.isNotEmpty ? left : rawLeft,
+    );
   }
-  if (right != null &&
-      right.isNotEmpty &&
-      (rawDir.contains(right) || dest.contains(right))) {
-    return l10n.realtimeDirectionToward(right);
+  if (rawRight != null &&
+      rawRight.isNotEmpty &&
+      (rawDir.contains(rawRight) || dest.contains(rawRight))) {
+    return l10n.realtimeDirectionToward(
+      right != null && right.isNotEmpty ? right : rawRight,
+    );
   }
   if (cleanRaw.isNotEmpty) {
     final cleaned = cleanRaw.replaceAll('방면', '').trim();

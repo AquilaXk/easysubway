@@ -369,6 +369,12 @@ extension _StationTimetableControls on _StationTimetableScreenState {
           ? widget.previousStation
           : null,
       nextStation: sameLineAsDetailNeighbors ? widget.nextStation : null,
+      previousStationDisplayName: sameLineAsDetailNeighbors
+          ? widget.previousStationDisplayName
+          : null,
+      nextStationDisplayName: sameLineAsDetailNeighbors
+          ? widget.nextStationDisplayName
+          : null,
       directionIndex: index,
       l10n: context.l10n,
     );

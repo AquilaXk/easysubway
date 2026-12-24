@@ -309,6 +309,8 @@ String formatStationDirectionName(
   String rawName, {
   String? previousStation,
   String? nextStation,
+  String? previousStationDisplayName,
+  String? nextStationDisplayName,
   int? directionIndex,
   AppLocalizations? l10n,
 }) {
@@ -316,13 +318,15 @@ String formatStationDirectionName(
   final clean = rawName.trim();
   final prev = previousStation?.trim();
   final next = nextStation?.trim();
+  final prevDisplay = _displayStationName(previousStationDisplayName, prev);
+  final nextDisplay = _displayStationName(nextStationDisplayName, next);
 
   // 1. Direct match with adjacent station names
   if (prev != null && prev.isNotEmpty && clean.contains(prev)) {
-    return labels.realtimeDirectionToward(prev);
+    return labels.realtimeDirectionToward(prevDisplay ?? prev);
   }
   if (next != null && next.isNotEmpty && clean.contains(next)) {
-    return labels.realtimeDirectionToward(next);
+    return labels.realtimeDirectionToward(nextDisplay ?? next);
   }
 
   // 2. Generic transit tokens (상행/상선/내선 vs 하행/하선/외선)
@@ -339,10 +343,10 @@ String formatStationDirectionName(
       clean.contains('외선순환');
 
   if (isUpboundToken && prev != null && prev.isNotEmpty) {
-    return labels.realtimeDirectionToward(prev);
+    return labels.realtimeDirectionToward(prevDisplay ?? prev);
   }
   if (isDownboundToken && next != null && next.isNotEmpty) {
-    return labels.realtimeDirectionToward(next);
+    return labels.realtimeDirectionToward(nextDisplay ?? next);
   }
 
   // 3. Fallback based on 2-column index (0 = Upbound / Previous, 1 = Downbound / Next)
@@ -350,13 +354,13 @@ String formatStationDirectionName(
       prev != null &&
       prev.isNotEmpty &&
       !isDownboundToken) {
-    return labels.realtimeDirectionToward(prev);
+    return labels.realtimeDirectionToward(prevDisplay ?? prev);
   }
   if (directionIndex == 1 &&
       next != null &&
       next.isNotEmpty &&
       !isUpboundToken) {
-    return labels.realtimeDirectionToward(next);
+    return labels.realtimeDirectionToward(nextDisplay ?? next);
   }
 
   // 4. Terminal stations where only one neighbor station exists
@@ -364,16 +368,24 @@ String formatStationDirectionName(
       prev.isNotEmpty &&
       (next == null || next.isEmpty) &&
       !isDownboundToken) {
-    return labels.realtimeDirectionToward(prev);
+    return labels.realtimeDirectionToward(prevDisplay ?? prev);
   }
   if (next != null &&
       next.isNotEmpty &&
       (prev == null || prev.isEmpty) &&
       !isUpboundToken) {
-    return labels.realtimeDirectionToward(next);
+    return labels.realtimeDirectionToward(nextDisplay ?? next);
   }
 
   return clean.contains('방면') ? clean : labels.realtimeDirectionToward(clean);
+}
+
+String? _displayStationName(String? displayName, String? rawName) {
+  final display = displayName?.trim();
+  if (display != null && display.isNotEmpty) {
+    return display;
+  }
+  return rawName;
 }
 
 Color _parseLineColor(String? colorStr) {

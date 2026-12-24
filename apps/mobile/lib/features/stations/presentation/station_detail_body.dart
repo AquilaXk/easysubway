@@ -340,6 +340,12 @@ class _StationDetailContent extends StatelessWidget {
       explicit: nextStation,
       isPrevious: false,
     );
+    final rawDirectionPreviousName = _trimmedText(
+      lineContext?.previousStation ?? previousStation?.nameKo,
+    );
+    final rawDirectionNextName = _trimmedText(
+      lineContext?.nextStation ?? nextStation?.nameKo,
+    );
     final showDirectionBar = !showContextChrome && showRealtimeSection;
     final timetablePreviousName = directionPreviousName;
     final timetableNextName = directionNextName;
@@ -376,8 +382,10 @@ class _StationDetailContent extends StatelessWidget {
         StationRealtimeSummary(
           snapshot: selectedSnapshot,
           onRetry: onRetryRealtime,
-          previousStation: directionPreviousName,
-          nextStation: directionNextName,
+          previousStation: rawDirectionPreviousName,
+          nextStation: rawDirectionNextName,
+          previousStationDisplayName: directionPreviousName,
+          nextStationDisplayName: directionNextName,
           lineDirectionContexts: realtimeDirectionContexts,
         ),
         const SizedBox(height: 20),
@@ -389,6 +397,8 @@ class _StationDetailContent extends StatelessWidget {
         timetableRepository: timetableRepository,
         previousStationName: timetablePreviousName,
         nextStationName: timetableNextName,
+        previousStationRawName: rawDirectionPreviousName,
+        nextStationRawName: rawDirectionNextName,
         selectedLineId: primaryLine?.id,
       ),
     ];

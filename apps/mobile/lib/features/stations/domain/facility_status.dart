@@ -133,7 +133,7 @@ String facilityStatusDisplayLabel({
   required String statusLabel,
   required String severityLabel,
 }) {
-  if (statusLabel == severityLabel || statusLabel.contains(severityLabel)) {
+  if (_statusLabelIncludesSeverity(statusLabel, severityLabel)) {
     return statusLabel;
   }
   return '$severityLabel, $statusLabel';
@@ -143,10 +143,17 @@ String facilityStatusSemanticLabel({
   required String statusLabel,
   required String severityLabel,
 }) {
-  if (statusLabel == severityLabel || statusLabel.contains(severityLabel)) {
+  if (_statusLabelIncludesSeverity(statusLabel, severityLabel)) {
     return statusLabel;
   }
   return '$statusLabel, $severityLabel';
+}
+
+/// 대소문자·앞뒤 공백 차이만 다른 표시 라벨을 같은 상태로 본다.
+bool _statusLabelIncludesSeverity(String statusLabel, String severityLabel) {
+  final status = statusLabel.trim().toLowerCase();
+  final severity = severityLabel.trim().toLowerCase();
+  return status == severity || status.contains(severity);
 }
 
 Map<FacilityStatusSeverity, int> _attentionCounts(Iterable<String> statuses) {

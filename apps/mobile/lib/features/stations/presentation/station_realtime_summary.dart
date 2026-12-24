@@ -20,14 +20,22 @@ class StationRealtimeSummary extends StatelessWidget {
     this.onRetry,
     this.previousStation,
     this.nextStation,
+    this.previousStationDisplayName,
+    this.nextStationDisplayName,
     this.lineDirectionContexts = const <String, StationDirectionContext>{},
     super.key,
   });
 
   final RealtimeSnapshot snapshot;
   final VoidCallback? onRetry;
+
+  /// 원천 방면 문자열과 대조할 한국어 인접역명.
   final String? previousStation;
   final String? nextStation;
+
+  /// 화면 표시용 번역 인접역명. 없으면 [previousStation]·[nextStation]을 쓴다.
+  final String? previousStationDisplayName;
+  final String? nextStationDisplayName;
 
   /// 호선 id별 이전·다음 역 문맥. 환승역에서도 호선마다 다른 방면으로 묶는다.
   final Map<String, StationDirectionContext> lineDirectionContexts;
@@ -53,6 +61,8 @@ class StationRealtimeSummary extends StatelessWidget {
             l10n: l10n,
             previousStation: previousStation,
             nextStation: nextStation,
+            previousStationDisplayName: previousStationDisplayName,
+            nextStationDisplayName: nextStationDisplayName,
             lineDirectionContexts: lineDirectionContexts,
           );
 
@@ -300,9 +310,15 @@ List<_RealtimeGroup> _groupRealtimeArrivals(
   required AppLocalizations l10n,
   String? previousStation,
   String? nextStation,
+  String? previousStationDisplayName,
+  String? nextStationDisplayName,
   Map<String, StationDirectionContext> lineDirectionContexts = const {},
 }) {
   final map = <String, List<RealtimeArrival>>{};
+  final fallbackPreviousDisplayName = _trimmedOrNull(
+    previousStationDisplayName,
+  );
+  final fallbackNextDisplayName = _trimmedOrNull(nextStationDisplayName);
   for (final arrival in arrivals) {
     final lineContext = lineDirectionContexts[arrival.lineId];
     final previous = _trimmedOrNull(
@@ -320,7 +336,7 @@ List<_RealtimeGroup> _groupRealtimeArrivals(
             nameZhHans: lineContext.previousStationZhHans,
             nameZhHant: lineContext.previousStationZhHant,
           )
-        : previous;
+        : (fallbackPreviousDisplayName ?? previous);
     final displayNext = lineContext != null && next != null
         ? localizedStationName(
             l10n,
@@ -330,7 +346,7 @@ List<_RealtimeGroup> _groupRealtimeArrivals(
             nameZhHans: lineContext.nextStationZhHans,
             nameZhHant: lineContext.nextStationZhHant,
           )
-        : next;
+        : (fallbackNextDisplayName ?? next);
     final dir = _resolveDirectionLabel(
       arrival,
       l10n,

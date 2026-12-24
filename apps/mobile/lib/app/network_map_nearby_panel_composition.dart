@@ -158,6 +158,8 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
             ),
             leftName: leftName,
             rightName: rightName,
+            leftRawName: adjacentStations.leftName,
+            rightRawName: adjacentStations.rightName,
             onOpenDirection: onOpenTimetable,
             now: now,
           )
@@ -166,6 +168,8 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
             loading: timetableLoading,
             leftName: leftName,
             rightName: rightName,
+            leftRawName: adjacentStations.leftName,
+            rightRawName: adjacentStations.rightName,
             expressBadgeBuilder: () => const ServicePatternBadge.express(),
             onOpenDirection: onOpenTimetable,
             now: now,

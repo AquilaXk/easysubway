@@ -73,6 +73,8 @@ class NearbyTimetablePanel extends StatefulWidget {
     required this.data,
     required this.leftName,
     required this.rightName,
+    this.leftRawName,
+    this.rightRawName,
     required this.expressBadgeBuilder,
     this.loading = false,
     this.onOpenDirection,
@@ -88,6 +90,10 @@ class NearbyTimetablePanel extends StatefulWidget {
   final bool loading;
   final String? leftName;
   final String? rightName;
+
+  /// 원천 방면 문자열과 대조할 한국어 역명. 없으면 표시 이름으로 대조한다.
+  final String? leftRawName;
+  final String? rightRawName;
   final Widget Function() expressBadgeBuilder;
   final VoidCallback? onOpenDirection;
   final DateTime? now;
@@ -181,6 +187,10 @@ class _NearbyTimetablePanelState extends State<NearbyTimetablePanel>
       widget.data,
       _effectiveNow,
       l10n,
+      leftName: widget.leftName,
+      rightName: widget.rightName,
+      leftRawName: widget.leftRawName,
+      rightRawName: widget.rightRawName,
     );
     final dataGroups = <List<_NextTimetableDeparture>>[];
     for (final departure in departures) {
@@ -276,11 +286,41 @@ class _NextTimetableDeparture {
   final bool isServiceEnded;
 }
 
+String _localizedTimetableDirectionLabel(
+  String rawDirection,
+  AppLocalizations l10n, {
+  String? leftName,
+  String? rightName,
+  String? leftRawName,
+  String? rightRawName,
+}) {
+  final rawLeft = (leftRawName ?? leftName)?.trim() ?? '';
+  final rawRight = (rightRawName ?? rightName)?.trim() ?? '';
+  final displayLeft = (leftName ?? leftRawName)?.trim() ?? '';
+  final displayRight = (rightName ?? rightRawName)?.trim() ?? '';
+  if (rawLeft.isNotEmpty && rawDirection.contains(rawLeft)) {
+    return l10n.realtimeDirectionToward(
+      displayLeft.isNotEmpty ? displayLeft : rawLeft,
+    );
+  }
+  if (rawRight.isNotEmpty && rawDirection.contains(rawRight)) {
+    return l10n.realtimeDirectionToward(
+      displayRight.isNotEmpty ? displayRight : rawRight,
+    );
+  }
+  final cleanDirection = rawDirection.replaceAll('방면', '').trim();
+  return l10n.realtimeDirectionToward(cleanDirection);
+}
+
 List<_NextTimetableDeparture> _nextTimetableDepartures(
   NearbyTimetablePanelData? data,
   DateTime now,
-  AppLocalizations l10n,
-) {
+  AppLocalizations l10n, {
+  String? leftName,
+  String? rightName,
+  String? leftRawName,
+  String? rightRawName,
+}) {
   if (data == null) {
     return const [];
   }
@@ -301,8 +341,14 @@ List<_NextTimetableDeparture> _nextTimetableDepartures(
     final rawDirection = direction.name.trim().isEmpty
         ? direction.departures.first.directionName.trim()
         : direction.name.trim();
-    final cleanDirection = rawDirection.replaceAll('방면', '').trim();
-    final label = l10n.realtimeDirectionToward(cleanDirection);
+    final label = _localizedTimetableDirectionLabel(
+      rawDirection,
+      l10n,
+      leftName: leftName,
+      rightName: rightName,
+      leftRawName: leftRawName,
+      rightRawName: rightRawName,
+    );
 
     List<_NextTimetableDeparture> departures = [];
 

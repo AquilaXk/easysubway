@@ -1,3 +1,4 @@
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,6 +61,41 @@ void main() {
 
     final countOnly = _facility(name: '엘리베이터 설치 정보', description: '3대 설치 운영');
     expect(countOnly.detailLocationLabel, '');
+  });
+
+  test('상세 위치 숨김 판정은 표시 언어와 무관하게 원천 설명으로 결정한다', () {
+    for (final locale in const [
+      Locale('ko'),
+      Locale('en'),
+      Locale('ja'),
+      Locale('zh'),
+    ]) {
+      final l10n = lookupAppLocalizations(locale);
+      final language = locale.languageCode;
+      expect(
+        _facility(description: '3대 설치 운영').detailLocationLabelOf(l10n),
+        '',
+        reason: '$language count-only description',
+      );
+      expect(
+        _facility(
+          description: '미설치 (count=0) 공공데이터 API 기준',
+        ).detailLocationLabelOf(l10n),
+        '',
+        reason: '$language not-installed description',
+      );
+      expect(
+        _facility(description: '아이센터측(B2)').detailLocationLabelOf(l10n),
+        '아이센터측 (B2)',
+        reason: '$language concrete location',
+      );
+    }
+    expect(
+      _facility(
+        description: '3대 설치 운영',
+      ).accessibilitySummaryValueOf(lookupAppLocalizations(const Locale('en'))),
+      '3 installed',
+    );
   });
 
   test('교통약자정보 값은 위치 설명·설치 대수·층·설치 순으로 정리한다', () {
