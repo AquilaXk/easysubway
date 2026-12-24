@@ -574,7 +574,7 @@ jobs:
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "21.0.13.1+2"
           cache: gradle
           cache-dependency-path: |
             .fvmrc

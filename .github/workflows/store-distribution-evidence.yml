@@ -40,7 +40,7 @@ jobs:
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "21.0.13.1+2"
       - name: Validate tracked metadata without credentials or writes
         run: |
           jq -e '.schemaVersion == 1 and .androidApplicationId == "com.easysubway.app"' \

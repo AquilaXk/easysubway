@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BASELINE_CANDIDATE_LIMIT, BASELINE_RUN_LIMIT } from './journey-benchmark-previous.mjs';
 import { jobBlock, stepNames, step, steps, stepUses, withoutComments } from './workflow-structure.mjs';
@@ -59,6 +59,34 @@ test('backend release workflow reads the same backend Gradle cache key read-only
     2,
     'preflight and release jobs must run bootJar through backend-ci.init.gradle',
   );
+});
+
+test('backend release workflow pins the same exact Java version as the shared composite instead of resolving a floating major from remote', () => {
+  const release = workflowOf('backend-release-artifacts');
+  const compositeVersion = composite.match(/java-version: "([^"]+)"/)?.[1];
+  assert.equal(compositeVersion, '21.0.13.1+2');
+  const releaseVersions = [...release.matchAll(/^\s+java-version: "([^"]+)"$/gm)].map(([, version]) => version);
+  assert.equal(releaseVersions.length, 2, 'preflight and release jobs must declare their Java version');
+  for (const version of releaseVersions) assert.equal(version, compositeVersion);
+  assert.doesNotMatch(withoutComments(release), /java-version: "21"/);
+});
+
+test('every workflow pins the same exact Java version as the shared composite instead of a floating major', () => {
+  const compositeVersion = composite.match(/java-version: "([^"]+)"/)?.[1];
+  assert.equal(compositeVersion, '21.0.13.1+2');
+  const workflowDir = new URL('../../.github/workflows/', import.meta.url);
+  const workflows = readdirSync(workflowDir).filter((name) => /\.ya?ml$/u.test(name)).sort();
+  assert.ok(workflows.length > 0, 'workflow directory must contain workflow files');
+  let declarations = 0;
+  for (const name of workflows) {
+    const code = withoutComments(readFileSync(new URL(name, workflowDir), 'utf8'));
+    for (const [, version] of code.matchAll(/^\s+java-version:\s*["']?([^"'\s#]+)["']?\s*$/gm)) {
+      declarations += 1;
+      assert.match(version, /^\d+\.\d+\.\d+(?:[.+-][0-9A-Za-z.+-]+)*$/u, `${name} declares non-exact Java version ${version}`);
+      assert.equal(version, compositeVersion, `${name} must declare the composite Java version`);
+    }
+  }
+  assert.ok(declarations > 0, 'workflows must declare java-version explicitly');
 });
 
 test('every backend workflow reaches setup through the composite and keeps no inline copy of its steps', () => {

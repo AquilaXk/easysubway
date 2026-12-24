@@ -391,7 +391,7 @@ test("Gradle·Flutter SDK·pub 캐시가 Flutter를 쓰는 모든 lane에 걸려
     assert.match(flutter, /^ {10}flutter-version-file: \.fvmrc\n {10}cache: true$/mu, id);
   }
   for (const id of ["android-build"]) {
-    assert.match(stepBlock(jobBlock(id), "Set up Java"), /^ {10}java-version: "21"\n {10}cache: gradle$/mu, id);
+    assert.match(stepBlock(jobBlock(id), "Set up Java"), /^ {10}java-version: "21\.0\.13\.1\+2"\n {10}cache: gradle$/mu, id);
   }
 });
 
