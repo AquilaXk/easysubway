@@ -443,8 +443,8 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
   // #919: 부산 40·대구 노선별 40(×3)·대전 32, 모두 192행의 KASI 공휴일 예외를 더한다.
   // #938: 광주 보관본 계약 창이 20261004~20261011로 옮겨 10-03(토→휴일) 예외 2행이 창 밖으로 빠진다.
   // #971: 광주 보관본 계약 창이 20261006~20261013으로 옮겨 10-05(대체공휴일) 예외 4행이 창 밖으로 빠진다.
-  // #1140: 달력 예외 기대값은 생산 팩의 예외 행이 아니라 보관된 KASI 공휴일 원문(retainedKasiHolidayDates)과
-  // 각 서비스의 요일 정의·창에서 유도한다. 개수 리터럴이 없어 연도·창이 바뀌어도 고칠 곳이 없다.
+  // #1140: 달력 예외 기대값은 생산 팩의 예외 행이 아니라 공휴일 원문(광주 보관본 계약의 KASI 월별 목록,
+  // 그 밖은 보관된 KASI 공휴일 원문)과 각 서비스의 요일 정의·창에서 유도한다. 개수 리터럴이 없어 연도·창이 바뀌어도 고칠 곳이 없다.
   const holidayDates = retainedKasiHolidayDates();
   const holidayYear = holidayDates[0].slice(0, 4);
   assert.ok(holidayDates.every((date) => date.startsWith(holidayYear)), "KASI 보관본은 한 해 목록이어야 한다");
@@ -463,9 +463,55 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
   for (const calendar of yearWideCalendars) {
     assert.deepEqual({ startDate: calendar.startDate, endDate: calendar.endDate }, yearWindow, `${calendar.serviceId} 연간 창이 잘렸다`);
   }
+  // 광주 KRIC 보관본도 확인 창이 7일 이동 창이라 연말에는 다음 해 1월(예: 20261225..20270101)로 넘어갈 수 있다.
+  // 원장 head 계약이 창과 KASI 월별 공휴일·명절 원문을 결속하므로 창은 계약과 정확히 일치해야 하고,
+  // 창이 걸친 모든 월에 KASI 공휴일 결속이 있어야 하며 기준 연도(holidayYear) 월은 보관된 KASI 원문과도 교차 일치해야 한다.
+  const sourceSnapshots = JSON.parse((await pinnedRead("tools/datapack/release/source-snapshots.json")).toString("utf8"));
+  const gwangjuHead = sourceSnapshots.find(({ snapshotId }) => snapshotId === retainedSnapshotId);
+  assert.ok(gwangjuHead?.retainedTimetableInputs?.contract?.calendar, "광주 보관본 계약 달력이 원장 head에 있어야 한다");
+  const gwangjuContract = gwangjuHead.retainedTimetableInputs.contract;
+  const gwangjuMonths = gwangjuContract.holidayCalendarEvidence?.months;
+  assert.ok(Array.isArray(gwangjuMonths) && gwangjuMonths.length > 0, "광주 보관본 KASI 월별 결속이 있어야 한다");
+  const gwangjuBoundMonths = new Map(gwangjuMonths.map((month) => [`${month.year}-${String(month.month).padStart(2, "0")}`, month]));
+  assert.deepEqual(
+    gwangjuContract.calendar.publicHolidayDates,
+    [...new Set(gwangjuMonths.flatMap(({ holidayDates }) => holidayDates))].sort(),
+    "광주 보관본 공휴일 목록이 KASI 월별 결속과 어긋난다",
+  );
+  assert.deepEqual(
+    gwangjuContract.calendar.festivalDates,
+    [...new Set(gwangjuMonths.flatMap(({ festivalDates }) => festivalDates))].sort(),
+    "광주 보관본 명절 목록이 KASI 월별 결속과 어긋난다",
+  );
+  for (const month of gwangjuMonths) {
+    if (month.year !== Number(holidayYear)) continue;
+    const ym = `${month.year}${String(month.month).padStart(2, "0")}`;
+    assert.deepEqual(
+      month.holidayDates,
+      holidayDates.filter((date) => date.startsWith(ym)),
+      `광주 보관본 ${month.year}-${String(month.month).padStart(2, "0")} KASI 공휴일이 보관 원문과 어긋난다`,
+    );
+  }
+  const gwangjuContractHolidayDates = gwangjuContract.calendar.publicHolidayDates;
   for (const calendar of gwangjuMovingCalendars) {
-    assert.ok(calendar.startDate >= yearWindow.startDate && calendar.endDate <= yearWindow.endDate && calendar.startDate <= calendar.endDate,
-      `${calendar.serviceId} 이동 창이 해당 연도 밖이다`);
+    assert.deepEqual(
+      { startDate: calendar.startDate, endDate: calendar.endDate },
+      { startDate: gwangjuContract.calendar.startDate, endDate: gwangjuContract.calendar.endDate },
+      `${calendar.serviceId} 이동 창이 광주 보관본 계약 달력과 어긋난다`,
+    );
+    assert.ok(calendar.startDate <= calendar.endDate, `${calendar.serviceId} 이동 창 시작·종료일이 잘못됐다`);
+    let year = Number(calendar.startDate.slice(0, 4));
+    let month = Number(calendar.startDate.slice(4, 6));
+    const endYm = `${calendar.endDate.slice(0, 4)}-${calendar.endDate.slice(4, 6)}`;
+    while (`${year}-${String(month).padStart(2, "0")}` <= endYm) {
+      const ym = `${year}-${String(month).padStart(2, "0")}`;
+      assert.ok(gwangjuBoundMonths.has(ym), `${calendar.serviceId} 이동 창 월 ${ym}의 KASI 공휴일 결속이 없다`);
+      month += 1;
+      if (month > 12) {
+        year += 1;
+        month = 1;
+      }
+    }
   }
   // 코레일 계획 시간표는 30일 이동 창이므로 연말에는 다음 해 1월(예: 20261204..20270103)로 넘어갈 수 있다.
   // 단, 스냅샷이 결속한 calendarWindow·KASI 월별 공휴일 범위(calendar.months)와 정확히 일치해야 하고,
@@ -536,10 +582,12 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
     expectedKorailExceptionsInHolidayYear.map(exceptionKey).sort(),
     "코레일 이동 창의 기준 연도 공휴일 예외가 보관된 KASI 원문과 어긋난다",
   );
+  const gwangjuServiceIds = new Set(gwangjuMovingCalendars.map(({ serviceId }) => serviceId));
   const expectedExceptions = [
     ...pack.serviceCalendars
       .filter(({ serviceId }) => !korailServiceIds.has(serviceId))
-      .flatMap((calendar) => expectedCalendarExceptions(calendar, holidayDates)),
+      .flatMap((calendar) => expectedCalendarExceptions(calendar,
+        gwangjuServiceIds.has(calendar.serviceId) ? gwangjuContractHolidayDates : holidayDates)),
     ...expectedKorailAllExceptions,
   ];
   assert.deepEqual(pack.serviceCalendarDates.map(exceptionKey).sort(), expectedExceptions.map(exceptionKey).sort());
@@ -549,7 +597,7 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
       serviceCalendars: pack.serviceCalendars,
       serviceCalendarDates: pack.serviceCalendarDates,
       transitTrips: pack.transitTrips,
-      holidayDates: [...new Set([...holidayDates, ...korailSnapshotHolidayDates])].sort(),
+      holidayDates: [...new Set([...holidayDates, ...gwangjuContractHolidayDates, ...korailSnapshotHolidayDates])].sort(),
     }),
     [],
     "연도 경계 포함 전체 공휴일 달력 불변식 위반이 없어야 한다",
