@@ -53,7 +53,7 @@ const ISSUE4_TITLE = '[Build][Backend][P1] current SpotBugs findings 정리·enf
 const BUILD_SCRIPT_DIGEST = 'e4b3f896dca5908a01e80d3568b9afd9dd3da0eb70cd05697974c95fe5175b5f';
 // SpotBugs job의 Java·계약 staging 단계가 들어 있는 composite. 내용이 바뀌면 이 digest를 함께 갱신해야 gate가 통과한다.
 const SETUP_COMPOSITE_PATH = '.github/actions/backend-setup/action.yml';
-const SETUP_COMPOSITE_DIGEST = 'ebad2b4a8790481491157e4f9657b09fe5d4faa04a4258b7b41c12d75be2d36a';
+const SETUP_COMPOSITE_DIGEST = 'e5b863cceb92c9f32eeede5cede6c216ca7195b2d2fc82bdc071e37a79124eb3';
 const SPOTBUGS_TEST_TRIGGERS = ['test output becomes packaged/runtime', 'custom source set mixes test and production outputs', 'bootJar or image admits test classes', 'Gradle source-set/classpath semantics change'];
 const EXCLUSION_TRIGGERS = ['source byte change', 'class/member/annotation or responsibility change', 'plugin/JDK/task/source-set change', 'broader class/package Match', 'Backend #4 remediation'];
 const FINAL_REQUIREMENTS = ['ignoreFailures=false', 'FIX_REQUIRED count 0', 'every remaining finding has an exact terminal disposition'];
