@@ -93,6 +93,11 @@ test("nationwide complete coverage permits a fully satisfied v1 scope", () => {
   const report = buildLaunchDenominatorReport(scope, passingEvidence());
   assert.equal(report.decision, "GO");
   assert.equal(report.nationwideBlocksV1, true);
+  assert.equal(report.nationwideFinalBlocksLaunch, true);
+  assert.deepEqual(report.scopes.nationwideFinalLaunchScope, {
+    id: scope.nationwideFinalLaunchScope.id,
+    sha256: canonicalScopeHash(scope.nationwideFinalLaunchScope),
+  });
   assert.deepEqual(report.blockers, []);
 });
 
@@ -414,6 +419,7 @@ test("malformed scope subsections produce explicit contract blockers without thr
     "verifiedAccessibilityScope",
     "routingLaunchScope",
     "nationwideRoadmapScope",
+    "nationwideFinalLaunchScope",
     "identityMatrix",
   ]) {
     for (const [label, malformed] of [["missing", null], ["empty", {}]]) {

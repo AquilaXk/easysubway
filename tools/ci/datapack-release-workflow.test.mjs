@@ -1111,6 +1111,7 @@ test("publish run은 remote artifact validation 뒤 최종 decision과 callback�
   assert.match(finalDecision, /final_decision_args\+=\(--current-manifest/);
   assert.match(finalDecision, /--release-evidence-bundle "\$\{EASYSUBWAY_RELEASE_EVIDENCE_BUNDLE\}"/);
   assert.match(finalDecision, /--launch-denominator-report "\$\{EASYSUBWAY_LAUNCH_DENOMINATOR_REPORT\}"/);
+  assert.match(finalDecision, /--production-scope release\/product-gates\/production-datapack-scope\.json/);
   assert.match(finalDecision, /\[\[ "\$\{publish_attempted\}" == "true" \]\]/);
   assert.match(yml, /node tools\/ci\/datapack-release-steps\.mjs write-release-decision-summary "\$\{decision\}"/);
   assert.match(stepsSource, /GITHUB_STEP_SUMMARY/);

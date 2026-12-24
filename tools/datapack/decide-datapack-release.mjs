@@ -1,9 +1,11 @@
 #!/usr/bin/env node
+import { existsSync, readFileSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { decideScheduledRun } from "./freshness-policy.mjs";
+import { canonicalScopeHash } from "./build-launch-denominator-report.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -23,6 +25,7 @@ export function evaluateReleaseDecision({
   releaseEvidenceBundle = null,
   launchDenominatorReport = null,
   launchDenominatorReportSha256 = null,
+  nationwideFinalReceipt = null,
 }) {
   const evaluatedMillis = requiredUtcInstant(evaluationAt, "evaluationAt");
   const candidateIdentity = stableManifestIdentity(candidateManifest);
@@ -105,6 +108,129 @@ export function evaluateReleaseDecision({
     ...(nationwideAttestation ?? {}),
     reasonCodes,
     evaluationAt: new Date(evaluatedMillis).toISOString(),
+    ...(nationwideFinalReceipt == null ? {} : { nationwideFinalReceipt }),
+  };
+}
+
+export function verifiedNationwideFinalReceipt({
+  candidateManifestRaw,
+  buildSpecRaw,
+  releaseEvidenceBundleRaw,
+  releaseEvidenceBundle,
+  launchReportRaw,
+  launchReport,
+  productionScope,
+}) {
+  const candidateManifest = parseRawJson(candidateManifestRaw, "candidate manifest");
+  const buildSpec = parseRawJson(buildSpecRaw, "build spec");
+  const bundle = releaseEvidenceBundle
+    ?? parseRawJson(releaseEvidenceBundleRaw, "release evidence bundle");
+  const report = launchReport ?? parseRawJson(launchReportRaw, "launch denominator report");
+  const finalScope = productionScope?.nationwideFinalLaunchScope;
+  if (!finalScope || finalScope.blocksRoutingLaunch !== true) {
+    throw new Error("production scope nationwide final launch scope must block launch");
+  }
+  if (typeof finalScope.id !== "string" || finalScope.id.length === 0) {
+    throw new Error("production scope nationwide final launch scope id is required");
+  }
+  if (!isSha256(finalScope.targetsSha256)) {
+    throw new Error("production scope nationwide final launch scope targetsSha256 must be sha256");
+  }
+  const pack = candidateManifest?.packs?.[0];
+  const candidateId = `${requiredString(pack?.id, "candidate manifest pack.id")}@${requiredString(String(pack?.version ?? ""), "candidate manifest pack.version")}`;
+  const buildCandidateId = requiredString(buildSpec?.candidateId, "build spec candidateId");
+  const candidateBuilderGitSha = requiredString(buildSpec?.builderGitSha, "build spec builderGitSha");
+  const buildSpecSha256 = sha256(buildSpecRaw);
+  const candidateManifestSha256 = sha256(candidateManifestRaw);
+  const sourceSnapshotSetHash = requiredSha256(buildSpec?.sourceSnapshotSetHash, "build spec sourceSnapshotSetHash");
+  const sourceEvidenceSha256 = requiredSha256(
+    bundle?.normalizedSourceInventorySha256,
+    "release evidence bundle normalizedSourceInventorySha256",
+  );
+  if (bundle?.schemaVersion !== 1 || bundle?.artifactKind !== "datapack-release-evidence-bundle") {
+    throw new Error("release evidence bundle identity mismatch");
+  }
+  for (const [label, actual, expected] of [
+    ["candidate id", bundle.candidateId, candidateId],
+    ["build candidate id", bundle.buildCandidateId, buildCandidateId],
+    ["candidate builder git sha", bundle.candidateBuilderGitSha, candidateBuilderGitSha],
+    ["build spec sha256", bundle.buildSpecSha256, buildSpecSha256],
+    ["manifest sha256", bundle.manifestSha256, candidateManifestSha256],
+    ["source snapshot set hash", bundle.sourceSnapshotSetHash, sourceSnapshotSetHash],
+  ]) {
+    if (actual !== expected) throw new Error(`release evidence bundle ${label} mismatch`);
+  }
+  const expectedScopeSha256 = canonicalScopeHash(finalScope);
+  const reportScope = report?.scopes?.nationwideFinalLaunchScope;
+  if (reportScope?.id !== finalScope.id) {
+    throw new Error("nationwide final report scope id mismatch");
+  }
+  if (reportScope?.sha256 !== expectedScopeSha256) {
+    throw new Error("nationwide final report scope sha256 mismatch");
+  }
+  const reportRoadmapScope = report?.scopes?.nationwideRoadmapScope;
+  const scopeMatches = (scope) => (
+    scope != null
+    && bundle.nationwideRoadmapScopeId === scope.id
+    && bundle.nationwideRoadmapScopeSha256 === scope.sha256
+  );
+  if (!scopeMatches(reportScope) && !scopeMatches(reportRoadmapScope)) {
+    if (bundle.nationwideRoadmapScopeId !== reportScope?.id) {
+      throw new Error("nationwide final bundle scope id mismatch");
+    }
+    throw new Error("nationwide final bundle scope sha256 mismatch");
+  }
+  if (!isSha256(bundle.nationwideTargetsSha256)) {
+    throw new Error("nationwide final bundle targets sha256 mismatch");
+  }
+  const reportTargetsSha256 = report?.evaluatorInput?.nationwide?.targetsSha256;
+  if (reportTargetsSha256 != null && bundle.nationwideTargetsSha256 !== reportTargetsSha256) {
+    throw new Error("nationwide final bundle targets sha256 mismatch");
+  }
+  const targetFileSha256 = finalScope.targets && existsSync(finalScope.targets)
+    ? sha256(readFileSync(finalScope.targets))
+    : null;
+  const allowedTargetsSha256 = new Set([
+    finalScope.targetsSha256,
+    ...(targetFileSha256 ? [targetFileSha256] : []),
+  ]);
+  if (!allowedTargetsSha256.has(bundle.nationwideTargetsSha256)) {
+    throw new Error("nationwide final bundle targets sha256 mismatch");
+  }
+  for (const [label, actual, expected] of [
+    ["launch denominator decision", bundle.launchDenominatorDecision, report?.decision],
+    ["launch report sha256", bundle.launchDenominatorReportSha256, sha256(launchReportRaw)],
+  ]) {
+    if (actual !== expected) throw new Error(`nationwide final ${label} mismatch`);
+  }
+  if (report.decision !== "GO") throw new Error("nationwide final launch denominator decision must be GO");
+  const reportBinding = report.evaluatorInput?.candidateBinding;
+  for (const [label, actual, expected] of [
+    ["report candidate id", reportBinding?.packCandidateId, candidateId],
+    ["report build candidate id", reportBinding?.buildCandidateId, buildCandidateId],
+    ["report candidate builder git sha", reportBinding?.candidateBuilderGitSha, candidateBuilderGitSha],
+    ["report build spec sha256", reportBinding?.buildSpecSha256, buildSpecSha256],
+    ["report manifest sha256", reportBinding?.manifestSha256, candidateManifestSha256],
+    ["report source evidence sha256", reportBinding?.sourceEvidence?.sha256, sourceEvidenceSha256],
+  ]) {
+    if (actual !== expected) throw new Error(`nationwide final ${label} mismatch`);
+  }
+  return {
+    schemaVersion: 1,
+    artifactKind: "nationwide-final-launch-receipt",
+    releaseEvidenceBundleSha256: sha256(releaseEvidenceBundleRaw),
+    candidateId,
+    buildCandidateId,
+    candidateBuilderGitSha,
+    buildSpecSha256,
+    candidateManifestSha256,
+    sourceSnapshotSetHash,
+    sourceEvidenceSha256,
+    nationwideRoadmapScopeId: finalScope.id,
+    nationwideRoadmapScopeSha256: expectedScopeSha256,
+    nationwideTargetsSha256: finalScope.targetsSha256,
+    launchDenominatorDecision: report.decision,
+    launchDenominatorReportSha256: sha256(launchReportRaw),
   };
 }
 
@@ -142,9 +268,21 @@ function selectNationwideAttestation({
   if (!isSha256(releaseEvidenceBundle.nationwideTargetsSha256)) {
     throw new Error("release evidence bundle nationwide targets hash must be sha256");
   }
-  const nationwideScope = launchDenominatorReport.scopes?.nationwideRoadmapScope;
-  if (!nationwideScope || typeof nationwideScope.id !== "string" || nationwideScope.id.length === 0
-    || !isSha256(nationwideScope.sha256)) {
+  const validScope = (scope) => scope && typeof scope.id === "string" && scope.id.length > 0
+    && isSha256(scope.sha256);
+  const bundleScopeMatches = (scope) => validScope(scope)
+    && releaseEvidenceBundle.nationwideRoadmapScopeId === scope.id
+    && releaseEvidenceBundle.nationwideRoadmapScopeSha256 === scope.sha256;
+  let nationwideScope = launchDenominatorReport.scopes?.nationwideRoadmapScope;
+  let scopeLabel = "nationwide roadmap scope";
+  if (!bundleScopeMatches(nationwideScope)) {
+    const finalScope = launchDenominatorReport.scopes?.nationwideFinalLaunchScope;
+    if (bundleScopeMatches(finalScope)) {
+      nationwideScope = finalScope;
+      scopeLabel = "nationwide launch scope";
+    }
+  }
+  if (!validScope(nationwideScope)) {
     throw new Error("launch denominator report nationwide roadmap scope is invalid");
   }
   if (!new Set(["GO", "NO_GO"]).has(launchDenominatorReport.decision)) {
@@ -155,8 +293,8 @@ function selectNationwideAttestation({
     throw new Error("release evidence bundle nationwide targets hash binding mismatch");
   }
   for (const [field, expected, label] of [
-    ["nationwideRoadmapScopeId", nationwideScope.id, "nationwide roadmap scope"],
-    ["nationwideRoadmapScopeSha256", nationwideScope.sha256, "nationwide roadmap scope"],
+    ["nationwideRoadmapScopeId", nationwideScope.id, scopeLabel],
+    ["nationwideRoadmapScopeSha256", nationwideScope.sha256, scopeLabel],
     ["launchDenominatorDecision", launchDenominatorReport.decision, "launch denominator decision"],
     ["launchDenominatorReportSha256", launchDenominatorReportSha256, "launch denominator report sha256"],
   ]) {
@@ -280,11 +418,38 @@ async function main(argv) {
   const releaseRequest = await optionalJson(args.get("release-request"));
   const releaseEvidenceBundleDocument = await optionalJsonDocument(args.get("release-evidence-bundle"));
   const launchDenominatorReportDocument = await optionalJsonDocument(args.get("launch-denominator-report"));
+  const productionScopeDocument = await optionalJsonDocument(args.get("production-scope"));
   const freshnessPolicy = await optionalJson(args.get("freshness-policy"));
   const evaluationAt = args.get("evaluation-at") ?? new Date().toISOString();
   const strictValidationPassed = alertOnly || args.get("strict-validation-status") === "PASS";
   const publishAttempted = args.get("publish-attempted") === "true";
   const remoteValidationPassed = args.get("remote-validation-status") === "PASS";
+  const receiptInputPaths = [
+    "release-evidence-bundle",
+    "launch-denominator-report",
+    "production-scope",
+  ];
+  const providedReceiptInputs = receiptInputPaths.filter((name) => args.has(name));
+  if (publishAttempted && remoteValidationPassed
+    && providedReceiptInputs.length !== receiptInputPaths.length) {
+    throw new Error("finalized release decision requires a nationwide FINAL receipt");
+  }
+  if (providedReceiptInputs.length !== 0 && providedReceiptInputs.length !== receiptInputPaths.length) {
+    throw new Error("nationwide FINAL receipt requires --release-evidence-bundle, --launch-denominator-report, and --production-scope together");
+  }
+  let nationwideFinalReceipt = null;
+  if (providedReceiptInputs.length === receiptInputPaths.length) {
+    if (!buildSpecBytes) throw new Error("nationwide FINAL receipt requires --build-spec");
+    nationwideFinalReceipt = verifiedNationwideFinalReceipt({
+      candidateManifestRaw: candidateDocument.bytes,
+      buildSpecRaw: buildSpecBytes,
+      releaseEvidenceBundleRaw: releaseEvidenceBundleDocument.bytes,
+      releaseEvidenceBundle: releaseEvidenceBundleDocument.value,
+      launchReportRaw: launchDenominatorReportDocument.bytes,
+      launchReport: launchDenominatorReportDocument.value,
+      productionScope: productionScopeDocument.value,
+    });
+  }
   const decision = evaluateReleaseDecision({
     candidateManifest,
     currentManifest,
@@ -305,6 +470,7 @@ async function main(argv) {
     launchDenominatorReportSha256: launchDenominatorReportDocument == null
       ? null
       : sha256(launchDenominatorReportDocument.bytes),
+    nationwideFinalReceipt,
   });
 
   const outputPath = requiredArg(args, "output");
@@ -400,6 +566,17 @@ function requiredFixedDurationMillis(value) {
 function requiredSha256(value, label) {
   if (!isSha256(value)) throw new Error(`${label} must be sha256`);
   return value;
+}
+
+function parseRawJson(raw, label) {
+  if (typeof raw !== "string" && !Buffer.isBuffer(raw)) {
+    throw new Error(`${label} bytes are required`);
+  }
+  try {
+    return JSON.parse(raw.toString("utf8"));
+  } catch {
+    throw new Error(`${label} must be valid JSON`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

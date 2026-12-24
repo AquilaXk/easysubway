@@ -33,10 +33,12 @@ export function buildLaunchDenominatorReport(scope, evidence) {
     blockers,
     evaluatorInput,
     nationwideBlocksV1: true,
+    nationwideFinalBlocksLaunch: scope?.nationwideFinalLaunchScope?.blocksRoutingLaunch === true,
     scopes: {
       verifiedAccessibilityScope: scopeSummary(scope?.verifiedAccessibilityScope),
       routingLaunchScope: scopeSummary(scope?.routingLaunchScope),
       nationwideRoadmapScope: scopeSummary(scope?.nationwideRoadmapScope),
+      nationwideFinalLaunchScope: scopeSummary(scope?.nationwideFinalLaunchScope),
     },
     identityLinkage: {
       compatible: identityCompatible,
@@ -168,6 +170,7 @@ function collectV1Blockers(scope, evidence) {
     "verifiedAccessibilityScope",
     "routingLaunchScope",
     "nationwideRoadmapScope",
+    "nationwideFinalLaunchScope",
     "identityMatrix",
   ]) {
     const value = scope?.[subsection];
@@ -321,6 +324,16 @@ function validScopeSubsection(subsection, value) {
       && value.blocksRoutingLaunch === true
       && Number.isSafeInteger(value.launchRequiredCount)
       && value.launchRequiredCount > 0;
+  }
+  if (subsection === "nationwideFinalLaunchScope") {
+    return nonEmptyString(value.id)
+      && nonEmptyString(value.targets)
+      && /^[a-f0-9]{64}$/.test(value.targetsSha256 ?? "")
+      && nonEmptyStringSet(value.activeLaunchRequiredDomains)
+      && Number.isSafeInteger(value.launchRequiredCount)
+      && value.launchRequiredCount > 0
+      && value.requiredMissingCount === 0
+      && value.blocksRoutingLaunch === true;
   }
   return subsection === "identityMatrix"
     && nonEmptyStringSet(value.requiredSharedFields)

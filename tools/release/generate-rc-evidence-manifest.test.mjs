@@ -44,8 +44,15 @@ import {
   expectedMismatchBlockers,
   gateStatusBlockers,
   identityBlockers,
+  nationwideFinalReceiptBlockers,
   requiredOpenP0Count,
 } from "./lib/rc-evidence-blockers.mjs";
+import { readNationwideFinalReceipt } from "./lib/rc-evidence-datapack-binding.mjs";
+import { canonicalScopeHash } from "../datapack/build-launch-denominator-report.mjs";
+import {
+  evaluateReleaseDecision,
+  verifiedNationwideFinalReceipt,
+} from "../datapack/decide-datapack-release.mjs";
 import {
   assertComponentCandidateIdentity,
   normalizeCandidateIdentityInteger,
@@ -622,5 +629,169 @@ test("분할된 gate·datapack·identityLinkage·system-release 모듈은 SATISF
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("decision의 nationwideFinalReceipt를 RC 생성기가 소비하면 receipt·identity blocker가 사라진다", () => {
+  const candidateManifest = {
+    manifestVersion: 2,
+    channel: "production",
+    releaseSequence: 11,
+    publishedAt: "2026-07-14T00:00:00.000Z",
+    expiresAt: "2026-08-14T00:00:00.000Z",
+    packs: [{
+      id: "capital",
+      version: "1",
+      sha256: sha("a"),
+      sqliteSha256: sha("b"),
+      schemaVersion: "1",
+      sourceInventory: [{ id: "source-a", updatedAt: "2026-07-14T00:00:00.000Z", fields: ["station"] }],
+    }],
+  };
+  const buildSpec = {
+    candidateId: "candidate-10",
+    builderGitSha: "1".repeat(40),
+    sourceSnapshotSetHash: sha("c"),
+    approvedAliasLedgerHash: sha("d"),
+  };
+  const finalLaunchScope = {
+    id: "nationwide_final_launch_v1",
+    targets: "tools/datapack/nationwide-coverage-targets.json",
+    targetsSha256: sha("8"),
+    activeLaunchRequiredDomains: [
+      "station_line_membership",
+      "route_graph_topology",
+      "accessibility_facilities",
+      "realtime_arrivals",
+      "schedule_timetable",
+      "route_map_positions",
+    ],
+    launchRequiredCount: 270,
+    requiredMissingCount: 0,
+    blocksRoutingLaunch: true,
+  };
+  const productionScope = { nationwideFinalLaunchScope: finalLaunchScope };
+  const candidateManifestRaw = Buffer.from(JSON.stringify(candidateManifest));
+  const buildSpecRaw = Buffer.from(JSON.stringify(buildSpec));
+  const buildSpecSha256 = createHash("sha256").update(buildSpecRaw).digest("hex");
+  const candidateManifestSha256 = createHash("sha256").update(candidateManifestRaw).digest("hex");
+  const finalScopeSha256 = canonicalScopeHash(finalLaunchScope);
+  const launchReportRaw = Buffer.from(JSON.stringify({
+    decision: "GO",
+    scopes: {
+      nationwideFinalLaunchScope: {
+        id: finalLaunchScope.id,
+        sha256: finalScopeSha256,
+      },
+    },
+    evaluatorInput: {
+      nationwide: { targetsSha256: finalLaunchScope.targetsSha256 },
+      candidateBinding: {
+        packCandidateId: "capital@1",
+        buildCandidateId: "candidate-10",
+        candidateBuilderGitSha: buildSpec.builderGitSha,
+        buildSpecSha256,
+        manifestSha256: candidateManifestSha256,
+        sourceEvidence: { sha256: sha("7") },
+      },
+    },
+  }));
+  const releaseEvidenceBundleRaw = Buffer.from(JSON.stringify({
+    schemaVersion: 1,
+    artifactKind: "datapack-release-evidence-bundle",
+    candidateId: "capital@1",
+    buildCandidateId: "candidate-10",
+    candidateBuilderGitSha: buildSpec.builderGitSha,
+    buildSpecSha256,
+    manifestSha256: candidateManifestSha256,
+    releaseSequence: 11,
+    sourceSnapshotSetHash: buildSpec.sourceSnapshotSetHash,
+    normalizedSourceInventorySha256: sha("7"),
+    nationwideRoadmapScopeId: finalLaunchScope.id,
+    nationwideRoadmapScopeSha256: finalScopeSha256,
+    nationwideTargetsSha256: finalLaunchScope.targetsSha256,
+    launchDenominatorDecision: "GO",
+    launchDenominatorReportSha256: createHash("sha256").update(launchReportRaw).digest("hex"),
+  }));
+  const receipt = verifiedNationwideFinalReceipt({
+    candidateManifestRaw,
+    buildSpecRaw,
+    releaseEvidenceBundleRaw,
+    releaseEvidenceBundle: JSON.parse(releaseEvidenceBundleRaw),
+    launchReportRaw,
+    launchReport: JSON.parse(launchReportRaw),
+    productionScope,
+  });
+  const decision = evaluateReleaseDecision({
+    candidateManifest,
+    currentManifest: null,
+    candidateManifestSha256,
+    currentManifestSha256: null,
+    buildSpec,
+    buildSpecSha256,
+    releaseRequest: {
+      artifactKind: "datapack-release-request",
+      candidateId: "candidate-10",
+      buildSpecSha256,
+      sourceSnapshotSetHash: buildSpec.sourceSnapshotSetHash,
+      approvedLedgerHash: buildSpec.approvedAliasLedgerHash,
+      requestedBy: "data-operator",
+      approvedBy: "release-approver",
+      approvalId: "approval-10",
+      targetChannel: "production",
+    },
+    strictValidationPassed: true,
+    publishAttempted: true,
+    remoteValidationPassed: true,
+    evaluationAt: "2026-07-15T00:00:00.000Z",
+    releaseEvidenceBundle: JSON.parse(releaseEvidenceBundleRaw),
+    launchDenominatorReport: JSON.parse(launchReportRaw),
+    launchDenominatorReportSha256: createHash("sha256").update(launchReportRaw).digest("hex"),
+    nationwideFinalReceipt: receipt,
+  });
+
+  assert.equal(decision.outcome, "PUBLISHED_AND_VERIFIED");
+  assert.deepEqual(readNationwideFinalReceipt(decision), receipt);
+  assert.deepEqual(nationwideFinalReceiptBlockers(receipt, finalLaunchScope, decision), []);
+
+  const identity = {
+    gitSha: headSha,
+    appVersionName: "1.0.9",
+    versionCode: "10009",
+    aabSha256: sha("1"),
+    aabPayloadSha256: sha("2"),
+    bundledDataManifestSha256: sha("0"),
+    dataPackManifestSha256: sha("3"),
+    dataPackArtifactSha256: sha("4"),
+    dataPackFallbackArtifactSha256: sha("5"),
+    sourceSnapshotSetHash: receipt.sourceSnapshotSetHash,
+    supportContactSetSha256: sha("6"),
+    releaseSequence: 11,
+    routeContractVersion: "route-map-contract-v1",
+    realtimeContractVersion: "realtime-contract-v1",
+    launchScopeId: "scope",
+    launchScopeSha256: sha("a"),
+    nationwideRoadmapScopeId: receipt.nationwideRoadmapScopeId,
+    nationwideRoadmapScopeSha256: receipt.nationwideRoadmapScopeSha256,
+    nationwideTargetsSha256: receipt.nationwideTargetsSha256,
+    launchDenominatorDecision: receipt.launchDenominatorDecision,
+    launchDenominatorReportSha256: receipt.launchDenominatorReportSha256,
+    nationwideFinalEvidenceBundleSha256: receipt.releaseEvidenceBundleSha256,
+    identityLinkageMatrixSha256: sha("b"),
+  };
+  assert.deepEqual(identityBlockers(identity).map(({ id }) => id), ["missing_backend_identity"]);
+
+  const contract = JSON.parse(
+    readFileSync(path.join(repoRoot, "release/product-gates/rc-evidence-manifest-contract.json"), "utf8"),
+  );
+  for (const field of [
+    "nationwideRoadmapScopeId",
+    "nationwideRoadmapScopeSha256",
+    "nationwideTargetsSha256",
+    "launchDenominatorDecision",
+    "launchDenominatorReportSha256",
+    "nationwideFinalEvidenceBundleSha256",
+  ]) {
+    assert.ok(contract.requiredRcIdentityFields.includes(field), `${field} must be required`);
   }
 });

@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
-import { evaluateReleaseDecision } from "./decide-datapack-release.mjs";
+import { canonicalScopeHash } from "./build-launch-denominator-report.mjs";
+import {
+  evaluateReleaseDecision,
+  verifiedNationwideFinalReceipt,
+} from "./decide-datapack-release.mjs";
 
 const hash = (value) => value.repeat(64);
 const evaluationAt = "2026-07-15T00:00:00.000Z";
@@ -32,6 +37,7 @@ function manifest(overrides = {}) {
 function buildSpec() {
   return {
     candidateId: "candidate-10",
+    builderGitSha: "1".repeat(40),
     sourceSnapshotSetHash: hash("c"),
     approvedAliasLedgerHash: hash("d"),
   };
@@ -450,6 +456,7 @@ async function runDecisionCli({
     writeFile(currentPath, JSON.stringify(current)),
     writeFile(buildSpecPath, JSON.stringify(buildSpec())),
   ]);
+  const buildSpecRaw = await readFile(buildSpecPath);
   const args = [
     "tools/datapack/decide-datapack-release.mjs",
     "--candidate-manifest", candidatePath,
@@ -468,17 +475,72 @@ async function runDecisionCli({
   if (attest) {
     const reportPath = path.join(dir, "launch-denominator-report.json");
     const bundlePath = path.join(dir, "release-evidence-bundle.json");
-    const attestation = releaseAttestation({
-      manifestSha256: sha(candidateBytes),
-      releaseSequence: candidate.releaseSequence,
-    });
-    const reportBytes = Buffer.from(JSON.stringify(attestation.launchDenominatorReport));
+    const productionScopePath = path.join(dir, "production-scope.json");
+    const spec = buildSpec();
+    const finalLaunchScope = {
+      id: "nationwide-final-v1",
+      targets: "tools/datapack/nationwide-coverage-targets.json",
+      targetsSha256: hash("8"),
+      activeLaunchRequiredDomains: [
+        "station_line_membership",
+        "route_graph_topology",
+        "accessibility_facilities",
+        "realtime_arrivals",
+        "schedule_timetable",
+        "route_map_positions",
+      ],
+      launchRequiredCount: 270,
+      requiredMissingCount: 0,
+      blocksRoutingLaunch: true,
+    };
+    const finalScopeSha256 = canonicalScopeHash(finalLaunchScope);
+    const candidateId = `${candidate.packs[0].id}@${candidate.packs[0].version}`;
+    const reportBytes = Buffer.from(JSON.stringify({
+      decision: "GO",
+      scopes: {
+        nationwideFinalLaunchScope: {
+          id: finalLaunchScope.id,
+          sha256: finalScopeSha256,
+        },
+      },
+      evaluatorInput: {
+        nationwide: { targetsSha256: finalLaunchScope.targetsSha256 },
+        candidateBinding: {
+          packCandidateId: candidateId,
+          buildCandidateId: spec.candidateId,
+          candidateBuilderGitSha: spec.builderGitSha,
+          buildSpecSha256: sha(buildSpecRaw),
+          manifestSha256: sha(candidateBytes),
+          sourceEvidence: { sha256: hash("7") },
+        },
+      },
+    }));
     await writeFile(reportPath, reportBytes);
     await writeFile(bundlePath, JSON.stringify({
-      ...attestation.releaseEvidenceBundle,
+      schemaVersion: 1,
+      artifactKind: "datapack-release-evidence-bundle",
+      candidateId,
+      buildCandidateId: spec.candidateId,
+      candidateBuilderGitSha: spec.builderGitSha,
+      buildSpecSha256: sha(buildSpecRaw),
+      manifestSha256: sha(candidateBytes),
+      releaseSequence: candidate.releaseSequence,
+      sourceSnapshotSetHash: spec.sourceSnapshotSetHash,
+      normalizedSourceInventorySha256: hash("7"),
+      nationwideRoadmapScopeId: finalLaunchScope.id,
+      nationwideRoadmapScopeSha256: finalScopeSha256,
+      nationwideTargetsSha256: finalLaunchScope.targetsSha256,
+      launchDenominatorDecision: "GO",
       launchDenominatorReportSha256: sha(reportBytes),
     }));
-    args.push("--launch-denominator-report", reportPath, "--release-evidence-bundle", bundlePath);
+    await writeFile(productionScopePath, JSON.stringify({
+      nationwideFinalLaunchScope: finalLaunchScope,
+    }));
+    args.push(
+      "--launch-denominator-report", reportPath,
+      "--release-evidence-bundle", bundlePath,
+      "--production-scope", productionScopePath,
+    );
   }
   const result = spawnSync(process.execPath, args, { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
@@ -558,4 +620,116 @@ test("CLI는 PUBLISHED_AND_VERIFIED에서는 stderr에 출력하지 않는다", 
   assert.equal(decision.outcome, "PUBLISHED_AND_VERIFIED");
   assert.deepEqual(decision.reasonCodes, ["PACK_PUBLISH_FRESHNESS_EXPIRED"]);
   assert.equal(result.stderr, "");
+});
+
+test("전국 FINAL receipt는 bundle·candidate·build spec·source·launch report bytes를 exact-bind한다", async () => {
+  const fixture = await runDecisionCli({
+    candidate: manifest({ releaseSequence: 11, packs: [changedPack()] }),
+    current: expiredCurrent(),
+    publishAttempted: true,
+    remoteValidationPassed: true,
+    attest: true,
+  });
+  const { decision } = fixture;
+  assert.equal(decision.outcome, "PUBLISHED_AND_VERIFIED");
+  assert.equal(decision.nationwideFinalReceipt.schemaVersion, 1);
+  assert.equal(decision.nationwideFinalReceipt.artifactKind, "nationwide-final-launch-receipt");
+  for (const field of [
+    "releaseEvidenceBundleSha256",
+    "buildSpecSha256",
+    "candidateManifestSha256",
+    "sourceSnapshotSetHash",
+    "sourceEvidenceSha256",
+    "nationwideRoadmapScopeSha256",
+    "nationwideTargetsSha256",
+    "launchDenominatorReportSha256",
+  ]) {
+    assert.match(decision.nationwideFinalReceipt[field], /^[a-f0-9]{64}$/, field);
+  }
+  assert.equal(decision.nationwideFinalReceipt.nationwideRoadmapScopeId, "nationwide-final-v1");
+  assert.equal(decision.nationwideFinalReceipt.launchDenominatorDecision, "GO");
+  assert.equal(decision.nationwideFinalReceipt.candidateId, "capital@1");
+  assert.equal(decision.nationwideFinalReceipt.buildCandidateId, "candidate-10");
+});
+
+test("CLI는 remote validation이 통과한 finalized decision에 receipt 입력이 없으면 fail closed한다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "datapack-release-decision-"));
+  const candidatePath = path.join(dir, "candidate.json");
+  const buildSpecPath = path.join(dir, "build-spec.json");
+  const outputPath = path.join(dir, "decision.json");
+  await Promise.all([
+    writeFile(candidatePath, JSON.stringify(manifest())),
+    writeFile(buildSpecPath, JSON.stringify(buildSpec())),
+  ]);
+  const result = spawnSync(process.execPath, [
+    "tools/datapack/decide-datapack-release.mjs",
+    "--candidate-manifest", candidatePath,
+    "--build-spec", buildSpecPath,
+    "--strict-validation-status", "PASS",
+    "--publish-attempted", "true",
+    "--remote-validation-status", "PASS",
+    "--evaluation-at", evaluationAt,
+    "--output", outputPath,
+  ], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /finalized release decision requires a nationwide FINAL receipt/);
+});
+
+test("전국 FINAL receipt producer는 report scope drift를 거부한다", () => {
+  const candidateManifestRaw = Buffer.from(JSON.stringify(manifest()));
+  const buildSpecRaw = Buffer.from(JSON.stringify(buildSpec()));
+  const finalScope = {
+    id: "nationwide-final-v1",
+    targets: "tools/datapack/nationwide-coverage-targets.json",
+    targetsSha256: hash("8"),
+    activeLaunchRequiredDomains: ["station_line_membership"],
+    launchRequiredCount: 270,
+    requiredMissingCount: 0,
+    blocksRoutingLaunch: true,
+  };
+  const productionScope = { nationwideFinalLaunchScope: finalScope };
+  const finalScopeSha256 = canonicalScopeHash(finalScope);
+  const buildSpecSha256 = createHash("sha256").update(buildSpecRaw).digest("hex");
+  const candidateManifestSha256 = createHash("sha256").update(candidateManifestRaw).digest("hex");
+  const launchReportRaw = Buffer.from(JSON.stringify({
+    decision: "GO",
+    scopes: {
+      nationwideFinalLaunchScope: { id: finalScope.id, sha256: hash("7") },
+    },
+    evaluatorInput: {
+      candidateBinding: {
+        packCandidateId: "capital@1",
+        buildCandidateId: "candidate-10",
+        candidateBuilderGitSha: buildSpec().builderGitSha,
+        buildSpecSha256,
+        manifestSha256: candidateManifestSha256,
+        sourceEvidence: { sha256: hash("7") },
+      },
+    },
+  }));
+  const releaseEvidenceBundleRaw = Buffer.from(JSON.stringify({
+    schemaVersion: 1,
+    artifactKind: "datapack-release-evidence-bundle",
+    candidateId: "capital@1",
+    buildCandidateId: "candidate-10",
+    candidateBuilderGitSha: buildSpec().builderGitSha,
+    buildSpecSha256,
+    manifestSha256: candidateManifestSha256,
+    normalizedSourceInventorySha256: hash("7"),
+    sourceSnapshotSetHash: hash("c"),
+    nationwideRoadmapScopeId: finalScope.id,
+    nationwideRoadmapScopeSha256: finalScopeSha256,
+    nationwideTargetsSha256: finalScope.targetsSha256,
+    launchDenominatorDecision: "GO",
+    launchDenominatorReportSha256: createHash("sha256").update(launchReportRaw).digest("hex"),
+  }));
+  assert.throws(() => verifiedNationwideFinalReceipt({
+    candidateManifestRaw,
+    buildSpecRaw,
+    releaseEvidenceBundleRaw,
+    releaseEvidenceBundle: JSON.parse(releaseEvidenceBundleRaw),
+    launchReportRaw,
+    launchReport: JSON.parse(launchReportRaw),
+    productionScope,
+  }), /nationwide final report scope sha256 mismatch/);
 });

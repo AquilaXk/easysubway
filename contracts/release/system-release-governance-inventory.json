@@ -4,7 +4,7 @@
   "files": [
     {
       "path": ".github/workflows/datapack-release.yml",
-      "sha256": "05c2a9acfb31741e0d9dd6b5981ec24c646f4204642f9c83891ad57b1e7461e0"
+      "sha256": "6896c57a2c1296897b2fb0abfcc699235e3beb8e595f8fa080fd622619089c2f"
     },
     {
       "path": ".github/workflows/release-artifacts.yml",
@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "b3d4a58a038af2b10858afb8f8daa8e3dd3737610267f4978e9cb3b80438426c"
+      "sha256": "db30204348f902bc5bb45d4f336d882012fb64e03ff3adcdb072c88f2a4db707"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",
@@ -96,7 +96,7 @@
     },
     {
       "path": "release/product-gates/rc-evidence-manifest-contract.json",
-      "sha256": "2d9521e4cb117540e5a54203462a2606e0633c8b5b02d387a464c548ab22ff9d"
+      "sha256": "a358994f73a94dc90be299073effd3d62cb35cc2bddeb7b70908b0656638d93e"
     },
     {
       "path": "release/product-gates/route-commercialization-gate.json",
@@ -116,7 +116,7 @@
     },
     {
       "path": "tools/datapack/build-launch-denominator-report.mjs",
-      "sha256": "bf54fec7b06ac6e2444253706775557554629ab6190e5586c8ba1e2871103bb0"
+      "sha256": "2a3839603406360a557d7e6f9ad554eb57eaca8a40d58b7c1e9e9fe08ef63d5b"
     },
     {
       "path": "tools/datapack/lib/manifest-validation.mjs",

@@ -306,6 +306,19 @@ function validateLaunchDenominatorReport(
   ) {
     throw new Error("nationwide roadmap must block v1 launch");
   }
+  if (
+    report.nationwideFinalBlocksLaunch !== true
+    || scope.nationwideFinalLaunchScope?.blocksRoutingLaunch !== true
+  ) {
+    throw new Error("nationwide final scope must block routing launch");
+  }
+  const finalReportScope = report.scopes?.nationwideFinalLaunchScope;
+  if (
+    finalReportScope?.id !== scope.nationwideFinalLaunchScope?.id
+    || finalReportScope?.sha256 !== canonicalScopeHash(scope.nationwideFinalLaunchScope)
+  ) {
+    throw new Error("launch denominator report nationwide final launch scope identity mismatch");
+  }
   if (bundle.nationwideTargetsSha256 !== nationwideTargetsSha256) {
     throw new Error("nationwide targets sha256 must match canonical targets bytes");
   }

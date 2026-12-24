@@ -1346,6 +1346,7 @@ jobs:
             final_decision_args+=(
               --release-evidence-bundle "${EASYSUBWAY_RELEASE_EVIDENCE_BUNDLE}"
               --launch-denominator-report "${EASYSUBWAY_LAUNCH_DENOMINATOR_REPORT}"
+              --production-scope release/product-gates/production-datapack-scope.json
             )
           fi
           node tools/datapack/decide-datapack-release.mjs "${final_decision_args[@]}"

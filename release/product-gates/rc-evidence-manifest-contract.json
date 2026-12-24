@@ -36,6 +36,7 @@
     "nationwideTargetsSha256",
     "launchDenominatorDecision",
     "launchDenominatorReportSha256",
+    "nationwideFinalEvidenceBundleSha256",
     "identityLinkageMatrixSha256"
   ],
   "backendIdentityFieldsAnyOf": ["backendImageDigest", "backendArtifactSha256"],
