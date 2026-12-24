@@ -18,6 +18,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
   }
 
   Future<void> _showNearestStationFanMenu() async {
+    final l10n = context.l10n;
     final requestToken = ++_nearestStationRequestToken;
     _nearbyLookupMessageTimer?.cancel();
     _nearbyLookupMessageTimer = null;
@@ -41,7 +42,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
       if (!isCurrentRequest()) {
         return;
       }
-      _showNearbyLookupMessage('현재 위치를 확인하지 못했어요.');
+      _showNearbyLookupMessage(l10n.searchLocationCheckFailed);
       return;
     }
     try {
@@ -49,7 +50,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
       if (!isCurrentRequest()) {
         return;
       }
-      final blockedMessage = location.nearbySearchBlockedMessage();
+      final blockedMessage = location.nearbySearchBlockedMessageOf(l10n);
       if (blockedMessage != null) {
         _showNearbyLookupMessage(blockedMessage);
         return;
@@ -62,7 +63,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
         return;
       }
       if (results.isEmpty) {
-        _showNearbyLookupMessage('주변 역을 찾지 못했어요.');
+        _showNearbyLookupMessage(l10n.searchNearbyEmpty);
         return;
       }
 
@@ -77,14 +78,14 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
           pendingResult.region) {
         // 경로 칸이 하나라도 있으면 지역을 바꾸지 않는다.
         if (!widget.routeDraftController.draft.isEmpty) {
-          _showNearbyLookupMessage('경로를 정한 뒤에는 지역을 바꿀 수 없어요.');
+          _showNearbyLookupMessage(l10n.networkMapRegionChangeLocked);
           return;
         }
         final matchingRegions = targetMap.data.regions
             .where((region) => region.displayName == pendingResult.region)
             .toList(growable: false);
         if (matchingRegions.length != 1) {
-          _showNearbyLookupMessage('주변 역을 불러오지 못했어요.');
+          _showNearbyLookupMessage(l10n.searchNearbyLoadFailed);
           return;
         }
         targetMap = await _loadMapForRegion(
@@ -100,13 +101,13 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
       if (!targetMap.data.stations.any(
         (station) => station.id == pendingResult.id,
       )) {
-        _showNearbyLookupMessage('주변 역을 불러오지 못했어요.');
+        _showNearbyLookupMessage(l10n.searchNearbyLoadFailed);
         return;
       }
 
       if (regionChanged) {
         if (!widget.routeDraftController.draft.isEmpty) {
-          _showNearbyLookupMessage('경로를 정한 뒤에는 지역을 바꿀 수 없어요.');
+          _showNearbyLookupMessage(l10n.networkMapRegionChangeLocked);
           return;
         }
         _updateState(() {
@@ -127,12 +128,12 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
       if (!isCurrentRequest()) {
         return;
       }
-      _showNearbyLookupMessage(error.message);
+      _showNearbyLookupMessage(error.messageOf(l10n));
     } on StationSearchException catch (error) {
       if (!isCurrentRequest()) {
         return;
       }
-      _showNearbyLookupMessage(error.message);
+      _showNearbyLookupMessage(error.messageOf(l10n));
     } catch (error, stackTrace) {
       reportMobileError(
         error,
@@ -142,7 +143,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
       if (!isCurrentRequest()) {
         return;
       }
-      _showNearbyLookupMessage('주변 역을 불러오지 못했어요.');
+      _showNearbyLookupMessage(l10n.searchNearbyLoadFailed);
     }
   }
 

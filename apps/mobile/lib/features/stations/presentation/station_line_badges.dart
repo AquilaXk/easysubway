@@ -147,7 +147,9 @@ class StationLineBadgeTab extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '${line.displayNameOf(context.l10n)} 선택',
+      label: context.l10n.stationLineSelectSemantics(
+        line.displayNameOf(context.l10n),
+      ),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(

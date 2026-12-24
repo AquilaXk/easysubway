@@ -561,7 +561,7 @@ String? _reportReceivedLabel(
   DateTime now,
   AppLocalizations l10n,
 ) {
-  final label = tryFormatServerDateTime(createdAt, now: now);
+  final label = tryFormatServerDateTimeOf(l10n, createdAt, now: now);
   return label == null ? null : l10n.inboxReceivedAt(label);
 }
 

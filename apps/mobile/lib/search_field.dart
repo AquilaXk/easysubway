@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'accessible_design.dart';
+import 'core/l10n/l10n.dart';
 import 'core/ui/app_svg_icon.dart';
 
 /// #2083 홈 노선도 편집 모드와 역 검색 화면의 입력 필드가 같은 시각 규격을
@@ -280,7 +281,7 @@ class EasySubwaySearchField extends StatelessWidget {
                         // 시각 박스 밖으로 넘치되 바깥 56px 터치타겟 안에
                         // 머물러 시각 박스 높이를 밀어 올리지 않는다.
                         return IconButton(
-                          tooltip: '텍스트 지우기',
+                          tooltip: context.l10n.searchFieldClearTooltip,
                           onPressed: onClear ?? editController.clear,
                           style: IconButton.styleFrom(
                             minimumSize: const Size.square(48),
@@ -386,7 +387,7 @@ class EasySubwaySearchBar extends StatelessWidget {
                   if (onBack != null)
                     IconButton(
                       key: backButtonKey,
-                      tooltip: '뒤로',
+                      tooltip: context.l10n.commonBack,
                       onPressed: onBack,
                       style: IconButton.styleFrom(
                         minimumSize: const Size.square(

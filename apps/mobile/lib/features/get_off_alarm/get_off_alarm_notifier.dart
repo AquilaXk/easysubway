@@ -1,12 +1,41 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/database/user/user_database.dart';
+import '../../core/l10n/app_localization_foundation.dart';
+import '../../core/l10n/app_locale_preference.dart';
+import '../../core/l10n/l10n.dart';
 import '../../mobile_error_reporter.dart';
+import '../settings/data/drift_app_locale_preference_store.dart';
 import 'get_off_alarm_schedule_mode.dart';
 import 'get_off_alarm_scheduler.dart';
+
+typedef GetOffAlarmL10nResolver = Future<AppLocalizations> Function();
+
+final _koGetOffAlarmL10n = lookupAppLocalizations(const Locale('ko'));
+
+Future<AppLocalizations> resolveGetOffAlarmL10n(
+  UserDatabase userDatabase,
+) async {
+  var mode = AppLocaleMode.system;
+  try {
+    mode = await DriftAppLocalePreferenceStore(
+      userDatabase: userDatabase,
+    ).readMode();
+  } on Object {
+    mode = AppLocaleMode.system;
+  }
+  final locale =
+      mode.explicitLocale?.locale ??
+      AppLocalePolicy.resolveSystemLocales(
+        WidgetsBinding.instance.platformDispatcher.locales,
+      ).locale;
+  return lookupAppLocalizations(locale);
+}
 
 /// 계산된 하차 알림을 실제 로컬 알림으로 예약/취소하는 어댑터.
 ///
@@ -67,7 +96,9 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
       AndroidScheduleMode mode,
     )?
     scheduleAlarm,
+    GetOffAlarmL10nResolver? l10nResolver,
   }) : _isAndroid = isAndroid ?? Platform.isAndroid,
+       _plugin = plugin,
        _initializePlugin =
            initializePlugin ??
            (() async {
@@ -84,20 +115,11 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
              return pending.map((request) => request.id).toList();
            }),
        _cancelId = cancelId ?? ((id) => plugin.cancel(id: id)),
-       _scheduleAlarm =
-           scheduleAlarm ??
-           ((id, title, body, fireAt, mode) => plugin.zonedSchedule(
-             id: id,
-             title: title,
-             body: body,
-             scheduledDate: tz.TZDateTime.from(fireAt, tz.local),
-             notificationDetails: const NotificationDetails(
-               android: _androidDetails,
-             ),
-             androidScheduleMode: mode,
-           ));
+       _scheduleAlarmOverride = scheduleAlarm,
+       _l10nResolver = l10nResolver ?? _defaultL10nResolver;
 
   final bool _isAndroid;
+  final FlutterLocalNotificationsPlugin _plugin;
   final Future<void> Function() _initializePlugin;
   final Future<List<int>> Function() _pendingIds;
   final Future<void> Function(int id) _cancelId;
@@ -107,26 +129,50 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
     String body,
     DateTime fireAt,
     AndroidScheduleMode mode,
-  )
-  _scheduleAlarm;
+  )?
+  _scheduleAlarmOverride;
+  final GetOffAlarmL10nResolver _l10nResolver;
+
+  static Future<AppLocalizations> _defaultL10nResolver() async =>
+      _koGetOffAlarmL10n;
 
   /// 하차 알림 전용 ID 범위 `[baseNotificationId, base + capacity)`.
   static const int baseNotificationId = 47660;
   static const int notificationCapacity = 64;
 
   static const String _channelId = 'get_off_alarm';
-  static const String _channelName = '하차 알림';
-  static const String _channelDescription = '도착·환승역 하차 시각을 알려줍니다.';
 
-  static const AndroidNotificationDetails _androidDetails =
+  AndroidNotificationDetails _androidDetails(AppLocalizations l10n) =>
       AndroidNotificationDetails(
         _channelId,
-        _channelName,
-        channelDescription: _channelDescription,
+        l10n.journeyAlarmTitle,
+        channelDescription: l10n.getOffAlarmChannelDescription,
         importance: Importance.max,
         priority: Priority.high,
         category: AndroidNotificationCategory.navigation,
       );
+
+  Future<void> _scheduleAlarm(
+    int id,
+    String title,
+    String body,
+    DateTime fireAt,
+    AndroidScheduleMode mode,
+    AppLocalizations l10n,
+  ) {
+    final override = _scheduleAlarmOverride;
+    if (override != null) {
+      return override(id, title, body, fireAt, mode);
+    }
+    return _plugin.zonedSchedule(
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.from(fireAt, tz.local),
+      notificationDetails: NotificationDetails(android: _androidDetails(l10n)),
+      androidScheduleMode: mode,
+    );
+  }
 
   Future<void>? _initialization;
 
@@ -157,6 +203,12 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
     }
     await _ensureInitialized();
     await cancelAll();
+    AppLocalizations l10n;
+    try {
+      l10n = await _l10nResolver();
+    } on Object {
+      l10n = _koGetOffAlarmL10n;
+    }
     final scheduleMode = androidScheduleModeFor(mode);
     var scheduledCount = 0;
     for (final alarm in alarms) {
@@ -168,10 +220,11 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
       try {
         await _scheduleAlarm(
           id,
-          _titleFor(alarm),
-          _bodyFor(alarm),
+          _titleFor(alarm, l10n),
+          _bodyFor(alarm, l10n),
           alarm.fireAt,
           scheduleMode,
+          l10n,
         );
         scheduledCount += 1;
       } on Exception catch (error, stackTrace) {
@@ -213,21 +266,21 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
         id < baseNotificationId + notificationCapacity;
   }
 
-  String _titleFor(ScheduledGetOffAlarm alarm) {
+  String _titleFor(ScheduledGetOffAlarm alarm, AppLocalizations l10n) {
     switch (alarm.kind) {
       case GetOffAlarmKind.destination:
-        return '곧 ${alarm.stationName} 도착';
+        return l10n.getOffAlarmDestinationTitle(alarm.stationName);
       case GetOffAlarmKind.transfer:
-        return '곧 ${alarm.stationName} 환승';
+        return l10n.getOffAlarmTransferTitle(alarm.stationName);
     }
   }
 
-  String _bodyFor(ScheduledGetOffAlarm alarm) {
+  String _bodyFor(ScheduledGetOffAlarm alarm, AppLocalizations l10n) {
     switch (alarm.kind) {
       case GetOffAlarmKind.destination:
-        return '내릴 준비를 하세요.';
+        return l10n.getOffAlarmDestinationBody;
       case GetOffAlarmKind.transfer:
-        return '환승할 준비를 하세요.';
+        return l10n.getOffAlarmTransferBody;
     }
   }
 }

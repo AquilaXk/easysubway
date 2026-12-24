@@ -73,7 +73,7 @@ class FacilityReportController extends ChangeNotifier {
       _emitState(
         FacilityReportState(
           status: FacilityReportViewStatus.failure,
-          message: error.message,
+          message: error.messageOf(labels),
         ),
       );
     } catch (error, stackTrace) {
@@ -122,7 +122,7 @@ class FacilityReportController extends ChangeNotifier {
       _emitState(
         FacilityReportState(
           status: FacilityReportViewStatus.failure,
-          message: error.message,
+          message: error.messageOf(labels),
           result: currentResult,
         ),
       );

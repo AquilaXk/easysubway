@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'ad_slot.dart';
 import 'ad_repository.dart';
 import '../../accessible_design.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/ui/app_svg_icon.dart';
 
 typedef AdImageLoader =
@@ -249,6 +250,7 @@ class _ActiveAdBannerState extends State<ActiveAdBanner>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final creative = _creative;
     final image = _image;
     if (creative == null || image == null) {
@@ -257,7 +259,7 @@ class _ActiveAdBannerState extends State<ActiveAdBanner>
 
     return Semantics(
       key: const Key('activeAdBannerTapTarget'),
-      label: '광고, ${creative.altText}',
+      label: '${l10n.adLabel}, ${creative.altText}',
       button: true,
       onTap: _openLanding,
       excludeSemantics: true,
@@ -289,9 +291,9 @@ class _ActiveAdBannerState extends State<ActiveAdBanner>
                       children: [
                         Row(
                           children: [
-                            const Text(
-                              '광고',
-                              style: TextStyle(
+                            Text(
+                              l10n.adLabel,
+                              style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: EasySubwayFontWeight.regular,
                               ),

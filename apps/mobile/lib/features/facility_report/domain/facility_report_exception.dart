@@ -16,6 +16,23 @@ class FacilityReportException implements Exception {
 
   final String message;
 
+  String messageOf(AppLocalizations l10n) {
+    final ko = _koFacilityExceptionL10n;
+    if (message == ko.facilityReportDescriptionRequired) {
+      return l10n.facilityReportDescriptionRequired;
+    }
+    if (message == ko.facilityReportSubmitFailure) {
+      return l10n.facilityReportSubmitFailure;
+    }
+    if (message == ko.facilityReportStatusFailure) {
+      return l10n.facilityReportStatusFailure;
+    }
+    if (message == ko.facilityReportListFailure) {
+      return l10n.facilityReportListFailure;
+    }
+    return message;
+  }
+
   @override
   String toString() => message;
 }

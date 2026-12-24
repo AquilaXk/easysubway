@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../accessible_design.dart';
+import '../l10n/l10n.dart';
 import 'app_svg_icon.dart';
 import 'line_mark.dart';
 
@@ -48,6 +49,7 @@ class NearbyStationLineBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final openDetail = onStationNameTap;
     final hasNeighborActions = onLeftNameTap != null || onRightNameTap != null;
     // 좌·우 이웃 탭이 있으면 자식 Semantics가 담당한다. 없으면 기존처럼
@@ -55,38 +57,45 @@ class NearbyStationLineBar extends StatelessWidget {
     if (hasNeighborActions) {
       return Semantics(
         container: true,
-        label: _semanticsLabel(),
-        child: _buildBar(excludeChildSemantics: false),
+        label: _semanticsLabel(l10n),
+        child: _buildBar(context, excludeChildSemantics: false),
       );
     }
+    final label = _semanticsLabel(l10n);
     return Semantics(
       container: true,
-      label: openDetail == null
-          ? _semanticsLabel()
-          : '${_semanticsLabel()}, 상세 보기',
+      label: openDetail == null ? label : l10n.nearbyStationDetailSuffix(label),
       button: openDetail != null,
       onTap: openDetail,
-      child: ExcludeSemantics(child: _buildBar(excludeChildSemantics: true)),
+      child: ExcludeSemantics(
+        child: _buildBar(context, excludeChildSemantics: true),
+      ),
     );
   }
 
-  String _semanticsLabel() {
+  String _semanticsLabel(AppLocalizations l10n) {
     final parts = <String>[];
     final left = leftName;
     if (left != null && left.isNotEmpty) {
-      parts.add('이전역 $left');
+      parts.add(l10n.nearbyStationPrevious(left));
     }
     parts.add(
-      badgeText.isEmpty ? '현재역 $stationName' : '현재역 $badgeText $stationName',
+      l10n.nearbyStationCurrent(
+        badgeText.isEmpty ? stationName : '$badgeText $stationName',
+      ),
     );
     final right = rightName;
     if (right != null && right.isNotEmpty) {
-      parts.add('다음역 $right');
+      parts.add(l10n.nearbyStationNext(right));
     }
     return parts.join(', ');
   }
 
-  Widget _buildBar({required bool excludeChildSemantics}) {
+  Widget _buildBar(
+    BuildContext context, {
+    required bool excludeChildSemantics,
+  }) {
+    final l10n = context.l10n;
     return LayoutBuilder(
       builder: (context, constraints) {
         final fullWidth = constraints.maxWidth;
@@ -126,9 +135,9 @@ class NearbyStationLineBar extends StatelessWidget {
             : math.min(badgeDiameter, lineMarkDefaultSize);
         final stationNameSize = (capsuleHeight * 0.42).clamp(16.0, 20.0);
         final openDetail = onStationNameTap;
-        final currentLabel = badgeText.isEmpty
-            ? '현재역 $stationName'
-            : '현재역 $badgeText $stationName';
+        final currentLabel = l10n.nearbyStationCurrent(
+          badgeText.isEmpty ? stationName : '$badgeText $stationName',
+        );
         final bar = Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Center(
@@ -157,7 +166,8 @@ class NearbyStationLineBar extends StatelessWidget {
                         Expanded(
                           child: _SideName(
                             name: leftName,
-                            semanticsPrefix: '이전역',
+                            isLeft: true,
+                            semanticsLabelBuilder: l10n.nearbyStationPrevious,
                             maxTrackHeight: barHeight,
                             onTap: onLeftNameTap,
                           ),
@@ -166,7 +176,7 @@ class NearbyStationLineBar extends StatelessWidget {
                           button: openDetail != null,
                           label: openDetail == null
                               ? currentLabel
-                              : '$currentLabel, 상세 보기',
+                              : l10n.nearbyStationDetailSuffix(currentLabel),
                           onTap: openDetail,
                           excludeSemantics: openDetail != null,
                           child: GestureDetector(
@@ -233,7 +243,8 @@ class NearbyStationLineBar extends StatelessWidget {
                         Expanded(
                           child: _SideName(
                             name: rightName,
-                            semanticsPrefix: '다음역',
+                            isLeft: false,
+                            semanticsLabelBuilder: l10n.nearbyStationNext,
                             maxTrackHeight: barHeight,
                             onTap: onRightNameTap,
                           ),
@@ -291,7 +302,8 @@ class _StationNameLabel extends StatelessWidget {
 class _SideName extends StatelessWidget {
   const _SideName({
     required this.name,
-    required this.semanticsPrefix,
+    required this.isLeft,
+    required this.semanticsLabelBuilder,
     required this.maxTrackHeight,
     this.onTap,
   });
@@ -303,7 +315,8 @@ class _SideName extends StatelessWidget {
   );
 
   final String? name;
-  final String semanticsPrefix;
+  final bool isLeft;
+  final String Function(String stationName) semanticsLabelBuilder;
   final double maxTrackHeight;
   final VoidCallback? onTap;
 
@@ -313,7 +326,6 @@ class _SideName extends StatelessWidget {
     if (value == null || value.isEmpty) {
       return const SizedBox.shrink();
     }
-    final isLeft = semanticsPrefix == '이전역';
     final chevron = AppSvgIcon.tabler(
       isLeft ? 'chevron-left' : 'chevron-right',
       size: 16,
@@ -363,7 +375,7 @@ class _SideName extends StatelessWidget {
     }
     return Semantics(
       button: true,
-      label: '$semanticsPrefix $value',
+      label: semanticsLabelBuilder(value),
       onTap: tap,
       excludeSemantics: true,
       child: InkWell(

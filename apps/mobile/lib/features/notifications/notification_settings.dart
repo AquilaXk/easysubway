@@ -338,6 +338,23 @@ class NotificationSettingsException implements Exception {
 
   final String message;
 
+  String messageOf(AppLocalizations l10n) {
+    final ko = _koNotificationL10n;
+    if (message == ko.notificationLoadFailed) {
+      return l10n.notificationLoadFailed;
+    }
+    if (message == ko.notificationSaveFailed) {
+      return l10n.notificationSaveFailed;
+    }
+    if (message == ko.notificationDeviceRegistrationFailed) {
+      return l10n.notificationDeviceRegistrationFailed;
+    }
+    if (message == ko.notificationPermissionCheckFailed) {
+      return l10n.notificationPermissionCheckFailed;
+    }
+    return message;
+  }
+
   @override
   String toString() => message;
 }

@@ -192,7 +192,7 @@ class _AppVersionFooterState extends State<_AppVersionFooter> {
     return FutureBuilder<AppVersionInfo?>(
       future: _versionFuture,
       builder: (context, snapshot) {
-        final label = snapshot.data?.displayLabel ?? '';
+        final label = snapshot.data?.displayLabelOf(context.l10n) ?? '';
         if (label.isEmpty) {
           return const SizedBox.shrink();
         }

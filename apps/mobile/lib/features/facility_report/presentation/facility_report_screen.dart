@@ -595,7 +595,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       if (mounted) {
         setState(() {
           _photoAttachment = null;
-          _photoMessage = error.message;
+          _photoMessage = error.messageOf(l10n);
           _isPhotoFailure = true;
         });
       }
@@ -642,7 +642,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     } on FacilityReportPhotoException catch (error) {
       if (mounted) {
         setState(() {
-          _photoMessage = error.message;
+          _photoMessage = error.messageOf(l10n);
           _isPhotoFailure = true;
         });
       }

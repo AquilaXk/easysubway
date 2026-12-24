@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import 'data_pack_update_state.dart';
 
 class DataPackMeteredConsentGate extends StatefulWidget {
@@ -106,19 +107,20 @@ class _DataPackMeteredConsentGateState
       return;
     }
     _shown = true;
+    final l10n = context.l10n;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('새 지하철 데이터'),
-        content: Text('${_formatMegabytes(bytes)} 정도의 새 이동 정보가 있어요. 지금 받을까요?'),
+        title: Text(l10n.datapackConsentTitle),
+        content: Text(l10n.datapackConsentMessage(_formatMegabytes(bytes))),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Wi-Fi에서 자동으로 받기'),
+            child: Text(l10n.datapackConsentWifi),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('지금 받기'),
+            child: Text(l10n.datapackConsentNow),
           ),
         ],
       ),
@@ -144,7 +146,7 @@ class _DataPackMeteredConsentGateState
       return;
     }
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('지금 받지 못했어요. Wi-Fi 연결 시 자동으로 받습니다.')),
+      SnackBar(content: Text(context.l10n.datapackConsentFailed)),
     );
   }
 }

@@ -89,7 +89,7 @@ class NotificationSettingsController extends ChangeNotifier {
         ),
       );
     } on NotificationSettingsException catch (error) {
-      _emitFailure(error.message);
+      _emitFailure(error.messageOf(l10n ?? _koNotificationL10n));
     } catch (error, stackTrace) {
       reportMobileError(
         error,
@@ -151,14 +151,15 @@ class NotificationSettingsController extends ChangeNotifier {
     } on NotificationSettingsException catch (error) {
       final rollback = _lastSavedSettings ?? settings;
       _masterPushAlertsOverride = null;
+      final message = error.messageOf(l10n ?? _koNotificationL10n);
       _emitState(
         NotificationSettingsState(
           status: NotificationSettingsStatus.ready,
           settings: rollback,
-          message: error.message,
+          message: message,
         ),
       );
-      onSaveError?.call(error.message);
+      onSaveError?.call(message);
     } catch (error, stackTrace) {
       reportMobileError(
         error,

@@ -6,6 +6,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:vector_graphics/vector_graphics.dart';
 
+import '../../../core/l10n/l10n.dart';
+
 import '../domain/map_camera.dart';
 import '../domain/route_map_line_overlay_index.dart';
 import '../domain/route_map_owner_labels.dart';
@@ -662,9 +664,10 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
     final overlayFailed =
         _overlayMissing ||
         (overlayAsset != null && _assets.hasAssetFailed(overlayAsset));
+    final l10n = context.l10n;
     final failureMessage = (basemapInfo == null && baseFailed)
-        ? '노선도 배경 이미지를 불러오지 못했어요.'
-        : (overlayFailed ? '선택한 노선 강조 표시를 불러오지 못했어요.' : null);
+        ? l10n.routeMapBasemapLoadFailed
+        : (overlayFailed ? l10n.routeMapLineHighlightLoadFailed : null);
     _scheduleFailureNotification(failureMessage);
     final Widget layers;
     if (grid == null) {

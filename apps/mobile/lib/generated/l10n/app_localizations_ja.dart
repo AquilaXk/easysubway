@@ -3024,4 +3024,354 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get notificationNewBarSemantics => '新しい通知があります、通知を見る';
+
+  @override
+  String dateTimeYearMonthDay(int year, int month, int day) {
+    return '$year年$month月$day日';
+  }
+
+  @override
+  String dateTimeMonthDayTime(int month, int day, String hour, String minute) {
+    return '$month月$day日 $hour:$minute';
+  }
+
+  @override
+  String dateTimeSpokenYearMonthDay(int year, int month, int day) {
+    return '$year年$month月$day日';
+  }
+
+  @override
+  String dateTimeSpokenMonthDay(int month, int day) {
+    return '$month月$day日';
+  }
+
+  @override
+  String dateTimeShortMonthDay(int month, int day) {
+    return '$month/$day';
+  }
+
+  @override
+  String dateTimeShortYearMonthDay(int year, int month, int day) {
+    return '$year/$month/$day';
+  }
+
+  @override
+  String clockHourMinute(String period, int hour, String minute) {
+    return '$period $hour:$minute';
+  }
+
+  @override
+  String spokenClockHourMinute(String period, int hour, int minute) {
+    return '$period$hour時$minute分';
+  }
+
+  @override
+  String get timePeriodAm => '午前';
+
+  @override
+  String get timePeriodPm => '午後';
+
+  @override
+  String get startupLoadingLabel => 'EasySubwayを読み込んでいます';
+
+  @override
+  String appVersionBuildOnly(String build) {
+    return 'ビルド $build';
+  }
+
+  @override
+  String appVersionVersionOnly(String version) {
+    return 'アプリバージョン $version';
+  }
+
+  @override
+  String appVersionVersionAndBuild(String version, String build) {
+    return 'アプリバージョン $version · ビルド $build';
+  }
+
+  @override
+  String get onboardingSaveFailed => '設定を保存できませんでした。もう一度お試しください。';
+
+  @override
+  String get datapackConsentTitle => '新しい地下鉄データ';
+
+  @override
+  String datapackConsentMessage(String megabytes) {
+    return '$megabytesほどの新しい運行情報があります。今すぐダウンロードしますか？';
+  }
+
+  @override
+  String get datapackConsentWifi => 'Wi-Fiで自動的にダウンロード';
+
+  @override
+  String get datapackConsentNow => '今すぐダウンロード';
+
+  @override
+  String get datapackConsentFailed =>
+      '今すぐダウンロードできませんでした。Wi-Fi接続時に自動的にダウンロードします。';
+
+  @override
+  String nearbyStationPrevious(String name) {
+    return '前の駅 $name';
+  }
+
+  @override
+  String nearbyStationCurrent(String name) {
+    return '現在駅 $name';
+  }
+
+  @override
+  String nearbyStationNext(String name) {
+    return '次の駅 $name';
+  }
+
+  @override
+  String nearbyStationDetailSuffix(String label) {
+    return '$label、詳細を見る';
+  }
+
+  @override
+  String get searchFieldClearTooltip => 'テキストを消去';
+
+  @override
+  String get adLabel => '広告';
+
+  @override
+  String get adDevPreview => '広告プレビュー（開発用）';
+
+  @override
+  String get adDevPlaceholder => '標準バナー枠のプレースホルダーテキスト';
+
+  @override
+  String get facilityReportPhotoTooLarge => '写真が大きすぎます。別の写真を選んでください。';
+
+  @override
+  String get favoriteStationSaveFailed => 'お気に入りの駅を保存できませんでした。';
+
+  @override
+  String get favoriteFacilityChangeFailed => 'お気に入りの施設を変更できませんでした。';
+
+  @override
+  String get searchLocationDisabled => '近くの駅を探すには、スマートフォンの位置情報をオンにしてください。';
+
+  @override
+  String get searchLocationQualityUnavailable =>
+      '現在地の精度情報を確認できませんでした。出発駅を直接選択してください。';
+
+  @override
+  String get searchLocationQualityStale =>
+      '現在地の情報が古いため、近くの駅を正確に特定できません。出発駅を直接選択してください。';
+
+  @override
+  String get searchLocationQualityCoarse =>
+      '現在地の精度が低いため、近くの駅を正確に特定できません。出発駅を直接選択してください。';
+
+  @override
+  String get searchLocationQualityMocked =>
+      '仮想位置情報は近くの駅の検索に使用できません。出発駅を直接選択してください。';
+
+  @override
+  String get networkMapRegionChangeLocked => '経路を設定した後は地域を変更できません。';
+
+  @override
+  String get searchNearbyLoadFailed => '近くの駅を読み込めませんでした。';
+
+  @override
+  String get apiErrorTimeout => '接続がタイムアウトしました。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get apiErrorNetwork => 'インターネットに接続できませんでした。接続状態を確認してください。';
+
+  @override
+  String get apiErrorRequestFailed => 'リクエストを完了できませんでした。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get apiErrorResponseTooLarge => '受信した情報が大きすぎて処理できませんでした。';
+
+  @override
+  String get apiErrorResponseUnreadable =>
+      '受信した情報を読み取れませんでした。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get apiErrorRedirect => 'リダイレクト応答は許可されていません。';
+
+  @override
+  String get apiErrorInvalidPath => '許可されていないリクエストパスです。';
+
+  @override
+  String get apiErrorInvalidTarget => '許可されていないリクエスト先です。';
+
+  @override
+  String get apiErrorUnsafeUrl => '安全でない接続先です。';
+
+  @override
+  String get apiErrorHttpsRequired => 'HTTPS接続が必要です。';
+
+  @override
+  String get realtimeInfoUnavailable => 'リアルタイム情報を読み込めませんでした。';
+
+  @override
+  String get realtimeInfoNetworkRequired => 'リアルタイム情報はネットワーク接続後に表示されます。';
+
+  @override
+  String get realtimeTrainPositionUnavailable => 'リアルタイムの列車位置を読み込めませんでした。';
+
+  @override
+  String get realtimeCarCongestionUnavailable => '車両ごとの混雑度を読み込めませんでした。';
+
+  @override
+  String stationLineSelectSemantics(String line) {
+    return '$lineを選択';
+  }
+
+  @override
+  String get routeDraftOriginUndecided => '出発未定';
+
+  @override
+  String routeDraftOriginStation(String station) {
+    return '出発 $station';
+  }
+
+  @override
+  String get routeDraftDestinationUndecided => '到着未定';
+
+  @override
+  String routeDraftDestinationStation(String station) {
+    return '到着 $station';
+  }
+
+  @override
+  String get routeDraftWaypointUndecided => '経由未定';
+
+  @override
+  String routeDraftWaypointStation(String station) {
+    return '経由 $station';
+  }
+
+  @override
+  String get getOffAlarmPermissionDenied => 'スマートフォンの通知権限を許可してください。';
+
+  @override
+  String get getOffAlarmInexactNotice => '正確なアラーム権限がないため、通知時刻に誤差が生じます。';
+
+  @override
+  String get getOffAlarmChannelDescription => '目的地・乗換駅の降車時刻をお知らせします。';
+
+  @override
+  String getOffAlarmDestinationTitle(String station) {
+    return 'まもなく$stationに到着';
+  }
+
+  @override
+  String getOffAlarmTransferTitle(String station) {
+    return 'まもなく$stationで乗換';
+  }
+
+  @override
+  String get getOffAlarmDestinationBody => '降車の準備をしてください。';
+
+  @override
+  String get getOffAlarmTransferBody => '乗り換えの準備をしてください。';
+
+  @override
+  String get routeMapBasemapLoadFailed => '路線図の背景画像を読み込めませんでした。';
+
+  @override
+  String get routeMapLineHighlightLoadFailed => '選択した路線のハイライトを読み込めませんでした。';
+
+  @override
+  String get journeyErrorInvalidJourneyRequest => '出発駅・到着駅と移動条件を確認してください。';
+
+  @override
+  String get journeyErrorStationNotFound => '選択した駅の情報が見つかりません。';
+
+  @override
+  String get journeyErrorRouteNotFound => '現在の条件に合う経路がありません。';
+
+  @override
+  String get journeyErrorRoutingBundleUnavailable => '経路データを準備できませんでした。';
+
+  @override
+  String get journeyErrorRoutingBundleStale => '最新の経路データを確認できません。';
+
+  @override
+  String get journeyErrorTimetableUnavailable => '時刻表を確認できません。';
+
+  @override
+  String get journeyErrorTimetableStale => '最新の時刻表を確認できません。';
+
+  @override
+  String get journeyErrorRealtimeRequiredUnavailable => '必要なリアルタイム情報を確認できません。';
+
+  @override
+  String get journeyErrorRoutingIdentityMismatch => '経路データの確認中に問題が発生しました。';
+
+  @override
+  String get journeyErrorFacilityStatusUnavailable => '施設の稼働情報を確認できません。';
+
+  @override
+  String get journeyErrorRouteServiceUnavailable =>
+      '経路を読み込めませんでした。しばらくしてからもう一度検索してください。';
+
+  @override
+  String get journeyErrorJourneySearchTimeout =>
+      '経路検索がタイムアウトしました。もう一度検索してください。';
+
+  @override
+  String get journeyErrorRouteSessionRequired => '経路検索の認証が期限切れになりました。';
+
+  @override
+  String get journeyErrorRouteRateLimited =>
+      'リクエストが多すぎます。しばらくしてからもう一度検索してください。';
+
+  @override
+  String get journeyErrorInvalidStationTimetableRequest =>
+      '駅と路線、検索条件を確認してください。';
+
+  @override
+  String get journeyErrorStationLineNotFound => '選択した駅の路線情報が見つかりません。';
+
+  @override
+  String get journeyErrorTimetableNotCovered => '選択した駅の路線時刻表はまだ準備されていません。';
+
+  @override
+  String get journeyErrorTimetableIdentityMismatch => '時刻表データの確認中に問題が発生しました。';
+
+  @override
+  String get journeyErrorInvalidTemporalQuery => '時間条件を確認してください。';
+
+  @override
+  String get journeyErrorTemporalWindowTooLarge => '検索時間の範囲を狭めてください。';
+
+  @override
+  String get journeyErrorNoServiceInDepartureWindow => '選択した時間帯の運行情報がありません。';
+
+  @override
+  String get journeyErrorNoRouteArrivingByDeadline => '到着時刻までに間に合う経路がありません。';
+
+  @override
+  String get journeyErrorNoLastConnection => '現在の条件で利用できる終電の接続がありません。';
+
+  @override
+  String get journeyErrorRealtimeNotApplicableToTemporalQuery =>
+      '選択した時間にはリアルタイム情報を適用できません。';
+
+  @override
+  String get journeyErrorRaptorFrontierCapacityExceeded =>
+      '経路候補を安全に計算できませんでした。';
+
+  @override
+  String get journeyErrorJourneyProfileTimeout =>
+      '時間帯別の経路検索がタイムアウトしました。もう一度検索してください。';
+
+  @override
+  String get journeyErrorInvalidJourneySessionRequest =>
+      '経路検索の認証リクエストを確認できません。';
+
+  @override
+  String get journeyErrorRouteSessionAttestationRejected => '端末認証を確認できませんでした。';
+
+  @override
+  String get journeyErrorRouteSessionAttestationUnavailable =>
+      '端末認証サービスを現在利用できません。';
 }

@@ -108,7 +108,7 @@ class _StationExitSectionState extends State<StationExitSection> {
                   container: true,
                   button: true,
                   label: context.l10n.stationExitMapExpandSemantics(
-                    selectedExit.name,
+                    selectedExit.displayNameOf(context.l10n),
                   ),
                   excludeSemantics: true,
                   onTap: () => _openSelectedExit(context),
@@ -229,6 +229,7 @@ class _ExitSelector extends StatelessWidget {
       fontWeight: EasySubwayFontWeight.regular,
       color: colors.ink,
     );
+    final l10n = context.l10n;
     final exit = exits[selectedIndex];
     final hasPrevious = selectedIndex > 0;
     final hasNext = selectedIndex < exits.length - 1;
@@ -262,13 +263,15 @@ class _ExitSelector extends StatelessWidget {
                   for (final (index, item) in exits.indexed)
                     MenuItemButton(
                       onPressed: () => onSelect(index),
-                      child: Text(item.name),
+                      child: Text(item.displayNameOf(l10n)),
                     ),
                 ],
                 builder: (context, controller, _) => Semantics(
                   container: true,
                   button: true,
-                  label: context.l10n.stationExitListSemantics(exit.name),
+                  label: l10n.stationExitListSemantics(
+                    exit.displayNameOf(l10n),
+                  ),
                   excludeSemantics: true,
                   onTap: controller.open,
                   child: InkWell(

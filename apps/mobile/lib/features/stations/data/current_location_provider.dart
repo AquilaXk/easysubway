@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 
+import '../../../core/l10n/l10n.dart';
+
 import '../../../mobile_error_reporter.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 
-const _currentLocationDisabledMessage =
-    '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.';
-const _currentLocationPermissionMessage = '현재 위치를 사용할 수 없어요.';
+final _koCurrentLocationL10n = lookupAppLocalizations(const Locale('ko'));
 
 class MethodChannelCurrentLocationProvider implements CurrentLocationProvider {
   MethodChannelCurrentLocationProvider({MethodChannel? channel})
@@ -43,7 +43,9 @@ class MethodChannelCurrentLocationProvider implements CurrentLocationProvider {
       final latitude = _coordinateFrom(response, 'latitude');
       final longitude = _coordinateFrom(response, 'longitude');
       if (latitude == null || longitude == null) {
-        throw const CurrentLocationException('현재 위치를 확인하지 못했어요.');
+        throw CurrentLocationException(
+          _koCurrentLocationL10n.searchLocationCheckFailed,
+        );
       }
       return CurrentLocation(
         latitude: latitude,
@@ -62,7 +64,9 @@ class MethodChannelCurrentLocationProvider implements CurrentLocationProvider {
       throw CurrentLocationException(_locationErrorMessage(error.code));
     } catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '현재 위치 조회 중 예외가 발생했습니다.');
-      throw const CurrentLocationException('현재 위치를 확인하지 못했어요.');
+      throw CurrentLocationException(
+        _koCurrentLocationL10n.searchLocationCheckFailed,
+      );
     }
   }
 
@@ -142,10 +146,10 @@ class MethodChannelCurrentLocationProvider implements CurrentLocationProvider {
 
   String _locationErrorMessage(String code) {
     return switch (code) {
-      'permissionDenied' => _currentLocationPermissionMessage,
-      'locationDisabled' => _currentLocationDisabledMessage,
-      'locationUnavailable' => '현재 위치를 확인하지 못했어요.',
-      _ => '현재 위치를 확인하지 못했어요.',
+      'permissionDenied' => _koCurrentLocationL10n.searchLocationUnavailable,
+      'locationDisabled' => _koCurrentLocationL10n.searchLocationDisabled,
+      'locationUnavailable' => _koCurrentLocationL10n.searchLocationCheckFailed,
+      _ => _koCurrentLocationL10n.searchLocationCheckFailed,
     };
   }
 }

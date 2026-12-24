@@ -112,6 +112,9 @@ class StationTimetableDeparture {
     return l10n.realtimeDirectionBound(base);
   }
 
+  String localizedDirectionNameOf(AppLocalizations l10n) =>
+      localizedStationTimetableDirectionName(directionName, l10n);
+
   String get semanticLabel => semanticLabelOf(_koL10n);
 
   String semanticLabelOf(AppLocalizations l10n) {
@@ -127,12 +130,33 @@ class StationTimetableDeparture {
     final time = l10n.stationTimetableDepartureTime(hour, minute);
     final dest = destinationLabelOf(l10n);
     return [
-      directionName,
+      localizedDirectionNameOf(l10n),
       if (dest.isNotEmpty) dest,
       if (isExpress) l10n.stationTimetableFilterExpress,
       time,
     ].join(', ');
   }
+}
+
+String localizedStationTimetableDirectionName(
+  String rawName,
+  AppLocalizations l10n,
+) {
+  final trimmed = rawName.trim();
+  if (trimmed.isEmpty) {
+    return '';
+  }
+  if (trimmed.endsWith('방면')) {
+    final base = trimmed.substring(0, trimmed.length - 2).trim();
+    return base.isEmpty ? trimmed : l10n.realtimeDirectionToward(base);
+  }
+  return switch (trimmed) {
+    '상행' => l10n.realtimeDirectionUpbound,
+    '하행' => l10n.realtimeDirectionDownbound,
+    '내선' => l10n.realtimeDirectionUpInner,
+    '외선' => l10n.realtimeDirectionUpOuter,
+    _ => trimmed,
+  };
 }
 
 String _clockLabel(int seconds) {

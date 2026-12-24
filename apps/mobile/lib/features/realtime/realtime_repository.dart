@@ -410,6 +410,23 @@ class RealtimeSnapshot {
     final arrival = arrivals.first;
     return '${arrival.stationName} ${arrival.message}';
   }
+
+  String messageOf(AppLocalizations l10n) {
+    final trimmed = message.trim();
+    if (trimmed.isEmpty) {
+      return trimmed;
+    }
+    if (trimmed == const RealtimeSnapshot.unavailable().message) {
+      return l10n.realtimeSummaryWithMessage(l10n.realtimeInfoUnavailable);
+    }
+    if (trimmed == '실시간 정보는 네트워크 연결 후 표시됩니다. 역 정보와 경로 검색은 계속 제공합니다.') {
+      return l10n.realtimeSummaryWithMessage(l10n.realtimeInfoNetworkRequired);
+    }
+    if (trimmed == '실시간 정보를 불러오지 못했어요.') {
+      return l10n.realtimeInfoUnavailable;
+    }
+    return trimmed;
+  }
 }
 
 abstract class RealtimeRepository {
@@ -594,6 +611,23 @@ class RealtimeException implements Exception {
 
   /// 실제 소켓·타임아웃 전송 실패일 때만 true다.
   final bool isNetworkFailure;
+
+  String messageOf(AppLocalizations l10n) {
+    final apError = ApiException(message).messageOf(l10n);
+    if (apError != message) {
+      return apError;
+    }
+    if (message == '실시간 정보를 불러오지 못했어요.') {
+      return l10n.realtimeInfoUnavailable;
+    }
+    if (message == '실시간 열차 위치를 불러오지 못했어요.') {
+      return l10n.realtimeTrainPositionUnavailable;
+    }
+    if (message == '칸별 혼잡도를 불러오지 못했어요.') {
+      return l10n.realtimeCarCongestionUnavailable;
+    }
+    return message;
+  }
 
   @override
   String toString() => message;

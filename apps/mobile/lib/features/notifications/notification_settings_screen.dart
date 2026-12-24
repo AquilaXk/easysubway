@@ -145,7 +145,7 @@ class _NotificationSettingsScreenState
         return;
       }
       setState(() {
-        _notificationPermissionMessage = error.message;
+        _notificationPermissionMessage = error.messageOf(l10n);
       });
     } catch (error, stackTrace) {
       reportMobileError(

@@ -11,10 +11,19 @@ abstract class FavoriteFacilityRepository {
   Future<void> removeFavoriteFacility(String facilityId);
 }
 
+final _koFavoriteFacilityL10n = lookupAppLocalizations(const Locale('ko'));
+
 class FavoriteFacilityException implements Exception {
   const FavoriteFacilityException(this.message);
 
   final String message;
+
+  String messageOf(AppLocalizations l10n) {
+    if (message == _koFavoriteFacilityL10n.favoriteFacilityChangeFailed) {
+      return l10n.favoriteFacilityChangeFailed;
+    }
+    return message;
+  }
 
   @override
   String toString() => message;

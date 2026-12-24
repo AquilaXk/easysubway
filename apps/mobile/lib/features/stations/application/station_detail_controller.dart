@@ -15,8 +15,6 @@ import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 
 final _koDetailL10n = lookupAppLocalizations(const Locale('ko'));
-const _favoriteStationStatusErrorMessage = '즐겨찾기를 확인하지 못했어요.';
-const _favoriteStationChangeErrorMessage = '즐겨찾기를 바꾸지 못했어요.';
 
 /// `station_lines.line_sequence`가 역번호 감소 방향으로 적재된 노선. 방향 바의
 /// 이전·다음 역이 역번호가 커지는 방향을 오른쪽에 두도록 좌우를 뒤집는다.
@@ -167,7 +165,10 @@ class StationDetailState {
     final exit = accessibleExit ?? firstExit;
     if (exit != null) {
       items.add(
-        StationLayoutSummaryItem(svgIconName: 'door-exit', text: exit.name),
+        StationLayoutSummaryItem(
+          svgIconName: 'door-exit',
+          text: exit.displayNameOf(l10n),
+        ),
       );
     }
 
@@ -257,7 +258,14 @@ class StationDetailController extends ChangeNotifier {
   final Duration realtimePollingInterval;
 
   StationDetailState _state = const StationDetailState.loading();
+  AppLocalizations _l10n = _koDetailL10n;
   bool _isDisposed = false;
+
+  /// 화면이 현재 로케일의 카탈로그를 주입한다. 직접 생성한 테스트는 한국어로 시작한다.
+  set l10n(AppLocalizations value) {
+    _l10n = value;
+  }
+
   int _loadGeneration = 0;
   Timer? _realtimePollingTimer;
   bool _isPollingFetchInFlight = false;
@@ -307,18 +315,18 @@ class StationDetailController extends ChangeNotifier {
       if (!_isCurrentLoad(generation)) {
         return;
       }
-      _state = const StationDetailState(
+      _state = StationDetailState(
         status: StationDetailStatus.failure,
-        message: '역 안내를 불러오지 못했어요.',
+        message: _l10n.stationDetailLoadFailed,
       );
     } catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '역 상세 화면 로드 중 예외가 발생했습니다.');
       if (!_isCurrentLoad(generation)) {
         return;
       }
-      _state = const StationDetailState(
+      _state = StationDetailState(
         status: StationDetailStatus.failure,
-        message: '역 안내를 불러오지 못했어요.',
+        message: _l10n.stationDetailLoadFailed,
       );
     }
 
@@ -542,17 +550,23 @@ class StationDetailController extends ChangeNotifier {
     final repository = realtimeRepository;
     if (repository == null) {
       return (
-        merged: const RealtimeSnapshot.unavailable(),
+        merged: RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unavailable,
+          fallbackCode: 'PROVIDER_ERROR',
+          message: _l10n.realtimeSummaryWithMessage(
+            _l10n.realtimeInfoUnavailable,
+          ),
+        ),
         byLine: const <String, RealtimeSnapshot>{},
       );
     }
     if (detail.lines.isEmpty) {
       return (
-        merged: const RealtimeSnapshot(
+        merged: RealtimeSnapshot(
           status: RealtimeSnapshotStatus.unsupported,
-          message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
+          message: _l10n.realtimeServiceUnsupportedMessage,
           receivedAt: '',
-          arrivals: [],
+          arrivals: const [],
         ),
         byLine: const <String, RealtimeSnapshot>{},
       );
@@ -591,7 +605,7 @@ class StationDetailController extends ChangeNotifier {
       return RealtimeSnapshot(
         status: RealtimeSnapshotStatus.unavailable,
         fallbackCode: networkFailure ? 'NETWORK_ERROR' : 'PROVIDER_ERROR',
-        message: '${error.message} 역 정보와 경로 검색은 계속 제공합니다.',
+        message: _l10n.realtimeSummaryWithMessage(error.messageOf(_l10n)),
         isNetworkFailure: networkFailure,
       );
     } catch (error, stackTrace) {
@@ -600,7 +614,13 @@ class StationDetailController extends ChangeNotifier {
         stackTrace,
         context: '역 상세 실시간 열차 조회 중 예외가 발생했습니다.',
       );
-      return const RealtimeSnapshot.unavailable();
+      return RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'PROVIDER_ERROR',
+        message: _l10n.realtimeSummaryWithMessage(
+          _l10n.realtimeInfoUnavailable,
+        ),
+      );
     }
   }
 
@@ -657,8 +677,8 @@ class StationDetailController extends ChangeNotifier {
             ? 'PROVIDER_ERROR'
             : unavailable.fallbackCode,
         message: unavailable.message.trim().isEmpty
-            ? const RealtimeSnapshot.unavailable().message
-            : unavailable.message,
+            ? _l10n.realtimeSummaryWithMessage(_l10n.realtimeInfoUnavailable)
+            : unavailable.messageOf(_l10n),
         isNetworkFailure: networkFailure,
       );
     }
@@ -669,7 +689,7 @@ class StationDetailController extends ChangeNotifier {
     return RealtimeSnapshot(
       status: RealtimeSnapshotStatus.unsupported,
       message: unsupportedMessage.isEmpty
-          ? '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.'
+          ? _l10n.realtimeServiceUnsupportedMessage
           : unsupportedMessage,
     );
   }
@@ -729,7 +749,13 @@ class StationFavoriteToggleController extends ChangeNotifier {
   final String stationId;
 
   StationFavoriteToggleState _state;
+  AppLocalizations _l10n = _koDetailL10n;
   bool _isDisposed = false;
+
+  /// 화면이 현재 로케일의 카탈로그를 주입한다.
+  set l10n(AppLocalizations value) {
+    _l10n = value;
+  }
 
   StationFavoriteToggleState get state => _state;
 
@@ -749,14 +775,14 @@ class StationFavoriteToggleController extends ChangeNotifier {
       );
       _emitState(StationFavoriteToggleState.ready(isFavorite: isFavorite));
     } on FavoriteStationException catch (error) {
-      _emitFailure(error.message);
+      _emitFailure(error.messageOf(_l10n));
     } catch (error, stackTrace) {
       reportMobileError(
         error,
         stackTrace,
         context: '역 즐겨찾기 상태 확인 중 예외가 발생했습니다.',
       );
-      _emitFailure(_favoriteStationStatusErrorMessage);
+      _emitFailure(_l10n.stationFavoriteCheckFailed);
     }
   }
 
@@ -775,17 +801,17 @@ class StationFavoriteToggleController extends ChangeNotifier {
     try {
       await repository.saveFavoriteStation(stationId);
       _emitState(
-        const StationFavoriteToggleState(
+        StationFavoriteToggleState(
           status: StationFavoriteToggleStatus.ready,
           isFavorite: true,
-          message: '즐겨찾기에 저장했습니다.',
+          message: _l10n.stationFavoriteSavedMessage,
         ),
       );
     } on FavoriteStationException catch (error) {
-      _emitFailure(error.message);
+      _emitFailure(error.messageOf(_l10n));
     } catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '역 즐겨찾기 저장 중 예외가 발생했습니다.');
-      _emitFailure(_favoriteStationChangeErrorMessage);
+      _emitFailure(_l10n.stationFavoriteChangeFailed);
     }
   }
 
@@ -804,17 +830,17 @@ class StationFavoriteToggleController extends ChangeNotifier {
     try {
       await repository.removeFavoriteStation(stationId);
       _emitState(
-        const StationFavoriteToggleState(
+        StationFavoriteToggleState(
           status: StationFavoriteToggleStatus.ready,
           isFavorite: false,
-          message: '즐겨찾기에서 해제했습니다.',
+          message: _l10n.stationFavoriteRemovedMessage,
         ),
       );
     } on FavoriteStationException catch (error) {
-      _emitFailure(error.message);
+      _emitFailure(error.messageOf(_l10n));
     } catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '역 즐겨찾기 해제 중 예외가 발생했습니다.');
-      _emitFailure(_favoriteStationChangeErrorMessage);
+      _emitFailure(_l10n.stationFavoriteChangeFailed);
     }
   }
 

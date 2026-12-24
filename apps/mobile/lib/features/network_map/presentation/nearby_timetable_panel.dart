@@ -7,6 +7,7 @@ import '../../../accessible_design.dart';
 
 import '../../../core/format/date_time_labels.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../stations/domain/station_timetable_models.dart';
 import 'nearby_direction_columns.dart';
 import 'nearby_direction_title.dart';
 
@@ -62,6 +63,9 @@ class NearbyTimetableDepartureData {
         : trimmed;
     return l10n.realtimeDirectionBound(base);
   }
+
+  String localizedDirectionNameOf(AppLocalizations l10n) =>
+      localizedStationTimetableDirectionName(directionName, l10n);
 }
 
 class NearbyTimetablePanel extends StatefulWidget {
@@ -249,7 +253,7 @@ class _NearbyTimetablePanelState extends State<NearbyTimetablePanel>
         for (final item in group)
           item.isFirstTrain
               ? l10n.nearbyFirstTrainSemantics(
-                  item.departure!.directionName,
+                  item.departure!.localizedDirectionNameOf(l10n),
                   item.departure!.timeLabel,
                 )
               : item.departure!.semanticLabel,

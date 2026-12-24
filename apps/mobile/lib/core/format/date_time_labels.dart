@@ -1,17 +1,28 @@
+import '../l10n/l10n.dart';
+
+final _koDateTimeL10n = lookupAppLocalizations(const Locale('ko'));
+
 /// 목록·내역 화면이 공유하는 날짜·시각 표현.
 ///
 /// 올해는 "10월 18일 14:05", 다른 해는 "2025년 10월 18일"로 쓴다. 제보·알림이
 /// 같은 규칙을 쓴다. 기준 시각 [now]는 호출자가 주입해 테스트에서 고정할 수 있게
 /// 하며, 값과 기준 시각 모두 기기 로컬 시각으로 환산해 비교한다. 공지는
 /// [formatNoticeDate]의 "2026-11-30" 표기를 쓴다.
-String formatListDateTime(DateTime value, {required DateTime now}) {
+String formatListDateTime(DateTime value, {required DateTime now}) =>
+    formatListDateTimeOf(_koDateTimeL10n, value, now: now);
+
+String formatListDateTimeOf(
+  AppLocalizations l10n,
+  DateTime value, {
+  required DateTime now,
+}) {
   final local = value.toLocal();
   if (local.year != now.toLocal().year) {
-    return '${local.year}년 ${local.month}월 ${local.day}일';
+    return l10n.dateTimeYearMonthDay(local.year, local.month, local.day);
   }
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
-  return '${local.month}월 ${local.day}일 $hour:$minute';
+  return l10n.dateTimeMonthDayTime(local.month, local.day, hour, minute);
 }
 
 /// 공지 발행일. 기기 로컬 날짜를 `2026-11-30` 형식으로 쓴다.
@@ -40,9 +51,16 @@ DateTime? parseServerDateTime(String raw) {
 
 /// 서버 시각 문자열을 [formatListDateTime]으로 표시한다. 해석할 수 없으면 null이라
 /// 호출자가 그 부분만 생략한다.
-String? tryFormatServerDateTime(String raw, {required DateTime now}) {
+String? tryFormatServerDateTime(String raw, {required DateTime now}) =>
+    tryFormatServerDateTimeOf(_koDateTimeL10n, raw, now: now);
+
+String? tryFormatServerDateTimeOf(
+  AppLocalizations l10n,
+  String raw, {
+  required DateTime now,
+}) {
   final parsed = parseServerDateTime(raw);
-  return parsed == null ? null : formatListDateTime(parsed, now: now);
+  return parsed == null ? null : formatListDateTimeOf(l10n, parsed, now: now);
 }
 
 const _seoulOffset = Duration(hours: 9);
@@ -78,24 +96,36 @@ String kstTime(DateTime instant) {
 
 const _hoursPerHalfDay = 12;
 
-(String, int) _halfDayHour(DateTime instant) {
+(String, int) _halfDayHour(DateTime instant, AppLocalizations l10n) {
   final hour = _kst(instant).hour;
   final twelve = hour % _hoursPerHalfDay == 0
       ? _hoursPerHalfDay
       : hour % _hoursPerHalfDay;
-  return (hour < _hoursPerHalfDay ? '오전' : '오후', twelve);
+  return (
+    hour < _hoursPerHalfDay ? l10n.timePeriodAm : l10n.timePeriodPm,
+    twelve,
+  );
 }
 
 /// 서울 표준시 12시간제 `오전 5:11`. 자정 시는 `오전 12:36`이다.
-String kstClock(DateTime instant) {
-  final (half, hour) = _halfDayHour(instant);
-  return '$half $hour:${_kst(instant).minute.toString().padLeft(2, '0')}';
+String kstClock(DateTime instant) => kstClockOf(_koDateTimeL10n, instant);
+
+String kstClockOf(AppLocalizations l10n, DateTime instant) {
+  final (half, hour) = _halfDayHour(instant, l10n);
+  return l10n.clockHourMinute(
+    half,
+    hour,
+    _kst(instant).minute.toString().padLeft(2, '0'),
+  );
 }
 
 /// 스크린리더용 `오전 5시 11분`.
-String kstSpokenClock(DateTime instant) {
-  final (half, hour) = _halfDayHour(instant);
-  return '$half $hour시 ${_kst(instant).minute}분';
+String kstSpokenClock(DateTime instant) =>
+    kstSpokenClockOf(_koDateTimeL10n, instant);
+
+String kstSpokenClockOf(AppLocalizations l10n, DateTime instant) {
+  final (half, hour) = _halfDayHour(instant, l10n);
+  return l10n.spokenClockHourMinute(half, hour, _kst(instant).minute);
 }
 
 /// 실시간 수신 시각 문자열을 KST 12시간제 표시·낭독 라벨로 바꾼다.
@@ -104,29 +134,50 @@ String kstSpokenClock(DateTime instant) {
 /// 해석할 수 없으면 null이라 호출자가 그 줄을 숨긴다.
 ({String visible, String spoken})? formatRealtimeReceivedAt(
   String rawReceivedAt,
+) => formatRealtimeReceivedAtOf(_koDateTimeL10n, rawReceivedAt);
+
+({String visible, String spoken})? formatRealtimeReceivedAtOf(
+  AppLocalizations l10n,
+  String rawReceivedAt,
 ) {
   final received = parseServerDateTime(rawReceivedAt.trim());
   if (received == null) {
     return null;
   }
-  return (visible: kstClock(received), spoken: kstSpokenClock(received));
+  return (
+    visible: kstClockOf(l10n, received),
+    spoken: kstSpokenClockOf(l10n, received),
+  );
 }
 
 /// 목록 행 끝의 짧은 날짜. 올해는 `10. 24.`, 다른 해는 `2025. 12. 31.`이다.
-String formatShortDate(DateTime value, {required DateTime now}) {
+String formatShortDate(DateTime value, {required DateTime now}) =>
+    formatShortDateOf(_koDateTimeL10n, value, now: now);
+
+String formatShortDateOf(
+  AppLocalizations l10n,
+  DateTime value, {
+  required DateTime now,
+}) {
   final local = value.toLocal();
-  final monthDay = '${local.month}. ${local.day}.';
-  return local.year == now.toLocal().year
-      ? monthDay
-      : '${local.year}. $monthDay';
+  if (local.year == now.toLocal().year) {
+    return l10n.dateTimeShortMonthDay(local.month, local.day);
+  }
+  return l10n.dateTimeShortYearMonthDay(local.year, local.month, local.day);
 }
 
 /// [formatShortDate]의 스크린리더 표현. 올해는 `10월 24일`, 다른 해는
 /// `2025년 12월 31일`이다.
-String formatSpokenDate(DateTime value, {required DateTime now}) {
+String formatSpokenDate(DateTime value, {required DateTime now}) =>
+    formatSpokenDateOf(_koDateTimeL10n, value, now: now);
+
+String formatSpokenDateOf(
+  AppLocalizations l10n,
+  DateTime value, {
+  required DateTime now,
+}) {
   final local = value.toLocal();
-  final monthDay = '${local.month}월 ${local.day}일';
   return local.year == now.toLocal().year
-      ? monthDay
-      : '${local.year}년 $monthDay';
+      ? l10n.dateTimeSpokenMonthDay(local.month, local.day)
+      : l10n.dateTimeSpokenYearMonthDay(local.year, local.month, local.day);
 }

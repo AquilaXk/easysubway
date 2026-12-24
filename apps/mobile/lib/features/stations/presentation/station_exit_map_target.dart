@@ -24,7 +24,7 @@ StationExitMapTarget? stationExitMapTarget({
   if (exitLatitude != null && exitLongitude != null) {
     return StationExitMapTarget(
       target: KakaoMapTarget(
-        label: '$stationDisplayName ${exit.name}',
+        label: '$stationDisplayName ${exit.displayNameOf(labels)}',
         latitude: exitLatitude,
         longitude: exitLongitude,
       ),

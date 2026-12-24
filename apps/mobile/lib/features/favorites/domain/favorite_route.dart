@@ -48,6 +48,13 @@ class FavoriteRouteException implements Exception {
 
   final String message;
 
+  String messageOf(AppLocalizations l10n) {
+    if (message == _koFavoriteRouteL10n.journeySaveFailed) {
+      return l10n.journeySaveFailed;
+    }
+    return message;
+  }
+
   @override
   String toString() => message;
 }

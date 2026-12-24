@@ -187,12 +187,13 @@ extension _HomeScreenNavigation on _HomeScreenState {
   }
 
   Future<void> _openStationTimetable(String stationId) async {
-    final lookupFailureMessage = context.l10n.homeStationLookupFailed;
+    final l10n = context.l10n;
+    final lookupFailureMessage = l10n.homeStationLookupFailed;
     final StationDetail detail;
     try {
       detail = await widget.repository.getStationDetail(stationId);
     } on StationSearchException catch (error) {
-      _showStationLookupFailure(error.message);
+      _showStationLookupFailure(error.messageOf(l10n));
       return;
     } catch (error, stackTrace) {
       reportMobileError(

@@ -173,7 +173,7 @@ String _basisLabel(
 }) {
   final t = l10n ?? _koL10n;
   final waitSeconds = firstBoarding.difference(basis).inSeconds;
-  final label = t.journeyBasisLabel(kstClock(basis));
+  final label = t.journeyBasisLabel(kstClockOf(t, basis));
   if (waitSeconds < Duration.secondsPerMinute) return label;
   return '$label ${t.journeyBasisWait(journeyDurationLabel(_minutes(waitSeconds), l10n: t))}';
 }
@@ -230,12 +230,13 @@ class JourneyResultSummary {
   String get arrivalTime => kstTime(arrival);
 
   /// `오전 5:11 - 오전 7:28`.
-  String get timesLabel => '${kstClock(departure)} - ${kstClock(arrival)}';
+  String get timesLabel =>
+      '${kstClockOf(l10n, departure)} - ${kstClockOf(l10n, arrival)}';
 
   String get semanticsLabel => [
     l10n.journeySummaryDuration(durationLabel),
-    l10n.journeySummaryDepart(kstSpokenClock(departure)),
-    l10n.journeySummaryArrive(kstSpokenClock(arrival)),
+    l10n.journeySummaryDepart(kstSpokenClockOf(l10n, departure)),
+    l10n.journeySummaryArrive(kstSpokenClockOf(l10n, arrival)),
     transferLabel,
     ?fareLabel,
   ].join(', ');
@@ -732,7 +733,67 @@ JourneyFailureCopy journeyFailureCopy(
       offersStandardRoutes: true,
     );
   }
-  return JourneyFailureCopy._(message: disposition.canonicalKoreanCopy);
+  return JourneyFailureCopy._(
+    message: _journeyFailureMessageOf(t, disposition),
+  );
+}
+
+String _journeyFailureMessageOf(
+  AppLocalizations l10n,
+  JourneyErrorDisposition disposition,
+) {
+  final key = disposition.mobileResourceKey;
+  if (key == 'journeyErrorInvalidJourneyRequest' &&
+      disposition.operation == 'searchStationTimetables') {
+    return l10n.journeyErrorInvalidStationTimetableRequest;
+  }
+  return switch (key) {
+    'journeyErrorInvalidJourneyRequest' =>
+      l10n.journeyErrorInvalidJourneyRequest,
+    'journeyErrorStationNotFound' => l10n.journeyErrorStationNotFound,
+    'journeyErrorRouteNotFound' => l10n.journeyErrorRouteNotFound,
+    'journeyErrorRoutingBundleUnavailable' =>
+      l10n.journeyErrorRoutingBundleUnavailable,
+    'journeyErrorRoutingBundleStale' => l10n.journeyErrorRoutingBundleStale,
+    'journeyErrorTimetableUnavailable' => l10n.journeyErrorTimetableUnavailable,
+    'journeyErrorTimetableStale' => l10n.journeyErrorTimetableStale,
+    'journeyErrorRealtimeRequiredUnavailable' =>
+      l10n.journeyErrorRealtimeRequiredUnavailable,
+    'journeyErrorRoutingIdentityMismatch' =>
+      l10n.journeyErrorRoutingIdentityMismatch,
+    'journeyErrorFacilityStatusUnavailable' =>
+      l10n.journeyErrorFacilityStatusUnavailable,
+    'journeyErrorRouteServiceUnavailable' =>
+      l10n.journeyErrorRouteServiceUnavailable,
+    'journeyErrorJourneySearchTimeout' => l10n.journeyErrorJourneySearchTimeout,
+    'journeyErrorRouteSessionRequired' => l10n.journeyErrorRouteSessionRequired,
+    'journeyErrorRouteRateLimited' => l10n.journeyErrorRouteRateLimited,
+    'journeyErrorStationLineNotFound' => l10n.journeyErrorStationLineNotFound,
+    'journeyErrorTimetableNotCovered' => l10n.journeyErrorTimetableNotCovered,
+    'journeyErrorTimetableIdentityMismatch' =>
+      l10n.journeyErrorTimetableIdentityMismatch,
+    'journeyErrorInvalidTemporalQuery' => l10n.journeyErrorInvalidTemporalQuery,
+    'journeyErrorTemporalWindowTooLarge' =>
+      l10n.journeyErrorTemporalWindowTooLarge,
+    'journeyErrorNoServiceInDepartureWindow' =>
+      l10n.journeyErrorNoServiceInDepartureWindow,
+    'journeyErrorNoRouteArrivingByDeadline' =>
+      l10n.journeyErrorNoRouteArrivingByDeadline,
+    'journeyErrorNoLastConnection' => l10n.journeyErrorNoLastConnection,
+    'journeyErrorRealtimeNotApplicableToTemporalQuery' =>
+      l10n.journeyErrorRealtimeNotApplicableToTemporalQuery,
+    'journeyErrorRaptorFrontierCapacityExceeded' =>
+      l10n.journeyErrorRaptorFrontierCapacityExceeded,
+    'journeyErrorJourneyProfileTimeout' =>
+      l10n.journeyErrorJourneyProfileTimeout,
+    'journeyErrorInvalidJourneySessionRequest' =>
+      l10n.journeyErrorInvalidJourneySessionRequest,
+    'journeyErrorRouteSessionAttestationRejected' =>
+      l10n.journeyErrorRouteSessionAttestationRejected,
+    'journeyErrorRouteSessionAttestationUnavailable' =>
+      l10n.journeyErrorRouteSessionAttestationUnavailable,
+    _ => disposition.canonicalKoreanCopy,
+  };
 }
 
 /// 숫자와 단위 쌍(`[('2', '시간'), ('17', '분')]`). 1시간 미만은 분만, 정시는

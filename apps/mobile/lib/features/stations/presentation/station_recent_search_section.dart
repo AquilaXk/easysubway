@@ -388,10 +388,10 @@ class _RecentSearchItem extends StatelessWidget {
       }
     }
 
-    final searchedOn = formatSpokenDate(entry.searchedAt, now: now);
+    final searchedOn = formatSpokenDateOf(l10n, entry.searchedAt, now: now);
     final date = ExcludeSemantics(
       child: Text(
-        formatShortDate(entry.searchedAt, now: now),
+        formatShortDateOf(l10n, entry.searchedAt, now: now),
         style: dateStyle,
       ),
     );

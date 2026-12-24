@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
-import '../../get_off_alarm/get_off_alarm_port.dart';
+import '../../get_off_alarm/get_off_alarm_controller.dart';
+import '../../get_off_alarm/get_off_alarm_policy.dart';
 import '../../get_off_alarm/get_off_alarm_scheduler.dart';
 import '../../get_off_alarm/get_off_alarm_subscription.dart';
 import '../application/journey_get_off_alarm_binding.dart';
@@ -207,7 +208,10 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
     final l10n = context.l10n;
     final enabled = _enabled;
     final state = widget.controller.state;
-    final notice = enabled ? state.inexactNotice : state.permissionNotice;
+    final notice = _localizedNotice(
+      enabled ? state.inexactNotice : state.permissionNotice,
+      l10n,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -252,4 +256,17 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
       ],
     );
   }
+}
+
+String? _localizedNotice(String? notice, AppLocalizations l10n) {
+  if (notice == null) {
+    return null;
+  }
+  if (notice == GetOffAlarmController.notificationPermissionDeniedNotice) {
+    return l10n.getOffAlarmPermissionDenied;
+  }
+  if (notice == GetOffAlarmPolicyDefaults.inexactNoticeKo) {
+    return l10n.getOffAlarmInexactNotice;
+  }
+  return notice;
 }

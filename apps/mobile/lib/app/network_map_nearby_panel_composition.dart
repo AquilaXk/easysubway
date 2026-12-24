@@ -106,7 +106,7 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
   return (
     controlRow: NearbyPanelControlRow(
       toggle: dataSourceToggle,
-      receivedAtLabel: isRealtime ? _receivedAtLabel(realtime) : null,
+      receivedAtLabel: isRealtime ? _receivedAtLabel(realtime, labels) : null,
       onRefresh: _refreshAction(
         isRealtime ? onRefreshRealtime : null,
         primary,
@@ -186,12 +186,15 @@ VoidCallback? _refreshAction(
 }
 
 /// 실시간을 받은 시각. 받은 실시간이 없거나 시각을 해석할 수 없으면 null이라 줄에서 빠진다.
-({String visible, String spoken})? _receivedAtLabel(RealtimeSnapshot realtime) {
+({String visible, String spoken})? _receivedAtLabel(
+  RealtimeSnapshot realtime,
+  AppLocalizations l10n,
+) {
   if (realtime.status != RealtimeSnapshotStatus.fresh &&
       realtime.status != RealtimeSnapshotStatus.stale) {
     return null;
   }
-  return formatRealtimeReceivedAt(realtime.receivedAt);
+  return formatRealtimeReceivedAtOf(l10n, realtime.receivedAt);
 }
 
 Color _networkMapNearbySelectedLineColor(StationSearchLine? line) {

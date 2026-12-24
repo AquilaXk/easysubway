@@ -95,29 +95,45 @@ class RouteDraft {
     return origin != null && destination != null && origin.id == destination.id;
   }
 
-  String get originLabel {
+  String get originLabel => originLabelOf(_koRouteDraftL10n);
+
+  String originLabelOf(AppLocalizations l10n) {
     final station = origin;
-    return station == null ? '출발 미정' : '출발 ${station.displayName}';
+    return station == null
+        ? l10n.routeDraftOriginUndecided
+        : l10n.routeDraftOriginStation(station.displayNameOf(l10n));
   }
 
-  String get destinationLabel {
+  String get destinationLabel => destinationLabelOf(_koRouteDraftL10n);
+
+  String destinationLabelOf(AppLocalizations l10n) {
     final station = destination;
-    return station == null ? '도착 미정' : '도착 ${station.displayName}';
+    return station == null
+        ? l10n.routeDraftDestinationUndecided
+        : l10n.routeDraftDestinationStation(station.displayNameOf(l10n));
   }
 
-  String get waypointLabel {
+  String get waypointLabel => waypointLabelOf(_koRouteDraftL10n);
+
+  String waypointLabelOf(AppLocalizations l10n) {
     final station = waypoint;
-    return station == null ? '경유 미정' : '경유 ${station.displayName}';
+    return station == null
+        ? l10n.routeDraftWaypointUndecided
+        : l10n.routeDraftWaypointStation(station.displayNameOf(l10n));
   }
 }
+
+final _koRouteDraftL10n = lookupAppLocalizations(const Locale('ko'));
 
 /// #1991: 슬롯 표시 라벨('출발역'/'경유역'/'도착역') 단일 출처.
 /// exhaustive switch라 슬롯 추가 시 컴파일 에러로 누락을 잡는다.
 extension RouteDraftSlotLabel on RouteDraftSlot {
-  String get displayLabel => switch (this) {
-    RouteDraftSlot.origin => '출발역',
-    RouteDraftSlot.waypoint => '경유역',
-    RouteDraftSlot.destination => '도착역',
+  String get displayLabel => displayLabelOf(_koRouteDraftL10n);
+
+  String displayLabelOf(AppLocalizations l10n) => switch (this) {
+    RouteDraftSlot.origin => l10n.searchSlotOrigin,
+    RouteDraftSlot.waypoint => l10n.searchSlotWaypoint,
+    RouteDraftSlot.destination => l10n.searchSlotDestination,
   };
 }
 

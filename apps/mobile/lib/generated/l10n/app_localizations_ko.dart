@@ -3022,4 +3022,352 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get notificationNewBarSemantics => '새로운 알림이 있어요, 알림 보기';
+
+  @override
+  String dateTimeYearMonthDay(int year, int month, int day) {
+    return '$year년 $month월 $day일';
+  }
+
+  @override
+  String dateTimeMonthDayTime(int month, int day, String hour, String minute) {
+    return '$month월 $day일 $hour:$minute';
+  }
+
+  @override
+  String dateTimeSpokenYearMonthDay(int year, int month, int day) {
+    return '$year년 $month월 $day일';
+  }
+
+  @override
+  String dateTimeSpokenMonthDay(int month, int day) {
+    return '$month월 $day일';
+  }
+
+  @override
+  String dateTimeShortMonthDay(int month, int day) {
+    return '$month. $day.';
+  }
+
+  @override
+  String dateTimeShortYearMonthDay(int year, int month, int day) {
+    return '$year. $month. $day.';
+  }
+
+  @override
+  String clockHourMinute(String period, int hour, String minute) {
+    return '$period $hour:$minute';
+  }
+
+  @override
+  String spokenClockHourMinute(String period, int hour, int minute) {
+    return '$period $hour시 $minute분';
+  }
+
+  @override
+  String get timePeriodAm => '오전';
+
+  @override
+  String get timePeriodPm => '오후';
+
+  @override
+  String get startupLoadingLabel => '쉬운 지하철을 불러오는 중';
+
+  @override
+  String appVersionBuildOnly(String build) {
+    return '빌드 $build';
+  }
+
+  @override
+  String appVersionVersionOnly(String version) {
+    return '앱 버전 $version';
+  }
+
+  @override
+  String appVersionVersionAndBuild(String version, String build) {
+    return '앱 버전 $version · 빌드 $build';
+  }
+
+  @override
+  String get onboardingSaveFailed => '설정을 저장하지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String get datapackConsentTitle => '새 지하철 데이터';
+
+  @override
+  String datapackConsentMessage(String megabytes) {
+    return '$megabytes 정도의 새 이동 정보가 있어요. 지금 받을까요?';
+  }
+
+  @override
+  String get datapackConsentWifi => 'Wi-Fi에서 자동으로 받기';
+
+  @override
+  String get datapackConsentNow => '지금 받기';
+
+  @override
+  String get datapackConsentFailed => '지금 받지 못했어요. Wi-Fi 연결 시 자동으로 받습니다.';
+
+  @override
+  String nearbyStationPrevious(String name) {
+    return '이전역 $name';
+  }
+
+  @override
+  String nearbyStationCurrent(String name) {
+    return '현재역 $name';
+  }
+
+  @override
+  String nearbyStationNext(String name) {
+    return '다음역 $name';
+  }
+
+  @override
+  String nearbyStationDetailSuffix(String label) {
+    return '$label, 상세 보기';
+  }
+
+  @override
+  String get searchFieldClearTooltip => '텍스트 지우기';
+
+  @override
+  String get adLabel => '광고';
+
+  @override
+  String get adDevPreview => '광고 미리보기 (개발용)';
+
+  @override
+  String get adDevPlaceholder => '표준 배너 규격 자리표시 텍스트';
+
+  @override
+  String get facilityReportPhotoTooLarge => '사진이 너무 큽니다. 다른 사진을 선택해 주세요.';
+
+  @override
+  String get favoriteStationSaveFailed => '즐겨찾기 역을 저장하지 못했어요.';
+
+  @override
+  String get favoriteFacilityChangeFailed => '즐겨찾기 시설을 바꾸지 못했어요.';
+
+  @override
+  String get searchLocationDisabled => '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.';
+
+  @override
+  String get searchLocationQualityUnavailable =>
+      '현재 위치 정확도 정보를 확인하지 못했어요. 출발역을 직접 선택해 주세요.';
+
+  @override
+  String get searchLocationQualityStale =>
+      '현재 위치가 오래되어 가까운 역을 정확히 찾기 어려워요. 출발역을 직접 선택해 주세요.';
+
+  @override
+  String get searchLocationQualityCoarse =>
+      '현재 위치 정확도가 낮아 가까운 역을 정확히 찾기 어려워요. 출발역을 직접 선택해 주세요.';
+
+  @override
+  String get searchLocationQualityMocked =>
+      '모의 위치는 가까운 역 찾기에 사용할 수 없어요. 출발역을 직접 선택해 주세요.';
+
+  @override
+  String get networkMapRegionChangeLocked => '경로를 정한 뒤에는 지역을 바꿀 수 없어요.';
+
+  @override
+  String get searchNearbyLoadFailed => '주변 역을 불러오지 못했어요.';
+
+  @override
+  String get apiErrorTimeout => '연결 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get apiErrorNetwork => '인터넷 연결을 확인하지 못했어요. 연결 상태를 확인해 주세요.';
+
+  @override
+  String get apiErrorRequestFailed => '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get apiErrorResponseTooLarge => '받은 정보가 너무 커서 처리하지 못했어요.';
+
+  @override
+  String get apiErrorResponseUnreadable => '받은 정보를 읽지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get apiErrorRedirect => '리다이렉트 응답은 허용되지 않습니다.';
+
+  @override
+  String get apiErrorInvalidPath => '허용되지 않은 요청 경로입니다.';
+
+  @override
+  String get apiErrorInvalidTarget => '허용되지 않은 요청 대상입니다.';
+
+  @override
+  String get apiErrorUnsafeUrl => '안전하지 않은 연결 주소입니다.';
+
+  @override
+  String get apiErrorHttpsRequired => 'HTTPS 연결이 필요합니다.';
+
+  @override
+  String get realtimeInfoUnavailable => '실시간 정보를 불러오지 못했어요.';
+
+  @override
+  String get realtimeInfoNetworkRequired => '실시간 정보는 네트워크 연결 후 표시됩니다.';
+
+  @override
+  String get realtimeTrainPositionUnavailable => '실시간 열차 위치를 불러오지 못했어요.';
+
+  @override
+  String get realtimeCarCongestionUnavailable => '칸별 혼잡도를 불러오지 못했어요.';
+
+  @override
+  String stationLineSelectSemantics(String line) {
+    return '$line 선택';
+  }
+
+  @override
+  String get routeDraftOriginUndecided => '출발 미정';
+
+  @override
+  String routeDraftOriginStation(String station) {
+    return '출발 $station';
+  }
+
+  @override
+  String get routeDraftDestinationUndecided => '도착 미정';
+
+  @override
+  String routeDraftDestinationStation(String station) {
+    return '도착 $station';
+  }
+
+  @override
+  String get routeDraftWaypointUndecided => '경유 미정';
+
+  @override
+  String routeDraftWaypointStation(String station) {
+    return '경유 $station';
+  }
+
+  @override
+  String get getOffAlarmPermissionDenied => '휴대전화 알림 권한을 허용해 주세요.';
+
+  @override
+  String get getOffAlarmInexactNotice => '정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.';
+
+  @override
+  String get getOffAlarmChannelDescription => '도착·환승역 하차 시각을 알려줍니다.';
+
+  @override
+  String getOffAlarmDestinationTitle(String station) {
+    return '곧 $station 도착';
+  }
+
+  @override
+  String getOffAlarmTransferTitle(String station) {
+    return '곧 $station 환승';
+  }
+
+  @override
+  String get getOffAlarmDestinationBody => '내릴 준비를 하세요.';
+
+  @override
+  String get getOffAlarmTransferBody => '환승할 준비를 하세요.';
+
+  @override
+  String get routeMapBasemapLoadFailed => '노선도 배경 이미지를 불러오지 못했어요.';
+
+  @override
+  String get routeMapLineHighlightLoadFailed => '선택한 노선 강조 표시를 불러오지 못했어요.';
+
+  @override
+  String get journeyErrorInvalidJourneyRequest => '출발역·도착역과 이동 조건을 확인해 주세요.';
+
+  @override
+  String get journeyErrorStationNotFound => '선택한 역 정보를 찾을 수 없어요.';
+
+  @override
+  String get journeyErrorRouteNotFound => '현재 조건에 맞는 경로가 없어요.';
+
+  @override
+  String get journeyErrorRoutingBundleUnavailable => '경로 데이터를 준비하지 못했어요.';
+
+  @override
+  String get journeyErrorRoutingBundleStale => '최신 경로 데이터를 확인할 수 없어요.';
+
+  @override
+  String get journeyErrorTimetableUnavailable => '시간표를 확인할 수 없어요.';
+
+  @override
+  String get journeyErrorTimetableStale => '최신 시간표를 확인할 수 없어요.';
+
+  @override
+  String get journeyErrorRealtimeRequiredUnavailable =>
+      '필요한 실시간 정보를 확인할 수 없어요.';
+
+  @override
+  String get journeyErrorRoutingIdentityMismatch => '경로 데이터 확인 중 문제가 발생했어요.';
+
+  @override
+  String get journeyErrorFacilityStatusUnavailable => '시설 가동 정보를 확인할 수 없어요.';
+
+  @override
+  String get journeyErrorRouteServiceUnavailable =>
+      '경로를 불러오지 못했어요. 잠시 후 다시 검색해 주세요.';
+
+  @override
+  String get journeyErrorJourneySearchTimeout =>
+      '경로 검색 시간이 초과되었어요. 다시 검색해 주세요.';
+
+  @override
+  String get journeyErrorRouteSessionRequired => '경로 검색 인증이 만료되었어요.';
+
+  @override
+  String get journeyErrorRouteRateLimited => '요청이 많아요. 잠시 후 다시 검색해 주세요.';
+
+  @override
+  String get journeyErrorInvalidStationTimetableRequest =>
+      '역과 노선, 조회 조건을 확인해 주세요.';
+
+  @override
+  String get journeyErrorStationLineNotFound => '선택한 역의 노선 정보를 찾을 수 없어요.';
+
+  @override
+  String get journeyErrorTimetableNotCovered => '선택한 역의 노선 시간표가 아직 준비되지 않았어요.';
+
+  @override
+  String get journeyErrorTimetableIdentityMismatch => '시간표 데이터 확인 중 문제가 발생했어요.';
+
+  @override
+  String get journeyErrorInvalidTemporalQuery => '시간 조건을 확인해 주세요.';
+
+  @override
+  String get journeyErrorTemporalWindowTooLarge => '검색 시간 범위를 줄여 주세요.';
+
+  @override
+  String get journeyErrorNoServiceInDepartureWindow => '선택한 시간대에 운행 정보가 없어요.';
+
+  @override
+  String get journeyErrorNoRouteArrivingByDeadline => '도착 시간까지 갈 수 있는 경로가 없어요.';
+
+  @override
+  String get journeyErrorNoLastConnection => '현재 조건에서 이용할 수 있는 막차 연결이 없어요.';
+
+  @override
+  String get journeyErrorRealtimeNotApplicableToTemporalQuery =>
+      '선택한 시간에는 실시간 정보를 적용할 수 없어요.';
+
+  @override
+  String get journeyErrorRaptorFrontierCapacityExceeded =>
+      '경로 후보를 안전하게 계산하지 못했어요.';
+
+  @override
+  String get journeyErrorJourneyProfileTimeout =>
+      '시간대 경로 검색 시간이 초과되었어요. 다시 검색해 주세요.';
+
+  @override
+  String get journeyErrorInvalidJourneySessionRequest =>
+      '경로 검색 인증 요청을 확인할 수 없어요.';
+
+  @override
+  String get journeyErrorRouteSessionAttestationRejected => '기기 인증을 확인하지 못했어요.';
+
+  @override
+  String get journeyErrorRouteSessionAttestationUnavailable =>
+      '기기 인증 서비스를 지금 사용할 수 없어요.';
 }

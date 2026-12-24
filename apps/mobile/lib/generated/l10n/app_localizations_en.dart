@@ -3124,4 +3124,388 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notificationNewBarSemantics =>
       'New notifications, view notifications';
+
+  @override
+  String dateTimeYearMonthDay(int year, int month, int day) {
+    return '$month/$day/$year';
+  }
+
+  @override
+  String dateTimeMonthDayTime(int month, int day, String hour, String minute) {
+    return '$month/$day $hour:$minute';
+  }
+
+  @override
+  String dateTimeSpokenYearMonthDay(int year, int month, int day) {
+    return '$month/$day/$year';
+  }
+
+  @override
+  String dateTimeSpokenMonthDay(int month, int day) {
+    return '$month/$day';
+  }
+
+  @override
+  String dateTimeShortMonthDay(int month, int day) {
+    return '$month/$day';
+  }
+
+  @override
+  String dateTimeShortYearMonthDay(int year, int month, int day) {
+    return '$month/$day/$year';
+  }
+
+  @override
+  String clockHourMinute(String period, int hour, String minute) {
+    return '$period $hour:$minute';
+  }
+
+  @override
+  String spokenClockHourMinute(String period, int hour, int minute) {
+    return '$hour:$minute $period';
+  }
+
+  @override
+  String get timePeriodAm => 'AM';
+
+  @override
+  String get timePeriodPm => 'PM';
+
+  @override
+  String get startupLoadingLabel => 'Loading EasySubway';
+
+  @override
+  String appVersionBuildOnly(String build) {
+    return 'Build $build';
+  }
+
+  @override
+  String appVersionVersionOnly(String version) {
+    return 'App version $version';
+  }
+
+  @override
+  String appVersionVersionAndBuild(String version, String build) {
+    return 'App version $version · Build $build';
+  }
+
+  @override
+  String get onboardingSaveFailed =>
+      'Couldn\'t save your settings. Please try again.';
+
+  @override
+  String get datapackConsentTitle => 'New subway data';
+
+  @override
+  String datapackConsentMessage(String megabytes) {
+    return 'About $megabytes of new transit data is available. Download it now?';
+  }
+
+  @override
+  String get datapackConsentWifi => 'Download automatically on Wi-Fi';
+
+  @override
+  String get datapackConsentNow => 'Download now';
+
+  @override
+  String get datapackConsentFailed =>
+      'Couldn\'t download now. It will download automatically on Wi-Fi.';
+
+  @override
+  String nearbyStationPrevious(String name) {
+    return 'Previous station $name';
+  }
+
+  @override
+  String nearbyStationCurrent(String name) {
+    return 'Current station $name';
+  }
+
+  @override
+  String nearbyStationNext(String name) {
+    return 'Next station $name';
+  }
+
+  @override
+  String nearbyStationDetailSuffix(String label) {
+    return '$label, view details';
+  }
+
+  @override
+  String get searchFieldClearTooltip => 'Clear text';
+
+  @override
+  String get adLabel => 'Ad';
+
+  @override
+  String get adDevPreview => 'Ad preview (dev)';
+
+  @override
+  String get adDevPlaceholder => 'Standard banner placeholder text';
+
+  @override
+  String get facilityReportPhotoTooLarge =>
+      'The photo is too large. Please choose another photo.';
+
+  @override
+  String get favoriteStationSaveFailed =>
+      'Couldn\'t save the favorite station.';
+
+  @override
+  String get favoriteFacilityChangeFailed =>
+      'Couldn\'t update the favorite facility.';
+
+  @override
+  String get searchLocationDisabled =>
+      'Turn on location on your phone to find nearby stations.';
+
+  @override
+  String get searchLocationQualityUnavailable =>
+      'Couldn\'t check your location accuracy. Please choose the departure station yourself.';
+
+  @override
+  String get searchLocationQualityStale =>
+      'Your location is out of date, so nearby stations may be inaccurate. Please choose the departure station yourself.';
+
+  @override
+  String get searchLocationQualityCoarse =>
+      'Your location isn\'t precise enough to find nearby stations accurately. Please choose the departure station yourself.';
+
+  @override
+  String get searchLocationQualityMocked =>
+      'Simulated location can\'t be used to find nearby stations. Please choose the departure station yourself.';
+
+  @override
+  String get networkMapRegionChangeLocked =>
+      'You can\'t change the region after setting a route.';
+
+  @override
+  String get searchNearbyLoadFailed => 'Couldn\'t load nearby stations.';
+
+  @override
+  String get apiErrorTimeout =>
+      'The connection timed out. Please try again in a moment.';
+
+  @override
+  String get apiErrorNetwork =>
+      'Couldn\'t connect to the internet. Check your connection.';
+
+  @override
+  String get apiErrorRequestFailed =>
+      'Couldn\'t complete the request. Please try again in a moment.';
+
+  @override
+  String get apiErrorResponseTooLarge =>
+      'The response was too large to process.';
+
+  @override
+  String get apiErrorResponseUnreadable =>
+      'Couldn\'t read the response. Please try again in a moment.';
+
+  @override
+  String get apiErrorRedirect => 'Redirect responses aren\'t allowed.';
+
+  @override
+  String get apiErrorInvalidPath => 'This request path isn\'t allowed.';
+
+  @override
+  String get apiErrorInvalidTarget => 'This request target isn\'t allowed.';
+
+  @override
+  String get apiErrorUnsafeUrl => 'This connection address isn\'t safe.';
+
+  @override
+  String get apiErrorHttpsRequired => 'An HTTPS connection is required.';
+
+  @override
+  String get realtimeInfoUnavailable => 'Couldn\'t load live info.';
+
+  @override
+  String get realtimeInfoNetworkRequired =>
+      'Live info appears after you connect to the network.';
+
+  @override
+  String get realtimeTrainPositionUnavailable =>
+      'Couldn\'t load live train positions.';
+
+  @override
+  String get realtimeCarCongestionUnavailable => 'Couldn\'t load car crowding.';
+
+  @override
+  String stationLineSelectSemantics(String line) {
+    return 'Select $line';
+  }
+
+  @override
+  String get routeDraftOriginUndecided => 'Departure not set';
+
+  @override
+  String routeDraftOriginStation(String station) {
+    return 'From $station';
+  }
+
+  @override
+  String get routeDraftDestinationUndecided => 'Arrival not set';
+
+  @override
+  String routeDraftDestinationStation(String station) {
+    return 'To $station';
+  }
+
+  @override
+  String get routeDraftWaypointUndecided => 'Via station not set';
+
+  @override
+  String routeDraftWaypointStation(String station) {
+    return 'Via $station';
+  }
+
+  @override
+  String get getOffAlarmPermissionDenied =>
+      'Allow notification permission on your phone.';
+
+  @override
+  String get getOffAlarmInexactNotice =>
+      'Without exact alarm permission, alarm times may be slightly off.';
+
+  @override
+  String get getOffAlarmChannelDescription =>
+      'Alerts you when it\'s time to get off at your destination or transfer station.';
+
+  @override
+  String getOffAlarmDestinationTitle(String station) {
+    return 'Arriving at $station soon';
+  }
+
+  @override
+  String getOffAlarmTransferTitle(String station) {
+    return 'Transfer at $station soon';
+  }
+
+  @override
+  String get getOffAlarmDestinationBody => 'Get ready to get off.';
+
+  @override
+  String get getOffAlarmTransferBody => 'Get ready to transfer.';
+
+  @override
+  String get routeMapBasemapLoadFailed => 'Couldn\'t load the map background.';
+
+  @override
+  String get routeMapLineHighlightLoadFailed =>
+      'Couldn\'t load the selected line highlight.';
+
+  @override
+  String get journeyErrorInvalidJourneyRequest =>
+      'Check the origin, destination, and travel conditions.';
+
+  @override
+  String get journeyErrorStationNotFound =>
+      'Couldn\'t find the selected station.';
+
+  @override
+  String get journeyErrorRouteNotFound => 'No route matches these conditions.';
+
+  @override
+  String get journeyErrorRoutingBundleUnavailable =>
+      'Couldn\'t prepare route data.';
+
+  @override
+  String get journeyErrorRoutingBundleStale =>
+      'Couldn\'t check the latest route data.';
+
+  @override
+  String get journeyErrorTimetableUnavailable =>
+      'Couldn\'t check the timetable.';
+
+  @override
+  String get journeyErrorTimetableStale =>
+      'Couldn\'t check the latest timetable.';
+
+  @override
+  String get journeyErrorRealtimeRequiredUnavailable =>
+      'Couldn\'t check the required live info.';
+
+  @override
+  String get journeyErrorRoutingIdentityMismatch =>
+      'A problem occurred while checking route data.';
+
+  @override
+  String get journeyErrorFacilityStatusUnavailable =>
+      'Couldn\'t check facility operating status.';
+
+  @override
+  String get journeyErrorRouteServiceUnavailable =>
+      'Couldn\'t load the route. Please search again in a moment.';
+
+  @override
+  String get journeyErrorJourneySearchTimeout =>
+      'The route search timed out. Please search again.';
+
+  @override
+  String get journeyErrorRouteSessionRequired =>
+      'Route search authentication has expired.';
+
+  @override
+  String get journeyErrorRouteRateLimited =>
+      'Too many requests. Please search again in a moment.';
+
+  @override
+  String get journeyErrorInvalidStationTimetableRequest =>
+      'Check the station, line, and search conditions.';
+
+  @override
+  String get journeyErrorStationLineNotFound =>
+      'Couldn\'t find line info for the selected station.';
+
+  @override
+  String get journeyErrorTimetableNotCovered =>
+      'The line timetable for the selected station isn\'t ready yet.';
+
+  @override
+  String get journeyErrorTimetableIdentityMismatch =>
+      'A problem occurred while checking timetable data.';
+
+  @override
+  String get journeyErrorInvalidTemporalQuery => 'Check the time conditions.';
+
+  @override
+  String get journeyErrorTemporalWindowTooLarge =>
+      'Please narrow the search time range.';
+
+  @override
+  String get journeyErrorNoServiceInDepartureWindow =>
+      'No service info for the selected time.';
+
+  @override
+  String get journeyErrorNoRouteArrivingByDeadline =>
+      'No route arrives by the selected time.';
+
+  @override
+  String get journeyErrorNoLastConnection =>
+      'No last-train connection is available for these conditions.';
+
+  @override
+  String get journeyErrorRealtimeNotApplicableToTemporalQuery =>
+      'Live info can\'t be applied to the selected time.';
+
+  @override
+  String get journeyErrorRaptorFrontierCapacityExceeded =>
+      'Couldn\'t safely calculate route candidates.';
+
+  @override
+  String get journeyErrorJourneyProfileTimeout =>
+      'The time-based route search timed out. Please search again.';
+
+  @override
+  String get journeyErrorInvalidJourneySessionRequest =>
+      'Couldn\'t check the route search authentication request.';
+
+  @override
+  String get journeyErrorRouteSessionAttestationRejected =>
+      'Couldn\'t verify device authentication.';
+
+  @override
+  String get journeyErrorRouteSessionAttestationUnavailable =>
+      'Device authentication service is unavailable right now.';
 }

@@ -326,11 +326,11 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
               button: true,
               label: selectedTarget.usesStationFallback
                   ? l10n.stationExitMapOpenInAppFallbackSemantics(
-                      selectedExit.name,
+                      selectedExit.displayNameOf(l10n),
                     )
                   : l10n.stationExitMapOpenInAppSemantics(
-                      widget.station.displayNameOf(context.l10n),
-                      selectedExit.name,
+                      widget.station.displayNameOf(l10n),
+                      selectedExit.displayNameOf(l10n),
                     ),
               onTap: widget.onOpenSelected,
               child: ExcludeSemantics(

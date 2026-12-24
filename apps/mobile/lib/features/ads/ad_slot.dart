@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../accessible_design.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/ui/app_svg_icon.dart';
 import '../../design_tokens.dart';
 
@@ -46,7 +47,7 @@ class AdBannerSlot extends StatelessWidget implements CollapsibleBannerSlot {
       return const SizedBox.shrink();
     }
     return Semantics(
-      label: '광고',
+      label: context.l10n.adLabel,
       child: Container(
         key: slotKey,
         height: height,
@@ -110,7 +111,7 @@ class _AdBannerSlotDevPlaceholder extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '광고 미리보기 (개발용)',
+                    context.l10n.adDevPreview,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).mutedText,
                       fontSize: 13,
@@ -124,7 +125,7 @@ class _AdBannerSlotDevPlaceholder extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '표준 배너 규격 자리표시 텍스트',
+                    context.l10n.adDevPlaceholder,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).mutedText,
                       fontSize: 12,

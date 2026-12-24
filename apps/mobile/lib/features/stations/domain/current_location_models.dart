@@ -1,15 +1,10 @@
 import 'package:clock/clock.dart';
 
+import '../../../core/l10n/l10n.dart';
+
 const _nearbyLocationMaxAge = Duration(minutes: 5);
 const _nearbyLocationMaxAccuracyMeters = 500.0;
-const _locationQualityUnavailableMessage =
-    '현재 위치 정확도 정보를 확인하지 못했어요. 출발역을 직접 선택해 주세요.';
-const _locationQualityStaleMessage =
-    '현재 위치가 오래되어 가까운 역을 정확히 찾기 어려워요. 출발역을 직접 선택해 주세요.';
-const _locationQualityCoarseMessage =
-    '현재 위치 정확도가 낮아 가까운 역을 정확히 찾기 어려워요. 출발역을 직접 선택해 주세요.';
-const _locationQualityMockedMessage =
-    '모의 위치는 가까운 역 찾기에 사용할 수 없어요. 출발역을 직접 선택해 주세요.';
+final _koLocationL10n = lookupAppLocalizations(const Locale('ko'));
 
 enum LocationPermissionPrecision { precise, approximate, unknown }
 
@@ -68,14 +63,17 @@ class CurrentLocation {
     return qualityStatus(now: now) == CurrentLocationQualityStatus.freshPrecise;
   }
 
-  String? nearbySearchBlockedMessage({DateTime? now}) {
+  String? nearbySearchBlockedMessage({DateTime? now}) =>
+      nearbySearchBlockedMessageOf(_koLocationL10n, now: now);
+
+  String? nearbySearchBlockedMessageOf(AppLocalizations l10n, {DateTime? now}) {
     return switch (qualityStatus(now: now)) {
       CurrentLocationQualityStatus.freshPrecise => null,
       CurrentLocationQualityStatus.unavailable =>
-        _locationQualityUnavailableMessage,
-      CurrentLocationQualityStatus.stale => _locationQualityStaleMessage,
-      CurrentLocationQualityStatus.coarse => _locationQualityCoarseMessage,
-      CurrentLocationQualityStatus.mocked => _locationQualityMockedMessage,
+        l10n.searchLocationQualityUnavailable,
+      CurrentLocationQualityStatus.stale => l10n.searchLocationQualityStale,
+      CurrentLocationQualityStatus.coarse => l10n.searchLocationQualityCoarse,
+      CurrentLocationQualityStatus.mocked => l10n.searchLocationQualityMocked,
     };
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../accessible_design.dart';
+import '../core/l10n/l10n.dart';
 import '../features/route_draft/application/route_draft_controller.dart';
 import '../features/route_draft/domain/route_draft.dart';
 import '../features/stations/application/station_search_controller.dart';
@@ -290,9 +291,9 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
         context: '최근 검색 전체 삭제 중 예외가 발생했습니다.',
       );
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('최근 검색을 지우지 못했어요.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.searchRecentClearFailed)),
+        );
       }
     }
   }
@@ -313,9 +314,9 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
     } catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '최근 검색 삭제 중 예외가 발생했습니다.');
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('최근 검색을 지우지 못했어요.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.searchRecentClearFailed)),
+        );
       }
     }
   }

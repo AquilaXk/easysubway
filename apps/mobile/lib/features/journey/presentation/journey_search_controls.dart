@@ -516,7 +516,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                   Expanded(
                     child: Text(
                       l10n.journeyViaLabel(waypointName),
-                      semanticsLabel: _draft.waypointLabel,
+                      semanticsLabel: _draft.waypointLabelOf(l10n),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -628,7 +628,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                         Expanded(
                           child: Text(
                             originName,
-                            semanticsLabel: _draft.originLabel,
+                            semanticsLabel: _draft.originLabelOf(l10n),
                             style: TextStyle(
                               fontSize: stationFontSize,
                               fontWeight: EasySubwayFontWeight.regular,
@@ -654,7 +654,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                           Expanded(
                             child: Text(
                               waypointName,
-                              semanticsLabel: _draft.waypointLabel,
+                              semanticsLabel: _draft.waypointLabelOf(l10n),
                               style: TextStyle(
                                 fontSize: stationFontSize,
                                 fontWeight: EasySubwayFontWeight.regular,
@@ -704,7 +704,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                         Expanded(
                           child: Text(
                             destinationName,
-                            semanticsLabel: _draft.destinationLabel,
+                            semanticsLabel: _draft.destinationLabelOf(l10n),
                             style: TextStyle(
                               fontSize: stationFontSize,
                               fontWeight: EasySubwayFontWeight.regular,

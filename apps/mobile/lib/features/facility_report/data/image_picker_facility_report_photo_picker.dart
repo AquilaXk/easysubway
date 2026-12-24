@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/l10n/l10n.dart';
+
 import '../domain/facility_report_photo.dart';
 
-const _facilityReportPhotoTooLargeMessage = '사진이 너무 큽니다. 다른 사진을 선택해 주세요.';
+final _koPhotoPickerL10n = lookupAppLocalizations(const Locale('ko'));
 
 class ImagePickerFacilityReportPhotoPicker {
   ImagePickerFacilityReportPhotoPicker({ImagePicker? imagePicker})
@@ -30,7 +32,9 @@ class ImagePickerFacilityReportPhotoPicker {
       return null;
     }
     if (response.exception != null) {
-      throw const FacilityReportPhotoException('사진을 다시 선택해 주세요.');
+      throw FacilityReportPhotoException(
+        _koPhotoPickerL10n.facilityReportPhotoReselect,
+      );
     }
     if (response.type != RetrieveType.image || response.file == null) {
       return null;
@@ -54,14 +58,14 @@ class ImagePickerFacilityReportPhotoPicker {
   Future<FacilityReportPhotoAttachment> _attachmentFromFile(XFile image) async {
     final byteLength = await image.length();
     if (byteLength <= 0 || byteLength > _maxPhotoBytes) {
-      throw const FacilityReportPhotoException(
-        _facilityReportPhotoTooLargeMessage,
+      throw FacilityReportPhotoException(
+        _koPhotoPickerL10n.facilityReportPhotoTooLarge,
       );
     }
     final bytes = await image.readAsBytes();
     if (bytes.isEmpty || bytes.lengthInBytes > _maxPhotoBytes) {
-      throw const FacilityReportPhotoException(
-        _facilityReportPhotoTooLargeMessage,
+      throw FacilityReportPhotoException(
+        _koPhotoPickerL10n.facilityReportPhotoTooLarge,
       );
     }
     return FacilityReportPhotoAttachment(

@@ -2994,4 +2994,340 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notificationNewBarSemantics => '有新通知，查看通知';
+
+  @override
+  String dateTimeYearMonthDay(int year, int month, int day) {
+    return '$year年$month月$day日';
+  }
+
+  @override
+  String dateTimeMonthDayTime(int month, int day, String hour, String minute) {
+    return '$month月$day日 $hour:$minute';
+  }
+
+  @override
+  String dateTimeSpokenYearMonthDay(int year, int month, int day) {
+    return '$year年$month月$day日';
+  }
+
+  @override
+  String dateTimeSpokenMonthDay(int month, int day) {
+    return '$month月$day日';
+  }
+
+  @override
+  String dateTimeShortMonthDay(int month, int day) {
+    return '$month/$day';
+  }
+
+  @override
+  String dateTimeShortYearMonthDay(int year, int month, int day) {
+    return '$year/$month/$day';
+  }
+
+  @override
+  String clockHourMinute(String period, int hour, String minute) {
+    return '$period $hour:$minute';
+  }
+
+  @override
+  String spokenClockHourMinute(String period, int hour, int minute) {
+    return '$period$hour时$minute分';
+  }
+
+  @override
+  String get timePeriodAm => '上午';
+
+  @override
+  String get timePeriodPm => '下午';
+
+  @override
+  String get startupLoadingLabel => '正在加载 EasySubway';
+
+  @override
+  String appVersionBuildOnly(String build) {
+    return '构建 $build';
+  }
+
+  @override
+  String appVersionVersionOnly(String version) {
+    return '应用版本 $version';
+  }
+
+  @override
+  String appVersionVersionAndBuild(String version, String build) {
+    return '应用版本 $version · 构建 $build';
+  }
+
+  @override
+  String get onboardingSaveFailed => '无法保存设置。请重试。';
+
+  @override
+  String get datapackConsentTitle => '新的地铁数据';
+
+  @override
+  String datapackConsentMessage(String megabytes) {
+    return '有约 $megabytes 的新交通信息。现在下载吗？';
+  }
+
+  @override
+  String get datapackConsentWifi => '在 Wi-Fi 下自动下载';
+
+  @override
+  String get datapackConsentNow => '立即下载';
+
+  @override
+  String get datapackConsentFailed => '现在无法下载。连接 Wi-Fi 后将自动下载。';
+
+  @override
+  String nearbyStationPrevious(String name) {
+    return '上一站 $name';
+  }
+
+  @override
+  String nearbyStationCurrent(String name) {
+    return '当前站 $name';
+  }
+
+  @override
+  String nearbyStationNext(String name) {
+    return '下一站 $name';
+  }
+
+  @override
+  String nearbyStationDetailSuffix(String label) {
+    return '$label，查看详情';
+  }
+
+  @override
+  String get searchFieldClearTooltip => '清除文本';
+
+  @override
+  String get adLabel => '广告';
+
+  @override
+  String get adDevPreview => '广告预览（开发用）';
+
+  @override
+  String get adDevPlaceholder => '标准横幅占位文本';
+
+  @override
+  String get facilityReportPhotoTooLarge => '照片太大。请选择其他照片。';
+
+  @override
+  String get favoriteStationSaveFailed => '无法保存收藏车站。';
+
+  @override
+  String get favoriteFacilityChangeFailed => '无法更改收藏设施。';
+
+  @override
+  String get searchLocationDisabled => '请开启手机定位功能以查找附近车站。';
+
+  @override
+  String get searchLocationQualityUnavailable => '无法确认当前位置的精度信息。请直接选择出发站。';
+
+  @override
+  String get searchLocationQualityStale => '当前位置信息已过期，难以准确查找附近车站。请直接选择出发站。';
+
+  @override
+  String get searchLocationQualityCoarse => '当前位置精度较低，难以准确查找附近车站。请直接选择出发站。';
+
+  @override
+  String get searchLocationQualityMocked => '虚拟位置不能用于查找附近车站。请直接选择出发站。';
+
+  @override
+  String get networkMapRegionChangeLocked => '设置路线后无法更改地区。';
+
+  @override
+  String get searchNearbyLoadFailed => '无法加载附近车站。';
+
+  @override
+  String get apiErrorTimeout => '连接超时。请稍后重试。';
+
+  @override
+  String get apiErrorNetwork => '无法连接互联网。请检查网络连接。';
+
+  @override
+  String get apiErrorRequestFailed => '无法完成请求。请稍后重试。';
+
+  @override
+  String get apiErrorResponseTooLarge => '收到的数据过大，无法处理。';
+
+  @override
+  String get apiErrorResponseUnreadable => '无法读取收到的数据。请稍后重试。';
+
+  @override
+  String get apiErrorRedirect => '不允许重定向响应。';
+
+  @override
+  String get apiErrorInvalidPath => '不允许的请求路径。';
+
+  @override
+  String get apiErrorInvalidTarget => '不允许的请求目标。';
+
+  @override
+  String get apiErrorUnsafeUrl => '不安全的连接地址。';
+
+  @override
+  String get apiErrorHttpsRequired => '需要 HTTPS 连接。';
+
+  @override
+  String get realtimeInfoUnavailable => '无法加载实时信息。';
+
+  @override
+  String get realtimeInfoNetworkRequired => '连接网络后显示实时信息。';
+
+  @override
+  String get realtimeTrainPositionUnavailable => '无法加载实时列车位置。';
+
+  @override
+  String get realtimeCarCongestionUnavailable => '无法加载各车厢拥挤度。';
+
+  @override
+  String stationLineSelectSemantics(String line) {
+    return '选择 $line';
+  }
+
+  @override
+  String get routeDraftOriginUndecided => '出发未定';
+
+  @override
+  String routeDraftOriginStation(String station) {
+    return '出发 $station';
+  }
+
+  @override
+  String get routeDraftDestinationUndecided => '到达未定';
+
+  @override
+  String routeDraftDestinationStation(String station) {
+    return '到达 $station';
+  }
+
+  @override
+  String get routeDraftWaypointUndecided => '途经未定';
+
+  @override
+  String routeDraftWaypointStation(String station) {
+    return '途经 $station';
+  }
+
+  @override
+  String get getOffAlarmPermissionDenied => '请允许手机通知权限。';
+
+  @override
+  String get getOffAlarmInexactNotice => '没有精确闹钟权限，通知时间可能会有偏差。';
+
+  @override
+  String get getOffAlarmChannelDescription => '在到达目的地或换乘站时提醒您下车。';
+
+  @override
+  String getOffAlarmDestinationTitle(String station) {
+    return '即将到达$station';
+  }
+
+  @override
+  String getOffAlarmTransferTitle(String station) {
+    return '即将在$station换乘';
+  }
+
+  @override
+  String get getOffAlarmDestinationBody => '请准备下车。';
+
+  @override
+  String get getOffAlarmTransferBody => '请准备换乘。';
+
+  @override
+  String get routeMapBasemapLoadFailed => '无法加载线路图背景图片。';
+
+  @override
+  String get routeMapLineHighlightLoadFailed => '无法加载所选线路的高亮显示。';
+
+  @override
+  String get journeyErrorInvalidJourneyRequest => '请检查出发站、到达站和出行条件。';
+
+  @override
+  String get journeyErrorStationNotFound => '找不到所选车站的信息。';
+
+  @override
+  String get journeyErrorRouteNotFound => '没有符合条件的路线。';
+
+  @override
+  String get journeyErrorRoutingBundleUnavailable => '无法准备路线数据。';
+
+  @override
+  String get journeyErrorRoutingBundleStale => '无法确认最新路线数据。';
+
+  @override
+  String get journeyErrorTimetableUnavailable => '无法查看时刻表。';
+
+  @override
+  String get journeyErrorTimetableStale => '无法确认最新时刻表。';
+
+  @override
+  String get journeyErrorRealtimeRequiredUnavailable => '无法确认所需的实时信息。';
+
+  @override
+  String get journeyErrorRoutingIdentityMismatch => '检查路线数据时出现问题。';
+
+  @override
+  String get journeyErrorFacilityStatusUnavailable => '无法确认设施运行信息。';
+
+  @override
+  String get journeyErrorRouteServiceUnavailable => '无法加载路线。请稍后重新搜索。';
+
+  @override
+  String get journeyErrorJourneySearchTimeout => '路线搜索超时。请重新搜索。';
+
+  @override
+  String get journeyErrorRouteSessionRequired => '路线搜索认证已过期。';
+
+  @override
+  String get journeyErrorRouteRateLimited => '请求过多。请稍后重新搜索。';
+
+  @override
+  String get journeyErrorInvalidStationTimetableRequest => '请检查车站、线路和查询条件。';
+
+  @override
+  String get journeyErrorStationLineNotFound => '找不到所选车站的线路信息。';
+
+  @override
+  String get journeyErrorTimetableNotCovered => '所选车站的线路时刻表尚未准备好。';
+
+  @override
+  String get journeyErrorTimetableIdentityMismatch => '检查时刻表数据时出现问题。';
+
+  @override
+  String get journeyErrorInvalidTemporalQuery => '请检查时间条件。';
+
+  @override
+  String get journeyErrorTemporalWindowTooLarge => '请缩小搜索时间范围。';
+
+  @override
+  String get journeyErrorNoServiceInDepartureWindow => '所选时间段没有运行信息。';
+
+  @override
+  String get journeyErrorNoRouteArrivingByDeadline => '没有能在到达时间前抵达的路线。';
+
+  @override
+  String get journeyErrorNoLastConnection => '当前条件下没有可用的末班车换乘。';
+
+  @override
+  String get journeyErrorRealtimeNotApplicableToTemporalQuery =>
+      '所选时间无法应用实时信息。';
+
+  @override
+  String get journeyErrorRaptorFrontierCapacityExceeded => '无法安全计算候选路线。';
+
+  @override
+  String get journeyErrorJourneyProfileTimeout => '分时段路线搜索超时。请重新搜索。';
+
+  @override
+  String get journeyErrorInvalidJourneySessionRequest => '无法确认路线搜索认证请求。';
+
+  @override
+  String get journeyErrorRouteSessionAttestationRejected => '无法确认设备认证。';
+
+  @override
+  String get journeyErrorRouteSessionAttestationUnavailable => '设备认证服务当前不可用。';
 }

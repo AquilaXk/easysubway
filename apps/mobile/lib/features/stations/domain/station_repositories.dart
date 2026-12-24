@@ -420,10 +420,25 @@ abstract class CurrentLocationProvider {
   Future<bool> openLocationSettings();
 }
 
+final _koStationRepositoryL10n = lookupAppLocalizations(const Locale('ko'));
+
 class CurrentLocationException implements Exception {
   const CurrentLocationException(this.message);
 
   final String message;
+
+  String messageOf(AppLocalizations l10n) {
+    if (message == _koStationRepositoryL10n.searchLocationDisabled) {
+      return l10n.searchLocationDisabled;
+    }
+    if (message == _koStationRepositoryL10n.searchLocationUnavailable) {
+      return l10n.searchLocationUnavailable;
+    }
+    if (message == _koStationRepositoryL10n.searchLocationCheckFailed) {
+      return l10n.searchLocationCheckFailed;
+    }
+    return message;
+  }
 
   @override
   String toString() => message;
@@ -433,6 +448,13 @@ class StationSearchException implements Exception {
   const StationSearchException(this.message);
 
   final String message;
+
+  String messageOf(AppLocalizations l10n) {
+    if (message == _koStationRepositoryL10n.searchStationLoadFailed) {
+      return l10n.searchStationLoadFailed;
+    }
+    return message;
+  }
 
   @override
   String toString() => message;
@@ -455,6 +477,19 @@ class FavoriteStationException implements Exception {
   const FavoriteStationException(this.message);
 
   final String message;
+
+  String messageOf(AppLocalizations l10n) {
+    if (message == _koStationRepositoryL10n.favoriteStationSaveFailed) {
+      return l10n.favoriteStationSaveFailed;
+    }
+    if (message == _koStationRepositoryL10n.stationFavoriteCheckFailed) {
+      return l10n.stationFavoriteCheckFailed;
+    }
+    if (message == _koStationRepositoryL10n.stationFavoriteChangeFailed) {
+      return l10n.stationFavoriteChangeFailed;
+    }
+    return message;
+  }
 
   @override
   String toString() => message;

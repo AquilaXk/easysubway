@@ -63,12 +63,12 @@ class StationRealtimeSummary extends StatelessWidget {
     }
     final rawSummary = isRealtimeResult
         ? snapshot.summaryText
-        : snapshot.message;
+        : snapshot.messageOf(l10n);
     final summary = rawSummary.trim().isEmpty
         ? l10n.realtimeSummaryFallback
         : rawSummary.trim();
     final updatedClock = isRealtimeResult
-        ? formatRealtimeReceivedAt(snapshot.receivedAt)
+        ? formatRealtimeReceivedAtOf(l10n, snapshot.receivedAt)
         : null;
     final updatedSpokenLabel = updatedClock == null
         ? ''

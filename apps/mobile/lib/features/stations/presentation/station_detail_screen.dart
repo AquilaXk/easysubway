@@ -163,6 +163,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
   late String _currentStationId;
   int _lastRealtimeFailureCount = 0;
   bool _realtimeToastScheduled = false;
+  AppLocalizations? _currentL10n;
 
   StationSearchLine? _selectedLine(StationDetailState state) {
     final lines = state.detail?.lines ?? const <StationSearchLine>[];
@@ -227,6 +228,15 @@ class _StationDetailScreenState extends State<StationDetailScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final l10n = context.l10n;
+    _currentL10n = l10n;
+    _controller.l10n = l10n;
+    _favoriteController?.l10n = l10n;
+  }
+
+  @override
   void didUpdateWidget(covariant StationDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.stationId != widget.stationId &&
@@ -251,6 +261,10 @@ class _StationDetailScreenState extends State<StationDetailScreen>
       initiallyFavorite: initiallyFavorite ?? false,
       initiallyChecking: initiallyFavorite == null,
     );
+    final l10n = _currentL10n;
+    if (l10n != null) {
+      _favoriteController!.l10n = l10n;
+    }
     if (initiallyFavorite == null) {
       unawaited(_favoriteController!.load());
     }
@@ -546,6 +560,7 @@ class StationDetailExpandHost extends StatefulWidget {
 class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
   late final StationDetailController _controller;
   StationFavoriteToggleController? _favoriteController;
+  AppLocalizations? _currentL10n;
 
   @override
   void initState() {
@@ -557,6 +572,15 @@ class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
     );
     _bindFavorite(widget.stationId, widget.initiallyFavorite);
     unawaited(_controller.load(widget.stationId));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final l10n = context.l10n;
+    _currentL10n = l10n;
+    _controller.l10n = l10n;
+    _favoriteController?.l10n = l10n;
   }
 
   @override
@@ -581,6 +605,10 @@ class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
       initiallyFavorite: initiallyFavorite ?? false,
       initiallyChecking: initiallyFavorite == null,
     );
+    final l10n = _currentL10n;
+    if (l10n != null) {
+      _favoriteController!.l10n = l10n;
+    }
     if (initiallyFavorite == null) {
       unawaited(_favoriteController!.load());
     }

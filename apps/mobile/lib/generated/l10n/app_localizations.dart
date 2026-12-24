@@ -5311,6 +5311,588 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'새로운 알림이 있어요, 알림 보기'**
   String get notificationNewBarSemantics;
+
+  /// No description provided for @dateTimeYearMonthDay.
+  ///
+  /// In ko, this message translates to:
+  /// **'{year}년 {month}월 {day}일'**
+  String dateTimeYearMonthDay(int year, int month, int day);
+
+  /// No description provided for @dateTimeMonthDayTime.
+  ///
+  /// In ko, this message translates to:
+  /// **'{month}월 {day}일 {hour}:{minute}'**
+  String dateTimeMonthDayTime(int month, int day, String hour, String minute);
+
+  /// No description provided for @dateTimeSpokenYearMonthDay.
+  ///
+  /// In ko, this message translates to:
+  /// **'{year}년 {month}월 {day}일'**
+  String dateTimeSpokenYearMonthDay(int year, int month, int day);
+
+  /// No description provided for @dateTimeSpokenMonthDay.
+  ///
+  /// In ko, this message translates to:
+  /// **'{month}월 {day}일'**
+  String dateTimeSpokenMonthDay(int month, int day);
+
+  /// No description provided for @dateTimeShortMonthDay.
+  ///
+  /// In ko, this message translates to:
+  /// **'{month}. {day}.'**
+  String dateTimeShortMonthDay(int month, int day);
+
+  /// No description provided for @dateTimeShortYearMonthDay.
+  ///
+  /// In ko, this message translates to:
+  /// **'{year}. {month}. {day}.'**
+  String dateTimeShortYearMonthDay(int year, int month, int day);
+
+  /// No description provided for @clockHourMinute.
+  ///
+  /// In ko, this message translates to:
+  /// **'{period} {hour}:{minute}'**
+  String clockHourMinute(String period, int hour, String minute);
+
+  /// No description provided for @spokenClockHourMinute.
+  ///
+  /// In ko, this message translates to:
+  /// **'{period} {hour}시 {minute}분'**
+  String spokenClockHourMinute(String period, int hour, int minute);
+
+  /// No description provided for @timePeriodAm.
+  ///
+  /// In ko, this message translates to:
+  /// **'오전'**
+  String get timePeriodAm;
+
+  /// No description provided for @timePeriodPm.
+  ///
+  /// In ko, this message translates to:
+  /// **'오후'**
+  String get timePeriodPm;
+
+  /// No description provided for @startupLoadingLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'쉬운 지하철을 불러오는 중'**
+  String get startupLoadingLabel;
+
+  /// No description provided for @appVersionBuildOnly.
+  ///
+  /// In ko, this message translates to:
+  /// **'빌드 {build}'**
+  String appVersionBuildOnly(String build);
+
+  /// No description provided for @appVersionVersionOnly.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱 버전 {version}'**
+  String appVersionVersionOnly(String version);
+
+  /// No description provided for @appVersionVersionAndBuild.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱 버전 {version} · 빌드 {build}'**
+  String appVersionVersionAndBuild(String version, String build);
+
+  /// No description provided for @onboardingSaveFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'설정을 저장하지 못했어요. 다시 시도해 주세요.'**
+  String get onboardingSaveFailed;
+
+  /// No description provided for @datapackConsentTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 지하철 데이터'**
+  String get datapackConsentTitle;
+
+  /// No description provided for @datapackConsentMessage.
+  ///
+  /// In ko, this message translates to:
+  /// **'{megabytes} 정도의 새 이동 정보가 있어요. 지금 받을까요?'**
+  String datapackConsentMessage(String megabytes);
+
+  /// No description provided for @datapackConsentWifi.
+  ///
+  /// In ko, this message translates to:
+  /// **'Wi-Fi에서 자동으로 받기'**
+  String get datapackConsentWifi;
+
+  /// No description provided for @datapackConsentNow.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금 받기'**
+  String get datapackConsentNow;
+
+  /// No description provided for @datapackConsentFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금 받지 못했어요. Wi-Fi 연결 시 자동으로 받습니다.'**
+  String get datapackConsentFailed;
+
+  /// No description provided for @nearbyStationPrevious.
+  ///
+  /// In ko, this message translates to:
+  /// **'이전역 {name}'**
+  String nearbyStationPrevious(String name);
+
+  /// No description provided for @nearbyStationCurrent.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재역 {name}'**
+  String nearbyStationCurrent(String name);
+
+  /// No description provided for @nearbyStationNext.
+  ///
+  /// In ko, this message translates to:
+  /// **'다음역 {name}'**
+  String nearbyStationNext(String name);
+
+  /// No description provided for @nearbyStationDetailSuffix.
+  ///
+  /// In ko, this message translates to:
+  /// **'{label}, 상세 보기'**
+  String nearbyStationDetailSuffix(String label);
+
+  /// No description provided for @searchFieldClearTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'텍스트 지우기'**
+  String get searchFieldClearTooltip;
+
+  /// No description provided for @adLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'광고'**
+  String get adLabel;
+
+  /// No description provided for @adDevPreview.
+  ///
+  /// In ko, this message translates to:
+  /// **'광고 미리보기 (개발용)'**
+  String get adDevPreview;
+
+  /// No description provided for @adDevPlaceholder.
+  ///
+  /// In ko, this message translates to:
+  /// **'표준 배너 규격 자리표시 텍스트'**
+  String get adDevPlaceholder;
+
+  /// No description provided for @facilityReportPhotoTooLarge.
+  ///
+  /// In ko, this message translates to:
+  /// **'사진이 너무 큽니다. 다른 사진을 선택해 주세요.'**
+  String get facilityReportPhotoTooLarge;
+
+  /// No description provided for @favoriteStationSaveFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾기 역을 저장하지 못했어요.'**
+  String get favoriteStationSaveFailed;
+
+  /// No description provided for @favoriteFacilityChangeFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾기 시설을 바꾸지 못했어요.'**
+  String get favoriteFacilityChangeFailed;
+
+  /// No description provided for @searchLocationDisabled.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.'**
+  String get searchLocationDisabled;
+
+  /// No description provided for @searchLocationQualityUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 위치 정확도 정보를 확인하지 못했어요. 출발역을 직접 선택해 주세요.'**
+  String get searchLocationQualityUnavailable;
+
+  /// No description provided for @searchLocationQualityStale.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 위치가 오래되어 가까운 역을 정확히 찾기 어려워요. 출발역을 직접 선택해 주세요.'**
+  String get searchLocationQualityStale;
+
+  /// No description provided for @searchLocationQualityCoarse.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 위치 정확도가 낮아 가까운 역을 정확히 찾기 어려워요. 출발역을 직접 선택해 주세요.'**
+  String get searchLocationQualityCoarse;
+
+  /// No description provided for @searchLocationQualityMocked.
+  ///
+  /// In ko, this message translates to:
+  /// **'모의 위치는 가까운 역 찾기에 사용할 수 없어요. 출발역을 직접 선택해 주세요.'**
+  String get searchLocationQualityMocked;
+
+  /// No description provided for @networkMapRegionChangeLocked.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로를 정한 뒤에는 지역을 바꿀 수 없어요.'**
+  String get networkMapRegionChangeLocked;
+
+  /// No description provided for @searchNearbyLoadFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'주변 역을 불러오지 못했어요.'**
+  String get searchNearbyLoadFailed;
+
+  /// No description provided for @apiErrorTimeout.
+  ///
+  /// In ko, this message translates to:
+  /// **'연결 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.'**
+  String get apiErrorTimeout;
+
+  /// No description provided for @apiErrorNetwork.
+  ///
+  /// In ko, this message translates to:
+  /// **'인터넷 연결을 확인하지 못했어요. 연결 상태를 확인해 주세요.'**
+  String get apiErrorNetwork;
+
+  /// No description provided for @apiErrorRequestFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'**
+  String get apiErrorRequestFailed;
+
+  /// No description provided for @apiErrorResponseTooLarge.
+  ///
+  /// In ko, this message translates to:
+  /// **'받은 정보가 너무 커서 처리하지 못했어요.'**
+  String get apiErrorResponseTooLarge;
+
+  /// No description provided for @apiErrorResponseUnreadable.
+  ///
+  /// In ko, this message translates to:
+  /// **'받은 정보를 읽지 못했어요. 잠시 후 다시 시도해 주세요.'**
+  String get apiErrorResponseUnreadable;
+
+  /// No description provided for @apiErrorRedirect.
+  ///
+  /// In ko, this message translates to:
+  /// **'리다이렉트 응답은 허용되지 않습니다.'**
+  String get apiErrorRedirect;
+
+  /// No description provided for @apiErrorInvalidPath.
+  ///
+  /// In ko, this message translates to:
+  /// **'허용되지 않은 요청 경로입니다.'**
+  String get apiErrorInvalidPath;
+
+  /// No description provided for @apiErrorInvalidTarget.
+  ///
+  /// In ko, this message translates to:
+  /// **'허용되지 않은 요청 대상입니다.'**
+  String get apiErrorInvalidTarget;
+
+  /// No description provided for @apiErrorUnsafeUrl.
+  ///
+  /// In ko, this message translates to:
+  /// **'안전하지 않은 연결 주소입니다.'**
+  String get apiErrorUnsafeUrl;
+
+  /// No description provided for @apiErrorHttpsRequired.
+  ///
+  /// In ko, this message translates to:
+  /// **'HTTPS 연결이 필요합니다.'**
+  String get apiErrorHttpsRequired;
+
+  /// No description provided for @realtimeInfoUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'실시간 정보를 불러오지 못했어요.'**
+  String get realtimeInfoUnavailable;
+
+  /// No description provided for @realtimeInfoNetworkRequired.
+  ///
+  /// In ko, this message translates to:
+  /// **'실시간 정보는 네트워크 연결 후 표시됩니다.'**
+  String get realtimeInfoNetworkRequired;
+
+  /// No description provided for @realtimeTrainPositionUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'실시간 열차 위치를 불러오지 못했어요.'**
+  String get realtimeTrainPositionUnavailable;
+
+  /// No description provided for @realtimeCarCongestionUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'칸별 혼잡도를 불러오지 못했어요.'**
+  String get realtimeCarCongestionUnavailable;
+
+  /// No description provided for @stationLineSelectSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{line} 선택'**
+  String stationLineSelectSemantics(String line);
+
+  /// No description provided for @routeDraftOriginUndecided.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발 미정'**
+  String get routeDraftOriginUndecided;
+
+  /// No description provided for @routeDraftOriginStation.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발 {station}'**
+  String routeDraftOriginStation(String station);
+
+  /// No description provided for @routeDraftDestinationUndecided.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착 미정'**
+  String get routeDraftDestinationUndecided;
+
+  /// No description provided for @routeDraftDestinationStation.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착 {station}'**
+  String routeDraftDestinationStation(String station);
+
+  /// No description provided for @routeDraftWaypointUndecided.
+  ///
+  /// In ko, this message translates to:
+  /// **'경유 미정'**
+  String get routeDraftWaypointUndecided;
+
+  /// No description provided for @routeDraftWaypointStation.
+  ///
+  /// In ko, this message translates to:
+  /// **'경유 {station}'**
+  String routeDraftWaypointStation(String station);
+
+  /// No description provided for @getOffAlarmPermissionDenied.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴대전화 알림 권한을 허용해 주세요.'**
+  String get getOffAlarmPermissionDenied;
+
+  /// No description provided for @getOffAlarmInexactNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.'**
+  String get getOffAlarmInexactNotice;
+
+  /// No description provided for @getOffAlarmChannelDescription.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착·환승역 하차 시각을 알려줍니다.'**
+  String get getOffAlarmChannelDescription;
+
+  /// No description provided for @getOffAlarmDestinationTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'곧 {station} 도착'**
+  String getOffAlarmDestinationTitle(String station);
+
+  /// No description provided for @getOffAlarmTransferTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'곧 {station} 환승'**
+  String getOffAlarmTransferTitle(String station);
+
+  /// No description provided for @getOffAlarmDestinationBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'내릴 준비를 하세요.'**
+  String get getOffAlarmDestinationBody;
+
+  /// No description provided for @getOffAlarmTransferBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'환승할 준비를 하세요.'**
+  String get getOffAlarmTransferBody;
+
+  /// No description provided for @routeMapBasemapLoadFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선도 배경 이미지를 불러오지 못했어요.'**
+  String get routeMapBasemapLoadFailed;
+
+  /// No description provided for @routeMapLineHighlightLoadFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택한 노선 강조 표시를 불러오지 못했어요.'**
+  String get routeMapLineHighlightLoadFailed;
+
+  /// No description provided for @journeyErrorInvalidJourneyRequest.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발역·도착역과 이동 조건을 확인해 주세요.'**
+  String get journeyErrorInvalidJourneyRequest;
+
+  /// No description provided for @journeyErrorStationNotFound.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택한 역 정보를 찾을 수 없어요.'**
+  String get journeyErrorStationNotFound;
+
+  /// No description provided for @journeyErrorRouteNotFound.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 조건에 맞는 경로가 없어요.'**
+  String get journeyErrorRouteNotFound;
+
+  /// No description provided for @journeyErrorRoutingBundleUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 데이터를 준비하지 못했어요.'**
+  String get journeyErrorRoutingBundleUnavailable;
+
+  /// No description provided for @journeyErrorRoutingBundleStale.
+  ///
+  /// In ko, this message translates to:
+  /// **'최신 경로 데이터를 확인할 수 없어요.'**
+  String get journeyErrorRoutingBundleStale;
+
+  /// No description provided for @journeyErrorTimetableUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간표를 확인할 수 없어요.'**
+  String get journeyErrorTimetableUnavailable;
+
+  /// No description provided for @journeyErrorTimetableStale.
+  ///
+  /// In ko, this message translates to:
+  /// **'최신 시간표를 확인할 수 없어요.'**
+  String get journeyErrorTimetableStale;
+
+  /// No description provided for @journeyErrorRealtimeRequiredUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'필요한 실시간 정보를 확인할 수 없어요.'**
+  String get journeyErrorRealtimeRequiredUnavailable;
+
+  /// No description provided for @journeyErrorRoutingIdentityMismatch.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 데이터 확인 중 문제가 발생했어요.'**
+  String get journeyErrorRoutingIdentityMismatch;
+
+  /// No description provided for @journeyErrorFacilityStatusUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'시설 가동 정보를 확인할 수 없어요.'**
+  String get journeyErrorFacilityStatusUnavailable;
+
+  /// No description provided for @journeyErrorRouteServiceUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로를 불러오지 못했어요. 잠시 후 다시 검색해 주세요.'**
+  String get journeyErrorRouteServiceUnavailable;
+
+  /// No description provided for @journeyErrorJourneySearchTimeout.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 검색 시간이 초과되었어요. 다시 검색해 주세요.'**
+  String get journeyErrorJourneySearchTimeout;
+
+  /// No description provided for @journeyErrorRouteSessionRequired.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 검색 인증이 만료되었어요.'**
+  String get journeyErrorRouteSessionRequired;
+
+  /// No description provided for @journeyErrorRouteRateLimited.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청이 많아요. 잠시 후 다시 검색해 주세요.'**
+  String get journeyErrorRouteRateLimited;
+
+  /// No description provided for @journeyErrorInvalidStationTimetableRequest.
+  ///
+  /// In ko, this message translates to:
+  /// **'역과 노선, 조회 조건을 확인해 주세요.'**
+  String get journeyErrorInvalidStationTimetableRequest;
+
+  /// No description provided for @journeyErrorStationLineNotFound.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택한 역의 노선 정보를 찾을 수 없어요.'**
+  String get journeyErrorStationLineNotFound;
+
+  /// No description provided for @journeyErrorTimetableNotCovered.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택한 역의 노선 시간표가 아직 준비되지 않았어요.'**
+  String get journeyErrorTimetableNotCovered;
+
+  /// No description provided for @journeyErrorTimetableIdentityMismatch.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간표 데이터 확인 중 문제가 발생했어요.'**
+  String get journeyErrorTimetableIdentityMismatch;
+
+  /// No description provided for @journeyErrorInvalidTemporalQuery.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간 조건을 확인해 주세요.'**
+  String get journeyErrorInvalidTemporalQuery;
+
+  /// No description provided for @journeyErrorTemporalWindowTooLarge.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색 시간 범위를 줄여 주세요.'**
+  String get journeyErrorTemporalWindowTooLarge;
+
+  /// No description provided for @journeyErrorNoServiceInDepartureWindow.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택한 시간대에 운행 정보가 없어요.'**
+  String get journeyErrorNoServiceInDepartureWindow;
+
+  /// No description provided for @journeyErrorNoRouteArrivingByDeadline.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착 시간까지 갈 수 있는 경로가 없어요.'**
+  String get journeyErrorNoRouteArrivingByDeadline;
+
+  /// No description provided for @journeyErrorNoLastConnection.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 조건에서 이용할 수 있는 막차 연결이 없어요.'**
+  String get journeyErrorNoLastConnection;
+
+  /// No description provided for @journeyErrorRealtimeNotApplicableToTemporalQuery.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택한 시간에는 실시간 정보를 적용할 수 없어요.'**
+  String get journeyErrorRealtimeNotApplicableToTemporalQuery;
+
+  /// No description provided for @journeyErrorRaptorFrontierCapacityExceeded.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 후보를 안전하게 계산하지 못했어요.'**
+  String get journeyErrorRaptorFrontierCapacityExceeded;
+
+  /// No description provided for @journeyErrorJourneyProfileTimeout.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간대 경로 검색 시간이 초과되었어요. 다시 검색해 주세요.'**
+  String get journeyErrorJourneyProfileTimeout;
+
+  /// No description provided for @journeyErrorInvalidJourneySessionRequest.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 검색 인증 요청을 확인할 수 없어요.'**
+  String get journeyErrorInvalidJourneySessionRequest;
+
+  /// No description provided for @journeyErrorRouteSessionAttestationRejected.
+  ///
+  /// In ko, this message translates to:
+  /// **'기기 인증을 확인하지 못했어요.'**
+  String get journeyErrorRouteSessionAttestationRejected;
+
+  /// No description provided for @journeyErrorRouteSessionAttestationUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'기기 인증 서비스를 지금 사용할 수 없어요.'**
+  String get journeyErrorRouteSessionAttestationUnavailable;
 }
 
 class _AppLocalizationsDelegate

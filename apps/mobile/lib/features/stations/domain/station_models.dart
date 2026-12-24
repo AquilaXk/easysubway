@@ -517,6 +517,14 @@ class StationExitInfo {
   final String lastVerifiedAt;
   final String? nearbyDoorHint;
 
+  String displayNameOf(AppLocalizations l10n) {
+    final koreanSuffix = _koL10n.stationExitNumberSuffix;
+    if (name == '$exitNumber$koreanSuffix') {
+      return '$exitNumber${l10n.stationExitNumberSuffix}';
+    }
+    return name;
+  }
+
   bool get hasNearbyDoorHint =>
       nearbyDoorHint != null && nearbyDoorHint!.trim().isNotEmpty;
 
@@ -548,7 +556,7 @@ class StationExitInfo {
   String get semanticLabel => semanticLabelOf(_koL10n);
 
   String semanticLabelOf(AppLocalizations l10n) {
-    final parts = <String>[name];
+    final parts = <String>[displayNameOf(l10n)];
     final desc = description.trim();
     if (desc.isNotEmpty) {
       parts.add(desc);

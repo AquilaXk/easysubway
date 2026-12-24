@@ -177,7 +177,7 @@ class _StartupLoadingScreenState extends State<_StartupLoadingScreen> {
       body: SafeArea(
         child: Center(
           child: Semantics(
-            label: '쉬운 지하철을 불러오는 중',
+            label: context.l10n.startupLoadingLabel,
             liveRegion: true,
             child: ExcludeSemantics(
               child: SizedBox(

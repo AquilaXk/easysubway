@@ -155,7 +155,7 @@ class StationSearchController extends ChangeNotifier {
       _state = StationSearchState(
         status: StationSearchStatus.failure,
         results: const [],
-        message: error.message,
+        message: error.messageOf(_l10n),
       );
     } catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '역 검색 화면 처리 중 예외가 발생했습니다.');
@@ -193,7 +193,7 @@ class StationSearchController extends ChangeNotifier {
 
     try {
       final location = await locationProvider.currentLocation();
-      final blockedMessage = location.nearbySearchBlockedMessage();
+      final blockedMessage = location.nearbySearchBlockedMessageOf(_l10n);
       if (blockedMessage != null) {
         if (!_isActiveRequest(requestId)) {
           return;
@@ -230,7 +230,10 @@ class StationSearchController extends ChangeNotifier {
       _state = StationSearchState(
         status: StationSearchStatus.failure,
         results: const [],
-        message: _friendlyCurrentLocationErrorMessage(error.message, _l10n),
+        message: _friendlyCurrentLocationErrorMessage(
+          error.messageOf(_l10n),
+          _l10n,
+        ),
       );
     } on StationSearchException catch (error) {
       if (!_isActiveRequest(requestId)) {
@@ -239,7 +242,7 @@ class StationSearchController extends ChangeNotifier {
       _state = StationSearchState(
         status: StationSearchStatus.failure,
         results: const [],
-        message: error.message,
+        message: error.messageOf(_l10n),
       );
     } catch (error, stackTrace) {
       reportMobileError(

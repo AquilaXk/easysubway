@@ -216,7 +216,7 @@ class _MyReportListItem extends StatelessWidget {
     final description = report.description.isEmpty
         ? reportTypeLabel
         : report.description;
-    final createdAtLabel = report.createdAtLabel(now: now());
+    final createdAtLabel = report.createdAtLabelOf(l10n, now: now());
     final receivedAt = createdAtLabel == null
         ? null
         : l10n.inboxReceivedAt(createdAtLabel);
@@ -319,7 +319,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
     final description = report.description.isEmpty
         ? reportTypeLabel
         : report.description;
-    final createdAtLabel = report.createdAtLabel(now: now());
+    final createdAtLabel = report.createdAtLabelOf(l10n, now: now());
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(

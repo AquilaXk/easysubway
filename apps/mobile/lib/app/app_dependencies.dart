@@ -621,7 +621,10 @@ GetOffAlarmController? _resolveGetOffAlarmController(
   }
   final plugin = FlutterLocalNotificationsPlugin();
   return GetOffAlarmController(
-    notifier: LocalGetOffAlarmNotifier(plugin),
+    notifier: LocalGetOffAlarmNotifier(
+      plugin,
+      l10nResolver: () => resolveGetOffAlarmL10n(userDatabase),
+    ),
     permissionGate: PluginExactAlarmPermissionGate(plugin),
     notificationPermissionProvider:
         notificationPermissionProvider ??

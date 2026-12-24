@@ -64,7 +64,10 @@ GetOffAlarmController _createReconcileController(
   required Future<void> Function() onDeactivateReconcileWork,
 }) {
   return GetOffAlarmController(
-    notifier: LocalGetOffAlarmNotifier(FlutterLocalNotificationsPlugin()),
+    notifier: LocalGetOffAlarmNotifier(
+      FlutterLocalNotificationsPlugin(),
+      l10nResolver: () => resolveGetOffAlarmL10n(userDatabase),
+    ),
     permissionGate: PluginExactAlarmPermissionGate(
       FlutterLocalNotificationsPlugin(),
     ),
