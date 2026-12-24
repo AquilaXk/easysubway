@@ -730,7 +730,7 @@ test("전국 후보 finalPack stations는 공식 다국어 역명을 번들 asse
   assert.deepEqual({ nameEn: seoul.nameEn, nameJa: seoul.nameJa, nameZhHans: seoul.nameZhHans }, {
     nameEn: "Seoul Station", nameJa: "ソウル駅", nameZhHans: "首尔站",
   });
-  assert.equal(finalPack.lines.filter(({ nameEn }) => nameEn !== "").length, 22);
+  assert.equal(finalPack.lines.filter(({ nameEn }) => nameEn !== "").length, 36);
 });
 
 
