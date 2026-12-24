@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261224-seq223",
-  "candidateBuildSpecSha256": "11f592b332f39881e32975af9f2642327e235f2d9bec12a18ef95b87b3ac2eb4",
-  "preparationSha256": "d046cad1ca016c71b0b45c226897a7b2706d0e25534fc9ea6a2ace40d7c064c7",
-  "fanInSha256": "288fcea6b3466a42c2814776d06432d51bbff08b71ead38e1c07c13152dc861c",
+  "candidateId": "nationwide-candidate-20261224-seq224",
+  "candidateBuildSpecSha256": "2947315266039971672046bafb37ed0a80de8fdab796c5a271139db50dd29ae6",
+  "preparationSha256": "426cd25fd820820b237752f1716516935663f9111f723641436f2fb87fa705eb",
+  "fanInSha256": "bea37b00202f5fc7d1b2e8bbc5d4d9987fbb10eed1e0d661ee9d486f21dd6771",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "288fcea6b3466a42c2814776d06432d51bbff08b71ead38e1c07c13152dc861c",
+      "sha256": "bea37b00202f5fc7d1b2e8bbc5d4d9987fbb10eed1e0d661ee9d486f21dd6771",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "b9799dbb9de18e1b567315f2666ba3ff97381f86608793ff18dfedbe27f26a5a",
-      "byteSize": 10739521
+      "sha256": "1ed33164cf6f1123d4bae057fd16aeef3c608089f1bb25b20d223740778cd6b2",
+      "byteSize": 10761981
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "cbdcd9fe7d64d13911cc237b21796dd5b517cfd42f0cf5dc796e0c9c74f6715f",
+      "sha256": "fce798eb175c0adbd4f71b63776c900e38021926510d4a38b11718ce207fd89d",
       "byteSize": 433312
     },
     {
