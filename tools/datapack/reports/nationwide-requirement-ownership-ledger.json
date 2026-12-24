@@ -19,7 +19,7 @@
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "fce798eb175c0adbd4f71b63776c900e38021926510d4a38b11718ce207fd89d"
+        "sha256": "07172328e98eb3516ec083aa53070c64ce54bbc3ed417e850f97a53f6809de91"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -27,12 +27,12 @@
       },
       "sourceSnapshots": {
         "path": "tools/datapack/release/source-snapshots.json",
-        "sha256": "1ed33164cf6f1123d4bae057fd16aeef3c608089f1bb25b20d223740778cd6b2"
+        "sha256": "1b330f296c16754fba9ea685d7af48dae782a2e4a3e4ed59e8351499e51d99d3"
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "856c3942ec6ab526bb426beba70f21fdfeea06e4be5b156f564f4a3fb5c0a8b7",
-        "fanInSha256": "fd120c2134ab954c28a700c662c45d0a343ffae9955067248107af4d79f8e534",
+        "sha256": "9a5e3488dc6ac1bb7ff3a3493ed53788a0f82e0f550ef74a23d19753d7dd1b62",
+        "fanInSha256": "cb05cae21f807cdc14cfdbea5285380d738df3c845faddc32dc8dc3c8ca12d56",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
         "sourceSetSha256": "965b3b27d905b3bd2ffb4999c0e6dfdfb3435e033b3e61c93cfd7b914c897d07",
         "regionalMatrixSha256": "c1d3ffb1d1bbef3e4a442f70fd30ce15ed7081913ea378e8229913351fce1af8"
