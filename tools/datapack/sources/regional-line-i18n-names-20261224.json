@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "regional-line-i18n-names-snapshot",
+  "capturedAt": "2026-12-24T02:15:00.000Z",
+  "records": [
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "nameKo": "대구 3호선",
+      "nameEn": "Daegu Subway Line 3",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041383/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Daegu Line 3_Elevator_20260630",
+      "sourceExcerpt": "Daegu Subway Line 3",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-42b5805f3b5a",
+      "nameKo": "인천 2호선",
+      "nameEn": "Incheon Subway Line 2",
+      "sourceUrl": "https://www.ictr.or.kr/foreign/eng/operation/mainfacility.jsp",
+      "sourceTitle": "Main Facilities | Incheon Transit Corporation >OPERATION",
+      "sourceExcerpt": "Incheon Subway Line 2",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "nameKo": "대구 1호선",
+      "nameEn": "Daegu Subway Line 1",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041381/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Daegu Line 1_Elevator_20260630",
+      "sourceExcerpt": "Daegu Subway Line 1",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-7051a9c2525c",
+      "nameKo": "대전 1호선",
+      "nameEn": "Daejeon Subway Line 1",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041384/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Daejeon Transportation Corporation_Elevator_20260630",
+      "sourceExcerpt": "Daejeon Subway Line 1",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-8f7ed01f290a",
+      "nameKo": "대구 대경선",
+      "nameEn": "Daegyeong Line",
+      "sourceUrl": "https://info.korail.com/downloadContentsFile.do?key=1817&fileNo=1167",
+      "sourceTitle": "2025 KORAIL Sustainability Report",
+      "sourceExcerpt": "Daegyeong Line (2024.12.14.)",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-98718184f016",
+      "nameKo": "인천 1호선",
+      "nameEn": "Incheon Subway Line 1",
+      "sourceUrl": "https://www.ictr.or.kr/foreign/eng/operation/mainfacility.jsp",
+      "sourceTitle": "Main Facilities | Incheon Transit Corporation >OPERATION",
+      "sourceExcerpt": "Incheon Subway Line 1",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-ab1a041f6266",
+      "nameKo": "부산 1호선",
+      "nameEn": "Busan Subway Line 1",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041376/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Busan Line 1_Elevator_20260630",
+      "sourceExcerpt": "Busan Subway Line 1",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-d74614a04530",
+      "nameKo": "부산 3호선",
+      "nameEn": "Busan Subway Line 3",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041378/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Busan Line 3_Elevator_20260630",
+      "sourceExcerpt": "Busan Subway Line 3",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-d812a5bc1e5f",
+      "nameKo": "부산 4호선",
+      "nameEn": "Busan Subway Line 4",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041379/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Busan Line 4_Elevator_20260630",
+      "sourceExcerpt": "Busan Subway Line 4",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "nameKo": "대구 2호선",
+      "nameEn": "Daegu Subway Line 2",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041382/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Daegu Line 2_Elevator_20260630",
+      "sourceExcerpt": "Daegu Subway Line 2",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-e4cce88f0d7f",
+      "nameKo": "부산 부산김해경전철",
+      "nameEn": "Busan-Gimhae Light Rail Transit",
+      "sourceUrl": "https://www.bglrt.com/english.web",
+      "sourceTitle": "BGL English main page",
+      "sourceExcerpt": "Busan-Gimhae Light Rail Transit",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-e57a361e8892",
+      "nameKo": "광주 1호선",
+      "nameEn": "Gwangju Subway Line 1",
+      "sourceUrl": "https://www.grtc.co.kr/subwayeng/contents/operation",
+      "sourceTitle": "About GTC > Operation Status > Operation Status",
+      "sourceExcerpt": "The total operating distance of Gwangju Subway Line 1 is 20.5km",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-eb7b47920390",
+      "nameKo": "부산 2호선",
+      "nameEn": "Busan Subway Line 2",
+      "sourceUrl": "https://www.data.go.kr/en/data/15041377/fileData.do",
+      "sourceTitle": "Korea National Railway Corporation_Busan Line 2_Elevator_20260630",
+      "sourceExcerpt": "Busan Subway Line 2",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    },
+    {
+      "lineId": "line-f52eb59d8497",
+      "nameKo": "부산 동해",
+      "nameEn": "Donghae Line",
+      "sourceUrl": "https://info.korail.com/downloadContentsFile.do?key=1817&fileNo=1167",
+      "sourceTitle": "2025 KORAIL Sustainability Report",
+      "sourceExcerpt": "Donghae Line (2016.09.24.)",
+      "observedAt": "2026-12-24T02:15:00.000Z"
+    }
+  ],
+  "recordsSha256": "8127df42bcc820f30dc21a45e590fc68c8be7e59eab310d3e016ce31fcc9dfeb"
+}
