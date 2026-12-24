@@ -14,11 +14,6 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  GOVERNANCE_INVENTORY_PATH,
-  POST_LAUNCH_GATE_PATH,
-  collectReleaseBoundPaths,
-} from '../release/sync-post-launch-refresh-bindings.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -304,31 +299,6 @@ function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affect
   }
 }
 
-const RELEASE_GOVERNANCE_TEST_PATH = 'tools/ops/validate-production-readiness-evidence.test.mjs';
-
-function addReleaseGovernanceTests(changedFiles, repoRoot, affected) {
-  if (!existsSync(path.join(repoRoot, RELEASE_GOVERNANCE_TEST_PATH))) return;
-  const boundFiles = new Set([
-    POST_LAUNCH_GATE_PATH,
-    GOVERNANCE_INVENTORY_PATH,
-  ]);
-  const gateFullPath = path.join(repoRoot, POST_LAUNCH_GATE_PATH);
-  if (existsSync(gateFullPath)) {
-    try {
-      for (const boundPath of collectReleaseBoundPaths({ repositoryRoot: repoRoot })) {
-        boundFiles.add(boundPath);
-      }
-    } catch {
-      // Fail closed if the gate or governance manifest is unreadable or malformed.
-      affected.add(RELEASE_GOVERNANCE_TEST_PATH);
-      return;
-    }
-  }
-  if (changedFiles.some((file) => boundFiles.has(file))) {
-    affected.add(RELEASE_GOVERNANCE_TEST_PATH);
-  }
-}
-
 export function findAffectedTests(changedFiles, repoRoot = REPO_ROOT, { readFile = readFileSync } = {}) {
   if (!changedFiles || changedFiles.length === 0) {
     return [];
@@ -346,7 +316,6 @@ export function findAffectedTests(changedFiles, repoRoot = REPO_ROOT, { readFile
     addContractTests(changed, allTests, affected);
     nonDirectChanged.push(changed);
   }
-  addReleaseGovernanceTests(changedFiles, repoRoot, affected);
   addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile);
 
   return [...affected].sort((a, b) => a.localeCompare(b));

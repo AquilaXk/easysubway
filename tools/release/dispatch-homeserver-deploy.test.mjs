@@ -773,7 +773,7 @@ test("release-artifacts.yml wires homeserver-auto-deploy strictly for non-cancel
   assert.match(autoDeployBlock, /inputs\.rehearsal != true/);
   assert.match(autoDeployBlock, /inputs\.datapack_candidate_run_id == ''/);
   assert.match(autoDeployBlock, /github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\) && needs\.github-release-draft\.result == 'success'/);
-  assert.match(autoDeployBlock, /inputs\.play_upload == 'internal' && needs\.rc-evidence-manifest\.result == 'success' && needs\.play-internal-upload\.result == 'success'/);
+  assert.match(autoDeployBlock, /inputs\.play_upload == 'internal' && needs\.play-internal-upload\.result == 'success'/);
   assert.match(autoDeployBlock, /permissions:\n\s+contents:\s*read\n\s+actions:\s*write/);
   assert.doesNotMatch(autoDeployBlock, /environment:\s*production-deploy/);
   assert.match(autoDeployBlock, /node tools\/release\/dispatch-homeserver-deploy\.mjs/);

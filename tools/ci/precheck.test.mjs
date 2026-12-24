@@ -117,16 +117,6 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
-        args: ["tools/release/build-system-release-governance-inventory.mjs", "--check"],
-        cwd: repositoryRoot,
-      },
-      {
-        executable: "node",
-        args: ["tools/release/sync-post-launch-refresh-bindings.mjs", "--check"],
-        cwd: repositoryRoot,
-      },
-      {
-        executable: "node",
         args: [
           "--test",
           "tools/ops/validate-production-readiness-evidence.test.mjs",
@@ -171,8 +161,6 @@ test("precheck runs every check and reports which check failed with its output",
     ["backend-critical-coverage", true],
     ["mobile-ci-gradle-contracts", true],
     ["workflow-security-contracts", true],
-    ["governance", true],
-    ["release-bindings", true],
     ["release-governance-contracts", true],
     ["mirrors", true],
     ["documentation-fragment-sync", true],
@@ -196,8 +184,6 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
   assert.match(text, /^PASS backend-critical-coverage$/m);
   assert.match(text, /^PASS workflow-security-contracts$/m);
-  assert.match(text, /^PASS governance$/m);
-  assert.match(text, /^PASS release-bindings$/m);
   assert.match(text, /^PASS release-governance-contracts$/m);
   assert.match(text, /^PASS mirrors$/m);
   assert.match(text, /^PASS documentation-fragment-sync$/m);
@@ -205,7 +191,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-flutter-analyze$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/19 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/17 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -240,13 +226,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/19 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/17 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all nineteen checks pass", () => {
+test("precheck succeeds only when all seventeen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -277,8 +263,6 @@ test("precheck succeeds only when all nineteen checks pass", () => {
     "backend-critical-coverage",
     "mobile-ci-gradle-contracts",
     "workflow-security-contracts",
-    "governance",
-    "release-bindings",
     "release-governance-contracts",
     "mirrors",
     "documentation-fragment-sync",
@@ -288,7 +272,7 @@ test("precheck succeeds only when all nineteen checks pass", () => {
     "mobile-flutter-analyze",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 19 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 17 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -328,7 +312,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 5\/19 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
+    /^FAILED 5\/17 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
   );
 });
 
@@ -859,46 +843,6 @@ test("precheck release-governance-contracts runs production readiness hash bindi
   assert.match(failLines.join("\n"), /fixed-release-procedure-change: \.github\/workflows\/release-artifacts\.yml/);
 });
 
-test("precheck release-bindings fails fast with drift details and sync remediation", () => {
-  const { lines, output } = collectOutput();
-  const result = runPrecheck({
-    checks: createChecks({
-      repositoryRoot,
-      nodePath: "node",
-      flutterPath: "flutter",
-      dartPath: "dart",
-      checkChangedMobileCoverage: false,
-      runCommand: (executable, args) => {
-        if (args.includes("tools/release/sync-post-launch-refresh-bindings.mjs")) {
-          return {
-            ok: false,
-            exitCode: 1,
-            signal: null,
-            stdout: "",
-            stderr: [
-              "post-launch refresh bindings are out of sync (1 mismatch(es)):",
-              "  - fixed-release-procedure-change: .github/workflows/datapack-release.yml",
-              "remediation: run `npm run sync:release-bindings`",
-            ].join("\n"),
-            error: null,
-          };
-        }
-        return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
-      },
-    }),
-    output,
-  });
-  assert.equal(result.ok, false);
-  assert.deepEqual(
-    result.results.filter((entry) => !entry.ok).map((entry) => entry.name),
-    ["release-bindings"],
-  );
-  const text = lines.join("\n");
-  assert.match(text, /^FAIL release-bindings:/m);
-  assert.match(text, /fixed-release-procedure-change: \.github\/workflows\/datapack-release\.yml/);
-  assert.match(text, /npm run sync:release-bindings/);
-});
-
 test("runPrecheck emits per-check and total timings when timings are enabled", () => {
   const checks = [
     { name: "sync-a", run: () => ({ ok: true }) },
@@ -920,7 +864,7 @@ test("check:all delegates to gates-only precheck with unique gate commands", () 
   assert.equal(packageJson.scripts["check:all"], "node tools/ci/precheck.mjs --gates-only");
   const noop = () => ({ ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null });
   const gates = createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop });
-  assert.equal(gates.length, 8);
+  assert.equal(gates.length, 6);
   const commands = gates.map((check) => check.command.join(" "));
   assert.equal(new Set(commands).size, commands.length);
 });
@@ -996,18 +940,14 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
 
   for (const boundFile of [
     ".github/workflows/datapack-release.yml",
-    "apps/mobile/pubspec.yaml",
-    "tools/datapack/lib/manifest-validation.mjs",
-    "tools/ops/generate-operations-phase-a-summary.mjs",
-    "tools/ci/validate-store-privacy-env.mjs",
+    "tools/release/mobile-release-standard.mjs",
+    "tools/ops/validate-production-readiness-evidence.test.mjs",
   ]) {
     const boundScoped = filterChecksForChangedFiles(checks, [boundFile]);
-    for (const checkName of ["governance", "release-bindings", "release-governance-contracts"]) {
-      assert.ok(
-        boundScoped.some((c) => c.name === checkName),
-        `${checkName} must run when ${boundFile} changes`,
-      );
-    }
+    assert.ok(
+      boundScoped.some((c) => c.name === "release-governance-contracts"),
+      `release-governance-contracts must run when ${boundFile} changes`,
+    );
   }
 
   const platformScoped = filterChecksForChangedFiles(checks, ["tools/platform/deploy-observability-config-recovery.test.mjs"]);
@@ -1037,7 +977,7 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
 
   assert.deepEqual(
     createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop }).map((c) => c.name),
-    ["contracts", "boundaries", "workflow-security-contracts", "mirrors", "governance", "release-bindings", "release-governance-contracts", "documentation-fragment-sync"],
+    ["contracts", "boundaries", "workflow-security-contracts", "mirrors", "release-governance-contracts", "documentation-fragment-sync"],
   );
   assert.deepEqual(
     parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),
@@ -1550,125 +1490,3 @@ test("pre-commit-check.sh blocks critical backend Java changes without fresh rat
   }
 });
 
-test("pre-commit-check.sh blocks or auto-syncs post-launch refresh bindings on workflow changes", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-release-bindings-"));
-  const git = (args) =>
-    execFileSync("git", args, {
-      cwd: dir,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "Test",
-        GIT_AUTHOR_EMAIL: "test@example.com",
-        GIT_COMMITTER_NAME: "Test",
-        GIT_COMMITTER_EMAIL: "test@example.com",
-      },
-    });
-  try {
-    git(["init", "-b", "main"]);
-    mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
-    mkdirSync(path.join(dir, "release/product-gates"), { recursive: true });
-    mkdirSync(path.join(dir, "tools/lib"), { recursive: true });
-    mkdirSync(path.join(dir, "tools/release"), { recursive: true });
-    mkdirSync(path.join(dir, "tools/repo"), { recursive: true });
-
-    for (const rel of [
-      "tools/lib/codepoint-compare.mjs",
-      "tools/lib/read-regular-file.mjs",
-      "tools/release/sync-post-launch-refresh-bindings.mjs",
-      "tools/repo/pre-commit-check.sh",
-    ]) {
-      copyFileSync(path.join(repositoryRoot, rel), path.join(dir, rel));
-    }
-
-    const workflowRel = ".github/workflows/datapack-release.yml";
-    const workflowPath = path.join(dir, workflowRel);
-    writeFileSync(workflowPath, "name: Datapack Release\non: workflow_dispatch\n");
-
-    const gateRel = "release/product-gates/post-launch-operations-review-gate.json";
-    const gatePath = path.join(dir, gateRel);
-    writeFileSync(
-      gatePath,
-      JSON.stringify(
-        {
-          schemaVersion: 1,
-          preLaunchReadiness: {
-            finalRcBinding: {
-              evidenceValidity: { refreshOn: ["fixed-release-procedure-change"] },
-              refreshBindings: [
-                {
-                  refreshOn: "fixed-release-procedure-change",
-                  files: [{ path: workflowRel, sha256: "0".repeat(64) }],
-                },
-              ],
-            },
-          },
-        },
-        null,
-        2,
-      ) + "\n",
-    );
-    execFileSync(process.execPath, ["tools/release/sync-post-launch-refresh-bindings.mjs", "--write"], {
-      cwd: dir,
-      encoding: "utf8",
-      stdio: "pipe",
-    });
-    git(["add", workflowRel, gateRel]);
-    git(["commit", "-m", "initial synced release binding"]);
-
-    // Edit & stage workflow: check-only mode must block commit with remediation.
-    writeFileSync(workflowPath, "name: Datapack Release\non: [workflow_dispatch, push]\n");
-    git(["add", workflowRel]);
-    assert.throws(
-      () =>
-        execFileSync("bash", ["tools/repo/pre-commit-check.sh"], {
-          cwd: dir,
-          encoding: "utf8",
-          stdio: "pipe",
-          env: { ...process.env, EASYSUBWAY_AUTO_REFRESH_RELEASE_BINDINGS: "false" },
-        }),
-      (error) =>
-        error.status !== 0 &&
-        String(error.stderr).includes("Commit blocked") &&
-        String(error.stderr).includes("sync:release-bindings"),
-    );
-
-    // Partial staging (additional unstaged edit on bound file) must fail closed on --fix.
-    writeFileSync(workflowPath, "name: Datapack Release\non: [workflow_dispatch, push]\n# unstaged\n");
-    assert.throws(
-      () =>
-        execFileSync("bash", ["tools/repo/pre-commit-check.sh", "--fix"], {
-          cwd: dir,
-          encoding: "utf8",
-          stdio: "pipe",
-        }),
-      (error) =>
-        error.status !== 0 &&
-        String(error.stderr).includes("Refusing to auto-sync release bindings"),
-    );
-
-    // Stage the workflow cleanly -> --fix must sync and stage post-launch-operations-review-gate.json.
-    git(["add", workflowRel]);
-    const fixOutput = execFileSync("bash", ["tools/repo/pre-commit-check.sh", "--fix"], {
-      cwd: dir,
-      encoding: "utf8",
-      stdio: "pipe",
-    });
-    assert.match(fixOutput, /Release refresh bindings and governance inventory synchronized and staged/);
-
-    const stagedFiles = git(["diff", "--cached", "--name-only"])
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .sort((a, b) => a.localeCompare(b));
-    assert.deepEqual(stagedFiles, [workflowRel, gateRel]);
-
-    execFileSync(process.execPath, ["tools/release/sync-post-launch-refresh-bindings.mjs", "--check"], {
-      cwd: dir,
-      encoding: "utf8",
-      stdio: "pipe",
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});

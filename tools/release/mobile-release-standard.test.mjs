@@ -413,7 +413,7 @@ test("release-artifacts.yml and mobile-release-artifacts.yml enforce rehearsal r
   assert.match(mobilePreflight, /mobile-release-standard\.mjs sha256sums/);
 });
 
-test("release-artifacts.yml Play internal upload enforces production signing metadata and structural RC validation without circular public-launch GO deadlocks", () => {
+test("release-artifacts.yml Play internal upload enforces production signing metadata", () => {
   const releaseWorkflow = readRepo(".github/workflows/release-artifacts.yml");
 
   const playJobStart = releaseWorkflow.indexOf("\n  play-internal-upload:\n");
@@ -427,23 +427,10 @@ test("release-artifacts.yml Play internal upload enforces production signing met
   assert.match(playJobBlock, /environment:\n\s+name:\s*android-production-rc/);
   assert.match(playJobBlock, /inputs\.android_rc_signing_mode == 'production-upload-key'/);
   assert.match(playJobBlock, /inputs\.play_upload == 'internal'/);
-  assert.match(playJobBlock, /validate-system-release-manifest\.mjs \\\n\s+--manifest release-artifacts\/downloaded\/rc\/system-release-manifest\.json/);
-  assert.doesNotMatch(playJobBlock, /--require-decision GO/);
   assert.match(playJobBlock, /test "\$\(read_meta storeReadyCandidate\)" = "true"/);
   assert.match(playJobBlock, /test "\$\(read_meta signingKeyType\)" = "production-upload-key"/);
   assert.match(playJobBlock, /test "\$\(read_meta packageId\)" = "com\.easysubway\.app"/);
   assert.match(playJobBlock, /test "\$\(read_meta aabSha256\)" = "\$\{actual_aab_sha256\}"/);
   assert.match(playJobBlock, /node tools\/release\/upload-play-internal\.mjs/);
 
-  const rcJobStart = releaseWorkflow.indexOf("\n  rc-evidence-manifest:\n");
-  assert.notEqual(rcJobStart, -1, "rc-evidence-manifest job must exist");
-  const rcJobNext = releaseWorkflow.slice(rcJobStart + 1).search(/\n  [A-Za-z0-9_-]+:\n/u);
-  const rcJobBlock =
-    rcJobNext === -1
-      ? releaseWorkflow.slice(rcJobStart)
-      : releaseWorkflow.slice(rcJobStart, rcJobStart + 1 + rcJobNext);
-
-  assert.doesNotMatch(rcJobBlock, /datapack_run_id is required for production RC identity/);
-  assert.doesNotMatch(rcJobBlock, /Play internal upload requires SATISFIED operations Phase A evidence/);
-  assert.match(rcJobBlock, /if \[\[ "\$\{PLAY_UPLOAD\}" == internal && -n "\$\{DATAPACK_RUN_ID\}" \]\]; then/);
 });

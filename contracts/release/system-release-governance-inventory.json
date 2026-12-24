@@ -8,7 +8,7 @@
     },
     {
       "path": ".github/workflows/release-artifacts.yml",
-      "sha256": "af34b8f26a7dca593faae6b9a5179ba50d084301d7c4630417ffb579adefc723"
+      "sha256": "80068dd8e8f49ae6257061bb78303ea4cdfd2c871e7ab1ecdf6f4d3d529a8fd1"
     },
     {
       "path": "apps/mobile/pubspec.yaml",
@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "58c196091dfcd8a7ccc6d22537fbaf23d5019aceedd61572693c9ff12eccbf8f"
+      "sha256": "d145285f3b09fb84814d1b5798fbf8d33c26d543b8f69efe0975c0b4e4003f52"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",

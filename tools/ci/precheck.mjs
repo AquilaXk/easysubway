@@ -7,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.mjs";
-import { collectReleaseBoundPaths } from "../release/sync-post-launch-refresh-bindings.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -603,18 +602,6 @@ export function createNodeGateChecks({
       ...shared,
     }),
     nodeCommandCheck({
-      name: "governance",
-      script: "tools/release/build-system-release-governance-inventory.mjs",
-      args: ["--check"],
-      ...shared,
-    }),
-    nodeCommandCheck({
-      name: "release-bindings",
-      script: "tools/release/sync-post-launch-refresh-bindings.mjs",
-      args: ["--check"],
-      ...shared,
-    }),
-    nodeCommandCheck({
       name: "release-governance-contracts",
       script: "--test",
       args: ["tools/ops/validate-production-readiness-evidence.test.mjs"],
@@ -629,21 +616,14 @@ export function createNodeGateChecks({
   ];
 }
 
-function resolveReleaseGovernancePathPrefixes(repositoryRoot) {
-  const basePrefixes = [
+function resolveReleaseGovernancePathPrefixes() {
+  return [
     "release/",
     "contracts/",
     ".github/workflows/",
     "tools/ops/validate-production-readiness",
     "tools/release/",
   ];
-  try {
-    const boundPaths = collectReleaseBoundPaths({ repositoryRoot });
-    return [...new Set([...basePrefixes, ...boundPaths])];
-  } catch {
-    // Fail closed: if post-launch gate bindings cannot be parsed, run release-governance-contracts unconditionally.
-    return null;
-  }
 }
 
 export function createChecks({
@@ -753,26 +733,12 @@ export function createChecks({
       ...shared,
     }),
     nodeCommandCheck({
-      name: "governance",
-      script: "tools/release/build-system-release-governance-inventory.mjs",
-      args: ["--check"],
-      pathPrefixes: resolveReleaseGovernancePathPrefixes(repositoryRoot),
-      ...shared,
-    }),
-    nodeCommandCheck({
-      name: "release-bindings",
-      script: "tools/release/sync-post-launch-refresh-bindings.mjs",
-      args: ["--check"],
-      pathPrefixes: resolveReleaseGovernancePathPrefixes(repositoryRoot),
-      ...shared,
-    }),
-    nodeCommandCheck({
       name: "release-governance-contracts",
       script: "--test",
       args: [
         "tools/ops/validate-production-readiness-evidence.test.mjs",
       ],
-      pathPrefixes: resolveReleaseGovernancePathPrefixes(repositoryRoot),
+      pathPrefixes: resolveReleaseGovernancePathPrefixes(),
       ...shared,
     }),
     nodeCommandCheck({

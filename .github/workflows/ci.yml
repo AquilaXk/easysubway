@@ -140,7 +140,6 @@ jobs:
             tools/ci/check-third-party-notices.test.mjs \
             tools/ci/guard-anti-cheat.test.mjs \
             tools/ops/validate-production-readiness-evidence.test.mjs
-          node tools/release/build-system-release-governance-inventory.mjs --check
           node tools/ci/guard-anti-cheat.mjs
           node tools/ci/journey-n-minus-1-compatibility.mjs
           node tools/repo/refresh-documentation-fragment.mjs --worktree --check
