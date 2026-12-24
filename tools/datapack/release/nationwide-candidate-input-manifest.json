@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261223-seq221",
-  "candidateBuildSpecSha256": "8e474a2c06a8b4131424d8aa6be152bf12a6925dc6a547ae122da3b995522345",
-  "preparationSha256": "f14711e31282bb36dbb96a20aea88dd7a2459a15404c2bbfd2c2ef55cc3cae43",
-  "fanInSha256": "0469e5291f82627b25234c2e010be4f424b798d969414b640069bf1aced708d7",
+  "candidateId": "nationwide-candidate-20261224-seq222",
+  "candidateBuildSpecSha256": "edf84bd365888814e78582eb14a979bf3fd062b66f3293ead7af1c1e4f24f118",
+  "preparationSha256": "9da6d6f16211d480ca693fd525f0b9cb205f9462339b010dfc560f296b266b69",
+  "fanInSha256": "ec580ace868a7e46b87c1de1784a1e4ffb6db9870edc349b27f432a93a0edf70",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -39,32 +39,32 @@
     },
     {
       "path": "tools/datapack/release/capital-production-canonical-pack.json",
-      "sha256": "0536c23e218197126c98c83fb567ef0ed3d85e728174317263d5b29af3ecf053",
+      "sha256": "edb4e119eebd2da8c0bbfe3a7daaeadb379b08be7eb66d635cbf00eb83e8cf2c",
       "byteSize": 27518477
     },
     {
-      "path": "tools/datapack/release/capital-topology-reverification-20261221.json",
-      "sha256": "f0d100da91c9a15ec02201ee4be0e9d4bca3657a199f251e9ffd1a96356ffad4",
+      "path": "tools/datapack/release/capital-topology-reverification-20261223.json",
+      "sha256": "036c02c8deb7b98a4d1eccdb497adad28b06dd79a7253b57a9879d45d11c5bb4",
       "byteSize": 6809
     },
     {
       "path": "tools/datapack/release/current-busan-transfer-metrics.json",
-      "sha256": "a9f732e897ff68539adeff1ede0693644fa497ca070c0218628d5fad8ec1282b",
+      "sha256": "c9a5642f34cd14232f988281e17600ecde051216672349be9cadea229070cfc6",
       "byteSize": 6452
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "0469e5291f82627b25234c2e010be4f424b798d969414b640069bf1aced708d7",
+      "sha256": "ec580ace868a7e46b87c1de1784a1e4ffb6db9870edc349b27f432a93a0edf70",
       "byteSize": 36816
     },
     {
       "path": "tools/datapack/release/current-seoul-measured-transfer-metrics.json",
-      "sha256": "b324e8c015ac2fe46827a303541bd8350b770df9297c2e838d9f335016d0f744",
+      "sha256": "3f97c4a9ea3498f83884120118fba10e635fd652bc3b032f31ce4e552ed00104",
       "byteSize": 1162953
     },
     {
       "path": "tools/datapack/release/current-transfer-topology-metrics.json",
-      "sha256": "b61ed0b80fb7b534d859adf978247e9fcaaea671cd4b39e3e0b444d00f87052e",
+      "sha256": "8aec07ca33c04e811f70890340299aad1ade4157c301d3eae2028dc441860ec8",
       "byteSize": 86578
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "04275e25d072789d96552f1f8db07bde1fdc9126d38e3b287c8189d57978cc0c",
-      "byteSize": 10726607
+      "sha256": "b9799dbb9de18e1b567315f2666ba3ff97381f86608793ff18dfedbe27f26a5a",
+      "byteSize": 10739521
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,8 +89,8 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "dd16a9fbc9fb646392b1ff1dbf5f1c7dafc7a35a6955a3fabbfc60ca7fe955e6",
-      "byteSize": 433217
+      "sha256": "cbdcd9fe7d64d13911cc237b21796dd5b517cfd42f0cf5dc796e0c9c74f6715f",
+      "byteSize": 433312
     },
     {
       "path": "tools/datapack/sources/busan-transportation-accessibility-1ad5cd17d8ba1709e61955845a18dfa477c678a72b3d955a389d1cee337c0613-20261223.json",
@@ -113,8 +113,8 @@
       "byteSize": 278264
     },
     {
-      "path": "tools/datapack/sources/capital-route-topology-20261221.json",
-      "sha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+      "path": "tools/datapack/sources/capital-route-topology-20261223.json",
+      "sha256": "ea7580760877e123849c5d35fa3dc6115deaffd5e5bb5cdf3d46b175887e284c",
       "byteSize": 260470
     },
     {
@@ -153,18 +153,18 @@
       "byteSize": 94606
     },
     {
-      "path": "tools/datapack/sources/incheon-line1-train-timetable-20261222.json",
-      "sha256": "621c81f399dcd458128767a77b774e65e17566766833858037d507eb9844e4e9",
+      "path": "tools/datapack/sources/incheon-line1-train-timetable-20261224.json",
+      "sha256": "34070d836bc82fb755d775c879d69bedcf6dc39a9a370af489cc55461d6f8bc2",
       "byteSize": 748699
     },
     {
-      "path": "tools/datapack/sources/incheon-line2-train-timetable-20261222.json",
-      "sha256": "07ea9f0cedd63e95aa1aaf074a1b8532c2c5c84740a77a793988dc6fe4d29b2e",
+      "path": "tools/datapack/sources/incheon-line2-train-timetable-20261224.json",
+      "sha256": "f16567f721536701ea4141e91a58610cd1735313b63d202f20d8dba28dcf5a0d",
       "byteSize": 926710
     },
     {
-      "path": "tools/datapack/sources/incheon-transit-station-info-20261221.json",
-      "sha256": "d2514a8fced1dcd1a0fdd6a0770da6cf74785d9d53cefd40d7d4bef7703dccd8",
+      "path": "tools/datapack/sources/incheon-transit-station-info-20261223.json",
+      "sha256": "2ac4829840acd0cbaf526e517c605f7e4d89f7a7194bfbec1493d3894310c60e",
       "byteSize": 65917
     },
     {
@@ -208,8 +208,8 @@
       "byteSize": 29394372
     },
     {
-      "path": "tools/datapack/sources/kric-station-convenience-standard-20261223T055558032Z.json",
-      "sha256": "5f7bf9247030acc4d56cc16222ffb999b0a122cc325fad1d9d1eb7e62e0a82b5",
+      "path": "tools/datapack/sources/kric-station-convenience-standard-20261224T001734153Z.json",
+      "sha256": "f94601af14699eca9a2416f0388fe1f39f8fbedf1f3af1bdefef039d058c2b6e",
       "byteSize": 938693
     },
     {
