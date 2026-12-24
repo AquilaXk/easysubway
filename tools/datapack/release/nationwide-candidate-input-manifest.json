@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261224-seq229",
-  "candidateBuildSpecSha256": "e7f45f0cc1ee34cbb9b2158dd8065fd4bb1615eae6432bddfcc9240afd0a772b",
-  "preparationSha256": "0c52aee919998cac32a0194041c861bf2bc2b1ad18195218278492e9b182076e",
-  "fanInSha256": "a69fcdf06ea5b67d304eaa1e6aad28d2aeb6025b1be1f1a77e1bb58e04b02a43",
+  "candidateId": "nationwide-candidate-20261224-seq230",
+  "candidateBuildSpecSha256": "d8f0121b7dce699d26f69a9d81629f5f0fd44990dae384f71a402a1168e4fa20",
+  "preparationSha256": "ed5cd635b2219e727c93d52caa3071f054d4aff5b901cac44d369ece0e1dbe63",
+  "fanInSha256": "b120cffe7c03b3a19c08e2d97e6b2d57688523f1b062262681b30b73afdb010f",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "a69fcdf06ea5b67d304eaa1e6aad28d2aeb6025b1be1f1a77e1bb58e04b02a43",
+      "sha256": "b120cffe7c03b3a19c08e2d97e6b2d57688523f1b062262681b30b73afdb010f",
       "byteSize": 36816
     },
     {
