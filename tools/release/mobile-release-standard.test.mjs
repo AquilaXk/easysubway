@@ -434,3 +434,12 @@ test("release-artifacts.yml Play internal upload enforces production signing met
   assert.match(playJobBlock, /node tools\/release\/upload-play-internal\.mjs/);
 
 });
+
+test("release-artifacts.yml omits unused dispatch inputs and stale blocked metadata", () => {
+  const releaseWorkflow = readRepo(".github/workflows/release-artifacts.yml");
+
+  assert.doesNotMatch(releaseWorkflow, /^\s+(?:datapack_run_id|callback_reconciliation_run_id):/m);
+  assert.doesNotMatch(releaseWorkflow, /play_submission_evidence=/);
+  assert.doesNotMatch(releaseWorkflow, /page_size_16kb_evidence=/);
+  assert.doesNotMatch(releaseWorkflow, /pageSize16kbEvidence=/);
+});

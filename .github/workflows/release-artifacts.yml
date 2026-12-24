@@ -48,16 +48,8 @@ on:
         options:
           - none
           - internal
-      datapack_run_id:
-        description: Optional Data Pack Release run ID for the same Git SHA (binds remote production data pack when supplied)
-        type: string
-        required: false
       datapack_candidate_run_id:
         description: Data Pack candidate run ID for mobile compatibility evidence
-        type: string
-        required: false
-      callback_reconciliation_run_id:
-        description: Callback reconciliation evidence run ID for the same final RC identity
         type: string
         required: false
       data_candidate_tuple_oci_uri:
@@ -459,8 +451,6 @@ jobs:
             echo "signing_key_type=temporary-self-signed"
             echo "mapping=build/app/outputs/mapping/release/mapping.txt"
             echo "mapping_retention_days=90"
-            echo "play_submission_evidence=blocked_missing_internal_track_or_prelaunch_report"
-            echo "page_size_16kb_evidence=blocked_until_tools_mobile_check_android_aab_16kb_page_size_passes_and_runtime_PAGE_SIZE_16384_smoke_passes"
             echo "supportContactSetSha256=${EASYSUBWAY_SUPPORT_CONTACT_SET_SHA256}"
             echo "aabPayloadSha256=${aab_payload_sha256}"
           } > release-artifacts/android/release-metadata.txt
@@ -707,7 +697,6 @@ jobs:
             echo "mappingRetentionDays=90"
             echo "versionCodeMonotonicPolicy=must_be_greater_than_latest_play_uploaded_artifact"
             echo "failedRcVersionCodeReusePolicy=forbidden"
-            echo "pageSize16kbEvidence=blocked_until_tools_mobile_check_android_aab_16kb_page_size_passes_and_runtime_PAGE_SIZE_16384_smoke_passes"
           } > release-artifacts/android/release-metadata.txt
 
       - name: Android Production RC Artifact / Upload app bundle
