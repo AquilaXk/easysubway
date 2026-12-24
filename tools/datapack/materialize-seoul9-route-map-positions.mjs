@@ -31,6 +31,11 @@ export const SEOUL9_LINES = Object.freeze([Object.freeze({ lineNumber: LINE_NUMB
 const LINE_COLOR = "#B7A156";
 const LINE_NAME_KO = "수도권 9호선";
 const LINE_NAME_EN = "Seoul Subway Line 9";
+export const SEOUL9_LINE_DEFINITION = Object.freeze({
+  lineId: LINE_ID,
+  nameKo: LINE_NAME_KO,
+  nameEn: LINE_NAME_EN,
+});
 const LINE_IDS = Object.freeze([LINE_ID]);
 const EXPECTED_STATION_COUNT = 13;
 const FILE_STATION_CODES = Object.freeze(
@@ -241,7 +246,11 @@ function ensureOperator(pack, operatorId, nameKo) {
 
 function ensureLine(pack) {
   if (!Array.isArray(pack.lines)) pack.lines = [];
-  if (pack.lines.some(({ id }) => id === LINE_ID)) return;
+  const existing = pack.lines.find(({ id }) => id === LINE_ID);
+  if (existing) {
+    if (!existing.nameEn) existing.nameEn = LINE_NAME_EN;
+    return;
+  }
   pack.lines.push({
     id: LINE_ID,
     operatorId: LINE_OPERATOR_ID,

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 번들 nationwide 팩의 stations에 공식 KRIC 다국어 역명(name_ja, name_zh_hans,
-// name_zh_hant)과 비어 있던 name_en을 채운다. 원천에 없는 역·언어는 빈 값으로
-// 두고, 이미 공식 name_en이 있는 역은 기존 값을 보존한다.
+// name_zh_hant)과 비어 있던 name_en을 채우고, lines.name_en은 기존 공식 노선도
+// 정의가 보유한 영어명으로 채운다. 원천에 없는 역·언어·노선은 빈 값으로 두고,
+// 이미 공식 값이 있는 행은 기존 값을 보존한다.
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -11,6 +12,7 @@ import { pathToFileURL } from "node:url";
 
 import { gzipBundledPack } from "./apply-accessibility-evidence-to-bundled-pack.mjs";
 import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
+import { resolveLineEnglishName } from "./lib/line-i18n-names.mjs";
 import { assertValidStationI18nSnapshot, resolveStationLocalizedNames } from "./lib/station-i18n-names.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -116,6 +118,45 @@ export function applyStationI18nNames(database, snapshot) {
   return { changed, ...resolved };
 }
 
+export function readLineRows(database) {
+  return database.prepare("SELECT id, name_ko AS nameKo, name_en AS nameEn FROM lines ORDER BY id").all();
+}
+
+export function applyLineEnglishNames(database) {
+  const update = database.prepare("UPDATE lines SET name_en = ? WHERE id = ?");
+  let changed = 0;
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    for (const row of readLineRows(database)) {
+      const expected = resolveLineEnglishName(row.id);
+      if (!expected || row.nameEn !== "") continue;
+      update.run(expected, row.id);
+      changed += 1;
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+  assertIntegrity(database);
+  return { changed };
+}
+
+export function assertLineEnglishNames(database) {
+  assertIntegrity(database);
+  const rows = readLineRows(database);
+  let mapped = 0;
+  let filled = 0;
+  for (const row of rows) {
+    const expected = resolveLineEnglishName(row.id);
+    if (!expected) continue;
+    mapped += 1;
+    if (row.nameEn === "") throw new Error(`bundled line English name is missing: ${row.id}`);
+    filled += 1;
+  }
+  return { total: rows.length, mapped, filled, unmapped: rows.length - mapped };
+}
+
 export function assertStationI18nNames(database, snapshot) {
   requireBundledCatalogVersion(database);
   assertIntegrity(database);
@@ -169,14 +210,17 @@ async function main() {
     try {
       if (check) {
         const resolved = assertStationI18nNames(database, snapshot);
+        const lineCoverage = assertLineEnglishNames(database);
         const sqliteBytes = await readFile(sqlitePath);
         assertBundleIdentity(JSON.parse(await readFile(indexPath, "utf8")), currentGzipBytes, sqliteBytes);
-        process.stdout.write(`station i18n names verified: ${resolved.byStationId.size} matched stations, coverage=${JSON.stringify(resolved.coverage)}\n`);
+        process.stdout.write(`station i18n names verified: ${resolved.byStationId.size} matched stations, coverage=${JSON.stringify(resolved.coverage)}, lines=${JSON.stringify(lineCoverage)}\n`);
         return;
       }
       const result = applyStationI18nNames(database, snapshot);
-      if (!check) assertStationI18nNames(database, snapshot);
-      process.stdout.write(`station i18n names applied: ${result.byStationId.size} matched stations, ${result.changed} rows changed, coverage=${JSON.stringify(result.coverage)}\n`);
+      const lineResult = applyLineEnglishNames(database);
+      assertStationI18nNames(database, snapshot);
+      const lineCoverage = assertLineEnglishNames(database);
+      process.stdout.write(`station i18n names applied: ${result.byStationId.size} matched stations, ${result.changed} rows changed, coverage=${JSON.stringify(result.coverage)}, lines=${JSON.stringify(lineCoverage)}, lineRowsChanged=${lineResult.changed}\n`);
     } finally {
       database.close();
     }

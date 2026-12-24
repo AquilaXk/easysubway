@@ -251,7 +251,11 @@ function ensureOperator(pack, operatorId, nameKo) {
 
 function ensureLine(pack, line) {
   if (!Array.isArray(pack.lines)) pack.lines = [];
-  if (pack.lines.some(({ id }) => id === line.lineId)) return;
+  const existing = pack.lines.find(({ id }) => id === line.lineId);
+  if (existing) {
+    if (!existing.nameEn) existing.nameEn = line.lineNameEn;
+    return;
+  }
   pack.lines.push({
     id: line.lineId,
     operatorId: line.operatorId,

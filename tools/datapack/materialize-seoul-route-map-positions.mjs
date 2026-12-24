@@ -28,6 +28,13 @@ const LINE_META = Object.freeze({
   "line-2b2d9eaa53d0": { nameKo: "수도권 8호선", nameEn: "Seoul Subway Line 8", color: "#e74e6d", line: "8" },
 });
 const LINE_IDS = Object.freeze(Object.keys(LINE_META));
+export const SEOUL_ROUTE_MAP_LINE_DEFINITIONS = Object.freeze(
+  Object.entries(LINE_META).map(([lineId, meta]) => Object.freeze({
+    lineId,
+    nameKo: meta.nameKo,
+    nameEn: meta.nameEn,
+  })),
+);
 export const CURRENT_SEOUL_PUBLIC_ROUTE_MAP_COVERAGE = Object.freeze({
   regionId: "capital",
   operatorId: OPERATOR_ID,
@@ -324,9 +331,11 @@ function requiredSource(inventory, snapshot, snapshotSha256, layoutArtifactSha25
 }
 
 function ensureLines(pack) {
-  const existing = new Set(pack.lines.map(({ id }) => id));
+  const linesById = new Map(pack.lines.map((line) => [line.id, line]));
   for (const lineId of LINE_IDS) {
-    if (!existing.has(lineId)) throw new Error(`Seoul route map canonical line is missing: ${lineId}`);
+    const line = linesById.get(lineId);
+    if (!line) throw new Error(`Seoul route map canonical line is missing: ${lineId}`);
+    if (!line.nameEn) line.nameEn = LINE_META[lineId].nameEn;
   }
 }
 

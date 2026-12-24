@@ -57,6 +57,7 @@ import {
 } from "./nationwide-candidate-snapshots.mjs";
 import { formatPlatformInfo } from "./nationwide-candidate-accessibility.mjs";
 import { packOutOfStationTransferLinks } from "./nationwide-candidate-transfers.mjs";
+import { applyLineEnglishNamesToPack } from "./line-i18n-names.mjs";
 
 // 팩 JSON 밖 결정적 gzip 파일로 싣는 공식 원천 시간표. trip이 원천 공통 provenance와 행 hash를 가진 원천만 둔다.
 const EXTERNAL_TIMETABLE_SOURCE_IDS = Object.freeze([
@@ -203,6 +204,7 @@ export function initializeNationwidePackAndOfficialTimetables({
   Object.assign(finalPack, materializeKorailTimetable({
     pack: finalPack, snapshot: daegyeongTimetable, inventory: sourceInventory, ledger: snapshots, now: new Date(evaluatedAt),
   }));
+  applyLineEnglishNamesToPack(finalPack);
 
   return {
     materializedFixture,
