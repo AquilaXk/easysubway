@@ -221,56 +221,223 @@ const contractReferenceExclusions = [
   },
 ];
 
-test("contracts 전체 계약이 가리키는 레포 내 파일 경로는 실제로 존재한다", () => {
-  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-  const repositoryFilePattern = /(?<![A-Za-z0-9_./-])((?:\.github|tools|backend|apps|contracts|release|infra|scripts)\/[A-Za-z0-9_./-]+\.(?:json|mjs|cjs|js|sh|bash|yml|yaml|dart|kt|java|sql|gz|txt|md|plist))(?![A-Za-z0-9_])/g;
-  const missing = [];
-  const matchedExclusions = new Set();
-  const collectJsonStrings = (value, pointer, strings) => {
-    if (typeof value === "string") {
-      strings.push({ pointer, value });
-    } else if (Array.isArray(value)) {
-      value.forEach((item, index) => collectJsonStrings(item, `${pointer}/${index}`, strings));
-    } else if (value != null && typeof value === "object") {
-      for (const [key, item] of Object.entries(value)) {
-        collectJsonStrings(item, `${pointer}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`, strings);
-      }
+const repositoryFilePatternSource = String.raw`(?<![A-Za-z0-9_./-])((?:\.github|tools|backend|apps|contracts|release|infra|scripts)\/[A-Za-z0-9_./-]+\.(?:json|mjs|cjs|js|sh|bash|yml|yaml|dart|kt|java|sql|gz|txt|md|plist))(?![A-Za-z0-9_])`;
+const repositoryFilePattern = new RegExp(repositoryFilePatternSource, "g");
+const repositoryFilePatternDetector = new RegExp(repositoryFilePatternSource);
+const excludedScanDirectories = new Set(["node_modules", ".dart_tool", "build", ".git", ".scratch"]);
+
+const collectJsonStrings = (value, pointer, strings) => {
+  if (typeof value === "string") {
+    strings.push({ pointer, value });
+  } else if (Array.isArray(value)) {
+    value.forEach((item, index) => collectJsonStrings(item, `${pointer}/${index}`, strings));
+  } else if (value != null && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      collectJsonStrings(item, `${pointer}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`, strings);
     }
-  };
-  const collectFiles = (relativeDirectory) => readdirSync(path.join(repoRoot, relativeDirectory), { withFileTypes: true })
+  }
+};
+
+const collectReferenceStrings = (relativePath, raw) => {
+  if (!relativePath.endsWith(".json")) return [{ pointer: "", value: raw }];
+  try {
+    const strings = [];
+    collectJsonStrings(JSON.parse(raw), "", strings);
+    return strings;
+  } catch {
+    return [{ pointer: "", value: raw }];
+  }
+};
+
+const collectFiles = (repoRoot, relativeDirectory, { machineReadableOnly = false, skipDirectories = false } = {}) => (
+  readdirSync(path.join(repoRoot, relativeDirectory), { withFileTypes: true })
     .flatMap((entry) => {
       const relativePath = path.posix.join(relativeDirectory, entry.name);
-      return entry.isDirectory() ? collectFiles(relativePath) : [relativePath];
-    });
-  for (const relativePath of collectFiles("contracts").sort()) {
-    if (!/\.(?:json|ya?ml)$/.test(relativePath)) continue;
-    const texts = relativePath.endsWith(".json")
-      ? (() => {
-          const strings = [];
-          collectJsonStrings(JSON.parse(readFileSync(path.join(repoRoot, relativePath), "utf8")), "", strings);
-          return strings;
-        })()
-      : [{ pointer: "", value: readFileSync(path.join(repoRoot, relativePath), "utf8") }];
-    for (const { pointer, value } of texts) {
-      const exclusionIndex = contractReferenceExclusions.findIndex(({ file, pointerPattern }) => (
-        file === relativePath && pointerPattern.test(pointer)
-      ));
-      if (exclusionIndex !== -1) {
-        matchedExclusions.add(exclusionIndex);
-        continue;
+      if (entry.isDirectory()) {
+        if (skipDirectories && excludedScanDirectories.has(entry.name)) return [];
+        return collectFiles(repoRoot, relativePath, { machineReadableOnly, skipDirectories });
       }
+      return !machineReadableOnly || /\.(?:json|ya?ml)$/.test(relativePath) ? [relativePath] : [];
+    })
+);
+
+const exclusionMatches = (exclusion, relativePath, pointer, candidate) => (
+  (exclusion.file === undefined || exclusion.file === relativePath)
+  && (exclusion.filePattern === undefined || exclusion.filePattern.test(relativePath))
+  && (exclusion.pointerPattern === undefined || exclusion.pointerPattern.test(pointer))
+  && (exclusion.referencePattern === undefined || exclusion.referencePattern.test(candidate))
+);
+
+const collectMissingReferences = ({ repoRoot, relativePaths, exclusions, matchedExclusions }) => {
+  const missing = [];
+  for (const relativePath of relativePaths) {
+    const raw = readFileSync(path.join(repoRoot, relativePath), "utf8");
+    if (!repositoryFilePatternDetector.test(raw)) continue;
+    for (const { pointer, value } of collectReferenceStrings(relativePath, raw)) {
       for (const match of value.matchAll(repositoryFilePattern)) {
         const candidate = match[1];
         if (candidate.includes("<") || candidate.includes("{") || candidate.includes("*")) continue;
+        const exclusionIndex = exclusions.findIndex((exclusion) => (
+          exclusionMatches(exclusion, relativePath, pointer, candidate)
+        ));
+        if (exclusionIndex !== -1) {
+          matchedExclusions.add(exclusionIndex);
+          continue;
+        }
         if (!existsSync(path.join(repoRoot, candidate))) {
           missing.push(`${relativePath}#${pointer}: ${candidate}`);
         }
       }
     }
   }
+  return missing;
+};
+
+test("contracts 전체 계약이 가리키는 레포 내 파일 경로는 실제로 존재한다", () => {
+  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const matchedExclusions = new Set();
+  const missing = collectMissingReferences({
+    repoRoot,
+    relativePaths: collectFiles(repoRoot, "contracts", { machineReadableOnly: true }).sort(),
+    exclusions: contractReferenceExclusions,
+    matchedExclusions,
+  });
   assert.deepEqual([...new Set(missing)].sort(), []);
   assert.deepEqual(
     contractReferenceExclusions.filter((_, index) => !matchedExclusions.has(index)).map(({ file, reason }) => `${file}: ${reason}`),
+    [],
+  );
+});
+
+const repositoryReferenceExclusions = [
+  {
+    file: ".github/workflows/backend-ci.yml",
+    referencePattern: /^backend\/build\/jacoco\/jacocoTestReport-evidence\.json$/,
+    reason: "Gradle JaCoCo 분석 단계가 backend/build에 생성하는 CI 산출물 경로이며 저장소에 커밋하지 않는다",
+  },
+  {
+    file: ".github/workflows/backend-release-artifacts.yml",
+    referencePattern: /^backend\/build\/journey-contract-(?:preflight-[ab]|release)\/journey-v3-contract-bundle-v2\.json$/,
+    reason: "backend-release-artifacts 잡이 빌드 중 생성하는 임시 계약 번들 경로이며 저장소에 커밋하지 않는다",
+  },
+  {
+    file: ".github/workflows/release-artifacts.yml",
+    referencePattern: /^apps\/mobile\/android\/app\/google-services\.json$/,
+    reason: "Crashlytics 설정 시크릿을 CI에서 base64로 주입하는 gitignored 대상 경로다",
+  },
+  {
+    file: ".github/workflows/release-artifacts.yml",
+    referencePattern: /^release\/(?:signed-release-artifact-gate|android-16kb-page-size-gate|android-rc-store-evidence|play-production-access-gate|play-store-submission-content|play-generated-apk-device-matrix-gate)\.json$/,
+    reason: "release-artifacts 워크플로의 working-directory apps/mobile 기준 상대 경로이며 실제 파일은 apps/mobile/release에 있다",
+  },
+  {
+    file: "tools/ci/mobile-changed-path-policy.json",
+    pointerPattern: /^\/pathRules\/\d+\/exactPaths\/\d+$/,
+    reason: "별도 모바일 레포 기준 변경 경로 분류 정책이며 정책 bytes SHA-256이 분류기와 테스트에 고정돼 있다",
+  },
+  {
+    file: "tools/ci/mobile-coverage-baseline.json",
+    pointerPattern: /^\/(?:paths\/\d+\/path|criticalBoundaries\/\d+\/lcovMissingSources\/\d+)$/,
+    reason: "모바일 레포 provenance baseSha 기준 커버리지 기준선 스냅샷이며 리뷰된 line-oriented 직렬화와 바이트 해시를 보존한다",
+  },
+  {
+    file: "tools/ci/mobile-cross-feature-boundary-inventory.json",
+    pointerPattern: /^\/publicApis\/\d+\/path$/,
+    reason: "모바일 레포 기준 cross-feature 공개 API 인벤토리이며 리뷰된 인벤토리 바이트를 경계 래칫 테스트가 고정한다",
+  },
+  {
+    file: "tools/ci/mobile-host-test-policy.json",
+    pointerPattern: /^\/deletionDispositions\/\d+\/path$/,
+    reason: "이미 삭제된 모바일 호스트 테스트의 삭제 처분 기록이며 부재를 정책 패리티가 검증한다",
+  },
+  {
+    file: "tools/datapack/nationwide-coverage-targets.json",
+    pointerPattern: /^\/claimLedger\/\d+\/releaseScopeArtifact$/,
+    referencePattern: /^release\/product-gates\/datapack-release-readiness-gate\.json$/,
+    reason: "NO_GO 주장 원장이 가리키는 은퇴한 datapack release readiness gate 경로이며 superseded 아카이브로 이동했다. 대체 gate 재결속은 정책 결정이 필요하다",
+  },
+  {
+    file: "tools/datapack/nationwide-coverage-targets.json",
+    pointerPattern: /^\/roadmapGateCommands\/\d+\/command$/,
+    referencePattern: /^tools\/routes\/check-route-commercialization-gate\.mjs$/,
+    reason: "삭제된 상용화 게이트 스크립트를 호출하는 로드맵 명령 기록이며 대체 스크립트가 없어 결정이 필요하다",
+  },
+  {
+    filePattern: /^tools\/datapack\/sources\/itx-cheongchun-source-timetable-[^/]+\.json$/,
+    pointerPattern: /^\/canonicalPackIdentity\/path$/,
+    reason: "수집 시점의 canonical pack identity(삭제된 capital.sqlite.gz와 sha256)를 보존하는 소스 스냅샷이다",
+  },
+  {
+    file: "tools/datapack/test-fixtures/refresh-recorded-runs.json",
+    pointerPattern: /^\/runs\/\d+\/(?:files\/\d+\/filename|inventory\/changed\/\d+\/after\/[^/]+\/snapshotPath)$/,
+    reason: "기록된 갱신 PR 재생용 fixture의 과거 스냅샷 파일명이며 이후 정리된 파일을 기록으로 보존한다",
+  },
+  {
+    filePattern: /^tools\/route-map\/route-map-defs\/(?:busan|daegu|daejeon|gwangju|seoul)-alignment-fixture\.json$/,
+    pointerPattern: /^\/generatedFrom\/pack$/,
+    reason: "삭제된 capital.sqlite.gz 기준으로 생성된 5권역 alignment fixture 기록이며 packSha256이 구 capital pack digest다. 현행 nationwide pack 재생성은 정책 결정이 필요하다",
+  },
+  {
+    file: "tools/route-map/route-map-license-decision.json",
+    pointerPattern: /^\/priorVersionSvgRetentionPolicy\/removedAt\/\d+$/,
+    reason: "폐기된 구버전 geometry 파일의 제거 이력 기록이며 계약 테스트가 현재 부재를 고정한다",
+  },
+  {
+    file: "tools/route-map/route-map-license-decision.json",
+    pointerPattern: /^\/retiredStaleArtifacts\/items\/\d+\/path$/,
+    reason: "퇴역 stale 자산의 폐기 기록이며 계약 테스트가 현재 부재를 고정한다",
+  },
+  {
+    file: "apps/mobile/test/core/datapack/fixtures/production_manifest_envelope.json",
+    pointerPattern: /^\/\$comment$/,
+    reason: "생성기 설명 주석이며 서명 대상 manifest가 아니고 생성기 스크립트는 허브 이력에 없다",
+  },
+  {
+    file: "release/migrations/repository-contraction-inventory.json",
+    pointerPattern: /^\/entries\/\d+\/path$/,
+    reason: "저장소 축소 이관 계획 인벤토리이며 계약 스키마와 테스트가 backend·mobile·도구의 제거·이관 대상 경로를 계획 상태로 고정한다",
+  },
+  {
+    file: "release/product-gates/superseded/datapack-release-readiness-gate.json",
+    pointerPattern: /^\/requiredArtifacts\/regionalRealtimeProviderDecisionReport$/,
+    referencePattern: /^tools\/realtime\/regional-realtime-provider-decision-report\.json$/,
+    reason: "superseded 아카이브 gate의 과거 산출물 경로이며 현재 생성 도구와 산출물이 제거됐다",
+  },
+  {
+    file: "release/product-gates/superseded/datapack-release-readiness-gate.json",
+    pointerPattern: /^\/requiredVerificationCommands\/\d+$/,
+    referencePattern: /^(?:tools\/routes\/(?:build-regional-realtime-provider-decision-report|check-route-commercialization-gate)\.mjs|tools\/realtime\/regional-realtime-provider-decision(?:s|-report)?\.json)$/,
+    reason: "superseded 아카이브 gate의 과거 검증 명령이며 삭제된 도구와 산출물을 참조한다",
+  },
+  {
+    file: "backend/quality/spotbugs-suppression-policy.json",
+    pointerPattern: /^\/findings\/\d+\/sourcePath$/,
+    reason: "FIXED 처리된 SpotBugs finding의 sourcePath·sourceSha256 identity 기록이며 정책 bytes SHA-256이 게이트 테스트에 고정돼 있다",
+  },
+  {
+    file: "backend/src/test/resources/journey-benchmark/engine-performance-baseline.json",
+    pointerPattern: /^\/workloads\/[^/]+\/candidatePolicyReplay\/source$/,
+    reason: "퇴역한 tools/platform/render-journey-kubernetes-candidate.mjs(38bd785b3 삭제)로 기록한 성능 기준선 identity이며 기준선 재측정·재결속은 정책 결정이 필요하다",
+  },
+];
+
+test("contracts 밖 기계 판독 가능한 레포 파일 경로 참조는 실제로 존재한다", () => {
+  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const relativePaths = collectFiles(repoRoot, ".", { machineReadableOnly: true, skipDirectories: true })
+    .filter((relativePath) => !relativePath.startsWith("contracts/"))
+    .sort();
+  const matchedExclusions = new Set();
+  const missing = collectMissingReferences({
+    repoRoot,
+    relativePaths,
+    exclusions: repositoryReferenceExclusions,
+    matchedExclusions,
+  });
+  assert.deepEqual([...new Set(missing)].sort(), []);
+  assert.deepEqual(
+    repositoryReferenceExclusions
+      .filter((_, index) => !matchedExclusions.has(index))
+      .map(({ file, filePattern, reason }) => `${file ?? filePattern}: ${reason}`),
     [],
   );
 });
