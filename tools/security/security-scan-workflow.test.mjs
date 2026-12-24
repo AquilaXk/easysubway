@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+const repoRoot = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/u, "");
 const read = (relative) => readFileSync(fileURLToPath(new URL(`../../${relative}`, import.meta.url)), "utf8");
 const collectFiles = (relativeRoot, suffixes) => {
   const root = fileURLToPath(new URL(`../../${relativeRoot}/`, import.meta.url)).replace(/\/$/u, "");
@@ -16,6 +18,44 @@ const collectFiles = (relativeRoot, suffixes) => {
   };
   walk(root);
   return files;
+};
+const forbiddenApiTokens = [
+  "SseEmitter",
+  "ServerSentEvent",
+  "FragmentsRendering",
+  "text/event-stream",
+  "XsltView",
+  "EscapedErrors",
+  "RequestContext.getErrors",
+  "BindStatus",
+  "RouterFunction",
+  "org.springframework.web.reactive",
+  "io.projectreactor",
+  "reactor.core",
+  "ELRequestMatcher",
+  "EndpointRequest",
+  "PathRequest",
+  "DigestAuthenticationFilter",
+  "KeyBasedPersistenceTokenService",
+  "InMemoryOAuth2AuthorizationService",
+  "password4j",
+  "LazyList",
+];
+const forbiddenApiPatterns = [
+  /RequestContext\s*\.\s*getErrors\b/u,
+  /ServerResponse\s*\.\s*sse\s*\(/u,
+  /\.bufferTimeout\s*\(/u,
+  /\.windowTimeout\s*\(/u,
+  /\bFlux\b/u,
+  /\bMono\b/u,
+];
+const assertUnusedApisAbsent = (content, scope) => {
+  for (const token of forbiddenApiTokens) {
+    assert.equal(content.includes(token), false, `reviewed unused API ${token} must stay absent from ${scope}`);
+  }
+  for (const pattern of forbiddenApiPatterns) {
+    assert.doesNotMatch(content, pattern, `reviewed unused API pattern ${pattern} must stay absent from ${scope}`);
+  }
 };
 
 test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uploads distinct SARIF categories", () => {
@@ -196,49 +236,29 @@ test("backend dependency advisory exceptions keep their reviewed unused-API prec
   assert.ok(templateFiles.length > 0, "expected admin templates");
   const java = javaFiles.map((path) => readFileSync(path, "utf8")).join("\n");
   const templates = templateFiles.map((path) => readFileSync(path, "utf8")).join("\n");
-  const forbiddenJavaTokens = [
-    "SseEmitter",
-    "ServerSentEvent",
-    "FragmentsRendering",
-    "text/event-stream",
-    "XsltView",
-    "EscapedErrors",
-    "RequestContext.getErrors",
-    "BindStatus",
-    "RouterFunction",
-    "org.springframework.web.reactive",
-    "io.projectreactor",
-    "reactor.core",
-    "ELRequestMatcher",
-    "EndpointRequest",
-    "PathRequest",
-    "DigestAuthenticationFilter",
-    "KeyBasedPersistenceTokenService",
-    "InMemoryOAuth2AuthorizationService",
-    "password4j",
-    "LazyList",
-  ];
-  for (const token of forbiddenJavaTokens) {
-    assert.equal(
-      java.includes(token),
-      false,
-      `reviewed unused API ${token} must stay absent from backend production Java`,
-    );
-  }
-  for (const pattern of [
-    /RequestContext\s*\.\s*getErrors\b/u,
-    /ServerResponse\s*\.\s*sse\s*\(/u,
-    /\.bufferTimeout\s*\(/u,
-    /\.windowTimeout\s*\(/u,
-    /\bFlux\b/u,
-    /\bMono\b/u,
-  ]) {
-    assert.doesNotMatch(java, pattern);
-  }
+  assertUnusedApisAbsent(java, "backend production Java");
   assert.doesNotMatch(templates, /th:utext\b/u);
   assert.match(java, /MessageDigest\s*\.\s*isEqual\s*\(/u);
   assert.match(java, /\.requestMatchers\s*\(/u);
   assert.doesNotMatch(read("backend/gradle.lockfile"), /^(?:org\.springframework:spring-webflux|org\.eclipse\.jetty:)/mu);
+});
+
+test("backend configuration resources keep reviewed unused APIs absent", () => {
+  const configFiles = collectFiles("backend/src/main/resources", [".yml", ".yaml", ".properties", ".xml", ".json"]).map((path) =>
+    relative(repoRoot, path),
+  );
+  assert.ok(configFiles.length > 0, "expected backend configuration resources");
+  // 수집 대상 중 예외는 없다. 예외를 추가하면 사유를 남기고, 실제 파일과 더 이상 일치하지 않으면 실패시킨다.
+  const excludedConfigResources = new Map();
+  for (const [excludedPath, reason] of excludedConfigResources) {
+    assert.match(reason, /\S/u, `config guard exclusion ${excludedPath} needs a reason`);
+    assert.equal(configFiles.includes(excludedPath), true, `stale config guard exclusion ${excludedPath}`);
+  }
+  const scannedConfigFiles = configFiles.filter((path) => !excludedConfigResources.has(path));
+  assert.ok(scannedConfigFiles.length > 0, "expected configuration resources to scan");
+  for (const path of scannedConfigFiles) {
+    assertUnusedApisAbsent(read(path), `backend config resource ${path}`);
+  }
 });
 
 test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, and unique", () => {
