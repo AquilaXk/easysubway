@@ -13,9 +13,11 @@
 // 불러오기 전에 sha256을 확인한다.
 //
 // 배치 규칙은 지금 배포 중인 `.vec` 경로를 그대로 따른다. 바뀌는 것은 글자 모양뿐이다.
-//   - 공백 처리: vector_graphics_compiler 1.3.0 lib/src/svg/parser.dart 706-764행
+//   - 공백 처리: vector_graphics_compiler 참고 시점 1.3.0 lib/src/svg/parser.dart 706-764행
 //     `_appendText`와 938-942행(`</text>`에서 상태 초기화). xml:space는 보지 않는다.
-//   - 청크와 text-anchor: vector_graphics 1.2.2 lib/src/listener.dart 655-805행.
+//     잠금·고지 버전은 1.3.4다.
+//   - 청크와 text-anchor: vector_graphics 참고 시점 1.2.2 lib/src/listener.dart 655-805행.
+//     잠금·고지 버전은 1.2.3이다.
 //     `<text>`와 x·y가 있는 요소가 새 청크를 열고, 앵커가 바뀌어도 새 청크다.
 //     청크 진행폭 × (0, 0.5, 1)만큼 앞으로 당긴다.
 //   두 파일 모두 BSD-3-Clause(Copyright 2013 The Flutter Authors)다.
