@@ -14,6 +14,7 @@ import {
 } from "./lib/candidate-input-bundle.mjs";
 import { prepareNationwideCandidate } from "./prepare-nationwide-candidate-run.mjs";
 import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
+import { STATION_I18N_SNAPSHOT_PATH } from "./lib/station-i18n-names.mjs";
 import { preauthenticatedObjectStorageClient } from "./publish-object-storage.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -34,6 +35,7 @@ export const ADDITIONAL_PINNED_INPUT_PATHS = Object.freeze([
   "tools/datapack/release/nationwide-requirement-ownership.json",
   "tools/datapack/reports/nationwide-coverage-tally.json",
   "tools/datapack/source-governance-policy.json",
+  STATION_I18N_SNAPSHOT_PATH,
 ]);
 
 function withoutBuilderGitSha(preparation) {

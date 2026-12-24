@@ -58,6 +58,7 @@ import {
 import { formatPlatformInfo } from "./nationwide-candidate-accessibility.mjs";
 import { packOutOfStationTransferLinks } from "./nationwide-candidate-transfers.mjs";
 import { applyLineEnglishNamesToPack } from "./line-i18n-names.mjs";
+import { applyStationI18nNamesToPack } from "./station-i18n-names.mjs";
 
 // 팩 JSON 밖 결정적 gzip 파일로 싣는 공식 원천 시간표. trip이 원천 공통 provenance와 행 hash를 가진 원천만 둔다.
 const EXTERNAL_TIMETABLE_SOURCE_IDS = Object.freeze([
@@ -81,7 +82,7 @@ export function initializeNationwidePackAndOfficialTimetables({
   baseFixture, targets, stationPathwayNodes, stationPathwayEdges, transferRules,
   outOfStationTransferLinks, rides, incheonTopology, incheonTopologySnapshotId,
   incheonLine1, incheonLine2, incheonAccessibility, capitalTimetable, korailTimetable, stationLinesTimetable,
-  daegyeongTimetable, sourceInventory, snapshots, evaluatedAt,
+  daegyeongTimetable, sourceInventory, snapshots, evaluatedAt, stationI18nSnapshot,
 }) {
   const nationwideFixture = structuredClone(baseFixture);
   const nationwidePack = nationwideFixture.packs[0];
@@ -205,6 +206,7 @@ export function initializeNationwidePackAndOfficialTimetables({
     pack: finalPack, snapshot: daegyeongTimetable, inventory: sourceInventory, ledger: snapshots, now: new Date(evaluatedAt),
   }));
   applyLineEnglishNamesToPack(finalPack);
+  applyStationI18nNamesToPack(finalPack, stationI18nSnapshot);
 
   return {
     materializedFixture,

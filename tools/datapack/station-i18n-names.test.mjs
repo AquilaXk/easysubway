@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 
 import {
+  applyStationI18nNamesToPack,
   assertValidStationI18nSnapshot,
   cleanLocalizedStationName,
   normalizeStationNameKey,
@@ -71,6 +72,59 @@ test("역명 조인은 지역·노선으로 같은 이름 충돌을 가르고 �
   assert.equal(first.byStationId.has("unmatched"), false);
   assert.deepEqual(first.unmatchedStationIds, ["unmatched"]);
   assert.ok(first.conflicts.some((entry) => entry.stationId === "gyodae" && entry.language === "ja"));
+});
+
+test("역명 다국어 팩 적용은 빈 영어명만 채우고 기존 값과 미매칭 역을 보존한다", async () => {
+  const snapshot = assertValidStationI18nSnapshot(JSON.parse(
+    await readFile(path.join(root, "tools/datapack/sources/kric-station-i18n-names-20261222.json"), "utf8"),
+  ));
+  const pack = {
+    lines: [
+      { id: "line-1", nameKo: "수도권 1호선", nameEn: "" },
+      { id: "line-2", nameKo: "수도권 2호선", nameEn: "" },
+    ],
+    stations: [
+      { id: "seoul", nameKo: "서울역", nameEn: "Existing English", region: "수도권" },
+      { id: "unknown", nameKo: "없는역", nameEn: "Keep English", region: "수도권" },
+    ],
+    stationLines: [
+      { stationId: "seoul", lineId: "line-1" },
+      { stationId: "unknown", lineId: "line-2" },
+    ],
+  };
+
+  const result = applyStationI18nNamesToPack(pack, snapshot);
+
+  assert.deepEqual(result.appliedStationIds, ["seoul"]);
+  assert.equal(pack.stations[0].nameEn, "Existing English");
+  assert.equal(pack.stations[0].nameJa, "ソウル駅");
+  assert.equal(pack.stations[0].nameZhHans, "首尔站");
+  assert.equal(pack.stations[0].nameZhHant, "");
+  assert.equal(pack.stations[1].nameEn, "Keep English");
+  assert.equal(Object.hasOwn(pack.stations[1], "nameJa"), false);
+});
+
+test("전국 후보 기준 팩 JSON에 역명 다국어를 적용하면 번들 asset과 같은 채움 수에 도달한다", async () => {
+  const snapshot = assertValidStationI18nSnapshot(JSON.parse(
+    await readFile(path.join(root, "tools/datapack/sources/kric-station-i18n-names-20261222.json"), "utf8"),
+  ));
+  const fixture = JSON.parse(await readFile(path.join(root, "tools/datapack/release/nationwide-production-canonical-pack.json"), "utf8"));
+  const pack = fixture.packs[0];
+  const countNames = (stations) => ({
+    total: stations.length,
+    en: stations.filter(({ nameEn }) => nameEn).length,
+    ja: stations.filter(({ nameJa }) => nameJa).length,
+    zhHans: stations.filter(({ nameZhHans }) => nameZhHans).length,
+    zhHant: stations.filter(({ nameZhHant }) => nameZhHant).length,
+  });
+
+  assert.deepEqual(countNames(pack.stations), { total: 943, en: 69, ja: 0, zhHans: 0, zhHant: 0 });
+  applyStationI18nNamesToPack(pack, snapshot);
+  assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
+  const seoul = pack.stations.find(({ id }) => id === "station-2af75c3d707b");
+  assert.deepEqual({ nameEn: seoul.nameEn, nameJa: seoul.nameJa, nameZhHans: seoul.nameZhHans }, {
+    nameEn: "Seoul Station", nameJa: "ソウル駅", nameZhHans: "首尔站",
+  });
 });
 
 test("공식 KRIC 다국어 snapshot과 번들 nationwide 팩의 커버리지·정제 상태를 검증한다", async () => {

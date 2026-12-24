@@ -13,14 +13,14 @@ import { pathToFileURL } from "node:url";
 import { gzipBundledPack } from "./apply-accessibility-evidence-to-bundled-pack.mjs";
 import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
 import { resolveLineEnglishName } from "./lib/line-i18n-names.mjs";
-import { assertValidStationI18nSnapshot, resolveStationLocalizedNames } from "./lib/station-i18n-names.mjs";
+import { assertValidStationI18nSnapshot, resolveStationLocalizedNames, STATION_I18N_SNAPSHOT_PATH } from "./lib/station-i18n-names.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const BUNDLED_CATALOG_USER_VERSION = 19;
 const DEFAULT_PACK = "apps/mobile/assets/datapacks/nationwide.sqlite.gz";
 const DEFAULT_INDEX = "apps/mobile/assets/datapacks/index.json";
-const DEFAULT_SNAPSHOT = "tools/datapack/sources/kric-station-i18n-names-20261222.json";
+const DEFAULT_SNAPSHOT = STATION_I18N_SNAPSHOT_PATH;
 const STATION_I18N_COLUMNS = ["name_ja", "name_zh_hans", "name_zh_hant"];
 
 function option(name, fallback) {

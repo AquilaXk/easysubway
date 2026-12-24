@@ -36,6 +36,7 @@ import {
   buildNationwideStationLineInput,
 } from "./lib/nationwide-candidate-evidence.mjs";
 import { resolveOfficialPlatformInfoMap } from "./lib/kric-official-platform-info.mjs";
+import { assertValidStationI18nSnapshot, STATION_I18N_SNAPSHOT_PATH } from "./lib/station-i18n-names.mjs";
 
 export { CAPITAL_TIMETABLE_REPORT_PATH, OFFICIAL_STOP_TIMES_PATH };
 export {
@@ -333,6 +334,9 @@ export async function prepareNationwideCandidate({
     sourceInventory, snapshots, freshnessPolicy, evaluatedAt: fanIn.evaluatedAt, read,
   });
 
+  const stationI18nSnapshot = assertValidStationI18nSnapshot(
+    JSON.parse(await readFile(path.join(repositoryRoot, STATION_I18N_SNAPSHOT_PATH), "utf8")),
+  );
   const {
     materializedFixture, finalPack, outOfStationEdges, capitalSchedule, officialLineTimetableReport,
   } = initializeNationwidePackAndOfficialTimetables({
@@ -340,7 +344,7 @@ export async function prepareNationwideCandidate({
     outOfStationTransferLinks, rides, incheonTopology,
     incheonTopologySnapshotId: inputSnapshots.incheonTopology.snapshotId,
     incheonLine1, incheonLine2, incheonAccessibility, capitalTimetable, korailTimetable, stationLinesTimetable,
-    daegyeongTimetable, sourceInventory, snapshots, evaluatedAt: fanIn.evaluatedAt,
+    daegyeongTimetable, sourceInventory, snapshots, evaluatedAt: fanIn.evaluatedAt, stationI18nSnapshot,
   });
 
   const findRegionalStationId = createRegionalStationIdFinder(finalPack);

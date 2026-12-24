@@ -6,6 +6,7 @@ import { parseKricCurrentStationLineWorkbookLocalized } from "../collect-kric-na
 
 export const STATION_I18N_SOURCE_ID = "kric-current-station-line-file";
 export const STATION_I18N_SNAPSHOT_KIND = "kric-station-i18n-names-snapshot";
+export const STATION_I18N_SNAPSHOT_PATH = "tools/datapack/sources/kric-station-i18n-names-20261222.json";
 export const STATION_I18N_SOURCE_URL = "https://data.kric.go.kr/rips/dataset/download.file?type=filedata&id=1294&operation=1";
 export const STATION_I18N_LICENSE = Object.freeze({
   type: "PUBLIC_DATA_FREE_USE",
@@ -199,6 +200,47 @@ export function resolveStationLocalizedNames({ stations, records }) {
   }
 
   return { byStationId, coverage, unmatchedStationIds, conflicts };
+}
+
+// 번들 팩 SQLite 반영과 같은 원천·정제·보존 규칙으로 후보 JSON 팩의 stations 행에 다국어 역명을 싣는다.
+export function applyStationI18nNamesToPack(pack, snapshot) {
+  assertValidStationI18nSnapshot(snapshot);
+  if (!Array.isArray(pack?.stations)) throw new Error("pack.stations is required for station i18n names");
+  const lineNamesById = new Map((pack.lines ?? []).map(({ id, nameKo }) => [id, nameKo]));
+  const linesByStationId = new Map();
+  for (const { stationId, lineId } of pack.stationLines ?? []) {
+    const lineName = lineNamesById.get(lineId);
+    if (!lineName) continue;
+    const bucket = linesByStationId.get(stationId);
+    if (bucket) bucket.push(lineName);
+    else linesByStationId.set(stationId, [lineName]);
+  }
+  const resolved = resolveStationLocalizedNames({
+    stations: pack.stations.map((station) => ({ ...station, lines: linesByStationId.get(station.id) ?? [] })),
+    records: snapshot.records,
+  });
+  const appliedStationIds = [];
+  for (const station of pack.stations) {
+    const names = resolved.byStationId.get(station.id);
+    if (!names) continue;
+    const current = {
+      nameEn: typeof station.nameEn === "string" ? station.nameEn : "",
+      nameJa: typeof station.nameJa === "string" ? station.nameJa : "",
+      nameZhHans: typeof station.nameZhHans === "string" ? station.nameZhHans : "",
+      nameZhHant: typeof station.nameZhHant === "string" ? station.nameZhHant : "",
+    };
+    const next = {
+      nameEn: current.nameEn || names.nameEn || "",
+      nameJa: names.nameJa ?? "",
+      nameZhHans: names.nameZhHans ?? "",
+      nameZhHant: names.nameZhHant ?? "",
+    };
+    if (next.nameEn === current.nameEn && next.nameJa === current.nameJa
+      && next.nameZhHans === current.nameZhHans && next.nameZhHant === current.nameZhHant) continue;
+    Object.assign(station, next);
+    appliedStationIds.push(station.id);
+  }
+  return { appliedStationIds, matchedCount: resolved.byStationId.size, ...resolved };
 }
 
 export function buildKricStationI18nSnapshot({ workbookBytes, capturedAt, rawFile, maximumInflatedBytes } = {}) {

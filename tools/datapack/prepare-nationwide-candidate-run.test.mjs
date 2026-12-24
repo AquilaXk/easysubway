@@ -711,6 +711,28 @@ test("prepareNationwideCandidate binds platform metadata onto stationLines", asy
   assert.notStrictEqual(diskLine.platformInfo, targetLine.platformInfo, "On-disk release pack must not contain sampleMap override");
 });
 
+test("전국 후보 finalPack stations는 공식 다국어 역명을 번들 asset과 같은 수로 채운다", async () => {
+  const { finalPack } = await prepareNationwideCandidate({
+    readRepositoryFile: pinnedRead,
+    requestedBy: "data-operator-lead",
+    approvedBy: "data-release-authority",
+    releaseSequence: 122,
+  });
+  const counts = { total: finalPack.stations.length, en: 0, ja: 0, zhHans: 0, zhHant: 0 };
+  for (const station of finalPack.stations) {
+    if (station.nameEn) counts.en += 1;
+    if (station.nameJa) counts.ja += 1;
+    if (station.nameZhHans) counts.zhHans += 1;
+    if (station.nameZhHant) counts.zhHant += 1;
+  }
+  assert.deepEqual(counts, { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
+  const seoul = finalPack.stations.find(({ id }) => id === "station-2af75c3d707b");
+  assert.deepEqual({ nameEn: seoul.nameEn, nameJa: seoul.nameJa, nameZhHans: seoul.nameZhHans }, {
+    nameEn: "Seoul Station", nameJa: "ソウル駅", nameZhHans: "首尔站",
+  });
+  assert.equal(finalPack.lines.filter(({ nameEn }) => nameEn !== "").length, 22);
+});
+
 
 
 // #862 결정 #15: 후보 입력 snapshot은 고정 경로가 아니라 원장 head(+ fan-in 선택)에서 고른다.
