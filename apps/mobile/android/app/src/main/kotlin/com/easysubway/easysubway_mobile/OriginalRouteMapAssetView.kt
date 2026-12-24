@@ -55,7 +55,7 @@ private class OriginalRouteMapAssetPlatformView(
                             webView = null
                             container.addView(
                                 TextView(context).apply {
-                                    text = "노선도를 다시 불러오지 못했습니다."
+                                    text = context.getString(R.string.original_route_map_reload_failed)
                                     gravity = Gravity.CENTER
                                     setTextColor(Color.BLACK)
                                 },

@@ -4,4 +4,5 @@
     <string name="next_train_widget_description">Next train at favorite stations</string>
     <string name="next_train_widget_select_station">Select a station</string>
     <string name="next_train_widget_status_unavailable">Couldn\'t check the timetable.</string>
+    <string name="original_route_map_reload_failed">Couldn\'t reload the route map.</string>
 </resources>
