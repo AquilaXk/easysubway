@@ -41,7 +41,7 @@ vulnerabilities:
     purls:
       - pkg:maven/org.springframework/spring-webmvc@6.2.19
     expired_at: 2027-02-05
-    statement: "spring-webmvc 6.2.19 함수형 웹 프레임워크 SSE 스트림 손상 취약점(GHSA-cqhh-73qg-8434) — 애노테이션 기반 MVC만 쓰고 RouterFunction·ServerResponse.sse() 미사용, Spring 6.2 OSS 패치 없음(7.0.9만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+    statement: "spring-webmvc 6.2.19 함수형 웹 프레임워크 SSE 스트림 손상 취약점(GHSA-cqhh-73qg-8434) — 운영 소스는 애노테이션 기반 MVC만 쓰고 RouterFunction·ServerResponse.sse()·text/event-stream 미사용(테스트 로드 서버의 RouterFunction은 SSE 미사용), Spring 6.2 OSS 패치 없음(7.0.9만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
   - id: CVE-2026-59282
     purls:
       - pkg:maven/org.springframework/spring-beans@6.2.19

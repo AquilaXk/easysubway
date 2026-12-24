@@ -40,7 +40,7 @@ reason = "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래
 [[IgnoredVulns]]
 id = "GHSA-cqhh-73qg-8434"
 ignoreUntil = 2027-02-05
-reason = "spring-webmvc 6.2.19 함수형 웹 프레임워크 SSE 스트림 손상 취약점(CVE-2026-59313)이나 백엔드는 애노테이션 기반 MVC만 쓰고 RouterFunction·ServerResponse.sse()·text/event-stream 사용처가 없다. 6.2 계열 OSS 패치는 없고 7.0.9만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
+reason = "spring-webmvc 6.2.19 함수형 웹 프레임워크 SSE 스트림 손상 취약점(CVE-2026-59313)이나 운영 소스는 애노테이션 기반 MVC만 쓰고 RouterFunction·ServerResponse.sse()·text/event-stream 사용처가 없다(테스트 로드 서버의 RouterFunction은 SSE 미사용). 6.2 계열 OSS 패치는 없고 7.0.9만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
 
 [[IgnoredVulns]]
 id = "GHSA-96vf-qc2m-7q49"
