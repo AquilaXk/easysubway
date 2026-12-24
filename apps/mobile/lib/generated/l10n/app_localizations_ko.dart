@@ -2878,4 +2878,148 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get noticeEmpty => '지금은 공지사항이 없어요';
+
+  @override
+  String get serviceInfoTermsOfService => '서비스 이용약관';
+
+  @override
+  String get serviceInfoPrivacyPolicy => '개인정보 처리방침';
+
+  @override
+  String get serviceInfoLocationTerms => '위치정보 이용약관';
+
+  @override
+  String get serviceInfoDataSources => '정보제공처';
+
+  @override
+  String get serviceInfoOpenSourceLicenses => '오픈 소스 라이선스';
+
+  @override
+  String get serviceInfoSectionPolicies => '약관 및 정책';
+
+  @override
+  String get serviceInfoFreshnessNotice => '최신 정보를 확인하려면 인터넷에 연결해 주세요.';
+
+  @override
+  String get serviceInfoDocumentOpenFailed => '문서를 열 수 없어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get openSourceLicensesOther => '기타';
+
+  @override
+  String get openSourceLicensesLoadFailed => '오픈 소스 정보를 불러오지 못했어요.';
+
+  @override
+  String get openSourceLicensesEmpty => '등록된 오픈 소스 고지가 없어요.';
+
+  @override
+  String get openSourceLicensesNoticeTitle => 'OSS Notice | EasySubway';
+
+  @override
+  String get openSourceLicensesNoticeBody => '쉬운 지하철은 아래 오픈 소스 소프트웨어를 사용합니다.';
+
+  @override
+  String get openSourceLicensesCopyright => '© 2026 아퀼라 소프트웨어';
+
+  @override
+  String get transferWalkTimeIntro =>
+      '내 걸음 속도에 맞는 환승 도보 시간을 선택해 주세요. 선택된 걸음을 반영하여 환승 도보 시간을 안내합니다.';
+
+  @override
+  String get journeyExcludedLinesIntro =>
+      '길찾기 제외할 노선을 선택하세요. 선택된 노선은 길찾기 시 제외됩니다. (단, 수도권에 한해 제공됩니다.)';
+
+  @override
+  String get journeyExcludedLinesExpress => '급행열차';
+
+  @override
+  String get journeyExcludedLinesLocal => '일반열차';
+
+  @override
+  String get journeyExcludedLinesExclude => '제외하기';
+
+  @override
+  String get journeyExcludedLinesUnexclude => '제외 해제';
+
+  @override
+  String get errorReferenceAction => '참조 번호';
+
+  @override
+  String get errorReferenceTitle => '문의 시 참조 번호';
+
+  @override
+  String get errorReferenceCopyTooltip => '참조 번호 복사';
+
+  @override
+  String get errorReferenceCopied => '참조 번호를 복사했어요.';
+
+  @override
+  String get errorInvalidRequest => '요청 값을 확인해야 합니다.';
+
+  @override
+  String get errorResourceNotFound => '요청한 리소스를 찾을 수 없습니다.';
+
+  @override
+  String get errorConflict => '요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get errorUnreadableBody => '요청 본문을 확인해야 합니다.';
+
+  @override
+  String get errorInternalError => '일시적인 문제가 발생했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get errorRouteSessionAttestationRejected => 'ITX 시간표를 불러올 수 없어요';
+
+  @override
+  String get errorRouteSessionAttestationUnavailable => 'ITX 시간표를 불러올 수 없어요';
+
+  @override
+  String get errorItxTimetableUnavailable => 'ITX 시간표를 불러올 수 없어요';
+
+  @override
+  String get errorRouteScopeInvalid => '지원하지 않는 경로예요';
+
+  @override
+  String get errorRouteSessionRequired => '다시 시도';
+
+  @override
+  String get errorRouteRateLimited => '잠시 후 다시 시도';
+
+  @override
+  String get errorRouteOriginForbidden => '접근이 제한되었어요';
+
+  @override
+  String get errorFallbackUser => '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get errorFallbackSystem => '일시적인 문제가 발생했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get errorFallbackDependency =>
+      '외부 서비스를 잠시 사용할 수 없어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get nextTrainWidgetConfigTitle => '위젯 역 선택';
+
+  @override
+  String get nextTrainWidgetConfigEmpty => '시간표가 있는 즐겨찾기 역이 없어요.';
+
+  @override
+  String get nextTrainWidgetConfigPrompt => '홈 화면에 표시할 역과 노선을 선택해 주세요.';
+
+  @override
+  String get nextTrainWidgetConfigFailed => '위젯을 설정하지 못했어요.';
+
+  @override
+  String get nextTrainWidgetStatusUnavailable => '시간표를 확인할 수 없어요.';
+
+  @override
+  String get notificationNewBarTitle => '새로운 알림이 있어요';
+
+  @override
+  String get notificationNewBarAction => '알림 보기';
+
+  @override
+  String get notificationNewBarSemantics => '새로운 알림이 있어요, 알림 보기';
 }

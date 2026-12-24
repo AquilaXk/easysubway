@@ -1160,6 +1160,8 @@ void main() {
   testWidgets('configureMain은 loadSelections 후 timetable repository를 닫는다', (
     tester,
   ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('ko', 'KR')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     final catalog = CatalogDatabase.memory();
     final user = UserDatabase.memory();
     addTearDown(catalog.close);

@@ -34,11 +34,12 @@ class _NextTrainWidgetConfigurationScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('nextTrainWidgetConfigurationAppBar'),
-        title: '위젯 역 선택',
+        title: l10n.nextTrainWidgetConfigTitle,
         backButtonKey: const Key('nextTrainWidgetConfigurationBackButton'),
       ),
       body: FutureBuilder<List<WidgetStationSelection>>(
@@ -49,17 +50,17 @@ class _NextTrainWidgetConfigurationScreenState
           }
           final selections = snapshot.data ?? const [];
           if (snapshot.hasError || selections.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('시간표가 있는 즐겨찾기 역이 없어요.'),
+                padding: const EdgeInsets.all(24),
+                child: Text(l10n.nextTrainWidgetConfigEmpty),
               ),
             );
           }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text('홈 화면에 표시할 역과 노선을 선택해 주세요.'),
+              Text(l10n.nextTrainWidgetConfigPrompt),
               const SizedBox(height: 12),
               for (final selection in selections)
                 ListTile(
@@ -96,7 +97,7 @@ class _NextTrainWidgetConfigurationScreenState
       if (mounted) {
         setState(() {
           _submitting = false;
-          _error = '위젯을 설정하지 못했어요.';
+          _error = l10nOf(context).nextTrainWidgetConfigFailed;
         });
       }
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
 
@@ -20,9 +21,6 @@ class TransferWalkTimeScreen extends StatefulWidget {
 }
 
 class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
-  static const _introText =
-      '내 걸음 속도에 맞는 환승 도보 시간을 선택해 주세요. '
-      '선택된 걸음을 반영하여 환승 도보 시간을 안내합니다.';
   static const _paces = <WalkingPace>[
     WalkingPace.fast,
     WalkingPace.standard,
@@ -61,13 +59,14 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       key: const Key('transferWalkTimeScreen'),
       backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('transferWalkTimeAppBar'),
-        title: '환승 도보 시간',
+        title: l10n.settingsTransferWalkTime,
         backButtonKey: const Key('transferWalkTimeBackButton'),
       ),
       body: SafeArea(
@@ -77,7 +76,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Text(
-                _introText,
+                l10n.transferWalkTimeIntro,
                 style: TextStyle(
                   color: EasySubwayPalette.of(context).secondaryText,
                   fontSize: 14,
@@ -92,7 +91,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
                   thickness: 1,
                   color: EasySubwayPalette.of(context).line,
                 ),
-              _buildPaceRow(_paces[index]),
+              _buildPaceRow(context, l10n, _paces[index]),
             ],
           ],
         ),
@@ -100,10 +99,14 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
     );
   }
 
-  Widget _buildPaceRow(WalkingPace pace) {
+  Widget _buildPaceRow(
+    BuildContext context,
+    AppLocalizations l10n,
+    WalkingPace pace,
+  ) {
     final speed = walkingPaceSpeedKmh(pace);
     final speedLabel = walkingPaceSpeedLabel(pace);
-    final displayName = walkingPaceDisplayName(pace);
+    final displayName = localizedWalkingPaceDisplayName(l10n, pace);
     final selected = _speedKmh == speed;
     return Semantics(
       key: Key('transferWalkSpeed-$speed'),

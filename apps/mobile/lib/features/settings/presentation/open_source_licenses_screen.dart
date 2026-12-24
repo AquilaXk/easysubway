@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 
 typedef LicenseEntriesLoader = Future<List<LicenseEntry>> Function();
 
@@ -17,16 +18,27 @@ class OpenSourceLicensesScreen extends StatefulWidget {
 }
 
 class _OpenSourceLicensesScreenState extends State<OpenSourceLicensesScreen> {
-  late final Future<List<_PackageLicenses>> _packages = _loadPackages();
+  late Future<List<_PackageLicenses>> _packages;
+  var _packagesLoaded = false;
 
-  Future<List<_PackageLicenses>> _loadPackages() async {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_packagesLoaded) {
+      return;
+    }
+    _packagesLoaded = true;
+    _packages = _loadPackages(context.l10n);
+  }
+
+  Future<List<_PackageLicenses>> _loadPackages(AppLocalizations l10n) async {
     final entries =
         await (widget.licenseEntriesLoader?.call() ??
             LicenseRegistry.licenses.toList());
     final grouped = <String, List<LicenseEntry>>{};
     for (final entry in entries) {
       final packageNames = entry.packages.isEmpty
-          ? const <String>['기타']
+          ? <String>[l10n.openSourceLicensesOther]
           : entry.packages;
       for (final packageName in packageNames) {
         grouped.putIfAbsent(packageName, () => []).add(entry);
@@ -44,12 +56,13 @@ class _OpenSourceLicensesScreenState extends State<OpenSourceLicensesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       key: const Key('openSourceLicensesScreen'),
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('openSourceLicensesAppBar'),
-        title: '오픈 소스 라이선스',
+        title: l10n.serviceInfoOpenSourceLicenses,
         backButtonKey: const Key('openSourceLicensesBackButton'),
       ),
       body: SafeArea(
@@ -66,19 +79,19 @@ class _OpenSourceLicensesScreenState extends State<OpenSourceLicensesScreen> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (snapshot.hasError)
-                  const SliverFillRemaining(
+                  SliverFillRemaining(
                     hasScrollBody: false,
                     child: Center(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('오픈 소스 정보를 불러오지 못했어요.'),
+                        padding: const EdgeInsets.all(24),
+                        child: Text(l10n.openSourceLicensesLoadFailed),
                       ),
                     ),
                   )
                 else if (packages == null || packages.isEmpty)
-                  const SliverFillRemaining(
+                  SliverFillRemaining(
                     hasScrollBody: false,
-                    child: Center(child: Text('등록된 오픈 소스 고지가 없어요.')),
+                    child: Center(child: Text(l10n.openSourceLicensesEmpty)),
                   )
                 else
                   SliverList.builder(
@@ -100,6 +113,7 @@ class _NoticeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,7 +122,7 @@ class _NoticeHeader extends StatelessWidget {
           color: colors.accent,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
           child: Text(
-            'OSS Notice | EasySubway',
+            l10n.openSourceLicensesNoticeTitle,
             style: TextStyle(
               color: colors.onPrimary,
               fontSize: 20,
@@ -122,7 +136,7 @@ class _NoticeHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '© 2026 아퀼라 소프트웨어',
+                l10n.openSourceLicensesCopyright,
                 style: TextStyle(
                   color: EasySubwayPalette.of(context).text,
                   fontWeight: EasySubwayFontWeight.regular,
@@ -130,7 +144,7 @@ class _NoticeHeader extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                '쉬운 지하철은 아래 오픈 소스 소프트웨어를 사용합니다.',
+                l10n.openSourceLicensesNoticeBody,
                 style: TextStyle(
                   color: EasySubwayPalette.of(context).secondaryText,
                   height: 1.5,

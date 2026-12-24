@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../accessible_design.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/ui/selectable_option_row.dart';
 import '../../design_tokens.dart';
 import 'mobility_preset_labels.dart';
@@ -32,6 +33,7 @@ Future<MobilityPreset?> showMobilityPresetSheet(
       ),
     ),
     builder: (sheetContext) {
+      final l10n = l10nOf(sheetContext);
       final textTheme = Theme.of(sheetContext).textTheme;
       return SafeArea(
         child: Padding(
@@ -64,7 +66,7 @@ Future<MobilityPreset?> showMobilityPresetSheet(
                 child: Semantics(
                   header: true,
                   child: Text(
-                    '이동 조건',
+                    l10n.mobilityCondition,
                     style: textTheme.titleMedium?.copyWith(
                       fontWeight: EasySubwayFontWeight.emphasis,
                       color: EasySubwayPalette.of(context).text,
@@ -140,11 +142,12 @@ class MobilityPresetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AccessibleSelectableOptionRow(
       controlKey: Key('mobilityPresetRow-${preset.name}'),
       svgIconName: mobilityPresetSvgIcon(preset),
-      title: mobilityPresetDisplayName(preset),
-      description: mobilityPresetDescription(preset),
+      title: localizedMobilityPresetDisplayName(l10n, preset),
+      description: localizedMobilityPresetDescription(l10n, preset),
       selected: selected,
       onTap: () {
         unawaited(HapticFeedback.selectionClick());

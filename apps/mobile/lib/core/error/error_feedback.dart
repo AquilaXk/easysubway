@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../../accessible_design.dart';
+import '../l10n/l10n.dart';
 import '../ui/app_svg_icon.dart';
 import '../ui/word_joiner_text.dart';
 
@@ -42,6 +43,7 @@ void showAnnouncedErrorSnackBar(
   final visualMessage = keepWordsWholeMessage
       ? keepWordsWhole(message)
       : message;
+  final l10n = l10nOf(context);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -53,7 +55,7 @@ void showAnnouncedErrorSnackBar(
             (correlationId == null
                 ? null
                 : SnackBarAction(
-                    label: '참조 번호',
+                    label: l10n.errorReferenceAction,
                     onPressed: () {
                       unawaited(
                         showErrorReferenceSheet(
@@ -78,6 +80,7 @@ Future<void> showErrorReferenceSheet(
     context: context,
     showDragHandle: true,
     builder: (sheetContext) {
+      final l10n = l10nOf(sheetContext);
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -95,14 +98,14 @@ Future<void> showErrorReferenceSheet(
               ExpansionTile(
                 key: const Key('errorReferenceExpansion'),
                 initiallyExpanded: true,
-                title: const Text('문의 시 참조 번호'),
+                title: Text(l10n.errorReferenceTitle),
                 children: [
                   ListTile(
                     key: const Key('errorReferenceId'),
                     title: SelectableText(correlationId),
                     trailing: IconButton(
                       key: const Key('errorReferenceCopy'),
-                      tooltip: '참조 번호 복사',
+                      tooltip: l10n.errorReferenceCopyTooltip,
                       onPressed: () async {
                         await Clipboard.setData(
                           ClipboardData(text: correlationId),
@@ -111,7 +114,7 @@ Future<void> showErrorReferenceSheet(
                           return;
                         }
                         ScaffoldMessenger.of(sheetContext).showSnackBar(
-                          const SnackBar(content: Text('참조 번호를 복사했어요.')),
+                          SnackBar(content: Text(l10n.errorReferenceCopied)),
                         );
                       },
                       icon: const AppSvgIcon.tabler('copy'),
@@ -146,6 +149,7 @@ class ErrorReferenceDetails extends StatelessWidget {
     if (!hasMessage && !hasCorrelation) {
       return const SizedBox.shrink();
     }
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -156,7 +160,7 @@ class ErrorReferenceDetails extends StatelessWidget {
             key: const Key('errorReferenceExpansion'),
             initiallyExpanded: true,
             tilePadding: EdgeInsets.zero,
-            title: const Text('문의 시 참조 번호'),
+            title: Text(l10n.errorReferenceTitle),
             children: [
               SelectableText(
                 correlationId!,

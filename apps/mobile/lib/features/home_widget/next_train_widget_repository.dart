@@ -9,6 +9,8 @@ import '../stations/domain/station_repositories.dart';
 
 enum NextTrainWidgetStatus { available, timetableUnavailable }
 
+final _koNextTrainWidgetL10n = lookupAppLocalizations(const Locale('ko'));
+
 class WidgetStationSelection {
   const WidgetStationSelection({
     required this.stationId,
@@ -64,12 +66,14 @@ class NextTrainWidgetData {
   });
   factory NextTrainWidgetData.unavailable(
     WidgetStationSelection selection,
-    DateTime updatedAt,
-  ) => NextTrainWidgetData(
+    DateTime updatedAt, [
+    AppLocalizations? l10n,
+  ]) => NextTrainWidgetData(
     selection: selection,
     status: NextTrainWidgetStatus.timetableUnavailable,
     directions: const [],
-    statusLabel: '시간표를 확인할 수 없어요.',
+    statusLabel:
+        (l10n ?? _koNextTrainWidgetL10n).nextTrainWidgetStatusUnavailable,
     updatedAt: updatedAt,
   );
   final WidgetStationSelection selection;
@@ -132,14 +136,16 @@ class NextTrainWidgetRepository {
 
   Future<NextTrainWidgetData> load(
     WidgetStationSelection selection,
-    DateTime now,
-  ) async {
+    DateTime now, {
+    AppLocalizations? l10n,
+  }) async {
+    final labels = l10n ?? _koNextTrainWidgetL10n;
     try {
       final canonicalStationId = await catalogDatabase.findCanonicalStationId(
         selection.stationId,
       );
       if (canonicalStationId == null) {
-        return NextTrainWidgetData.unavailable(selection, now);
+        return NextTrainWidgetData.unavailable(selection, now, labels);
       }
       final canonicalSelection = canonicalStationId == selection.stationId
           ? selection
@@ -170,17 +176,17 @@ class NextTrainWidgetRepository {
       }
       directions.sort((a, b) => a.departureAt.compareTo(b.departureAt));
       if (directions.isEmpty) {
-        return NextTrainWidgetData.unavailable(canonicalSelection, now);
+        return NextTrainWidgetData.unavailable(canonicalSelection, now, labels);
       }
       return NextTrainWidgetData(
         selection: canonicalSelection,
         status: NextTrainWidgetStatus.available,
         directions: List.unmodifiable(directions),
-        statusLabel: '시간표 기준',
+        statusLabel: labels.realtimeTitleTimetableBased,
         updatedAt: now,
       );
     } catch (_) {
-      return NextTrainWidgetData.unavailable(selection, now);
+      return NextTrainWidgetData.unavailable(selection, now, labels);
     }
   }
 }

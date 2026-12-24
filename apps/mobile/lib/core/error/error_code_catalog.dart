@@ -2,6 +2,8 @@
 /// 동기화는 `test/core/error/error_codes_contract_test.dart`가 강제한다.
 library;
 
+import '../l10n/l10n.dart';
+
 enum ErrorCategory {
   user('USER'),
   system('SYSTEM'),
@@ -33,6 +35,26 @@ class ErrorCodeEntry {
   final int httpStatus;
   final String koMessageKey;
   final String userMessage;
+
+  String userMessageOf(AppLocalizations l10n) {
+    return switch (code) {
+      'INVALID_REQUEST' => l10n.errorInvalidRequest,
+      'RESOURCE_NOT_FOUND' => l10n.errorResourceNotFound,
+      'CONFLICT' => l10n.errorConflict,
+      'UNREADABLE_BODY' => l10n.errorUnreadableBody,
+      'INTERNAL_ERROR' => l10n.errorInternalError,
+      'ROUTE_SESSION_ATTESTATION_REJECTED' =>
+        l10n.errorRouteSessionAttestationRejected,
+      'ROUTE_SESSION_ATTESTATION_UNAVAILABLE' =>
+        l10n.errorRouteSessionAttestationUnavailable,
+      'ITX_TIMETABLE_UNAVAILABLE' => l10n.errorItxTimetableUnavailable,
+      'ROUTE_SCOPE_INVALID' => l10n.errorRouteScopeInvalid,
+      'ROUTE_SESSION_REQUIRED' => l10n.errorRouteSessionRequired,
+      'ROUTE_RATE_LIMITED' => l10n.errorRouteRateLimited,
+      'ROUTE_ORIGIN_FORBIDDEN' => l10n.errorRouteOriginForbidden,
+      _ => l10n.errorFallbackUser,
+    };
+  }
 }
 
 /// 서버 계약 코드 → 사용자 문구. 코드 원문은 UI에 노출하지 않는다.
@@ -123,11 +145,24 @@ const errorCodeCatalog = <ErrorCodeEntry>[
   ),
 ];
 
+const defaultServerErrorMessage = '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
 const Map<ErrorCategory, String> errorCategoryFallbackMessages = {
-  ErrorCategory.user: '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.',
+  ErrorCategory.user: defaultServerErrorMessage,
   ErrorCategory.system: '일시적인 문제가 발생했어요. 잠시 후 다시 시도해 주세요.',
   ErrorCategory.dependency: '외부 서비스를 잠시 사용할 수 없어요. 잠시 후 다시 시도해 주세요.',
 };
+
+String errorCategoryFallbackMessageOf(
+  AppLocalizations l10n,
+  ErrorCategory category,
+) {
+  return switch (category) {
+    ErrorCategory.user => l10n.errorFallbackUser,
+    ErrorCategory.system => l10n.errorFallbackSystem,
+    ErrorCategory.dependency => l10n.errorFallbackDependency,
+  };
+}
 
 final Map<String, ErrorCodeEntry> errorCodeByWire = {
   for (final entry in errorCodeCatalog) entry.code: entry,

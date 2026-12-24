@@ -2965,4 +2965,163 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noticeEmpty => 'No notices right now';
+
+  @override
+  String get serviceInfoTermsOfService => 'Terms of Service';
+
+  @override
+  String get serviceInfoPrivacyPolicy => 'Privacy Policy';
+
+  @override
+  String get serviceInfoLocationTerms => 'Location Information Terms';
+
+  @override
+  String get serviceInfoDataSources => 'Data sources';
+
+  @override
+  String get serviceInfoOpenSourceLicenses => 'Open source licenses';
+
+  @override
+  String get serviceInfoSectionPolicies => 'Terms & policies';
+
+  @override
+  String get serviceInfoFreshnessNotice =>
+      'Connect to the internet to check the latest information.';
+
+  @override
+  String get serviceInfoDocumentOpenFailed =>
+      'Couldn\'t open the document. Please try again in a moment.';
+
+  @override
+  String get openSourceLicensesOther => 'Other';
+
+  @override
+  String get openSourceLicensesLoadFailed =>
+      'Couldn\'t load open source information.';
+
+  @override
+  String get openSourceLicensesEmpty =>
+      'No open source notices are registered.';
+
+  @override
+  String get openSourceLicensesNoticeTitle => 'OSS Notice | EasySubway';
+
+  @override
+  String get openSourceLicensesNoticeBody =>
+      'EasySubway uses the open source software listed below.';
+
+  @override
+  String get openSourceLicensesCopyright => '© 2026 아퀼라 소프트웨어';
+
+  @override
+  String get transferWalkTimeIntro =>
+      'Choose the transfer walk time that matches your walking pace. Transfer walk times will use the selected pace.';
+
+  @override
+  String get journeyExcludedLinesIntro =>
+      'Select the lines to exclude from route search. Selected lines will be excluded from routes. (Available in the capital area only.)';
+
+  @override
+  String get journeyExcludedLinesExpress => 'Express trains';
+
+  @override
+  String get journeyExcludedLinesLocal => 'Local trains';
+
+  @override
+  String get journeyExcludedLinesExclude => 'Exclude';
+
+  @override
+  String get journeyExcludedLinesUnexclude => 'Stop excluding';
+
+  @override
+  String get errorReferenceAction => 'Reference number';
+
+  @override
+  String get errorReferenceTitle => 'Reference number for inquiries';
+
+  @override
+  String get errorReferenceCopyTooltip => 'Copy reference number';
+
+  @override
+  String get errorReferenceCopied => 'Copied the reference number.';
+
+  @override
+  String get errorInvalidRequest => 'Request values need to be checked.';
+
+  @override
+  String get errorResourceNotFound => 'The requested resource was not found.';
+
+  @override
+  String get errorConflict =>
+      'Couldn\'t process the request. Please try again in a moment.';
+
+  @override
+  String get errorUnreadableBody => 'Request body needs to be checked.';
+
+  @override
+  String get errorInternalError =>
+      'A temporary problem occurred. Please try again in a moment.';
+
+  @override
+  String get errorRouteSessionAttestationRejected =>
+      'Couldn\'t load the ITX timetable';
+
+  @override
+  String get errorRouteSessionAttestationUnavailable =>
+      'Couldn\'t load the ITX timetable';
+
+  @override
+  String get errorItxTimetableUnavailable => 'Couldn\'t load the ITX timetable';
+
+  @override
+  String get errorRouteScopeInvalid => 'This route isn\'t supported';
+
+  @override
+  String get errorRouteSessionRequired => 'Try again';
+
+  @override
+  String get errorRouteRateLimited => 'Try again later';
+
+  @override
+  String get errorRouteOriginForbidden => 'Access is restricted';
+
+  @override
+  String get errorFallbackUser =>
+      'Couldn\'t complete the request. Please try again in a moment.';
+
+  @override
+  String get errorFallbackSystem =>
+      'A temporary problem occurred. Please try again in a moment.';
+
+  @override
+  String get errorFallbackDependency =>
+      'The external service is temporarily unavailable. Please try again in a moment.';
+
+  @override
+  String get nextTrainWidgetConfigTitle => 'Select widget station';
+
+  @override
+  String get nextTrainWidgetConfigEmpty =>
+      'No favorite stations have timetables.';
+
+  @override
+  String get nextTrainWidgetConfigPrompt =>
+      'Choose the station and line to show on the home screen.';
+
+  @override
+  String get nextTrainWidgetConfigFailed => 'Couldn\'t set up the widget.';
+
+  @override
+  String get nextTrainWidgetStatusUnavailable =>
+      'Couldn\'t check the timetable.';
+
+  @override
+  String get notificationNewBarTitle => 'New notifications';
+
+  @override
+  String get notificationNewBarAction => 'View notifications';
+
+  @override
+  String get notificationNewBarSemantics =>
+      'New notifications, view notifications';
 }

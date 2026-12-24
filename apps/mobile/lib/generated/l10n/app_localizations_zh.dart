@@ -2852,4 +2852,146 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noticeEmpty => '目前没有公告';
+
+  @override
+  String get serviceInfoTermsOfService => '服务使用条款';
+
+  @override
+  String get serviceInfoPrivacyPolicy => '隐私政策';
+
+  @override
+  String get serviceInfoLocationTerms => '位置信息服务条款';
+
+  @override
+  String get serviceInfoDataSources => '信息提供方';
+
+  @override
+  String get serviceInfoOpenSourceLicenses => '开源许可证';
+
+  @override
+  String get serviceInfoSectionPolicies => '条款与政策';
+
+  @override
+  String get serviceInfoFreshnessNotice => '如需查看最新信息，请连接网络。';
+
+  @override
+  String get serviceInfoDocumentOpenFailed => '无法打开文档，请稍后重试。';
+
+  @override
+  String get openSourceLicensesOther => '其他';
+
+  @override
+  String get openSourceLicensesLoadFailed => '无法加载开源信息。';
+
+  @override
+  String get openSourceLicensesEmpty => '没有已登记的开源声明。';
+
+  @override
+  String get openSourceLicensesNoticeTitle => 'OSS Notice | EasySubway';
+
+  @override
+  String get openSourceLicensesNoticeBody => 'EasySubway 使用以下开源软件。';
+
+  @override
+  String get openSourceLicensesCopyright => '© 2026 아퀼라 소프트웨어';
+
+  @override
+  String get transferWalkTimeIntro => '请选择适合您步行速度的换乘步行时间。我们将按所选步速提示换乘步行时间。';
+
+  @override
+  String get journeyExcludedLinesIntro =>
+      '请选择要从路线搜索中排除的线路。所选线路将在路线搜索时被排除。（仅限首都圈。）';
+
+  @override
+  String get journeyExcludedLinesExpress => '急行列车';
+
+  @override
+  String get journeyExcludedLinesLocal => '普通列车';
+
+  @override
+  String get journeyExcludedLinesExclude => '排除';
+
+  @override
+  String get journeyExcludedLinesUnexclude => '取消排除';
+
+  @override
+  String get errorReferenceAction => '参考编号';
+
+  @override
+  String get errorReferenceTitle => '咨询时参考编号';
+
+  @override
+  String get errorReferenceCopyTooltip => '复制参考编号';
+
+  @override
+  String get errorReferenceCopied => '已复制参考编号。';
+
+  @override
+  String get errorInvalidRequest => '请检查请求值。';
+
+  @override
+  String get errorResourceNotFound => '未找到请求的资源。';
+
+  @override
+  String get errorConflict => '无法处理请求，请稍后重试。';
+
+  @override
+  String get errorUnreadableBody => '请检查请求内容。';
+
+  @override
+  String get errorInternalError => '出现临时问题，请稍后重试。';
+
+  @override
+  String get errorRouteSessionAttestationRejected => '无法加载 ITX 时刻表';
+
+  @override
+  String get errorRouteSessionAttestationUnavailable => '无法加载 ITX 时刻表';
+
+  @override
+  String get errorItxTimetableUnavailable => '无法加载 ITX 时刻表';
+
+  @override
+  String get errorRouteScopeInvalid => '不支持的路线';
+
+  @override
+  String get errorRouteSessionRequired => '重试';
+
+  @override
+  String get errorRouteRateLimited => '请稍后重试';
+
+  @override
+  String get errorRouteOriginForbidden => '访问受限';
+
+  @override
+  String get errorFallbackUser => '无法完成请求，请稍后重试。';
+
+  @override
+  String get errorFallbackSystem => '出现临时问题，请稍后重试。';
+
+  @override
+  String get errorFallbackDependency => '暂时无法使用外部服务，请稍后重试。';
+
+  @override
+  String get nextTrainWidgetConfigTitle => '选择小组件车站';
+
+  @override
+  String get nextTrainWidgetConfigEmpty => '没有带时刻表的收藏车站。';
+
+  @override
+  String get nextTrainWidgetConfigPrompt => '请选择要在主屏幕显示的车站和线路。';
+
+  @override
+  String get nextTrainWidgetConfigFailed => '无法设置小组件。';
+
+  @override
+  String get nextTrainWidgetStatusUnavailable => '无法确认时刻表。';
+
+  @override
+  String get notificationNewBarTitle => '有新通知';
+
+  @override
+  String get notificationNewBarAction => '查看通知';
+
+  @override
+  String get notificationNewBarSemantics => '有新通知，查看通知';
 }

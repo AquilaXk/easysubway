@@ -2878,4 +2878,150 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get noticeEmpty => '現在お知らせはありません';
+
+  @override
+  String get serviceInfoTermsOfService => '利用規約';
+
+  @override
+  String get serviceInfoPrivacyPolicy => 'プライバシーポリシー';
+
+  @override
+  String get serviceInfoLocationTerms => '位置情報利用規約';
+
+  @override
+  String get serviceInfoDataSources => '情報提供元';
+
+  @override
+  String get serviceInfoOpenSourceLicenses => 'オープンソースライセンス';
+
+  @override
+  String get serviceInfoSectionPolicies => '規約とポリシー';
+
+  @override
+  String get serviceInfoFreshnessNotice => '最新の情報を確認するにはインターネットに接続してください。';
+
+  @override
+  String get serviceInfoDocumentOpenFailed =>
+      '文書を開けませんでした。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get openSourceLicensesOther => 'その他';
+
+  @override
+  String get openSourceLicensesLoadFailed => 'オープンソース情報を読み込めませんでした。';
+
+  @override
+  String get openSourceLicensesEmpty => '登録されたオープンソースの告知はありません。';
+
+  @override
+  String get openSourceLicensesNoticeTitle => 'OSS Notice | EasySubway';
+
+  @override
+  String get openSourceLicensesNoticeBody =>
+      'EasySubwayは以下のオープンソースソフトウェアを使用しています。';
+
+  @override
+  String get openSourceLicensesCopyright => '© 2026 아퀼라 소프트웨어';
+
+  @override
+  String get transferWalkTimeIntro =>
+      'ご自身の歩く速さに合う乗り換え徒歩時間を選択してください。選択した歩調を反映して乗り換え徒歩時間をご案内します。';
+
+  @override
+  String get journeyExcludedLinesIntro =>
+      '経路検索から除外する路線を選択してください。選択した路線は経路検索時に除外されます。（首都圏のみ対象です。）';
+
+  @override
+  String get journeyExcludedLinesExpress => '急行列車';
+
+  @override
+  String get journeyExcludedLinesLocal => '一般列車';
+
+  @override
+  String get journeyExcludedLinesExclude => '除外する';
+
+  @override
+  String get journeyExcludedLinesUnexclude => '除外を解除';
+
+  @override
+  String get errorReferenceAction => '参照番号';
+
+  @override
+  String get errorReferenceTitle => 'お問い合わせ時の参照番号';
+
+  @override
+  String get errorReferenceCopyTooltip => '参照番号をコピー';
+
+  @override
+  String get errorReferenceCopied => '参照番号をコピーしました。';
+
+  @override
+  String get errorInvalidRequest => 'リクエストの値を確認してください。';
+
+  @override
+  String get errorResourceNotFound => '要求されたリソースが見つかりません。';
+
+  @override
+  String get errorConflict => 'リクエストを処理できません。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get errorUnreadableBody => 'リクエスト本文を確認してください。';
+
+  @override
+  String get errorInternalError => '一時的な問題が発生しました。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get errorRouteSessionAttestationRejected => 'ITX時刻表を読み込めませんでした';
+
+  @override
+  String get errorRouteSessionAttestationUnavailable => 'ITX時刻表を読み込めませんでした';
+
+  @override
+  String get errorItxTimetableUnavailable => 'ITX時刻表を読み込めませんでした';
+
+  @override
+  String get errorRouteScopeInvalid => '対応していない経路です';
+
+  @override
+  String get errorRouteSessionRequired => '再試行';
+
+  @override
+  String get errorRouteRateLimited => 'しばらくしてから再試行';
+
+  @override
+  String get errorRouteOriginForbidden => 'アクセスが制限されています';
+
+  @override
+  String get errorFallbackUser => 'リクエストを完了できませんでした。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get errorFallbackSystem => '一時的な問題が発生しました。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get errorFallbackDependency =>
+      '外部サービスを一時的に利用できません。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get nextTrainWidgetConfigTitle => 'ウィジェットの駅を選択';
+
+  @override
+  String get nextTrainWidgetConfigEmpty => '時刻表があるお気に入りの駅がありません。';
+
+  @override
+  String get nextTrainWidgetConfigPrompt => 'ホーム画面に表示する駅と路線を選択してください。';
+
+  @override
+  String get nextTrainWidgetConfigFailed => 'ウィジェットを設定できませんでした。';
+
+  @override
+  String get nextTrainWidgetStatusUnavailable => '時刻表を確認できませんでした。';
+
+  @override
+  String get notificationNewBarTitle => '新しい通知があります';
+
+  @override
+  String get notificationNewBarAction => '通知を見る';
+
+  @override
+  String get notificationNewBarSemantics => '新しい通知があります、通知を見る';
 }

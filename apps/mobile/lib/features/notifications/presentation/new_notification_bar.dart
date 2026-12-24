@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 
 /// 노선도 홈 상단바 바로 아래 얹는 통합 신규 알림 안내 바 (오너 스펙 2026-07-16, #2200).
@@ -45,10 +46,11 @@ class NewNotificationBar extends StatelessWidget {
     if (!visible) {
       return const SizedBox.shrink();
     }
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     return Semantics(
       button: true,
-      label: '새로운 알림이 있어요, 알림 보기',
+      label: l10n.notificationNewBarSemantics,
       onTap: onOpenInbox,
       child: ExcludeSemantics(
         child: Material(
@@ -86,7 +88,7 @@ class NewNotificationBar extends StatelessWidget {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              '새로운 알림이 있어요',
+                              l10n.notificationNewBarTitle,
                               maxLines: isScaledUp ? null : 1,
                               softWrap: isScaledUp,
                               overflow: isScaledUp
@@ -106,7 +108,7 @@ class NewNotificationBar extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  '알림 보기',
+                                  l10n.notificationNewBarAction,
                                   style: TextStyle(
                                     color: colors.noticeBarAccent,
                                     fontSize: 13,

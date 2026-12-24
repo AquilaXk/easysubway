@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../design_tokens.dart';
 import '../../journey/domain/journey_line_options.dart';
 
@@ -22,10 +23,6 @@ class JourneyExcludedLinesScreen extends StatefulWidget {
 
 class _JourneyExcludedLinesScreenState
     extends State<JourneyExcludedLinesScreen> {
-  static const _introText =
-      '길찾기 제외할 노선을 선택하세요. 선택된 노선은 길찾기 시 제외됩니다. '
-      '(단, 수도권에 한해 제공됩니다.)';
-
   late Set<String> _excluded;
   bool _isSaving = false;
 
@@ -89,13 +86,14 @@ class _JourneyExcludedLinesScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       key: const Key('journeyExcludedLinesScreen'),
       backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('journeyExcludedLinesAppBar'),
-        title: '길찾기 제외 노선',
+        title: l10n.settingsExcludedLines,
         backButtonKey: const Key('journeyExcludedLinesBackButton'),
       ),
       body: SafeArea(
@@ -105,7 +103,7 @@ class _JourneyExcludedLinesScreenState
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Text(
-                _introText,
+                l10n.journeyExcludedLinesIntro,
                 style: TextStyle(
                   color: EasySubwayPalette.of(context).secondaryText,
                   fontSize: 14,
@@ -113,9 +111,9 @@ class _JourneyExcludedLinesScreenState
                 ),
               ),
             ),
-            const _ExcludedLineSectionHeader(label: '급행열차'),
+            _ExcludedLineSectionHeader(label: l10n.journeyExcludedLinesExpress),
             ..._buildSectionRows(journeyExpressLineOptions),
-            const _ExcludedLineSectionHeader(label: '일반열차'),
+            _ExcludedLineSectionHeader(label: l10n.journeyExcludedLinesLocal),
             ..._buildSectionRows(_localOptions),
           ],
         ),
@@ -218,7 +216,10 @@ class _ExcludeLineButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final actionLabel = selected ? '제외 해제' : '제외하기';
+    final l10n = context.l10n;
+    final actionLabel = selected
+        ? l10n.journeyExcludedLinesUnexclude
+        : l10n.journeyExcludedLinesExclude;
     return Semantics(
       key: controlKey,
       container: true,

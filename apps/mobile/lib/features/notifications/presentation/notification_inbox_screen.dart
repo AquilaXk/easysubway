@@ -358,8 +358,8 @@ class _NotificationInboxItem {
     required DateTime now,
     required AppLocalizations l10n,
   }) {
-    final statusLabel = report.statusLabel;
-    final receiptCode = report.displayReceiptCode;
+    final statusLabel = report.statusLabelOf(l10n);
+    final receiptCode = report.displayReceiptCodeOf(l10n);
     final reportNumber = l10n.inboxReportNumber(receiptCode);
     return _NotificationInboxItem(
       svgIconName: _reportSvgIcon(report.status),

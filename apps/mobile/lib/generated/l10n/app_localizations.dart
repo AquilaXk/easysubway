@@ -5029,6 +5029,288 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'지금은 공지사항이 없어요'**
   String get noticeEmpty;
+
+  /// No description provided for @serviceInfoTermsOfService.
+  ///
+  /// In ko, this message translates to:
+  /// **'서비스 이용약관'**
+  String get serviceInfoTermsOfService;
+
+  /// No description provided for @serviceInfoPrivacyPolicy.
+  ///
+  /// In ko, this message translates to:
+  /// **'개인정보 처리방침'**
+  String get serviceInfoPrivacyPolicy;
+
+  /// No description provided for @serviceInfoLocationTerms.
+  ///
+  /// In ko, this message translates to:
+  /// **'위치정보 이용약관'**
+  String get serviceInfoLocationTerms;
+
+  /// No description provided for @serviceInfoDataSources.
+  ///
+  /// In ko, this message translates to:
+  /// **'정보제공처'**
+  String get serviceInfoDataSources;
+
+  /// No description provided for @serviceInfoOpenSourceLicenses.
+  ///
+  /// In ko, this message translates to:
+  /// **'오픈 소스 라이선스'**
+  String get serviceInfoOpenSourceLicenses;
+
+  /// No description provided for @serviceInfoSectionPolicies.
+  ///
+  /// In ko, this message translates to:
+  /// **'약관 및 정책'**
+  String get serviceInfoSectionPolicies;
+
+  /// No description provided for @serviceInfoFreshnessNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'최신 정보를 확인하려면 인터넷에 연결해 주세요.'**
+  String get serviceInfoFreshnessNotice;
+
+  /// No description provided for @serviceInfoDocumentOpenFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'문서를 열 수 없어요. 잠시 후 다시 시도해 주세요.'**
+  String get serviceInfoDocumentOpenFailed;
+
+  /// No description provided for @openSourceLicensesOther.
+  ///
+  /// In ko, this message translates to:
+  /// **'기타'**
+  String get openSourceLicensesOther;
+
+  /// No description provided for @openSourceLicensesLoadFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'오픈 소스 정보를 불러오지 못했어요.'**
+  String get openSourceLicensesLoadFailed;
+
+  /// No description provided for @openSourceLicensesEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'등록된 오픈 소스 고지가 없어요.'**
+  String get openSourceLicensesEmpty;
+
+  /// No description provided for @openSourceLicensesNoticeTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'OSS Notice | EasySubway'**
+  String get openSourceLicensesNoticeTitle;
+
+  /// No description provided for @openSourceLicensesNoticeBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'쉬운 지하철은 아래 오픈 소스 소프트웨어를 사용합니다.'**
+  String get openSourceLicensesNoticeBody;
+
+  /// No description provided for @openSourceLicensesCopyright.
+  ///
+  /// In ko, this message translates to:
+  /// **'© 2026 아퀼라 소프트웨어'**
+  String get openSourceLicensesCopyright;
+
+  /// No description provided for @transferWalkTimeIntro.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 걸음 속도에 맞는 환승 도보 시간을 선택해 주세요. 선택된 걸음을 반영하여 환승 도보 시간을 안내합니다.'**
+  String get transferWalkTimeIntro;
+
+  /// No description provided for @journeyExcludedLinesIntro.
+  ///
+  /// In ko, this message translates to:
+  /// **'길찾기 제외할 노선을 선택하세요. 선택된 노선은 길찾기 시 제외됩니다. (단, 수도권에 한해 제공됩니다.)'**
+  String get journeyExcludedLinesIntro;
+
+  /// No description provided for @journeyExcludedLinesExpress.
+  ///
+  /// In ko, this message translates to:
+  /// **'급행열차'**
+  String get journeyExcludedLinesExpress;
+
+  /// No description provided for @journeyExcludedLinesLocal.
+  ///
+  /// In ko, this message translates to:
+  /// **'일반열차'**
+  String get journeyExcludedLinesLocal;
+
+  /// No description provided for @journeyExcludedLinesExclude.
+  ///
+  /// In ko, this message translates to:
+  /// **'제외하기'**
+  String get journeyExcludedLinesExclude;
+
+  /// No description provided for @journeyExcludedLinesUnexclude.
+  ///
+  /// In ko, this message translates to:
+  /// **'제외 해제'**
+  String get journeyExcludedLinesUnexclude;
+
+  /// No description provided for @errorReferenceAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'참조 번호'**
+  String get errorReferenceAction;
+
+  /// No description provided for @errorReferenceTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'문의 시 참조 번호'**
+  String get errorReferenceTitle;
+
+  /// No description provided for @errorReferenceCopyTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'참조 번호 복사'**
+  String get errorReferenceCopyTooltip;
+
+  /// No description provided for @errorReferenceCopied.
+  ///
+  /// In ko, this message translates to:
+  /// **'참조 번호를 복사했어요.'**
+  String get errorReferenceCopied;
+
+  /// No description provided for @errorInvalidRequest.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청 값을 확인해야 합니다.'**
+  String get errorInvalidRequest;
+
+  /// No description provided for @errorResourceNotFound.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청한 리소스를 찾을 수 없습니다.'**
+  String get errorResourceNotFound;
+
+  /// No description provided for @errorConflict.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.'**
+  String get errorConflict;
+
+  /// No description provided for @errorUnreadableBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청 본문을 확인해야 합니다.'**
+  String get errorUnreadableBody;
+
+  /// No description provided for @errorInternalError.
+  ///
+  /// In ko, this message translates to:
+  /// **'일시적인 문제가 발생했어요. 잠시 후 다시 시도해 주세요.'**
+  String get errorInternalError;
+
+  /// No description provided for @errorRouteSessionAttestationRejected.
+  ///
+  /// In ko, this message translates to:
+  /// **'ITX 시간표를 불러올 수 없어요'**
+  String get errorRouteSessionAttestationRejected;
+
+  /// No description provided for @errorRouteSessionAttestationUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'ITX 시간표를 불러올 수 없어요'**
+  String get errorRouteSessionAttestationUnavailable;
+
+  /// No description provided for @errorItxTimetableUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'ITX 시간표를 불러올 수 없어요'**
+  String get errorItxTimetableUnavailable;
+
+  /// No description provided for @errorRouteScopeInvalid.
+  ///
+  /// In ko, this message translates to:
+  /// **'지원하지 않는 경로예요'**
+  String get errorRouteScopeInvalid;
+
+  /// No description provided for @errorRouteSessionRequired.
+  ///
+  /// In ko, this message translates to:
+  /// **'다시 시도'**
+  String get errorRouteSessionRequired;
+
+  /// No description provided for @errorRouteRateLimited.
+  ///
+  /// In ko, this message translates to:
+  /// **'잠시 후 다시 시도'**
+  String get errorRouteRateLimited;
+
+  /// No description provided for @errorRouteOriginForbidden.
+  ///
+  /// In ko, this message translates to:
+  /// **'접근이 제한되었어요'**
+  String get errorRouteOriginForbidden;
+
+  /// No description provided for @errorFallbackUser.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'**
+  String get errorFallbackUser;
+
+  /// No description provided for @errorFallbackSystem.
+  ///
+  /// In ko, this message translates to:
+  /// **'일시적인 문제가 발생했어요. 잠시 후 다시 시도해 주세요.'**
+  String get errorFallbackSystem;
+
+  /// No description provided for @errorFallbackDependency.
+  ///
+  /// In ko, this message translates to:
+  /// **'외부 서비스를 잠시 사용할 수 없어요. 잠시 후 다시 시도해 주세요.'**
+  String get errorFallbackDependency;
+
+  /// No description provided for @nextTrainWidgetConfigTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'위젯 역 선택'**
+  String get nextTrainWidgetConfigTitle;
+
+  /// No description provided for @nextTrainWidgetConfigEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간표가 있는 즐겨찾기 역이 없어요.'**
+  String get nextTrainWidgetConfigEmpty;
+
+  /// No description provided for @nextTrainWidgetConfigPrompt.
+  ///
+  /// In ko, this message translates to:
+  /// **'홈 화면에 표시할 역과 노선을 선택해 주세요.'**
+  String get nextTrainWidgetConfigPrompt;
+
+  /// No description provided for @nextTrainWidgetConfigFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'위젯을 설정하지 못했어요.'**
+  String get nextTrainWidgetConfigFailed;
+
+  /// No description provided for @nextTrainWidgetStatusUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간표를 확인할 수 없어요.'**
+  String get nextTrainWidgetStatusUnavailable;
+
+  /// No description provided for @notificationNewBarTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'새로운 알림이 있어요'**
+  String get notificationNewBarTitle;
+
+  /// No description provided for @notificationNewBarAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림 보기'**
+  String get notificationNewBarAction;
+
+  /// No description provided for @notificationNewBarSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'새로운 알림이 있어요, 알림 보기'**
+  String get notificationNewBarSemantics;
 }
 
 class _AppLocalizationsDelegate

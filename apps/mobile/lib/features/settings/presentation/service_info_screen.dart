@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
 import '../../../core/app_info/app_version_info.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
@@ -37,35 +38,36 @@ class ServiceInfoScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final rows = [
       _ServiceInfoActionTile(
         key: const Key('termsOfServiceItem'),
         svgIconName: 'receipt',
-        title: '서비스 이용약관',
+        title: l10n.serviceInfoTermsOfService,
         onTap: () => _openDocument(context, accessInfo.termsOfServiceUrl),
       ),
       _ServiceInfoActionTile(
         key: const Key('privacyPolicyItem'),
         svgIconName: 'shield-check',
-        title: '개인정보 처리방침',
+        title: l10n.serviceInfoPrivacyPolicy,
         onTap: () => _openDocument(context, accessInfo.privacyPolicyUrl),
       ),
       _ServiceInfoActionTile(
         key: const Key('locationTermsItem'),
         svgIconName: 'map-pin',
-        title: '위치정보 이용약관',
+        title: l10n.serviceInfoLocationTerms,
         onTap: () => _openDocument(context, accessInfo.locationTermsUrl),
       ),
       _ServiceInfoActionTile(
         key: const Key('dataSourceAttributionItem'),
         svgIconName: 'info-circle',
-        title: '정보제공처',
+        title: l10n.serviceInfoDataSources,
         onTap: onOpenDataSourceAttribution,
       ),
       _ServiceInfoActionTile(
         key: const Key('openSourceLicensesItem'),
         svgIconName: 'checklist',
-        title: '오픈 소스 라이선스',
+        title: l10n.serviceInfoOpenSourceLicenses,
         onTap: () {
           unawaited(
             Navigator.of(context).push(
@@ -86,7 +88,7 @@ class ServiceInfoScreen extends StatelessWidget {
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('serviceInfoAppBar'),
-        title: '서비스 정보',
+        title: l10n.settingsServiceInfo,
         backButtonKey: const Key('serviceInfoBackButton'),
         dividerKey: const Key('serviceInfoHeaderDivider'),
       ),
@@ -96,7 +98,7 @@ class ServiceInfoScreen extends StatelessWidget {
           children: [
             _ServiceInfoSection(
               key: const Key('serviceInfoSection-documents'),
-              sectionTitle: '약관 및 정책',
+              sectionTitle: l10n.serviceInfoSectionPolicies,
               children: rows,
             ),
             if (bundledDataPackStale)
@@ -104,7 +106,7 @@ class ServiceInfoScreen extends StatelessWidget {
                 key: const Key('serviceInfoFreshnessNotice'),
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 child: Text(
-                  '최신 정보를 확인하려면 인터넷에 연결해 주세요.',
+                  l10n.serviceInfoFreshnessNotice,
                   style: TextStyle(
                     color: EasySubwayPalette.of(context).secondaryText,
                     fontSize: 13,
@@ -150,7 +152,9 @@ class ServiceInfoScreen extends StatelessWidget {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('문서를 열 수 없어요. 잠시 후 다시 시도해 주세요.')),
+          SnackBar(
+            content: Text(l10nOf(context).serviceInfoDocumentOpenFailed),
+          ),
         );
     }
   }
