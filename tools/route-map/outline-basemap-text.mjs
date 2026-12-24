@@ -21,6 +21,9 @@
 //     `<text>`와 x·y가 있는 요소가 새 청크를 열고, 앵커가 바뀌어도 새 청크다.
 //     청크 진행폭 × (0, 0.5, 1)만큼 앞으로 당긴다.
 //   두 파일 모두 BSD-3-Clause(Copyright 2013 The Flutter Authors)다.
+//   여기 적은 compiler 1.3.0·runtime 1.2.2는 규칙을 확인할 때 참고한 소스 버전이다.
+//   현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+//   (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 // letter-spacing은 배포 중인 `.vec` 형식이 담지 못해 지금까지 빠져 있었다. 오너 도식을
 // 브라우저가 그리는 방식(Chrome 실측: 글자마다 뒤에 더하고 마지막 글자 뒤에도 더한다,
 // 청크 진행폭에 포함)대로 넣는다.
