@@ -114,6 +114,23 @@ export const I210_SEOHAE_GU_OFFICE_RENAME = Object.freeze({
   renamedAt: "2026-06-12",
   officialNoticeUrl: "https://www.incheon.go.kr/IC010307/view?curPage=14&gosigbn=N&sno=66730",
 });
+// The 2026-06-30 official FILE repeats 산곡 coordinates on 3755 춘의. The
+// same dataset's 2025-06-30 fixture row 64 has the station's own coordinate.
+// Bind the correction to the exact raw attachment so any new file is reviewed.
+export const CHUNUI_STATION_COORDINATE_CORRECTION = Object.freeze({
+  lineId: LINE7,
+  rawStationCode: "3755",
+  stationName: "춘의",
+  rawSha256: "4fd138ac74d3e937b18762f0eb9b0013b5fc910380474dd0ef023affc2868d54",
+  observedDataUpdatedAt: "2026-06-30",
+  erroneousLatitude: 37.5086623,
+  erroneousLongitude: 126.703493,
+  latitude: 37.503799,
+  longitude: 126.78725,
+  fixturePath: "tools/datapack/fixtures/incheon-station-info-raw/data-go-15083751.csv",
+  fixtureLine: 64,
+  fixtureObservedDataUpdatedAt: "2025-06-30",
+});
 const OFFICIAL_LINE_SEQUENCES = Object.freeze({
   [LINE1]: Object.freeze({
     internalFirstStationCode: 3107,
@@ -357,6 +374,8 @@ export function parseIncheonStationInfoCsv(csvBytes) {
   if (rawRows.length !== EXPECTED_ADMITTED_ROW_COUNT) {
     throw new Error(`Incheon station info admitted row count mismatch: ${rawRows.length}`);
   }
+  const rawSha256 = sha256(Buffer.from(csvBytes));
+  applyReviewedIncheonStationCoordinateCorrection(rawRows, rawSha256, observedDataUpdatedAt);
 
   const scope = [];
   for (const lineId of LINE_IDS) {
@@ -435,6 +454,7 @@ export function parseIncheonStationInfoCsv(csvBytes) {
     excludedLine7Count: EXPECTED_EXCLUDED_LINE7_COUNT,
     admittedLine7Count,
     observedDataUpdatedAt,
+    rawSha256,
     scope,
     edges,
     positions,
@@ -490,7 +510,7 @@ export function collectIncheonStationInfo({ csvBytes, now = new Date() } = {}) {
     scopeSha256: sha256(JSON.stringify(scope)),
     edgesSha256: sha256(JSON.stringify(edges)),
     positionsSha256: sha256(JSON.stringify(positions)),
-    rawSha256: sha256(Buffer.from(csvBytes)),
+    rawSha256: parsed.rawSha256,
     contentSha256: sha256(JSON.stringify({ scope, edges, positions })),
   };
   return validateIncheonStationInfoSnapshot(snapshot);
@@ -626,6 +646,28 @@ export function requireCurrentIncheonStationCodeDerivations(snapshot) {
     throw new Error("current Incheon I210 official rename is required");
   }
   return snapshot;
+}
+
+function applyReviewedIncheonStationCoordinateCorrection(rawRows, rawSha256, observedDataUpdatedAt) {
+  const correction = CHUNUI_STATION_COORDINATE_CORRECTION;
+  if (rawSha256 !== correction.rawSha256) return;
+  if (observedDataUpdatedAt !== correction.observedDataUpdatedAt) {
+    throw new Error("Incheon reviewed coordinate correction data date drift");
+  }
+  const matches = rawRows.filter((row) => (
+    row.lineId === correction.lineId && row.rawStationCode === correction.rawStationCode
+  ));
+  if (matches.length !== 1) {
+    throw new Error("Incheon reviewed coordinate correction target is missing");
+  }
+  const [target] = matches;
+  if (target.stationName !== correction.stationName
+    || target.latitude !== correction.erroneousLatitude
+    || target.longitude !== correction.erroneousLongitude) {
+    throw new Error("Incheon reviewed coordinate correction target drift");
+  }
+  target.latitude = correction.latitude;
+  target.longitude = correction.longitude;
 }
 
 // 같은 노선의 서로 다른 역이 완전히 같은 좌표를 가지면 제공기관 원본의 좌표

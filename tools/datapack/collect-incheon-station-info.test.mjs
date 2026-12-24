@@ -391,6 +391,44 @@ test("인천 station-info collector는 같은 노선의 서로 다른 역이 완
   assert.throws(() => validateIncheonStationInfoSnapshot(duplicatedSnapshot), duplicateError);
 });
 
+test("인천 station-info collector는 2026-06-30 공식 FILE의 3755 춘의 중복 좌표를 공식 fixture 좌표로 보정한다", async () => {
+  const csvBytes = await readFile(path.join(
+    root,
+    "tools/datapack/fixtures/incheon-station-info-raw/data-go-15083751-20260630.csv",
+  ));
+  assert.equal(
+    createHash("sha256").update(csvBytes).digest("hex"),
+    "4fd138ac74d3e937b18762f0eb9b0013b5fc910380474dd0ef023affc2868d54",
+  );
+  const snapshot = collectIncheonStationInfo({
+    csvBytes,
+    now: new Date("2026-12-23T19:21:26.060Z"),
+  });
+  const chunui = snapshot.scope.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3755"
+  ));
+  const sangok = snapshot.scope.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3762"
+  ));
+  assert.deepEqual(
+    { latitude: chunui?.latitude, longitude: chunui?.longitude },
+    { latitude: 37.503799, longitude: 126.78725 },
+  );
+  assert.deepEqual(
+    { latitude: sangok?.latitude, longitude: sangok?.longitude },
+    { latitude: 37.5086623, longitude: 126.703493 },
+  );
+  const position = snapshot.positions.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3755"
+  ));
+  assert.deepEqual(
+    { x: position?.x, y: position?.y },
+    projectLatLon(37.503799, 126.78725),
+  );
+  assert.equal(validateIncheonStationInfoSnapshot(snapshot), snapshot);
+  assert.equal(snapshot.rawSha256, "4fd138ac74d3e937b18762f0eb9b0013b5fc910380474dd0ef023affc2868d54");
+});
+
 test("인천 station-info collector는 공식 FILE의 단일 데이터기준일자를 동적으로 보존하고 drift를 fail closed한다", async () => {
   const currentSnapshot = await loadCurrentStationSnapshot();
   const csvBytes = await loadCurrentCsv();
