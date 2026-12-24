@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import { decideScheduledRun } from "./freshness-policy.mjs";
 import { canonicalScopeHash } from "./build-launch-denominator-report.mjs";
+import { isCandidatePreparationScope } from "./report-coverage-gaps.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -203,7 +204,12 @@ export function verifiedNationwideFinalReceipt({
   ]) {
     if (actual !== expected) throw new Error(`nationwide final ${label} mismatch`);
   }
-  if (report.decision !== "GO") throw new Error("nationwide final launch denominator decision must be GO");
+  const candidatePreparation = isCandidatePreparationScope(productionScope);
+  if (candidatePreparation ? report.decision !== "NO_GO" : report.decision !== "GO") {
+    throw new Error(candidatePreparation
+      ? "nationwide final launch denominator decision must be NO_GO for candidate preparation"
+      : "nationwide final launch denominator decision must be GO");
+  }
   const reportBinding = report.evaluatorInput?.candidateBinding;
   for (const [label, actual, expected] of [
     ["report candidate id", reportBinding?.packCandidateId, candidateId],

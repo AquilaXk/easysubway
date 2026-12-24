@@ -733,3 +733,67 @@ test("전국 FINAL receipt producer는 report scope drift를 거부한다", () =
     productionScope,
   }), /nationwide final report scope sha256 mismatch/);
 });
+
+test("전국 FINAL receipt는 candidate preparation scope의 NO_GO 달성 보고서를 수용한다", () => {
+  const candidateManifestRaw = Buffer.from(JSON.stringify(manifest()));
+  const buildSpecRaw = Buffer.from(JSON.stringify(buildSpec()));
+  const finalScope = {
+    id: "nationwide-final-v1",
+    targets: "tools/datapack/nationwide-coverage-targets.json",
+    targetsSha256: hash("8"),
+    activeLaunchRequiredDomains: ["station_line_membership"],
+    launchRequiredCount: 270,
+    requiredMissingCount: 0,
+    blocksRoutingLaunch: true,
+  };
+  const productionScope = {
+    decision: { currentLaunchDecision: "NO_GO", blocker: "RELEASE_EVIDENCE_PENDING" },
+    nationwideFinalLaunchScope: finalScope,
+  };
+  const finalScopeSha256 = canonicalScopeHash(finalScope);
+  const buildSpecSha256 = createHash("sha256").update(buildSpecRaw).digest("hex");
+  const candidateManifestSha256 = createHash("sha256").update(candidateManifestRaw).digest("hex");
+  const launchReportRaw = Buffer.from(JSON.stringify({
+    decision: "NO_GO",
+    scopes: {
+      nationwideFinalLaunchScope: { id: finalScope.id, sha256: finalScopeSha256 },
+    },
+    evaluatorInput: {
+      candidateBinding: {
+        packCandidateId: "capital@1",
+        buildCandidateId: "candidate-10",
+        candidateBuilderGitSha: buildSpec().builderGitSha,
+        buildSpecSha256,
+        manifestSha256: candidateManifestSha256,
+        sourceEvidence: { sha256: hash("7") },
+      },
+    },
+  }));
+  const releaseEvidenceBundleRaw = Buffer.from(JSON.stringify({
+    schemaVersion: 1,
+    artifactKind: "datapack-release-evidence-bundle",
+    candidateId: "capital@1",
+    buildCandidateId: "candidate-10",
+    candidateBuilderGitSha: buildSpec().builderGitSha,
+    buildSpecSha256,
+    manifestSha256: candidateManifestSha256,
+    normalizedSourceInventorySha256: hash("7"),
+    sourceSnapshotSetHash: hash("c"),
+    nationwideRoadmapScopeId: finalScope.id,
+    nationwideRoadmapScopeSha256: finalScopeSha256,
+    nationwideTargetsSha256: finalScope.targetsSha256,
+    launchDenominatorDecision: "NO_GO",
+    launchDenominatorReportSha256: createHash("sha256").update(launchReportRaw).digest("hex"),
+  }));
+  const receipt = verifiedNationwideFinalReceipt({
+    candidateManifestRaw,
+    buildSpecRaw,
+    releaseEvidenceBundleRaw,
+    releaseEvidenceBundle: JSON.parse(releaseEvidenceBundleRaw),
+    launchReportRaw,
+    launchReport: JSON.parse(launchReportRaw),
+    productionScope,
+  });
+  assert.equal(receipt.launchDenominatorDecision, "NO_GO");
+  assert.equal(receipt.nationwideRoadmapScopeId, finalScope.id);
+});
