@@ -305,20 +305,27 @@ const DESCRIPTOR_SHA256 = /^[0-9a-f]{64}$/u;
 
 // 배포는 방금 발행한 라우트 번들 디스크립터를 명시적으로 고정해 넘긴다. backend 이미지는 홈서버 배포 워크플로가 같은 main 커밋의
 // 생산자 run에서 digest로 해석한다(비어 있으면 fail-closed). 실패하면 배포 스크립트가 직전 리비전으로 되돌린다.
+// NO_CHANGE_VALID 발행은 새 디스크립터를 만들지 않으므로, 이때는 디스크립터 URL 없이 배포해 홈서버의 활성 디스크립터를 재사용한다.
 export async function deployStage(ctx, state) {
   requireState(state, "publish.runId", "publish.releaseSequence");
   const descriptorSha256 = await ctx.readPublishedDescriptorSha();
-  if (!DESCRIPTOR_SHA256.test(descriptorSha256 ?? "")) fail("CHAIN_STATE_INVALID", "published descriptor sha256 is invalid");
-  const descriptorUrl = `${ctx.serverRoutePublicBaseUrl}/server-route-bundle-publication-descriptors/v2/${descriptorSha256}.json`;
+  const noChange = descriptorSha256 === null;
+  let descriptorUrl = null;
+  let inputs = {};
+  if (!noChange) {
+    if (!DESCRIPTOR_SHA256.test(descriptorSha256 ?? "")) fail("CHAIN_STATE_INVALID", "published descriptor sha256 is invalid");
+    descriptorUrl = `${ctx.serverRoutePublicBaseUrl}/server-route-bundle-publication-descriptors/v2/${descriptorSha256}.json`;
+    inputs = { route_bundle_descriptor_url: descriptorUrl };
+  }
   const token = ctx.tokens.data;
   const run = await dispatchAndFind(ctx, {
     repo: REPOSITORIES.data, workflow: HOMESERVER_DEPLOY_WORKFLOW, token,
-    inputs: { route_bundle_descriptor_url: descriptorUrl },
+    inputs,
     match: dispatchedByChain,
   });
   const finished = await waitForRun(ctx, { repo: REPOSITORIES.data, runId: run.id, token, timeoutMs: ctx.timeouts.deploy });
   if (finished.conclusion !== "success") fail("DEPLOY_FAILED", `home server deploy run ${finished.id} concluded ${String(finished.conclusion)}`);
-  return { ...state, deploy: { runId: finished.id, descriptorSha256, descriptorUrl, deployed: true } };
+  return { ...state, deploy: { runId: finished.id, descriptorSha256, descriptorUrl, persistedDescriptorReused: noChange, deployed: true } };
 }
 
 // ---------- 단계: 검증 ----------
@@ -396,7 +403,13 @@ export async function buildContext(env, { repositoryRoot, gh = createGh(), issue
     repositoryRoot,
   };
   // 발행 run의 FINAL artifact에 담긴 디스크립터에서 sha256을 읽는다(워크플로가 PUBLISHED_DESCRIPTOR_FILE로 내려받아 둔다).
+  // NO_CHANGE_VALID 발행은 새 디스크립터가 없으므로 null을 반환해 배포가 홈서버의 활성 디스크립터를 재사용하게 한다.
+  const noChangeRelease = env.PUBLISHED_RELEASE_NO_CHANGE === "true";
   context.readPublishedDescriptorSha = async () => {
+    if (noChangeRelease) {
+      if (env.PUBLISHED_DESCRIPTOR_FILE) fail("CHAIN_ENV_INVALID", "PUBLISHED_RELEASE_NO_CHANGE and PUBLISHED_DESCRIPTOR_FILE");
+      return null;
+    }
     if (!env.PUBLISHED_DESCRIPTOR_FILE) fail("CHAIN_ENV_INVALID", "PUBLISHED_DESCRIPTOR_FILE");
     const descriptor = JSON.parse(await readFile(env.PUBLISHED_DESCRIPTOR_FILE, "utf8"));
     return descriptor?.descriptorSha256;

@@ -355,4 +355,17 @@ echo '{"descriptorSha256":"${"c".repeat(64)}"}' > "$dir/nested/server-route-bund
   const twoDescriptors = await runStep("Download the published route bundle descriptor", env, `${fakeGh}\nmkdir -p "$dir/other" && cp "$dir/nested/server-route-bundle-publication-descriptor.json" "$dir/other/"`, { "chain-state.json": good });
   assert.notEqual(twoDescriptors.status, 0);
   assert.equal(twoDescriptors.githubEnv, "");
+  // NO_CHANGE_VALID 발행 run은 새 디스크립터를 만들지 않으므로 디스크립터 없이 배포가 활성 디스크립터를 재사용한다.
+  const decisionOnlyGh = (outcome) => `dir=""
+while [ "$#" -gt 0 ]; do [ "$1" = "--dir" ] && dir="$2"; shift; done
+mkdir -p "$dir"
+echo '{"outcome":"${outcome}"}' > "$dir/final-release-decision.json"`;
+  const noChange = await runStep("Download the published route bundle descriptor", env, decisionOnlyGh("NO_CHANGE_VALID"), { "chain-state.json": good });
+  assert.equal(noChange.status, 0, noChange.stderr);
+  assert.equal(noChange.githubEnv, "PUBLISHED_RELEASE_NO_CHANGE=true\n");
+  for (const outcome of ["PUBLISHED_AND_VERIFIED", "OTHER"]) {
+    const denied = await runStep("Download the published route bundle descriptor", env, decisionOnlyGh(outcome), { "chain-state.json": good });
+    assert.notEqual(denied.status, 0, outcome);
+    assert.equal(denied.githubEnv, "", outcome);
+  }
 });

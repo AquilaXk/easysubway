@@ -432,7 +432,21 @@ test("배포: 방금 발행한 디스크립터 URL만 입력으로 홈서버 배
   });
   assert.equal(state.deploy.deployed, true);
   assert.equal(state.deploy.descriptorSha256, DESCRIPTOR_SHA);
+  assert.equal(state.deploy.persistedDescriptorReused, false);
   assert.ok(Number.isSafeInteger(state.deploy.runId));
+});
+
+test("배포: NO_CHANGE_VALID 발행은 디스크립터 URL 없이 배포해 홈서버 활성 디스크립터를 재사용한다", async () => {
+  const world = deployWorld();
+  const state = await deployStage(deployContext(world, { readPublishedDescriptorSha: async () => null }), afterPublish());
+  assert.equal(world.dispatches.length, 1);
+  const [dispatched] = world.dispatches;
+  assert.equal(dispatched.workflow, "homeserver-deploy.yml");
+  assert.deepEqual(dispatched.inputs, {});
+  assert.equal(state.deploy.deployed, true);
+  assert.equal(state.deploy.descriptorSha256, null);
+  assert.equal(state.deploy.descriptorUrl, null);
+  assert.equal(state.deploy.persistedDescriptorReused, true);
 });
 
 test("배포: 배포 run 실패·허용 밖 행위자의 run·불량 디스크립터 sha·발행 상태 없음은 모두 명시적으로 실패한다", async () => {
@@ -464,6 +478,10 @@ test("배포: PUBLISHED_DESCRIPTOR_FILE의 디스크립터에서만 sha를 읽�
     const bare = await buildContext({}, { repositoryRoot: process.cwd() });
     await rejectsWith(bare.readPublishedDescriptorSha(), "CHAIN_ENV_INVALID");
     assert.equal(bare.serverRoutePublicBaseUrl, undefined);
+    const noChange = await buildContext({ PUBLISHED_RELEASE_NO_CHANGE: "true", CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: `${SERVER_ROUTE_BASE}/` }, { repositoryRoot: process.cwd() });
+    assert.equal(await noChange.readPublishedDescriptorSha(), null);
+    const conflicting = await buildContext({ PUBLISHED_RELEASE_NO_CHANGE: "true", PUBLISHED_DESCRIPTOR_FILE: file, CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: `${SERVER_ROUTE_BASE}/` }, { repositoryRoot: process.cwd() });
+    await rejectsWith(conflicting.readPublishedDescriptorSha(), "CHAIN_ENV_INVALID");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
