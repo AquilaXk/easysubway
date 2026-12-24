@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "544eecc343e8e0a7d096a7856a1c46d837f4f440",
+  "builderGitSha": "329d77893ae412d8416b734fc27119b17b51d401",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -38,7 +38,7 @@
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "2d81acb0de8611393669f6502669f84fee97b5d0f8080609be6120b5169187fe"
+    "sha256": "4935d5bb680a038db32f10d338ea45bb6b956542f4e716680f037314e00eaa59"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261224-seq222"
+      "value": "nationwide-candidate-20261224-seq223"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261224-seq222"
+      "value": "release-request-nationwide-candidate-20261224-seq223"
     }
   },
   "perSourceEvidence": [

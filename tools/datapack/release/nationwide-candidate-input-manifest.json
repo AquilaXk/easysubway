@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261224-seq222",
-  "candidateBuildSpecSha256": "edf84bd365888814e78582eb14a979bf3fd062b66f3293ead7af1c1e4f24f118",
-  "preparationSha256": "9da6d6f16211d480ca693fd525f0b9cb205f9462339b010dfc560f296b266b69",
-  "fanInSha256": "ec580ace868a7e46b87c1de1784a1e4ffb6db9870edc349b27f432a93a0edf70",
+  "candidateId": "nationwide-candidate-20261224-seq223",
+  "candidateBuildSpecSha256": "11f592b332f39881e32975af9f2642327e235f2d9bec12a18ef95b87b3ac2eb4",
+  "preparationSha256": "d046cad1ca016c71b0b45c226897a7b2706d0e25534fc9ea6a2ace40d7c064c7",
+  "fanInSha256": "288fcea6b3466a42c2814776d06432d51bbff08b71ead38e1c07c13152dc861c",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "ec580ace868a7e46b87c1de1784a1e4ffb6db9870edc349b27f432a93a0edf70",
+      "sha256": "288fcea6b3466a42c2814776d06432d51bbff08b71ead38e1c07c13152dc861c",
       "byteSize": 36816
     },
     {
@@ -216,6 +216,11 @@
       "path": "tools/datapack/sources/kric-station-escalator-detailed-20261223T134100784Z.json",
       "sha256": "f0a4e3b599edf685111dcbd5dc785e40fe4e2b2b5822fadecba67cd5e94ae297",
       "byteSize": 797384
+    },
+    {
+      "path": "tools/datapack/sources/kric-station-i18n-names-20261222.json",
+      "sha256": "234f679a5a94d4c02cd2c55e29e17a2004bc3f34d6a8163040ea3282ff02fb1b",
+      "byteSize": 316791
     },
     {
       "path": "tools/datapack/sources/kric-subway-timetable-station-lines-20261222.json",
