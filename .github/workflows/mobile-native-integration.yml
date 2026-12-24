@@ -120,6 +120,7 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
           cache: gradle
+          cache-jdk: "true"
           cache-dependency-path: |
             .fvmrc
             apps/mobile/pubspec.lock

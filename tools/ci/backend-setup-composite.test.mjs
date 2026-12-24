@@ -12,6 +12,19 @@ const SETUP_STEP = 'Set up backend build environment';
 const TREND_WORKFLOWS = ['journey-nightly'];
 const BACKEND_WORKFLOWS = ['backend-ci', ...TREND_WORKFLOWS];
 const workflowOf = (name) => read(`../../.github/workflows/${name}.yml`);
+// uses: actions/setup-java@... 줄부터 같은 step의 더 깊은 들여쓰기 줄만 잘라 돌려준다.
+const setupJavaSteps = (text) => {
+  const lines = withoutComments(text).split('\n');
+  const result = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!/^\s*uses:\s*actions\/setup-java@/u.test(lines[index])) continue;
+    const indent = lines[index].match(/^ */u)[0].length;
+    let end = index + 1;
+    while (end < lines.length && (lines[end].trim() === '' || lines[end].match(/^ */u)[0].length >= indent)) end += 1;
+    result.push(lines.slice(index, end).join('\n'));
+  }
+  return result;
+};
 // 저장소 설정의 artifact 최대 보존 기간. 더 길게 요청하면 실행마다 "Retention days cannot be greater than ..." 경고가 난다.
 const REPO_MAX_RETENTION_DAYS = 14;
 // 매일 1회 실행(main push 실행은 더 촘촘하므로 최악 기준)에서 후보 run 하나가 차지하는 일수.
@@ -145,6 +158,30 @@ test('every workflow pins setup-java to the same exact commit sha as the shared 
     }
   }
   assert.ok(references > 0, 'workflows must reference setup-java explicitly');
+});
+
+test('every setup-java step enables the JDK resolution cache explicitly, even when Gradle caching is off', () => {
+  const workflowDir = new URL('../../.github/workflows/', import.meta.url);
+  const sources = [
+    ['.github/actions/backend-setup/action.yml', composite],
+    ...readdirSync(workflowDir)
+      .filter((name) => /\.ya?ml$/u.test(name))
+      .sort()
+      .map((name) => [`.github/workflows/${name}`, readFileSync(new URL(name, workflowDir), 'utf8')]),
+  ];
+  let checked = 0;
+  for (const [label, source] of sources) {
+    for (const javaStep of setupJavaSteps(source)) {
+      checked += 1;
+      assert.match(
+        javaStep,
+        /^\s+cache-jdk:\s*"true"\s*$/m,
+        `${label} must declare cache-jdk: "true" so setup-java never falls back to resolving the JDK through the remote API`,
+      );
+    }
+  }
+  assert.ok(checked > 0, 'workflows must reference setup-java explicitly');
+  assert.equal(setupJavaSteps(composite).length, 1, 'the composite must hold the single setup-java reference');
 });
 
 test('every backend workflow reaches setup through the composite and keeps no inline copy of its steps', () => {

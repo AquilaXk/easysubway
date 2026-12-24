@@ -32,6 +32,7 @@ runs:
         distribution: temurin
         java-version: "21.0.13.1+2"
         cache: ${{ inputs.gradle-cache == 'true' && 'gradle' || '' }}
+        cache-jdk: "true"
         cache-dependency-path: |
           backend/build.gradle
           backend/settings.gradle

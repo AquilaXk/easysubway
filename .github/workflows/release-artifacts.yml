@@ -268,6 +268,7 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
           cache: gradle
+          cache-jdk: "true"
           cache-dependency-path: |
             .fvmrc
             apps/mobile/pubspec.lock
@@ -497,6 +498,7 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
           cache: gradle
+          cache-jdk: "true"
           cache-dependency-path: |
             .fvmrc
             apps/mobile/pubspec.lock
@@ -860,6 +862,7 @@ jobs:
           java-version: "21.0.13.1+2"
           jdk-file: ${{ runner.temp }}/pinned-arm64-jdk.tar.gz
           cache: gradle
+          cache-jdk: "true"
 
       - name: Backend Release Image / Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
@@ -1094,6 +1097,7 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
           cache: gradle
+          cache-jdk: "true"
           cache-dependency-path: |
             .fvmrc
             apps/mobile/pubspec.lock
