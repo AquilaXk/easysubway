@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "applicationId": "easysubway",
   "androidApplicationId": "com.easysubway.app",
-  "releaseGate": "store-submission-readiness",
   "appNameKo": "쉬운 지하철",
   "appNameEn": "easysubway",
   "appNameLengthLimits": {
@@ -13,18 +12,6 @@
     "Google Play Console App content",
     "Google Play Console Main store listing"
   ],
-  "latestEvidenceStatus": {
-    "issue": 1018,
-    "privacyPolicyUrl": "PASS_PUBLIC_HTTPS",
-    "publicContactMailboxes": "RESOLVED_BY_QA_MANUAL_EVIDENCE",
-    "remainingGooglePlayBlockers": [
-      "play-console-data-safety-preview",
-      "play-console-main-listing-preview",
-      "play-pre-launch-report-or-android-vitals-export",
-      "play-upload-or-play-installed-required-screenshot-set"
-    ],
-    "notClosingReasonKo": "Play Console preview, pre-launch/Android vitals, Play-uploaded screenshot set 증거가 남아 있어 Hub issue(https://github.com/AquilaXk/easysubway/issues/1018)는 open 유지한다."
-  },
   "items": [
     {
       "id": "play_data_safety",

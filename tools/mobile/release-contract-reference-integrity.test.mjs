@@ -9,9 +9,6 @@ const expectedReferences = {
   'apps/mobile/release/external-map-deeplink-policy.json': [
     'https://github.com/AquilaXk/easysubway/issues/1770',
   ],
-  'apps/mobile/release/store-submission-readiness.json': [
-    'https://github.com/AquilaXk/easysubway/issues/1018',
-  ],
   'contracts/mobile/crash-data-store-disclosure.json': [
     'https://github.com/AquilaXk/easysubway/issues/2435',
     'https://github.com/AquilaXk/easysubway/issues/2435',
@@ -35,7 +32,7 @@ test('issue URL extraction collects an unexpected GitHub repository URL for exac
   assert.deepEqual(actualUrls, [unexpectedUrl]);
   assert.notDeepEqual(
     actualUrls,
-    expectedReferences['apps/mobile/release/store-submission-readiness.json'],
+    expectedReferences['contracts/mobile/crash-data-store-disclosure.json'],
     'an unexpected repository URL must enter the actual projection and fail the exact expected URL comparison',
   );
 });
@@ -53,7 +50,7 @@ test('release contract issue references use canonical GitHub URLs', async () => 
     actualReferences.push(...actualUrls);
   }
 
-  assert.equal(actualReferences.length, 4, 'physical issue reference count');
+  assert.equal(actualReferences.length, 3, 'physical issue reference count');
   assert.equal(
     actualReferences.filter((url) => url === 'https://github.com/AquilaXk/easysubway/issues/2435').length,
     2,

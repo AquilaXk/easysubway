@@ -29,14 +29,15 @@
 
 ## 4. Play Console·테스터·스토어 (수동)
 
+Play Console 실물 화면을 기준으로 확인하고, 확인한 항목은 확인 날짜(YYYY-MM-DD)를 릴리즈 노트에 적는다. 확인하지 못한 항목은 미확인으로 기록한다.
+
 - [ ] Play Console 계정 유형·신원 확인·2단계 인증·최소 권한 사용자를 확인했다.
 - [ ] Play App Signing 등록, upload key·app signing key SHA-256 fingerprint, upload key 백업을 확인했다.
 - [ ] 최신 Play 업로드 versionCode보다 큰 versionCode를 사용하고 실패한 RC versionCode를 재사용하지 않았다.
-- [ ] 비공개 테스트 tester opt-in 인원·연속 기간 요구를 충족했다(신규 personal 계정은 12명·14일).
-- [ ] production access 신청·승인 상태를 확인했다.
-- [ ] Data safety 설문·개인정보처리방침 URL·앱 도움말·공개 정책 페이지가 일치한다.
-- [ ] 메인 스토어 등록정보·스크린샷 세트·태블릿/대형 화면 이미지·콘텐츠 등급·대상 사용자·광고 포함 여부를 확인했다.
-- [ ] pre-launch report·Android vitals·스토어 미리보기 화면을 확인했다.
+- [ ] Play Console에서 테스터 12명·14일 연속 opt-in 충족 여부와 production access 신청 상태를 확인하고 확인 날짜를 기록했다.
+- [ ] Play Console Data safety 설문·개인정보처리방침 URL·앱 도움말·공개 정책 페이지 일치를 확인하고 확인 날짜를 기록했다.
+- [ ] Play Console 메인 스토어 등록정보(listing)·스크린샷 세트·태블릿/대형 화면 이미지·콘텐츠 등급·대상 사용자·광고 포함 여부를 확인하고 확인 날짜를 기록했다.
+- [ ] Play Console pre-launch report·Android vitals·스토어 미리보기 화면을 확인하고 확인 날짜를 기록했다.
 - [ ] 스토어 문구가 실제 앱 화면과 기능 범위를 넘어 주장하지 않는다.
 
 ## 5. 기기·접근성 QA (수동)
@@ -44,6 +45,9 @@
 - [ ] exact current RC Play-installed 빌드의 installer provenance·서명·manifest identity를 확인했다.
 - [ ] 16KB page size 기기에서 앱 시작·데이터팩 설치·역 검색·경로 검색·시설 신고를 확인했다.
 - [ ] TalkBack 읽기 순서·큰 글씨(150~200%)·작은 화면·고대비·터치 영역을 확인했다.
+- [ ] Journey V3 접근성 안내와 배지가 실기기에서 정상 표시되고 TalkBack·큰 글씨에서 읽히는지 확인했다.
+- [ ] route 정확도·접근성 회귀·실시간 제공기관 커버리지·경로 그래프 커버리지·Route V2 계약 보고서를 최신 출시 후보 기준으로 확인했다.
+- [ ] 오프라인 데이터팩만으로 대표 구간 경로가 PLANNED 표시로 동작하고 production 데이터팩에 실시간 payload가 없음을 확인했다.
 - [ ] 노선도 성능·메모리·복구와 네트워크 오류·서버 오류·업로드 실패 복구를 확인했다.
 - [ ] 오프라인·손상 데이터팩 시 이전 팩 유지와 앱 재시작 복구를 확인했다.
 

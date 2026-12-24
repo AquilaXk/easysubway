@@ -328,7 +328,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unexpected_markdown="$(git ls-files '*.md' ':!:README.md' ':!:README.ko.md' ':!:SECURITY.md' ':!:THIRD_PARTY_NOTICES.md' ':!:RELEASE_CHECKLIST.md')"
+          unexpected_markdown="$(git ls-files '*.md' ':!:README.md' ':!:README.ko.md' ':!:SECURITY.md' ':!:THIRD_PARTY_NOTICES.md' ':!:RELEASE_CHECKLIST.md' ':!:ROUTE_FOLLOW_UP_ITEMS.md')"
           if [[ -n "${unexpected_markdown}" ]]; then
             echo "Unexpected tracked Markdown file:"
             echo "${unexpected_markdown}"

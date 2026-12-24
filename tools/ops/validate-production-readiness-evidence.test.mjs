@@ -269,12 +269,6 @@ const repositoryReferenceExclusions = [
     reason: "release-artifacts 워크플로의 working-directory apps/mobile 기준 상대 경로이며 실제 파일은 apps/mobile/release에 있다",
   },
   {
-    file: "tools/datapack/nationwide-coverage-targets.json",
-    pointerPattern: /^\/roadmapGateCommands\/\d+\/command$/,
-    referencePattern: /^release\/product-gates\/route-commercialization-gate\.json$/,
-    reason: "은퇴한 route commercialization gate를 호출하는 로드맵 명령 기록이며 대체 명령 재결속은 정책 결정이 필요하다",
-  },
-  {
     file: "tools/ci/mobile-changed-path-policy.json",
     pointerPattern: /^\/pathRules\/\d+\/exactPaths\/\d+$/,
     reason: "별도 모바일 레포 기준 변경 경로 분류 정책이며 정책 bytes SHA-256이 분류기와 테스트에 고정돼 있다",
@@ -293,18 +287,6 @@ const repositoryReferenceExclusions = [
     file: "tools/ci/mobile-host-test-policy.json",
     pointerPattern: /^\/deletionDispositions\/\d+\/path$/,
     reason: "이미 삭제된 모바일 호스트 테스트의 삭제 처분 기록이며 부재를 정책 패리티가 검증한다",
-  },
-  {
-    file: "tools/datapack/nationwide-coverage-targets.json",
-    pointerPattern: /^\/claimLedger\/\d+\/releaseScopeArtifact$/,
-    referencePattern: /^release\/product-gates\/datapack-release-readiness-gate\.json$/,
-    reason: "NO_GO 주장 원장이 가리키는 은퇴한 datapack release readiness gate 경로이며 superseded 아카이브로 이동했다. 대체 gate 재결속은 정책 결정이 필요하다",
-  },
-  {
-    file: "tools/datapack/nationwide-coverage-targets.json",
-    pointerPattern: /^\/roadmapGateCommands\/\d+\/command$/,
-    referencePattern: /^tools\/routes\/check-route-commercialization-gate\.mjs$/,
-    reason: "삭제된 상용화 게이트 스크립트를 호출하는 로드맵 명령 기록이며 대체 스크립트가 없어 결정이 필요하다",
   },
   {
     filePattern: /^tools\/datapack\/sources\/itx-cheongchun-source-timetable-[^/]+\.json$/,
