@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -161,6 +161,104 @@ test("활성 release gate가 가리키는 레포 내 파일 경로는 실제로 
     }
   }
   assert.deepEqual([...new Set(missing)].sort(), []);
+});
+
+const contractReferenceExclusions = [
+  {
+    file: "contracts/documentation/plan-doc-execution-audit-scope.json",
+    pointerPattern: /^\/historical\/\d+\/allowedChangedFiles\/\d+$/,
+    reason: "과거 PR 변경 파일 기록은 현재 체크아웃에 존재하는 경로가 아니다",
+  },
+  {
+    file: "contracts/release/platform-deployment-runtime-input-inventory.json",
+    pointerPattern: /^\/entries\/\d+\/evidenceTokens\/\d+$/,
+    reason: "소스 토큰 문자열은 리터럴 증거로 보존하는 값이며 독립 파일 포인터가 아니다",
+  },
+  {
+    file: "contracts/api/legacy-android-public-operation-inventory.json",
+    pointerPattern: /^\/entries\/\d+\/mobileMessageSource$/,
+    reason: "evidence.mobileBaseSha 시점의 이동 전 모바일 소스 스냅샷 기록이다",
+  },
+  {
+    file: "contracts/mobile/crashlytics-secret-injection.json",
+    pointerPattern: /^\/(?:android|ios)\/localPath$/,
+    reason: "커밋 금지 시크릿 파일의 CI 주입 대상 경로라 저장소에 존재하지 않는다",
+  },
+  {
+    file: "contracts/release/server-route-bundle-object-acquisition-contract.json",
+    pointerPattern: /^\/producer\/schemas\/\d+\/path$/,
+    reason: "producer gitSha에 고정된 스키마 identity이며 계약 테스트가 현재 경로 부재를 고정한다",
+  },
+  {
+    file: "contracts/release/server-route-bundle-object-acquisition-contract.schema.json",
+    pointerPattern: /^\/properties\/producer\/properties\/schemas\/const\/\d+\/path$/,
+    reason: "producer gitSha에 고정된 스키마 identity 상수이며 계약 테스트가 현재 경로 부재를 고정한다",
+  },
+  {
+    file: "contracts/release/platform-k3s-activation-contract.json",
+    pointerPattern: /^\/foundation\/candidateRenderer$/,
+    reason: "퇴역한 OCI K3s 렌더러 참조이며 동결 번들 v1.3.0 resource identity와 얽혀 결정이 필요하다",
+  },
+  {
+    file: "contracts/documentation/clean-checkout-reproducibility-audit-scope.json",
+    pointerPattern: /^\/slots\/0\/evidenceSource\/workflowPath$/,
+    reason: "은퇴한 owner-receipt workflow 참조이며 대체 workflow와 스키마 변경 결정이 필요하다",
+  },
+];
+
+test("활성 계약이 가리키는 레포 내 파일 경로는 실제로 존재한다", () => {
+  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const contractDirectories = ["contracts/release", "contracts/documentation", "contracts/api", "contracts/mobile"];
+  const repositoryFilePattern = /(?<![A-Za-z0-9_./-])((?:\.github|tools|backend|apps|contracts|release|infra|scripts)\/[A-Za-z0-9_./-]+\.(?:json|mjs|cjs|js|sh|bash|yml|yaml|dart|kt|java|sql|gz|txt|md|plist))(?![A-Za-z0-9_])/g;
+  const missing = [];
+  const matchedExclusions = new Set();
+  const collectJsonStrings = (value, pointer, strings) => {
+    if (typeof value === "string") {
+      strings.push({ pointer, value });
+    } else if (Array.isArray(value)) {
+      value.forEach((item, index) => collectJsonStrings(item, `${pointer}/${index}`, strings));
+    } else if (value != null && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) {
+        collectJsonStrings(item, `${pointer}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`, strings);
+      }
+    }
+  };
+  const collectFiles = (relativeDirectory) => readdirSync(path.join(repoRoot, relativeDirectory), { withFileTypes: true })
+    .flatMap((entry) => {
+      const relativePath = path.posix.join(relativeDirectory, entry.name);
+      return entry.isDirectory() ? collectFiles(relativePath) : [relativePath];
+    });
+  for (const relativePath of contractDirectories.flatMap(collectFiles).sort()) {
+    if (!/\.(?:json|ya?ml)$/.test(relativePath)) continue;
+    const texts = relativePath.endsWith(".json")
+      ? (() => {
+          const strings = [];
+          collectJsonStrings(JSON.parse(readFileSync(path.join(repoRoot, relativePath), "utf8")), "", strings);
+          return strings;
+        })()
+      : [{ pointer: "", value: readFileSync(path.join(repoRoot, relativePath), "utf8") }];
+    for (const { pointer, value } of texts) {
+      const exclusionIndex = contractReferenceExclusions.findIndex(({ file, pointerPattern }) => (
+        file === relativePath && pointerPattern.test(pointer)
+      ));
+      if (exclusionIndex !== -1) {
+        matchedExclusions.add(exclusionIndex);
+        continue;
+      }
+      for (const match of value.matchAll(repositoryFilePattern)) {
+        const candidate = match[1];
+        if (candidate.includes("<") || candidate.includes("{") || candidate.includes("*")) continue;
+        if (!existsSync(path.join(repoRoot, candidate))) {
+          missing.push(`${relativePath}#${pointer}: ${candidate}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual([...new Set(missing)].sort(), []);
+  assert.deepEqual(
+    contractReferenceExclusions.filter((_, index) => !matchedExclusions.has(index)).map(({ file, reason }) => `${file}: ${reason}`),
+    [],
+  );
 });
 
 test("추적 중인 system-release-governance-inventory.json은 닫힌 Hub 거버넌스 경로 집합과 일치한다", () => {
