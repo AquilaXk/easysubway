@@ -89,6 +89,24 @@ test('every workflow pins the same exact Java version as the shared composite in
   assert.ok(declarations > 0, 'workflows must declare java-version explicitly');
 });
 
+test('every workflow pins setup-java to the same exact commit sha as the shared composite', () => {
+  const compositeSha = composite.match(/uses: actions\/setup-java@([0-9a-f]{40})/)?.[1];
+  assert.equal(compositeSha, 'b843ebf9b913146b38da2eaa7aeddf76074ae1ad');
+  const workflowDir = new URL('../../.github/workflows/', import.meta.url);
+  const workflows = readdirSync(workflowDir).filter((name) => /\.ya?ml$/u.test(name)).sort();
+  assert.ok(workflows.length > 0, 'workflow directory must contain workflow files');
+  let references = 0;
+  for (const name of workflows) {
+    const code = withoutComments(readFileSync(new URL(name, workflowDir), 'utf8'));
+    for (const [, reference] of code.matchAll(/uses:\s*actions\/setup-java@([^\s'"#]+)/gu)) {
+      references += 1;
+      assert.match(reference, /^[0-9a-f]{40}$/u, `${name} must pin setup-java to a commit sha, got ${reference}`);
+      assert.equal(reference, compositeSha, `${name} must pin the composite setup-java sha`);
+    }
+  }
+  assert.ok(references > 0, 'workflows must reference setup-java explicitly');
+});
+
 test('every backend workflow reaches setup through the composite and keeps no inline copy of its steps', () => {
   for (const name of BACKEND_WORKFLOWS) {
     const workflow = workflowOf(name);
