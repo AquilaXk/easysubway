@@ -8597,7 +8597,7 @@
             "schedule_timetable"
           ]
         },
-        "observedAt": "2026-12-22T21:34:37.446Z",
+        "observedAt": "2026-12-24T23:06:15.770Z",
         "reverifications": [
           {
             "observedAt": "2026-10-02T15:57:05.773Z",
@@ -8808,6 +8808,11 @@
             "observedAt": "2026-12-22T21:34:37.446Z",
             "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
             "collectionReceiptSha256": "454e183ad1b112f1f9de531f7e4547867e05ed4554cae039ba88987acae6fd55"
+          },
+          {
+            "observedAt": "2026-12-24T23:06:15.770Z",
+            "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+            "collectionReceiptSha256": "9cc23d4232ad8f40e8523551047abd094619c23a9b96266f5842da1d8ada75a5"
           }
         ]
       },
@@ -8895,7 +8900,7 @@
             "schedule_timetable"
           ]
         },
-        "observedAt": "2026-12-22T21:34:37.446Z",
+        "observedAt": "2026-12-24T23:06:15.770Z",
         "reverifications": [
           {
             "observedAt": "2026-10-03T00:11:32.831Z",
@@ -9101,6 +9106,11 @@
             "observedAt": "2026-12-22T21:34:37.446Z",
             "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
             "collectionReceiptSha256": "454e183ad1b112f1f9de531f7e4547867e05ed4554cae039ba88987acae6fd55"
+          },
+          {
+            "observedAt": "2026-12-24T23:06:15.770Z",
+            "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+            "collectionReceiptSha256": "9cc23d4232ad8f40e8523551047abd094619c23a9b96266f5842da1d8ada75a5"
           }
         ]
       },
