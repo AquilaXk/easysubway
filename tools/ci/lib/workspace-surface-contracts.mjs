@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
 import { loadJsonFile } from "./load-json.mjs";
@@ -139,40 +139,6 @@ export function validateCompatibilityMatrix(errors, matrixPath, indexPath) {
 export function validateCompatibilityMatrixPayload(matrix, index, errors) {
   if (!(matrix.mobile ?? []).some((mobile) => mobile.acceptsIndexSchemaVersions?.includes(index.schemaVersion))) {
     errors.push("contracts/datapack/compatibility-matrix.json: 번들 index schemaVersion 미지원");
-  }
-}
-
-export function validateGateIndex(errors, indexPath, gateDirectories) {
-  if (!existsSync(indexPath)) {
-    errors.push(`${indexPath} 누락`);
-    return;
-  }
-  const index = loadJsonFile(indexPath);
-  const ownerComponents = { product: "hub", mobile: "mobile" };
-  const files = new Set();
-  for (const gate of index.gates ?? []) {
-    if (files.has(gate.file)) errors.push(`${indexPath}: ${gate.file} gate.file 중복`);
-    files.add(gate.file);
-    const ownerComponent = ownerComponents[gate.scope];
-    if (ownerComponent === undefined) {
-      errors.push(`${indexPath}: ${gate.file} scope 불량`);
-    } else if (gate.ownerComponent !== ownerComponent) {
-      errors.push(`${indexPath}: ${gate.file} ownerComponent 불량`);
-    }
-  }
-  for (const [ownerComponent, directory] of Object.entries(gateDirectories)) {
-    if (!existsSync(directory)) {
-      errors.push(`${directory} 디렉터리 누락`);
-      continue;
-    }
-    const actual = readdirSync(directory).filter((file) => file.endsWith(".json")).sort(compareText);
-    const indexed = (index.gates ?? [])
-      .filter((gate) => gate.ownerComponent === ownerComponent)
-      .map((gate) => gate.file)
-      .sort(compareText);
-    if (JSON.stringify(actual) !== JSON.stringify(indexed)) {
-      errors.push(`${indexPath}: ${ownerComponent} gate 디렉터리 실물과 1:1 대응하지 않는다`);
-    }
   }
 }
 

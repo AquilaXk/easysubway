@@ -862,7 +862,6 @@
       "deletionImplementation": "운영 지표와 로그는 사용자 식별자 연결을 최소화하고, 삭제 요청 시 사용자 연결 값을 삭제 또는 익명화한다.",
       "evidence": [
         "apps/mobile/lib/mobile_error_reporter.dart",
-        "release/product-gates/release-security-gate.json",
         "backend/src/main/java/com/easysubway/common/web/CommonExceptionHandler.java",
         "backend/src/main/java/com/easysubway/usage/adapter/in/web/UserActivityTrackingFilter.java",
         "backend/src/main/java/com/easysubway/usage/adapter/out/persistence/JdbcUserActivityRepository.java",

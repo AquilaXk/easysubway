@@ -25,7 +25,6 @@ import {
   validateArchitectureDecisionWorkspaceTransition,
   validateDocumentationFragment,
   validateDocumentationSystemCatalog,
-  validateGateIndex,
   validateProductClaimCatalog,
   validateRepositoryContractionInventory,
   validateReferenceAuditScope,
@@ -251,7 +250,7 @@ test("plan-doc execution audit contracts fix the 122-record historical inventory
   assert.ok(verifiedAtMs >= FRAGMENT_VERIFIED_AT_FLOOR_MS && verifiedAtMs <= Date.now());
   assert.ok(fragment.resources.every((record) => record.lastVerifiedAt === fragment.lastVerifiedAt));
   const docEntries = new Map(fragment.resources.map(({ resource, documentationFamily }) => [resource, documentationFamily]));
-  assert.equal(fragment.resources.length, 51);
+  assert.equal(fragment.resources.length, 50);
   for (const [resource, family] of [
     ["AquilaXk/easysubway:contracts/documentation/ADR-HUB-0001.json", "ARCHITECTURE"],
     ["AquilaXk/easysubway:contracts/documentation/clean-checkout-reproducibility-owner-contract.json", "OPERATIONS_RELIABILITY"],
@@ -1687,15 +1686,14 @@ test("repository contraction inventory는 ownership, handoff state, mixed select
   const forbiddenFallbackIds = [
     "backend-ci-build", "data-ci-producer", "mobile-ci-build", "platform-ci-deploy",
     "data-datapack-release", "mobile-release-artifacts", "backend-docker-image",
-    "backend-raw-main-v1-stage", "data-previous-artifact-contract",
+    "backend-raw-main-v1-stage",
     "backend-source", "data-source", "mobile-source", "platform-infra", "platform-deploy-tools",
   ];
   for (const resourceId of forbiddenFallbackIds) {
     assert.equal(inventory.entries.find((entry) => entry.resourceId === resourceId)?.fallbackExposure, "FORBIDDEN_ACTIVE", resourceId);
   }
   for (const resourceId of [
-    "hub-release-artifacts-bundled-datapack", "hub-rc-datapack-selector",
-    "hub-manifest-emergency-override", "hub-rc-evidence-fallback-artifact", "hub-admin-qa-upload-warn",
+    "hub-manifest-emergency-override", "hub-admin-qa-upload-warn",
   ]) {
     const entry = inventory.entries.find((candidate) => candidate.resourceId === resourceId);
     assert.ok(entry, `${resourceId} entry가 필요하다`);
@@ -1764,8 +1762,8 @@ test("repository contraction inventory는 ownership, handoff state, mixed select
     assert.ok(validateRepositoryContractionInventory(candidate).some((error) => error.includes(expected)), expected);
   }
 
-  const hubFallback = inventory.entries.find((entry) => entry.resourceId === "hub-release-artifacts-bundled-datapack");
-  assert.ok(hubFallback, "hub-release-artifacts-bundled-datapack entry가 필요하다");
+  const hubFallback = inventory.entries.find((entry) => entry.resourceId === "hub-admin-qa-upload-warn");
+  assert.ok(hubFallback, "hub-admin-qa-upload-warn entry가 필요하다");
   for (const [mutate, expected] of [
     [(candidate) => { candidate.fallbackExposure = "NONE"; }, "known fallback은 FORBIDDEN_ACTIVE여야 한다"],
     [(candidate) => { candidate.fallbackRemovalOwner = null; }, "fallback removal owner가 필요하다"],
@@ -1826,10 +1824,7 @@ test("repository contraction inventory는 #2731 P1 fallback required-set과 폐�
     ["platform-legacy-restore-fallback", "AquilaXk/easysubway-platform", "tools/deploy/deploy-backend.sh", "restore_legacy_backend_service"],
     ["platform-legacy-credential-fallback", "AquilaXk/easysubway-platform", "tools/deploy/prepare-deployment-env.sh", "legacy_pepper"],
     ["hub-admin-qa-upload-warn", "AquilaXk/easysubway", ".github/workflows/ci.yml", "Admin QA upload continue-on-error and if-no-files-found warn"],
-    ["hub-release-artifacts-bundled-datapack", "AquilaXk/easysubway", ".github/workflows/release-artifacts.yml", "missing datapack run uses bundled index and capital artifact"],
-    ["hub-rc-datapack-selector", "AquilaXk/easysubway", "tools/release/select-rc-datapack-artifact.mjs", "fallback.sqlite.gz selection and copy"],
     ["hub-manifest-emergency-override", "AquilaXk/easysubway", "tools/datapack/lib/manifest-validation.mjs", "emergencyOverride fallback pack selection"],
-    ["hub-rc-evidence-fallback-artifact", "AquilaXk/easysubway", "tools/release/generate-rc-evidence-manifest.mjs", "data-pack fallback artifact requirement"],
     ["backend-topis-fixture-fallback", "AquilaXk/easysubway-backend", "backend/src/main/java/com/easysubway/realtime/application/TopisRealtimeProvider.java", "fixtureEnabled fallbackProvider"],
     ["backend-realtime-overlay-fallback", "AquilaXk/easysubway-backend", "backend/src/main/java/com/easysubway/route/domain/RealtimeEtaOverlay.java", "PLANNED EtaSource.FALLBACK"],
     ["backend-v2-planner-legacy-graph", "AquilaXk/easysubway-backend", "backend/src/main/java/com/easysubway/route/application/service/RouteV2Planner.java", "legacy graph"],
@@ -1880,7 +1875,7 @@ test("repository contraction inventory는 #2731 P1 fallback required-set과 폐�
   assert.ok(validateSchema(schema, uppercaseRollbackRevision).errors.some((error) => error.includes("rollbackRevision")));
 
   const missing = structuredClone(inventory);
-  missing.entries = missing.entries.filter((entry) => entry.resourceId !== "hub-release-artifacts-bundled-datapack");
+  missing.entries = missing.entries.filter((entry) => entry.resourceId !== "hub-admin-qa-upload-warn");
   assert.ok(validateRepositoryContractionInventory(missing).some((error) => error.includes("known fallback required-set 누락")));
 
   const duplicateEvidence = structuredClone(inventory);
@@ -3750,55 +3745,6 @@ test("datapack compatibility matrix는 현재 번들을 지원하는 mobile 행 
   );
 
   assert.deepEqual(errors, []);
-});
-
-test("gate-index는 ownerComponent별 gate 디렉터리 실물과 1:1 대응한다", () => {
-  const errors = collectContractErrors().filter((error) => error.includes("gate-index"));
-
-  assert.deepEqual(errors, []);
-  const index = loadJson("contracts/release/gate-index.json");
-  assert.deepEqual(
-    new Set(index.gates.filter((gate) => gate.scope === "product").map((gate) => gate.ownerComponent)),
-    new Set(["hub"]),
-  );
-  assert.deepEqual(
-    new Set(index.gates.filter((gate) => gate.scope === "mobile").map((gate) => gate.ownerComponent)),
-    new Set(["mobile"]),
-  );
-});
-
-test("[gate-ownership] gate-index는 owner 간에도 gate.file 중복을 거부한다", () => {
-  const directory = mkdtempSync(join(tmpdir(), "gate-index-duplicate-"));
-  try {
-    const indexPath = join(directory, "gate-index.json");
-    const index = loadJson("contracts/release/gate-index.json");
-    const duplicate = structuredClone(index.gates.find((gate) => gate.ownerComponent === "hub"));
-    duplicate.scope = "mobile";
-    duplicate.ownerComponent = "mobile";
-    index.gates.push(duplicate);
-    writeFileSync(indexPath, JSON.stringify(index));
-    const errors = [];
-
-    validateGateIndex(errors, indexPath, {
-      hub: "release/product-gates",
-      mobile: "apps/mobile/release",
-    });
-
-    assert.ok(errors.some((error) => error.includes(`${duplicate.file} gate.file 중복`)));
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test("[gate-ownership] gate-index 누락은 계약 오류로 수집한다", () => {
-  const errors = [];
-
-  validateGateIndex(errors, "contracts/release/missing-gate-index.json", {
-    hub: "release/product-gates",
-    mobile: "apps/mobile/release",
-  });
-
-  assert.deepEqual(errors, ["contracts/release/missing-gate-index.json 누락"]);
 });
 
 test("env-scope-map이 .env.example 키와 1:1 대응한다", () => {

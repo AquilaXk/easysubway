@@ -6,6 +6,7 @@
 !/README.ko.md
 !/SECURITY.md
 !/THIRD_PARTY_NOTICES.md
+!/RELEASE_CHECKLIST.md
 
 # Local environment and secrets
 .env

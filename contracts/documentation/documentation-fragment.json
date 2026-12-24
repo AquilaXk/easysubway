@@ -722,56 +722,6 @@
       "portabilityGap": []
     },
     {
-      "resource": "AquilaXk/easysubway:apps/mobile/release/signed-release-artifact-gate.json",
-      "resourceClass": "CANONICAL_RESOURCE",
-      "documentationFamily": "RELEASE_CHANGE",
-      "kindCandidate": "MOBILE_SIGNED_ARTIFACT_GATE",
-      "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:1d2f89a89b3d9a27c216261a8ad11442417f6c6c:apps/mobile/release/signed-release-artifact-gate.json:8d6400e9364f2f7cc659a1851d44eed760e96b56",
-      "status": "ACTIVE",
-      "ownerRepository": "AquilaXk/easysubway",
-      "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
-      "currentConsumers": [
-        "consumer:mobile-release-preflight"
-      ],
-      "releaseReachability": "EVIDENCE",
-      "publicSurfaceReachability": [],
-      "assertionState": "CURRENT_EXTERNAL_OR_DATA_BLOCKER",
-      "sensitivity": "INTERNAL",
-      "duplicateGroup": null,
-      "disposition": "RETAIN_CANONICAL",
-      "deletePrerequisite": [],
-      "supersedes": [],
-      "supersededBy": null,
-      "invalidatedBy": null,
-      "invalidationReason": null,
-      "invalidationEvidence": [],
-      "mutationPolicy": "CURRENT_STATE_WITH_CHANGE",
-      "reviewPolicyId": "RELEASE_BOUND",
-      "reviewTrigger": [
-        "event:release-candidate-change"
-      ],
-      "lastVerifiedAt": "2026-12-24T11:08:33.569Z",
-      "lastVerifiedIdentity": "git:1d2f89a89b3d9a27c216261a8ad11442417f6c6c:apps/mobile/release/signed-release-artifact-gate.json:8d6400e9364f2f7cc659a1851d44eed760e96b56",
-      "verificationMethod": "release-audit",
-      "verificationEvidence": [
-        "https://github.com/AquilaXk/easysubway-mobile/issues/8"
-      ],
-      "nextReviewAtOrSemanticExpiry": null,
-      "implementationPlan": "PLAN-DOC",
-      "workloadClass": null,
-      "orchestrationProfile": null,
-      "stateClass": null,
-      "configurationDelivery": null,
-      "healthContract": null,
-      "availabilityContract": null,
-      "securityContract": null,
-      "releaseContract": null,
-      "portabilityOwner": null,
-      "portabilityEvidence": [],
-      "portabilityGap": []
-    },
-    {
       "resource": "AquilaXk/easysubway:apps/mobile/release/store-privacy-inventory.json",
       "resourceClass": "CANONICAL_RESOURCE",
       "documentationFamily": "SECURITY_PRIVACY",

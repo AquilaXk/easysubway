@@ -6,10 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-  governedExecutionPaths,
-  validateGovernanceInventory,
-} from "../release/validate-system-release-manifest.mjs";
 import { assertTemporaryReleaseDecisionsCurrent } from "./validate-production-readiness-evidence.mjs";
 
 test("production readiness validator module은 argv 없는 ESM import를 허용한다", () => {
@@ -103,65 +99,6 @@ test("production readiness validator는 필수 임시 예외 decision 누락을 
     () => assertTemporaryReleaseDecisionsCurrent(evidence, new Date("2026-07-13T00:00:00.000+09:00")),
     /required temporary release decision missing: adminAuthTransition/,
   );
-});
-
-test("추적 중인 operations-release-evidence.json은 현재 시점 임시 예외 유효성과 post-launch sha256 결속을 만족한다", () => {
-  const evidenceUrl = new URL("../../release/product-gates/operations-release-evidence.json", import.meta.url);
-  const postLaunchUrl = new URL("../../release/product-gates/post-launch-operations-review-gate.json", import.meta.url);
-  const rawEvidence = readFileSync(evidenceUrl);
-  const evidence = JSON.parse(rawEvidence.toString("utf8"));
-  assert.doesNotThrow(() => assertTemporaryReleaseDecisionsCurrent(
-    evidence,
-    new Date("2026-10-14T00:00:00.000+09:00"),
-  ));
-
-  const actualSha256 = createHash("sha256").update(rawEvidence).digest("hex");
-  const postLaunchGate = JSON.parse(readFileSync(postLaunchUrl, "utf8"));
-  const refreshBindings = postLaunchGate.preLaunchReadiness?.finalRcBinding?.refreshBindings ?? [];
-  const operationsBinding = refreshBindings
-    .find((entry) => entry.refreshOn === "operations-contract-change")
-    ?.files?.find((file) => file.path === "release/product-gates/operations-release-evidence.json");
-  assert.equal(operationsBinding?.sha256, actualSha256);
-
-  const expectedRefreshOn = postLaunchGate.preLaunchReadiness?.finalRcBinding?.evidenceValidity?.refreshOn ?? [];
-  assert.deepEqual(refreshBindings.map((entry) => entry.refreshOn), expectedRefreshOn);
-  for (const binding of refreshBindings) {
-    assert.ok(Array.isArray(binding.files) && binding.files.length > 0, `${binding.refreshOn}: files must be non-empty`);
-    for (const file of binding.files) {
-      const fileBytes = readFileSync(new URL(`../../${file.path}`, import.meta.url));
-      const fileSha256 = createHash("sha256").update(fileBytes).digest("hex");
-      assert.equal(file.sha256, fileSha256, `${binding.refreshOn}: ${file.path}`);
-    }
-  }
-});
-
-test("활성 release gate가 가리키는 레포 내 파일 경로는 실제로 존재한다", () => {
-  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-  const gateIndex = JSON.parse(readFileSync(path.join(repoRoot, "contracts/release/gate-index.json"), "utf8"));
-  const workspace = JSON.parse(readFileSync(path.join(repoRoot, "contracts/workspaces/hub.json"), "utf8"));
-  const workspaceDirectory = path.join(repoRoot, "contracts", "workspaces");
-  const directoryByOwner = Object.fromEntries(
-    Object.entries(workspace.gateDirectories).map(([owner, relativePath]) => (
-      [owner, path.resolve(workspaceDirectory, relativePath)]
-    )),
-  );
-  const repositoryFilePattern = /(?<![A-Za-z0-9_./-])((?:\.github|tools|backend|apps|contracts|release|infra|scripts)\/[A-Za-z0-9_./-]+\.(?:json|mjs|cjs|js|sh|bash|yml|yaml|dart|kt|java|sql|gz|txt|md))(?![A-Za-z0-9_])/g;
-  const missing = [];
-  for (const gate of gateIndex.gates) {
-    const directory = directoryByOwner[gate.ownerComponent] ?? directoryByOwner[gate.scope];
-    assert.ok(directory, `${gate.file}: owner component gate directory missing`);
-    const gatePath = path.join(directory, gate.file);
-    assert.ok(existsSync(gatePath), `${gate.file}: gate file missing`);
-    const gateText = readFileSync(gatePath, "utf8");
-    for (const match of gateText.matchAll(repositoryFilePattern)) {
-      const candidate = match[1];
-      if (candidate.includes("<") || candidate.includes("{") || candidate.includes("*")) continue;
-      if (!existsSync(path.join(repoRoot, candidate))) {
-        missing.push(`${gate.file}: ${candidate}`);
-      }
-    }
-  }
-  assert.deepEqual([...new Set(missing)].sort(), []);
 });
 
 const contractReferenceExclusions = [
@@ -328,8 +265,14 @@ const repositoryReferenceExclusions = [
   },
   {
     file: ".github/workflows/release-artifacts.yml",
-    referencePattern: /^release\/(?:signed-release-artifact-gate|android-16kb-page-size-gate|android-rc-store-evidence|play-production-access-gate|play-store-submission-content|play-generated-apk-device-matrix-gate)\.json$/,
+    referencePattern: /^release\/play-store-submission-content\.json$/,
     reason: "release-artifacts 워크플로의 working-directory apps/mobile 기준 상대 경로이며 실제 파일은 apps/mobile/release에 있다",
+  },
+  {
+    file: "tools/datapack/nationwide-coverage-targets.json",
+    pointerPattern: /^\/roadmapGateCommands\/\d+\/command$/,
+    referencePattern: /^release\/product-gates\/route-commercialization-gate\.json$/,
+    reason: "은퇴한 route commercialization gate를 호출하는 로드맵 명령 기록이며 대체 명령 재결속은 정책 결정이 필요하다",
   },
   {
     file: "tools/ci/mobile-changed-path-policy.json",
@@ -397,18 +340,6 @@ const repositoryReferenceExclusions = [
     file: "release/migrations/repository-contraction-inventory.json",
     pointerPattern: /^\/entries\/\d+\/path$/,
     reason: "저장소 축소 이관 계획 인벤토리이며 계약 스키마와 테스트가 backend·mobile·도구의 제거·이관 대상 경로를 계획 상태로 고정한다",
-  },
-  {
-    file: "release/product-gates/superseded/datapack-release-readiness-gate.json",
-    pointerPattern: /^\/requiredArtifacts\/regionalRealtimeProviderDecisionReport$/,
-    referencePattern: /^tools\/realtime\/regional-realtime-provider-decision-report\.json$/,
-    reason: "superseded 아카이브 gate의 과거 산출물 경로이며 현재 생성 도구와 산출물이 제거됐다",
-  },
-  {
-    file: "release/product-gates/superseded/datapack-release-readiness-gate.json",
-    pointerPattern: /^\/requiredVerificationCommands\/\d+$/,
-    referencePattern: /^(?:tools\/routes\/(?:build-regional-realtime-provider-decision-report|check-route-commercialization-gate)\.mjs|tools\/realtime\/regional-realtime-provider-decision(?:s|-report)?\.json)$/,
-    reason: "superseded 아카이브 gate의 과거 검증 명령이며 삭제된 도구와 산출물을 참조한다",
   },
   {
     file: "backend/quality/spotbugs-suppression-policy.json",
@@ -613,23 +544,3 @@ test("마크다운 경로 참조 스캐너는 누락된 상대 링크와 인라�
   }
 });
 
-test("추적 중인 system-release-governance-inventory.json은 닫힌 Hub 거버넌스 경로 집합과 일치한다", () => {
-  const repoRootUrl = new URL("../..", import.meta.url);
-  const repoRoot = fileURLToPath(repoRootUrl);
-  assert.doesNotThrow(() => execFileSync(
-    process.execPath,
-    ["tools/release/build-system-release-governance-inventory.mjs", "--check"],
-    { cwd: repoRootUrl, stdio: "pipe" },
-  ));
-  const governanceInventory = JSON.parse(readFileSync(new URL("../../contracts/release/system-release-governance-inventory.json", import.meta.url), "utf8"));
-  const governanceInventorySchema = JSON.parse(readFileSync(new URL("../../contracts/release/system-release-governance-inventory.schema.json", import.meta.url), "utf8"));
-  const errors = validateGovernanceInventory({
-    governanceInventory,
-    governanceInventorySchema,
-    repoRoot,
-    trustedExecutionPaths: Object.fromEntries(
-      governedExecutionPaths.map((relativePath) => [relativePath, path.join(repoRoot, relativePath)]),
-    ),
-  });
-  assert.deepEqual(errors, []);
-});

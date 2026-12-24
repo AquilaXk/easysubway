@@ -11,7 +11,6 @@
   "nationwideRoadmapScopeId": "nationwide_roadmap_v1",
   "nationwideRoadmapScopeSha256": "f93bab74198ed46a708a098201ef53e53c04748a6f18a8a95e01e046d0553442",
   "identityLinkageMatrixSha256": "3250f17b012d958e784e65ff81df60b38f304f43a3ca5dc3a7fd0cc088f3f6a0",
-  "androidRcEvidenceManifest": "apps/mobile/release/android-rc-store-evidence.json",
   "storePrivacyInventory": "apps/mobile/release/store-privacy-inventory.json",
   "storeSubmissionReadiness": "apps/mobile/release/store-submission-readiness.json",
   "status": "BLOCKED_EXTERNAL",

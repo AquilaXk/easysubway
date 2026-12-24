@@ -3,7 +3,6 @@
   "applicationId": "easysubway",
   "androidApplicationId": "com.easysubway.app",
   "releaseGate": "store-submission-readiness",
-  "androidRcEvidenceManifest": "apps/mobile/release/android-rc-store-evidence.json",
   "appNameKo": "쉬운 지하철",
   "appNameEn": "easysubway",
   "appNameLengthLimits": {
@@ -68,7 +67,7 @@
       "decisionOwnerKo": "운영/출시 담당",
       "readyWhenKo": "Play Console 계정 유형과 생성일, identity verification, production access 상태를 확인하고, 신규 personal account testing requirement가 적용되면 12명 이상 tester와 14일 연속 opt-in 및 production access 신청/승인 증거를 수집한다.",
       "evidence": ["production-access-status-summary", "closed-test-requirement-summary", "tester-roster-count-summary", "production-access-application-result"],
-      "linkedArtifacts": ["apps/mobile/release/play-production-access-gate.json", "apps/mobile/release/android-rc-store-evidence.json"],
+      "linkedArtifacts": ["apps/mobile/release/play-store-submission-content.json"],
       "configurationSources": ["Google Play Console account details", "Google Play Console Testing and release"]
     },
     {
@@ -90,7 +89,7 @@
       "decisionOwnerKo": "제품/운영 담당",
       "readyWhenKo": "전체 사용자용 이동 보조 앱이며 어린이 대상 아님 기준으로 대상 연령과 콘텐츠 적합성 답변을 확정한다.",
       "evidence": ["target-audience-declaration", "store-copy-review"],
-      "linkedArtifacts": ["apps/mobile/release/accessibility-release-qa.json"],
+      "linkedArtifacts": ["apps/mobile/lib/main.dart"],
       "configurationSources": ["primary users: seniors, pregnant users, disabled users"]
     },
     {
@@ -101,7 +100,7 @@
       "decisionOwnerKo": "제품/사업 담당",
       "readyWhenKo": "자체 서빙 비개인화 하우스/제휴 배너를 포함하므로 Play Console 광고 포함 여부를 예로 제출한다. impression/click은 사용자·기기·세션 식별자 없이 일별 count로만 집계하고 AD_ID, 제3자 광고 SDK, 개인화, tracking은 사용하지 않는다. code release에서는 API·widget·privacy contract를 증거로 사용하며, production 소재·event 집계 E2E는 owner 승인으로 deferred하고 Play Store 게시 후 impression 1회, click, 종료 collapse, 일별 count를 확인한다.",
       "evidence": ["dependency-review", "business-model-review", "ad-request-contract-test", "ad-event-expiry-contract-test", "post-publish-ad-event-expiry-e2e-owner-deferred"],
-      "linkedArtifacts": ["apps/mobile/lib/features/ads/ad_repository.dart", "apps/mobile/lib/features/ads/active_ad_banner.dart", "apps/mobile/release/store-privacy-inventory.json", "apps/mobile/release/post-publish-ad-event-expiry-e2e.json"],
+      "linkedArtifacts": ["apps/mobile/lib/features/ads/ad_repository.dart", "apps/mobile/lib/features/ads/active_ad_banner.dart", "apps/mobile/release/store-privacy-inventory.json"],
       "configurationSources": ["first-party self-served in-app ad placement", "anonymous impression and click daily count", "no third-party ad SDK dependency", "no AD_ID permission", "no personalized ads or tracking"]
     },
     {
@@ -156,7 +155,7 @@
       "decisionOwnerKo": "제품/마케팅 담당",
       "readyWhenKo": "설명, 고정 스크린샷 세트, 7인치/10인치 태블릿, Chromebook, Android XR 16:9 후보 이미지, 기능 문구가 실제 앱 화면과 일치하고 실시간 안전 경로 보장처럼 과장된 표현을 사용하지 않는다.",
       "evidence": ["screenshot-review", "large-screen-screenshot-review", "copy-review"],
-      "linkedArtifacts": ["apps/mobile/lib/main.dart", "apps/mobile/release/accessibility-release-qa.json", "apps/mobile/release/play-store-submission-content.json"],
+      "linkedArtifacts": ["apps/mobile/lib/main.dart", "apps/mobile/release/play-store-submission-content.json"],
       "configurationSources": ["release build screenshots"]
     },
     {
@@ -189,7 +188,7 @@
       "decisionOwnerKo": "제품/QA 담당",
       "readyWhenKo": "고령자, 임산부, 장애인 사용자를 돕는 설명은 출시 접근성 QA에서 확인한 큰 글씨, 고대비, 스크린리더, 터치 영역 검증 범위 안에서만 작성한다.",
       "evidence": ["accessibility-qa-result", "store-copy-review"],
-      "linkedArtifacts": ["apps/mobile/release/accessibility-release-qa.json", "apps/mobile/lib/main.dart"],
+      "linkedArtifacts": ["apps/mobile/lib/main.dart"],
       "configurationSources": ["release accessibility QA"]
     }
   ]

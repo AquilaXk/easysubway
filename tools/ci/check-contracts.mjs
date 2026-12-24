@@ -64,7 +64,6 @@ import {
   validateCompatibilityMatrix,
   validateCompatibilityMatrixPayload,
   validateEnvScopeMap,
-  validateGateIndex,
   validateOpenApiFixtures,
 } from "./lib/workspace-surface-contracts.mjs";
 
@@ -476,7 +475,6 @@ export function collectContractErrors(
   validateBoundaries(errors, contract("boundaries.json"));
   validateOpenApiFixtures(errors, workspace.contracts);
   validateCompatibilityMatrix(errors, contract("datapack/compatibility-matrix.json"), workspace.datapackIndex);
-  validateGateIndex(errors, contract("release/gate-index.json"), workspace.gateDirectories);
   validateEnvScopeMap(errors, join(workspace.contracts, "env/env-scope-map.json"), join(repositoryRoot, ".env.example"));
   return errors;
 }
@@ -501,7 +499,6 @@ export {
   validateEnvScopeMap,
   validateExternalTerminalLocatorAuditReportSchema,
   validateExternalTerminalLocatorAuditScope,
-  validateGateIndex,
   validatePlanDocExecutionAuditReportSchema,
   validatePlanDocExecutionAuditScope,
   validatePostGoBoundaryAuditReportSchema,

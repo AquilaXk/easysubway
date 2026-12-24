@@ -6,21 +6,8 @@ const issueUrlPattern = /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+(?=
 const bareIssuePattern = /#\d+\b/g;
 
 const expectedReferences = {
-  'apps/mobile/release/android-rc-store-evidence.json': [
-    'https://github.com/AquilaXk/easysubway/issues/1020',
-  ],
-  'apps/mobile/release/android-release-quality-gate.json': [
-    'https://github.com/AquilaXk/easysubway-mobile/issues/7',
-    'https://github.com/AquilaXk/easysubway/issues/1015',
-    'https://github.com/AquilaXk/easysubway-mobile/issues/8',
-    'https://github.com/AquilaXk/easysubway/issues/1020',
-    'https://github.com/AquilaXk/easysubway-mobile/issues/9',
-  ],
   'apps/mobile/release/external-map-deeplink-policy.json': [
     'https://github.com/AquilaXk/easysubway/issues/1770',
-  ],
-  'apps/mobile/release/route-result-v2-ui-copy-gate.json': [
-    'https://github.com/AquilaXk/easysubway/issues/1230',
   ],
   'apps/mobile/release/store-submission-readiness.json': [
     'https://github.com/AquilaXk/easysubway/issues/1018',
@@ -48,7 +35,7 @@ test('issue URL extraction collects an unexpected GitHub repository URL for exac
   assert.deepEqual(actualUrls, [unexpectedUrl]);
   assert.notDeepEqual(
     actualUrls,
-    expectedReferences['apps/mobile/release/android-rc-store-evidence.json'],
+    expectedReferences['apps/mobile/release/store-submission-readiness.json'],
     'an unexpected repository URL must enter the actual projection and fail the exact expected URL comparison',
   );
 });
@@ -66,7 +53,7 @@ test('release contract issue references use canonical GitHub URLs', async () => 
     actualReferences.push(...actualUrls);
   }
 
-  assert.equal(actualReferences.length, 11, 'physical issue reference count');
+  assert.equal(actualReferences.length, 4, 'physical issue reference count');
   assert.equal(
     actualReferences.filter((url) => url === 'https://github.com/AquilaXk/easysubway/issues/2435').length,
     2,

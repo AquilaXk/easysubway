@@ -37,16 +37,6 @@ function catchBlocks(source) {
 }
 
 test('모바일 async 실패는 빈 목록으로 조용히 숨기지 않는다', () => {
-  const audit = JSON.parse(read('apps/mobile/release/issue-1075-async-state-audit.json'));
-
-  assert.equal(audit.issue, 1075);
-  assert.deepEqual(audit.silentEmptyListCatchReturns, []);
-  assert.match(audit.command, /node --test/);
-  assert.match(
-    audit.command,
-    /node --test --test-name-pattern "모바일 async 실패" tools\/ci\/issue-1075-async-state-audit\.test\.mjs/,
-  );
-
   for (const file of mobileProductionDartFiles()) {
     for (const block of catchBlocks(read(file))) {
       assert.doesNotMatch(
