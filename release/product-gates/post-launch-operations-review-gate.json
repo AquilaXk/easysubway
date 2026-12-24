@@ -53,7 +53,7 @@
         {
           "refreshOn": "operations-contract-change",
           "files": [
-            {"path": "release/product-gates/operations-release-evidence.json", "sha256": "8c28a2cbbe2f51af63bc13f948198b3223525bed2e1e9bb31910300275c25904"},
+            {"path": "release/product-gates/operations-release-evidence.json", "sha256": "d228b465c4a57c367181a3e9bc95935a89e80ee4f29c45d60960558341544ff5"},
             {"path": "release/product-gates/operations-observability-gate.json", "sha256": "09aaba54a98a391ac2cd97da9de4f8083d2586631472a2c4f605698c06800e20"},
             {"path": "tools/ops/generate-operations-phase-a-summary.mjs", "sha256": "cdf8aa04776d03effe93a829954f331e12fe1cb792fe29a2a6b0da68f0d729cc"},
             {"path": "tools/ops/validate-operations-release-summary.mjs", "sha256": "b74f89aaa3fd86b7a85e2baa3e1b487acd11a9d9099c262d97363b550c8d851c"},

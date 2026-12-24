@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -132,6 +132,35 @@ test("추적 중인 operations-release-evidence.json은 현재 시점 임시 예
       assert.equal(file.sha256, fileSha256, `${binding.refreshOn}: ${file.path}`);
     }
   }
+});
+
+test("활성 release gate가 가리키는 레포 내 파일 경로는 실제로 존재한다", () => {
+  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const gateIndex = JSON.parse(readFileSync(path.join(repoRoot, "contracts/release/gate-index.json"), "utf8"));
+  const workspace = JSON.parse(readFileSync(path.join(repoRoot, "contracts/workspaces/hub.json"), "utf8"));
+  const workspaceDirectory = path.join(repoRoot, "contracts", "workspaces");
+  const directoryByOwner = Object.fromEntries(
+    Object.entries(workspace.gateDirectories).map(([owner, relativePath]) => (
+      [owner, path.resolve(workspaceDirectory, relativePath)]
+    )),
+  );
+  const repositoryFilePattern = /(?<![A-Za-z0-9_./-])((?:\.github|tools|backend|apps|contracts|release|infra|scripts)\/[A-Za-z0-9_./-]+\.(?:json|mjs|cjs|js|sh|bash|yml|yaml|dart|kt|java|sql|gz|txt|md))(?![A-Za-z0-9_])/g;
+  const missing = [];
+  for (const gate of gateIndex.gates) {
+    const directory = directoryByOwner[gate.ownerComponent] ?? directoryByOwner[gate.scope];
+    assert.ok(directory, `${gate.file}: owner component gate directory missing`);
+    const gatePath = path.join(directory, gate.file);
+    assert.ok(existsSync(gatePath), `${gate.file}: gate file missing`);
+    const gateText = readFileSync(gatePath, "utf8");
+    for (const match of gateText.matchAll(repositoryFilePattern)) {
+      const candidate = match[1];
+      if (candidate.includes("<") || candidate.includes("{") || candidate.includes("*")) continue;
+      if (!existsSync(path.join(repoRoot, candidate))) {
+        missing.push(`${gate.file}: ${candidate}`);
+      }
+    }
+  }
+  assert.deepEqual([...new Set(missing)].sort(), []);
 });
 
 test("추적 중인 system-release-governance-inventory.json은 닫힌 Hub 거버넌스 경로 집합과 일치한다", () => {

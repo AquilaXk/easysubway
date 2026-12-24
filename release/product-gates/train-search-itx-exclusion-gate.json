@@ -324,7 +324,6 @@
   },
   "verification": {
     "backend": "./backend/gradlew -p backend test --tests '*TrainSearch*'",
-    "mobile": "cd apps/mobile && flutter test test/features/train_search",
-    "crossLayer": "node --test tools/ci/train-search-itx-exclusion-contract.test.mjs tools/ci/train-search-release-gate.test.mjs"
+    "mobile": "cd apps/mobile && flutter test test/features/train_search"
   }
 }

@@ -296,7 +296,7 @@
             "snapshotId": "server-timetable-snapshot-4c5edd51c10fb187",
             "snapshotSha256": "4c5edd51c10fb187e6d09122b89ddd8b35343b2f54404773f4ed8e245236bfe8",
             "freshUntil": "2026-08-03T00:00:00+09:00",
-            "evidencePath": "backend/src/main/resources/timetable/server-timetable-snapshot-evidence.json"
+            "evidencePath": "tools/datapack/server-timetable-snapshot-evidence.json"
           },
           "sharedRouteResponseCacheAllowed": false
         },
@@ -304,8 +304,6 @@
           "status": "SATISFIED",
           "requires": ["normal", "burst", "unavailable", "latency", "error", "resource", "purge"],
           "evidenceSource": "local-production-runner",
-          "runner": "tools/ops/verify-production-route-v2-capacity.sh",
-          "workflow": ".github/workflows/production-route-v2-capacity-evidence.yml",
           "runnerExitCode": 0,
           "productionWorkflowRunUrl": "https://github.com/AquilaXk/easysubway/actions/runs/29712689840",
           "productionWorkflowRun": {
@@ -341,9 +339,6 @@
           "explicitProductionApprovalRequired": true,
           "sameCandidateIdentityRequired": true,
           "preparedTooling": {
-            "runner": "tools/ops/verify-production-route-v2-canary-rollback.sh",
-            "evidenceLibrary": "tools/ops/route-v2-canary-rollback-evidence.mjs",
-            "workflow": ".github/workflows/production-route-v2-canary-rollback-dry-run.yml",
             "requiresBeforeExecution": [
               "explicit-owner-approval-reference",
               "same-candidate-identity",

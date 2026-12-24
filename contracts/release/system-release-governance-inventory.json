@@ -24,11 +24,11 @@
     },
     {
       "path": "contracts/bundles/data-contracts-v1.0.0.json",
-      "sha256": "f35c67c8493d2f8f8a9151952422cc47b179c8f8a6ce5e2a2da31d69a33e88f4"
+      "sha256": "7c4b51a6b680f82f11f712af692df0bb4f2037ec854fe902e420e60d924e46f4"
     },
     {
       "path": "contracts/bundles/data-contracts-v1.1.0.json",
-      "sha256": "70fe4941a04a42ea4a563868e2d394ba18851bbad2fc4928809b8d3da01f9c5e"
+      "sha256": "8c64583522946524695d25d59652f891dcf3581222a49eed035ae98e766f68b5"
     },
     {
       "path": "contracts/bundles/generic-mobile-consumer-bundle-v1.json",
@@ -84,11 +84,11 @@
     },
     {
       "path": "release/product-gates/operations-release-evidence.json",
-      "sha256": "8c28a2cbbe2f51af63bc13f948198b3223525bed2e1e9bb31910300275c25904"
+      "sha256": "d228b465c4a57c367181a3e9bc95935a89e80ee4f29c45d60960558341544ff5"
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "9e419e58890810baafd55e46056d7be5eaca212314dd6ae58eb05915e693d828"
+      "sha256": "d44ce7de7f63c0e011fd76f74b23dfc530cf66cb0dcd67723f3f45c989ca8cd2"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",
