@@ -6,6 +6,7 @@ import com.easysubway.datapack.domain.DataSourceSnapshot;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -26,7 +27,7 @@ public class DatapackSourceSnapshotCommandService implements InitializingBean {
 	private final TransactionTemplate eventInsertTransaction;
 	private final Supplier<Clock> clockSupplier;
 	private volatile Clock clock;
-	private final ObjectMapper objectMapper;
+	private final ObjectReader jsonReader;
 	private final DatapackSourceGovernancePolicy governancePolicy;
 
 	public DatapackSourceSnapshotCommandService(
@@ -40,7 +41,7 @@ public class DatapackSourceSnapshotCommandService implements InitializingBean {
 		this.eventInsertTransaction = new TransactionTemplate(transactionManager);
 		this.eventInsertTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
 		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
-		this.objectMapper = objectMapper;
+		this.jsonReader = objectMapper.reader();
 		this.governancePolicy = governancePolicy;
 	}
 
@@ -124,7 +125,7 @@ public class DatapackSourceSnapshotCommandService implements InitializingBean {
 
 	private void validateDiff(DataSourceSnapshot previous, DataSourceSnapshot snapshot) {
 		try {
-			JsonNode diff = objectMapper.readTree(snapshot.diffSummaryJson());
+			JsonNode diff = jsonReader.readTree(snapshot.diffSummaryJson());
 			boolean rawHashChanged = !previous.rawSha256().equals(snapshot.rawSha256());
 			boolean schemaHashChanged = !previous.schemaFingerprint().equals(snapshot.schemaFingerprint());
 			boolean requestHashChanged = !previous.redactedRequestFingerprint().equals(snapshot.redactedRequestFingerprint());

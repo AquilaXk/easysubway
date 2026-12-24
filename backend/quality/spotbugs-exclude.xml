@@ -51,11 +51,6 @@
 	</Match>
 	<Match>
 		<Bug pattern="EI_EXPOSE_REP2"/>
-		<Class name="com.easysubway.datapack.application.service.DatapackSourceSnapshotCommandService"/>
-		<Method name="&lt;init&gt;" params="com.easysubway.datapack.adapter.out.persistence.JdbcDataSourceSnapshotRepository,org.springframework.transaction.PlatformTransactionManager,org.springframework.beans.factory.ObjectProvider,com.fasterxml.jackson.databind.ObjectMapper,com.easysubway.datapack.application.service.DatapackSourceGovernancePolicy" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="EI_EXPOSE_REP2"/>
 		<Class name="com.easysubway.health.application.service.HealthCheckService"/>
 		<Method name="&lt;init&gt;" params="javax.sql.DataSource,com.easysubway.transit.application.port.out.LoadTransitMasterPort" returns="void"/>
 	</Match>
