@@ -1,9 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(`../../${relative}`, import.meta.url)), "utf8");
+const collectFiles = (relativeRoot, suffixes) => {
+  const root = fileURLToPath(new URL(`../../${relativeRoot}/`, import.meta.url)).replace(/\/$/u, "");
+  const files = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = `${directory}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (suffixes.some((suffix) => entry.name.endsWith(suffix))) files.push(path);
+    }
+  };
+  walk(root);
+  return files;
+};
 
 test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uploads distinct SARIF categories", () => {
   const workflow = read(".github/workflows/security-scan.yml");
@@ -174,6 +187,58 @@ test("backend/osv-scanner.toml CVE exceptions and .trivyignore.yaml vulnerabilit
     assert.equal(trivy.expiredAt, osvEntry.ignoreUntil, `${cve} expiry must match OSV ignoreUntil`);
     assert.match(trivy.statement, new RegExp(osvEntry.ghsa), `${cve} statement must reference ${osvEntry.ghsa}`);
   }
+});
+
+test("backend dependency advisory exceptions keep their reviewed unused-API preconditions", () => {
+  const javaFiles = collectFiles("backend/src/main/java", [".java"]);
+  const templateFiles = collectFiles("backend/src/main/resources/templates", [".html"]);
+  assert.ok(javaFiles.length > 0, "expected production Java sources");
+  assert.ok(templateFiles.length > 0, "expected admin templates");
+  const java = javaFiles.map((path) => readFileSync(path, "utf8")).join("\n");
+  const templates = templateFiles.map((path) => readFileSync(path, "utf8")).join("\n");
+  const forbiddenJavaTokens = [
+    "SseEmitter",
+    "ServerSentEvent",
+    "FragmentsRendering",
+    "text/event-stream",
+    "XsltView",
+    "EscapedErrors",
+    "RequestContext.getErrors",
+    "BindStatus",
+    "RouterFunction",
+    "org.springframework.web.reactive",
+    "io.projectreactor",
+    "reactor.core",
+    "ELRequestMatcher",
+    "EndpointRequest",
+    "PathRequest",
+    "DigestAuthenticationFilter",
+    "KeyBasedPersistenceTokenService",
+    "InMemoryOAuth2AuthorizationService",
+    "password4j",
+    "LazyList",
+  ];
+  for (const token of forbiddenJavaTokens) {
+    assert.equal(
+      java.includes(token),
+      false,
+      `reviewed unused API ${token} must stay absent from backend production Java`,
+    );
+  }
+  for (const pattern of [
+    /RequestContext\s*\.\s*getErrors\b/u,
+    /ServerResponse\s*\.\s*sse\s*\(/u,
+    /\.bufferTimeout\s*\(/u,
+    /\.windowTimeout\s*\(/u,
+    /\bFlux\b/u,
+    /\bMono\b/u,
+  ]) {
+    assert.doesNotMatch(java, pattern);
+  }
+  assert.doesNotMatch(templates, /th:utext\b/u);
+  assert.match(java, /MessageDigest\s*\.\s*isEqual\s*\(/u);
+  assert.match(java, /\.requestMatchers\s*\(/u);
+  assert.doesNotMatch(read("backend/gradle.lockfile"), /^(?:org\.springframework:spring-webflux|org\.eclipse\.jetty:)/mu);
 });
 
 test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, and unique", () => {
