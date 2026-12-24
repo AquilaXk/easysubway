@@ -75,6 +75,13 @@ void main() {
       detail.lineDisplayNameOf(en, detail.lines.first),
       'Seoul Subway Line 2',
     );
+    const lineWithoutEnglishName = StationSearchLine(
+      id: 'seoul-2-fallback',
+      name: '수도권 2호선',
+      color: '#00A84D',
+      stationCode: '222',
+    );
+    expect(detail.lineDisplayNameOf(en, lineWithoutEnglishName), '수도권 2호선');
 
     final result = await _bundledSearch('서울역');
     expect(result.nameEn, 'Seoul Station');
@@ -82,10 +89,11 @@ void main() {
     expect(result.nameZhHans, '首尔站');
     expect(result.nameZhHant, '首爾驛');
     expect(result.localizedDisplayNameOf(ja), 'ソウル駅');
-    // 번들 팩에 lines.name_en 값이 없으면 한국어 노선명을 유지한다.
+    // 번들 팩의 lines.name_en 값이 있으면 영어 노선명을 표시한다.
+    expect(result.lines.first.nameEn, 'Airport Railroad');
     expect(
       result.lineDisplayNameOf(en, result.lines.first),
-      result.lines.first.name,
+      'Airport Railroad',
     );
   });
 
