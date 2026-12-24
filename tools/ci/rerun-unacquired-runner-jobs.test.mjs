@@ -94,8 +94,22 @@ test("rerun decision refuses cancelled jobs without the runner acquisition annot
   assert.equal(isRunnerNotAcquiredAnnotation(undefined), false);
 });
 
-test("rerun decision never runs again on attempt two", () => {
+test("rerun decision runs again on attempt two when the runner was not acquired", () => {
   const run = workflowRun({ run_attempt: 2 });
+  assert.deepEqual(
+    decideRerun({
+      run,
+      repository,
+      runId,
+      jobs: [workflowJob(7, "cancelled"), workflowJob(8, "success")],
+      annotationsByJob: new Map([[7, [notAcquiredAnnotation]]]),
+    }),
+    { action: "RERUN", reason: "JOB_NOT_ACQUIRED_BY_RUNNER", jobIds: [7] },
+  );
+});
+
+test("rerun decision never runs again from attempt three", () => {
+  const run = workflowRun({ run_attempt: 3 });
   assert.deepEqual(evaluateRunGate({ run, repository, runId }), {
     action: "SKIP",
     reason: "ALREADY_ATTEMPTED",
@@ -239,6 +253,9 @@ test("workflow watches mobile macOS workflows with minimal permissions on the de
   );
   assert.doesNotMatch(workflow, /contents: write|pull-requests: write|issues: write|secrets: inherit/);
   assert.match(workflow, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
-  assert.match(workflow, /github\.event\.workflow_run\.run_attempt == 1/);
+  assert.match(
+    workflow,
+    /\(github\.event\.workflow_run\.run_attempt == 1 \|\| github\.event\.workflow_run\.run_attempt == 2\)/,
+  );
   assert.match(workflow, /run: node tools\/ci\/rerun-unacquired-runner-jobs\.mjs/);
 });

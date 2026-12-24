@@ -46,7 +46,7 @@ export function evaluateRunGate({ run, repository, runId }) {
   validateRun(run, { repository, runId });
   if (!WATCHED_WORKFLOWS.has(run.name)) return { action: "SKIP", reason: "UNWATCHED_WORKFLOW", jobIds: [] };
   if (run.path !== WATCHED_WORKFLOWS.get(run.name)) return { action: "SKIP", reason: "WORKFLOW_PATH_MISMATCH", jobIds: [] };
-  if (run.run_attempt !== 1) return { action: "SKIP", reason: "ALREADY_ATTEMPTED", jobIds: [] };
+  if (run.run_attempt > 2) return { action: "SKIP", reason: "ALREADY_ATTEMPTED", jobIds: [] };
   if (run.head_repository.full_name !== repository) return { action: "SKIP", reason: "FOREIGN_HEAD_REPOSITORY", jobIds: [] };
   if (run.status !== "completed") return { action: "SKIP", reason: "RUN_NOT_COMPLETED", jobIds: [] };
   if (!RERUNNABLE_RUN_CONCLUSIONS.has(run.conclusion)) return { action: "SKIP", reason: "RUN_CONCLUSION_NOT_RERUNNABLE", jobIds: [] };
