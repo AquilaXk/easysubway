@@ -71,10 +71,7 @@ void main() {
       expect(notices, contains('Copyright (c) 2022, Vladimir Agafonkin'));
       expect(notices, isNot(contains('Copyright (c) 2018 Vladimir Agafonkin')));
       expect(notices, contains('Copyright (c) 2015 Instructure, Inc.'));
-      expect(
-        notices,
-        contains('Permission is hereby granted, free of charge'),
-      );
+      expect(notices, contains('Permission is hereby granted, free of charge'));
 
       final tablerEntry = licenses.firstWhere(
         (entry) => entry.packages.contains('tabler-icons'),
