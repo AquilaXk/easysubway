@@ -1,3 +1,9 @@
+import 'package:easysubway_mobile/app/app_dependencies.dart';
+import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/core/database/user/user_database.dart';
+import 'package:easysubway_mobile/core/l10n/app_locale_preference.dart';
+import 'package:easysubway_mobile/core/l10n/drift_app_locale_preference_store.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/stations/data/current_location_provider.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
@@ -93,7 +99,10 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    final provider = MethodChannelCurrentLocationProvider(channel: channel);
+    final provider = MethodChannelCurrentLocationProvider(
+      channel: channel,
+      l10nResolver: () async => lookupAppLocalizations(const Locale('ko')),
+    );
 
     await expectLater(
       provider.currentLocation(),
@@ -102,6 +111,142 @@ void main() {
           (error) => error.message,
           'message',
           '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
+        ),
+      ),
+    );
+  });
+
+  final ko = lookupAppLocalizations(const Locale('ko'));
+  for (final locale in const [Locale('en'), Locale('ja'), Locale('zh')]) {
+    test(
+      '현재 위치 제공자는 ${locale.languageCode} 로케일에서 위치 오류를 한국어로 고정하지 않는다',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final localized = lookupAppLocalizations(locale);
+        final channel = MethodChannel(
+          'test/current-location-locale-${locale.languageCode}',
+        );
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final expectedByCode = <String, String>{
+          'permissionDenied': localized.searchLocationUnavailable,
+          'locationDisabled': localized.searchLocationDisabled,
+          'locationUnavailable': localized.searchLocationCheckFailed,
+          'unknownCode': localized.searchLocationCheckFailed,
+        };
+        final provider = MethodChannelCurrentLocationProvider(
+          channel: channel,
+          l10nResolver: () async => localized,
+        );
+
+        for (final entry in expectedByCode.entries) {
+          messenger.setMockMethodCallHandler(channel, (call) async {
+            throw PlatformException(code: entry.key);
+          });
+          await expectLater(
+            provider.currentLocation(),
+            throwsA(
+              isA<CurrentLocationException>().having(
+                (error) => error.message,
+                'message',
+                entry.value,
+              ),
+            ),
+          );
+          expect(entry.value, isNot(ko.searchLocationDisabled));
+          expect(entry.value, isNot(ko.searchLocationUnavailable));
+          expect(entry.value, isNot(ko.searchLocationCheckFailed));
+        }
+
+        messenger.setMockMethodCallHandler(
+          channel,
+          (call) async => <String, Object?>{},
+        );
+        await expectLater(
+          provider.currentLocation(),
+          throwsA(
+            isA<CurrentLocationException>().having(
+              (error) => error.message,
+              'message',
+              localized.searchLocationCheckFailed,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  test('현재 위치 제공자는 호출 시점마다 현재 앱 로케일을 다시 해석한다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final channel = MethodChannel('test/current-location-locale-switch');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'locationDisabled');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var locale = const Locale('en');
+    final provider = MethodChannelCurrentLocationProvider(
+      channel: channel,
+      l10nResolver: () async => lookupAppLocalizations(locale),
+    );
+
+    await expectLater(
+      provider.currentLocation(),
+      throwsA(
+        isA<CurrentLocationException>().having(
+          (error) => error.message,
+          'message',
+          lookupAppLocalizations(const Locale('en')).searchLocationDisabled,
+        ),
+      ),
+    );
+
+    locale = const Locale('ja');
+    await expectLater(
+      provider.currentLocation(),
+      throwsA(
+        isA<CurrentLocationException>().having(
+          (error) => error.message,
+          'message',
+          lookupAppLocalizations(const Locale('ja')).searchLocationDisabled,
+        ),
+      ),
+    );
+  });
+
+  test('앱 의존성의 기본 현재 위치 제공자는 저장된 앱 언어로 오류를 만든다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final catalogDatabase = CatalogDatabase.memory();
+    final userDatabase = UserDatabase.memory();
+    addTearDown(catalogDatabase.close);
+    addTearDown(userDatabase.close);
+    await DriftAppLocalePreferenceStore(
+      userDatabase: userDatabase,
+    ).writeMode(AppLocaleMode.english);
+    const channel = MethodChannel('com.easysubway.easysubway_mobile/location');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'locationDisabled');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final dependencies = AppDependencies.resolve(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+      apiBaseUri: () => null,
+      enablePushNotifications: false,
+    );
+    addTearDown(() => dependencies.close(force: true));
+
+    await expectLater(
+      dependencies.locationProvider.currentLocation(),
+      throwsA(
+        isA<CurrentLocationException>().having(
+          (error) => error.message,
+          'message',
+          lookupAppLocalizations(const Locale('en')).searchLocationDisabled,
         ),
       ),
     );

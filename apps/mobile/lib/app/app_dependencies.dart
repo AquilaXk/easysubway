@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../auth_headers.dart';
 import '../core/database/catalog/catalog_database.dart';
 import '../core/database/user/user_database.dart';
+import '../core/l10n/app_locale_resolver.dart';
 import '../core/network/api_client.dart';
 import '../features/favorites/favorite_facility.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -308,7 +309,7 @@ class AppDependencies {
       notificationRepository: resolvedNotificationRepository,
       notificationPermissionProvider: resolvedNotificationPermissionProvider,
       locationProvider:
-          locationProvider ?? MethodChannelCurrentLocationProvider(),
+          locationProvider ?? _defaultCurrentLocationProvider(userDatabase),
       trainSearchRepository:
           trainSearchRepository ??
           _LazyDefaultTrainSearchRepository(optionalBaseUri, ownApiClient),
@@ -610,6 +611,17 @@ class _UnavailableNetworkMapRepository implements NetworkMapRepository {
       positionSources: const [],
     );
   }
+}
+
+CurrentLocationProvider _defaultCurrentLocationProvider(
+  UserDatabase? userDatabase,
+) {
+  if (userDatabase == null) {
+    return MethodChannelCurrentLocationProvider();
+  }
+  return MethodChannelCurrentLocationProvider(
+    l10nResolver: () => resolveAppL10nForUserDatabase(userDatabase),
+  );
 }
 
 GetOffAlarmController? _resolveGetOffAlarmController(
