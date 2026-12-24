@@ -11,11 +11,11 @@
     "inputs": {
       "targets": {
         "path": "tools/datapack/nationwide-coverage-targets.json",
-        "sha256": "33ad00894592652f1fed7c02e8070d4c612d49f17de56bcb6b8565ceb35bea5e"
+        "sha256": "cb13d06709d1f42dd3370af419f4905edd1c783f0d73d34c93437ae5b780a302"
       },
       "tally": {
         "path": "tools/datapack/reports/nationwide-coverage-tally.json",
-        "sha256": "8c5a65a1207730ef8c390174f3a891b8f60c5215e7618f149c650ccf7ffd70b3"
+        "sha256": "c1d3ffb1d1bbef3e4a442f70fd30ce15ed7081913ea378e8229913351fce1af8"
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
@@ -31,11 +31,11 @@
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "fa4a8c4ec3c373591278e5e6141589de05e3a7991908477a28705a484e626af0",
-        "fanInSha256": "bbb0522f4eb12fe61687ebad003f416e0e8a89b6382b3ed9e42e9cbb32abe38e",
+        "sha256": "856c3942ec6ab526bb426beba70f21fdfeea06e4be5b156f564f4a3fb5c0a8b7",
+        "fanInSha256": "fd120c2134ab954c28a700c662c45d0a343ffae9955067248107af4d79f8e534",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
         "sourceSetSha256": "965b3b27d905b3bd2ffb4999c0e6dfdfb3435e033b3e61c93cfd7b914c897d07",
-        "regionalMatrixSha256": "8c5a65a1207730ef8c390174f3a891b8f60c5215e7618f149c650ccf7ffd70b3"
+        "regionalMatrixSha256": "c1d3ffb1d1bbef3e4a442f70fd30ce15ed7081913ea378e8229913351fce1af8"
       }
     }
   },

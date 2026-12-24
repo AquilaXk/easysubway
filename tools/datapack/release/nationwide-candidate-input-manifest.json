@@ -4,7 +4,7 @@
   "candidateId": "nationwide-candidate-20261224-seq226",
   "candidateBuildSpecSha256": "1ced62d1e4c6c2bbba7a4b8ce0392999e65e472603cbae5b5318d78daac8e163",
   "preparationSha256": "96c4c5c69385ea5d1d3b4f9a791ff10c7367e5c7e1c4f0d2c6d3cd79d6dcee17",
-  "fanInSha256": "fa4a8c4ec3c373591278e5e6141589de05e3a7991908477a28705a484e626af0",
+  "fanInSha256": "856c3942ec6ab526bb426beba70f21fdfeea06e4be5b156f564f4a3fb5c0a8b7",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -29,8 +29,8 @@
     },
     {
       "path": "tools/datapack/nationwide-coverage-targets.json",
-      "sha256": "33ad00894592652f1fed7c02e8070d4c612d49f17de56bcb6b8565ceb35bea5e",
-      "byteSize": 19202
+      "sha256": "cb13d06709d1f42dd3370af419f4905edd1c783f0d73d34c93437ae5b780a302",
+      "byteSize": 18670
     },
     {
       "path": "tools/datapack/official-od-fare-admission.json",
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "fa4a8c4ec3c373591278e5e6141589de05e3a7991908477a28705a484e626af0",
+      "sha256": "856c3942ec6ab526bb426beba70f21fdfeea06e4be5b156f564f4a3fb5c0a8b7",
       "byteSize": 36816
     },
     {
@@ -79,7 +79,7 @@
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
-      "sha256": "8c5a65a1207730ef8c390174f3a891b8f60c5215e7618f149c650ccf7ffd70b3",
+      "sha256": "c1d3ffb1d1bbef3e4a442f70fd30ce15ed7081913ea378e8229913351fce1af8",
       "byteSize": 222917
     },
     {
