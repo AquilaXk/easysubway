@@ -8,28 +8,45 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DatapackReleaseRequestService {
+public class DatapackReleaseRequestService implements InitializingBean {
 
 	private final DatapackReleaseRequestRepository repository;
-	private final Clock clock;
+	private final Supplier<Clock> clockSupplier;
+	private volatile Clock clock;
 
 	public DatapackReleaseRequestService(
 		DatapackReleaseRequestRepository repository,
 		ObjectProvider<Clock> clockProvider
 	) {
 		this.repository = repository;
-		this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		clock();
+	}
+
+	private Clock clock() {
+		Clock resolved = clock;
+		if (resolved == null) {
+			resolved = clockSupplier.get();
+			clock = resolved;
+		}
+		return resolved;
 	}
 
 	@Transactional
 	public DatapackReleaseRequest create(CreateReleaseRequestCommand command) {
 		command.validate();
-		var now = LocalDateTime.now(clock);
+		var now = LocalDateTime.now(clock());
 		var request = DatapackReleaseRequest.requested(
 			"release-request-" + UUID.randomUUID(),
 			command.candidateId(), command.scopeId(), command.targetChannel(),
@@ -48,7 +65,7 @@ public class DatapackReleaseRequestService {
 	public DatapackReleaseRequest approve(String approvalId, String approver) {
 		var request = repository.findByApprovalId(approvalId)
 			.orElseThrow(() -> new IllegalArgumentException("release request not found: " + approvalId));
-		var approved = request.approve(approver, LocalDateTime.now(clock));
+		var approved = request.approve(approver, LocalDateTime.now(clock()));
 		repository.save(approved);
 		return approved;
 	}

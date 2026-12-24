@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
-class JdbcAdRepository implements AdRepository {
+class JdbcAdRepository implements AdRepository, InitializingBean {
 
 	private static final RowMapper<AdCreative> CREATIVE_ROW_MAPPER = JdbcAdRepository::mapCreative;
 
@@ -38,12 +39,16 @@ class JdbcAdRepository implements AdRepository {
 	}
 
 	JdbcAdRepository(JdbcTemplate jdbcTemplate, int eventDailyCap) {
-		if (eventDailyCap < 0) {
-			throw new IllegalArgumentException("eventDailyCap must not be negative");
-		}
 		this.jdbcTemplate = jdbcTemplate;
 		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.eventDailyCap = eventDailyCap;
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		if (eventDailyCap < 0) {
+			throw new IllegalArgumentException("eventDailyCap must not be negative");
+		}
 	}
 
 	@Override

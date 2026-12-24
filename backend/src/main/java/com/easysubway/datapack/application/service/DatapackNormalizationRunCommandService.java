@@ -2,23 +2,40 @@ package com.easysubway.datapack.application.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.function.Supplier;
 import com.easysubway.common.domain.Sha256Hex;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DatapackNormalizationRunCommandService {
+public class DatapackNormalizationRunCommandService implements InitializingBean {
 
 
 	private final JdbcTemplate jdbcTemplate;
-	private final Clock clock;
+	private final Supplier<Clock> clockSupplier;
+	private volatile Clock clock;
 
 	public DatapackNormalizationRunCommandService(DataSource dataSource, ObjectProvider<Clock> clockProvider) {
 		this.jdbcTemplate = new JdbcTemplate(dataSource);
-		this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		clock();
+	}
+
+	private Clock clock() {
+		Clock resolved = clock;
+		if (resolved == null) {
+			resolved = clockSupplier.get();
+			clock = resolved;
+		}
+		return resolved;
 	}
 
 	@Transactional
@@ -42,7 +59,7 @@ public class DatapackNormalizationRunCommandService {
 			snapshotId,
 			command.schemaDiffSha256(),
 			command.schemaDiffSummary(),
-			LocalDateTime.now(clock)
+			LocalDateTime.now(clock())
 		);
 	}
 

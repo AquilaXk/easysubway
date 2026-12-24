@@ -18,8 +18,10 @@ import com.easysubway.datapack.domain.DatapackReleaseDelivery.State;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -37,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 결속 불일치는 DEAD_LETTER, binding 부재는 RELEASE_REQUEST_MISSING, 읽기 실패는 오류로 거부한다.
  */
 @Service
-public class DatapackReleaseCallbackService {
+public class DatapackReleaseCallbackService implements InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(DatapackReleaseCallbackService.class);
 
@@ -56,7 +58,8 @@ public class DatapackReleaseCallbackService {
 
     private final DatapackReleaseRequestRepository repository;
     private final CallbackSignature signature;
-    private final Clock clock;
+    private final Supplier<Clock> clockSupplier;
+    private volatile Clock clock;
     private final DatapackReleaseChannelCommandPort channelCommandPort;
     private final DatapackReleasePromoteDelegate promoteDelegate;
     private final DatapackReleaseDeliveryRepository deliveryRepository;
@@ -72,12 +75,26 @@ public class DatapackReleaseCallbackService {
         PlatformTransactionManager transactionManager) {
         this.repository = repository;
         this.signature = signature;
-        this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+        this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
         this.channelCommandPort = channelCommandPort;
         this.promoteDelegate = promoteDelegate;
         this.deliveryRepository = deliveryRepository;
         this.releaseCatalog = releaseCatalog;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    @Override
+    public void afterPropertiesSet() {
+        clock();
+    }
+
+    private Clock clock() {
+        Clock resolved = clock;
+        if (resolved == null) {
+            resolved = clockSupplier.get();
+            clock = resolved;
+        }
+        return resolved;
     }
 
     public CallbackResult receive(CallbackCommand cmd) {
@@ -111,7 +128,7 @@ public class DatapackReleaseCallbackService {
 		if (existingSequence.isPresent()
 			&& !existingSequence.get().manifestSha256().equals(cmd.manifestSha256())) {
 			if (existingSequence.get().state() != State.DELIVERED) {
-				var now = LocalDateTime.now(clock);
+				var now = LocalDateTime.now(clock());
 				deliveryRepository.mark(existingSequence.get().idempotencyKey(), State.DEAD_LETTER,
 					existingSequence.get().attempts(), null, "CONFLICT",
 					"MANIFEST_IDENTITY_MISMATCH", now);
@@ -127,7 +144,7 @@ public class DatapackReleaseCallbackService {
 				if (state != State.DELIVERED) {
 					deliveryRepository.mark(existingSequence.get().idempotencyKey(), State.DEAD_LETTER,
 						existingSequence.get().attempts(), null, "CONFLICT", "CHANNEL_MISMATCH",
-						LocalDateTime.now(clock));
+						LocalDateTime.now(clock()));
 				}
 				return new CallbackResult("DEAD_LETTER", false);
 			}
@@ -143,7 +160,7 @@ public class DatapackReleaseCallbackService {
 
 	private CallbackResult receiveVerified(CallbackCommand cmd, CanonicalFields fields,
 		PublishedCatalogValidation catalogValidation) {
-        var now = LocalDateTime.now(clock);
+        var now = LocalDateTime.now(clock());
         var existingSequence = deliveryRepository.findByRequestAndSequence(
             cmd.releaseRequestId(), cmd.releaseSequence());
         if (existingSequence.isPresent()
@@ -303,7 +320,7 @@ public class DatapackReleaseCallbackService {
 			throw new IllegalStateException("callback not accepted from state: " + request.status());
 		}
 
-		var now = LocalDateTime.now(clock);
+		var now = LocalDateTime.now(clock());
 		var updated = pass
 			? request.markPublished(cmd.workflowRunUrl(), now)
 			: request.markFailed("publish " + cmd.publishStatus(), now);
@@ -405,7 +422,7 @@ public class DatapackReleaseCallbackService {
 
 	@Transactional
 	public CallbackResult reconcile(DatapackReleaseDelivery delivery, CatalogIdentity catalog) {
-		var now = LocalDateTime.now(clock);
+		var now = LocalDateTime.now(clock());
 		if (!catalog.signatureValid()
 			|| catalog.releaseSequence() != delivery.releaseSequence()
 			|| !delivery.releaseRequestId().equals(catalog.releaseRequestId())

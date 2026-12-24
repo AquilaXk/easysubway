@@ -78,6 +78,16 @@ class JdbcAdRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("음수 eventDailyCap은 빈 초기화에서 fail-fast로 거부한다")
+	void rejectsNegativeEventDailyCapDuringInitialization() {
+		var invalid = new JdbcAdRepository(jdbcTemplate, -1);
+
+		assertThatThrownBy(invalid::afterPropertiesSet)
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessage("eventDailyCap must not be negative");
+	}
+
+	@Test
 	@DisplayName("예상하지 못한 DB failure는 익명 no-op으로 숨기지 않는다")
 	void propagatesUnexpectedDatabaseFailure() {
 		jdbcTemplate.execute("DROP TABLE ad_event_daily");

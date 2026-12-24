@@ -6,24 +6,41 @@ import com.easysubway.datapack.application.port.out.DatapackReleaseChannelComman
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.function.Supplier;
 import com.easysubway.common.domain.Sha256Hex;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DatapackReleaseChannelCommandService {
+public class DatapackReleaseChannelCommandService implements InitializingBean {
 
 
 	private final DatapackReleaseChannelCommandPort repository;
-	private final Clock clock;
+	private final Supplier<Clock> clockSupplier;
+	private volatile Clock clock;
 
 	public DatapackReleaseChannelCommandService(
 		DatapackReleaseChannelCommandPort repository,
 		ObjectProvider<Clock> clockProvider
 	) {
 		this.repository = repository;
-		this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		clock();
+	}
+
+	private Clock clock() {
+		Clock resolved = clock;
+		if (resolved == null) {
+			resolved = clockSupplier.get();
+			clock = resolved;
+		}
+		return resolved;
 	}
 
 	@Transactional
@@ -61,7 +78,7 @@ public class DatapackReleaseChannelCommandService {
 			ensureRollbackTarget(channel, command);
 		}
 
-		var now = LocalDateTime.now(clock);
+		var now = LocalDateTime.now(clock());
 		var eventId = "release-channel-event-" + UUID.randomUUID();
 		repository.updateChannel(
 			command.channel(),

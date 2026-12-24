@@ -14,26 +14,43 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackReleaseBlockerSummaryUseCase {
+public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackReleaseBlockerSummaryUseCase, InitializingBean {
 
 	private final JdbcTemplate jdbcTemplate;
-	private final Clock clock;
+	private final Supplier<Clock> clockSupplier;
+	private volatile Clock clock;
 
 	@Autowired
 	public JdbcDatapackReleaseBlockerSummaryRepository(DataSource dataSource, ObjectProvider<Clock> clockProvider) {
 		this.jdbcTemplate = new JdbcTemplate(dataSource);
-		this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		clock();
+	}
+
+	private Clock clock() {
+		Clock resolved = clock;
+		if (resolved == null) {
+			resolved = clockSupplier.get();
+			clock = resolved;
+		}
+		return resolved;
 	}
 
 	public DatapackReleaseBlockerSummary summarize() {
-		LocalDateTime evaluationAt = LocalDateTime.now(clock);
+		LocalDateTime evaluationAt = LocalDateTime.now(clock());
 		Optional<CandidateGateSummary> candidate = latestCandidate();
 		long candidateGateBlockers = candidate.map(CandidateGateSummary::blockerCount).orElse(0L);
 		long aliasBlockers = count("""
@@ -117,7 +134,7 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 	}
 
 	public StationReleaseBlockerSummary summarizeStation(String stationId) {
-		LocalDateTime evaluationAt = LocalDateTime.now(clock);
+		LocalDateTime evaluationAt = LocalDateTime.now(clock());
 		StationBlockerCounts facilityCounts = countStationFacilityBlockers(stationId, evaluationAt);
 		StationBlockerCounts routeCounts = countStationRouteGateBlockers(stationId);
 		long totalBlockers = facilityCounts.blockerCount() + routeCounts.blockerCount();

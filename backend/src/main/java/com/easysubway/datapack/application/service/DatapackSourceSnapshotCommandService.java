@@ -10,6 +10,8 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -18,11 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-public class DatapackSourceSnapshotCommandService {
+public class DatapackSourceSnapshotCommandService implements InitializingBean {
 
 	private final JdbcDataSourceSnapshotRepository snapshotRepository;
 	private final TransactionTemplate eventInsertTransaction;
-	private final Clock clock;
+	private final Supplier<Clock> clockSupplier;
+	private volatile Clock clock;
 	private final ObjectMapper objectMapper;
 	private final DatapackSourceGovernancePolicy governancePolicy;
 
@@ -36,9 +39,23 @@ public class DatapackSourceSnapshotCommandService {
 		this.snapshotRepository = snapshotRepository;
 		this.eventInsertTransaction = new TransactionTemplate(transactionManager);
 		this.eventInsertTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
-		this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
 		this.objectMapper = objectMapper;
 		this.governancePolicy = governancePolicy;
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		clock();
+	}
+
+	private Clock clock() {
+		Clock resolved = clock;
+		if (resolved == null) {
+			resolved = clockSupplier.get();
+			clock = resolved;
+		}
+		return resolved;
 	}
 
 	@Transactional
@@ -155,7 +172,7 @@ public class DatapackSourceSnapshotCommandService {
 			command.requestedBy(),
 			command.reason(),
 			command.idempotencyKey(),
-			LocalDateTime.now(clock)
+			LocalDateTime.now(clock())
 		));
 		return Boolean.TRUE.equals(inserted);
 	}

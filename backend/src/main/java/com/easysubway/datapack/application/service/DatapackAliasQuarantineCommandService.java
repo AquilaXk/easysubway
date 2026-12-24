@@ -4,28 +4,45 @@ import com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueR
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DatapackAliasQuarantineCommandService {
+public class DatapackAliasQuarantineCommandService implements InitializingBean {
 
 	private final JdbcAliasQuarantineQueueRepository repository;
-	private final Clock clock;
+	private final Supplier<Clock> clockSupplier;
+	private volatile Clock clock;
 
 	public DatapackAliasQuarantineCommandService(
 		JdbcAliasQuarantineQueueRepository repository,
 		ObjectProvider<Clock> clockProvider
 	) {
 		this.repository = repository;
-		this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		clock();
+	}
+
+	private Clock clock() {
+		Clock resolved = clock;
+		if (resolved == null) {
+			resolved = clockSupplier.get();
+			clock = resolved;
+		}
+		return resolved;
 	}
 
 	@Transactional
 	public void reviewAlias(String aliasId, AliasReviewCommand command) {
 		command.validate();
-		int updated = repository.reviewAlias(aliasId, command.approvalStatus(), command.reviewedBy(), LocalDateTime.now(clock));
+		int updated = repository.reviewAlias(aliasId, command.approvalStatus(), command.reviewedBy(), LocalDateTime.now(clock()));
 		if (updated != 1) {
 			throw new IllegalArgumentException("pending alias approval not found: " + aliasId);
 		}
@@ -34,7 +51,7 @@ public class DatapackAliasQuarantineCommandService {
 	@Transactional
 	public void resolveQuarantine(String recordId, QuarantineResolutionCommand command) {
 		command.validate();
-		var resolvedAt = LocalDateTime.now(clock);
+		var resolvedAt = LocalDateTime.now(clock());
 		int updated = repository.resolveQuarantine(recordId, command.resolvedBy(), resolvedAt);
 		if (updated != 1) {
 			throw new IllegalArgumentException("open quarantine record not found: " + recordId);

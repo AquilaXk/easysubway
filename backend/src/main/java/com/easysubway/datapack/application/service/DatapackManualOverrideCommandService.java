@@ -3,24 +3,41 @@ package com.easysubway.datapack.application.service;
 import com.easysubway.datapack.adapter.out.persistence.JdbcManualOverrideLedgerRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.function.Supplier;
 import com.easysubway.common.domain.Sha256Hex;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DatapackManualOverrideCommandService {
+public class DatapackManualOverrideCommandService implements InitializingBean {
 
 
 	private final JdbcManualOverrideLedgerRepository repository;
-	private final Clock clock;
+	private final Supplier<Clock> clockSupplier;
+	private volatile Clock clock;
 
 	public DatapackManualOverrideCommandService(
 		JdbcManualOverrideLedgerRepository repository,
 		ObjectProvider<Clock> clockProvider
 	) {
 		this.repository = repository;
-		this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+		this.clockSupplier = () -> clockProvider.getIfAvailable(Clock::systemUTC);
+	}
+
+	@Override
+	public void afterPropertiesSet() {
+		clock();
+	}
+
+	private Clock clock() {
+		Clock resolved = clock;
+		if (resolved == null) {
+			resolved = clockSupplier.get();
+			clock = resolved;
+		}
+		return resolved;
 	}
 
 	@Transactional
@@ -41,14 +58,14 @@ public class DatapackManualOverrideCommandService {
 			command.strictRouteEligible(),
 			command.effectiveFrom(),
 			command.expiresAt(),
-			LocalDateTime.now(clock)
+			LocalDateTime.now(clock())
 		);
 	}
 
 	@Transactional
 	public void approve(String overrideId, ManualOverrideDecisionCommand command) {
 		command.validate();
-		int updated = repository.approve(overrideId, command.actor(), LocalDateTime.now(clock));
+		int updated = repository.approve(overrideId, command.actor(), LocalDateTime.now(clock()));
 		if (updated != 1) {
 			throw new IllegalArgumentException("pending manual override cannot be approved: " + overrideId);
 		}
