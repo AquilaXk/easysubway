@@ -11,15 +11,15 @@
     "inputs": {
       "targets": {
         "path": "tools/datapack/nationwide-coverage-targets.json",
-        "sha256": "cb13d06709d1f42dd3370af419f4905edd1c783f0d73d34c93437ae5b780a302"
+        "sha256": "76fae4cdf788fd3deda32886e860a139548f16056e22fb5b8fa3180791e0a2f0"
       },
       "tally": {
         "path": "tools/datapack/reports/nationwide-coverage-tally.json",
-        "sha256": "c1d3ffb1d1bbef3e4a442f70fd30ce15ed7081913ea378e8229913351fce1af8"
+        "sha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421"
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "07172328e98eb3516ec083aa53070c64ce54bbc3ed417e850f97a53f6809de91"
+        "sha256": "ec47a211c6c937eff47a9e60487712375aab21e668e641e590f7251b72a9f262"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -31,11 +31,11 @@
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "9a5e3488dc6ac1bb7ff3a3493ed53788a0f82e0f550ef74a23d19753d7dd1b62",
-        "fanInSha256": "cb05cae21f807cdc14cfdbea5285380d738df3c845faddc32dc8dc3c8ca12d56",
+        "sha256": "2f85f03018893779f45872153c12a9a30358eea8609a8e87f7989a1474124223",
+        "fanInSha256": "cbab9741084022fe141707da0316915c6e5108c08192ce7f733ca79eb4620461",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
         "sourceSetSha256": "965b3b27d905b3bd2ffb4999c0e6dfdfb3435e033b3e61c93cfd7b914c897d07",
-        "regionalMatrixSha256": "c1d3ffb1d1bbef3e4a442f70fd30ce15ed7081913ea378e8229913351fce1af8"
+        "regionalMatrixSha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421"
       }
     }
   },
@@ -26461,6 +26461,11 @@
                   "kind": "routeMapAdmissionEvidence",
                   "capturedAt": "2026-07-24T03:00:00.000Z",
                   "freshUntil": "2027-07-24T03:00:00.000Z"
+                },
+                {
+                  "kind": "stationExitAdmissionEvidence",
+                  "capturedAt": "2026-07-24T03:00:00.000Z",
+                  "freshUntil": "2027-07-24T03:00:00.000Z"
                 }
               ],
               "currentHead": null
@@ -27361,6 +27366,11 @@
                   "kind": "routeMapAdmissionEvidence",
                   "capturedAt": "2026-07-24T03:00:00.000Z",
                   "freshUntil": "2027-07-24T03:00:00.000Z"
+                },
+                {
+                  "kind": "stationExitAdmissionEvidence",
+                  "capturedAt": "2026-07-24T03:00:00.000Z",
+                  "freshUntil": "2027-07-24T03:00:00.000Z"
                 }
               ],
               "currentHead": null
@@ -28259,6 +28269,11 @@
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
+                  "capturedAt": "2026-07-24T03:00:00.000Z",
+                  "freshUntil": "2027-07-24T03:00:00.000Z"
+                },
+                {
+                  "kind": "stationExitAdmissionEvidence",
                   "capturedAt": "2026-07-24T03:00:00.000Z",
                   "freshUntil": "2027-07-24T03:00:00.000Z"
                 }

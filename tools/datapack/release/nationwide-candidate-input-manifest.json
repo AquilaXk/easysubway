@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261224-seq227",
-  "candidateBuildSpecSha256": "78d06c0d7dce3a197667bbf5f860706d92a187b86757b37e3d631b60b17839f3",
-  "preparationSha256": "8d3b7aebcf1e85e52d025acd85f54a6c2db612deaa9bc404f2788d9e60f7d899",
-  "fanInSha256": "9a5e3488dc6ac1bb7ff3a3493ed53788a0f82e0f550ef74a23d19753d7dd1b62",
+  "candidateId": "nationwide-candidate-20261224-seq228",
+  "candidateBuildSpecSha256": "6211690b76e94658c01b2922f822db2a119033d1114139a1e47dce27164ab97a",
+  "preparationSha256": "0cf7b0c3740b7a665edc406302f9e0e5fa8afbaa9464f8e8492ddf08da679885",
+  "fanInSha256": "2f85f03018893779f45872153c12a9a30358eea8609a8e87f7989a1474124223",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -29,8 +29,8 @@
     },
     {
       "path": "tools/datapack/nationwide-coverage-targets.json",
-      "sha256": "cb13d06709d1f42dd3370af419f4905edd1c783f0d73d34c93437ae5b780a302",
-      "byteSize": 18670
+      "sha256": "76fae4cdf788fd3deda32886e860a139548f16056e22fb5b8fa3180791e0a2f0",
+      "byteSize": 18691
     },
     {
       "path": "tools/datapack/official-od-fare-admission.json",
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "9a5e3488dc6ac1bb7ff3a3493ed53788a0f82e0f550ef74a23d19753d7dd1b62",
+      "sha256": "2f85f03018893779f45872153c12a9a30358eea8609a8e87f7989a1474124223",
       "byteSize": 36816
     },
     {
@@ -79,7 +79,7 @@
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
-      "sha256": "c1d3ffb1d1bbef3e4a442f70fd30ce15ed7081913ea378e8229913351fce1af8",
+      "sha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421",
       "byteSize": 222917
     },
     {
@@ -89,8 +89,8 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "07172328e98eb3516ec083aa53070c64ce54bbc3ed417e850f97a53f6809de91",
-      "byteSize": 433312
+      "sha256": "ec47a211c6c937eff47a9e60487712375aab21e668e641e590f7251b72a9f262",
+      "byteSize": 435099
     },
     {
       "path": "tools/datapack/sources/busan-transportation-accessibility-1ad5cd17d8ba1709e61955845a18dfa477c678a72b3d955a389d1cee337c0613-20261223.json",
@@ -136,6 +136,11 @@
       "path": "tools/datapack/sources/daegu-transportation-accessibility-79cf3d9dff0c774cc56f2490aaef520c5ee82b87b3c2a728066626fb1008de21-20261223.json",
       "sha256": "b5a5628d7d8a0d2103be841b860d3e9535aed08dcf7894ec927fabe59600f4eb",
       "byteSize": 27934
+    },
+    {
+      "path": "tools/datapack/sources/daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4.json",
+      "sha256": "8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4",
+      "byteSize": 129275
     },
     {
       "path": "tools/datapack/sources/daejeon-transportation-accessibility-c0a75a9223e4c80a7a26fdfdbb000fdaad678aed0cb9c62635b3be90136183bd-20261223.json",

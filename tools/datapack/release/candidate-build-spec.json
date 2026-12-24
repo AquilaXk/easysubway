@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261224-seq227",
-  "publishedAt": "2026-12-24T14:09:00.412Z",
-  "releaseSequence": 227,
-  "builderGitSha": "c54b11cf5cb17a0043ec7d4fa34f2f3d295593f0",
+  "candidateId": "nationwide-candidate-20261224-seq228",
+  "publishedAt": "2026-12-24T14:34:37.222Z",
+  "releaseSequence": 228,
+  "builderGitSha": "138426d671ee6b4e4e19c5bd703ff96f2ea3c73e",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "29b7943eac10c22e152ca1c099f69c9d69c38058afd689a52241be03e4e00b23",
+  "fixtureSha256": "347c966841f7dfe9d364db9d91d352753775cf986035a95dc667b3810eaa9166",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -664,14 +664,14 @@
     }
   ],
   "sourceSnapshotSetHash": "d075eea15057d400efcb65475713173eb14e2901faa7f1c7a7545596f55d8eb8",
-  "sourceInventorySha256": "4a3789357dda8b5fccb05ad22b137a44d88216f0dc32174488dfb02b378d401e",
+  "sourceInventorySha256": "f277787d34803a69c7e4b667875546723910829abd36c0441154472048392d7e",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
   },
   "productionScopePolicy": {
     "path": "tools/datapack/nationwide-coverage-targets.json",
-    "sha256": "cb13d06709d1f42dd3370af419f4905edd1c783f0d73d34c93437ae5b780a302"
+    "sha256": "76fae4cdf788fd3deda32886e860a139548f16056e22fb5b8fa3180791e0a2f0"
   },
   "productionScopeId": "nationwide_routing_android_v1",
   "networkEdgeEvidence": {
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "07172328e98eb3516ec083aa53070c64ce54bbc3ed417e850f97a53f6809de91"
+      "sha256": "ec47a211c6c937eff47a9e60487712375aab21e668e641e590f7251b72a9f262"
     }
   },
   "officialOdFareEvidence": {
