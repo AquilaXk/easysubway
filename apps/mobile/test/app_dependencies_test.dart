@@ -58,7 +58,12 @@ void main() {
           .map((paragraph) => paragraph.text)
           .join('\n');
       expect(flatbushText, contains('ISC License'));
-      expect(flatbushText, contains('Vladimir Agafonkin'));
+      expect(flatbushText, contains('Copyright (c) 2022, Vladimir Agafonkin'));
+      expect(flatbushText, isNot(contains('Copyright (c) 2018')));
+
+      final notices = File('../../THIRD_PARTY_NOTICES.md').readAsStringSync();
+      expect(notices, contains('Copyright (c) 2022, Vladimir Agafonkin'));
+      expect(notices, isNot(contains('Copyright (c) 2018 Vladimir Agafonkin')));
 
       final tablerEntry = licenses.firstWhere(
         (entry) => entry.packages.contains('tabler-icons'),

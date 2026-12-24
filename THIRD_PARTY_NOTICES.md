@@ -60,13 +60,13 @@ SOFTWARE.
 - **Version**: 4.4.0
 - **Upstream**: https://github.com/mourner/flatbush
 - **License**: ISC License
-- **Copyright**: Copyright (c) 2018 Vladimir Agafonkin
+- **Copyright**: Copyright (c) 2022, Vladimir Agafonkin
 - **Ported In**: `apps/mobile/lib/features/network_map/domain/flatbush_spatial_index.dart`
 
 ```text
 ISC License
 
-Copyright (c) 2018 Vladimir Agafonkin
+Copyright (c) 2022, Vladimir Agafonkin
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice

@@ -271,7 +271,7 @@ Changes: converted from SVG to PNG and colorized for EasySubway.
       '''
 ISC License
 
-Copyright (c) 2018 Vladimir Agafonkin
+Copyright (c) 2022, Vladimir Agafonkin
 Source: https://github.com/mourner/flatbush (v4.4.0)
 
 Permission to use, copy, modify, and/or distribute this software for any purpose

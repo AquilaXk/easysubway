@@ -1,5 +1,5 @@
 // Ported from mourner/flatbush (v4.4.0) under the ISC License.
-// Copyright (c) 2018 Vladimir Agafonkin
+// Copyright (c) 2022, Vladimir Agafonkin
 // See THIRD_PARTY_NOTICES.md in the repository root for full license texts.
 
 import 'dart:math' as math;
