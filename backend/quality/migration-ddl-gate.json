@@ -119,6 +119,10 @@
     {
       "file": "V92__drop_wrong_user_activity_index.sql",
       "sha256": "e7c3bd8eade4231d7ca614e560ffec12efeb3aacc80efa28c0d35c50f9f60dd9"
+    },
+    {
+      "file": "V93__service_notice_partial_index.sql",
+      "sha256": "5729be76ac9cd9e8c3eb33d71ba17c5a521377d5ba2457fcfec50344d1653742"
     }
   ],
   "allowlist": [
@@ -198,6 +202,13 @@
       "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
       "expiresAt": "2030-01-01T00:00:00.000Z",
       "sha256": "e7c3bd8eade4231d7ca614e560ffec12efeb3aacc80efa28c0d35c50f9f60dd9"
+    },
+    {
+      "file": "V93__service_notice_partial_index.sql",
+      "reason": "V85 idx_service_notice_unpublished_published 전체 인덱스를 findActiveAt의 unpublished_at IS NULL 조건과 일치하는 부분 인덱스로 CONCURRENTLY 대체한다. 신규 부분 인덱스를 먼저 만든 뒤 기존 인덱스를 제거하며 테이블·데이터·기준선 V45 인덱스는 유지한다. WHERE와 DROP INDEX 구문은 DDL 게이트 분류기가 지원하지 않는다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "5729be76ac9cd9e8c3eb33d71ba17c5a521377d5ba2457fcfec50344d1653742"
     }
   ]
 }
