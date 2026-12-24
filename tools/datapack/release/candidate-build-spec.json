@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261224-seq231",
-  "publishedAt": "2026-12-24T17:42:10.378Z",
-  "releaseSequence": 231,
-  "builderGitSha": "38db6f01356cda9967bef5e8036fb4a26a5dccf6",
+  "candidateId": "nationwide-candidate-20261224-seq232",
+  "publishedAt": "2026-12-24T20:10:37.280Z",
+  "releaseSequence": 232,
+  "builderGitSha": "6a1b788f984c90ded5b3b6d3073a9e35d419f427",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "bde3cd99e7b2b283051d8861ddf3ca1674b785a666c0b85643e22d3afa3184a8",
+  "fixtureSha256": "ac30bef203b8df15426b33ffbb1a49b6c36e25f20d22061cc6a12a29a7c3b8d5",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -66,9 +66,9 @@
     "seoul-metro-route-map-positions-current-20261222T214743014Z",
     "molit-urban-rail-full-route-current-20261222T214743014Z",
     "capital-route-topology-20261223",
-    "kric-station-convenience-standard-20261224T001734153Z",
     "seoul-metro-accessibility-20261224T090906914Z",
-    "kric-nationwide-timetable-file-f48a1d64e202ac010e22bcec934e1c0ffba619fb3ec8af21ef381487d4b0f127"
+    "kric-nationwide-timetable-file-f48a1d64e202ac010e22bcec934e1c0ffba619fb3ec8af21ef381487d4b0f127",
+    "kric-station-convenience-standard-20261224T195810624Z"
   ],
   "sourceSnapshots": [
     {
@@ -607,23 +607,6 @@
       ]
     },
     {
-      "snapshotId": "kric-station-convenience-standard-20261224T001734153Z",
-      "sourceId": "kric-station-convenience-standard",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-station-convenience-standard/20261224/8723cb0cc572de98b0b077f7ab61c5bcbea51861995da12b2a4f959bf1903994.json",
-      "rawSha256": "8723cb0cc572de98b0b077f7ab61c5bcbea51861995da12b2a4f959bf1903994",
-      "redactedRequestFingerprint": "6c1009987c22a0b3d3224ea79ce08dc89e0dc5120c90f993d24de218152b23a3",
-      "schemaFingerprint": "6cf45df8488510187063c4b7396ca9628295d6961becdcf1de87f2ae521e8591",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-03-24T00:17:34.153Z",
-      "rawRetentionExpiresAt": "2027-03-24T00:17:34.153Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407"
-    },
-    {
       "snapshotId": "seoul-metro-accessibility-20261224T090906914Z",
       "sourceId": "seoul-metro-accessibility",
       "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-accessibility/20261224/eb906bb9a7aaef9202761034f6c43235a24f91b892db2fbc862cd92700c14570.json",
@@ -661,10 +644,27 @@
           "sha256": "fce5103c528808dd9eeae4dbd3c259412806c39323238fd4232ab05635875131"
         }
       ]
+    },
+    {
+      "snapshotId": "kric-station-convenience-standard-20261224T195810624Z",
+      "sourceId": "kric-station-convenience-standard",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-station-convenience-standard/20261224/2845cee85a33b78bba7bfd90409b1cb56e825c780fc09d5bd776540054fa0f8d.json",
+      "rawSha256": "2845cee85a33b78bba7bfd90409b1cb56e825c780fc09d5bd776540054fa0f8d",
+      "redactedRequestFingerprint": "6c1009987c22a0b3d3224ea79ce08dc89e0dc5120c90f993d24de218152b23a3",
+      "schemaFingerprint": "6cf45df8488510187063c4b7396ca9628295d6961becdcf1de87f2ae521e8591",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-03-24T19:58:10.624Z",
+      "rawRetentionExpiresAt": "2027-03-24T19:58:10.624Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407"
     }
   ],
-  "sourceSnapshotSetHash": "339fcd4fc93a880dc075200774dc0c436dfd663d932a176625ce12cb6f747bb5",
-  "sourceInventorySha256": "22cb48c981f4134020a432bf9b043eb31e8840d5a56d1d6b169643a48ada2dda",
+  "sourceSnapshotSetHash": "220cb2de5c03240ffb12ca144cf2312ae70af002fa0abbf4e959d2af16b010f0",
+  "sourceInventorySha256": "a36354626556174d30d1e91993fa05fb9e9327e2c1873dfb1994c103a7b8f200",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "544a953bb28a0519ed0dcdfb92f114be0883021ac7240919f94ee1b7ffca4148"
+      "sha256": "a5b194c58a1adb4ec32cccff045acba2de21ad9c240daafb652f01f8cc4476ba"
     }
   },
   "officialOdFareEvidence": {
@@ -760,7 +760,7 @@
   "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json",
   "itxTopologyEvidenceSha256": "8c57aa23bb6635cdc72bbfcba30bf664489c244e311694c831888a1d5cda8113",
   "approvedAliasLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
-  "facilityEvidenceLedgerHash": "58d7b6ea9527c2cdc5a91c65ead6baeb29b84a10b9c54ce774fea230bd67ccb0",
+  "facilityEvidenceLedgerHash": "6415a1c37f79494c3fc4fad8b3146f615e5efb6ae08acd72c8d694c9cce074f7",
   "routeEvidenceLedgerHash": "bdf0c82069a5a8993ce958fd4ee03259c10886f19286f2e2a5f8e2107ce2c7c4",
   "approvedOverrideSetHash": "ee5364319442d0bb4590d83e149631635c65ab59f1f3254fdbf196e04ec0f3cd"
 }
