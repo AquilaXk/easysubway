@@ -372,6 +372,42 @@ class DatabaseMigrationContainerTest {
 	}
 
 	@Test
+	@DisplayName("PostgreSQL V91은 FAILED 푸시 outbox 최신 조회용 부분 인덱스를 만든다")
+	void postgresqlV91CreatesFailedPushOutboxPartialIndex() {
+		String schema = "push_outbox_failed_index_" + System.nanoTime();
+		var dataSource = new DriverManagerDataSource(
+			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+		flyway(dataSource, "classpath:db/migration/postgresql", schema)
+			.target(MigrationVersion.fromVersion("90"))
+			.load()
+			.migrate();
+
+		migrate(dataSource, "classpath:db/migration/postgresql", schema);
+
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+		Map<String, Object> index = jdbcTemplate.queryForMap("""
+			SELECT i.indisvalid,
+				i.indisready,
+				LOWER(pg_get_indexdef(i.indexrelid)) AS index_def,
+				LOWER(pg_get_expr(i.indpred, i.indrelid)) AS predicate
+			FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_push_notification_outbox_failed_created'
+			""", schema);
+
+		assertThat(index.get("indisvalid")).isEqualTo(true);
+		assertThat(index.get("indisready")).isEqualTo(true);
+		assertThat((String) index.get("index_def"))
+			.contains("using btree (created_at desc, notification_id desc)")
+			.contains("where");
+		assertThat((String) index.get("predicate"))
+			.contains("status")
+			.contains("'failed'");
+	}
+
+	@Test
 	@DisplayName("PostgreSQL transaction 안의 동일 callback replay는 오류 없이 한 row로 수렴한다")
 	void postgresqlCallbackReplayIsIdempotentInsideTransaction() {
 		String schema = "datapack_callback_replay_" + System.nanoTime();

@@ -111,6 +111,10 @@
     {
       "file": "V90__drop_duplicate_transit_stop_times_index.sql",
       "sha256": "1a8c7193eb45da0056db9fe6999f1af12184008afc007dab7060b8d36acc90e9"
+    },
+    {
+      "file": "V91__push_notification_outbox_failed_created_index.sql",
+      "sha256": "090df0854ef4d136a5c0d994f28f58809977b999c47bd1f5346c71e4f25e657f"
     }
   ],
   "allowlist": [
@@ -176,6 +180,13 @@
       "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
       "expiresAt": "2030-01-01T00:00:00.000Z",
       "sha256": "1a8c7193eb45da0056db9fe6999f1af12184008afc007dab7060b8d36acc90e9"
+    },
+    {
+      "file": "V91__push_notification_outbox_failed_created_index.sql",
+      "reason": "실패 푸시 알림 최신 조회 전용 additive 부분 인덱스를 CONCURRENTLY로 생성한다. WHERE status = 'FAILED' 구문은 DDL 게이트 분류기가 지원하지 않지만 테이블·데이터·기존 인덱스를 변경하지 않는다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "090df0854ef4d136a5c0d994f28f58809977b999c47bd1f5346c71e4f25e657f"
     }
   ]
 }
