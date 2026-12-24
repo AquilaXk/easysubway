@@ -634,6 +634,7 @@ test("changed executable set은 present SF의 exact DA hit·miss만 사용한다
   });
   assert.deepEqual(productionDiffCalls.map((args) => args.find((arg) => ["--name-status", "--numstat", "--unified=0"].includes(arg))).sort(), ["--name-status", "--name-status", "--numstat", "--numstat", "--unified=0"]);
   assert.deepEqual(productionDiffCalls.map((args) => args.find((arg) => arg.startsWith("--find-renames="))).sort(), ["--find-renames=75%", "--find-renames=75%", "--find-renames=75%", "--find-renames=90%", "--find-renames=90%"]);
+  for (const args of productionDiffCalls) assert.ok(args.includes("--unified=0"), `missing --unified=0: ${args.join(" ")}`);
   for (const args of productionDiffCalls) assert.deepEqual(args.slice(-3), [range, "--", ":(glob)apps/mobile/lib/**/*.dart"]);
 });
 

@@ -232,7 +232,7 @@ function boundariesFor(file, policy) { const relative = file.slice("apps/mobile/
 const DART_DIFF_PATHSPEC = ":(glob)apps/mobile/lib/**/*.dart";
 const REVIEWED_RENAME_DISCOVERY_THRESHOLD = 75;
 const REVIEWED_SUB_90_RENAMES = [{ oldPath: "apps/mobile/lib/features/home/presentation/home_screen.dart", newPath: "apps/mobile/lib/app/home_screen.dart" }];
-function diffArgs(range, kind, extra = [], renameThreshold = 90) { return ["-c", "core.quotepath=false", "-c", "diff.renameLimit=10000", "diff", "--no-ext-diff", kind, `--find-renames=${renameThreshold}%`, `--find-copies=${renameThreshold}%`, "--find-copies-harder", "--diff-algorithm=myers", ...extra, range, "--", DART_DIFF_PATHSPEC]; }
+function diffArgs(range, kind, extra = [], renameThreshold = 90) { return ["-c", "core.quotepath=false", "-c", "diff.renameLimit=10000", "diff", "--no-ext-diff", kind, "--unified=0", `--find-renames=${renameThreshold}%`, `--find-copies=${renameThreshold}%`, "--find-copies-harder", "--diff-algorithm=myers", ...extra, range, "--", DART_DIFF_PATHSPEC]; }
 function structuralChanges(changes, expandedPairs = new Set()) {
   const entries = [];
   for (const change of changes) {
@@ -265,7 +265,7 @@ function patchHunks(patch, changes) { const byNew = new Map(changes.filter((entr
 export function changedExecutableLines(range, headSha, testedMergeSha, coverage, gitApi, excludedPaths = new Set()) {
   const strictChanges = diffChanges(gitApi, range, 90);
   const changes = acceptReviewedSub90Renames(strictChanges, diffChanges(gitApi, range, REVIEWED_RENAME_DISCOVERY_THRESHOLD));
-  const hunks = patchHunks(gitApi.text(diffArgs(range, "--unified=0", [], REVIEWED_RENAME_DISCOVERY_THRESHOLD)), changes); const entries = [];
+  const hunks = patchHunks(gitApi.text(diffArgs(range, "--patch", [], REVIEWED_RENAME_DISCOVERY_THRESHOLD)), changes); const entries = [];
   for (const change of changes) {
     if (change.newPath && excludedPaths.has(change.newPath)) continue;
     if (change.status === "DELETED") continue;
