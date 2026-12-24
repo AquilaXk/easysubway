@@ -50,7 +50,10 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
             val prefix = "widget_${widgetId}_"
             val stationId = widgetData.getString("${prefix}station_id", "").orEmpty()
             val lineId = widgetData.getString("${prefix}line_id", "").orEmpty()
-            val stationName = widgetData.getString("widget_${widgetId}_station_name", "역을 선택해 주세요").orEmpty()
+            val stationName = widgetData.getString(
+                "widget_${widgetId}_station_name",
+                context.getString(R.string.next_train_widget_select_station),
+            ).orEmpty()
             val lineName = widgetData.getString("${prefix}line_name", "").orEmpty()
             val status = widgetData.getString("${prefix}status", "timetableUnavailable").orEmpty()
             val configured = stationId.isNotBlank() && lineId.isNotBlank()
@@ -89,7 +92,13 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
                     R.id.widget_direction_column_2,
                     if (direction2.isBlank()) View.GONE else View.VISIBLE,
                 )
-                setTextViewText(R.id.widget_status, widgetData.getString("${prefix}status_label", "시간표를 확인할 수 없어요."))
+                setTextViewText(
+                    R.id.widget_status,
+                    widgetData.getString(
+                        "${prefix}status_label",
+                        context.getString(R.string.next_train_widget_status_unavailable),
+                    ),
+                )
                 setViewVisibility(
                     R.id.widget_departures,
                     if (status == "timetableUnavailable") View.GONE else View.VISIBLE,

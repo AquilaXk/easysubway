@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "쉬운 지하철";
+"NSLocationWhenInUseUsageDescription" = "앱을 사용하는 동안 가까운 역 찾기와 출구 도보 길안내에 사용합니다.";
+"NSPhotoLibraryUsageDescription" = "시설 상태를 신고할 때 사진을 첨부하는 데 사용합니다.";
+"NSCameraUsageDescription" = "시설 상태를 신고할 때 사진을 촬영하는 데 사용합니다.";

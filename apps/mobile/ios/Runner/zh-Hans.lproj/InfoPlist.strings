@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "轻松地铁";
+"NSLocationWhenInUseUsageDescription" = "在您使用应用期间，用于查找附近的车站和前往出口的步行指引。";
+"NSPhotoLibraryUsageDescription" = "报告设施状态时用于添加照片。";
+"NSCameraUsageDescription" = "报告设施状态时用于拍摄照片。";

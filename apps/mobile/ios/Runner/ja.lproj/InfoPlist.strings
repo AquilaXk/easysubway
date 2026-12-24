@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "かんたん地下鉄";
+"NSLocationWhenInUseUsageDescription" = "アプリの利用中に、近くの駅の検索と出口までの徒歩案内に使用します。";
+"NSPhotoLibraryUsageDescription" = "施設の状態を報告するときに写真を添付するために使用します。";
+"NSCameraUsageDescription" = "施設の状態を報告するときに写真を撮影するために使用します。";

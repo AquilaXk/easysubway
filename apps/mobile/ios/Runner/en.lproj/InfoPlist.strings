@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "EasySubway";
+"NSLocationWhenInUseUsageDescription" = "Used while you use the app to find nearby stations and walking directions to exits.";
+"NSPhotoLibraryUsageDescription" = "Used to attach a photo when you report a facility status.";
+"NSCameraUsageDescription" = "Used to take a photo when you report a facility status.";

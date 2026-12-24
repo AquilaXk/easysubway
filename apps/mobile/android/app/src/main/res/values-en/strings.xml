@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EasySubway</string>
+    <string name="next_train_widget_description">Next train at favorite stations</string>
+    <string name="next_train_widget_select_station">Select a station</string>
+    <string name="next_train_widget_status_unavailable">Couldn\'t check the timetable.</string>
+</resources>

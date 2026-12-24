@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">轻松地铁</string>
+    <string name="next_train_widget_description">收藏车站的下一班列车</string>
+    <string name="next_train_widget_select_station">选择车站</string>
+    <string name="next_train_widget_status_unavailable">无法确认时刻表。</string>
+</resources>
