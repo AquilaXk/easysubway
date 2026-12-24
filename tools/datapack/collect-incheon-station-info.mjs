@@ -386,6 +386,7 @@ export function parseIncheonStationInfoCsv(csvBytes) {
   if (scope.length !== EXPECTED_STATION_COUNT) {
     throw new Error(`Incheon station info scope count mismatch: ${scope.length}`);
   }
+  assertDistinctIncheonStationCoordinates(scope);
   if (new Set(scope.map(({ stationId }) => stationId)).size !== EXPECTED_UNIQUE_STATION_COUNT) {
     throw new Error("Incheon station info unique station count mismatch");
   }
@@ -545,6 +546,7 @@ export function validateIncheonStationInfoSnapshot(snapshot) {
     membershipKeys.add(key);
     membershipByKey.set(key, station);
   }
+  assertDistinctIncheonStationCoordinates(snapshot.scope);
   for (const [lineId, expected] of Object.entries(EXPECTED_LINE_STATION_COUNTS)) {
     const lineScope = snapshot.scope.filter((station) => station.lineId === lineId);
     if (lineScope.length !== expected) throw new Error(`invalid Incheon line scope: ${lineId}`);
@@ -624,6 +626,27 @@ export function requireCurrentIncheonStationCodeDerivations(snapshot) {
     throw new Error("current Incheon I210 official rename is required");
   }
   return snapshot;
+}
+
+// 같은 노선의 서로 다른 역이 완전히 같은 좌표를 가지면 제공기관 원본의 좌표
+// 행 복사 오류 등으로 보고 수집·검증을 fail-closed한다. 노선이 다르면 환승역이
+// 같은 좌표를 공유할 수 있으므로 lineId 단위로만 비교한다.
+function assertDistinctIncheonStationCoordinates(stations) {
+  const firstByLineAndCoordinate = new Map();
+  for (const station of stations) {
+    const key = `${station.lineId}\u0000${station.latitude}\u0000${station.longitude}`;
+    const existing = firstByLineAndCoordinate.get(key);
+    if (existing === undefined) {
+      firstByLineAndCoordinate.set(key, station);
+      continue;
+    }
+    if (existing.stationCode !== station.stationCode
+      || existing.stationName !== station.stationName) {
+      throw new Error(
+        `Incheon station info duplicate coordinates: ${existing.lineId}:${existing.stationCode}:${existing.stationName} and ${station.lineId}:${station.stationCode}:${station.stationName} at ${station.latitude},${station.longitude}`,
+      );
+    }
+  }
 }
 
 function deriveInternalStationCodes(lineId, rows) {
