@@ -171,32 +171,195 @@ export function parseRescuableTableNames(catalogDatabaseSource) {
   return parseDartStringSetConstant(catalogDatabaseSource, "rescuableCatalogTableNames");
 }
 
+const SQL_STATEMENT_START = new RegExp(
+  "^\\s*(?:"
+  + "WITH\\s+(?:RECURSIVE\\s+)?[a-z_][a-z0-9_]*\\s+AS\\b"
+  + "|INSERT\\s+(?:OR\\s+[a-z]+\\s+)?INTO\\b"
+  + "|REPLACE\\s+INTO\\b"
+  + "|DELETE\\s+FROM\\b"
+  + "|UPDATE\\s+(?:OR\\s+[a-z]+\\s+)?[a-z_][a-z0-9_]*\\s+SET\\b"
+  + "|CREATE\\s+(?:UNIQUE\\s+)?(?:TABLE|INDEX|VIEW|TRIGGER)\\b"
+  + "|ALTER\\s+TABLE\\b"
+  + "|DROP\\s+(?:TABLE|INDEX|VIEW|TRIGGER)\\b"
+  + ")",
+  "i",
+);
+// SQL 문법 키워드는 테이블 식별자가 아니다. `ON CONFLICT ... DO UPDATE SET`의 `set`,
+// `UPDATE OR IGNORE`의 `or`처럼 테이블 절 위치에 문법 토큰이 오는 경우를 거른다.
+const NON_IDENTIFIER_SQL_KEYWORDS = new Set([
+  "set",
+  "or",
+  "ignore",
+  "abort",
+  "fail",
+  "rollback",
+  "replace",
+  "values",
+  "select",
+  "from",
+  "where",
+  "join",
+  "on",
+  "using",
+]);
+
 /**
  * 앱 소스의 raw SQL이 참조하는 테이블 토큰을 훑는다(#2527).
  *
  * drift 선언 밖에서만 읽는 카탈로그 테이블이 계약 문서 없이 새로 생기면 판정 기준집합에서
- * 조용히 빠지므로, 계약 목록이 실제 코드와 어긋나면 게이트가 실패해야 한다. 주석은 제거하고
- * `FROM`·`JOIN`·`INTO`·`UPDATE`·`CREATE TABLE` 뒤의 식별자만 본다.
+ * 조용히 빠지므로, 계약 목록이 실제 코드와 어긋나면 게이트가 실패해야 한다. Dart 주석과
+ * 문자열 리터럴을 구분해 읽고, SQL 문장으로 시작하는 리터럴 안에서만 `FROM`·`JOIN`·`INTO`·
+ * `UPDATE`·`TABLE` 뒤의 식별자를 본다. 화면 문구·라이선스 고지·예외 메시지 같은 비SQL 문자열을
+ * 테이블로 오인하지 않기 위해서다.
  */
 export function scanRawSqlTableTokens(sources) {
   const pattern = /\b(?:FROM|JOIN|INTO|UPDATE|TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+([a-z_][a-z0-9_]*)/gi;
   const tokens = new Map();
   for (const { path: sourcePath, text } of sources) {
-    for (const [, token] of stripDartComments(text).matchAll(pattern)) {
-      const name = token.toLowerCase();
-      if (!tokens.has(name)) tokens.set(name, new Set());
-      tokens.get(name).add(sourcePath);
+    for (const literal of extractDartStringLiterals(text)) {
+      if (!looksLikeSqlStatement(literal)) continue;
+      for (const [, token] of literal.matchAll(pattern)) {
+        const name = token.toLowerCase();
+        if (NON_IDENTIFIER_SQL_KEYWORDS.has(name)) continue;
+        if (!tokens.has(name)) tokens.set(name, new Set());
+        tokens.get(name).add(sourcePath);
+      }
     }
   }
   return tokens;
 }
 
-function stripDartComments(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .split("\n")
-    .map((line) => line.replace(/(^|\s)\/\/.*$/, "$1"))
-    .join("\n");
+function looksLikeSqlStatement(literal) {
+  const text = literal.trim();
+  if (/^SELECT\b/i.test(text)) return looksLikeSelectQuery(text);
+  return SQL_STATEMENT_START.test(text);
+}
+
+// "Select the lines to exclude from route search." 같은 영문 UI 문구도 SELECT로 시작한다.
+// 투영 목록이 SQL 식별자·리터럴·함수 호출·별칭 형태인지 확인해 일반 문장과 가른다.
+function looksLikeSelectQuery(text) {
+  const match = /^SELECT\s+([\s\S]*?)\s+FROM\b/i.exec(text);
+  if (match == null) return false;
+  const projection = match[1].trim().replace(/^(?:DISTINCT|ALL)\s+/i, "");
+  const items = projection.split(",").map((item) => item.trim());
+  if (items.length === 0 || items.some((item) => item.length === 0)) return false;
+  return items.every((item) =>
+    /^[a-z_][a-z0-9_]*$/i.test(item)
+    || /^\d+$/.test(item)
+    || /[().*]/.test(item)
+    || /\bAS\b/i.test(item));
+}
+
+function extractDartStringLiterals(text) {
+  const literals = [];
+  let index = 0;
+  while (index < text.length) {
+    if (text.startsWith("//", index)) {
+      index = skipDartLineComment(text, index);
+      continue;
+    }
+    if (text.startsWith("/*", index)) {
+      index = skipDartBlockComment(text, index);
+      continue;
+    }
+    const literal = tryReadDartString(text, index);
+    if (literal == null) {
+      index += 1;
+      continue;
+    }
+    literals.push(literal.value);
+    index = literal.nextIndex;
+  }
+  return literals;
+}
+
+function skipDartLineComment(text, index) {
+  let cursor = index;
+  while (cursor < text.length && text[cursor] !== "\n") cursor += 1;
+  return cursor;
+}
+
+function skipDartBlockComment(text, index) {
+  let cursor = index + 2;
+  let depth = 1;
+  while (cursor < text.length && depth > 0) {
+    if (text.startsWith("/*", cursor)) {
+      depth += 1;
+      cursor += 2;
+    } else if (text.startsWith("*/", cursor)) {
+      depth -= 1;
+      cursor += 2;
+    } else {
+      cursor += 1;
+    }
+  }
+  return cursor;
+}
+
+function skipDartInterpolation(text, index) {
+  let cursor = index;
+  let depth = 1;
+  while (cursor < text.length && depth > 0) {
+    if (text.startsWith("//", cursor)) {
+      cursor = skipDartLineComment(text, cursor);
+      continue;
+    }
+    if (text.startsWith("/*", cursor)) {
+      cursor = skipDartBlockComment(text, cursor);
+      continue;
+    }
+    const nested = tryReadDartString(text, cursor);
+    if (nested != null) {
+      cursor = nested.nextIndex;
+      continue;
+    }
+    if (text[cursor] === "{") depth += 1;
+    if (text[cursor] === "}") depth -= 1;
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function tryReadDartString(text, index) {
+  const rawPrefix = (text[index] === "r" || text[index] === "R")
+    && (text[index + 1] === "'" || text[index + 1] === '"')
+    && (index === 0 || !/[A-Za-z0-9_$]/.test(text[index - 1]));
+  const quoteIndex = rawPrefix ? index + 1 : index;
+  const quote = text[quoteIndex];
+  if (quote !== "'" && quote !== '"') return null;
+  const triple = text[quoteIndex + 1] === quote && text[quoteIndex + 2] === quote;
+  const delimiter = triple ? quote.repeat(3) : quote;
+  return readDartString(text, quoteIndex + delimiter.length, delimiter, rawPrefix, triple);
+}
+
+function readDartString(text, startIndex, delimiter, raw, triple) {
+  let value = "";
+  let index = startIndex;
+  while (index < text.length) {
+    if (!raw && text[index] === "\\") {
+      value += text[index + 1] ?? "";
+      index += 2;
+      continue;
+    }
+    if (text.startsWith(delimiter, index)) {
+      return { value, nextIndex: index + delimiter.length };
+    }
+    if (!raw && text[index] === "$" && text[index + 1] === "{") {
+      index = skipDartInterpolation(text, index + 2);
+      value += "$";
+      continue;
+    }
+    if (!raw && text[index] === "$" && /[A-Za-z_]/.test(text[index + 1] ?? "")) {
+      index += 2;
+      while (index < text.length && /[A-Za-z0-9_]/.test(text[index])) index += 1;
+      value += "$";
+      continue;
+    }
+    if (!triple && text[index] === "\n") break;
+    value += text[index];
+    index += 1;
+  }
+  return { value, nextIndex: index };
 }
 
 /**
