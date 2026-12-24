@@ -13,8 +13,12 @@ import {
   normalizeStationNameKey,
   resolveStationLocalizedNames,
 } from "./lib/station-i18n-names.mjs";
+import { candidatePinnedJson, candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
+const STATION_I18N_SNAPSHOT_PATH = "tools/datapack/sources/kric-station-i18n-names-20261222.json";
+let pinnedReaderPromise;
+const readPinned = (relative) => (pinnedReaderPromise ??= candidatePinnedReader({ root })).then((read) => read(relative));
 
 test("역명 키는 괄호 부역명·역 접미사·공백·가운뎃점 차이를 정규화한다", () => {
   assert.equal(normalizeStationNameKey("경성대ㆍ부경대(동명대학교)"), "경성대.부경대");
@@ -75,9 +79,7 @@ test("역명 조인은 지역·노선으로 같은 이름 충돌을 가르고 �
 });
 
 test("역명 다국어 팩 적용은 빈 영어명만 채우고 기존 값과 미매칭 역을 보존한다", async () => {
-  const snapshot = assertValidStationI18nSnapshot(JSON.parse(
-    await readFile(path.join(root, "tools/datapack/sources/kric-station-i18n-names-20261222.json"), "utf8"),
-  ));
+  const snapshot = assertValidStationI18nSnapshot(await candidatePinnedJson(readPinned, STATION_I18N_SNAPSHOT_PATH));
   const pack = {
     lines: [
       { id: "line-1", nameKo: "수도권 1호선", nameEn: "" },
@@ -105,9 +107,7 @@ test("역명 다국어 팩 적용은 빈 영어명만 채우고 기존 값과 �
 });
 
 test("전국 후보 기준 팩 JSON은 번들 asset과 같은 역명 다국어 채움 수를 유지한다", async () => {
-  const snapshot = assertValidStationI18nSnapshot(JSON.parse(
-    await readFile(path.join(root, "tools/datapack/sources/kric-station-i18n-names-20261222.json"), "utf8"),
-  ));
+  const snapshot = assertValidStationI18nSnapshot(await candidatePinnedJson(readPinned, STATION_I18N_SNAPSHOT_PATH));
   const fixture = JSON.parse(await readFile(path.join(root, "tools/datapack/release/nationwide-production-canonical-pack.json"), "utf8"));
   const pack = fixture.packs[0];
   const countNames = (stations) => ({
@@ -128,9 +128,7 @@ test("전국 후보 기준 팩 JSON은 번들 asset과 같은 역명 다국어 �
 });
 
 test("공식 KRIC 다국어 snapshot과 번들 nationwide 팩의 커버리지·정제 상태를 검증한다", async () => {
-  const snapshot = assertValidStationI18nSnapshot(JSON.parse(
-    await readFile(path.join(root, "tools/datapack/sources/kric-station-i18n-names-20261222.json"), "utf8"),
-  ));
+  const snapshot = assertValidStationI18nSnapshot(await candidatePinnedJson(readPinned, STATION_I18N_SNAPSHOT_PATH));
   assert.equal(snapshot.rowCount, 1_108);
   assert.equal(snapshot.rawSha256, "39578ae9ffda7598766c05f7f13dc95f21f62755d1357e079cac1879e285c7fb");
 
