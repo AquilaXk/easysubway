@@ -749,13 +749,40 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ---
 
-## 12. SVG Repo Warning Illustration
+## 12. Instructure UI Line Interface Icons — Warning (`MIT License`)
 
 - **Source**: https://www.svgrepo.com/svg/501793/warning
-- **License URL**: https://www.svgrepo.com/page/licensing/
+- **Collection**: Instructure UI Line Interface Icons (SVG Repo)
+- **Author / Upstream**: Instructure, Inc. — https://github.com/instructure/instructure-ui (`@instructure/ui-icons`)
+- **License**: MIT License
+- **License URL**: https://www.svgrepo.com/page/licensing/#MIT , https://github.com/instructure/instructure-ui/blob/master/LICENSE.md
+- **Copyright**: Copyright (c) 2015 Instructure, Inc.
 - **Bundled In**: `apps/mobile/assets/illustrations/empty_recent_search_warning.png` (converted from SVG to PNG and colorized)
 - **Attribution Registration**: `apps/mobile/lib/main.dart` (`registerBundledAssetLicenses`, package `empty-recent-search-warning-illustration`), asserted in `apps/mobile/test/app_dependencies_test.dart`
-- **License Text**: no local license file is vendored; terms are referenced by the License URL above
+
+```text
+MIT License
+
+Copyright (c) 2015 Instructure, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ---
 

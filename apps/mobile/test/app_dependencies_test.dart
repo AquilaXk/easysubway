@@ -50,6 +50,12 @@ void main() {
         contains('https://www.svgrepo.com/svg/501793/warning'),
       );
       expect(warningText, contains('https://www.svgrepo.com/page/licensing/'));
+      expect(warningText, contains('MIT License'));
+      expect(warningText, contains('Copyright (c) 2015 Instructure, Inc.'));
+      expect(
+        warningText,
+        contains('Permission is hereby granted, free of charge'),
+      );
 
       final flatbushEntry = licenses.firstWhere(
         (entry) => entry.packages.contains('flatbush'),
@@ -64,6 +70,11 @@ void main() {
       final notices = File('../../THIRD_PARTY_NOTICES.md').readAsStringSync();
       expect(notices, contains('Copyright (c) 2022, Vladimir Agafonkin'));
       expect(notices, isNot(contains('Copyright (c) 2018 Vladimir Agafonkin')));
+      expect(notices, contains('Copyright (c) 2015 Instructure, Inc.'));
+      expect(
+        notices,
+        contains('Permission is hereby granted, free of charge'),
+      );
 
       final tablerEntry = licenses.firstWhere(
         (entry) => entry.packages.contains('tabler-icons'),
