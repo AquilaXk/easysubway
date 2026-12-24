@@ -230,6 +230,16 @@ const RULES = [
     note: '거리 값 없음 → 사실형',
   },
 
+  // 여정 v3 오류 계약의 실패 안내. '확인 중'은 진행형 상태가 아니라
+  // '확인하는 도중 문제가 발생했다'는 실패 사실이므로 static-label/aligned.
+  {
+    text: /^(경로|시간표) 데이터 확인 중 문제가 발생했어요\.$/,
+    stateClass: 'static-label',
+    owner: '#1778',
+    disposition: 'aligned',
+    note: '여정 v3 오류 계약 문구 — 진행 중 상태가 아닌 실패 사실',
+  },
+
   // 이미 사실형으로 정렬된 문구('미확인' 어휘)는 aligned로 남긴다.
   {
     text: /미확인/,

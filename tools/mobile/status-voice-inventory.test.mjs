@@ -171,6 +171,36 @@ test('사실형 미확인 문구는 aligned로 분류한다', () => {
   );
 });
 
+test('여정 오류 계약의 데이터 확인 중 실패 문구는 aligned로 분류한다', () => {
+  withFixture(
+    {
+      'generated_l10n.dart':
+        "const a = '경로 데이터 확인 중 문제가 발생했어요.';\nconst b = '시간표 데이터 확인 중 문제가 발생했어요.';\n",
+    },
+    (report) => {
+      for (const text of [
+        '경로 데이터 확인 중 문제가 발생했어요.',
+        '시간표 데이터 확인 중 문제가 발생했어요.',
+      ]) {
+        const e = entryFor(report, text);
+        assert.equal(e.stateClass, 'static-label', `${text} stateClass`);
+        assert.equal(e.disposition, 'aligned', `${text} disposition`);
+      }
+    },
+  );
+});
+
+test('여정 오류 계약에 없는 새 데이터 확인 중 문구는 review로 떨어진다', () => {
+  withFixture(
+    { 'new_screen.dart': "const t = '도착 데이터 확인 중 문제가 발생했어요.';\n" },
+    (report) => {
+      const e = entryFor(report, '도착 데이터 확인 중 문제가 발생했어요.');
+      assert.equal(e.stateClass, 'unclassified');
+      assert.equal(e.disposition, 'review');
+    },
+  );
+});
+
 test('같은 tree에서 재실행하면 결정적으로 동일한 report를 낸다', () => {
   const a = buildInventory(REPO_ROOT);
   const b = buildInventory(REPO_ROOT);
