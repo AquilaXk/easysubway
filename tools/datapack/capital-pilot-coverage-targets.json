@@ -44,6 +44,7 @@
     "demand_reference",
     "transfer_walk_duration",
     "station_car_door_hints",
+    "station_exits",
     "indoor_movement_paths"
   ],
   "requiredSourceDomains": [
