@@ -91,7 +91,9 @@ void _registerFacilityReportWidgetTests() {
               stationName: '상록수',
               facilityId: 'facility-sangnoksu-elevator-1',
               facilityName: '1번 출구 엘리베이터',
+              facilityType: 'ELEVATOR',
               facilityTypeLabel: '엘리베이터',
+              facilityStatus: 'NORMAL',
               facilityStatusLabel: '정상',
             ),
           ),
@@ -205,7 +207,9 @@ void _registerFacilityReportWidgetTests() {
               stationName: '상록수',
               facilityId: 'facility-sangnoksu-elevator-1',
               facilityName: '1번 출구 엘리베이터',
+              facilityType: 'ELEVATOR',
               facilityTypeLabel: '엘리베이터',
+              facilityStatus: 'NORMAL',
               facilityStatusLabel: '정상',
             ),
           ),
@@ -256,7 +260,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -304,7 +310,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-escalator-1',
             facilityName: '1번 출구 에스컬레이터',
+            facilityType: 'ESCALATOR',
             facilityTypeLabel: '에스컬레이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -412,8 +420,8 @@ void _registerFacilityReportWidgetTests() {
     test('에스컬레이터 정상은 경로/역 수준·다시 정상을 제외한다', () {
       expect(
         facilityReportTypeOptionsFor(
-          facilityTypeLabel: '에스컬레이터',
-          facilityStatusLabel: '정상',
+          facilityType: 'ESCALATOR',
+          facilityStatus: 'NORMAL',
         ),
         const [
           FacilityReportTypeOption.broken,
@@ -427,8 +435,8 @@ void _registerFacilityReportWidgetTests() {
 
     test('엘리베이터에는 엘리베이터 이용 불가를 노출한다', () {
       final options = facilityReportTypeOptionsFor(
-        facilityTypeLabel: '엘리베이터',
-        facilityStatusLabel: '정상',
+        facilityType: 'ELEVATOR',
+        facilityStatus: 'NORMAL',
       );
       expect(options, contains(FacilityReportTypeOption.elevatorUnavailable));
       expect(options, isNot(contains(FacilityReportTypeOption.recovered)));
@@ -436,8 +444,8 @@ void _registerFacilityReportWidgetTests() {
 
     test('고장 상태는 고장을 숨기고 다시 정상을 노출한다', () {
       final options = facilityReportTypeOptionsFor(
-        facilityTypeLabel: '에스컬레이터',
-        facilityStatusLabel: '고장',
+        facilityType: 'ESCALATOR',
+        facilityStatus: 'BROKEN',
       );
       expect(options, isNot(contains(FacilityReportTypeOption.broken)));
       expect(options, contains(FacilityReportTypeOption.recovered));
@@ -445,8 +453,8 @@ void _registerFacilityReportWidgetTests() {
 
     test('알 수 없는 타입도 경로/역 수준 유형은 제외한다', () {
       final options = facilityReportTypeOptionsFor(
-        facilityTypeLabel: '고객센터',
-        facilityStatusLabel: '상태를 확인하고 있어요',
+        facilityType: 'CUSTOMER_CENTER',
+        facilityStatus: 'NEEDS_REPORT',
       );
       expect(options, isNot(contains(FacilityReportTypeOption.routeBlocked)));
       expect(options, isNot(contains(FacilityReportTypeOption.stairsPresent)));
@@ -473,7 +481,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
           photoPicker: () async {
@@ -538,7 +548,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
           deviceCameraPhotoPicker: devicePhotoPicker.takePhoto,
@@ -593,7 +605,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
           photoPicker: () async {
@@ -646,7 +660,9 @@ void _registerFacilityReportWidgetTests() {
               stationName: '상록수',
               facilityId: 'facility-sangnoksu-elevator-1',
               facilityName: '1번 출구 엘리베이터',
+              facilityType: 'ELEVATOR',
               facilityTypeLabel: '엘리베이터',
+              facilityStatus: 'NORMAL',
               facilityStatusLabel: '정상',
             ),
             photoPicker: () async => const FacilityReportPhotoAttachment(
@@ -719,7 +735,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
           lostPhotoRestorer: () async {
@@ -781,7 +799,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-toilet-1',
             facilityName: '장애인 화장실',
+            facilityType: 'ACCESSIBLE_TOILET',
             facilityTypeLabel: '장애인 화장실',
+            facilityStatus: 'NEEDS_REPORT',
             facilityStatusLabel: '상태를 확인하고 있어요',
           ),
           draftTargetStore: draftTargetStore,
@@ -823,7 +843,9 @@ void _registerFacilityReportWidgetTests() {
         stationName: '상록수',
         facilityId: 'facility-sangnoksu-toilet-1',
         facilityName: '장애인 화장실',
+        facilityType: 'ACCESSIBLE_TOILET',
         facilityTypeLabel: '장애인 화장실',
+        facilityStatus: 'NEEDS_REPORT',
         facilityStatusLabel: '상태를 확인하고 있어요',
       ),
     );
@@ -911,7 +933,9 @@ void _registerFacilityReportWidgetTests() {
         stationName: '상록수',
         facilityId: 'facility-sangnoksu-toilet-1',
         facilityName: '장애인 화장실',
+        facilityType: 'ACCESSIBLE_TOILET',
         facilityTypeLabel: '장애인 화장실',
+        facilityStatus: 'NEEDS_REPORT',
         facilityStatusLabel: '상태를 확인하고 있어요',
       ),
     );
@@ -976,7 +1000,9 @@ void _registerFacilityReportWidgetTests() {
         stationName: '상록수',
         facilityId: 'facility-sangnoksu-toilet-1',
         facilityName: '장애인 화장실',
+        facilityType: 'ACCESSIBLE_TOILET',
         facilityTypeLabel: '장애인 화장실',
+        facilityStatus: 'NEEDS_REPORT',
         facilityStatusLabel: '상태를 확인하고 있어요',
       ),
     )..throwOnClear = true;
@@ -1041,7 +1067,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
           photoPicker: () async => const FacilityReportPhotoAttachment(
@@ -1122,7 +1150,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1148,7 +1178,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1170,7 +1202,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1194,7 +1228,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1216,7 +1252,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1239,7 +1277,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1277,7 +1317,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1301,7 +1343,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1326,7 +1370,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1348,7 +1394,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1370,7 +1418,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),
@@ -1393,7 +1443,9 @@ void _registerFacilityReportWidgetTests() {
             stationName: '상록수',
             facilityId: 'facility-sangnoksu-elevator-1',
             facilityName: '1번 출구 엘리베이터',
+            facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
+            facilityStatus: 'NORMAL',
             facilityStatusLabel: '정상',
           ),
         ),

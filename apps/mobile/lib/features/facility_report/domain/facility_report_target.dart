@@ -10,11 +10,14 @@ class FacilityReportTarget {
     required this.stationName,
     required this.facilityId,
     required this.facilityName,
+    required this.facilityType,
+    required this.facilityStatus,
     required this.facilityTypeLabel,
     required this.facilityStatusLabel,
   });
 
-  /// 역 상세 시설에서 제보 대상을 만들 때 원시 ENUM·시설명 대신 화면 표시값을 쓴다.
+  /// 역 상세 시설에서 제보 대상을 만들 때 표시값은 로케일 라벨로,
+  /// 판정용 식별자는 로케일과 무관한 원시 ENUM으로 보관한다.
   factory FacilityReportTarget.fromStationFacility({
     required StationDetail station,
     required StationFacilityInfo facility,
@@ -26,12 +29,14 @@ class FacilityReportTarget {
       stationName: station.displayNameOf(labels),
       facilityId: facility.id,
       facilityName: facility.displayNameOf(labels),
+      facilityType: facility.type,
+      facilityStatus: facility.status,
       facilityTypeLabel: facility.typeLabelOf(labels),
       facilityStatusLabel: facility.statusLabelOf(labels),
     );
   }
 
-  /// 즐겨찾기 시설에서 제보 대상을 만들 때도 같은 표시값 규칙을 적용한다.
+  /// 즐겨찾기 시설에서 제보 대상을 만들 때도 같은 표시값·식별자 규칙을 적용한다.
   factory FacilityReportTarget.fromFavoriteFacility(
     FavoriteFacility favorite, {
     AppLocalizations? l10n,
@@ -42,6 +47,8 @@ class FacilityReportTarget {
       stationName: favorite.stationLabelOf(labels),
       facilityId: favorite.facilityId,
       facilityName: favorite.displayNameOf(labels),
+      facilityType: favorite.type,
+      facilityStatus: favorite.status,
       facilityTypeLabel: favorite.typeLabelOf(labels),
       facilityStatusLabel: favorite.statusLabelOf(labels),
     );
@@ -53,6 +60,8 @@ class FacilityReportTarget {
       stationName: _requiredTargetString(json, 'stationName'),
       facilityId: _requiredTargetString(json, 'facilityId'),
       facilityName: _requiredTargetString(json, 'facilityName'),
+      facilityType: _requiredTargetString(json, 'facilityType'),
+      facilityStatus: _requiredTargetString(json, 'facilityStatus'),
       facilityTypeLabel: _requiredTargetString(json, 'facilityTypeLabel'),
       facilityStatusLabel: _requiredTargetString(json, 'facilityStatusLabel'),
     );
@@ -70,6 +79,8 @@ class FacilityReportTarget {
   final String stationName;
   final String facilityId;
   final String facilityName;
+  final String facilityType;
+  final String facilityStatus;
   final String facilityTypeLabel;
   final String facilityStatusLabel;
 
@@ -79,6 +90,8 @@ class FacilityReportTarget {
       'stationName': stationName,
       'facilityId': facilityId,
       'facilityName': facilityName,
+      'facilityType': facilityType,
+      'facilityStatus': facilityStatus,
       'facilityTypeLabel': facilityTypeLabel,
       'facilityStatusLabel': facilityStatusLabel,
     };

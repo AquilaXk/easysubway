@@ -13,7 +13,9 @@ const _target = FacilityReportTarget(
   stationName: '상록수',
   facilityId: 'facility-sangnoksu-elevator-1',
   facilityName: '1번 출구 엘리베이터',
+  facilityType: 'ELEVATOR',
   facilityTypeLabel: '엘리베이터',
+  facilityStatus: 'NORMAL',
   facilityStatusLabel: '정상',
 );
 

@@ -43,8 +43,9 @@ extension FacilityReportTypeOptionLabel on FacilityReportTypeOption {
   }
 }
 
-/// 시설 단위 제보에서 노출할 유효 제보 유형을 시설 타입·현재 상태 라벨로 정한다.
+/// 시설 단위 제보에서 노출할 유효 제보 유형을 시설 타입·현재 상태 식별자로 정한다.
 ///
+/// 표시 라벨은 로케일마다 달라지므로 판정에는 서버 ENUM 식별자를 쓴다.
 /// 서버 enum(`FacilityReportTypeOption`)과 API 계약은 그대로 두고 화면 노출만
 /// 제한한다. 원칙:
 /// - 경로/역 수준 유형(경로가 막혔어요·계단이 있어요·도착 시간이 달라요·환승이
@@ -53,14 +54,17 @@ extension FacilityReportTypeOptionLabel on FacilityReportTypeOption {
 /// - 현재 상태가 정상이면 '다시 정상'을 숨기고, 이미 '고장'이면 '고장' 대신
 ///   '다시 정상'을 노출한다.
 List<FacilityReportTypeOption> facilityReportTypeOptionsFor({
-  required String facilityTypeLabel,
-  required String facilityStatusLabel,
+  required String facilityType,
+  required String facilityStatus,
 }) {
-  final base =
-      _facilityReportTypeOptionsByTypeLabel[facilityTypeLabel] ??
-      _defaultFacilityReportTypeOptions;
-  final isNormal = _normalFacilityStatusLabels.contains(facilityStatusLabel);
-  final isBroken = facilityStatusLabel == '고장';
+  final normalizedType = facilityType.trim().toUpperCase();
+  final normalizedStatus = facilityStatus.trim().toUpperCase();
+  final base = switch (normalizedType) {
+    'ELEVATOR' => _elevatorFacilityReportTypeOptions,
+    _ => _defaultFacilityReportTypeOptions,
+  };
+  final isNormal = !_nonNormalFacilityStatuses.contains(normalizedStatus);
+  final isBroken = normalizedStatus == 'BROKEN';
   final options = [
     for (final option in base)
       if (switch (option) {
@@ -87,20 +91,24 @@ const _defaultFacilityReportTypeOptions = <FacilityReportTypeOption>[
   FacilityReportTypeOption.recovered,
 ];
 
-/// 시설 타입 라벨별 예외 매핑. 정의되지 않은 라벨은 기본 세트를 쓴다.
-const _facilityReportTypeOptionsByTypeLabel =
-    <String, List<FacilityReportTypeOption>>{
-      // 엘리베이터에만 '엘리베이터 이용 불가'를 추가한다.
-      '엘리베이터': [
-        FacilityReportTypeOption.broken,
-        FacilityReportTypeOption.underConstruction,
-        FacilityReportTypeOption.closed,
-        FacilityReportTypeOption.elevatorUnavailable,
-        FacilityReportTypeOption.locationWrong,
-        FacilityReportTypeOption.informationWrong,
-        FacilityReportTypeOption.recovered,
-      ],
-    };
+/// 엘리베이터 시설 노출 세트. '엘리베이터 이용 불가'를 추가한다.
+const _elevatorFacilityReportTypeOptions = <FacilityReportTypeOption>[
+  FacilityReportTypeOption.broken,
+  FacilityReportTypeOption.underConstruction,
+  FacilityReportTypeOption.closed,
+  FacilityReportTypeOption.elevatorUnavailable,
+  FacilityReportTypeOption.locationWrong,
+  FacilityReportTypeOption.informationWrong,
+  FacilityReportTypeOption.recovered,
+];
 
-/// 정상으로 간주하는 상태 라벨(‘다시 정상’을 숨기는 기준).
-const _normalFacilityStatusLabels = <String>{'정상', '정상 운행', '확인 완료'};
+/// 정상이 아닌 상태 식별자. 이 밖의 상태(알 수 없는 값 포함)는 라벨 생성
+/// 경로에서 정상 운행으로 표시되므로 정상으로 간주한다.
+const _nonNormalFacilityStatuses = <String>{
+  'BROKEN',
+  'UNDER_CONSTRUCTION',
+  'CONSTRUCTION',
+  'CLOSED',
+  'USER_REPORTED',
+  'NEEDS_REPORT',
+};

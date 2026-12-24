@@ -1857,7 +1857,9 @@ void _registerSettingsWidgetTests() {
         stationName: '상록수',
         facilityId: 'facility-1',
         facilityName: '1번 엘리베이터',
+        facilityType: 'ELEVATOR',
         facilityTypeLabel: '엘리베이터',
+        facilityStatus: 'NORMAL',
         facilityStatusLabel: '정상',
       ),
     );
@@ -2188,7 +2190,9 @@ void _registerSettingsWidgetTests() {
         stationName: '상록수',
         facilityId: 'facility-1',
         facilityName: '1번 엘리베이터',
+        facilityType: 'ELEVATOR',
         facilityTypeLabel: '엘리베이터',
+        facilityStatus: 'NORMAL',
         facilityStatusLabel: '정상',
       ),
     );
