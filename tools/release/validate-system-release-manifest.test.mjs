@@ -28,6 +28,8 @@ const validationContext = () => {
   };
 };
 
+const sha = (char) => char.repeat(64);
+
 function buildManifest({
   repositories = {
     mobile: "AquilaXk/easysubway",
@@ -41,10 +43,10 @@ function buildManifest({
   phase = "FINAL",
   governanceInventory,
 }) {
-  const sha = (char) => char.repeat(64);
   const gitSha = "a".repeat(40);
   const imageDigest = `sha256:${sha("1")}`;
   const dataManifestSha256 = sha("2");
+  const bundledDataManifestSha256 = sha("a");
   const base = {
     schemaVersion: 4,
     productReleaseId: "android-v1.0.0+1",
@@ -85,7 +87,7 @@ function buildManifest({
         versionName: "1.0.0",
         versionCode: 1,
         aabSha256: sha("5"),
-        bundledDataManifestSha256: dataManifestSha256,
+        bundledDataManifestSha256,
       },
       contractVersion: "1.0.0",
       evidenceSha256: sha("5"),
@@ -146,6 +148,40 @@ test("모노레포 슬러그로 구성된 FINAL 시스템 릴리스 매니페스
   const manifest = buildManifest({ governanceInventory: context.governanceInventory });
   assert.deepEqual(validateSystemReleaseManifest({ manifest, ...context }), []);
   assert.equal(selectSystemReleaseDecision({ legacyDecision: "GO", manifest, ...context }), "GO");
+});
+
+test("모바일 번들 manifest와 production data manifest 해시가 달라도 통과하고 변조는 거부한다", () => {
+  const context = validationContext();
+  const manifest = buildManifest({ governanceInventory: context.governanceInventory });
+  assert.notEqual(
+    manifest.mobile.artifactIdentity.bundledDataManifestSha256,
+    manifest.data.artifactIdentity.manifestSha256,
+  );
+  assert.deepEqual(validateSystemReleaseManifest({ manifest, ...context }), []);
+
+  const tamperedMobile = {
+    ...manifest,
+    mobile: {
+      ...manifest.mobile,
+      artifactIdentity: { ...manifest.mobile.artifactIdentity, bundledDataManifestSha256: sha("b") },
+    },
+  };
+  assert.ok(
+    validateSystemReleaseManifest({ manifest: tamperedMobile, ...context })
+      .includes("system: product identity SHA-256 mismatch"),
+  );
+
+  const tamperedData = {
+    ...manifest,
+    data: {
+      ...manifest.data,
+      artifactIdentity: { ...manifest.data.artifactIdentity, manifestSha256: sha("c") },
+    },
+  };
+  assert.ok(
+    validateSystemReleaseManifest({ manifest: tamperedData, ...context })
+      .includes("system: product identity SHA-256 mismatch"),
+  );
 });
 
 test("구 분리 저장소 슬러그는 NO_GO에서만 호환되고 GO 승격은 거부한다", () => {

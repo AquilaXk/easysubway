@@ -123,9 +123,10 @@ function main() {
   const versionCode = parseInteger(args["--mobile-version-code"], "mobile version code", 1);
   const releaseSequence = parseInteger(args["--data-release-sequence"], "data release sequence", 0);
   const aabSha256 = sha256File(args["--aab"], "AAB");
+  // 모바일 번들 manifest와 production data manifest는 서로 다른 산출물이다.
+  // 각 해시는 자기 출처 파일에서 직접 계산하고, 같은 파일이어야 한다는 전제를 두지 않는다.
   const bundledDataManifestSha256 = sha256File(args["--bundled-data-manifest"], "bundled data manifest");
   const dataManifestSha256 = sha256File(args["--data-manifest"], "data manifest");
-  if (bundledDataManifestSha256 !== dataManifestSha256) fail("bundled data manifest hash mismatch");
   const backendEvidenceSha256 = sha256File(args["--backend-evidence"], "backend evidence");
   const sourceEvidence = sourceSnapshotEvidence(args["--source-snapshot-evidence"]);
   const platformEvidenceSha256 = sha256File(args["--platform-evidence"], "platform evidence");

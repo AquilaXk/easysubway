@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "730bb5cacfa60ba015ea6d1b0e5cbc8ee666fc6dd8e9bed6f72df739184226d2"
+      "sha256": "b3d4a58a038af2b10858afb8f8daa8e3dd3737610267f4978e9cb3b80438426c"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",
@@ -96,7 +96,7 @@
     },
     {
       "path": "release/product-gates/rc-evidence-manifest-contract.json",
-      "sha256": "0ca819602a478b4657004cebdcf6cfae46170fc84a1e027baac6c52d1e8a35ce"
+      "sha256": "2d9521e4cb117540e5a54203462a2606e0633c8b5b02d387a464c548ab22ff9d"
     },
     {
       "path": "release/product-gates/route-commercialization-gate.json",
@@ -148,7 +148,7 @@
     },
     {
       "path": "tools/release/generate-rc-evidence-manifest.mjs",
-      "sha256": "d62162cfd2a7f86b467e54891c15798bcef050feb374a9342f703011cf38ece8"
+      "sha256": "a39f4aa64da95280c302339807f0578190355a8247d369b578c345c7cb91e4ca"
     },
     {
       "path": "tools/release/hash-android-bundle-payload.mjs",
@@ -156,7 +156,7 @@
     },
     {
       "path": "tools/release/lib/rc-evidence-blockers.mjs",
-      "sha256": "632a44138cca438e6c7e9808e374199be1a0df318eccfa026aa645f71cabf2e7"
+      "sha256": "8c621c26dc13cb0848ca11fbd68631b94c2e1ade14b16ba6596b1a998501b152"
     },
     {
       "path": "tools/release/lib/rc-evidence-common.mjs",
@@ -164,7 +164,7 @@
     },
     {
       "path": "tools/release/lib/rc-evidence-datapack-binding.mjs",
-      "sha256": "b15d143f6c8b81d8f57008743c6d6a4c070a5bc80a973cfff31062606f5cdd36"
+      "sha256": "ea5cd5872a4c976a116fdabfe43a141f5f1f9bf3c1486e49d1dcec5611c1744b"
     },
     {
       "path": "tools/release/lib/rc-evidence-datapack-gates.mjs",
@@ -176,7 +176,7 @@
     },
     {
       "path": "tools/release/lib/rc-evidence-system-release.mjs",
-      "sha256": "e92f786140113da3fc5f59cc21e68484638a58abbba2553ec2577c8f84f29b4c"
+      "sha256": "cef1c5815d6a4695e69d2cbe8b864572f4d591141a9c4bac7557c1bf8e4d80a9"
     },
     {
       "path": "tools/release/lib/semver.mjs",
@@ -196,7 +196,7 @@
     },
     {
       "path": "tools/release/validate-system-release-manifest.mjs",
-      "sha256": "70e681d50fce08e9ae9fe87c1d2fcddead360a181fdd5bd7698668c013555c4c"
+      "sha256": "cdfe8197dbe3262654806ec7ae547a829b5335091775b93d196bf5f407e09fd3"
     },
     {
       "path": "tools/security/abuse-penetration-summary-schema.mjs",

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { assertComponentCandidateIdentity } from "./lib/rc-evidence-system-release.mjs";
 
 const script = path.resolve("tools/release/build-monorepo-component-manifests.mjs");
 const gitSha = "a".repeat(40);
@@ -141,15 +142,83 @@ test("accepts object-form immutable Id fallback and rejects mutable Docker ident
   }
 });
 
-test("rejects version bounds and mismatched bundled data manifests", () => {
+test("rejects version bounds without publishing output", () => {
   const files = fixture();
   try {
     assert.notEqual(run(files, { "--mobile-version-code": "0" }).status, 0);
     assert.notEqual(run(files, { "--data-release-sequence": "-1" }).status, 0);
-    const otherManifest = path.join(files.directory, "different-data-manifest.json");
-    writeFileSync(otherManifest, "different manifest");
-    assert.notEqual(run(files, { "--bundled-data-manifest": otherManifest }).status, 0);
     assert.equal(requireFiles(files.output), null);
+  } finally {
+    rmSync(files.directory, { recursive: true, force: true });
+  }
+});
+
+test("production binding records distinct bundled and production manifest hashes and rejects tampering", () => {
+  const files = fixture();
+  try {
+    const bundledManifest = path.join(files.directory, "bundled-index.json");
+    const productionManifest = path.join(files.directory, "production-current.json");
+    const bundledBytes = "{\"schemaVersion\":1,\"packs\":[\"bundled\"]}\n";
+    const productionBytes = "{\"manifestVersion\":2,\"channel\":\"production\",\"releaseSequence\":222}\n";
+    writeFileSync(bundledManifest, bundledBytes);
+    writeFileSync(productionManifest, productionBytes);
+
+    const result = run(files, {
+      "--bundled-data-manifest": bundledManifest,
+      "--data-manifest": productionManifest,
+      "--data-version": "2026.12.24",
+      "--data-release-sequence": "222",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const mobile = json(files.output, "mobile-component-manifest.json");
+    const backend = json(files.output, "backend-component-manifest.json");
+    const data = json(files.output, "data-component-manifest.json");
+    const platform = json(files.output, "platform-component-manifest.json");
+    assert.equal(mobile.artifactIdentity.bundledDataManifestSha256, sha256(bundledBytes));
+    assert.equal(data.artifactIdentity.manifestSha256, sha256(productionBytes));
+    assert.notEqual(mobile.artifactIdentity.bundledDataManifestSha256, data.artifactIdentity.manifestSha256);
+
+    const components = { mobile, backend, data, platform };
+    const candidateIdentity = {
+      appVersionName: mobile.artifactIdentity.versionName,
+      versionCode: mobile.artifactIdentity.versionCode,
+      aabSha256: mobile.artifactIdentity.aabSha256,
+      bundledDataManifestSha256: sha256(bundledBytes),
+      backendImageDigest: backend.artifactIdentity.imageDigest,
+      dataPackManifestSha256: sha256(productionBytes),
+      sourceSnapshotSetHash: data.artifactIdentity.sourceSnapshotSetHash,
+      releaseSequence: data.artifactIdentity.releaseSequence,
+    };
+    assert.doesNotThrow(() => assertComponentCandidateIdentity(components, candidateIdentity));
+    assert.throws(
+      () => assertComponentCandidateIdentity({
+        ...components,
+        mobile: { ...mobile, artifactIdentity: { ...mobile.artifactIdentity, bundledDataManifestSha256: sha256("tampered bundled") } },
+      }, candidateIdentity),
+      /mobile component manifest drifts from candidate context/,
+    );
+    assert.throws(
+      () => assertComponentCandidateIdentity({
+        ...components,
+        data: { ...data, artifactIdentity: { ...data.artifactIdentity, manifestSha256: sha256("tampered production") } },
+      }, candidateIdentity),
+      /data component manifest drifts from candidate context/,
+    );
+
+    const tamperedOutput = path.join(files.directory, "output-tampered");
+    writeFileSync(bundledManifest, "{\"schemaVersion\":1,\"packs\":[\"tampered\"]}\n");
+    const tamperedRun = run(files, {
+      "--bundled-data-manifest": bundledManifest,
+      "--data-manifest": productionManifest,
+      "--output-dir": tamperedOutput,
+    });
+    assert.equal(tamperedRun.status, 0, tamperedRun.stderr);
+    const tamperedMobile = json(tamperedOutput, "mobile-component-manifest.json");
+    assert.notEqual(tamperedMobile.artifactIdentity.bundledDataManifestSha256, candidateIdentity.bundledDataManifestSha256);
+    assert.throws(
+      () => assertComponentCandidateIdentity({ ...components, mobile: tamperedMobile }, candidateIdentity),
+      /mobile component manifest drifts from candidate context/,
+    );
   } finally {
     rmSync(files.directory, { recursive: true, force: true });
   }

@@ -231,7 +231,8 @@ export function validateSystemReleaseManifest({
   if (!Number.isSafeInteger(manifest.mobile?.artifactIdentity?.versionCode)) errors.push("mobile: versionCode must be a safe integer");
   if (!Number.isSafeInteger(manifest.data?.artifactIdentity?.releaseSequence)) errors.push("data: releaseSequence must be a safe integer");
   if (new Set(components.map((component) => component.component)).size !== components.length) errors.push("system: duplicate component name");
-  if (manifest.mobile?.artifactIdentity?.bundledDataManifestSha256 !== manifest.data?.artifactIdentity?.manifestSha256) errors.push("system: mobile/data manifest hash mismatch");
+  // mobile.bundledDataManifestSha256은 모바일 번들 manifest, data.manifestSha256은 production data manifest의 해시다.
+  // 각 해시는 자기 출처 파일과 component 후보 identity에서 검증하고, 서로 같은 파일이라는 비교는 하지 않는다.
   if (manifest.backend?.artifactIdentity?.imageDigest !== manifest.platform?.artifactIdentity?.deployedImageDigest) errors.push("system: backend/platform image digest mismatch");
   const journeyV3 = manifest.journeyV3;
   if (journeyV3 && typeof journeyV3 === "object" && !Array.isArray(journeyV3)) {

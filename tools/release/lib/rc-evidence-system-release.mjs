@@ -129,7 +129,7 @@ export function assertComponentCandidateIdentity(components, candidate) {
     ["mobile", "appVersionName", components.mobile?.artifactIdentity?.versionName],
     ["mobile", "versionCode", components.mobile?.artifactIdentity?.versionCode],
     ["mobile", "aabSha256", components.mobile?.artifactIdentity?.aabSha256],
-    ["mobile", "dataPackManifestSha256", components.mobile?.artifactIdentity?.bundledDataManifestSha256],
+    ["mobile", "bundledDataManifestSha256", components.mobile?.artifactIdentity?.bundledDataManifestSha256],
     ["backend", "backendImageDigest", components.backend?.artifactIdentity?.imageDigest],
     ["data", "dataPackManifestSha256", components.data?.artifactIdentity?.manifestSha256],
     ["data", "sourceSnapshotSetHash", components.data?.artifactIdentity?.sourceSnapshotSetHash],

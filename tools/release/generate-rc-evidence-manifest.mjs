@@ -94,8 +94,9 @@ function main() {
     arg("evidenceRoot", "evidence-root") ?? ".evidence/evidence/release/rc-evidence-manifest/<rc-or-run>/",
   );
   const appVersion = readFlutterVersion(path.join(appRoot, "pubspec.yaml"));
+  const bundledDataManifestPath = path.join(appRoot, "assets/datapacks/index.json");
   const dataPackManifestPath = resolvePath(
-    arg("dataPackManifest", "data-pack-manifest") ?? path.join(appRoot, "assets/datapacks/index.json"),
+    arg("dataPackManifest", "data-pack-manifest") ?? bundledDataManifestPath,
   );
   const dataPackManifest = readJsonIfExists(dataPackManifestPath);
   const dataPackArtifactArg = arg("dataPackArtifact", "data-pack-artifact");
@@ -240,6 +241,7 @@ function main() {
     versionCode: appVersion.code,
     aabSha256: sha256FileIfExists(args.aab, resolvePath),
     aabPayloadSha256: aabPayloadSha256IfExists(args.aab, resolvePath, repoRoot),
+    bundledDataManifestSha256: sha256FileIfExists(bundledDataManifestPath, resolvePath),
     backendImageDigest: backendIdentity.backendImageDigest,
     backendArtifactSha256: backendIdentity.backendArtifactSha256,
     dataPackManifestSha256: sha256FileIfExists(dataPackManifestPath, resolvePath),

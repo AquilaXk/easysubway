@@ -125,6 +125,7 @@ export function validatePrePlayUploadReadiness(identity, metadata, productionBin
     "versionCode",
     "aabSha256",
     "aabPayloadSha256",
+    "bundledDataManifestSha256",
     "dataPackManifestSha256",
     "dataPackArtifactSha256",
     "dataPackFallbackArtifactSha256",

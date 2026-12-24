@@ -114,6 +114,42 @@ test("CLI CANDIDATE -> FINAL 파이프라인은 후보 컨텍스트를 검증하
   }
 });
 
+test("CANDIDATE는 모바일 번들 manifest와 production data manifest 해시를 각각 기록한다", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "rc-evidence-bundled-manifest-"));
+  try {
+    const candidatePath = path.join(dir, "candidate.json");
+    const productionManifestPath = path.join(dir, "current.json");
+    const productionBytes = Buffer.from(JSON.stringify({
+      manifestVersion: 2,
+      channel: "production",
+      releaseSequence: 222,
+      dataVersion: "2026.12.24",
+      packs: [],
+    }) + "\n");
+    writeFileSync(productionManifestPath, productionBytes);
+    const bundledManifestPath = path.join(repoRoot, "apps/mobile/assets/datapacks/index.json");
+    const bundledDigest = createHash("sha256").update(readFileSync(bundledManifestPath)).digest("hex");
+    const productionDigest = createHash("sha256").update(productionBytes).digest("hex");
+    assert.notEqual(bundledDigest, productionDigest);
+
+    execFileSync(process.execPath, [
+      cliPath,
+      "--repo-root", repoRoot,
+      "--git-sha", headSha,
+      "--now", "2026-12-06T00:00:00.000Z",
+      "--phase", "CANDIDATE",
+      "--data-pack-manifest", productionManifestPath,
+      "--output", candidatePath,
+    ], { cwd: repoRoot, stdio: "pipe" });
+
+    const candidate = JSON.parse(readFileSync(candidatePath, "utf8"));
+    assert.equal(candidate.releaseCandidateIdentity.bundledDataManifestSha256, bundledDigest);
+    assert.equal(candidate.releaseCandidateIdentity.dataPackManifestSha256, productionDigest);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI는 잘못된 인자·미일치 gitSha·누락된 FINAL candidate-context를 Fail-Closed로 거부한다", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "rc-evidence-cli-fail-"));
   try {
