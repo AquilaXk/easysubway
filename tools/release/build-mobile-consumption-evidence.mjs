@@ -40,6 +40,10 @@ const MOBILE_SCENARIO_EVIDENCE = {
         testFile: "apps/mobile/test/widget_test.dart",
         testNames: ["노선도 첫 화면은 하단 광고 위에 지도 조작을 유지한다"],
       },
+      {
+        testFile: "apps/mobile/test/support/widget_test_network_map.dart",
+        testNames: ["노선도는 일반 급행 선택 없이 모든 노선을 함께 표시한다"],
+      },
     ],
     localEvidencePaths: [
       "docs/2099-qa/item4_routemap_no_express_toggle.png",

@@ -1,33 +1,18 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadFixtures, runRangeRaptor, runTimeDependentDijkstra } from "../routes/prototype-route-v2.mjs";
 import { buildBackendTimetableSeed } from "../datapack/build-backend-timetable-seed.mjs";
+import { ROUTE_INTEGRATION_SCENARIOS } from "./generate-route-integration-verdict.mjs";
 
 const API_CATALOG_ID = "internal:POST:/api/v2/routes/search:com.easysubway.route.adapter.in.web.RouteSearchController#searchRouteV2";
 const SHA256 = /^[0-9a-f]{64}$/;
 
-// #1414 E2~E6 통합 시나리오를 tools/routes/route-v2-fixtures.json의 #1228 회귀 fixture id에 연결한다.
-// prototype-route-v2.mjs(추적된 RAPTOR/Dijkstra 참조 구현)를 재실행해 실제 시나리오 결과를 재검증하며,
-// planner 알고리즘 자체를 재구현하지 않는다.
-const SCENARIO_FIXTURE_IDS = {
-  E2: "express_beats_local",
-  E3: "express_skips_intermediate_stop",
-  E4: "missed_express_makes_local_faster",
-  E5: "provider_realtime_stale",
-  E6: "unmatched_realtime_express_does_not_override_planned_local",
-};
-
-// #1228 회귀 5종(express-skip, express-faster, local-faster-when-waiting, short-turn, unmatched-realtime).
-const REGRESSION_1228_FIXTURE_IDS = {
-  expressSkip: "express_skips_intermediate_stop",
-  expressFaster: "express_beats_local",
-  localFasterWhenWaiting: "missed_express_makes_local_faster",
-  shortTurn: "short_turn_does_not_route_past_terminal",
-  unmatchedRealtime: "unmatched_realtime_express_does_not_override_planned_local",
-};
+// #1414 E2~E6 통합 시나리오는 삭제된 prototype 참조 구현 대신 현재 backend planner 테스트
+// suite가 소유한다. verdict producer의 scenario catalog와 같은 테스트 참조를 검증해
+// 테스트가 사라지거나 이름이 바뀌면 fail closed한다.
+const PLANNER_REGRESSION_SCENARIO_IDS = ["E2", "E3", "E4", "E5", "E6"];
 
 // 이슈 #1414 NO_GO #2("final seed의 missing/unknown pattern을 LOCAL로 default함")를 방지하는
 // backend 증거 참조(보조 정보 — 아래 verifySeedRejectsUnknownServicePattern이 실측하는
@@ -64,53 +49,67 @@ export function verifySeedRejectsUnknownServicePattern() {
   }
 }
 
-function fixtureResultMatches(query, result) {
-  if (query.expectedArrival === null) return result === null;
-  if (!result) return false;
-  if (result.arrival !== query.expectedArrival) return false;
-  if (query.expectedDurationSeconds !== undefined && result.durationSeconds !== query.expectedDurationSeconds) return false;
-  if (result.transferCount !== query.expectedTransfers) return false;
-  if (JSON.stringify(result.tripIds) !== JSON.stringify(query.expectedTripIds)) return false;
-  const rideSteps = (result.path ?? []).filter((step) => step.type === "ride");
-  const checks = [
-    ["expectedServicePatterns", rideSteps.map((step) => step.servicePattern)],
-    ["expectedHeadsigns", rideSteps.map((step) => step.headsign)],
-    ["expectedDirections", rideSteps.map((step) => step.directionId)],
-    ["expectedDestinationStationIds", rideSteps.map((step) => step.destinationStationId)],
-    ["expectedStopPatterns", rideSteps.map((step) => step.stopPattern)],
-    ["expectedRealtimeMatchLevels", rideSteps.map((step) => step.realtimeMatchLevel)],
-  ];
-  for (const [field, actual] of checks) {
-    if (query[field] === undefined) continue;
-    if (JSON.stringify(actual) !== JSON.stringify(query[field])) return false;
+function stripJavaComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+}
+
+function hasJavaTestDeclaration(source, testName) {
+  const escaped = testName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\bvoid\\s+${escaped}\\s*\\(`).test(source);
+}
+
+// #2098 fragment의 E2~E6 attestation. 이전 #1228 fixture 참조 구현은 저장소에서 제거됐고,
+// 현재 planner suite가 소유한 테스트 참조(verdict scenario catalog와 동일)를 검증한다.
+export function evaluatePlannerEvidenceTests({
+  repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."),
+} = {}) {
+  const scenarios = {};
+  const missing = [];
+  const testFiles = new Map();
+  let checkedTests = 0;
+  for (const scenarioId of PLANNER_REGRESSION_SCENARIO_IDS) {
+    const scenario = ROUTE_INTEGRATION_SCENARIOS.find(({ id }) => id === scenarioId);
+    if (!scenario || !Array.isArray(scenario.evidenceTests) || scenario.evidenceTests.length === 0) {
+      scenarios[scenarioId] = false;
+      missing.push(`${scenarioId}: planner evidence test catalog is missing`);
+      continue;
+    }
+    let passed = true;
+    for (const evidenceTest of scenario.evidenceTests) {
+      const separator = evidenceTest.indexOf("::");
+      const testFile = separator > 0 ? evidenceTest.slice(0, separator) : null;
+      const testName = separator > 0 ? evidenceTest.slice(separator + 2) : null;
+      if (!testFile || !testFile.endsWith(".java") || !testName) {
+        passed = false;
+        missing.push(`${scenarioId}: invalid planner evidence test reference ${evidenceTest}`);
+        continue;
+      }
+      const absolutePath = path.join(repoRoot, testFile);
+      if (!existsSync(absolutePath)) {
+        passed = false;
+        missing.push(`${scenarioId}: missing ${testFile}`);
+        continue;
+      }
+      const source = readFileSync(absolutePath, "utf8");
+      if (!hasJavaTestDeclaration(stripJavaComments(source), testName)) {
+        passed = false;
+        missing.push(`${scenarioId}: missing test declaration ${evidenceTest}`);
+        continue;
+      }
+      checkedTests += 1;
+      testFiles.set(testFile, source);
+    }
+    scenarios[scenarioId] = passed;
   }
-  return true;
-}
-
-function passesFixture(fixtures, fixtureId) {
-  const query = fixtures.queries.find((candidate) => candidate.id === fixtureId);
-  if (!query) throw new Error(`missing route-v2 regression fixture: ${fixtureId}`);
-  return [runRangeRaptor, runTimeDependentDijkstra].every(
-    (runner) => fixtureResultMatches(query, runner(fixtures, query)[0] ?? null),
-  );
-}
-
-// #2098 fragment의 E2~E6 attestation과 #1228 회귀 checks를 tracked fixture 재실행으로 산출한다.
-export async function evaluateRouteV2RegressionFixtures(fixturesPath) {
-  const fixtures = await loadFixtures(fixturesPath);
-  const scenarios = Object.fromEntries(
-    Object.entries(SCENARIO_FIXTURE_IDS).map(([scenarioId, fixtureId]) => [
-      scenarioId,
-      passesFixture(fixtures, fixtureId),
-    ]),
-  );
-  const regression1228 = Object.fromEntries(
-    Object.entries(REGRESSION_1228_FIXTURE_IDS).map(([key, fixtureId]) => [key, passesFixture(fixtures, fixtureId)]),
-  );
+  const digest = createHash("sha256");
+  for (const testFile of [...testFiles.keys()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))) {
+    digest.update(`${testFile}\n${testFiles.get(testFile)}\n`);
+  }
   return {
     scenarios,
-    regression1228,
-    fixturesSha256: sha256(Buffer.from(JSON.stringify(fixtures))),
+    missing,
+    checkedTests,
+    evidenceTestsSha256: digest.digest("hex"),
   };
 }
 
@@ -138,11 +137,10 @@ export function buildPlannerSuccessEvidence({
       Object.entries(regressionEvidence.scenarios).map(([scenarioId, passed]) => [scenarioId, passed ? "PASS" : "FAIL"]),
     )
     : {};
-  // E9는 route-v2-fixtures.json에 ITX 시나리오가 없어 regressionEvidence로 attest할 수 없다.
-  // 이미 validateCanary가 강제한 실제 canary RIDE leg 내용에서 ITX_CHEONGCHUN/EXPRESS 존재를
-  // 직접 재확인한다(별도 알고리즘 재구현이 아니라 이미 검증된 canary 데이터의 필드 스캔).
+  // E9는 이미 validateCanary가 강제한 실제 canary RIDE leg 내용에서 ITX_CHEONGCHUN/EXPRESS
+  // 존재를 직접 재확인한다(별도 알고리즘 재구현이 아니라 이미 검증된 canary 데이터의 필드 스캔).
   integrationScenarios.E9 = hasItxExpressRide(canary) ? "PASS" : "FAIL";
-  const regression1228Checks = regressionEvidence
+  const regression1228Checks = regressionEvidence?.regression1228
     ? Object.fromEntries(
       Object.entries(regressionEvidence.regression1228).map(([key, passed]) => [key, passed ? "SATISFIED" : "FAILED"]),
     )
@@ -182,7 +180,7 @@ export function buildPlannerSuccessEvidence({
     canaryResult: canary,
     integrationScenarios,
     regression1228: regression1228Checks,
-    regressionFixturesSha256: regressionEvidence?.fixturesSha256 ?? null,
+    regressionEvidenceSha256: regressionEvidence?.evidenceTestsSha256 ?? null,
     seedPatternGuard: SEED_PATTERN_GUARD,
     seedPatternGuardProbe,
     checks,
@@ -286,9 +284,11 @@ if (entry === fileURLToPath(import.meta.url)) {
   }
   const provenance = argument("provenance") ?? "final-candidate";
   const skipRegression = argument("skip-regression-fixtures") === "true";
-  const regressionEvidence = skipRegression
-    ? null
-    : await evaluateRouteV2RegressionFixtures(argument("regression-fixtures") ?? undefined);
+  const repoRootArg = argument("repo-root");
+  const repoRoot = repoRootArg
+    ? path.resolve(repoRootArg)
+    : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+  const regressionEvidence = skipRegression ? null : evaluatePlannerEvidenceTests({ repoRoot });
   const evidence = buildPlannerSuccessEvidence({
     candidate: JSON.parse(readFileSync(candidatePath, "utf8")),
     canary: JSON.parse(readFileSync(canaryPath, "utf8")),

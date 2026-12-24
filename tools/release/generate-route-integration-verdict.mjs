@@ -52,6 +52,7 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     owner: "routeMap",
     evidenceTests: [
       "apps/mobile/test/widget_test.dart::노선도 첫 화면은 하단 광고 위에 지도 조작을 유지한다",
+      "apps/mobile/test/support/widget_test_network_map.dart::노선도는 일반 급행 선택 없이 모든 노선을 함께 표시한다",
       "docs/2099-qa/item4_routemap_no_express_toggle.png",
       "docs/2099-qa/item5_talkback_dump.xml",
     ],
