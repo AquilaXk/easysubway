@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -440,6 +441,176 @@ test("contracts 밖 기계 판독 가능한 레포 파일 경로 참조는 실�
       .map(({ file, filePattern, reason }) => `${file ?? filePattern}: ${reason}`),
     [],
   );
+});
+
+const markdownExcludedScanDirectories = new Set(["node_modules", ".dart_tool", "build", ".git", ".scratch", "generated"]);
+const markdownRepositoryPathPrefixes = [".github", "tools", "backend", "apps", "contracts", "release", "infra", "scripts"];
+const markdownRepositoryPathPattern = /(?<![A-Za-z0-9_./-])((?:\.github|tools|backend|apps|contracts|release|infra|scripts)\/[A-Za-z0-9_./-]*[A-Za-z0-9_-])(?![A-Za-z0-9_./-])/g;
+const markdownPlaceholderPattern = /[<{*]|\.\.\./;
+const markdownExternalSchemePattern = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+
+const stripMarkdownFencedCodeBlocks = (raw) => raw.replace(
+  /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm,
+  "",
+);
+
+const collectMarkdownFiles = (repoRoot, relativeDirectory = ".") => (
+  readdirSync(path.join(repoRoot, relativeDirectory), { withFileTypes: true })
+    .flatMap((entry) => {
+      const relativePath = path.posix.join(relativeDirectory, entry.name);
+      if (entry.isDirectory()) {
+        if (markdownExcludedScanDirectories.has(entry.name)) return [];
+        return collectMarkdownFiles(repoRoot, relativePath);
+      }
+      return entry.name.endsWith(".md") ? [relativePath] : [];
+    })
+);
+
+const extractMarkdownLinkDestinations = (text) => {
+  const destinations = [];
+  for (const match of text.matchAll(/\]\(/g)) {
+    let depth = 1;
+    let index = match.index + 2;
+    for (; index < text.length && depth > 0; index += 1) {
+      if (text[index] === "(") depth += 1;
+      else if (text[index] === ")") depth -= 1;
+    }
+    if (depth !== 0) continue;
+    let destination = text.slice(match.index + 2, index - 1).trim();
+    if (destination.startsWith("<") && destination.endsWith(">")) {
+      destination = destination.slice(1, -1).trim();
+    }
+    const whitespaceIndex = destination.search(/\s/u);
+    if (whitespaceIndex !== -1) destination = destination.slice(0, whitespaceIndex);
+    destinations.push(destination);
+  }
+  return destinations;
+};
+
+const scanMarkdownPathReferences = ({ repoRoot, relativePaths, exclusions = [], matchedExclusions = new Set() }) => {
+  const missing = [];
+  const counts = {
+    markdownFiles: relativePaths.length,
+    relativeLinks: 0,
+    inlineCodePaths: 0,
+    placeholderExcluded: 0,
+    externalLinkExcluded: 0,
+    anchorLinkExcluded: 0,
+  };
+  const recordMissing = (relativePath, kind, destination, resolvedPath) => {
+    const exclusionIndex = exclusions.findIndex((exclusion) => (
+      (exclusion.file === undefined || exclusion.file === relativePath)
+      && (exclusion.filePattern === undefined || exclusion.filePattern.test(relativePath))
+      && (exclusion.referencePattern === undefined || exclusion.referencePattern.test(resolvedPath))
+    ));
+    if (exclusionIndex !== -1) {
+      matchedExclusions.add(exclusionIndex);
+      return;
+    }
+    const isOutsideRepository = resolvedPath === ".." || resolvedPath.startsWith("../") || path.posix.isAbsolute(resolvedPath);
+    if (isOutsideRepository || !existsSync(path.join(repoRoot, resolvedPath))) {
+      missing.push(`${relativePath}: ${kind} ${destination} -> ${resolvedPath}`);
+    }
+  };
+
+  for (const relativePath of relativePaths) {
+    const raw = readFileSync(path.join(repoRoot, relativePath), "utf8");
+    const text = stripMarkdownFencedCodeBlocks(raw);
+    for (const destination of extractMarkdownLinkDestinations(text)) {
+      if (destination === "" || destination.startsWith("#")) {
+        if (destination.startsWith("#")) counts.anchorLinkExcluded += 1;
+        continue;
+      }
+      if (markdownExternalSchemePattern.test(destination)) {
+        counts.externalLinkExcluded += 1;
+        continue;
+      }
+      if (markdownPlaceholderPattern.test(destination)) {
+        counts.placeholderExcluded += 1;
+        continue;
+      }
+      counts.relativeLinks += 1;
+      const target = destination.split(/[?#]/u)[0];
+      const resolvedPath = target.startsWith("/")
+        ? path.posix.normalize(target.slice(1))
+        : path.posix.normalize(path.posix.join(path.posix.dirname(relativePath), target));
+      recordMissing(relativePath, "link", destination, resolvedPath);
+    }
+    for (const match of text.matchAll(/`([^`\n]+)`/g)) {
+      const span = match[1];
+      const tokens = [...span.matchAll(markdownRepositoryPathPattern)].map((tokenMatch) => tokenMatch[1]);
+      const startsWithRepositoryPrefix = markdownRepositoryPathPrefixes.some((prefix) => span.startsWith(`${prefix}/`));
+      if (!startsWithRepositoryPrefix && tokens.length === 0) continue;
+      if (markdownPlaceholderPattern.test(span)) {
+        counts.placeholderExcluded += 1;
+        continue;
+      }
+      const paths = tokens.length > 0 ? tokens : [span.trim().replace(/\/+$/u, "")];
+      for (const candidate of paths) {
+        counts.inlineCodePaths += 1;
+        recordMissing(relativePath, "inline-code", candidate, path.posix.normalize(candidate));
+      }
+    }
+  }
+  return {
+    ...counts,
+    scannedReferences: counts.relativeLinks + counts.inlineCodePaths,
+    missing,
+  };
+};
+
+const markdownPathReferenceExclusions = [];
+
+test("추적 중인 마크다운 문서의 상대 링크와 인라인 코드 레포 경로는 실제로 존재한다", () => {
+  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const relativePaths = collectMarkdownFiles(repoRoot).sort();
+  const matchedExclusions = new Set();
+  const result = scanMarkdownPathReferences({
+    repoRoot,
+    relativePaths,
+    exclusions: markdownPathReferenceExclusions,
+    matchedExclusions,
+  });
+  assert.equal(result.markdownFiles, relativePaths.length);
+  assert.ok(result.scannedReferences > 0, "markdown path references must be scanned");
+  assert.deepEqual([...new Set(result.missing)].sort(), []);
+  assert.deepEqual(
+    markdownPathReferenceExclusions
+      .filter((_, index) => !matchedExclusions.has(index))
+      .map(({ file, filePattern, reason }) => `${file ?? filePattern}: ${reason}`),
+    [],
+  );
+});
+
+test("마크다운 경로 참조 스캐너는 누락된 상대 링크와 인라인 경로를 잡고 예외를 건너뛴다", () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "markdown-path-guard-"));
+  try {
+    mkdirSync(path.join(directory, "tools"), { recursive: true });
+    writeFileSync(path.join(directory, "tools/present.mjs"), "", "utf8");
+    writeFileSync(path.join(directory, "README.md"), [
+      "[ok](./tools/present.mjs)",
+      "[missing](./tools/missing.md)",
+      "[external](https://example.invalid/missing.md)",
+      "[anchor](#section)",
+      "`tools/present.mjs` `tools/missing.mjs` `tools/{a,b}.mjs` `tools/<name>.mjs` `tools/*.mjs`",
+      "```",
+      "`tools/fenced.mjs` [fenced](./tools/fenced.md)",
+      "```",
+      "",
+    ].join("\n"), "utf8");
+    const result = scanMarkdownPathReferences({ repoRoot: directory, relativePaths: ["README.md"] });
+    assert.deepEqual(result.missing.sort(), [
+      "README.md: inline-code tools/missing.mjs -> tools/missing.mjs",
+      "README.md: link ./tools/missing.md -> tools/missing.md",
+    ]);
+    assert.equal(result.relativeLinks, 2);
+    assert.equal(result.inlineCodePaths, 2);
+    assert.equal(result.placeholderExcluded, 3);
+    assert.equal(result.externalLinkExcluded, 1);
+    assert.equal(result.anchorLinkExcluded, 1);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("추적 중인 system-release-governance-inventory.json은 닫힌 Hub 거버넌스 경로 집합과 일치한다", () => {
