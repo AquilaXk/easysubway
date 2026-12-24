@@ -407,6 +407,9 @@ test("extractOwnerLabels: gwangju data-full-official-name 라벨 키는 GWANGJU.
 // 노드에서만 조상 transform을 좌표로 흡수한다. 오너 라벨의
 // `<text x y><tspan x dy="0">`은 부모만 흡수하고 자식은 transform을 .vec에 실어,
 // 런타임이 같은 변환을 한 번 더 적용했다(대전 +88px·부산 최대 +968px).
+// 여기 적은 compiler 1.2.6은 당시 동작을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 test("transform이 걸린 <text> 안의 부분 선언 tspan을 절대 x·y로 완결한다(#2068 이중 적용 차단)", () => {
   const normalized = normalizeSvgForCompile(`
     <svg>

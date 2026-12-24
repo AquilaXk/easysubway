@@ -63,6 +63,9 @@ test("쓰고 다시 읽으면 같은 문서다(정렬 채움·무늬·clip 포�
 test("vector_graphics_compiler가 쓴 .vec(무늬·clip·채우기와 선·정렬 채움)를 읽고 다시 쓰면 같은 바이트다", () => {
   // fixtures/vec-codec-golden.vec는 같은 이름 .svg를 vector_graphics_compiler 1.3.0
   // --no-optimize-clips로 구운 산출이다. 기대값이 Dart 코덱이 쓴 바이트라 이 코덱과 독립이다.
+  // 여기 적은 compiler 1.3.0은 픽스처를 구운 버전이다. 현재 잠금·고지 버전은
+  // vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+  // (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
   const golden = new Uint8Array(readFileSync(path.join(import.meta.dirname, "fixtures/vec-codec-golden.vec")));
   const doc = decodeVec(golden);
   assert.deepEqual(
@@ -77,6 +80,9 @@ test("vector_graphics_compiler가 쓴 .vec(무늬·clip·채우기와 선·정�
 test("vector_graphics_compiler가 쓴 텍스트 .vec(위치·설정·선만·채우기만 텍스트·회전)를 읽고 다시 쓰면 같은 바이트다", () => {
   // fixtures/vec-codec-golden-text.vec는 같은 이름 .svg를 vector_graphics_compiler 1.3.0
   // --no-optimize-clips로 구운 산출이다.
+  // 여기 적은 compiler 1.3.0은 픽스처를 구운 버전이다. 현재 잠금·고지 버전은
+  // vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+  // (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
   const golden = new Uint8Array(readFileSync(path.join(import.meta.dirname, "fixtures/vec-codec-golden-text.vec")));
   const doc = decoded(golden);
   const drawTexts = [

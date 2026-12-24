@@ -206,6 +206,9 @@ test("권역별 font-weight 구성 기준선", () => {
 
 // .vec 텍스트 설정의 굵기는 Flutter FontWeight.values 색인이다(w100 = 0, vector_graphics_compiler
 // 1.3.0 vector_graphics_compiler.dart 257행 fontWeight.index).
+// 여기 적은 compiler 1.3.0은 색인 규칙을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 test("배포 텍스트 변형 .vec의 텍스트 굵기는 모두 참조 페이스 집합 안이다", () => {
   const basemapDir = path.join(root, "apps/mobile/assets/datapacks/metro_map_pack/basemap");
   const reference = new Set(REFERENCE_TEXT_FONT_WEIGHTS);

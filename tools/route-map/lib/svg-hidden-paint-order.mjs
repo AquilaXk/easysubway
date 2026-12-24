@@ -180,6 +180,9 @@ function unclosedHiddenElement(name) {
 // listener.dart `onDrawText`는 fill paragraph를 먼저 큐에 넣고 stroke paragraph를
 // 그 뒤에 넣어 `_flushPendingTextChunk`가 순서대로 그린다 — 즉 파이프라인 전체가
 // **fill → stroke 고정**이다.
+// 여기 적은 compiler 1.2.6·runtime 1.2.2는 원인을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 // 오너 SVG의 역명 라벨은 `paint-order:stroke fill` + 흰 halo를 쓴다
 // (busan `.station-name` stroke 5.747px @ font-size 48.85px,
 //  daegu `.station-name` stroke 5px @ 34px). stroke는 글리프 외곽선 중심으로

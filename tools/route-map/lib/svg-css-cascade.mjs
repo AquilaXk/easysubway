@@ -60,6 +60,9 @@ const supportedClassStyleProperties = new Set([
 //
 // vector_graphics_compiler 1.2.6은 `<style>` 블록을 **읽지 않는다**. 그래서 CSS가
 // 준 선언을 컴파일 입력에서 요소 속성으로 펼쳐야 오너 도식과 같은 렌더가 나온다.
+// 여기 적은 compiler 1.2.6은 그 동작을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 //
 // 종전 구현은 `.class`·`.a.b` 형태의 단순 선택자만 인라인하고 나머지를 **조용히
 // 버렸다** — 실측 5권역에서 버려진 규칙이 84건(수도권 57)이었고, 그중에는

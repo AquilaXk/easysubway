@@ -34,6 +34,9 @@ import {
 // 오너 SVG는 650·720·750·760·780·850 같은 **비 100배수** font-weight를 쓴다.
 // vector_graphics_compiler 1.2.6의 `parseFontWeight`는 100 배수 문자열만 받고
 // 나머지는 `StateError`로 던진다 — 그래서 컴파일 입력에서 값을 확정해야 한다.
+// 여기 적은 compiler 1.2.6은 그 동작을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 //
 // 종전 구현은 `Math.round(n/100)*100`(가장 가까운 100배수)이었다. 이는 CSS 사양이
 // 아니라 임의 반올림이라 원본 의미를 잃는다: 720은 이 규칙에서 700이 되지만,
@@ -564,6 +567,9 @@ export function flattenTextScale(svgText) {
 // transform을 .vec 텍스트 위치 명령에 그대로 싣고, vector_graphics 1.2.2 런타임
 // (src/listener.dart의 `_flushPendingTextChunk`)이 그리기 직전
 // `canvas.transform(...)`으로 한 번 더 적용한다.
+// 여기 적은 compiler 1.2.6·runtime 1.2.2는 그 동작을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 //
 // 오너 역명 라벨 마크업은 `<text x y …><tspan x dy="0">역명</tspan></text>`
 // 형식이라 부모 `<text>`는 x·y를 둘 다 가져 흡수하는데, 자식 `<tspan>`은 x만

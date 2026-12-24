@@ -166,6 +166,9 @@ const compilerVersion = "1.3.4";
 // 안 채우기 path를 path_ops로 clip과 교차시켜 다시 쓰지만, 선(stroke)이 섞인 clip은 지우지
 // 못해 런타임 clip도 그대로 남는다. 다시 쓴 채우기는 같은 요소의 선과 path를 함께 쓰지
 // 못해 따로 적힌다. 끄면 그리기 수는 같고 대전·광주 .vec 좌표가 44% 준다(#1495 실측).
+// 여기 적은 compiler 1.3.0은 clip 최적화 동작을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 const compilerFlags = ["--no-optimize-clips"];
 // 바탕층 컴파일 파이프라인의 산출 의미 개정 번호(#2068 리뷰 M2, 2026-07-26).
 // compiler.version(=pubspec.lock에 잠긴 vector_graphics_compiler 패키지 버전)과
@@ -537,7 +540,7 @@ async function main() {
           flags: compilerFlags,
         },
         // #2068 리뷰 M2(2026-07-26): compiler.version은 pubspec.lock에 잠긴
-        // **패키지 버전 그대로**를 적는 필드다(현재 1.3.0). 컴파일 의미가 바뀌었다고
+        // **패키지 버전 그대로**를 적는 필드다(현재 1.3.4). 컴파일 의미가 바뀌었다고
         // 이 값을 올리면 패키지 버전에 대한 거짓말이 되므로 올리지 않고, 산출 의미의
         // 개정은 아래 pipelineRevision으로 따로 기록한다.
         pipelineRevision: basemapPipelineRevision,

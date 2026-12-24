@@ -311,6 +311,9 @@ function containsNestedServiceMark(node) {
 // 의미를 직접 해석하지 못하므로, 그 의미를 잃지 않도록 마크업에 **명시적으로
 // 펼치는** 단계만 둔다(각 단계 주석에 근거와 동치성 논증을 적는다). 값을 보정하는
 // 계수·근사는 금지다.
+// 여기 적은 compiler 1.2.6은 그 의미 해석을 확인할 때 참고한 소스 버전이다.
+// 현재 잠금·고지 버전은 vector_graphics_compiler 1.3.4·vector_graphics 1.2.3이다
+// (2026-12-25, apps/mobile/pubspec.lock·THIRD_PARTY_NOTICES.md 대조).
 export function extractMapSvg(svgText) {
   if (!/<svg\b[^>]*>/.test(svgText)) {
     throw new Error("SVG 루트 태그를 찾지 못했습니다.");
