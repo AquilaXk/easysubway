@@ -204,11 +204,25 @@ const contractReferenceExclusions = [
     pointerPattern: /^\/slots\/0\/evidenceSource\/workflowPath$/,
     reason: "은퇴한 owner-receipt workflow 참조이며 대체 workflow와 스키마 변경 결정이 필요하다",
   },
+  {
+    file: "contracts/bundles/platform-contracts-v1.1.0.json",
+    pointerPattern: /^\/resources\/platform~1k3s-activation-contract\.json$/,
+    reason: "동결 플랫폼 번들 v1.1.0의 활성화 계약 resource 스냅샷이며 퇴역 렌더러 참조를 digest 고정 바이트로 보존한다",
+  },
+  {
+    file: "contracts/bundles/platform-contracts-v1.2.0.json",
+    pointerPattern: /^\/resources\/platform~1k3s-activation-contract\.json$/,
+    reason: "동결 플랫폼 번들 v1.2.0의 활성화 계약 resource 스냅샷이며 퇴역 렌더러 참조를 digest 고정 바이트로 보존한다",
+  },
+  {
+    file: "contracts/bundles/platform-contracts-v1.3.0.json",
+    pointerPattern: /^\/resources\/platform~1k3s-activation-contract\.json$/,
+    reason: "동결 플랫폼 번들 v1.3.0의 활성화 계약 resource 스냅샷이며 퇴역 렌더러 참조를 배포 번들 digest 고정 바이트로 보존한다",
+  },
 ];
 
-test("활성 계약이 가리키는 레포 내 파일 경로는 실제로 존재한다", () => {
+test("contracts 전체 계약이 가리키는 레포 내 파일 경로는 실제로 존재한다", () => {
   const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-  const contractDirectories = ["contracts/release", "contracts/documentation", "contracts/api", "contracts/mobile"];
   const repositoryFilePattern = /(?<![A-Za-z0-9_./-])((?:\.github|tools|backend|apps|contracts|release|infra|scripts)\/[A-Za-z0-9_./-]+\.(?:json|mjs|cjs|js|sh|bash|yml|yaml|dart|kt|java|sql|gz|txt|md|plist))(?![A-Za-z0-9_])/g;
   const missing = [];
   const matchedExclusions = new Set();
@@ -228,7 +242,7 @@ test("활성 계약이 가리키는 레포 내 파일 경로는 실제로 존재
       const relativePath = path.posix.join(relativeDirectory, entry.name);
       return entry.isDirectory() ? collectFiles(relativePath) : [relativePath];
     });
-  for (const relativePath of contractDirectories.flatMap(collectFiles).sort()) {
+  for (const relativePath of collectFiles("contracts").sort()) {
     if (!/\.(?:json|ya?ml)$/.test(relativePath)) continue;
     const texts = relativePath.endsWith(".json")
       ? (() => {
