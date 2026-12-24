@@ -171,6 +171,7 @@
     "realtime_train_positions",
     "transfer_walk_duration",
     "station_car_door_hints",
+    "station_exits",
     "indoor_movement_paths"
   ],
   "evidenceSources": [

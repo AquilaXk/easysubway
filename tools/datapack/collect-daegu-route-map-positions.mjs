@@ -549,16 +549,33 @@ function sha1(value) {
   return createHash("sha1").update(value).digest("hex");
 }
 
+const USAGE = "usage: collect-daegu-route-map-positions.mjs --fixtures-dir <dir> --sources-dir <dir> --inventory <json> --output <absolute.json> [--captured-at <iso>] [--preserve-exit-rows true|false]";
+
 function parseArgs(argv) {
   const args = {};
-  for (let index = 0; index < argv.length; index += 2) {
-    if (!argv[index]?.startsWith("--")) {
-      throw new Error("usage: collect-daegu-route-map-positions.mjs --fixtures-dir <dir> --sources-dir <dir> --inventory <json> --output <absolute.json> [--captured-at <iso>]");
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (!token?.startsWith("--")) throw new Error(USAGE);
+    const [name, inlineValue] = token.slice(2).split("=", 2);
+    if (name === "preserve-exit-rows" && inlineValue === undefined) {
+      const next = argv[index + 1];
+      if (next === "true" || next === "false") {
+        args[name] = next;
+        index += 1;
+      } else {
+        args[name] = "true";
+      }
+      continue;
     }
-    args[argv[index].slice(2)] = argv[index + 1];
+    const value = inlineValue ?? argv[index + 1];
+    if (value === undefined || (inlineValue === undefined && value.startsWith("--"))) throw new Error(USAGE);
+    if (inlineValue === undefined) index += 1;
+    args[name] = value;
   }
-  if (!args["fixtures-dir"] || !args["sources-dir"] || !args.inventory || !args.output || !path.isAbsolute(args.output)) {
-    throw new Error("usage: collect-daegu-route-map-positions.mjs --fixtures-dir <dir> --sources-dir <dir> --inventory <json> --output <absolute.json> [--captured-at <iso>]");
+  const preserveExitRows = args["preserve-exit-rows"] ?? "false";
+  if (!["true", "false"].includes(preserveExitRows)
+    || !args["fixtures-dir"] || !args["sources-dir"] || !args.inventory || !args.output || !path.isAbsolute(args.output)) {
+    throw new Error(USAGE);
   }
   return args;
 }
@@ -577,9 +594,10 @@ export async function runDaeguRouteMapPositionsCollector(argv) {
     csvByDatasetId,
     topologySnapshots,
     now: args["captured-at"] ? new Date(args["captured-at"]) : new Date(),
+    preserveExitRows: args["preserve-exit-rows"] === "true",
   });
   await writeFile(args.output, `${JSON.stringify(snapshot)}\n`);
-  console.log(`Daegu route map positions snapshot ready: stations=${snapshot.stationCount}`);
+  console.log(`Daegu route map positions snapshot ready: stations=${snapshot.stationCount} exitRows=${snapshot.exitRows?.length ?? 0}`);
   return snapshot;
 }
 

@@ -189,6 +189,9 @@ function validateSource(source, label) {
     validateRegistrationEvidence(source.registrationEvidence, id);
   }
   validateDomainAdmissionEvidence(source, id);
+  if (source.stationExitAdmissionEvidence != null) {
+    validateStationExitAdmissionEvidence(source);
+  }
   if (
     (id === "seoul-metro-transfer-distance-duration" && source.requiredForProductionPack === true)
     || source.transferAdmissionEvidence != null
@@ -212,6 +215,7 @@ export function validateDomainAdmissionEvidence(source, sourceId = source?.id ??
   const requiresSchedule = sourceDomains.has("schedule_timetable");
   const requiresMembership = sourceDomains.has("station_line_membership");
   const requiresRouteMap = sourceDomains.has("route_map_positions");
+  const requiresStationExits = sourceDomains.has("station_exits");
   const requiresAccessibility = sourceDomains.has("accessibility_facilities");
   const legacyAccessibilityEvidence = source.accessibilityAdmissionEvidence != null;
   const registeredAccessibilityEvidence = source.registrationEvidence != null;
@@ -235,14 +239,18 @@ export function validateDomainAdmissionEvidence(source, sourceId = source?.id ??
   if (source.productionUseAllowed === true && requiresRouteMap && source.routeMapAdmissionEvidence == null) {
     throw new Error(`${sourceId}.routeMapAdmissionEvidence: route_map_positions production 승인은 routeMapAdmissionEvidence가 필요하다`);
   }
+  if (source.productionUseAllowed === true && requiresStationExits && source.stationExitAdmissionEvidence == null) {
+    throw new Error(`${sourceId}.stationExitAdmissionEvidence: station_exits production 승인은 stationExitAdmissionEvidence가 필요하다`);
+  }
   if (source.productionUseAllowed === true && requiresAccessibility
     && !legacyAccessibilityEvidence && !registeredAccessibilityEvidence && !hasQuotaProductionAdmission) {
     throw new Error(`${sourceId}.accessibilityAdmissionEvidence: accessibility_facilities production 승인은 admission evidence가 필요하다`);
   }
   if (source.productionUseAllowed === true && !requiresTopology && !requiresSchedule && !requiresMembership
-    && !requiresRouteMap && !requiresAccessibility
+    && !requiresRouteMap && !requiresStationExits && !requiresAccessibility
     && source.topologyAdmissionEvidence == null && source.scheduleAdmissionEvidence == null
     && source.membershipAdmissionEvidence == null && source.routeMapAdmissionEvidence == null
+    && source.stationExitAdmissionEvidence == null
     && !legacyAccessibilityEvidence && !registeredAccessibilityEvidence
     && source.capitalTopologyAdmissionEvidence == null
     && source.retainedScheduleAdmissionEvidence == null
@@ -263,6 +271,9 @@ export function validateDomainAdmissionEvidence(source, sourceId = source?.id ??
   if (source.routeMapAdmissionEvidence != null && !requiresRouteMap) {
     throw new Error(`${sourceId}.routeMapAdmissionEvidence: route_map_positions source domain이 필요하다`);
   }
+  if (source.stationExitAdmissionEvidence != null && !requiresStationExits) {
+    throw new Error(`${sourceId}.stationExitAdmissionEvidence: station_exits source domain이 필요하다`);
+  }
   if (source.accessibilityAdmissionEvidence != null && !requiresAccessibility) {
     throw new Error(`${sourceId}.accessibilityAdmissionEvidence: accessibility_facilities source domain이 필요하다`);
   }
@@ -277,12 +288,37 @@ export function validateDomainAdmissionEvidence(source, sourceId = source?.id ??
     "scheduleAdmissionEvidence",
     "membershipAdmissionEvidence",
     "routeMapAdmissionEvidence",
+    "stationExitAdmissionEvidence",
     "accessibilityAdmissionEvidence",
     "registrationEvidence",
   ]) {
     if (source[field] != null && source.productionUseAllowed !== true) {
       throw new Error(`${sourceId}.${field}: productionUseAllowed true가 필요하다`);
     }
+  }
+}
+
+export function validateStationExitAdmissionEvidence(source) {
+  const sourceId = source?.id ?? "source";
+  const evidence = source?.stationExitAdmissionEvidence;
+  const routeMap = source?.routeMapAdmissionEvidence;
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) {
+    throw new Error(`${sourceId}.stationExitAdmissionEvidence must be an object`);
+  }
+  for (const key of ["snapshotSha256", "exitRowsSha256", "mappingLedgerSha256", "aliasLedgerSha256", "dedupeLedgerSha256"]) {
+    assertSha256(evidence[key], `${sourceId}.stationExitAdmissionEvidence.${key}`);
+  }
+  canonicalUtcInstant(evidence.capturedAt, `${sourceId}.stationExitAdmissionEvidence.capturedAt`);
+  canonicalUtcInstant(evidence.freshUntil, `${sourceId}.stationExitAdmissionEvidence.freshUntil`);
+  if (evidence.snapshotId !== routeMap?.snapshotId
+    || evidence.snapshotPath !== routeMap?.snapshotPath
+    || evidence.snapshotSha256 !== routeMap?.snapshotSha256
+    || evidence.capturedAt !== routeMap?.capturedAt
+    || evidence.freshUntil !== routeMap?.freshUntil
+    || evidence.observedDataUpdatedAt !== routeMap?.observedDataUpdatedAt
+    || evidence.licenseType !== source?.license?.type
+    || evidence.attribution !== source?.license?.attribution) {
+    throw new Error(`${sourceId}.stationExitAdmissionEvidence must match routeMapAdmissionEvidence and license`);
   }
 }
 

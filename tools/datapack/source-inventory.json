@@ -1193,7 +1193,7 @@
       "sourceSystem": "대구교통공사·공공데이터포털",
       "datasetUrl": "https://www.data.go.kr/data/15133918/fileData.do",
       "datasetKind": "official-file-data",
-      "coverage": "대구교통공사 1·2·3호선 공식 출구별 위경도를 exit→station median aggregation으로 집계(429 exits → 91 joined, 0 quarantine). 환승역(명덕·반월당·청라언덕)은 동일 stationId·동일 위경도를 호선별 역명으로 공유. topology gaps: 하양연장 3역. CSV aliases: 수성운동장/어린이회관",
+      "coverage": "대구교통공사 1·2·3호선 공식 출구별 위경도 CSV 429행으로 route_map_positions 91역(역별 출구 좌표 중앙값)과 station_exits 390개 고유 (역, 출구) 행을 공급한다. topology 갭 3역(하양연장), CSV alias 2건(수성운동장·어린이회관), 환승역 3쌍 39개 중복 행은 동일 좌표 확인 후 390행으로 접는다.",
       "coverageScope": {
         "regionIds": [
           "daegu"
@@ -1207,7 +1207,8 @@
           "line-0ffaa95b1b5d"
         ],
         "sourceDomains": [
-          "route_map_positions"
+          "route_map_positions",
+          "station_exits"
         ]
       },
       "requiredForProductionPack": false,
@@ -1226,7 +1227,10 @@
       },
       "fieldsProvided": [
         "route_map_position",
-        "route_map_label_polygon"
+        "route_map_label_polygon",
+        "exit_number",
+        "station_exit_latitude",
+        "station_exit_longitude"
       ],
       "capabilities": {
         "schedule": {
@@ -1258,9 +1262,9 @@
         "admissionKind": "official-file-latlon",
         "materializer": "tools/datapack/materialize-daegu-route-map-positions.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-route-map-positions.test.mjs",
-        "snapshotId": "daegu-transportation-route-map-positions-854a66010a04aebb6ea31eebcc7869da50f41a0a12cb31dcbe10444d68f07003",
-        "snapshotPath": "tools/datapack/sources/daegu-transportation-route-map-positions-854a66010a04aebb6ea31eebcc7869da50f41a0a12cb31dcbe10444d68f07003.json",
-        "snapshotSha256": "854a66010a04aebb6ea31eebcc7869da50f41a0a12cb31dcbe10444d68f07003",
+        "snapshotId": "daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4",
+        "snapshotPath": "tools/datapack/sources/daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4.json",
+        "snapshotSha256": "8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4",
         "capturedAt": "2026-07-24T03:00:00.000Z",
         "stationCount": 91,
         "rawStationCount": 91,
@@ -1308,6 +1312,32 @@
         ],
         "topologyContentSha256": "0465a0d70aea146bb66f738db31d3e1721ee656aefdcf4d704d9d2b3a990227d",
         "freshUntil": "2027-07-24T03:00:00.000Z"
+      },
+      "stationExitAdmissionEvidence": {
+        "issue": 2473,
+        "admissionKind": "official-file-station-exits",
+        "materializer": "tools/datapack/materialize-daegu-station-exits.mjs",
+        "verificationTest": "tools/datapack/materialize-daegu-station-exits.test.mjs",
+        "snapshotId": "daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4",
+        "snapshotPath": "tools/datapack/sources/daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4.json",
+        "snapshotSha256": "8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4",
+        "exitRowsSha256": "e79f3b8673645f45ddaf63eb759a029c6b44c59e8a5224bcdca81dec1ccb785c",
+        "capturedAt": "2026-07-24T03:00:00.000Z",
+        "freshUntil": "2027-07-24T03:00:00.000Z",
+        "observedDataUpdatedAt": "2024-10-14",
+        "rawExitRowCount": 429,
+        "uniqueExitRowCount": 390,
+        "lineStationCount": 91,
+        "canonicalStationCount": 88,
+        "excludedStationLineCount": 0,
+        "excludedExitRowCount": 0,
+        "topologyGapCount": 3,
+        "transferDuplicatePairCount": 39,
+        "mappingLedgerSha256": "5c706b98f3fa616b7ffca0b1b5711b4adc9ddbe5ed9f21eae5123ebadfc0b0c4",
+        "aliasLedgerSha256": "bc9f2abd199a8e176feddc36a6c999a03b0c0b110a3e9a321976c70880461a6b",
+        "dedupeLedgerSha256": "c54f4ea13729b96383af11e178b75fe0c5102412c20ec1fc2b16fcd4fc00582b",
+        "licenseType": "PUBLIC_DATA_FREE_USE",
+        "attribution": "대구교통공사 · 공공데이터포털 이용허락범위 제한 없음"
       }
     },
     {

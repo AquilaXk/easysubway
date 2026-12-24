@@ -155,9 +155,12 @@ function requiredSource(inventory, snapshot, snapshotSha256, topologySnapshots, 
       regionIds: ["daegu"],
       operatorIds: [OPERATOR_ID],
       lineIds: [...LINE_IDS],
-      sourceDomains: ["route_map_positions"],
+      sourceDomains: source.coverageScope?.sourceDomains,
     })
-    || JSON.stringify(source.fieldsProvided) !== JSON.stringify(snapshot.fieldsProvided)
+    || !Array.isArray(source.coverageScope?.sourceDomains)
+    || source.coverageScope.sourceDomains[0] !== "route_map_positions"
+    || source.coverageScope.sourceDomains.some((domain) => !["route_map_positions", "station_exits"].includes(domain))
+    || !snapshot.fieldsProvided.every((field) => source.fieldsProvided.includes(field))
     || !Number.isFinite(observedNow) || observedNow < Date.parse(snapshot.capturedAt)) {
     throw new Error(`${SOURCE_ID} inventory evidence does not match snapshot`);
   }

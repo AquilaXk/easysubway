@@ -116,6 +116,7 @@ export function buildDaeguTopologyDependents({
     csvByDatasetId,
     topologySnapshots,
     now: new Date(evidence.capturedAt),
+    preserveExitRows: Object.hasOwn(retainedSnapshot, "exitRows") || Object.hasOwn(retainedSnapshot, "exitRowsSha256"),
   });
   if (!isDeepStrictEqual(nonLineageSnapshot(snapshot), nonLineageSnapshot(retainedSnapshot))) {
     throw new Error("Daegu route map non-lineage snapshot changed");
@@ -125,6 +126,7 @@ export function buildDaeguTopologyDependents({
   const snapshotId = `${MAP_SOURCE_ID}-${snapshotSha256}`;
   const relative = `tools/datapack/sources/${snapshotId}.json`;
   const topologyContentSha256 = sha256(JSON.stringify(lineages));
+  const stationExitEvidence = mapSource.stationExitAdmissionEvidence;
   replaceSource(nextInventory, MAP_SOURCE_ID, {
     ...mapSource,
     routeMapAdmissionEvidence: {
@@ -136,6 +138,14 @@ export function buildDaeguTopologyDependents({
       topologyContentSha256,
       topologyLineages: lineages,
     },
+    ...(stationExitEvidence === undefined ? {} : {
+      stationExitAdmissionEvidence: {
+        ...stationExitEvidence,
+        snapshotId,
+        snapshotPath: relative,
+        snapshotSha256,
+      },
+    }),
   });
   return {
     inventory: nextInventory,

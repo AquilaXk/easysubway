@@ -338,8 +338,9 @@ export async function runNationwideCandidateRefreshStep({ name, repositoryRoot, 
     return;
   }
   if (name === "bundled facility evidence sync") {
-    // 정본 팩이 새 접근성 시설 snapshot으로 다시 만들어지면 번들 팩 시설 행·색인 해시도 같은 커밋에서 맞춘다.
+    // 정본 팩이 새 접근성 시설·출구 snapshot으로 다시 만들어지면 번들 팩 행·색인 해시도 같은 커밋에서 맞춘다.
     await runNodeScript(repositoryRoot, "apply-facility-evidence-to-bundled-pack.mjs", ["--root", repositoryRoot]);
+    await runNodeScript(repositoryRoot, "apply-station-exits-to-bundled-pack.mjs", ["--root", repositoryRoot]);
     return;
   }
   if (name === "candidate input record") {

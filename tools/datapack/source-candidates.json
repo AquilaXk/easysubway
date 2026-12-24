@@ -1539,7 +1539,10 @@
         ],
         "outputFields": [
           "route_map_position",
-          "route_map_label_polygon"
+          "route_map_label_polygon",
+          "exit_number",
+          "station_exit_latitude",
+          "station_exit_longitude"
         ],
         "stationCount": 91,
         "datasetIds": [
@@ -1549,6 +1552,7 @@
         ],
         "rawSha256": "ff79e8ec13d5ebf22cae7afa0908263ff27349afe68a210de243f0f17db0676e",
         "positionsSha256": "b29b538c004ef849df98fbcbc1a1bf4f7f2aff260f3995e5de07cdd81ee3ac59",
+        "exitRowsSha256": "e79f3b8673645f45ddaf63eb759a029c6b44c59e8a5224bcdca81dec1ccb785c",
         "lineIds": [
           "line-5b8d9b05e7e6",
           "line-e2938a4cc492",
@@ -1559,7 +1563,7 @@
           "2": 29,
           "3": 30
         },
-        "evidenceArtifact": "tools/datapack/sources/daegu-transportation-route-map-positions-20260724.json",
+        "evidenceArtifact": "tools/datapack/sources/daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4.json",
         "coverageAssessment": {
           "state": "SUPPORTED",
           "requirementCount": 3,
@@ -1568,15 +1572,35 @@
           "materializer": "tools/datapack/materialize-daegu-route-map-positions.mjs",
           "verificationTest": "tools/datapack/materialize-daegu-route-map-positions.test.mjs"
         },
+        "stationExitAssessment": {
+          "state": "SUPPORTED",
+          "sourceDomain": "station_exits",
+          "artifactKind": "production",
+          "materializer": "tools/datapack/materialize-daegu-station-exits.mjs",
+          "verificationTest": "tools/datapack/materialize-daegu-station-exits.test.mjs",
+          "mappingLedgerPath": "tools/datapack/release/daegu-station-exit-mapping-ledger.json",
+          "mappingLedgerSha256": "5c706b98f3fa616b7ffca0b1b5711b4adc9ddbe5ed9f21eae5123ebadfc0b0c4",
+          "rawExitRowCount": 429,
+          "uniqueExitRowCount": 390,
+          "lineStationCount": 91,
+          "canonicalStationCount": 88,
+          "excludedStationLineCount": 0,
+          "topologyGapCount": 3,
+          "transferDuplicatePairCount": 39
+        },
         "coverageLimitations": [
           "대구교통공사 1·2·3호선 공식 FILE 출구별 위경도 429행을 exit→station median aggregation으로 91 joined station을 admission한다. 환승역(명덕·반월당·청라언덕)은 동일 stationId·동일 위경도를 호선별 역명으로 공유하며 quarantine하지 않는다",
           "서로 다른 stationId가 동일 위경도를 쓰면 OFFICIAL_DUPLICATE_LATLON으로 quarantine한다(좌표 발명 금지)",
           "topology lineage 대비 하양연장 3역 gap은 positions admission에서 제외한다",
           "CSV 역명 alias(수성운동장·어린이회관)를 topology station code에 매칭한다",
-          "공식 FILE 위경도를 offline materializer에서 canvas 정수 좌표로 투영하며 runtime 네트워크 호출은 하지 않는다"
+          "공식 FILE 위경도를 offline materializer에서 canvas 정수 좌표로 투영하며 runtime 네트워크 호출은 하지 않는다",
+          "대구 공식 FILE 출구 CSV 429행에서 출구번호와 위경도만 공급한다. 출구 설명과 승강기 연결 여부는 원천에 없어 station_exits.description은 빈 문자열, has_elevator_connection은 false(미확인 기본값, 미연결 근거 아님)로 기록한다",
+          "station_exits에는 line_id 컬럼이 없어 환승역 3쌍(명덕·반월당·청라언덕)의 동일 좌표·동일 출구번호 행 39쌍을 중복 제거해 390개 고유 (stationId, exitNumber) 행으로 저장한다",
+          "stationCode가 아닌 (lineId, 정규화 역명) 매핑 원장으로 canonical pack stationId에 결속한다. 불일치·모호 역은 추정 매핑하지 않고 제외하며 제외 0건을 admission evidence에 기록한다",
+          "CSV에 없는 하양연장 3역(대구한의대병원·부호·하양)은 station_exits에서도 제외한다"
         ]
       },
-      "nextAction": "공식 FILE 갱신 시 CSV byte hash와 admitted 좌표 snapshot·quarantine을 함께 갱신한다"
+      "nextAction": "공식 FILE 갱신 시 CSV byte hash와 admitted 좌표·출구 snapshot, station_exits materialization을 함께 갱신한다"
     },
     {
       "id": "daejeon-station-distance-fare",

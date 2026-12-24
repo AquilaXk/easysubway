@@ -24,6 +24,7 @@ import {
   integrateRegionalAndCapitalAccessibilityFacilities,
 } from "./lib/nationwide-candidate-accessibility.mjs";
 import { prepareNationwideTransfersAndEdges } from "./lib/nationwide-candidate-transfers.mjs";
+import { integrateDaeguStationExits } from "./lib/nationwide-candidate-station-exits.mjs";
 import {
   finalizeNationwidePackAndExternalStopTimes,
   initializeNationwidePackAndOfficialTimetables,
@@ -351,6 +352,9 @@ export async function prepareNationwideCandidate({
   integrateRegionalAndCapitalAccessibilityFacilities({
     finalPack, inputSnapshots, busanAccessibility, daeguAccessibility, daejeonAccessibility,
     gwangjuAccessibility, kricConvenience, kricEscalator, findRegionalStationId,
+  });
+  await integrateDaeguStationExits({
+    finalPack, sourceInventory, read, evaluatedAt: fanIn.evaluatedAt,
   });
 
   const regionalTimetableQuarantine = await integrateRegionalAndRetainedGwangjuTimetables({

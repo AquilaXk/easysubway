@@ -10,6 +10,7 @@ export function validateSourceInventory(inventory, valuePath, errors) {
     const requiresSchedule = sourceDomains.has("schedule_timetable");
     const requiresMembership = sourceDomains.has("station_line_membership");
     const requiresRouteMap = sourceDomains.has("route_map_positions");
+    const requiresStationExits = sourceDomains.has("station_exits");
     const requiresAccessibility = sourceDomains.has("accessibility_facilities");
     const legacyAccessibilityEvidence = source.accessibilityAdmissionEvidence != null;
     const registeredAccessibilityEvidence = source.registrationEvidence != null;
@@ -61,6 +62,9 @@ export function validateSourceInventory(inventory, valuePath, errors) {
     if (source.productionUseAllowed === true && requiresRouteMap && source.routeMapAdmissionEvidence == null) {
       errors.push(`${path}.routeMapAdmissionEvidence: route_map_positions production 승인은 routeMapAdmissionEvidence가 필요하다`);
     }
+    if (source.productionUseAllowed === true && requiresStationExits && source.stationExitAdmissionEvidence == null) {
+      errors.push(`${path}.stationExitAdmissionEvidence: station_exits production 승인은 stationExitAdmissionEvidence가 필요하다`);
+    }
     const approvedPipelineAccessibilitySourceIds = new Set([
       "kric-station-platform",
       "kric-station-toilet",
@@ -71,9 +75,10 @@ export function validateSourceInventory(inventory, valuePath, errors) {
       errors.push(`${path}.accessibilityAdmissionEvidence: accessibility_facilities production 승인은 admission evidence가 필요하다`);
     }
     if (source.productionUseAllowed === true && !requiresTopology && !requiresSchedule && !requiresMembership
-      && !requiresRouteMap && !requiresAccessibility
+      && !requiresRouteMap && !requiresStationExits && !requiresAccessibility
       && source.topologyAdmissionEvidence == null && source.scheduleAdmissionEvidence == null
       && source.membershipAdmissionEvidence == null && source.routeMapAdmissionEvidence == null
+      && source.stationExitAdmissionEvidence == null
       && !legacyAccessibilityEvidence && !registeredAccessibilityEvidence
       && !approvedPipelineAdmissionEvidence
       && source.capitalTopologyAdmissionEvidence == null
@@ -94,6 +99,9 @@ export function validateSourceInventory(inventory, valuePath, errors) {
     if (source.routeMapAdmissionEvidence != null && !requiresRouteMap) {
       errors.push(`${path}.routeMapAdmissionEvidence: route_map_positions source domain이 필요하다`);
     }
+    if (source.stationExitAdmissionEvidence != null && !requiresStationExits) {
+      errors.push(`${path}.stationExitAdmissionEvidence: station_exits source domain이 필요하다`);
+    }
     if (source.accessibilityAdmissionEvidence != null && !requiresAccessibility) {
       errors.push(`${path}.accessibilityAdmissionEvidence: accessibility_facilities source domain이 필요하다`);
     }
@@ -111,6 +119,9 @@ export function validateSourceInventory(inventory, valuePath, errors) {
     }
     if (source.routeMapAdmissionEvidence != null && source.productionUseAllowed !== true) {
       errors.push(`${path}.routeMapAdmissionEvidence: productionUseAllowed true가 필요하다`);
+    }
+    if (source.stationExitAdmissionEvidence != null && source.productionUseAllowed !== true) {
+      errors.push(`${path}.stationExitAdmissionEvidence: productionUseAllowed true가 필요하다`);
     }
     if (source.accessibilityAdmissionEvidence != null && source.productionUseAllowed !== true) {
       errors.push(`${path}.accessibilityAdmissionEvidence: productionUseAllowed true가 필요하다`);

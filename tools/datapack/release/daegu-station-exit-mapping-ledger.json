@@ -1,0 +1,1317 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "daegu-station-exit-mapping-ledger",
+  "sourceId": "daegu-transportation-route-map-positions",
+  "snapshotId": "daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4",
+  "exitRowsSha256": "e79f3b8673645f45ddaf63eb759a029c6b44c59e8a5224bcdca81dec1ccb785c",
+  "capturedAt": "2026-07-24T03:00:00.000Z",
+  "observedDataUpdatedAt": "2024-10-14",
+  "mappingRule": "lineId + normalizedStationName(NFKC, alias, trailing line ordinal/역 removed) -> canonical pack stationId. Unmatched or ambiguous stations are excluded, never guessed.",
+  "lineIds": [
+    "line-5b8d9b05e7e6",
+    "line-e2938a4cc492",
+    "line-0ffaa95b1b5d"
+  ],
+  "stations": [
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "115",
+      "providerStationName": "설화명곡",
+      "canonicalStationId": "station-223244bf7907",
+      "canonicalStationName": "설화명곡",
+      "canonicalStationCode": "1",
+      "exitCount": 8
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "116",
+      "providerStationName": "화원",
+      "canonicalStationId": "station-98ec969f74ff",
+      "canonicalStationName": "화원",
+      "canonicalStationCode": "2",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "117",
+      "providerStationName": "대곡",
+      "canonicalStationId": "station-d1a94e2e44d9",
+      "canonicalStationName": "대곡",
+      "canonicalStationCode": "3",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "118",
+      "providerStationName": "진천",
+      "canonicalStationId": "station-5ac3c738cd5a",
+      "canonicalStationName": "진천",
+      "canonicalStationCode": "4",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "119",
+      "providerStationName": "월배",
+      "canonicalStationId": "station-b5dfb2aa9e40",
+      "canonicalStationName": "월배",
+      "canonicalStationCode": "5",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "120",
+      "providerStationName": "상인",
+      "canonicalStationId": "station-9af4cd5ccffa",
+      "canonicalStationName": "상인",
+      "canonicalStationCode": "6",
+      "exitCount": 8
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "121",
+      "providerStationName": "월촌",
+      "canonicalStationId": "station-10d8a9b4a5e6",
+      "canonicalStationName": "월촌",
+      "canonicalStationCode": "7",
+      "exitCount": 8
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "122",
+      "providerStationName": "송현",
+      "canonicalStationId": "station-00ad3c74b588",
+      "canonicalStationName": "송현",
+      "canonicalStationCode": "8",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "123",
+      "providerStationName": "서부정류장",
+      "canonicalStationId": "station-c90f326f201f",
+      "canonicalStationName": "서부정류장",
+      "canonicalStationCode": "9",
+      "exitCount": 3
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "124",
+      "providerStationName": "대명",
+      "canonicalStationId": "station-31318c023c13",
+      "canonicalStationName": "대명",
+      "canonicalStationCode": "10",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "125",
+      "providerStationName": "안지랑",
+      "canonicalStationId": "station-6a6c88ce8896",
+      "canonicalStationName": "안지랑",
+      "canonicalStationCode": "11",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "126",
+      "providerStationName": "현충로",
+      "canonicalStationId": "station-389ff9d35066",
+      "canonicalStationName": "현충로",
+      "canonicalStationCode": "12",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "127",
+      "providerStationName": "영대병원",
+      "canonicalStationId": "station-779e18fa58a2",
+      "canonicalStationName": "영대병원",
+      "canonicalStationCode": "13",
+      "exitCount": 3
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "128",
+      "providerStationName": "교대",
+      "canonicalStationId": "station-0c3918ad57fe",
+      "canonicalStationName": "교대",
+      "canonicalStationCode": "14",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "129",
+      "providerStationName": "명덕1",
+      "canonicalStationId": "station-a94cb65fc5ee",
+      "canonicalStationName": "명덕",
+      "canonicalStationCode": "15",
+      "exitCount": 7
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "130",
+      "providerStationName": "반월당1",
+      "canonicalStationId": "station-44dc03b65cae",
+      "canonicalStationName": "반월당",
+      "canonicalStationCode": "16",
+      "exitCount": 23
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "131",
+      "providerStationName": "중앙로",
+      "canonicalStationId": "station-fef7ebca3c7e",
+      "canonicalStationName": "중앙로",
+      "canonicalStationCode": "17",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "132",
+      "providerStationName": "대구역",
+      "canonicalStationId": "station-d5764b48d283",
+      "canonicalStationName": "대구역",
+      "canonicalStationCode": "18",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "133",
+      "providerStationName": "칠성시장",
+      "canonicalStationId": "station-7f05ab5676f1",
+      "canonicalStationName": "칠성시장",
+      "canonicalStationCode": "19",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "134",
+      "providerStationName": "신천",
+      "canonicalStationId": "station-9f9a40c1ed7b",
+      "canonicalStationName": "신천",
+      "canonicalStationCode": "20",
+      "exitCount": 8
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "135",
+      "providerStationName": "동대구역",
+      "canonicalStationId": "station-5b51eac5a29c",
+      "canonicalStationName": "동대구역",
+      "canonicalStationCode": "21",
+      "exitCount": 3
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "136",
+      "providerStationName": "동구청",
+      "canonicalStationId": "station-dc146f1e6d4c",
+      "canonicalStationName": "동구청",
+      "canonicalStationCode": "22",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "137",
+      "providerStationName": "아양교",
+      "canonicalStationId": "station-2b9a16377de4",
+      "canonicalStationName": "아양교",
+      "canonicalStationCode": "23",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "138",
+      "providerStationName": "동촌",
+      "canonicalStationId": "station-c5e3e27e0898",
+      "canonicalStationName": "동촌",
+      "canonicalStationCode": "24",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "139",
+      "providerStationName": "해안",
+      "canonicalStationId": "station-e7b987a3540d",
+      "canonicalStationName": "해안",
+      "canonicalStationCode": "25",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "140",
+      "providerStationName": "방촌",
+      "canonicalStationId": "station-e5f998c61a2f",
+      "canonicalStationName": "방촌",
+      "canonicalStationCode": "26",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "141",
+      "providerStationName": "용계",
+      "canonicalStationId": "station-da4ddf528baa",
+      "canonicalStationName": "용계",
+      "canonicalStationCode": "27",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "142",
+      "providerStationName": "율하",
+      "canonicalStationId": "station-7979ad610dd2",
+      "canonicalStationName": "율하",
+      "canonicalStationCode": "28",
+      "exitCount": 5
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "143",
+      "providerStationName": "신기",
+      "canonicalStationId": "station-c52013c9209f",
+      "canonicalStationName": "신기",
+      "canonicalStationCode": "29",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "144",
+      "providerStationName": "반야월",
+      "canonicalStationId": "station-ff5ac25872c2",
+      "canonicalStationName": "반야월",
+      "canonicalStationCode": "30",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "145",
+      "providerStationName": "각산",
+      "canonicalStationId": "station-fb4f89ba7c49",
+      "canonicalStationName": "각산",
+      "canonicalStationCode": "31",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "providerStationCode": "146",
+      "providerStationName": "안심",
+      "canonicalStationId": "station-839c71705367",
+      "canonicalStationName": "안심",
+      "canonicalStationCode": "32",
+      "exitCount": 5
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "",
+      "providerStationName": "성서산업단지",
+      "canonicalStationId": "station-6e1af0ea8662",
+      "canonicalStationName": "성서산업단지",
+      "canonicalStationCode": "6",
+      "exitCount": 8
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "216",
+      "providerStationName": "문양",
+      "canonicalStationId": "station-f9dd22bf2e51",
+      "canonicalStationName": "문양",
+      "canonicalStationCode": "1",
+      "exitCount": 2
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "217",
+      "providerStationName": "다사",
+      "canonicalStationId": "station-74e47bb91218",
+      "canonicalStationName": "다사",
+      "canonicalStationCode": "2",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "218",
+      "providerStationName": "대실",
+      "canonicalStationId": "station-5499991f111a",
+      "canonicalStationName": "대실",
+      "canonicalStationCode": "3",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "219",
+      "providerStationName": "강창",
+      "canonicalStationId": "station-a3cecfd3924b",
+      "canonicalStationName": "강창",
+      "canonicalStationCode": "4",
+      "exitCount": 6
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "220",
+      "providerStationName": "계명대",
+      "canonicalStationId": "station-cb82b040e485",
+      "canonicalStationName": "계명대",
+      "canonicalStationCode": "5",
+      "exitCount": 7
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "222",
+      "providerStationName": "이곡",
+      "canonicalStationId": "station-42730cf4522b",
+      "canonicalStationName": "이곡",
+      "canonicalStationCode": "7",
+      "exitCount": 6
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "223",
+      "providerStationName": "용산",
+      "canonicalStationId": "station-e812e38b8614",
+      "canonicalStationName": "용산",
+      "canonicalStationCode": "8",
+      "exitCount": 6
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "224",
+      "providerStationName": "죽전",
+      "canonicalStationId": "station-012721ad1992",
+      "canonicalStationName": "죽전",
+      "canonicalStationCode": "9",
+      "exitCount": 6
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "225",
+      "providerStationName": "감삼",
+      "canonicalStationId": "station-d8a2db461ffa",
+      "canonicalStationName": "감삼",
+      "canonicalStationCode": "10",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "226",
+      "providerStationName": "두류",
+      "canonicalStationId": "station-590ea3d4ad45",
+      "canonicalStationName": "두류",
+      "canonicalStationCode": "11",
+      "exitCount": 20
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "227",
+      "providerStationName": "내당",
+      "canonicalStationId": "station-992e683020e5",
+      "canonicalStationName": "내당",
+      "canonicalStationCode": "12",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "228",
+      "providerStationName": "반고개",
+      "canonicalStationId": "station-73a1e4d00322",
+      "canonicalStationName": "반고개",
+      "canonicalStationCode": "13",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "229",
+      "providerStationName": "청라언덕2",
+      "canonicalStationId": "station-3de9d5097085",
+      "canonicalStationName": "청라언덕",
+      "canonicalStationCode": "14",
+      "exitCount": 9
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "230",
+      "providerStationName": "반월당2",
+      "canonicalStationId": "station-44dc03b65cae",
+      "canonicalStationName": "반월당",
+      "canonicalStationCode": "15",
+      "exitCount": 23
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "231",
+      "providerStationName": "경대병원",
+      "canonicalStationId": "station-be7ab8df3e5a",
+      "canonicalStationName": "경대병원",
+      "canonicalStationCode": "16",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "232",
+      "providerStationName": "대구은행",
+      "canonicalStationId": "station-6c3b04e49a1c",
+      "canonicalStationName": "대구은행",
+      "canonicalStationCode": "17",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "233",
+      "providerStationName": "범어",
+      "canonicalStationId": "station-d566c2aa1967",
+      "canonicalStationName": "범어",
+      "canonicalStationCode": "18",
+      "exitCount": 11
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "234",
+      "providerStationName": "수성구청",
+      "canonicalStationId": "station-e0128ea54ab7",
+      "canonicalStationName": "수성구청",
+      "canonicalStationCode": "19",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "235",
+      "providerStationName": "만촌",
+      "canonicalStationId": "station-49bae1276fab",
+      "canonicalStationName": "만촌",
+      "canonicalStationCode": "20",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "236",
+      "providerStationName": "담티",
+      "canonicalStationId": "station-2d0377527648",
+      "canonicalStationName": "담티",
+      "canonicalStationCode": "21",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "237",
+      "providerStationName": "연호",
+      "canonicalStationId": "station-a004973f3b97",
+      "canonicalStationName": "연호",
+      "canonicalStationCode": "22",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "238",
+      "providerStationName": "수성알파시티",
+      "canonicalStationId": "station-ad41e2bbbe5e",
+      "canonicalStationName": "수성알파시티",
+      "canonicalStationCode": "23",
+      "exitCount": 5
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "239",
+      "providerStationName": "고산",
+      "canonicalStationId": "station-3a32b10ba12e",
+      "canonicalStationName": "고산",
+      "canonicalStationCode": "24",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "240",
+      "providerStationName": "신매",
+      "canonicalStationId": "station-3f7623e884c9",
+      "canonicalStationName": "신매",
+      "canonicalStationCode": "25",
+      "exitCount": 7
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "241",
+      "providerStationName": "사월",
+      "canonicalStationId": "station-54a584ac4858",
+      "canonicalStationName": "사월",
+      "canonicalStationCode": "26",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "242",
+      "providerStationName": "정평",
+      "canonicalStationId": "station-dea5359dd3e5",
+      "canonicalStationName": "정평",
+      "canonicalStationCode": "27",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "243",
+      "providerStationName": "임당",
+      "canonicalStationId": "station-7b42566155b2",
+      "canonicalStationName": "임당",
+      "canonicalStationCode": "28",
+      "exitCount": 8
+    },
+    {
+      "lineId": "line-e2938a4cc492",
+      "providerStationCode": "244",
+      "providerStationName": "영남대",
+      "canonicalStationId": "station-5bce7e78ddc8",
+      "canonicalStationName": "영남대",
+      "canonicalStationCode": "29",
+      "exitCount": 5
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "312",
+      "providerStationName": "칠곡경대병원",
+      "canonicalStationId": "station-35a106653881",
+      "canonicalStationName": "칠곡경대병원",
+      "canonicalStationCode": "1",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "313",
+      "providerStationName": "학정",
+      "canonicalStationId": "station-f52606e872bf",
+      "canonicalStationName": "학정",
+      "canonicalStationCode": "2",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "314",
+      "providerStationName": "팔거",
+      "canonicalStationId": "station-51a2f915959b",
+      "canonicalStationName": "팔거",
+      "canonicalStationCode": "3",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "315",
+      "providerStationName": "동천",
+      "canonicalStationId": "station-641cb3dc9dc2",
+      "canonicalStationName": "동천",
+      "canonicalStationCode": "4",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "316",
+      "providerStationName": "칠곡운암",
+      "canonicalStationId": "station-47bd8a10858a",
+      "canonicalStationName": "칠곡운암",
+      "canonicalStationCode": "5",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "317",
+      "providerStationName": "구암",
+      "canonicalStationId": "station-fd616b921935",
+      "canonicalStationName": "구암",
+      "canonicalStationCode": "6",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "318",
+      "providerStationName": "태전",
+      "canonicalStationId": "station-f10dbe8e725c",
+      "canonicalStationName": "태전",
+      "canonicalStationCode": "7",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "319",
+      "providerStationName": "매천",
+      "canonicalStationId": "station-2062cce838f9",
+      "canonicalStationName": "매천",
+      "canonicalStationCode": "8",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "320",
+      "providerStationName": "매천시장",
+      "canonicalStationId": "station-94208b16fdb2",
+      "canonicalStationName": "매천시장",
+      "canonicalStationCode": "9",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "321",
+      "providerStationName": "팔달",
+      "canonicalStationId": "station-75376ad42c0a",
+      "canonicalStationName": "팔달",
+      "canonicalStationCode": "10",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "322",
+      "providerStationName": "공단",
+      "canonicalStationId": "station-9140315d3652",
+      "canonicalStationName": "공단",
+      "canonicalStationCode": "11",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "323",
+      "providerStationName": "만평",
+      "canonicalStationId": "station-3e4f2fe97142",
+      "canonicalStationName": "만평",
+      "canonicalStationCode": "12",
+      "exitCount": 2
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "324",
+      "providerStationName": "팔달시장",
+      "canonicalStationId": "station-f81ee711511a",
+      "canonicalStationName": "팔달시장",
+      "canonicalStationCode": "13",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "325",
+      "providerStationName": "원대",
+      "canonicalStationId": "station-ffa8f6b738f9",
+      "canonicalStationName": "원대",
+      "canonicalStationCode": "14",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "326",
+      "providerStationName": "북구청",
+      "canonicalStationId": "station-85f4f28bb9d5",
+      "canonicalStationName": "북구청",
+      "canonicalStationCode": "15",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "327",
+      "providerStationName": "달성공원",
+      "canonicalStationId": "station-a0b65b9d084d",
+      "canonicalStationName": "달성공원",
+      "canonicalStationCode": "16",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "328",
+      "providerStationName": "서문시장",
+      "canonicalStationId": "station-670546e5653e",
+      "canonicalStationName": "서문시장",
+      "canonicalStationCode": "17",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "329",
+      "providerStationName": "청라언덕3",
+      "canonicalStationId": "station-3de9d5097085",
+      "canonicalStationName": "청라언덕",
+      "canonicalStationCode": "18",
+      "exitCount": 9
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "330",
+      "providerStationName": "남산",
+      "canonicalStationId": "station-0521228b85ca",
+      "canonicalStationName": "남산",
+      "canonicalStationCode": "19",
+      "exitCount": 2
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "331",
+      "providerStationName": "명덕3",
+      "canonicalStationId": "station-a94cb65fc5ee",
+      "canonicalStationName": "명덕",
+      "canonicalStationCode": "20",
+      "exitCount": 7
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "332",
+      "providerStationName": "건들바위",
+      "canonicalStationId": "station-eff8188e3ddf",
+      "canonicalStationName": "건들바위",
+      "canonicalStationCode": "21",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "333",
+      "providerStationName": "대봉교",
+      "canonicalStationId": "station-ea7c56bfe707",
+      "canonicalStationName": "대봉교",
+      "canonicalStationCode": "22",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "334",
+      "providerStationName": "수성시장",
+      "canonicalStationId": "station-2b5d9a8227d9",
+      "canonicalStationName": "수성시장",
+      "canonicalStationCode": "23",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "335",
+      "providerStationName": "수성구민운동장",
+      "canonicalStationId": "station-ddd1b8e5a06a",
+      "canonicalStationName": "수성구민운동장",
+      "canonicalStationCode": "24",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "336",
+      "providerStationName": "어린이세상",
+      "canonicalStationId": "station-25cb467579a9",
+      "canonicalStationName": "어린이세상",
+      "canonicalStationCode": "25",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "337",
+      "providerStationName": "황금",
+      "canonicalStationId": "station-01b6cffd80c9",
+      "canonicalStationName": "황금",
+      "canonicalStationCode": "26",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "338",
+      "providerStationName": "수성못",
+      "canonicalStationId": "station-45af370ffd17",
+      "canonicalStationName": "수성못",
+      "canonicalStationCode": "27",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "339",
+      "providerStationName": "지산",
+      "canonicalStationId": "station-542e73dc8112",
+      "canonicalStationName": "지산",
+      "canonicalStationCode": "28",
+      "exitCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "340",
+      "providerStationName": "범물",
+      "canonicalStationId": "station-947b936ddc6d",
+      "canonicalStationName": "범물",
+      "canonicalStationCode": "29",
+      "exitCount": 4
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "providerStationCode": "341",
+      "providerStationName": "용지",
+      "canonicalStationId": "station-dea6c25efcfe",
+      "canonicalStationName": "용지",
+      "canonicalStationCode": "30",
+      "exitCount": 4
+    }
+  ],
+  "excludedStations": [],
+  "topologyGaps": [
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "stationCode": "147",
+      "stationName": "대구한의대병원"
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "stationCode": "148",
+      "stationName": "부호"
+    },
+    {
+      "lineId": "line-5b8d9b05e7e6",
+      "stationCode": "149",
+      "stationName": "하양"
+    }
+  ],
+  "aliasLedger": [
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "rawStationName": "수성운동장",
+      "stationName": "수성구민운동장",
+      "rowCount": 1
+    },
+    {
+      "lineId": "line-0ffaa95b1b5d",
+      "rawStationName": "어린이회관",
+      "stationName": "어린이세상",
+      "rowCount": 1
+    }
+  ],
+  "dedupe": {
+    "rawExitRowCount": 429,
+    "mappedExitRowCount": 429,
+    "uniqueExitRowCount": 390,
+    "excludedExitRowCount": 0,
+    "transferDuplicatePairCount": 39,
+    "pairs": [
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "1",
+        "latitude": 35.86495,
+        "longitude": 128.5819,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "2",
+        "latitude": 35.86454,
+        "longitude": 128.5819,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "3",
+        "latitude": 35.86423,
+        "longitude": 128.5822,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "4",
+        "latitude": 35.86376,
+        "longitude": 128.5822,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "5",
+        "latitude": 35.86379,
+        "longitude": 128.5825,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "6",
+        "latitude": 35.86423,
+        "longitude": 128.5825,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "7",
+        "latitude": 35.86441,
+        "longitude": 128.5825,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "8",
+        "latitude": 35.86481,
+        "longitude": 128.5828,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-3de9d5097085",
+        "exitNumber": "9",
+        "latitude": 35.86522,
+        "longitude": 128.5828,
+        "lineIds": [
+          "line-e2938a4cc492",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "1",
+        "latitude": 35.86367,
+        "longitude": 128.5931,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "2",
+        "latitude": 35.86366,
+        "longitude": 128.5935,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "3",
+        "latitude": 35.86474,
+        "longitude": 128.5935,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "4",
+        "latitude": 35.86503,
+        "longitude": 128.5938,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "5",
+        "latitude": 35.86514,
+        "longitude": 128.5944,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "6",
+        "latitude": 35.86508,
+        "longitude": 128.5947,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "7",
+        "latitude": 35.86501,
+        "longitude": 128.5951,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "8",
+        "latitude": 35.86495,
+        "longitude": 128.5954,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "9",
+        "latitude": 35.86483,
+        "longitude": 128.5961,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "10",
+        "latitude": 35.86517,
+        "longitude": 128.5963,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "11",
+        "latitude": 35.86533,
+        "longitude": 128.5954,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "12",
+        "latitude": 35.86554,
+        "longitude": 128.5942,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "13",
+        "latitude": 35.86593,
+        "longitude": 128.5937,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "14",
+        "latitude": 35.8661,
+        "longitude": 128.5931,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "15",
+        "latitude": 35.86627,
+        "longitude": 128.5922,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "16",
+        "latitude": 35.86602,
+        "longitude": 128.5922,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "17",
+        "latitude": 35.86599,
+        "longitude": 128.5916,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "18",
+        "latitude": 35.86618,
+        "longitude": 128.5909,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "19",
+        "latitude": 35.86578,
+        "longitude": 128.5908,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "20",
+        "latitude": 35.86565,
+        "longitude": 128.5916,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "21",
+        "latitude": 35.86547,
+        "longitude": 128.5926,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "22",
+        "latitude": 35.86532,
+        "longitude": 128.5928,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-44dc03b65cae",
+        "exitNumber": "23",
+        "latitude": 35.86478,
+        "longitude": 128.5932,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-e2938a4cc492"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-a94cb65fc5ee",
+        "exitNumber": "1",
+        "latitude": 35.85734,
+        "longitude": 128.5906,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-a94cb65fc5ee",
+        "exitNumber": "2",
+        "latitude": 35.85726,
+        "longitude": 128.5905,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-a94cb65fc5ee",
+        "exitNumber": "3",
+        "latitude": 35.85675,
+        "longitude": 128.5904,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-a94cb65fc5ee",
+        "exitNumber": "4",
+        "latitude": 35.85666,
+        "longitude": 128.5904,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-a94cb65fc5ee",
+        "exitNumber": "5",
+        "latitude": 35.85717,
+        "longitude": 128.5911,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-a94cb65fc5ee",
+        "exitNumber": "6",
+        "latitude": 35.85752,
+        "longitude": 128.5912,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      },
+      {
+        "stationId": "station-a94cb65fc5ee",
+        "exitNumber": "7",
+        "latitude": 35.85762,
+        "longitude": 128.5908,
+        "lineIds": [
+          "line-5b8d9b05e7e6",
+          "line-0ffaa95b1b5d"
+        ],
+        "rowCount": 2
+      }
+    ]
+  },
+  "summary": {
+    "rawExitRowCount": 429,
+    "mappedExitRowCount": 429,
+    "uniqueExitRowCount": 390,
+    "lineStationCount": 91,
+    "canonicalStationCount": 88,
+    "excludedStationLineCount": 0,
+    "excludedExitRowCount": 0,
+    "topologyGapCount": 3,
+    "transferDuplicatePairCount": 39
+  }
+}

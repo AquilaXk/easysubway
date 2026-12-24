@@ -1075,7 +1075,7 @@
     "inventory": {
       "path": "tools/datapack/source-inventory.json",
       "retrievedAt": "2026-06-22",
-      "sha256": "1dc55bcef4585a8bb621941e1266748e4508f428f9c6c45fc25d6cd8cc7e7cf2"
+      "sha256": "b59beb88607ac9876654c5a8a17d2a03db68159e48ac4d93d6ac37f844f3c4e6"
     },
     "resolutions": {
       "auditScope": {
@@ -1092,7 +1092,7 @@
     },
     "targets": {
       "path": "tools/datapack/nationwide-coverage-targets.json",
-      "sha256": "cb13d06709d1f42dd3370af419f4905edd1c783f0d73d34c93437ae5b780a302",
+      "sha256": "76fae4cdf788fd3deda32886e860a139548f16056e22fb5b8fa3180791e0a2f0",
       "targetVersion": "2026-07-13"
     }
   },
