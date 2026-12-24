@@ -178,4 +178,3 @@ test('findAffectedTests avoids substring basename false positives', () => {
   assert.equal(affected.includes('tools/ci/check-boundaries.test.mjs'), false);
   assert.equal(affected.includes('tools/ci/precheck.test.mjs'), true);
 });
-

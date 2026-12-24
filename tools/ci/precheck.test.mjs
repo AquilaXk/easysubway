@@ -1489,4 +1489,3 @@ test("pre-commit-check.sh blocks critical backend Java changes without fresh rat
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
