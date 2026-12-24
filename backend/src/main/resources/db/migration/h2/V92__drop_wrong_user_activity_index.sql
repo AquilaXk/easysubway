@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS idx_user_activity_events_user_occurred;

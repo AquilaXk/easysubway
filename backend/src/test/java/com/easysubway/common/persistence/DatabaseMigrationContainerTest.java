@@ -408,6 +408,47 @@ class DatabaseMigrationContainerTest {
 	}
 
 	@Test
+	@DisplayName("PostgreSQL V92는 잘못된 user_id 선행 인덱스만 제거하고 기준선 인덱스를 유지한다")
+	void postgresqlV92DropsWrongUserActivityIndex() {
+		String schema = "user_activity_wrong_index_" + System.nanoTime();
+		var dataSource = new DriverManagerDataSource(
+			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+		flyway(dataSource, "classpath:db/migration/postgresql", schema)
+			.target(MigrationVersion.fromVersion("91"))
+			.load()
+			.migrate();
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*)
+			FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_user_activity_events_user_occurred'
+			""", Integer.class, schema)).isEqualTo(1);
+
+		migrate(dataSource, "classpath:db/migration/postgresql", schema);
+
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*)
+			FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_user_activity_events_user_occurred'
+			""", Integer.class, schema)).isZero();
+		Map<String, Object> baseline = jdbcTemplate.queryForMap("""
+			SELECT i.indisvalid, i.indisready
+			FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_user_activity_events_occurred'
+			""", schema);
+		assertThat(baseline.get("indisvalid")).isEqualTo(true);
+		assertThat(baseline.get("indisready")).isEqualTo(true);
+	}
+
+	@Test
 	@DisplayName("PostgreSQL transaction 안의 동일 callback replay는 오류 없이 한 row로 수렴한다")
 	void postgresqlCallbackReplayIsIdempotentInsideTransaction() {
 		String schema = "datapack_callback_replay_" + System.nanoTime();

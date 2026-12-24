@@ -115,6 +115,10 @@
     {
       "file": "V91__push_notification_outbox_failed_created_index.sql",
       "sha256": "090df0854ef4d136a5c0d994f28f58809977b999c47bd1f5346c71e4f25e657f"
+    },
+    {
+      "file": "V92__drop_wrong_user_activity_index.sql",
+      "sha256": "e7c3bd8eade4231d7ca614e560ffec12efeb3aacc80efa28c0d35c50f9f60dd9"
     }
   ],
   "allowlist": [
@@ -187,6 +191,13 @@
       "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
       "expiresAt": "2030-01-01T00:00:00.000Z",
       "sha256": "090df0854ef4d136a5c0d994f28f58809977b999c47bd1f5346c71e4f25e657f"
+    },
+    {
+      "file": "V92__drop_wrong_user_activity_index.sql",
+      "reason": "V85 idx_user_activity_events_user_occurred는 user_id 선행이라 시간 범위 집계에 쓰이지 못하고 쓰기 유지비만 늘므로 CONCURRENTLY로 제거한다. 기준선 idx_user_activity_events_occurred와 테이블·데이터·다른 인덱스는 유지한다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "e7c3bd8eade4231d7ca614e560ffec12efeb3aacc80efa28c0d35c50f9f60dd9"
     }
   ]
 }
