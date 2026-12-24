@@ -61,11 +61,16 @@ jobs:
             --output backend/build/journey-contract-preflight-b/journey-v3-contract-bundle-v2.json
           cmp --silent backend/build/journey-contract-preflight-a/journey-v3-contract-bundle-v2.json backend/build/journey-contract-preflight-b/journey-v3-contract-bundle-v2.json
 
+      - name: Fetch pinned arm64 JDK archive
+        shell: bash
+        run: bash tools/ci/fetch-pinned-jdk.sh "${RUNNER_TEMP}/pinned-arm64-jdk.tar.gz"
+
       - name: Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
-          distribution: temurin
+          distribution: jdkfile
           java-version: "21.0.13.1+2"
+          jdk-file: ${{ runner.temp }}/pinned-arm64-jdk.tar.gz
           cache: gradle
           cache-dependency-path: |
             backend/build.gradle
@@ -307,11 +312,16 @@ jobs:
           cp "${bundle}" release-artifacts/backend/journey-v3-contract-bundle-v2.json
           cmp --silent "${bundle}" release-artifacts/backend/journey-v3-contract-bundle-v2.json
 
+      - name: Fetch pinned arm64 JDK archive
+        shell: bash
+        run: bash tools/ci/fetch-pinned-jdk.sh "${RUNNER_TEMP}/pinned-arm64-jdk.tar.gz"
+
       - name: Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
-          distribution: temurin
+          distribution: jdkfile
           java-version: "21.0.13.1+2"
+          jdk-file: ${{ runner.temp }}/pinned-arm64-jdk.tar.gz
           cache: gradle
           cache-dependency-path: |
             backend/build.gradle

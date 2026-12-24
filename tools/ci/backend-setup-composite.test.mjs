@@ -71,6 +71,46 @@ test('backend release workflow pins the same exact Java version as the shared co
   assert.doesNotMatch(withoutComments(release), /java-version: "21"/);
 });
 
+test('arm64 release jobs install the checksum-pinned local JDK archive while x64 jobs keep the remote distribution', () => {
+  const script = read('../../tools/ci/fetch-pinned-jdk.sh');
+  const archiveName = script.match(/^archive_name="([^"]+)"$/m)?.[1];
+  const archiveSha256 = script.match(/^archive_sha256="([^"]+)"$/m)?.[1];
+  const archiveUrl = script.match(/^archive_url="([^"]+)"$/m)?.[1];
+  assert.equal(archiveName, 'OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz');
+  assert.equal(archiveSha256, '8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1');
+  assert.ok(archiveUrl?.includes('/releases/download/jdk-21.0.13.1%2B2/'), 'archive URL must point at the pinned release tag');
+  assert.ok(archiveUrl?.endsWith('${archive_name}'), 'archive URL must reference the pinned archive name');
+  assert.match(script, /sha256sum --check --status/);
+
+  const compositeVersion = composite.match(/java-version: "([^"]+)"/)?.[1];
+  const release = workflowOf('release-artifacts');
+  const releaseArtifacts = workflowOf('backend-release-artifacts');
+  const arm64Jobs = [
+    ['release-artifacts.backend-release', jobBlock(release, 'backend-release'), 'Backend Release Image / Set up Java'],
+    ['backend-release-artifacts.image-preflight', jobBlock(releaseArtifacts, 'image-preflight'), 'Set up Java'],
+    ['backend-release-artifacts.backend-release', jobBlock(releaseArtifacts, 'backend-release'), 'Set up Java'],
+  ];
+  for (const [label, block, javaStepName] of arm64Jobs) {
+    assert.match(block, /^    runs-on: ubuntu-24\.04-arm$/m, `${label} must stay arm64`);
+    const fetchLine = 'run: bash tools/ci/fetch-pinned-jdk.sh "${RUNNER_TEMP}/pinned-arm64-jdk.tar.gz"';
+    assert.ok(block.includes(`${fetchLine}\n`), `${label} must fetch the pinned archive`);
+    assert.ok(block.indexOf(fetchLine) < block.indexOf(`- name: ${javaStepName}\n`), `${label} must fetch before setting up Java`);
+    const javaStep = step(block, javaStepName);
+    assert.ok(
+      javaStep.includes(
+        `        distribution: jdkfile\n          java-version: "${compositeVersion}"\n          jdk-file: \${{ runner.temp }}/pinned-arm64-jdk.tar.gz\n`,
+      ),
+      `${label} must install Java from the local archive`,
+    );
+  }
+
+  for (const jobId of ['android-release', 'android-production-rc-release', 'mobile-signing-android-production']) {
+    const block = jobBlock(release, jobId);
+    assert.ok(block.includes('          distribution: temurin\n'), `${jobId} keeps the remote distribution`);
+    assert.doesNotMatch(block, /fetch-pinned-jdk/, `${jobId} must not use the arm64 local archive path`);
+  }
+});
+
 test('every workflow pins the same exact Java version as the shared composite instead of a floating major', () => {
   const compositeVersion = composite.match(/java-version: "([^"]+)"/)?.[1];
   assert.equal(compositeVersion, '21.0.13.1+2');
