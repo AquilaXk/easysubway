@@ -11,7 +11,6 @@ import '../../../mobile_error_reporter.dart';
 import '../../../search_field.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_target.dart';
-import '../../../core/ui/region_menu.dart';
 import '../../network_map/domain/network_map_models.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
@@ -25,17 +24,6 @@ import 'station_search_body.dart';
 
 const _stationSearchPagePadding = EdgeInsets.fromLTRB(20, 8, 20, 20);
 const _stationSearchLargePagePadding = EdgeInsets.fromLTRB(24, 12, 24, 24);
-
-/// 홈 노선도 지역 메뉴와 같은 기본 목록. 호출부가 regions를 안 넘기면 쓴다.
-/// 호출부(홈)가 맵에만 있는 지역을 이 기본 목록에 병합할 때도 재사용한다
-/// (#2419 리뷰 finding — 검색 메뉴가 맵 지역을 무시하던 문제).
-const defaultStationSearchRegions = <EasySubwayRegionMenuItem>[
-  EasySubwayRegionMenuItem(id: '수도권', label: '수도권'),
-  EasySubwayRegionMenuItem(id: '광주', label: '광주'),
-  EasySubwayRegionMenuItem(id: '대구', label: '대구'),
-  EasySubwayRegionMenuItem(id: '대전', label: '대전'),
-  EasySubwayRegionMenuItem(id: '부산', label: '부산'),
-];
 
 class StationSearchScreen extends StatefulWidget {
   const StationSearchScreen({
@@ -53,7 +41,6 @@ class StationSearchScreen extends StatefulWidget {
     this.pickSlot,
     required this.regionLabel,
     this.onRegionChanged,
-    this.regions = defaultStationSearchRegions,
     this.bottomNavigationBar,
     super.key,
   });
@@ -85,8 +72,6 @@ class StationSearchScreen extends StatefulWidget {
   /// 지역 메뉴에서 고른 원본 지역 키(예: `부산`, `부산권`). 홈 노선도 동기화용.
   final ValueChanged<String>? onRegionChanged;
 
-  /// 지역 메뉴 항목. 비우면 [defaultStationSearchRegions]를 쓴다.
-  final List<EasySubwayRegionMenuItem> regions;
   final Widget? bottomNavigationBar;
 
   @override

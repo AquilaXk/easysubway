@@ -28,7 +28,6 @@ import '../features/mobility_profile/mobility_profile_policy.dart';
 import '../features/network_map/application/network_map_region_bridge.dart';
 import '../features/network_map/domain/network_map_models.dart';
 import '../core/l10n/l10n.dart';
-import '../core/ui/region_menu.dart';
 import '../features/notifications/notification_settings.dart';
 import '../features/notifications/presentation/new_notification_bar.dart';
 import '../features/notifications/presentation/notification_inbox_screen.dart';
@@ -65,25 +64,6 @@ WidgetBuilder? _stationDetailBottomAdBuilder(AdRepository? repository) {
     repository: repository,
     placement: AdPlacement.stationDetailBottom,
   );
-}
-
-/// 역 검색 화면 지역 메뉴에 노선도가 아는 지역을 모두 담는다(#2419 리뷰
-/// finding). 기본 목록 5개를 우선 유지하고, 맵에만 있는 지역 표시명이 있으면
-/// 뒤에 이어붙인다(기본 목록에 없는 지역은 id도 표시명 그대로 쓴다).
-List<EasySubwayRegionMenuItem> _stationSearchRegionsForMap(
-  List<String> mapRegionLabels,
-) {
-  final knownLabels = defaultStationSearchRegions
-      .map((item) => item.label)
-      .toSet();
-  final extras = <EasySubwayRegionMenuItem>[
-    for (final label in mapRegionLabels)
-      if (knownLabels.add(label))
-        EasySubwayRegionMenuItem(id: label, label: label),
-  ];
-  return extras.isEmpty
-      ? defaultStationSearchRegions
-      : [...defaultStationSearchRegions, ...extras];
 }
 
 class HomeScreen extends StatefulWidget {
@@ -428,10 +408,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     }
 
-    Future<void> openStationSearch(
-      String regionLabel,
-      List<String> mapRegionLabels,
-    ) async {
+    Future<void> openStationSearch(String regionLabel) async {
       // 메뉴 역 검색: 결과 탭은 검색 화면이 상세를 push한다(목록 유지).
       // 노선도 부채는 홈 in-place 검색 전용이다.
       await Navigator.of(context).push<void>(
@@ -449,7 +426,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             timetableRepository: widget.timetableRepository,
             routeDraftController: _routeDraftController,
             regionLabel: regionLabel,
-            regions: _stationSearchRegionsForMap(mapRegionLabels),
             onRegionChanged: _mapRegionBridge.selectRegion,
           ),
         ),
@@ -465,7 +441,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Future<void> openStationSearchForSlot(
       RouteDraftSlot slot,
       String regionLabel,
-      List<String> mapRegionLabels,
     ) async {
       await Navigator.of(context).push(
         MaterialPageRoute<RouteDraftStation>(
@@ -482,7 +457,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             routeDraftController: _routeDraftController,
             pickSlot: slot,
             regionLabel: regionLabel,
-            regions: _stationSearchRegionsForMap(mapRegionLabels),
             onRegionChanged: _mapRegionBridge.selectRegion,
           ),
         ),
@@ -523,13 +497,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           repository: networkMapRepository,
           routeDraftController: _routeDraftController,
           regionBridge: _mapRegionBridge,
-          onOpenStationSearch: (regionLabel, mapRegionLabels) =>
-              unawaited(openStationSearch(regionLabel, mapRegionLabels)),
+          onOpenStationSearch: (regionLabel, _) =>
+              unawaited(openStationSearch(regionLabel)),
           onStationSearchClosed: () => unawaited(refreshHomeState()),
-          onPickStationForSlot: (slot, regionLabel, mapRegionLabels) =>
-              unawaited(
-                openStationSearchForSlot(slot, regionLabel, mapRegionLabels),
-              ),
+          onPickStationForSlot: (slot, regionLabel, _) =>
+              unawaited(openStationSearchForSlot(slot, regionLabel)),
           stationSearchRepository: repository,
           timetableRepository: widget.timetableRepository,
           reportRepository: reportRepository,
@@ -678,15 +650,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onShellBack: openPreviousTabOrHome,
           onSearchStation: () {
             openHomeTab();
-            unawaited(
-              openStationSearch(_currentRegionLabel, const [
-                '수도권',
-                '광주',
-                '대구',
-                '대전',
-                '부산',
-              ]),
-            );
+            unawaited(openStationSearch(_currentRegionLabel));
           },
         ),
       );
