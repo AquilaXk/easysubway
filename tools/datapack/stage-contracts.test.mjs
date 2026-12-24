@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   annualOfficialFileSourceIds,
   bundleUrl,
+  download,
   historicalRouteMapSourceIds,
   productionRequiredSourceIds,
   routeMapGovernanceMappings,
@@ -231,4 +232,42 @@ test("고정된 hub bundle만 build/contracts에 원문 그대로 stage한다", 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("download는 5xx 응답을 재시도해 성공하면 본문을 반환한다", async () => {
+  const statuses = [503, 502, 200];
+  const delays = [];
+  let calls = 0;
+  const bytes = await download(bundleUrl, {
+    fetchImpl: async (url, options) => {
+      calls += 1;
+      assert.equal(url, bundleUrl);
+      assert.equal(options.redirect, "error");
+      assert.ok(options.signal instanceof AbortSignal);
+      const status = statuses[calls - 1];
+      return new Response(status === 200 ? "ok" : "unavailable", { status });
+    },
+    delay: async (ms) => delays.push(ms),
+    retryDelayMs: 5,
+  });
+  assert.equal(calls, 3);
+  assert.equal(bytes.toString("utf8"), "ok");
+  assert.deepEqual(delays, [5, 10]);
+});
+
+test("download는 4xx 응답을 재시도하지 않고 즉시 실패한다", async () => {
+  let calls = 0;
+  const delays = [];
+  await assert.rejects(
+    download(bundleUrl, {
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response("missing", { status: 403 });
+      },
+      delay: async (ms) => delays.push(ms),
+    }),
+    /contract bundle download failed: HTTP 403/,
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(delays, []);
 });

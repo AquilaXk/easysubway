@@ -149,10 +149,41 @@ export async function stageContracts({ root = process.cwd(), fetchBundle = downl
   }
 }
 
-async function download(url) {
-  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`contract bundle download failed: HTTP ${response.status}`);
-  return readResponseBytesWithLimit(response, { maxBytes: 16 * 1024 * 1024, label: "contract bundle" });
+const downloadAttemptLimit = 4;
+const downloadRetryDelayMs = 1_000;
+
+export async function download(url, {
+  fetchImpl = fetch,
+  delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  attemptLimit = downloadAttemptLimit,
+  retryDelayMs = downloadRetryDelayMs,
+} = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const canRetry = attempt < attemptLimit;
+    let response;
+    try {
+      response = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+    } catch (error) {
+      if (!canRetry) throw error;
+      await delay(retryDelayMs * attempt);
+      continue;
+    }
+    if (!response.ok) {
+      // 5xx만 일시 장애로 보고 재시도한다. 4xx는 재시도해도 결과가 같으므로 즉시 실패한다.
+      if (response.status >= 500 && response.status < 600 && canRetry) {
+        await response.body?.cancel().catch(() => {});
+        await delay(retryDelayMs * attempt);
+        continue;
+      }
+      throw new Error(`contract bundle download failed: HTTP ${response.status}`);
+    }
+    try {
+      return await readResponseBytesWithLimit(response, { maxBytes: 16 * 1024 * 1024, label: "contract bundle" });
+    } catch (error) {
+      if (!canRetry) throw error;
+      await delay(retryDelayMs * attempt);
+    }
+  }
 }
 
 function exactKeys(value, expected, label) {
