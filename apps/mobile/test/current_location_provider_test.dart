@@ -179,7 +179,7 @@ void main() {
 
   test('현재 위치 제공자는 호출 시점마다 현재 앱 로케일을 다시 해석한다', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final channel = MethodChannel('test/current-location-locale-switch');
+    const channel = MethodChannel('test/current-location-locale-switch');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
