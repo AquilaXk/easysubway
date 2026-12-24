@@ -167,7 +167,9 @@ void main() {
       stationName: '상록수',
       facilityId: 'elevator-1',
       facilityName: '1번 출구 엘리베이터',
+      facilityType: 'ELEVATOR',
       facilityTypeLabel: '엘리베이터',
+      facilityStatus: 'NORMAL',
       facilityStatusLabel: '운행 중',
     );
     final pushed = detail.onOpenFacilityReport!(target);

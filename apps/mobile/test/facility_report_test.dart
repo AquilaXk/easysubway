@@ -139,6 +139,8 @@ void main() {
     expect(restored?.stationName, target.stationName);
     expect(restored?.facilityId, target.facilityId);
     expect(restored?.facilityName, target.facilityName);
+    expect(restored?.facilityType, target.facilityType);
+    expect(restored?.facilityStatus, target.facilityStatus);
     expect(restored?.facilityTypeLabel, target.facilityTypeLabel);
     expect(restored?.facilityStatusLabel, target.facilityStatusLabel);
 
@@ -150,6 +152,17 @@ void main() {
           (error) => error.message,
           'message',
           'Missing required report field: facilityStatusLabel',
+        ),
+      ),
+    );
+    final missingIdentifierJson = target.toJson()..remove('facilityStatus');
+    expect(
+      () => FacilityReportTarget.fromJson(missingIdentifierJson),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          'Missing required report field: facilityStatus',
         ),
       ),
     );
@@ -1802,7 +1815,9 @@ FacilityReportTarget _reportTarget() {
     stationName: '상록수',
     facilityId: 'facility-sangnoksu-elevator-1',
     facilityName: '1번 출구 엘리베이터',
+    facilityType: 'ELEVATOR',
     facilityTypeLabel: '엘리베이터',
+    facilityStatus: 'NORMAL',
     facilityStatusLabel: '정상',
   );
 }

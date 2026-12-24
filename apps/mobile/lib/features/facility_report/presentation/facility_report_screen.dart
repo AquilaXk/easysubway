@@ -69,8 +69,8 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     super.initState();
     // 대상 시설 타입·현재 상태에 유효한 제보 유형만 노출한다(서버 enum은 그대로).
     _reportTypeOptions = facilityReportTypeOptionsFor(
-      facilityTypeLabel: widget.target.facilityTypeLabel,
-      facilityStatusLabel: widget.target.facilityStatusLabel,
+      facilityType: widget.target.facilityType,
+      facilityStatus: widget.target.facilityStatus,
     );
     _selectedType = _reportTypeOptions.first;
     _controller = FacilityReportController(repository: widget.repository)
