@@ -104,7 +104,7 @@ test("역명 다국어 팩 적용은 빈 영어명만 채우고 기존 값과 �
   assert.equal(Object.hasOwn(pack.stations[1], "nameJa"), false);
 });
 
-test("전국 후보 기준 팩 JSON에 역명 다국어를 적용하면 번들 asset과 같은 채움 수에 도달한다", async () => {
+test("전국 후보 기준 팩 JSON은 번들 asset과 같은 역명 다국어 채움 수를 유지한다", async () => {
   const snapshot = assertValidStationI18nSnapshot(JSON.parse(
     await readFile(path.join(root, "tools/datapack/sources/kric-station-i18n-names-20261222.json"), "utf8"),
   ));
@@ -118,7 +118,7 @@ test("전국 후보 기준 팩 JSON에 역명 다국어를 적용하면 번들 a
     zhHant: stations.filter(({ nameZhHant }) => nameZhHant).length,
   });
 
-  assert.deepEqual(countNames(pack.stations), { total: 943, en: 69, ja: 0, zhHans: 0, zhHant: 0 });
+  assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
   applyStationI18nNamesToPack(pack, snapshot);
   assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
   const seoul = pack.stations.find(({ id }) => id === "station-2af75c3d707b");
