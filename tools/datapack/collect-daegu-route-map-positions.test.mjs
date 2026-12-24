@@ -73,6 +73,89 @@ test("대구 공식 출구 FILE CSV에서 1·2·3호선 대표 좌표 snapshot�
   assert.doesNotMatch(JSON.stringify(snapshot), /serviceKey/i);
 });
 
+test("preserveExitRows 옵션은 원본 출구 429행을 재가공 없이 snapshot에 보존한다", async () => {
+  const { csvByDatasetId, topologySnapshots } = await loadInputs();
+  const baseline = collectDaeguRouteMapPositions({
+    csvByDatasetId,
+    topologySnapshots,
+    now: new Date(capturedAt),
+  });
+  const preserved = collectDaeguRouteMapPositions({
+    csvByDatasetId,
+    topologySnapshots,
+    now: new Date(capturedAt),
+    preserveExitRows: true,
+  });
+
+  assert.equal(Object.hasOwn(baseline, "exitRows"), false);
+  assert.equal(Object.hasOwn(baseline, "exitRowsSha256"), false);
+  assert.equal(preserved.exitRowCount, 429);
+  assert.equal(preserved.exitRows.length, 429);
+  assert.equal(
+    preserved.exitRowsSha256,
+    createHash("sha256").update(JSON.stringify(preserved.exitRows)).digest("hex"),
+  );
+  assert.deepEqual(preserved.positions, baseline.positions);
+  assert.equal(preserved.positionsSha256, baseline.positionsSha256);
+  assert.equal(preserved.rawSha256, baseline.rawSha256);
+  assert.deepEqual(preserved.exitRows[0], {
+    datasetId: "15133918",
+    lineNumber: "1",
+    lineId: "line-5b8d9b05e7e6",
+    csvRowNumber: 2,
+    rawStationName: "설화명곡",
+    stationName: "설화명곡",
+    exitNumber: "1",
+    latitude: 35.79898,
+    longitude: 128.4888,
+  });
+  const lineCounts = Object.fromEntries(
+    Object.entries(Object.groupBy(preserved.exitRows, ({ lineNumber }) => lineNumber))
+      .map(([line, rows]) => [line, rows.length]),
+  );
+  assert.deepEqual(lineCounts, { "1": 165, "2": 185, "3": 79 });
+  const aliased = preserved.exitRows.find(({ rawStationName }) => rawStationName === "수성운동장");
+  assert.equal(aliased.stationName, "수성구민운동장");
+  const transferRows = preserved.exitRows.filter(({ stationName }) => stationName === "명덕1" || stationName === "명덕3");
+  assert.equal(transferRows.length, 14);
+  assert.equal(preserved.exitRows.every(({ csvRowNumber }) => Number.isInteger(csvRowNumber) && csvRowNumber >= 2), true);
+  assert.equal(validateDaeguRouteMapPositionsSnapshot(preserved), preserved);
+
+  const tamperedCoordinate = structuredClone(preserved);
+  tamperedCoordinate.exitRows[0].latitude += 0.00001;
+  assert.throws(
+    () => validateDaeguRouteMapPositionsSnapshot(tamperedCoordinate),
+    /invalid Daegu route map positions snapshot/,
+  );
+  const missingHash = structuredClone(preserved);
+  delete missingHash.exitRowsSha256;
+  assert.throws(
+    () => validateDaeguRouteMapPositionsSnapshot(missingHash),
+    /invalid Daegu route map positions snapshot/,
+  );
+  const orphanHash = structuredClone(preserved);
+  delete orphanHash.exitRows;
+  assert.throws(
+    () => validateDaeguRouteMapPositionsSnapshot(orphanHash),
+    /invalid Daegu route map positions snapshot/,
+  );
+  const missingRow = structuredClone(preserved);
+  missingRow.exitRows.pop();
+  missingRow.exitRowsSha256 = createHash("sha256").update(JSON.stringify(missingRow.exitRows)).digest("hex");
+  assert.throws(
+    () => validateDaeguRouteMapPositionsSnapshot(missingRow),
+    /invalid Daegu route map positions snapshot/,
+  );
+  const wrongAlias = structuredClone(preserved);
+  const aliasIndex = wrongAlias.exitRows.findIndex(({ rawStationName }) => rawStationName === "수성운동장");
+  wrongAlias.exitRows[aliasIndex].stationName = "수성운동장";
+  wrongAlias.exitRowsSha256 = createHash("sha256").update(JSON.stringify(wrongAlias.exitRows)).digest("hex");
+  assert.throws(
+    () => validateDaeguRouteMapPositionsSnapshot(wrongAlias),
+    /invalid Daegu route map positions snapshot/,
+  );
+});
+
 test("좌표 누락·topology 미매칭은 fail closed 한다", async () => {
   const { csvByDatasetId, topologySnapshots } = await loadInputs();
   const text = new TextDecoder().decode(csvByDatasetId["15133918"]);

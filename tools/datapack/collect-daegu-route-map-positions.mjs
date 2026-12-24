@@ -53,6 +53,17 @@ const EXPECTED_QUARANTINED_COUNT = 0;
 const EXPECTED_STATION_COUNT = 91;
 const EXPECTED_LINE_STATION_COUNTS = Object.freeze({ "1": 32, "2": 29, "3": 30 });
 const EXPECTED_RAW_LINE_STATION_COUNTS = Object.freeze({ "1": 32, "2": 29, "3": 30 });
+const EXIT_ROW_KEYS = Object.freeze([
+  "datasetId",
+  "lineNumber",
+  "lineId",
+  "csvRowNumber",
+  "rawStationName",
+  "stationName",
+  "exitNumber",
+  "latitude",
+  "longitude",
+]);
 const TOPOLOGY_GAPS = Object.freeze([
   { lineId: "line-5b8d9b05e7e6", stationCode: "147", stationName: "대구한의대병원" },
   { lineId: "line-5b8d9b05e7e6", stationCode: "148", stationName: "부호" },
@@ -101,9 +112,11 @@ export function parseDaeguRouteMapPositionsCsvs({ csvByDatasetId, topologySnapsh
         throw new Error(`Daegu route map positions invalid coordinates: ${stationName}:${exitNumber}`);
       }
       exitRows.push({
+        datasetId: dataset.datasetId,
         lineNumber,
         lineId: dataset.lineId,
-        datasetId: dataset.datasetId,
+        csvRowNumber: rowIndex + 2,
+        rawStationName,
         stationName,
         exitNumber,
         latitude,
@@ -248,16 +261,17 @@ export function parseDaeguRouteMapPositionsCsvs({ csvByDatasetId, topologySnapsh
       throw new Error(`Daegu route map positions admitted line ${line} station count mismatch: ${count}`);
     }
   }
-  return { positions, quarantinedPositions, exitRowCount: exitRows.length };
+  return { positions, quarantinedPositions, exitRowCount: exitRows.length, exitRows };
 }
 
 export function collectDaeguRouteMapPositions({
   csvByDatasetId,
   topologySnapshots,
   now = new Date(),
+  preserveExitRows = false,
 } = {}) {
   const capturedAt = validDate(now, "now");
-  const { positions, quarantinedPositions, exitRowCount } = parseDaeguRouteMapPositionsCsvs({
+  const { positions, quarantinedPositions, exitRowCount, exitRows } = parseDaeguRouteMapPositionsCsvs({
     csvByDatasetId,
     topologySnapshots,
   });
@@ -292,6 +306,10 @@ export function collectDaeguRouteMapPositions({
     credentialRequired: false,
     credentialRedacted: true,
     exitRowCount,
+    ...(preserveExitRows ? {
+      exitRowsSha256: sha256(JSON.stringify(exitRows)),
+      exitRows: exitRows.map((row) => ({ ...row })),
+    } : {}),
     rawStationCount: EXPECTED_RAW_STATION_COUNT,
     stationCount: positions.length,
     quarantinedCount: quarantinedPositions.length,
@@ -385,10 +403,14 @@ export function validateDaeguRouteMapPositionsSnapshot(snapshot) {
       quarantinedKeys.add(key);
       return valid;
     });
+  const hasExitRows = snapshot != null
+    && (Object.hasOwn(snapshot, "exitRows") || Object.hasOwn(snapshot, "exitRowsSha256"));
+  const validExitRows = !hasExitRows || validDaeguExitRows(snapshot.exitRows, snapshot.exitRowsSha256);
   if (snapshot?.schemaVersion !== 1 || snapshot.artifactKind !== ARTIFACT_KIND
     || snapshot.sourceId !== SOURCE_ID || snapshot.official !== true || snapshot.fixture !== false
     || snapshot.credentialRequired !== false || snapshot.credentialRedacted !== true
     || snapshot.exitRowCount !== EXPECTED_EXIT_ROW_COUNT
+    || !validExitRows
     || Number.isNaN(Date.parse(snapshot.capturedAt))
     || snapshot.observedDataUpdatedAt !== OBSERVED_DATA_UPDATED_AT
     || snapshot.rawStationCount !== EXPECTED_RAW_STATION_COUNT
@@ -412,6 +434,41 @@ export function validateDaeguRouteMapPositionsSnapshot(snapshot) {
     throw new Error("invalid Daegu route map positions snapshot");
   }
   return snapshot;
+}
+
+function validDaeguExitRows(exitRows, exitRowsSha256) {
+  if (!Array.isArray(exitRows)
+    || exitRows.length !== EXPECTED_EXIT_ROW_COUNT
+    || !/^[a-f0-9]{64}$/.test(exitRowsSha256 ?? "")
+    || exitRowsSha256 !== sha256(JSON.stringify(exitRows))) {
+    return false;
+  }
+  let index = 0;
+  const keys = new Set();
+  for (const dataset of DATASETS) {
+    for (let csvRowNumber = 2; csvRowNumber < dataset.expectedExitRows + 2; csvRowNumber += 1) {
+      const entry = exitRows[index];
+      index += 1;
+      if (!entry || typeof entry !== "object"
+        || Object.keys(entry).length !== EXIT_ROW_KEYS.length
+        || !EXIT_ROW_KEYS.every((key) => Object.hasOwn(entry, key))
+        || entry.datasetId !== dataset.datasetId
+        || entry.lineNumber !== dataset.lineNumber
+        || entry.lineId !== dataset.lineId
+        || entry.csvRowNumber !== csvRowNumber
+        || typeof entry.rawStationName !== "string" || entry.rawStationName.length === 0
+        || entry.stationName !== (CSV_STATION_NAME_ALIASES[entry.rawStationName] ?? entry.rawStationName)
+        || typeof entry.exitNumber !== "string" || entry.exitNumber.length === 0
+        || !Number.isFinite(entry.latitude) || entry.latitude < 35.7 || entry.latitude > 36.1
+        || !Number.isFinite(entry.longitude) || entry.longitude < 128.3 || entry.longitude > 128.9) {
+        return false;
+      }
+      const key = `${entry.datasetId}\0${entry.rawStationName}\0${entry.exitNumber}`;
+      if (keys.has(key)) return false;
+      keys.add(key);
+    }
+  }
+  return index === exitRows.length;
 }
 
 export function projectLatLon(latitude, longitude) {
