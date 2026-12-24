@@ -79,6 +79,12 @@ test("(d) candidate-build-spec의 inventory 결속은 후보가 고정한 invent
   assert.equal(spec.sourceInventorySha256, sha256(JSON.stringify(JSON.parse(inventoryBytes))));
   assert.equal(spec.networkEdgeEvidence.sourceInventory.path, "tools/datapack/source-inventory.json");
   assert.equal(spec.networkEdgeEvidence.sourceInventory.sha256, sha256(inventoryBytes));
+  const policyBytes = await pinnedRead(spec.productionScopePolicy.path);
+  assert.equal(spec.productionScopePolicy.path, "tools/datapack/nationwide-coverage-targets.json");
+  assert.equal(spec.productionScopePolicy.sha256, sha256(policyBytes));
+  const scopeBytes = await readCommitted(spec.productionScope.path);
+  assert.equal(spec.productionScope.path, "release/product-gates/production-datapack-scope.json");
+  assert.equal(spec.productionScope.sha256, sha256(scopeBytes));
 });
 
 // #942 리뷰 F1: 후보 재현 reader는 세 경로를 구분한다. 고정 입력은 고정 바이트, 후보 산출물은 커밋된 바이트,
