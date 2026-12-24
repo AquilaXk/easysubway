@@ -27,7 +27,7 @@ import '../core/database/user/user_database_opener.dart';
 import 'app_endpoints.dart';
 import 'app_dependencies.dart';
 import '../core/l10n/app_locale_preference.dart';
-import '../features/settings/data/drift_app_locale_preference_store.dart';
+import '../core/l10n/drift_app_locale_preference_store.dart';
 
 typedef DataPackUpdateRunner =
     Future<void> Function({

@@ -1,4 +1,5 @@
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 
 enum StationTimetableDayType {
   weekday,
@@ -136,27 +137,6 @@ class StationTimetableDeparture {
       time,
     ].join(', ');
   }
-}
-
-String localizedStationTimetableDirectionName(
-  String rawName,
-  AppLocalizations l10n,
-) {
-  final trimmed = rawName.trim();
-  if (trimmed.isEmpty) {
-    return '';
-  }
-  if (trimmed.endsWith('방면')) {
-    final base = trimmed.substring(0, trimmed.length - 2).trim();
-    return base.isEmpty ? trimmed : l10n.realtimeDirectionToward(base);
-  }
-  return switch (trimmed) {
-    '상행' => l10n.realtimeDirectionUpbound,
-    '하행' => l10n.realtimeDirectionDownbound,
-    '내선' => l10n.realtimeDirectionUpInner,
-    '외선' => l10n.realtimeDirectionUpOuter,
-    _ => trimmed,
-  };
 }
 
 String _clockLabel(int seconds) {

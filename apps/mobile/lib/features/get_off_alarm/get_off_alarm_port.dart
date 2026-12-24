@@ -1,8 +1,27 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/l10n/l10n.dart';
+import 'get_off_alarm_policy.dart';
 import 'get_off_alarm_schedule_mode.dart';
 import 'get_off_alarm_scheduler.dart';
 import 'get_off_alarm_subscription.dart';
+
+const String getOffAlarmNotificationPermissionDeniedNotice =
+    '휴대전화 알림 권한을 허용해 주세요.';
+
+/// 하차 알림 상태 고지를 현재 앱 언어로 바꾼다.
+String? localizeGetOffAlarmNotice(String? notice, AppLocalizations l10n) {
+  if (notice == null) {
+    return null;
+  }
+  if (notice == getOffAlarmNotificationPermissionDeniedNotice) {
+    return l10n.getOffAlarmPermissionDenied;
+  }
+  if (notice == GetOffAlarmPolicyDefaults.inexactNoticeKo) {
+    return l10n.getOffAlarmInexactNotice;
+  }
+  return notice;
+}
 
 /// 휴대전화 알림 권한 요청과 현재 상태 조회 경계.
 abstract interface class NotificationPermissionProvider {

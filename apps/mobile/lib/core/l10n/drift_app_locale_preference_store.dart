@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 
-import '../../../core/database/user/user_database.dart' as user_db;
-import '../../../core/l10n/app_locale_preference.dart';
+import '../database/user/user_database.dart' as user_db;
+import 'app_locale_preference.dart';
 
 const appLocalePreferenceKey = 'app.locale.mode';
 

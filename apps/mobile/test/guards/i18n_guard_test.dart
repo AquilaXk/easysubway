@@ -14,7 +14,7 @@ const _checkedFiles = <String>[
   'lib/core/l10n/app_locale_preference.dart',
   'lib/core/l10n/l10n.dart',
   'lib/core/l10n/station_name_l10n.dart',
-  'lib/features/settings/data/drift_app_locale_preference_store.dart',
+  'lib/core/l10n/drift_app_locale_preference_store.dart',
   'lib/features/settings/presentation/app_language_screen.dart',
   'lib/features/settings/presentation/app_settings_screen.dart',
   'lib/features/settings/presentation/app_settings_components.dart',
@@ -23,6 +23,12 @@ const _checkedFiles = <String>[
 const _allowedLiterals = <String>{
   // 역명 접미사 판별에 쓰는 데이터 문자.
   '역',
+  // 시간표 방면 원천 표기 토큰. 표시 문구는 ARB 값을 쓴다.
+  '방면',
+  '상행',
+  '하행',
+  '내선',
+  '외선',
   // 내부 오류 보고 진단 context(화면에 표시하지 않는다).
   '앱 언어 설정 저장 중 예외가 발생했습니다.',
   '설정 화면 길찾기 옵션 저장 중 예외가 발생했습니다.',

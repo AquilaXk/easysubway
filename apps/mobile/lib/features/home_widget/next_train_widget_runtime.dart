@@ -15,12 +15,11 @@ import '../../core/database/catalog/catalog_database_opener.dart';
 import '../../core/database/user/user_database.dart';
 import '../../core/database/user/user_database_opener.dart';
 import '../../core/datapack/emergency_override_repository.dart';
-import '../../core/l10n/app_locale_preference.dart';
+import '../../core/l10n/app_locale_resolver.dart';
 import '../../core/l10n/app_localization_foundation.dart';
 import '../../core/l10n/l10n.dart';
 import '../../mobile_error_reporter.dart';
 import '../get_off_alarm/get_off_alarm_reconcile_worker.dart';
-import '../settings/data/drift_app_locale_preference_store.dart';
 import '../stations/domain/station_repositories.dart';
 import 'next_train_widget_configuration_screen.dart';
 import 'next_train_widget_repository.dart';
@@ -334,22 +333,7 @@ Future<List<int>> installedNextTrainWidgetIds({
 
 Future<AppLocalizations> resolveNextTrainWidgetL10n(
   UserDatabase userDatabase,
-) async {
-  var mode = AppLocaleMode.system;
-  try {
-    mode = await DriftAppLocalePreferenceStore(
-      userDatabase: userDatabase,
-    ).readMode();
-  } on Object {
-    mode = AppLocaleMode.system;
-  }
-  final locale =
-      mode.explicitLocale?.locale ??
-      AppLocalePolicy.resolveSystemLocales(
-        WidgetsBinding.instance.platformDispatcher.locales,
-      ).locale;
-  return lookupAppLocalizations(locale);
-}
+) => resolveAppL10nForUserDatabase(userDatabase);
 
 Future<void> refreshNextTrainWidgets(
   NextTrainWidgetRepository repository, {

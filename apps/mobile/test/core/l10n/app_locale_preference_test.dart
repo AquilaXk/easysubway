@@ -3,7 +3,7 @@ import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
 import 'package:easysubway_mobile/core/l10n/app_locale_preference.dart';
 import 'package:easysubway_mobile/core/l10n/app_localization_foundation.dart';
-import 'package:easysubway_mobile/features/settings/data/drift_app_locale_preference_store.dart';
+import 'package:easysubway_mobile/core/l10n/drift_app_locale_preference_store.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

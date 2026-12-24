@@ -1,16 +1,13 @@
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/database/user/user_database.dart';
-import '../../core/l10n/app_localization_foundation.dart';
-import '../../core/l10n/app_locale_preference.dart';
+import '../../core/l10n/app_locale_resolver.dart';
 import '../../core/l10n/l10n.dart';
 import '../../mobile_error_reporter.dart';
-import '../settings/data/drift_app_locale_preference_store.dart';
 import 'get_off_alarm_schedule_mode.dart';
 import 'get_off_alarm_scheduler.dart';
 
@@ -18,24 +15,8 @@ typedef GetOffAlarmL10nResolver = Future<AppLocalizations> Function();
 
 final _koGetOffAlarmL10n = lookupAppLocalizations(const Locale('ko'));
 
-Future<AppLocalizations> resolveGetOffAlarmL10n(
-  UserDatabase userDatabase,
-) async {
-  var mode = AppLocaleMode.system;
-  try {
-    mode = await DriftAppLocalePreferenceStore(
-      userDatabase: userDatabase,
-    ).readMode();
-  } on Object {
-    mode = AppLocaleMode.system;
-  }
-  final locale =
-      mode.explicitLocale?.locale ??
-      AppLocalePolicy.resolveSystemLocales(
-        WidgetsBinding.instance.platformDispatcher.locales,
-      ).locale;
-  return lookupAppLocalizations(locale);
-}
+Future<AppLocalizations> resolveGetOffAlarmL10n(UserDatabase userDatabase) =>
+    resolveAppL10nForUserDatabase(userDatabase);
 
 /// 계산된 하차 알림을 실제 로컬 알림으로 예약/취소하는 어댑터.
 ///

@@ -7,7 +7,7 @@ import '../../../accessible_design.dart';
 
 import '../../../core/format/date_time_labels.dart';
 import '../../../core/l10n/l10n.dart';
-import '../../stations/domain/station_timetable_models.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import 'nearby_direction_columns.dart';
 import 'nearby_direction_title.dart';
 

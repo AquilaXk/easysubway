@@ -24,7 +24,7 @@ enum GetOffAlarmRefreshResult { refreshed, routeMismatch, skipped }
 /// 호출하고, 포그라운드 복귀 시 [refresh]로 실시간 보정 재예약을 트리거한다.
 class GetOffAlarmController extends ChangeNotifier implements GetOffAlarmPort {
   static const String notificationPermissionDeniedNotice =
-      '휴대전화 알림 권한을 허용해 주세요.';
+      getOffAlarmNotificationPermissionDeniedNotice;
 
   GetOffAlarmController({
     required this.notifier,

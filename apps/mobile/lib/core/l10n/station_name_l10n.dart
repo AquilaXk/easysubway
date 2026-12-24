@@ -102,3 +102,25 @@ String localizedLineName(
   final localized = l10n.localeName == 'en' ? nameEn.trim() : '';
   return localized.isNotEmpty ? localized : nameKo.trim();
 }
+
+/// 시간표 방면명을 현재 언어로 고른다.
+String localizedStationTimetableDirectionName(
+  String rawName,
+  AppLocalizations l10n,
+) {
+  final trimmed = rawName.trim();
+  if (trimmed.isEmpty) {
+    return '';
+  }
+  if (trimmed.endsWith('방면')) {
+    final base = trimmed.substring(0, trimmed.length - 2).trim();
+    return base.isEmpty ? trimmed : l10n.realtimeDirectionToward(base);
+  }
+  return switch (trimmed) {
+    '상행' => l10n.realtimeDirectionUpbound,
+    '하행' => l10n.realtimeDirectionDownbound,
+    '내선' => l10n.realtimeDirectionUpInner,
+    '외선' => l10n.realtimeDirectionUpOuter,
+    _ => trimmed,
+  };
+}
