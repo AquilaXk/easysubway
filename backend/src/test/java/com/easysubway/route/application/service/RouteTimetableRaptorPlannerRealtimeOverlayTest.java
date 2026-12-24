@@ -84,8 +84,27 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 		var ride = ride(planner.journeyItineraries(query(), compiled, overlay).itineraries().getFirst());
 
 		assertThat(ride.tripId()).isEqualTo("trip-express");
+		assertThat(ride.servicePattern()).isEqualTo("EXPRESS");
 		assertThat(ride.realtimeDepartureTime()).isEqualTo(ride.plannedDepartureTime().plusSeconds(60));
 		assertThat(ride.realtimeArrivalTime()).isEqualTo(ride.plannedArrivalTime().plusSeconds(60));
+	}
+
+	@Test
+	@DisplayName("unmatched realtime update는 planned LOCAL trip과 servicePattern을 보존한다")
+	void unmatchedRealtimeUpdatePreservesPlannedLocal() {
+		var localCompiled = planner.compile(localOnlyTimetable());
+		var overlay = planner.compileRealtimeOverlay(localCompiled, updates(
+			new TimetableRealtimeUpdate("trip-unmatched-express", -600, -600, false,
+				"snapshot-unmatched", OBSERVED_AT)
+		));
+
+		var ride = ride(planner.journeyItineraries(query(), localCompiled, overlay).itineraries().getFirst());
+
+		assertThat(overlay.isEmpty()).isTrue();
+		assertThat(ride.tripId()).isEqualTo("trip-local");
+		assertThat(ride.servicePattern()).isEqualTo("LOCAL");
+		assertThat(ride.realtimeDepartureTime()).isNull();
+		assertThat(ride.realtimeArrivalTime()).isNull();
 	}
 
 	@Test
@@ -372,6 +391,24 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 			new TransitStopTime("trip-local", 2, "station-b", "line", 33_600, 33_600, 0, 0),
 			new TransitStopTime("trip-express", 1, "station-a", "line", 32_700, 32_700, 0, 0),
 			new TransitStopTime("trip-express", 2, "station-b", "line", 33_300, 33_300, 0, 0)
+		);
+		return new RouteTimetable(List.of(calendar), List.of(), routes, trips, stopTimes, List.of(), List.of(), null, verifiedAccess("line"));
+	}
+
+	private static RouteTimetable localOnlyTimetable() {
+		var calendar = new ServiceCalendar(
+			"daily", true, true, true, true, true, true, true,
+			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
+		var routes = List.of(
+			new TransitRoute("route-local", "line", "L", "Local", "down", "Asia/Seoul")
+		);
+		var trips = List.of(
+			new TransitTrip("trip-local", "route-local", "daily", "station-b", "down",
+				"SUBWAY", "LOCAL", "1001", 0)
+		);
+		var stopTimes = List.of(
+			new TransitStopTime("trip-local", 1, "station-a", "line", 32_400, 32_400, 0, 0),
+			new TransitStopTime("trip-local", 2, "station-b", "line", 33_600, 33_600, 0, 0)
 		);
 		return new RouteTimetable(List.of(calendar), List.of(), routes, trips, stopTimes, List.of(), List.of(), null, verifiedAccess("line"));
 	}

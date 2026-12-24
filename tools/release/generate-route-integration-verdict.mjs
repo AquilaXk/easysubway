@@ -63,8 +63,8 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2098,
     owner: "planner",
     evidenceTests: [
-      "tools/routes/prototype-route-v2.test.mjs::express_beats_local",
-      "tools/routes/prototype-route-v2.test.mjs::direct_timetable_route",
+      "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerGoldenOdTest.java::od1_sangnoksuToSadangMorningEarliestArrival",
+      "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerRideStopsTest.java::expressServicePatternDelivered",
     ],
     guardsNoGo: ["ride_leg_missing_service_metadata"],
   },
@@ -74,7 +74,8 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2098,
     owner: "planner",
     evidenceTests: [
-      "tools/routes/prototype-route-v2.test.mjs::express_skips_intermediate_stop",
+      "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerRideStopsTest.java::expressSkippingDestinationFallsBackToServedLocal",
+      "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerRideStopsTest.java::expressRideOmitsPassedThroughStations",
     ],
     guardsNoGo: ["express_skip_stop_boardable"],
   },
@@ -84,7 +85,6 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2098,
     owner: "planner",
     evidenceTests: [
-      "tools/routes/prototype-route-v2.test.mjs::missed_express_makes_local_faster",
       "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerGoldenOdTest.java::od3_missedExpressAnchorsToNextLocalTrain",
     ],
     guardsNoGo: [],
@@ -95,7 +95,8 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2098,
     owner: "planner",
     evidenceTests: [
-      "tools/routes/prototype-route-v2.test.mjs::provider_realtime_stale",
+      "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerRealtimeOverlayTest.java::selectedUpdatedTripCarriesRealtimeEvidence",
+      "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerRealtimeOverlayTest.java::overlayMarksOnlyAffectedPatterns",
       "backend/src/test/java/com/easysubway/route/domain/RealtimeEtaOverlayTest.java::freshRealtimeCandidateCanMatchCanonicalServicePattern",
     ],
     guardsNoGo: ["realtime_mismatch_overrides_planned"],
@@ -106,7 +107,7 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2098,
     owner: "planner",
     evidenceTests: [
-      "tools/routes/prototype-route-v2.test.mjs::unmatched_realtime_express_does_not_override_planned_local",
+      "backend/src/test/java/com/easysubway/route/application/service/RouteTimetableRaptorPlannerRealtimeOverlayTest.java::unmatchedRealtimeUpdatePreservesPlannedLocal",
       "backend/src/test/java/com/easysubway/route/domain/RealtimeEtaOverlayTest.java::freshRealtimeCandidateRequiresMatchingServicePattern",
     ],
     guardsNoGo: ["realtime_mismatch_overrides_planned"],

@@ -241,6 +241,7 @@ class RealtimeEtaOverlayTest {
 
 		assertThat(result.etaSource()).isEqualTo(EtaSource.PLANNED_WITHOUT_REALTIME);
 		assertThat(result.waitSeconds()).isEqualTo(PLANNED_WAIT_SECONDS);
+		assertThat(result.trainNo()).isNull();
 		assertThat(result.warningCodes()).containsExactly("NO_USABLE_REALTIME_CANDIDATE");
 	}
 

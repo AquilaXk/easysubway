@@ -129,6 +129,9 @@ class RouteTimetableRaptorPlannerGoldenOdTest {
 		assertThat(ride.fromStationId()).isEqualTo(SANGNOKSU);
 		assertThat(ride.toStationId()).isEqualTo(SADANG);
 		assertThat(ride.tripId()).isEqualTo("route-seoul-4-down-K4422-8");
+		assertThat(ride.servicePattern()).isEqualTo("EXPRESS");
+		assertThat(ride.stops().getFirst().stationId()).isEqualTo(SANGNOKSU);
+		assertThat(ride.stops().getLast().stationId()).isEqualTo(SADANG);
 		// K4422 상록수 07:00(2026-07-05T22:00:00Z)→사당 07:37:30(2026-07-05T22:37:30Z)
 		assertThat(ride.plannedDepartureTime()).isEqualTo(Instant.parse("2026-07-05T22:00:00Z"));
 		assertThat(ride.plannedArrivalTime()).isEqualTo(Instant.parse("2026-07-05T22:37:30Z"));
@@ -164,6 +167,8 @@ class RouteTimetableRaptorPlannerGoldenOdTest {
 			.filter(JourneyRideProjection.class::isInstance)
 			.map(JourneyRideProjection.class::cast)
 			.findFirst().orElseThrow();
+		assertThat(ride.tripId()).isEqualTo("route-seoul-4-down-K4308-8");
+		assertThat(ride.servicePattern()).isEqualTo("LOCAL");
 		// K4308 상록수 07:03→사당 07:44 = 41분 승차 — OD1 의 EXPRESS(37.5분→38)보다 길다.
 		long minutes = Duration.between(ride.plannedDepartureTime(), ride.plannedArrivalTime()).toMinutes();
 		assertThat(minutes)

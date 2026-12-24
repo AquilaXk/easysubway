@@ -146,6 +146,52 @@ class RouteTimetableRaptorPlannerRideStopsTest {
 	}
 
 	@Test
+	@DisplayName("(3-1) EXPRESS가 목적역을 통과하면 승하차 후보로 쓰지 않고 정차하는 LOCAL을 선택한다")
+	void expressSkippingDestinationFallsBackToServedLocal() {
+		List<TransitRoute> routes = List.of(route("r1", "l1"));
+		List<TransitTrip> trips = List.of(
+			trip("t1", "r1", "EXPRESS"),
+			trip("t2", "r1", "LOCAL")
+		);
+		List<TransitStopTime> stops = List.of(
+			stop("t1", 1, "station-a", "l1", 25200, 25200, 0, 0), // 07:00
+			stop("t1", 2, "station-b", "l1", 25500, 25500, 1, 1), // 07:05 통과
+			stop("t1", 3, "station-c", "l1", 25800, 25800, 0, 0),
+			stop("t2", 1, "station-a", "l1", 25320, 25320, 0, 0), // 07:02
+			stop("t2", 2, "station-b", "l1", 25920, 25920, 0, 0), // 07:12 정차
+			stop("t2", 3, "station-c", "l1", 26400, 26400, 0, 0)
+		);
+		RouteTimetable timetable = new RouteTimetable(
+			List.of(DAILY), List.of(), routes, trips, stops, List.of(), List.of(), null,
+			accessData(List.of("station-a:l1", "station-b:l1", "station-c:l1"), List.of())
+		);
+
+		var planner = new RouteTimetableRaptorPlanner();
+		var query = query("station-a", "station-b", Instant.parse("2026-07-05T21:50:00Z"), 0);
+		var plan = planner.journeyItineraries(query, timetable);
+
+		assertThat(plan.itineraries()).isNotEmpty();
+		for (var itinerary : plan.itineraries()) {
+			assertThat(itinerary.legs().stream()
+				.filter(JourneyRideProjection.class::isInstance)
+				.map(JourneyRideProjection.class::cast)
+				.toList())
+				.allSatisfy(ride -> {
+					assertThat(ride.tripId()).isEqualTo("t2");
+					assertThat(ride.servicePattern()).isEqualTo("LOCAL");
+				});
+		}
+		var ride = plan.itineraries().getFirst().legs().stream()
+			.filter(JourneyRideProjection.class::isInstance)
+			.map(JourneyRideProjection.class::cast)
+			.findFirst().orElseThrow();
+
+		assertThat(ride.stops().stream().map(JourneyStopProjection::stationId).toList())
+			.containsExactly("station-a", "station-b");
+		assertThat(ride.plannedArrivalTime()).isEqualTo(Instant.parse("2026-07-05T22:12:00Z")); // 07:12 KST
+	}
+
+	@Test
 	@DisplayName("(4) 환승 여정에서 각 구간의 정차역 목록이 환승역을 통해 연결된다")
 	void transferJourneyConnectsStopsAcrossLegs() {
 		// Line 1: station-a -> station-a2 -> station-b

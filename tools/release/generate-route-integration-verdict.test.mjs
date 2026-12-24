@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import {
@@ -6,6 +8,55 @@ import {
   ROUTE_SEARCH_CATALOG_ID,
   buildRouteIntegrationVerdict,
 } from "./generate-route-integration-verdict.mjs";
+
+const repoRoot = path.resolve(import.meta.dirname, "../..");
+// docs/2099-qa/* 수동 증거 산출물은 저장소 밖 QA 첨부(스크린샷/TalkBack dump)라
+// build-mobile-consumption-evidence.test.mjs와 같은 계약으로 파일 실재 검사에서 제외한다.
+const MANUAL_QA_EVIDENCE_PREFIX = "docs/2099-qa/";
+const DELETED_PROTOTYPE_TEST_REFERENCE = "tools/routes/prototype-route-v2.test.mjs";
+
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+}
+
+function readDartTestSource(relativePath, visited = new Set()) {
+  const normalized = path.posix.normalize(relativePath);
+  if (visited.has(normalized)) return null;
+  const filePath = path.join(repoRoot, normalized);
+  if (!existsSync(filePath)) return null;
+  visited.add(normalized);
+  const source = stripComments(readFileSync(filePath, "utf8"));
+  let combined = source;
+  for (const match of source.matchAll(/^\s*part\s+'([^']+)'\s*;/gm)) {
+    const partFile = path.posix.join(path.posix.dirname(normalized), match[1]);
+    const partSource = readDartTestSource(partFile, visited);
+    if (partSource !== null) combined += `\n${partSource}`;
+  }
+  return combined;
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasDartTestDeclaration(relativePath, testName) {
+  const source = readDartTestSource(relativePath);
+  if (source === null) return false;
+  return new RegExp(`\\btest(Widgets)?\\(\\s*'${escapeRegExp(testName)}'`).test(source);
+}
+
+function hasJavaTestDeclaration(relativePath, testName) {
+  const filePath = path.join(repoRoot, relativePath);
+  if (!existsSync(filePath)) return false;
+  const source = stripComments(readFileSync(filePath, "utf8"));
+  return new RegExp(`\\bvoid\\s+${escapeRegExp(testName)}\\s*\\(`).test(source);
+}
+
+function hasExecutableTestDeclaration(relativePath, testName) {
+  if (relativePath.endsWith(".dart")) return hasDartTestDeclaration(relativePath, testName);
+  if (relativePath.endsWith(".java")) return hasJavaTestDeclaration(relativePath, testName);
+  return false;
+}
 
 const CANONICAL_IDENTITY = {
   gitSha: "26d1461210a36d9d969e5a18d5f13725519abdcd",
@@ -291,6 +342,52 @@ test("seed의 unknown pattern을 LOCAL로 default하면 NO_GO한다", () => {
   const seed = verdict.noGoConditions.find((condition) => condition.id === "unknown_pattern_defaulted_to_local");
   assert.equal(seed.triggered, true);
   assert.equal(verdict.decision, "NO_GO");
+});
+
+test("E1~E9 evidenceTests 경로와 테스트 이름은 실재하고 삭제된 prototype 테스트를 참조하지 않는다", () => {
+  let checked = 0;
+  let manualExcluded = 0;
+  for (const scenario of ROUTE_INTEGRATION_SCENARIOS) {
+    assert.ok(scenario.evidenceTests.length > 0, scenario.id);
+    assert.ok(
+      scenario.evidenceTests.some((evidenceTest) => !evidenceTest.startsWith(MANUAL_QA_EVIDENCE_PREFIX)),
+      `${scenario.id} requires executable evidence beyond manual QA artifacts`,
+    );
+    for (const evidenceTest of scenario.evidenceTests) {
+      assert.equal(
+        evidenceTest.includes(DELETED_PROTOTYPE_TEST_REFERENCE),
+        false,
+        `${scenario.id} references deleted ${DELETED_PROTOTYPE_TEST_REFERENCE}`,
+      );
+      if (evidenceTest.startsWith(MANUAL_QA_EVIDENCE_PREFIX)) {
+        manualExcluded += 1;
+        continue;
+      }
+      const separator = evidenceTest.indexOf("::");
+      assert.ok(separator > 0, `${scenario.id}: evidence test needs file::name format: ${evidenceTest}`);
+      const testFile = evidenceTest.slice(0, separator);
+      const testName = evidenceTest.slice(separator + 2);
+      assert.ok(testName.length > 0, `${scenario.id}: evidence test name is empty: ${evidenceTest}`);
+      assert.equal(existsSync(path.join(repoRoot, testFile)), true, `${scenario.id}: missing ${testFile}`);
+      assert.equal(
+        hasExecutableTestDeclaration(testFile, testName),
+        true,
+        `${scenario.id}: test declaration not found: ${evidenceTest}`,
+      );
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 0);
+  assert.ok(manualExcluded > 0, "manual QA artifacts are excluded with explicit reason");
+  const producerSource = readFileSync(
+    path.join(repoRoot, "tools/release/generate-route-integration-verdict.mjs"),
+    "utf8",
+  );
+  assert.equal(
+    producerSource.includes(DELETED_PROTOTYPE_TEST_REFERENCE),
+    false,
+    `verdict producer references deleted ${DELETED_PROTOTYPE_TEST_REFERENCE}`,
+  );
 });
 
 test("rcManifest 없이는 판정하지 않는다", () => {
