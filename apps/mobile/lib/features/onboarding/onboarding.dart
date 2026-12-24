@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../accessible_design.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/ui/app_svg_icon.dart';
 import '../../core/ui/selectable_option_row.dart';
 import '../../design_tokens.dart';
@@ -18,7 +19,6 @@ import 'onboarding_preferences.dart';
 export 'onboarding_preferences.dart' show OnboardingViewPreferences;
 
 const _onboardingResultStorageKey = 'easysubway.onboarding.result';
-const _onboardingNotificationFailureNextAction = '나중에 알림 설정에서 다시 켜세요.';
 
 abstract class OnboardingResultStore {
   Future<OnboardingResult?> readResult();
@@ -234,6 +234,7 @@ class _StartScreenState extends State<StartScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: EasySubwayPalette.of(context).surface,
       body: SafeArea(
@@ -288,16 +289,21 @@ class _StartScreenState extends State<StartScreen>
                               child: Text.rich(
                                 TextSpan(
                                   children: [
-                                    const TextSpan(text: '빠른 길보다\n'),
                                     TextSpan(
-                                      text: '갈 수 있는 길',
+                                      text: l10n.onboardingStartHeadlinePrefix,
+                                    ),
+                                    TextSpan(
+                                      text:
+                                          l10n.onboardingStartHeadlineHighlight,
                                       style: TextStyle(
                                         color: EasySubwayPalette.of(
                                           context,
                                         ).accent,
                                       ),
                                     ),
-                                    const TextSpan(text: '을\n안내합니다'),
+                                    TextSpan(
+                                      text: l10n.onboardingStartHeadlineSuffix,
+                                    ),
                                   ],
                                 ),
                                 style: TextStyle(
@@ -344,7 +350,7 @@ class _StartScreenState extends State<StartScreen>
                                   ),
                                 ),
                               ),
-                              child: const Text('시작하기'),
+                              child: Text(l10n.onboardingStartAction),
                             ),
                           ),
                         ),
@@ -473,11 +479,12 @@ class _PermissionInfoList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       children: [
         _PermissionInfoRow(
           svgIconName: 'map-pin',
-          title: '현재 위치',
+          title: l10n.onboardingLocationPermission,
           value: locationSelected,
           onChanged: onLocationChanged,
         ),
@@ -489,7 +496,7 @@ class _PermissionInfoList extends StatelessWidget {
           ),
           _PermissionInfoRow(
             svgIconName: 'bell',
-            title: '알림',
+            title: l10n.onboardingNotificationPermission,
             value: notificationSelected,
             onChanged: onNotificationChanged,
           ),
@@ -515,10 +522,11 @@ class _PermissionInfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       container: true,
-      label: '$title ${value ? '켜짐' : '꺼짐'}',
+      label: '$title ${value ? l10n.settingsOn : l10n.settingsOff}',
       toggled: value,
       onTap: () => onChanged(!value),
       excludeSemantics: true,
@@ -602,6 +610,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     // 알림 기능 가용 여부의 단일 소스: 알림 권한 provider가 주입됐는지(#1579).
     // 더보기 알림 섹션(notificationRepository)과 함께 켜지고 꺼진다.
@@ -644,7 +653,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ),
                 // #1936: 기본 선택으로 빠르게 통과하는 프리셋 화면의 CTA.
-                child: const Text('이대로 시작'),
+                child: Text(l10n.onboardingStartWithDefaults),
               ),
             ),
       body: SafeArea(
@@ -666,7 +675,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         header: true,
                         child: Text(
                           // 질문 한 줄, 설명 문장 없음(#1936).
-                          '어떻게 걸으세요?',
+                          l10n.onboardingMobilityQuestion,
                           style: textTheme.titleLarge?.copyWith(
                             color: EasySubwayPalette.of(context).text,
                             fontWeight: EasySubwayFontWeight.emphasis,
@@ -696,9 +705,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ),
                           title: mobilityPresetDisplayName(
                             mobilityPresetDisplayOrder[i],
+                            l10n,
                           ),
                           description: mobilityPresetDescription(
                             mobilityPresetDisplayOrder[i],
+                            l10n,
                           ),
                           selected:
                               mobilityPresetDisplayOrder[i] == _selectedPreset,
@@ -753,8 +764,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     header: true,
                                     child: Text(
                                       notificationAvailable
-                                          ? '위치와 알림 권한을 설정하세요'
-                                          : '가까운 역을 바로 찾습니다.',
+                                          ? l10n.onboardingPermissionPrompt
+                                          : l10n.onboardingPermissionPromptLocationOnly,
                                       // 프로필 질문과 같은 타이포 위계(titleLarge)로 통일(#1936 일관성).
                                       style: textTheme.titleLarge?.copyWith(
                                         color: EasySubwayPalette.of(
@@ -792,10 +803,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       container: true,
                                       excludeSemantics: true,
                                       liveRegion: true,
-                                      label:
-                                          '도움말, $_onboardingNotificationFailureNextAction',
+                                      label: l10n.notificationHelpSemantics(
+                                        l10n.onboardingNotificationFailureNextAction,
+                                      ),
                                       child: Text(
-                                        _onboardingNotificationFailureNextAction,
+                                        l10n.onboardingNotificationFailureNextAction,
                                         style: textTheme.bodyMedium?.copyWith(
                                           color: EasySubwayPalette.of(
                                             context,
@@ -820,7 +832,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         context,
                                       ).onPrimary,
                                       minimumSize: const Size.fromHeight(58),
-                                      textStyle: const TextStyle(
+                                      textStyle: textTheme.labelLarge?.copyWith(
                                         fontSize: 22,
                                         fontWeight:
                                             EasySubwayFontWeight.emphasis,
@@ -831,7 +843,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ),
                                       ),
                                     ),
-                                    child: const Text('시작하기'),
+                                    child: Text(l10n.onboardingStartAction),
                                   ),
                                   const SizedBox(height: EasySubwaySpacing.sm),
                                   TextButton(
@@ -844,13 +856,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         context,
                                       ).text,
                                       minimumSize: const Size.fromHeight(48),
-                                      textStyle: const TextStyle(
+                                      textStyle: textTheme.labelLarge?.copyWith(
                                         fontSize: 18,
                                         fontWeight:
                                             EasySubwayFontWeight.regular,
                                       ),
                                     ),
-                                    child: const Text('나중에 설정'),
+                                    child: Text(l10n.onboardingLaterAction),
                                   ),
                                 ],
                               ),
@@ -866,7 +878,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 left: EasySubwaySpacing.sm,
                 child: IconButton(
                   key: const Key('onboardingBackButton'),
-                  tooltip: '이전 단계',
+                  tooltip: l10n.onboardingBackTooltip,
                   onPressed: _goBack,
                   style: IconButton.styleFrom(
                     foregroundColor: EasySubwayPalette.of(context).text,

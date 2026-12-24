@@ -2287,4 +2287,595 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get facilityReportStatusChecked => '報告の進捗を確認しました。';
+
+  @override
+  String get trainTypeKtx => 'KTX';
+
+  @override
+  String get trainTypeKtxSancheon => 'KTX-Sancheon';
+
+  @override
+  String get trainTypeItxMaum => 'ITX-Maum';
+
+  @override
+  String get trainTypeItxSaemaeul => 'ITX-Saemaeul';
+
+  @override
+  String get trainTypeSaemaeul => 'セマウル号';
+
+  @override
+  String get trainTypeMugunghwa => 'ムグンファ号';
+
+  @override
+  String get trainTypeNuriro => 'ヌリロ';
+
+  @override
+  String trainDurationHoursMinutes(int hours, int minutes) {
+    return '$hours時間$minutes分';
+  }
+
+  @override
+  String trainDurationHours(int hours) {
+    return '$hours時間';
+  }
+
+  @override
+  String trainDurationMinutes(int minutes) {
+    return '$minutes分';
+  }
+
+  @override
+  String trainDurationLabel(String duration) {
+    return '所要時間 $duration';
+  }
+
+  @override
+  String trainDurationSemantics(String duration) {
+    return '$duration所要';
+  }
+
+  @override
+  String get trainSearchTripOneWay => '片道';
+
+  @override
+  String get trainSearchTripRoundTrip => '往復';
+
+  @override
+  String get trainSearchSectionSchedule => '日程と列車';
+
+  @override
+  String get trainSearchOutboundDate => '行きの日';
+
+  @override
+  String get trainSearchReturnDate => '帰りの日';
+
+  @override
+  String get trainSearchDepartureDate => '出発日';
+
+  @override
+  String get trainSearchDepartureTime => '出発時刻';
+
+  @override
+  String get trainSearchTrainType => '列車の種類';
+
+  @override
+  String get trainSearchAllTrainTypes => 'すべての列車';
+
+  @override
+  String get trainSearchSubmit => '列車を検索';
+
+  @override
+  String get trainSearchAllHours => 'すべての時間';
+
+  @override
+  String get trainSearchDepartureTimeSheetTitle => '出発時刻を選択';
+
+  @override
+  String get trainSearchTrainTypeSheetTitle => '列車の種類を選択';
+
+  @override
+  String get trainSearchSwapStations => '出発駅と到着駅を入れ替える';
+
+  @override
+  String get trainSearchStationRetry => '駅を再検索';
+
+  @override
+  String get trainSearchDepartureStationHint => '出発駅を入力';
+
+  @override
+  String get trainSearchArrivalStationHint => '到着駅を入力';
+
+  @override
+  String get trainSearchFareCheck => '運賃確認';
+
+  @override
+  String get trainSearchFareCheckKorail => 'Korailで確認';
+
+  @override
+  String get trainSearchFareCheckKorailSemantics => '運賃はKorailで確認';
+
+  @override
+  String get trainSearchSelectStationsError => '出発駅と到着駅を選択してください。';
+
+  @override
+  String get trainSearchSameStationError => '異なる出発駅と到着駅を選択してください。';
+
+  @override
+  String get trainSearchPastDateAdjusted =>
+      '行きの日が過ぎていたため今日に変更しました。日付を確認してください。';
+
+  @override
+  String get trainSearchLoading => '列車を検索中';
+
+  @override
+  String get trainSearchEmptyResults => '選択した条件に該当する列車がありません。';
+
+  @override
+  String get trainSearchOutboundSection => '行きの列車';
+
+  @override
+  String get trainSearchInboundSection => '帰りの列車';
+
+  @override
+  String get trainSearchPrevOutboundDate => '前の行きの日';
+
+  @override
+  String get trainSearchPrevReturnDate => '前の帰りの日';
+
+  @override
+  String get trainSearchPrevDate => '前の日';
+
+  @override
+  String get trainSearchNextOutboundDate => '次の行きの日';
+
+  @override
+  String get trainSearchNextReturnDate => '次の帰りの日';
+
+  @override
+  String get trainSearchNextDate => '次の日';
+
+  @override
+  String get trainSearchAll => 'すべて';
+
+  @override
+  String get trainSearchNoTrainsForFilter => '運行する列車がありません。';
+
+  @override
+  String get trainSearchAdultStandardClass => '大人一般室';
+
+  @override
+  String get trainSearchOfficialBooking => '公式予約';
+
+  @override
+  String get trainSearchBookAction => '予約する';
+
+  @override
+  String get trainSearchBookingOpenFailed => 'Korail予約ページを開けません。';
+
+  @override
+  String get trainSearchTrainDetailTitle => '列車詳細';
+
+  @override
+  String get trainSearchBookingNotice => 'Korail公式予約ページに移動します。';
+
+  @override
+  String get trainSearchBookOnKorail => 'Korailで予約';
+
+  @override
+  String get trainSearchErrorStationQueryTooShort => '駅名を2文字以上入力してください。';
+
+  @override
+  String get trainSearchErrorNetwork => 'インターネット接続を確認して、もう一度お試しください。';
+
+  @override
+  String get trainSearchErrorStationsInvalidResponse => '駅情報を確認できませんでした。';
+
+  @override
+  String get trainSearchErrorTimetableInvalidResponse => '列車時刻表の応答を確認できませんでした。';
+
+  @override
+  String get trainSearchErrorRateLimited => 'リクエストが多すぎます。しばらくしてから再度お試しください。';
+
+  @override
+  String get trainSearchErrorUnavailable => '列車検索を一時的にご利用いただけません。';
+
+  @override
+  String get trainSearchErrorUnsupportedTrainType => '対応していない列車の種類です。';
+
+  @override
+  String get trainSearchErrorInvalidArgument => '検索条件を確認してください。';
+
+  @override
+  String get trainSearchErrorProviderError => '列車情報提供元の応答を処理できませんでした。';
+
+  @override
+  String get trainSearchErrorNoValidRows => '有効な列車時刻表を確認できませんでした。';
+
+  @override
+  String get trainSearchErrorInvalidResponse => '列車検索の応答を確認できませんでした。';
+
+  @override
+  String trainSearchHourFrom(String hour) {
+    return '$hour:00 以降';
+  }
+
+  @override
+  String trainSearchArrivalNextDay(String time) {
+    return '翌日 $time';
+  }
+
+  @override
+  String trainSearchArrivalDaysLater(int days, String time) {
+    return '$days日後 $time';
+  }
+
+  @override
+  String trainSearchFareWon(String amount) {
+    return '$amountウォン';
+  }
+
+  @override
+  String trainSearchAdultOneFare(String fare) {
+    return '大人1人 $fare';
+  }
+
+  @override
+  String trainSearchUnavailableNotice(String types) {
+    return '一部の列車種（$types）は提供元からの応答がなかったため結果から除外しました。';
+  }
+
+  @override
+  String trainSearchDateChangeSemantics(String label, String date) {
+    return '$label $date、日付を変更';
+  }
+
+  @override
+  String trainSearchTrainCount(int count) {
+    return '$count本';
+  }
+
+  @override
+  String trainSearchSectionAllSemantics(String section) {
+    return '$section すべて';
+  }
+
+  @override
+  String trainSearchSectionTypeSemantics(String section, String trainType) {
+    return '$section $trainType';
+  }
+
+  @override
+  String trainSearchFareSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String fare,
+  ) {
+    return '$prefix$trainType $trainNumber、大人一般室 $fare、列車詳細を見る';
+  }
+
+  @override
+  String trainSearchBookingSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String time,
+  ) {
+    return '$prefix$trainType $trainNumber、$time出発、Korail予約ページを開く';
+  }
+
+  @override
+  String get inquirySubjectGeneral => 'EasySubway サポートへの質問';
+
+  @override
+  String get inquirySubjectSecurity => 'EasySubway セキュリティ相談';
+
+  @override
+  String get inquiryOpeningMail => 'メールアプリを開いています';
+
+  @override
+  String get inquirySendByMail => 'メールで送信';
+
+  @override
+  String get inquiryKindSectionTitle => 'お問い合わせの種類';
+
+  @override
+  String get inquiryKindGeneral => '一般のお問い合わせ';
+
+  @override
+  String get inquiryKindGeneralDescription => '使い方、不具合、ご意見';
+
+  @override
+  String get inquiryKindSecurity => 'セキュリティのお問い合わせ';
+
+  @override
+  String get inquiryKindSecurityDescription => 'セキュリティ・個人情報関連';
+
+  @override
+  String get inquirySubjectLabel => '件名';
+
+  @override
+  String get inquiryBodyLabel => '内容 *';
+
+  @override
+  String get inquiryBodyHint => 'どのようなサポートが必要か記入してください。';
+
+  @override
+  String get inquiryEmailMissingNotice =>
+      '現在お問い合わせ先のメールアドレスを確認できません。しばらくしてから再度お試しください。';
+
+  @override
+  String get inquiryMailtoHint => '送信を押すとメールアプリが開きます。';
+
+  @override
+  String get inquiryEmailMissingSnack => 'お問い合わせ先のメールアドレスを確認できません。';
+
+  @override
+  String get inquirySecurityNoticeTitle => 'セキュリティに関するお知らせ';
+
+  @override
+  String get inquirySecurityNoticeContact =>
+      'アプリのセキュリティや個人情報に不安がある場合は、お問い合わせでお知らせください。';
+
+  @override
+  String get inquirySecurityNoticeScope =>
+      '位置情報、通報写真、通知、個人情報に関する不安もあわせてお送りください。';
+
+  @override
+  String get supportDataDeletionEmailSubject => 'EasySubway 個人情報削除の依頼';
+
+  @override
+  String get supportDataDeletionEmailAction => 'メールで送信';
+
+  @override
+  String get supportInquirySubtitle => '利用中の不便やご意見をお送りください';
+
+  @override
+  String get supportServiceInfoSubtitle => 'アプリのバージョン、利用規約、案内';
+
+  @override
+  String get supportGuideSectionTitle => '主な機能のご案内';
+
+  @override
+  String get supportGuideMapTitle => '路線図と駅を見る';
+
+  @override
+  String get supportGuideMapSubtitle => '路線図で駅を押すと、リアルタイム到着、時刻表、出口の位置を確認できます';
+
+  @override
+  String get supportGuideRouteTitle => '移動条件に合わせた経路検索';
+
+  @override
+  String get supportGuideRouteSubtitle => '出発駅と到着駅を、階段なしや車いす利用の条件で経路検索';
+
+  @override
+  String get supportGuideReportTitle => '故障した設備を報告する';
+
+  @override
+  String get supportGuideReportSubtitle => '故障したエレベーターやリフトを駅画面から写真付きで報告';
+
+  @override
+  String get supportSectionLinksTitle => 'お問い合わせとサービス案内';
+
+  @override
+  String get supportSectionPrivacyTitle => '個人情報とプライバシー';
+
+  @override
+  String inquiryMailOpenFailed(String email) {
+    return 'メールアプリを開けません。直接送信してください: $email';
+  }
+
+  @override
+  String inquirySecurityNoticeSemantics(
+    String title,
+    String contact,
+    String scope,
+  ) {
+    return '$title、$contact $scope';
+  }
+
+  @override
+  String supportLinkOpenFailed(String target) {
+    return '接続できません。直接ご確認ください: $target';
+  }
+
+  @override
+  String get userDataDeletionFailed => 'データの削除を完了できませんでした。しばらくしてから再度お試しください。';
+
+  @override
+  String get userDataDeletionRequestTitle => '個人情報の削除依頼';
+
+  @override
+  String get userDataDeletionRequestHelper => 'メールで削除をお問い合わせください。';
+
+  @override
+  String get userDataDeletionRequestSummary =>
+      '削除が必要な情報と方法をサポートメールでお問い合わせください。';
+
+  @override
+  String get userDataDeletionRequestConfirm => '個人情報の削除依頼メールを送信しますか？';
+
+  @override
+  String get userDataDeletionDeviceTitle => 'この端末のアプリ情報を削除';
+
+  @override
+  String get userDataDeletionDeviceHelper => 'この端末から消去される情報を確認します。';
+
+  @override
+  String get userDataDeletionDeviceSummary =>
+      'お気に入り、最近の検索、移動条件、画面設定がこの端末から消去されます。';
+
+  @override
+  String get userDataDeletionDeviceExceptionNote => 'すでに送信した設備の通報と写真はそのまま残ります。';
+
+  @override
+  String get userDataDeletionDeviceConfirm =>
+      'この端末のお気に入り・最近の検索・設定が消去され、元に戻せません。';
+
+  @override
+  String get userDataDeletionRemoteTitle => '送信した情報を削除';
+
+  @override
+  String get userDataDeletionRemoteHelper => '送信した情報の削除範囲を確認します。';
+
+  @override
+  String get userDataDeletionRemoteSummary =>
+      '送信した通報と写真、お気に入り、移動条件が削除または匿名化されます。';
+
+  @override
+  String get userDataDeletionRemoteConfirm => '送信した情報と設定が削除・匿名化され、元に戻せません。';
+
+  @override
+  String get userDataDeletionBothTitle => '個人情報を削除';
+
+  @override
+  String get userDataDeletionBothHelper => '削除範囲を確認します。';
+
+  @override
+  String get userDataDeletionBothSummary =>
+      'この端末のお気に入り・最近の検索・設定と、送信した通報・写真が削除または匿名化されます。';
+
+  @override
+  String get userDataDeletionBothConfirm => 'この端末と送信した情報が削除・匿名化され、元に戻せません。';
+
+  @override
+  String get userDataDeletionIrreversible => '削除後は元に戻せません。';
+
+  @override
+  String get userDataDeletionDeleting => '削除中';
+
+  @override
+  String get userDataDeletionCheckBeforeTitle => '削除前にご確認ください';
+
+  @override
+  String get userDataDeletionConfirmDialogTitle => '本当に削除しますか？';
+
+  @override
+  String get userDataDeletionDeleteAction => '削除';
+
+  @override
+  String get userDataDeletionResultTitle => '削除完了';
+
+  @override
+  String get userDataDeletionRestart => '最初からやり直す';
+
+  @override
+  String get userDataDeletionResultHeading => '個人情報を削除しました';
+
+  @override
+  String get userDataDeletionResultBody => 'アプリが初回利用時の状態に戻ります。';
+
+  @override
+  String get userDataDeletionGuideSection => 'ご利用案内';
+
+  @override
+  String get userDataDeletionResultGuide => '路線図と駅情報は引き続きご利用いただけます';
+
+  @override
+  String get onboardingStartHeadlinePrefix => '速い道より\n';
+
+  @override
+  String get onboardingStartHeadlineHighlight => '行ける道';
+
+  @override
+  String get onboardingStartHeadlineSuffix => 'を\n案内します';
+
+  @override
+  String get onboardingStartAction => '始める';
+
+  @override
+  String get onboardingLocationPermission => '現在地';
+
+  @override
+  String get onboardingNotificationPermission => '通知';
+
+  @override
+  String get onboardingStartWithDefaults => 'このまま始める';
+
+  @override
+  String get onboardingMobilityQuestion => 'どのように歩きますか？';
+
+  @override
+  String get onboardingPermissionPrompt => '位置情報と通知の権限を設定してください';
+
+  @override
+  String get onboardingPermissionPromptLocationOnly => '近くの駅をすぐに探せます。';
+
+  @override
+  String get onboardingNotificationFailureNextAction => 'あとで通知設定から再度オンにしてください。';
+
+  @override
+  String get onboardingLaterAction => 'あとで設定';
+
+  @override
+  String get onboardingBackTooltip => '前のステップ';
+
+  @override
+  String get attributionTitle => 'データと地図の出典';
+
+  @override
+  String get attributionLoadFailedTitle => '提供元情報を読み込めませんでした';
+
+  @override
+  String get attributionLoadFailedSubtitle =>
+      'アプリを開き直し、表示されない場合はサポートまでお知らせください。';
+
+  @override
+  String get attributionInfoTitle => '資料について';
+
+  @override
+  String get attributionInfoSubtitle => '地図と経路・設備案内は公式・公開資料に基づいています。';
+
+  @override
+  String get attributionSectionMaps => '路線図';
+
+  @override
+  String get attributionSectionSources => '経路・設備案内に使う資料';
+
+  @override
+  String get attributionMapFallbackName => '地図';
+
+  @override
+  String get attributionMapSubtitle => 'EasySubwayが独自に描いた路線図です。';
+
+  @override
+  String get attributionSourceFallbackName => '資料';
+
+  @override
+  String get attributionRowAttribution => '出典表記';
+
+  @override
+  String get attributionRowDate => '基準日';
+
+  @override
+  String get attributionRowLicense => '利用条件';
+
+  @override
+  String get attributionRowRetrievedAt => '受領日';
+
+  @override
+  String get attributionRowObservedUpdatedAt => 'データ確認日';
+
+  @override
+  String get attributionRowEvidenceUrl => '案内ページ';
+
+  @override
+  String attributionMapTitle(String name) {
+    return '$name路線図';
+  }
+
+  @override
+  String get noticeRefreshFailed => '最新のお知らせを読み込めませんでした。しばらくしてから再度お試しください。';
+
+  @override
+  String get noticeLoadFailedTitle => 'お知らせを読み込めませんでした';
+
+  @override
+  String get noticeLoadFailedSubtitle => 'しばらくしてから再度お試しください。';
+
+  @override
+  String get noticeSeverityDisruption => '運行障害';
+
+  @override
+  String get noticeEmpty => '現在お知らせはありません';
 }

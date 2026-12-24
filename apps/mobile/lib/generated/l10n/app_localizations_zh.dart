@@ -2270,4 +2270,586 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get facilityReportStatusChecked => '已查看报告进度。';
+
+  @override
+  String get trainTypeKtx => 'KTX';
+
+  @override
+  String get trainTypeKtxSancheon => 'KTX-Sancheon';
+
+  @override
+  String get trainTypeItxMaum => 'ITX-Maum';
+
+  @override
+  String get trainTypeItxSaemaeul => 'ITX-Saemaeul';
+
+  @override
+  String get trainTypeSaemaeul => '新村号';
+
+  @override
+  String get trainTypeMugunghwa => '无穷花号';
+
+  @override
+  String get trainTypeNuriro => 'Nuriro';
+
+  @override
+  String trainDurationHoursMinutes(int hours, int minutes) {
+    return '$hours小时$minutes分';
+  }
+
+  @override
+  String trainDurationHours(int hours) {
+    return '$hours小时';
+  }
+
+  @override
+  String trainDurationMinutes(int minutes) {
+    return '$minutes分钟';
+  }
+
+  @override
+  String trainDurationLabel(String duration) {
+    return '所需时间 $duration';
+  }
+
+  @override
+  String trainDurationSemantics(String duration) {
+    return '耗时 $duration';
+  }
+
+  @override
+  String get trainSearchTripOneWay => '单程';
+
+  @override
+  String get trainSearchTripRoundTrip => '往返';
+
+  @override
+  String get trainSearchSectionSchedule => '日期与列车';
+
+  @override
+  String get trainSearchOutboundDate => '去程日期';
+
+  @override
+  String get trainSearchReturnDate => '返程日期';
+
+  @override
+  String get trainSearchDepartureDate => '出发日期';
+
+  @override
+  String get trainSearchDepartureTime => '出发时间';
+
+  @override
+  String get trainSearchTrainType => '列车类型';
+
+  @override
+  String get trainSearchAllTrainTypes => '全部列车';
+
+  @override
+  String get trainSearchSubmit => '查询列车';
+
+  @override
+  String get trainSearchAllHours => '全部时间';
+
+  @override
+  String get trainSearchDepartureTimeSheetTitle => '选择出发时间';
+
+  @override
+  String get trainSearchTrainTypeSheetTitle => '选择列车类型';
+
+  @override
+  String get trainSearchSwapStations => '交换出发站和到达站';
+
+  @override
+  String get trainSearchStationRetry => '重新查询车站';
+
+  @override
+  String get trainSearchDepartureStationHint => '输入出发站';
+
+  @override
+  String get trainSearchArrivalStationHint => '输入到达站';
+
+  @override
+  String get trainSearchFareCheck => '查看票价';
+
+  @override
+  String get trainSearchFareCheckKorail => '在Korail确认';
+
+  @override
+  String get trainSearchFareCheckKorailSemantics => '票价请在Korail确认';
+
+  @override
+  String get trainSearchSelectStationsError => '请选择出发站和到达站。';
+
+  @override
+  String get trainSearchSameStationError => '请选择不同的出发站和到达站。';
+
+  @override
+  String get trainSearchPastDateAdjusted => '去程日期已过，已改为今天。请确认日期。';
+
+  @override
+  String get trainSearchLoading => '正在查询列车';
+
+  @override
+  String get trainSearchEmptyResults => '所选条件下没有运行的列车。';
+
+  @override
+  String get trainSearchOutboundSection => '去程列车';
+
+  @override
+  String get trainSearchInboundSection => '返程列车';
+
+  @override
+  String get trainSearchPrevOutboundDate => '上一个去程日期';
+
+  @override
+  String get trainSearchPrevReturnDate => '上一个返程日期';
+
+  @override
+  String get trainSearchPrevDate => '上一天';
+
+  @override
+  String get trainSearchNextOutboundDate => '下一个去程日期';
+
+  @override
+  String get trainSearchNextReturnDate => '下一个返程日期';
+
+  @override
+  String get trainSearchNextDate => '下一天';
+
+  @override
+  String get trainSearchAll => '全部';
+
+  @override
+  String get trainSearchNoTrainsForFilter => '没有运行的列车。';
+
+  @override
+  String get trainSearchAdultStandardClass => '成人普通车厢';
+
+  @override
+  String get trainSearchOfficialBooking => '官方预订';
+
+  @override
+  String get trainSearchBookAction => '预订';
+
+  @override
+  String get trainSearchBookingOpenFailed => '无法打开Korail预订页面。';
+
+  @override
+  String get trainSearchTrainDetailTitle => '列车详情';
+
+  @override
+  String get trainSearchBookingNotice => '将前往Korail官方预订页面。';
+
+  @override
+  String get trainSearchBookOnKorail => '在Korail预订';
+
+  @override
+  String get trainSearchErrorStationQueryTooShort => '请输入两个字符以上的车站名称。';
+
+  @override
+  String get trainSearchErrorNetwork => '请检查网络连接后重试。';
+
+  @override
+  String get trainSearchErrorStationsInvalidResponse => '无法确认车站信息。';
+
+  @override
+  String get trainSearchErrorTimetableInvalidResponse => '无法确认列车时刻表响应。';
+
+  @override
+  String get trainSearchErrorRateLimited => '请求过多，请稍后重试。';
+
+  @override
+  String get trainSearchErrorUnavailable => '列车查询暂时不可用。';
+
+  @override
+  String get trainSearchErrorUnsupportedTrainType => '不支持的列车类型。';
+
+  @override
+  String get trainSearchErrorInvalidArgument => '请确认查询条件。';
+
+  @override
+  String get trainSearchErrorProviderError => '无法处理列车信息提供方的响应。';
+
+  @override
+  String get trainSearchErrorNoValidRows => '无法确认有效的列车时刻表。';
+
+  @override
+  String get trainSearchErrorInvalidResponse => '无法确认列车查询响应。';
+
+  @override
+  String trainSearchHourFrom(String hour) {
+    return '$hour:00 以后';
+  }
+
+  @override
+  String trainSearchArrivalNextDay(String time) {
+    return '次日 $time';
+  }
+
+  @override
+  String trainSearchArrivalDaysLater(int days, String time) {
+    return '$days天后 $time';
+  }
+
+  @override
+  String trainSearchFareWon(String amount) {
+    return '$amount韩元';
+  }
+
+  @override
+  String trainSearchAdultOneFare(String fare) {
+    return '成人1人 $fare';
+  }
+
+  @override
+  String trainSearchUnavailableNotice(String types) {
+    return '部分列车类型（$types）因未收到提供方响应而未列入结果。';
+  }
+
+  @override
+  String trainSearchDateChangeSemantics(String label, String date) {
+    return '$label $date，更改日期';
+  }
+
+  @override
+  String trainSearchTrainCount(int count) {
+    return '$count趟';
+  }
+
+  @override
+  String trainSearchSectionAllSemantics(String section) {
+    return '$section 全部';
+  }
+
+  @override
+  String trainSearchSectionTypeSemantics(String section, String trainType) {
+    return '$section $trainType';
+  }
+
+  @override
+  String trainSearchFareSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String fare,
+  ) {
+    return '$prefix$trainType $trainNumber，成人普通车厢 $fare，查看列车详情';
+  }
+
+  @override
+  String trainSearchBookingSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String time,
+  ) {
+    return '$prefix$trainType $trainNumber，$time出发，打开Korail预订页面';
+  }
+
+  @override
+  String get inquirySubjectGeneral => 'EasySubway 客服咨询';
+
+  @override
+  String get inquirySubjectSecurity => 'EasySubway 安全咨询';
+
+  @override
+  String get inquiryOpeningMail => '正在打开邮件应用';
+
+  @override
+  String get inquirySendByMail => '通过邮件发送';
+
+  @override
+  String get inquiryKindSectionTitle => '咨询类型';
+
+  @override
+  String get inquiryKindGeneral => '一般咨询';
+
+  @override
+  String get inquiryKindGeneralDescription => '使用方法、错误、建议';
+
+  @override
+  String get inquiryKindSecurity => '安全咨询';
+
+  @override
+  String get inquiryKindSecurityDescription => '安全与隐私相关';
+
+  @override
+  String get inquirySubjectLabel => '主题';
+
+  @override
+  String get inquiryBodyLabel => '内容 *';
+
+  @override
+  String get inquiryBodyHint => '请写下需要什么帮助。';
+
+  @override
+  String get inquiryEmailMissingNotice => '目前无法确认咨询邮箱地址，请稍后重试。';
+
+  @override
+  String get inquiryMailtoHint => '点击发送后将打开邮件应用。';
+
+  @override
+  String get inquiryEmailMissingSnack => '无法确认咨询邮箱地址。';
+
+  @override
+  String get inquirySecurityNoticeTitle => '安全咨询说明';
+
+  @override
+  String get inquirySecurityNoticeContact => '如担心应用安全或个人信息，请通过咨询告知我们。';
+
+  @override
+  String get inquirySecurityNoticeScope => '也请一并说明关于位置、反馈照片、通知或个人信息方面的担忧。';
+
+  @override
+  String get supportDataDeletionEmailSubject => 'EasySubway 个人信息删除请求';
+
+  @override
+  String get supportDataDeletionEmailAction => '发送邮件';
+
+  @override
+  String get supportInquirySubtitle => '反馈使用中的不便和意见';
+
+  @override
+  String get supportServiceInfoSubtitle => '应用版本、使用条款、说明';
+
+  @override
+  String get supportGuideSectionTitle => '主要功能介绍';
+
+  @override
+  String get supportGuideMapTitle => '浏览线路图和车站';
+
+  @override
+  String get supportGuideMapSubtitle => '在线路图上点击车站，查看实时到站、时刻表和出口位置';
+
+  @override
+  String get supportGuideRouteTitle => '按出行条件查找路线';
+
+  @override
+  String get supportGuideRouteSubtitle => '按无台阶或轮椅出行条件查询出发站到到达站的路线';
+
+  @override
+  String get supportGuideReportTitle => '上报故障设施';
+
+  @override
+  String get supportGuideReportSubtitle => '在车站页面附照片上报故障电梯或升降机';
+
+  @override
+  String get supportSectionLinksTitle => '咨询与服务信息';
+
+  @override
+  String get supportSectionPrivacyTitle => '我的信息与隐私';
+
+  @override
+  String inquiryMailOpenFailed(String email) {
+    return '无法打开邮件应用，请直接发送至：$email';
+  }
+
+  @override
+  String inquirySecurityNoticeSemantics(
+    String title,
+    String contact,
+    String scope,
+  ) {
+    return '$title，$contact $scope';
+  }
+
+  @override
+  String supportLinkOpenFailed(String target) {
+    return '无法打开链接，请直接查看：$target';
+  }
+
+  @override
+  String get userDataDeletionFailed => '未能完成数据删除，请稍后重试。';
+
+  @override
+  String get userDataDeletionRequestTitle => '申请删除个人信息';
+
+  @override
+  String get userDataDeletionRequestHelper => '通过邮件咨询删除事宜。';
+
+  @override
+  String get userDataDeletionRequestSummary => '请通过支持邮箱咨询需要删除的信息和方法。';
+
+  @override
+  String get userDataDeletionRequestConfirm => '要发送个人信息删除申请邮件吗？';
+
+  @override
+  String get userDataDeletionDeviceTitle => '删除此设备上的应用信息';
+
+  @override
+  String get userDataDeletionDeviceHelper => '确认将从本设备清除的信息。';
+
+  @override
+  String get userDataDeletionDeviceSummary => '收藏、最近搜索、出行条件、屏幕设置将从此设备清除。';
+
+  @override
+  String get userDataDeletionDeviceExceptionNote => '已提交的设施反馈和照片会保留。';
+
+  @override
+  String get userDataDeletionDeviceConfirm => '此设备上的收藏、最近搜索和设置将被清除且无法恢复。';
+
+  @override
+  String get userDataDeletionRemoteTitle => '删除已提交的信息';
+
+  @override
+  String get userDataDeletionRemoteHelper => '确认已提交信息的删除范围。';
+
+  @override
+  String get userDataDeletionRemoteSummary => '已提交的反馈和照片、收藏、出行条件将被删除或匿名化处理。';
+
+  @override
+  String get userDataDeletionRemoteConfirm => '已提交的信息和设置将被删除或匿名化处理且无法恢复。';
+
+  @override
+  String get userDataDeletionBothTitle => '删除个人信息';
+
+  @override
+  String get userDataDeletionBothHelper => '确认删除范围。';
+
+  @override
+  String get userDataDeletionBothSummary =>
+      '此设备上的收藏、最近搜索、设置以及已提交的反馈和照片将被删除或匿名化处理。';
+
+  @override
+  String get userDataDeletionBothConfirm => '此设备和已提交的信息将被删除或匿名化处理且无法恢复。';
+
+  @override
+  String get userDataDeletionIrreversible => '删除后无法恢复。';
+
+  @override
+  String get userDataDeletionDeleting => '删除中';
+
+  @override
+  String get userDataDeletionCheckBeforeTitle => '删除前请确认';
+
+  @override
+  String get userDataDeletionConfirmDialogTitle => '确定要删除吗？';
+
+  @override
+  String get userDataDeletionDeleteAction => '删除';
+
+  @override
+  String get userDataDeletionResultTitle => '删除完成';
+
+  @override
+  String get userDataDeletionRestart => '从头开始';
+
+  @override
+  String get userDataDeletionResultHeading => '个人信息已删除';
+
+  @override
+  String get userDataDeletionResultBody => '应用将恢复到首次使用时的状态。';
+
+  @override
+  String get userDataDeletionGuideSection => '使用说明';
+
+  @override
+  String get userDataDeletionResultGuide => '线路图和车站信息继续提供';
+
+  @override
+  String get onboardingStartHeadlinePrefix => '比起最快的路\n';
+
+  @override
+  String get onboardingStartHeadlineHighlight => '能走的路';
+
+  @override
+  String get onboardingStartHeadlineSuffix => '\n为您指引';
+
+  @override
+  String get onboardingStartAction => '开始';
+
+  @override
+  String get onboardingLocationPermission => '当前位置';
+
+  @override
+  String get onboardingNotificationPermission => '通知';
+
+  @override
+  String get onboardingStartWithDefaults => '按此开始';
+
+  @override
+  String get onboardingMobilityQuestion => '您平时怎么走？';
+
+  @override
+  String get onboardingPermissionPrompt => '请设置位置和通知权限';
+
+  @override
+  String get onboardingPermissionPromptLocationOnly => '快速找到附近的车站。';
+
+  @override
+  String get onboardingNotificationFailureNextAction => '之后可在通知设置中重新开启。';
+
+  @override
+  String get onboardingLaterAction => '稍后设置';
+
+  @override
+  String get onboardingBackTooltip => '上一步';
+
+  @override
+  String get attributionTitle => '数据与地图来源';
+
+  @override
+  String get attributionLoadFailedTitle => '无法加载数据来源信息';
+
+  @override
+  String get attributionLoadFailedSubtitle => '请重新打开应用，如仍不显示请联系客服。';
+
+  @override
+  String get attributionInfoTitle => '数据说明';
+
+  @override
+  String get attributionInfoSubtitle => '地图与路线、设施指引基于官方及公开资料。';
+
+  @override
+  String get attributionSectionMaps => '线路图';
+
+  @override
+  String get attributionSectionSources => '用于路线与设施指引的数据';
+
+  @override
+  String get attributionMapFallbackName => '地图';
+
+  @override
+  String get attributionMapSubtitle => '这是EasySubway自行绘制的线路图。';
+
+  @override
+  String get attributionSourceFallbackName => '数据';
+
+  @override
+  String get attributionRowAttribution => '来源标注';
+
+  @override
+  String get attributionRowDate => '基准日';
+
+  @override
+  String get attributionRowLicense => '使用条件';
+
+  @override
+  String get attributionRowRetrievedAt => '数据接收日期';
+
+  @override
+  String get attributionRowObservedUpdatedAt => '数据确认日期';
+
+  @override
+  String get attributionRowEvidenceUrl => '说明页面';
+
+  @override
+  String attributionMapTitle(String name) {
+    return '$name线路图';
+  }
+
+  @override
+  String get noticeRefreshFailed => '无法加载最新公告，请稍后重试。';
+
+  @override
+  String get noticeLoadFailedTitle => '无法加载公告';
+
+  @override
+  String get noticeLoadFailedSubtitle => '请稍后重试。';
+
+  @override
+  String get noticeSeverityDisruption => '运行故障';
+
+  @override
+  String get noticeEmpty => '目前没有公告';
 }

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
@@ -37,22 +38,23 @@ class SupportAccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final deletionChildren = <Widget>[
       if (userDataDeletionAccessItem != null)
         userDataDeletionAccessItem!
       else if (buildSupportMailtoUri(
             email: accessInfo.dataDeletionEmail,
-            subject: '쉬운 지하철 내 정보 삭제 요청',
+            subject: l10n.supportDataDeletionEmailSubject,
           ) !=
           null)
         _SupportAccessItem(
           key: const Key('dataDeletionAccessItem'),
-          title: '내 정보 삭제 요청',
+          title: l10n.userDataDeletionRequestTitle,
           value: accessInfo.dataDeletionEmail,
-          displayValue: '이메일 보내기',
+          displayValue: l10n.supportDataDeletionEmailAction,
           uri: buildSupportMailtoUri(
             email: accessInfo.dataDeletionEmail,
-            subject: '쉬운 지하철 내 정보 삭제 요청',
+            subject: l10n.supportDataDeletionEmailSubject,
           ),
           launcher: launcher,
         ),
@@ -63,16 +65,16 @@ class SupportAccessScreen extends StatelessWidget {
         _SupportRouteTile(
           key: const Key('supportGuideInquiryItem'),
           iconName: 'send',
-          title: '문의하기',
-          subtitle: '이용 중 불편한 점과 의견 접수',
+          title: l10n.settingsInquiry,
+          subtitle: l10n.supportInquirySubtitle,
           onTap: onOpenInquiry!,
         ),
       if (onOpenServiceInfo != null)
         _SupportRouteTile(
           key: const Key('supportGuideServiceInfoItem'),
           iconName: 'info-circle',
-          title: '서비스 정보',
-          subtitle: '앱 버전, 이용약관, 안내',
+          title: l10n.settingsServiceInfo,
+          subtitle: l10n.supportServiceInfoSubtitle,
           onTap: onOpenServiceInfo!,
         ),
     ];
@@ -83,7 +85,7 @@ class SupportAccessScreen extends StatelessWidget {
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('supportAccessAppBar'),
-        title: '도움말',
+        title: l10n.settingsHelp,
         backButtonKey: const Key('supportAccessBackButton'),
         dividerKey: const Key('supportAccessHeaderDivider'),
       ),
@@ -91,37 +93,37 @@ class SupportAccessScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 32),
           children: [
-            const _SupportSettingsSection(
-              key: Key('supportSection-guide'),
-              title: '주요 기능 안내',
+            _SupportSettingsSection(
+              key: const Key('supportSection-guide'),
+              title: l10n.supportGuideSectionTitle,
               children: [
                 _SupportGuideTile(
                   iconName: 'map',
-                  title: '노선도와 역 둘러보기',
-                  subtitle: '노선도에서 역을 눌러 실시간 도착, 시간표, 출구 위치 확인',
+                  title: l10n.supportGuideMapTitle,
+                  subtitle: l10n.supportGuideMapSubtitle,
                 ),
                 _SupportGuideTile(
                   iconName: 'route',
-                  title: '이동 조건 맞춤 길찾기',
-                  subtitle: '출발역과 도착역, 계단 없이 또는 휠체어 이용 조건으로 경로 검색',
+                  title: l10n.supportGuideRouteTitle,
+                  subtitle: l10n.supportGuideRouteSubtitle,
                 ),
                 _SupportGuideTile(
                   iconName: 'alert-circle',
-                  title: '고장 시설 제보하기',
-                  subtitle: '고장 난 엘리베이터나 리프트를 역 화면에서 사진과 함께 제보',
+                  title: l10n.supportGuideReportTitle,
+                  subtitle: l10n.supportGuideReportSubtitle,
                 ),
               ],
             ),
             if (linkChildren.isNotEmpty)
               _SupportSettingsSection(
                 key: const Key('supportSection-links'),
-                title: '문의와 서비스 안내',
+                title: l10n.supportSectionLinksTitle,
                 children: linkChildren,
               ),
             if (deletionChildren.isNotEmpty)
               _SupportSettingsSection(
                 key: const Key('supportSection-privacy'),
-                title: '내 정보와 개인정보',
+                title: l10n.supportSectionPrivacyTitle,
                 children: deletionChildren,
               ),
           ],
@@ -251,7 +253,7 @@ class _SupportAccessItem extends StatelessWidget {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('연결할 수 없습니다. 직접 확인해 주세요: $targetText')),
+      SnackBar(content: Text(context.l10n.supportLinkOpenFailed(targetText))),
     );
   }
 }

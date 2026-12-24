@@ -3965,6 +3965,1070 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'제보 진행 상황을 확인했어요.'**
   String get facilityReportStatusChecked;
+
+  /// No description provided for @trainTypeKtx.
+  ///
+  /// In ko, this message translates to:
+  /// **'KTX'**
+  String get trainTypeKtx;
+
+  /// No description provided for @trainTypeKtxSancheon.
+  ///
+  /// In ko, this message translates to:
+  /// **'KTX-산천'**
+  String get trainTypeKtxSancheon;
+
+  /// No description provided for @trainTypeItxMaum.
+  ///
+  /// In ko, this message translates to:
+  /// **'ITX-마음'**
+  String get trainTypeItxMaum;
+
+  /// No description provided for @trainTypeItxSaemaeul.
+  ///
+  /// In ko, this message translates to:
+  /// **'ITX-새마을'**
+  String get trainTypeItxSaemaeul;
+
+  /// No description provided for @trainTypeSaemaeul.
+  ///
+  /// In ko, this message translates to:
+  /// **'새마을호'**
+  String get trainTypeSaemaeul;
+
+  /// No description provided for @trainTypeMugunghwa.
+  ///
+  /// In ko, this message translates to:
+  /// **'무궁화호'**
+  String get trainTypeMugunghwa;
+
+  /// No description provided for @trainTypeNuriro.
+  ///
+  /// In ko, this message translates to:
+  /// **'누리로'**
+  String get trainTypeNuriro;
+
+  /// No description provided for @trainDurationHoursMinutes.
+  ///
+  /// In ko, this message translates to:
+  /// **'{hours}시간 {minutes}분'**
+  String trainDurationHoursMinutes(int hours, int minutes);
+
+  /// No description provided for @trainDurationHours.
+  ///
+  /// In ko, this message translates to:
+  /// **'{hours}시간'**
+  String trainDurationHours(int hours);
+
+  /// No description provided for @trainDurationMinutes.
+  ///
+  /// In ko, this message translates to:
+  /// **'{minutes}분'**
+  String trainDurationMinutes(int minutes);
+
+  /// No description provided for @trainDurationLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'소요시간 {duration}'**
+  String trainDurationLabel(String duration);
+
+  /// No description provided for @trainDurationSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{duration} 소요'**
+  String trainDurationSemantics(String duration);
+
+  /// No description provided for @trainSearchTripOneWay.
+  ///
+  /// In ko, this message translates to:
+  /// **'편도'**
+  String get trainSearchTripOneWay;
+
+  /// No description provided for @trainSearchTripRoundTrip.
+  ///
+  /// In ko, this message translates to:
+  /// **'왕복'**
+  String get trainSearchTripRoundTrip;
+
+  /// No description provided for @trainSearchSectionSchedule.
+  ///
+  /// In ko, this message translates to:
+  /// **'일정 및 열차'**
+  String get trainSearchSectionSchedule;
+
+  /// No description provided for @trainSearchOutboundDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'가는 날'**
+  String get trainSearchOutboundDate;
+
+  /// No description provided for @trainSearchReturnDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'오는 날'**
+  String get trainSearchReturnDate;
+
+  /// No description provided for @trainSearchDepartureDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발일'**
+  String get trainSearchDepartureDate;
+
+  /// No description provided for @trainSearchDepartureTime.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발 시각'**
+  String get trainSearchDepartureTime;
+
+  /// No description provided for @trainSearchTrainType.
+  ///
+  /// In ko, this message translates to:
+  /// **'열차종류'**
+  String get trainSearchTrainType;
+
+  /// No description provided for @trainSearchAllTrainTypes.
+  ///
+  /// In ko, this message translates to:
+  /// **'전체 열차'**
+  String get trainSearchAllTrainTypes;
+
+  /// No description provided for @trainSearchSubmit.
+  ///
+  /// In ko, this message translates to:
+  /// **'열차 조회'**
+  String get trainSearchSubmit;
+
+  /// No description provided for @trainSearchAllHours.
+  ///
+  /// In ko, this message translates to:
+  /// **'전체 시간'**
+  String get trainSearchAllHours;
+
+  /// No description provided for @trainSearchDepartureTimeSheetTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발 시각 선택'**
+  String get trainSearchDepartureTimeSheetTitle;
+
+  /// No description provided for @trainSearchTrainTypeSheetTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'열차종류 선택'**
+  String get trainSearchTrainTypeSheetTitle;
+
+  /// No description provided for @trainSearchSwapStations.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발역과 도착역 맞바꾸기'**
+  String get trainSearchSwapStations;
+
+  /// No description provided for @trainSearchStationRetry.
+  ///
+  /// In ko, this message translates to:
+  /// **'역 다시 조회'**
+  String get trainSearchStationRetry;
+
+  /// No description provided for @trainSearchDepartureStationHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발역 입력'**
+  String get trainSearchDepartureStationHint;
+
+  /// No description provided for @trainSearchArrivalStationHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착역 입력'**
+  String get trainSearchArrivalStationHint;
+
+  /// No description provided for @trainSearchFareCheck.
+  ///
+  /// In ko, this message translates to:
+  /// **'운임 확인'**
+  String get trainSearchFareCheck;
+
+  /// No description provided for @trainSearchFareCheckKorail.
+  ///
+  /// In ko, this message translates to:
+  /// **'코레일에서 확인'**
+  String get trainSearchFareCheckKorail;
+
+  /// No description provided for @trainSearchFareCheckKorailSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'운임 코레일 확인'**
+  String get trainSearchFareCheckKorailSemantics;
+
+  /// No description provided for @trainSearchSelectStationsError.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발역과 도착역을 선택해 주세요.'**
+  String get trainSearchSelectStationsError;
+
+  /// No description provided for @trainSearchSameStationError.
+  ///
+  /// In ko, this message translates to:
+  /// **'서로 다른 출발역과 도착역을 선택해 주세요.'**
+  String get trainSearchSameStationError;
+
+  /// No description provided for @trainSearchPastDateAdjusted.
+  ///
+  /// In ko, this message translates to:
+  /// **'가는 날이 지나 오늘로 변경했습니다. 날짜를 확인해 주세요.'**
+  String get trainSearchPastDateAdjusted;
+
+  /// No description provided for @trainSearchLoading.
+  ///
+  /// In ko, this message translates to:
+  /// **'기차 검색 중'**
+  String get trainSearchLoading;
+
+  /// No description provided for @trainSearchEmptyResults.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택한 조건에 운행 열차가 없습니다.'**
+  String get trainSearchEmptyResults;
+
+  /// No description provided for @trainSearchOutboundSection.
+  ///
+  /// In ko, this message translates to:
+  /// **'가는 열차'**
+  String get trainSearchOutboundSection;
+
+  /// No description provided for @trainSearchInboundSection.
+  ///
+  /// In ko, this message translates to:
+  /// **'오는 열차'**
+  String get trainSearchInboundSection;
+
+  /// No description provided for @trainSearchPrevOutboundDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'가는 날 이전 날짜'**
+  String get trainSearchPrevOutboundDate;
+
+  /// No description provided for @trainSearchPrevReturnDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'오는 날 이전 날짜'**
+  String get trainSearchPrevReturnDate;
+
+  /// No description provided for @trainSearchPrevDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'이전 날짜'**
+  String get trainSearchPrevDate;
+
+  /// No description provided for @trainSearchNextOutboundDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'가는 날 다음 날짜'**
+  String get trainSearchNextOutboundDate;
+
+  /// No description provided for @trainSearchNextReturnDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'오는 날 다음 날짜'**
+  String get trainSearchNextReturnDate;
+
+  /// No description provided for @trainSearchNextDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'다음 날짜'**
+  String get trainSearchNextDate;
+
+  /// No description provided for @trainSearchAll.
+  ///
+  /// In ko, this message translates to:
+  /// **'전체'**
+  String get trainSearchAll;
+
+  /// No description provided for @trainSearchNoTrainsForFilter.
+  ///
+  /// In ko, this message translates to:
+  /// **'운행 열차가 없습니다.'**
+  String get trainSearchNoTrainsForFilter;
+
+  /// No description provided for @trainSearchAdultStandardClass.
+  ///
+  /// In ko, this message translates to:
+  /// **'어른 일반실'**
+  String get trainSearchAdultStandardClass;
+
+  /// No description provided for @trainSearchOfficialBooking.
+  ///
+  /// In ko, this message translates to:
+  /// **'공식 예매'**
+  String get trainSearchOfficialBooking;
+
+  /// No description provided for @trainSearchBookAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'예매하기'**
+  String get trainSearchBookAction;
+
+  /// No description provided for @trainSearchBookingOpenFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'코레일 예매 페이지를 열 수 없습니다.'**
+  String get trainSearchBookingOpenFailed;
+
+  /// No description provided for @trainSearchTrainDetailTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'열차 상세'**
+  String get trainSearchTrainDetailTitle;
+
+  /// No description provided for @trainSearchBookingNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'코레일 공식 예매 페이지로 이동합니다.'**
+  String get trainSearchBookingNotice;
+
+  /// No description provided for @trainSearchBookOnKorail.
+  ///
+  /// In ko, this message translates to:
+  /// **'코레일에서 예매'**
+  String get trainSearchBookOnKorail;
+
+  /// No description provided for @trainSearchErrorStationQueryTooShort.
+  ///
+  /// In ko, this message translates to:
+  /// **'역 이름을 두 글자 이상 입력해 주세요.'**
+  String get trainSearchErrorStationQueryTooShort;
+
+  /// No description provided for @trainSearchErrorNetwork.
+  ///
+  /// In ko, this message translates to:
+  /// **'인터넷 연결을 확인한 뒤 다시 시도해 주세요.'**
+  String get trainSearchErrorNetwork;
+
+  /// No description provided for @trainSearchErrorStationsInvalidResponse.
+  ///
+  /// In ko, this message translates to:
+  /// **'기차역 정보를 확인하지 못했습니다.'**
+  String get trainSearchErrorStationsInvalidResponse;
+
+  /// No description provided for @trainSearchErrorTimetableInvalidResponse.
+  ///
+  /// In ko, this message translates to:
+  /// **'기차 시간표 응답을 확인하지 못했습니다.'**
+  String get trainSearchErrorTimetableInvalidResponse;
+
+  /// No description provided for @trainSearchErrorRateLimited.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청이 많습니다. 잠시 후 다시 시도해 주세요.'**
+  String get trainSearchErrorRateLimited;
+
+  /// No description provided for @trainSearchErrorUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'기차 검색을 일시적으로 사용할 수 없습니다.'**
+  String get trainSearchErrorUnavailable;
+
+  /// No description provided for @trainSearchErrorUnsupportedTrainType.
+  ///
+  /// In ko, this message translates to:
+  /// **'지원하지 않는 열차종입니다.'**
+  String get trainSearchErrorUnsupportedTrainType;
+
+  /// No description provided for @trainSearchErrorInvalidArgument.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색 조건을 확인해 주세요.'**
+  String get trainSearchErrorInvalidArgument;
+
+  /// No description provided for @trainSearchErrorProviderError.
+  ///
+  /// In ko, this message translates to:
+  /// **'기차 정보 제공기관 응답을 처리하지 못했습니다.'**
+  String get trainSearchErrorProviderError;
+
+  /// No description provided for @trainSearchErrorNoValidRows.
+  ///
+  /// In ko, this message translates to:
+  /// **'유효한 열차 시간표를 확인하지 못했습니다.'**
+  String get trainSearchErrorNoValidRows;
+
+  /// No description provided for @trainSearchErrorInvalidResponse.
+  ///
+  /// In ko, this message translates to:
+  /// **'기차 검색 응답을 확인하지 못했습니다.'**
+  String get trainSearchErrorInvalidResponse;
+
+  /// No description provided for @trainSearchHourFrom.
+  ///
+  /// In ko, this message translates to:
+  /// **'{hour}:00 이후'**
+  String trainSearchHourFrom(String hour);
+
+  /// No description provided for @trainSearchArrivalNextDay.
+  ///
+  /// In ko, this message translates to:
+  /// **'다음 날 {time}'**
+  String trainSearchArrivalNextDay(String time);
+
+  /// No description provided for @trainSearchArrivalDaysLater.
+  ///
+  /// In ko, this message translates to:
+  /// **'{days}일 후 {time}'**
+  String trainSearchArrivalDaysLater(int days, String time);
+
+  /// No description provided for @trainSearchFareWon.
+  ///
+  /// In ko, this message translates to:
+  /// **'{amount}원'**
+  String trainSearchFareWon(String amount);
+
+  /// No description provided for @trainSearchAdultOneFare.
+  ///
+  /// In ko, this message translates to:
+  /// **'성인 1인 {fare}'**
+  String trainSearchAdultOneFare(String fare);
+
+  /// No description provided for @trainSearchUnavailableNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'일부 열차종({types})은 제공기관 응답을 받지 못해 결과에서 제외했습니다.'**
+  String trainSearchUnavailableNotice(String types);
+
+  /// No description provided for @trainSearchDateChangeSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{label} {date}, 날짜 변경'**
+  String trainSearchDateChangeSemantics(String label, String date);
+
+  /// No description provided for @trainSearchTrainCount.
+  ///
+  /// In ko, this message translates to:
+  /// **'{count}편'**
+  String trainSearchTrainCount(int count);
+
+  /// No description provided for @trainSearchSectionAllSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{section} 전체'**
+  String trainSearchSectionAllSemantics(String section);
+
+  /// No description provided for @trainSearchSectionTypeSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{section} {trainType}'**
+  String trainSearchSectionTypeSemantics(String section, String trainType);
+
+  /// No description provided for @trainSearchFareSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{prefix}{trainType} {trainNumber}, 어른 일반실 {fare}, 열차 상세 보기'**
+  String trainSearchFareSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String fare,
+  );
+
+  /// No description provided for @trainSearchBookingSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{prefix}{trainType} {trainNumber}, {time} 출발, 코레일 예매 페이지 열기'**
+  String trainSearchBookingSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String time,
+  );
+
+  /// No description provided for @inquirySubjectGeneral.
+  ///
+  /// In ko, this message translates to:
+  /// **'쉬운 지하철 고객지원 문의'**
+  String get inquirySubjectGeneral;
+
+  /// No description provided for @inquirySubjectSecurity.
+  ///
+  /// In ko, this message translates to:
+  /// **'쉬운 지하철 보안 문의'**
+  String get inquirySubjectSecurity;
+
+  /// No description provided for @inquiryOpeningMail.
+  ///
+  /// In ko, this message translates to:
+  /// **'메일 앱 여는 중'**
+  String get inquiryOpeningMail;
+
+  /// No description provided for @inquirySendByMail.
+  ///
+  /// In ko, this message translates to:
+  /// **'메일로 보내기'**
+  String get inquirySendByMail;
+
+  /// No description provided for @inquiryKindSectionTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'문의 유형'**
+  String get inquiryKindSectionTitle;
+
+  /// No description provided for @inquiryKindGeneral.
+  ///
+  /// In ko, this message translates to:
+  /// **'일반 문의'**
+  String get inquiryKindGeneral;
+
+  /// No description provided for @inquiryKindGeneralDescription.
+  ///
+  /// In ko, this message translates to:
+  /// **'이용 방법, 오류, 건의'**
+  String get inquiryKindGeneralDescription;
+
+  /// No description provided for @inquiryKindSecurity.
+  ///
+  /// In ko, this message translates to:
+  /// **'보안 문의'**
+  String get inquiryKindSecurity;
+
+  /// No description provided for @inquiryKindSecurityDescription.
+  ///
+  /// In ko, this message translates to:
+  /// **'보안·개인정보 관련'**
+  String get inquiryKindSecurityDescription;
+
+  /// No description provided for @inquirySubjectLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'제목'**
+  String get inquirySubjectLabel;
+
+  /// No description provided for @inquiryBodyLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'내용 *'**
+  String get inquiryBodyLabel;
+
+  /// No description provided for @inquiryBodyHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'어떤 도움이 필요한지 적어 주세요.'**
+  String get inquiryBodyHint;
+
+  /// No description provided for @inquiryEmailMissingNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금은 문의 메일을 보낼 주소를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.'**
+  String get inquiryEmailMissingNotice;
+
+  /// No description provided for @inquiryMailtoHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'보내기를 누르면 메일 앱이 열립니다.'**
+  String get inquiryMailtoHint;
+
+  /// No description provided for @inquiryEmailMissingSnack.
+  ///
+  /// In ko, this message translates to:
+  /// **'문의 메일 주소를 확인할 수 없어요.'**
+  String get inquiryEmailMissingSnack;
+
+  /// No description provided for @inquirySecurityNoticeTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'보안 문의 안내'**
+  String get inquirySecurityNoticeTitle;
+
+  /// No description provided for @inquirySecurityNoticeContact.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱 보안이나 개인정보가 걱정되면 문의로 알려주세요.'**
+  String get inquirySecurityNoticeContact;
+
+  /// No description provided for @inquirySecurityNoticeScope.
+  ///
+  /// In ko, this message translates to:
+  /// **'위치, 제보 사진, 알림, 개인정보 관련 걱정도 함께 보내 주세요.'**
+  String get inquirySecurityNoticeScope;
+
+  /// No description provided for @supportDataDeletionEmailSubject.
+  ///
+  /// In ko, this message translates to:
+  /// **'쉬운 지하철 내 정보 삭제 요청'**
+  String get supportDataDeletionEmailSubject;
+
+  /// No description provided for @supportDataDeletionEmailAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'이메일 보내기'**
+  String get supportDataDeletionEmailAction;
+
+  /// No description provided for @supportInquirySubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'이용 중 불편한 점과 의견 접수'**
+  String get supportInquirySubtitle;
+
+  /// No description provided for @supportServiceInfoSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱 버전, 이용약관, 안내'**
+  String get supportServiceInfoSubtitle;
+
+  /// No description provided for @supportGuideSectionTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'주요 기능 안내'**
+  String get supportGuideSectionTitle;
+
+  /// No description provided for @supportGuideMapTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선도와 역 둘러보기'**
+  String get supportGuideMapTitle;
+
+  /// No description provided for @supportGuideMapSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선도에서 역을 눌러 실시간 도착, 시간표, 출구 위치 확인'**
+  String get supportGuideMapSubtitle;
+
+  /// No description provided for @supportGuideRouteTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'이동 조건 맞춤 길찾기'**
+  String get supportGuideRouteTitle;
+
+  /// No description provided for @supportGuideRouteSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발역과 도착역, 계단 없이 또는 휠체어 이용 조건으로 경로 검색'**
+  String get supportGuideRouteSubtitle;
+
+  /// No description provided for @supportGuideReportTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'고장 시설 제보하기'**
+  String get supportGuideReportTitle;
+
+  /// No description provided for @supportGuideReportSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'고장 난 엘리베이터나 리프트를 역 화면에서 사진과 함께 제보'**
+  String get supportGuideReportSubtitle;
+
+  /// No description provided for @supportSectionLinksTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'문의와 서비스 안내'**
+  String get supportSectionLinksTitle;
+
+  /// No description provided for @supportSectionPrivacyTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 정보와 개인정보'**
+  String get supportSectionPrivacyTitle;
+
+  /// No description provided for @inquiryMailOpenFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'메일 앱을 열 수 없어요. 직접 보내 주세요: {email}'**
+  String inquiryMailOpenFailed(String email);
+
+  /// No description provided for @inquirySecurityNoticeSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'{title}, {contact} {scope}'**
+  String inquirySecurityNoticeSemantics(
+    String title,
+    String contact,
+    String scope,
+  );
+
+  /// No description provided for @supportLinkOpenFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'연결할 수 없습니다. 직접 확인해 주세요: {target}'**
+  String supportLinkOpenFailed(String target);
+
+  /// No description provided for @userDataDeletionFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'정보 삭제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'**
+  String get userDataDeletionFailed;
+
+  /// No description provided for @userDataDeletionRequestTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 정보 삭제 요청'**
+  String get userDataDeletionRequestTitle;
+
+  /// No description provided for @userDataDeletionRequestHelper.
+  ///
+  /// In ko, this message translates to:
+  /// **'메일로 삭제를 문의합니다.'**
+  String get userDataDeletionRequestHelper;
+
+  /// No description provided for @userDataDeletionRequestSummary.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제가 필요한 정보와 방법을 지원 메일로 문의합니다.'**
+  String get userDataDeletionRequestSummary;
+
+  /// No description provided for @userDataDeletionRequestConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 정보 삭제 요청 메일을 보낼까요?'**
+  String get userDataDeletionRequestConfirm;
+
+  /// No description provided for @userDataDeletionDeviceTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기의 앱 정보 삭제'**
+  String get userDataDeletionDeviceTitle;
+
+  /// No description provided for @userDataDeletionDeviceHelper.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기에서 지울 정보를 확인합니다.'**
+  String get userDataDeletionDeviceHelper;
+
+  /// No description provided for @userDataDeletionDeviceSummary.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾기, 최근 검색, 이동 조건, 화면 설정이 이 기기에서 지워져요.'**
+  String get userDataDeletionDeviceSummary;
+
+  /// No description provided for @userDataDeletionDeviceExceptionNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'이미 보낸 시설 제보와 사진은 그대로 남아요.'**
+  String get userDataDeletionDeviceExceptionNote;
+
+  /// No description provided for @userDataDeletionDeviceConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기의 즐겨찾기·최근 검색·설정이 지워지고 되돌릴 수 없어요.'**
+  String get userDataDeletionDeviceConfirm;
+
+  /// No description provided for @userDataDeletionRemoteTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'보낸 정보 삭제'**
+  String get userDataDeletionRemoteTitle;
+
+  /// No description provided for @userDataDeletionRemoteHelper.
+  ///
+  /// In ko, this message translates to:
+  /// **'보낸 정보 삭제 범위를 확인합니다.'**
+  String get userDataDeletionRemoteHelper;
+
+  /// No description provided for @userDataDeletionRemoteSummary.
+  ///
+  /// In ko, this message translates to:
+  /// **'보낸 제보와 사진, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.'**
+  String get userDataDeletionRemoteSummary;
+
+  /// No description provided for @userDataDeletionRemoteConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'보낸 정보와 설정이 삭제·익명 처리되고 되돌릴 수 없어요.'**
+  String get userDataDeletionRemoteConfirm;
+
+  /// No description provided for @userDataDeletionBothTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 정보 삭제'**
+  String get userDataDeletionBothTitle;
+
+  /// No description provided for @userDataDeletionBothHelper.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제 범위를 확인합니다.'**
+  String get userDataDeletionBothHelper;
+
+  /// No description provided for @userDataDeletionBothSummary.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기의 즐겨찾기·최근 검색·설정과 보낸 제보·사진이 삭제되거나 익명 처리돼요.'**
+  String get userDataDeletionBothSummary;
+
+  /// No description provided for @userDataDeletionBothConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기와 보낸 정보가 삭제·익명 처리되고 되돌릴 수 없어요.'**
+  String get userDataDeletionBothConfirm;
+
+  /// No description provided for @userDataDeletionIrreversible.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제 후에는 되돌릴 수 없어요.'**
+  String get userDataDeletionIrreversible;
+
+  /// No description provided for @userDataDeletionDeleting.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제 중'**
+  String get userDataDeletionDeleting;
+
+  /// No description provided for @userDataDeletionCheckBeforeTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제 전에 확인해 주세요'**
+  String get userDataDeletionCheckBeforeTitle;
+
+  /// No description provided for @userDataDeletionConfirmDialogTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'정말 삭제할까요?'**
+  String get userDataDeletionConfirmDialogTitle;
+
+  /// No description provided for @userDataDeletionDeleteAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제'**
+  String get userDataDeletionDeleteAction;
+
+  /// No description provided for @userDataDeletionResultTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제 완료'**
+  String get userDataDeletionResultTitle;
+
+  /// No description provided for @userDataDeletionRestart.
+  ///
+  /// In ko, this message translates to:
+  /// **'처음부터 시작'**
+  String get userDataDeletionRestart;
+
+  /// No description provided for @userDataDeletionResultHeading.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 정보가 삭제됐어요'**
+  String get userDataDeletionResultHeading;
+
+  /// No description provided for @userDataDeletionResultBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱이 처음 사용하는 상태로 돌아갑니다.'**
+  String get userDataDeletionResultBody;
+
+  /// No description provided for @userDataDeletionGuideSection.
+  ///
+  /// In ko, this message translates to:
+  /// **'이용 안내'**
+  String get userDataDeletionGuideSection;
+
+  /// No description provided for @userDataDeletionResultGuide.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선도와 역 정보는 계속 제공합니다'**
+  String get userDataDeletionResultGuide;
+
+  /// No description provided for @onboardingStartHeadlinePrefix.
+  ///
+  /// In ko, this message translates to:
+  /// **'빠른 길보다\n'**
+  String get onboardingStartHeadlinePrefix;
+
+  /// No description provided for @onboardingStartHeadlineHighlight.
+  ///
+  /// In ko, this message translates to:
+  /// **'갈 수 있는 길'**
+  String get onboardingStartHeadlineHighlight;
+
+  /// No description provided for @onboardingStartHeadlineSuffix.
+  ///
+  /// In ko, this message translates to:
+  /// **'을\n안내합니다'**
+  String get onboardingStartHeadlineSuffix;
+
+  /// No description provided for @onboardingStartAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'시작하기'**
+  String get onboardingStartAction;
+
+  /// No description provided for @onboardingLocationPermission.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 위치'**
+  String get onboardingLocationPermission;
+
+  /// No description provided for @onboardingNotificationPermission.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림'**
+  String get onboardingNotificationPermission;
+
+  /// No description provided for @onboardingStartWithDefaults.
+  ///
+  /// In ko, this message translates to:
+  /// **'이대로 시작'**
+  String get onboardingStartWithDefaults;
+
+  /// No description provided for @onboardingMobilityQuestion.
+  ///
+  /// In ko, this message translates to:
+  /// **'어떻게 걸으세요?'**
+  String get onboardingMobilityQuestion;
+
+  /// No description provided for @onboardingPermissionPrompt.
+  ///
+  /// In ko, this message translates to:
+  /// **'위치와 알림 권한을 설정하세요'**
+  String get onboardingPermissionPrompt;
+
+  /// No description provided for @onboardingPermissionPromptLocationOnly.
+  ///
+  /// In ko, this message translates to:
+  /// **'가까운 역을 바로 찾습니다.'**
+  String get onboardingPermissionPromptLocationOnly;
+
+  /// No description provided for @onboardingNotificationFailureNextAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'나중에 알림 설정에서 다시 켜세요.'**
+  String get onboardingNotificationFailureNextAction;
+
+  /// No description provided for @onboardingLaterAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'나중에 설정'**
+  String get onboardingLaterAction;
+
+  /// No description provided for @onboardingBackTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'이전 단계'**
+  String get onboardingBackTooltip;
+
+  /// No description provided for @attributionTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'데이터 및 지도 출처'**
+  String get attributionTitle;
+
+  /// No description provided for @attributionLoadFailedTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'자료 제공 정보를 불러오지 못했어요'**
+  String get attributionLoadFailedTitle;
+
+  /// No description provided for @attributionLoadFailedSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱을 다시 열고, 계속 보이지 않으면 고객지원에 알려 주세요.'**
+  String get attributionLoadFailedSubtitle;
+
+  /// No description provided for @attributionInfoTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'자료 안내'**
+  String get attributionInfoTitle;
+
+  /// No description provided for @attributionInfoSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'지도와 길·시설 안내는 공식·공개 자료 기준입니다.'**
+  String get attributionInfoSubtitle;
+
+  /// No description provided for @attributionSectionMaps.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선도'**
+  String get attributionSectionMaps;
+
+  /// No description provided for @attributionSectionSources.
+  ///
+  /// In ko, this message translates to:
+  /// **'길·시설 안내에 쓰는 자료'**
+  String get attributionSectionSources;
+
+  /// No description provided for @attributionMapFallbackName.
+  ///
+  /// In ko, this message translates to:
+  /// **'지도'**
+  String get attributionMapFallbackName;
+
+  /// No description provided for @attributionMapSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'쉬운 지하철이 직접 그린 노선도예요.'**
+  String get attributionMapSubtitle;
+
+  /// No description provided for @attributionSourceFallbackName.
+  ///
+  /// In ko, this message translates to:
+  /// **'자료'**
+  String get attributionSourceFallbackName;
+
+  /// No description provided for @attributionRowAttribution.
+  ///
+  /// In ko, this message translates to:
+  /// **'출처 표기'**
+  String get attributionRowAttribution;
+
+  /// No description provided for @attributionRowDate.
+  ///
+  /// In ko, this message translates to:
+  /// **'기준일'**
+  String get attributionRowDate;
+
+  /// No description provided for @attributionRowLicense.
+  ///
+  /// In ko, this message translates to:
+  /// **'이용 조건'**
+  String get attributionRowLicense;
+
+  /// No description provided for @attributionRowRetrievedAt.
+  ///
+  /// In ko, this message translates to:
+  /// **'자료 받은 날'**
+  String get attributionRowRetrievedAt;
+
+  /// No description provided for @attributionRowObservedUpdatedAt.
+  ///
+  /// In ko, this message translates to:
+  /// **'자료 확인일'**
+  String get attributionRowObservedUpdatedAt;
+
+  /// No description provided for @attributionRowEvidenceUrl.
+  ///
+  /// In ko, this message translates to:
+  /// **'안내 페이지'**
+  String get attributionRowEvidenceUrl;
+
+  /// No description provided for @attributionMapTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 노선도'**
+  String attributionMapTitle(String name);
+
+  /// No description provided for @noticeRefreshFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'최신 공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'**
+  String get noticeRefreshFailed;
+
+  /// No description provided for @noticeLoadFailedTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'공지사항을 불러오지 못했어요'**
+  String get noticeLoadFailedTitle;
+
+  /// No description provided for @noticeLoadFailedSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'잠시 후 다시 시도해 주세요.'**
+  String get noticeLoadFailedSubtitle;
+
+  /// No description provided for @noticeSeverityDisruption.
+  ///
+  /// In ko, this message translates to:
+  /// **'운행 장애'**
+  String get noticeSeverityDisruption;
+
+  /// No description provided for @noticeEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금은 공지사항이 없어요'**
+  String get noticeEmpty;
 }
 
 class _AppLocalizationsDelegate

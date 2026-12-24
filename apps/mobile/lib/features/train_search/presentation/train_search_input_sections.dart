@@ -2,6 +2,7 @@ part of 'train_search_screen.dart';
 
 extension _TrainSearchInputSections on _TrainSearchScreenState {
   Widget _stationPairSection({required bool highContrast}) {
+    final l10n = context.l10n;
     final stackStations = MediaQuery.textScalerOf(context).scale(16) > 22;
     final swapBorderColor = highContrast
         ? EasySubwayPalette.of(context).highContrastText
@@ -12,7 +13,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
 
     final swapButton = Semantics(
       button: true,
-      label: '출발역과 도착역 맞바꾸기',
+      label: l10n.trainSearchSwapStations,
       child: Material(
         color: EasySubwayPalette.of(context).surfaceSubtle,
         shape: const CircleBorder(),
@@ -25,7 +26,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
           splashFactory: NoSplash.splashFactory,
           onTap: _loading ? null : _swapStations,
           child: Tooltip(
-            message: '출발역과 도착역 맞바꾸기',
+            message: l10n.trainSearchSwapStations,
             excludeFromSemantics: true,
             child: DecoratedBox(
               decoration: ShapeDecoration(
@@ -63,8 +64,8 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               slot: _StationSlot.departure,
               controller: _departureController,
               iconName: 'send',
-              label: '출발',
-              hint: '출발역 입력',
+              label: l10n.networkMapRouteSlotOrigin,
+              hint: l10n.trainSearchDepartureStationHint,
               fieldKey: const Key('trainSearchDepartureField'),
               highContrast: highContrast,
               compact: false,
@@ -89,8 +90,8 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               slot: _StationSlot.arrival,
               controller: _arrivalController,
               iconName: 'map-pin',
-              label: '도착',
-              hint: '도착역 입력',
+              label: l10n.networkMapRouteSlotDestination,
+              hint: l10n.trainSearchArrivalStationHint,
               fieldKey: const Key('trainSearchArrivalField'),
               highContrast: highContrast,
               compact: false,
@@ -110,8 +111,8 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               slot: _StationSlot.departure,
               controller: _departureController,
               iconName: 'send',
-              label: '출발',
-              hint: '출발역',
+              label: l10n.networkMapRouteSlotOrigin,
+              hint: l10n.searchSlotOrigin,
               fieldKey: const Key('trainSearchDepartureField'),
               highContrast: highContrast,
               compact: true,
@@ -126,8 +127,8 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               slot: _StationSlot.arrival,
               controller: _arrivalController,
               iconName: 'map-pin',
-              label: '도착',
-              hint: '도착역',
+              label: l10n.networkMapRouteSlotDestination,
+              hint: l10n.searchSlotDestination,
               fieldKey: const Key('trainSearchArrivalField'),
               highContrast: highContrast,
               compact: true,
@@ -294,7 +295,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
                   TextButton(
                     key: Key('trainSearchStationRetry-${slot.name}'),
                     onPressed: () => _retryStationSearch(slot),
-                    child: const Text('역 다시 조회'),
+                    child: Text(context.l10n.trainSearchStationRetry),
                   ),
                 ],
               ),

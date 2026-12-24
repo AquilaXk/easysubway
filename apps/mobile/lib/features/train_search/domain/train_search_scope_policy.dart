@@ -1,3 +1,7 @@
+import '../../../core/l10n/l10n.dart';
+
+final _koTrainSearchPolicyL10n = lookupAppLocalizations(const Locale('ko'));
+
 enum TrainSearchTrainType {
   ktx('KTX'),
   ktxSancheon('KTX_SANCHEON'),
@@ -38,13 +42,15 @@ abstract final class TrainSearchScopePolicy {
 }
 
 extension TrainSearchTrainTypeLabel on TrainSearchTrainType {
-  String get labelKo => switch (this) {
-    TrainSearchTrainType.ktx => 'KTX',
-    TrainSearchTrainType.ktxSancheon => 'KTX-산천',
-    TrainSearchTrainType.itxMaum => 'ITX-마음',
-    TrainSearchTrainType.itxSaemaeul => 'ITX-새마을',
-    TrainSearchTrainType.saemaeul => '새마을호',
-    TrainSearchTrainType.mugunghwa => '무궁화호',
-    TrainSearchTrainType.nuriro => '누리로',
+  String get labelKo => labelOf(_koTrainSearchPolicyL10n);
+
+  String labelOf(AppLocalizations l10n) => switch (this) {
+    TrainSearchTrainType.ktx => l10n.trainTypeKtx,
+    TrainSearchTrainType.ktxSancheon => l10n.trainTypeKtxSancheon,
+    TrainSearchTrainType.itxMaum => l10n.trainTypeItxMaum,
+    TrainSearchTrainType.itxSaemaeul => l10n.trainTypeItxSaemaeul,
+    TrainSearchTrainType.saemaeul => l10n.trainTypeSaemaeul,
+    TrainSearchTrainType.mugunghwa => l10n.trainTypeMugunghwa,
+    TrainSearchTrainType.nuriro => l10n.trainTypeNuriro,
   };
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../mobile_error_reporter.dart';
@@ -21,8 +22,9 @@ class UserDataDeletionAccessItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final deletionScope = _userDataDeletionScope(repository);
-    final copy = _UserDataDeletionCopy.forScope(deletionScope);
+    final copy = _UserDataDeletionCopy.forScope(deletionScope, l10n);
     void openDeletionScreen() {
       unawaited(
         Navigator.of(context).push(
@@ -93,32 +95,35 @@ class _UserDataDeletionCopy {
     this.exceptionNote,
   });
 
-  factory _UserDataDeletionCopy.forScope(UserDataDeletionScope scope) {
+  factory _UserDataDeletionCopy.forScope(
+    UserDataDeletionScope scope,
+    AppLocalizations l10n,
+  ) {
     return switch (scope) {
-      UserDataDeletionScope.requestOnly => const _UserDataDeletionCopy(
-        title: '내 정보 삭제 요청',
-        helperText: '메일로 삭제를 문의합니다.',
-        deletedSummary: '삭제가 필요한 정보와 방법을 지원 메일로 문의합니다.',
-        confirmText: '내 정보 삭제 요청 메일을 보낼까요?',
+      UserDataDeletionScope.requestOnly => _UserDataDeletionCopy(
+        title: l10n.userDataDeletionRequestTitle,
+        helperText: l10n.userDataDeletionRequestHelper,
+        deletedSummary: l10n.userDataDeletionRequestSummary,
+        confirmText: l10n.userDataDeletionRequestConfirm,
       ),
-      UserDataDeletionScope.deviceOnly => const _UserDataDeletionCopy(
-        title: '이 기기의 앱 정보 삭제',
-        helperText: '이 기기에서 지울 정보를 확인합니다.',
-        deletedSummary: '즐겨찾기, 최근 검색, 이동 조건, 화면 설정이 이 기기에서 지워져요.',
-        exceptionNote: '이미 보낸 시설 제보와 사진은 그대로 남아요.',
-        confirmText: '이 기기의 즐겨찾기·최근 검색·설정이 지워지고 되돌릴 수 없어요.',
+      UserDataDeletionScope.deviceOnly => _UserDataDeletionCopy(
+        title: l10n.userDataDeletionDeviceTitle,
+        helperText: l10n.userDataDeletionDeviceHelper,
+        deletedSummary: l10n.userDataDeletionDeviceSummary,
+        exceptionNote: l10n.userDataDeletionDeviceExceptionNote,
+        confirmText: l10n.userDataDeletionDeviceConfirm,
       ),
-      UserDataDeletionScope.remoteOnly => const _UserDataDeletionCopy(
-        title: '보낸 정보 삭제',
-        helperText: '보낸 정보 삭제 범위를 확인합니다.',
-        deletedSummary: '보낸 제보와 사진, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.',
-        confirmText: '보낸 정보와 설정이 삭제·익명 처리되고 되돌릴 수 없어요.',
+      UserDataDeletionScope.remoteOnly => _UserDataDeletionCopy(
+        title: l10n.userDataDeletionRemoteTitle,
+        helperText: l10n.userDataDeletionRemoteHelper,
+        deletedSummary: l10n.userDataDeletionRemoteSummary,
+        confirmText: l10n.userDataDeletionRemoteConfirm,
       ),
-      UserDataDeletionScope.remoteAndDevice => const _UserDataDeletionCopy(
-        title: '내 정보 삭제',
-        helperText: '삭제 범위를 확인합니다.',
-        deletedSummary: '이 기기의 즐겨찾기·최근 검색·설정과 보낸 제보·사진이 삭제되거나 익명 처리돼요.',
-        confirmText: '이 기기와 보낸 정보가 삭제·익명 처리되고 되돌릴 수 없어요.',
+      UserDataDeletionScope.remoteAndDevice => _UserDataDeletionCopy(
+        title: l10n.userDataDeletionBothTitle,
+        helperText: l10n.userDataDeletionBothHelper,
+        deletedSummary: l10n.userDataDeletionBothSummary,
+        confirmText: l10n.userDataDeletionBothConfirm,
       ),
     };
   }
@@ -128,8 +133,6 @@ class _UserDataDeletionCopy {
   final String deletedSummary;
   final String? exceptionNote;
   final String confirmText;
-
-  static const irreversibleLine = '삭제 후에는 되돌릴 수 없어요.';
 }
 
 class UserDataDeletionScreen extends StatefulWidget {
@@ -153,12 +156,13 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final copy = _UserDataDeletionCopy.forScope(widget.deletionScope);
+    final l10n = context.l10n;
+    final copy = _UserDataDeletionCopy.forScope(widget.deletionScope, l10n);
     final noticeLines = <Widget>[
       _UserDataNoticeBullet(text: copy.deletedSummary),
       const SizedBox(height: 10),
-      const _UserDataNoticeBullet(
-        text: _UserDataDeletionCopy.irreversibleLine,
+      _UserDataNoticeBullet(
+        text: l10n.userDataDeletionIrreversible,
         emphasis: true,
       ),
       if (copy.exceptionNote != null) ...[
@@ -193,7 +197,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
                   size: 20,
                   color: EasySubwayPalette.of(context).surface,
                 ),
-          label: Text(_isDeleting ? '삭제 중' : copy.title),
+          label: Text(_isDeleting ? l10n.userDataDeletionDeleting : copy.title),
           style: FilledButton.styleFrom(
             backgroundColor: EasySubwayPalette.of(context).red,
             foregroundColor: EasySubwayPalette.of(context).surface,
@@ -214,7 +218,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      '삭제 전에 확인해 주세요',
+                      l10n.userDataDeletionCheckBeforeTitle,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: EasySubwayPalette.of(context).secondaryText,
                         fontWeight: EasySubwayFontWeight.emphasis,
@@ -242,12 +246,16 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
   }
 
   Future<void> _confirmAndDelete() async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('정말 삭제할까요?'),
+        title: Text(l10n.userDataDeletionConfirmDialogTitle),
         content: Text(
-          _UserDataDeletionCopy.forScope(widget.deletionScope).confirmText,
+          _UserDataDeletionCopy.forScope(
+            widget.deletionScope,
+            l10n,
+          ).confirmText,
         ),
         actions: [
           Row(
@@ -255,7 +263,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('취소'),
+                  child: Text(l10n.commonCancel),
                 ),
               ),
               const SizedBox(width: 8),
@@ -267,7 +275,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
                     backgroundColor: EasySubwayPalette.of(context).red,
                     foregroundColor: EasySubwayPalette.of(context).surface,
                   ),
-                  child: const Text('삭제'),
+                  child: Text(l10n.userDataDeletionDeleteAction),
                 ),
               ),
             ],
@@ -295,7 +303,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+        ).showSnackBar(SnackBar(content: Text(error.messageOf(context.l10n))));
       }
     } catch (error, stackTrace) {
       reportMobileError(
@@ -305,7 +313,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(userDataDeletionErrorMessage)),
+          SnackBar(content: Text(context.l10n.userDataDeletionFailed)),
         );
       }
     } finally {
@@ -325,6 +333,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       key: const Key('userDataDeletionResultScreen'),
@@ -332,7 +341,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('userDataDeletionResultAppBar'),
-        title: '삭제 완료',
+        title: l10n.userDataDeletionResultTitle,
         dividerKey: const Key('userDataDeletionResultHeaderDivider'),
         showBackButton: false,
       ),
@@ -346,7 +355,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
             size: 20,
             color: EasySubwayPalette.of(context).onPrimary,
           ),
-          label: const Text('처음부터 시작'),
+          label: Text(l10n.userDataDeletionRestart),
         ),
       ),
       body: SafeArea(
@@ -366,7 +375,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      '내 정보가 삭제됐어요',
+                      l10n.userDataDeletionResultHeading,
                       style: textTheme.titleLarge?.copyWith(
                         color: EasySubwayPalette.of(context).text,
                         fontWeight: EasySubwayFontWeight.emphasis,
@@ -376,7 +385,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '앱이 처음 사용하는 상태로 돌아갑니다.',
+                      l10n.userDataDeletionResultBody,
                       style: textTheme.bodyLarge?.copyWith(
                         color: EasySubwayPalette.of(context).mutedText,
                         height: 1.35,
@@ -396,7 +405,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      '이용 안내',
+                      l10n.userDataDeletionGuideSection,
                       style: textTheme.bodyMedium?.copyWith(
                         color: EasySubwayPalette.of(context).secondaryText,
                         fontWeight: EasySubwayFontWeight.emphasis,
@@ -422,7 +431,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        '노선도와 역 정보는 계속 제공합니다',
+                        l10n.userDataDeletionResultGuide,
                         style: textTheme.bodyLarge?.copyWith(
                           color: EasySubwayPalette.of(context).text,
                           height: 1.35,

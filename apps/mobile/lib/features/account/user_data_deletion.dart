@@ -3,11 +3,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../auth_headers.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/database/user/user_database.dart';
 import '../../core/database/user/user_database_opener.dart';
 import '../../core/network/api_client.dart';
 import '../../mobile_error_reporter.dart';
 
+final _koUserDataDeletionL10n = lookupAppLocalizations(const Locale('ko'));
+
+/// 기존 호출부·테스트 계약을 위해 남긴 한국어 기본값.
+/// 화면 표시는 [UserDataDeletionException.messageOf]로 현재 로케일 문구를 쓴다.
 const userDataDeletionErrorMessage = '정보 삭제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const _userDataDeletionTimeout = defaultApiTimeout;
 
@@ -44,7 +49,9 @@ class UserDataDeletionApiRepository implements UserDataDeletionRepository {
         stackTrace,
         context: '사용자 정보 삭제 API 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const UserDataDeletionException(userDataDeletionErrorMessage);
+      throw UserDataDeletionException(
+        _koUserDataDeletionL10n.userDataDeletionFailed,
+      );
     }
   }
 
@@ -68,18 +75,24 @@ class UserDataDeletionApiRepository implements UserDataDeletionRepository {
           authorizationHeader,
         ).timeout(_userDataDeletionTimeout);
         if (!refreshedAuthorization) {
-          throw const UserDataDeletionException(userDataDeletionErrorMessage);
+          throw UserDataDeletionException(
+            _koUserDataDeletionL10n.userDataDeletionFailed,
+          );
         }
         continue;
       }
 
       if (!response.isOk) {
-        throw const UserDataDeletionException(userDataDeletionErrorMessage);
+        throw UserDataDeletionException(
+          _koUserDataDeletionL10n.userDataDeletionFailed,
+        );
       }
 
       return UserDataDeletionResult.fromResponseJson(response.jsonBody);
     }
-    throw const UserDataDeletionException(userDataDeletionErrorMessage);
+    throw UserDataDeletionException(
+      _koUserDataDeletionL10n.userDataDeletionFailed,
+    );
   }
 
   Future<bool> _refreshExistingAuthorization(String authorizationHeader) async {
@@ -160,7 +173,9 @@ class UserDataDeletionLocalRepository implements UserDataDeletionRepository {
         stackTrace,
         context: '로컬 사용자 정보 삭제 처리 중 예외가 발생했습니다.',
       );
-      throw const UserDataDeletionException(userDataDeletionErrorMessage);
+      throw UserDataDeletionException(
+        _koUserDataDeletionL10n.userDataDeletionFailed,
+      );
     }
   }
 
@@ -241,11 +256,15 @@ class UserDataDeletionResult {
 
   factory UserDataDeletionResult.fromResponseJson(Object? decoded) {
     if (decoded is! Map<String, Object?> || decoded['success'] != true) {
-      throw const UserDataDeletionException(userDataDeletionErrorMessage);
+      throw UserDataDeletionException(
+        _koUserDataDeletionL10n.userDataDeletionFailed,
+      );
     }
     final data = decoded['data'];
     if (data is! Map<String, Object?>) {
-      throw const UserDataDeletionException(userDataDeletionErrorMessage);
+      throw UserDataDeletionException(
+        _koUserDataDeletionL10n.userDataDeletionFailed,
+      );
     }
     return UserDataDeletionResult.fromJson(data);
   }
@@ -309,6 +328,11 @@ class UserDataDeletionException implements Exception {
 
   final String message;
 
+  String messageOf(AppLocalizations l10n) =>
+      message == userDataDeletionErrorMessage
+      ? l10n.userDataDeletionFailed
+      : message;
+
   @override
   String toString() => message;
 }
@@ -316,7 +340,9 @@ class UserDataDeletionException implements Exception {
 String _requiredDeletionString(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value is! String || value.trim().isEmpty) {
-    throw const UserDataDeletionException(userDataDeletionErrorMessage);
+    throw UserDataDeletionException(
+      _koUserDataDeletionL10n.userDataDeletionFailed,
+    );
   }
   return value.trim();
 }
@@ -324,7 +350,9 @@ String _requiredDeletionString(Map<String, Object?> json, String key) {
 int _requiredDeletionInt(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value is! int || value < 0) {
-    throw const UserDataDeletionException(userDataDeletionErrorMessage);
+    throw UserDataDeletionException(
+      _koUserDataDeletionL10n.userDataDeletionFailed,
+    );
   }
   return value;
 }
@@ -332,7 +360,9 @@ int _requiredDeletionInt(Map<String, Object?> json, String key) {
 bool _requiredDeletionBool(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value is! bool) {
-    throw const UserDataDeletionException(userDataDeletionErrorMessage);
+    throw UserDataDeletionException(
+      _koUserDataDeletionL10n.userDataDeletionFailed,
+    );
   }
   return value;
 }

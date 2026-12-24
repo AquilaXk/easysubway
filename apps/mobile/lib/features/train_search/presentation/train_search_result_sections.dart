@@ -2,9 +2,10 @@ part of 'train_search_screen.dart';
 
 extension _TrainSearchResultSections on _TrainSearchScreenState {
   Widget _resultBody() {
+    final l10n = context.l10n;
     if (_loading) {
       return Semantics(
-        label: '기차 검색 중',
+        label: l10n.trainSearchLoading,
         liveRegion: true,
         child: Center(
           child: Padding(
@@ -66,7 +67,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                     EasySubwayTouchTarget.iconOnly,
                   ),
                 ),
-                child: const Text('다시 시도'),
+                child: Text(l10n.commonRetry),
               ),
             ],
           ),
@@ -92,7 +93,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Text(
-                '선택한 조건에 운행 열차가 없습니다.',
+                l10n.trainSearchEmptyResults,
                 key: const Key('trainSearchEmpty'),
                 style: TextStyle(
                   fontSize: 14,
@@ -113,10 +114,18 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           unavailableNotice,
           const SizedBox(height: 12),
         ],
-        _journeySection('가는 열차', result.outbound, isOutbound: true),
+        _journeySection(
+          l10n.trainSearchOutboundSection,
+          result.outbound,
+          isOutbound: true,
+        ),
         if (_resultIsRoundTrip) ...[
           const SizedBox(height: 20),
-          _journeySection('오는 열차', result.inbound, isOutbound: false),
+          _journeySection(
+            l10n.trainSearchInboundSection,
+            result.inbound,
+            isOutbound: false,
+          ),
         ],
       ],
     );
@@ -125,7 +134,10 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
   Widget _unavailableTrainTypesNotice(
     List<TrainSearchTrainType> unavailableTrainTypes,
   ) {
-    final labels = unavailableTrainTypes.map((type) => type.labelKo).join(', ');
+    final l10n = context.l10n;
+    final labels = unavailableTrainTypes
+        .map((type) => type.labelOf(l10n))
+        .join(', ');
     return Semantics(
       liveRegion: true,
       child: Container(
@@ -140,7 +152,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           ),
         ),
         child: Text(
-          '일부 열차종($labels)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.',
+          l10n.trainSearchUnavailableNotice(labels),
           style: TextStyle(
             fontSize: 13,
             color: EasySubwayPalette.of(context).contentPrimary,
@@ -156,6 +168,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     List<TrainJourney> journeys, {
     required bool isOutbound,
   }) {
+    final l10n = context.l10n;
     final highContrast = MediaQuery.highContrastOf(context);
     final borderColor = highContrast
         ? EasySubwayPalette.of(context).highContrastText
@@ -186,14 +199,24 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         ? const Key('trainSearchResultDateButton')
         : const Key('trainSearchReturnResultDateButton');
     final prevLabel = _resultIsRoundTrip
-        ? (isOutbound ? '가는 날 이전 날짜' : '오는 날 이전 날짜')
-        : '이전 날짜';
+        ? (isOutbound
+              ? l10n.trainSearchPrevOutboundDate
+              : l10n.trainSearchPrevReturnDate)
+        : l10n.trainSearchPrevDate;
     final nextLabel = _resultIsRoundTrip
-        ? (isOutbound ? '가는 날 다음 날짜' : '오는 날 다음 날짜')
-        : '다음 날짜';
-    final dateButtonLabel =
-        '${_resultIsRoundTrip ? (isOutbound ? '가는 날' : '오는 날') : '출발일'} '
-        '${_formatDateWithWeekday(legDate)}, 날짜 변경';
+        ? (isOutbound
+              ? l10n.trainSearchNextOutboundDate
+              : l10n.trainSearchNextReturnDate)
+        : l10n.trainSearchNextDate;
+    final dateLabel = _resultIsRoundTrip
+        ? (isOutbound
+              ? l10n.trainSearchOutboundDate
+              : l10n.trainSearchReturnDate)
+        : l10n.trainSearchDepartureDate;
+    final dateButtonLabel = l10n.trainSearchDateChangeSemantics(
+      dateLabel,
+      _formatDateWithWeekday(legDate),
+    );
 
     var filteredJourneys = _dedupeJourneys(journeys);
     if (isOutbound && _departureMinHour != null) {
@@ -426,7 +449,9 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              '${filteredJourneys.length}편',
+                              l10n.trainSearchTrainCount(
+                                filteredJourneys.length,
+                              ),
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: EasySubwayFontWeight.regular,
@@ -448,8 +473,10 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                   runSpacing: 0,
                   children: [
                     _trainTypeFilterChip(
-                      label: '전체',
-                      semanticsLabel: _resultIsRoundTrip ? '$title 전체' : '전체',
+                      label: l10n.trainSearchAll,
+                      semanticsLabel: _resultIsRoundTrip
+                          ? l10n.trainSearchSectionAllSemantics(title)
+                          : l10n.trainSearchAll,
                       isSelected: selectedFilter == null,
                       highContrast: highContrast,
                       onTap: () => _updateState(() {
@@ -462,10 +489,13 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                     ),
                     for (final type in TrainSearchTrainType.values)
                       _trainTypeFilterChip(
-                        label: type.labelKo,
+                        label: type.labelOf(l10n),
                         semanticsLabel: _resultIsRoundTrip
-                            ? '$title ${type.labelKo}'
-                            : type.labelKo,
+                            ? l10n.trainSearchSectionTypeSemantics(
+                                title,
+                                type.labelOf(l10n),
+                              )
+                            : type.labelOf(l10n),
                         isSelected: selectedFilter == type,
                         highContrast: highContrast,
                         onTap: () => _updateState(() {
@@ -488,7 +518,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
             padding: const EdgeInsets.symmetric(vertical: 28),
             alignment: Alignment.center,
             child: Text(
-              '운행 열차가 없습니다.',
+              l10n.trainSearchNoTrainsForFilter,
               style: TextStyle(
                 fontSize: 14,
                 color: EasySubwayPalette.of(context).contentSecondary,

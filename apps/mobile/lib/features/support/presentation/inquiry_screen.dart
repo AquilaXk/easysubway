@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
@@ -39,10 +40,10 @@ class _InquiryScreenState extends State<InquiryScreen> {
     super.dispose();
   }
 
-  String get _defaultSubject {
+  String _defaultSubjectOf(AppLocalizations l10n) {
     return switch (_kind) {
-      InquiryKind.general => '쉬운 지하철 고객지원 문의',
-      InquiryKind.security => '쉬운 지하철 보안 문의',
+      InquiryKind.general => l10n.inquirySubjectGeneral,
+      InquiryKind.security => l10n.inquirySubjectSecurity,
     };
   }
 
@@ -61,6 +62,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final targetEmailMissing = _targetEmail.trim().isEmpty;
 
@@ -70,7 +72,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('inquiryAppBar'),
-        title: '문의하기',
+        title: l10n.settingsInquiry,
         backButtonKey: const Key('inquiryBackButton'),
         dividerKey: const Key('inquiryHeaderDivider'),
       ),
@@ -79,7 +81,9 @@ class _InquiryScreenState extends State<InquiryScreen> {
         child: FilledButton(
           key: const Key('inquirySendButton'),
           onPressed: _canSend ? () => unawaited(_sendInquiry()) : null,
-          child: Text(_isSending ? '메일 앱 여는 중' : '메일로 보내기'),
+          child: Text(
+            _isSending ? l10n.inquiryOpeningMail : l10n.inquirySendByMail,
+          ),
         ),
       ),
       body: SafeArea(
@@ -89,7 +93,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _InquirySection(
-                title: '문의 유형',
+                title: l10n.inquiryKindSectionTitle,
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -100,16 +104,16 @@ class _InquiryScreenState extends State<InquiryScreen> {
                       children: [
                         _InquiryKindTile(
                           key: const Key('inquiryKindGeneral'),
-                          title: '일반 문의',
-                          subtitle: '이용 방법, 오류, 건의',
+                          title: l10n.inquiryKindGeneral,
+                          subtitle: l10n.inquiryKindGeneralDescription,
                           selected: _kind == InquiryKind.general,
                           onTap: () =>
                               setState(() => _kind = InquiryKind.general),
                         ),
                         _InquiryKindTile(
                           key: const Key('inquiryKindSecurity'),
-                          title: '보안 문의',
-                          subtitle: '보안·개인정보 관련',
+                          title: l10n.inquiryKindSecurity,
+                          subtitle: l10n.inquiryKindSecurityDescription,
                           selected: _kind == InquiryKind.security,
                           onTap: () =>
                               setState(() => _kind = InquiryKind.security),
@@ -121,7 +125,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
               ),
               if (_kind == InquiryKind.security) const _InquirySecurityNotice(),
               _InquirySection(
-                title: '제목',
+                title: l10n.inquirySubjectLabel,
                 children: [
                   ColoredBox(
                     color: EasySubwayPalette.of(context).surface,
@@ -136,7 +140,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
                           height: 1.35,
                         ),
                         decoration: InputDecoration(
-                          hintText: _defaultSubject,
+                          hintText: _defaultSubjectOf(l10n),
                           hintStyle: textTheme.bodyLarge?.copyWith(
                             color: EasySubwayPalette.of(context).mutedText,
                             height: 1.35,
@@ -173,7 +177,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
                 ],
               ),
               _InquirySection(
-                title: '내용 *',
+                title: l10n.inquiryBodyLabel,
                 children: [
                   ColoredBox(
                     color: EasySubwayPalette.of(context).surface,
@@ -190,7 +194,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
                           height: 1.35,
                         ),
                         decoration: InputDecoration(
-                          hintText: '어떤 도움이 필요한지 적어 주세요.',
+                          hintText: l10n.inquiryBodyHint,
                           hintStyle: textTheme.bodyLarge?.copyWith(
                             color: EasySubwayPalette.of(context).mutedText,
                             height: 1.35,
@@ -231,8 +235,8 @@ class _InquiryScreenState extends State<InquiryScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                 child: Text(
                   targetEmailMissing
-                      ? '지금은 문의 메일을 보낼 주소를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.'
-                      : '보내기를 누르면 메일 앱이 열립니다.',
+                      ? l10n.inquiryEmailMissingNotice
+                      : l10n.inquiryMailtoHint,
                   key: Key(
                     targetEmailMissing
                         ? 'inquiryEmailMissingNotice'
@@ -252,9 +256,10 @@ class _InquiryScreenState extends State<InquiryScreen> {
   }
 
   Future<void> _sendInquiry() async {
+    final l10n = context.l10n;
     final email = _targetEmail.trim();
     final subject = _subjectController.text.trim().isEmpty
-        ? _defaultSubject
+        ? _defaultSubjectOf(l10n)
         : _subjectController.text.trim();
     final body = _bodyController.text.trim();
     final uri = buildSupportMailtoUri(
@@ -268,7 +273,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
       }
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('문의 메일 주소를 확인할 수 없어요.')));
+      ).showSnackBar(SnackBar(content: Text(l10n.inquiryEmailMissingSnack)));
       return;
     }
 
@@ -289,7 +294,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
     }
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('메일 앱을 열 수 없어요. 직접 보내 주세요: $email')));
+    ).showSnackBar(SnackBar(content: Text(l10n.inquiryMailOpenFailed(email))));
   }
 }
 
@@ -346,10 +351,13 @@ class _InquiryKindTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final selectedSuffix = selected
+        ? ', ${context.l10n.facilityReportTypeStateSelected}'
+        : '';
     return Semantics(
       button: true,
       selected: selected,
-      label: '$title, $subtitle${selected ? ', 선택됨' : ''}',
+      label: '$title, $subtitle$selectedSuffix',
       onTap: onTap,
       child: ExcludeSemantics(
         child: ListTile(
@@ -387,12 +395,9 @@ class _InquiryKindTile extends StatelessWidget {
 class _InquirySecurityNotice extends StatelessWidget {
   const _InquirySecurityNotice();
 
-  static const _title = '보안 문의 안내';
-  static const _contactNotice = '앱 보안이나 개인정보가 걱정되면 문의로 알려주세요.';
-  static const _scopeNotice = '위치, 제보 사진, 알림, 개인정보 관련 걱정도 함께 보내 주세요.';
-
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -406,7 +411,7 @@ class _InquirySecurityNotice extends StatelessWidget {
               child: Semantics(
                 header: true,
                 child: Text(
-                  _title,
+                  l10n.inquirySecurityNoticeTitle,
                   style: textTheme.bodyMedium?.copyWith(
                     color: EasySubwayPalette.of(context).secondaryText,
                     fontWeight: EasySubwayFontWeight.emphasis,
@@ -420,18 +425,24 @@ class _InquirySecurityNotice extends StatelessWidget {
         Semantics(
           key: const Key('securityContactNotice'),
           container: true,
-          label: '$_title, $_contactNotice $_scopeNotice',
+          label: l10n.inquirySecurityNoticeSemantics(
+            l10n.inquirySecurityNoticeTitle,
+            l10n.inquirySecurityNoticeContact,
+            l10n.inquirySecurityNoticeScope,
+          ),
           child: ExcludeSemantics(
             child: ColoredBox(
               color: EasySubwayPalette.of(context).surface,
-              child: const Padding(
-                padding: EdgeInsets.fromLTRB(20, 16, 20, 18),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _InquiryNoticeBullet(text: _contactNotice),
-                    SizedBox(height: 10),
-                    _InquiryNoticeBullet(text: _scopeNotice),
+                    _InquiryNoticeBullet(
+                      text: l10n.inquirySecurityNoticeContact,
+                    ),
+                    const SizedBox(height: 10),
+                    _InquiryNoticeBullet(text: l10n.inquirySecurityNoticeScope),
                   ],
                 ),
               ),

@@ -21,6 +21,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final highContrast = MediaQuery.highContrastOf(context);
     final primaryColor = _trainEmphasisColor(
       highContrast: highContrast,
@@ -47,7 +48,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                   const SizedBox(width: EasySubwayTouchTarget.iconOnly),
                   Expanded(
                     child: Text(
-                      '열차 상세',
+                      l10n.trainSearchTrainDetailTitle,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 16,
@@ -58,7 +59,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                   ),
                   IconButton(
                     key: const Key('trainModalCloseButton'),
-                    tooltip: '닫기',
+                    tooltip: l10n.commonClose,
                     style: IconButton.styleFrom(
                       minimumSize: const Size.square(
                         EasySubwayTouchTarget.iconOnly,
@@ -148,7 +149,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                                 color: primaryColor,
                               ),
                               Text(
-                                '${journey.trainType.labelKo} ${journey.trainNumber}',
+                                '${journey.trainType.labelOf(l10n)} ${journey.trainNumber}',
                                 style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: EasySubwayFontWeight.emphasis,
@@ -248,7 +249,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                           runSpacing: 4,
                           children: [
                             Text(
-                              '어른 일반실',
+                              l10n.trainSearchAdultStandardClass,
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: EasySubwayFontWeight.regular,
@@ -283,7 +284,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                 Divider(height: 1, thickness: 1, color: borderColor),
                 const SizedBox(height: 12),
                 Text(
-                  '코레일 공식 예매 페이지로 이동합니다.',
+                  l10n.trainSearchBookingNotice,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
@@ -302,7 +303,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                     onPressed: () => unawaited(onOpenBooking!(journey)),
                     icon: const AppSvgIcon.tabler('external-link', size: 18),
                     label: Text(
-                      '코레일에서 예매',
+                      l10n.trainSearchBookOnKorail,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 16,
@@ -377,7 +378,9 @@ class _TrainTimetableModalContent extends StatelessWidget {
                       ),
                     ),
                     SubwayBadge(
-                      label: isOrigin ? '출발역' : '도착역',
+                      label: isOrigin
+                          ? context.l10n.searchSlotOrigin
+                          : context.l10n.searchSlotDestination,
                       backgroundColor: isOrigin
                           ? EasySubwayPalette.of(context).surfaceBrandChrome
                           : EasySubwayPalette.of(context).surfaceSubtle,

@@ -1,3 +1,4 @@
+import '../../../core/l10n/l10n.dart';
 import 'train_search_scope_policy.dart';
 
 class TrainStation {
@@ -83,11 +84,65 @@ enum TrainSearchFailureKind {
   invalidResponse,
 }
 
+enum TrainSearchErrorMessage {
+  stationQueryTooShort,
+  network,
+  stationsInvalidResponse,
+  timetableInvalidResponse,
+  rateLimited,
+  unavailable,
+  unsupportedTrainType,
+  invalidArgument,
+  providerError,
+  noValidRows,
+  invalidResponse,
+}
+
 class TrainSearchException implements Exception {
-  const TrainSearchException(this.kind, this.message);
+  const TrainSearchException(this.kind, this.message, {this.messageKey});
 
   final TrainSearchFailureKind kind;
   final String message;
+  final TrainSearchErrorMessage? messageKey;
+
+  String messageOf(AppLocalizations l10n) {
+    final key = messageKey ?? _defaultMessageKey;
+    return switch (key) {
+      TrainSearchErrorMessage.stationQueryTooShort =>
+        l10n.trainSearchErrorStationQueryTooShort,
+      TrainSearchErrorMessage.network => l10n.trainSearchErrorNetwork,
+      TrainSearchErrorMessage.stationsInvalidResponse =>
+        l10n.trainSearchErrorStationsInvalidResponse,
+      TrainSearchErrorMessage.timetableInvalidResponse =>
+        l10n.trainSearchErrorTimetableInvalidResponse,
+      TrainSearchErrorMessage.rateLimited => l10n.trainSearchErrorRateLimited,
+      TrainSearchErrorMessage.unavailable => l10n.trainSearchErrorUnavailable,
+      TrainSearchErrorMessage.unsupportedTrainType =>
+        l10n.trainSearchErrorUnsupportedTrainType,
+      TrainSearchErrorMessage.invalidArgument =>
+        l10n.trainSearchErrorInvalidArgument,
+      TrainSearchErrorMessage.providerError =>
+        l10n.trainSearchErrorProviderError,
+      TrainSearchErrorMessage.noValidRows => l10n.trainSearchErrorNoValidRows,
+      TrainSearchErrorMessage.invalidResponse =>
+        l10n.trainSearchErrorInvalidResponse,
+    };
+  }
+
+  TrainSearchErrorMessage get _defaultMessageKey => switch (kind) {
+    TrainSearchFailureKind.invalidArgument =>
+      TrainSearchErrorMessage.invalidArgument,
+    TrainSearchFailureKind.unsupportedTrainType =>
+      TrainSearchErrorMessage.unsupportedTrainType,
+    TrainSearchFailureKind.rateLimited => TrainSearchErrorMessage.rateLimited,
+    TrainSearchFailureKind.providerError =>
+      TrainSearchErrorMessage.providerError,
+    TrainSearchFailureKind.noValidRows => TrainSearchErrorMessage.noValidRows,
+    TrainSearchFailureKind.unavailable => TrainSearchErrorMessage.unavailable,
+    TrainSearchFailureKind.network => TrainSearchErrorMessage.network,
+    TrainSearchFailureKind.invalidResponse =>
+      TrainSearchErrorMessage.invalidResponse,
+  };
 
   @override
   String toString() => message;

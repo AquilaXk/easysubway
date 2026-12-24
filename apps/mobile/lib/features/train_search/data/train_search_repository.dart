@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../../../core/l10n/l10n.dart';
 import '../../../core/network/api_client.dart';
 import '../../../mobile_error_reporter.dart';
 import '../domain/train_search_models.dart';
 import '../domain/train_search_scope_policy.dart';
+
+final _koTrainSearchL10n = lookupAppLocalizations(const Locale('ko'));
 
 class ApiTrainSearchRepository implements TrainSearchRepository {
   const ApiTrainSearchRepository(this._apiClient);
@@ -18,9 +21,10 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
   }) async {
     final normalizedQuery = query.trim();
     if (normalizedQuery.runes.length < 2) {
-      throw const TrainSearchException(
+      throw TrainSearchException(
         TrainSearchFailureKind.invalidArgument,
-        '역 이름을 두 글자 이상 입력해 주세요.',
+        _koTrainSearchL10n.trainSearchErrorStationQueryTooShort,
+        messageKey: TrainSearchErrorMessage.stationQueryTooShort,
       );
     }
     final parameters = <String, String>{'query': normalizedQuery};
@@ -37,9 +41,10 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
       if (data is! List<Object?>) throw const FormatException();
       return List.unmodifiable(data.map(_parseStation));
     } on ApiException {
-      throw const TrainSearchException(
+      throw TrainSearchException(
         TrainSearchFailureKind.network,
-        '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+        _koTrainSearchL10n.trainSearchErrorNetwork,
+        messageKey: TrainSearchErrorMessage.network,
       );
     } on TrainSearchException {
       rethrow;
@@ -49,9 +54,10 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
         stackTrace,
         context: '기차역 검색 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const TrainSearchException(
+      throw TrainSearchException(
         TrainSearchFailureKind.invalidResponse,
-        '기차역 정보를 확인하지 못했습니다.',
+        _koTrainSearchL10n.trainSearchErrorStationsInvalidResponse,
+        messageKey: TrainSearchErrorMessage.stationsInvalidResponse,
       );
     }
   }
@@ -81,9 +87,10 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
       final data = _requireSuccessData(response);
       return _parseResult(data);
     } on ApiException {
-      throw const TrainSearchException(
+      throw TrainSearchException(
         TrainSearchFailureKind.network,
-        '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+        _koTrainSearchL10n.trainSearchErrorNetwork,
+        messageKey: TrainSearchErrorMessage.network,
       );
     } on TrainSearchException {
       rethrow;
@@ -93,9 +100,10 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
         stackTrace,
         context: '기차 시간표 응답 처리 중 예외가 발생했습니다.',
       );
-      throw const TrainSearchException(
+      throw TrainSearchException(
         TrainSearchFailureKind.invalidResponse,
-        '기차 시간표 응답을 확인하지 못했습니다.',
+        _koTrainSearchL10n.trainSearchErrorTimetableInvalidResponse,
+        messageKey: TrainSearchErrorMessage.timetableInvalidResponse,
       );
     }
   }
@@ -140,46 +148,55 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
     final code = data is Map<String, Object?> ? data['code'] : null;
     if (code == null) {
       if (response.statusCode == 429) {
-        return const TrainSearchException(
+        return TrainSearchException(
           TrainSearchFailureKind.rateLimited,
-          '요청이 많습니다. 잠시 후 다시 시도해 주세요.',
+          _koTrainSearchL10n.trainSearchErrorRateLimited,
+          messageKey: TrainSearchErrorMessage.rateLimited,
         );
       }
       if (response.statusCode >= 500) {
-        return const TrainSearchException(
+        return TrainSearchException(
           TrainSearchFailureKind.unavailable,
-          '기차 검색을 일시적으로 사용할 수 없습니다.',
+          _koTrainSearchL10n.trainSearchErrorUnavailable,
+          messageKey: TrainSearchErrorMessage.unavailable,
         );
       }
     }
     return switch (code) {
-      'TRAIN_SEARCH_UNSUPPORTED_TRAIN_TYPE' => const TrainSearchException(
+      'TRAIN_SEARCH_UNSUPPORTED_TRAIN_TYPE' => TrainSearchException(
         TrainSearchFailureKind.unsupportedTrainType,
-        '지원하지 않는 열차종입니다.',
+        _koTrainSearchL10n.trainSearchErrorUnsupportedTrainType,
+        messageKey: TrainSearchErrorMessage.unsupportedTrainType,
       ),
-      'TRAIN_SEARCH_INVALID_ARGUMENT' => const TrainSearchException(
+      'TRAIN_SEARCH_INVALID_ARGUMENT' => TrainSearchException(
         TrainSearchFailureKind.invalidArgument,
-        '검색 조건을 확인해 주세요.',
+        _koTrainSearchL10n.trainSearchErrorInvalidArgument,
+        messageKey: TrainSearchErrorMessage.invalidArgument,
       ),
-      'TRAIN_SEARCH_RATE_LIMITED' => const TrainSearchException(
+      'TRAIN_SEARCH_RATE_LIMITED' => TrainSearchException(
         TrainSearchFailureKind.rateLimited,
-        '요청이 많습니다. 잠시 후 다시 시도해 주세요.',
+        _koTrainSearchL10n.trainSearchErrorRateLimited,
+        messageKey: TrainSearchErrorMessage.rateLimited,
       ),
-      'TRAIN_SEARCH_PROVIDER_ERROR' => const TrainSearchException(
+      'TRAIN_SEARCH_PROVIDER_ERROR' => TrainSearchException(
         TrainSearchFailureKind.providerError,
-        '기차 정보 제공기관 응답을 처리하지 못했습니다.',
+        _koTrainSearchL10n.trainSearchErrorProviderError,
+        messageKey: TrainSearchErrorMessage.providerError,
       ),
-      'TRAIN_SEARCH_NO_VALID_ROWS' => const TrainSearchException(
+      'TRAIN_SEARCH_NO_VALID_ROWS' => TrainSearchException(
         TrainSearchFailureKind.noValidRows,
-        '유효한 열차 시간표를 확인하지 못했습니다.',
+        _koTrainSearchL10n.trainSearchErrorNoValidRows,
+        messageKey: TrainSearchErrorMessage.noValidRows,
       ),
-      'TRAIN_SEARCH_UNAVAILABLE' => const TrainSearchException(
+      'TRAIN_SEARCH_UNAVAILABLE' => TrainSearchException(
         TrainSearchFailureKind.unavailable,
-        '기차 검색을 일시적으로 사용할 수 없습니다.',
+        _koTrainSearchL10n.trainSearchErrorUnavailable,
+        messageKey: TrainSearchErrorMessage.unavailable,
       ),
-      _ => const TrainSearchException(
+      _ => TrainSearchException(
         TrainSearchFailureKind.invalidResponse,
-        '기차 검색 응답을 확인하지 못했습니다.',
+        _koTrainSearchL10n.trainSearchErrorInvalidResponse,
+        messageKey: TrainSearchErrorMessage.invalidResponse,
       ),
     };
   }
@@ -317,9 +334,10 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
               returnDate.month,
               returnDate.day,
             ).isBefore(departureDate))) {
-      throw const TrainSearchException(
+      throw TrainSearchException(
         TrainSearchFailureKind.invalidArgument,
-        '검색 조건을 확인해 주세요.',
+        _koTrainSearchL10n.trainSearchErrorInvalidArgument,
+        messageKey: TrainSearchErrorMessage.invalidArgument,
       );
     }
   }
@@ -346,9 +364,10 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
 class UnavailableTrainSearchRepository implements TrainSearchRepository {
   const UnavailableTrainSearchRepository();
 
-  Never _unavailable() => throw const TrainSearchException(
+  Never _unavailable() => throw TrainSearchException(
     TrainSearchFailureKind.unavailable,
-    '기차 검색을 일시적으로 사용할 수 없습니다.',
+    _koTrainSearchL10n.trainSearchErrorUnavailable,
+    messageKey: TrainSearchErrorMessage.unavailable,
   );
 
   @override

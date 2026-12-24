@@ -2338,4 +2338,631 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get facilityReportStatusChecked => 'Report status checked.';
+
+  @override
+  String get trainTypeKtx => 'KTX';
+
+  @override
+  String get trainTypeKtxSancheon => 'KTX-Sancheon';
+
+  @override
+  String get trainTypeItxMaum => 'ITX-Maum';
+
+  @override
+  String get trainTypeItxSaemaeul => 'ITX-Saemaeul';
+
+  @override
+  String get trainTypeSaemaeul => 'Saemaeul';
+
+  @override
+  String get trainTypeMugunghwa => 'Mugunghwa';
+
+  @override
+  String get trainTypeNuriro => 'Nuriro';
+
+  @override
+  String trainDurationHoursMinutes(int hours, int minutes) {
+    return '$hours hr $minutes min';
+  }
+
+  @override
+  String trainDurationHours(int hours) {
+    return '$hours hr';
+  }
+
+  @override
+  String trainDurationMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String trainDurationLabel(String duration) {
+    return 'Takes $duration';
+  }
+
+  @override
+  String trainDurationSemantics(String duration) {
+    return '$duration travel time';
+  }
+
+  @override
+  String get trainSearchTripOneWay => 'One way';
+
+  @override
+  String get trainSearchTripRoundTrip => 'Round trip';
+
+  @override
+  String get trainSearchSectionSchedule => 'Date & train';
+
+  @override
+  String get trainSearchOutboundDate => 'Departure date';
+
+  @override
+  String get trainSearchReturnDate => 'Return date';
+
+  @override
+  String get trainSearchDepartureDate => 'Departure date';
+
+  @override
+  String get trainSearchDepartureTime => 'Departure time';
+
+  @override
+  String get trainSearchTrainType => 'Train type';
+
+  @override
+  String get trainSearchAllTrainTypes => 'All trains';
+
+  @override
+  String get trainSearchSubmit => 'Search trains';
+
+  @override
+  String get trainSearchAllHours => 'Any time';
+
+  @override
+  String get trainSearchDepartureTimeSheetTitle => 'Select departure time';
+
+  @override
+  String get trainSearchTrainTypeSheetTitle => 'Select train type';
+
+  @override
+  String get trainSearchSwapStations => 'Swap origin and destination';
+
+  @override
+  String get trainSearchStationRetry => 'Search station again';
+
+  @override
+  String get trainSearchDepartureStationHint => 'Enter origin station';
+
+  @override
+  String get trainSearchArrivalStationHint => 'Enter destination station';
+
+  @override
+  String get trainSearchFareCheck => 'Check fare';
+
+  @override
+  String get trainSearchFareCheckKorail => 'Check on Korail';
+
+  @override
+  String get trainSearchFareCheckKorailSemantics => 'Check fare on Korail';
+
+  @override
+  String get trainSearchSelectStationsError =>
+      'Select an origin and destination station.';
+
+  @override
+  String get trainSearchSameStationError =>
+      'Choose different origin and destination stations.';
+
+  @override
+  String get trainSearchPastDateAdjusted =>
+      'The departure date has passed, so it was changed to today. Check the date.';
+
+  @override
+  String get trainSearchLoading => 'Searching trains';
+
+  @override
+  String get trainSearchEmptyResults =>
+      'No trains match the selected conditions.';
+
+  @override
+  String get trainSearchOutboundSection => 'Outbound trains';
+
+  @override
+  String get trainSearchInboundSection => 'Return trains';
+
+  @override
+  String get trainSearchPrevOutboundDate => 'Previous departure date';
+
+  @override
+  String get trainSearchPrevReturnDate => 'Previous return date';
+
+  @override
+  String get trainSearchPrevDate => 'Previous date';
+
+  @override
+  String get trainSearchNextOutboundDate => 'Next departure date';
+
+  @override
+  String get trainSearchNextReturnDate => 'Next return date';
+
+  @override
+  String get trainSearchNextDate => 'Next date';
+
+  @override
+  String get trainSearchAll => 'All';
+
+  @override
+  String get trainSearchNoTrainsForFilter => 'No trains running.';
+
+  @override
+  String get trainSearchAdultStandardClass => 'Adult standard';
+
+  @override
+  String get trainSearchOfficialBooking => 'Official booking';
+
+  @override
+  String get trainSearchBookAction => 'Book';
+
+  @override
+  String get trainSearchBookingOpenFailed =>
+      'Couldn\'t open the Korail booking page.';
+
+  @override
+  String get trainSearchTrainDetailTitle => 'Train details';
+
+  @override
+  String get trainSearchBookingNotice =>
+      'You\'ll be taken to the official Korail booking page.';
+
+  @override
+  String get trainSearchBookOnKorail => 'Book on Korail';
+
+  @override
+  String get trainSearchErrorStationQueryTooShort =>
+      'Enter at least two characters for the station name.';
+
+  @override
+  String get trainSearchErrorNetwork =>
+      'Check your internet connection and try again.';
+
+  @override
+  String get trainSearchErrorStationsInvalidResponse =>
+      'Couldn\'t load station information.';
+
+  @override
+  String get trainSearchErrorTimetableInvalidResponse =>
+      'Couldn\'t read the train timetable response.';
+
+  @override
+  String get trainSearchErrorRateLimited =>
+      'Too many requests. Try again in a moment.';
+
+  @override
+  String get trainSearchErrorUnavailable =>
+      'Train search is temporarily unavailable.';
+
+  @override
+  String get trainSearchErrorUnsupportedTrainType =>
+      'This train type isn\'t supported.';
+
+  @override
+  String get trainSearchErrorInvalidArgument => 'Check your search conditions.';
+
+  @override
+  String get trainSearchErrorProviderError =>
+      'Couldn\'t process the response from the train information provider.';
+
+  @override
+  String get trainSearchErrorNoValidRows =>
+      'Couldn\'t find a valid train timetable.';
+
+  @override
+  String get trainSearchErrorInvalidResponse =>
+      'Couldn\'t read the train search response.';
+
+  @override
+  String trainSearchHourFrom(String hour) {
+    return 'After $hour:00';
+  }
+
+  @override
+  String trainSearchArrivalNextDay(String time) {
+    return 'Next day $time';
+  }
+
+  @override
+  String trainSearchArrivalDaysLater(int days, String time) {
+    return '$days days later $time';
+  }
+
+  @override
+  String trainSearchFareWon(String amount) {
+    return '$amount KRW';
+  }
+
+  @override
+  String trainSearchAdultOneFare(String fare) {
+    return '1 adult $fare';
+  }
+
+  @override
+  String trainSearchUnavailableNotice(String types) {
+    return 'Some train types ($types) were excluded because no response was received from the provider.';
+  }
+
+  @override
+  String trainSearchDateChangeSemantics(String label, String date) {
+    return '$label $date, change date';
+  }
+
+  @override
+  String trainSearchTrainCount(int count) {
+    return '$count trains';
+  }
+
+  @override
+  String trainSearchSectionAllSemantics(String section) {
+    return 'All $section';
+  }
+
+  @override
+  String trainSearchSectionTypeSemantics(String section, String trainType) {
+    return '$section $trainType';
+  }
+
+  @override
+  String trainSearchFareSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String fare,
+  ) {
+    return '$prefix$trainType $trainNumber, adult standard $fare, view train details';
+  }
+
+  @override
+  String trainSearchBookingSemantics(
+    String prefix,
+    String trainType,
+    String trainNumber,
+    String time,
+  ) {
+    return '$prefix$trainType $trainNumber, departs $time, open Korail booking page';
+  }
+
+  @override
+  String get inquirySubjectGeneral => 'EasySubway support inquiry';
+
+  @override
+  String get inquirySubjectSecurity => 'EasySubway security inquiry';
+
+  @override
+  String get inquiryOpeningMail => 'Opening mail app';
+
+  @override
+  String get inquirySendByMail => 'Send by email';
+
+  @override
+  String get inquiryKindSectionTitle => 'Inquiry type';
+
+  @override
+  String get inquiryKindGeneral => 'General inquiry';
+
+  @override
+  String get inquiryKindGeneralDescription => 'How to use, errors, suggestions';
+
+  @override
+  String get inquiryKindSecurity => 'Security inquiry';
+
+  @override
+  String get inquiryKindSecurityDescription => 'Security and privacy';
+
+  @override
+  String get inquirySubjectLabel => 'Subject';
+
+  @override
+  String get inquiryBodyLabel => 'Message *';
+
+  @override
+  String get inquiryBodyHint => 'Tell us what you need help with.';
+
+  @override
+  String get inquiryEmailMissingNotice =>
+      'We can\'t find the inquiry email address right now. Try again in a moment.';
+
+  @override
+  String get inquiryMailtoHint => 'Tap Send to open your mail app.';
+
+  @override
+  String get inquiryEmailMissingSnack =>
+      'We can\'t find the inquiry email address.';
+
+  @override
+  String get inquirySecurityNoticeTitle => 'Security inquiry notice';
+
+  @override
+  String get inquirySecurityNoticeContact =>
+      'If you have concerns about app security or privacy, let us know through an inquiry.';
+
+  @override
+  String get inquirySecurityNoticeScope =>
+      'Please also share any concerns about location, report photos, notifications, or personal data.';
+
+  @override
+  String get supportDataDeletionEmailSubject =>
+      'EasySubway data deletion request';
+
+  @override
+  String get supportDataDeletionEmailAction => 'Send email';
+
+  @override
+  String get supportInquirySubtitle => 'Report issues and send feedback';
+
+  @override
+  String get supportServiceInfoSubtitle => 'App version, terms, and info';
+
+  @override
+  String get supportGuideSectionTitle => 'Key features';
+
+  @override
+  String get supportGuideMapTitle => 'Explore the map and stations';
+
+  @override
+  String get supportGuideMapSubtitle =>
+      'Tap a station on the map to see live arrivals, timetables, and exits';
+
+  @override
+  String get supportGuideRouteTitle => 'Routes for your travel conditions';
+
+  @override
+  String get supportGuideRouteSubtitle =>
+      'Search routes between stations with no-stairs or wheelchair conditions';
+
+  @override
+  String get supportGuideReportTitle => 'Report a broken facility';
+
+  @override
+  String get supportGuideReportSubtitle =>
+      'Report a broken elevator or lift with a photo from the station screen';
+
+  @override
+  String get supportSectionLinksTitle => 'Inquiries and service info';
+
+  @override
+  String get supportSectionPrivacyTitle => 'My data and privacy';
+
+  @override
+  String inquiryMailOpenFailed(String email) {
+    return 'Couldn\'t open the mail app. Please email us directly: $email';
+  }
+
+  @override
+  String inquirySecurityNoticeSemantics(
+    String title,
+    String contact,
+    String scope,
+  ) {
+    return '$title, $contact $scope';
+  }
+
+  @override
+  String supportLinkOpenFailed(String target) {
+    return 'Couldn\'t open the link. Please check directly: $target';
+  }
+
+  @override
+  String get userDataDeletionFailed =>
+      'Couldn\'t finish deleting your data. Try again in a moment.';
+
+  @override
+  String get userDataDeletionRequestTitle => 'Request data deletion';
+
+  @override
+  String get userDataDeletionRequestHelper => 'Request deletion by email.';
+
+  @override
+  String get userDataDeletionRequestSummary =>
+      'Ask our support email about what data to delete and how.';
+
+  @override
+  String get userDataDeletionRequestConfirm =>
+      'Send an email requesting data deletion?';
+
+  @override
+  String get userDataDeletionDeviceTitle => 'Delete app data on this device';
+
+  @override
+  String get userDataDeletionDeviceHelper =>
+      'Review what will be cleared from this device.';
+
+  @override
+  String get userDataDeletionDeviceSummary =>
+      'Favorites, recent searches, travel conditions, and display settings will be cleared from this device.';
+
+  @override
+  String get userDataDeletionDeviceExceptionNote =>
+      'Facility reports and photos already sent are kept as they are.';
+
+  @override
+  String get userDataDeletionDeviceConfirm =>
+      'Favorites, recent searches, and settings on this device will be erased and can\'t be restored.';
+
+  @override
+  String get userDataDeletionRemoteTitle => 'Delete submitted data';
+
+  @override
+  String get userDataDeletionRemoteHelper =>
+      'Review what submitted data will be deleted.';
+
+  @override
+  String get userDataDeletionRemoteSummary =>
+      'Submitted reports and photos, favorites, and travel conditions will be deleted or anonymized.';
+
+  @override
+  String get userDataDeletionRemoteConfirm =>
+      'Submitted data and settings will be deleted or anonymized and can\'t be restored.';
+
+  @override
+  String get userDataDeletionBothTitle => 'Delete my data';
+
+  @override
+  String get userDataDeletionBothHelper => 'Review what will be deleted.';
+
+  @override
+  String get userDataDeletionBothSummary =>
+      'Favorites, recent searches, and settings on this device, plus submitted reports and photos, will be deleted or anonymized.';
+
+  @override
+  String get userDataDeletionBothConfirm =>
+      'This device\'s data and submitted data will be deleted or anonymized and can\'t be restored.';
+
+  @override
+  String get userDataDeletionIrreversible =>
+      'This can\'t be undone after deletion.';
+
+  @override
+  String get userDataDeletionDeleting => 'Deleting';
+
+  @override
+  String get userDataDeletionCheckBeforeTitle => 'Check before deleting';
+
+  @override
+  String get userDataDeletionConfirmDialogTitle => 'Delete now?';
+
+  @override
+  String get userDataDeletionDeleteAction => 'Delete';
+
+  @override
+  String get userDataDeletionResultTitle => 'Deletion complete';
+
+  @override
+  String get userDataDeletionRestart => 'Start over';
+
+  @override
+  String get userDataDeletionResultHeading => 'Your data has been deleted';
+
+  @override
+  String get userDataDeletionResultBody =>
+      'The app is back to its initial state.';
+
+  @override
+  String get userDataDeletionGuideSection => 'Service info';
+
+  @override
+  String get userDataDeletionResultGuide =>
+      'Maps and station info remain available';
+
+  @override
+  String get onboardingStartHeadlinePrefix => 'We guide you to\n';
+
+  @override
+  String get onboardingStartHeadlineHighlight => 'routes you can take';
+
+  @override
+  String get onboardingStartHeadlineSuffix => '\nnot just the fastest';
+
+  @override
+  String get onboardingStartAction => 'Get started';
+
+  @override
+  String get onboardingLocationPermission => 'Location';
+
+  @override
+  String get onboardingNotificationPermission => 'Notifications';
+
+  @override
+  String get onboardingStartWithDefaults => 'Start with these';
+
+  @override
+  String get onboardingMobilityQuestion => 'How do you walk?';
+
+  @override
+  String get onboardingPermissionPrompt =>
+      'Set location and notification permissions';
+
+  @override
+  String get onboardingPermissionPromptLocationOnly =>
+      'Find nearby stations right away.';
+
+  @override
+  String get onboardingNotificationFailureNextAction =>
+      'Turn it on later in notification settings.';
+
+  @override
+  String get onboardingLaterAction => 'Set up later';
+
+  @override
+  String get onboardingBackTooltip => 'Previous step';
+
+  @override
+  String get attributionTitle => 'Data and map sources';
+
+  @override
+  String get attributionLoadFailedTitle => 'Couldn\'t load source information';
+
+  @override
+  String get attributionLoadFailedSubtitle =>
+      'Reopen the app, and contact support if it still doesn\'t appear.';
+
+  @override
+  String get attributionInfoTitle => 'Source info';
+
+  @override
+  String get attributionInfoSubtitle =>
+      'Maps and route/facility guidance are based on official and public data.';
+
+  @override
+  String get attributionSectionMaps => 'Rail map';
+
+  @override
+  String get attributionSectionSources =>
+      'Data used for route and facility guidance';
+
+  @override
+  String get attributionMapFallbackName => 'Map';
+
+  @override
+  String get attributionMapSubtitle => 'This map is drawn by EasySubway.';
+
+  @override
+  String get attributionSourceFallbackName => 'Source';
+
+  @override
+  String get attributionRowAttribution => 'Attribution';
+
+  @override
+  String get attributionRowDate => 'As of';
+
+  @override
+  String get attributionRowLicense => 'License';
+
+  @override
+  String get attributionRowRetrievedAt => 'Received on';
+
+  @override
+  String get attributionRowObservedUpdatedAt => 'Data updated';
+
+  @override
+  String get attributionRowEvidenceUrl => 'Info page';
+
+  @override
+  String attributionMapTitle(String name) {
+    return '$name map';
+  }
+
+  @override
+  String get noticeRefreshFailed =>
+      'Couldn\'t load the latest notices. Try again in a moment.';
+
+  @override
+  String get noticeLoadFailedTitle => 'Couldn\'t load notices';
+
+  @override
+  String get noticeLoadFailedSubtitle => 'Try again in a moment.';
+
+  @override
+  String get noticeSeverityDisruption => 'Service disruption';
+
+  @override
+  String get noticeEmpty => 'No notices right now';
 }

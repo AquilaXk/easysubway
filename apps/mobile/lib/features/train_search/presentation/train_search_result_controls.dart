@@ -185,7 +185,7 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                journey.trainType.labelKo,
+                journey.trainType.labelOf(context.l10n),
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: fgColor,

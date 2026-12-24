@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
 import '../../../core/crashlytics/mobile_crash_reporting.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../journey/domain/transfer_guide.dart';
 
 class DataSourceAttributionScreen extends StatefulWidget {
@@ -89,12 +90,13 @@ class _DataSourceAttributionScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       key: const Key('dataSourceAttributionScreen'),
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('dataSourceAttributionAppBar'),
-        title: '데이터 및 지도 출처',
+        title: l10n.attributionTitle,
         backButtonKey: const Key('dataSourceAttributionBackButton'),
       ),
       body: SafeArea(
@@ -116,8 +118,8 @@ class _DataSourceAttributionScreenState
                         child: AppInfoRow(
                           svgIconName: 'alert-circle',
                           iconColor: EasySubwayPalette.of(context).amber,
-                          title: '자료 제공 정보를 불러오지 못했어요',
-                          subtitle: '앱을 다시 열고, 계속 보이지 않으면 고객지원에 알려 주세요.',
+                          title: l10n.attributionLoadFailedTitle,
+                          subtitle: l10n.attributionLoadFailedSubtitle,
                         ),
                       ),
                     ],
@@ -141,17 +143,17 @@ class _DataSourceAttributionScreenState
                       child: AppInfoRow(
                         svgIconName: 'checklist',
                         iconColor: EasySubwayPalette.of(context).amber,
-                        title: '자료 안내',
-                        subtitle: '지도와 길·시설 안내는 공식·공개 자료 기준입니다.',
+                        title: l10n.attributionInfoTitle,
+                        subtitle: l10n.attributionInfoSubtitle,
                       ),
                     ),
-                    const AppSectionTitle(title: '노선도'),
-                    for (final map in maps) _AttributionCard.map(map),
-                    const AppSectionTitle(title: '길·시설 안내에 쓰는 자료'),
+                    AppSectionTitle(title: l10n.attributionSectionMaps),
+                    for (final map in maps) _AttributionCard.map(map, l10n),
+                    AppSectionTitle(title: l10n.attributionSectionSources),
                     for (final source in sources)
-                      _AttributionCard.source(source),
+                      _AttributionCard.source(source, l10n),
                     for (final source in snapshot.data!.transferGuideSources)
-                      _AttributionCard.transferGuide(source),
+                      _AttributionCard.transferGuide(source, l10n),
                   ],
                 );
               },
@@ -184,52 +186,82 @@ class _AttributionCard extends StatelessWidget {
     required this.rows,
   });
 
-  factory _AttributionCard.map(Map<String, Object?> map) {
+  factory _AttributionCard.map(
+    Map<String, Object?> map,
+    AppLocalizations l10n,
+  ) {
     final license = (map['license'] as Map<String, Object?>?) ?? const {};
     return _AttributionCard._(
-      title: '${_text(map['name_ko'], '지도')} 노선도',
-      subtitle: '쉬운 지하철이 직접 그린 노선도예요.',
+      title: l10n.attributionMapTitle(
+        _text(map['name_ko'], l10n.attributionMapFallbackName),
+      ),
+      subtitle: l10n.attributionMapSubtitle,
       rows: [
         // 출처 표기가 필요한 자료만 제작자와 이용 조건을 밝힌다.
         if (license['attributionRequired'] == true)
           ..._rowIfPresent(
-            '출처 표기',
+            l10n.attributionRowAttribution,
             [
               _text(license['authors']),
               _text(license['name']),
             ].where((part) => part.isNotEmpty).join(', '),
           ),
-        ..._rowIfPresent('기준일', _date(license['date'])),
+        ..._rowIfPresent(l10n.attributionRowDate, _date(license['date'])),
       ],
     );
   }
 
-  factory _AttributionCard.source(Map<String, Object?> source) {
+  factory _AttributionCard.source(
+    Map<String, Object?> source,
+    AppLocalizations l10n,
+  ) {
     final license = (source['license'] as Map<String, Object?>?) ?? const {};
     final provider = _text(source['provider'], '');
     final owner = _text(source['owner'], '');
     return _AttributionCard._(
-      title: _text(source['userDisplayName'], '자료'),
+      title: _text(
+        source['userDisplayName'],
+        l10n.attributionSourceFallbackName,
+      ),
       subtitle: [
         provider,
         if (owner.isNotEmpty && owner != provider) owner,
       ].where((name) => name.isNotEmpty).join(' / '),
       rows: [
-        ..._rowIfPresent('이용 조건', _text(license['name'], '')),
-        ..._rowIfPresent('출처 표기', _text(license['attribution'], '')),
-        ..._rowIfPresent('자료 받은 날', _date(source['retrievedAt'])),
-        ..._rowIfPresent('자료 확인일', _date(source['observedDataUpdatedAt'])),
-        ..._rowIfPresent('안내 페이지', _text(license['evidenceUrl'], '')),
+        ..._rowIfPresent(
+          l10n.attributionRowLicense,
+          _text(license['name'], ''),
+        ),
+        ..._rowIfPresent(
+          l10n.attributionRowAttribution,
+          _text(license['attribution'], ''),
+        ),
+        ..._rowIfPresent(
+          l10n.attributionRowRetrievedAt,
+          _date(source['retrievedAt']),
+        ),
+        ..._rowIfPresent(
+          l10n.attributionRowObservedUpdatedAt,
+          _date(source['observedDataUpdatedAt']),
+        ),
+        ..._rowIfPresent(
+          l10n.attributionRowEvidenceUrl,
+          _text(license['evidenceUrl'], ''),
+        ),
       ],
     );
   }
 
-  factory _AttributionCard.transferGuide(TransferGuideSource source) =>
-      _AttributionCard._(
-        title: source.datasetLabel,
-        subtitle: '',
-        rows: [..._rowIfPresent('출처 표기', source.attribution)],
-      );
+  factory _AttributionCard.transferGuide(
+    TransferGuideSource source,
+    AppLocalizations l10n,
+  ) => _AttributionCard._(
+    title: source.datasetLabel,
+    subtitle: '',
+    rows: [
+      ..._rowIfPresent(l10n.attributionRowAttribution, source.attribution),
+    ],
+  );
 
   /// 값이 없는 항목은 "정보 없음" 같은 말을 띄우지 않고 숨긴다.
   static List<(String, String)> _rowIfPresent(String label, String value) =>

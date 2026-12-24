@@ -1942,5 +1942,363 @@
   "facilityReportSending": "제보 보내는 중",
   "facilityReportSent": "제보를 보냈어요.",
   "facilityReportCheckingStatus": "제보 진행 상황 확인 중",
-  "facilityReportStatusChecked": "제보 진행 상황을 확인했어요."
+  "facilityReportStatusChecked": "제보 진행 상황을 확인했어요.",
+  "trainTypeKtx": "KTX",
+  "trainTypeKtxSancheon": "KTX-산천",
+  "trainTypeItxMaum": "ITX-마음",
+  "trainTypeItxSaemaeul": "ITX-새마을",
+  "trainTypeSaemaeul": "새마을호",
+  "trainTypeMugunghwa": "무궁화호",
+  "trainTypeNuriro": "누리로",
+  "trainDurationHoursMinutes": "{hours}시간 {minutes}분",
+  "@trainDurationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "trainDurationHours": "{hours}시간",
+  "@trainDurationHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "trainDurationMinutes": "{minutes}분",
+  "@trainDurationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "trainDurationLabel": "소요시간 {duration}",
+  "@trainDurationLabel": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "trainDurationSemantics": "{duration} 소요",
+  "@trainDurationSemantics": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchTripOneWay": "편도",
+  "trainSearchTripRoundTrip": "왕복",
+  "trainSearchSectionSchedule": "일정 및 열차",
+  "trainSearchOutboundDate": "가는 날",
+  "trainSearchReturnDate": "오는 날",
+  "trainSearchDepartureDate": "출발일",
+  "trainSearchDepartureTime": "출발 시각",
+  "trainSearchTrainType": "열차종류",
+  "trainSearchAllTrainTypes": "전체 열차",
+  "trainSearchSubmit": "열차 조회",
+  "trainSearchAllHours": "전체 시간",
+  "trainSearchDepartureTimeSheetTitle": "출발 시각 선택",
+  "trainSearchTrainTypeSheetTitle": "열차종류 선택",
+  "trainSearchSwapStations": "출발역과 도착역 맞바꾸기",
+  "trainSearchStationRetry": "역 다시 조회",
+  "trainSearchDepartureStationHint": "출발역 입력",
+  "trainSearchArrivalStationHint": "도착역 입력",
+  "trainSearchFareCheck": "운임 확인",
+  "trainSearchFareCheckKorail": "코레일에서 확인",
+  "trainSearchFareCheckKorailSemantics": "운임 코레일 확인",
+  "trainSearchSelectStationsError": "출발역과 도착역을 선택해 주세요.",
+  "trainSearchSameStationError": "서로 다른 출발역과 도착역을 선택해 주세요.",
+  "trainSearchPastDateAdjusted": "가는 날이 지나 오늘로 변경했습니다. 날짜를 확인해 주세요.",
+  "trainSearchLoading": "기차 검색 중",
+  "trainSearchEmptyResults": "선택한 조건에 운행 열차가 없습니다.",
+  "trainSearchOutboundSection": "가는 열차",
+  "trainSearchInboundSection": "오는 열차",
+  "trainSearchPrevOutboundDate": "가는 날 이전 날짜",
+  "trainSearchPrevReturnDate": "오는 날 이전 날짜",
+  "trainSearchPrevDate": "이전 날짜",
+  "trainSearchNextOutboundDate": "가는 날 다음 날짜",
+  "trainSearchNextReturnDate": "오는 날 다음 날짜",
+  "trainSearchNextDate": "다음 날짜",
+  "trainSearchAll": "전체",
+  "trainSearchNoTrainsForFilter": "운행 열차가 없습니다.",
+  "trainSearchAdultStandardClass": "어른 일반실",
+  "trainSearchOfficialBooking": "공식 예매",
+  "trainSearchBookAction": "예매하기",
+  "trainSearchBookingOpenFailed": "코레일 예매 페이지를 열 수 없습니다.",
+  "trainSearchTrainDetailTitle": "열차 상세",
+  "trainSearchBookingNotice": "코레일 공식 예매 페이지로 이동합니다.",
+  "trainSearchBookOnKorail": "코레일에서 예매",
+  "trainSearchErrorStationQueryTooShort": "역 이름을 두 글자 이상 입력해 주세요.",
+  "trainSearchErrorNetwork": "인터넷 연결을 확인한 뒤 다시 시도해 주세요.",
+  "trainSearchErrorStationsInvalidResponse": "기차역 정보를 확인하지 못했습니다.",
+  "trainSearchErrorTimetableInvalidResponse": "기차 시간표 응답을 확인하지 못했습니다.",
+  "trainSearchErrorRateLimited": "요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+  "trainSearchErrorUnavailable": "기차 검색을 일시적으로 사용할 수 없습니다.",
+  "trainSearchErrorUnsupportedTrainType": "지원하지 않는 열차종입니다.",
+  "trainSearchErrorInvalidArgument": "검색 조건을 확인해 주세요.",
+  "trainSearchErrorProviderError": "기차 정보 제공기관 응답을 처리하지 못했습니다.",
+  "trainSearchErrorNoValidRows": "유효한 열차 시간표를 확인하지 못했습니다.",
+  "trainSearchErrorInvalidResponse": "기차 검색 응답을 확인하지 못했습니다.",
+  "trainSearchHourFrom": "{hour}:00 이후",
+  "@trainSearchHourFrom": {
+    "placeholders": {
+      "hour": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchArrivalNextDay": "다음 날 {time}",
+  "@trainSearchArrivalNextDay": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchArrivalDaysLater": "{days}일 후 {time}",
+  "@trainSearchArrivalDaysLater": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchFareWon": "{amount}원",
+  "@trainSearchFareWon": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchAdultOneFare": "성인 1인 {fare}",
+  "@trainSearchAdultOneFare": {
+    "placeholders": {
+      "fare": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchUnavailableNotice": "일부 열차종({types})은 제공기관 응답을 받지 못해 결과에서 제외했습니다.",
+  "@trainSearchUnavailableNotice": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchDateChangeSemantics": "{label} {date}, 날짜 변경",
+  "@trainSearchDateChangeSemantics": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchTrainCount": "{count}편",
+  "@trainSearchTrainCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trainSearchSectionAllSemantics": "{section} 전체",
+  "@trainSearchSectionAllSemantics": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchSectionTypeSemantics": "{section} {trainType}",
+  "@trainSearchSectionTypeSemantics": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      },
+      "trainType": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchFareSemantics": "{prefix}{trainType} {trainNumber}, 어른 일반실 {fare}, 열차 상세 보기",
+  "@trainSearchFareSemantics": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      },
+      "trainType": {
+        "type": "String"
+      },
+      "trainNumber": {
+        "type": "String"
+      },
+      "fare": {
+        "type": "String"
+      }
+    }
+  },
+  "trainSearchBookingSemantics": "{prefix}{trainType} {trainNumber}, {time} 출발, 코레일 예매 페이지 열기",
+  "@trainSearchBookingSemantics": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      },
+      "trainType": {
+        "type": "String"
+      },
+      "trainNumber": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "inquirySubjectGeneral": "쉬운 지하철 고객지원 문의",
+  "inquirySubjectSecurity": "쉬운 지하철 보안 문의",
+  "inquiryOpeningMail": "메일 앱 여는 중",
+  "inquirySendByMail": "메일로 보내기",
+  "inquiryKindSectionTitle": "문의 유형",
+  "inquiryKindGeneral": "일반 문의",
+  "inquiryKindGeneralDescription": "이용 방법, 오류, 건의",
+  "inquiryKindSecurity": "보안 문의",
+  "inquiryKindSecurityDescription": "보안·개인정보 관련",
+  "inquirySubjectLabel": "제목",
+  "inquiryBodyLabel": "내용 *",
+  "inquiryBodyHint": "어떤 도움이 필요한지 적어 주세요.",
+  "inquiryEmailMissingNotice": "지금은 문의 메일을 보낼 주소를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.",
+  "inquiryMailtoHint": "보내기를 누르면 메일 앱이 열립니다.",
+  "inquiryEmailMissingSnack": "문의 메일 주소를 확인할 수 없어요.",
+  "inquirySecurityNoticeTitle": "보안 문의 안내",
+  "inquirySecurityNoticeContact": "앱 보안이나 개인정보가 걱정되면 문의로 알려주세요.",
+  "inquirySecurityNoticeScope": "위치, 제보 사진, 알림, 개인정보 관련 걱정도 함께 보내 주세요.",
+  "supportDataDeletionEmailSubject": "쉬운 지하철 내 정보 삭제 요청",
+  "supportDataDeletionEmailAction": "이메일 보내기",
+  "supportInquirySubtitle": "이용 중 불편한 점과 의견 접수",
+  "supportServiceInfoSubtitle": "앱 버전, 이용약관, 안내",
+  "supportGuideSectionTitle": "주요 기능 안내",
+  "supportGuideMapTitle": "노선도와 역 둘러보기",
+  "supportGuideMapSubtitle": "노선도에서 역을 눌러 실시간 도착, 시간표, 출구 위치 확인",
+  "supportGuideRouteTitle": "이동 조건 맞춤 길찾기",
+  "supportGuideRouteSubtitle": "출발역과 도착역, 계단 없이 또는 휠체어 이용 조건으로 경로 검색",
+  "supportGuideReportTitle": "고장 시설 제보하기",
+  "supportGuideReportSubtitle": "고장 난 엘리베이터나 리프트를 역 화면에서 사진과 함께 제보",
+  "supportSectionLinksTitle": "문의와 서비스 안내",
+  "supportSectionPrivacyTitle": "내 정보와 개인정보",
+  "inquiryMailOpenFailed": "메일 앱을 열 수 없어요. 직접 보내 주세요: {email}",
+  "@inquiryMailOpenFailed": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "inquirySecurityNoticeSemantics": "{title}, {contact} {scope}",
+  "@inquirySecurityNoticeSemantics": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "contact": {
+        "type": "String"
+      },
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "supportLinkOpenFailed": "연결할 수 없습니다. 직접 확인해 주세요: {target}",
+  "@supportLinkOpenFailed": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "userDataDeletionFailed": "정보 삭제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.",
+  "userDataDeletionRequestTitle": "내 정보 삭제 요청",
+  "userDataDeletionRequestHelper": "메일로 삭제를 문의합니다.",
+  "userDataDeletionRequestSummary": "삭제가 필요한 정보와 방법을 지원 메일로 문의합니다.",
+  "userDataDeletionRequestConfirm": "내 정보 삭제 요청 메일을 보낼까요?",
+  "userDataDeletionDeviceTitle": "이 기기의 앱 정보 삭제",
+  "userDataDeletionDeviceHelper": "이 기기에서 지울 정보를 확인합니다.",
+  "userDataDeletionDeviceSummary": "즐겨찾기, 최근 검색, 이동 조건, 화면 설정이 이 기기에서 지워져요.",
+  "userDataDeletionDeviceExceptionNote": "이미 보낸 시설 제보와 사진은 그대로 남아요.",
+  "userDataDeletionDeviceConfirm": "이 기기의 즐겨찾기·최근 검색·설정이 지워지고 되돌릴 수 없어요.",
+  "userDataDeletionRemoteTitle": "보낸 정보 삭제",
+  "userDataDeletionRemoteHelper": "보낸 정보 삭제 범위를 확인합니다.",
+  "userDataDeletionRemoteSummary": "보낸 제보와 사진, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.",
+  "userDataDeletionRemoteConfirm": "보낸 정보와 설정이 삭제·익명 처리되고 되돌릴 수 없어요.",
+  "userDataDeletionBothTitle": "내 정보 삭제",
+  "userDataDeletionBothHelper": "삭제 범위를 확인합니다.",
+  "userDataDeletionBothSummary": "이 기기의 즐겨찾기·최근 검색·설정과 보낸 제보·사진이 삭제되거나 익명 처리돼요.",
+  "userDataDeletionBothConfirm": "이 기기와 보낸 정보가 삭제·익명 처리되고 되돌릴 수 없어요.",
+  "userDataDeletionIrreversible": "삭제 후에는 되돌릴 수 없어요.",
+  "userDataDeletionDeleting": "삭제 중",
+  "userDataDeletionCheckBeforeTitle": "삭제 전에 확인해 주세요",
+  "userDataDeletionConfirmDialogTitle": "정말 삭제할까요?",
+  "userDataDeletionDeleteAction": "삭제",
+  "userDataDeletionResultTitle": "삭제 완료",
+  "userDataDeletionRestart": "처음부터 시작",
+  "userDataDeletionResultHeading": "내 정보가 삭제됐어요",
+  "userDataDeletionResultBody": "앱이 처음 사용하는 상태로 돌아갑니다.",
+  "userDataDeletionGuideSection": "이용 안내",
+  "userDataDeletionResultGuide": "노선도와 역 정보는 계속 제공합니다",
+  "onboardingStartHeadlinePrefix": "빠른 길보다\n",
+  "onboardingStartHeadlineHighlight": "갈 수 있는 길",
+  "onboardingStartHeadlineSuffix": "을\n안내합니다",
+  "onboardingStartAction": "시작하기",
+  "onboardingLocationPermission": "현재 위치",
+  "onboardingNotificationPermission": "알림",
+  "onboardingStartWithDefaults": "이대로 시작",
+  "onboardingMobilityQuestion": "어떻게 걸으세요?",
+  "onboardingPermissionPrompt": "위치와 알림 권한을 설정하세요",
+  "onboardingPermissionPromptLocationOnly": "가까운 역을 바로 찾습니다.",
+  "onboardingNotificationFailureNextAction": "나중에 알림 설정에서 다시 켜세요.",
+  "onboardingLaterAction": "나중에 설정",
+  "onboardingBackTooltip": "이전 단계",
+  "attributionTitle": "데이터 및 지도 출처",
+  "attributionLoadFailedTitle": "자료 제공 정보를 불러오지 못했어요",
+  "attributionLoadFailedSubtitle": "앱을 다시 열고, 계속 보이지 않으면 고객지원에 알려 주세요.",
+  "attributionInfoTitle": "자료 안내",
+  "attributionInfoSubtitle": "지도와 길·시설 안내는 공식·공개 자료 기준입니다.",
+  "attributionSectionMaps": "노선도",
+  "attributionSectionSources": "길·시설 안내에 쓰는 자료",
+  "attributionMapFallbackName": "지도",
+  "attributionMapSubtitle": "쉬운 지하철이 직접 그린 노선도예요.",
+  "attributionSourceFallbackName": "자료",
+  "attributionRowAttribution": "출처 표기",
+  "attributionRowDate": "기준일",
+  "attributionRowLicense": "이용 조건",
+  "attributionRowRetrievedAt": "자료 받은 날",
+  "attributionRowObservedUpdatedAt": "자료 확인일",
+  "attributionRowEvidenceUrl": "안내 페이지",
+  "attributionMapTitle": "{name} 노선도",
+  "@attributionMapTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeRefreshFailed": "최신 공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+  "noticeLoadFailedTitle": "공지사항을 불러오지 못했어요",
+  "noticeLoadFailedSubtitle": "잠시 후 다시 시도해 주세요.",
+  "noticeSeverityDisruption": "운행 장애",
+  "noticeEmpty": "지금은 공지사항이 없어요"
 }

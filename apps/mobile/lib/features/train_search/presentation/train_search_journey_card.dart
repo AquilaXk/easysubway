@@ -7,29 +7,33 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
     required bool isOutbound,
     required String keySuffix,
   }) {
+    final l10n = context.l10n;
     final highContrast = MediaQuery.highContrastOf(context);
     final borderColor = highContrast
         ? EasySubwayPalette.of(context).highContrastText
         : EasySubwayPalette.of(context).borderSubtle;
     final fare = _formatFare(journey.adultFareWon);
     final fareSemantics = journey.adultFareWon > 0
-        ? '성인 1인 $fare'
-        : '운임 코레일 확인';
+        ? l10n.trainSearchAdultOneFare(fare)
+        : l10n.trainSearchFareCheckKorailSemantics;
     final departureTime = _formatTime(journey.departureAt);
     final arrivalTime = _formatArrivalTime(journey);
-    final durationLabel = TrainDurationFormatter.formatLabel(
+    final durationLabel = TrainDurationFormatter.formatLabelOf(
       journey.durationMinutes,
+      l10n,
     );
-    final durationSemantics = TrainDurationFormatter.formatSemantics(
+    final durationSemantics = TrainDurationFormatter.formatSemanticsOf(
       journey.durationMinutes,
+      l10n,
     );
+    final trainTypeLabel = journey.trainType.labelOf(l10n);
     final legPrefix = isOutbound ? 'outbound' : 'inbound';
     final semanticsLabel = [
-      '${journey.departureStationName} 출발',
-      '${journey.arrivalStationName} 도착',
-      '${journey.trainType.labelKo} ${journey.trainNumber}',
-      '$departureTime 출발',
-      '$arrivalTime 도착',
+      l10n.journeyTimelineDepartureTitle(journey.departureStationName),
+      l10n.journeyTimelineArrivalTitle(journey.arrivalStationName),
+      '$trainTypeLabel ${journey.trainNumber}',
+      l10n.journeySummaryDepart(departureTime),
+      l10n.journeySummaryArrive(arrivalTime),
       ?durationSemantics,
       fareSemantics,
     ].join(', ');
@@ -101,7 +105,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            '상세',
+                            l10n.networkMapPopoverDetail,
                             style: TextStyle(
                               color: EasySubwayPalette.of(context).contentMuted,
                               fontSize: 12,
@@ -178,9 +182,12 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
     final fareCell = Semantics(
       button: true,
       container: true,
-      label:
-          '$bookingPrefix${journey.trainType.labelKo} ${journey.trainNumber}, '
-          '어른 일반실 $fare, 열차 상세 보기',
+      label: l10n.trainSearchFareSemantics(
+        bookingPrefix,
+        trainTypeLabel,
+        journey.trainNumber,
+        fare,
+      ),
       onTap: () => _showTrainTimetableModal(context, journey),
       child: ExcludeSemantics(
         child: Material(
@@ -201,7 +208,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '어른 일반실',
+                      l10n.trainSearchAdultStandardClass,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).contentSecondary,
@@ -234,9 +241,12 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
     final bookingCell = Semantics(
       button: true,
       container: true,
-      label:
-          '$bookingPrefix${journey.trainType.labelKo} ${journey.trainNumber}, '
-          '$departureTime 출발, 코레일 예매 페이지 열기',
+      label: l10n.trainSearchBookingSemantics(
+        bookingPrefix,
+        trainTypeLabel,
+        journey.trainNumber,
+        departureTime,
+      ),
       onTap: () => _openKorailBooking(journey),
       child: ExcludeSemantics(
         child: Material(
@@ -258,7 +268,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '공식 예매',
+                      l10n.trainSearchOfficialBooking,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).contentSecondary,
@@ -272,7 +282,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '예매하기',
+                          l10n.trainSearchBookAction,
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: EasySubwayFontWeight.emphasis,
@@ -356,9 +366,9 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
     final launcher = widget.onLaunchUrl ?? defaultTrainLaunchUrl;
     final ok = await launcher(bookingUri);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('코레일 예매 페이지를 열 수 없습니다.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.trainSearchBookingOpenFailed)),
+      );
     }
     return ok;
   }
@@ -379,12 +389,15 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
           journey: journey,
           departureTime: _formatTime(journey.departureAt),
           arrivalTime: _formatArrivalTime(journey),
-          durationLabel: TrainDurationFormatter.formatLabel(
+          durationLabel: TrainDurationFormatter.formatLabelOf(
             journey.durationMinutes,
+            context.l10n,
           ),
           fareLabel: journey.adultFareWon > 0
-              ? '${_formatNumber(journey.adultFareWon)}원'
-              : '코레일에서 확인',
+              ? context.l10n.trainSearchFareWon(
+                  _formatNumber(journey.adultFareWon),
+                )
+              : context.l10n.trainSearchFareCheckKorail,
           dateFormatted: _formatDateWithWeekday(actualDepartureDate),
           onOpenBooking: (selected) async {
             final ok = await _openKorailBooking(selected);

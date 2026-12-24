@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_badge.dart';
 import '../../../core/ui/subway_segmented_tabs.dart';
@@ -96,6 +97,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final highContrast = MediaQuery.highContrastOf(context);
     final brandActionColor = _trainActionColor(
       highContrast: highContrast,
@@ -109,7 +111,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
       backgroundColor: EasySubwayPalette.of(context).surfaceScaffold,
       appBar: easySubwayPageAppBar(
         context,
-        title: '기차 조회',
+        title: l10n.networkMapMenuTrainSearch,
         dividerKey: const Key('trainSearchHeaderDivider'),
       ),
       body: SafeArea(
@@ -119,16 +121,16 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
           children: [
             SubwaySegmentedTabs<bool>(
               key: const Key('trainSearchTripType'),
-              options: const [
+              options: [
                 SubwaySegmentOption<bool>(
                   value: false,
-                  label: '편도',
-                  itemKey: Key('trainSearchTripType-oneWay'),
+                  label: l10n.trainSearchTripOneWay,
+                  itemKey: const Key('trainSearchTripType-oneWay'),
                 ),
                 SubwaySegmentOption<bool>(
                   value: true,
-                  label: '왕복',
-                  itemKey: Key('trainSearchTripType-roundTrip'),
+                  label: l10n.trainSearchTripRoundTrip,
+                  itemKey: const Key('trainSearchTripType-roundTrip'),
                 ),
               ],
               selectedValue: _roundTrip,
@@ -167,7 +169,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                     child: Text(
-                      '일정 및 열차',
+                      l10n.trainSearchSectionSchedule,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: EasySubwayFontWeight.emphasis,
@@ -179,7 +181,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   _scheduleSelectionRow(
                     key: const Key('trainSearchDepartureDateButton'),
                     iconName: 'calendar',
-                    label: '가는 날',
+                    label: l10n.trainSearchOutboundDate,
                     value: _formatDateWithWeekday(_departureDate),
                     highContrast: highContrast,
                     onTap: () => _pickDate(returnDate: false),
@@ -189,7 +191,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                     _scheduleSelectionRow(
                       key: const Key('trainSearchReturnDateButton'),
                       iconName: 'calendar',
-                      label: '오는 날',
+                      label: l10n.trainSearchReturnDate,
                       value: _formatDateWithWeekday(
                         _returnDate ?? _departureDate,
                       ),
@@ -201,8 +203,8 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   _scheduleSelectionRow(
                     key: const Key('trainSearchDepartureTimeField'),
                     iconName: 'clock',
-                    label: '출발 시각',
-                    value: _formatMinHour(_departureMinHour),
+                    label: l10n.trainSearchDepartureTime,
+                    value: _formatMinHour(_departureMinHour, l10n),
                     highContrast: highContrast,
                     onTap: _pickDepartureTime,
                   ),
@@ -210,8 +212,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   _scheduleSelectionRow(
                     key: const Key('trainSearchTrainTypeField'),
                     iconName: 'train',
-                    label: '열차종류',
-                    value: _trainType?.labelKo ?? '전체 열차',
+                    label: l10n.trainSearchTrainType,
+                    value:
+                        _trainType?.labelOf(l10n) ??
+                        l10n.trainSearchAllTrainTypes,
                     highContrast: highContrast,
                     onTap: _pickTrainType,
                   ),
@@ -242,7 +246,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   elevation: 0,
                 ),
                 child: Text(
-                  '열차 조회',
+                  l10n.trainSearchSubmit,
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: EasySubwayFontWeight.emphasis,
@@ -266,13 +270,21 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
 
   void _updateState(VoidCallback fn) => setState(fn);
 
-  String _weekdayKo(DateTime date) {
-    const days = ['월', '화', '수', '목', '금', '토', '일'];
-    return days[date.weekday - 1];
+  String _weekdayOf(DateTime date, AppLocalizations l10n) {
+    return switch (date.weekday) {
+      DateTime.monday => l10n.weekdayShortMon,
+      DateTime.tuesday => l10n.weekdayShortTue,
+      DateTime.wednesday => l10n.weekdayShortWed,
+      DateTime.thursday => l10n.weekdayShortThu,
+      DateTime.friday => l10n.weekdayShortFri,
+      DateTime.saturday => l10n.weekdayShortSat,
+      _ => l10n.weekdayShortSun,
+    };
   }
 
-  String _formatMinHour(int? hour) =>
-      hour == null ? '전체 시간' : '${hour.toString().padLeft(2, '0')}:00 이후';
+  String _formatMinHour(int? hour, AppLocalizations l10n) => hour == null
+      ? l10n.trainSearchAllHours
+      : l10n.trainSearchHourFrom(hour.toString().padLeft(2, '0'));
 
   Future<void> _loadStations(
     _StationSlot slot,
@@ -296,7 +308,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
       setState(() {
         _suggestionSlot = slot;
         _suggestions = const [];
-        _suggestionError = error.message;
+        _suggestionError = error.messageOf(context.l10n);
       });
     }
   }
@@ -395,7 +407,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   }
 
   String _formatDateWithWeekday(DateTime value) =>
-      '${_formatDate(value)} (${_weekdayKo(value)})';
+      '${_formatDate(value)} (${_weekdayOf(value, context.l10n)})';
 
   Future<void> _pickDepartureTime() async {
     _stationDebounce?.cancel();
@@ -427,7 +439,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _sheetHeader(
-                    title: '출발 시각 선택',
+                    title: context.l10n.trainSearchDepartureTimeSheetTitle,
                     closeKey: const Key('trainSearchDepartureTimeCloseButton'),
                     onClose: () => Navigator.of(modalContext).pop(),
                   ),
@@ -441,7 +453,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                       children: [
                         _sheetOptionRow(
                           key: const Key('trainSearchDepartureTimeOption-ALL'),
-                          label: '전체 시간',
+                          label: context.l10n.trainSearchAllHours,
                           selected: _departureMinHour == null,
                           selectedColor: selectedColor,
                           onTap: () => Navigator.of(
@@ -453,7 +465,9 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                             key: Key(
                               'trainSearchDepartureTimeOption-${hour.toString().padLeft(2, '0')}',
                             ),
-                            label: '${hour.toString().padLeft(2, '0')}:00 이후',
+                            label: context.l10n.trainSearchHourFrom(
+                              hour.toString().padLeft(2, '0'),
+                            ),
                             selected: _departureMinHour == hour,
                             selectedColor: selectedColor,
                             onTap: () => Navigator.of(
@@ -503,7 +517,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _sheetHeader(
-                      title: '열차종류 선택',
+                      title: context.l10n.trainSearchTrainTypeSheetTitle,
                       closeKey: const Key('trainSearchTrainTypeCloseButton'),
                       onClose: () => Navigator.of(modalContext).pop(),
                     ),
@@ -518,7 +532,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                           children: [
                             _sheetOptionRow(
                               key: const Key('trainSearchTrainTypeOption-ALL'),
-                              label: '전체 열차',
+                              label: context.l10n.trainSearchAllTrainTypes,
                               selected: _trainType == null,
                               selectedColor: selectedColor,
                               onTap: () => Navigator.of(
@@ -530,7 +544,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                                 key: Key(
                                   'trainSearchTrainTypeOption-${type.apiValue}',
                                 ),
-                                label: type.labelKo,
+                                label: type.labelOf(context.l10n),
                                 selected: _trainType == type,
                                 selectedColor: selectedColor,
                                 onTap: () => Navigator.of(
@@ -587,7 +601,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
               color: EasySubwayPalette.of(context).contentPrimary,
             ),
             onPressed: onClose,
-            tooltip: '닫기',
+            tooltip: context.l10n.commonClose,
           ),
         ],
       ),
@@ -698,12 +712,13 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     if (_loading) return;
     final departure = _departure;
     final arrival = _arrival;
+    final l10n = context.l10n;
     if (departure == null || arrival == null) {
-      setState(() => _error = '출발역과 도착역을 선택해 주세요.');
+      setState(() => _error = l10n.trainSearchSelectStationsError);
       return;
     }
     if (departure.id == arrival.id) {
-      setState(() => _error = '서로 다른 출발역과 도착역을 선택해 주세요.');
+      setState(() => _error = l10n.trainSearchSameStationError);
       return;
     }
     final serviceDay = _currentServiceDay();
@@ -715,7 +730,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
           _returnDate = serviceDay;
         }
         _clearResult();
-        _error = '가는 날이 지나 오늘로 변경했습니다. 날짜를 확인해 주세요.';
+        _error = l10n.trainSearchPastDateAdjusted;
       });
       return;
     }
@@ -753,7 +768,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         _resultIsRoundTrip = false;
         _outboundFilterType = null;
         _inboundFilterType = null;
-        _error = error.message;
+        _error = error.messageOf(context.l10n);
       });
     }
   }
@@ -789,6 +804,8 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   }
 
   String _formatArrivalTime(TrainJourney journey) {
+    final l10n = context.l10n;
+    final time = _formatTime(journey.arrivalAt);
     final departure = _koreaTime(journey.departureAt);
     final arrival = _koreaTime(journey.arrivalAt);
     final departureDay = DateTime.utc(
@@ -798,15 +815,16 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     );
     final arrivalDay = DateTime.utc(arrival.year, arrival.month, arrival.day);
     final dayOffset = arrivalDay.difference(departureDay).inDays;
-    final prefix = switch (dayOffset) {
-      0 => '',
-      1 => '다음 날 ',
-      _ => '$dayOffset일 후 ',
+    return switch (dayOffset) {
+      0 => time,
+      1 => l10n.trainSearchArrivalNextDay(time),
+      _ => l10n.trainSearchArrivalDaysLater(dayOffset, time),
     };
-    return '$prefix${_formatTime(journey.arrivalAt)}';
   }
 
-  String _formatFare(int won) => won > 0 ? '${_formatNumber(won)}원' : '운임 확인';
+  String _formatFare(int won) => won > 0
+      ? context.l10n.trainSearchFareWon(_formatNumber(won))
+      : context.l10n.trainSearchFareCheck;
 
   DateTime _legBaseKstDay(List<TrainJourney> journeys, DateTime legDate) {
     DateTime? earliestDay;

@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../data/notice_repository.dart';
 import '../domain/service_notice.dart';
@@ -24,19 +25,18 @@ class ServiceNoticeListScreen extends StatelessWidget {
     }
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('최신 공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')),
-      );
+      ..showSnackBar(SnackBar(content: Text(context.l10n.noticeRefreshFailed)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('serviceNoticeAppBar'),
-        title: '공지사항',
+        title: l10n.networkMapMenuNotices,
         dividerKey: const Key('serviceNoticeHeaderDivider'),
       ),
       body: ListenableBuilder(
@@ -57,7 +57,7 @@ class ServiceNoticeListScreen extends StatelessWidget {
           if (notices.isEmpty) {
             return RefreshIndicator(
               onRefresh: () => _refresh(context),
-              child: const _EmptyNotices(),
+              child: _EmptyNotices(message: l10n.noticeEmpty),
             );
           }
           return RefreshIndicator(
@@ -88,14 +88,15 @@ class _UnavailableNotices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Padding(
       key: const Key('serviceNoticeUnavailableState'),
       padding: const EdgeInsets.all(20),
       child: HomeStateCard(
         svgIconName: 'alert-circle',
-        title: '공지사항을 불러오지 못했어요',
-        subtitle: '잠시 후 다시 시도해 주세요.',
-        actionLabel: '다시 시도',
+        title: l10n.noticeLoadFailedTitle,
+        subtitle: l10n.noticeLoadFailedSubtitle,
+        actionLabel: l10n.commonRetry,
         onAction: onRetry,
       ),
     );
@@ -124,7 +125,7 @@ class _NoticeItemState extends State<_NoticeItem> {
     final publishedLabel = formatNoticeDate(notice.publishedAt);
     final open = _expanded && notice.body.isNotEmpty;
     final semanticLabel = [
-      if (notice.isDisruption) '운행 장애',
+      if (notice.isDisruption) context.l10n.noticeSeverityDisruption,
       notice.title,
       publishedLabel,
       if (open) notice.body,
@@ -245,21 +246,23 @@ class _NoticeItemState extends State<_NoticeItem> {
 }
 
 class _EmptyNotices extends StatelessWidget {
-  const _EmptyNotices();
+  const _EmptyNotices({required this.message});
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    return const CustomScrollView(
-      physics: AlwaysScrollableScrollPhysics(),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverFillRemaining(
-          key: Key('serviceNoticeEmptyFill'),
+          key: const Key('serviceNoticeEmptyFill'),
           hasScrollBody: false,
           child: EasySubwayEmptyState(
-            contentKey: Key('serviceNoticeEmptyContent'),
-            iconKey: Key('serviceNoticeEmptyImage'),
+            contentKey: const Key('serviceNoticeEmptyContent'),
+            iconKey: const Key('serviceNoticeEmptyImage'),
             svgAssetPath: 'assets/icons/notice_empty.svg',
-            message: '지금은 공지사항이 없어요',
+            message: message,
           ),
         ),
       ],
