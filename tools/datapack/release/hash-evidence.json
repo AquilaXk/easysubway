@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "08794599234a6e28400f87d4c84fb19f3c3c1311",
+  "builderGitSha": "4a84c943c74535e8531d410d8315197d964bea70",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261224-seq233"
+      "value": "nationwide-candidate-20261224-seq234"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261224-seq233"
+      "value": "release-request-nationwide-candidate-20261224-seq234"
     }
   },
   "perSourceEvidence": [
