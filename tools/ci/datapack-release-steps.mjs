@@ -14,8 +14,10 @@ import {
   canonicalJson,
   selectEffectiveDataPack,
   signingPublicKey,
+  signingPublicKeyForKeyId,
   stagedPackPath,
   verifyRsaSha256Signature,
+  withoutSignature,
 } from "../datapack/lib/manifest-validation.mjs";
 import { readCredentialFreeObject } from "../datapack/publish-server-route-bundle.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -451,6 +453,60 @@ export function prepareNoChangeReleaseIdentity({
   );
 }
 
+export async function reusePublishedReleaseRequestBinding({
+  manifestPath,
+  releaseRequestId,
+  outputPath,
+  baseUrl = process.env.EASYSUBWAY_DATA_PACK_BASE_URL,
+  fetchImpl = fetch,
+} = {}) {
+  const manifestBytes = fs.readFileSync(manifestPath);
+  const manifest = JSON.parse(manifestBytes.toString("utf8"));
+  const base = typeof baseUrl === "string" ? baseUrl.replace(/\/+$/u, "") : "";
+  if (base === "" || typeof releaseRequestId !== "string" || releaseRequestId.trim() === "") {
+    return false;
+  }
+  const key = sha256(Buffer.from(releaseRequestId, "utf8"));
+  const response = await fetchImpl(`${base}/catalog/release-requests/${key}.json`, {
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) return false;
+  const raw = Buffer.from(await response.arrayBuffer());
+  if (raw.length === 0 || raw.length > 65_536) return false;
+  let binding;
+  try {
+    binding = JSON.parse(raw.toString("utf8"));
+  } catch {
+    return false;
+  }
+  if (
+    binding?.schemaVersion !== 1
+    || binding?.artifactKind !== "datapack-release-request-binding"
+    || binding?.releaseRequestId !== releaseRequestId
+    || binding?.releaseSequence !== manifest.releaseSequence
+    || binding?.channel !== manifest.channel
+    || binding?.manifestSha256 !== sha256(manifestBytes)
+    || binding?.keyId !== manifest.keyId
+    || !["PUBLISHED_AND_VERIFIED", "NO_CHANGE_VALID"].includes(binding?.releaseOutcome)
+    || binding?.signature?.algorithm !== "rsa-sha256-release-request-v1"
+  ) {
+    return false;
+  }
+  const publicKey = signingPublicKeyForKeyId(binding.keyId);
+  if (
+    !publicKey
+    || !verifyRsaSha256Signature(
+      publicKey,
+      canonicalJson(withoutSignature(binding)),
+      binding.signature.value,
+    )
+  ) {
+    return false;
+  }
+  fs.writeFileSync(outputPath, raw);
+  return true;
+}
+
 export function verifyRemoteValidationSummary(
   summaryPath,
   expectedManifestSha256 = process.env.EXPECTED_MANIFEST_SHA256,
@@ -813,6 +869,15 @@ async function runCli(argv = process.argv.slice(2)) {
     case "prepare-no-change-release-identity":
       prepareNoChangeReleaseIdentity();
       return;
+    case "reuse-published-release-request-binding": {
+      const reused = await reusePublishedReleaseRequestBinding({
+        manifestPath: rest[0],
+        releaseRequestId: rest[1],
+        outputPath: rest[2],
+      });
+      if (!reused) process.exitCode = 1;
+      return;
+    }
     case "verify-remote-validation-summary":
       verifyRemoteValidationSummary(rest[0]);
       return;

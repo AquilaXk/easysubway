@@ -1364,6 +1364,10 @@ jobs:
             release_manifest="${EASYSUBWAY_DATAPACK_CURRENT_MANIFEST}"
           fi
           release_outcome="${FINAL_RELEASE_OUTCOME}"
+          if [[ "${FINAL_RELEASE_OUTCOME}" == "NO_CHANGE_VALID" ]] && node tools/ci/datapack-release-steps.mjs reuse-published-release-request-binding "${release_manifest}" "${EASYSUBWAY_DATAPACK_RELEASE_REQUEST_ID}" "${EASYSUBWAY_DATAPACK_RELEASE_REQUEST_BINDING}"; then
+            echo "published release request binding already matches current manifest; skipping immutable republish"
+            exit 0
+          fi
           node tools/datapack/build-release-request-binding.mjs \
             --manifest "${release_manifest}" \
             --release-request-id "${EASYSUBWAY_DATAPACK_RELEASE_REQUEST_ID}" \

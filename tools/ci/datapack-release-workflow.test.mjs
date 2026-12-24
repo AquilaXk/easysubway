@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import os from "node:os";
@@ -8,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { canonicalJson } from "../datapack/lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import { buildReleaseRequestBinding } from "../datapack/build-release-request-binding.mjs";
 import { evaluateGithubExpression } from "./github-expression.mjs";
 import {
   MODE_ARGS_KEYS,
@@ -18,6 +20,7 @@ import {
   parseModeArgs,
   prepareNoChangeReleaseIdentity,
   readScheduledReleaseRequestId,
+  reusePublishedReleaseRequestBinding,
   validateReleaseBuildSpecAndRequest,
   verifyMapCatalogPublicationHandoff,
   verifyRemoteValidationSummary,
@@ -854,6 +857,7 @@ test("NO_CHANGE_VALID 재실행은 current manifest binding과 callback을 복�
   assert.match(binding, /EASYSUBWAY_DATAPACK_CURRENT_MANIFEST/);
   assert.match(binding, /--release-outcome/);
   assert.match(binding, /NO_CHANGE_VALID/);
+  assert.match(binding, /reuse-published-release-request-binding/);
 
   const callback = yml.match(
     /- name: Data Pack Release \/ Send release callback[\s\S]*?\n\s+- name:/,
@@ -1756,5 +1760,65 @@ test("parseAndValidateServerRouteDescriptor는 모노레포 descriptor를 통과
     }
   } finally {
     rmSync(tempRepo, { recursive: true, force: true });
+  }
+});
+
+test("NO_CHANGE binding reuse는 기존 원격 binding의 서명과 manifest 결속을 검증한다", async () => {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "datapack-binding-reuse-"));
+  const previousPublicKey = process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM;
+  const previousKeyId = process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID;
+  try {
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const manifestBytes = Buffer.from(`${JSON.stringify({
+      manifestVersion: 2,
+      channel: "production",
+      releaseSequence: 225,
+      keyId: "production-v1",
+      ttlSeconds: 3600,
+      packs: [],
+    }, null, 2)}\n`);
+    const manifestPath = path.join(tempDir, "current.json");
+    const outputPath = path.join(tempDir, "release-request-binding.json");
+    writeFileSync(manifestPath, manifestBytes);
+    const binding = buildReleaseRequestBinding(
+      manifestBytes,
+      "release-request-seq225",
+      privateKey.export({ type: "pkcs8", format: "pem" }),
+      "production-v1",
+      "PUBLISHED_AND_VERIFIED",
+    );
+    const raw = Buffer.from(`${JSON.stringify(binding, null, 2)}\n`);
+    process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM = publicKey.export({ type: "spki", format: "pem" });
+    process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = "production-v1";
+    const fetchRaw = (bytes) => async () => ({ ok: true, arrayBuffer: async () => bytes });
+    assert.equal(await reusePublishedReleaseRequestBinding({
+      manifestPath,
+      releaseRequestId: "release-request-seq225",
+      outputPath,
+      baseUrl: "https://example.test/o",
+      fetchImpl: fetchRaw(raw),
+    }), true);
+    assert.deepEqual(readFileSync(outputPath), raw);
+    const wrongSequence = Buffer.from(`${JSON.stringify({ ...binding, releaseSequence: 226 }, null, 2)}\n`);
+    assert.equal(await reusePublishedReleaseRequestBinding({
+      manifestPath,
+      releaseRequestId: "release-request-seq225",
+      outputPath,
+      baseUrl: "https://example.test/o",
+      fetchImpl: fetchRaw(wrongSequence),
+    }), false);
+    assert.equal(await reusePublishedReleaseRequestBinding({
+      manifestPath,
+      releaseRequestId: "release-request-seq225",
+      outputPath,
+      baseUrl: "https://example.test/o",
+      fetchImpl: async () => ({ ok: false }),
+    }), false);
+  } finally {
+    if (previousPublicKey === undefined) delete process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM;
+    else process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM = previousPublicKey;
+    if (previousKeyId === undefined) delete process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID;
+    else process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = previousKeyId;
+    rmSync(tempDir, { recursive: true, force: true });
   }
 });
