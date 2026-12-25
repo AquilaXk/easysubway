@@ -314503,5 +314503,50 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "sourceId": "daejeon-train-timetable",
+    "snapshotId": "daejeon-train-timetable-20261226",
+    "previousSnapshotId": "daejeon-train-timetable-20261223",
+    "observedAt": "2026-12-25T15:51:29.692Z",
+    "capturedAt": "2026-12-25T15:51:29.692Z",
+    "retrievedAt": "2026-12-25T15:51:29.692Z",
+    "sourceUpdatedAt": null,
+    "provider": "대전교통공사",
+    "rowCount": 1628,
+    "coverageCount": 460,
+    "rawSha256": "af47a698e7770e8fc709bb3dfa05b525f836b57b37cb9b716d6ca768e6723dbd",
+    "contentSha256": "5888ab731dbe76b9b4791c30224664a12c37a25da50c5423d4266bc3c02c44a9",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daejeon-train-timetable/20261226/28cb726f7e41b79ee3281474ab5cfb112b1800e8da00eab6e32810accfc02697.json",
+    "rawObjectSha256": "28cb726f7e41b79ee3281474ab5cfb112b1800e8da00eab6e32810accfc02697",
+    "rawReceiptSha256": "9926fcc31ad57ce6f625680672cfa3c83b52f4d9dc31415d7c80bd84e46ee175",
+    "byteSize": 497762,
+    "freshUntil": "2026-12-26T15:51:29.692Z",
+    "freshnessExpiresAt": "2027-01-24T15:51:29.692Z",
+    "rawRetentionExpiresAt": "2027-03-25T15:51:29.692Z",
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "schemaFingerprint": "62debbf95ec4fd3ebe5a719b28a3ff5998d3dd1de7c9635350cf39a692cd7655",
+    "redactedRequestFingerprint": "ef2b24dae088944d70b0ed9c6873306ca541e78da93d892b319017a28a7c62b1",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "admissionEvidence": {
+      "licenseEvidenceHash": "01b8a44e329e5a4efa9ac332c73f03e2485bfe93002479d0b9e1df1eb0d5b2aa"
+    },
+    "diffSummary": {
+      "status": "NO_CHANGE",
+      "rawHashChanged": false,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": false,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
