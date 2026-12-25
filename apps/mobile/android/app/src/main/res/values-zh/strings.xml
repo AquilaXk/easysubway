@@ -4,4 +4,5 @@
     <string name="next_train_widget_description">收藏车站的下一班列车</string>
     <string name="next_train_widget_select_station">选择车站</string>
     <string name="next_train_widget_status_unavailable">无法确认时刻表。</string>
+    <string name="next_train_widget_refresh">刷新时刻表</string>
 </resources>

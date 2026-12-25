@@ -15,6 +15,10 @@ import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
 class NextTrainWidgetProvider : HomeWidgetProvider() {
+    companion object {
+        private const val REFRESH_REQUEST_CODE_OFFSET = 100_000
+    }
+
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         val widgetData = HomeWidgetPlugin.getData(context)
@@ -57,6 +61,12 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
             val lineName = widgetData.getString("${prefix}line_name", "").orEmpty()
             val status = widgetData.getString("${prefix}status", "timetableUnavailable").orEmpty()
             val configured = stationId.isNotBlank() && lineId.isNotBlank()
+            val pendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    0
+                }
             val clickIntent = if (configured) {
                 val detailUri = Uri.parse("easysubway://station/detail").buildUpon()
                     .appendQueryParameter("stationId", stationId)
@@ -71,14 +81,18 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
                         .appendQueryParameter("widgetId", widgetId.toString())
                         .build()
                 }
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        PendingIntent.FLAG_IMMUTABLE
-                    } else {
-                        0
-                    }
-                PendingIntent.getActivity(context, widgetId, configIntent, flags)
+                PendingIntent.getActivity(context, widgetId, configIntent, pendingIntentFlags)
             }
+            val refreshIntent = Intent(context, NextTrainWidgetProvider::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(widgetId))
+            }
+            val refreshPendingIntent = PendingIntent.getBroadcast(
+                context,
+                REFRESH_REQUEST_CODE_OFFSET + widgetId,
+                refreshIntent,
+                pendingIntentFlags,
+            )
             val direction2 = widgetData.getString("${prefix}direction_2", "").orEmpty()
             val departure2 = widgetData.getString("${prefix}departure_2", "").orEmpty()
             val views = RemoteViews(context.packageName, R.layout.next_train_widget).apply {
@@ -103,6 +117,11 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
                     R.id.widget_departures,
                     if (status == "timetableUnavailable") View.GONE else View.VISIBLE,
                 )
+                setViewVisibility(
+                    R.id.widget_refresh_button,
+                    if (configured) View.VISIBLE else View.GONE,
+                )
+                setOnClickPendingIntent(R.id.widget_refresh_button, refreshPendingIntent)
                 setOnClickPendingIntent(R.id.widget_container, clickIntent)
             }
             appWidgetManager.updateAppWidget(widgetId, views)

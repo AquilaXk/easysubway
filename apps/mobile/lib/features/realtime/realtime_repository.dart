@@ -68,6 +68,7 @@ class RealtimeTrainPosition {
     required this.direction,
     required this.destination,
     this.providerReceivedAt = '',
+    this.isExpress = false,
   });
 
   factory RealtimeTrainPosition.fromJson(Map<String, Object?> json) {
@@ -79,6 +80,7 @@ class RealtimeTrainPosition {
       direction: _string(json, 'direction'),
       destination: _stringOrEmpty(json, 'destination'),
       providerReceivedAt: _stringOrEmpty(json, 'providerReceivedAt'),
+      isExpress: _optionalExpressFlag(json),
     );
   }
 
@@ -89,6 +91,7 @@ class RealtimeTrainPosition {
   final String direction;
   final String destination;
   final String providerReceivedAt;
+  final bool isExpress;
 }
 
 class RealtimeTrainPositionSnapshot {
@@ -681,4 +684,18 @@ double? _optionalDouble(Map<String, Object?> json, String key) {
     return double.tryParse(value.trim());
   }
   return null;
+}
+
+bool _optionalExpressFlag(Map<String, Object?> json) {
+  final explicit = json['express'] ?? json['isExpress'];
+  if (explicit is bool) {
+    return explicit;
+  }
+  final directAt = json['directAt'];
+  if (directAt is String) {
+    final trimmed = directAt.trim();
+    // TOPIS directAt: 1=급행, 7=특급, 0=일반. 미확인 값은 false(Fail-Closed).
+    return trimmed == '1' || trimmed == '7';
+  }
+  return false;
 }

@@ -144,6 +144,76 @@ void main() {
       expect(stationIdFromHomeWidgetUri(badUri), isNull, reason: '$badUri');
     }
   });
+
+  test('journeyDeepLinkFromUri는 허용된 경로 딥링크만 통과시키고 나머지는 거부한다', () {
+    final parsed = journeyDeepLinkFromUri(
+      Uri.parse(
+        'easysubway://journey?origin=station-sadang&dest=station-gangnam',
+      ),
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.originStationId, 'station-sadang');
+    expect(parsed.destinationStationId, 'station-gangnam');
+
+    final withSlash = journeyDeepLinkFromUri(
+      Uri.parse('easysubway://journey/?origin=KRIC_1:A&dest=KRIC_2.B'),
+    );
+    expect(withSlash, isNotNull);
+    expect(withSlash!.originStationId, 'KRIC_1:A');
+    expect(withSlash.destinationStationId, 'KRIC_2.B');
+
+    for (final badUri in [
+      null,
+      Uri.parse('https://journey?origin=station-a&dest=station-b'),
+      Uri.parse('easysubway://other?origin=station-a&dest=station-b'),
+      Uri.parse('easysubway://journey/extra?origin=station-a&dest=station-b'),
+      Uri.parse('easysubway://user@journey?origin=station-a&dest=station-b'),
+      Uri.parse('easysubway://journey:8080?origin=station-a&dest=station-b'),
+      Uri.parse('easysubway://journey?origin=station-a&dest=station-b#frag'),
+      Uri.parse('easysubway://journey?origin=station-a'),
+      Uri.parse('easysubway://journey?dest=station-b'),
+      Uri.parse('easysubway://journey?origin=station-a&dest=station-a'),
+      Uri.parse('easysubway://journey?origin=../bad&dest=station-b'),
+      Uri.parse('easysubway://journey?origin=station-a&dest=station%20b'),
+      Uri.parse('easysubway://journey?origin=${'a' * 65}&dest=station-b'),
+      Uri.parse('easysubway://journey?origin=station-a&dest=station-b&extra=1'),
+    ]) {
+      expect(journeyDeepLinkFromUri(badUri), isNull, reason: '$badUri');
+    }
+  });
+
+  testWidgets('HomeWidgetLinkHandler는 허용된 journey 딥링크를 콜백으로 전달한다', (
+    tester,
+  ) async {
+    final clicks = StreamController<Uri?>();
+    addTearDown(clicks.close);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    JourneyDeepLinkRequest? received;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        home: HomeWidgetLinkHandler(
+          clicks: clicks.stream,
+          navigatorKey: navigatorKey,
+          stationDetailBuilder: (stationId) => Scaffold(body: Text(stationId)),
+          onJourneyDeepLink: (request) => received = request,
+          child: const Scaffold(body: Text('홈')),
+        ),
+      ),
+    );
+
+    clicks.add(
+      Uri.parse(
+        'easysubway://journey?origin=station-sadang&dest=station-gangnam',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(received, isNotNull);
+    expect(received!.originStationId, 'station-sadang');
+    expect(received!.destinationStationId, 'station-gangnam');
+    expect(find.text('홈'), findsOneWidget);
+  });
 }
 
 const _selection = WidgetStationSelection(

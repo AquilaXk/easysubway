@@ -67,7 +67,41 @@ class MainActivity : FlutterActivity() {
                 data = null
             }
         }
+        if (targetIntent.action == Intent.ACTION_VIEW &&
+            !isValidJourneyDeepLinkUri(targetIntent.data)
+        ) {
+            return Intent(targetIntent).apply {
+                action = null
+                data = null
+            }
+        }
         return targetIntent
+    }
+
+    private fun isValidJourneyDeepLinkUri(uri: Uri?): Boolean {
+        if (uri == null ||
+            !uri.isHierarchical ||
+            uri.scheme != "easysubway" ||
+            uri.host != "journey" ||
+            (!uri.path.isNullOrEmpty() && uri.path != "/") ||
+            uri.userInfo != null ||
+            uri.port != -1 ||
+            uri.encodedFragment != null
+        ) {
+            return false
+        }
+        if (!uri.queryParameterNames.all { it == "origin" || it == "dest" }) {
+            return false
+        }
+        val origin = uri.getQueryParameter("origin")?.trim().orEmpty()
+        val dest = uri.getQueryParameter("dest")?.trim().orEmpty()
+        if (!homeWidgetIdentifierPattern.matches(origin) ||
+            !homeWidgetIdentifierPattern.matches(dest) ||
+            origin == dest
+        ) {
+            return false
+        }
+        return true
     }
 
     private fun isValidStationDetailUri(uri: Uri?): Boolean {

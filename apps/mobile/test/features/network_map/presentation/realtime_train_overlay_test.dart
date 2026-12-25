@@ -418,6 +418,10 @@ void main() {
     expect(find.text('중앙행 · 하행'), findsOneWidget);
     expect(find.text('한대앞역 출발'), findsOneWidget);
     expect(find.text('운행 정보 기준 위치'), findsOneWidget);
+    expect(
+      find.byKey(const Key('realtimeTrainPopoverExpressBadge')),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const Key('realtimeTrainPopoverCloseButton')));
     await tester.pumpAndSettle();
@@ -426,6 +430,149 @@ void main() {
       find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
       findsNothing,
     );
+  });
+
+  test('RealtimeTrainPosition.fromJson은 급행 플래그를 엄격 파싱하고 미확인 값은 일반으로 둔다', () {
+    Map<String, Object?> base(Map<String, Object?> extra) => {
+      'lineId': '1004',
+      'stationName': '한대앞',
+      'trainNo': '4612',
+      'trainStatus': '2',
+      'direction': '1',
+      'destination': '중앙',
+      ...extra,
+    };
+
+    expect(
+      RealtimeTrainPosition.fromJson(base({'express': true})).isExpress,
+      isTrue,
+    );
+    expect(
+      RealtimeTrainPosition.fromJson(base({'isExpress': true})).isExpress,
+      isTrue,
+    );
+    expect(
+      RealtimeTrainPosition.fromJson(base({'directAt': '1'})).isExpress,
+      isTrue,
+    );
+    expect(
+      RealtimeTrainPosition.fromJson(base({'directAt': '7'})).isExpress,
+      isTrue,
+    );
+    expect(
+      RealtimeTrainPosition.fromJson(base({'express': false})).isExpress,
+      isFalse,
+    );
+    expect(
+      RealtimeTrainPosition.fromJson(base({'directAt': '0'})).isExpress,
+      isFalse,
+    );
+    expect(RealtimeTrainPosition.fromJson(base({})).isExpress, isFalse);
+  });
+
+  testWidgets('급행 열차는 오버레이와 팝오버에 급행 배지(급)와 스크린리더 라벨을 표시하고 일반 열차는 그대로 둔다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final repo = _StubTrainPositionRepository(const [
+      RealtimeTrainPosition(
+        lineId: '1004',
+        stationName: '한대앞',
+        trainNo: '4901',
+        trainStatus: '2',
+        direction: '1',
+        destination: '오이도',
+        isExpress: true,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapObscuredTop(
+            inset: const NetworkMapTopInsetMeasured(0),
+            child: NetworkMapCanvas(
+              data: _capitalCorridorData(),
+              initialViewport: null,
+              focusedStationId: null,
+              preserveFocusedStationScale: false,
+              selectedStationId: null,
+              selectionClearRevision: 0,
+              onSetOrigin: (_) {},
+              onSetWaypoint: (_) {},
+              onSetDestination: (_) {},
+              onClearOrigin: () {},
+              onClearWaypoint: () {},
+              onClearDestination: () {},
+              onViewportChanged: (_) {},
+              onSelectionDismissed: () {},
+              onStationTapped: (_) {},
+              realtimeTrainPositionRepository: repo,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final hitTarget = find.byKey(
+      const Key('realtimeTrainHitTarget-seoul-4|4901'),
+    );
+    expect(hitTarget, findsOneWidget);
+    await tester.tap(hitTarget);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('realtimeTrainPopoverExpressBadge')),
+      findsOneWidget,
+    );
+    expect(find.text('급'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('급행')), findsOneWidget);
+
+    final customPaint = tester.widget<CustomPaint>(
+      find.byKey(const Key('networkMapRealtimeTrainOverlay')),
+    );
+    final painter = customPaint.painter! as RealtimeTrainOverlayPainter;
+    final expressMarker = painter.markers.single;
+    final normalMarker = VisibleRealtimeTrainMarker(
+      train: ProjectedRealtimeTrain(
+        id: expressMarker.train.id,
+        canonicalLineId: expressMarker.train.canonicalLineId,
+        lineName: expressMarker.train.lineName,
+        lineBadgeLabel: expressMarker.train.lineBadgeLabel,
+        lineColor: expressMarker.train.lineColor,
+        trainNo: expressMarker.train.trainNo,
+        stationId: expressMarker.train.stationId,
+        stationName: expressMarker.train.stationName,
+        destination: expressMarker.train.destination,
+        direction: expressMarker.train.direction,
+        motionState: expressMarker.train.motionState,
+        sourcePosition: expressMarker.train.sourcePosition,
+        headingRadians: expressMarker.train.headingRadians,
+        providerReceivedAt: expressMarker.train.providerReceivedAt,
+        sourceNotice: expressMarker.train.sourceNotice,
+        isCircularLine: expressMarker.train.isCircularLine,
+        isExpress: false,
+      ),
+      screenCenter: expressMarker.screenCenter,
+    );
+    final nonExpressPainter = RealtimeTrainOverlayPainter(
+      markers: [normalMarker],
+      markerSize: painter.markerSize,
+      badgePainters: painter.badgePainters,
+      expressBadgePainter: painter.expressBadgePainter,
+      bodyFillColor: painter.bodyFillColor,
+      bodyStrokeColor: painter.bodyStrokeColor,
+      selectedTrainId: painter.selectedTrainId,
+    );
+    expect(painter.shouldRepaint(nonExpressPainter), isTrue);
+
+    final recordingCanvas = _RecordingCanvas();
+    painter.paint(recordingCanvas, const Size(400, 300));
+    expect(recordingCanvas.saveCount, recordingCanvas.restoreCount);
+    expect(recordingCanvas.paragraphPositions.length, greaterThanOrEqualTo(2));
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
   });
 
   testWidgets('지원 노선 열차를 탭하면 칸별 혼잡도 등급·혼잡률·등급 색상을 표시한다', (tester) async {

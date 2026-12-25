@@ -190,6 +190,7 @@ class ProjectedRealtimeTrain {
     required this.providerReceivedAt,
     required this.sourceNotice,
     this.isCircularLine = false,
+    this.isExpress = false,
   });
 
   /// 노선 + 열차번호 고유 식별자(이전 위치 보간 키).
@@ -213,6 +214,7 @@ class ProjectedRealtimeTrain {
   final String providerReceivedAt;
   final String sourceNotice;
   final bool isCircularLine;
+  final bool isExpress;
 
   String get directionLabel =>
       directionLabelOf(lookupAppLocalizations(const Locale('ko')));
@@ -281,6 +283,7 @@ class ProjectedRealtimeTrain {
       providerReceivedAt: providerReceivedAt,
       sourceNotice: sourceNotice,
       isCircularLine: isCircularLine,
+      isExpress: isExpress,
     );
   }
 }
@@ -553,6 +556,7 @@ class RealtimeTrainProjector {
               ? '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.'
               : snapshot.sourceNotice,
           isCircularLine: lineIndex.isCircular,
+          isExpress: raw.isExpress,
         ),
       );
     }

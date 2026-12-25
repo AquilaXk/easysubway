@@ -125,6 +125,7 @@ void main() {
       'next_train_widget_description',
       'next_train_widget_select_station',
       'next_train_widget_status_unavailable',
+      'next_train_widget_refresh',
     ];
     const androidDirs = <String>[
       'values',
@@ -183,6 +184,10 @@ void main() {
     expect(
       androidStrings['values']!['next_train_widget_status_unavailable'],
       androidStrings['values-ko']!['next_train_widget_status_unavailable'],
+    );
+    expect(
+      androidStrings['values']!['next_train_widget_refresh'],
+      androidStrings['values-ko']!['next_train_widget_refresh'],
     );
     final hangul = RegExp('[가-힣]');
     for (final dir in const ['values-en', 'values-ja', 'values-zh']) {

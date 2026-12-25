@@ -129,6 +129,9 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
   late final Animation<double> _curvedProgress;
   final Map<String, TextPainter> _badgePainters = <String, TextPainter>{};
   double _badgePaintersFontSize = 0;
+  TextPainter? _expressBadgePainter;
+  String _expressBadgeText = '';
+  double _expressBadgeFontSize = 0;
   int _lastGeneration = -1;
   List<VisibleRealtimeTrainMarker> _cachedVisible = const [];
   int _cachedGeneration = -1;
@@ -217,6 +220,40 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
     }
   }
 
+  TextPainter? _ensureExpressBadgePainter(
+    List<VisibleRealtimeTrainMarker> markers,
+    String label,
+    double fontSize,
+  ) {
+    if (!markers.any((marker) => marker.train.isExpress)) {
+      return _expressBadgePainter;
+    }
+    if (_expressBadgePainter != null &&
+        _expressBadgeText == label &&
+        (_expressBadgeFontSize - fontSize).abs() <= 0.25) {
+      return _expressBadgePainter;
+    }
+    _expressBadgePainter?.dispose();
+    final effectiveSize = label.length >= 3 ? fontSize * 0.65 : fontSize;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          color: EasySubwayColorPrimitives.neutralWhite,
+          fontSize: effectiveSize,
+          fontWeight: EasySubwayFontWeight.emphasis,
+          height: 1.0,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    _expressBadgePainter = painter;
+    _expressBadgeText = label;
+    _expressBadgeFontSize = fontSize;
+    return painter;
+  }
+
   @override
   void dispose() {
     widget.controller.removeListener(_handleControllerChanged);
@@ -225,6 +262,8 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
       painter.dispose();
     }
     _badgePainters.clear();
+    _expressBadgePainter?.dispose();
+    _expressBadgePainter = null;
     super.dispose();
   }
 
@@ -273,6 +312,11 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
               return const SizedBox.shrink();
             }
             _ensureBadgePainters(visible, markerSize.height * 0.48);
+            final expressPainter = _ensureExpressBadgePainter(
+              visible,
+              context.l10n.realtimeExpressBadgeShort,
+              markerSize.height * 0.42,
+            );
             return CustomPaint(
               key: const Key('networkMapRealtimeTrainOverlay'),
               size: widget.camera.viewportSize,
@@ -280,6 +324,7 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
                 markers: visible,
                 markerSize: markerSize,
                 badgePainters: _badgePainters,
+                expressBadgePainter: expressPainter,
                 selectedTrainId: widget.selectedTrainId,
                 bodyFillColor: EasySubwayPalette.of(context).surface,
                 bodyStrokeColor: EasySubwayPalette.of(context).ink,
@@ -393,6 +438,7 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
     required this.markers,
     required this.markerSize,
     required this.badgePainters,
+    this.expressBadgePainter,
     this.bodyFillColor = EasySubwayAccessibleColors.surfaceDefault,
     this.bodyStrokeColor = EasySubwayAccessibleColors.contentPrimary,
     this.selectedTrainId,
@@ -401,9 +447,15 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
   final List<VisibleRealtimeTrainMarker> markers;
   final Size markerSize;
   final Map<String, TextPainter> badgePainters;
+  final TextPainter? expressBadgePainter;
   final Color bodyFillColor;
   final Color bodyStrokeColor;
   final String? selectedTrainId;
+
+  static final Paint _expressFillPaint = Paint()
+    ..style = PaintingStyle.fill
+    ..color = EasySubwayAccessibleColors.red
+    ..isAntiAlias = true;
 
   static final Paint _shadowPaint = Paint()
     ..style = PaintingStyle.fill
@@ -503,6 +555,38 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       }
       canvas.restore();
 
+      // 7) 급행 열차 표지(급) — 급행 플래그가 확인된 열차에만 정립 표시한다.
+      final expressPainter = expressBadgePainter;
+      if (train.isExpress && expressPainter != null) {
+        canvas.save();
+        canvas.translate(markerSize.width * 0.34, -markerSize.height * 0.44);
+        canvas.rotate(-train.headingRadians);
+        final pillWidth = math.max(
+          markerSize.height * 0.66,
+          expressPainter.width + 4.0,
+        );
+        final pillHeight = math.max(
+          markerSize.height * 0.56,
+          expressPainter.height + 2.5,
+        );
+        final pillRect = Rect.fromCenter(
+          center: Offset.zero,
+          width: pillWidth,
+          height: pillHeight,
+        );
+        final pillRRect = RRect.fromRectAndRadius(
+          pillRect,
+          Radius.circular(pillHeight * 0.5),
+        );
+        canvas.drawRRect(pillRRect, _expressFillPaint);
+        canvas.drawRRect(pillRRect, _badgeBorderPaint);
+        expressPainter.paint(
+          canvas,
+          Offset(-expressPainter.width * 0.5, -expressPainter.height * 0.5),
+        );
+        canvas.restore();
+      }
+
       canvas.restore();
     }
   }
@@ -513,7 +597,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
         oldDelegate.selectedTrainId != selectedTrainId ||
         oldDelegate.bodyFillColor != bodyFillColor ||
         oldDelegate.bodyStrokeColor != bodyStrokeColor ||
-        !identical(oldDelegate.badgePainters, badgePainters)) {
+        !identical(oldDelegate.badgePainters, badgePainters) ||
+        !identical(oldDelegate.expressBadgePainter, expressBadgePainter)) {
       return true;
     }
     if (identical(oldDelegate.markers, markers)) {
@@ -530,7 +615,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
           a.train.headingRadians != b.train.headingRadians ||
           a.train.motionState != b.train.motionState ||
           a.train.lineColor != b.train.lineColor ||
-          a.train.lineBadgeLabel != b.train.lineBadgeLabel) {
+          a.train.lineBadgeLabel != b.train.lineBadgeLabel ||
+          a.train.isExpress != b.train.isExpress) {
         return true;
       }
     }
@@ -563,6 +649,7 @@ class RealtimeTrainPopover extends StatelessWidget {
       container: true,
       label: [
         trainLabel,
+        if (train.isExpress) l10n.journeyExpressBadge,
         destinationText,
         train.statusSummaryOf(l10n),
         l10n.realtimeTrainPositionNote,
@@ -611,6 +698,31 @@ class RealtimeTrainPopover extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
+                  if (train.isExpress) ...[
+                    DecoratedBox(
+                      key: const Key('realtimeTrainPopoverExpressBadge'),
+                      decoration: const ShapeDecoration(
+                        color: EasySubwayAccessibleColors.red,
+                        shape: StadiumBorder(),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1.5,
+                        ),
+                        child: Text(
+                          l10n.realtimeExpressBadgeShort,
+                          style: const TextStyle(
+                            color: EasySubwayColorPrimitives.neutralWhite,
+                            fontSize: 10,
+                            fontWeight: EasySubwayFontWeight.emphasis,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                  ],
                   Flexible(
                     child: Text(
                       l10n.realtimeTrainNumberLabel(train.trainNo),
