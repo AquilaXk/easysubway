@@ -7,11 +7,13 @@ import test from "node:test";
 
 import {
   EXPIRING_SOURCE_LIMIT,
+  MANIFEST_FETCH_POLICY,
   REFRESH_RUN_MAX_AGE_MS,
   SNAPSHOT_MAX_BYTES,
   STATUS_STAGES,
   buildAutomationStatus,
   collectAutomationStatus,
+  fetchPublicManifest,
   loadSourceFreshnessInputs,
   main,
   postAutomationStatus,
@@ -20,6 +22,8 @@ import {
 } from "./build-automation-status.mjs";
 import { DEFAULT_RESOLUTIONS_PATH } from "../datapack/build-nationwide-coverage-tally.mjs";
 import { REVERIFICATION_RECIPES } from "../datapack/source-reverification-recipes.mjs";
+import { createTransientRetryBudget } from "../datapack/lib/transient-retry.mjs";
+import { DEFAULT_MAX_HTTP_JSON_BYTES } from "../lib/bounded-http.mjs";
 import { PROVIDER_BUDGET_BLOCK_STEP } from "./provider-call-budget.mjs";
 import { REFRESH_STAGES } from "./refresh-stage-contracts.mjs";
 
@@ -294,6 +298,190 @@ test("main: EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN으로만 게시하고 EA
   assert.equal(posted.length, 1);
   assert.equal(posted[0].url, "https://api.example.invalid/admin/api/datapack/automation-status");
   assert.equal(posted[0].init.headers.authorization, "Bearer dedicated-status-token");
+});
+
+test("fetchPublicManifest: 일시 502·503·504·500은 유한 백오프(최대 3회, 2s·4s)로 재시도하고 버린 응답 본문을 취소한다", async () => {
+  assert.deepEqual(MANIFEST_FETCH_POLICY, {
+    maxAttempts: 3,
+    timeoutMs: 20_000,
+    retryBudgetMs: 60_000,
+    backoffDelaysMs: [2_000, 4_000],
+    transientStatuses: [500, 502, 503, 504],
+  });
+  const sleeps = [];
+  const retries = [];
+  let cancelled = 0;
+  let calls = 0;
+  const responses = [
+    { ok: false, status: 502, body: { cancel: async () => { cancelled += 1; } } },
+    { ok: false, status: 503, body: { cancel: async () => { cancelled += 1; } } },
+    { ok: true, status: 200, json: async () => manifest },
+  ];
+  const result = await fetchPublicManifest({
+    manifestBase: "https://datapack.example.invalid/",
+    fetchImpl: async (url, init) => {
+      assert.equal(url, "https://datapack.example.invalid/catalog/current.json");
+      assert.ok(init.signal instanceof AbortSignal);
+      calls += 1;
+      return responses.shift();
+    },
+    sleep: async (ms) => { sleeps.push(ms); },
+    onRetry: (event) => { retries.push(event.result?.response?.status); },
+  });
+  assert.deepEqual(result, manifest);
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [2_000, 4_000]);
+  assert.deepEqual(retries, [502, 503]);
+  assert.equal(cancelled, 2);
+});
+
+test("fetchPublicManifest: 일시 502가 3회 모두 이어지면 기존 STATUS_MANIFEST_INVALID 계약으로 fail-closed 실패한다", async () => {
+  const sleeps = [];
+  let cancelled = 0;
+  let calls = 0;
+  await assert.rejects(
+    fetchPublicManifest({
+      manifestBase: "https://datapack.example.invalid",
+      fetchImpl: async () => {
+        calls += 1;
+        return { ok: false, status: 502, body: { cancel: async () => { cancelled += 1; } } };
+      },
+      sleep: async (ms) => { sleeps.push(ms); },
+      onRetry: () => {},
+    }),
+    /STATUS_MANIFEST_INVALID: manifest request answered 502/u,
+  );
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [2_000, 4_000]);
+  assert.equal(cancelled, 3);
+});
+
+test("fetchPublicManifest: 4xx·501·JSON 구문 오류·응답 크기 초과는 재시도하지 않고 즉시 fail-closed 실패한다", async () => {
+  for (const status of [400, 401, 403, 404, 429, 501]) {
+    let calls = 0;
+    const sleeps = [];
+    await assert.rejects(
+      fetchPublicManifest({
+        manifestBase: "https://datapack.example.invalid",
+        fetchImpl: async () => {
+          calls += 1;
+          return { ok: false, status };
+        },
+        sleep: async (ms) => { sleeps.push(ms); },
+        onRetry: () => { throw new Error("must not retry non-transient status"); },
+      }),
+      new RegExp(`STATUS_MANIFEST_INVALID: manifest request answered ${status}`, "u"),
+    );
+    assert.equal(calls, 1, `HTTP ${status} must fail on first attempt`);
+    assert.deepEqual(sleeps, []);
+  }
+
+  let jsonCalls = 0;
+  await assert.rejects(
+    fetchPublicManifest({
+      manifestBase: "https://datapack.example.invalid",
+      fetchImpl: async () => {
+        jsonCalls += 1;
+        return { ok: true, status: 200, text: async () => "{not-json" };
+      },
+      sleep: async () => { throw new Error("must not sleep on SyntaxError"); },
+      onRetry: () => { throw new Error("must not retry SyntaxError"); },
+    }),
+    SyntaxError,
+  );
+  assert.equal(jsonCalls, 1);
+
+  let sizeCalls = 0;
+  await assert.rejects(
+    fetchPublicManifest({
+      manifestBase: "https://datapack.example.invalid",
+      fetchImpl: async () => {
+        sizeCalls += 1;
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-length": String(DEFAULT_MAX_HTTP_JSON_BYTES + 1) }),
+          text: async () => "{}",
+        };
+      },
+      sleep: async () => { throw new Error("must not sleep on oversized response"); },
+      onRetry: () => { throw new Error("must not retry oversized response"); },
+    }),
+    /HTTP_RESPONSE_SIZE_LIMIT_EXCEEDED|exceeds maximum size/u,
+  );
+  assert.equal(sizeCalls, 1);
+});
+
+test("fetchPublicManifest: 일시 전송 오류(timeout·ECONNRESET)는 재시도하고 예산 소진 시 원래 오류로 실패한다", async () => {
+  const sleeps = [];
+  let calls = 0;
+  const reset = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) });
+  const recovered = await fetchPublicManifest({
+    manifestBase: "https://datapack.example.invalid",
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) throw reset;
+      return { ok: true, status: 200, json: async () => manifest };
+    },
+    sleep: async (ms) => { sleeps.push(ms); },
+    onRetry: () => {},
+  });
+  assert.deepEqual(recovered, manifest);
+  assert.equal(calls, 2);
+  assert.deepEqual(sleeps, [2_000]);
+
+  let exhaustedCalls = 0;
+  const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
+  await assert.rejects(
+    fetchPublicManifest({
+      manifestBase: "https://datapack.example.invalid",
+      fetchImpl: async () => {
+        exhaustedCalls += 1;
+        throw timeout;
+      },
+      budget: createTransientRetryBudget(1_000),
+      sleep: async () => { throw new Error("must not sleep past budget"); },
+      onRetry: () => { throw new Error("must not retry past budget"); },
+    }),
+    (error) => error === timeout,
+  );
+  assert.equal(exhaustedCalls, 1);
+});
+
+test("main: manifest 단발 502 뒤 200 복구 시 정상 게시한다", async () => {
+  const execGhImpl = async (args) => {
+    if (args[0] === "issue") return "[]";
+    const endpoint = args.at(-1);
+    if (endpoint.includes("/actions/workflows/")) return JSON.stringify({ workflow_runs: [] });
+    if (endpoint.includes("/commits/")) return JSON.stringify({ commit: { committer: { date: hoursAgo(1) } } });
+    return "[]";
+  };
+  let manifestAttempts = 0;
+  const posted = [];
+  const sleeps = [];
+  const fetchImpl = async (url, init) => {
+    if (url === "https://datapack.example.invalid/catalog/current.json") {
+      manifestAttempts += 1;
+      if (manifestAttempts === 1) return { ok: false, status: 502 };
+      return { ok: true, status: 200, json: async () => manifest };
+    }
+    posted.push({ url, init });
+    return { ok: true, status: 202 };
+  };
+  const snapshot = await main(
+    {
+      GITHUB_REPOSITORY: REPOSITORY,
+      GH_TOKEN: "gh-read-token",
+      CHAIN_DATAPACK_BASE_URL: "https://datapack.example.invalid",
+      DEPLOY_PUBLIC_API_BASE_URL: "https://api.example.invalid",
+      EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN: "dedicated-status-token",
+    },
+    { execGhImpl, fetchImpl, sleep: async (ms) => { sleeps.push(ms); }, onManifestRetry: () => {} },
+  );
+  assert.equal(manifestAttempts, 2);
+  assert.deepEqual(sleeps, [2_000]);
+  assert.equal(posted.length, 1);
+  assert.equal(snapshot.activeDatapack.releaseSequence, manifest.releaseSequence);
 });
 
 test("fork PR·사람·위장 계정이 자동화 브랜치 이름을 써도 자동화 PR로 세지 않고 snapshot에 싣지 않는다", () => {

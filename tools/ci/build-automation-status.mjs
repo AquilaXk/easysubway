@@ -19,6 +19,12 @@ import { DEFAULT_RESOLUTIONS_PATH } from "../datapack/build-nationwide-coverage-
 import { readResponseJsonWithLimit } from "../lib/bounded-http.mjs";
 import { REVERIFICATION_RECIPES, dependencyGroups } from "../datapack/source-reverification-recipes.mjs";
 import {
+  createTransientRetryBudget,
+  isTransientTransportError,
+  unwrapTransientRetryFailure,
+  withTransientRetry,
+} from "../datapack/lib/transient-retry.mjs";
+import {
   AUTOMATION_STAGE_PREFIXES,
   AUTOMATION_STAGE_WORKFLOWS,
   automationStageForBranch,
@@ -33,6 +39,14 @@ import { PROVIDER_BUDGET_BLOCK_STEP, parseProviderCallBudgetPolicy } from "./pro
 import { REFRESH_STAGES } from "./refresh-stage-contracts.mjs";
 
 export const SNAPSHOT_MAX_BYTES = 64 * 1024;
+export const MANIFEST_FETCH_POLICY = Object.freeze({
+  maxAttempts: 3,
+  timeoutMs: 20_000,
+  retryBudgetMs: 60_000,
+  backoffDelaysMs: Object.freeze([2_000, 4_000]),
+  transientStatuses: Object.freeze([500, 502, 503, 504]),
+});
+const MANIFEST_TRANSIENT_STATUSES = new Set(MANIFEST_FETCH_POLICY.transientStatuses);
 const STUCK_PULL_AGE_HOURS = 6;
 const STALE_CLAIM_AGE_HOURS = 2;
 const FAILURE_ISSUE_LIMIT = 20;
@@ -564,7 +578,67 @@ function execGh(args, token) {
 
 const ghApi = (token, exec = execGh) => async (endpoint) => JSON.parse(await exec(["api", "--method", "GET", "-H", "Accept: application/vnd.github+json", endpoint], token));
 
-export async function main(env = process.env, { execGhImpl = execGh, fetchImpl = fetch } = {}) {
+function discardResponseBody(response) {
+  Promise.resolve(response?.body?.cancel?.()).catch(() => {});
+}
+
+function manifestRetryReason({ result, error }) {
+  if (result !== undefined) return `HTTP ${String(result.response?.status)}`;
+  const code = typeof error?.code === "string" && error.code !== "" ? error.code : undefined;
+  const causeCode = typeof error?.cause?.code === "string" && error.cause.code !== "" ? error.cause.code : undefined;
+  return code ?? causeCode ?? (typeof error?.name === "string" && error.name !== "" ? error.name : "transport error");
+}
+
+/**
+ * 공개 데이터팩 manifest(GET /catalog/current.json)를 읽는다.
+ * 멱등 GET에 한해 코드베이스 표준 일시 오류 재시도(tools/datapack/lib/transient-retry.mjs)로
+ * 5xx 일시 오류(500·502·503·504)와 전송 오류만 유한 백오프 재시도(최대 3회, 대기 2초·4초, 예산 60초)한다.
+ * 4xx·501·JSON 오류·크기 초과·재시도 소진은 기존과 동일하게 fail-closed로 실패한다.
+ */
+export async function fetchPublicManifest({
+  manifestBase,
+  fetchImpl = fetch,
+  sleep,
+  budget = createTransientRetryBudget(MANIFEST_FETCH_POLICY.retryBudgetMs),
+  onRetry = ({ retryIndex, delayMs, result, error }) => {
+    process.stderr.write(
+      `[build-automation-status] manifest fetch attempt ${retryIndex + 1}/${MANIFEST_FETCH_POLICY.maxAttempts} failed (${manifestRetryReason({ result, error })}); retrying in ${delayMs}ms\n`,
+    );
+  },
+}) {
+  if (typeof manifestBase !== "string" || !manifestBase.startsWith("https://")) {
+    throw statusError("ENV_INVALID", "CHAIN_DATAPACK_BASE_URL");
+  }
+  const url = `${withoutTrailingSlashes(manifestBase)}/catalog/current.json`;
+  let outcome;
+  try {
+    outcome = await withTransientRetry(async () => {
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(MANIFEST_FETCH_POLICY.timeoutMs) });
+      if (!response.ok) return { response };
+      return { response, payload: await readResponseJsonWithLimit(response, { label: "automation manifest" }) };
+    }, {
+      retryLimit: MANIFEST_FETCH_POLICY.maxAttempts - 1,
+      budget,
+      sleep,
+      delayMs: ({ retryIndex }) => MANIFEST_FETCH_POLICY.backoffDelaysMs[retryIndex],
+      isTransientResult: ({ response }) => !response.ok && MANIFEST_TRANSIENT_STATUSES.has(response.status),
+      isTransientError: isTransientTransportError,
+      onRetry: (event) => {
+        discardResponseBody(event.result?.response);
+        onRetry(event);
+      },
+    });
+  } catch (error) {
+    throw unwrapTransientRetryFailure(error);
+  }
+  if (!outcome.response.ok) {
+    discardResponseBody(outcome.response);
+    throw statusError("MANIFEST_INVALID", `manifest request answered ${outcome.response.status}`);
+  }
+  return outcome.payload;
+}
+
+export async function main(env = process.env, { execGhImpl = execGh, fetchImpl = fetch, sleep, onManifestRetry } = {}) {
   const repository = env.GITHUB_REPOSITORY;
   const owner = repository?.split("/")[0];
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository ?? "") || owner !== "AquilaXk") throw statusError("ENV_INVALID", "GITHUB_REPOSITORY");
@@ -582,11 +656,12 @@ export async function main(env = process.env, { execGhImpl = execGh, fetchImpl =
       "issue", "list", "--repo", repository, "--state", "open", "--limit", "100", "--search", `"${FAILURE_TITLE}" in:title`,
       "--json", "number,title,url,createdAt,author,body",
     ], env.GH_TOKEN)),
-    fetchManifest: async () => {
-      const response = await fetchImpl(`${withoutTrailingSlashes(manifestBase)}/catalog/current.json`, { signal: AbortSignal.timeout(20_000) });
-      if (!response.ok) throw statusError("MANIFEST_INVALID", `manifest request answered ${response.status}`);
-      return readResponseJsonWithLimit(response, { label: "automation manifest" });
-    },
+    fetchManifest: () => fetchPublicManifest({
+      manifestBase,
+      fetchImpl,
+      ...(sleep === undefined ? {} : { sleep }),
+      ...(onManifestRetry === undefined ? {} : { onRetry: onManifestRetry }),
+    }),
   });
   const snapshot = buildAutomationStatus({ ...collected, ...sourceFreshness });
   // 결과 사본은 러너 임시 디렉터리의 고정 이름 파일에만 쓴다(경로를 입력으로 받지 않는다).
