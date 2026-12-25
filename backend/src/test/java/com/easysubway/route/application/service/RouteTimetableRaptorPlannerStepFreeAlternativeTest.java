@@ -248,6 +248,104 @@ class RouteTimetableRaptorPlannerStepFreeAlternativeTest {
 		assertThat(strictRev.itineraries())
 			.extracting(RouteTimetableRaptorPlannerStepFreeAlternativeTest::hasStairs)
 			.containsOnly(false);
+
+		// 4) Forward DEPART_BETWEEN on dual-candidate OUT_OF_STATION footpath preserves both stairs & step-free
+		var oosNodes = List.of(
+			new LoadRouteTimetablePort.PathwayNode("p-h1-l1", STAIR_HUB, "l1", "PLATFORM"),
+			new LoadRouteTimetablePort.PathwayNode("p-h2-l2", "hub-2", "l2", "PLATFORM"));
+		var oosStairs = new LoadRouteTimetablePort.PathwayEdge(
+			"oos-stairs", "p-h1-l1", "p-h2-l2", 60, 50, false, true, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY");
+		var oosStepFree = new LoadRouteTimetablePort.PathwayEdge(
+			"oos-stepfree", "p-h1-l1", "p-h2-l2", 240, 200, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE");
+		var oosRule = new LoadRouteTimetablePort.TransferRule(
+			"oos-rule", STAIR_HUB, "l1", "hub-2", "l2", "OUT_OF_STATION", 60, "oos-stairs", "oos-stepfree", "VERIFIED");
+		var oosEvidence = List.of(
+			verifiedEvidence("ev-oos-st", "hub-2", "l2", "oos-stairs", "TRANSFER"),
+			verifiedEvidence("ev-oos-sf", "hub-2", "l2", "oos-stepfree", "TRANSFER"));
+		var oosCompiled = planner.compile(timetable(
+			List.of(route("r1", "l1"), route("r2", "l2")),
+			List.of(trip("t1", "r1"), trip("t2-fast", "r2"), trip("t2-sf", "r2")),
+			List.of(
+				stop("t1", 1, ORIGIN, "l1", 29_400),
+				stop("t1", 2, STAIR_HUB, "l1", 29_700),
+				stop("t2-fast", 1, "hub-2", "l2", 29_820),
+				stop("t2-fast", 2, DESTINATION, "l2", 30_120),
+				stop("t2-sf", 1, "hub-2", "l2", 30_120),
+				stop("t2-sf", 2, DESTINATION, "l2", 30_420)),
+			new LoadRouteTimetablePort.RouteAccessData(oosNodes, List.of(oosStairs, oosStepFree), List.of(oosRule), oosEvidence)));
+		var oosFwdPoints = planner.departureProfile(
+			fwdQuery, oosCompiled, RaptorRealtimeOverlay.empty(), limits,
+			new JourneyProfilePruningObservationAccumulator(
+				"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+				com.easysubway.journey.application.JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR));
+		assertThat(oosFwdPoints).isNotEmpty();
+		assertThat(oosFwdPoints.getFirst().itineraries())
+			.extracting(RouteTimetableRaptorPlannerStepFreeAlternativeTest::hasStairs)
+			.contains(true, false);
+
+		// 5) Direct secondaryParetoTransition / isParetoAlternativeTransition matrix coverage
+		var matrixEdges = List.of(
+			new LoadRouteTimetablePort.PathwayEdge("m-sf-zero", "p-h-l1", "p-h-l2", 300, 0, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"),
+			new LoadRouteTimetablePort.PathwayEdge("m-sf-150", "p-h-l1", "p-h-l2", 180, 150, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"),
+			new LoadRouteTimetablePort.PathwayEdge("m-sf-100", "p-h-l1", "p-h-l2", 200, 100, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"),
+			new LoadRouteTimetablePort.PathwayEdge("m-st-zero-slow", "p-h-l1", "p-h-l2", 360, 0, false, true, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY"),
+			new LoadRouteTimetablePort.PathwayEdge("m-st-zero-fast", "p-h-l1", "p-h-l2", 120, 0, false, true, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY"),
+			new LoadRouteTimetablePort.PathwayEdge("m-st-200", "p-h-l1", "p-h-l2", 90, 200, false, true, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY"),
+			new LoadRouteTimetablePort.PathwayEdge("m-st-50", "p-h-l1", "p-h-l2", 100, 50, false, true, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY"));
+		var matrixRules = matrixEdges.stream()
+			.map(e -> new LoadRouteTimetablePort.TransferRule("r-" + e.id(), STAIR_HUB, "l1", STAIR_HUB, "l2",
+				"IN_STATION", e.durationSeconds(), e.id(), e.includesStairs() ? null : e.id(), "VERIFIED"))
+			.toList();
+		var matrixEv = matrixEdges.stream()
+			.map(e -> verifiedEvidence("ev-" + e.id(), STAIR_HUB, "l2", e.id(), "TRANSFER"))
+			.toList();
+		var matrixCompiled = planner.compile(timetable(
+			List.of(route("r1", "l1"), route("r2", "l2")),
+			List.of(trip("t1", "r1"), trip("t2-fast", "r2")),
+			List.of(
+				stop("t1", 1, ORIGIN, "l1", 29_400), stop("t1", 2, STAIR_HUB, "l1", 29_700),
+				stop("t2-fast", 1, STAIR_HUB, "l2", 29_820), stop("t2-fast", 2, DESTINATION, "l2", 30_120)),
+			new LoadRouteTimetablePort.RouteAccessData(nodes, matrixEdges, matrixRules, matrixEv)));
+		int stIdx = matrixCompiled.stationIndex(STAIR_HUB);
+		int l1Idx = matrixCompiled.lineIndex("l1");
+		int l2Idx = matrixCompiled.lineIndex("l2");
+		int[] cands = matrixCompiled.transferTransitions(stIdx, l1Idx, l2Idx);
+		int sfZero = matrixCompiled.transitionIdsForEdge("m-sf-zero")[0];
+		int sf150 = matrixCompiled.transitionIdsForEdge("m-sf-150")[0];
+		int sf100 = matrixCompiled.transitionIdsForEdge("m-sf-100")[0];
+		int stZeroSlow = matrixCompiled.transitionIdsForEdge("m-st-zero-slow")[0];
+		int stZeroFast = matrixCompiled.transitionIdsForEdge("m-st-zero-fast")[0];
+		int st200 = matrixCompiled.transitionIdsForEdge("m-st-200")[0];
+		int st50 = matrixCompiled.transitionIdsForEdge("m-st-50")[0];
+		int allowBit = RouteTimetableRaptorPlanner.profileBit(
+			com.easysubway.profile.domain.MobilityType.SENIOR, com.easysubway.route.domain.ConstraintMode.ALLOW_WITH_WARNINGS);
+		int strictBit = RouteTimetableRaptorPlanner.profileBit(
+			com.easysubway.profile.domain.MobilityType.WHEELCHAIR, com.easysubway.route.domain.ConstraintMode.STRICT_STEP_FREE);
+
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sfZero, sf150, true)).isFalse();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(st50, sf150, true)).isTrue();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sf150, st50, true)).isTrue();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sf150, st200, true)).isFalse();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sfZero, st200, true)).isTrue();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sfZero, stZeroFast, true)).isTrue();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sfZero, stZeroSlow, true)).isFalse();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sf150, st200, false)).isTrue();
+		assertThat(matrixCompiled.isParetoAlternativeTransition(sf150, stZeroSlow, false)).isFalse();
+		assertThat(matrixCompiled.secondaryParetoTransition(new int[] {sfZero}, sfZero, allowBit, true, RaptorRealtimeOverlay.empty())).isEqualTo(-1);
+		assertThat(matrixCompiled.secondaryParetoTransition(cands, sfZero, strictBit, true, RaptorRealtimeOverlay.empty())).isEqualTo(-1);
+		assertThat(matrixCompiled.secondaryParetoTransition(cands, sf150, allowBit, true, RaptorRealtimeOverlay.empty())).isEqualTo(stZeroFast);
+		assertThat(matrixCompiled.secondaryParetoTransition(cands, sf150, allowBit, false, RaptorRealtimeOverlay.empty())).isEqualTo(st200);
+		assertThat(matrixCompiled.secondaryParetoTransition(cands, st50, allowBit, true, RaptorRealtimeOverlay.empty())).isEqualTo(sfZero);
+		assertThat(matrixCompiled.secondaryParetoTransition(new int[] {st50, sf150, sf100}, st50, allowBit, true, RaptorRealtimeOverlay.empty())).isEqualTo(sf100);
 	}
 
 	private static long durationMinutes(JourneyItinerary itinerary) {

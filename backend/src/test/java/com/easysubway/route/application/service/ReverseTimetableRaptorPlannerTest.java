@@ -855,6 +855,86 @@ class ReverseTimetableRaptorPlannerTest {
 		assertThat(compiled.stationId(-1)).isNull();
 		assertThat(compiled.stationId(Integer.MAX_VALUE)).isNull();
 		assertThat(compiled.stationId(downstreamStation)).isEqualTo("station-transfer-2");
+		assertThat(arriveBy(compiled, "station-unknown", "station-b", 40_000, RaptorRealtimeOverlay.empty()).outcome())
+			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
+		assertThat(arriveBy(compiled, "station-a", "station-unknown", 40_000, RaptorRealtimeOverlay.empty()).outcome())
+			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
+
+		// Strict profile on step-free inter-station out-of-station footpath skips Pareto alternative
+		var strictOosNodes = List.of(
+			new LoadRouteTimetablePort.PathwayNode("s1", "station-transfer-1", "line-a", "PLATFORM"),
+			new LoadRouteTimetablePort.PathwayNode("s2", "station-transfer-2", "line-b", "PLATFORM"));
+		var strictOosEdge = edge("oos-sf-strict", "s1", "s2", 240, false, "VERIFIED");
+		var strictOosTt = timetable(
+			List.of(trip("first", "route-a"), trip("second", "route-b")),
+			List.of(
+				stop("first", 1, "station-a", "line-a", 32_400, 0, 0),
+				stop("first", 2, "station-transfer-1", "line-a", 33_000, 0, 0),
+				stop("second", 1, "station-transfer-2", "line-b", 34_200, 0, 0),
+				stop("second", 2, "station-b", "line-b", 34_800, 0, 0)),
+			new LoadRouteTimetablePort.RouteAccessData(
+				strictOosNodes,
+				List.of(strictOosEdge),
+				List.of(new LoadRouteTimetablePort.TransferRule("r-oos-sf", "station-transfer-1", "line-a", "station-transfer-2", "line-b",
+					"OUT_OF_STATION", 240, "oos-sf-strict", "oos-sf-strict", "VERIFIED")),
+				List.of(evidence("ev-oos-sf", "station-transfer-2", "line-b", "oos-sf-strict", "TRANSFER"))));
+		var strictOosCompiled = forward.compile(strictOosTt);
+		int strictProfile = RouteTimetableRaptorPlanner.profileBit(
+			MobilityType.WHEELCHAIR, ConstraintMode.STRICT_STEP_FREE);
+		var strictQuery = new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 0, 34_800, 1, strictProfile,
+			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
+		var strictOos = ReverseTimetableRaptorPlanner.evaluateTransfer(
+			strictOosCompiled, strictQuery,
+			strictOosCompiled.stationIndex("station-transfer-2"), "station-transfer-2", strictOosCompiled.lineIndex("line-b"),
+			strictOosCompiled.stationIndex("station-transfer-1"), "station-transfer-1", strictOosCompiled.lineIndex("line-a"),
+			strictOosCompiled.footpathsToStationLine(strictOosCompiled.stationIndex("station-transfer-2"), strictOosCompiled.lineIndex("line-b")));
+		assertThat(strictOos.match()).isNotNull();
+		assertThat(strictOos.alternative()).isNull();
+
+		// Secondary footpath search ignores non-matching upstream station / line entries
+		var mixedFootpaths = new RouteTimetableRaptorPlanner.OutOfStationFootpath[] {
+			new RouteTimetableRaptorPlanner.OutOfStationFootpath(stationA, upstreamLine, downstreamStation, downstreamLine, new int[0]),
+			new RouteTimetableRaptorPlanner.OutOfStationFootpath(upstreamStation, lineB, downstreamStation, downstreamLine, new int[0]),
+			footpaths[0]
+		};
+		var mixedEval = ReverseTimetableRaptorPlanner.evaluateTransfer(
+			compiled, query, downstreamStation, "station-transfer-2", downstreamLine,
+			upstreamStation, "station-transfer-1", upstreamLine, mixedFootpaths);
+		assertThat(mixedEval.match()).isNotNull();
+		assertThat(mixedEval.alternative()).isNull();
+
+		// Same-station preferStepFree with faster step-free footpath and slower stairs in-station yields no dominated alternative
+		var nodes = List.of(
+			new LoadRouteTimetablePort.PathwayNode("p-a", "station-transfer", "line-a", "PLATFORM"),
+			new LoadRouteTimetablePort.PathwayNode("p-b", "station-transfer", "line-b", "PLATFORM"));
+		var slowStairs = edge("in-slow-stairs", "p-a", "p-b", 360, true, "VERIFIED");
+		var fastStepFree = edge("out-fast-sf", "p-a", "p-b", 180, false, "VERIFIED");
+		var dominatedTt = timetable(
+			List.of(trip("first", "route-a"), trip("second", "route-b")),
+			List.of(
+				stop("first", 1, "station-a", "line-a", 32_400, 0, 0),
+				stop("first", 2, "station-transfer", "line-a", 33_000, 0, 0),
+				stop("second", 1, "station-transfer", "line-b", 34_200, 0, 0),
+				stop("second", 2, "station-b", "line-b", 34_800, 0, 0)),
+			new LoadRouteTimetablePort.RouteAccessData(
+				nodes,
+				List.of(slowStairs, fastStepFree),
+				List.of(
+					new LoadRouteTimetablePort.TransferRule("r-in", "station-transfer", "line-a", "station-transfer", "line-b",
+						"IN_STATION", 360, "in-slow-stairs", null, "VERIFIED"),
+					new LoadRouteTimetablePort.TransferRule("r-out", "station-transfer", "line-a", "station-transfer", "line-b",
+						"OUT_OF_STATION", 180, "out-fast-sf", "out-fast-sf", "VERIFIED")),
+				List.of(
+					evidence("ev-in", "station-transfer", "line-b", "in-slow-stairs", "TRANSFER"),
+					evidence("ev-out", "station-transfer", "line-b", "out-fast-sf", "TRANSFER"))));
+		var domCompiled = forward.compile(dominatedTt);
+		int preferBit = RouteTimetableRaptorPlanner.profileBit(MobilityType.SENIOR, ConstraintMode.PREFER_STEP_FREE);
+		var domQuery = new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 0, 34_800, 1, preferBit,
+			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
+		var domResult = planner.arriveBy(domQuery, domCompiled, domCompiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
+		assertThat(domResult.itineraries()).singleElement();
 	}
 
 	@Test

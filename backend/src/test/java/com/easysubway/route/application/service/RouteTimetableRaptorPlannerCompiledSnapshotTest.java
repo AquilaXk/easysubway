@@ -1638,13 +1638,16 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 		var route = new LoadRouteTimetablePort.TransitRoute("route-1", "line-1", "1", "Line 1", "up", "Asia/Seoul");
 		var zTrip = new LoadRouteTimetablePort.TransitTrip("z-trip", "route-1", "daily", "B", "inner", "SUBWAY", "LOCAL", "9001", 0);
 		var aTrip = new LoadRouteTimetablePort.TransitTrip("a-trip", "route-1", "daily", "B", "outer", "SUBWAY", "LOCAL", "9002", 0);
+		var noTrainNoTrip = new LoadRouteTimetablePort.TransitTrip("n-trip", "route-1", "daily", "B", "up", "SUBWAY", "LOCAL", null, 0);
 		var stopTimes = List.of(
 			new LoadRouteTimetablePort.TransitStopTime("z-trip", 1, "station-a", "line-1", 30_000, 30_000, 0, 0),
 			new LoadRouteTimetablePort.TransitStopTime("z-trip", 2, "station-b", "line-1", 30_600, 30_600, 0, 0),
 			new LoadRouteTimetablePort.TransitStopTime("a-trip", 1, "station-a", "line-1", 31_000, 31_000, 0, 0),
-			new LoadRouteTimetablePort.TransitStopTime("a-trip", 2, "station-b", "line-1", 31_600, 31_600, 0, 0));
+			new LoadRouteTimetablePort.TransitStopTime("a-trip", 2, "station-b", "line-1", 31_600, 31_600, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("n-trip", 1, "station-a", "line-1", 32_000, 32_000, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("n-trip", 2, "station-b", "line-1", 32_600, 32_600, 0, 0));
 		var rawTimetable = new LoadRouteTimetablePort.RouteTimetable(
-			List.of(calendar), List.of(), List.of(route), List.of(zTrip, aTrip), stopTimes,
+			List.of(calendar), List.of(), List.of(route), List.of(zTrip, aTrip, noTrainNoTrip), stopTimes,
 			List.of(), List.of(), null, LoadRouteTimetablePort.RouteAccessData.empty());
 		var compiled = planner.compile(rawTimetable);
 
@@ -1655,8 +1658,33 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 		assertThat(compiled.tripDirection("z-trip")).isEqualTo("inner");
 		assertThat(compiled.tripDirection("a-trip")).isEqualTo("outer");
 		assertThat(compiled.tripDirection("missing")).isNull();
-		assertThat(compiled.scheduledTrip(0).stops()).isSameAs(compiled.scheduledTrip(1).stops());
-		assertThat(compiled.scheduledTrip(0).stops().equals("other")).isFalse();
+		var tpl = compiled.scheduledTrip(0).stops();
+		assertThat(tpl).isSameAs(compiled.scheduledTrip(1).stops());
+		assertThat(tpl.equals(tpl)).isTrue();
+		assertThat(tpl.equals("other")).isFalse();
+		assertThat(tpl.equals(new RaptorTimetableModels.StopPatternTemplate(
+			new String[] {"station-x", "station-b"}, new String[] {"line-1", "line-1"}, new int[] {1, 2}, new byte[] {0, 0}, new byte[] {0, 0}))).isFalse();
+		assertThat(tpl.equals(new RaptorTimetableModels.StopPatternTemplate(
+			new String[] {"station-a", "station-b"}, new String[] {"line-x", "line-1"}, new int[] {1, 2}, new byte[] {0, 0}, new byte[] {0, 0}))).isFalse();
+		assertThat(tpl.equals(new RaptorTimetableModels.StopPatternTemplate(
+			new String[] {"station-a", "station-b"}, new String[] {"line-1", "line-1"}, new int[] {1, 9}, new byte[] {0, 0}, new byte[] {0, 0}))).isFalse();
+		assertThat(tpl.equals(new RaptorTimetableModels.StopPatternTemplate(
+			new String[] {"station-a", "station-b"}, new String[] {"line-1", "line-1"}, new int[] {1, 2}, new byte[] {1, 0}, new byte[] {0, 0}))).isFalse();
+		assertThat(tpl.equals(new RaptorTimetableModels.StopPatternTemplate(
+			new String[] {"station-a", "station-b"}, new String[] {"line-1", "line-1"}, new int[] {1, 2}, new byte[] {0, 0}, new byte[] {0, 1}))).isFalse();
+
+		// Verify PrimitiveTripTimes.shifted skips out-of-bounds negative and >= 30:00 shifted trips
+		var freqStops = List.of(
+			new LoadRouteTimetablePort.TransitStopTime("f-trip", 1, "station-a", "line-1", 60, 120, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("f-trip", 2, "station-b", "line-1", 720, 720, 0, 0));
+		var freqTrip = new LoadRouteTimetablePort.TransitTrip("f-trip", "route-1", "daily", "B", "up", "SUBWAY", "LOCAL", "9003", 0);
+		var freqList = List.of(
+			new LoadRouteTimetablePort.TransitFrequency("f-trip", 0, 120, 60, false),
+			new LoadRouteTimetablePort.TransitFrequency("f-trip", 107_500, 107_900, 300, false));
+		var freqCompiled = planner.compile(new LoadRouteTimetablePort.RouteTimetable(
+			List.of(calendar), List.of(), List.of(route), List.of(freqTrip), freqStops,
+			freqList, List.of(), null, LoadRouteTimetablePort.RouteAccessData.empty()));
+		assertThat(freqCompiled.scheduledTripCount()).isEqualTo(1);
 
 		// Concurrent activeServiceDay + stationDepartures DCL
 		int threads = 8;

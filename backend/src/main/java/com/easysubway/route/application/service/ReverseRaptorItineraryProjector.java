@@ -147,17 +147,18 @@ final class ReverseRaptorItineraryProjector {
 			}
 			TransferMatch alternative = null;
 			if (allowParetoAlternative) {
+				boolean reqDist = query.requiresVerifiedJourneyDistance();
 				if (inVerified && primary.transition() != inTransfer
-					&& isParetoAlternative(timetable, primary.transition(), inTransfer, query.requiresVerifiedJourneyDistance())) {
+					&& timetable.isParetoAlternativeTransition(primary.transition(), inTransfer, reqDist)) {
 					alternative = new TransferMatch(inTransfer, boardStation);
 				} else {
 					int inAlt = selectSecondaryTransferTransition(timetable, inCandidates, primary.transition(), query, realtimeOverlay);
 					if (verifiedTransition(timetable, inAlt)) {
 						alternative = new TransferMatch(inAlt, boardStation);
 					} else if (bestFootpath != null && bestFootpath.transition() != primary.transition()
-						&& isParetoAlternative(timetable, primary.transition(), bestFootpath.transition(), query.requiresVerifiedJourneyDistance())) {
+						&& timetable.isParetoAlternativeTransition(primary.transition(), bestFootpath.transition(), reqDist)) {
 						alternative = bestFootpath;
-					} else {
+					} else if (footpaths != null) {
 						alternative = findSecondaryFootpath(timetable, query, upstreamStation, upstreamStationId, upstreamLine,
 							footpaths, primary.transition(), realtimeOverlay);
 					}
@@ -220,10 +221,7 @@ final class ReverseRaptorItineraryProjector {
 		int primary,
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
-		if (footpaths == null) {
-			return null;
-		}
-		TransferMatch best = null;
+		boolean reqDist = query.requiresVerifiedJourneyDistance();
 		for (RouteTimetableRaptorPlanner.OutOfStationFootpath fp : footpaths) {
 			if (fp.fromStation() == upstreamStation && fp.fromLine() == upstreamLine) {
 				int[] candidates = fp.candidateTransitionsDirect();
@@ -231,42 +229,16 @@ final class ReverseRaptorItineraryProjector {
 				if (!verifiedTransition(timetable, alt)) {
 					int single = selectTransferTransition(timetable, candidates, query, realtimeOverlay);
 					if (verifiedTransition(timetable, single) && single != primary
-						&& isParetoAlternative(timetable, primary, single, query.requiresVerifiedJourneyDistance())) {
+						&& timetable.isParetoAlternativeTransition(primary, single, reqDist)) {
 						alt = single;
 					}
 				}
-				if (verifiedTransition(timetable, alt)
-					&& (best == null || timetable.transitionDistanceMeters(alt)
-						< timetable.transitionDistanceMeters(best.transition()))) {
-					best = new TransferMatch(alt, upstreamStationId);
+				if (verifiedTransition(timetable, alt)) {
+					return new TransferMatch(alt, upstreamStationId);
 				}
 			}
 		}
-		return best;
-	}
-
-	private static boolean isParetoAlternative(
-		RaptorCompiledTimetable timetable, int primary, int candidate, boolean requireVerifiedDistance
-	) {
-		boolean primaryStairs = timetable.transitionIncludesStairs(primary);
-		boolean candidateStairs = timetable.transitionIncludesStairs(candidate);
-		if (primaryStairs == candidateStairs) {
-			return false;
-		}
-		if (primaryStairs) {
-			return true;
-		}
-		if (!requireVerifiedDistance) {
-			return timetable.transitionDurationSeconds(candidate) < timetable.transitionDurationSeconds(primary)
-				|| timetable.transitionDistanceMeters(candidate) < timetable.transitionDistanceMeters(primary);
-		}
-		int primaryDist = timetable.transitionDistanceMeters(primary);
-		int candidateDist = timetable.transitionDistanceMeters(candidate);
-		if (primaryDist > 0) {
-			return candidateDist < primaryDist;
-		}
-		return candidateDist > 0
-			|| timetable.transitionDurationSeconds(candidate) < timetable.transitionDurationSeconds(primary);
+		return null;
 	}
 
 	private static boolean verifiedTransition(RaptorCompiledTimetable timetable, int transition) {

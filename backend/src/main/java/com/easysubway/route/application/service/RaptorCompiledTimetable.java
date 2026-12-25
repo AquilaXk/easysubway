@@ -118,9 +118,7 @@ final class RaptorCompiledTimetable {
 		Set<String> uniqueRouteLineIds = HashSet.newHashSet(source.transitRoutes().size());
 		for (TransitRoute route : source.transitRoutes()) {
 			uniqueRouteIds.add(route.id());
-			if (route.lineId() != null) {
-				uniqueRouteLineIds.add(route.lineId());
-			}
+			uniqueRouteLineIds.add(route.lineId());
 		}
 		routeIndex = RaptorTimetableCompiler.denseIndexFromSet(uniqueRouteIds);
 		routeLineIds = Set.copyOf(uniqueRouteLineIds);
@@ -413,34 +411,32 @@ final class RaptorCompiledTimetable {
 
 	private Map<String, List<StationDepartureOccurrence>> departuresByStation() {
 		Map<String, List<StationDepartureOccurrence>> snapshot = departuresByStation;
-		if (snapshot != null) {
-			return snapshot;
-		}
+		return snapshot != null ? snapshot : initDeparturesByStation();
+	}
+
+	private Map<String, List<StationDepartureOccurrence>> initDeparturesByStation() {
 		synchronized (departuresByStationLock) {
-			snapshot = departuresByStation;
-			if (snapshot != null) {
-				return snapshot;
-			}
-			Map<String, List<StationDepartureOccurrence>> depTemp = new HashMap<>();
-			for (ScheduledTrip trip : scheduledTrips) {
-				String trainNo = trip.trip().trainNo();
-				if (trainNo == null) continue;
-				int stopCount = trip.stopCount();
-				for (int stopIndex = 0; stopIndex < stopCount; stopIndex++) {
-					if (!trip.allowsPickup(stopIndex)) continue;
-					depTemp.computeIfAbsent(trip.stationId(stopIndex), ignored -> new ArrayList<>())
-						.add(new StationDepartureOccurrence(
-							trip.index(), stopIndex, trip.lineId(stopIndex), trainNo,
-							trip.trip().servicePattern(), trip.stopSequence(stopIndex)));
+			if (departuresByStation == null) {
+				Map<String, List<StationDepartureOccurrence>> depTemp = new HashMap<>();
+				for (ScheduledTrip trip : scheduledTrips) {
+					String trainNo = trip.trip().trainNo();
+					if (trainNo == null) continue;
+					int stopCount = trip.stopCount();
+					for (int stopIndex = 0; stopIndex < stopCount; stopIndex++) {
+						if (!trip.allowsPickup(stopIndex)) continue;
+						depTemp.computeIfAbsent(trip.stationId(stopIndex), ignored -> new ArrayList<>())
+							.add(new StationDepartureOccurrence(
+								trip.index(), stopIndex, trip.lineId(stopIndex), trainNo,
+								trip.trip().servicePattern(), trip.stopSequence(stopIndex)));
+					}
 				}
+				Map<String, List<StationDepartureOccurrence>> depBuilt = HashMap.newHashMap(depTemp.size());
+				for (var entry : depTemp.entrySet()) {
+					depBuilt.put(entry.getKey(), List.copyOf(entry.getValue()));
+				}
+				departuresByStation = Map.copyOf(depBuilt);
 			}
-			Map<String, List<StationDepartureOccurrence>> depBuilt = HashMap.newHashMap(depTemp.size());
-			for (var entry : depTemp.entrySet()) {
-				depBuilt.put(entry.getKey(), List.copyOf(entry.getValue()));
-			}
-			snapshot = Map.copyOf(depBuilt);
-			departuresByStation = snapshot;
-			return snapshot;
+			return departuresByStation;
 		}
 	}
 
@@ -749,7 +745,11 @@ final class RaptorCompiledTimetable {
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
 		return accessTransitions.secondaryPareto(
-			candidates, primary, profileBit, requireVerifiedDistance, requireVerifiedDistance, realtimeOverlay);
+			candidates, primary, profileBit, requireVerifiedDistance, realtimeOverlay);
+	}
+
+	boolean isParetoAlternativeTransition(int primary, int candidate, boolean requireVerifiedDistance) {
+		return accessTransitions.isParetoAlternative(primary, candidate, requireVerifiedDistance);
 	}
 
 	int secondaryTransferTransition(
@@ -1014,19 +1014,9 @@ final class RaptorCompiledTimetable {
 
 	private void evictOldestActiveServiceDaysIfNeeded() {
 		while (activeServiceDays.size() > ACTIVE_SERVICE_DAY_CACHE_SIZE) {
-			LocalDate oldestDate = null;
-			long oldestTick = Long.MAX_VALUE;
-			for (Map.Entry<LocalDate, ActiveDayEntry> entry : activeServiceDays.entrySet()) {
-				long tick = entry.getValue().lastAccess();
-				if (tick < oldestTick) {
-					oldestTick = tick;
-					oldestDate = entry.getKey();
-				}
-			}
-			if (oldestDate == null) {
-				break;
-			}
-			activeServiceDays.remove(oldestDate);
+			activeServiceDays.entrySet().stream()
+				.min(Comparator.comparingLong(entry -> entry.getValue().lastAccess()))
+				.ifPresent(oldest -> activeServiceDays.remove(oldest.getKey()));
 		}
 	}
 

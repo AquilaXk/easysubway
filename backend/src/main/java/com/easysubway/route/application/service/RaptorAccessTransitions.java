@@ -503,50 +503,44 @@ final class RaptorAccessTransitions {
 		int primary,
 		int profileBit,
 		boolean requireVerified,
-		boolean requireMeasurement,
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
-		if (primary < 0 || candidates.length < 2 || (profileBit & STRICT_PROFILE_MASK) != 0) {
+		if (candidates.length < 2 || (profileBit & STRICT_PROFILE_MASK) != 0) {
 			return -1;
 		}
-		boolean primaryHasStairs = includesStairs(primary);
-		int requiredFlags = requireVerified
-			? (requireMeasurement ? FLAG_VERIFIED_WITH_MEASUREMENT : FLAG_VERIFIED)
-			: 0;
+		int requiredFlags = requireVerified ? FLAG_VERIFIED_WITH_MEASUREMENT : 0;
 		int best = -1;
 		for (int transition : candidates) {
 			if (transition == primary || isTransitionBlocked(realtimeOverlay, transition)
 				|| (blockedProfiles[transition] & profileBit) != 0
-				|| (transitionFlags[transition] & requiredFlags) != requiredFlags) {
+				|| (transitionFlags[transition] & requiredFlags) != requiredFlags
+				|| !isParetoAlternative(primary, transition, requireVerified)) {
 				continue;
 			}
-			boolean hasStairs = includesStairs(transition);
-			if (primaryHasStairs == hasStairs) {
-				continue;
-			}
-			if (!primaryHasStairs && isStairsDominatedByStepFree(primary, transition, requireVerified)) {
-				continue;
-			}
-			if (best < 0 || (requireVerified
-				? distanceMeters[transition] < distanceMeters[best]
-				: durationSeconds[transition] < durationSeconds[best])) {
+			if (best < 0 || (requireVerified && distanceMeters[transition] < distanceMeters[best])) {
 				best = transition;
 			}
 		}
 		return best;
 	}
 
-	private boolean isStairsDominatedByStepFree(int stepFree, int stairs, boolean requireVerified) {
+	boolean isParetoAlternative(int primary, int candidate, boolean requireVerified) {
+		boolean primaryHasStairs = includesStairs(primary);
+		if (primaryHasStairs == includesStairs(candidate)) {
+			return false;
+		}
+		if (primaryHasStairs) {
+			return true;
+		}
 		if (!requireVerified) {
-			return durationSeconds[stairs] >= durationSeconds[stepFree]
-				&& distanceMeters[stairs] >= distanceMeters[stepFree];
+			return durationSeconds[candidate] < durationSeconds[primary];
 		}
-		int sfDist = distanceMeters[stepFree];
-		int stDist = distanceMeters[stairs];
-		if (sfDist > 0) {
-			return stDist >= sfDist;
+		int primaryDist = distanceMeters[primary];
+		int candidateDist = distanceMeters[candidate];
+		if (primaryDist > 0) {
+			return candidateDist < primaryDist;
 		}
-		return stDist == 0 && durationSeconds[stairs] >= durationSeconds[stepFree];
+		return candidateDist > 0 || durationSeconds[candidate] < durationSeconds[primary];
 	}
 
 	private static boolean isTransitionBlocked(RaptorRealtimeOverlay realtimeOverlay, int transition) {

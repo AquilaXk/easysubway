@@ -254,7 +254,7 @@ final class RaptorActiveServiceDay {
 				TransitStopTime stopTime = stopTimes.get(index);
 				int arr = stopTime.arrivalSeconds() + offsetSeconds;
 				int dep = stopTime.departureSeconds() + offsetSeconds;
-				if (arr < 0 || dep < 0 || arr >= limit || dep >= limit) {
+				if (arr < 0 || dep >= limit) {
 					return null;
 				}
 				arrivals[index] = arr;
