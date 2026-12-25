@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "7846c773dae1d88de3a6d59e9c37928132d31f7c",
+  "builderGitSha": "e303a36e5ed5f99ead059a282017abd0eb9d5947",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,7 +12,7 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "6415a1c37f79494c3fc4fad8b3146f615e5efb6ae08acd72c8d694c9cce074f7",
+      "value": "c76c4f707f1de184d1372f2499fadef4bacbbbc03d214804b373b496739e9226",
       "exporterKind": "facility-evidence",
       "rowCount": 2529,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "49514a33ff2cd2693b3121ccc1bf665b3dfb65102e48d15a4350b3cd642dbe56"
+    "value": "4fc2ef10ba21ed90a270bb1d6c0d550996fdf9acbcd54c892ed26f7c4b7cd341"
   },
   "sourceInventorySha256": {
-    "value": "beef7bf9b815fa94ab74ce14d052a31cc7fd9d2dfcc87d39b08410177dc4fc56"
+    "value": "77d846484543d34d5d98065bfc7ca74e74b7c4ce5a5a4b94a172321cc60a163d"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "3e28aea268a16bfbae7d3eda515a7a04accb35178366f59a2e2a05beb532c215"
+    "sha256": "5155170a172312e4730108ed4ff0853014213c089f57f2cd87a0de0f8acab285"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261225-seq236"
+      "value": "nationwide-candidate-20261225-seq237"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261225-seq236"
+      "value": "release-request-nationwide-candidate-20261225-seq237"
     }
   },
   "perSourceEvidence": [
@@ -70,7 +70,7 @@
       "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
       "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
       "adminReviewRecordHash": "f1636fbd2b36b2687fc8d728290158ca934461276936036606bc03a3156d594e",
-      "perSourceSnapshotSetHash": "95dd489d991809fe2d15e6798b34ecbf1242f682d365a43f95a5f5cdbb7469dc"
+      "perSourceSnapshotSetHash": "f4687ad12818cd9ed6e30cd85e8e9b2d5d9bf5f6099b30c09ee97a4f78e44863"
     },
     {
       "sourceId": "incheon-transit-accessibility",
