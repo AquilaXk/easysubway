@@ -118,4 +118,46 @@ class JdbcAdminMetricDailyRepositoryTest {
 		assertThat(errors).isEmpty();
 		assertThat(repository.findByKeysAndDateRange(List.of("route.searches"), date, date)).hasSize(1);
 	}
+
+	@Test
+	@DisplayName("saveAll은 여러 지표를 단일 batchUpdate로 멱등 upsert하고 PostgreSQL 방언은 ON CONFLICT를 사용한다")
+	void saveAllBatchesUpsertsAcrossDialects() {
+		LocalDate date = LocalDate.of(2026, 7, 5);
+		repository.saveAll(List.of());
+		repository.saveAll(List.of(
+			AdminMetricDaily.scalar("reports.submitted", date, 10),
+			AdminMetricDaily.scalar("push.failed", date, 2)
+		));
+		repository.saveAll(List.of(
+			AdminMetricDaily.scalar("reports.submitted", date, 15),
+			AdminMetricDaily.scalar("push.failed", date, 0)
+		));
+
+		assertThat(repository.find("reports.submitted", date))
+			.hasValueSatisfying(metric -> assertThat(metric.value()).isEqualTo(15));
+		assertThat(repository.find("push.failed", date))
+			.hasValueSatisfying(metric -> assertThat(metric.value()).isEqualTo(0));
+
+		java.util.List<String> executedSql = new java.util.ArrayList<>();
+		var pgJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(org.springframework.jdbc.core.ConnectionCallback<T> action) {
+				return (T) com.easysubway.common.persistence.JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			public int[] batchUpdate(String sql, List<Object[]> batchArgs) {
+				executedSql.add(sql);
+				return new int[batchArgs.size()];
+			}
+		};
+		var pgRepo = new JdbcAdminMetricDailyRepository(pgJdbc);
+		pgRepo.saveAll(List.of(
+			AdminMetricDaily.scalar("reports.submitted", date, 1),
+			AdminMetricDaily.scalar("push.failed", date, 2)
+		));
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst()).contains("ON CONFLICT (metric_key, metric_date) DO UPDATE");
+	}
 }

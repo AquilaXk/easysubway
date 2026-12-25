@@ -15,6 +15,13 @@ public interface AdminMetricDailyRepository {
 
 	void save(AdminMetricDaily metric);
 
+	/** 여러 일별 지표 스냅샷을 한 번의 배치로 upsert한다(기본 구현은 단건 위임). */
+	default void saveAll(List<AdminMetricDaily> metrics) {
+		for (AdminMetricDaily metric : metrics) {
+			save(metric);
+		}
+	}
+
 	Optional<AdminMetricDaily> find(String metricKey, LocalDate metricDate);
 
 	/** 지표 키들의 [from, to] 날짜 범위 스냅샷을 지표 키·날짜 오름차순으로 돌려준다. */

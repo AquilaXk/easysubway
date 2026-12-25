@@ -19,6 +19,7 @@ import com.easysubway.usage.domain.UserActivityDashboardSummary;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -123,35 +124,33 @@ public class AdminMetricSnapshotService {
 			long avgProcessingMinutes = facilityReportUseCase.summarizeReportProcessingTime().averageProcessingMinutes();
 
 			DataQualitySummary quality = dataQualityUseCase.summarizeDataQuality();
-			RouteSearchDashboardSummary routes = routeSearchDashboardUseCase.summarizeRouteSearches();
+			RouteSearchDashboardSummary routes = routeSearchDashboardUseCase.summarizeRouteSearchCounts();
 			RouteFeedbackDashboardSummary feedback = routeFeedbackDashboardUseCase.summarizeRouteFeedbacks();
 			PushNotificationDashboardSummary push = pushNotificationDashboardUseCase.summarizePushNotifications();
 			UserActivityDashboardSummary usage = userActivityDashboardUseCase.summarizeUserActivity();
 
-			save(date, AdminMetricKeys.REPORTS_RECENT_24H, recent);
-			save(date, AdminMetricKeys.REPORTS_PENDING, pending);
-			save(date, AdminMetricKeys.REPORTS_PROCESSING_AVG_MINUTES, avgProcessingMinutes);
-			save(date, AdminMetricKeys.FACILITIES_NEEDS_VERIFICATION, quality.needsVerificationFacilityCount());
-			save(date, AdminMetricKeys.FACILITIES_DELAYED, quality.delayedFacilityStatusCount());
-			save(date, AdminMetricKeys.ROUTE_SEARCHES, routes.totalCount());
-			save(date, AdminMetricKeys.ROUTE_BLOCKED_RATE, percent(routes.blockedCount(), routes.totalCount()));
-			save(date, AdminMetricKeys.ROUTE_FEEDBACK_HELPFUL, feedback.helpfulCount());
-			save(date, AdminMetricKeys.ROUTE_FEEDBACK_NOT_HELPFUL, feedback.notHelpfulCount());
-			save(date, AdminMetricKeys.ROUTE_FEEDBACK_BLOCKED, feedback.blockedByRealWorldCount());
-			save(date, AdminMetricKeys.PUSH_ATTEMPTED, push.totalCount());
-			save(date, AdminMetricKeys.PUSH_FAILED, push.failedCount());
-			save(date, AdminMetricKeys.API_ERROR_RATE, percent(usage.totalApiErrors(), usage.totalApiRequests()));
-			save(date, AdminMetricKeys.USERS_ACTIVE, usage.totalActiveUsers());
+			repository.saveAll(List.of(
+				AdminMetricDaily.scalar(AdminMetricKeys.REPORTS_RECENT_24H, date, recent),
+				AdminMetricDaily.scalar(AdminMetricKeys.REPORTS_PENDING, date, pending),
+				AdminMetricDaily.scalar(AdminMetricKeys.REPORTS_PROCESSING_AVG_MINUTES, date, avgProcessingMinutes),
+				AdminMetricDaily.scalar(AdminMetricKeys.FACILITIES_NEEDS_VERIFICATION, date, quality.needsVerificationFacilityCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.FACILITIES_DELAYED, date, quality.delayedFacilityStatusCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.ROUTE_SEARCHES, date, routes.totalCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.ROUTE_BLOCKED_RATE, date, percent(routes.blockedCount(), routes.totalCount())),
+				AdminMetricDaily.scalar(AdminMetricKeys.ROUTE_FEEDBACK_HELPFUL, date, feedback.helpfulCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.ROUTE_FEEDBACK_NOT_HELPFUL, date, feedback.notHelpfulCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.ROUTE_FEEDBACK_BLOCKED, date, feedback.blockedByRealWorldCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.PUSH_ATTEMPTED, date, push.totalCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.PUSH_FAILED, date, push.failedCount()),
+				AdminMetricDaily.scalar(AdminMetricKeys.API_ERROR_RATE, date, percent(usage.totalApiErrors(), usage.totalApiRequests())),
+				AdminMetricDaily.scalar(AdminMetricKeys.USERS_ACTIVE, date, usage.totalActiveUsers())
+			));
 
 			statusHolder.recordSuccess(LocalDateTime.now(clock), date);
 		} catch (RuntimeException exception) {
 			statusHolder.recordFailure(LocalDateTime.now(clock), date, exception.getMessage());
 			throw exception;
 		}
-	}
-
-	private void save(LocalDate date, String metricKey, double value) {
-		repository.save(AdminMetricDaily.scalar(metricKey, date, value));
 	}
 
 	private static long count(Map<FacilityReportStatus, Long> counts, FacilityReportStatus status) {

@@ -44,6 +44,42 @@ public class JdbcAdminMetricDailyRepository implements AdminMetricDailyRepositor
 		upsertWithMergeKey(metric);
 	}
 
+	@Override
+	public void saveAll(List<AdminMetricDaily> metrics) {
+		if (metrics.isEmpty()) {
+			return;
+		}
+		List<Object[]> batchArgs = metrics.stream()
+			.map(metric -> new Object[] {
+				metric.metricKey(),
+				metric.metricDate(),
+				metric.value(),
+				metric.dimensions()
+			})
+			.toList();
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
+			jdbcTemplate.batchUpdate(
+				"""
+					INSERT INTO admin_metric_daily (metric_key, metric_date, metric_value, dimensions)
+					VALUES (?, ?, ?, ?)
+					ON CONFLICT (metric_key, metric_date) DO UPDATE
+					SET metric_value = EXCLUDED.metric_value,
+						dimensions = EXCLUDED.dimensions
+					""",
+				batchArgs
+			);
+			return;
+		}
+		jdbcTemplate.batchUpdate(
+			"""
+				MERGE INTO admin_metric_daily (metric_key, metric_date, metric_value, dimensions)
+				KEY (metric_key, metric_date)
+				VALUES (?, ?, ?, ?)
+				""",
+			batchArgs
+		);
+	}
+
 	private void upsertWithOnConflict(AdminMetricDaily metric) {
 		jdbcTemplate.update(
 			"""

@@ -253,7 +253,7 @@ class AdminMetricSnapshotServiceTest {
 		when(reportUseCase.countReportsCreatedSince(any())).thenReturn(12L);
 		when(reportUseCase.summarizeReportProcessingTime()).thenReturn(new ReportProcessingTimeSummary(6, 45));
 		when(qualityUseCase.summarizeDataQuality()).thenReturn(qualitySummary(7, 2));
-		when(routeUseCase.summarizeRouteSearches())
+		when(routeUseCase.summarizeRouteSearchCounts())
 			.thenReturn(new RouteSearchDashboardSummary(100, 75, 25,
 				List.of(new MobilityTypeCount(MobilityType.values()[0], 100))));
 		when(feedbackUseCase.summarizeRouteFeedbacks())
