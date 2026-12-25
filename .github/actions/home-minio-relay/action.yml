@@ -76,12 +76,12 @@ runs:
         TARGET_HOST="$("/usr/local/bin/k3s" kubectl -n easysubway get svc object-storage -o jsonpath='{.spec.clusterIP}' 2>/dev/null)"
         [[ -n "${LISTEN_HOST}" && -n "${TARGET_HOST}" ]]
         rm -f "${REMOTE_DIR}/port"
+        cd "${REMOTE_DIR}"
         nohup timeout 7200 python3 "${REMOTE_DIR}/relay.py" \
           --listen-host "${LISTEN_HOST}" \
           --listen-port 0 \
           --target-host "${TARGET_HOST}" \
           --target-port 9000 \
-          --port-file "${REMOTE_DIR}/port" \
           >"${REMOTE_DIR}/relay.log" 2>&1 </dev/null &
         for _ in $(seq 1 50); do
           [[ -s "${REMOTE_DIR}/port" ]] && break
@@ -94,7 +94,7 @@ runs:
         RELAY_ENDPOINT="http://${HOME_TAILSCALE_HOST}:${RELAY_PORT}"
         ready=false
         for _ in $(seq 1 60); do
-          if curl -fsS -m 2 "${RELAY_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then
+          if curl -fsS -m 2 "${RELAY_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then # NOSONAR(S5332) -- tailnet-only private relay, WireGuard encrypted
             ready=true
             break
           fi
@@ -105,11 +105,11 @@ runs:
           exit 1
         fi
         {
-          echo "HOME_MINIO_RELAY_ENDPOINT=${RELAY_ENDPOINT}"
-          echo "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=${RELAY_ENDPOINT}"
+          echo "HOME_MINIO_RELAY_ENDPOINT=${RELAY_ENDPOINT}" # NOSONAR(S5332) -- tailnet-only private relay, WireGuard encrypted
+          echo "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=${RELAY_ENDPOINT}" # NOSONAR(S5332) -- tailnet-only private relay, WireGuard encrypted
           echo "EASYSUBWAY_OBJECT_STORAGE_REGION=us-east-1"
           echo "EASYSUBWAY_DATAPACK_BUCKET=easysubway-datapacks"
           echo "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY=${HOME_MINIO_ACCESS_KEY}"
           echo "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY=${HOME_MINIO_SECRET_KEY}"
         } >> "${GITHUB_ENV}"
-        echo "home object storage tailnet relay ready on ${RELAY_ENDPOINT}"
+        echo "home object storage tailnet relay ready on ${RELAY_ENDPOINT}" # NOSONAR(S5332) -- tailnet-only private relay, WireGuard encrypted

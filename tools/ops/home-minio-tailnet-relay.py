@@ -67,7 +67,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--listen-port", type=int, default=0)
     parser.add_argument("--target-host", required=True)
     parser.add_argument("--target-port", type=int, required=True)
-    parser.add_argument("--port-file", required=True)
     return parser.parse_args()
 
 
@@ -75,7 +74,7 @@ def main() -> None:
     args = parse_args()
     server = RelayServer((args.listen_host, args.listen_port), args.target_host, args.target_port)
     port = server.server_address[1]
-    port_file = Path(args.port_file)
+    port_file = Path("port")
     tmp = port_file.with_suffix(".tmp")
     tmp.write_text(f"{port}\n", encoding="utf-8")
     tmp.replace(port_file)
