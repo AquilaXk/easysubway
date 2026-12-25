@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -1821,4 +1821,101 @@ test("NO_CHANGE binding reuse는 기존 원격 binding의 서명과 manifest 결
     else process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = previousKeyId;
     rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+const HOME_MINIO_PUBLISH_ENV = {
+  EASYSUBWAY_DATAPACK_REMOTE_PUBLISH_ENABLED: "true",
+  EASYSUBWAY_DATA_PACK_BASE_URL: "https://datapack.aquilaxk.site",
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "access-key",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "secret-key",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM: "private-key",
+  EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: "public-key",
+  EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: "production-v1",
+};
+
+function runPublishEnvExporter(envValues, extraArgs) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "datapack-publish-env-"));
+  try {
+    const envFile = path.join(directory, "deploy.env");
+    const githubEnv = path.join(directory, "github.env");
+    const githubOutput = path.join(directory, "github.output");
+    writeFileSync(
+      envFile,
+      `${Object.entries(envValues).map(([name, value]) => `${name}=${value}`).join("\n")}\n`,
+    );
+    const result = spawnSync(process.execPath, [
+      path.join(root, "tools/datapack/export-publish-env.mjs"),
+      "--env-file", envFile,
+      "--github-env", githubEnv,
+      "--github-output", githubOutput,
+      ...extraArgs,
+    ], { encoding: "utf8" });
+    const output = result.status === 0 ? {
+      githubEnv: readFileSync(githubEnv, "utf8"),
+      githubOutput: readFileSync(githubOutput, "utf8"),
+    } : null;
+    return { ...result, output };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test("exploratory 원격 발행 env 검증은 홈 MinIO 사설 endpoint를 통과시키고 원격 발행을 항상 비활성화한다", () => {
+  const step = yml.match(
+    /- name: Data Pack Release \/ Validate remote object storage publish env[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(step, "remote publish env 검증 스텝을 찾지 못함");
+  assert.match(step, /mode \}\}" == "production-publish" \]\]; then[\s\S]*?--require-home-minio/);
+  assert.match(step, /elif \[\[ "\$\{\{ steps\.release-mode\.outputs\.mode \}\}" == "exploratory" \]\]; then[\s\S]*?--disable-remote-publish/);
+  assert.match(step, /node tools\/datapack\/export-publish-env\.mjs "\$\{publish_env_args\[@\]\}"/);
+
+  const homeMinio = runPublishEnvExporter(HOME_MINIO_PUBLISH_ENV, ["--disable-remote-publish"]);
+  assert.equal(homeMinio.status, 0, homeMinio.stderr);
+  assert.match(homeMinio.output.githubEnv, /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+  assert.match(homeMinio.output.githubOutput, /^enabled=false$/m);
+  assert.doesNotMatch(homeMinio.output.githubOutput, /^invalid=true$/m);
+
+  const publicPublishEnv = {
+    ...HOME_MINIO_PUBLISH_ENV,
+    EASYSUBWAY_DATA_PACK_BASE_URL: "https://cdn.example.com/easysubway-datapacks",
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "https://object-storage.example.com",
+  };
+  const exploratoryWithValidEnv = runPublishEnvExporter(publicPublishEnv, ["--disable-remote-publish"]);
+  assert.equal(exploratoryWithValidEnv.status, 0, exploratoryWithValidEnv.stderr);
+  assert.match(exploratoryWithValidEnv.output.githubEnv, /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+  assert.match(exploratoryWithValidEnv.output.githubOutput, /^enabled=false$/m);
+});
+
+test("production-publish 원격 발행 env 검증 강도는 exploratory 처리 뒤에도 유지된다", () => {
+  const homeMinio = runPublishEnvExporter(HOME_MINIO_PUBLISH_ENV, ["--require-home-minio"]);
+  assert.equal(homeMinio.status, 0, homeMinio.stderr);
+  assert.match(homeMinio.output.githubEnv, /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=enabled$/m);
+  assert.match(homeMinio.output.githubOutput, /^enabled=true$/m);
+
+  const homeMinioTailnet = runPublishEnvExporter({
+    ...HOME_MINIO_PUBLISH_ENV,
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://home.tail1234.ts.net:19000",
+  }, ["--require-home-minio"]);
+  assert.equal(homeMinioTailnet.status, 0, homeMinioTailnet.stderr);
+
+  const homeEndpointWithoutGuard = runPublishEnvExporter(HOME_MINIO_PUBLISH_ENV, []);
+  assert.notEqual(homeEndpointWithoutGuard.status, 0);
+  assert.match(homeEndpointWithoutGuard.stderr, /EASYSUBWAY_OBJECT_STORAGE_ENDPOINT must be an HTTPS public URL/);
+
+  const publicEndpointWithHomeGuard = runPublishEnvExporter({
+    ...HOME_MINIO_PUBLISH_ENV,
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "https://object-storage.example.com",
+  }, ["--require-home-minio"]);
+  assert.notEqual(publicEndpointWithHomeGuard.status, 0);
+  assert.match(publicEndpointWithHomeGuard.stderr, /must be the loopback or tailnet MinIO relay endpoint/);
+
+  const conflictingFlags = runPublishEnvExporter(HOME_MINIO_PUBLISH_ENV, [
+    "--disable-remote-publish",
+    "--require-home-minio",
+  ]);
+  assert.notEqual(conflictingFlags.status, 0);
+  assert.match(conflictingFlags.stderr, /--disable-remote-publish cannot be combined/);
 });

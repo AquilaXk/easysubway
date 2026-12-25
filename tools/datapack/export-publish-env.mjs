@@ -27,14 +27,18 @@ async function main() {
   const githubEnv = requireArg(args, "github-env");
   const githubOutput = requireArg(args, "github-output");
   const allowInvalidDisabled = args.has("allow-invalid-disabled");
+  const disableRemotePublishRequested = args.has("disable-remote-publish");
   const requireOciS3Compat = args.has("require-oci-s3-compat");
   const requireHomeMinio = args.has("require-home-minio");
   if (requireOciS3Compat && requireHomeMinio) {
     throw new Error("--require-oci-s3-compat and --require-home-minio are mutually exclusive");
   }
+  if (disableRemotePublishRequested && (requireOciS3Compat || requireHomeMinio)) {
+    throw new Error("--disable-remote-publish cannot be combined with publish target requirements");
+  }
   const env = parseDotenv(await readFile(envFile, "utf8"));
 
-  if (env.EASYSUBWAY_DATAPACK_REMOTE_PUBLISH_ENABLED !== "true") {
+  if (disableRemotePublishRequested || env.EASYSUBWAY_DATAPACK_REMOTE_PUBLISH_ENABLED !== "true") {
     await disableRemotePublish(githubEnv, githubOutput);
     return;
   }
@@ -243,7 +247,12 @@ function parseArgs(argv) {
   const args = new Map();
   for (let index = 0; index < argv.length; index += 1) {
     const key = argv[index];
-    if (key === "--allow-invalid-disabled" || key === "--require-oci-s3-compat" || key === "--require-home-minio") {
+    if (
+      key === "--allow-invalid-disabled"
+      || key === "--disable-remote-publish"
+      || key === "--require-oci-s3-compat"
+      || key === "--require-home-minio"
+    ) {
       args.set(key.slice(2), true);
       continue;
     }

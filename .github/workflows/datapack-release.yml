@@ -501,6 +501,10 @@ jobs:
                   END { if (!seen) print "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=" endpoint }
                 ' > "${env_without_preauth}"
             mv "${env_without_preauth}" "${EASYSUBWAY_ENV_FILE}"
+          elif [[ "${{ steps.release-mode.outputs.mode }}" == "exploratory" ]]; then
+            # exploratory는 원격 발행을 쓰지 않는다. env 파일의 홈 MinIO 사설 endpoint를 공개 HTTPS로
+            # 요구하지 않고, 유효한 publish env가 있어도 원격 발행을 항상 비활성화한다.
+            publish_env_args+=(--disable-remote-publish)
           fi
           node tools/datapack/export-publish-env.mjs "${publish_env_args[@]}"
 
