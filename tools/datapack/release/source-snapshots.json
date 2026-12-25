@@ -314812,5 +314812,49 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "sourceId": "daegu-transportation-accessibility",
+    "snapshotId": "daegu-transportation-accessibility-f72dd02d15956189f390a8bb5f472f449dd8b2ede4ed2ce5beef327a05fca9f0-20261226",
+    "previousSnapshotId": "daegu-transportation-accessibility-79cf3d9dff0c774cc56f2490aaef520c5ee82b87b3c2a728066626fb1008de21-20261223",
+    "capturedAt": "2026-12-25T15:52:47.848Z",
+    "retrievedAt": "2026-12-25T15:52:47.848Z",
+    "sourceUpdatedAt": null,
+    "provider": "대구교통공사",
+    "rowCount": 94,
+    "coverageCount": 94,
+    "rawSha256": "c49fdbe199b9aae0ef52a4fa977be0d5d464b892abd1339d5a890c738bf3659e",
+    "contentSha256": "9025ecf2fb191d19358b9300dbfae92a0deb6a6924673d427d511d19a553e8db",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-transportation-accessibility/20261226/8d658311921baedc16b9fd5c7c73eb3a2056388b7886e9dc281ec18840e983d6.json",
+    "rawObjectSha256": "8d658311921baedc16b9fd5c7c73eb3a2056388b7886e9dc281ec18840e983d6",
+    "rawReceiptSha256": "ff044a570e6a839586623ac79939e02cdf10fb6f055645f67c55d2bcdb69eb2e",
+    "byteSize": 27934,
+    "freshUntil": "2026-12-26T15:52:47.848Z",
+    "freshnessExpiresAt": "2027-03-25T15:52:47.848Z",
+    "rawRetentionExpiresAt": "2027-03-25T15:52:47.848Z",
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "schemaFingerprint": "374559582c01136f88b5db42c7329b62de9101a45ef53896b5bc5c6dadd10cd0",
+    "redactedRequestFingerprint": "219991d27cd1e56dc9c825e1f9d5c70249a2f515bfe32b476eb426d785f25cc0",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "admissionEvidence": {
+      "licenseEvidenceHash": "56aea1437ed41bfa113dae3553aa6823b9eb1a0c18418fa2e4f4347ca4155595"
+    },
+    "diffSummary": {
+      "status": "NO_CHANGE",
+      "rawHashChanged": false,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": false,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
