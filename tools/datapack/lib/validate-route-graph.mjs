@@ -189,6 +189,7 @@ function representativeRouteGraph(database) {
   );
   const routeEdgeIds = new Set();
   const routeEdges = new Map();
+  const localEdgePairs = new Set();
   addGeneratedStationTransferEdges(
     stationLineRows,
     stationLineNodes,
@@ -223,6 +224,9 @@ function representativeRouteGraph(database) {
       continue;
     }
     routeEdgeIds.add(edge.id);
+    if (String(edge.service_pattern ?? "").toUpperCase() === "LOCAL") {
+      localEdgePairs.add(edgePairKey(fromEndpoint.stationLineNode, toEndpoint.stationLineNode));
+    }
     routeEdges.set(edge.id, {
       fromNode: fromEndpoint.stationLineNode,
       toNode: toEndpoint.stationLineNode,
@@ -249,7 +253,7 @@ function representativeRouteGraph(database) {
       );
     }
   }
-  return { stationIds, stationLineNodes, directedAdjacency, routeEdgeIds, routeEdges };
+  return { stationIds, stationLineNodes, directedAdjacency, routeEdgeIds, routeEdges, localEdgePairs };
 }
 
 function validateRequiredRouteEdgeSequence(route, graph, pack) {
@@ -298,12 +302,7 @@ function validateRepresentativeRoutePatternTopology(route, graph, pack) {
   if (route.pattern === "EXPRESS_LOCAL") {
     const hasExpress = edges.some((edge) => String(edge.servicePattern ?? "").toUpperCase() === "EXPRESS");
     const hasLocalParallel = edges.some((edge) =>
-      [...graph.routeEdges.values()].some(
-        (candidate) =>
-          candidate.fromNode === edge.fromNode &&
-          candidate.toNode === edge.toNode &&
-          String(candidate.servicePattern ?? "").toUpperCase() === "LOCAL",
-      ),
+      graph.localEdgePairs.has(edgePairKey(edge.fromNode, edge.toNode)),
     );
     if (!hasExpress || !hasLocalParallel) {
       throw new Error(`${pack.id}@${pack.version} representativeRouteRegressions EXPRESS_LOCAL route must include express edge with local parallel: ${route.id}`);
@@ -670,8 +669,37 @@ function validateRouteGraphSingleComponent(adjacency, pack) {
   }
 }
 
+// Kosaraju 2-pass 강연결 판정(O(V+E)): 임의 시작점 s에서 정방향(G)과 역방향(G^T) 모두
+// 전체 정점에 도달 가능하면 모든 정점 쌍이 상호 도달 가능하다. 실패 시에도 정방향에서 s가
+// 모든 정점에 닿았다면 역방향에 없는 최초 정점이 정확히 최초 실패 시작점이므로 오류 메시지가 동일하다.
 function validateRouteGraphDirectedReachability(adjacency, pack) {
+  if (adjacency.size <= 1) return;
+  const [firstNode] = adjacency.keys();
+  const forwardVisited = reachableNodesFrom(firstNode, adjacency);
+  if (forwardVisited.size < adjacency.size) {
+    for (const nodeId of adjacency.keys()) {
+      if (!forwardVisited.has(nodeId)) {
+        throw new Error(
+          `${pack.id}@${pack.version} route graph has unreachable directed path: ${firstNode} -> ${nodeId}`,
+        );
+      }
+    }
+  }
+
+  const reverseAdjacency = new Map();
+  for (const nodeId of adjacency.keys()) {
+    reverseAdjacency.set(nodeId, []);
+  }
+  for (const [fromNode, neighbors] of adjacency) {
+    for (const toNode of neighbors) {
+      reverseAdjacency.get(toNode)?.push(fromNode);
+    }
+  }
+  const reverseVisited = reachableNodesFrom(firstNode, reverseAdjacency);
+  if (reverseVisited.size === adjacency.size) return;
+
   for (const startNode of adjacency.keys()) {
+    if (reverseVisited.has(startNode)) continue;
     const visited = reachableNodesFrom(startNode, adjacency);
     for (const nodeId of adjacency.keys()) {
       if (!visited.has(nodeId)) {

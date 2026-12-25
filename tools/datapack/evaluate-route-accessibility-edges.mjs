@@ -1,6 +1,7 @@
 
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { canonicalStationLineAccessibilityPayloadJson } from "./materialize-station-line-accessibility.mjs";
+import { utf8ByteCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const INPUT_KEYS = ["candidate", "evaluationAt", "stationLines", "routeEdges", "materialization"];
@@ -541,7 +542,7 @@ function assertSha256(value, label) {
 }
 
 function compareBytes(left, right) {
-  return Buffer.compare(Buffer.from(left), Buffer.from(right));
+  return utf8ByteCompare(left, right);
 }
 
 function canonicalObject(value) {

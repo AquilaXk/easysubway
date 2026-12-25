@@ -80,7 +80,7 @@ export function buildServerTimetableSnapshot({
     buildNow,
     repositoryRoot,
   });
-  const { canonicalPackIdentity, canonicalPackLineage } = validateCanonicalTopologyPack({
+  const { canonicalPackIdentity, canonicalPackLineage, canonicalPackSqliteBytes } = validateCanonicalTopologyPack({
     contract,
     source,
     sourceBytes,
@@ -89,70 +89,92 @@ export function buildServerTimetableSnapshot({
     canonicalPackGzipBytes,
     stationCatalogPackIdentity,
   });
-  const baselineSql = normalizeSubwayStationIds(
-    rawBaselineSql,
-    canonicalPackGzipBytes,
-    subwayRoster,
-  );
-  const existingCalendarIds = insertedIds(baselineSql, "service_calendars");
-  const sortedTrips = [...source.transitTrips]
-    .map((trip) => ({
-      ...trip,
-      serviceId: namespacedItxServiceId(trip.serviceId),
+  const canonicalPackDir = mkdtempSync(path.join(tmpdir(), "server-snapshot-canonical-"));
+  const canonicalSqlitePath = path.join(canonicalPackDir, "capital.sqlite");
+  let canonicalDb;
+  let baselineSql;
+  let baselineLines;
+  let existingCalendarIds;
+  let itxSeed;
+  let plannerIdentity;
+  let subwayTrainIdentity;
+  let subwayFares;
+  try {
+    writeFileSync(canonicalSqlitePath, canonicalPackSqliteBytes);
+    canonicalDb = new DatabaseSync(canonicalSqlitePath, { readOnly: true });
+    baselineSql = normalizeSubwayStationIds(
+      rawBaselineSql,
+      canonicalPackGzipBytes,
+      subwayRoster,
+      canonicalDb,
+    );
+    baselineLines = baselineSql.split("\n");
+    existingCalendarIds = insertedIds(baselineSql, "service_calendars", baselineLines);
+    const sortedTrips = [...source.transitTrips]
+      .map((trip) => ({
+        ...trip,
+        serviceId: namespacedItxServiceId(trip.serviceId),
+        serviceClass: "ITX_CHEONGCHUN",
+      }))
+      .sort((left, right) => codepointCompare(left.id, right.id));
+    const sortedStopTimes = [...source.transitStopTimes]
+      .sort((left, right) => codepointCompare(left.tripId, right.tripId)
+        || left.stopSequence - right.stopSequence);
+    const routeServiceArtifactEvidence = [{
       serviceClass: "ITX_CHEONGCHUN",
-    }))
-    .sort((left, right) => codepointCompare(left.id, right.id));
-  const sortedStopTimes = [...source.transitStopTimes]
-    .sort((left, right) => codepointCompare(left.tripId, right.tripId)
-      || left.stopSequence - right.stopSequence);
-  const routeServiceArtifactEvidence = [{
-    serviceClass: "ITX_CHEONGCHUN",
-    timetableArtifactId: source.artifactId,
-    timetableArtifactSha256: sha256(sourceBytes),
-    canonicalPackId: canonicalPackIdentity.id,
-    canonicalPackSha256: canonicalPackIdentity.sha256,
-    canonicalPackSqliteSha256: canonicalPackIdentity.sqliteSha256,
-    admissionStatus: "ADMITTED",
-    admissionEligible: true,
-    freshUntil: source.freshUntil,
-    sourceIssue: 2135,
-  }];
-  const routeServiceStationCatalogEvidence = [{
-    serviceClass: "ITX_CHEONGCHUN",
-    stationCatalogArtifactKind: stationCatalogPackIdentity.artifactKind,
-    stationCatalogManifestVersion: stationCatalogPackIdentity.manifestVersion,
-    stationCatalogPackId: stationCatalogPackIdentity.catalogPackId,
-    stationCatalogStationSetSha256: stationCatalogPackIdentity.stationSetSha256,
-    stationCatalogPayloadSha256: stationCatalogPackIdentity.payloadSha256,
-    stationCatalogManifestSha256: stationCatalogPackIdentity.manifestSha256,
-    admissionStatus: "ADMITTED",
-    admissionEligible: true,
-    freshUntil: source.freshUntil,
-    sourceIssue: 2649,
-  }];
-  const itxSeed = buildBackendTimetableSeed({
-    ...source,
-    transitTrips: sortedTrips,
-    transitStopTimes: sortedStopTimes,
-    routeServiceArtifactEvidence,
-    routeServiceStationCatalogEvidence,
-  }, {
-    includeFeedInfo: false,
-    // snapshotSha256 고정 및 행 단위 values() 파서 호환을 위해 단일 행 INSERT를 유지한다.
-    insertBatchSize: 1,
-    excludeServiceCalendarIds: existingCalendarIds,
-    serviceCalendarDayMap: ITX_SERVICE_CALENDAR_DAY_MAP,
-    startDate: earliestServiceDate(source.selectedServiceDates),
-    endDate: latestServiceDate(source.selectedServiceDates),
-    buildNow,
-    timetableArtifactSha256: sha256(sourceBytes),
-    canonicalPackIdentity,
-    stationCatalogPackIdentity,
-  });
-  assertNoIdentityCollisions(baselineSql, itxSeed);
-  const plannerIdentity = plannerIdentitySql(source, completeness);
-  const subwayTrainIdentity = subwayTrainIdentitySql(baselineSql);
-  const subwayFares = officialSubwayFareSql(canonicalPackGzipBytes, baselineSql);
+      timetableArtifactId: source.artifactId,
+      timetableArtifactSha256: sha256(sourceBytes),
+      canonicalPackId: canonicalPackIdentity.id,
+      canonicalPackSha256: canonicalPackIdentity.sha256,
+      canonicalPackSqliteSha256: canonicalPackIdentity.sqliteSha256,
+      admissionStatus: "ADMITTED",
+      admissionEligible: true,
+      freshUntil: source.freshUntil,
+      sourceIssue: 2135,
+    }];
+    const routeServiceStationCatalogEvidence = [{
+      serviceClass: "ITX_CHEONGCHUN",
+      stationCatalogArtifactKind: stationCatalogPackIdentity.artifactKind,
+      stationCatalogManifestVersion: stationCatalogPackIdentity.manifestVersion,
+      stationCatalogPackId: stationCatalogPackIdentity.catalogPackId,
+      stationCatalogStationSetSha256: stationCatalogPackIdentity.stationSetSha256,
+      stationCatalogPayloadSha256: stationCatalogPackIdentity.payloadSha256,
+      stationCatalogManifestSha256: stationCatalogPackIdentity.manifestSha256,
+      admissionStatus: "ADMITTED",
+      admissionEligible: true,
+      freshUntil: source.freshUntil,
+      sourceIssue: 2649,
+    }];
+    itxSeed = buildBackendTimetableSeed({
+      ...source,
+      transitTrips: sortedTrips,
+      transitStopTimes: sortedStopTimes,
+      routeServiceArtifactEvidence,
+      routeServiceStationCatalogEvidence,
+    }, {
+      includeFeedInfo: false,
+      // snapshotSha256 고정 및 행 단위 values() 파서 호환을 위해 단일 행 INSERT를 유지한다.
+      insertBatchSize: 1,
+      excludeServiceCalendarIds: existingCalendarIds,
+      serviceCalendarDayMap: ITX_SERVICE_CALENDAR_DAY_MAP,
+      startDate: earliestServiceDate(source.selectedServiceDates),
+      endDate: latestServiceDate(source.selectedServiceDates),
+      buildNow,
+      timetableArtifactSha256: sha256(sourceBytes),
+      canonicalPackIdentity,
+      stationCatalogPackIdentity,
+    });
+    assertNoIdentityCollisions(baselineSql, itxSeed, baselineLines);
+    plannerIdentity = plannerIdentitySql(source, completeness);
+    subwayTrainIdentity = subwayTrainIdentitySql(baselineSql, baselineLines);
+    subwayFares = officialSubwayFareSql(canonicalPackGzipBytes, baselineSql, {
+      database: canonicalDb,
+      baselineLines,
+    });
+  } finally {
+    canonicalDb?.close();
+    rmSync(canonicalPackDir, { recursive: true, force: true });
+  }
   const accessibility = canonicalAccessibilitySql(reviewedPackBytes, sourceSnapshotsBytes, canonicalPackIdentity);
   const sql = `${baselineSql}${itxSeed.sql}${plannerIdentity.sql}${subwayTrainIdentity}${subwayFares.sql}${accessibility.sql}`;
   const sqlBytes = Buffer.from(sql);
@@ -175,8 +197,8 @@ export function buildServerTimetableSnapshot({
   const snapshotSha256 = sha256(sqlBytes);
   const canonicalStationIds = canonicalStationSet(source);
   const canonicalStationSetHash = sha256(Buffer.from(JSON.stringify(canonicalStationIds)));
-  const baselineCounts = statementCounts(baselineSql);
-  const servicePatternEvidence = representativeServicePatternEvidence(baselineSql, source);
+  const baselineCounts = statementCounts(baselineSql, baselineLines);
+  const servicePatternEvidence = representativeServicePatternEvidence(baselineSql, source, baselineLines);
   const evidenceWithoutHash = {
     schemaVersion: 1,
     artifactKind: ARTIFACT_KIND,
@@ -337,6 +359,7 @@ function validateCanonicalTopologyPack({
     throw new Error("canonical topology pack identity mismatch");
   }
   return {
+    canonicalPackSqliteBytes,
     canonicalPackIdentity: {
       id: topologyEvidence.pack.id,
       sha256: outputSha256,
@@ -351,35 +374,38 @@ function validateCanonicalTopologyPack({
   };
 }
 
-function normalizeSubwayStationIds(sql, canonicalPackGzipBytes, subwayRoster) {
-  const stationMapping = canonicalSubwayStationMapping(canonicalPackGzipBytes, subwayRoster);
-  let normalized = sql;
-  for (const [sourceStationId, canonicalStationId] of stationMapping) {
-    normalized = normalized.replaceAll(`'${sourceStationId}'`, `'${canonicalStationId}'`);
-  }
-  const unresolved = normalized.split("\n")
-    .filter((line) => line.startsWith("INSERT INTO transit_stop_times "))
-    .map((line) => values(line)[2])
-    .filter((stationId) => stationId.startsWith("station-seoul-4-"));
-  if (unresolved.length > 0) {
-    throw new Error(`subway baseline has unmapped canonical stations: ${unresolved[0]}`);
+function normalizeSubwayStationIds(sql, canonicalPackGzipBytes, subwayRoster, sharedDb = null) {
+  const stationMapping = canonicalSubwayStationMapping(canonicalPackGzipBytes, subwayRoster, sharedDb);
+  // 단일 패스 정규식 치환으로 ~50회 전체 문자열 replaceAll 복사를 제거한다.
+  const normalized = sql.replace(/'(station-seoul-4-[^']+)'/g, (match, sourceStationId) => {
+    const mapped = stationMapping.get(sourceStationId);
+    return mapped !== undefined ? `'${mapped}'` : match;
+  });
+  for (const line of normalized.split("\n")) {
+    if (!line.startsWith("INSERT INTO transit_stop_times ")) continue;
+    const stationId = values(line)[2];
+    if (stationId.startsWith("station-seoul-4-")) {
+      throw new Error(`subway baseline has unmapped canonical stations: ${stationId}`);
+    }
   }
   return normalized;
 }
 
-function canonicalSubwayStationMapping(canonicalPackGzipBytes, subwayRoster) {
+function canonicalSubwayStationMapping(canonicalPackGzipBytes, subwayRoster, sharedDb = null) {
   if (!Array.isArray(subwayRoster?.stations) || subwayRoster.stations.length === 0) {
     throw new Error("subway roster stations are required for canonical mapping");
   }
-  const directory = mkdtempSync(path.join(tmpdir(), "server-snapshot-canonical-"));
-  const sqlitePath = path.join(directory, "capital.sqlite");
-  let db;
+  const directory = sharedDb ? null : mkdtempSync(path.join(tmpdir(), "server-snapshot-canonical-"));
+  let db = sharedDb;
   try {
-    writeFileSync(sqlitePath, gunzipWithLimit(canonicalPackGzipBytes, {
-      maxOutputLength: 512 * 1024 * 1024,
-      label: "canonical datapack sqlite",
-    }));
-    db = new DatabaseSync(sqlitePath, { readOnly: true });
+    if (!db) {
+      const sqlitePath = path.join(directory, "capital.sqlite");
+      writeFileSync(sqlitePath, gunzipWithLimit(canonicalPackGzipBytes, {
+        maxOutputLength: 512 * 1024 * 1024,
+        label: "canonical datapack sqlite",
+      }));
+      db = new DatabaseSync(sqlitePath, { readOnly: true });
+    }
     const canonicalStations = db.prepare(`
       SELECT stations.id, stations.name_ko, station_lines.line_sequence
       FROM station_lines
@@ -412,8 +438,10 @@ function canonicalSubwayStationMapping(canonicalPackGzipBytes, subwayRoster) {
     if (error?.message?.startsWith("subway roster")) throw error;
     throw new Error("canonical topology pack SQLite mapping is invalid", { cause: error });
   } finally {
-    db?.close();
-    rmSync(directory, { recursive: true, force: true });
+    if (!sharedDb) {
+      db?.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
   }
 }
 
@@ -429,24 +457,28 @@ function normalizeStationName(value) {
     .toLocaleLowerCase("ko-KR");
 }
 
-function representativeServicePatternEvidence(sql, source) {
-  const trips = sql.split("\n")
-    .filter((line) => line.startsWith("INSERT INTO transit_trips "))
-    .map((line) => {
+function representativeServicePatternEvidence(sql, source, baselineLines = null) {
+  const lines = baselineLines ?? sql.split("\n");
+  const trips = [];
+  const stopsByTrip = new Map();
+  for (const line of lines) {
+    if (line.startsWith("INSERT INTO transit_trips ")) {
       const row = valuesByColumn(line, "transit_trips");
-      return {
+      trips.push({
         id: requiredSqlColumn(row, "id"),
         routeId: requiredSqlColumn(row, "route_id"),
         servicePattern: requiredSqlColumn(row, "service_pattern"),
         directionId: requiredSqlColumn(row, "direction_id"),
-      };
-    });
-  const stopsByTrip = new Map();
-  for (const line of sql.split("\n").filter((value) => value.startsWith("INSERT INTO transit_stop_times "))) {
-    const row = values(line);
-    const stops = stopsByTrip.get(row[0]) ?? [];
-    stops.push({ sequence: Number(row[1]), stationId: row[2] });
-    stopsByTrip.set(row[0], stops);
+      });
+    } else if (line.startsWith("INSERT INTO transit_stop_times ")) {
+      const row = values(line);
+      let stops = stopsByTrip.get(row[0]);
+      if (!stops) {
+        stops = [];
+        stopsByTrip.set(row[0], stops);
+      }
+      stops.push({ sequence: Number(row[1]), stationId: row[2] });
+    }
   }
   const localTrips = trips.filter(({ servicePattern }) => servicePattern === "LOCAL");
   const expressTrips = trips.filter(({ servicePattern }) => servicePattern === "EXPRESS");
@@ -621,9 +653,9 @@ function normalizeBaselineSql(baselineGzipBytes) {
   return value;
 }
 
-function assertNoIdentityCollisions(baselineSql, itxSeed) {
-  const baselineRoutes = insertedIds(baselineSql, "transit_routes");
-  const baselineTrips = insertedIds(baselineSql, "transit_trips");
+function assertNoIdentityCollisions(baselineSql, itxSeed, baselineLines = null) {
+  const baselineRoutes = insertedIds(baselineSql, "transit_routes", baselineLines);
+  const baselineTrips = insertedIds(baselineSql, "transit_trips", baselineLines);
   for (const route of itxSeed.routes) {
     if (baselineRoutes.has(route.id)) throw new Error(`complete seed duplicate route id: ${route.id}`);
   }

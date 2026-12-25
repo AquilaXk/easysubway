@@ -15,7 +15,7 @@ import {
   officialOdFareQuoteSetHash,
 } from "./lib/official-od-fare-evidence.mjs";
 import { SERVICE_DAY_BOUNDARY_SECONDS } from "./lib/service-day-seconds.mjs";
-import { codepointCompare } from "../lib/codepoint-compare.mjs";
+import { codepointCompare, utf8ByteCompare } from "../lib/codepoint-compare.mjs";
 import {
   assertServerRouteCoverageConsumed,
   coverageNodeId,
@@ -225,9 +225,11 @@ function validateSqlite(
       );
     }
 
+    const existingTables = new Set(
+      database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((row) => row.name),
+    );
     for (const tableName of pack.requiredTables) {
-      const table = database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = ?").get(tableName);
-      if (!table) {
+      if (!existingTables.has(tableName)) {
         throw new Error(`${pack.id}@${pack.version} missing required table: ${tableName}`);
       }
     }
@@ -250,7 +252,10 @@ function validateSqlite(
     validateProductionRideEdgeAdjacency(database, pack, requireProduction);
 
     for (const [tableName, minimumRows] of Object.entries(pack.minimumTableRows ?? {})) {
-      const row = database.prepare(`SELECT COUNT(*) AS count FROM ${tableName}`).get();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName)) {
+        throw new Error(`${pack.id}@${pack.version} invalid table name in minimumTableRows: ${tableName}`);
+      }
+      const row = database.prepare(`SELECT COUNT(*) AS count FROM "${tableName}"`).get();
       if (row.count < minimumRows) {
         throw new Error(`${pack.id}@${pack.version} ${tableName} row count ${row.count} is below ${minimumRows}`);
       }
@@ -356,9 +361,17 @@ function validateOfficialOdFareQuoteRows(rows, sourceIds, admissions, pack) {
 }
 
 function validateOfficialOdFareQuoteSets(rows, admissions, pack) {
-  for (const sourceId of new Set(rows.map((row) => row.source_id))) {
+  const rowsBySourceId = new Map();
+  for (const row of rows) {
+    let sourceRows = rowsBySourceId.get(row.source_id);
+    if (!sourceRows) {
+      sourceRows = [];
+      rowsBySourceId.set(row.source_id, sourceRows);
+    }
+    sourceRows.push(row);
+  }
+  for (const [sourceId, sourceRows] of rowsBySourceId) {
     const admission = admissions.get(sourceId);
-    const sourceRows = rows.filter((row) => row.source_id === sourceId);
     if (sourceRows.length !== admission.quoteCount) {
       throw new Error(`${pack.id}@${pack.version} official OD fare quote count must match admission`);
     }
@@ -449,50 +462,76 @@ function validateTransitSchedule(database, pack, routePresence = null) {
   const trips = database
     .prepare("SELECT id, route_id, service_id FROM transit_trips ORDER BY id")
     .all();
-  for (const trip of trips) {
-    const calendar = calendars.get(trip.service_id);
-    if (!calendar || !serviceCalendarHasActiveDate(calendar, calendarDateAddsByService.get(trip.service_id) ?? [])) {
-      throw new Error(`${pack.id}@${pack.version} transit_trips service_id is not active: ${trip.id}`);
+  // PRIMARY KEY (trip_id, stop_sequence) B-tree 순서대로 단일 스트리밍 패스 병합 조인해
+  // trip별 N+1 쿼리·statement 재컴파일과 assertLaunchScopeLinesHaveTimetableTrips 중복 스캔을 제거한다.
+  const stopTimesIter = database
+    .prepare(
+      `
+      SELECT trip_id, stop_sequence, station_id, line_id, arrival_seconds, departure_seconds
+      FROM transit_stop_times
+      ORDER BY trip_id, stop_sequence
+    `,
+    )
+    .iterate();
+  let currentStop = stopTimesIter.next();
+  const tripCountByLine = new Map();
+  const stopTimeCountByLine = new Map();
+  try {
+    for (const trip of trips) {
+      const calendar = calendars.get(trip.service_id);
+      if (!calendar || !serviceCalendarHasActiveDate(calendar, calendarDateAddsByService.get(trip.service_id) ?? [])) {
+        throw new Error(`${pack.id}@${pack.version} transit_trips service_id is not active: ${trip.id}`);
+      }
+      const route = routes.get(trip.route_id);
+      if (!route) {
+        throw new Error(`${pack.id}@${pack.version} transit_trips route_id is missing: ${trip.id}`);
+      }
+      tripCountByLine.set(route.line_id, (tripCountByLine.get(route.line_id) ?? 0) + 1);
+      while (!currentStop.done && utf8ByteCompare(currentStop.value.trip_id, trip.id) < 0) {
+        const orphanLineId = currentStop.value.line_id;
+        stopTimeCountByLine.set(orphanLineId, (stopTimeCountByLine.get(orphanLineId) ?? 0) + 1);
+        currentStop = stopTimesIter.next();
+      }
+      let stopCount = 0;
+      let previousSequence = 0;
+      let previousDeparture = -1;
+      let firstViolation = null;
+      while (!currentStop.done && currentStop.value.trip_id === trip.id) {
+        const stopTime = currentStop.value;
+        stopCount += 1;
+        stopTimeCountByLine.set(stopTime.line_id, (stopTimeCountByLine.get(stopTime.line_id) ?? 0) + 1);
+        if (firstViolation === null) {
+          if (stopTime.stop_sequence <= previousSequence) {
+            firstViolation = `${pack.id}@${pack.version} transit_stop_times stop_sequence must be strictly increasing: ${trip.id}`;
+          } else if (stopTime.arrival_seconds > stopTime.departure_seconds) {
+            firstViolation = `${pack.id}@${pack.version} transit_stop_times arrival_seconds must be <= departure_seconds: ${trip.id}`;
+          } else if (stopTime.arrival_seconds < previousDeparture) {
+            firstViolation = `${pack.id}@${pack.version} transit_stop_times must be monotonic: ${trip.id}`;
+          } else if (stopTime.arrival_seconds < SERVICE_DAY_BOUNDARY_SECONDS || stopTime.departure_seconds < SERVICE_DAY_BOUNDARY_SECONDS) {
+            // #918: 03:00(운행일 경계) 전 시각은 전날 운행일의 24시 이후 초로 실어야 한다. 0시대 값이 남으면 기관과 상관없이 거부한다.
+            firstViolation = `${pack.id}@${pack.version} transit_stop_times must not precede the 03:00 service-day boundary: ${trip.id}`;
+          } else if (stopTime.line_id !== route.line_id) {
+            firstViolation = `${pack.id}@${pack.version} transit_stop_times line_id must match route line_id: ${trip.id}`;
+          }
+          previousSequence = stopTime.stop_sequence;
+          previousDeparture = stopTime.departure_seconds;
+        }
+        currentStop = stopTimesIter.next();
+      }
+      if (stopCount < 2) {
+        throw new Error(`${pack.id}@${pack.version} transit_trips must have at least 2 stop_times: ${trip.id}`);
+      }
+      if (firstViolation !== null) {
+        throw new Error(firstViolation);
+      }
     }
-    const route = routes.get(trip.route_id);
-    if (!route) {
-      throw new Error(`${pack.id}@${pack.version} transit_trips route_id is missing: ${trip.id}`);
+    while (!currentStop.done) {
+      const remainingLineId = currentStop.value.line_id;
+      stopTimeCountByLine.set(remainingLineId, (stopTimeCountByLine.get(remainingLineId) ?? 0) + 1);
+      currentStop = stopTimesIter.next();
     }
-    const stopTimes = database
-      .prepare(
-        `
-        SELECT stop_sequence, station_id, line_id, arrival_seconds, departure_seconds
-        FROM transit_stop_times
-        WHERE trip_id = ?
-        ORDER BY stop_sequence
-      `,
-      )
-      .all(trip.id);
-    if (stopTimes.length < 2) {
-      throw new Error(`${pack.id}@${pack.version} transit_trips must have at least 2 stop_times: ${trip.id}`);
-    }
-    let previousSequence = 0;
-    let previousDeparture = -1;
-    for (const stopTime of stopTimes) {
-      if (stopTime.stop_sequence <= previousSequence) {
-        throw new Error(`${pack.id}@${pack.version} transit_stop_times stop_sequence must be strictly increasing: ${trip.id}`);
-      }
-      if (stopTime.arrival_seconds > stopTime.departure_seconds) {
-        throw new Error(`${pack.id}@${pack.version} transit_stop_times arrival_seconds must be <= departure_seconds: ${trip.id}`);
-      }
-      if (stopTime.arrival_seconds < previousDeparture) {
-        throw new Error(`${pack.id}@${pack.version} transit_stop_times must be monotonic: ${trip.id}`);
-      }
-      // #918: 03:00(운행일 경계) 전 시각은 전날 운행일의 24시 이후 초로 실어야 한다. 0시대 값이 남으면 기관과 상관없이 거부한다.
-      if (stopTime.arrival_seconds < SERVICE_DAY_BOUNDARY_SECONDS || stopTime.departure_seconds < SERVICE_DAY_BOUNDARY_SECONDS) {
-        throw new Error(`${pack.id}@${pack.version} transit_stop_times must not precede the 03:00 service-day boundary: ${trip.id}`);
-      }
-      if (stopTime.line_id !== route.line_id) {
-        throw new Error(`${pack.id}@${pack.version} transit_stop_times line_id must match route line_id: ${trip.id}`);
-      }
-      previousSequence = stopTime.stop_sequence;
-      previousDeparture = stopTime.departure_seconds;
-    }
+  } finally {
+    stopTimesIter.return?.();
   }
 
   if (hasTable(database, "transit_frequencies")) {
@@ -511,11 +550,23 @@ function validateTransitSchedule(database, pack, routePresence = null) {
   }
 
   if (routePresence !== null) {
-    assertLaunchScopeLinesHaveTimetableTrips({ database, pack, nationwide: routePresence.nationwide });
+    assertLaunchScopeLinesHaveTimetableTrips({
+      database,
+      pack,
+      nationwide: routePresence.nationwide,
+      tripCountByLine,
+      stopTimeCountByLine,
+    });
   }
 }
 
-export function assertLaunchScopeLinesHaveTimetableTrips({ database, pack, nationwide }) {
+export function assertLaunchScopeLinesHaveTimetableTrips({
+  database,
+  pack,
+  nationwide,
+  tripCountByLine = null,
+  stopTimeCountByLine = null,
+}) {
   if (typeof nationwide !== "boolean") {
     throw new Error("launch-scope line timetable presence nationwide flag is required");
   }
@@ -529,7 +580,7 @@ export function assertLaunchScopeLinesHaveTimetableTrips({ database, pack, natio
       ...(pack.verifiedAccessibilityScope?.includedLineIds ?? []),
     ]),
   ].sort(codepointCompare);
-  const tripCountByLine = new Map(
+  const resolvedTripCounts = tripCountByLine ?? new Map(
     database
       .prepare(
         `
@@ -542,7 +593,7 @@ export function assertLaunchScopeLinesHaveTimetableTrips({ database, pack, natio
       .all()
       .map((row) => [row.line_id, Number(row.trip_count)]),
   );
-  const stopTimeCountByLine = new Map(
+  const resolvedStopTimeCounts = stopTimeCountByLine ?? new Map(
     database
       .prepare(
         `
@@ -555,7 +606,7 @@ export function assertLaunchScopeLinesHaveTimetableTrips({ database, pack, natio
       .map((row) => [row.line_id, Number(row.stop_time_count)]),
   );
   const missingLineIds = launchScopeLineIds.filter(
-    (lineId) => (tripCountByLine.get(lineId) ?? 0) === 0 || (stopTimeCountByLine.get(lineId) ?? 0) === 0,
+    (lineId) => (resolvedTripCounts.get(lineId) ?? 0) === 0 || (resolvedStopTimeCounts.get(lineId) ?? 0) === 0,
   );
   if (missingLineIds.length > 0) {
     throw new Error(
@@ -857,6 +908,8 @@ export {
   resolveRoutePresenceScope,
   stationLineNodeFromEdgeEndpoint,
   validateProductionRideEdgeAdjacency,
+  validateSqlite,
+  validateTransitSchedule,
 };
 
 if (isMainModule(import.meta.url)) {

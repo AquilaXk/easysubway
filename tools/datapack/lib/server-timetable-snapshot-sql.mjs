@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { gunzipWithLimit } from "./bounded-zlib.mjs";
 import { approvedLegacyGovernanceBinding } from "../legacy-source-governance.mjs";
-import { codepointCompare } from "../../lib/codepoint-compare.mjs";
+import { codepointCompare, utf8ByteCompare } from "../../lib/codepoint-compare.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 export function parseJson(bytes, label) {
@@ -279,8 +279,9 @@ export function plannerIdentitySql(source, completeness) {
   return { sql: `${[...trainUpdates, ...fareStatements].join("\n")}\n`, fareCount: fareRows.length };
 }
 
-export function subwayTrainIdentitySql(baselineSql) {
-  const statements = baselineSql.split("\n")
+export function subwayTrainIdentitySql(baselineSql, baselineLines = null) {
+  const lines = baselineLines ?? baselineSql.split("\n");
+  const statements = lines
     .filter((line) => line.startsWith("INSERT INTO transit_trips "))
     .map((line) => requiredSqlColumn(valuesByColumn(line, "transit_trips"), "id"))
     .map((tripId) => {
@@ -294,51 +295,91 @@ export function subwayTrainIdentitySql(baselineSql) {
   return `${statements.join("\n")}\n`;
 }
 
-export function officialSubwayFareSql(canonicalPackGzipBytes, baselineSql) {
-  const directory = mkdtempSync(path.join(tmpdir(), "server-snapshot-fares-"));
-  const sqlitePath = path.join(directory, "capital.sqlite");
-  let db;
+export function officialSubwayFareSql(
+  canonicalPackGzipBytes,
+  baselineSql,
+  { database: sharedDb = null, baselineLines = null } = {},
+) {
+  const directory = sharedDb ? null : mkdtempSync(path.join(tmpdir(), "server-snapshot-fares-"));
+  let db = sharedDb;
   try {
-    writeFileSync(sqlitePath, gunzipWithLimit(canonicalPackGzipBytes, {
-      maxOutputLength: 512 * 1024 * 1024,
-      label: "canonical datapack sqlite",
-    }));
-    db = new DatabaseSync(sqlitePath, { readOnly: true });
+    if (!db) {
+      const sqlitePath = path.join(directory, "capital.sqlite");
+      writeFileSync(sqlitePath, gunzipWithLimit(canonicalPackGzipBytes, {
+        maxOutputLength: 512 * 1024 * 1024,
+        label: "canonical datapack sqlite",
+      }));
+      db = new DatabaseSync(sqlitePath, { readOnly: true });
+    }
     const quotes = db.prepare(`
       SELECT origin_station_id, destination_station_id, gnrl_card_fare, source_id, snapshot_id
       FROM official_od_fare_quotes
       WHERE gnrl_card_fare > 0
       ORDER BY origin_station_id, destination_station_id
     `).all();
+    // 출발역별로 quotes를 색인(각 버킷은 destination_station_id BINARY 정렬 유지)해
+    // O(T * Q * S) 3중 스캔을 O(Q + T * (S log S + Q_trip))로 줄이면서 SQL 바이트 순서를 그대로 보존한다.
+    const quotesByOrigin = new Map();
+    for (const quote of quotes) {
+      let bucket = quotesByOrigin.get(quote.origin_station_id);
+      if (!bucket) {
+        bucket = [];
+        quotesByOrigin.set(quote.origin_station_id, bucket);
+      }
+      bucket.push(quote);
+    }
     const stopsByTrip = new Map();
-    for (const line of baselineSql.split("\n").filter((value) => value.startsWith("INSERT INTO transit_stop_times "))) {
+    const lines = baselineLines ?? baselineSql.split("\n");
+    for (const line of lines) {
+      if (!line.startsWith("INSERT INTO transit_stop_times ")) continue;
       const [tripId, stopSequence, stationId] = values(line);
-      const stops = stopsByTrip.get(tripId) ?? [];
+      let stops = stopsByTrip.get(tripId);
+      if (!stops) {
+        stops = [];
+        stopsByTrip.set(tripId, stops);
+      }
       stops.push({ sequence: Number(stopSequence), stationId });
-      stopsByTrip.set(tripId, stops);
     }
     const rows = [];
     for (const [tripId, stops] of [...stopsByTrip].sort(([left], [right]) => codepointCompare(left, right))) {
       const stationIds = orderedStationIds(stops);
-      for (const quote of quotes) {
-        const originIndex = stationIds.indexOf(quote.origin_station_id);
-        const destinationIndex = stationIds.indexOf(quote.destination_station_id);
-        if (originIndex < 0 || destinationIndex <= originIndex) continue;
-        rows.push(
-          "INSERT INTO transit_trip_official_fares "
-            + "(trip_id, origin_station_id, destination_station_id, adult_fare_won, currency, source_id, source_snapshot_id) "
-            + `VALUES (${sqlText(tripId, "fare trip id")}, ${sqlText(quote.origin_station_id, "fare origin")}, `
-            + `${sqlText(quote.destination_station_id, "fare destination")}, ${Number(quote.gnrl_card_fare)}, 'KRW', `
-            + `${sqlText(quote.source_id, "fare source")}, ${sqlText(quote.snapshot_id, "fare snapshot id")});`,
-        );
+      // 기존 stationIds.indexOf()와 동일하게 각 역의 최초 등장 인덱스를 저장한다.
+      const firstIndexByStation = new Map();
+      for (let idx = 0; idx < stationIds.length; idx += 1) {
+        const sid = stationIds[idx];
+        if (!firstIndexByStation.has(sid)) firstIndexByStation.set(sid, idx);
+      }
+      const tripOrigins = [];
+      for (const sid of firstIndexByStation.keys()) {
+        if (quotesByOrigin.has(sid)) tripOrigins.push(sid);
+      }
+      tripOrigins.sort(utf8ByteCompare);
+      const tripIdSql = sqlText(tripId, "fare trip id");
+      for (const originStationId of tripOrigins) {
+        const originIndex = firstIndexByStation.get(originStationId);
+        const originQuotes = quotesByOrigin.get(originStationId);
+        for (let i = 0; i < originQuotes.length; i += 1) {
+          const quote = originQuotes[i];
+          const destinationIndex = firstIndexByStation.get(quote.destination_station_id);
+          if (destinationIndex === undefined || destinationIndex <= originIndex) continue;
+          rows.push(
+            "INSERT INTO transit_trip_official_fares "
+              + "(trip_id, origin_station_id, destination_station_id, adult_fare_won, currency, source_id, source_snapshot_id) "
+              + `VALUES (${tripIdSql}, ${sqlText(quote.origin_station_id, "fare origin")}, `
+              + `${sqlText(quote.destination_station_id, "fare destination")}, ${Number(quote.gnrl_card_fare)}, 'KRW', `
+              + `${sqlText(quote.source_id, "fare source")}, ${sqlText(quote.snapshot_id, "fare snapshot id")});`,
+          );
+        }
       }
     }
     return { sql: rows.length === 0 ? "" : `${rows.join("\n")}\n`, fareCount: rows.length };
   } catch (error) {
     throw new Error("canonical official subway fare materialization failed", { cause: error });
   } finally {
-    db?.close();
-    rmSync(directory, { recursive: true, force: true });
+    if (!sharedDb) {
+      db?.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
   }
 }
 
@@ -359,7 +400,20 @@ export function orderedStationIds(stops = []) {
     .map(({ stationId }) => stationId);
 }
 
-export function statementCounts(sql) {
+export function statementCounts(sql, baselineLines = null) {
+  if (baselineLines !== null) {
+    let calendars = 0;
+    let routes = 0;
+    let trips = 0;
+    let stopTimes = 0;
+    for (const line of baselineLines) {
+      if (line.startsWith("INSERT INTO service_calendars (")) calendars += 1;
+      else if (line.startsWith("INSERT INTO transit_routes (")) routes += 1;
+      else if (line.startsWith("INSERT INTO transit_trips (")) trips += 1;
+      else if (line.startsWith("INSERT INTO transit_stop_times (")) stopTimes += 1;
+    }
+    return { calendars, routes, trips, stopTimes };
+  }
   const count = (table) => (sql.match(new RegExp(`INSERT INTO ${table} \\(`, "g")) ?? []).length;
   return {
     calendars: count("service_calendars"),
@@ -369,10 +423,12 @@ export function statementCounts(sql) {
   };
 }
 
-export function insertedIds(sql, table) {
+export function insertedIds(sql, table, baselineLines = null) {
   const ids = new Set();
-  for (const line of sql.split("\n").filter((value) => value.startsWith(`INSERT INTO ${table} `))) {
-    ids.add(values(line)[0]);
+  const prefix = `INSERT INTO ${table} `;
+  const lines = baselineLines ?? sql.split("\n");
+  for (const line of lines) {
+    if (line.startsWith(prefix)) ids.add(values(line)[0]);
   }
   return ids;
 }

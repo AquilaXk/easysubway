@@ -1,4 +1,5 @@
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
+import { utf8ByteCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const DOMAINS = new Set(["FACILITY", "TRANSFER"]);
@@ -291,7 +292,7 @@ function compareStationLines(left, right) {
 }
 
 function compareBytes(left, right) {
-  return Buffer.compare(Buffer.from(left), Buffer.from(right));
+  return utf8ByteCompare(left, right);
 }
 
 function assertNonBlank(value, label) {

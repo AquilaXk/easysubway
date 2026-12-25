@@ -2,6 +2,7 @@ import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 
+import { utf8ByteCompare } from "../../lib/codepoint-compare.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 import {
   canonicalJson,
@@ -333,5 +334,5 @@ export function canonicalObject(value) {
 }
 
 export function bytewise(left, right) {
-  return Buffer.compare(Buffer.from(left), Buffer.from(right));
+  return utf8ByteCompare(left, right);
 }

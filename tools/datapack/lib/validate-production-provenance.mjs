@@ -794,8 +794,15 @@ function approvedMovementPathwayStationLines(database, sourceById) {
     }
   }
 
+  const nodesByStation = new Map();
   const platformGroups = new Map();
   for (const node of nodes) {
+    let stationNodes = nodesByStation.get(node.station_id);
+    if (!stationNodes) {
+      stationNodes = [];
+      nodesByStation.set(node.station_id, stationNodes);
+    }
+    stationNodes.push(node);
     if (String(node.node_type ?? "").toUpperCase() !== "PLATFORM" || !node.line_id) {
       continue;
     }
@@ -806,18 +813,18 @@ function approvedMovementPathwayStationLines(database, sourceById) {
   }
   for (const [stationLineKey, platformNodeIds] of platformGroups) {
     const [stationId, lineId] = stationLineKey.split("|");
-    const allowedNodeIds = new Set(
-      nodes
-        .filter((node) => node.station_id === stationId && (!node.line_id || node.line_id === lineId))
-        .map((node) => node.id),
-    );
-    const surfaceNodeIds = nodes
-      .filter(
-        (node) =>
-          allowedNodeIds.has(node.id) &&
-          ["ENTRANCE", "EXIT"].includes(String(node.node_type ?? "").toUpperCase()),
-      )
-      .map((node) => node.id);
+    const stationNodes = nodesByStation.get(stationId) ?? [];
+    const allowedNodeIds = new Set();
+    const surfaceNodeIds = [];
+    for (const node of stationNodes) {
+      if (!node.line_id || node.line_id === lineId) {
+        allowedNodeIds.add(node.id);
+        const nodeType = String(node.node_type ?? "").toUpperCase();
+        if (nodeType === "ENTRANCE" || nodeType === "EXIT") {
+          surfaceNodeIds.push(node.id);
+        }
+      }
+    }
     if (pathwayReachable(surfaceNodeIds, new Set(platformNodeIds), adjacency, allowedNodeIds)) {
       approvedEntryMovementStationLines.add(stationLineKey);
     }
@@ -832,8 +839,8 @@ function approvedMovementPathwayStationLines(database, sourceById) {
 function pathwayReachable(startNodeIds, targetNodeIds, adjacency, allowedNodeIds) {
   const queue = [...startNodeIds];
   const visited = new Set(queue);
-  while (queue.length > 0) {
-    const nodeId = queue.shift();
+  for (let head = 0; head < queue.length; head += 1) {
+    const nodeId = queue[head];
     if (targetNodeIds.has(nodeId)) {
       return true;
     }

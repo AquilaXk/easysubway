@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { constants, zstdCompressSync } from "node:zlib";
 
+import { utf8ByteCompare } from "../lib/codepoint-compare.mjs";
 import { deriveBundleEdgeProvenance } from "./lib/bundle-edge-provenance.mjs";
 import { admittedItxTimetableSource, buildItxTimetableRows } from "./lib/datapack-itx-admission.mjs";
 import { insertCapitalSubwayFareRows, insertItxFareQuotes, loadCapitalSubwayFareRules } from "./lib/fare-source-rules.mjs";
@@ -195,11 +196,11 @@ export async function serializeArtifactComponents({
     await writeFile(snapshot, sourceBytes, { flag: "wx" });
     sourceDb = new DatabaseSync(snapshot, { open: true, readOnly: true });
     if (sourceDb.prepare("PRAGMA user_version").get().user_version !== sourceSchema.sqliteUserVersion) throw new Error("source SQLite user_version mismatch");
-    validateSourceSchema(sourceDb, sourceSchemaBytes);
+    validateSourceSchema(sourceDb, sourceSchemaBytes, snapshot);
     const stationSetSha256 = stationSetDigest(sourceDb);
     validateBundleReferences(sourceDb, layout.serverRouteBundle);
     await emitMap(temp, sourceDb, ids, stationSetSha256, buildContract, mapAssets);
-    await emitCatalog(temp, sourceDb, ids, stationSetSha256);
+    await emitCatalog(temp, sourceDb, ids, stationSetSha256, snapshot);
     await emitServer(temp, sourceDb, ids, stationSetSha256, buildSpec, buildSpecBytes, layout, buildContract, {
       evaluationAt,
       stationLineInput,
@@ -211,7 +212,7 @@ export async function serializeArtifactComponents({
       transferStairAccess,
       itxTimetable,
       capitalSubwayFareRules,
-    });
+    }, snapshot);
     sourceDb.close(); sourceDb = undefined;
     await Promise.all([snapshot, `${snapshot}-wal`, `${snapshot}-shm`].map((file) => rm(file, { force: true })));
     await validateOutput(temp);
@@ -235,7 +236,7 @@ function validateFixedContracts(layout, build, sourceSchema, sourceSchemaBytes) 
   if (Number(process.versions.node.split(".")[0]) !== 24 || !raw(process.versions.node, "process.versions.node") || !raw(process.versions.zstd, "process.versions.zstd")) throw new Error("Node 24 Zstd runtime is required");
 }
 
-function validateSourceSchema(source, sourceSchemaBytes) {
+function validateSourceSchema(source, sourceSchemaBytes, sourcePath = null) {
   const canonical = new DatabaseSync(":memory:");
   try {
     canonical.exec(Buffer.from(sourceSchemaBytes).toString("utf8"));
@@ -245,17 +246,27 @@ function validateSourceSchema(source, sourceSchemaBytes) {
       const foreignKeys = (db) => db.prepare(`PRAGMA foreign_key_list(${quote(table)})`).all().map((foreign) => ({ id: foreign.id, seq: foreign.seq, table: foreign.table, from: foreign.from, to: foreign.to, on_update: foreign.on_update, on_delete: foreign.on_delete, match: foreign.match }));
       if (canonicalJson(columns(source)) !== canonicalJson(columns(canonical)) || canonicalJson(foreignKeys(source)) !== canonicalJson(foreignKeys(canonical)) || canonicalJson(groupedForeignKeys(source, table)) !== canonicalJson(groupedForeignKeys(canonical, table))) throw new Error("source schema mismatch");
     }
+    if (sourcePath !== null) {
+      canonical.exec(`ATTACH DATABASE ${sqlLiteral(sourcePath)} AS src`);
+    }
     canonical.exec("PRAGMA foreign_keys=OFF; BEGIN");
     try {
       for (const table of tables) {
         const columns = canonical.prepare(`PRAGMA table_xinfo(${quote(table)})`).all().filter((column) => !column.hidden).map((column) => column.name);
-        const insert = canonical.prepare(`INSERT INTO ${quote(table)} VALUES(${columns.map(() => "?").join(",")})`);
-        for (const row of source.prepare(`SELECT ${columns.map(quote).join(",")} FROM ${quote(table)}`).all()) insert.run(...columns.map((column) => row[column]));
+        const colList = columns.map(quote).join(",");
+        if (sourcePath !== null) {
+          canonical.exec(`INSERT INTO main.${quote(table)} (${colList}) SELECT ${colList} FROM src.${quote(table)}`);
+        } else {
+          const insert = canonical.prepare(`INSERT INTO ${quote(table)} VALUES(${columns.map(() => "?").join(",")})`);
+          for (const row of source.prepare(`SELECT ${colList} FROM ${quote(table)}`).iterate()) insert.run(...columns.map((column) => row[column]));
+        }
       }
       canonical.exec("COMMIT");
     } catch (error) {
       canonical.exec("ROLLBACK");
       throw error;
+    } finally {
+      if (sourcePath !== null) canonical.exec("DETACH DATABASE src");
     }
     if (canonical.prepare("PRAGMA foreign_key_check").all().length) throw new Error("source foreign key mismatch");
   } finally {
@@ -276,13 +287,25 @@ async function emitMap(out, db, ids, stationSetSha256, build, mapAssets) {
   const stationIds = new Set(db.prepare("SELECT id FROM stations").all().map((row) => row.id));
   if (rows.some((row) => !stationIds.has(row.stationId))) throw new Error("map station is missing");
   const lineIds = new Set(rows.map((row) => row.lineId));
-  for (const row of db.prepare("SELECT line_id,svg_color FROM route_map_line_tracks WHERE region='수도권'").all()) lineIds.add(row.line_id);
+  const trackColorsByLine = new Map();
+  for (const row of db.prepare("SELECT line_id, svg_color FROM route_map_line_tracks WHERE region='수도권' ORDER BY line_id COLLATE BINARY, svg_color COLLATE BINARY").all()) {
+    lineIds.add(row.line_id);
+    if (row.svg_color !== "") {
+      let colors = trackColorsByLine.get(row.line_id);
+      if (!colors) {
+        colors = new Set();
+        trackColorsByLine.set(row.line_id, colors);
+      }
+      colors.add(row.svg_color);
+    }
+  }
+  const lineColorById = new Map(db.prepare("SELECT id, color FROM lines").all().map((row) => [row.id, row.color]));
   const lineStyles = [...lineIds].sort(bytes).map((lineId) => {
-    const colors = db.prepare("SELECT DISTINCT svg_color FROM route_map_line_tracks WHERE region='수도권' AND line_id=? AND svg_color<>'' ORDER BY svg_color COLLATE BINARY").all(lineId).map((row) => row.svg_color);
-    const line = db.prepare("SELECT color FROM lines WHERE id=?").get(lineId);
-    if (!line) throw new Error("map line is missing");
-    if (colors.length > 1) throw new Error("map line requires one svg color");
-    return { lineId, color: colors[0] ?? line.color };
+    if (!lineColorById.has(lineId)) throw new Error("map line is missing");
+    const colors = trackColorsByLine.get(lineId);
+    if (colors && colors.size > 1) throw new Error("map line requires one svg color");
+    const firstColor = colors ? colors.values().next().value : undefined;
+    return { lineId, color: firstColor ?? lineColorById.get(lineId) };
   });
   const displayed = new Map();
   for (const row of rows) {
@@ -299,20 +322,28 @@ async function emitMap(out, db, ids, stationSetSha256, build, mapAssets) {
   validateArtifactComponentManifest(manifest, stationSetSha256); await json(path.join(artifact, "manifest.json"), manifest);
 }
 
-async function emitCatalog(out, source, ids, stationSetSha256) {
+async function emitCatalog(out, source, ids, stationSetSha256, sourcePath = null) {
   const artifact = path.join(out, "station-catalog-pack"); const file = path.join(artifact, "payload/catalog.sqlite"); await mkdir(path.dirname(file), { recursive: true });
   const target = new DatabaseSync(file); sqliteProfile(target);
   target.exec("CREATE TABLE stations(id TEXT NOT NULL PRIMARY KEY,name_ko TEXT NOT NULL,name_en TEXT NOT NULL DEFAULT '',name_sub TEXT NOT NULL DEFAULT '',normalized_name TEXT NOT NULL,region TEXT NOT NULL DEFAULT ''); CREATE TABLE station_aliases(station_id TEXT NOT NULL,alias TEXT NOT NULL,normalized_alias TEXT NOT NULL,FOREIGN KEY(station_id) REFERENCES stations(id)); CREATE TABLE lines(id TEXT NOT NULL PRIMARY KEY,name_ko TEXT NOT NULL,name_en TEXT NOT NULL DEFAULT ''); CREATE TABLE station_lines(station_id TEXT NOT NULL,line_id TEXT NOT NULL,station_code TEXT NOT NULL DEFAULT '',line_sequence INTEGER NOT NULL,PRIMARY KEY(station_id,line_id),FOREIGN KEY(station_id) REFERENCES stations(id),FOREIGN KEY(line_id) REFERENCES lines(id)); CREATE TABLE station_contacts(station_id TEXT NOT NULL,line_id TEXT NOT NULL,phone TEXT NOT NULL,phone_raw TEXT NOT NULL,source_snapshot_id TEXT NOT NULL,PRIMARY KEY(station_id,line_id),FOREIGN KEY(station_id) REFERENCES stations(id),FOREIGN KEY(line_id) REFERENCES lines(id)); CREATE TABLE transfer_guide_sources(source_snapshot_id TEXT NOT NULL PRIMARY KEY,dataset_label TEXT NOT NULL,attribution TEXT NOT NULL,raw_sha256 TEXT NOT NULL CHECK(length(raw_sha256)=64 AND raw_sha256 NOT GLOB '*[^0-9a-f]*')); CREATE TABLE transfer_guide_steps(station_id TEXT NOT NULL,from_line_id TEXT NOT NULL,from_prev_station_id TEXT NOT NULL,to_line_id TEXT NOT NULL,to_next_station_id TEXT NOT NULL,step_order INTEGER NOT NULL CHECK(step_order>=1),detail TEXT NOT NULL CHECK(length(detail)>0),source_snapshot_id TEXT NOT NULL,PRIMARY KEY(station_id,from_line_id,from_prev_station_id,to_line_id,to_next_station_id,step_order),FOREIGN KEY(station_id) REFERENCES stations(id),FOREIGN KEY(from_line_id) REFERENCES lines(id),FOREIGN KEY(from_prev_station_id) REFERENCES stations(id),FOREIGN KEY(to_line_id) REFERENCES lines(id),FOREIGN KEY(to_next_station_id) REFERENCES stations(id),FOREIGN KEY(source_snapshot_id) REFERENCES transfer_guide_sources(source_snapshot_id))");
-  project(source, target, "stations", ["id", "name_ko", "name_en", "name_sub", "normalized_name", "region"], ["id"]); project(source, target, "station_aliases", ["station_id", "alias", "normalized_alias"], ["station_id", "alias", "normalized_alias"]); project(source, target, "lines", ["id", "name_ko", "name_en"], ["id"]); project(source, target, "station_lines", ["station_id", "line_id", "station_code", "line_sequence"], ["station_id", "line_id"]);
-  project(source, target, "station_contacts", ["station_id", "line_id", "phone", "phone_raw", "source_snapshot_id"], ["station_id", "line_id"]);
-  project(source, target, "transfer_guide_sources", ["source_snapshot_id", "dataset_label", "attribution", "raw_sha256"], ["source_snapshot_id"]);
-  project(source, target, "transfer_guide_steps", ["station_id", "from_line_id", "from_prev_station_id", "to_line_id", "to_next_station_id", "step_order", "detail", "source_snapshot_id"], ["station_id", "from_line_id", "from_prev_station_id", "to_line_id", "to_next_station_id", "step_order"]);
+  if (sourcePath !== null) target.exec(`ATTACH DATABASE ${sqlLiteral(sourcePath)} AS src`);
+  try {
+    project(source, target, "stations", ["id", "name_ko", "name_en", "name_sub", "normalized_name", "region"], ["id"], sourcePath !== null);
+    project(source, target, "station_aliases", ["station_id", "alias", "normalized_alias"], ["station_id", "alias", "normalized_alias"], sourcePath !== null);
+    project(source, target, "lines", ["id", "name_ko", "name_en"], ["id"], sourcePath !== null);
+    project(source, target, "station_lines", ["station_id", "line_id", "station_code", "line_sequence"], ["station_id", "line_id"], sourcePath !== null);
+    project(source, target, "station_contacts", ["station_id", "line_id", "phone", "phone_raw", "source_snapshot_id"], ["station_id", "line_id"], sourcePath !== null);
+    project(source, target, "transfer_guide_sources", ["source_snapshot_id", "dataset_label", "attribution", "raw_sha256"], ["source_snapshot_id"], sourcePath !== null);
+    project(source, target, "transfer_guide_steps", ["station_id", "from_line_id", "from_prev_station_id", "to_line_id", "to_next_station_id", "step_order", "detail", "source_snapshot_id"], ["station_id", "from_line_id", "from_prev_station_id", "to_line_id", "to_next_station_id", "step_order"], sourcePath !== null);
+  } finally {
+    if (sourcePath !== null) target.exec("DETACH DATABASE src");
+  }
   finishSqlite(target); target.close(); await normalizeHeader(file);
   const manifest = { manifestVersion: 1, artifactKind: "station-catalog-pack", catalogPackId: ids.catalogPackId, stationSetSha256, payloadSha256: await inventory(artifact, new Set(["payload/catalog.sqlite"])) };
   validateArtifactComponentManifest(manifest, stationSetSha256); await json(path.join(artifact, "manifest.json"), manifest);
 }
 
-async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSpecBytes, layout, build, evidenceInput) {
+async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSpecBytes, layout, build, evidenceInput, sourcePath = null) {
   const isNationwide = buildSpec.productionScopeId === "nationwide_routing_android_v1"
     || buildSpec.candidateId?.startsWith("nationwide-candidate");
   const artifact = path.join(out, "server-route-bundle"); const payload = path.join(artifact, "payload"); await mkdir(payload, { recursive: true }); const hashes = {};
@@ -341,8 +372,13 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
     const present = new Set([...Object.keys(REFERENCES), ...owned]);
     const selected = new Map([...present].map((table) => [table, REFERENCES[table] ?? tableColumns(source, table)]));
     const requiredKeys = requiredUniqueKeys(source, present, selected);
-    for (const [table, columns] of Object.entries(REFERENCES)) copyTable(source, target, table, columns, present, selected, requiredKeys.get(table));
-    for (const table of owned) copyTable(source, target, table, undefined, present, selected, requiredKeys.get(table));
+    if (sourcePath !== null) target.exec(`ATTACH DATABASE ${sqlLiteral(sourcePath)} AS src`);
+    try {
+      for (const [table, columns] of Object.entries(REFERENCES)) copyTable(source, target, table, columns, present, selected, requiredKeys.get(table), sourcePath !== null);
+      for (const table of owned) copyTable(source, target, table, undefined, present, selected, requiredKeys.get(table), sourcePath !== null);
+    } finally {
+      if (sourcePath !== null) target.exec("DETACH DATABASE src");
+    }
     if (name === "timetable") insertItxTimetableRows(target, source, evidenceInput.itxTimetable);
     if (name === "fare") {
       if (evidenceInput.capitalSubwayFareRules) {
@@ -367,6 +403,10 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
         sourceSetSha256: buildSpec.sourceSnapshotSetHash,
         topologySha256: hashes.topologySha256,
         skipSourceProjection: Boolean(evidenceInput.skipSourceProjection),
+        precomputedMaterialization: {
+          materialization: provisionalEvidence.materialization,
+          materializationJson: provisionalEvidence.materializationJson,
+        },
       });
       assertBlockedEdgeProjection(provisionalBlockedEdgeIds, blockedEdgeIds(generatedEvidence.evaluation));
       insertGeneratedEvidence(target, generatedEvidence);
@@ -618,11 +658,19 @@ function projectBlockedTopologyEdges(target, edgeIds) {
   const before = target.prepare("SELECT id, accessibility_status AS accessibilityStatus FROM network_edges ORDER BY id COLLATE BINARY").all();
   const existing = new Map(before.map(({ id, accessibilityStatus }) => [id, accessibilityStatus]));
   if (edgeIds.some((id) => !existing.has(id))) throw new Error("blocked edge projection identity mismatch");
+  const blockedSet = new Set(edgeIds);
   const update = target.prepare("UPDATE network_edges SET accessibility_status = 'UNAVAILABLE' WHERE id = ?");
-  for (const edgeId of edgeIds) update.run(edgeId);
+  target.exec("BEGIN");
+  try {
+    for (const edgeId of edgeIds) update.run(edgeId);
+    target.exec("COMMIT");
+  } catch (error) {
+    target.exec("ROLLBACK");
+    throw error;
+  }
   const after = target.prepare("SELECT id, accessibility_status AS accessibilityStatus FROM network_edges ORDER BY id COLLATE BINARY").all();
   for (const { id, accessibilityStatus } of after) {
-    if (edgeIds.includes(id) ? accessibilityStatus !== "UNAVAILABLE" : accessibilityStatus !== existing.get(id)) {
+    if (blockedSet.has(id) ? accessibilityStatus !== "UNAVAILABLE" : accessibilityStatus !== existing.get(id)) {
       throw new Error("blocked topology projection mismatch");
     }
   }
@@ -638,7 +686,7 @@ function assertBlockedEdgeProjection(provisional, final) {
 function buildGeneratedEvidence(input) {
   assertKeys(input.stationLineInput, ["candidate", "stationLines", "evidenceRows"], "station-line input keys");
   assertStationLineCandidate(input.stationLineInput?.candidate, input);
-  const materialization = materializeStationLineAccessibility({
+  const materialization = input.precomputedMaterialization?.materialization ?? materializeStationLineAccessibility({
     ...input.stationLineInput,
     observedAt: input.evaluationAt,
   });
@@ -679,7 +727,8 @@ function buildGeneratedEvidence(input) {
     evaluationAt: input.evaluationAt,
     materialization,
   }, input.routeEdgePolicy);
-  const materializationJson = canonicalStationLineAccessibilityJson(materialization);
+  const materializationJson = input.precomputedMaterialization?.materializationJson
+    ?? canonicalStationLineAccessibilityJson(materialization);
   const evaluationJson = canonicalRouteEdgeEvaluationJson(evaluation);
   return { materialization, materializationJson, evaluation, evaluationJson };
 }
@@ -881,7 +930,7 @@ function epochSeconds(value) {
   return Math.floor(millis / 1000);
 }
 
-function copyTable(source, target, table, projection = undefined, presentTables = undefined, selected = undefined, uniqueKeys = []) {
+function copyTable(source, target, table, projection = undefined, presentTables = undefined, selected = undefined, uniqueKeys = [], attachedSrc = false) {
   const info = source.prepare(`PRAGMA table_xinfo(${quote(table)})`).all().filter((column) => !column.hidden); if (!info.length) throw new Error(`source table missing: ${table}`);
   const columns = projection ?? info.map((column) => column.name); if (columns.some((column) => !info.some((entry) => entry.name === column))) throw new Error(`source projection missing: ${table}`);
   const sourcePk = info.filter((column) => column.pk).sort((a, b) => a.pk - b.pk).map((column) => column.name);
@@ -891,10 +940,16 @@ function copyTable(source, target, table, projection = undefined, presentTables 
   for (const key of uniqueKeys) definitions.push(`UNIQUE (${key.map(quote).join(",")})`);
   for (const foreign of retainedForeignKeys(source, table, columns, presentTables, selected)) definitions.push(`FOREIGN KEY (${foreign.from.map(quote).join(",")}) REFERENCES ${quote(foreign.table)} (${foreign.to.map(quote).join(",")}) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete} MATCH ${foreign.match}`);
   target.exec(`CREATE TABLE ${quote(table)} (${definitions.join(",")})`);
-  const select = `SELECT ${columns.map(quote).join(",")} FROM ${quote(table)} ORDER BY ${columns.map((column) => `${quote(column)} COLLATE BINARY`).join(",")}`; const insert = target.prepare(`INSERT INTO ${quote(table)} VALUES(${columns.map(() => "?").join(",")})`);
+  const colList = columns.map(quote).join(",");
+  const orderList = columns.map((column) => `${quote(column)} COLLATE BINARY`).join(",");
   target.exec("BEGIN");
   try {
-    for (const row of source.prepare(select).all()) insert.run(...columns.map((column) => row[column]));
+    if (attachedSrc) {
+      target.exec(`INSERT INTO main.${quote(table)} (${colList}) SELECT ${colList} FROM src.${quote(table)} ORDER BY ${orderList}`);
+    } else {
+      const insert = target.prepare(`INSERT INTO ${quote(table)} VALUES(${columns.map(() => "?").join(",")})`);
+      for (const row of source.prepare(`SELECT ${colList} FROM ${quote(table)} ORDER BY ${orderList}`).iterate()) insert.run(...columns.map((column) => row[column]));
+    }
     target.exec("COMMIT");
   } catch (error) {
     target.exec("ROLLBACK");
@@ -937,10 +992,26 @@ function validateBundleReferences(db, layout) {
 // stationEndpointTypes)은 수도권 live chain(legacy) 팩과 함께 지웠다. 역 끝점이 있으면 간선 종류와 무관하게 실패한다.
 function validateNetworkEdges(db) { const stations = new Set(db.prepare("SELECT id FROM stations").all().map((row) => row.id)); const pairs = new Set(db.prepare("SELECT station_id,line_id FROM station_lines").all().map((row) => `${row.station_id}\u0000${row.line_id}`)); for (const row of db.prepare("SELECT from_node_id,to_node_id FROM network_edges").all()) { const from = endpoint(row.from_node_id, stations, pairs); const to = endpoint(row.to_node_id, stations, pairs); if (from.kind !== "line" || to.kind !== "line") throw new Error("network edge endpoint mismatch"); } }
 function endpoint(value, stations, pairs) { if (typeof value !== "string" || !value || /:/.test(value) && value.split(":").some((part) => !part)) throw new Error("invalid network endpoint"); const parts = value.split(":"); if (parts.length === 1) { if (!stations.has(value)) throw new Error("network station endpoint missing"); return { kind: "station", station: value }; } if (!pairs.has(`${parts[0]}\u0000${parts[1]}`)) throw new Error("network station-line endpoint missing"); return { kind: "line", station: parts[0] }; }
-function sqliteProfile(db) { db.exec("PRAGMA page_size=4096; PRAGMA auto_vacuum=NONE; PRAGMA encoding='UTF-8'; PRAGMA foreign_keys=OFF;"); }
-function finishSqlite(db) { db.exec("PRAGMA user_version=19; VACUUM;"); }
+function sqliteProfile(db) { db.exec("PRAGMA page_size=4096; PRAGMA auto_vacuum=NONE; PRAGMA encoding='UTF-8'; PRAGMA foreign_keys=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;"); }
+function finishSqlite(db) { db.exec("PRAGMA synchronous=FULL; PRAGMA user_version=19; VACUUM;"); }
 async function normalizeHeader(file) { const value = await readFile(file); value.writeUInt32BE(3053000, 96); await writeFile(file, value); }
-function project(source, target, table, columns, order) { const insert = target.prepare(`INSERT INTO ${quote(table)} VALUES(${columns.map(() => "?").join(",")})`); const sql = `SELECT ${columns.map(quote).join(",")} FROM ${quote(table)} ORDER BY ${order.map((column) => `${quote(column)} COLLATE BINARY`).join(",")}`; target.exec("BEGIN"); try { for (const row of source.prepare(sql).all()) insert.run(...columns.map((column) => row[column])); target.exec("COMMIT"); } catch (error) { target.exec("ROLLBACK"); throw error; } }
+function project(source, target, table, columns, order, attachedSrc = false) {
+  const colList = columns.map(quote).join(",");
+  const orderList = order.map((column) => `${quote(column)} COLLATE BINARY`).join(",");
+  target.exec("BEGIN");
+  try {
+    if (attachedSrc) {
+      target.exec(`INSERT INTO main.${quote(table)} (${colList}) SELECT ${colList} FROM src.${quote(table)} ORDER BY ${orderList}`);
+    } else {
+      const insert = target.prepare(`INSERT INTO ${quote(table)} VALUES(${columns.map(() => "?").join(",")})`);
+      for (const row of source.prepare(`SELECT ${colList} FROM ${quote(table)} ORDER BY ${orderList}`).iterate()) insert.run(...columns.map((column) => row[column]));
+    }
+    target.exec("COMMIT");
+  } catch (error) {
+    target.exec("ROLLBACK");
+    throw error;
+  }
+}
 function stationSetDigest(db) { return sha(Buffer.from(canonicalJson([...new Set(db.prepare("SELECT id FROM stations ORDER BY id COLLATE BINARY").all().map((row) => row.id))].sort(bytes)))); }
 async function inventory(root, expected) { const payload = path.join(root, "payload"); const entries = []; for (const name of await readdir(payload)) { const file = path.join(payload, name); const stat = await lstat(file); const relative = `payload/${name}`; if (!stat.isFile() || stat.isSymbolicLink() || stat.size === 0 || !expected.has(relative)) throw new Error("payload has unknown or invalid file"); const value = await readFile(file); entries.push({ path: relative, sizeBytes: value.length, sha256: sha(value) }); } if (entries.length !== expected.size || entries.some((entry) => !expected.has(entry.path))) throw new Error("payload paths mismatch"); return sha(Buffer.from(canonicalJson(entries.sort((a, b) => bytes(a.path, b.path))))); }
 async function validateOutput(root) { const children = (await readdir(root)).sort(bytes); if (canonicalJson(children) !== canonicalJson([...EXPECTED_CHILDREN].sort(bytes))) throw new Error("output children mismatch"); for (const [artifact, files] of [["map-pack", new Set(["manifest.json", "payload/metropolitan.svg", "payload/stations-layout.json", "payload/line-styles.json", "payload/interchange-layout.json"])], ["station-catalog-pack", new Set(["manifest.json", "payload/catalog.sqlite"])], ["server-route-bundle", new Set(["manifest.signing-input.json", "provenance.json", "compatibility.json", "payload/topology.sqlite.zst", "payload/timetable.sqlite.zst", "payload/accessibility.sqlite.zst", "payload/fare.sqlite.zst"])]] ) { const actual = new Set(); await collectFiles(path.join(root, artifact), path.join(root, artifact), actual); if (actual.size !== files.size || [...actual].some((file) => !files.has(file))) throw new Error("unknown artifact output"); } }
@@ -952,7 +1023,8 @@ function parseJson(bytes, label) { try { return JSON.parse(Buffer.from(bytes).to
 function parseCanonicalJson(bytes, label) { const value = parseJson(bytes, label); if (!Buffer.from(bytes).equals(Buffer.from(canonicalJson(value)))) throw new Error(`${label} must be canonical JSON`); return value; }
 function tupleCompare(a, b, fields) { for (const field of fields) { const result = bytes(a[field], b[field]); if (result) return result; } return 0; }
 function sha(value) { return createHash("sha256").update(value).digest("hex"); }
-function bytes(a, b) { return Buffer.compare(Buffer.from(a), Buffer.from(b)); }
+function bytes(a, b) { return utf8ByteCompare(a, b); }
+function sqlLiteral(value) { return `'${String(value).replaceAll("'", "''")}'`; }
 function quote(value) { return `"${String(value).replaceAll('"', '""')}"`; }
 function required(value, label) { if (typeof value !== "string" || !value) throw new Error(`${label} is required`); return value; }
 function requireObject(value, label) { if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`); return value; }
