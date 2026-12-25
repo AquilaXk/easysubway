@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.function.Function;
 
 public final class RouteTimetableRaptorPlanner {
 
@@ -423,6 +424,18 @@ public final class RouteTimetableRaptorPlanner {
 	List<JourneyDepartureProfilePoint> departureProfile(
 		JourneyRaptorQuery query,
 		RaptorCompiledTimetable timetable,
+		Function<LocalDate, RaptorRealtimeOverlay> overlays,
+		RaptorRealtimeOverlay accessOverlay,
+		JourneyProfileResourcePolicy.ProfilePlanningLimits planningLimits,
+		JourneyProfilePruningObservationAccumulator observations
+	) {
+		return RaptorDepartureProfilePlanner.departureProfile(
+			query, timetable, overlays, accessOverlay, planningLimits, observations);
+	}
+
+	List<JourneyDepartureProfilePoint> departureProfile(
+		JourneyRaptorQuery query,
+		RaptorCompiledTimetable timetable,
 		RaptorRealtimeRuntimeView realtimeRuntime,
 		JourneyProfileResourcePolicy.ProfilePlanningLimits planningLimits,
 		JourneyProfilePruningObservationAccumulator observations
@@ -443,6 +456,15 @@ public final class RouteTimetableRaptorPlanner {
 		RaptorCompiledTimetable timetable
 	) {
 		return RaptorTimetableCompiler.realtimeQueries(scanInput(query), timetable);
+	}
+
+	List<JourneyTimetableRealtimeResolver.Query> realtimeQueriesForDates(
+		String originStationId,
+		Instant readyAt,
+		List<LocalDate> queryDates,
+		RaptorCompiledTimetable timetable
+	) {
+		return RaptorTimetableCompiler.realtimeQueriesForDates(originStationId, readyAt, queryDates, timetable);
 	}
 
 	RaptorRealtimeOverlay compileRealtimeOverlay(

@@ -9,10 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Executes one timetable-only temporal profile against one captured active snapshot. */
+/** Executes one temporal profile against one captured active snapshot (and optional realtime observation). */
 public final class JourneyProfileApplicationService {
 
 	private final JourneyProfileSnapshotPort snapshotPort;
+	private final JourneyRealtimePort realtimePort;
 	private final JourneyProfileRaptorPort raptorPort;
 	private final Clock clock;
 
@@ -21,7 +22,27 @@ public final class JourneyProfileApplicationService {
 		JourneyProfileRaptorPort raptorPort,
 		Clock clock
 	) {
+		this(snapshotPort, null, raptorPort, clock, false);
+	}
+
+	public JourneyProfileApplicationService(
+		JourneyProfileSnapshotPort snapshotPort,
+		JourneyRealtimePort realtimePort,
+		JourneyProfileRaptorPort raptorPort,
+		Clock clock
+	) {
+		this(snapshotPort, Objects.requireNonNull(realtimePort, "realtimePort"), raptorPort, clock, true);
+	}
+
+	private JourneyProfileApplicationService(
+		JourneyProfileSnapshotPort snapshotPort,
+		JourneyRealtimePort realtimePort,
+		JourneyProfileRaptorPort raptorPort,
+		Clock clock,
+		boolean ignored
+	) {
 		this.snapshotPort = Objects.requireNonNull(snapshotPort, "snapshotPort");
+		this.realtimePort = realtimePort;
 		this.raptorPort = Objects.requireNonNull(raptorPort, "raptorPort");
 		this.clock = Objects.requireNonNull(clock, "clock");
 	}
@@ -51,7 +72,9 @@ public final class JourneyProfileApplicationService {
 			if (realtimeNotApplicable(requiredQuery.temporalQuery(), calculatedAt, requiredPolicy)) {
 				return failure(JourneyProfileExecutionResult.Reason.REALTIME_NOT_APPLICABLE);
 			}
-			return failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE);
+			if (realtimePort == null) {
+				return failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE);
+			}
 		}
 		Instant freshnessReference = freshnessReference(requiredQuery.temporalQuery());
 		var measurement = new JourneyRequestMeasurement(requiredQuery.requestId());
@@ -66,13 +89,32 @@ public final class JourneyProfileApplicationService {
 		if (!fresh(snapshot, calculatedAt, freshnessReference)) {
 			return failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
 		}
+		if (realtimeRequired && requiredQuery.temporalQuery() instanceof JourneyRaptorQuery.LastConnection) {
+			JourneyProfileExecutionResult rejected = classifyRealtimeLastConnection(
+				requiredQuery, requiredPolicy, snapshot, calculatedAt);
+			if (rejected != null) {
+				return rejected;
+			}
+		}
+
+		JourneyRealtimePort.RealtimeObservation realtime = null;
 		if (realtimeRequired) {
-			return classifyRealtimeLastConnection(requiredQuery, requiredPolicy, snapshot, calculatedAt);
+			try {
+				realtime = realtimePort.requireFreshProfile(requiredQuery, snapshot, calculatedAt);
+			} catch (RuntimeException exception) {
+				return requiredQuery.isCancelled() ? failure(JourneyProfileExecutionResult.Reason.CANCELLED)
+					: failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE);
+			}
+			if (requiredQuery.isCancelled()) return failure(JourneyProfileExecutionResult.Reason.CANCELLED);
+			if (realtime == null || !realtime.fresh() || !realtime.validUntil().isAfter(calculatedAt)
+				|| !snapshot.routeBundleSha256().equals(realtime.routeBundleSha256())) {
+				return failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE);
+			}
 		}
 
 		JourneyProfileRaptorPort.PlanningResult planning;
 		try {
-			planning = raptorPort.plan(requiredQuery, snapshot, null, requiredPolicy.profilePlanningLimits());
+			planning = raptorPort.plan(requiredQuery, snapshot, realtime, requiredPolicy.profilePlanningLimits());
 		} catch (FacilityStatusUnavailableException exception) {
 			return requiredQuery.isCancelled() ? failure(JourneyProfileExecutionResult.Reason.CANCELLED)
 				: failure(JourneyProfileExecutionResult.Reason.FACILITY_STATUS_UNAVAILABLE);
@@ -104,11 +146,20 @@ public final class JourneyProfileApplicationService {
 		if (!postvalid(snapshot.validUntil(), completedAt, plan)) {
 			return failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE, planned.countSnapshot());
 		}
+		Instant validUntil = snapshot.validUntil();
+		if (realtime != null) {
+			if (!realtime.validUntil().isAfter(completedAt)) {
+				return failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE, planned.countSnapshot());
+			}
+			if (realtime.validUntil().isBefore(validUntil)) {
+				validUntil = realtime.validUntil();
+			}
+		}
 		JourneyProfileExecutionResult.Reason terminalFailure = terminalFailure(plan);
 		if (terminalFailure != null) {
 			return failure(terminalFailure, planned.countSnapshot());
 		}
-		return new JourneyProfileExecutionResult.Success(calculatedAt, snapshot.validUntil(), source(snapshot),
+		return new JourneyProfileExecutionResult.Success(calculatedAt, validUntil, source(snapshot, realtime),
 			requiredPolicy.identity(), plan, planned.countSnapshot());
 	}
 
@@ -154,7 +205,10 @@ public final class JourneyProfileApplicationService {
 		if (exceedsRealtimeFutureHorizon(calculatedAt, prepared.terminalArrivalAtDestination(), resourcePolicy)) {
 			return failure(JourneyProfileExecutionResult.Reason.REALTIME_NOT_APPLICABLE, prepared.countSnapshot());
 		}
-		return failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE, prepared.countSnapshot());
+		if (realtimePort == null) {
+			return failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE, prepared.countSnapshot());
+		}
+		return null;
 	}
 
 	private static long inputServiceDayCount(JourneyRaptorQuery.TemporalQuery temporalQuery) {
@@ -286,10 +340,12 @@ public final class JourneyProfileApplicationService {
 	}
 
 	private static JourneyProfileExecutionResult.SourceIdentity source(
-		ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot
+		ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot,
+		JourneyRealtimePort.RealtimeObservation realtime
 	) {
 		return new JourneyProfileExecutionResult.SourceIdentity(snapshot.routeBundleId(), snapshot.routeBundleSha256(),
-			snapshot.timetableSnapshotId(), snapshot.accessibilitySnapshotId(), snapshot.generation());
+			snapshot.timetableSnapshotId(), snapshot.accessibilitySnapshotId(), snapshot.generation(),
+			realtime == null ? null : realtime.identity());
 	}
 
 	private static JourneyProfileExecutionResult.Failure failure(JourneyProfileExecutionResult.Reason reason) {

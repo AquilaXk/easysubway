@@ -720,4 +720,197 @@ class JourneyProfileApplicationServiceTest {
 		JourneyProfileExecutionResult.Reason reason
 	) {
 	}
+
+	@Test
+	void executesRealtimeTemporalProfilesWithinFutureHorizonAndEnforcesFailClosedGuards() {
+		var policy = policy();
+		var departBetween = new JourneyRaptorQuery.DepartBetween(NOW, NOW.plusSeconds(600));
+		var arriveBy = new JourneyRaptorQuery.ArriveBy(NOW, NOW.plusSeconds(600));
+		var lastConnection = new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 9, 1));
+		var realtimeValidUntil = NOW.plusSeconds(90);
+		JourneyRaptorRealtimeView realtimeView = new JourneyRaptorRealtimeView() {
+			@Override public String identity() { return "rt-1"; }
+			@Override public String routeBundleSha256() { return SHA; }
+			@Override public long generation() { return 1; }
+		};
+		var freshObservation = new JourneyRealtimePort.RealtimeObservation("rt-1", SHA, realtimeView, realtimeValidUntil, true);
+		JourneyRealtimePort realtimePort = new JourneyRealtimePort() {
+			@Override
+			public RealtimeObservation requireFresh(
+				JourneyRequest request,
+				ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot,
+				Instant effectiveInstant
+			) {
+				throw new AssertionError("profile path must use requireFreshProfile");
+			}
+
+			@Override
+			public RealtimeObservation requireFreshProfile(
+				JourneyRaptorQuery query,
+				ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot,
+				Instant referenceInstant
+			) {
+				return freshObservation;
+			}
+		};
+		var capturedRealtime = new AtomicReference<JourneyRealtimePort.RealtimeObservation>();
+		var service = new JourneyProfileApplicationService(
+			(query, freshnessReference, measurement) -> snapshot(NOW.plusSeconds(72_000)),
+			realtimePort,
+			raptor((query, snapshot, realtime, limits) -> {
+				capturedRealtime.set(realtime);
+				return switch (query.temporalQuery()) {
+					case JourneyRaptorQuery.DepartBetween db -> planned(query, new JourneyProfileRaptorPort.DepartureWindowPlan(
+						db, List.of(new JourneyProfileRaptorPort.DeparturePoint(LocalDate.of(2026, 9, 1), NOW,
+							List.of(itinerary(NOW.plusSeconds(600))), new JourneyRaptorPort.ScanMetrics(1, 1, 1)))));
+					case JourneyRaptorQuery.ArriveBy ab -> planned(query, new JourneyProfileRaptorPort.ArriveByPlan(
+						ab, new JourneyProfileRaptorPort.ReversePlan.Found(List.of(itinerary(NOW.plusSeconds(600))))));
+					case JourneyRaptorQuery.LastConnection lc -> planned(query, new JourneyProfileRaptorPort.LastConnectionPlan(
+						lc, new JourneyProfileRaptorPort.ReversePlan.Found(List.of(itinerary(NOW.plusSeconds(600)))),
+						NOW.plusSeconds(600)));
+					case JourneyRaptorQuery.DepartAt ignored -> throw new AssertionError();
+				};
+			}, (query, snapshot, limits) -> preparedTerminal(query, NOW.plusSeconds(600))),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+
+		for (var temporal : List.of(departBetween, arriveBy, lastConnection)) {
+			var result = service.execute(realtimeRequired(query(temporal)), policy);
+			assertThat(result).isInstanceOf(JourneyProfileExecutionResult.Success.class);
+			var success = (JourneyProfileExecutionResult.Success) result;
+			assertThat(success.sourceIdentity().realtimeSnapshotId()).isEqualTo("rt-1");
+			assertThat(success.validUntil()).isEqualTo(realtimeValidUntil);
+			assertThat(capturedRealtime.get()).isSameAs(freshObservation);
+		}
+
+		// Realtime validUntil >= snapshot.validUntil keeps snapshot.validUntil
+		var shorterSnapshot = new JourneyProfileApplicationService(
+			(query, freshnessReference, measurement) -> snapshot(NOW.plusSeconds(601)),
+			new JourneyRealtimePort() {
+				@Override
+				public RealtimeObservation requireFresh(
+					JourneyRequest request, ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot, Instant effectiveInstant
+				) { throw new AssertionError(); }
+				@Override
+				public RealtimeObservation requireFreshProfile(
+					JourneyRaptorQuery query, ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot, Instant referenceInstant
+				) {
+					return new RealtimeObservation("rt-1", SHA, realtimeView, NOW.plusSeconds(900), true);
+				}
+			},
+			raptor((query, snapshot, realtime, limits) -> planned(query, new JourneyProfileRaptorPort.DepartureWindowPlan(
+				(JourneyRaptorQuery.DepartBetween) query.temporalQuery(), List.of(
+					new JourneyProfileRaptorPort.DeparturePoint(LocalDate.of(2026, 9, 1), NOW,
+						List.of(itinerary(NOW.plusSeconds(600))), new JourneyRaptorPort.ScanMetrics(1, 1, 1)))))),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(((JourneyProfileExecutionResult.Success) shorterSnapshot.execute(
+			realtimeRequired(query(departBetween)), policy)).validUntil()).isEqualTo(NOW.plusSeconds(601));
+
+		// Out-of-horizon remains REALTIME_NOT_APPLICABLE even when realtimePort is wired
+		var outOfHorizon = new JourneyRaptorQuery.DepartBetween(
+			NOW.plus(policy.realtimeApplicableFutureHorizon()),
+			NOW.plus(policy.realtimeApplicableFutureHorizon()).plusSeconds(1));
+		assertThat(((JourneyProfileExecutionResult.Failure) service.execute(
+			realtimeRequired(query(outOfHorizon)), policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.REALTIME_NOT_APPLICABLE);
+
+		// Default JourneyRealtimePort.requireFreshProfile throws UnsupportedOperationException
+		JourneyRealtimePort defaultOnlyPort = (req, snap, eff) -> freshObservation;
+		org.assertj.core.api.Assertions.assertThatThrownBy(
+			() -> defaultOnlyPort.requireFreshProfile(realtimeRequired(query(departBetween)), snapshot(NOW.plusSeconds(1800)), NOW))
+			.isInstanceOf(UnsupportedOperationException.class);
+
+		// Blank realtimeSnapshotId rejected in SourceIdentity
+		org.assertj.core.api.Assertions.assertThatThrownBy(
+			() -> new JourneyProfileExecutionResult.SourceIdentity("b", SHA, "t", "a", 1, " "))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		// Realtime failures: null, unfresh, expired, sha mismatch, exception, cancel, post-plan expiry
+		JourneyRaptorRealtimeView otherShaView = new JourneyRaptorRealtimeView() {
+			@Override public String identity() { return "rt-1"; }
+			@Override public String routeBundleSha256() { return "b".repeat(64); }
+			@Override public long generation() { return 1; }
+		};
+		for (JourneyRealtimePort failingPort : List.<JourneyRealtimePort>of(
+			new JourneyRealtimePort() {
+				@Override public RealtimeObservation requireFresh(JourneyRequest r, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) { return null; }
+				@Override public RealtimeObservation requireFreshProfile(JourneyRaptorQuery q, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) { return null; }
+			},
+			new JourneyRealtimePort() {
+				@Override public RealtimeObservation requireFresh(JourneyRequest r, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) { return null; }
+				@Override public RealtimeObservation requireFreshProfile(JourneyRaptorQuery q, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) {
+					return new RealtimeObservation("rt-1", SHA, realtimeView, realtimeValidUntil, false);
+				}
+			},
+			new JourneyRealtimePort() {
+				@Override public RealtimeObservation requireFresh(JourneyRequest r, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) { return null; }
+				@Override public RealtimeObservation requireFreshProfile(JourneyRaptorQuery q, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) {
+					return new RealtimeObservation("rt-1", SHA, realtimeView, NOW, true);
+				}
+			},
+			new JourneyRealtimePort() {
+				@Override public RealtimeObservation requireFresh(JourneyRequest r, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) { return null; }
+				@Override public RealtimeObservation requireFreshProfile(JourneyRaptorQuery q, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) {
+					return new RealtimeObservation("rt-1", "b".repeat(64), otherShaView, realtimeValidUntil, true);
+				}
+			},
+			new JourneyRealtimePort() {
+				@Override public RealtimeObservation requireFresh(JourneyRequest r, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) { return null; }
+				@Override public RealtimeObservation requireFreshProfile(JourneyRaptorQuery q, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) {
+					throw new IllegalStateException("provider down");
+				}
+			}
+		)) {
+			var failingService = new JourneyProfileApplicationService(
+				(q, ref, m) -> snapshot(NOW.plusSeconds(1_800)), failingPort,
+				raptor((q, s, rt, l) -> { throw new AssertionError("must not plan"); }),
+				Clock.fixed(NOW, ZoneOffset.UTC));
+			assertThat(((JourneyProfileExecutionResult.Failure) failingService.execute(
+				realtimeRequired(query(departBetween)), policy)).reason())
+				.isEqualTo(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE);
+		}
+
+		// Cancellation during & after requireFreshProfile
+		for (boolean throwOnCancel : List.of(false, true)) {
+			var cancelled = new AtomicBoolean();
+			var orig = query(departBetween);
+			var cancelQuery = new JourneyRaptorQuery(orig.requestId(), orig.originStationId(), orig.destinationStationId(),
+				orig.temporalQuery(), JourneyRequest.TimePolicy.REALTIME_REQUIRED, orig.walkingPace(),
+				orig.mobilityProfile(), orig.constraintMode(), orig.maxTransfers(), orig.alternativeCount(), cancelled::get);
+			var cancelService = new JourneyProfileApplicationService(
+				(q, ref, m) -> snapshot(NOW.plusSeconds(1_800)),
+				new JourneyRealtimePort() {
+					@Override public RealtimeObservation requireFresh(JourneyRequest r, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) { return null; }
+					@Override public RealtimeObservation requireFreshProfile(JourneyRaptorQuery q, ActiveJourneySnapshotPort.ActiveJourneySnapshot s, Instant i) {
+						cancelled.set(true);
+						if (throwOnCancel) throw new IllegalStateException("cancelled");
+						return freshObservation;
+					}
+				},
+				raptor((q, s, rt, l) -> { throw new AssertionError(); }),
+				Clock.fixed(NOW, ZoneOffset.UTC));
+			assertThat(((JourneyProfileExecutionResult.Failure) cancelService.execute(cancelQuery, policy)).reason())
+				.isEqualTo(JourneyProfileExecutionResult.Reason.CANCELLED);
+		}
+
+		// Realtime expires while planning completes
+		var tick = new AtomicInteger();
+		Clock advancing = new Clock() {
+			@Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+			@Override public Clock withZone(java.time.ZoneId zone) { return this; }
+			@Override public Instant instant() {
+				return tick.getAndIncrement() == 0 ? NOW : realtimeValidUntil;
+			}
+		};
+		var expiringDuringPlan = new JourneyProfileApplicationService(
+			(q, ref, m) -> snapshot(NOW.plusSeconds(1_800)),
+			realtimePort,
+			raptor((q, s, rt, l) -> planned(q, new JourneyProfileRaptorPort.DepartureWindowPlan(
+				(JourneyRaptorQuery.DepartBetween) q.temporalQuery(), List.of(
+					new JourneyProfileRaptorPort.DeparturePoint(LocalDate.of(2026, 9, 1), NOW,
+						List.of(itinerary(NOW.plusSeconds(600))), new JourneyRaptorPort.ScanMetrics(1, 1, 1)))))),
+			advancing);
+		assertThat(((JourneyProfileExecutionResult.Failure) expiringDuringPlan.execute(
+			realtimeRequired(query(departBetween)), policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE);
+	}
 }

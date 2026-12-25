@@ -226,6 +226,37 @@ final class RaptorTimetableCompiler {
 			.toList();
 	}
 
+	static List<JourneyTimetableRealtimeResolver.Query> realtimeQueriesForDates(
+		String originStationId,
+		Instant readyAt,
+		List<LocalDate> queryDates,
+		RaptorCompiledTimetable timetable
+	) {
+		List<RaptorCompiledTimetable.StationDepartureOccurrence> occurrences =
+			timetable.stationDepartures(originStationId);
+		Map<String, List<JourneyTimetableRealtimeResolver.Departure>> departuresByLine = new LinkedHashMap<>();
+		for (LocalDate serviceDate : queryDates) {
+			RaptorActiveServiceDay activeDay = timetable.activeServiceDay(serviceDate);
+			ServiceDay occurrenceDay = new ServiceDay(serviceDate, 0);
+			for (RaptorCompiledTimetable.StationDepartureOccurrence occ : occurrences) {
+				if (!activeDay.hasTrip(occ.tripIndex())) {
+					continue;
+				}
+				ScheduledTrip trip = timetable.scheduledTrip(occ.tripIndex());
+				Instant arrivalAt = serviceInstant(occurrenceDay, trip.arrivalSeconds(occ.stopIndex()));
+				Instant departureAt = serviceInstant(occurrenceDay, trip.departureSeconds(occ.stopIndex()));
+				departuresByLine.computeIfAbsent(occ.lineId(), ignored -> new ArrayList<>())
+					.add(new JourneyTimetableRealtimeResolver.Departure(
+						originStationId, occ.lineId(), trip.trip().id(), occ.trainNo(), occ.servicePattern(),
+						serviceDate, occ.stopSequence(), arrivalAt, departureAt));
+			}
+		}
+		return departuresByLine.entrySet().stream()
+			.map(entry -> new JourneyTimetableRealtimeResolver.Query(
+				originStationId, entry.getKey(), readyAt, entry.getValue()))
+			.toList();
+	}
+
 	static RaptorRealtimeOverlay compileRealtimeOverlay(
 		RaptorCompiledTimetable timetable,
 		TimetableRealtimeUpdates realtimeUpdates

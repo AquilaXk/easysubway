@@ -408,4 +408,84 @@ class JourneyProfileResponseMapperTest {
 				new JourneyProfileRaptorPort.AccessLeg(JourneyProfileRaptorPort.AccessKind.TRANSFER, "interchange", "interchange", 60, 10, false, verified, "VERIFIED"),
 				TestRides.profileRide("line-b", "trip-b", "destination", "interchange", "destination", START.plusSeconds(360), START.plusSeconds(540), null, null)));
 	}
+
+	@Test
+	void mapsRealtimeProfileWithRealtimeSnapshotIdAndRealtimeTimestampsAndRejectsMismatches() {
+		var rtQuery = new JourneyRaptorQuery("01ARZ3NDEKTSV4RRFFQ69G5FAV", "origin", "destination",
+			new JourneyRaptorQuery.ArriveBy(START, START.plusSeconds(660)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE, 1, 1,
+			(BooleanSupplier) () -> false);
+		var rtItinerary = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(540),
+			START.plusSeconds(60), START.plusSeconds(600),
+			new JourneyProfileRaptorPort.ItineraryMetrics(0, 0, 0, 0, new JourneyProfileRaptorPort.NoTransfer()),
+			JourneyCandidate.Fare.unavailable(),
+			java.util.List.of(TestRides.profileRide("line", "trip", "destination", "origin", "destination",
+				START.plusSeconds(60), START.plusSeconds(540), START.plusSeconds(120), START.plusSeconds(600))));
+		var plan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) rtQuery.temporalQuery(),
+			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(rtItinerary)));
+		var algorithm = JourneyRaptorPruningInventoryV1.REVERSE_RANGE_RAPTOR;
+		var counts = JourneyRaptorPruningInventoryV1.activeRuleIds(algorithm).stream()
+			.collect(java.util.stream.Collectors.toMap(id -> id, id -> 0L));
+		var rtSuccess = new JourneyProfileExecutionResult.Success(START, START.plusSeconds(60),
+			new JourneyProfileExecutionResult.SourceIdentity("bundle", "c".repeat(64), "timetable", "access", 7, "rt-snap-1"),
+			new JourneyProfileResourcePolicy.Identity("policy", "1.0.0", "a".repeat(64)), plan,
+			new JourneyRaptorPruningInventoryV1.CountSnapshot(rtQuery.requestId(), algorithm, counts));
+
+		var json = JourneyProfileResponseMapper.map(rtQuery, rtSuccess, policy(), "rt-arrive");
+		assertThat(json.path("sourceIdentity").path("realtimeSnapshotId").asText()).isEqualTo("rt-snap-1");
+		var journeyNode = json.path("journeys").get(0).path("journey");
+		assertThat(journeyNode.path("timeSource").asText()).isEqualTo("REALTIME");
+		assertThat(journeyNode.path("realtimeDepartureTime").asText()).isEqualTo(START.plusSeconds(60).toString());
+		assertThat(journeyNode.path("realtimeArrivalTime").asText()).isEqualTo(START.plusSeconds(600).toString());
+
+		// Realtime query missing realtimeSnapshotId is rejected
+		var missingRtId = new JourneyProfileExecutionResult.Success(START, START.plusSeconds(60),
+			new JourneyProfileExecutionResult.SourceIdentity("bundle", "c".repeat(64), "timetable", "access", 7),
+			new JourneyProfileResourcePolicy.Identity("policy", "1.0.0", "a".repeat(64)), plan,
+			new JourneyRaptorPruningInventoryV1.CountSnapshot(rtQuery.requestId(), algorithm, counts));
+		assertThatThrownBy(() -> JourneyProfileResponseMapper.map(rtQuery, missingRtId, policy(), "rt-missing"))
+			.isInstanceOf(JourneyProfileResponseMapper.MappingException.class);
+
+		// Realtime query with itinerary missing realtime timestamps is rejected
+		var timetablePlan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) rtQuery.temporalQuery(),
+			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(itinerary(true))));
+		var mismatchedPlan = new JourneyProfileExecutionResult.Success(START, START.plusSeconds(60),
+			new JourneyProfileExecutionResult.SourceIdentity("bundle", "c".repeat(64), "timetable", "access", 7, "rt-snap-1"),
+			new JourneyProfileResourcePolicy.Identity("policy", "1.0.0", "a".repeat(64)), timetablePlan,
+			new JourneyRaptorPruningInventoryV1.CountSnapshot(rtQuery.requestId(), algorithm, counts));
+		assertThatThrownBy(() -> JourneyProfileResponseMapper.map(rtQuery, mismatchedPlan, policy(), "rt-mismatch"))
+			.isInstanceOf(JourneyProfileResponseMapper.MappingException.class);
+
+		// Realtime query whose first ride lacks realtime times is rejected
+		var missingFirstRideRt = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(540),
+			START, START.plusSeconds(540),
+			new JourneyProfileRaptorPort.ItineraryMetrics(0, 0, 0, 0, new JourneyProfileRaptorPort.NoTransfer()),
+			JourneyCandidate.Fare.unavailable(),
+			java.util.List.of(TestRides.profileRide("line", "trip", "destination", "origin", "destination",
+				START.plusSeconds(60), START.plusSeconds(540), null, null)));
+		var missingFirstRidePlan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) rtQuery.temporalQuery(),
+			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(missingFirstRideRt)));
+		var missingFirstRideSuccess = new JourneyProfileExecutionResult.Success(START, START.plusSeconds(60),
+			new JourneyProfileExecutionResult.SourceIdentity("bundle", "c".repeat(64), "timetable", "access", 7, "rt-snap-1"),
+			new JourneyProfileResourcePolicy.Identity("policy", "1.0.0", "a".repeat(64)), missingFirstRidePlan,
+			new JourneyRaptorPruningInventoryV1.CountSnapshot(rtQuery.requestId(), algorithm, counts));
+		assertThatThrownBy(() -> JourneyProfileResponseMapper.map(rtQuery, missingFirstRideSuccess, policy(), "rt-missing-ride"))
+			.isInstanceOf(JourneyProfileResponseMapper.MappingException.class);
+
+		// LastConnection with realtime itinerary also projects cleanly
+		var lcQuery = new JourneyRaptorQuery("01ARZ3NDEKTSV4RRFFQ69G5FAV", "origin", "destination",
+			new JourneyRaptorQuery.LastConnection(DATE),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE, 1, 1,
+			(BooleanSupplier) () -> false);
+		var lcPlan = new JourneyProfileRaptorPort.LastConnectionPlan((JourneyRaptorQuery.LastConnection) lcQuery.temporalQuery(),
+			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(rtItinerary)), START.plusSeconds(600));
+		var lcSuccess = new JourneyProfileExecutionResult.Success(START, START.plusSeconds(60),
+			new JourneyProfileExecutionResult.SourceIdentity("bundle", "c".repeat(64), "timetable", "access", 7, "rt-snap-1"),
+			new JourneyProfileResourcePolicy.Identity("policy", "1.0.0", "a".repeat(64)), lcPlan,
+			new JourneyRaptorPruningInventoryV1.CountSnapshot(lcQuery.requestId(), algorithm, counts));
+		var lcJson = JourneyProfileResponseMapper.map(lcQuery, lcSuccess, policy(), "rt-last");
+		assertThat(lcJson.path("journeys").get(0).path("journey").path("timeSource").asText()).isEqualTo("REALTIME");
+	}
 }

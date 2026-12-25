@@ -61,14 +61,28 @@ public sealed interface JourneyProfileExecutionResult
 		String routeBundleSha256,
 		String timetableSnapshotId,
 		String accessibilitySnapshotId,
-		long generation
+		long generation,
+		String realtimeSnapshotId
 	) {
+		public SourceIdentity(
+			String routeBundleId,
+			String routeBundleSha256,
+			String timetableSnapshotId,
+			String accessibilitySnapshotId,
+			long generation
+		) {
+			this(routeBundleId, routeBundleSha256, timetableSnapshotId, accessibilitySnapshotId, generation, null);
+		}
+
 		public SourceIdentity {
 			routeBundleId = requireText(routeBundleId, "routeBundleId");
 			routeBundleSha256 = requireText(routeBundleSha256, "routeBundleSha256");
 			timetableSnapshotId = requireText(timetableSnapshotId, "timetableSnapshotId");
 			accessibilitySnapshotId = requireText(accessibilitySnapshotId, "accessibilitySnapshotId");
 			if (generation < 1) throw new IllegalArgumentException("generation must be positive");
+			if (realtimeSnapshotId != null && realtimeSnapshotId.isBlank()) {
+				throw new IllegalArgumentException("realtimeSnapshotId must not be blank");
+			}
 		}
 
 		private static String requireText(String value, String name) {

@@ -41,9 +41,10 @@ final class JourneyProfileResponseMapper {
 			Objects.requireNonNull(success, "success");
 			Objects.requireNonNull(policy, "policy");
 			requireText(serverQueryId);
+			boolean realtime = query.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED;
 			if (!success.countSnapshot().requestId().equals(query.requestId())
 				|| !success.resourcePolicyIdentity().equals(policy.identity())
-				|| query.timePolicy() != JourneyRequest.TimePolicy.TIMETABLE_REQUIRED) throw invalid();
+				|| (success.sourceIdentity().realtimeSnapshotId() != null) != realtime) throw invalid();
 			Projection projection = project(query, success.temporalPlan(), policy.maxDestinationProfileLabels());
 			if (projection instanceof Departure departure
 				&& departure.segments().size() > policy.maxProfileBreakpoints()) throw capacity();
@@ -120,7 +121,11 @@ final class JourneyProfileResponseMapper {
 		sourceNode.put("routeBundleSha256", source.routeBundleSha256());
 		sourceNode.put("timetableSnapshotId", source.timetableSnapshotId());
 		sourceNode.put("accessibilitySnapshotId", source.accessibilitySnapshotId());
-		sourceNode.putNull("realtimeSnapshotId");
+		if (source.realtimeSnapshotId() == null) {
+			sourceNode.putNull("realtimeSnapshotId");
+		} else {
+			sourceNode.put("realtimeSnapshotId", source.realtimeSnapshotId());
+		}
 		var algorithm = success.countSnapshot().algorithmIdentity();
 		ObjectNode algorithmNode = root.putObject("algorithmIdentity");
 		algorithmNode.put("algorithmSuiteId", algorithm.algorithmSuiteId());
@@ -173,7 +178,9 @@ final class JourneyProfileResponseMapper {
 
 	private static JourneyCandidate toJourney(JourneyRaptorQuery query, JourneyProfileCandidateProjectionV1.Candidate candidate) {
 		var itinerary = candidate.itinerary();
-		if (itinerary.realtimeReadyAt() != null || itinerary.realtimeArrivalAtDestination() != null) {
+		boolean realtime = query.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED;
+		if ((itinerary.realtimeReadyAt() != null) != realtime
+			|| (itinerary.realtimeArrivalAtDestination() != null) != realtime) {
 			throw invalid();
 		}
 		List<JourneyCandidate.Leg> legs = new ArrayList<>();
@@ -206,14 +213,16 @@ final class JourneyProfileResponseMapper {
 				stage = 1;
 				last = access.toStationId();
 			} else if (nativeLeg instanceof JourneyProfileRaptorPort.RideLeg ride) {
+				boolean hasRealtime = ride.realtimeDepartureTime() != null;
 				if (stage != 1 || !ride.fromStationId().equals(last)
-						|| ride.realtimeDepartureTime() != null || ride.realtimeArrivalTime() != null) {
+						|| (!realtime && hasRealtime)
+						|| (realtime && !rideSeen && !hasRealtime)) {
 					throw invalid();
 				}
 				legs.add(new JourneyCandidate.Ride(
 						ride.lineId(), ride.tripId(), ride.directionStationId(), ride.fromStationId(),
 						ride.toStationId(), ride.servicePattern(), ride.plannedDepartureTime(), ride.plannedArrivalTime(),
-						null, null, ride.stops(),
+						ride.realtimeDepartureTime(), ride.realtimeArrivalTime(), ride.stops(),
 						ride.alightingCarDoors(), ride.boardingPlatformGaps(), ride.alightingPlatformGaps()));
 				stage = 2;
 				last = ride.toStationId();
@@ -227,9 +236,13 @@ final class JourneyProfileResponseMapper {
 				|| transfers != itinerary.metrics().transfersUsed()) {
 			throw invalid();
 		}
-		return new JourneyCandidate(candidate.candidateId(), candidate.readyAt(), candidate.arrivalAtDestination(), null, null,
+		return new JourneyCandidate(candidate.candidateId(), itinerary.plannedReadyAt(),
+			itinerary.plannedArrivalAtDestination(),
+			realtime ? itinerary.realtimeReadyAt() : null,
+			realtime ? itinerary.realtimeArrivalAtDestination() : null,
 			Duration.between(candidate.readyAt(), candidate.arrivalAtDestination()).toSeconds(), transfers, distance,
-			JourneyCandidate.TimeSource.TIMETABLE, JourneyCandidate.Accessibility.ofStairAccess(stairs, unconfirmed),
+			realtime ? JourneyCandidate.TimeSource.REALTIME : JourneyCandidate.TimeSource.TIMETABLE,
+			JourneyCandidate.Accessibility.ofStairAccess(stairs, unconfirmed),
 			itinerary.fare(), legs, List.of());
 	}
 

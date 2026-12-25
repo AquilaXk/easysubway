@@ -105,8 +105,10 @@ public final class JourneyProfileCandidateProjectionV1 {
 		}
 		ReverseProjection reverse = projectReverse(requiredQuery, requireFound(requiredPlan.result()),
 			maxDestinationProfileLabels, itinerary -> {
-				if (itinerary.plannedReadyAt().isBefore(arriveBy.earliestReadyAt())
-					|| itinerary.plannedArrivalAtDestination().isAfter(arriveBy.arrivalDeadline())) {
+				Instant effectiveReady = effectiveReadyAt(itinerary);
+				Instant effectiveArrival = effectiveArrivalAtDestination(itinerary);
+				if (effectiveReady.isBefore(arriveBy.earliestReadyAt())
+					|| effectiveArrival.isAfter(arriveBy.arrivalDeadline())) {
 					throw new IllegalArgumentException("reverse itinerary falls outside arrive-by facts");
 				}
 			});
@@ -134,7 +136,7 @@ public final class JourneyProfileCandidateProjectionV1 {
 		ReverseProjection reverse = projectReverse(requiredQuery, requireFound(requiredPlan.result()),
 			maxDestinationProfileLabels, itinerary -> {
 				if (!itinerary.serviceDate().equals(lastConnection.serviceDate())
-					|| itinerary.plannedArrivalAtDestination().isAfter(terminalArrival)) {
+					|| effectiveArrivalAtDestination(itinerary).isAfter(terminalArrival)) {
 					throw new IllegalArgumentException("reverse itinerary falls outside last-connection service-day or terminal facts");
 				}
 			});
@@ -159,7 +161,7 @@ public final class JourneyProfileCandidateProjectionV1 {
 		Map<String, RawCandidate> candidatesById = new LinkedHashMap<>();
 		for (JourneyProfileRaptorPort.Itinerary itinerary : itineraries) {
 			validateItinerary.accept(itinerary);
-			register(candidatesById, rawCandidate(query, itinerary.serviceDate(), itinerary.plannedReadyAt(), itinerary));
+			register(candidatesById, rawCandidate(query, itinerary.serviceDate(), effectiveReadyAt(itinerary), itinerary));
 		}
 		JourneyFrontierPolicyV1.Outcome outcome = JourneyFrontierPolicyV1.evaluate(
 			candidatesById.values().stream().map(RawCandidate::feasibleCandidate).toList(), REQUIRED_TAGS,
@@ -213,15 +215,30 @@ public final class JourneyProfileCandidateProjectionV1 {
 		if (firstRide == null || lastRide == null) {
 			throw new IllegalArgumentException("native itinerary must contain a ride leg");
 		}
-		validateTimeline(pointReadyAt, requiredItinerary.plannedReadyAt(), firstRide.plannedDepartureTime(),
-			lastRide.plannedArrivalTime(), requiredItinerary.plannedArrivalAtDestination());
+		Instant effectiveStart = effectiveReadyAt(requiredItinerary);
+		Instant effectiveFirstBoard = firstRide.realtimeDepartureTime() != null
+			? firstRide.realtimeDepartureTime() : firstRide.plannedDepartureTime();
+		Instant effectiveFinalPlatform = lastRide.realtimeArrivalTime() != null
+			? lastRide.realtimeArrivalTime() : lastRide.plannedArrivalTime();
+		Instant effectiveArrival = effectiveArrivalAtDestination(requiredItinerary);
+		validateTimeline(pointReadyAt, effectiveStart, effectiveFirstBoard,
+			effectiveFinalPlatform, effectiveArrival);
 		var metrics = requiredItinerary.metrics();
-		return new RawCandidate(candidateId, physicalItineraryId, pointReadyAt, requiredItinerary.plannedReadyAt(),
-			firstRide.plannedDepartureTime(), lastRide.plannedArrivalTime(),
-			requiredItinerary.plannedArrivalAtDestination(), requiredItinerary,
-			new FeasibleCandidate(candidateId, pointReadyAt, requiredItinerary.plannedArrivalAtDestination(),
+		return new RawCandidate(candidateId, physicalItineraryId, pointReadyAt, effectiveStart,
+			effectiveFirstBoard, effectiveFinalPlatform,
+			effectiveArrival, requiredItinerary,
+			new FeasibleCandidate(candidateId, pointReadyAt, effectiveArrival,
 				metrics.transfersUsed(), metrics.accessMovementSeconds(), metrics.accessDistanceMeters(),
 				metrics.accessibilityBurden(), metrics.connectionSlack()));
+	}
+
+	private static Instant effectiveReadyAt(JourneyProfileRaptorPort.Itinerary itinerary) {
+		return itinerary.realtimeReadyAt() != null ? itinerary.realtimeReadyAt() : itinerary.plannedReadyAt();
+	}
+
+	private static Instant effectiveArrivalAtDestination(JourneyProfileRaptorPort.Itinerary itinerary) {
+		return itinerary.realtimeArrivalAtDestination() != null
+			? itinerary.realtimeArrivalAtDestination() : itinerary.plannedArrivalAtDestination();
 	}
 
 	private static void register(Map<String, RawCandidate> candidatesById, RawCandidate candidate) {

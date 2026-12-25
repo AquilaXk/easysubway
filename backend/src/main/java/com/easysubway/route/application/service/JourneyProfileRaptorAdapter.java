@@ -20,6 +20,7 @@ import com.easysubway.journey.application.JourneyCandidate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * Native temporal-profile adapter over one immutable route runtime generation.
@@ -111,13 +112,14 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		JourneyRaptorQuery requiredQuery = Objects.requireNonNull(query, "query");
 		JourneyProfileResourcePolicy.ProfilePlanningLimits requiredLimits = Objects.requireNonNull(limits, "limits");
 		if (requiredQuery.isCancelled()) throw new IllegalStateException("Journey profile planning was cancelled");
-		if (requiredQuery.timePolicy() != JourneyRequest.TimePolicy.TIMETABLE_REQUIRED || realtimeOrNull != null) {
-			throw new IllegalArgumentException("Journey profile adapter currently requires TIMETABLE_REQUIRED without realtime");
-		}
 		Objects.requireNonNull(runtime, "runtime");
+		RaptorRealtimeRuntimeView realtimeRuntime = requireRealtimeRuntime(requiredQuery, runtime, realtimeOrNull);
 		RaptorCompiledTimetable timetable = runtime.compiledTimetable();
-		RaptorRealtimeOverlay overlay =
+		RaptorRealtimeOverlay facilityOverlay =
 			facilityBlocks.capture(requiredQuery.constraintMode(), timetable);
+		Function<LocalDate, RaptorRealtimeOverlay> overlays = realtimeRuntime == null
+			? ignored -> facilityOverlay
+			: serviceDate -> RaptorRealtimeOverlay.combine(realtimeRuntime.realtimeOverlay(serviceDate), facilityOverlay);
 		JourneyProfilePruningObservationAccumulator observations = new JourneyProfilePruningObservationAccumulator(
 			requiredQuery.requestId(), algorithmIdentity(requiredQuery));
 		FareCatalog fareQuotes = runtime.fareCatalog();
@@ -125,13 +127,14 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		try {
 			TemporalPlan plan = switch (requiredQuery.temporalQuery()) {
 				case JourneyRaptorQuery.DepartBetween range -> new DepartureWindowPlan(range,
-					forward.departureProfile(requiredQuery, timetable, overlay, requiredLimits, observations).stream()
+					forward.departureProfile(requiredQuery, timetable, overlays, facilityOverlay, requiredLimits, observations)
+						.stream()
 						.map(point -> departurePoint(point, fareQuotes))
 						.toList());
 				case JourneyRaptorQuery.ArriveBy arriveBy -> new ArriveByPlan(arriveBy,
-					reversePlan(requiredQuery, timetable, overlay, arriveBy, requiredLimits, observations, fareQuotes));
+					reversePlan(requiredQuery, timetable, overlays, arriveBy, requiredLimits, observations, fareQuotes));
 				case JourneyRaptorQuery.LastConnection lastConnection -> lastConnectionPlan(
-					requiredQuery, timetable, overlay, lastConnection, requiredLimits, observations, fareQuotes);
+					requiredQuery, timetable, overlays, lastConnection, requiredLimits, observations, fareQuotes);
 				default -> throw new IllegalArgumentException(
 					"Journey profile adapter does not accept DEPART_AT");
 			};
@@ -156,10 +159,32 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		}
 	}
 
+	private static RaptorRealtimeRuntimeView requireRealtimeRuntime(
+		JourneyRaptorQuery query,
+		RaptorRouteBundleRuntimeView runtime,
+		RealtimeObservation realtimeOrNull
+	) {
+		if (query.timePolicy() == JourneyRequest.TimePolicy.TIMETABLE_REQUIRED) {
+			if (realtimeOrNull != null) {
+				throw new IllegalArgumentException("TIMETABLE_REQUIRED profile must not receive realtime");
+			}
+			return null;
+		}
+		if (realtimeOrNull == null
+			|| !(realtimeOrNull.runtimeView() instanceof RaptorRealtimeRuntimeView realtimeRuntime)
+			|| realtimeRuntime.routeRuntimeView() != runtime
+			|| !realtimeOrNull.identity().equals(realtimeRuntime.identity())
+			|| !runtime.routeBundleSha256().equals(realtimeRuntime.routeBundleSha256())
+			|| runtime.generation() != realtimeRuntime.generation()) {
+			throw new IllegalArgumentException("realtime runtime view does not match captured Journey generation");
+		}
+		return realtimeRuntime;
+	}
+
 	private JourneyProfileRaptorPort.ReversePlan reversePlan(
 		JourneyRaptorQuery query,
 		RaptorCompiledTimetable timetable,
-		RaptorRealtimeOverlay overlay,
+		Function<LocalDate, RaptorRealtimeOverlay> overlays,
 		JourneyRaptorQuery.ArriveBy arriveBy,
 		JourneyProfileResourcePolicy.ProfilePlanningLimits limits,
 		JourneyProfilePruningObservationAccumulator observations,
@@ -175,14 +200,14 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		LocalDate lastPotentialServiceDate = arriveBy.arrivalDeadline().atZone(ServiceDayResolver.ZONE).toLocalDate();
 		ReverseTimetableRaptorPlanner.Result result = reverse.arriveBy(
 			forward.reverseArriveByQuery(query, anchorServiceDate, earliestSeconds, deadlineSeconds),
-			timetable, firstPotentialServiceDate, lastPotentialServiceDate, overlay, limits, observations);
+			timetable, firstPotentialServiceDate, lastPotentialServiceDate, overlays, limits, observations);
 		return reversePlan(result, fareQuotes);
 	}
 
 	private JourneyProfileRaptorPort.LastConnectionPlan lastConnectionPlan(
 		JourneyRaptorQuery query,
 		RaptorCompiledTimetable timetable,
-		RaptorRealtimeOverlay overlay,
+		Function<LocalDate, RaptorRealtimeOverlay> overlays,
 		JourneyRaptorQuery.LastConnection lastConnection,
 		JourneyProfileResourcePolicy.ProfilePlanningLimits limits,
 		JourneyProfilePruningObservationAccumulator observations,
@@ -191,7 +216,7 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		LocalDate serviceDate = lastConnection.serviceDate();
 		ReverseTimetableRaptorPlanner.LastConnectionResult result = reverse.lastConnection(
 			forward.reverseLastConnectionQuery(query, serviceDate),
-			timetable, timetable.activeServiceDay(serviceDate), overlay, limits, observations);
+			timetable, timetable.activeServiceDay(serviceDate), overlays, limits, observations);
 		Instant terminal = result.terminalArrivalAtDestinationSeconds() == null ? null
 			: serviceInstant(serviceDate, result.terminalArrivalAtDestinationSeconds());
 		return new JourneyProfileRaptorPort.LastConnectionPlan(

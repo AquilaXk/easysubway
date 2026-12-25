@@ -232,9 +232,11 @@ public class JourneyProductionConfiguration {
 	@Bean
 	@ConditionalOnProperty(name = "easysubway.journey-v3.search-web.enabled", havingValue = "true")
 	JourneyProfileApplicationService journeyProfileApplicationService(
-		JourneyProfileSnapshotPort snapshotPort, JourneyProfileRaptorPort raptorPort
+		JourneyProfileSnapshotPort snapshotPort,
+		JourneyRealtimePort realtimePort,
+		JourneyProfileRaptorPort raptorPort
 	) {
-		return new JourneyProfileApplicationService(snapshotPort, raptorPort, CLOCK);
+		return new JourneyProfileApplicationService(snapshotPort, realtimePort, raptorPort, CLOCK);
 	}
 
 	@Bean

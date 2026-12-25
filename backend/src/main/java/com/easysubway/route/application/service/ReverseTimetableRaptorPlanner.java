@@ -55,7 +55,7 @@ final class ReverseTimetableRaptorPlanner {
 		return lastConnection(query, timetable, activeServiceDay, ignored -> realtimeOverlay, limits, observations);
 	}
 
-	private LastConnectionResult lastConnection(
+	LastConnectionResult lastConnection(
 		LastConnectionQuery query,
 		RaptorCompiledTimetable timetable,
 		RaptorActiveServiceDay activeServiceDay,

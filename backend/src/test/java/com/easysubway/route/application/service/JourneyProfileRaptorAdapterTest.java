@@ -661,15 +661,95 @@ class JourneyProfileRaptorAdapterTest {
 
 	@Test
 	void rejectsRealtimeProfileInsteadOfUsingTimetableAsFallback() {
+		var calendar = new LoadRouteTimetablePort.ServiceCalendar(
+			"daily", true, true, true, true, true, true, true, SERVICE_DATE, SERVICE_DATE, "Asia/Seoul");
+		var route = new LoadRouteTimetablePort.TransitRoute("route", "line", "L", "Line", "Terminal", "Asia/Seoul");
+		var trip = new LoadRouteTimetablePort.TransitTrip(
+			"direct", "route", "daily", "Terminal", "0", "SUBWAY", "LOCAL", "1001", 0);
+		var rtTimetable = new RouteTimetable(
+			List.of(calendar), List.of(), List.of(route), List.of(trip),
+			List.of(stop("direct", 1, "station-a", 36_000), stop("direct", 2, "station-b", 36_600)),
+			List.of(), List.of(), null, accessData());
+		var captured = snapshot(rtTimetable);
+		var runtime = (RaptorRouteBundleRuntimeView) captured.runtimeView();
 		var query = new JourneyRaptorQuery(
 			REQUEST_ID, "station-a", "station-b",
 			new JourneyRaptorQuery.LastConnection(SERVICE_DATE), JourneyRequest.TimePolicy.REALTIME_REQUIRED,
 			JourneyRequest.WalkingPace.STANDARD, JourneyRequest.MobilityProfile.STANDARD,
 			JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
 
-		assertThatThrownBy(() -> adapter.plan(query, snapshot(), null, policy().profilePlanningLimits()))
+		assertThatThrownBy(() -> adapter.plan(query, captured, null, policy().profilePlanningLimits()))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("realtime runtime view");
+
+		var originDeparture = new RouteTimetableRaptorPlanner()
+			.realtimeQueriesForDates("station-a", instantAt(35_000), List.of(SERVICE_DATE), runtime.compiledTimetable())
+			.getFirst().departures().getFirst();
+		var rtUpdates = new JourneyTimetableRealtimeResolver.Updates("rt-1", true, List.of(
+			new JourneyTimetableRealtimeResolver.Update(originDeparture, 120, 120, false, "rt-1", instantAt(35_000))
+		), null);
+		var rtView = RaptorRealtimeRuntimeView.compile("rt-1", runtime, rtUpdates, Set.of(SERVICE_DATE, SERVICE_DATE.minusDays(1)));
+		var rtObs = new com.easysubway.journey.application.JourneyRealtimePort.RealtimeObservation(
+			"rt-1", ROUTE_BUNDLE_SHA, rtView, instantAt(36_000), true);
+
+		// TIMETABLE_REQUIRED must reject non-null realtime
+		assertThatThrownBy(() -> adapter.plan(
+			query(new JourneyRaptorQuery.LastConnection(SERVICE_DATE)), captured, rtObs, policy().profilePlanningLimits()))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("TIMETABLE_REQUIRED");
+
+		// Mismatched runtime view rejected
+		var otherRuntime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, 1, rtTimetable);
+		var otherRtView = RaptorRealtimeRuntimeView.compile("rt-1", otherRuntime, rtUpdates, Set.of(SERVICE_DATE));
+		var otherObs = new com.easysubway.journey.application.JourneyRealtimePort.RealtimeObservation(
+			"rt-1", ROUTE_BUNDLE_SHA, otherRtView, instantAt(36_000), true);
+		assertThatThrownBy(() -> adapter.plan(query, captured, otherObs, policy().profilePlanningLimits()))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		// Non-RaptorRealtimeRuntimeView rejected
+		var foreignView = new com.easysubway.journey.application.JourneyRaptorRealtimeView() {
+			@Override public String identity() { return "rt-1"; }
+			@Override public String routeBundleSha256() { return ROUTE_BUNDLE_SHA; }
+			@Override public long generation() { return 1; }
+		};
+		var foreignObs = new com.easysubway.journey.application.JourneyRealtimePort.RealtimeObservation(
+			"rt-1", ROUTE_BUNDLE_SHA, foreignView, instantAt(36_000), true);
+		assertThatThrownBy(() -> adapter.plan(query, captured, foreignObs, policy().profilePlanningLimits()))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		// Valid realtime plans DepartBetween, ArriveBy, and LastConnection with +120s delay applied!
+		var rtDepartBetween = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.DepartBetween(instantAt(35_400), instantAt(36_600)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+		var dbResult = (JourneyProfileRaptorPort.PlanningResult.Planned) adapter.plan(
+			rtDepartBetween, captured, rtObs, policy().profilePlanningLimits());
+		var dbPlan = (JourneyProfileRaptorPort.DepartureWindowPlan) dbResult.temporalPlan();
+		assertThat(dbPlan.points()).flatExtracting(JourneyProfileRaptorPort.DeparturePoint::itineraries)
+			.anySatisfy(itinerary -> {
+				assertThat(itinerary.realtimeReadyAt()).isNotNull();
+				assertThat(itinerary.realtimeArrivalAtDestination()).isEqualTo(instantAt(36_720));
+			});
+
+		var rtArriveBy = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.ArriveBy(instantAt(35_400), instantAt(36_800)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+		var abResult = (JourneyProfileRaptorPort.PlanningResult.Planned) adapter.plan(
+			rtArriveBy, captured, rtObs, policy().profilePlanningLimits());
+		var abPlan = (JourneyProfileRaptorPort.ArriveByPlan) abResult.temporalPlan();
+		assertThat(abPlan.result()).isInstanceOfSatisfying(JourneyProfileRaptorPort.ReversePlan.Found.class, found ->
+			assertThat(found.itineraries()).anySatisfy(itinerary ->
+				assertThat(itinerary.realtimeArrivalAtDestination()).isEqualTo(instantAt(36_720))));
+
+		var lcResult = (JourneyProfileRaptorPort.PlanningResult.Planned) adapter.plan(
+			query, captured, rtObs, policy().profilePlanningLimits());
+		var lcPlan = (JourneyProfileRaptorPort.LastConnectionPlan) lcResult.temporalPlan();
+		assertThat(lcPlan.result()).isInstanceOfSatisfying(JourneyProfileRaptorPort.ReversePlan.Found.class, found ->
+			assertThat(found.itineraries()).isNotEmpty().allSatisfy(itinerary ->
+				assertThat(itinerary.realtimeArrivalAtDestination()).isNotNull()));
 	}
 
 	// 대체 환승 픽스처: 기본 선택은 최단 검증 거리 "transfer"(100m), 차단 시 "transfer-alt"(200m).

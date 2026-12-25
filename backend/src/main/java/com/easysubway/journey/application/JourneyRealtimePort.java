@@ -12,6 +12,15 @@ public interface JourneyRealtimePort {
 		Instant effectiveInstant
 	);
 
+	/** 시간대 프로필({@code DEPART_BETWEEN}/{@code ARRIVE_BY}/{@code LAST_CONNECTION})용 실시간 관측을 캡처한다. */
+	default RealtimeObservation requireFreshProfile(
+		JourneyRaptorQuery query,
+		ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot,
+		Instant referenceInstant
+	) {
+		throw new UnsupportedOperationException("profile realtime observation is not supported");
+	}
+
 	record RealtimeObservation(
 		String identity,
 		String routeBundleSha256,

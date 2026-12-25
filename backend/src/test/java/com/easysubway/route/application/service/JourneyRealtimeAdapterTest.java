@@ -558,4 +558,81 @@ class JourneyRealtimeAdapterTest {
 			Set.of(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 2)));
 		assertThat(emptyCoveredView.realtimeOverlay(LocalDate.of(2026, 7, 2)).available()).isTrue();
 	}
+
+	@Test
+	void resolvesFreshProfileRealtimeAcrossDepartBetweenArriveByAndLastConnectionAndRejectsInvalidInputs() {
+		var runtime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, GENERATION, directTimetable());
+		var adapter = new JourneyRealtimeAdapter(
+			queries -> updates("realtime-profile-1", NOW.minusSeconds(10)), fixedClock(), FRESHNESS_TTL);
+		var departBetween = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.DepartBetween(EFFECTIVE, EFFECTIVE.plusSeconds(1200)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+		var arriveBy = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.ArriveBy(EFFECTIVE, EFFECTIVE.plusSeconds(1800)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+		var lastConnection = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 7, 1)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+
+		for (var query : List.of(departBetween, arriveBy, lastConnection)) {
+			RealtimeObservation obs = adapter.requireFreshProfile(query, snapshot(runtime), NOW);
+			assertThat(obs.identity()).isEqualTo("realtime-profile-1");
+			assertThat(obs.fresh()).isTrue();
+			assertThat(obs.runtimeView()).isInstanceOf(RaptorRealtimeRuntimeView.class);
+		}
+
+		// Reject TIMETABLE_REQUIRED, DepartAt, unknown origin (empty queries), pre/post cancellation
+		var timetableProfile = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 7, 1)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+		assertThatThrownBy(() -> adapter.requireFreshProfile(timetableProfile, snapshot(runtime), NOW))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("REALTIME_REQUIRED");
+
+		var pointQuery = JourneyRaptorQuery.from(
+			request(JourneyRequest.TimePolicy.REALTIME_REQUIRED, EFFECTIVE, "station-a", () -> false), EFFECTIVE);
+		assertThatThrownBy(() -> adapter.requireFreshProfile(pointQuery, snapshot(runtime), NOW))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("temporal profile");
+
+		var noOriginQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "unknown-station", "station-b",
+			new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 7, 1)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+		assertThatThrownBy(() -> adapter.requireFreshProfile(noOriginQuery, snapshot(runtime), NOW))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("origin query");
+
+		var preCancelled = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 7, 1)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> true);
+		assertThatThrownBy(() -> adapter.requireFreshProfile(preCancelled, snapshot(runtime), NOW))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("cancelled");
+
+		var cancelFlag = new AtomicBoolean();
+		var postCancelAdapter = new JourneyRealtimeAdapter(queries -> {
+			cancelFlag.set(true);
+			return updates("realtime-profile-1", NOW.minusSeconds(10));
+		}, fixedClock(), FRESHNESS_TTL);
+		var postCancelled = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 7, 1)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, cancelFlag::get);
+		assertThatThrownBy(() -> postCancelAdapter.requireFreshProfile(postCancelled, snapshot(runtime), NOW))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("cancelled");
+	}
 }

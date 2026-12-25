@@ -4,12 +4,15 @@ import com.easysubway.journey.application.ActiveJourneySnapshotPort.ActiveJourne
 import com.easysubway.journey.application.JourneyRealtimePort;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequest;
+import com.easysubway.journey.application.ServiceDayResolver;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspacePool;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -79,6 +82,70 @@ public final class JourneyRealtimeAdapter implements JourneyRealtimePort {
 			validated.validUntil(),
 			true
 		);
+	}
+
+	@Override
+	public RealtimeObservation requireFreshProfile(
+		JourneyRaptorQuery query,
+		ActiveJourneySnapshot snapshot,
+		Instant referenceInstant
+	) {
+		JourneyRaptorQuery requiredQuery = Objects.requireNonNull(query, "query");
+		ActiveJourneySnapshot requiredSnapshot = Objects.requireNonNull(snapshot, "snapshot");
+		Instant requiredReferenceInstant = Objects.requireNonNull(referenceInstant, "referenceInstant");
+		if (requiredQuery.timePolicy() != JourneyRequest.TimePolicy.REALTIME_REQUIRED) {
+			throw new IllegalArgumentException("Journey realtime adapter requires REALTIME_REQUIRED");
+		}
+		if (requiredQuery.isCancelled()) {
+			throw new IllegalStateException("Journey realtime resolution was cancelled");
+		}
+		RaptorRouteBundleRuntimeView routeRuntime = requireRouteRuntime(requiredSnapshot);
+		List<LocalDate> coveredDates = profileServiceDates(requiredQuery.temporalQuery());
+		List<JourneyTimetableRealtimeResolver.Query> queries = planner.realtimeQueriesForDates(
+			requiredQuery.originStationId(), requiredReferenceInstant, coveredDates, routeRuntime.compiledTimetable());
+		if (queries.isEmpty()) {
+			throw new IllegalArgumentException("Journey realtime requires at least one origin query");
+		}
+		JourneyTimetableRealtimeResolver.Updates updates = resolver.resolve(List.copyOf(queries));
+		if (requiredQuery.isCancelled()) {
+			throw new IllegalStateException("Journey realtime resolution was cancelled");
+		}
+		ValidatedObservation validated = validateUpdates(updates, clock.instant(), requiredReferenceInstant);
+		RaptorRealtimeRuntimeView realtimeRuntime = RaptorRealtimeRuntimeView.compile(
+			validated.identity(), routeRuntime, updates, Set.copyOf(coveredDates));
+		return new RealtimeObservation(
+			validated.identity(),
+			requiredSnapshot.routeBundleSha256(),
+			realtimeRuntime,
+			validated.validUntil(),
+			true
+		);
+	}
+
+	private static List<LocalDate> profileServiceDates(JourneyRaptorQuery.TemporalQuery temporalQuery) {
+		return switch (temporalQuery) {
+			case JourneyRaptorQuery.DepartBetween range -> inclusiveDates(
+				range.earliestReadyAt()
+					.minusSeconds(LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE)
+					.atZone(ServiceDayResolver.ZONE).toLocalDate().plusDays(1),
+				range.latestReadyAt().atZone(ServiceDayResolver.ZONE).toLocalDate());
+			case JourneyRaptorQuery.ArriveBy arriveBy -> inclusiveDates(
+				arriveBy.earliestReadyAt()
+					.minusSeconds(LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE - 1L)
+					.atZone(ServiceDayResolver.ZONE).toLocalDate(),
+				arriveBy.arrivalDeadline().atZone(ServiceDayResolver.ZONE).toLocalDate());
+			case JourneyRaptorQuery.LastConnection lastConnection -> List.of(lastConnection.serviceDate());
+			case JourneyRaptorQuery.DepartAt ignored -> throw new IllegalArgumentException(
+				"Journey profile realtime requires a temporal profile query");
+		};
+	}
+
+	private static List<LocalDate> inclusiveDates(LocalDate first, LocalDate last) {
+		List<LocalDate> dates = new ArrayList<>();
+		for (LocalDate date = first; !date.isAfter(last); date = date.plusDays(1)) {
+			dates.add(date);
+		}
+		return List.copyOf(dates);
 	}
 
 	private ValidatedObservation validateUpdates(
