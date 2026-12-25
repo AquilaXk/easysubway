@@ -215,11 +215,33 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
     );
   }
 
+  // 휴리스틱 상수: 관성 플링 감속 계수·최소 속도·더블탭 확대 배율·간격.
+  static const _flingDrag = 0.08;
+  static const _minFlingSpeedPxPerSec = 120.0;
+  static const _doubleTapZoomFactor = 1.6;
+  static const _doubleTapTimeout = Duration(milliseconds: 300);
+  static const _doubleTapMaxDistancePx = 36.0;
+  static const _zoomAnimationDuration = Duration(milliseconds: 200);
+
+  void _stopCameraAnimation() {
+    final listener = _cameraAnimListener;
+    if (listener != null) {
+      _cameraAnimController.removeListener(listener);
+      _cameraAnimListener = null;
+    }
+    if (_cameraAnimController.isAnimating) {
+      _cameraAnimController.stop();
+    }
+  }
+
   void _updateCameraForGesture(ScaleUpdateDetails details) {
     final startCamera = _gestureStartCamera;
     final startFocalPoint = _gestureStartFocalPoint;
     if (startCamera == null || startFocalPoint == null) {
       return;
+    }
+    if ((details.scale - 1.0).abs() > 0.02) {
+      _scaleChangedInGesture = true;
     }
     final viewportCenter = startCamera.viewportSize.center(Offset.zero);
     final sourceBefore = startCamera.viewportToSourcePoint(startFocalPoint);
@@ -239,27 +261,169 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
     );
   }
 
-  void _endScaleGesture() {
+  void _endScaleGesture([ScaleEndDetails? details]) {
     if (_pendingCamera == null && _camera != null) {
       _pendingCamera = _camera;
     }
     final pendingCamera = _pendingCamera;
+    final shouldFling =
+        details != null &&
+        !_scaleChangedInGesture &&
+        pendingCamera != null &&
+        mounted &&
+        !MediaQuery.disableAnimationsOf(context);
+    final velocity = details?.velocity.pixelsPerSecond ?? Offset.zero;
+    final speed = velocity.distance;
     if (pendingCamera != null) {
       widget.onViewportChanged(pendingCamera.visibleSourceRect);
     }
     _scheduleCameraCommit();
     _gestureStartCamera = null;
     _gestureStartFocalPoint = null;
-    if (!_gestureActive) {
+    _scaleChangedInGesture = false;
+    if (_gestureActive && mounted) {
+      _updateCanvasState(() {
+        _gestureActive = false;
+      });
+    }
+    if (shouldFling && speed >= _minFlingSpeedPxPerSec) {
+      _startFlingInertia(pendingCamera, velocity);
+    }
+  }
+
+  void _startFlingInertia(MapCameraState startCamera, Offset velocityPxPerSec) {
+    _stopCameraAnimation();
+    final speed = velocityPxPerSec.distance;
+    final direction = velocityPxPerSec / speed;
+    final simulation = FrictionSimulation(_flingDrag, 0.0, speed);
+    void tick() {
+      final offsetPx = direction * _cameraAnimController.value;
+      final nextCamera = startCamera
+          .copyWith(
+            center: startCamera.center - offsetPx / startCamera.scale,
+            revision: (_pendingCamera ?? _camera ?? startCamera).revision + 1,
+          )
+          .clamped(viewportMargin: _cameraViewportMargin);
+      _setCamera(nextCamera);
+    }
+
+    _cameraAnimListener = tick;
+    _cameraAnimController.addListener(tick);
+    unawaited(
+      _cameraAnimController.animateWith(simulation).whenComplete(() {
+        if (_cameraAnimListener != tick) {
+          return;
+        }
+        _stopCameraAnimation();
+        final current = _pendingCamera ?? _camera;
+        if (current != null) {
+          widget.onViewportChanged(current.visibleSourceRect);
+        }
+      }),
+    );
+  }
+
+  bool _tryHandleDoubleTapZoom(Offset localPosition) {
+    final now = DateTime.now();
+    final lastTime = _lastCanvasTapAt;
+    final lastPos = _lastCanvasTapPosition;
+    if (lastTime != null &&
+        lastPos != null &&
+        now.difference(lastTime) <= _doubleTapTimeout &&
+        (localPosition - lastPos).distance <= _doubleTapMaxDistancePx) {
+      _lastCanvasTapAt = null;
+      _lastCanvasTapPosition = null;
+      _dismissSelection();
+      _zoomByFactor(_doubleTapZoomFactor, focalViewportPoint: localPosition);
+      return true;
+    }
+    _lastCanvasTapAt = now;
+    _lastCanvasTapPosition = localPosition;
+    return false;
+  }
+
+  void _zoomByFactor(double factor, {Offset? focalViewportPoint}) {
+    final startCamera = _pendingCamera ?? _camera;
+    if (startCamera == null) {
       return;
     }
-    if (!mounted) {
-      _gestureActive = false;
+    _stopCameraAnimation();
+    final targetScale = (startCamera.scale * factor)
+        .clamp(startCamera.minScale, startCamera.maxScale)
+        .toDouble();
+    if ((targetScale - startCamera.scale).abs() < 0.0001) {
       return;
     }
-    _updateCanvasState(() {
-      _gestureActive = false;
-    });
+    final viewportCenter = startCamera.viewportSize.center(Offset.zero);
+    final focal = focalViewportPoint ?? viewportCenter;
+    final sourceAtFocal = startCamera.viewportToSourcePoint(focal);
+    final targetCenter = sourceAtFocal - (focal - viewportCenter) / targetScale;
+    final targetCamera = startCamera
+        .copyWith(
+          center: targetCenter,
+          scale: targetScale,
+          revision: startCamera.revision + 1,
+        )
+        .clamped(viewportMargin: _cameraViewportMargin);
+    _cameraMovedSinceDesignation = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _setCamera(targetCamera);
+      widget.onViewportChanged(targetCamera.visibleSourceRect);
+      return;
+    }
+    _cameraAnimController.value = 0.0;
+    void tick() {
+      final t = Curves.easeOutCubic.transform(
+        _cameraAnimController.value.clamp(0.0, 1.0),
+      );
+      final currentScale =
+          startCamera.scale + (targetCamera.scale - startCamera.scale) * t;
+      final currentCenter = Offset.lerp(
+        startCamera.center,
+        targetCamera.center,
+        t,
+      )!;
+      _setCamera(
+        startCamera
+            .copyWith(
+              center: currentCenter,
+              scale: currentScale,
+              revision: (_pendingCamera ?? _camera ?? startCamera).revision + 1,
+            )
+            .clamped(viewportMargin: _cameraViewportMargin),
+      );
+    }
+
+    _cameraAnimListener = tick;
+    _cameraAnimController.addListener(tick);
+    unawaited(
+      _cameraAnimController
+          .animateTo(1.0, duration: _zoomAnimationDuration)
+          .whenComplete(() {
+            if (_cameraAnimListener != tick) {
+              return;
+            }
+            _stopCameraAnimation();
+            widget.onViewportChanged(targetCamera.visibleSourceRect);
+          }),
+    );
+  }
+
+  void _panByViewportDelta(Offset viewportDelta) {
+    final current = _pendingCamera ?? _camera;
+    if (current == null) {
+      return;
+    }
+    _stopCameraAnimation();
+    _cameraMovedSinceDesignation = true;
+    final nextCamera = current
+        .copyWith(
+          center: current.center + viewportDelta / current.scale,
+          revision: current.revision + 1,
+        )
+        .clamped(viewportMargin: _cameraViewportMargin);
+    _setCamera(nextCamera);
+    widget.onViewportChanged(nextCamera.visibleSourceRect);
   }
 
   void _setCamera(MapCameraState camera) {

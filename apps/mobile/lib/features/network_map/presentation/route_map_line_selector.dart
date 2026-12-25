@@ -43,6 +43,7 @@ class RouteMapLineStrip extends StatefulWidget {
     required this.selectedLineId,
     required this.onSelected,
     required this.onOpenSheet,
+    this.onOpenStationList,
     super.key,
   });
 
@@ -50,6 +51,7 @@ class RouteMapLineStrip extends StatefulWidget {
   final String? selectedLineId;
   final ValueChanged<String> onSelected;
   final VoidCallback onOpenSheet;
+  final VoidCallback? onOpenStationList;
 
   @override
   State<RouteMapLineStrip> createState() => _RouteMapLineStripState();
@@ -161,6 +163,8 @@ class _RouteMapLineStripState extends State<RouteMapLineStrip> {
                   ),
                 ),
                 const SizedBox(width: EasySubwaySpacing.xs),
+                if (widget.onOpenStationList case final onOpenStationList?)
+                  _StationListButton(onPressed: onOpenStationList),
                 _SheetButton(onPressed: widget.onOpenSheet),
                 const SizedBox(width: EasySubwaySpacing.sm),
               ],
@@ -233,6 +237,34 @@ class _LineChip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StationListButton extends StatelessWidget {
+  const _StationListButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      key: const Key('networkMapAccessibleStationListButton'),
+      tooltip: context.l10n.networkMapStationListButtonTooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        shape: CircleBorder(
+          side: BorderSide(color: EasySubwayPalette.of(context).line),
+        ),
+        minimumSize: const Size.square(_sheetButtonVisualSize),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      icon: AppSvgIcon.tabler(
+        'checklist',
+        size: 18,
+        color: EasySubwayPalette.of(context).secondaryText,
       ),
     );
   }

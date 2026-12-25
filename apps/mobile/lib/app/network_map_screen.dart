@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../accessible_design.dart';
 import '../core/format/date_time_labels.dart';
@@ -12,6 +13,7 @@ import '../design_tokens.dart';
 import '../features/ads/ad_repository.dart';
 import '../features/facility_report/domain/facility_report_repository.dart';
 import '../features/facility_report/domain/facility_report_target.dart';
+import '../features/favorites/favorite_facility.dart';
 import '../features/network_map/application/network_map_nearby_display_cache.dart';
 import '../features/network_map/application/network_map_load_result.dart';
 import '../features/network_map/application/nearby_panel_request_key.dart';
@@ -26,6 +28,7 @@ import '../features/network_map/domain/network_map_models.dart';
 import '../features/network_map/domain/route_map_line_choices.dart';
 import '../features/network_map/domain/route_map_min_scale.dart';
 import '../features/network_map/presentation/nearby_data_source_toggle.dart';
+import '../features/network_map/presentation/network_map_accessible_station_list.dart';
 import '../features/network_map/presentation/network_map_chrome_controls.dart';
 import '../features/network_map/presentation/network_map_canvas.dart';
 import '../features/network_map/presentation/network_map_menu_panel.dart';
@@ -79,6 +82,7 @@ class NetworkMapScreen extends StatefulWidget {
     this.timetableRepository,
     this.reportRepository,
     this.favoriteRepository,
+    this.favoriteFacilityRepository,
     this.adRepository,
     this.searchHistoryRepository,
     this.facilityReportDraftTargetStore,
@@ -140,6 +144,7 @@ class NetworkMapScreen extends StatefulWidget {
   /// 진입 가능하다.
   final FacilityReportRepository? reportRepository;
   final FavoriteStationRepository? favoriteRepository;
+  final FavoriteFacilityRepository? favoriteFacilityRepository;
 
   final AdRepository? adRepository;
   final SearchHistoryRepository? searchHistoryRepository;
@@ -263,6 +268,8 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
   /// 로직은 세션이 소유하므로, 필드 제출은 이 키로 세션에 위임한다.
   final TextEditingController _searchQueryController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  final NetworkMapCameraController _cameraController =
+      NetworkMapCameraController();
   final GlobalKey<NetworkMapSearchSessionState> _searchSessionKey =
       GlobalKey<NetworkMapSearchSessionState>();
 
@@ -579,6 +586,46 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
     return NetworkMapLoadResult(data: data, initialViewport: viewport);
   }
 
+  static const _keyboardPanStepPx = 80.0;
+
+  void _handleEscapeShortcut() {
+    if (_searchMode) {
+      _exitSearchMode();
+      return;
+    }
+    _cameraController.dismissSelection();
+    if (_nearbyPanelVisible) {
+      _hideNearbyPanel();
+    }
+  }
+
+  Map<ShortcutActivator, VoidCallback> _keyboardBindings() {
+    final bindings = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.escape): _handleEscapeShortcut,
+    };
+    if (!_searchMode) {
+      bindings[const SingleActivator(LogicalKeyboardKey.equal)] =
+          _cameraController.zoomIn;
+      bindings[const SingleActivator(LogicalKeyboardKey.add)] =
+          _cameraController.zoomIn;
+      bindings[const SingleActivator(LogicalKeyboardKey.numpadAdd)] =
+          _cameraController.zoomIn;
+      bindings[const SingleActivator(LogicalKeyboardKey.minus)] =
+          _cameraController.zoomOut;
+      bindings[const SingleActivator(LogicalKeyboardKey.numpadSubtract)] =
+          _cameraController.zoomOut;
+      bindings[const SingleActivator(LogicalKeyboardKey.arrowUp)] = () =>
+          _cameraController.panBy(const Offset(0, -_keyboardPanStepPx));
+      bindings[const SingleActivator(LogicalKeyboardKey.arrowDown)] = () =>
+          _cameraController.panBy(const Offset(0, _keyboardPanStepPx));
+      bindings[const SingleActivator(LogicalKeyboardKey.arrowLeft)] = () =>
+          _cameraController.panBy(const Offset(-_keyboardPanStepPx, 0));
+      bindings[const SingleActivator(LogicalKeyboardKey.arrowRight)] = () =>
+          _cameraController.panBy(const Offset(_keyboardPanStepPx, 0));
+    }
+    return bindings;
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -588,123 +635,141 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
           _exitSearchMode();
         }
       },
-      child: Scaffold(
-        key: const Key('networkMapScreen'),
-        backgroundColor: EasySubwayPalette.of(context).surface,
-        body: FutureBuilder<NetworkMapLoadResult>(
-          future: _future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return _buildNetworkMapChrome(
-                regions: _availableMapRegions(
-                  _latestMapData?.regions ?? const [],
-                ),
-                selectedRegion: _selectedRegion ?? '수도권',
-                adjacentStations: const NearbyAdjacentStations(),
-                child: const Center(child: CircularProgressIndicator()),
-              );
-            }
-            if (snapshot.hasError || !snapshot.hasData) {
-              return _buildNetworkMapChrome(
-                regions: _availableMapRegions(
-                  _latestMapData?.regions ?? const [],
-                ),
-                selectedRegion: _selectedRegion ?? '수도권',
-                adjacentStations: const NearbyAdjacentStations(),
-                child: NetworkMapLoadFailure(onRetry: _reload),
-              );
-            }
-            final loadResult = snapshot.data!;
-            final data = loadResult.data;
-            // #2068: 노선도는 일반/급행 선택 없는 단일 통합 지도다. LOCAL/EXPRESS는
-            // 시간표·길찾기 trip 속성으로만 유지되고, 지도는 항상 원본 data 전체를
-            // 렌더한다(운행종별 필터 없음).
-            _startInitialNearbyFocus();
-            _latestMapData = data;
-            final lineChoices = routeMapLineChoices(data.lines);
-            final selectedLine = routeMapSelectedLineChoice(
-              lineChoices,
-              _routeMapLineId,
-            );
-            return _buildNetworkMapChrome(
-              regions: _availableMapRegions(data.regions),
-              selectedRegion: data.selectedRegion,
-              adjacentStations: _adjacentStationsFor(data),
-              lineStrip: lineChoices.isEmpty
-                  ? null
-                  : _buildRouteMapLineStrip(lineChoices, selectedLine?.lineId),
-              // #1933: _setOriginStation은 routeDraftController만 갱신하고 이
-              // State에서 setState를 호출하지 않으므로, canvas를 좁게
-              // ListenableBuilder로 감싸 draft 변경 시 하위 트리가 다시
-              // 계산되게 한다(그래야 슬롯 배정 상태가 즉시 반영됨).
-              child: ListenableBuilder(
-                listenable: widget.routeDraftController,
-                builder: (context, _) {
-                  return NetworkMapCanvas(
-                    data: data,
-                    initialViewport: loadResult.initialViewport,
-                    focusedStationId:
-                        _searchPopoverStationId ?? _nearbySelectedStationId,
-                    preserveFocusedStationScale: _preserveFocusedStationScale,
-                    selectedStationId: _searchPopoverStationId,
-                    selectionClearRevision: _selectionClearRevision,
-                    onSelectionDismissed: _dismissSearchPopover,
-                    onStationTapped: _handleCanvasStationTapped,
-                    realtimeActionFor: _popoverRealtimeAction,
-                    timetableActionFor: (station) =>
-                        _popoverTimetableAction(station, data),
-                    detailActionFor: _popoverDetailAction,
-                    originStationId:
-                        widget.routeDraftController.draft.origin?.id,
-                    waypointStationId:
-                        widget.routeDraftController.draft.waypoint?.id,
-                    destinationStationId:
-                        widget.routeDraftController.draft.destination?.id,
-                    onSetOrigin: _setOriginStation,
-                    onSetWaypoint: _setWaypointStation,
-                    onSetDestination: _setDestinationStation,
-                    onClearOrigin: _clearOriginStation,
-                    onClearWaypoint: _clearWaypointStation,
-                    onClearDestination: _clearDestinationStation,
-                    focusedLine: selectedLine == null
+      child: CallbackShortcuts(
+        bindings: _keyboardBindings(),
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              key: const Key('networkMapScreen'),
+              backgroundColor: EasySubwayPalette.of(context).surface,
+              body: FutureBuilder<NetworkMapLoadResult>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return _buildNetworkMapChrome(
+                      regions: _availableMapRegions(
+                        _latestMapData?.regions ?? const [],
+                      ),
+                      selectedRegion: _selectedRegion ?? '수도권',
+                      adjacentStations: const NearbyAdjacentStations(),
+                      child: const Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (snapshot.hasError || !snapshot.hasData) {
+                    return _buildNetworkMapChrome(
+                      regions: _availableMapRegions(
+                        _latestMapData?.regions ?? const [],
+                      ),
+                      selectedRegion: _selectedRegion ?? '수도권',
+                      adjacentStations: const NearbyAdjacentStations(),
+                      child: NetworkMapLoadFailure(onRetry: _reload),
+                    );
+                  }
+                  final loadResult = snapshot.data!;
+                  final data = loadResult.data;
+                  // #2068: 노선도는 일반/급행 선택 없는 단일 통합 지도다. LOCAL/EXPRESS는
+                  // 시간표·길찾기 trip 속성으로만 유지되고, 지도는 항상 원본 data 전체를
+                  // 렌더한다(운행종별 필터 없음).
+                  _startInitialNearbyFocus();
+                  _latestMapData = data;
+                  final lineChoices = routeMapLineChoices(data.lines);
+                  final selectedLine = routeMapSelectedLineChoice(
+                    lineChoices,
+                    _routeMapLineId,
+                  );
+                  return _buildNetworkMapChrome(
+                    regions: _availableMapRegions(data.regions),
+                    selectedRegion: data.selectedRegion,
+                    adjacentStations: _adjacentStationsFor(data),
+                    lineStrip: lineChoices.isEmpty
                         ? null
-                        : (
-                            lineId: selectedLine.lineId,
-                            revision: _routeMapLineFocusRevision,
+                        : _buildRouteMapLineStrip(
+                            lineChoices,
+                            selectedLine?.lineId,
+                            data,
                           ),
-                    realtimeTrainPositionRepository:
-                        widget.realtimeRepository
-                            is RealtimeTrainPositionRepository
-                        ? widget.realtimeRepository!
-                              as RealtimeTrainPositionRepository
-                        : null,
-                    realtimeTrainCongestionRepository:
-                        widget.realtimeRepository
-                            is RealtimeTrainCongestionRepository
-                        ? widget.realtimeRepository!
-                              as RealtimeTrainCongestionRepository
-                        : null,
-                    onViewportChanged: (viewport) {
-                      _saveRecentViewport(data.selectedRegion, viewport);
-                    },
+                    // #1933: _setOriginStation은 routeDraftController만 갱신하고 이
+                    // State에서 setState를 호출하지 않으므로, canvas를 좁게
+                    // ListenableBuilder로 감싸 draft 변경 시 하위 트리가 다시
+                    // 계산되게 한다(그래야 슬롯 배정 상태가 즉시 반영됨).
+                    child: ListenableBuilder(
+                      listenable: widget.routeDraftController,
+                      builder: (context, _) {
+                        return NetworkMapCanvas(
+                          data: data,
+                          cameraController: _cameraController,
+                          initialViewport: loadResult.initialViewport,
+                          focusedStationId:
+                              _searchPopoverStationId ??
+                              _nearbySelectedStationId,
+                          preserveFocusedStationScale:
+                              _preserveFocusedStationScale,
+                          selectedStationId: _searchPopoverStationId,
+                          selectionClearRevision: _selectionClearRevision,
+                          onSelectionDismissed: _dismissSearchPopover,
+                          onStationTapped: _handleCanvasStationTapped,
+                          realtimeActionFor: _popoverRealtimeAction,
+                          timetableActionFor: (station) =>
+                              _popoverTimetableAction(station, data),
+                          detailActionFor: _popoverDetailAction,
+                          originStationId:
+                              widget.routeDraftController.draft.origin?.id,
+                          waypointStationId:
+                              widget.routeDraftController.draft.waypoint?.id,
+                          destinationStationId:
+                              widget.routeDraftController.draft.destination?.id,
+                          onSetOrigin: _setOriginStation,
+                          onSetWaypoint: _setWaypointStation,
+                          onSetDestination: _setDestinationStation,
+                          onClearOrigin: _clearOriginStation,
+                          onClearWaypoint: _clearWaypointStation,
+                          onClearDestination: _clearDestinationStation,
+                          focusedLine: selectedLine == null
+                              ? null
+                              : (
+                                  lineId: selectedLine.lineId,
+                                  revision: _routeMapLineFocusRevision,
+                                ),
+                          realtimeTrainPositionRepository:
+                              widget.realtimeRepository
+                                  is RealtimeTrainPositionRepository
+                              ? widget.realtimeRepository!
+                                    as RealtimeTrainPositionRepository
+                              : null,
+                          realtimeTrainCongestionRepository:
+                              widget.realtimeRepository
+                                  is RealtimeTrainCongestionRepository
+                              ? widget.realtimeRepository!
+                                    as RealtimeTrainCongestionRepository
+                              : null,
+                          onViewportChanged: (viewport) {
+                            _saveRecentViewport(data.selectedRegion, viewport);
+                          },
+                        );
+                      },
+                    ),
                   );
                 },
               ),
-            );
-          },
+              bottomNavigationBar: _searchMode || _nearbyPanelVisible
+                  ? null
+                  : Visibility(
+                      visible: !_isMenuOpen,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: const NetworkMapBottomAdBanner(
+                        // 실광고 미연동: release에서는 placeholder 없이 슬롯이 collapse된다.
+                        slot: AdBannerSlot(
+                          slotKey: Key('networkMapBottomAdBanner'),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
         ),
-        bottomNavigationBar: _searchMode || _nearbyPanelVisible
-            ? null
-            : Visibility(
-                visible: !_isMenuOpen,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: const NetworkMapBottomAdBanner(
-                  // 실광고 미연동: release에서는 placeholder 없이 슬롯이 collapse된다.
-                  slot: AdBannerSlot(slotKey: Key('networkMapBottomAdBanner')),
-                ),
-              ),
       ),
     );
   }
@@ -855,6 +920,8 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
       nearbyPanel: _buildNetworkMapNearbyStationPanel(adjacentStations),
       nearbyLookupMessage: _nearbyLookupMessage,
       onCurrentLocationTap: _showNearestStationFanMenu,
+      onZoomIn: _cameraController.zoomIn,
+      onZoomOut: _cameraController.zoomOut,
       child: child,
     );
   }
@@ -878,6 +945,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
         repository: searchRepository,
         reportRepository: widget.reportRepository,
         favoriteRepository: widget.favoriteRepository,
+        favoriteFacilityRepository: widget.favoriteFacilityRepository,
         bottomAdBuilder: _stationDetailBottomAdBuilder(widget.adRepository),
         realtimeRepository: widget.realtimeRepository,
         timetableRepository: widget.timetableRepository,

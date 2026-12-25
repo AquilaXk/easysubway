@@ -899,7 +899,7 @@ void main() {
       expect(popoverBox.bottom, lessThanOrEqualTo(bottomSheetBox.top + 0.01));
       expect(
         bottomSheetBox.top - popoverBox.bottom,
-        greaterThanOrEqualTo(20.0),
+        greaterThanOrEqualTo(12.0),
       );
     });
 

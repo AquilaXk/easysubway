@@ -576,7 +576,7 @@ class RealtimeTrainPopover extends StatelessWidget {
           side: const BorderSide(color: EasySubwayPopoverColors.actionSurface),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          padding: const EdgeInsets.fromLTRB(12, 4, 4, 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -625,18 +625,24 @@ class RealtimeTrainPopover extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   SizedBox(
-                    width: 28,
-                    height: 28,
+                    width: EasySubwayTouchTarget.iconOnly,
+                    height: EasySubwayTouchTarget.iconOnly,
                     child: IconButton(
                       key: const Key('realtimeTrainPopoverCloseButton'),
-                      padding: EdgeInsets.zero,
-                      iconSize: 16,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(
+                          EasySubwayTouchTarget.iconOnly,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.zero,
+                      ),
+                      iconSize: 18,
                       tooltip: l10n.commonClose,
                       color: EasySubwayPopoverColors.onSurface,
                       onPressed: onClose,
                       icon: const AppSvgIcon.tabler(
                         'x',
-                        size: 16,
+                        size: 18,
                         color: EasySubwayPopoverColors.onSurface,
                       ),
                     ),

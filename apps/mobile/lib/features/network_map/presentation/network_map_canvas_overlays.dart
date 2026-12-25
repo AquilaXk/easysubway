@@ -54,19 +54,26 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onScaleStart: (details) {
+            _stopCameraAnimation();
+            _lastCanvasTapAt = null;
+            _lastCanvasTapPosition = null;
             _cameraMovedSinceDesignation = true;
+            _scaleChangedInGesture = false;
             if (!_gestureActive) {
               _updateCanvasState(() {
                 _gestureActive = true;
                 _clearSelectionAndNotify();
               });
             }
-            _gestureStartCamera = camera;
+            _gestureStartCamera = _pendingCamera ?? camera;
             _gestureStartFocalPoint = details.localFocalPoint;
           },
           onScaleUpdate: _updateCameraForGesture,
-          onScaleEnd: (_) => _endScaleGesture(),
+          onScaleEnd: _endScaleGesture,
           onTapUp: (details) {
+            if (_tryHandleDoubleTapZoom(details.localPosition)) {
+              return;
+            }
             if (_trySelectRealtimeTrainAt(
               details.localPosition,
               camera,
@@ -106,6 +113,67 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
             .trim()
             .isNotEmpty;
         final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final selectedSlots = stationPopoverSelectedSlots(
+          stationId: selectedStation.id,
+          originStationId: widget.originStationId,
+          waypointStationId: widget.waypointStationId,
+          destinationStationId: widget.destinationStationId,
+        );
+        final disabledSlots = stationPopoverDisabledSlots(
+          stationId: selectedStation.id,
+          originStationId: widget.originStationId,
+          waypointStationId: widget.waypointStationId,
+          destinationStationId: widget.destinationStationId,
+        );
+        void handleAction(RouteDraftSlot slot) {
+          if (stationPopoverShouldClear(slot, selectedSlots)) {
+            // 재탭 → 해당 슬롯 해제.
+            switch (slot) {
+              case RouteDraftSlot.origin:
+                widget.onClearOrigin();
+              case RouteDraftSlot.waypoint:
+                widget.onClearWaypoint();
+              case RouteDraftSlot.destination:
+                widget.onClearDestination();
+            }
+          } else {
+            switch (slot) {
+              case RouteDraftSlot.origin:
+                widget.onSetOrigin(selectedStation);
+              case RouteDraftSlot.waypoint:
+                widget.onSetWaypoint(selectedStation);
+              case RouteDraftSlot.destination:
+                widget.onSetDestination(selectedStation);
+            }
+          }
+          _dismissSelection();
+        }
+
+        // 큰 글씨(textScale >= 1.75)에서는 글자 배율을 클램프하는 좁은 말풍선 대신
+        // 풀폭 접근성 바텀 액션 시트로 전환해 잘림 없이 조작하게 한다.
+        if (textScale >= 1.75) {
+          final maxHeight = math.max(
+            180.0,
+            constraints.maxHeight - _obscuredTop - _obscuredBottom - 24.0,
+          );
+          return Positioned(
+            key: const Key('networkMapStationSheet'),
+            left: 12,
+            right: 12,
+            bottom: _obscuredBottom + 12,
+            child: StationAccessibleActionSheet(
+              stationName: selectedStation.displayNameOf(context.l10n),
+              selectedSlots: selectedSlots,
+              disabledSlots: disabledSlots,
+              maxHeight: maxHeight,
+              onAction: handleAction,
+              onClose: _dismissSelection,
+              onRealtime: _dismissingAfter(realtime),
+              onTimetable: _dismissingAfter(timetable),
+              onDetail: _dismissingAfter(detail),
+            ),
+          );
+        }
         final baseTextStyle = DefaultTextStyle.of(context).style;
         // #2109: 배치 규칙은 stationPopoverPlacement 단일 함수가 소유한다
         // (카메라 최소 패닝 _panCameraToRevealStationPopover와 동일 규칙 소비).
@@ -132,12 +200,6 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
         final clampedToTop =
             top <= _obscuredTop + kStationPopoverViewportMargin + 0.01 &&
             stationPoint.dy - placement.menuHeight < top;
-        final selectedSlots = stationPopoverSelectedSlots(
-          stationId: selectedStation.id,
-          originStationId: widget.originStationId,
-          waypointStationId: widget.waypointStationId,
-          destinationStationId: widget.destinationStationId,
-        );
         return Positioned(
           key: const Key('networkMapStationSheet'),
           left: left,
@@ -153,35 +215,8 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
             arrowCenterX: placement.arrowCenterX,
             stationName: selectedStation.displayNameOf(context.l10n),
             selectedSlots: selectedSlots,
-            disabledSlots: stationPopoverDisabledSlots(
-              stationId: selectedStation.id,
-              originStationId: widget.originStationId,
-              waypointStationId: widget.waypointStationId,
-              destinationStationId: widget.destinationStationId,
-            ),
-            onAction: (slot) {
-              if (stationPopoverShouldClear(slot, selectedSlots)) {
-                // 재탭 → 해당 슬롯 해제.
-                switch (slot) {
-                  case RouteDraftSlot.origin:
-                    widget.onClearOrigin();
-                  case RouteDraftSlot.waypoint:
-                    widget.onClearWaypoint();
-                  case RouteDraftSlot.destination:
-                    widget.onClearDestination();
-                }
-              } else {
-                switch (slot) {
-                  case RouteDraftSlot.origin:
-                    widget.onSetOrigin(selectedStation);
-                  case RouteDraftSlot.waypoint:
-                    widget.onSetWaypoint(selectedStation);
-                  case RouteDraftSlot.destination:
-                    widget.onSetDestination(selectedStation);
-                }
-              }
-              _dismissSelection();
-            },
+            disabledSlots: disabledSlots,
+            onAction: handleAction,
             onClose: _dismissSelection,
             onRealtime: _dismissingAfter(realtime),
             onTimetable: _dismissingAfter(timetable),
@@ -223,6 +258,8 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     final map = _structuredRouteMapCache!;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final largeText = textScale > 1.01;
+    final isNonKoreanLocale = context.l10n.localeName != 'ko';
+    final useDynamicStationLabels = largeText || isNonKoreanLocale;
     final basemapAssetId = routeMapBasemapRegionId(data.selectedRegion);
     final stationLabels = basemapAssetId == null
         ? null
@@ -242,10 +279,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           highlightedLineId: widget.focusedLine?.lineId,
           assets: widget.basemapAssets,
           onFailureMessageChanged: _handleBasemapFailureMessageChanged,
-          stripStationLabels: largeText,
+          stripStationLabels: useDynamicStationLabels,
           stationLabelsByStationName: stationLabels,
         ),
-        if (largeText && hasStationLabels)
+        if (useDynamicStationLabels && hasStationLabels)
           RouteMapLargeTextLabelsOverlay(
             labelsByStationName: stationLabels!,
             map: map,
@@ -254,8 +291,12 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
             ),
             camera: camera,
             sourceOrigin: sourceOrigin,
-            labelScale: textScale,
+            labelScale: math.max(1.0, textScale),
             logoObstacleRectsSource: logoObstacles,
+            localizedLabelByStationName: isNonKoreanLocale
+                ? _structuredOwnerLocalizedLabelCache
+                : null,
+            avoidZoomControls: widget.cameraController != null,
             colors: Theme.of(context).brightness == Brightness.dark
                 ? RouteMapRenderColors.dark
                 : RouteMapRenderColors.light,
@@ -291,6 +332,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     _structuredLineColorsCache = routeMapLineColors({
       for (final line in data.lines) line.id: line.color,
     });
+    _structuredOwnerLocalizedLabelCache = {
+      for (final station in data.stations)
+        station.nameKo: routeMapStationLabel(station.localizedNameOf(labels)),
+    };
     _realtimeTrainProjectorCache = RealtimeTrainProjector.fromMapData(
       data: data,
       structuredMap: structured,
@@ -538,9 +583,9 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           const margin = 12.0;
           final cardWidth = math.min(
             constraints.maxWidth - margin * 2,
-            (hasCongestion ? 328.0 : 188.0) * textScale,
+            (hasCongestion ? 328.0 : 208.0) * textScale,
           );
-          final cardHeight = (hasCongestion ? 212.0 : 104.0) * textScale;
+          final cardHeight = (hasCongestion ? 228.0 : 124.0) * textScale;
           final maxLeft = math.max(
             margin,
             constraints.maxWidth - cardWidth - margin,

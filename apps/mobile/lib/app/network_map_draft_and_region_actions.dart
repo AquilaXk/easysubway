@@ -259,11 +259,24 @@ extension _NetworkMapDraftAndRegionActions on _NetworkMapScreenState {
   Widget _buildRouteMapLineStrip(
     List<RouteMapLineChoice> choices,
     String? selectedLineId,
+    NetworkMapData data,
   ) {
     return RouteMapLineStrip(
       choices: choices,
       selectedLineId: selectedLineId,
       onSelected: _selectRouteMapLine,
+      onOpenStationList: () => showNetworkMapAccessibleStationListSheet(
+        context,
+        data: data,
+        initialLineId: selectedLineId,
+        onSelectStation: (station) {
+          _updateState(() {
+            _searchPopoverStationId = station.id;
+            _preserveFocusedStationScale = false;
+          });
+          unawaited(_handleCanvasStationTapped(station));
+        },
+      ),
       onOpenSheet: () => showRouteMapLineSheet(
         context,
         choices: choices,

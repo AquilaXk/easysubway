@@ -57,6 +57,82 @@ class NetworkMapLookupToast extends StatelessWidget {
   }
 }
 
+class NetworkMapZoomControls extends StatelessWidget {
+  const NetworkMapZoomControls({
+    required this.onZoomIn,
+    required this.onZoomOut,
+    super.key,
+  });
+
+  final VoidCallback onZoomIn;
+  final VoidCallback onZoomOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = EasySubwayPalette.of(context);
+    Widget zoomButton({
+      required Key buttonKey,
+      required String semanticsLabel,
+      required VoidCallback onTap,
+      required Widget icon,
+    }) {
+      return Semantics(
+        button: true,
+        label: semanticsLabel,
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: Material(
+            key: buttonKey,
+            color: palette.surfaceDefault,
+            elevation: 0,
+            shape: CircleBorder(
+              side: BorderSide(color: palette.borderSubtle, width: 1),
+            ),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: EasySubwayTouchTarget.iconOnly,
+                height: EasySubwayTouchTarget.iconOnly,
+                child: Center(child: icon),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      key: const Key('networkMapZoomControls'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        zoomButton(
+          buttonKey: const Key('networkMapZoomInButton'),
+          semanticsLabel: l10n.networkMapZoomInSemantics,
+          onTap: onZoomIn,
+          icon: AppSvgIcon.tabler(
+            'plus',
+            size: 20,
+            color: palette.contentSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        zoomButton(
+          buttonKey: const Key('networkMapZoomOutButton'),
+          semanticsLabel: l10n.networkMapZoomOutSemantics,
+          onTap: onZoomOut,
+          icon: SizedBox(
+            width: 14,
+            height: 2,
+            child: ColoredBox(color: palette.contentSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class NetworkMapCurrentLocationButton extends StatelessWidget {
   const NetworkMapCurrentLocationButton({required this.onTap, super.key});
 

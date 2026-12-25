@@ -59,6 +59,8 @@ class NetworkMapChrome extends StatefulWidget {
     required this.nearbyPanel,
     required this.nearbyLookupMessage,
     required this.onCurrentLocationTap,
+    this.onZoomIn,
+    this.onZoomOut,
     required this.child,
     this.lineStrip,
     super.key,
@@ -76,6 +78,8 @@ class NetworkMapChrome extends StatefulWidget {
   final Widget nearbyPanel;
   final String? nearbyLookupMessage;
   final VoidCallback onCurrentLocationTap;
+  final VoidCallback? onZoomIn;
+  final VoidCallback? onZoomOut;
   final Widget child;
 
   @override
@@ -125,7 +129,23 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
   static const _floatingControlGap = 16.0;
   static const _toastGap = 8.0;
 
-  /// 접힌 시트 위에 쌓는 안내 토스트와 현재 위치 버튼.
+  Widget _rightControlCluster() {
+    final onZoomIn = widget.onZoomIn;
+    final onZoomOut = widget.onZoomOut;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (onZoomIn != null && onZoomOut != null) ...[
+          NetworkMapZoomControls(onZoomIn: onZoomIn, onZoomOut: onZoomOut),
+          const SizedBox(height: _toastGap),
+        ],
+        NetworkMapCurrentLocationButton(onTap: widget.onCurrentLocationTap),
+      ],
+    );
+  }
+
+  /// 접힌 시트 위에 쌓는 안내 토스트와 줌·현재 위치 버튼.
   List<Widget> _floatingControls() {
     final message = widget.nearbyLookupMessage;
     return [
@@ -140,9 +160,7 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
         alignment: Alignment.centerRight,
         child: Padding(
           padding: const EdgeInsets.only(right: 20),
-          child: NetworkMapCurrentLocationButton(
-            onTap: widget.onCurrentLocationTap,
-          ),
+          child: _rightControlCluster(),
         ),
       ),
     ];
@@ -244,13 +262,7 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
             child: NetworkMapLookupToast(message: widget.nearbyLookupMessage!),
           ),
         if (!widget.nearbyPanelVisible && !inSearchMode)
-          Positioned(
-            right: 20,
-            bottom: 32,
-            child: NetworkMapCurrentLocationButton(
-              onTap: widget.onCurrentLocationTap,
-            ),
-          ),
+          Positioned(right: 20, bottom: 32, child: _rightControlCluster()),
       ],
     );
   }

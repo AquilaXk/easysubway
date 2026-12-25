@@ -134,9 +134,10 @@ Rect _lineRectFor({
   return Rect.fromLTWH(left, top, size.width, size.height);
 }
 
-/// 큰 글자 역명 배치를 푼다. [entries]의 오너 SVG 앵커·글자 크기·줄 구성을
+/// 큰 글자·다국어 역명 배치를 푼다. [entries]의 오너 SVG 앵커·글자 크기·줄 구성을
 /// [labelScale]배로 키우고, 환승 캡슐·역 노드·로고 표장·앞서 배치한 라벨과
-/// 겹치지 않는 첫 shift를 고른다. 어느 shift에도 자리가 없으면 숨긴다.
+/// 겹치지 않는 첫 shift를 고른다. [localizedLabelByStationName]이 주어지면
+/// 해당 역의 다국어 역명으로 치환해 렌더링한다.
 RouteMapLargeTextLabelLayout solveRouteMapLargeTextLabelLayout({
   required StructuredRouteMap map,
   required RouteMapDesignSpace design,
@@ -149,6 +150,7 @@ RouteMapLargeTextLabelLayout solveRouteMapLargeTextLabelLayout({
     required double fontSize,
   })
   measureLabel,
+  Map<String, String>? localizedLabelByStationName,
 }) {
   final scale = design.designScale;
   final factor = labelScale.isFinite && labelScale > 1.0 ? labelScale : 1.0;
@@ -175,7 +177,18 @@ RouteMapLargeTextLabelLayout solveRouteMapLargeTextLabelLayout({
   for (final entry in entries) {
     final bold = entry.role != 'ordinary';
     final fontSizeDesign = entry.fontSizePx * factor * scale;
-    final rawLines = entry.lines.isNotEmpty
+    final localizedOverride = localizedLabelByStationName?[entry.station]
+        ?.trim();
+    final rawLines = localizedOverride != null && localizedOverride.isNotEmpty
+        ? <RouteMapOwnerLabelLine>[
+            RouteMapOwnerLabelLine(
+              text: localizedOverride,
+              position: entry.lines.isNotEmpty
+                  ? entry.lines.first.position
+                  : entry.position,
+            ),
+          ]
+        : entry.lines.isNotEmpty
         ? entry.lines
         : <RouteMapOwnerLabelLine>[
             RouteMapOwnerLabelLine(
@@ -356,7 +369,7 @@ Offset _entriesCenter(
   return Offset((minX + maxX) / 2, (minY + maxY) / 2);
 }
 
-/// 바탕층 위에 큰 글자 역명을 그리는 오버레이. [labelScale]은 1.0보다 커야 한다.
+/// 바탕층 위에 큰 글자·다국어 역명을 그리는 오버레이.
 class RouteMapLargeTextLabelsOverlay extends StatefulWidget {
   const RouteMapLargeTextLabelsOverlay({
     super.key,
@@ -367,6 +380,8 @@ class RouteMapLargeTextLabelsOverlay extends StatefulWidget {
     required this.sourceOrigin,
     required this.labelScale,
     required this.logoObstacleRectsSource,
+    this.localizedLabelByStationName,
+    this.avoidZoomControls = false,
     this.colors = RouteMapRenderColors.light,
     this.topInset = 0,
     this.bottomInset = 0,
@@ -379,6 +394,8 @@ class RouteMapLargeTextLabelsOverlay extends StatefulWidget {
   final Offset sourceOrigin;
   final double labelScale;
   final List<Rect> logoObstacleRectsSource;
+  final Map<String, String>? localizedLabelByStationName;
+  final bool avoidZoomControls;
   final RouteMapRenderColors colors;
   final double topInset;
   final double bottomInset;
@@ -407,6 +424,10 @@ class _RouteMapLargeTextLabelsOverlayState
         oldWidget.design.designScale != widget.design.designScale ||
         oldWidget.labelScale != widget.labelScale ||
         oldWidget.colors != widget.colors ||
+        !identical(
+          oldWidget.localizedLabelByStationName,
+          widget.localizedLabelByStationName,
+        ) ||
         !_sameRects(
           oldWidget.logoObstacleRectsSource,
           widget.logoObstacleRectsSource,
@@ -438,6 +459,7 @@ class _RouteMapLargeTextLabelsOverlayState
       labelScale: widget.labelScale,
       logoObstacleRectsSource: widget.logoObstacleRectsSource,
       measureLabel: _measureLargeTextLabel,
+      localizedLabelByStationName: widget.localizedLabelByStationName,
     );
     final painters = <({TextPainter painter, Rect rect, Rect bounds})>[];
     for (final label in layout.labels) {
@@ -486,6 +508,7 @@ class _RouteMapLargeTextLabelsOverlayState
             sourceOrigin: widget.sourceOrigin,
             topInset: widget.topInset,
             bottomInset: widget.bottomInset,
+            avoidZoomControls: widget.avoidZoomControls,
           ),
         ),
       ),
@@ -501,6 +524,7 @@ class _RouteMapLargeTextLabelsPainter extends CustomPainter {
     required this.sourceOrigin,
     required this.topInset,
     required this.bottomInset,
+    required this.avoidZoomControls,
   });
 
   final List<({TextPainter painter, Rect rect, Rect bounds})> items;
@@ -509,6 +533,7 @@ class _RouteMapLargeTextLabelsPainter extends CustomPainter {
   final Offset sourceOrigin;
   final double topInset;
   final double bottomInset;
+  final bool avoidZoomControls;
 
   bool _fitsVisibleViewport(Rect designBounds) {
     final vc = camera.viewportSize.center(Offset.zero);
@@ -530,16 +555,20 @@ class _RouteMapLargeTextLabelsPainter extends CustomPainter {
         bottom > height - bottomInset) {
       return false;
     }
-    // 오른쪽 아래 떠 있는 현재 위치 버튼(56dp, right 20, bottom 32)과 겹치면
-    // 라벨을 그리지 않는다 — 버튼 아래 글자가 반쯤 가리지 않게.
+    // 오른쪽 아래 떠 있는 현재 위치 버튼(56dp, right 20, bottom 32)과
+    // 그 위 줌 컨트롤(+/- 48dp×2 + 8dp 간격 = 105dp)과 겹치면 라벨을 그리지 않는다.
     const buttonSize = 56.0;
+    const zoomControlsExtraHeight = 105.0;
     const buttonRight = 20.0;
     const buttonBottom = 32.0;
     const buttonGap = 4.0;
+    final stackHeight =
+        buttonSize + (avoidZoomControls ? zoomControlsExtraHeight : 0.0);
     final buttonLeft = width - buttonRight - buttonSize - buttonGap;
     final buttonRightEdge = width - buttonRight + buttonGap;
-    final buttonTop = height - buttonBottom - buttonSize - buttonGap;
-    final buttonBottomEdge = height - buttonBottom + buttonGap;
+    final buttonTop =
+        height - bottomInset - buttonBottom - stackHeight - buttonGap;
+    final buttonBottomEdge = height - bottomInset - buttonBottom + buttonGap;
     final hitsButton =
         right > buttonLeft &&
         left < buttonRightEdge &&
@@ -583,6 +612,7 @@ class _RouteMapLargeTextLabelsPainter extends CustomPainter {
         oldDelegate.camera.viewportSize != camera.viewportSize ||
         oldDelegate.camera.revision != camera.revision ||
         oldDelegate.topInset != topInset ||
-        oldDelegate.bottomInset != bottomInset;
+        oldDelegate.bottomInset != bottomInset ||
+        oldDelegate.avoidZoomControls != avoidZoomControls;
   }
 }

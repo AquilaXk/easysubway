@@ -4,6 +4,7 @@ import 'dart:ui' show FramePhase;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show FrictionSimulation;
 import 'package:flutter/scheduler.dart';
 
 import '../../../accessible_design.dart';
@@ -28,6 +29,7 @@ import '../domain/route_map_line_overlay_index.dart'
 import '../domain/route_map_owner_labels.dart';
 import '../domain/route_map_owner_nodes.dart';
 import '../domain/structured_route_map.dart';
+import 'network_map_accessible_station_list.dart';
 import 'network_map_camera_policy.dart';
 import 'network_map_draft_pin.dart';
 import 'network_map_geometry.dart';
@@ -45,6 +47,41 @@ import 'structured_route_map_painter.dart';
 
 part 'network_map_canvas_camera.dart';
 part 'network_map_canvas_overlays.dart';
+
+/// 노선도 캔버스의 줌·팬·선택 해제를 외부 버튼과 키보드 단축키에서 제어하는 컨트롤러.
+class NetworkMapCameraController {
+  VoidCallback? _onZoomIn;
+  VoidCallback? _onZoomOut;
+  ValueChanged<Offset>? _onPanBy;
+  VoidCallback? _onDismissSelection;
+
+  void _attach({
+    required VoidCallback onZoomIn,
+    required VoidCallback onZoomOut,
+    required ValueChanged<Offset> onPanBy,
+    required VoidCallback onDismissSelection,
+  }) {
+    _onZoomIn = onZoomIn;
+    _onZoomOut = onZoomOut;
+    _onPanBy = onPanBy;
+    _onDismissSelection = onDismissSelection;
+  }
+
+  void _detach() {
+    _onZoomIn = null;
+    _onZoomOut = null;
+    _onPanBy = null;
+    _onDismissSelection = null;
+  }
+
+  void zoomIn() => _onZoomIn?.call();
+
+  void zoomOut() => _onZoomOut?.call();
+
+  void panBy(Offset viewportDelta) => _onPanBy?.call(viewportDelta);
+
+  void dismissSelection() => _onDismissSelection?.call();
+}
 
 /// 역 말풍선이 가리키는 [station]에서 할 동작. 줄 수 없으면 null이다.
 typedef StationPopoverActionFor =
@@ -80,6 +117,7 @@ class NetworkMapCanvas extends StatefulWidget {
     this.destinationStationId,
     this.focusedLine,
     this.basemapAssets,
+    this.cameraController,
     this.realtimeTrainPositionRepository,
     this.realtimeTrainCongestionRepository,
   });
@@ -133,6 +171,9 @@ class NetworkMapCanvas extends StatefulWidget {
   /// 바탕 .vec 자산 로더. null이면 [RouteMapBasemapAssets.shared]를 사용한다.
   final RouteMapBasemapAssets? basemapAssets;
 
+  /// 버튼·키보드 단축키에서 줌·팬·선택 해제를 제어할 때 연결한다.
+  final NetworkMapCameraController? cameraController;
+
   /// 실시간 열차 위치 저장소. null이면 열차 오버레이 조회를 생략한다.
   final RealtimeTrainPositionRepository? realtimeTrainPositionRepository;
 
@@ -179,13 +220,18 @@ void _logRouteMapFrameTimings(List<FrameTiming> timings) {
 }
 
 class _NetworkMapCanvasState extends State<NetworkMapCanvas>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   String? _layoutKey;
   String? _layoutRegion;
   MapCameraState? _camera;
   MapCameraState? _pendingCamera;
   bool _cameraFrameCallbackScheduled = false;
   bool _gestureActive = false;
+  bool _scaleChangedInGesture = false;
+  DateTime? _lastCanvasTapAt;
+  Offset? _lastCanvasTapPosition;
+  late final AnimationController _cameraAnimController;
+  VoidCallback? _cameraAnimListener;
   (String, bool)? _cameraFocusedStationKey;
   bool _cameraFocusedAvoidedBottom = false;
   NetworkMapLineFocusRequest? _cameraFocusedLine;
@@ -212,6 +258,7 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   String? _structuredCacheKey;
   StructuredRouteMap? _structuredRouteMapCache;
   Map<String, Color>? _structuredLineColorsCache;
+  Map<String, String>? _structuredOwnerLocalizedLabelCache;
   // 역 말풍선 환승 앵커(#2192): 렌더 캡슐 중심 유도에 쓰는 파생값. structured 캐시와
   // 같은 키로 무효화한다. designScale은 렌더러 모드 판정과 동일 값이어야 한다.
   double? _structuredDesignScaleCache;
@@ -300,6 +347,8 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _cameraAnimController = AnimationController.unbounded(vsync: this);
+    _attachCameraController(widget.cameraController);
     _appResumed =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -404,8 +453,20 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     }
   }
 
+  void _attachCameraController(NetworkMapCameraController? controller) {
+    controller?._attach(
+      onZoomIn: () => _zoomByFactor(1.4),
+      onZoomOut: () => _zoomByFactor(1 / 1.4),
+      onPanBy: _panByViewportDelta,
+      onDismissSelection: _dismissSelection,
+    );
+  }
+
   @override
   void dispose() {
+    widget.cameraController?._detach();
+    _stopCameraAnimation();
+    _cameraAnimController.dispose();
     if (!kReleaseMode && _kRouteMapFrameTimingLogEnabled) {
       SchedulerBinding.instance.removeTimingsCallback(_logRouteMapFrameTimings);
     }
@@ -477,6 +538,10 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   @override
   void didUpdateWidget(covariant NetworkMapCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.cameraController != oldWidget.cameraController) {
+      oldWidget.cameraController?._detach();
+      _attachCameraController(widget.cameraController);
+    }
     if (widget.realtimeTrainPositionRepository !=
         oldWidget.realtimeTrainPositionRepository) {
       _initRealtimeTrainController();
