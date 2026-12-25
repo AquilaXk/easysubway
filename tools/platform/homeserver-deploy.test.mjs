@@ -983,7 +983,7 @@ test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 pvc·hostp
     assert.doesNotMatch(renderedHostpath, /claimName: object-storage-backups/);
     for (const rendered of [renderedPvc, renderedHostpath]) {
       assert.match(rendered, /mc mirror --preserve --remove source\/easysubway-datapacks "\$\{backup_dir\}"/);
-      assert.match(rendered, /mc diff source\/easysubway-datapacks "\$\{backup_dir\}"/);
+      assert.match(rendered, /verify_mc_diff source\/easysubway-datapacks "\$\{backup_dir\}" "object storage backup"/);
       assert.match(rendered, /retention_days=30 rpo_hours=24/);
     }
 

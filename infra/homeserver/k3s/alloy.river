@@ -72,3 +72,13 @@ loki.write "default" {
     url = "http://loki:3100/loki/api/v1/push"
   }
 }
+
+// 홈서버 백업 CronJob이 /backup-metrics/*.prom에 기록한 성공 타임스탬프를 textfile 컬렉터로 노출한다.
+// Prometheus는 alloy:12345/api/v0/component/prometheus.exporter.unix.homeserver_backup/metrics를 수집한다.
+prometheus.exporter.unix "homeserver_backup" {
+  set_collectors = ["textfile"]
+
+  textfile {
+    directory = "/backup-metrics"
+  }
+}

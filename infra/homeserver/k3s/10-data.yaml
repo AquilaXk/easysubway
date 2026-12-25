@@ -221,16 +221,28 @@ spec:
                     JSON
                     mc anonymous set-json "${policy_file}" local/easysubway-datapacks >/dev/null
                     applied="$(mc anonymous get-json local/easysubway-datapacks)"
+                    for required_prefix in \
+                      "arn:aws:s3:::easysubway-datapacks/catalog/*" \
+                      "arn:aws:s3:::easysubway-datapacks/candidate-inputs/sha256/*" \
+                      "arn:aws:s3:::easysubway-datapacks/server-route-bundles/*" \
+                      "arn:aws:s3:::easysubway-datapacks/server-route-bundle-publication-descriptors/*"; do
+                      case "${applied}" in
+                        *"${required_prefix}"*) ;;
+                        *)
+                          printf 'datapack bucket policy read-back missing required resource: %s\n' "${required_prefix}" >&2
+                          exit 1
+                          ;;
+                      esac
+                    done
                     case "${applied}" in
-                      *"arn:aws:s3:::easysubway-datapacks/candidate-inputs/sha256/*"*) ;;
-                      *) echo "datapack bucket policy read-back missing candidate-inputs/sha256/*" >&2; exit 1 ;;
+                      *"s3:ListBucket"*) ;;
+                      *) echo "datapack bucket policy read-back missing s3:ListBucket deny statement" >&2; exit 1 ;;
                     esac
                     case "${applied}" in
-                      *"arn:aws:s3:::easysubway-datapacks/catalog/*"*) ;;
-                      *) echo "datapack bucket policy read-back missing catalog/*" >&2; exit 1 ;;
-                    esac
-                    case "${applied}" in
-                      *"source-raw"*|*"s3:PutObject"*|*"s3:*"*) echo "datapack bucket policy read-back exposed forbidden permission" >&2; exit 1 ;;
+                      *"source-raw"*|*"s3:PutObject"*|*"s3:DeleteObject"*|*"s3:*"*|*"easysubway-datapacks/candidate-inputs/*"*)
+                        echo "datapack bucket policy read-back exposed forbidden prefix or write permission" >&2
+                        exit 1
+                        ;;
                     esac
           securityContext:
             allowPrivilegeEscalation: false

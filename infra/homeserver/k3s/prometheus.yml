@@ -85,3 +85,9 @@ scrape_configs:
     static_configs:
       - targets:
           - "alloy:12345"
+
+  - job_name: "homeserver_backup_metrics"
+    metrics_path: "/api/v0/component/prometheus.exporter.unix.homeserver_backup/metrics"
+    static_configs:
+      - targets:
+          - "alloy:12345"

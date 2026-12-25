@@ -217,6 +217,32 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: allow-object-storage-backup-secondary-egress
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: object-storage-backup, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: object-storage-backup}
+  policyTypes: ["Egress"]
+  egress:
+    # 홈서버 전용 보조 S3 백업 타깃(홈 LAN/NAS·Tailscale 대역, 포트 443/9000)만 허용하고
+    # 공개 인터넷(0.0.0.0/0)·메타데이터 대역(169.254.0.0/16)과 postgres 백업 파드는 열지 않는다.
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 100.64.0.0/10
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 9000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: allow-monitoring
   namespace: easysubway
   labels: {app.kubernetes.io/part-of: easysubway}

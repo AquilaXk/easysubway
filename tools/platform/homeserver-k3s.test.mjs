@@ -124,8 +124,10 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(backupManifest, /fsGroup: 1000/);
   assert.doesNotMatch(backupManifest, /object-storage-backup-credentials/);
   assert.match(backupManifest, /mc mirror --preserve --remove source\/easysubway-datapacks "\$\{backup_dir\}"/);
-  assert.match(backupManifest, /mc diff source\/easysubway-datapacks "\$\{backup_dir\}"/);
+  assert.match(backupManifest, /verify_mc_diff source\/easysubway-datapacks "\$\{backup_dir\}" "object storage backup"/);
   assert.match(backupManifest, /backup_dir="\/backups\/\$\{MINIO_BACKUP_TARGET\}\/easysubway-datapacks"/);
+  assert.match(backupManifest, /name: backup-metrics/);
+  assert.match(backupManifest, /mountPath: \/backup-metrics/);
   assert.match(backupManifest, /retention_days=30 rpo_hours=24/);
   assert.match(backupManifest, /object-storage-restore-rehearsal/);
   assert.match(backupManifest, /schedule: "30 19 \* \* 0"/);
@@ -144,6 +146,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(promConfig, /job_name: "loki_metrics"/);
   assert.match(promConfig, /job_name: "alertmanager_metrics"/);
   assert.match(promConfig, /job_name: "alloy_metrics"/);
+  assert.match(promConfig, /job_name: "homeserver_backup_metrics"/);
+  assert.match(promConfig, /\/api\/v0\/component\/prometheus\.exporter\.unix\.homeserver_backup\/metrics/);
 
   const alloyRiver = read(`${K8S}/alloy.river`);
   assert.match(alloyRiver, /discovery\.kubernetes "easysubway_pods"/);
@@ -152,6 +156,9 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(alloyRiver, /remote_addr/);
   assert.match(alloyRiver, /regex\s*=\s*"alloy"[\s\S]*action\s*=\s*"drop"/);
   assert.doesNotMatch(alloyRiver, /\/var\/log\/pods/);
+  assert.match(alloyRiver, /prometheus\.exporter\.unix "homeserver_backup"/);
+  assert.match(alloyRiver, /set_collectors = \["textfile"\]/);
+  assert.match(alloyRiver, /directory = "\/backup-metrics"/);
 
   const k3sAlerts = read(`${K8S}/alerts.yml`);
   assert.match(k3sAlerts, /AquilaBackendReadinessProbeFailed/);
@@ -177,10 +184,13 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /CloudflaredTunnelNoHealthyConnections/);
   assert.match(k3sAlerts, /CloudflaredTunnelRequestErrors/);
   assert.match(k3sAlerts, /CloudflaredTunnelFiveXxResponses/);
+  assert.match(k3sAlerts, /HomeserverBackupMetricsScrapeDown/);
   assert.match(k3sAlerts, /HomeserverPostgresBackupStale/);
   assert.match(k3sAlerts, /HomeserverObjectStorageBackupStale/);
   assert.match(k3sAlerts, /HomeserverReportPhotoBackupStale/);
   assert.match(k3sAlerts, /easysubway_backup_last_success_timestamp_seconds/);
+  assert.match(k3sAlerts, /absent\(easysubway_backup_last_success_timestamp_seconds\{job="homeserver_backup_metrics",target="postgres"\}\)/);
+  assert.match(k3sAlerts, /absent\(easysubway_backup_last_success_timestamp_seconds\{job="homeserver_backup_metrics",target="object-storage"\}\)/);
   assert.match(k3sAlerts, /minio_node_drive_used_bytes/);
   assert.match(k3sAlerts, /minio_bucket_usage_total_bytes/);
   assert.match(k3sAlerts, /minio_s3_requests_5xx_errors_total/);
@@ -208,6 +218,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(obsManifest, /name: alloy\b/);
   assert.match(obsManifest, /serviceAccountName: alloy-log-collector/);
   assert.match(obsManifest, /"--disable-reporting"/);
+  assert.match(obsManifest, /mountPath: \/backup-metrics, readOnly: true/);
+  assert.match(obsManifest, /claimName: backup-metrics/);
   assert.match(obsManifest, /mountPath: \/tmp/);
   assert.match(obsManifest, /expirationSeconds: 3600/);
   assert.doesNotMatch(obsManifest, /hostPath:/);
@@ -363,6 +375,22 @@ test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용�
   assert.match(objectStoragePolicy, /matchLabels: \{app\.kubernetes\.io\/component: monitoring\}/);
   const monitoringPolicy = netpol.slice(netpol.indexOf("name: allow-monitoring"), netpol.indexOf("name: allow-alloy-k8s-api"));
   assert.match(monitoringPolicy, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
+  // object-storage-backup 보조 S3 이그레스는 홈 LAN/Tailnet 사설 대역 443/9000만 허용하고 공개 인터넷·메타데이터·postgres 백업은 열지 않는다.
+  const secondaryBackupPolicy = netpol
+    .slice(netpol.indexOf("name: allow-object-storage-backup-secondary-egress"), netpol.indexOf("name: allow-monitoring"))
+    .replace(/^\s*#.*$/gm, "");
+  assert.match(secondaryBackupPolicy, /matchLabels: \{app\.kubernetes\.io\/name: object-storage-backup\}/);
+  assert.match(secondaryBackupPolicy, /cidr: 10\.0\.0\.0\/8/);
+  assert.match(secondaryBackupPolicy, /cidr: 100\.64\.0\.0\/10/);
+  assert.match(secondaryBackupPolicy, /cidr: 172\.16\.0\.0\/12/);
+  assert.match(secondaryBackupPolicy, /cidr: 192\.168\.0\.0\/16/);
+  assert.match(secondaryBackupPolicy, /port: 443/);
+  assert.match(secondaryBackupPolicy, /port: 9000/);
+  assert.doesNotMatch(secondaryBackupPolicy, /0\.0\.0\.0\/0|169\.254\.0\.0\/16|postgres/);
+  const baseBackupPolicy = netpol
+    .slice(netpol.indexOf("name: allow-backup-egress"), netpol.indexOf("name: allow-object-storage-backup-secondary-egress"))
+    .replace(/^\s*#.*$/gm, "");
+  assert.doesNotMatch(baseBackupPolicy, /ipBlock:/);
   // alloy API 이그레스는 k3s ClusterIP(10.43.0.1:443)와 사설 대역 6443으로만 제한하고 169.254.0.0/16·무제한 0.0.0.0/0를 열지 않는다.
   const alloyPolicy = netpol.slice(netpol.indexOf("name: allow-alloy-k8s-api")).replace(/^\s*#.*$/gm, "");
   assert.match(alloyPolicy, /cidr: 10\.43\.0\.1\/32[\s\S]*port: 443/);
@@ -1156,11 +1184,13 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
   const dir = mkdtempSync(join(tmpdir(), "k3s-pg-backup-wait-"));
   try {
     const backupsDir = join(dir, "backups");
+    const metricsDir = join(dir, "backup-metrics");
     const binDir = join(dir, "bin");
     const countFile = join(dir, "isready.count");
     const sleepCountFile = join(dir, "sleep.count");
     const dumpMarker = join(dir, "pg_dump.called");
     mkdirSync(backupsDir, { recursive: true });
+    mkdirSync(metricsDir, { recursive: true });
     mkdirSync(binDir, { recursive: true });
 
     writeFileSync(
@@ -1200,7 +1230,7 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
       chmodSync(join(binDir, tool), 0o755);
     }
 
-    const localizedScript = script.replaceAll("/backups", backupsDir);
+    const localizedScript = script.replaceAll("/backups", backupsDir).replaceAll("/backup-metrics", metricsDir);
     const baseEnv = {
       PATH: `${binDir}:/usr/bin:/bin`,
       PGHOST: "postgres",
@@ -1225,14 +1255,16 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
     assert.match(recovered.stderr, /attempt 1\/12\): postgres:5432 - no response/);
     assert.match(recovered.stdout, /k3s postgres backup complete:/);
     assert.doesNotMatch(`${recovered.stdout}\n${recovered.stderr}`, /super-secret-pg-password/);
-    const pgHeartbeat = readFileSync(join(backupsDir, ".postgres-backup-heartbeat.prom"), "utf8");
+    const pgHeartbeatPath = join(metricsDir, "postgres-backup.prom");
+    const pgHeartbeat = readFileSync(pgHeartbeatPath, "utf8");
     assert.match(pgHeartbeat, /easysubway_backup_last_success_timestamp_seconds\{target="postgres"\} \d+/);
+    assert.equal(statSync(pgHeartbeatPath).mode & 0o777, 0o644);
 
     // 2. 12회 모두 실패 시 13회차 프로브나 12회차 후속 sleep 없이 직전 진단과 함께 Fail-Closed 종료(비밀번호 미노출)
     rmSync(countFile, { force: true });
     rmSync(sleepCountFile, { force: true });
     rmSync(dumpMarker, { force: true });
-    rmSync(join(backupsDir, ".postgres-backup-heartbeat.prom"), { force: true });
+    rmSync(pgHeartbeatPath, { force: true });
     const exhausted = spawnSync("sh", ["-euo", "pipefail", "-c", localizedScript], {
       encoding: "utf8",
       env: { ...baseEnv, ISREADY_SUCCEED_ON: "13" },
@@ -1241,7 +1273,7 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
     assert.equal(readFileSync(countFile, "utf8"), "12");
     assert.equal(readFileSync(sleepCountFile, "utf8"), "11");
     assert.equal(existsSync(dumpMarker), false);
-    assert.equal(existsSync(join(backupsDir, ".postgres-backup-heartbeat.prom")), false);
+    assert.equal(existsSync(pgHeartbeatPath), false);
     assert.match(exhausted.stderr, /not ready after 12 attempts: postgres:5432 - no response/);
     assert.doesNotMatch(exhausted.stderr, /accepting connections/);
     assert.doesNotMatch(`${exhausted.stdout}\n${exhausted.stderr}`, /super-secret-pg-password/);
@@ -1631,7 +1663,7 @@ test("MinIO 백업 CronJob 템플릿은 pvc 모드와 hostpath 모드 볼륨 스
   for (const rendered of [pvcRendered, hostpathRendered]) {
     assert.equal((rendered.match(/MINIO_BACKUP_TARGET, value: "object-storage-backups"/g) ?? []).length, 2);
     assert.match(rendered, /mc mirror --preserve --remove source\/easysubway-datapacks "\$\{backup_dir\}"/);
-    assert.match(rendered, /mc diff source\/easysubway-datapacks "\$\{backup_dir\}"/);
+    assert.match(rendered, /verify_mc_diff source\/easysubway-datapacks "\$\{backup_dir\}" "object storage backup"/);
     assert.match(rendered, /retention_days=30 rpo_hours=24/);
     assert.match(rendered, /schedule: "30 19 \* \* 0"/);
   }
@@ -1688,7 +1720,9 @@ test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 �
   try {
     const binDir = join(dir, "bin");
     const backupsDir = join(dir, "backups");
+    const metricsDir = join(dir, "backup-metrics");
     mkdirSync(binDir, { recursive: true });
+    mkdirSync(metricsDir, { recursive: true });
     mkdirSync(join(backupsDir, "object-storage-backups", "easysubway-datapacks", "catalog"), { recursive: true });
     writeFileSync(
       join(binDir, "mc"),
@@ -1710,7 +1744,7 @@ test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 �
       ["object-storage-backup", "k3s object storage mirror backup complete:", "mc diff failed during object storage backup"],
       ["object-storage-restore-rehearsal", "k3s object storage restore rehearsal passed:", "mc diff failed during restore rehearsal"],
     ]) {
-      const script = extractScript(name).replaceAll("/backups", backupsDir);
+      const script = extractScript(name).replaceAll("/backups", backupsDir).replaceAll("/backup-metrics", metricsDir);
       assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0, name);
       const run = (env = {}) =>
         spawnSync("sh", ["-eu", "-c", script], {
@@ -1851,14 +1885,30 @@ sys.stdout.buffer.write(mod.build_datapack_bucket_policy())`,
     assert.match(logText, /anonymous set-json .* local\/easysubway-datapacks/);
     assert.doesNotMatch(logText, /anonymous set-json .* easysubway-map-catalog/);
 
-    // 2. read-back에 candidate-inputs/sha256/*가 누락되면 Fail-Closed로 실패한다.
+    // 2. read-back에 필수 prefix 누락·ListBucket 거부 누락·금지 권한(DeleteObject/broad candidate-inputs/*)이 있으면 Fail-Closed로 실패한다.
     rmSync(readyCountFile, { force: true });
     const missingPrefix = runHook({
       MC_READY_ON: "1",
       MC_GET_JSON_OVERRIDE: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::easysubway-datapacks/catalog/*"]}]}',
     });
     assert.notEqual(missingPrefix.status, 0);
-    assert.match(missingPrefix.stderr, /missing candidate-inputs\/sha256\/\*/);
+    assert.match(missingPrefix.stderr, /missing required resource: arn:aws:s3:::easysubway-datapacks\/candidate-inputs\/sha256\/\*/);
+
+    rmSync(readyCountFile, { force: true });
+    const forbiddenDelete = runHook({
+      MC_READY_ON: "1",
+      MC_GET_JSON_OVERRIDE: '{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::easysubway-datapacks"]},{"Effect":"Allow","Action":["s3:GetObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::easysubway-datapacks/catalog/*","arn:aws:s3:::easysubway-datapacks/candidate-inputs/sha256/*","arn:aws:s3:::easysubway-datapacks/server-route-bundles/*","arn:aws:s3:::easysubway-datapacks/server-route-bundle-publication-descriptors/*"]}]}',
+    });
+    assert.notEqual(forbiddenDelete.status, 0);
+    assert.match(forbiddenDelete.stderr, /forbidden prefix or write permission/);
+
+    rmSync(readyCountFile, { force: true });
+    const broadCandidateInputs = runHook({
+      MC_READY_ON: "1",
+      MC_GET_JSON_OVERRIDE: '{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::easysubway-datapacks"]},{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::easysubway-datapacks/catalog/*","arn:aws:s3:::easysubway-datapacks/candidate-inputs/sha256/*","arn:aws:s3:::easysubway-datapacks/candidate-inputs/*","arn:aws:s3:::easysubway-datapacks/server-route-bundles/*","arn:aws:s3:::easysubway-datapacks/server-route-bundle-publication-descriptors/*"]}]}',
+    });
+    assert.notEqual(broadCandidateInputs.status, 0);
+    assert.match(broadCandidateInputs.stderr, /forbidden prefix or write permission/);
 
     // 3. 30회 재시도 후에도 MinIO가 준비되지 않으면 Fail-Closed로 실패한다.
     rmSync(readyCountFile, { force: true });
@@ -2000,8 +2050,10 @@ test("object-storage-backup CronJob은 제보 사진 버킷 미러·선택적 �
   try {
     const binDir = join(dir, "bin");
     const backupsDir = join(dir, "backups");
+    const metricsDir = join(dir, "backup-metrics");
     const mcLog = join(dir, "mc.log");
     mkdirSync(binDir, { recursive: true });
+    mkdirSync(metricsDir, { recursive: true });
     mkdirSync(join(backupsDir, "usb-offsite"), { recursive: true });
 
     writeFileSync(
@@ -2025,10 +2077,11 @@ test("object-storage-backup CronJob은 제보 사진 버킷 미러·선택적 �
       { mode: 0o755 },
     );
 
-    const localized = script.replaceAll("/backups", backupsDir);
+    const localized = script.replaceAll("/backups", backupsDir).replaceAll("/backup-metrics", metricsDir);
+    const hbPath = join(metricsDir, "object-storage-backup.prom");
     const runBackup = (env = {}) => {
       rmSync(mcLog, { force: true });
-      rmSync(join(backupsDir, "object-storage-backups", ".object-storage-backup-heartbeat.prom"), { force: true });
+      rmSync(hbPath, { force: true });
       return spawnSync("sh", ["-eu", "-c", localized], {
         encoding: "utf8",
         env: {
@@ -2056,10 +2109,11 @@ test("object-storage-backup CronJob은 제보 사진 버킷 미러·선택적 �
     assert.match(dirLog, /diff source\/easysubway-reports .*object-storage-backups\/easysubway-reports/);
     assert.match(dirLog, /mirror --preserve --remove source\/easysubway-datapacks .*usb-offsite\/easysubway-datapacks/);
     assert.match(dirLog, /mirror --preserve --remove source\/easysubway-reports .*usb-offsite\/easysubway-reports/);
-    const hbDir = readFileSync(join(backupsDir, "object-storage-backups", ".object-storage-backup-heartbeat.prom"), "utf8");
+    const hbDir = readFileSync(hbPath, "utf8");
     assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="object-storage"\} \d+/);
     assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="report-photos"\} \d+/);
     assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="secondary"\} \d+/);
+    assert.equal(statSync(hbPath).mode & 0o777, 0o644);
 
     // 2. report bucket이 easysubway-datapacks와 같으면 중복 미러 없이 통과
     const sameBucket = runBackup({ EASYSUBWAY_REPORT_UPLOAD_BUCKET: "easysubway-datapacks" });
@@ -2114,7 +2168,7 @@ test("object-storage-backup CronJob은 제보 사진 버킷 미러·선택적 �
     });
     assert.notEqual(diffFail.status, 0);
     assert.match(diffFail.stderr, /report photo bucket backup checksum diff/);
-    assert.equal(existsSync(join(backupsDir, "object-storage-backups", ".object-storage-backup-heartbeat.prom")), false);
+    assert.equal(existsSync(hbPath), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

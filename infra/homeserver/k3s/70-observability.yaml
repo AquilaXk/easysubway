@@ -364,6 +364,19 @@ spec:
           emptyDir: {sizeLimit: 128Mi}
 ---
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup-metrics
+  namespace: easysubway
+  labels: {app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  # postgres-backup·object-storage-backup이 완료 타임스탬프(.prom)를 쓰고 alloy textfile 컬렉터가 읽기 전용으로 수집한다.
+  storageClassName: easysubway-local-retain
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 64Mi}
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: alloy
@@ -426,6 +439,7 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/alloy, readOnly: true}
             - {name: data, mountPath: /var/lib/alloy/data}
+            - {name: backup-metrics, mountPath: /backup-metrics, readOnly: true}
             - {name: tmp, mountPath: /tmp}
             - {name: k8s-sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
       volumes:
@@ -433,6 +447,8 @@ spec:
           configMap: {name: alloy-config}
         - name: data
           emptyDir: {sizeLimit: 128Mi}
+        - name: backup-metrics
+          persistentVolumeClaim: {claimName: backup-metrics}
         - name: tmp
           emptyDir: {sizeLimit: 64Mi}
         - name: k8s-sa-token

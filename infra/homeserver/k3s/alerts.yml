@@ -607,35 +607,55 @@ groups:
 
   - name: easysubway-homeserver-backup
     rules:
-      # 일일 RPO 24시간 + 여유 12시간(129600초, 36시간 임의 휴리스틱) 동안 성공 백업 하트비트가 갱신되지 않으면 경보를 울린다.
+      - alert: HomeserverBackupMetricsScrapeDown
+        expr: min(up{job="homeserver_backup_metrics"}) < 1
+        for: 5m
+        labels:
+          severity: critical
+          service: aquila-homeserver-backup
+        annotations:
+          summary: Homeserver backup metrics scrape is down
+          description: Prometheus cannot scrape homeserver_backup_metrics from Alloy textfile collector for 5m.
+          title_ko: "홈서버 백업 메트릭 수집 실패"
+          impact_ko: "백업 완료 하트비트 메트릭 수집이 멈춰 백업 지연 경보가 정상 평가되지 않습니다."
+          action_ko: "k3s alloy 파드 상태와 backup-metrics PVC 마운트·prometheus 스크래프 대상을 확인하세요."
+
+      # 일일 RPO 24시간 + 여유 12시간(129600초, 36시간 임의 휴리스틱) 동안 성공 백업 하트비트가 갱신되지 않거나
+      # 백업 하트비트 시계열 자체가 부재하면 Dead-Man's-Switch 경보를 울린다.
       - alert: HomeserverPostgresBackupStale
-        expr: (time() - max(easysubway_backup_last_success_timestamp_seconds{target="postgres"})) > 129600
+        expr: |
+          (time() - max(easysubway_backup_last_success_timestamp_seconds{job="homeserver_backup_metrics",target="postgres"})) > 129600
+          or
+          absent(easysubway_backup_last_success_timestamp_seconds{job="homeserver_backup_metrics",target="postgres"})
         for: 15m
         labels:
           severity: critical
           service: aquila-homeserver-backup
         annotations:
-          summary: Homeserver PostgreSQL backup is older than 36 hours
-          description: easysubway_backup_last_success_timestamp_seconds{target="postgres"} has not advanced within 36 hours (24h RPO + 12h grace).
-          title_ko: "홈서버 PostgreSQL 백업 지연(36시간 초과)"
-          impact_ko: "정기 DB 백업이 실패하거나 멈춰 RPO 24시간을 초과할 위험이 있습니다."
-          action_ko: "k3s postgres-backup CronJob 로그와 postgres-backups PVC 용량·상태를 확인하세요."
+          summary: Homeserver PostgreSQL backup is missing or older than 36 hours
+          description: easysubway_backup_last_success_timestamp_seconds{target="postgres"} is absent or has not advanced within 36 hours (24h RPO + 12h grace).
+          title_ko: "홈서버 PostgreSQL 백업 누락·지연(36시간 초과)"
+          impact_ko: "정기 DB 백업이 실패하거나 미실행 상태여서 RPO 24시간을 초과할 위험이 있습니다."
+          action_ko: "k3s postgres-backup CronJob 로그와 postgres-backups·backup-metrics PVC 상태를 확인하세요."
 
       - alert: HomeserverObjectStorageBackupStale
-        expr: (time() - max(easysubway_backup_last_success_timestamp_seconds{target="object-storage"})) > 129600
+        expr: |
+          (time() - max(easysubway_backup_last_success_timestamp_seconds{job="homeserver_backup_metrics",target="object-storage"})) > 129600
+          or
+          absent(easysubway_backup_last_success_timestamp_seconds{job="homeserver_backup_metrics",target="object-storage"})
         for: 15m
         labels:
           severity: critical
           service: aquila-homeserver-backup
         annotations:
-          summary: Homeserver object-storage backup is older than 36 hours
-          description: easysubway_backup_last_success_timestamp_seconds{target="object-storage"} has not advanced within 36 hours (24h RPO + 12h grace).
-          title_ko: "홈서버 오브젝트 스토리지 백업 지연(36시간 초과)"
-          impact_ko: "데이터팩·제보 사진 증분 미러 백업이 중단돼 복구 지점이 오래되었습니다."
-          action_ko: "k3s object-storage-backup CronJob 로그와 백업 대상 볼륨(PVC 또는 외장디스크) 상태를 확인하세요."
+          summary: Homeserver object-storage backup is missing or older than 36 hours
+          description: easysubway_backup_last_success_timestamp_seconds{target="object-storage"} is absent or has not advanced within 36 hours (24h RPO + 12h grace).
+          title_ko: "홈서버 오브젝트 스토리지 백업 누락·지연(36시간 초과)"
+          impact_ko: "데이터팩·제보 사진 증분 미러 백업이 중단되었거나 미실행 상태입니다."
+          action_ko: "k3s object-storage-backup CronJob 로그와 백업 대상 볼륨·backup-metrics PVC 상태를 확인하세요."
 
       - alert: HomeserverReportPhotoBackupStale
-        expr: (time() - max(easysubway_backup_last_success_timestamp_seconds{target="report-photos"})) > 129600
+        expr: (time() - max(easysubway_backup_last_success_timestamp_seconds{job="homeserver_backup_metrics",target="report-photos"})) > 129600
         for: 15m
         labels:
           severity: warning
