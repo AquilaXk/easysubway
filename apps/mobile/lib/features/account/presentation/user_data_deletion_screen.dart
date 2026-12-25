@@ -64,24 +64,13 @@ class UserDataDeletionAccessItem extends StatelessWidget {
   }
 }
 
-enum UserDataDeletionScope {
-  requestOnly,
-  deviceOnly,
-  remoteOnly,
-  remoteAndDevice,
-}
+enum UserDataDeletionScope { requestOnly, deviceOnly }
 
 UserDataDeletionScope _userDataDeletionScope(
   UserDataDeletionRepository? repository,
 ) {
   if (repository == null) {
     return UserDataDeletionScope.requestOnly;
-  }
-  if (repository is UserDataDeletionCompositeRepository) {
-    return UserDataDeletionScope.remoteAndDevice;
-  }
-  if (repository is UserDataDeletionApiRepository) {
-    return UserDataDeletionScope.remoteOnly;
   }
   return UserDataDeletionScope.deviceOnly;
 }
@@ -112,18 +101,6 @@ class _UserDataDeletionCopy {
         deletedSummary: l10n.userDataDeletionDeviceSummary,
         exceptionNote: l10n.userDataDeletionDeviceExceptionNote,
         confirmText: l10n.userDataDeletionDeviceConfirm,
-      ),
-      UserDataDeletionScope.remoteOnly => _UserDataDeletionCopy(
-        title: l10n.userDataDeletionRemoteTitle,
-        helperText: l10n.userDataDeletionRemoteHelper,
-        deletedSummary: l10n.userDataDeletionRemoteSummary,
-        confirmText: l10n.userDataDeletionRemoteConfirm,
-      ),
-      UserDataDeletionScope.remoteAndDevice => _UserDataDeletionCopy(
-        title: l10n.userDataDeletionBothTitle,
-        helperText: l10n.userDataDeletionBothHelper,
-        deletedSummary: l10n.userDataDeletionBothSummary,
-        confirmText: l10n.userDataDeletionBothConfirm,
       ),
     };
   }

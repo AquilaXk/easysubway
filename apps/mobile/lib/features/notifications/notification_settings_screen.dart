@@ -21,6 +21,9 @@ class _NotificationSettingsScreenState
   bool _isRequestingNotificationPermission = false;
   String _notificationPermissionMessage = '';
 
+  bool get _isLocalOnlyRepository =>
+      widget.repository is LocalOnlyNotificationSettingsRepository;
+
   @override
   void initState() {
     super.initState();
@@ -31,7 +34,9 @@ class _NotificationSettingsScreenState
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
     };
-    unawaited(_controller.load());
+    if (!_isLocalOnlyRepository) {
+      unawaited(_controller.load());
+    }
   }
 
   @override
@@ -57,41 +62,53 @@ class _NotificationSettingsScreenState
         dividerKey: const Key('notificationSettingsHeaderDivider'),
       ),
       body: SafeArea(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final state = _controller.state;
-            final settings = state.settings;
-            if (state.status == NotificationSettingsStatus.failure &&
-                settings == null) {
-              return _NotificationSettingsFailure(
-                message: state.message,
-                onRetry: _controller.load,
-              );
-            }
-            if (settings == null) {
-              return const _NotificationSettingsLoading();
-            }
-            return _NotificationSettingsContent(
-              state: state,
-              notificationPermissionProvider:
-                  widget.notificationPermissionProvider,
-              isRequestingNotificationPermission:
-                  _isRequestingNotificationPermission,
-              notificationPermissionMessage: _notificationPermissionMessage,
-              onRequestNotificationPermission: _requestNotificationPermission,
-              onMasterPushAlertsChanged: _controller.updateMasterPushAlerts,
-              isMasterPushAlertsEnabled: _controller.isMasterPushAlertsEnabled(
-                settings,
+        child: _isLocalOnlyRepository
+            ? _NotificationLocalOnlyContent(
+                notificationPermissionProvider:
+                    widget.notificationPermissionProvider,
+                isRequestingNotificationPermission:
+                    _isRequestingNotificationPermission,
+                notificationPermissionMessage: _notificationPermissionMessage,
+                onRequestNotificationPermission: _requestNotificationPermission,
+              )
+            : AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final state = _controller.state;
+                  final settings = state.settings;
+                  if (state.status == NotificationSettingsStatus.failure &&
+                      settings == null) {
+                    return _NotificationSettingsFailure(
+                      message: state.message,
+                      onRetry: _controller.load,
+                    );
+                  }
+                  if (settings == null) {
+                    return const _NotificationSettingsLoading();
+                  }
+                  return _NotificationSettingsContent(
+                    state: state,
+                    notificationPermissionProvider:
+                        widget.notificationPermissionProvider,
+                    isRequestingNotificationPermission:
+                        _isRequestingNotificationPermission,
+                    notificationPermissionMessage:
+                        _notificationPermissionMessage,
+                    onRequestNotificationPermission:
+                        _requestNotificationPermission,
+                    onMasterPushAlertsChanged:
+                        _controller.updateMasterPushAlerts,
+                    isMasterPushAlertsEnabled: _controller
+                        .isMasterPushAlertsEnabled(settings),
+                    onFavoriteStationFacilityAlertsChanged:
+                        _controller.updateFavoriteStationFacilityAlerts,
+                    onFavoriteRouteFacilityAlertsChanged:
+                        _controller.updateFavoriteRouteFacilityAlerts,
+                    onDataQualityAlertsChanged:
+                        _controller.updateDataQualityAlerts,
+                  );
+                },
               ),
-              onFavoriteStationFacilityAlertsChanged:
-                  _controller.updateFavoriteStationFacilityAlerts,
-              onFavoriteRouteFacilityAlertsChanged:
-                  _controller.updateFavoriteRouteFacilityAlerts,
-              onDataQualityAlertsChanged: _controller.updateDataQualityAlerts,
-            );
-          },
-        ),
       ),
     );
   }
@@ -168,6 +185,76 @@ class _NotificationSettingsScreenState
         });
       }
     }
+  }
+}
+
+class _NotificationLocalOnlyContent extends StatelessWidget {
+  const _NotificationLocalOnlyContent({
+    required this.notificationPermissionProvider,
+    required this.isRequestingNotificationPermission,
+    required this.notificationPermissionMessage,
+    required this.onRequestNotificationPermission,
+  });
+
+  final NotificationPermissionProvider? notificationPermissionProvider;
+  final bool isRequestingNotificationPermission;
+  final String notificationPermissionMessage;
+  final VoidCallback onRequestNotificationPermission;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = EasySubwayPalette.of(context);
+    return ListView(
+      padding: _notificationSettingsContentPadding,
+      children: [
+        if (notificationPermissionProvider != null)
+          _NotificationPermissionSection(
+            isRequestingNotificationPermission:
+                isRequestingNotificationPermission,
+            notificationPermissionMessage: notificationPermissionMessage,
+            onRequestNotificationPermission: onRequestNotificationPermission,
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: EasySubwaySpacing.lg),
+          child: DecoratedBox(
+            key: const Key('notificationSettingsLocalOnlyNotice'),
+            decoration: ShapeDecoration(
+              color: palette.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(EasySubwayRadius.card),
+                side: BorderSide(color: palette.line),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(EasySubwaySpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.notificationSettingsLocalOnlyNoticeTitle,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: EasySubwayFontWeight.emphasis,
+                      color: palette.text,
+                    ),
+                  ),
+                  const SizedBox(height: EasySubwaySpacing.xs),
+                  Text(
+                    keepWordsWhole(
+                      l10n.notificationSettingsLocalOnlyNoticeBody,
+                    ),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: palette.secondaryText,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 

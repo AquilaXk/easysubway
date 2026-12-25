@@ -9,6 +9,7 @@ import 'package:easysubway_mobile/core/database/user/user_database.dart'
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
 import 'package:easysubway_mobile/features/onboarding/onboarding_preferences.dart';
+import 'package:easysubway_mobile/features/preferences/data/drift_notification_settings_repository.dart';
 import 'package:easysubway_mobile/features/settings/presentation/app_settings_screen.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
@@ -417,6 +418,67 @@ void main() {
 
     expect(find.byKey(const Key('settingsSection-notification')), findsNothing);
     expect(find.byKey(const Key('notificationSettingsButton')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('로컬 전용 알림 저장소에서는 소비처 없는 원격 푸시 스위치를 숨기고 기기 알림 안내를 표시한다', (
+    tester,
+  ) async {
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final localRepository = DriftNotificationSettingsRepository(
+      userDatabase: userDatabase,
+    );
+    var permissionRequested = 0;
+
+    await tester.pumpWidget(
+      _wrap(
+        NotificationSettingsScreen(
+          repository: localRepository,
+          notificationPermissionProvider:
+              _ScriptedNotificationPermissionProvider(
+                onRequest: () async {
+                  permissionRequested += 1;
+                  return NotificationPermissionStatus.granted;
+                },
+              ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('notificationSettingsLocalOnlyNotice')),
+      findsOneWidget,
+    );
+    expect(find.text('기기 알림만 사용해요'), findsOneWidget);
+    expect(
+      find.byKey(const Key('notificationSwitch-masterPushAlerts')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('notificationSwitch-favoriteStationFacilityAlerts')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('notificationSwitch-favoriteRouteFacilityAlerts')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('notificationSwitch-dataQualityAlerts')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('notificationPermissionButton')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('notificationPermissionButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+
+    expect(permissionRequested, 1);
     expect(tester.takeException(), isNull);
   });
 }

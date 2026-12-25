@@ -1,12 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import '../../auth_headers.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/database/user/user_database.dart';
 import '../../core/database/user/user_database_opener.dart';
-import '../../core/network/api_client.dart';
 import '../../mobile_error_reporter.dart';
 
 final _koUserDataDeletionL10n = lookupAppLocalizations(const Locale('ko'));
@@ -14,96 +11,12 @@ final _koUserDataDeletionL10n = lookupAppLocalizations(const Locale('ko'));
 /// 기존 호출부·테스트 계약을 위해 남긴 한국어 기본값.
 /// 화면 표시는 [UserDataDeletionException.messageOf]로 현재 로케일 문구를 쓴다.
 const userDataDeletionErrorMessage = '정보 삭제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.';
-const _userDataDeletionTimeout = defaultApiTimeout;
 
 abstract class UserDataDeletionRepository {
   Future<UserDataDeletionResult> deleteCurrentUserData();
 }
 
-class UserDataDeletionApiRepository implements UserDataDeletionRepository {
-  UserDataDeletionApiRepository({
-    required this.baseUri,
-    required this.authProvider,
-    this.refreshExistingAuthorization,
-    ApiClient? apiClient,
-    HttpClient? httpClient,
-  }) : assert(apiClient == null || httpClient == null),
-       _apiClient =
-           apiClient ?? ApiClient(baseUri: baseUri, httpClient: httpClient);
-
-  final Uri baseUri;
-  final AuthorizationHeaderProvider authProvider;
-  final Future<bool> Function(String authorizationHeader)?
-  refreshExistingAuthorization;
-  final ApiClient _apiClient;
-
-  @override
-  Future<UserDataDeletionResult> deleteCurrentUserData() async {
-    try {
-      return await _deleteCurrentUserDataWithAuthorizationRetry();
-    } on UserDataDeletionException {
-      rethrow;
-    } catch (error, stackTrace) {
-      reportMobileError(
-        error,
-        stackTrace,
-        context: '사용자 정보 삭제 API 응답 처리 중 예외가 발생했습니다.',
-      );
-      throw UserDataDeletionException(
-        _koUserDataDeletionL10n.userDataDeletionFailed,
-      );
-    }
-  }
-
-  Future<UserDataDeletionResult>
-  _deleteCurrentUserDataWithAuthorizationRetry() async {
-    for (var attempt = 0; attempt < 2; attempt++) {
-      final authorizationHeader = await authProvider
-          .authorizationHeader()
-          .timeout(_userDataDeletionTimeout);
-      final response = await _apiClient.deleteJson(
-        '/api/v1/me',
-        headers: authorizationHeader == null
-            ? const {}
-            : {HttpHeaders.authorizationHeader: authorizationHeader},
-      );
-
-      if (response.isUnauthorized &&
-          authorizationHeader != null &&
-          attempt == 0) {
-        final refreshedAuthorization = await _refreshExistingAuthorization(
-          authorizationHeader,
-        ).timeout(_userDataDeletionTimeout);
-        if (!refreshedAuthorization) {
-          throw UserDataDeletionException(
-            _koUserDataDeletionL10n.userDataDeletionFailed,
-          );
-        }
-        continue;
-      }
-
-      if (!response.isOk) {
-        throw UserDataDeletionException(
-          _koUserDataDeletionL10n.userDataDeletionFailed,
-        );
-      }
-
-      return UserDataDeletionResult.fromResponseJson(response.jsonBody);
-    }
-    throw UserDataDeletionException(
-      _koUserDataDeletionL10n.userDataDeletionFailed,
-    );
-  }
-
-  Future<bool> _refreshExistingAuthorization(String authorizationHeader) async {
-    final refresh = refreshExistingAuthorization;
-    if (refresh == null) {
-      return false;
-    }
-    return refresh(authorizationHeader);
-  }
-}
-
+/// 서버 계정을 두지 않는 앱 정책에 맞춰 기기 로컬 사용자 데이터만 삭제한다.
 class UserDataDeletionLocalRepository implements UserDataDeletionRepository {
   UserDataDeletionLocalRepository({
     required this.userDatabase,
@@ -188,53 +101,6 @@ class UserDataDeletionLocalRepository implements UserDataDeletionRepository {
   }
 }
 
-class UserDataDeletionCompositeRepository
-    implements UserDataDeletionRepository {
-  UserDataDeletionCompositeRepository({
-    required this.remoteRepository,
-    required this.localRepository,
-  });
-
-  final UserDataDeletionRepository remoteRepository;
-  final UserDataDeletionRepository localRepository;
-
-  @override
-  Future<UserDataDeletionResult> deleteCurrentUserData() async {
-    final remoteResult = await remoteRepository.deleteCurrentUserData();
-    final localResult = await localRepository.deleteCurrentUserData();
-    return UserDataDeletionResult(
-      userId: remoteResult.userId,
-      deletedFavoriteStationCount:
-          remoteResult.deletedFavoriteStationCount +
-          localResult.deletedFavoriteStationCount,
-      deletedFavoriteFacilityCount:
-          remoteResult.deletedFavoriteFacilityCount +
-          localResult.deletedFavoriteFacilityCount,
-      deletedFavoriteRouteCount:
-          remoteResult.deletedFavoriteRouteCount +
-          localResult.deletedFavoriteRouteCount,
-      anonymizedRouteFeedbackCount:
-          remoteResult.anonymizedRouteFeedbackCount +
-          localResult.anonymizedRouteFeedbackCount,
-      notificationSettingsDeleted:
-          remoteResult.notificationSettingsDeleted ||
-          localResult.notificationSettingsDeleted,
-      deletedRegisteredDeviceCount:
-          remoteResult.deletedRegisteredDeviceCount +
-          localResult.deletedRegisteredDeviceCount,
-      deletedPushNotificationCount:
-          remoteResult.deletedPushNotificationCount +
-          localResult.deletedPushNotificationCount,
-      mobilityProfileDeleted:
-          remoteResult.mobilityProfileDeleted ||
-          localResult.mobilityProfileDeleted,
-      anonymizedReportCount:
-          remoteResult.anonymizedReportCount +
-          localResult.anonymizedReportCount,
-    );
-  }
-}
-
 class UserDataDeletionResult {
   const UserDataDeletionResult({
     required this.userId,
@@ -248,68 +114,6 @@ class UserDataDeletionResult {
     required this.mobilityProfileDeleted,
     required this.anonymizedReportCount,
   });
-
-  factory UserDataDeletionResult.fromResponseBody(String body) {
-    final decoded = jsonDecode(body);
-    return UserDataDeletionResult.fromResponseJson(decoded);
-  }
-
-  factory UserDataDeletionResult.fromResponseJson(Object? decoded) {
-    if (decoded is! Map<String, Object?> || decoded['success'] != true) {
-      throw UserDataDeletionException(
-        _koUserDataDeletionL10n.userDataDeletionFailed,
-      );
-    }
-    final data = decoded['data'];
-    if (data is! Map<String, Object?>) {
-      throw UserDataDeletionException(
-        _koUserDataDeletionL10n.userDataDeletionFailed,
-      );
-    }
-    return UserDataDeletionResult.fromJson(data);
-  }
-
-  factory UserDataDeletionResult.fromJson(Map<String, Object?> json) {
-    return UserDataDeletionResult(
-      userId: _requiredDeletionString(json, 'userId'),
-      deletedFavoriteStationCount: _requiredDeletionInt(
-        json,
-        'deletedFavoriteStationCount',
-      ),
-      deletedFavoriteFacilityCount: _requiredDeletionInt(
-        json,
-        'deletedFavoriteFacilityCount',
-      ),
-      deletedFavoriteRouteCount: _requiredDeletionInt(
-        json,
-        'deletedFavoriteRouteCount',
-      ),
-      anonymizedRouteFeedbackCount: _requiredDeletionInt(
-        json,
-        'anonymizedRouteFeedbackCount',
-      ),
-      notificationSettingsDeleted: _requiredDeletionBool(
-        json,
-        'notificationSettingsDeleted',
-      ),
-      deletedRegisteredDeviceCount: _requiredDeletionInt(
-        json,
-        'deletedRegisteredDeviceCount',
-      ),
-      deletedPushNotificationCount: _requiredDeletionInt(
-        json,
-        'deletedPushNotificationCount',
-      ),
-      mobilityProfileDeleted: _requiredDeletionBool(
-        json,
-        'mobilityProfileDeleted',
-      ),
-      anonymizedReportCount: _requiredDeletionInt(
-        json,
-        'anonymizedReportCount',
-      ),
-    );
-  }
 
   final String userId;
   final int deletedFavoriteStationCount;
@@ -335,34 +139,4 @@ class UserDataDeletionException implements Exception {
 
   @override
   String toString() => message;
-}
-
-String _requiredDeletionString(Map<String, Object?> json, String key) {
-  final value = json[key];
-  if (value is! String || value.trim().isEmpty) {
-    throw UserDataDeletionException(
-      _koUserDataDeletionL10n.userDataDeletionFailed,
-    );
-  }
-  return value.trim();
-}
-
-int _requiredDeletionInt(Map<String, Object?> json, String key) {
-  final value = json[key];
-  if (value is! int || value < 0) {
-    throw UserDataDeletionException(
-      _koUserDataDeletionL10n.userDataDeletionFailed,
-    );
-  }
-  return value;
-}
-
-bool _requiredDeletionBool(Map<String, Object?> json, String key) {
-  final value = json[key];
-  if (value is! bool) {
-    throw UserDataDeletionException(
-      _koUserDataDeletionL10n.userDataDeletionFailed,
-    );
-  }
-  return value;
 }

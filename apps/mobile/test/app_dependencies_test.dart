@@ -8,6 +8,7 @@ import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
 import 'package:easysubway_mobile/core/network/api_client.dart';
+import 'package:easysubway_mobile/features/account/user_data_deletion.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_exception.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_request.dart';
@@ -685,7 +686,6 @@ void main() {
         userDatabase: userDatabase,
         apiBaseUri: () =>
             Uri.parse('http://${server.address.host}:${server.port}'),
-        userDataDeletionAuthProvider: const NoAuthorizationHeaderProvider(),
         enablePushNotifications: false,
       );
 
@@ -712,10 +712,11 @@ void main() {
         dependencies.trainSearchRepository.stations('서울'),
         throwsA(isA<Object>()),
       );
-      await expectLater(
-        dependencies.userDataDeletionRepository!.deleteCurrentUserData(),
-        throwsA(isA<Object>()),
+      expect(
+        dependencies.userDataDeletionRepository,
+        isA<UserDataDeletionLocalRepository>(),
       );
+      await dependencies.userDataDeletionRepository!.deleteCurrentUserData();
       // close() 이후 지연 생성된 noticeRepository도 live ApiClient를 열지 못한다.
       await dependencies.noticeRepository!.activeNotices();
       expect(closedServerHits, hitsBeforeClose);

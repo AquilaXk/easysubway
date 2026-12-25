@@ -51,6 +51,11 @@ abstract class NotificationSettingsRepository {
   );
 }
 
+/// 서버 계정·원격 푸시 발송 없이 기기 로컬에만 저장하는 알림 설정 저장소 표식.
+/// 소비처가 없는 원격 푸시 토글 대신 기기 알림 안내를 표시하는 데 사용한다.
+abstract interface class LocalOnlyNotificationSettingsRepository
+    implements NotificationSettingsRepository {}
+
 abstract class DeviceRegistrationRepository {
   Future<RegisteredDevice> registerDevice(DeviceRegistrationRequest request);
 }

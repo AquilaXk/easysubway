@@ -373,7 +373,7 @@ void _registerSettingsWidgetTests() {
                 divider.key == null,
           )
           .toList();
-      expect(contentDividers, hasLength(3));
+      expect(contentDividers, hasLength(4));
       expect(find.byIcon(Icons.directions_walk), findsNothing);
       expect(find.byIcon(Icons.visibility_outlined), findsNothing);
       expect(find.byIcon(Icons.contrast), findsNothing);
@@ -2050,12 +2050,9 @@ void _registerSettingsWidgetTests() {
     expectNoForbiddenUserCopy(tester);
   });
 
-  testWidgets('도움말은 원격 삭제 저장소에서 서버 삭제 범위를 유지해 안내한다', (tester) async {
+  testWidgets('도움말은 계정 없는 앱 정책에 맞춰 기기 데이터 삭제 범위만 안내한다', (tester) async {
     final semanticsHandle = tester.ensureSemantics();
-    final deletionRepository = UserDataDeletionApiRepository(
-      baseUri: Uri.parse('https://api.easysubway.example'),
-      authProvider: const NoAuthorizationHeaderProvider(),
-    );
+    final deletionRepository = FakeUserDataDeletionRepository();
 
     try {
       await tester.pumpWidget(
@@ -2082,19 +2079,15 @@ void _registerSettingsWidgetTests() {
       await tester.tap(find.byKey(const Key('dataDeletionAccessItem')));
       await tester.pumpAndSettle();
 
-      expect(find.text('보낸 정보 삭제'), findsWidgets);
-      expect(
-        find.text('보낸 제보와 사진, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.'),
-        findsOneWidget,
-      );
+      expect(find.text('이 기기의 앱 정보 삭제'), findsWidgets);
+      expect(find.text('보낸 정보 삭제'), findsNothing);
       expect(find.text('삭제 후에는 되돌릴 수 없어요.'), findsOneWidget);
-      expect(find.textContaining('이미 보낸 시설 제보'), findsNothing);
 
       await tester.tap(find.byKey(const Key('dataDeletionStartButton')));
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text('보낸 정보와 설정이 삭제·익명 처리되고 되돌릴 수 없어요.'), findsOneWidget);
+      expectNoForbiddenUserCopy(tester);
     } finally {
       semanticsHandle.dispose();
     }

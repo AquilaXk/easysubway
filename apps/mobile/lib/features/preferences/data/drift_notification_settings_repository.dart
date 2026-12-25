@@ -9,7 +9,7 @@ const _localUserId = 'local-user';
 const _notificationSettingsKey = 'notification_settings';
 
 class DriftNotificationSettingsRepository
-    implements NotificationSettingsRepository {
+    implements LocalOnlyNotificationSettingsRepository {
   DriftNotificationSettingsRepository({required this.userDatabase});
 
   final user_db.UserDatabase userDatabase;

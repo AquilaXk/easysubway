@@ -110,8 +110,6 @@ class AppDependencies {
     Directory? userDatabaseDirectory,
     Uri? Function() apiBaseUri = defaultOptionalStationApiBaseUri,
     @visibleForTesting
-    AuthorizationHeaderProvider? userDataDeletionAuthProvider,
-    @visibleForTesting
     AuthorizationHeaderProvider? notificationSettingsAuthProvider,
     required bool enablePushNotifications,
   }) {
@@ -319,11 +317,8 @@ class AppDependencies {
       userDataDeletionRepository:
           userDataDeletionRepository ??
           _defaultUserDataDeletionRepository(
-            baseUri: requireBaseUri,
-            authProvider: userDataDeletionAuthProvider,
             userDatabase: userDatabase,
             userDatabaseDirectory: userDatabaseDirectory,
-            createApiClient: ownApiClient,
           ),
       getOffAlarmController: _resolveGetOffAlarmController(
         userDatabase,
@@ -720,38 +715,19 @@ class _LazyDefaultFacilityReportRepository implements FacilityReportRepository {
 }
 
 UserDataDeletionRepository? _defaultUserDataDeletionRepository({
-  required Uri Function() baseUri,
-  required AuthorizationHeaderProvider? authProvider,
   required UserDatabase? userDatabase,
   required Directory? userDatabaseDirectory,
-  required ApiClient Function(Uri baseUri) createApiClient,
 }) {
-  final localRepository = userDatabase == null
-      ? null
-      : UserDataDeletionLocalRepository(
-          userDatabase: userDatabase,
-          databaseDirectory: userDatabaseDirectory,
-          clearReceiptTokens: () => DriftFacilityReportReceiptStore(
-            userDatabase: userDatabase,
-          ).deleteAllReceiptTokens(),
-        );
-  final remoteRepository = authProvider == null
-      ? null
-      : (() {
-          final resolvedBaseUri = baseUri();
-          return UserDataDeletionApiRepository(
-            baseUri: resolvedBaseUri,
-            apiClient: createApiClient(resolvedBaseUri),
-            authProvider: authProvider,
-          );
-        })();
-  if (remoteRepository != null && localRepository != null) {
-    return UserDataDeletionCompositeRepository(
-      remoteRepository: remoteRepository,
-      localRepository: localRepository,
-    );
+  if (userDatabase == null) {
+    return null;
   }
-  return remoteRepository ?? localRepository;
+  return UserDataDeletionLocalRepository(
+    userDatabase: userDatabase,
+    databaseDirectory: userDatabaseDirectory,
+    clearReceiptTokens: () => DriftFacilityReportReceiptStore(
+      userDatabase: userDatabase,
+    ).deleteAllReceiptTokens(),
+  );
 }
 
 NotificationSettingsRepository? _defaultNotificationSettingsRepository({
