@@ -1746,3 +1746,118 @@ test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 �
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("10-data.yaml object-storage postStart 훅은 기동 시 datapack 공개 읽기 정책(candidate-inputs/sha256/* 포함)을 수렴·검증하고 비공개 경로를 닫는다", () => {
+  const dataManifest = read(`${K8S}/10-data.yaml`);
+  const hookMatch = dataManifest.match(/lifecycle:\n\s+postStart:\n\s+exec:\n\s+command:\n\s+- sh\n\s+- -eu\n\s+- -c\n\s+- \|\n([\s\S]*?)\n\s+securityContext:/);
+  assert.ok(hookMatch, "object-storage postStart hook missing in 10-data.yaml");
+  const script = hookMatch[1].replace(/^ {20}/gm, "");
+  assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0, "postStart script must be POSIX sh valid");
+
+  const dir = mkdtempSync(join(tmpdir(), "k3s-minio-poststart-"));
+  try {
+    const binDir = join(dir, "bin");
+    const tmpDir = join(dir, "tmp");
+    const readyCountFile = join(dir, "ready.count");
+    const mcLog = join(dir, "mc.log");
+    const appliedPolicyPath = join(dir, "applied-policy.json");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(tmpDir, { recursive: true });
+
+    writeFileSync(
+      join(binDir, "sleep"),
+      "#!/bin/sh\nexit 0\n",
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(binDir, "mc"),
+      [
+        "#!/bin/sh",
+        "set -eu",
+        `printf '%s\\n' "$*" >> ${JSON.stringify(mcLog)}`,
+        'case "${1:-}" in',
+        "  alias)",
+        '    exit 0 ;;',
+        "  ready)",
+        `    n=0; [ -f ${JSON.stringify(readyCountFile)} ] && n="$(cat ${JSON.stringify(readyCountFile)})"`,
+        `    n=$((n + 1)); printf '%s' "$n" > ${JSON.stringify(readyCountFile)}`,
+        '    if [ "$n" -ge "${MC_READY_ON:-1}" ]; then exit 0; fi',
+        "    exit 1 ;;",
+        "  mb)",
+        "    exit 0 ;;",
+        "  anonymous)",
+        '    if [ "${2:-}" = "set-json" ]; then',
+        `      cp "$3" ${JSON.stringify(appliedPolicyPath)}`,
+        "      exit 0",
+        "    fi",
+        '    if [ "${2:-}" = "get-json" ]; then',
+        '      if [ -n "${MC_GET_JSON_OVERRIDE:-}" ]; then printf "%s\\n" "${MC_GET_JSON_OVERRIDE}"; exit 0; fi',
+        `      cat ${JSON.stringify(appliedPolicyPath)}`,
+        "      exit 0",
+        "    fi",
+        "    exit 1 ;;",
+        "  *) exit 1 ;;",
+        "esac",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+
+    const localized = script.replaceAll("/tmp/", `${tmpDir}/`);
+    const runHook = (env = {}) =>
+      spawnSync("sh", ["-eu", "-c", localized], {
+        encoding: "utf8",
+        env: {
+          PATH: `${binDir}:/usr/bin:/bin`,
+          MINIO_ROOT_USER: "homeserver-admin",
+          MINIO_ROOT_PASSWORD: "super-secret-minio-password",
+          ...env,
+        },
+      });
+
+    // 1. 3회차에 ready가 되면 버킷 생성·정책 적용·읽기 검증을 통과하고 helper 정책과 일치한다.
+    const ok = runHook({ MC_READY_ON: "3" });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(readFileSync(readyCountFile, "utf8"), "3");
+    assert.doesNotMatch(`${ok.stdout}\n${ok.stderr}`, /super-secret-minio-password/);
+    const appliedPolicy = JSON.parse(readFileSync(appliedPolicyPath, "utf8"));
+    const helperPolicyRun = spawnSync(
+      "python3",
+      [
+        "-c",
+        `import importlib.util, sys
+spec = importlib.util.spec_from_file_location("helper", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+sys.stdout.buffer.write(mod.build_datapack_bucket_policy())`,
+        helperPath,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(helperPolicyRun.status, 0, helperPolicyRun.stderr);
+    assert.deepEqual(appliedPolicy, JSON.parse(helperPolicyRun.stdout));
+    const logText = readFileSync(mcLog, "utf8");
+    assert.match(logText, /mb --ignore-existing local\/easysubway-datapacks/);
+    assert.match(logText, /mb --ignore-existing local\/easysubway-map-catalog/);
+    assert.match(logText, /anonymous set-json .* local\/easysubway-datapacks/);
+    assert.doesNotMatch(logText, /anonymous set-json .* easysubway-map-catalog/);
+
+    // 2. read-back에 candidate-inputs/sha256/*가 누락되면 Fail-Closed로 실패한다.
+    rmSync(readyCountFile, { force: true });
+    const missingPrefix = runHook({
+      MC_READY_ON: "1",
+      MC_GET_JSON_OVERRIDE: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::easysubway-datapacks/catalog/*"]}]}',
+    });
+    assert.notEqual(missingPrefix.status, 0);
+    assert.match(missingPrefix.stderr, /missing candidate-inputs\/sha256\/\*/);
+
+    // 3. 30회 재시도 후에도 MinIO가 준비되지 않으면 Fail-Closed로 실패한다.
+    rmSync(readyCountFile, { force: true });
+    const timedOut = runHook({ MC_READY_ON: "99" });
+    assert.notEqual(timedOut.status, 0);
+    assert.equal(readFileSync(readyCountFile, "utf8"), "30");
+    assert.match(timedOut.stderr, /did not become ready/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

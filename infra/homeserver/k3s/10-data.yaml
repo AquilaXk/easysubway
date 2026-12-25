@@ -179,6 +179,59 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 6
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - sh
+                  - -eu
+                  - -c
+                  - |
+                    umask 077
+                    mc_cfg="/tmp/mc-policy-init-$$"
+                    policy_file="/tmp/datapack-bucket-policy-$$.json"
+                    cleanup() { rm -rf "${mc_cfg}" "${policy_file}"; }
+                    trap cleanup EXIT
+                    mkdir -p "${mc_cfg}"
+                    export MC_CONFIG_DIR="${mc_cfg}"
+                    test -n "${MINIO_ROOT_USER:-}" && test -n "${MINIO_ROOT_PASSWORD:-}" || {
+                      echo "object storage credentials missing for bucket policy init" >&2
+                      exit 1
+                    }
+                    # MinIO 기동 직후 loopback S3 준비 대기(최대 30회 x 1초, 임의 휴리스틱). 소진 시 Fail-Closed.
+                    ready=0
+                    attempt=1
+                    while [ "${attempt}" -le 30 ]; do
+                      if mc alias set local http://127.0.0.1:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" >/dev/null 2>&1 \
+                        && mc ready local >/dev/null 2>&1; then
+                        ready=1
+                        break
+                      fi
+                      attempt=$((attempt + 1))
+                      sleep 1
+                    done
+                    test "${ready}" -eq 1 || {
+                      echo "object storage did not become ready for bucket policy init" >&2
+                      exit 1
+                    }
+                    mc mb --ignore-existing local/easysubway-datapacks >/dev/null
+                    mc mb --ignore-existing local/easysubway-map-catalog >/dev/null
+                    cat <<'JSON' > "${policy_file}"
+                    {"Statement":[{"Action":["s3:ListBucket"],"Effect":"Deny","Principal":{"AWS":["*"]},"Resource":["arn:aws:s3:::easysubway-datapacks"],"Sid":"DenyAnonymousListBucket"},{"Action":["s3:GetObject"],"Effect":"Allow","Principal":{"AWS":["*"]},"Resource":["arn:aws:s3:::easysubway-datapacks/catalog/*","arn:aws:s3:::easysubway-datapacks/candidate-inputs/sha256/*","arn:aws:s3:::easysubway-datapacks/server-route-bundles/*","arn:aws:s3:::easysubway-datapacks/server-route-bundle-publication-descriptors/*"],"Sid":"AllowAnonymousPublicDatapackRead"}],"Version":"2012-10-17"}
+                    JSON
+                    mc anonymous set-json "${policy_file}" local/easysubway-datapacks >/dev/null
+                    applied="$(mc anonymous get-json local/easysubway-datapacks)"
+                    case "${applied}" in
+                      *"arn:aws:s3:::easysubway-datapacks/candidate-inputs/sha256/*"*) ;;
+                      *) echo "datapack bucket policy read-back missing candidate-inputs/sha256/*" >&2; exit 1 ;;
+                    esac
+                    case "${applied}" in
+                      *"arn:aws:s3:::easysubway-datapacks/catalog/*"*) ;;
+                      *) echo "datapack bucket policy read-back missing catalog/*" >&2; exit 1 ;;
+                    esac
+                    case "${applied}" in
+                      *"source-raw"*|*"s3:PutObject"*|*"s3:*"*) echo "datapack bucket policy read-back exposed forbidden permission" >&2; exit 1 ;;
+                    esac
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: ["ALL"]}
