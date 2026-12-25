@@ -1,18 +1,21 @@
 part of 'station_detail_body.dart';
 
-/// 상용 지하철 서비스와 같은 역정보 섹션.
+/// 역정보 섹션.
 ///
 /// 1. 시설정보 2열 태그 (승강장, 화장실, 내리는 문, 반대편 연결)
-/// 2. 편의시설 2열 아이콘 목록 (참조 앱 실화면에서 확인한 유형만)
-/// 3. 교통약자정보 아이콘·라벨·값 표
+/// 2. 편의시설 2열 아이콘 목록 (탭 시 세부 위치·상태·즐겨찾기·고장 제보 시트)
+/// 3. 교통약자정보 아이콘·라벨·값 표 (탭 시 동일 상세 시트)
 ///
 /// 미설치로 확인된 유형과 설치 여부를 모르는 유형은 그리지 않으며, 표시할
-/// 항목이 없으면 묶음 제목까지 뺀다. 참조 앱처럼 시설 항목은 정적 목록이고
-/// 별도 상세 화면이나 탭 동작을 두지 않는다.
+/// 항목이 없으면 묶음 제목까지 뺀다.
 class _StationInfoSection extends StatelessWidget {
-  const _StationInfoSection({required this.content});
+  const _StationInfoSection({
+    required this.content,
+    required this.onSelectEntry,
+  });
 
   final _StationInfoContent content;
+  final ValueChanged<_FacilityEntry> onSelectEntry;
 
   static const _insideGateKeywords = _stationInfoInsideGateKeywords;
   static const _outsideGateKeywords = _stationInfoOutsideGateKeywords;
@@ -63,11 +66,7 @@ class _StationInfoSection extends StatelessWidget {
     'CULTURE_SPOT',
   };
 
-  /// 참조 앱 홈의 `편의시설` 순서·이름·아이콘.
-  ///
-  /// 참조 앱 실화면에서 확인한 유형만 둔다. 강남역에서 확인한 7종에 더해
-  /// 인덕원역에서 `환승주차장`이 표시되는 것을 확인해 포함했다. 에스컬레이터,
-  /// 경사로, 관광안내소, 기차표예매소, 유실물센터, 물품보관소는 넣지 않는다.
+  /// 편의시설 순서·이름·아이콘. 승강기·에스컬레이터를 포함한 역 편의시설을 표시한다.
   static const _amenityKinds = [
     _FacilityKind(
       labelKey: _FacilityLabel.customerInfoCenter,
@@ -80,6 +79,12 @@ class _StationInfoSection extends StatelessWidget {
       assetPath: 'assets/icons/elevator.svg',
       types: ['ELEVATOR'],
       keywords: ['엘리베이터', '승강기'],
+    ),
+    _FacilityKind(
+      labelKey: _FacilityLabel.escalator,
+      assetPath: 'assets/icons/tabler/escalator.svg',
+      types: ['ESCALATOR'],
+      keywords: ['에스컬레이터'],
     ),
     _FacilityKind(
       labelKey: _FacilityLabel.transferParking,
@@ -121,7 +126,7 @@ class _StationInfoSection extends StatelessWidget {
     ),
   ];
 
-  /// 참조 앱 `교통약자정보` 표에 두는 유형과 순서.
+  /// 교통약자정보 표에 두는 유형과 순서. 경사로(RAMP)를 포함한다.
   static const _accessibleKinds = [
     _FacilityKind(
       labelKey: _FacilityLabel.accessibleToilet,
@@ -146,6 +151,12 @@ class _StationInfoSection extends StatelessWidget {
       assetPath: 'assets/icons/wheelchair_lift_accessible.svg',
       types: ['WHEELCHAIR_LIFT'],
       keywords: ['리프트'],
+    ),
+    _FacilityKind(
+      labelKey: _FacilityLabel.ramp,
+      assetPath: 'assets/icons/tabler/wheelchair.svg',
+      types: ['RAMP'],
+      keywords: ['경사로'],
     ),
   ];
 
@@ -384,7 +395,10 @@ class _StationInfoSection extends StatelessWidget {
           if (hasTags) const SizedBox(height: 28),
           _StationDetailSectionTitle(title: l10n.stationInfoAmenitiesTitle),
           const SizedBox(height: 13),
-          _FacilitySummaryGrid(entries: content.amenities),
+          _FacilitySummaryGrid(
+            entries: content.amenities,
+            onSelectEntry: onSelectEntry,
+          ),
         ],
       ],
     );
@@ -392,9 +406,13 @@ class _StationInfoSection extends StatelessWidget {
 }
 
 class _StationAccessibilitySection extends StatelessWidget {
-  const _StationAccessibilitySection({required this.entries});
+  const _StationAccessibilitySection({
+    required this.entries,
+    required this.onSelectEntry,
+  });
 
   final List<_FacilityEntry> entries;
+  final ValueChanged<_FacilityEntry> onSelectEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -407,7 +425,10 @@ class _StationAccessibilitySection extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         for (var index = 0; index < entries.length; index++) ...[
-          _AccessibilityInfoRow(entry: entries[index]),
+          _AccessibilityInfoRow(
+            entry: entries[index],
+            onTap: () => onSelectEntry(entries[index]),
+          ),
           if (index < entries.length - 1)
             Divider(
               height: 1,
@@ -421,9 +442,10 @@ class _StationAccessibilitySection extends StatelessWidget {
 }
 
 class _AccessibilityInfoRow extends StatelessWidget {
-  const _AccessibilityInfoRow({required this.entry});
+  const _AccessibilityInfoRow({required this.entry, required this.onTap});
 
   final _FacilityEntry entry;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -463,35 +485,48 @@ class _AccessibilityInfoRow extends StatelessWidget {
       assetPath: entry.kind.assetPath,
       color: attention == null ? colors.secondaryText : valueColor,
     );
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: stacked
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    icon,
-                    const SizedBox(width: 12),
-                    Expanded(child: label),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.only(left: 32),
-                  child: valueText,
-                ),
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                icon,
-                const SizedBox(width: 12),
-                SizedBox(width: 106, child: label),
-                Expanded(child: valueText),
-              ],
-            ),
+    final chevron = AppSvgIcon.tabler(
+      'chevron-right',
+      size: 16,
+      color: colors.disclosure,
+    );
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: EasySubwayTouchTarget.iconOnly,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      icon,
+                      const SizedBox(width: 12),
+                      Expanded(child: label),
+                      chevron,
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 32),
+                    child: valueText,
+                  ),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  icon,
+                  const SizedBox(width: 12),
+                  SizedBox(width: 106, child: label),
+                  Expanded(child: valueText),
+                  const SizedBox(width: 4),
+                  chevron,
+                ],
+              ),
+      ),
     );
     final semanticLabel = l10n.stationInfoFacilityAccessibilitySemantic(
       entry.label,
@@ -500,9 +535,18 @@ class _AccessibilityInfoRow extends StatelessWidget {
     return Semantics(
       key: Key('stationAccessibilityItem-${entry.label}'),
       container: true,
+      button: true,
       label: semanticLabel,
+      hint: l10n.stationFacilityDetailOpenHint,
+      onTap: onTap,
       excludeSemantics: true,
-      child: row,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const BorderRadius.all(
+          Radius.circular(EasySubwayRadius.control),
+        ),
+        child: row,
+      ),
     );
   }
 }
@@ -672,9 +716,14 @@ class _FacilityTagItem extends StatelessWidget {
 }
 
 class _FacilitySummaryItem extends StatelessWidget {
-  const _FacilitySummaryItem({super.key, required this.entry});
+  const _FacilitySummaryItem({
+    super.key,
+    required this.entry,
+    required this.onTap,
+  });
 
   final _FacilityEntry entry;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -689,20 +738,17 @@ class _FacilitySummaryItem extends StatelessWidget {
           : colors.warn;
     }
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 34),
+      constraints: const BoxConstraints(
+        minHeight: EasySubwayTouchTarget.iconOnly,
+      ),
       child: Row(
-        crossAxisAlignment: attention == null
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Padding(
-            padding: EdgeInsets.only(top: attention == null ? 0 : 2),
-            child: _FacilityIconSlot(
-              assetPath: entry.kind.assetPath,
-              color: attentionColor ?? colors.secondaryText,
-            ),
+          _FacilityIconSlot(
+            assetPath: entry.kind.assetPath,
+            color: attentionColor ?? colors.secondaryText,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -732,6 +778,11 @@ class _FacilitySummaryItem extends StatelessWidget {
               ],
             ),
           ),
+          AppSvgIcon.tabler(
+            'chevron-right',
+            size: 15,
+            color: colors.disclosure,
+          ),
         ],
       ),
     );
@@ -741,17 +792,30 @@ class _FacilitySummaryItem extends StatelessWidget {
     ];
     return Semantics(
       container: true,
+      button: true,
       label: labelParts.join(', '),
+      hint: l10n.stationFacilityDetailOpenHint,
+      onTap: onTap,
       excludeSemantics: true,
-      child: content,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const BorderRadius.all(
+          Radius.circular(EasySubwayRadius.control),
+        ),
+        child: content,
+      ),
     );
   }
 }
 
 class _FacilitySummaryGrid extends StatelessWidget {
-  const _FacilitySummaryGrid({required this.entries});
+  const _FacilitySummaryGrid({
+    required this.entries,
+    required this.onSelectEntry,
+  });
 
   final List<_FacilityEntry> entries;
+  final ValueChanged<_FacilityEntry> onSelectEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -759,6 +823,7 @@ class _FacilitySummaryGrid extends StatelessWidget {
     Widget item(_FacilityEntry entry) => _FacilitySummaryItem(
       key: Key('stationFacilitySummaryItem-${entry.label}'),
       entry: entry,
+      onTap: () => onSelectEntry(entry),
     );
     if (stackSingleColumn) {
       return Column(
@@ -846,9 +911,11 @@ enum _TagCode {
 enum _FacilityLabel {
   customerInfoCenter,
   elevator,
+  escalator,
   transferParking,
   bicycleStorage,
   wheelchairLift,
+  ramp,
   meetingPoint,
   cultureSpace,
   documentKiosk,
@@ -877,9 +944,11 @@ String _facilityLabelOf(AppLocalizations l10n, _FacilityLabel label) {
   return switch (label) {
     _FacilityLabel.customerInfoCenter => l10n.facilityLabelCustomerInfoCenter,
     _FacilityLabel.elevator => l10n.facilityNameElevator,
+    _FacilityLabel.escalator => l10n.facilityNameEscalator,
     _FacilityLabel.transferParking => l10n.facilityLabelTransferParking,
     _FacilityLabel.bicycleStorage => l10n.facilityLabelBicycleStorage,
     _FacilityLabel.wheelchairLift => l10n.facilityNameWheelchairLift,
+    _FacilityLabel.ramp => l10n.facilityTypeRamp,
     _FacilityLabel.meetingPoint => l10n.facilityLabelMeetingPoint,
     _FacilityLabel.cultureSpace => l10n.facilityLabelCultureSpace,
     _FacilityLabel.documentKiosk => l10n.facilityLabelDocumentKiosk,
@@ -887,4 +956,418 @@ String _facilityLabelOf(AppLocalizations l10n, _FacilityLabel label) {
     _FacilityLabel.nursingFacility => l10n.facilityLabelNursingFacility,
     _FacilityLabel.wheelchairCharging => l10n.facilityLabelWheelchairCharging,
   };
+}
+
+Future<void> _showStationFacilityDetailSheet({
+  required BuildContext context,
+  required StationDetail station,
+  required _FacilityEntry entry,
+  required List<StationExitInfo> exits,
+  required FavoriteFacilityRepository? favoriteFacilityRepository,
+  required Future<void> Function(FacilityReportTarget target)
+  onOpenFacilityReport,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: EasySubwayPalette.of(context).surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(EasySubwayRadius.sheet),
+      ),
+    ),
+    builder: (_) => _StationFacilityDetailSheet(
+      station: station,
+      entry: entry,
+      exits: exits,
+      favoriteFacilityRepository: favoriteFacilityRepository,
+      onOpenFacilityReport: onOpenFacilityReport,
+    ),
+  );
+}
+
+class _StationFacilityDetailSheet extends StatefulWidget {
+  const _StationFacilityDetailSheet({
+    required this.station,
+    required this.entry,
+    required this.exits,
+    required this.favoriteFacilityRepository,
+    required this.onOpenFacilityReport,
+  });
+
+  final StationDetail station;
+  final _FacilityEntry entry;
+  final List<StationExitInfo> exits;
+  final FavoriteFacilityRepository? favoriteFacilityRepository;
+  final Future<void> Function(FacilityReportTarget target) onOpenFacilityReport;
+
+  @override
+  State<_StationFacilityDetailSheet> createState() =>
+      _StationFacilityDetailSheetState();
+}
+
+class _StationFacilityDetailSheetState
+    extends State<_StationFacilityDetailSheet> {
+  final Set<String> _favoriteIds = <String>{};
+  final Set<String> _busyIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadFavorites());
+  }
+
+  Future<void> _loadFavorites() async {
+    final repository = widget.favoriteFacilityRepository;
+    if (repository == null) {
+      return;
+    }
+    try {
+      final favorites = await repository.listFavoriteFacilities();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _favoriteIds
+          ..clear()
+          ..addAll(favorites.map((item) => item.facilityId));
+      });
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '역 상세 시설 즐겨찾기 목록 로드 중 예외가 발생했습니다.',
+      );
+    }
+  }
+
+  Future<void> _toggleFavorite(StationFacilityInfo facility) async {
+    final repository = widget.favoriteFacilityRepository;
+    if (repository == null || _busyIds.contains(facility.id)) {
+      return;
+    }
+    final wasFavorite = _favoriteIds.contains(facility.id);
+    setState(() => _busyIds.add(facility.id));
+    final l10n = context.l10n;
+    try {
+      if (wasFavorite) {
+        await repository.removeFavoriteFacility(facility.id);
+      } else {
+        await repository.saveFavoriteFacility(facility.id);
+      }
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        if (wasFavorite) {
+          _favoriteIds.remove(facility.id);
+        } else {
+          _favoriteIds.add(facility.id);
+        }
+      });
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              wasFavorite
+                  ? l10n.stationFacilityFavoriteRemoved
+                  : l10n.stationFacilityFavoriteAdded,
+            ),
+          ),
+        );
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '역 상세 시설 즐겨찾기 변경 중 예외가 발생했습니다.',
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(l10n.favoriteFacilityChangeFailed)),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _busyIds.remove(facility.id));
+      }
+    }
+  }
+
+  StationExitInfo? _exitFor(StationFacilityInfo facility) {
+    final exitId = facility.exitId.trim();
+    if (exitId.isEmpty) {
+      return null;
+    }
+    for (final exit in widget.exits) {
+      if (exit.id == exitId) {
+        return exit;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = EasySubwayPalette.of(context);
+    final canFavorite = widget.favoriteFacilityRepository != null;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+        ),
+        child: Column(
+          key: const Key('stationFacilityDetailSheet'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                EasySubwaySpacing.lg,
+                EasySubwaySpacing.sm,
+                EasySubwaySpacing.xs,
+                EasySubwaySpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        widget.entry.label,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                          color: colors.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('stationFacilityDetailCloseButton'),
+                    tooltip: l10n.commonClose,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(
+                        EasySubwayTouchTarget.iconOnly,
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: AppSvgIcon.tabler(
+                      'x',
+                      size: 20,
+                      color: colors.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: colors.line),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(EasySubwaySpacing.lg),
+                itemCount: widget.entry.facilities.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: EasySubwaySpacing.md),
+                itemBuilder: (context, index) {
+                  final facility = widget.entry.facilities[index];
+                  final connectedExit = _exitFor(facility);
+                  final floor = facility.detailFloorLabel;
+                  final location = facility.detailLocationLabelOf(l10n);
+                  final statusPresentation = facility.statusPresentationOf(
+                    l10n,
+                  );
+                  final statusColor = switch (statusPresentation.severity) {
+                    FacilityStatusSeverity.blocked => colors.danger,
+                    FacilityStatusSeverity.caution => colors.warn,
+                    FacilityStatusSeverity.needsInfo => colors.info,
+                    FacilityStatusSeverity.normal => colors.good,
+                  };
+                  final isFavorite = _favoriteIds.contains(facility.id);
+                  final isBusy = _busyIds.contains(facility.id);
+                  return DecoratedBox(
+                    key: Key('stationFacilityDetailCard-${facility.id}'),
+                    decoration: ShapeDecoration(
+                      color: colors.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(EasySubwayRadius.card),
+                        ),
+                        side: BorderSide(color: colors.line),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(EasySubwaySpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            facility.displayNameOf(l10n),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: EasySubwayFontWeight.emphasis,
+                              color: colors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: EasySubwaySpacing.sm),
+                          if (facility.hasExplicitStatus)
+                            _FacilityDetailMetaRow(
+                              label: l10n.stationFacilityDetailStatusLabel,
+                              value: facility.statusTitleOf(l10n),
+                              valueColor: statusColor,
+                            ),
+                          if (floor.isNotEmpty)
+                            _FacilityDetailMetaRow(
+                              label: l10n.stationFacilityDetailFloorLabel,
+                              value: floor,
+                            ),
+                          if (connectedExit != null)
+                            _FacilityDetailMetaRow(
+                              label: l10n.stationFacilityDetailExitLabel,
+                              value: connectedExit.displayNameOf(l10n),
+                            ),
+                          if (location.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: EasySubwaySpacing.xs,
+                              ),
+                              child: Text(
+                                location,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: colors.secondaryText,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: EasySubwaySpacing.md),
+                          Wrap(
+                            spacing: EasySubwaySpacing.sm,
+                            runSpacing: EasySubwaySpacing.sm,
+                            children: [
+                              if (canFavorite)
+                                OutlinedButton.icon(
+                                  key: Key(
+                                    'stationFacilityFavoriteButton-${facility.id}',
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(
+                                      EasySubwayTouchTarget.iconOnly,
+                                      EasySubwayTouchTarget.iconOnly,
+                                    ),
+                                    foregroundColor: colors.ink,
+                                    side: BorderSide(color: colors.line),
+                                  ),
+                                  onPressed: isBusy
+                                      ? null
+                                      : () => unawaited(
+                                          _toggleFavorite(facility),
+                                        ),
+                                  icon: AppSvgIcon.tabler(
+                                    isFavorite ? 'star-filled' : 'star',
+                                    size: 18,
+                                    color: isFavorite
+                                        ? colors.primary
+                                        : colors.secondaryText,
+                                  ),
+                                  label: Text(
+                                    isFavorite
+                                        ? l10n.stationFacilityFavoriteRemove
+                                        : l10n.stationFacilityFavoriteAdd,
+                                  ),
+                                ),
+                              FilledButton.icon(
+                                key: Key(
+                                  'stationFacilityReportButton-${facility.id}',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(
+                                    EasySubwayTouchTarget.iconOnly,
+                                    EasySubwayTouchTarget.iconOnly,
+                                  ),
+                                  backgroundColor: colors.primary,
+                                  foregroundColor: colors.onPrimary,
+                                ),
+                                onPressed: () {
+                                  final target =
+                                      FacilityReportTarget.fromStationFacility(
+                                        station: widget.station,
+                                        facility: facility,
+                                        l10n: l10n,
+                                      );
+                                  Navigator.of(context).pop();
+                                  unawaited(
+                                    widget.onOpenFacilityReport(target),
+                                  );
+                                },
+                                icon: AppSvgIcon.tabler(
+                                  'flag',
+                                  size: 18,
+                                  color: colors.onPrimary,
+                                ),
+                                label: Text(
+                                  l10n.stationFacilityDetailReportButton,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FacilityDetailMetaRow extends StatelessWidget {
+  const _FacilityDetailMetaRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: EasySubwaySpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 84,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: colors.secondaryText),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                color: valueColor ?? colors.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

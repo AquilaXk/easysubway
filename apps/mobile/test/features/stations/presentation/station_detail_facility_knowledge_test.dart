@@ -66,6 +66,7 @@ const _uncoveredLabels = ['물품보관소'];
 const _summaryLabelsInOrder = [
   '고객안내센터',
   '엘리베이터',
+  '에스컬레이터',
   '환승주차장',
   '자전거보관소',
   '휠체어 리프트',
@@ -74,7 +75,13 @@ const _summaryLabelsInOrder = [
   '민원발급기',
 ];
 
-const _accessibilityLabelsInOrder = ['장애인 화장실', '수유시설', '휠체어 충전', '휠체어 리프트'];
+const _accessibilityLabelsInOrder = [
+  '장애인 화장실',
+  '수유시설',
+  '휠체어 충전',
+  '휠체어 리프트',
+  '경사로',
+];
 
 Finder get _summary => find.byKey(const Key('stationFacilitySummary'));
 
@@ -167,7 +174,7 @@ void main() {
         of: _summaryItem('엘리베이터'),
         matching: find.byType(AppSvgIcon),
       ),
-      findsOneWidget,
+      findsNWidgets(2),
     );
     expect(find.text('-'), findsNothing);
     for (final label in _uncoveredLabels) {
@@ -185,7 +192,7 @@ void main() {
     expect(find.textContaining('없음'), findsNothing);
   });
 
-  testWidgets('시설정보 태그와 요약 항목은 상세 데이터가 있어도 탭 동작을 갖지 않는다', (tester) async {
+  testWidgets('시설 요약 항목은 탭 동작과 상세 시트 진입을 제공한다', (tester) async {
     await _pumpDetail(
       tester,
       detail: _withAbsences(const {'WHEELCHAIR_LIFT'}),
@@ -212,15 +219,15 @@ void main() {
           .getSemantics(summary)
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
-      isFalse,
+      isTrue,
     );
     expect(
       find.descendant(of: summary, matching: find.byType(InkWell)),
-      findsNothing,
+      findsOneWidget,
     );
     await tester.tap(summary);
     await tester.pumpAndSettle();
-    expect(find.text('편의시설'), findsOneWidget);
+    expect(find.byKey(const Key('stationFacilityDetailSheet')), findsOneWidget);
   });
 
   testWidgets('설치 기록이 있는 유형은 미설치 증거보다 우선해 묶음에 남는다', (tester) async {
@@ -347,8 +354,8 @@ void main() {
       ],
     );
 
-    expect(_summaryLabels(tester), isEmpty);
-    expect(find.text('편의시설'), findsNothing);
+    expect(_summaryLabels(tester), ['에스컬레이터']);
+    expect(find.text('편의시설'), findsOneWidget);
     expect(_accessibilityLabels(tester), ['장애인 화장실', '수유시설']);
     expect(find.text('교통약자정보'), findsOneWidget);
     expect(
@@ -370,11 +377,11 @@ void main() {
         of: _accessibilityItem('수유시설'),
         matching: find.byType(AppSvgIcon),
       ),
-      findsOneWidget,
+      findsNWidgets(2),
     );
   });
 
-  testWidgets('교통약자정보 행은 주의 상태 문구를 값으로 보여 주고 탭 동작이 없다', (tester) async {
+  testWidgets('교통약자정보 행은 주의 상태 문구를 값으로 보여 주고 탭하면 상세 시트를 연다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: const [
@@ -409,15 +416,15 @@ void main() {
           .getSemantics(row)
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
-      isFalse,
+      isTrue,
     );
     expect(
       find.descendant(of: row, matching: find.byType(InkWell)),
-      findsNothing,
+      findsOneWidget,
     );
     await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(find.text('교통약자정보'), findsOneWidget);
+    expect(find.byKey(const Key('stationFacilityDetailSheet')), findsOneWidget);
 
     await _pumpDetail(
       tester,
@@ -874,14 +881,14 @@ void main() {
         reason: key,
       );
       final icon = tester.widget<AppSvgIcon>(
-        find.descendant(of: item, matching: find.byType(AppSvgIcon)),
+        find.descendant(of: item, matching: find.byType(AppSvgIcon)).first,
       );
       expect(icon.assetPath, value, reason: key);
     }
     final toiletRow = _accessibilityItem('장애인 화장실');
     expect(toiletRow, findsOneWidget);
     final toiletIcon = tester.widget<AppSvgIcon>(
-      find.descendant(of: toiletRow, matching: find.byType(AppSvgIcon)),
+      find.descendant(of: toiletRow, matching: find.byType(AppSvgIcon)).first,
     );
     expect(toiletIcon.assetPath, 'assets/icons/diabled_toilet.svg');
     expect(
@@ -945,7 +952,9 @@ void main() {
         expect(itemRect.left, greaterThanOrEqualTo(0));
         expect(itemRect.right, lessThanOrEqualTo(360));
         final iconRect = tester.getRect(
-          find.descendant(of: itemFinder, matching: find.byType(AppSvgIcon)),
+          find
+              .descendant(of: itemFinder, matching: find.byType(AppSvgIcon))
+              .first,
         );
         expect(iconRect.width, lessThanOrEqualTo(itemRect.width));
         items.add(itemRect);
@@ -962,7 +971,7 @@ void main() {
     }
   });
 
-  testWidgets('참조 앱 실화면에 없는 편의시설 유형은 그리지 않는다', (tester) async {
+  testWidgets('에스컬레이터와 경사로를 포함하고 미노출 유형은 그리지 않는다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: [
@@ -986,6 +995,7 @@ void main() {
     expect(_summaryLabels(tester), [
       '고객안내센터',
       '엘리베이터',
+      '에스컬레이터',
       '환승주차장',
       '자전거보관소',
       '휠체어 리프트',
@@ -993,14 +1003,8 @@ void main() {
       '문화공간',
       '민원발급기',
     ]);
-    for (final label in const [
-      '에스컬레이터',
-      '경사로',
-      '관광안내소',
-      '기차표예매소',
-      '유실물센터',
-      '물품보관소',
-    ]) {
+    expect(_accessibilityLabels(tester), ['휠체어 리프트', '경사로']);
+    for (final label in const ['관광안내소', '기차표예매소', '유실물센터', '물품보관소']) {
       expect(
         find.descendant(of: _summary, matching: find.text(label)),
         findsNothing,
@@ -1009,7 +1013,7 @@ void main() {
     }
   });
 
-  testWidgets('참조 앱 실측 행 높이와 글자 크기를 따른다', (tester) async {
+  testWidgets('시설 항목은 48dp 터치 타깃과 글자 크기를 따른다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: const [
@@ -1056,7 +1060,10 @@ void main() {
     );
 
     expect(_summaryItem('엘리베이터'), findsOneWidget);
-    expect(tester.getSize(_summaryItem('엘리베이터')).height, 34);
+    expect(
+      tester.getSize(_summaryItem('엘리베이터')).height,
+      greaterThanOrEqualTo(48),
+    );
     expect(
       find.byKey(const Key('stationFacilityTagItem-승강장 양쪽')),
       findsOneWidget,
@@ -1069,7 +1076,7 @@ void main() {
     );
     final toiletRow = _accessibilityItem('장애인 화장실');
     expect(toiletRow, findsOneWidget);
-    expect(tester.getSize(toiletRow).height, 44);
+    expect(tester.getSize(toiletRow).height, greaterThanOrEqualTo(48));
 
     final title = tester.widget<Text>(find.text('편의시설'));
     expect(title.style?.fontSize, 17);
@@ -1079,7 +1086,7 @@ void main() {
     expect(itemLabel.style?.fontSize, 15);
   });
 
-  testWidgets('교통약자정보 행은 참조 앱 순서이고 시설 항목과 함께 탭 동작이 없다', (tester) async {
+  testWidgets('교통약자정보 행과 편의시설 항목은 정해진 순서로 탭 진입을 제공한다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: [
@@ -1110,26 +1117,26 @@ void main() {
     final summary = _summaryItem('엘리베이터');
     expect(
       find.descendant(of: summary, matching: find.byType(InkWell)),
-      findsNothing,
+      findsOneWidget,
     );
     expect(
       tester
           .getSemantics(summary)
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
-      isFalse,
+      isTrue,
     );
     for (final row in rows) {
       expect(
         find.descendant(of: row, matching: find.byType(InkWell)),
-        findsNothing,
+        findsOneWidget,
       );
       expect(
         tester
             .getSemantics(row)
             .getSemanticsData()
             .hasAction(SemanticsAction.tap),
-        isFalse,
+        isTrue,
       );
     }
   });

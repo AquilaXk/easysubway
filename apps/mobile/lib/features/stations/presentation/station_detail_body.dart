@@ -15,6 +15,7 @@ import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../facility_report/domain/facility_report_target.dart';
+import '../../favorites/favorite_facility.dart';
 import '../../../core/ui/nearby_station_line_bar.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
@@ -105,6 +106,7 @@ class StationDetailBody extends StatelessWidget {
     required this.onRetryRealtime,
     required this.onOpenFacilityReport,
     this.favoriteController,
+    this.favoriteFacilityRepository,
     this.bottomAdBuilder,
     this.routeDraftController,
     this.mapLauncher = const UrlLauncherKakaoMapLauncher(),
@@ -126,6 +128,7 @@ class StationDetailBody extends StatelessWidget {
   final VoidCallback onRetryRealtime;
   final Future<void> Function(FacilityReportTarget target) onOpenFacilityReport;
   final StationFavoriteToggleController? favoriteController;
+  final FavoriteFacilityRepository? favoriteFacilityRepository;
   final WidgetBuilder? bottomAdBuilder;
   final RouteDraftPort? routeDraftController;
   final KakaoMapLauncher mapLauncher;
@@ -167,6 +170,7 @@ class StationDetailBody extends StatelessWidget {
         onRetryRealtime: onRetryRealtime,
         onOpenFacilityReport: onOpenFacilityReport,
         favoriteController: favoriteController,
+        favoriteFacilityRepository: favoriteFacilityRepository,
         bottomAdBuilder: bottomAdBuilder,
         routeDraftController: routeDraftController,
         mapLauncher: mapLauncher,
@@ -220,6 +224,7 @@ class _StationDetailContent extends StatelessWidget {
     required this.onRetryRealtime,
     required this.onOpenFacilityReport,
     required this.favoriteController,
+    required this.favoriteFacilityRepository,
     required this.bottomAdBuilder,
     required this.routeDraftController,
     required this.mapLauncher,
@@ -246,6 +251,7 @@ class _StationDetailContent extends StatelessWidget {
   final VoidCallback onRetryRealtime;
   final Future<void> Function(FacilityReportTarget target) onOpenFacilityReport;
   final StationFavoriteToggleController? favoriteController;
+  final FavoriteFacilityRepository? favoriteFacilityRepository;
   final WidgetBuilder? bottomAdBuilder;
   final RouteDraftPort? routeDraftController;
   final KakaoMapLauncher mapLauncher;
@@ -411,18 +417,38 @@ class _StationDetailContent extends StatelessWidget {
       platformInfo: primaryLine?.platformInfo ?? const StationPlatformInfo(),
     );
 
+    void openFacilityEntry(_FacilityEntry entry) {
+      unawaited(
+        _showStationFacilityDetailSheet(
+          context: context,
+          station: detail,
+          entry: entry,
+          exits: exits,
+          favoriteFacilityRepository: favoriteFacilityRepository,
+          onOpenFacilityReport: onOpenFacilityReport,
+        ),
+      );
+    }
+
     final detailSections = <Widget>[
       if (hasExits)
         _StationExitInfoSection(
           station: detail,
           exits: exits,
+          facilities: facilities,
           mapLauncher: mapLauncher,
           mapPreviewBuilder: mapPreviewBuilder,
         ),
       if (stationInfo.hasFacilityInfo)
-        _StationInfoSection(content: stationInfo),
+        _StationInfoSection(
+          content: stationInfo,
+          onSelectEntry: openFacilityEntry,
+        ),
       if (stationInfo.hasAccessibility)
-        _StationAccessibilitySection(entries: stationInfo.accessibility),
+        _StationAccessibilitySection(
+          entries: stationInfo.accessibility,
+          onSelectEntry: openFacilityEntry,
+        ),
       if (detail.contacts.isNotEmpty)
         _StationOfficeContactSection(detail: detail),
       if (detail.nameSub.trim().isNotEmpty)

@@ -206,7 +206,7 @@ void main() {
     expect(find.text('역정보'), findsNothing);
   });
 
-  testWidgets('시설 그리드 항목은 상세 데이터가 있어도 탭 동작이나 제보 진입을 만들지 않는다', (tester) async {
+  testWidgets('시설 그리드 항목을 탭하면 상세 시트가 열리고 고장 제보로 이어진다', (tester) async {
     FacilityReportTarget? reported;
     await _pumpBody(
       tester,
@@ -216,9 +216,6 @@ void main() {
         reported = target;
       },
     );
-
-    expect(find.text('시설 상세 및 고장 신고'), findsNothing);
-    expect(find.text('시설 제보'), findsNothing);
 
     final gridItem = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
     await tester.scrollUntilVisible(
@@ -230,15 +227,20 @@ void main() {
     expect(gridItem, findsOneWidget);
     expect(
       find.descendant(of: gridItem, matching: find.byType(InkWell)),
-      findsNothing,
+      findsOneWidget,
     );
     await tester.tap(gridItem);
     await tester.pumpAndSettle();
 
-    expect(find.byType(StationDetailBody), findsOneWidget);
-    expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
-    expect(find.byKey(const Key('facilityReportAppBar')), findsNothing);
-    expect(reported, isNull);
+    expect(find.byKey(const Key('stationFacilityDetailSheet')), findsOneWidget);
+    final reportButton = find.byKey(
+      const Key('stationFacilityReportButton-ev-1'),
+    );
+    expect(reportButton, findsOneWidget);
+    await tester.tap(reportButton);
+    await tester.pumpAndSettle();
+    expect(reported, isNotNull);
+    expect(reported!.facilityId, 'ev-1');
   });
 
   test('시설 위치 원천 설명은 전국 원천의 출입구·동선 표현까지 표시할 때만 띄어쓴다', () {

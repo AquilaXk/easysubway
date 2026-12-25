@@ -28,6 +28,7 @@ class StationExitSection extends StatefulWidget {
   const StationExitSection({
     required this.station,
     required this.exits,
+    this.facilities = const [],
     this.mapLauncher = const UrlLauncherKakaoMapLauncher(),
     this.mapPreviewBuilder,
     super.key,
@@ -35,6 +36,7 @@ class StationExitSection extends StatefulWidget {
 
   final StationDetail station;
   final List<StationExitInfo> exits;
+  final List<StationFacilityInfo> facilities;
   final KakaoMapLauncher mapLauncher;
   final StationExitMapPreviewBuilder? mapPreviewBuilder;
 
@@ -165,7 +167,18 @@ class _StationExitSectionState extends State<StationExitSection> {
           onSelect: _select,
         ),
         const SizedBox(height: EasySubwaySpacing.md),
-        StationExitCard(key: ValueKey(selectedExit.id), exit: selectedExit),
+        StationExitCard(
+          key: ValueKey(selectedExit.id),
+          exit: selectedExit,
+          verifiedAccessFacilities: [
+            for (final facility in widget.facilities)
+              if (facility.exitId.trim().isNotEmpty &&
+                  facility.exitId.trim() == selectedExit.id &&
+                  (facility.type == 'ELEVATOR' ||
+                      facility.type == 'WHEELCHAIR_LIFT'))
+                facility,
+          ],
+        ),
       ],
     );
   }

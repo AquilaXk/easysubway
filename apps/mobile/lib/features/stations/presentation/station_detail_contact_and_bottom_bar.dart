@@ -183,17 +183,19 @@ class _StationOfficeContactButton extends StatelessWidget {
   }
 }
 
-/// 상용 지하철 서비스와 같은 출구정보 래퍼 섹션.
+/// 출구정보 래퍼 섹션.
 class _StationExitInfoSection extends StatelessWidget {
   const _StationExitInfoSection({
     required this.station,
     required this.exits,
+    required this.facilities,
     required this.mapLauncher,
     this.mapPreviewBuilder,
   });
 
   final StationDetail station;
   final List<StationExitInfo> exits;
+  final List<StationFacilityInfo> facilities;
   final KakaoMapLauncher mapLauncher;
   final StationExitMapPreviewBuilder? mapPreviewBuilder;
 
@@ -208,6 +210,7 @@ class _StationExitInfoSection extends StatelessWidget {
           key: ValueKey('stationExitSection-${station.id}'),
           station: station,
           exits: exits,
+          facilities: facilities,
           mapLauncher: mapLauncher,
           mapPreviewBuilder: mapPreviewBuilder,
         ),

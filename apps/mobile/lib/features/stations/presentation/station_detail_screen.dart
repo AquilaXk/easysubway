@@ -11,6 +11,7 @@ import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_target.dart';
+import '../../favorites/favorite_facility.dart';
 import '../../network_map/domain/network_map_models.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
@@ -30,6 +31,7 @@ Future<T?> showStationDetailSheet<T>({
   required String stationId,
   FacilityReportRepository? reportRepository,
   FavoriteStationRepository? favoriteRepository,
+  FavoriteFacilityRepository? favoriteFacilityRepository,
   WidgetBuilder? bottomAdBuilder,
   RealtimeRepository? realtimeRepository,
   NetworkMapRepository? networkMapRepository,
@@ -89,6 +91,7 @@ Future<T?> showStationDetailSheet<T>({
             repository: repository,
             reportRepository: reportRepository,
             favoriteRepository: favoriteRepository,
+            favoriteFacilityRepository: favoriteFacilityRepository,
             bottomAdBuilder: bottomAdBuilder,
             realtimeRepository: realtimeRepository,
             networkMapRepository: networkMapRepository,
@@ -116,6 +119,7 @@ class StationDetailScreen extends StatefulWidget {
     required this.stationId,
     this.reportRepository,
     this.favoriteRepository,
+    this.favoriteFacilityRepository,
     this.bottomAdBuilder,
     this.realtimeRepository,
     this.networkMapRepository,
@@ -135,6 +139,7 @@ class StationDetailScreen extends StatefulWidget {
   final StationSearchRepository repository;
   final FacilityReportRepository? reportRepository;
   final FavoriteStationRepository? favoriteRepository;
+  final FavoriteFacilityRepository? favoriteFacilityRepository;
   final WidgetBuilder? bottomAdBuilder;
   final RealtimeRepository? realtimeRepository;
   final NetworkMapRepository? networkMapRepository;
@@ -370,6 +375,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
                     widget.onOpenFacilityReport ??
                     (target) => _showFacilityReportUnavailable(context),
                 favoriteController: _favoriteController,
+                favoriteFacilityRepository: widget.favoriteFacilityRepository,
                 bottomAdBuilder: widget.bottomAdBuilder,
                 routeDraftController: widget.routeDraftController,
                 mapLauncher: widget.mapLauncher,
@@ -512,6 +518,7 @@ class StationDetailExpandHost extends StatefulWidget {
     required this.stationId,
     this.reportRepository,
     this.favoriteRepository,
+    this.favoriteFacilityRepository,
     this.bottomAdBuilder,
     this.realtimeRepository,
     this.networkMapRepository,
@@ -534,6 +541,7 @@ class StationDetailExpandHost extends StatefulWidget {
   final StationSearchRepository repository;
   final FacilityReportRepository? reportRepository;
   final FavoriteStationRepository? favoriteRepository;
+  final FavoriteFacilityRepository? favoriteFacilityRepository;
   final WidgetBuilder? bottomAdBuilder;
   final RealtimeRepository? realtimeRepository;
   final NetworkMapRepository? networkMapRepository;
@@ -646,6 +654,7 @@ class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
                 widget.onOpenFacilityReport ??
                 (target) => _showFacilityReportUnavailable(context),
             favoriteController: _favoriteController,
+            favoriteFacilityRepository: widget.favoriteFacilityRepository,
             bottomAdBuilder: widget.bottomAdBuilder,
             routeDraftController: widget.routeDraftController,
             mapLauncher: widget.mapLauncher,

@@ -158,6 +158,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
                   repository: widget.repository,
                   reportRepository: widget.reportRepository,
                   favoriteRepository: widget.favoriteRepository,
+                  favoriteFacilityRepository: widget.favoriteFacilityRepository,
                   bottomAdBuilder: _stationDetailBottomAdBuilder(
                     widget.adRepository,
                   ),

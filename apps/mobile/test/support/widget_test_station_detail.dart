@@ -130,10 +130,16 @@ void _registerStationDetailWidgetTests() {
         await tester.pumpAndSettle();
         expect(find.text('출구정보'), findsOneWidget);
         expect(find.bySemanticsLabel('1번 출구, 출구 목록 열기'), findsOneWidget);
-        // 출구와 엘리베이터 연결은 원천 확인 근거가 없어 쓰지 않는다(#511).
-        expect(find.text('엘리베이터 연결'), findsNothing);
+        // 1번 출구는 원천 facilities.exit_id로 엘리베이터 연결이 확인된다(P0-06).
+        expect(
+          find.byKey(const Key('stationExitVerifiedBadges-exit-sangnoksu-1')),
+          findsOneWidget,
+        );
         expect(find.text('계단 없는 이동 가능'), findsOneWidget);
-        expect(find.bySemanticsLabel('1번 출구, 계단 없는 이동 가능'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('1번 출구.*계단 없는 이동 가능')),
+          findsOneWidget,
+        );
 
         await tester.scrollUntilVisible(
           find.text('편의시설'),
@@ -149,14 +155,7 @@ void _registerStationDetailWidgetTests() {
         expect(elevatorSummary, findsOneWidget);
         expect(
           find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
-          findsNothing,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('stationFacilitySummary')),
-            matching: find.text('에스컬레이터'),
-          ),
-          findsNothing,
+          findsOneWidget,
         );
 
         // 참조 앱처럼 개별 시설 카드 목록이나 시설 상세·제보 진입을 두지 않는다.
