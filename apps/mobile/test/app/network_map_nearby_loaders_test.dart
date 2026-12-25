@@ -964,5 +964,99 @@ void main() {
         findsNothing,
       );
     });
+
+    testWidgets('이전 역 시간표의 늦은 ServerConnectionException이 새 역의 시간표를 덮지 않는다', (
+      tester,
+    ) async {
+      _primeCaches();
+      final draft = RouteDraftController();
+      addTearDown(draft.dispose);
+      final gangnamTimetable = Completer<StationTimetable>();
+
+      await withClock(Clock.fixed(DateTime.utc(2026, 9, 9, 0, 0)), () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NetworkMapScreen(
+              repository: _FakeNetworkMapRepository(),
+              stationSearchRepository: _ConfigurableStationSearchRepository(
+                onSearchStations: (_) async => const [_stationYeoksam],
+              ),
+              locationProvider: _ConfigurableLocationProvider(),
+              timetableRepository: _ConfigurableTimetableRepository(({
+                required stationId,
+                required lineId,
+                required date,
+              }) {
+                if (stationId == _stationGangnam.id) {
+                  return gangnamTimetable.future;
+                }
+                return Future.value(_sampleTimetable(stationId));
+              }),
+              routeDraftController: draft,
+              onOpenStationSearch: (_, _) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1) 강남 패널 열기 (강남 시간표 요청 pending)
+        await tester.tap(find.byType(NetworkMapCurrentLocationButton));
+        await tester.pump();
+        expect(
+          find.byKey(const Key('networkMapNearbyStationPanel')),
+          findsOneWidget,
+        );
+
+        // 2) 인접역(역삼)으로 전환해 역삼 시간표(성수행)가 먼저 표시된다.
+        await tester.tap(find.text('역삼'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('성수'), findsWidgets);
+
+        // 3) 이전 강남 시간표가 늦게 ServerConnectionException으로 실패해도 역삼 시간표를 유지한다.
+        gangnamTimetable.completeError(
+          const ServerConnectionException('stale timeout'),
+        );
+        await tester.pump();
+        expect(find.textContaining('성수'), findsWidgets);
+      });
+    });
+
+    testWidgets('현재 역 시간표가 ServerConnectionException으로 실패하면 시간표 표시를 비운다', (
+      tester,
+    ) async {
+      _primeCaches();
+      final draft = RouteDraftController();
+      addTearDown(draft.dispose);
+
+      await withClock(Clock.fixed(DateTime.utc(2026, 9, 9, 0, 0)), () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: NetworkMapScreen(
+              repository: _FakeNetworkMapRepository(),
+              stationSearchRepository: _ConfigurableStationSearchRepository(),
+              locationProvider: _ConfigurableLocationProvider(),
+              timetableRepository: _ConfigurableTimetableRepository(({
+                required stationId,
+                required lineId,
+                required date,
+              }) async {
+                throw const ServerConnectionException('active timeout');
+              }),
+              routeDraftController: draft,
+              onOpenStationSearch: (_, _) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(NetworkMapCurrentLocationButton));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('networkMapNearbyStationPanel')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('성수'), findsNothing);
+      });
+    });
   });
 }

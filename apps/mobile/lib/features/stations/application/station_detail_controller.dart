@@ -268,7 +268,7 @@ class StationDetailController extends ChangeNotifier {
 
   int _loadGeneration = 0;
   Timer? _realtimePollingTimer;
-  bool _isPollingFetchInFlight = false;
+  Object? _inFlightPollToken;
   bool _isRealtimeRefreshInFlight = false;
   int _realtimeFailureCount = 0;
 
@@ -340,6 +340,7 @@ class StationDetailController extends ChangeNotifier {
     if (_isDisposed || detail == null || _isRealtimeRefreshInFlight) {
       return;
     }
+    final generation = _loadGeneration;
     _isRealtimeRefreshInFlight = true;
     stopRealtimePolling();
     final previous = _state;
@@ -361,7 +362,7 @@ class StationDetailController extends ChangeNotifier {
     try {
       await _refreshRealtimeSnapshot(
         detail,
-        _loadGeneration,
+        generation,
         retainedSnapshot: hasRetainedArrivals
             ? previous.realtimeSnapshot
             : null,
@@ -372,7 +373,7 @@ class StationDetailController extends ChangeNotifier {
     } finally {
       _isRealtimeRefreshInFlight = false;
     }
-    if (!_isDisposed && enableRealtimePolling) {
+    if (_isCurrentLoad(generation) && enableRealtimePolling) {
       startRealtimePolling();
     }
   }
@@ -393,17 +394,20 @@ class StationDetailController extends ChangeNotifier {
   void stopRealtimePolling() {
     _realtimePollingTimer?.cancel();
     _realtimePollingTimer = null;
-    _isPollingFetchInFlight = false;
+    _inFlightPollToken = null;
   }
 
   Future<void> _pollRealtimeSnapshot(
     StationDetail detail,
     int generation,
   ) async {
-    if (_isDisposed || _isPollingFetchInFlight || !_isCurrentLoad(generation)) {
+    if (_isDisposed ||
+        _inFlightPollToken != null ||
+        !_isCurrentLoad(generation)) {
       return;
     }
-    _isPollingFetchInFlight = true;
+    final pollToken = Object();
+    _inFlightPollToken = pollToken;
     try {
       final realtime = await _loadRealtimeSnapshots(detail);
       if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
@@ -426,7 +430,9 @@ class StationDetailController extends ChangeNotifier {
     } catch (_) {
       // Periodic background polling fails silently.
     } finally {
-      _isPollingFetchInFlight = false;
+      if (identical(_inFlightPollToken, pollToken)) {
+        _inFlightPollToken = null;
+      }
     }
   }
 

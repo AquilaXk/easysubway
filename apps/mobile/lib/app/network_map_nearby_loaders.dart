@@ -339,12 +339,14 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
         _clearNearbyTimetableInFlightIf(request);
       });
     } on ServerConnectionException {
-      if (mounted) {
-        _updateState(() {
-          _nearbyTimetableDisplay = null;
-          _clearNearbyTimetableInFlightIf(request);
-        });
+      if (!_isCurrentNearbyRequest(request)) {
+        _clearNearbyTimetableInFlightState(request);
+        return;
       }
+      _updateState(() {
+        _nearbyTimetableDisplay = null;
+        _clearNearbyTimetableInFlightIf(request);
+      });
     } catch (error, stackTrace) {
       reportMobileError(
         error,

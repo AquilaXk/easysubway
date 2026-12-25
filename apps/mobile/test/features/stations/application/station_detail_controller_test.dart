@@ -685,6 +685,119 @@ void main() {
     expect(controller.state.status, StationDetailStatus.success);
     expect(controller.state.realtimeDirectionContexts, isEmpty);
   });
+
+  test('이전 역의 진행 중 폴링이 끝나도 새 역의 진행 중 폴링 가드를 해제하지 않는다', () async {
+    final pollCompleters = <Completer<RealtimeSnapshot>>[];
+    final repo = _ControllableRealtimeRepo((query) {
+      if (pollCompleters.isEmpty) {
+        // 초기 로드 1회는 즉시 성공
+        pollCompleters.add(Completer<RealtimeSnapshot>());
+        return Future.value(const RealtimeSnapshot.unavailable());
+      }
+      final completer = Completer<RealtimeSnapshot>();
+      pollCompleters.add(completer);
+      return completer.future;
+    });
+    final controller = StationDetailController(
+      repository: _TransferStationSearchRepo(const [
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '222',
+        ),
+      ]),
+      realtimeRepository: repo,
+      realtimePollingInterval: const Duration(milliseconds: 20),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-a');
+    // station-a의 첫 주기 폴링이 시작될 때까지 대기
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(pollCompleters.length, 2);
+    final stationAPoll = pollCompleters[1];
+
+    // station-b로 전환 (초기 로드는 pendingCompleter[2] 사용, 즉시 완료시킨다)
+    final loadB = controller.load('station-b');
+    await Future<void>.delayed(Duration.zero);
+    expect(pollCompleters.length, 3);
+    pollCompleters[2].complete(const RealtimeSnapshot.unavailable());
+    await loadB;
+
+    // station-b의 첫 주기 폴링 시작
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(pollCompleters.length, 4);
+    final callsAfterStationBPollStart = repo.callCount;
+
+    // 이제 오래된 station-a 폴링이 완료되더라도 station-b의 in-flight 가드는 유지돼야 한다.
+    stationAPoll.complete(const RealtimeSnapshot.unavailable());
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(repo.callCount, callsAfterStationBPollStart);
+
+    // station-b 폴링 완료 후 정리
+    pollCompleters[3].complete(const RealtimeSnapshot.unavailable());
+    controller.stopRealtimePolling();
+  });
+
+  test('retryRealtime 도중 다른 역 load가 실패하면 이전 retry가 폴링을 재시작하지 않는다', () async {
+    final retryCompleter = Completer<RealtimeSnapshot>();
+    var firstLoadDone = false;
+    final stationRepo = _SwitchableStationRepo();
+    final realtimeRepo = _ControllableRealtimeRepo((query) {
+      if (!firstLoadDone) {
+        firstLoadDone = true;
+        return Future.value(const RealtimeSnapshot.unavailable());
+      }
+      return retryCompleter.future;
+    });
+    final controller = StationDetailController(
+      repository: stationRepo,
+      realtimeRepository: realtimeRepo,
+      realtimePollingInterval: const Duration(milliseconds: 50),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-a');
+    expect(controller.isRealtimePolling, isTrue);
+
+    final retryFuture = controller.retryRealtime();
+    await Future<void>.delayed(Duration.zero);
+
+    stationRepo.failNext = true;
+    await controller.load('station-b');
+    expect(controller.state.status, StationDetailStatus.failure);
+    expect(controller.isRealtimePolling, isFalse);
+
+    retryCompleter.complete(const RealtimeSnapshot.unavailable());
+    await retryFuture;
+    expect(controller.isRealtimePolling, isFalse);
+  });
+}
+
+class _ControllableRealtimeRepo implements RealtimeRepository {
+  _ControllableRealtimeRepo(this._handler);
+
+  final Future<RealtimeSnapshot> Function(RealtimeStationQuery query) _handler;
+  int callCount = 0;
+
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) {
+    callCount++;
+    return _handler(query);
+  }
+}
+
+class _SwitchableStationRepo extends _FakeSearchRepo {
+  bool failNext = false;
+
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    if (failNext) {
+      throw const StationSearchException('load failed');
+    }
+    return super.getStationDetail(stationId);
+  }
 }
 
 NetworkMapData _sadangNetworkMapData() {

@@ -753,4 +753,86 @@ void main() {
     );
     expect(errors, isNotEmpty);
   });
+
+  testWidgets('outlined 변형에서 색인 미로드 상태로 decodeLabelFree를 호출해도 text 해시로 검증한다', (
+    tester,
+  ) async {
+    final bytes = _encodedImageVector();
+    final bundle = _SyntheticIndexBundle(bytes);
+    final local = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.outlined,
+      bundle: bundle,
+    );
+    addTearDown(local.resetForTest);
+    final textAsset = bundle.assetKey;
+    final info = await tester.runAsync(
+      () => local.decodeLabelFree(textAsset, stationLabels: const []),
+    );
+    expect(info, isNotNull);
+    expect(local.labelFreePicture(textAsset), same(info));
+    expect(local.hasAssetFailed(textAsset), isFalse);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('역명 제거 디코드는 대기 중 hasPendingReads가 true이고 재시도 성공 시 실패 상태를 지운다', (
+    tester,
+  ) async {
+    final valid = _encodedImageVector();
+    final tampered = Uint8List.fromList(valid)..[valid.length - 1] ^= 0xFF;
+    var serveValid = false;
+    final gate = Completer<void>();
+    final bundle = _DynamicLabelFreeBundle(
+      validBytes: valid,
+      tamperedBytes: tampered,
+      shouldServeValid: () => serveValid,
+      onLoadAsset: () => gate.future,
+    );
+    final local = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.outlined,
+      bundle: bundle,
+    );
+    addTearDown(local.resetForTest);
+    final textAsset = bundle.assetKey;
+
+    final firstFuture = local.decodeLabelFree(
+      textAsset,
+      stationLabels: const [],
+    );
+    expect(local.hasPendingReads, isTrue);
+    gate.complete();
+    expect(await tester.runAsync(() => firstFuture), isNull);
+    expect(tester.takeException(), isA<FormatException>());
+    expect(local.hasPendingReads, isFalse);
+    expect(local.hasAssetFailed(textAsset), isTrue);
+
+    serveValid = true;
+    final recovered = await tester.runAsync(
+      () => local.decodeLabelFree(textAsset, stationLabels: const []),
+    );
+    expect(recovered, isNotNull);
+    expect(local.hasAssetFailed(textAsset), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _DynamicLabelFreeBundle extends _SyntheticIndexBundle {
+  _DynamicLabelFreeBundle({
+    required Uint8List validBytes,
+    required this.tamperedBytes,
+    required this.shouldServeValid,
+    required this.onLoadAsset,
+  }) : super(validBytes);
+
+  final Uint8List tamperedBytes;
+  final bool Function() shouldServeValid;
+  final Future<void> Function() onLoadAsset;
+
+  @override
+  Future<ByteData> load(String key) async {
+    await onLoadAsset();
+    if (shouldServeValid()) {
+      return super.load(key);
+    }
+    return ByteData.sublistView(tamperedBytes);
+  }
 }

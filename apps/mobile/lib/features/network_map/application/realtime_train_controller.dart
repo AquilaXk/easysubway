@@ -201,7 +201,7 @@ class RealtimeTrainController extends ChangeNotifier {
 
     if (!_visibleByZoom || !projector.hasCoverage || _visibleLines.isEmpty) {
       _stopTimers();
-      if (needsTransitionRebuild) {
+      if (needsTransitionRebuild || (linesChanged && _transitions.isNotEmpty)) {
         _rebuildTransitions(notify: true);
       }
       return;

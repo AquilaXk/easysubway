@@ -1043,4 +1043,53 @@ void main() {
     await controller.refreshNow();
     expect(controller.evaluateAt(1.0), isEmpty);
   });
+
+  test('같은 권역에서 가시 노선이 비면 기존 열차 전환 상태를 즉시 비운다', () async {
+    final now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+    final repo = _FakeTrainPositionRepository(
+      (_) async => RealtimeTrainPositionSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: now.toIso8601String(),
+        trainPositions: [
+          RealtimeTrainPosition(
+            lineId: '1004',
+            stationName: '상록수',
+            trainNo: '4201',
+            trainStatus: '1',
+            direction: '1',
+            destination: '한대앞',
+            providerReceivedAt: now.toIso8601String(),
+          ),
+        ],
+      ),
+    );
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      clockOverride: Clock(() => now),
+    );
+    addTearDown(controller.dispose);
+
+    final projector = _buildProjector();
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.transitions, hasLength(1));
+
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+
+    // 같은 projector(동일 권역)에서 지원 노선이 없는 구역으로 팬
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: const [],
+    );
+    expect(controller.transitions, isEmpty);
+    expect(controller.evaluateAt(1.0), isEmpty);
+    expect(notifications, 1);
+  });
 }

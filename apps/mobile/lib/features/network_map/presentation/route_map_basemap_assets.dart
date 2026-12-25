@@ -139,7 +139,9 @@ class RouteMapBasemapAssets {
   /// 끝나지 않은 색인 로드나 .vec 디코드가 있는지. 읽는 일이 모두 끝났다는 확인에 시험이 쓴다.
   @visibleForTesting
   bool get hasPendingReads =>
-      _decodes.isNotEmpty || (_filesLoad != null && _files == null);
+      _decodes.isNotEmpty ||
+      _labelFreeDecodes.isNotEmpty ||
+      (_filesLoad != null && _files == null);
 
   /// 디코드한 [asset] 그림. 아직 디코드하지 않았으면 null.
   PictureInfo? picture(String asset) {
@@ -227,13 +229,18 @@ class RouteMapBasemapAssets {
   bool cacheDecodedPictureForTest(PictureInfo info, int generation) =>
       _cacheIfCurrent('test', info, generation);
 
-  bool _cacheIfCurrent(String asset, PictureInfo info, int generation) {
+  bool _cacheIfCurrent(
+    String cacheKey,
+    PictureInfo info,
+    int generation, {
+    String? assetKey,
+  }) {
     if (generation != _generation) {
       info.picture.dispose();
       return false;
     }
-    _failedAssets.remove(asset);
-    _putPicture(asset, info);
+    _failedAssets.remove(assetKey ?? cacheKey);
+    _putPicture(cacheKey, info);
     return true;
   }
 
@@ -319,7 +326,10 @@ class RouteMapBasemapAssets {
     int generation,
   ) async {
     try {
-      final files = _labelFreeFiles ?? await loadFiles();
+      if (_labelFreeFiles == null) {
+        await loadFiles();
+      }
+      final files = _labelFreeFiles;
       if (generation != _generation) {
         return null;
       }
@@ -347,7 +357,9 @@ class RouteMapBasemapAssets {
         throw StateError('노선도 .vec 디코드가 끝나지 않았습니다($asset)');
       }
       final info = listener.toPicture();
-      return _cacheIfCurrent(cacheKey, info, generation) ? info : null;
+      return _cacheIfCurrent(cacheKey, info, generation, assetKey: asset)
+          ? info
+          : null;
     } catch (error, stack) {
       if (generation == _generation) {
         _failedAssets.add(asset);
