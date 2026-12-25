@@ -121,3 +121,70 @@ test("묶음 상한이 없으면 같은 장면의 최대 줌 창 좌표가 늘�
   const shipped = mergeBasemapDraws(grid()).base;
   assert.ok(measureVec(encodeVec(unbounded)).maxZoomWindowPoints > measureVec(encodeVec(shipped)).maxZoomWindowPoints);
 });
+
+test("2D 차분 배열 창 부하 계산은 경계 부동소수·hairline(영역 미상)에서 독립 브루트포스 오라클과 일치하고 O(D + nx*ny) 작업 상한을 지킨다", () => {
+  const stepX = MAX_ZOOM_VIEWPORT.width / 2;
+  const stepY = MAX_ZOOM_VIEWPORT.height / 2;
+  const hairline = { style: "stroke", color: 0xff000000, cap: 0, join: 0, blendMode: 3, miterLimit: 4, width: 0, shaderId: null };
+  // 경계에 정확히 걸치거나 1e-4 벗어난 사각형 + 음수 좌표 + hairline(bounds=null) 혼합 장면
+  const rects = [
+    [0, 0, 10, 10],
+    [MAX_ZOOM_VIEWPORT.width, 0, 10, 10],
+    [stepX - 1e-4, stepY - 1e-4, 5, 5],
+    [stepX, stepY, 5, 5],
+    [stepX * 2, stepY * 2, MAX_ZOOM_VIEWPORT.width * 2, MAX_ZOOM_VIEWPORT.height * 2],
+    [-20, -20, 15, 15],
+  ];
+  const paths = rects.map(([x, y, w, h]) => ({
+    fillType: 0,
+    verbs: Uint8Array.of(VERB.moveTo, VERB.lineTo, VERB.lineTo, VERB.close),
+    points: Float32Array.of(x, y, x + w, y, x + w, y + h),
+  }));
+  const docWidth = MAX_ZOOM_VIEWPORT.width * 3.5;
+  const docHeight = MAX_ZOOM_VIEWPORT.height * 2.5;
+  const commands = [
+    ...paths.map((_, pathId) => ({ op: "drawPath", pathId, paintId: 0, patternId: null })),
+    { op: "drawPath", pathId: 0, paintId: 1, patternId: null },
+  ];
+  const bytes = encodeVec({ width: docWidth, height: docHeight, paints: [FILL, hairline], paths, commands });
+
+  // 독립 브루트포스 오라클(.vec은 Float32 저장이므로 좌표를 Math.fround로 양자화해 모든 (x, y) 창 × 모든 drawPath 비교)
+  const expectedBoxes = [
+    ...rects.map(([x, y, w, h]) => ({
+      minX: Math.fround(x),
+      minY: Math.fround(y),
+      maxX: Math.fround(x + w),
+      maxY: Math.fround(y + h),
+      points: 3,
+    })),
+    { bounds: null, points: 3 },
+  ];
+  let expectedDraws = 0;
+  let expectedPoints = 0;
+  let nx = 0;
+  let ny = 0;
+  for (let x = 0; x < docWidth; x += stepX) nx += 1;
+  for (let y = 0; y < docHeight; y += stepY) {
+    ny += 1;
+    for (let x = 0; x < docWidth; x += stepX) {
+      let draws = 0;
+      let points = 0;
+      for (const box of expectedBoxes) {
+        if (box.bounds === null || (box.maxX > x && box.maxY > y && x + MAX_ZOOM_VIEWPORT.width > box.minX && y + MAX_ZOOM_VIEWPORT.height > box.minY)) {
+          draws += 1;
+          points += box.points;
+        }
+      }
+      if (draws > expectedDraws) expectedDraws = draws;
+      if (points > expectedPoints) expectedPoints = points;
+    }
+  }
+
+  const counters = {};
+  const measured = measureVec(bytes, { counters });
+  assert.equal(measured.maxZoomWindowDraws, expectedDraws);
+  assert.equal(measured.maxZoomWindowPoints, expectedPoints);
+  // 알고리즘 복잡도 제약 값: drawPath 1회 갱신 + 창 격자 1회 누적합 패스
+  assert.equal(counters.drawUpdates, commands.length);
+  assert.equal(counters.windowCells, nx * ny);
+});

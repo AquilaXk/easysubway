@@ -824,3 +824,42 @@ test("두 변형 모두 배포 노선 강조 레이어는 그리기 명령 단�
     }
   }
 });
+
+test("단일 패스 작업 카운터: 비중복 path 장면에서 repeatedBlocks 선형 스캔 0회, pathKey는 고유 path 수 이하로 계산한다", () => {
+  const count = 200;
+  const paths = Array.from({ length: count }, (_, i) => rect(i * 20, 0, 10, 10));
+  const commands = paths.map((_, pathId) => ({ op: "drawPath", pathId, paintId: 0, patternId: null }));
+  const scene = { width: 5000, height: 100, paints: [RED], paths, commands };
+  const counters = {};
+  const merged = mergeDraws(scene, [], { maxExtent: OPEN, counters });
+  assert.equal(merged.base.commands.length, 1);
+  // 알고리즘 복잡도 제약 값: nextSamePath[i] === -1이므로 반복 블록 탐색 0회, pathKey는 고유 path 1회씩만 계산
+  assert.equal(counters.repeatedBlockScans ?? 0, 0);
+  assert.equal(counters.pathKeyComputations, count);
+});
+
+test("pathKey 바이너리 인코딩은 -0.0과 +0.0 좌표를 동일 path로 중복 제거한다", () => {
+  const posZero = {
+    fillType: 0,
+    verbs: Uint8Array.of(VERB.moveTo, VERB.lineTo, VERB.lineTo, VERB.close),
+    points: Float32Array.of(0, 0, 10, 0, 10, 10),
+  };
+  const negZero = {
+    fillType: 0,
+    verbs: Uint8Array.of(VERB.moveTo, VERB.lineTo, VERB.lineTo, VERB.close),
+    points: Float32Array.of(-0, 0, 10, -0, 10, 10),
+  };
+  const doc = {
+    width: 100,
+    height: 100,
+    paints: [RED, BLUE],
+    paths: [posZero, negZero],
+    commands: [
+      { op: "drawPath", pathId: 0, paintId: 0, patternId: null },
+      { op: "drawPath", pathId: 1, paintId: 1, patternId: null },
+    ],
+  };
+  const { base } = mergeDraws(doc, [], { mergeDraws: false });
+  assert.equal(base.paths.length, 1);
+  assert.deepEqual(base.commands.map((cmd) => cmd.pathId), [0, 0]);
+});

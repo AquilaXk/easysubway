@@ -174,6 +174,9 @@ function optionalId(value) {
 }
 
 function expectSequentialId(list, id, kind) {
+  if (id >= VEC_MAX_ID) {
+    throw new Error(`${kind} id ${id}는 코덱 id 상한 ${VEC_MAX_ID - 1}을 넘습니다.`);
+  }
   if (id !== list.length) {
     throw new Error(`${kind} id ${id}가 기록 순서 ${list.length}와 다릅니다.`);
   }
@@ -205,19 +208,20 @@ function readPath(reader, paths, maxPathVerbs, remainingVertexQuota) {
     throw new Error(`path ${paths.length}: 명령 수 ${verbLength}개가 상한 ${maxPathVerbs}개를 넘습니다.`);
   }
   const verbs = reader.uint8List(verbLength);
+  let expectedPoints = 0;
+  for (let i = 0; i < verbs.length; i += 1) {
+    const verb = verbs[i];
+    if (verb >= VERB_POINT_COUNT.length) throw new Error(`path ${paths.length}: 알 수 없는 명령 ${verb}`);
+    expectedPoints += VERB_POINT_COUNT[verb];
+  }
   const pointFloatLength = reader.uint32();
   if (pointFloatLength / 2 > remainingVertexQuota) {
     throw new Error(`path ${paths.length}: 정점 수 ${pointFloatLength / 2}개가 남은 허용량 ${remainingVertexQuota}개를 넘습니다.`);
   }
+  if (expectedPoints !== pointFloatLength) {
+    throw new Error(`path ${paths.length}: 좌표 ${pointFloatLength}개가 명령이 요구하는 ${expectedPoints}개와 다릅니다.`);
+  }
   const points = reader.float32List(pointFloatLength);
-  let expectedPoints = 0;
-  for (const verb of verbs) {
-    if (verb >= VERB_POINT_COUNT.length) throw new Error(`path ${paths.length}: 알 수 없는 명령 ${verb}`);
-    expectedPoints += VERB_POINT_COUNT[verb];
-  }
-  if (expectedPoints !== points.length) {
-    throw new Error(`path ${paths.length}: 좌표 ${points.length}개가 명령이 요구하는 ${expectedPoints}개와 다릅니다.`);
-  }
   paths.push({ fillType, verbs, points });
   return points.length / 2;
 }
@@ -345,10 +349,16 @@ export function decodeVec(bytes, {
   while (reader.hasRemaining) {
     const tag = reader.uint8();
     switch (tag) {
-      case TAG.size:
-        doc.width = reader.float32();
-        doc.height = reader.float32();
+      case TAG.size: {
+        const width = reader.float32();
+        const height = reader.float32();
+        if (!Number.isFinite(width) || !Number.isFinite(height) || width < 0 || height < 0) {
+          throw new Error(`크기 기록(${width}×${height})이 유한한 음이 아닌 수가 아닙니다.`);
+        }
+        doc.width = width;
+        doc.height = height;
         break;
+      }
       case TAG.fillPaint:
         readPaint(reader, doc.paints, "fill");
         break;

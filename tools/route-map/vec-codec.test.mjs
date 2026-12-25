@@ -369,3 +369,36 @@ test("decodeVec은 명령 수·중첩 깊이·짝 없는 restore·사전 정점/
   assert.throws(() => decodeVec(multiVerbBytes, { maxTotalVertices: 2 }), /정점 수 4개가 남은 허용량 2개/);
   assert.ok(VEC_MAX_COMMANDS >= 200_000 && VEC_MAX_SAVE_LAYER_DEPTH >= 64 && VEC_MAX_PATH_VERBS >= 500_000);
 });
+
+test("decodeVec은 비유한/음수 크기, 잘못된 pointFloatLength, kMaxId(65535) id를 Fail-Closed 거부한다", () => {
+  for (const [w, h] of [[Number.NaN, 10], [Number.POSITIVE_INFINITY, 10], [-1, 10], [10, -0.5]]) {
+    const badSize = encodeVec({ width: w, height: h, paints: [], paths: [], commands: [] });
+    assert.throws(() => decodeVec(badSize), /유한한 음이 아닌 수가 아닙니다/);
+  }
+
+  // pointFloatLength가 verbs 요구 좌표 수(4)와 다르고 파일에 실제 좌표 바이트가 없어도 할당 전 즉시 거부
+  const badPath = new Uint8Array(24);
+  const view = new DataView(badPath.buffer);
+  view.setUint32(0, 0x00882d62, true);
+  view.setUint8(4, 1);
+  view.setUint8(5, 27); // TAG.path
+  view.setUint8(6, 0); // fillType
+  view.setUint16(7, 0, true); // path id 0
+  view.setUint32(9, 2, true); // verbLength = 2
+  view.setUint8(13, VERB.moveTo);
+  view.setUint8(14, VERB.lineTo);
+  view.setUint32(15, 999, true); // mismatched pointFloatLength (expected 4)
+  assert.throws(() => decodeVec(badPath), /좌표 999개가 명령이 요구하는 4개와 다릅니다/);
+
+  // id === 65535 (VEC_MAX_ID) 거부
+  const badPaint = new Uint8Array(15);
+  const pView = new DataView(badPaint.buffer);
+  pView.setUint32(0, 0x00882d62, true);
+  pView.setUint8(4, 1);
+  pView.setUint8(5, 28); // TAG.fillPaint
+  pView.setUint32(6, 0xff000000, true);
+  pView.setUint8(10, 3); // blendMode
+  pView.setUint16(11, VEC_MAX_ID, true); // forbidden id 65535
+  pView.setUint16(13, VEC_MAX_ID, true); // shaderId none
+  assert.throws(() => decodeVec(badPaint), /paint id 65535는 코덱 id 상한 65534을 넘습니다/);
+});

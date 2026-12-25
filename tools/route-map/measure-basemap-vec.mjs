@@ -12,9 +12,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 import { basemapVariant, parseBasemapVectorFileName } from "./basemap-variants.mjs";
-import { commandBounds, rectsOverlap } from "./merge-basemap-vec-draws.mjs";
+import { commandBounds } from "./merge-basemap-vec-draws.mjs";
 import { decodeVec } from "./vec-codec.mjs";
 
 // 앱 최대 줌(mobile network_map_camera_policy.dart `_maxMapScale` 4.8, viewBox 1단위당
@@ -27,53 +28,126 @@ export const MAX_ZOOM_VIEWPORT = Object.freeze({
   height: 1420 / DEVICE_PIXEL_RATIO / MAX_MAP_SCALE,
 });
 
-function windowLoad(draws, window) {
-  let drawCount = 0;
-  let pointCount = 0;
-  for (const draw of draws) {
-    if (draw.bounds && !rectsOverlap(draw.bounds, window)) continue;
-    drawCount += 1;
-    pointCount += draw.points;
-  }
-  return { draws: drawCount, points: pointCount };
-}
-
 // 최대 줌 화면 크기의 창을 반 화면씩 옮기며, 창에 걸리는 그리기 명령과 그 path 좌표 수의
-// 최댓값을 센다. 래스터 엔진은 화면과 겹치는 명령만 처리하므로 확대 상태의 일이다.
-function maxZoomWindowLoad(doc) {
-  const draws = doc.commands
-    .filter((command) => command.op === "drawPath")
-    .map((command) => ({
-      bounds: commandBounds(doc, command),
-      points: doc.paths[command.pathId].points.length / 2,
-    }));
+// 최댓값을 센다. 각 도형이 겹치는 창 인덱스 직사각형 [ixStart..ixEnd] × [iyStart..iyEnd]를
+// 2D 차분 배열(Int32Array/Float64Array)에 O(1)로 누적한 뒤 단일 2D 누적합 패스로 최댓값을
+// 구해 O(nx·ny·D) 전체 스캔을 O(D + nx·ny)로 줄인다.
+function maxZoomWindowLoad(doc, counters = null) {
   const { width, height } = MAX_ZOOM_VIEWPORT;
-  let worst = { draws: 0, points: 0 };
-  for (let y = 0; y < doc.height; y += height / 2) {
-    for (let x = 0; x < doc.width; x += width / 2) {
-      const load = windowLoad(draws, { minX: x, minY: y, maxX: x + width, maxY: y + height });
-      worst = { draws: Math.max(worst.draws, load.draws), points: Math.max(worst.points, load.points) };
+  if (!Number.isFinite(doc.width) || !Number.isFinite(doc.height) || doc.width <= 0 || doc.height <= 0) {
+    return { draws: 0, points: 0 };
+  }
+  const stepX = width / 2;
+  const stepY = height / 2;
+  const xs = [];
+  for (let x = 0; x < doc.width; x += stepX) xs.push(x);
+  const ys = [];
+  for (let y = 0; y < doc.height; y += stepY) ys.push(y);
+  const nx = xs.length;
+  const ny = ys.length;
+  if (nx === 0 || ny === 0) return { draws: 0, points: 0 };
+
+  const stride = nx + 1;
+  const cellCount = (ny + 1) * stride;
+  const drawsDiff = new Int32Array(cellCount);
+  const pointsDiff = new Float64Array(cellCount);
+  let unboundedDraws = 0;
+  let unboundedPoints = 0;
+  let drawUpdates = 0;
+
+  for (let i = 0; i < doc.commands.length; i += 1) {
+    const command = doc.commands[i];
+    if (command.op !== "drawPath") continue;
+    drawUpdates += 1;
+    const points = doc.paths[command.pathId].points.length / 2;
+    const bounds = commandBounds(doc, command);
+    if (!bounds) {
+      unboundedDraws += 1;
+      unboundedPoints += points;
+      continue;
+    }
+    const { minX, minY, maxX, maxY } = bounds;
+    // rectsOverlap(bounds, { minX: x, minY: y, maxX: x + width, maxY: y + height }):
+    //   x + width > minX  &&  x < maxX  &&  y + height > minY  &&  y < maxY
+    let ixStart = Math.max(0, Math.min(nx, Math.floor((minX - width) / stepX)));
+    while (ixStart > 0 && xs[ixStart - 1] + width > minX) ixStart -= 1;
+    while (ixStart < nx && !(xs[ixStart] + width > minX)) ixStart += 1;
+
+    let ixEnd = Math.max(-1, Math.min(nx - 1, Math.ceil(maxX / stepX)));
+    while (ixEnd < nx - 1 && xs[ixEnd + 1] < maxX) ixEnd += 1;
+    while (ixEnd >= 0 && !(xs[ixEnd] < maxX)) ixEnd -= 1;
+    if (ixStart > ixEnd) continue;
+
+    let iyStart = Math.max(0, Math.min(ny, Math.floor((minY - height) / stepY)));
+    while (iyStart > 0 && ys[iyStart - 1] + height > minY) iyStart -= 1;
+    while (iyStart < ny && !(ys[iyStart] + height > minY)) iyStart += 1;
+
+    let iyEnd = Math.max(-1, Math.min(ny - 1, Math.ceil(maxY / stepY)));
+    while (iyEnd < ny - 1 && ys[iyEnd + 1] < maxY) iyEnd += 1;
+    while (iyEnd >= 0 && !(ys[iyEnd] < maxY)) iyEnd -= 1;
+    if (iyStart > iyEnd) continue;
+
+    const r0 = iyStart * stride;
+    const r1 = (iyEnd + 1) * stride;
+    const c0 = ixStart;
+    const c1 = ixEnd + 1;
+    drawsDiff[r0 + c0] += 1;
+    drawsDiff[r0 + c1] -= 1;
+    drawsDiff[r1 + c0] -= 1;
+    drawsDiff[r1 + c1] += 1;
+
+    pointsDiff[r0 + c0] += points;
+    pointsDiff[r0 + c1] -= points;
+    pointsDiff[r1 + c0] -= points;
+    pointsDiff[r1 + c1] += points;
+  }
+
+  let worstDraws = 0;
+  let worstPoints = 0;
+  for (let iy = 0; iy < ny; iy += 1) {
+    const rowOffset = iy * stride;
+    const prevRowOffset = (iy - 1) * stride;
+    let rowDraws = 0;
+    let rowPoints = 0;
+    for (let ix = 0; ix < nx; ix += 1) {
+      rowDraws += drawsDiff[rowOffset + ix];
+      rowPoints += pointsDiff[rowOffset + ix];
+      const totalDraws = rowDraws + (iy > 0 ? drawsDiff[prevRowOffset + ix] : 0);
+      const totalPoints = rowPoints + (iy > 0 ? pointsDiff[prevRowOffset + ix] : 0);
+      drawsDiff[rowOffset + ix] = totalDraws;
+      pointsDiff[rowOffset + ix] = totalPoints;
+      const cellDraws = totalDraws + unboundedDraws;
+      const cellPoints = totalPoints + unboundedPoints;
+      if (cellDraws > worstDraws) worstDraws = cellDraws;
+      if (cellPoints > worstPoints) worstPoints = cellPoints;
     }
   }
-  return worst;
+  if (counters) {
+    counters.drawUpdates = (counters.drawUpdates ?? 0) + drawUpdates;
+    counters.windowCells = (counters.windowCells ?? 0) + nx * ny;
+  }
+  return { draws: worstDraws, points: worstPoints };
 }
 
 /** `.vec` 한 개의 그리기 구성. */
-export function measureVec(bytes) {
+export function measureVec(bytes, { counters = null } = {}) {
   const doc = decodeVec(bytes);
   const commands = {};
+  let drawnPoints = 0;
   for (const command of doc.commands) {
     const key = command.op === "drawPath" && command.patternId !== null ? "drawPath(pattern)" : command.op;
     commands[key] = (commands[key] ?? 0) + 1;
+    if (command.op === "drawPath") {
+      drawnPoints += doc.paths[command.pathId].points.length / 2;
+    }
   }
-  const draws = doc.commands.filter((command) => command.op === "drawPath");
-  const window = maxZoomWindowLoad(doc);
+  const window = maxZoomWindowLoad(doc, counters);
   return {
     commands,
     paths: doc.paths.length,
     controlPoints: doc.paths.reduce((sum, { points }) => sum + points.length / 2, 0),
     // 전체 보기 한 프레임이 그리는 좌표 수. 같은 path를 두 번 그리면 두 번 센다.
-    drawnPoints: draws.reduce((sum, { pathId }) => sum + doc.paths[pathId].points.length / 2, 0),
+    drawnPoints,
     bytes: bytes.byteLength,
     gzipBytes: gzipSync(bytes).byteLength,
     maxZoomWindowDraws: window.draws,
@@ -85,7 +159,7 @@ function measureDirectory(dir) {
   return new Map(
     readdirSync(dir)
       .filter((name) => name.endsWith(".vec"))
-      .sort()
+      .sort(codepointCompare)
       .map((name) => [name, measureVec(new Uint8Array(readFileSync(path.join(dir, name))))]),
   );
 }

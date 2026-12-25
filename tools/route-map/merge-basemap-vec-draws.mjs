@@ -117,16 +117,37 @@ function withinExtent(box, maxExtent) {
   return box.maxX - box.minX <= maxExtent.width && box.maxY - box.minY <= maxExtent.height;
 }
 
-function unionAll(boxes) {
-  return boxes.slice(1).reduce(union, boxes[0]);
-}
-
 function paintKey(paint) {
-  return JSON.stringify(paint);
+  if (paint.style === "stroke") {
+    return `s|${paint.color}|${paint.cap}|${paint.join}|${paint.blendMode}|${paint.miterLimit}|${paint.width}|${paint.shaderId}`;
+  }
+  return `f|${paint.color}|${paint.blendMode}|${paint.shaderId}`;
 }
 
+// fillType·verbs 길이·원시 바이트·IEEE-754 float32 비트열(-0.0은 +0.0으로 정규화)의
+// 단사(충돌 불가) 인코딩. Float32→10진 문자열 변환을 없애면서 기존 문자열 키와 동치다.
 function pathKey({ fillType, verbs, points }) {
-  return `${fillType}|${Array.from(verbs).join(",")}|${Array.from(points).join(",")}`;
+  const verbStr = Buffer.from(verbs.buffer, verbs.byteOffset, verbs.byteLength).toString("latin1");
+  const words = new Uint32Array(points.buffer, points.byteOffset, points.length);
+  let hasNegZero = false;
+  for (let i = 0; i < words.length; i += 1) {
+    if (words[i] === 0x80000000) {
+      hasNegZero = true;
+      break;
+    }
+  }
+  let pointBytes;
+  if (!hasNegZero) {
+    pointBytes = Buffer.from(points.buffer, points.byteOffset, points.byteLength);
+  } else {
+    const normalized = new Uint32Array(words.length);
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i];
+      normalized[i] = word === 0x80000000 ? 0 : word;
+    }
+    pointBytes = Buffer.from(normalized.buffer);
+  }
+  return `${fillType}:${verbs.length}:${verbStr}${pointBytes.toString("latin1")}`;
 }
 
 function textPositionKey({ x, y, dx, dy, reset, transform }) {
@@ -137,28 +158,69 @@ function textKey(text) {
   return JSON.stringify(text);
 }
 
-function optionalPaintKey(doc, paintId) {
-  return paintId === null ? "-" : paintKey(doc.paints[paintId]);
+function createDocKeyCache(doc, counters = null) {
+  const paintKeys = new Array(doc.paints.length);
+  const pathKeys = new Array(doc.paths.length);
+  const textPositionKeys = new Array(doc.textPositions?.length ?? 0);
+  const textKeys = new Array(doc.texts?.length ?? 0);
+  return {
+    paint(id) {
+      let key = paintKeys[id];
+      if (key === undefined) {
+        key = paintKey(doc.paints[id]);
+        paintKeys[id] = key;
+      }
+      return key;
+    },
+    optionalPaint(id) {
+      return id === null ? "-" : this.paint(id);
+    },
+    path(id) {
+      let key = pathKeys[id];
+      if (key === undefined) {
+        key = pathKey(doc.paths[id]);
+        pathKeys[id] = key;
+        if (counters) counters.pathKeyComputations = (counters.pathKeyComputations ?? 0) + 1;
+      }
+      return key;
+    },
+    textPosition(id) {
+      let key = textPositionKeys[id];
+      if (key === undefined) {
+        key = textPositionKey(doc.textPositions[id]);
+        textPositionKeys[id] = key;
+      }
+      return key;
+    },
+    text(id) {
+      let key = textKeys[id];
+      if (key === undefined) {
+        key = textKey(doc.texts[id]);
+        textKeys[id] = key;
+      }
+      return key;
+    },
+  };
 }
 
-function commandKey(doc, command) {
+function commandKey(doc, command, cache) {
   switch (command.op) {
     case "drawPath":
-      return `draw|${paintKey(doc.paints[command.paintId])}|${pathKey(doc.paths[command.pathId])}|${command.patternId}`;
+      return `draw|${cache.paint(command.paintId)}|${cache.path(command.pathId)}|${command.patternId}`;
     case "saveLayer":
-      return `saveLayer|${paintKey(doc.paints[command.paintId])}`;
+      return `saveLayer|${cache.paint(command.paintId)}`;
     case "clipPath":
-      return `clip|${pathKey(doc.paths[command.pathId])}`;
+      return `clip|${cache.path(command.pathId)}`;
     case "pattern":
-      return `pattern|${command.x},${command.y},${command.width},${command.height}|${Array.from(command.transform).join(",")}`;
+      return `pattern|${command.x},${command.y},${command.width},${command.height}|${command.transform.join(",")}`;
     case "updateTextPosition":
-      return `textPosition|${textPositionKey(doc.textPositions[command.textPositionId])}`;
+      return `textPosition|${cache.textPosition(command.textPositionId)}`;
     case "drawText":
       return [
         "text",
-        textKey(doc.texts[command.textId]),
-        optionalPaintKey(doc, command.fillId),
-        optionalPaintKey(doc, command.strokeId),
+        cache.text(command.textId),
+        cache.optionalPaint(command.fillId),
+        cache.optionalPaint(command.strokeId),
         command.patternId,
       ].join("|");
     default:
@@ -167,11 +229,12 @@ function commandKey(doc, command) {
 }
 
 // 레이어 명령 열이 바탕 명령 열의 부분 수열인지 확인하고, 레이어 명령마다 바탕 위치를 낸다.
-function embedLayer(baseKeys, layer, layerName) {
+function embedLayer(baseKeys, layer, layerName, counters = null) {
+  const layerCache = createDocKeyCache(layer, counters);
   const positions = [];
   let cursor = 0;
   for (const command of layer.commands) {
-    const key = commandKey(layer, command);
+    const key = commandKey(layer, command, layerCache);
     while (cursor < baseKeys.length && baseKeys[cursor] !== key) cursor += 1;
     if (cursor === baseKeys.length) {
       throw new Error(`${layerName}: 그리기 명령 ${positions.length}번이 바탕 순서에 없습니다.`);
@@ -186,7 +249,7 @@ function embedLayer(baseKeys, layer, layerName) {
 // saveLayer·mask와 무늬를 쓰는 drawPath(런타임이 paint의 shader를 바꾼다, vector_graphics
 // 1.2.3 listener.dart 328-335행)는 장벽이라 아무것도 그 너머로 옮겨지지 않는다. 그래서
 // 무늬 정의(pattern ~ restore) 안의 그리기는 그 안에서만 묶인다.
-function classifyCommands(doc) {
+function classifyCommands(doc, cache) {
   return doc.commands.map((command) => {
     if (command.op !== "drawPath" || command.patternId !== null) return { barrier: true };
     const paint = doc.paints[command.paintId];
@@ -194,7 +257,7 @@ function classifyCommands(doc) {
     if (paint.style === "fill" && enclosesNoArea(path)) return { paintsNothing: true };
     const bounds = commandBounds(doc, command);
     if (paint.blendMode !== SRC_OVER_BLEND_MODE || !bounds) return { barrier: true };
-    return { barrier: false, bounds, mergeKey: `${path.fillType}|${paintKey(paint)}` };
+    return { barrier: false, bounds, mergeKey: `${path.fillType}|${cache.paint(command.paintId)}` };
   });
 }
 
@@ -203,17 +266,44 @@ function classifyCommands(doc) {
 // 글자로 한 번 그린다(블록 크기 = 줄 수). 단위끼리 묶으면 이은 path 하나를 단위의 paint 순서대로
 // 다시 그리므로, 컴파일러가 한 번만 적던 path를 계속 한 번만 적는다. 한 paint 안에서
 // 이어 칠하는 조각끼리도 겹치지 않아야 한다.
-function sameBlockPaint(head) {
-  return (draw) => !draw.barrier && draw.layers === head.layers && draw.mergeKey === head.mergeKey;
+function sameBlockPaint(head, draw) {
+  return !draw.barrier && draw.layerMask === head.layerMask && draw.mergeKey === head.mergeKey;
 }
 
 function piecesDisjoint(block) {
-  return block.every((a, i) => block.slice(i + 1).every((b) => !rectsOverlap(a.bounds, b.bounds)));
+  for (let i = 0; i < block.length; i += 1) {
+    const a = block[i].bounds;
+    for (let j = i + 1; j < block.length; j += 1) {
+      if (rectsOverlap(a, block[j].bounds)) return false;
+    }
+  }
+  return true;
+}
+
+function unionBlocks(blocks) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    for (let j = 0; j < block.length; j += 1) {
+      const b = block[j].bounds;
+      if (b.minX < minX) minX = b.minX;
+      if (b.minY < minY) minY = b.minY;
+      if (b.maxX > maxX) maxX = b.maxX;
+      if (b.maxY > maxY) maxY = b.maxY;
+    }
+  }
+  return { minX, minY, maxX, maxY };
 }
 
 // 단위 하나도 묶음 하나처럼 최대 크기를 넘지 않고, 이어 칠하는 조각끼리 겹치지 않아야 한다.
 function unitFits(blocks, maxExtent) {
-  return blocks.every(piecesDisjoint) && withinExtent(unionAll(blocks.flat().map(({ bounds }) => bounds)), maxExtent);
+  for (let i = 0; i < blocks.length; i += 1) {
+    if (!piecesDisjoint(blocks[i])) return false;
+  }
+  return withinExtent(unionBlocks(blocks), maxExtent);
 }
 
 // 블록 열(paint마다 같은 조각 열)을 조각 단위로 앞에서부터 가장 길게 맞는 조각 열로 자른다.
@@ -240,62 +330,117 @@ function splitByPieces(blocks, maxExtent) {
 // 바뀐 두 그리기의 영역이 겹치지 않을 때만 그림이 같다. OpsTask::recordOp이 새 명령을 앞 묶음
 // 으로 옮기는 조건(영역이 겹치지 않을 때만)과 같다.
 function reorderKeepsPicture(chunks, blocks) {
-  const originalOrder = new Map(blocks.flat().map((draw, index) => [draw, index]));
-  const emitted = chunks.flatMap((chunk) => chunk.flat());
-  return emitted.every((first, i) =>
-    emitted.slice(i + 1).every(
-      (second) => originalOrder.get(first) < originalOrder.get(second) || !rectsOverlap(first.bounds, second.bounds),
-    ),
-  );
+  const originalOrder = new Map();
+  let order = 0;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    for (let j = 0; j < block.length; j += 1) {
+      originalOrder.set(block[j], order);
+      order += 1;
+    }
+  }
+  const emitted = [];
+  for (let i = 0; i < chunks.length; i += 1) {
+    const chunk = chunks[i];
+    for (let j = 0; j < chunk.length; j += 1) {
+      const block = chunk[j];
+      for (let k = 0; k < block.length; k += 1) emitted.push(block[k]);
+    }
+  }
+  for (let i = 0; i < emitted.length; i += 1) {
+    const first = emitted[i];
+    const firstOrder = originalOrder.get(first);
+    for (let j = i + 1; j < emitted.length; j += 1) {
+      const second = emitted[j];
+      if (firstOrder >= originalOrder.get(second) && rectsOverlap(first.bounds, second.bounds)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 const singleDraw = (head) => ({ units: [[[head]]], length: 1 });
 
+function computeNextSamePath(draws) {
+  const nextSamePath = new Int32Array(draws.length);
+  nextSamePath.fill(-1);
+  const lastSeen = new Map();
+  for (let i = draws.length - 1; i >= 0; i -= 1) {
+    const draw = draws[i];
+    if (draw.barrier) continue;
+    const pathId = draw.command.pathId;
+    const prev = lastSeen.get(pathId);
+    if (prev !== undefined) nextSamePath[i] = prev;
+    lastSeen.set(pathId, i);
+  }
+  return nextSamePath;
+}
+
 // 머리 draw의 path가 처음 다시 나오는 거리가 블록 크기다(블록 안 path는 서로 다르다). 반환은
 // 만들 단위들(각각 블록 열)과 그 단위들이 먹는 draw 수다. 단위 전체가 맞지 않으면 맞는 가장
 // 긴 조각 열로 자르고, 자를 수 없으면 단위로 묶지 않고 draw를 하나씩 둔다.
-function repeatedBlocks(draws, start, maxExtent) {
+function repeatedBlocks(draws, start, maxExtent, nextSamePath, counters) {
   const head = draws[start];
-  const inHeadBlock = sameBlockPaint(head);
-  let size = 1;
-  while (start + size < draws.length && draws[start + size].command.pathId !== head.command.pathId) {
-    if (!inHeadBlock(draws[start + size])) return singleDraw(head);
-    size += 1;
+  const repeatAt = nextSamePath[start];
+  if (repeatAt === -1) return singleDraw(head);
+  const size = repeatAt - start;
+  if (size > 1) {
+    const seenPaths = new Set([head.command.pathId]);
+    for (let offset = 1; offset < size; offset += 1) {
+      const draw = draws[start + offset];
+      if (counters) counters.repeatedBlockScans = (counters.repeatedBlockScans ?? 0) + 1;
+      if (!sameBlockPaint(head, draw)) return singleDraw(head);
+      const pid = draw.command.pathId;
+      if (seenPaths.has(pid)) return singleDraw(head);
+      seenPaths.add(pid);
+    }
   }
-  const pathIds = draws.slice(start, start + size).map(({ command }) => command.pathId);
-  if (new Set(pathIds).size !== size) return singleDraw(head);
-  const blocks = [draws.slice(start, start + size)];
+  let blockCount = 1;
   for (let next = start + size; next + size <= draws.length; next += size) {
-    const block = draws.slice(next, next + size);
-    const inBlock = sameBlockPaint(block[0]);
-    const repeats = block.every(
-      (draw, index) => inBlock(draw) && draw.layers === head.layers && draw.command.pathId === pathIds[index],
-    );
+    const blockHead = draws[next];
+    if (blockHead.barrier || blockHead.layerMask !== head.layerMask || blockHead.command.pathId !== head.command.pathId) {
+      break;
+    }
+    let repeats = true;
+    for (let offset = 1; offset < size; offset += 1) {
+      const draw = draws[next + offset];
+      if (counters) counters.repeatedBlockScans = (counters.repeatedBlockScans ?? 0) + 1;
+      if (!sameBlockPaint(blockHead, draw) || draw.command.pathId !== draws[start + offset].command.pathId) {
+        repeats = false;
+        break;
+      }
+    }
     if (!repeats) break;
-    blocks.push(block);
+    blockCount += 1;
   }
-  if (blocks.length < 2) return singleDraw(head);
-  const length = blocks.length * size;
+  if (blockCount < 2) return singleDraw(head);
+  const blocks = new Array(blockCount);
+  for (let b = 0; b < blockCount; b += 1) {
+    blocks[b] = draws.slice(start + b * size, start + (b + 1) * size);
+  }
+  const length = blockCount * size;
   if (unitFits(blocks, maxExtent)) return { units: [blocks], length };
   const chunks = splitByPieces(blocks, maxExtent);
   const keepsUnit = chunks.some((chunk) => chunk.length > 1);
   return keepsUnit && reorderKeepsPicture(chunks, blocks) ? { units: chunks, length } : singleDraw(head);
 }
 
-const barrierUnit = ({ layers, command }) => ({ barrier: true, layers, commands: [command] });
+const barrierUnit = ({ layerMask, command }) => ({ barrier: true, layerMask, commands: [command] });
 
 function paintUnit(blocks) {
   return {
     barrier: false,
     mergeKey: blocks.map(([first]) => first.mergeKey).join("\n"),
-    layers: blocks[0][0].layers,
-    bounds: unionAll(blocks.flat().map(({ bounds }) => bounds)),
+    layerMask: blocks[0][0].layerMask,
+    bounds: unionBlocks(blocks),
     pathIds: blocks[0].map(({ command }) => command.pathId),
     commands: blocks.map(([first]) => first.command),
   };
 }
 
-function buildUnits(draws, maxExtent) {
+function buildUnits(draws, maxExtent, counters) {
+  const nextSamePath = computeNextSamePath(draws);
   const units = [];
   for (let start = 0; start < draws.length; ) {
     if (draws[start].barrier) {
@@ -303,7 +448,7 @@ function buildUnits(draws, maxExtent) {
       start += 1;
       continue;
     }
-    const repeated = repeatedBlocks(draws, start, maxExtent);
+    const repeated = repeatedBlocks(draws, start, maxExtent, nextSamePath, counters);
     units.push(...repeated.units.map(paintUnit));
     start += repeated.length;
   }
@@ -315,9 +460,12 @@ const singleDrawUnits = (draws) => draws.map((draw) => (draw.barrier ? barrierUn
 const standaloneGroup = (unit) => ({ ...unit, units: [unit] });
 
 function canJoin(group, unit, maxExtent) {
-  if (group.barrier || group.mergeKey !== unit.mergeKey || group.layers !== unit.layers) return false;
+  if (group.barrier || group.mergeKey !== unit.mergeKey || group.layerMask !== unit.layerMask) return false;
   if (!withinExtent(union(group.bounds, unit.bounds), maxExtent)) return false;
-  return group.units.every((member) => !rectsOverlap(member.bounds, unit.bounds));
+  for (let i = 0; i < group.units.length; i += 1) {
+    if (rectsOverlap(group.units[i].bounds, unit.bounds)) return false;
+  }
+  return true;
 }
 
 // OpsTask::recordOp(1097-1118행)의 뒤로 붙이기. 붙일 묶음이 없으면 null.
@@ -347,13 +495,18 @@ function planGroups(units, maxExtent) {
 
 function concatPaths(paths) {
   if (paths.length === 1) return paths[0];
-  const verbCount = paths.reduce((sum, { verbs }) => sum + verbs.length, 0);
-  const pointCount = paths.reduce((sum, { points }) => sum + points.length, 0);
+  let verbCount = 0;
+  let pointCount = 0;
+  for (let i = 0; i < paths.length; i += 1) {
+    verbCount += paths[i].verbs.length;
+    pointCount += paths[i].points.length;
+  }
   const verbs = new Uint8Array(verbCount);
   const points = new Float32Array(pointCount);
   let verbOffset = 0;
   let pointOffset = 0;
-  for (const path of paths) {
+  for (let i = 0; i < paths.length; i += 1) {
+    const path = paths[i];
     verbs.set(path.verbs, verbOffset);
     points.set(path.points, pointOffset);
     verbOffset += path.verbs.length;
@@ -366,62 +519,81 @@ function concatPaths(paths) {
 function internTable(keyOf) {
   const values = [];
   const ids = new Map();
-  const intern = (value) => {
-    const key = keyOf(value);
-    if (!ids.has(key)) {
-      ids.set(key, values.length);
-      values.push(value);
-    }
-    return ids.get(key);
+  const intern = (value, precomputedKey = undefined) => {
+    const key = precomputedKey === undefined ? keyOf(value) : precomputedKey;
+    const existing = ids.get(key);
+    if (existing !== undefined) return existing;
+    const nextId = values.length;
+    ids.set(key, nextId);
+    values.push(value);
+    return nextId;
   };
   return { values, intern };
 }
 
 // 컴파일러 DrawCommandBuilder(draw_command_builder.dart 27행 _getOrGenerateId)처럼 path·paint·
 // 텍스트 위치·텍스트 설정을 처음 쓰는 순서대로 번호를 매기고 같은 값은 한 번만 적는다.
-function emitDoc(source, groups) {
+function emitDoc(source, groups, sourceCache) {
   const paints = internTable(paintKey);
   const paths = internTable(pathKey);
   const textPositions = internTable(textPositionKey);
   const texts = internTable(textKey);
-  const internPaint = paints.intern;
-  const internPath = paths.intern;
-  const internOptionalPaint = (paintId) => (paintId === null ? null : internPaint(source.paints[paintId]));
+  const internPaintById = (paintId) => paints.intern(source.paints[paintId], sourceCache.paint(paintId));
+  const internPathById = (pathId) => paths.intern(source.paths[pathId], sourceCache.path(pathId));
+  const internOptionalPaintById = (paintId) => (paintId === null ? null : internPaintById(paintId));
   const remap = (command) => {
     switch (command.op) {
       case "drawPath":
         return {
           ...command,
-          pathId: internPath(source.paths[command.pathId]),
-          paintId: internPaint(source.paints[command.paintId]),
+          pathId: internPathById(command.pathId),
+          paintId: internPaintById(command.paintId),
         };
       case "saveLayer":
-        return { ...command, paintId: internPaint(source.paints[command.paintId]) };
+        return { ...command, paintId: internPaintById(command.paintId) };
       case "clipPath":
-        return { ...command, pathId: internPath(source.paths[command.pathId]) };
+        return { ...command, pathId: internPathById(command.pathId) };
       case "updateTextPosition":
-        return { ...command, textPositionId: textPositions.intern(source.textPositions[command.textPositionId]) };
+        return {
+          ...command,
+          textPositionId: textPositions.intern(
+            source.textPositions[command.textPositionId],
+            sourceCache.textPosition(command.textPositionId),
+          ),
+        };
       case "drawText":
         return {
           ...command,
-          textId: texts.intern(source.texts[command.textId]),
-          fillId: internOptionalPaint(command.fillId),
-          strokeId: internOptionalPaint(command.strokeId),
+          textId: texts.intern(source.texts[command.textId], sourceCache.text(command.textId)),
+          fillId: internOptionalPaintById(command.fillId),
+          strokeId: internOptionalPaintById(command.strokeId),
         };
       default:
         return command;
     }
   };
   const commands = [];
-  for (const { barrier, units } of groups) {
+  for (let i = 0; i < groups.length; i += 1) {
+    const { barrier, units } = groups[i];
     if (barrier) {
       commands.push(remap(units[0].commands[0]));
       continue;
     }
-    const pieces = units.flatMap(({ pathIds }) => pathIds.map((id) => source.paths[id]));
-    const pathId = internPath(concatPaths(pieces));
-    for (const command of units[0].commands) {
-      commands.push({ ...command, pathId, paintId: internPaint(source.paints[command.paintId]) });
+    let pathId;
+    if (units.length === 1 && units[0].pathIds.length === 1) {
+      pathId = internPathById(units[0].pathIds[0]);
+    } else {
+      const pieces = [];
+      for (let u = 0; u < units.length; u += 1) {
+        const pids = units[u].pathIds;
+        for (let p = 0; p < pids.length; p += 1) pieces.push(source.paths[pids[p]]);
+      }
+      pathId = paths.intern(concatPaths(pieces));
+    }
+    const unitCommands = units[0].commands;
+    for (let c = 0; c < unitCommands.length; c += 1) {
+      const command = unitCommands[c];
+      commands.push({ ...command, pathId, paintId: internPaintById(command.paintId) });
     }
   }
   return {
@@ -441,27 +613,46 @@ function emitDoc(source, groups) {
  * [mergeDraws]가 false이면 그리기를 합치지 않고 넓이 없는 채우기만 뺀다. 이은 다중 윤곽선
  * path가 오히려 느린 렌더러(Skia OpenGL)를 위한 변형이 쓴다(basemap-variants.mjs).
  */
-export function mergeBasemapDraws(base, layers = [], { maxExtent = MAX_GROUP_EXTENT, mergeDraws = true } = {}) {
-  const membership = base.commands.map(() => []);
-  const baseKeys = base.commands.map((command) => commandKey(base, command));
+export function mergeBasemapDraws(
+  base,
+  layers = [],
+  { maxExtent = MAX_GROUP_EXTENT, mergeDraws = true, counters = null } = {},
+) {
+  const baseCache = createDocKeyCache(base, counters);
+  const layerMasks = new Array(base.commands.length).fill(0n);
+  const bitByLayerName = new Map();
+  let nextLayerBit = 1n;
+  const baseKeys = base.commands.map((command) => commandKey(base, command, baseCache));
   for (const { name, doc } of layers) {
-    for (const position of embedLayer(baseKeys, doc, name)) membership[position].push(name);
+    let bit = bitByLayerName.get(name);
+    if (bit === undefined) {
+      bit = nextLayerBit;
+      bitByLayerName.set(name, bit);
+      nextLayerBit <<= 1n;
+    }
+    for (const position of embedLayer(baseKeys, doc, name, counters)) layerMasks[position] |= bit;
   }
-  const classes = classifyCommands(base);
-  const draws = base.commands
-    .map((command, index) => ({ ...classes[index], command, layers: membership[index].join("\n") }))
-    .filter(({ paintsNothing }) => !paintsNothing);
+  const classes = classifyCommands(base, baseCache);
+  const draws = [];
+  for (let index = 0; index < base.commands.length; index += 1) {
+    if (classes[index].paintsNothing) continue;
+    draws.push({ ...classes[index], command: base.commands[index], layerMask: layerMasks[index] });
+  }
   const groups = mergeDraws
-    ? planGroups(buildUnits(draws, maxExtent), maxExtent)
+    ? planGroups(buildUnits(draws, maxExtent, counters), maxExtent)
     : singleDrawUnits(draws).map(standaloneGroup);
   return {
-    base: emitDoc(base, groups),
-    layers: layers.map(({ name }) => ({
-      name,
-      doc: emitDoc(
-        base,
-        groups.filter((group) => group.layers.split("\n").includes(name)),
-      ),
-    })),
+    base: emitDoc(base, groups, baseCache),
+    layers: layers.map(({ name }) => {
+      const bit = bitByLayerName.get(name);
+      return {
+        name,
+        doc: emitDoc(
+          base,
+          groups.filter((group) => (group.layerMask & bit) !== 0n),
+          baseCache,
+        ),
+      };
+    }),
   };
 }

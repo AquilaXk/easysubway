@@ -4,10 +4,11 @@
 // sha/byteSize를 갱신하는 절차를 한곳에 모은다 — octolinearize/converge/
 // project-nodes/snap 도구가 같은 보일러플레이트를 복제하지 않도록.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { gzipSync, gunzipSync } from "node:zlib";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gunzipWithLimit } from "../datapack/lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { MOBILE_FIXTURE_RELATIVE_DIR } from "../datapack/lib/mobile-fixture-root.mjs";
 
@@ -97,7 +98,10 @@ export function resolveBundledRouteMapPackPath(root = repoRoot) {
  */
 export function openPack(packRelPath, tmpPrefix = "route-map-pack-", root = repoRoot) {
   const packPath = resolveWithinRepo(packRelPath, root);
-  const sqliteBytes = gunzipSync(readFileSync(packPath), { maxOutputLength: 128 * 1024 * 1024 });
+  const sqliteBytes = gunzipWithLimit(readFileSync(packPath), {
+    maxOutputLength: 128 * 1024 * 1024,
+    label: "route-map datapack",
+  });
   const dir = mkdtempSync(path.join(tmpdir(), tmpPrefix));
   const sqlitePath = path.join(dir, "pack.sqlite");
   writeFileSync(sqlitePath, sqliteBytes);
@@ -120,7 +124,8 @@ export function writePack({ sqlitePath, packPath, packRelPath, indexRelPath, roo
     throw new Error(`packPath가 packRelPath와 일치하지 않는다: ${packPath}`);
   }
   const sqliteBytes = readFileSync(sqlitePath);
-  const gz = gzipSync(sqliteBytes, { level: 9 });
+  const gz = gzipSync(sqliteBytes, { level: 9, mtime: 0 });
+  gz[9] = 255;
   writeFileSync(resolvedPackPath, gz);
   const indexPath = resolveWithinRepo(indexRelPath, root);
   const index = JSON.parse(readFileSync(indexPath, "utf8"));
