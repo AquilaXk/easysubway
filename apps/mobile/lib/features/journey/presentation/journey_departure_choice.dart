@@ -4,8 +4,8 @@ import '../../../core/l10n/l10n.dart';
 export '../../../core/format/date_time_labels.dart'
     show journeyCurrentServiceDay, journeySeoulWallTime;
 
-/// 경로 검색의 출발 기준. 서버가 받는 요청 모드만 둔다(지금 출발, 출발 시각
-/// 지정, 막차). 도착 시각과 첫차는 서버 요청 모드가 없어 두지 않는다.
+/// 경로 검색의 시간 기준. 서버가 받는 요청 모드(지금 출발, 출발 시각 지정,
+/// 도착 시각 지정, 막차)를 둔다.
 sealed class JourneyDepartureChoice {
   const JourneyDepartureChoice();
 }
@@ -19,6 +19,13 @@ final class JourneyDepartAt extends JourneyDepartureChoice {
   const JourneyDepartAt(this.requestedAt);
 
   final DateTime requestedAt;
+}
+
+/// [arrivalDeadline]은 UTC 시각이다(서버 `ARRIVE_BY` 프로필 질의).
+final class JourneyArriveBy extends JourneyDepartureChoice {
+  const JourneyArriveBy(this.arrivalDeadline);
+
+  final DateTime arrivalDeadline;
 }
 
 /// [serviceDay]는 서울 날짜를 `DateTime.utc(연, 월, 일)`로 담는다.
@@ -92,6 +99,13 @@ String journeyDepartureBarLabel(
     JourneyDepartAt(:final requestedAt) => () {
       final wall = journeySeoulWallTime(requestedAt);
       return t.journeyDepartureAtLabel(
+        journeyDayLabel(wall, today, l10n: t),
+        _clock(wall),
+      );
+    }(),
+    JourneyArriveBy(:final arrivalDeadline) => () {
+      final wall = journeySeoulWallTime(arrivalDeadline);
+      return t.journeyArrivalAtLabel(
         journeyDayLabel(wall, today, l10n: t),
         _clock(wall),
       );

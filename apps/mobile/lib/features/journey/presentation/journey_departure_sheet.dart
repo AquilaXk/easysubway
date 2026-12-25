@@ -27,7 +27,7 @@ Future<JourneyDepartureChoice?> showJourneyDepartureSheet(
   );
 }
 
-enum _SheetMode { departAt, lastTrain }
+enum _SheetMode { departAt, arriveBy, lastTrain }
 
 /// 날짜 휠의 범위. 어제(새벽에는 아직 전날 운행일이다)부터 엿새 뒤까지.
 const _firstDayOffset = -1;
@@ -89,6 +89,9 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
       case JourneyDepartAt(:final requestedAt):
         _mode = _SheetMode.departAt;
         _setFromWall(journeySeoulWallTime(requestedAt));
+      case JourneyArriveBy(:final arrivalDeadline):
+        _mode = _SheetMode.arriveBy;
+        _setFromWall(journeySeoulWallTime(arrivalDeadline));
       case JourneyLastTrain(:final serviceDay):
         _mode = _SheetMode.lastTrain;
         _setFromWall(_nowWall);
@@ -126,11 +129,12 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
 
   void _selectMode(_SheetMode mode) {
     if (mode == _mode) return;
+    final hadTimeWheels = _mode != _SheetMode.lastTrain;
     setState(() {
       _mode = mode;
       _dayWheel.jumpToItem(_dayIndex);
     });
-    if (mode == _SheetMode.departAt) {
+    if (!hadTimeWheels && mode != _SheetMode.lastTrain) {
       // 다시 붙는 휠은 처음 위치에서 시작하므로 고른 값으로 되돌린다.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -146,11 +150,12 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
     if (_mode == _SheetMode.lastTrain) return JourneyLastTrain(day);
     final hour =
         (_hourIndex + 1) % _hoursPerHalfDay + _halfDay * _hoursPerHalfDay;
-    return JourneyDepartAt(
-      journeyInstantFromSeoul(
-        DateTime.utc(day.year, day.month, day.day, hour, _minute),
-      ),
+    final instant = journeyInstantFromSeoul(
+      DateTime.utc(day.year, day.month, day.day, hour, _minute),
     );
+    return _mode == _SheetMode.arriveBy
+        ? JourneyArriveBy(instant)
+        : JourneyDepartAt(instant);
   }
 
   @override
@@ -180,6 +185,10 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                 _modeChip(
                   _SheetMode.departAt,
                   l10n.journeyDepartureSheetDepartAt,
+                ),
+                _modeChip(
+                  _SheetMode.arriveBy,
+                  l10n.journeyDepartureSheetArriveBy,
                 ),
                 _modeChip(_SheetMode.lastTrain, l10n.journeyLastTrainTab),
               ],
@@ -228,7 +237,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                           onChanged: (index) => _dayIndex = index,
                         ),
                       ),
-                      if (_mode == _SheetMode.departAt) ...[
+                      if (_mode != _SheetMode.lastTrain) ...[
                         Expanded(
                           child: _wheel(
                             key: 'journey-departure-sheet-ampm',

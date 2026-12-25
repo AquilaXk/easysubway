@@ -285,9 +285,24 @@ void main() {
 
     expect(find.byKey(const Key('journey-criterion-fastest')), findsOneWidget);
     expect(find.byKey(const Key('journey-stair-status-notices')), findsNothing);
-    expect(find.textContaining('계단'), findsNothing);
+    final detail = find.byKey(const Key('selected-journey-detail'));
+    final summary = find.byKey(const Key('journey-summary'));
+    expect(
+      find.descendant(of: detail, matching: find.textContaining('계단')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: summary, matching: find.textContaining('계단')),
+      findsNothing,
+    );
     expect(find.textContaining('엘리베이터 고장'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('계단')), findsNothing);
+    expect(
+      find.descendant(
+        of: detail,
+        matching: find.bySemanticsLabel(RegExp('계단')),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('계단 없는 경로를 요청한 사용자에게는 계단 없는 경로 표시만 하고 면책 안내는 하지 않는다', (
@@ -1692,7 +1707,10 @@ void main() {
     expect(find.text('오전 9:00 - 오전 9:35'), findsOneWidget);
     expect(find.text('카드 1,550원'), findsOneWidget);
     expect(find.text('빠른 환승: 3-2'), findsOneWidget);
-    expect(find.textContaining('계단'), findsNothing);
+    expect(
+      find.descendant(of: detail, matching: find.textContaining('계단')),
+      findsNothing,
+    );
 
     await tester.tap(expressTab);
     await tester.pumpAndSettle();
@@ -1721,7 +1739,10 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.textContaining('계단'), findsNothing);
+    expect(
+      find.descendant(of: detail, matching: find.textContaining('계단')),
+      findsNothing,
+    );
     expect(find.text('급행'), findsOneWidget);
     expect(find.text('중앙보훈병원역 방면'), findsOneWidget);
     expect(find.text('빠른 환승: 3-2'), findsNothing);

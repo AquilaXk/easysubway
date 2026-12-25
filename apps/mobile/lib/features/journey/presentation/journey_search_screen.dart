@@ -56,6 +56,7 @@ class JourneySearchScreen extends StatefulWidget {
     this.autoSearchOnReady = false,
     this.onSwapOriginDestination,
     this.onClearWaypoint,
+    this.onMobilityPresetChanged,
     this.onOpenStation,
     this.onOpenStationTimetable,
     super.key,
@@ -71,6 +72,7 @@ class JourneySearchScreen extends StatefulWidget {
   final VoidCallback onShellBackToHome;
   final VoidCallback? onSwapOriginDestination;
   final VoidCallback? onClearWaypoint;
+  final ValueChanged<MobilityPreset>? onMobilityPresetChanged;
 
   /// 경로 상세의 역 이름 `>`와 `실시간` 칩이 여는 기존 역 상세 화면.
   final ValueChanged<String>? onOpenStation;
@@ -105,6 +107,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   bool _isAlarmTransitioning = false;
   String? _alarmTransitionError;
   WalkingPace _walkingPace = WalkingPace.standard;
+  late MobilityPreset _activePreset;
   bool _showRouteInputAfterResult = false;
   bool _isSavingRoute = false;
   final Map<String, String> _savedFavoriteRouteIds = <String, String>{};
@@ -168,6 +171,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   void initState() {
     super.initState();
     _draft = widget.draft;
+    _activePreset =
+        mobilityPresetFromRepresentativeMobilityType(widget.mobilityType) ??
+        MobilityPreset.standard;
     if (widget.initialWalkingPace != null) {
       _walkingPace = widget.initialWalkingPace!;
     }
@@ -190,6 +196,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     String mobilityType,
   ) => '$originStationId\u0000$destinationStationId\u0000$mobilityType';
 
+  String get _activeMobilityType =>
+      mobilityPresetRepresentativeMobilityType(_activePreset);
+
   String? get _savedFavoriteRouteId {
     final origin = _draft.origin;
     final destination = _draft.destination;
@@ -197,7 +206,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     return _savedFavoriteRouteIds[_favoriteRouteKey(
       origin.id,
       destination.id,
-      widget.mobilityType,
+      _activeMobilityType,
     )];
   }
 
@@ -245,7 +254,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     final routeKey = _favoriteRouteKey(
       origin.id,
       destination.id,
-      widget.mobilityType,
+      _activeMobilityType,
     );
     final existingRouteId = _savedFavoriteRouteIds[routeKey];
     _savedRouteSyncGeneration++;
@@ -266,7 +275,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         final routeId = await repository.saveFavoriteRoute(
           originStationId: origin.id,
           destinationStationId: destination.id,
-          mobilityType: widget.mobilityType,
+          mobilityType: _activeMobilityType,
         );
         if (!mounted) return;
         setState(() => _savedFavoriteRouteIds[routeKey] = routeId);
@@ -300,6 +309,11 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
           _controller.reset();
         }
       }
+    }
+    if (oldWidget.mobilityType != widget.mobilityType) {
+      _activePreset =
+          mobilityPresetFromRepresentativeMobilityType(widget.mobilityType) ??
+          MobilityPreset.standard;
     }
     if (oldWidget.initialWalkingPace != widget.initialWalkingPace &&
         widget.initialWalkingPace != null) {
@@ -662,6 +676,8 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 snapshot: state.selectedSnapshot,
                 compact: true,
               ),
+              SizedBox(height: gap),
+              _mobilityPresetBar(enabled: controlsEnabled),
             ],
           )
         : Column(
@@ -673,6 +689,8 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 snapshot: hasResult ? state.selectedSnapshot : null,
                 compact: hasResult,
               ),
+              SizedBox(height: gap),
+              _mobilityPresetBar(enabled: controlsEnabled),
               SizedBox(height: gap),
               FilledButton(
                 key: const Key('journey-search-submit-button'),
@@ -710,7 +728,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
               ),
             ],
           );
-    final pinActionControls = !collapsedResult || !isScaledUp;
+    final pinActionControls = !isScaledUp;
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

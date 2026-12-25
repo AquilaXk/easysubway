@@ -305,7 +305,7 @@ void main() {
       expect(find.text('오늘 05:12 출발'), findsOneWidget);
     });
 
-    testWidgets('시트는 서버가 받는 출발 시각과 막차만 고르게 한다', (tester) async {
+    testWidgets('시트는 서버가 받는 출발 시각·도착 시각·막차를 고르게 한다', (tester) async {
       final repository = _repository([_morning()]);
       await _pump(tester, repository);
 
@@ -321,7 +321,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('막차'), findsWidgets);
-      expect(find.text('도착 시각'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('journey-departure-sheet')),
+          matching: find.text('도착 시각'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('첫차'), findsNothing);
       expect(find.text('지금 출발'), findsOneWidget);
       expect(find.text('확인'), findsOneWidget);

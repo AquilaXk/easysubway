@@ -12,9 +12,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
             (waypoint.id == origin.id || waypoint.id == destination.id))) {
       return null;
     }
-    final preset =
-        mobilityPresetFromRepresentativeMobilityType(widget.mobilityType) ??
-        MobilityPreset.standard;
+    final preset = _activePreset;
     final (profile, constraint) = switch (preset) {
       MobilityPreset.standard => (
         MobilityProfile.standard,
@@ -30,7 +28,9 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         ConstraintMode.requireStepFree,
       ),
     };
-    // 막차는 운행일 하나만 보내는 LAST_CONNECTION 프로필 질의다.
+    // 프로토콜 제약: JourneyProfileResourcePolicy.maxTemporalWindowSeconds(3600s)
+    // 이내로 ARRIVE_BY 탐색 창을 맞춘다.
+    const arriveByMaxWindow = Duration(hours: 1);
     final (
       JourneyDeparture departure,
       JourneyTemporalQuery? temporalQuery,
@@ -40,6 +40,22 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         JourneyDepartureScheduled(requestedAt),
         null,
       ),
+      JourneyArriveBy(:final arrivalDeadline) => () {
+        final deadlineUtc = arrivalDeadline.toUtc();
+        final windowStart = deadlineUtc.subtract(arriveByMaxWindow);
+        final nowUtc = _now().toUtc();
+        final earliestReadyAt =
+            nowUtc.isAfter(windowStart) && nowUtc.isBefore(deadlineUtc)
+            ? nowUtc
+            : windowStart;
+        return (
+          JourneyDepartureScheduled(deadlineUtc),
+          JourneyArriveByQuery(
+            earliestReadyAt: earliestReadyAt,
+            arrivalDeadline: deadlineUtc,
+          ),
+        );
+      }(),
       final JourneyLastTrain lastTrain => (
         JourneyDepartureScheduled(lastTrain.serviceDay),
         JourneyLastConnectionQuery(serviceDate: lastTrain.serviceDate),
@@ -175,7 +191,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     search: true,
   );
 
-  /// `오늘 00:36 출발 ▾ | 다음열차` 줄. 이전열차는 서버 요청 모드가 없어 두지 않는다.
+  /// `오늘 00:36 출발 ▾ | 다음열차` 줄.
   Widget _departureBar({
     required bool enabled,
     required JourneySelectedSnapshot? snapshot,
@@ -183,7 +199,10 @@ extension _JourneySearchControls on _JourneySearchScreenState {
   }) {
     final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
-    final canNext = enabled && _departure is! JourneyLastTrain;
+    final canNext =
+        enabled &&
+        _departure is! JourneyLastTrain &&
+        _departure is! JourneyArriveBy;
     final label = journeyDepartureBarLabel(_departure, _now(), l10n: l10n);
     final buttonStyle = compact
         ? _compactBarButtonStyle(colors)
@@ -192,11 +211,18 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     final isScaledUp =
         MediaQuery.textScalerOf(context).scale(labelFontSize) > 22;
     final departureWord = l10n.journeyDepartureWord;
-    final hasDepartSuffix = label.endsWith(departureWord);
-    final accentText = hasDepartSuffix
-        ? label.substring(0, label.length - departureWord.length)
+    final arrivalWord = l10n.journeyArrivalWord;
+    final String suffixText;
+    if (label.endsWith(departureWord)) {
+      suffixText = departureWord;
+    } else if (label.endsWith(arrivalWord)) {
+      suffixText = arrivalWord;
+    } else {
+      suffixText = '';
+    }
+    final accentText = suffixText.isNotEmpty
+        ? label.substring(0, label.length - suffixText.length)
         : label;
-    final suffixText = hasDepartSuffix ? departureWord : '';
     final timeButton = Semantics(
       button: true,
       label: l10n.journeyDepartureTimeSemantics(label),
@@ -294,6 +320,83 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                 ],
               ),
             ),
+    );
+  }
+
+  Future<void> _selectMobilityPreset(MobilityPreset preset) async {
+    if (_activePreset == preset || _isAlarmTransitioning) return;
+    if (!await _prepareForTemporalChange() || !mounted) return;
+    final wasSuccess = _controller.state.status == JourneySearchStatus.success;
+    _updateState(() {
+      _activePreset = preset;
+      if (preset == MobilityPreset.slow) {
+        _walkingPace = WalkingPace.slow;
+      } else if (_walkingPace == WalkingPace.slow) {
+        _walkingPace = WalkingPace.standard;
+      }
+    });
+    widget.onMobilityPresetChanged?.call(preset);
+    if (wasSuccess) {
+      await _search();
+    } else {
+      _controller.reset();
+    }
+  }
+
+  /// 설정으로 나가지 않고 현재 경로 화면에서 이동 유형·계단 회피를 1탭으로 전환한다.
+  Widget _mobilityPresetBar({required bool enabled}) {
+    final l10n = context.l10n;
+    final colors = EasySubwayPalette.of(context);
+    return Semantics(
+      container: true,
+      label: l10n.journeyMobilityPresetBarSemantics,
+      child: Wrap(
+        key: const Key('journey-mobility-preset-bar'),
+        spacing: EasySubwaySpacing.sm,
+        runSpacing: EasySubwaySpacing.xs,
+        children: [
+          for (final preset in mobilityPresetDisplayOrder)
+            ChoiceChip(
+              key: Key('journey-mobility-preset-${preset.name}'),
+              showCheckmark: false,
+              selected: _activePreset == preset,
+              onSelected: enabled
+                  ? (_) => unawaited(_selectMobilityPreset(preset))
+                  : null,
+              backgroundColor: colors.surface,
+              selectedColor: colors.surfaceBrand,
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              shape: RoundedRectangleBorder(
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(EasySubwayRadius.control),
+                ),
+                side: BorderSide(
+                  color: _activePreset == preset ? colors.primary : colors.line,
+                  width: _activePreset == preset ? 1.5 : 1,
+                ),
+              ),
+              avatar: AppSvgIcon.tabler(
+                mobilityPresetSvgIcon(preset),
+                size: 16,
+                color: _activePreset == preset
+                    ? colors.primary
+                    : colors.secondaryText,
+              ),
+              label: Text(
+                localizedMobilityPresetDisplayName(l10n, preset),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: _activePreset == preset
+                      ? EasySubwayFontWeight.emphasis
+                      : EasySubwayFontWeight.regular,
+                  color: _activePreset == preset
+                      ? colors.primary
+                      : colors.secondaryText,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
