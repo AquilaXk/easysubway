@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
@@ -7,6 +10,10 @@ import '../../../core/l10n/station_name_l10n.dart';
 import '../../realtime/realtime_repository.dart';
 import '../domain/station_direction_context.dart';
 
+/// 서버 실시간 신선도 허용 한계(`RealtimeGatewayService.PROVIDER_FRESHNESS_TTL = 90s`).
+/// 이 한계를 넘으면 로컬 카운트다운을 즉시 중단해 오래된 스냅샷을 가공하지 않는다.
+const Duration kStationRealtimeFreshCountdownTtl = Duration(seconds: 90);
+
 /// 역 상세 방향 바 바로 아래 실시간 도착 요약.
 ///
 /// 참조 앱처럼 섹션 제목과 카드 없이 2열 텍스트로 보여 준다. 각 행은 행선지와
@@ -14,7 +21,7 @@ import '../domain/station_direction_context.dart';
 /// 표시한다. 두 방면일 때만 좌우 열을 나누고 3방면 이상·큰 글자에서는 세로로
 /// 쌓는다. 실시간 조회 실패는 화면 고정 오류 블록을 두지 않고, 도착 데이터가
 /// 있으면 그대로 보여 주며 없으면 영역을 비운다.
-class StationRealtimeSummary extends StatelessWidget {
+class StationRealtimeSummary extends StatefulWidget {
   const StationRealtimeSummary({
     required this.snapshot,
     this.onRetry,
@@ -23,6 +30,7 @@ class StationRealtimeSummary extends StatelessWidget {
     this.previousStationDisplayName,
     this.nextStationDisplayName,
     this.lineDirectionContexts = const <String, StationDirectionContext>{},
+    this.now,
     super.key,
   });
 
@@ -40,8 +48,93 @@ class StationRealtimeSummary extends StatelessWidget {
   /// 호선 id별 이전·다음 역 문맥. 환승역에서도 호선마다 다른 방면으로 묶는다.
   final Map<String, StationDirectionContext> lineDirectionContexts;
 
+  /// 테스트 결정성을 위한 현재 시각 공급자. 생략하면 [DateTime.now]를 쓴다.
+  final DateTime Function()? now;
+
+  @override
+  State<StationRealtimeSummary> createState() => _StationRealtimeSummaryState();
+}
+
+class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
+  Timer? _countdownTimer;
+  DateTime? _receivedAtUtc;
+  int _elapsedSeconds = 0;
+
+  DateTime _currentNowUtc() => (widget.now ?? DateTime.now)().toUtc();
+
+  @override
+  void initState() {
+    super.initState();
+    _syncCountdownTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant StationRealtimeSummary oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.snapshot != widget.snapshot || oldWidget.now != widget.now) {
+      _syncCountdownTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    super.dispose();
+  }
+
+  void _syncCountdownTimer() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _receivedAtUtc = null;
+    _elapsedSeconds = 0;
+
+    final snapshot = widget.snapshot;
+    if (snapshot.status != RealtimeSnapshotStatus.fresh) {
+      return;
+    }
+    final parsedReceivedAt = DateTime.tryParse(
+      snapshot.receivedAt.trim(),
+    )?.toUtc();
+    if (parsedReceivedAt == null) {
+      return;
+    }
+    final hasTickableEta = snapshot.arrivals.any(
+      (arrival) => arrival.etaSeconds != null && arrival.etaSeconds! > 1,
+    );
+    if (!hasTickableEta) {
+      return;
+    }
+    final elapsed = _currentNowUtc().difference(parsedReceivedAt);
+    if (elapsed < Duration.zero ||
+        elapsed >= kStationRealtimeFreshCountdownTtl) {
+      return;
+    }
+    _receivedAtUtc = parsedReceivedAt;
+    _elapsedSeconds = elapsed.inSeconds;
+    _countdownTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      _handleCountdownTick,
+    );
+  }
+
+  void _handleCountdownTick(Timer timer) {
+    final elapsed = _currentNowUtc().difference(_receivedAtUtc!);
+    if (elapsed < Duration.zero ||
+        elapsed >= kStationRealtimeFreshCountdownTtl) {
+      timer.cancel();
+      _countdownTimer = null;
+      return;
+    }
+    final nextElapsed = elapsed.inSeconds;
+    if (nextElapsed != _elapsedSeconds) {
+      setState(() => _elapsedSeconds = nextElapsed);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final snapshot = widget.snapshot;
     final l10n = context.l10n;
     final isUnavailable = snapshot.status == RealtimeSnapshotStatus.unavailable;
     final title = switch (snapshot.status) {
@@ -59,11 +152,11 @@ class StationRealtimeSummary extends StatelessWidget {
         : _groupRealtimeArrivals(
             snapshot.arrivals,
             l10n: l10n,
-            previousStation: previousStation,
-            nextStation: nextStation,
-            previousStationDisplayName: previousStationDisplayName,
-            nextStationDisplayName: nextStationDisplayName,
-            lineDirectionContexts: lineDirectionContexts,
+            previousStation: widget.previousStation,
+            nextStation: widget.nextStation,
+            previousStationDisplayName: widget.previousStationDisplayName,
+            nextStationDisplayName: widget.nextStationDisplayName,
+            lineDirectionContexts: widget.lineDirectionContexts,
           );
 
     final showArrivals =
@@ -89,7 +182,7 @@ class StationRealtimeSummary extends StatelessWidget {
       if (showArrivals)
         for (final group in groups)
           for (final arrival in group.arrivals)
-            '${_realtimeDestinationLabel(arrival, l10n)} ${_realtimeTimeLabel(arrival, l10n)}'
+            '${_realtimeDestinationLabel(arrival, l10n)} ${_realtimeTimeLabel(arrival, l10n, elapsedSeconds: _elapsedSeconds)}'
       else
         summary,
       if (updatedSpokenLabel.isNotEmpty) updatedSpokenLabel,
@@ -136,7 +229,12 @@ class StationRealtimeSummary extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: _RealtimeColumn(group: groups[0])),
+                Expanded(
+                  child: _RealtimeColumn(
+                    group: groups[0],
+                    elapsedSeconds: _elapsedSeconds,
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: VerticalDivider(
@@ -146,7 +244,12 @@ class StationRealtimeSummary extends StatelessWidget {
                     color: EasySubwayPalette.of(context).arrivalColumnDivider,
                   ),
                 ),
-                Expanded(child: _RealtimeColumn(group: groups[1])),
+                Expanded(
+                  child: _RealtimeColumn(
+                    group: groups[1],
+                    elapsedSeconds: _elapsedSeconds,
+                  ),
+                ),
               ],
             ),
           )
@@ -155,7 +258,10 @@ class StationRealtimeSummary extends StatelessWidget {
             children: [
               for (var i = 0; i < groups.length; i++) ...[
                 if (i > 0) const SizedBox(height: 6),
-                _RealtimeColumn(group: groups[i]),
+                _RealtimeColumn(
+                  group: groups[i],
+                  elapsedSeconds: _elapsedSeconds,
+                ),
               ],
             ],
           );
@@ -169,9 +275,10 @@ class StationRealtimeSummary extends StatelessWidget {
 }
 
 class _RealtimeColumn extends StatelessWidget {
-  const _RealtimeColumn({required this.group});
+  const _RealtimeColumn({required this.group, required this.elapsedSeconds});
 
   final _RealtimeGroup group;
+  final int elapsedSeconds;
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +286,10 @@ class _RealtimeColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final arrival in group.arrivals)
-          _RealtimeArrivalLine(arrival: arrival),
+          _RealtimeArrivalLine(
+            arrival: arrival,
+            elapsedSeconds: elapsedSeconds,
+          ),
       ],
     );
   }
@@ -218,8 +328,21 @@ bool _isPureDirectionWord(String value) {
       trimmed == '외선';
 }
 
-String _realtimeTimeLabel(RealtimeArrival arrival, AppLocalizations l10n) {
+int? _effectiveEtaSeconds(RealtimeArrival arrival, int elapsedSeconds) {
   final eta = arrival.etaSeconds;
+  if (eta == null || eta <= 0 || elapsedSeconds <= 0) {
+    return eta;
+  }
+  // 로컬 1초 카운트다운은 서버 확인 없이 0 이하("도착")를 임의로 만들어내지 않는다.
+  return math.max(1, eta - elapsedSeconds);
+}
+
+String _realtimeTimeLabel(
+  RealtimeArrival arrival,
+  AppLocalizations l10n, {
+  int elapsedSeconds = 0,
+}) {
+  final eta = _effectiveEtaSeconds(arrival, elapsedSeconds);
   if (eta != null && eta > 0) {
     if (eta < 60) {
       return l10n.realtimeArrivingSoon;
@@ -261,9 +384,13 @@ String _realtimeTimeLabel(RealtimeArrival arrival, AppLocalizations l10n) {
 }
 
 class _RealtimeArrivalLine extends StatelessWidget {
-  const _RealtimeArrivalLine({required this.arrival});
+  const _RealtimeArrivalLine({
+    required this.arrival,
+    required this.elapsedSeconds,
+  });
 
   final RealtimeArrival arrival;
+  final int elapsedSeconds;
 
   @override
   Widget build(BuildContext context) {
@@ -284,7 +411,11 @@ class _RealtimeArrivalLine extends StatelessWidget {
             ),
           ),
           Text(
-            _realtimeTimeLabel(arrival, context.l10n),
+            _realtimeTimeLabel(
+              arrival,
+              context.l10n,
+              elapsedSeconds: elapsedSeconds,
+            ),
             style: TextStyle(
               color: EasySubwayPalette.of(context).red,
               fontSize: 16,

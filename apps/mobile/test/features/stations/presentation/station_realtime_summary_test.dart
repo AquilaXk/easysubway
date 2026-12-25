@@ -653,4 +653,84 @@ void main() {
     expect(text.overflow, isNull);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('신선한 실시간 스냅샷은 receivedAt 기준 1초씩 카운트다운하며 0 이하(도착)를 가공하지 않는다', (
+    tester,
+  ) async {
+    var currentNow = DateTime.utc(2026, 12, 26, 9, 0, 0);
+    Future<void> pumpAt(RealtimeSnapshot snapshot) {
+      return tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StationRealtimeSummary(
+              snapshot: snapshot,
+              now: () => currentNow,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final freshSnapshot = RealtimeSnapshot(
+      status: RealtimeSnapshotStatus.fresh,
+      receivedAt: currentNow.toIso8601String(),
+      arrivals: const [
+        RealtimeArrival(
+          lineId: 'seoul-4',
+          stationName: '사당',
+          destination: '오이도',
+          direction: '하행',
+          trainNo: '4001',
+          message: '2분 5초',
+          etaSeconds: 125,
+        ),
+        RealtimeArrival(
+          lineId: 'seoul-4',
+          stationName: '사당',
+          destination: '불암산',
+          direction: '상행',
+          trainNo: '4002',
+          message: '곧 도착',
+          etaSeconds: 3,
+        ),
+      ],
+    );
+
+    await pumpAt(freshSnapshot);
+    expect(find.text('2분 5초'), findsOneWidget);
+    expect(find.text('곧 도착'), findsOneWidget);
+    expect(find.text('도착'), findsNothing);
+
+    currentNow = currentNow.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2분 4초'), findsOneWidget);
+
+    // 4초 더 흘러도 eta=3 열차는 1초 이상('곧 도착')을 유지하고 '도착'으로 가공하지 않는다.
+    currentNow = currentNow.add(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2분'), findsOneWidget);
+    expect(find.text('곧 도착'), findsOneWidget);
+    expect(find.text('도착'), findsNothing);
+
+    // 서버 신선도 TTL(90초)을 넘기면 타이머를 중단하고 더 이상 차감하지 않는다.
+    currentNow = currentNow.add(kStationRealtimeFreshCountdownTtl);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2분'), findsOneWidget);
+
+    // 새 스냅샷으로 갱신(didUpdateWidget)되고 stale 상태면 카운트다운을 시작하지 않는다.
+    await pumpAt(
+      RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.stale,
+        receivedAt: currentNow.toIso8601String(),
+        arrivals: freshSnapshot.arrivals,
+      ),
+    );
+    currentNow = currentNow.add(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2분 5초'), findsOneWidget);
+
+    // 위젯 dispose 시 타이머 누수 없이 정리된다.
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
 }
