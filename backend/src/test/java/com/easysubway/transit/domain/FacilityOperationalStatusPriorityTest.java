@@ -100,6 +100,23 @@ class FacilityOperationalStatusPriorityTest {
 			FacilityStatusSource.SEOUL_METRO_FEED, "M", T0, null)).isInstanceOf(NullPointerException.class);
 	}
 
+	@Test
+	@DisplayName("만료된 ADMIN_VERIFIED 상태는 원천 코드가 같아도 원천 관측으로 자동 복원된다")
+	void expiredAdminVerifiedOverrideRevertsToFeedObservation() {
+		var expiringAdmin = new FacilityOperationalStatus(
+			ID, FacilityOperationalState.OUT_OF_SERVICE, FacilityStatusSource.ADMIN_VERIFIED, "M", ADMIN_AT, ADMIN_AT, T1);
+		var nonExpiringAdmin = admin(FacilityOperationalState.OUT_OF_SERVICE, "M", ADMIN_AT);
+
+		assertThat(nonExpiringAdmin.isExpiredAt(T1)).isFalse();
+		assertThat(expiringAdmin.isExpiredAt(T1.minusSeconds(1))).isFalse();
+		assertThat(expiringAdmin.isExpiredAt(T1)).isTrue();
+		assertThat(expiringAdmin.isExpiredAt(T1.plusSeconds(1))).isTrue();
+		assertThat(FacilityOperationalStatusPriority.resolveFeed(expiringAdmin, "M", T1.minusSeconds(1)))
+			.isEqualTo(FeedAction.KEEP);
+		assertThat(FacilityOperationalStatusPriority.resolveFeed(expiringAdmin, "M", T1))
+			.isEqualTo(FeedAction.OVERWRITE);
+	}
+
 	private static FacilityOperationalStatus feed(FacilityOperationalState state, String code, Instant observedAt) {
 		return new FacilityOperationalStatus(ID, state, FacilityStatusSource.SEOUL_METRO_FEED, code, observedAt, observedAt);
 	}

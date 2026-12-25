@@ -46,7 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JdbcFacilityOperationalStatusRepository implements FacilityOperationalStatusStore {
 
 	private static final String SELECT_COLUMNS =
-		"SELECT facility_id, status, source, source_code, observed_at, updated_at FROM facility_operational_status";
+		"SELECT facility_id, status, source, source_code, observed_at, updated_at, expires_at FROM facility_operational_status";
 
 	private final JdbcTemplate jdbcTemplate;
 	private final TransactionTemplate transactions;
@@ -161,7 +161,7 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 			int[] overwriteCounts = jdbcTemplate.batchUpdate(
 				"""
 					UPDATE facility_operational_status
-					SET status = ?, source = ?, source_code = ?, observed_at = ?, updated_at = ?
+					SET status = ?, source = ?, source_code = ?, observed_at = ?, updated_at = ?, expires_at = NULL
 					WHERE facility_id = ? AND source = ? AND observed_at = ?
 					""",
 				overwrites
@@ -188,8 +188,8 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 				if (observedFacilities.contains(row.facilityId())) {
 					continue;
 				}
-				if (row.source() == FacilityStatusSource.SEOUL_METRO_FEED) {
-					absentFeedRows.add(new Object[] {row.facilityId(), timestamp(row.observedAt())});
+				if (row.source() == FacilityStatusSource.SEOUL_METRO_FEED || row.isExpiredAt(observedAt)) {
+					absentFeedRows.add(new Object[] {row.facilityId(), row.source().name(), timestamp(row.observedAt())});
 				} else {
 					adminVerifiedAbsent++;
 				}
@@ -197,7 +197,7 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 			int removed = sum(jdbcTemplate.batchUpdate(
 				"""
 					DELETE FROM facility_operational_status
-					WHERE facility_id = ? AND source = 'SEOUL_METRO_FEED' AND observed_at = ?
+					WHERE facility_id = ? AND source = ? AND observed_at = ?
 					""",
 				absentFeedRows
 			));
@@ -210,8 +210,22 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 
 	@Override
 	public AdminVerifiedResult recordAdminVerified(String facilityId, FacilityOperationalState state, Instant verifiedAt) {
+		return recordAdminVerified(facilityId, state, verifiedAt, null);
+	}
+
+	@Override
+	public AdminVerifiedResult recordAdminVerified(
+		String facilityId,
+		FacilityOperationalState state,
+		Instant verifiedAt,
+		Instant expiresAt
+	) {
+		if (expiresAt != null && !expiresAt.isAfter(verifiedAt)) {
+			throw new IllegalArgumentException("expiresAt must be after verifiedAt");
+		}
 		AdminVerifiedResult result = Objects.requireNonNull(transactions.execute(status -> {
 			OffsetDateTime at = timestamp(verifiedAt);
+			OffsetDateTime expires = expiresAt == null ? null : timestamp(expiresAt);
 			List<PreviousStatus> previousRows = jdbcTemplate.query(
 				"SELECT status, source FROM facility_operational_status WHERE facility_id = ? FOR UPDATE",
 				(rs, rowNum) -> new PreviousStatus(
@@ -225,10 +239,10 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 				int updated = jdbcTemplate.update(
 					"""
 						UPDATE facility_operational_status
-						SET status = ?, source = ?, observed_at = ?, updated_at = ?
+						SET status = ?, source = ?, observed_at = ?, updated_at = ?, expires_at = ?
 						WHERE facility_id = ? AND observed_at <= ?
 						""",
-					state.name(), FacilityStatusSource.ADMIN_VERIFIED.name(), at, at, facilityId, at
+					state.name(), FacilityStatusSource.ADMIN_VERIFIED.name(), at, at, expires, facilityId, at
 				);
 				return new AdminVerifiedResult(
 					updated == 1,
@@ -236,7 +250,7 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 					Optional.of(previous.source())
 				);
 			}
-			int inserted = insertAdminVerifiedIfAbsent(facilityId, state, at);
+			int inserted = insertAdminVerifiedIfAbsent(facilityId, state, at, expires);
 			return new AdminVerifiedResult(inserted == 1, Optional.empty(), Optional.empty());
 		}), "recordAdminVerified result");
 		if (result.recorded()) {
@@ -249,24 +263,29 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 	 * 행이 없을 때만 넣고 넣은 행 수를 돌려준다. 다른 트랜잭션이 같은 시설을 먼저 넣었으면 0이다. 중복 키 예외를 잡지 않는다:
 	 * PostgreSQL은 문장이 실패하면 바깥 트랜잭션 전체를 중단(25P02)시켜, 뒤이은 감사 기록까지 실패한다(#442).
 	 */
-	private int insertAdminVerifiedIfAbsent(String facilityId, FacilityOperationalState state, OffsetDateTime at) {
+	private int insertAdminVerifiedIfAbsent(
+		String facilityId,
+		FacilityOperationalState state,
+		OffsetDateTime at,
+		OffsetDateTime expires
+	) {
 		if (databaseDialect() == JdbcDatabaseDialect.H2) {
 			return jdbcTemplate.update(
 				"""
-					INSERT INTO facility_operational_status (facility_id, status, source, source_code, observed_at, updated_at)
-					SELECT ?, ?, ?, NULL, ?, ?
+					INSERT INTO facility_operational_status (facility_id, status, source, source_code, observed_at, updated_at, expires_at)
+					SELECT ?, ?, ?, NULL, ?, ?, ?
 					WHERE NOT EXISTS (SELECT 1 FROM facility_operational_status WHERE facility_id = ?)
 					""",
-				facilityId, state.name(), FacilityStatusSource.ADMIN_VERIFIED.name(), at, at, facilityId
+				facilityId, state.name(), FacilityStatusSource.ADMIN_VERIFIED.name(), at, at, expires, facilityId
 			);
 		}
 		return jdbcTemplate.update(
 			"""
-				INSERT INTO facility_operational_status (facility_id, status, source, source_code, observed_at, updated_at)
-				VALUES (?, ?, ?, NULL, ?, ?)
+				INSERT INTO facility_operational_status (facility_id, status, source, source_code, observed_at, updated_at, expires_at)
+				VALUES (?, ?, ?, NULL, ?, ?, ?)
 				ON CONFLICT (facility_id) DO NOTHING
 				""",
-			facilityId, state.name(), FacilityStatusSource.ADMIN_VERIFIED.name(), at, at
+			facilityId, state.name(), FacilityStatusSource.ADMIN_VERIFIED.name(), at, at, expires
 		);
 	}
 
@@ -310,12 +329,18 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 			FacilityStatusSource.valueOf(resultSet.getString("source")),
 			resultSet.getString("source_code"),
 			instant(resultSet, "observed_at"),
-			instant(resultSet, "updated_at")
+			instant(resultSet, "updated_at"),
+			nullableInstant(resultSet, "expires_at")
 		);
 	}
 
 	private static Instant instant(ResultSet resultSet, String column) throws SQLException {
 		return resultSet.getObject(column, OffsetDateTime.class).toInstant();
+	}
+
+	private static Instant nullableInstant(ResultSet resultSet, String column) throws SQLException {
+		OffsetDateTime value = resultSet.getObject(column, OffsetDateTime.class);
+		return value == null ? null : value.toInstant();
 	}
 
 	private static OffsetDateTime timestamp(Instant instant) {

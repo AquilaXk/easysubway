@@ -13,8 +13,20 @@ public record FacilityOperationalStatus(
 	FacilityStatusSource source,
 	String sourceCode,
 	Instant observedAt,
-	Instant updatedAt
+	Instant updatedAt,
+	Instant expiresAt
 ) {
+
+	public FacilityOperationalStatus(
+		String facilityId,
+		FacilityOperationalState status,
+		FacilityStatusSource source,
+		String sourceCode,
+		Instant observedAt,
+		Instant updatedAt
+	) {
+		this(facilityId, status, source, sourceCode, observedAt, updatedAt, null);
+	}
 
 	public FacilityOperationalStatus {
 		Objects.requireNonNull(facilityId, "facilityId");
@@ -22,5 +34,11 @@ public record FacilityOperationalStatus(
 		Objects.requireNonNull(source, "source");
 		Objects.requireNonNull(observedAt, "observedAt");
 		Objects.requireNonNull(updatedAt, "updatedAt");
+	}
+
+	/** 선택적 만료 시각({@code expiresAt})이 설정되어 있고 {@code now}가 만료 시각 이상이면 참이다. */
+	public boolean isExpiredAt(Instant now) {
+		Objects.requireNonNull(now, "now");
+		return expiresAt != null && !now.isBefore(expiresAt);
 	}
 }

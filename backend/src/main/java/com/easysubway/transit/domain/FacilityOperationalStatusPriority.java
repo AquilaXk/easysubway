@@ -39,6 +39,9 @@ public final class FacilityOperationalStatusPriority {
 		if (existing.source() == FacilityStatusSource.SEOUL_METRO_FEED) {
 			return observedAt.isBefore(existing.observedAt()) ? FeedAction.KEEP : FeedAction.OVERWRITE;
 		}
+		if (existing.isExpiredAt(observedAt)) {
+			return FeedAction.OVERWRITE;
+		}
 		if (sourceCode.equals(existing.sourceCode())) {
 			return FeedAction.KEEP;
 		}

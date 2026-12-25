@@ -574,7 +574,8 @@ class SeoulMetroElevatorStatusCollectorTest {
 			""
 		);
 		new ResourceDatabasePopulator(
-			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql")
+			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql"),
+			new ClassPathResource("db/migration/h2/V94__facility_operational_status_expires_at.sql")
 		).execute(dataSource);
 		return new JdbcFacilityOperationalStatusRepository(dataSource, new DataSourceTransactionManager(dataSource));
 	}

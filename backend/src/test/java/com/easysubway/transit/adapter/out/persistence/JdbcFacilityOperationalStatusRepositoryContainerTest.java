@@ -66,7 +66,8 @@ class JdbcFacilityOperationalStatusRepositoryContainerTest {
 		new JdbcTemplate(adminDataSource).execute("CREATE SCHEMA IF NOT EXISTS " + SCHEMA);
 		try (var dataSource = dataSource()) {
 			new ResourceDatabasePopulator(
-				new ClassPathResource("db/migration/postgresql/V76__facility_operational_status.sql")
+				new ClassPathResource("db/migration/postgresql/V76__facility_operational_status.sql"),
+				new ClassPathResource("db/migration/postgresql/V94__facility_operational_status_expires_at.sql")
 			).execute(dataSource);
 		}
 	}
@@ -254,6 +255,28 @@ class JdbcFacilityOperationalStatusRepositoryContainerTest {
 	}
 
 	private record LoserOutcome(AdminVerifiedResult result, String statusReadInSameTransaction) {
+	}
+
+	@Test
+	@DisplayName("PostgreSQL에서도 ADMIN_VERIFIED 만료 시각 저장 및 만료 후 원천 복원이 동작한다")
+	void adminVerifiedExpiresAtRoundTripsAndRevertsOnPostgresql() {
+		try (var dataSource = dataSource()) {
+			var repository = new JdbcFacilityOperationalStatusRepository(dataSource);
+
+			assertThat(repository.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, ADMIN_AT, T1).recorded())
+				.isTrue();
+			assertThat(repository.loadStatuses()).containsExactly(
+				new FacilityOperationalStatus(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE,
+					FacilityStatusSource.ADMIN_VERIFIED, null, ADMIN_AT, ADMIN_AT, T1));
+
+			FeedApplyResult applied = repository.applyFeedCollection(FEED, List.of(
+				new FeedObservation(EXIT_1, FacilityOperationalState.OPERATING, "M")
+			), T1);
+			assertThat(applied.written()).isEqualTo(1);
+			assertThat(repository.loadStatuses()).containsExactly(
+				new FacilityOperationalStatus(EXIT_1, FacilityOperationalState.OPERATING,
+					FacilityStatusSource.SEOUL_METRO_FEED, "M", T1, T1, null));
+		}
 	}
 
 	private static HikariDataSource dataSource() {

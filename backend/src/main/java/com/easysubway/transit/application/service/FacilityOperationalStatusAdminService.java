@@ -6,6 +6,8 @@ import com.easysubway.transit.application.port.out.LoadBundleElevatorFacilitiesP
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.SmrtElevatorFacilityIds;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,17 +60,36 @@ public class FacilityOperationalStatusAdminService {
 	 * @throws CatalogUnavailableException 활성 번들 목록을 읽을 수 없을 때
 	 */
 	public FacilityOperationalStatusStore.AdminVerifiedResult recordAdminVerified(String facilityId, FacilityOperationalState state) {
+		return recordAdminVerified(facilityId, state, null);
+	}
+
+	/**
+	 * 선택적 만료 TTL을 붙여 관리자 확인 상태를 기록한다. {@code ttl}이 {@code null}이면 만료 없음(기존 동작)이다.
+	 *
+	 * @throws IllegalArgumentException 정규 smrt-elev id가 아니거나, 상태가 없거나, ttl이 0 이하이거나, 활성 번들 목록에 없을 때
+	 * @throws CatalogUnavailableException 활성 번들 목록을 읽을 수 없을 때
+	 */
+	public FacilityOperationalStatusStore.AdminVerifiedResult recordAdminVerified(
+		String facilityId,
+		FacilityOperationalState state,
+		Duration ttl
+	) {
 		if (!SmrtElevatorFacilityIds.isCanonical(facilityId)) {
 			throw new IllegalArgumentException("facilityId must be a canonical smrt-elev identifier");
 		}
 		if (state == null) {
 			throw new IllegalArgumentException("state is required");
 		}
+		if (ttl != null && (ttl.isZero() || ttl.isNegative())) {
+			throw new IllegalArgumentException("ttl must be positive");
+		}
 		boolean listed = selectableFacilities().stream().anyMatch(facility -> facility.facilityId().equals(facilityId));
 		if (!listed) {
 			throw new IllegalArgumentException("facilityId is not in the active route bundle smrt-elev facility list");
 		}
-		return store.recordAdminVerified(facilityId, state, clock.instant().truncatedTo(ChronoUnit.MICROS));
+		Instant verifiedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		Instant expiresAt = ttl == null ? null : verifiedAt.plus(ttl).truncatedTo(ChronoUnit.MICROS);
+		return store.recordAdminVerified(facilityId, state, verifiedAt, expiresAt);
 	}
 
 	/** 활성 경로 번들의 smrt-elev 시설 목록을 읽을 수 없다. 대신 쓸 목록은 없다. */

@@ -48,7 +48,8 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 			""
 		);
 		new ResourceDatabasePopulator(
-			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql")
+			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql"),
+			new ClassPathResource("db/migration/h2/V94__facility_operational_status_expires_at.sql")
 		).execute(dataSource);
 		jdbcTemplate = new JdbcTemplate(dataSource);
 		repository = new JdbcFacilityOperationalStatusRepository(dataSource);
@@ -186,7 +187,8 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 			""
 		);
 		new ResourceDatabasePopulator(
-			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql")
+			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql"),
+			new ClassPathResource("db/migration/h2/V94__facility_operational_status_expires_at.sql")
 		).execute(dataSource);
 		var directJdbc = new JdbcTemplate(dataSource);
 		var spyJdbc = org.mockito.Mockito.spy(new JdbcTemplate(dataSource));
@@ -301,7 +303,8 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 			""
 		);
 		new ResourceDatabasePopulator(
-			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql")
+			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql"),
+			new ClassPathResource("db/migration/h2/V94__facility_operational_status_expires_at.sql")
 		).execute(rawDataSource);
 		AtomicInteger metaDataCalls = new AtomicInteger();
 		DataSource countingDataSource = (DataSource) java.lang.reflect.Proxy.newProxyInstance(
@@ -494,5 +497,37 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 			new FeedObservation(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, "S")
 		), T1);
 		assertThat(contested.newlyOutOfServiceFacilityIds()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("만료 시각이 지난 ADMIN_VERIFIED 행은 원천 관측으로 복원되거나 원천 미관측 시 자동 제거된다")
+	void expiredAdminVerifiedRevertsOnFeedOverwriteOrAbsentRemoval() {
+		assertThatThrownBy(() -> repository.recordAdminVerified(
+			EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, ADMIN_AT, ADMIN_AT))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("expiresAt");
+
+		// 1) 신규 INSERT with expiresAt + 기존 행 UPDATE with expiresAt
+		assertThat(repository.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, ADMIN_AT, T1).recorded())
+			.isTrue();
+		assertThat(repository.loadStatuses()).containsExactly(
+			new FacilityOperationalStatus(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.ADMIN_VERIFIED, null, ADMIN_AT, ADMIN_AT, T1));
+
+		repository.applyFeedCollection(FEED, List.of(new FeedObservation(EXIT_2, FacilityOperationalState.OPERATING, "M")), T0);
+		assertThat(repository.recordAdminVerified(EXIT_2, FacilityOperationalState.OUT_OF_SERVICE, ADMIN_AT, T1).recorded())
+			.isTrue();
+
+		// 2) 만료 시각 T1에 원천 수집: EXIT_2는 원천 코드 "M"이 같아도 만료되어 원천 값으로 복원(expires_at=NULL),
+		// EXIT_1은 원천에서 빠져 만료된 ADMIN_VERIFIED이므로 제거된다.
+		FeedApplyResult applied = repository.applyFeedCollection(FEED, List.of(
+			new FeedObservation(EXIT_2, FacilityOperationalState.OPERATING, "M")
+		), T1);
+		assertThat(applied.written()).isEqualTo(1);
+		assertThat(applied.removed()).isEqualTo(1);
+		assertThat(applied.adminVerifiedAbsent()).isZero();
+		assertThat(repository.loadStatuses()).containsExactly(
+			new FacilityOperationalStatus(EXIT_2, FacilityOperationalState.OPERATING,
+				FacilityStatusSource.SEOUL_METRO_FEED, "M", T1, T1, null));
 	}
 }

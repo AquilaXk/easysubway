@@ -435,7 +435,8 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 			""
 		);
 		new ResourceDatabasePopulator(
-			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql")
+			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql"),
+			new ClassPathResource("db/migration/h2/V94__facility_operational_status_expires_at.sql")
 		).execute(dataSource);
 		var jdbcRepo = new JdbcFacilityOperationalStatusRepository(
 			dataSource, new DataSourceTransactionManager(dataSource));
@@ -501,6 +502,16 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 		assertThat(candidateAdapter.currentView().blockedPathwayEdgeIds()).containsExactly("transfer-fast-elev");
 		jdbcRepo.recordAdminVerified(FAST_ELEVATOR_ID, FacilityOperationalState.OPERATING, BUNDLE_NOW.plusSeconds(4));
 		assertThat(candidateAdapter.currentView().blockedPathwayEdgeIds()).isEmpty();
+
+		// 만료된 ADMIN_VERIFIED OUT_OF_SERVICE는 피드 수집 전에도 즉시 차단에서 해제된다.
+		Instant overrideExpiresAt = BUNDLE_NOW.plusSeconds(20);
+		jdbcRepo.recordAdminVerified(
+			FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE, BUNDLE_NOW.plusSeconds(5), overrideExpiresAt);
+		clock.set(BUNDLE_NOW.plusSeconds(10));
+		assertThat(adapter.currentView().blockedPathwayEdgeIds()).containsExactly("transfer-fast-elev");
+		clock.set(overrideExpiresAt);
+		adapter.invalidateCache();
+		assertThat(adapter.currentView().blockedPathwayEdgeIds()).isEmpty();
 	}
 
 	private static RouteBundleActivationRegistry activatedRegistry(Clock clock, RouteBundleRuntimeView runtime) {

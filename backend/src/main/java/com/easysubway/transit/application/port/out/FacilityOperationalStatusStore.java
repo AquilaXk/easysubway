@@ -40,6 +40,19 @@ public interface FacilityOperationalStatusStore {
 	 */
 	AdminVerifiedResult recordAdminVerified(String facilityId, FacilityOperationalState state, Instant verifiedAt);
 
+	/**
+	 * 선택적 만료 시각({@code expiresAt})을 포함해 {@code ADMIN_VERIFIED} 상태를 기록한다.
+	 * {@code expiresAt}이 {@code null}이면 만료 없음(기존 동작)이다.
+	 */
+	default AdminVerifiedResult recordAdminVerified(
+		String facilityId,
+		FacilityOperationalState state,
+		Instant verifiedAt,
+		Instant expiresAt
+	) {
+		return recordAdminVerified(facilityId, state, verifiedAt);
+	}
+
 	record AdminVerifiedResult(
 		boolean recorded,
 		Optional<FacilityOperationalState> previousState,

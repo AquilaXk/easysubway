@@ -155,7 +155,7 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 			return FacilityAvailabilityView.unavailable();
 		}
 
-		FacilityAvailabilityView view = buildView(catalog, observed, statuses);
+		FacilityAvailabilityView view = buildView(catalog, observed, statuses, now);
 		if (cachingEnabled && currentStoreRevision() == revisionBeforeLoad) {
 			cachedSnapshot.set(new CachedFacilityAvailability(runtimeView, revisionBeforeLoad, now, view));
 		}
@@ -179,12 +179,13 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 	private static FacilityAvailabilityView buildView(
 		RouteBundleFacilityCatalog catalog,
 		Optional<Instant> observed,
-		List<FacilityOperationalStatus> statuses
+		List<FacilityOperationalStatus> statuses,
+		Instant now
 	) {
 		Set<String> blockedEdgeIds = new LinkedHashSet<>();
 		Set<String> internalBlockedEdgeIds = new LinkedHashSet<>();
 		for (FacilityOperationalStatus status : statuses) {
-			if (status.status() != FacilityOperationalState.OUT_OF_SERVICE) {
+			if (status.status() != FacilityOperationalState.OUT_OF_SERVICE || status.isExpiredAt(now)) {
 				continue;
 			}
 			Set<String> edgeIds = catalog.transitionEdgeIdsForFacility(status.facilityId());

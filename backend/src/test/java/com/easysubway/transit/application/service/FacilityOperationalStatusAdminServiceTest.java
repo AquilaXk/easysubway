@@ -10,6 +10,7 @@ import com.easysubway.transit.application.port.out.LoadBundleElevatorFacilitiesP
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -92,7 +93,56 @@ class FacilityOperationalStatusAdminServiceTest {
 			.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> service.recordAdminVerified("smrt-elev:0201:2:1번 출입구", null))
 			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> service.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, Duration.ZERO))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("ttl");
+		assertThatThrownBy(() -> service.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, Duration.ofSeconds(-1)))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("ttl");
 		assertThat(store.records).isEmpty();
+	}
+
+	@Test
+	@DisplayName("선택적 TTL을 지정하면 만료 시각(verifiedAt + ttl)을 계산해 저장소에 전달한다")
+	void recordsAdminVerifiedWithOptionalTtl() {
+		var expiringRecords = new ArrayList<Instant>();
+		FacilityOperationalStatusStore ttlStore = new FacilityOperationalStatusStore() {
+			@Override
+			public List<FacilityOperationalStatus> loadStatuses() {
+				return List.of();
+			}
+
+			@Override
+			public Optional<Instant> lastSuccessfulCollectionAt(String feed) {
+				return Optional.empty();
+			}
+
+			@Override
+			public FeedApplyResult applyFeedCollection(String feed, List<FeedObservation> observations, Instant observedAt) {
+				throw new UnsupportedOperationException();
+			}
+
+			@Override
+			public AdminVerifiedResult recordAdminVerified(String facilityId, FacilityOperationalState state, Instant verifiedAt) {
+				throw new AssertionError("expected 4-arg overload");
+			}
+
+			@Override
+			public AdminVerifiedResult recordAdminVerified(
+				String facilityId,
+				FacilityOperationalState state,
+				Instant verifiedAt,
+				Instant expiresAt
+			) {
+				expiringRecords.add(expiresAt);
+				return new AdminVerifiedResult(true, Optional.empty(), Optional.empty());
+			}
+		};
+		var ttlService = new FacilityOperationalStatusAdminService(ttlStore, () -> catalog, Clock.fixed(NOW, ZoneOffset.UTC));
+
+		assertThat(ttlService.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, Duration.ofHours(2)).recorded())
+			.isTrue();
+		assertThat(expiringRecords).containsExactly(NOW.truncatedTo(ChronoUnit.MICROS).plus(Duration.ofHours(2)));
 	}
 
 	private record AdminRecord(String facilityId, FacilityOperationalState state, Instant verifiedAt) {
