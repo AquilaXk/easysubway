@@ -6025,6 +6025,66 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'표시할 역이 없습니다.'**
   String get networkMapStationListEmpty;
+
+  /// No description provided for @notificationSettingsLocalOnlyNoticeTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'기기 알림만 사용해요'**
+  String get notificationSettingsLocalOnlyNoticeTitle;
+
+  /// No description provided for @notificationSettingsLocalOnlyNoticeBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'별도 회원가입 없이 기기에서 하차 알림 등 로컬 알림만 제공해요.'**
+  String get notificationSettingsLocalOnlyNoticeBody;
+
+  /// No description provided for @realtimeExpressBadgeShort.
+  ///
+  /// In ko, this message translates to:
+  /// **'급'**
+  String get realtimeExpressBadgeShort;
+
+  /// No description provided for @settingsThemeMode.
+  ///
+  /// In ko, this message translates to:
+  /// **'화면 테마'**
+  String get settingsThemeMode;
+
+  /// No description provided for @settingsThemeModeSystem.
+  ///
+  /// In ko, this message translates to:
+  /// **'시스템'**
+  String get settingsThemeModeSystem;
+
+  /// No description provided for @settingsThemeModeLight.
+  ///
+  /// In ko, this message translates to:
+  /// **'라이트'**
+  String get settingsThemeModeLight;
+
+  /// No description provided for @settingsThemeModeDark.
+  ///
+  /// In ko, this message translates to:
+  /// **'다크'**
+  String get settingsThemeModeDark;
+
+  /// No description provided for @settingsThemeModeSystemDetail.
+  ///
+  /// In ko, this message translates to:
+  /// **'기기 설정 따름'**
+  String get settingsThemeModeSystemDetail;
+
+  /// No description provided for @settingsThemeModeLightDetail.
+  ///
+  /// In ko, this message translates to:
+  /// **'항상 밝은 화면'**
+  String get settingsThemeModeLightDetail;
+
+  /// No description provided for @settingsThemeModeDarkDetail.
+  ///
+  /// In ko, this message translates to:
+  /// **'항상 어두운 화면'**
+  String get settingsThemeModeDarkDetail;
 }
 
 class _AppLocalizationsDelegate

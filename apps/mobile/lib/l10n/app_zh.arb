@@ -977,5 +977,15 @@
   "networkMapStationListButtonTooltip": "打开按线路车站列表",
   "networkMapStationListTransferSummary": "换乘：{lines}",
   "networkMapStationListSingleLine": "非换乘站",
-  "networkMapStationListEmpty": "没有可显示的车站。"
+  "networkMapStationListEmpty": "没有可显示的车站。",
+  "notificationSettingsLocalOnlyNoticeTitle": "仅使用设备本地通知",
+  "notificationSettingsLocalOnlyNoticeBody": "无需注册账号，仅使用下车提醒等设备本地通知。",
+  "realtimeExpressBadgeShort": "快",
+  "settingsThemeMode": "外观主题",
+  "settingsThemeModeSystem": "跟随系统",
+  "settingsThemeModeLight": "浅色",
+  "settingsThemeModeDark": "深色",
+  "settingsThemeModeSystemDetail": "跟随设备设置",
+  "settingsThemeModeLightDetail": "始终浅色显示",
+  "settingsThemeModeDarkDetail": "始终深色显示"
 }

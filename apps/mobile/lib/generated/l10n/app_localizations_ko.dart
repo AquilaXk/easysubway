@@ -3442,4 +3442,35 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get networkMapStationListEmpty => '표시할 역이 없습니다.';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeTitle => '기기 알림만 사용해요';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeBody =>
+      '별도 회원가입 없이 기기에서 하차 알림 등 로컬 알림만 제공해요.';
+
+  @override
+  String get realtimeExpressBadgeShort => '급';
+
+  @override
+  String get settingsThemeMode => '화면 테마';
+
+  @override
+  String get settingsThemeModeSystem => '시스템';
+
+  @override
+  String get settingsThemeModeLight => '라이트';
+
+  @override
+  String get settingsThemeModeDark => '다크';
+
+  @override
+  String get settingsThemeModeSystemDetail => '기기 설정 따름';
+
+  @override
+  String get settingsThemeModeLightDetail => '항상 밝은 화면';
+
+  @override
+  String get settingsThemeModeDarkDetail => '항상 어두운 화면';
 }

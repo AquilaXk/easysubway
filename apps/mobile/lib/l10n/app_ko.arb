@@ -2692,5 +2692,15 @@
     }
   },
   "networkMapStationListSingleLine": "단독 역",
-  "networkMapStationListEmpty": "표시할 역이 없습니다."
+  "networkMapStationListEmpty": "표시할 역이 없습니다.",
+  "notificationSettingsLocalOnlyNoticeTitle": "기기 알림만 사용해요",
+  "notificationSettingsLocalOnlyNoticeBody": "별도 회원가입 없이 기기에서 하차 알림 등 로컬 알림만 제공해요.",
+  "realtimeExpressBadgeShort": "급",
+  "settingsThemeMode": "화면 테마",
+  "settingsThemeModeSystem": "시스템",
+  "settingsThemeModeLight": "라이트",
+  "settingsThemeModeDark": "다크",
+  "settingsThemeModeSystemDetail": "기기 설정 따름",
+  "settingsThemeModeLightDetail": "항상 밝은 화면",
+  "settingsThemeModeDarkDetail": "항상 어두운 화면"
 }

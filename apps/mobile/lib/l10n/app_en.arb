@@ -977,5 +977,15 @@
   "networkMapStationListButtonTooltip": "Open station list by line",
   "networkMapStationListTransferSummary": "Transfer: {lines}",
   "networkMapStationListSingleLine": "Single line",
-  "networkMapStationListEmpty": "No stations available."
+  "networkMapStationListEmpty": "No stations available.",
+  "notificationSettingsLocalOnlyNoticeTitle": "Device alerts only",
+  "notificationSettingsLocalOnlyNoticeBody": "This app works without an account and only uses device notifications such as get-off alarms.",
+  "realtimeExpressBadgeShort": "EXP",
+  "settingsThemeMode": "Theme",
+  "settingsThemeModeSystem": "System",
+  "settingsThemeModeLight": "Light",
+  "settingsThemeModeDark": "Dark",
+  "settingsThemeModeSystemDetail": "Follow device setting",
+  "settingsThemeModeLightDetail": "Always light",
+  "settingsThemeModeDarkDetail": "Always dark"
 }

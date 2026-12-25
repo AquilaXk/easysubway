@@ -3446,4 +3446,35 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get networkMapStationListEmpty => '表示できる駅がありません。';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeTitle => '端末内通知のみ使用';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeBody =>
+      '会員登録なしで、降車アラームなどの端末内通知のみ利用します。';
+
+  @override
+  String get realtimeExpressBadgeShort => '急';
+
+  @override
+  String get settingsThemeMode => 'テーマ';
+
+  @override
+  String get settingsThemeModeSystem => 'システム';
+
+  @override
+  String get settingsThemeModeLight => 'ライト';
+
+  @override
+  String get settingsThemeModeDark => 'ダーク';
+
+  @override
+  String get settingsThemeModeSystemDetail => '端末の設定に従う';
+
+  @override
+  String get settingsThemeModeLightDetail => '常にライト表示';
+
+  @override
+  String get settingsThemeModeDarkDetail => '常にダーク表示';
 }

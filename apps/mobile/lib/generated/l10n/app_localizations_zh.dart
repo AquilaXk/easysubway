@@ -3402,4 +3402,35 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get networkMapStationListEmpty => '没有可显示的车站。';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeTitle => '仅使用设备本地通知';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeBody =>
+      '无需注册账号，仅使用下车提醒等设备本地通知。';
+
+  @override
+  String get realtimeExpressBadgeShort => '快';
+
+  @override
+  String get settingsThemeMode => '外观主题';
+
+  @override
+  String get settingsThemeModeSystem => '跟随系统';
+
+  @override
+  String get settingsThemeModeLight => '浅色';
+
+  @override
+  String get settingsThemeModeDark => '深色';
+
+  @override
+  String get settingsThemeModeSystemDetail => '跟随设备设置';
+
+  @override
+  String get settingsThemeModeLightDetail => '始终浅色显示';
+
+  @override
+  String get settingsThemeModeDarkDetail => '始终深色显示';
 }

@@ -3582,4 +3582,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get networkMapStationListEmpty => 'No stations available.';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeTitle => 'Device alerts only';
+
+  @override
+  String get notificationSettingsLocalOnlyNoticeBody =>
+      'This app works without an account and only uses device notifications such as get-off alarms.';
+
+  @override
+  String get realtimeExpressBadgeShort => 'EXP';
+
+  @override
+  String get settingsThemeMode => 'Theme';
+
+  @override
+  String get settingsThemeModeSystem => 'System';
+
+  @override
+  String get settingsThemeModeLight => 'Light';
+
+  @override
+  String get settingsThemeModeDark => 'Dark';
+
+  @override
+  String get settingsThemeModeSystemDetail => 'Follow device setting';
+
+  @override
+  String get settingsThemeModeLightDetail => 'Always light';
+
+  @override
+  String get settingsThemeModeDarkDetail => 'Always dark';
 }
