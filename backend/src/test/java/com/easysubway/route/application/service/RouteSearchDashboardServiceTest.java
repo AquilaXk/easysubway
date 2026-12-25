@@ -197,6 +197,106 @@ class RouteSearchDashboardServiceTest {
 		var service = new RouteSearchDashboardService(repository, new FakeTransitMasterPort());
 
 		assertThat(service.topBlockedStations(10)).isEmpty();
+		assertThat(service.topBlockedStations(0)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("summarizeRouteSearchCounts는 대시보드 상세 창을 스캔하지 않고 상태·이동 프로필 집계만 조회한다")
+	void summarizeRouteSearchCountsSkipsDetailWindowQueries() {
+		var countsOnly = new com.easysubway.route.domain.RouteSearchDashboardSummary(
+			3, 2, 1,
+			List.of(new com.easysubway.route.domain.RouteSearchDashboardSummary.MobilityTypeCount(
+				MobilityType.SENIOR, 3L)));
+		var port = new com.easysubway.route.application.port.out.SummarizeRouteSearchPort() {
+			@Override
+			public com.easysubway.route.domain.RouteSearchDashboardSummary summarizeRouteSearches() {
+				return countsOnly;
+			}
+
+			@Override
+			public List<RouteSearchStationPair> loadRouteSearchStationPairsForDashboard() {
+				throw new AssertionError("should not scan station pairs");
+			}
+
+			@Override
+			public List<RouteSearchStationPair> loadBlockedRouteSearchStationPairsForDashboard() {
+				throw new AssertionError("should not scan blocked station pairs");
+			}
+
+			@Override
+			public List<RouteSearchBlockedReasons> loadRouteSearchBlockedReasonsForDashboard() {
+				throw new AssertionError("should not scan blocked reasons");
+			}
+
+			@Override
+			public List<RouteSearchQualitySignals> loadRouteSearchQualitySignalsForDashboard() {
+				throw new AssertionError("should not scan quality signals");
+			}
+		};
+		var service = new RouteSearchDashboardService(port, new FakeTransitMasterPort());
+		assertThat(service.summarizeRouteSearchCounts()).isEqualTo(countsOnly);
+	}
+
+	@Test
+	@DisplayName("DB 사전 집계(PostgreSQL) 차단 사유·차단 상위 역 경로를 그대로 매핑한다")
+	void usesPreAggregatedBlockedReasonsAndStationsWhenProvidedByPort() {
+		var port = new com.easysubway.route.application.port.out.SummarizeRouteSearchPort() {
+			@Override
+			public com.easysubway.route.domain.RouteSearchDashboardSummary summarizeRouteSearches() {
+				return new com.easysubway.route.domain.RouteSearchDashboardSummary(
+					2, 0, 2,
+					List.of(new com.easysubway.route.domain.RouteSearchDashboardSummary.MobilityTypeCount(
+						MobilityType.WHEELCHAIR, 2L)));
+			}
+
+			@Override
+			public List<RouteSearchStationPair> loadRouteSearchStationPairsForDashboard() {
+				throw new AssertionError("should use single window query");
+			}
+
+			@Override
+			public List<RouteSearchStationPair> loadBlockedRouteSearchStationPairsForDashboard() {
+				throw new AssertionError("should use pre-aggregated blocked station counts");
+			}
+
+			@Override
+			public List<RouteSearchBlockedReasons> loadRouteSearchBlockedReasonsForDashboard() {
+				throw new AssertionError("should use pre-aggregated blocked reason counts");
+			}
+
+			@Override
+			public List<RouteSearchQualitySignals> loadRouteSearchQualitySignalsForDashboard() {
+				throw new AssertionError("should use single window query");
+			}
+
+			@Override
+			public java.util.Optional<List<RouteSearchDashboardWindowRow>> loadRouteSearchDashboardWindow() {
+				return java.util.Optional.of(List.of(new RouteSearchDashboardWindowRow(
+					"station-sangnoksu", "station-sadang", RouteSearchStatus.BLOCKED, EtaSource.PLANNED, List.of())));
+			}
+
+			@Override
+			public java.util.Optional<List<BlockedReasonCountRow>> loadBlockedReasonCountsForDashboard() {
+				return java.util.Optional.of(List.of(new BlockedReasonCountRow("계단 없음 미확인", 2L)));
+			}
+
+			@Override
+			public java.util.Optional<List<BlockedStationCountRow>> loadBlockedStationCountsForDashboard(int limit) {
+				return limit == 1
+					? java.util.Optional.of(List.of())
+					: java.util.Optional.of(List.of(new BlockedStationCountRow("station-sangnoksu", 2L)));
+			}
+		};
+		var service = new RouteSearchDashboardService(port, new FakeTransitMasterPort());
+
+		var summary = service.summarizeRouteSearches();
+		assertThat(summary.blockedReasonCounts())
+			.extracting("reason", "count")
+			.containsExactly(tuple("계단 없음 미확인", 2L));
+		assertThat(service.topBlockedStations(1)).isEmpty();
+		assertThat(service.topBlockedStations(5))
+			.extracting("stationId", "stationName", "blockedCount")
+			.containsExactly(tuple("station-sangnoksu", "상록수", 2L));
 	}
 
 	private RouteSearchResult routeSearch(

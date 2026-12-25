@@ -143,7 +143,7 @@ class AdminOverviewPageController {
 			+ count(reportCounts, FacilityReportStatus.UNDER_REVIEW);
 		long recentReports = facilityReportUseCase.countReportsCreatedSince(
 			LocalDateTime.ofInstant(now, ZoneOffset.UTC).minusHours(24));
-		RouteSearchDashboardSummary routes = routeSearchDashboardUseCase.summarizeRouteSearches();
+		RouteSearchDashboardSummary routes = routeSearchDashboardUseCase.summarizeRouteSearchCounts();
 		PushNotificationDashboardSummary push = pushNotificationDashboardUseCase.summarizePushNotifications();
 		UserActivityDashboardSummary usage = userActivityDashboardUseCase.summarizeUserActivity();
 		HealthStatus health = checkHealthUseCase.checkHealth();

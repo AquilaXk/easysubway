@@ -2,7 +2,10 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.route.application.port.in.RouteSearchDashboardUseCase;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort;
+import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.BlockedReasonCountRow;
+import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.BlockedStationCountRow;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchBlockedReasons;
+import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchDashboardWindowRow;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchQualitySignals;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchStationPair;
 import com.easysubway.route.domain.BlockedStationRanking;
@@ -17,10 +20,12 @@ import com.easysubway.route.domain.RouteSearchStatus;
 import com.easysubway.route.domain.RouteWarningCode;
 import com.easysubway.transit.application.port.out.LoadTransitMasterPort;
 import com.easysubway.transit.domain.Station;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -41,26 +46,70 @@ public class RouteSearchDashboardService implements RouteSearchDashboardUseCase 
 	}
 
 	@Override
+	public RouteSearchDashboardSummary summarizeRouteSearchCounts() {
+		return summarizeRouteSearchPort.summarizeRouteSearches();
+	}
+
+	@Override
 	public RouteSearchDashboardSummary summarizeRouteSearches() {
 		RouteSearchDashboardSummary summary = summarizeRouteSearchPort.summarizeRouteSearches();
-		List<RouteSearchQualitySignals> qualitySignals = summarizeRouteSearchPort.loadRouteSearchQualitySignalsForDashboard();
+		List<RouteSearchDashboardWindowRow> windowRows = loadDashboardWindowRows();
+		List<BlockedReasonCount> blockedReasons = summarizeRouteSearchPort.loadBlockedReasonCountsForDashboard()
+			.map(rows -> rows.stream().map(row -> new BlockedReasonCount(row.reason(), row.count())).toList())
+			.orElseGet(() -> blockedReasonCounts(summarizeRouteSearchPort.loadRouteSearchBlockedReasonsForDashboard()));
 		return new RouteSearchDashboardSummary(
 			summary.totalCount(),
 			summary.foundCount(),
 			summary.blockedCount(),
 			summary.mobilityTypeCounts(),
-			regionUsageCounts(summarizeRouteSearchPort.loadRouteSearchStationPairsForDashboard()),
-			blockedReasonCounts(summarizeRouteSearchPort.loadRouteSearchBlockedReasonsForDashboard()),
-			etaSourceCounts(qualitySignals),
-			fallbackReasonCounts(qualitySignals),
-			routeQualitySignalCounts(qualitySignals)
+			regionUsageCounts(windowRows),
+			blockedReasons,
+			etaSourceCounts(windowRows),
+			fallbackReasonCounts(windowRows),
+			routeQualitySignalCounts(windowRows)
 		);
+	}
+
+	private List<RouteSearchDashboardWindowRow> loadDashboardWindowRows() {
+		Optional<List<RouteSearchDashboardWindowRow>> combined = summarizeRouteSearchPort.loadRouteSearchDashboardWindow();
+		if (combined.isPresent()) {
+			return combined.get();
+		}
+		List<RouteSearchStationPair> pairs = summarizeRouteSearchPort.loadRouteSearchStationPairsForDashboard();
+		List<RouteSearchQualitySignals> signals = summarizeRouteSearchPort.loadRouteSearchQualitySignalsForDashboard();
+		int size = Math.min(pairs.size(), signals.size());
+		List<RouteSearchDashboardWindowRow> rows = new ArrayList<>(size);
+		for (int i = 0; i < size; i++) {
+			RouteSearchStationPair pair = pairs.get(i);
+			RouteSearchQualitySignals signal = signals.get(i);
+			rows.add(new RouteSearchDashboardWindowRow(
+				pair.originStationId(),
+				pair.destinationStationId(),
+				signal.status(),
+				signal.etaSource(),
+				signal.warningCodes()
+			));
+		}
+		return rows;
 	}
 
 	@Override
 	public List<BlockedStationRanking> topBlockedStations(int limit) {
 		if (limit <= 0) {
 			return List.of();
+		}
+		Optional<List<BlockedStationCountRow>> preAggregated =
+			summarizeRouteSearchPort.loadBlockedStationCountsForDashboard(limit);
+		if (preAggregated.isPresent()) {
+			List<BlockedStationCountRow> topRows = preAggregated.get();
+			if (topRows.isEmpty()) {
+				return List.of();
+			}
+			Map<String, String> stationNamesById = loadStationNamesById();
+			return topRows.stream()
+				.map(row -> new BlockedStationRanking(
+					row.stationId(), stationNamesById.get(row.stationId()), row.blockedCount()))
+				.toList();
 		}
 		List<RouteSearchStationPair> blockedPairs = summarizeRouteSearchPort.loadBlockedRouteSearchStationPairsForDashboard();
 		Map<String, Long> blockedCountByStationId = new HashMap<>();
@@ -71,10 +120,7 @@ public class RouteSearchDashboardService implements RouteSearchDashboardUseCase 
 		if (blockedCountByStationId.isEmpty()) {
 			return List.of();
 		}
-		// 이름 해석은 전체 역을 1회 벌크 로드해 map으로(역별 반복 조회 금지).
-		Map<String, String> stationNamesById = loadTransitMasterPort.loadStations()
-			.stream()
-			.collect(Collectors.toMap(Station::id, Station::nameKo, (first, second) -> first));
+		Map<String, String> stationNamesById = loadStationNamesById();
 		return blockedCountByStationId.entrySet()
 			.stream()
 			.sorted(Comparator.comparingLong(Map.Entry<String, Long>::getValue).reversed()
@@ -85,15 +131,22 @@ public class RouteSearchDashboardService implements RouteSearchDashboardUseCase 
 			.toList();
 	}
 
+	private Map<String, String> loadStationNamesById() {
+		// 이름 해석은 전체 역을 1회 벌크 로드해 map으로(역별 반복 조회 금지).
+		return loadTransitMasterPort.loadStations()
+			.stream()
+			.collect(Collectors.toMap(Station::id, Station::nameKo, (first, second) -> first));
+	}
+
 	private static void mergeStation(Map<String, Long> counts, String stationId) {
 		if (stationId != null && !stationId.isBlank()) {
 			counts.merge(stationId, 1L, Long::sum);
 		}
 	}
 
-	private List<EtaSourceCount> etaSourceCounts(List<RouteSearchQualitySignals> qualitySignals) {
+	private List<EtaSourceCount> etaSourceCounts(List<RouteSearchDashboardWindowRow> qualitySignals) {
 		Map<EtaSource, Long> countsByEtaSource = new HashMap<>();
-		for (RouteSearchQualitySignals row : qualitySignals) {
+		for (RouteSearchDashboardWindowRow row : qualitySignals) {
 			if (row.status() != RouteSearchStatus.FOUND) {
 				continue;
 			}
@@ -109,9 +162,9 @@ public class RouteSearchDashboardService implements RouteSearchDashboardUseCase 
 			.toList();
 	}
 
-	private List<FallbackReasonCount> fallbackReasonCounts(List<RouteSearchQualitySignals> qualitySignals) {
+	private List<FallbackReasonCount> fallbackReasonCounts(List<RouteSearchDashboardWindowRow> qualitySignals) {
 		Map<String, Long> countsByReason = new HashMap<>();
-		for (RouteSearchQualitySignals row : qualitySignals) {
+		for (RouteSearchDashboardWindowRow row : qualitySignals) {
 			if (row.status() == RouteSearchStatus.BLOCKED) {
 				countsByReason.merge("ROUTE_GRAPH_OR_STRICT_ACCESSIBILITY_BLOCK", 1L, Long::sum);
 			}
@@ -136,9 +189,9 @@ public class RouteSearchDashboardService implements RouteSearchDashboardUseCase 
 			.toList();
 	}
 
-	private List<RouteQualitySignalCount> routeQualitySignalCounts(List<RouteSearchQualitySignals> qualitySignals) {
+	private List<RouteQualitySignalCount> routeQualitySignalCounts(List<RouteSearchDashboardWindowRow> qualitySignals) {
 		Map<String, Long> countsBySignal = new HashMap<>();
-		for (RouteSearchQualitySignals row : qualitySignals) {
+		for (RouteSearchDashboardWindowRow row : qualitySignals) {
 			if (row.etaSource() == EtaSource.PLANNED_WITHOUT_REALTIME) {
 				countsBySignal.merge("PROVIDER_OUTAGE", 1L, Long::sum);
 			}
@@ -183,13 +236,13 @@ public class RouteSearchDashboardService implements RouteSearchDashboardUseCase 
 			.toList();
 	}
 
-	private List<RegionUsageCount> regionUsageCounts(List<RouteSearchStationPair> stationPairs) {
+	private List<RegionUsageCount> regionUsageCounts(List<RouteSearchDashboardWindowRow> stationPairs) {
 		Map<String, String> stationRegionsById = loadTransitMasterPort.loadStations()
 			.stream()
 			.filter(station -> station.region() != null && !station.region().isBlank())
 			.collect(Collectors.toMap(Station::id, Station::region));
 		Map<String, MutableRegionUsageCount> countsByRegion = new HashMap<>();
-		for (RouteSearchStationPair stationPair : stationPairs) {
+		for (RouteSearchDashboardWindowRow stationPair : stationPairs) {
 			countOriginRegion(stationRegionsById.get(stationPair.originStationId()), countsByRegion);
 			countDestinationRegion(stationRegionsById.get(stationPair.destinationStationId()), countsByRegion);
 		}

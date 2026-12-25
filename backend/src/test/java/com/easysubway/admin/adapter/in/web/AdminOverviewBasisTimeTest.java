@@ -121,7 +121,7 @@ class AdminOverviewBasisTimeTest {
 		org.mockito.Mockito.when(reportUseCase.countReportsByStatus()).thenReturn(java.util.Map.of());
 		org.mockito.Mockito.when(reportUseCase.countReportsCreatedSince(org.mockito.ArgumentMatchers.any()))
 			.thenReturn(12L);
-		org.mockito.Mockito.when(routeUseCase.summarizeRouteSearches())
+		org.mockito.Mockito.when(routeUseCase.summarizeRouteSearchCounts())
 			.thenReturn(new com.easysubway.route.domain.RouteSearchDashboardSummary(0, 0, 0, java.util.List.of()));
 		org.mockito.Mockito.when(pushUseCase.summarizePushNotifications()).thenReturn(pushSummary);
 		org.mockito.Mockito.when(usageUseCase.summarizeUserActivity())
@@ -184,5 +184,7 @@ class AdminOverviewBasisTimeTest {
 		org.mockito.Mockito.verify(reportUseCase, org.mockito.Mockito.times(1))
 			.countReportsCreatedSince(org.mockito.ArgumentMatchers.any());
 		org.mockito.Mockito.verify(datapackUseCase, org.mockito.Mockito.times(1)).summarize();
+		org.mockito.Mockito.verify(routeUseCase, org.mockito.Mockito.times(1)).summarizeRouteSearchCounts();
+		org.mockito.Mockito.verify(routeUseCase, org.mockito.Mockito.never()).summarizeRouteSearches();
 	}
 }

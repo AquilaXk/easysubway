@@ -7,7 +7,10 @@ import com.easysubway.route.application.port.out.SaveRouteFeedbackPort;
 import com.easysubway.route.application.port.out.SaveRouteSearchPort;
 import com.easysubway.route.application.port.out.SummarizeRouteFeedbackPort;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort;
+import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.BlockedReasonCountRow;
+import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.BlockedStationCountRow;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchBlockedReasons;
+import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchDashboardWindowRow;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchQualitySignals;
 import com.easysubway.route.application.port.out.SummarizeRouteSearchPort.RouteSearchStationPair;
 import com.easysubway.route.domain.ConstraintMode;
@@ -309,10 +312,24 @@ public class JdbcRouteSearchRepository
 
 	@Override
 	public List<RouteSearchQualitySignals> loadRouteSearchQualitySignalsForDashboard() {
+		return loadDashboardWindowRows()
+			.stream()
+			.map(row -> new RouteSearchQualitySignals(row.status(), row.etaSource(), row.warningCodes()))
+			.toList();
+	}
+
+	@Override
+	public Optional<List<RouteSearchDashboardWindowRow>> loadRouteSearchDashboardWindow() {
+		return Optional.of(loadDashboardWindowRows());
+	}
+
+	private List<RouteSearchDashboardWindowRow> loadDashboardWindowRows() {
 		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			return jdbcTemplate.query(
 				"""
-					SELECT r.status,
+					SELECT r.origin_station_id,
+						r.destination_station_id,
+						r.status,
 						CASE
 							WHEN COALESCE(step_stats.step_count, 0) = 0 THEN 'PLANNED'
 							WHEN step_stats.has_planned_without_rt THEN 'PLANNED_WITHOUT_REALTIME'
@@ -325,6 +342,8 @@ public class JdbcRouteSearchRepository
 					FROM (
 						SELECT created_at,
 							route_search_id,
+							origin_station_id,
+							destination_station_id,
 							status,
 							steps_json,
 							warnings_json
@@ -346,9 +365,11 @@ public class JdbcRouteSearchRepository
 					ORDER BY r.created_at DESC, r.route_search_id
 					""",
 				rs -> {
-					var list = new ArrayList<RouteSearchQualitySignals>(DASHBOARD_QUERY_LIMIT);
+					var list = new ArrayList<RouteSearchDashboardWindowRow>(DASHBOARD_QUERY_LIMIT);
 					while (rs.next()) {
-						list.add(new RouteSearchQualitySignals(
+						list.add(new RouteSearchDashboardWindowRow(
+							rs.getString("origin_station_id"),
+							rs.getString("destination_station_id"),
 							RouteSearchStatus.valueOf(rs.getString("status")),
 							EtaSource.valueOf(rs.getString("eta_source")),
 							extractWarningCodes(rs.getArray("warning_codes"))
@@ -361,7 +382,9 @@ public class JdbcRouteSearchRepository
 		}
 		return jdbcTemplate.query(
 			"""
-				SELECT status,
+				SELECT origin_station_id,
+					destination_station_id,
+					status,
 					steps_json,
 					warnings_json
 				FROM route_search_results
@@ -369,9 +392,11 @@ public class JdbcRouteSearchRepository
 				LIMIT ?
 				""",
 			rs -> {
-				var list = new ArrayList<RouteSearchQualitySignals>(DASHBOARD_QUERY_LIMIT);
+				var list = new ArrayList<RouteSearchDashboardWindowRow>(DASHBOARD_QUERY_LIMIT);
 				while (rs.next()) {
-					list.add(new RouteSearchQualitySignals(
+					list.add(new RouteSearchDashboardWindowRow(
+						rs.getString("origin_station_id"),
+						rs.getString("destination_station_id"),
 						RouteSearchStatus.valueOf(rs.getString("status")),
 						extractEtaSourceFromStepsJson(rs.getString("steps_json")),
 						extractWarningCodesFromWarningsJson(rs.getString("warnings_json"))
@@ -381,6 +406,69 @@ public class JdbcRouteSearchRepository
 			},
 			DASHBOARD_QUERY_LIMIT
 		);
+	}
+
+	@Override
+	public Optional<List<BlockedReasonCountRow>> loadBlockedReasonCountsForDashboard() {
+		if (databaseDialect != JdbcDatabaseDialect.POSTGRESQL) {
+			return Optional.empty();
+		}
+		return Optional.of(jdbcTemplate.query(
+			"""
+				SELECT reason, COUNT(*) AS reason_count
+				FROM (
+					SELECT BTRIM(elem) AS reason
+					FROM (
+						SELECT blocked_reasons_json
+						FROM route_search_results
+						WHERE status = 'BLOCKED'
+						ORDER BY created_at DESC, route_search_id
+						LIMIT ?
+					) r
+					CROSS JOIN LATERAL jsonb_array_elements_text(r.blocked_reasons_json::jsonb) AS elem
+				) trimmed
+				WHERE reason <> ''
+				GROUP BY reason
+				ORDER BY reason_count DESC, reason ASC
+				""",
+			(rs, rowNum) -> new BlockedReasonCountRow(
+				rs.getString("reason"),
+				rs.getLong("reason_count")
+			),
+			DASHBOARD_QUERY_LIMIT
+		));
+	}
+
+	@Override
+	public Optional<List<BlockedStationCountRow>> loadBlockedStationCountsForDashboard(int limit) {
+		if (databaseDialect != JdbcDatabaseDialect.POSTGRESQL) {
+			return Optional.empty();
+		}
+		return Optional.of(jdbcTemplate.query(
+			"""
+				SELECT station_id, COUNT(*) AS blocked_count
+				FROM (
+					SELECT origin_station_id, destination_station_id
+					FROM route_search_results
+					WHERE status = 'BLOCKED'
+					ORDER BY created_at DESC, route_search_id
+					LIMIT ?
+				) r
+				CROSS JOIN LATERAL (
+					VALUES (r.origin_station_id), (r.destination_station_id)
+				) AS s(station_id)
+				WHERE station_id IS NOT NULL AND BTRIM(station_id) <> ''
+				GROUP BY station_id
+				ORDER BY blocked_count DESC, station_id ASC
+				LIMIT ?
+				""",
+			(rs, rowNum) -> new BlockedStationCountRow(
+				rs.getString("station_id"),
+				rs.getLong("blocked_count")
+			),
+			DASHBOARD_QUERY_LIMIT,
+			limit
+		));
 	}
 
 	@Override

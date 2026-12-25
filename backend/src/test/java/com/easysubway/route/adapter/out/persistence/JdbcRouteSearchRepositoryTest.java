@@ -423,6 +423,100 @@ class JdbcRouteSearchRepositoryTest {
 				tuple(RouteSearchStatus.FOUND, EtaSource.REALTIME),
 				tuple(RouteSearchStatus.FOUND, EtaSource.PLANNED)
 			);
+		assertThat(repository.loadRouteSearchDashboardWindow().orElseThrow())
+			.extracting("originStationId", "destinationStationId", "status", "etaSource")
+			.containsExactly(
+				tuple("station-origin", "station-destination", RouteSearchStatus.FOUND, EtaSource.MIXED),
+				tuple("station-origin", "station-destination", RouteSearchStatus.FOUND, EtaSource.REALTIME),
+				tuple("station-origin", "station-destination", RouteSearchStatus.FOUND, EtaSource.PLANNED)
+			);
+		assertThat(repository.loadBlockedReasonCountsForDashboard()).isEmpty();
+		assertThat(repository.loadBlockedStationCountsForDashboard(5)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("PostgreSQL 방언은 단일 창 조회와 SQL 측 차단 사유·차단 역 집계를 실행한다")
+	void postgresqlDialectUsesSingleWindowAndSqlAggregations() {
+		java.util.List<String> executedSql = new java.util.ArrayList<>();
+		var pgTemplate = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(org.springframework.jdbc.core.ConnectionCallback<T> action) {
+				return (T) com.easysubway.common.persistence.JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T query(
+				String sql,
+				org.springframework.jdbc.core.ResultSetExtractor<T> rse,
+				Object... args
+			) {
+				executedSql.add(sql);
+				try {
+					java.sql.ResultSet rs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+					java.sql.Array sqlArray = org.mockito.Mockito.mock(java.sql.Array.class);
+					org.mockito.Mockito.when(sqlArray.getArray())
+						.thenReturn(new Object[] { "LOW_DATA_CONFIDENCE" });
+					org.mockito.Mockito.when(rs.next()).thenReturn(true, false);
+					org.mockito.Mockito.when(rs.getString("origin_station_id")).thenReturn("station-a");
+					org.mockito.Mockito.when(rs.getString("destination_station_id")).thenReturn("station-b");
+					org.mockito.Mockito.when(rs.getString("status")).thenReturn("FOUND");
+					org.mockito.Mockito.when(rs.getString("eta_source")).thenReturn("REALTIME");
+					org.mockito.Mockito.when(rs.getArray("warning_codes")).thenReturn(sqlArray);
+					return rse.extractData(rs);
+				} catch (java.sql.SQLException exception) {
+					throw new IllegalStateException(exception);
+				}
+			}
+
+			@Override
+			public <T> List<T> query(
+				String sql,
+				org.springframework.jdbc.core.RowMapper<T> rowMapper,
+				Object... args
+			) {
+				executedSql.add(sql);
+				try {
+					java.sql.ResultSet rs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+					if (sql.contains("jsonb_array_elements_text")) {
+						org.mockito.Mockito.when(rs.getString("reason")).thenReturn("계단 없음 미확인");
+						org.mockito.Mockito.when(rs.getLong("reason_count")).thenReturn(4L);
+					} else {
+						org.mockito.Mockito.when(rs.getString("station_id")).thenReturn("station-a");
+						org.mockito.Mockito.when(rs.getLong("blocked_count")).thenReturn(3L);
+					}
+					return List.of(rowMapper.mapRow(rs, 0));
+				} catch (java.sql.SQLException exception) {
+					throw new IllegalStateException(exception);
+				}
+			}
+		};
+		var pgRepo = new JdbcRouteSearchRepository(pgTemplate);
+
+		var window = pgRepo.loadRouteSearchDashboardWindow().orElseThrow();
+		assertThat(window)
+			.extracting("originStationId", "destinationStationId", "status", "etaSource", "warningCodes")
+			.containsExactly(tuple(
+				"station-a", "station-b", RouteSearchStatus.FOUND, EtaSource.REALTIME,
+				List.of(RouteWarningCode.LOW_DATA_CONFIDENCE)));
+
+		var reasons = pgRepo.loadBlockedReasonCountsForDashboard();
+		assertThat(reasons).isPresent();
+		assertThat(reasons.orElseThrow())
+			.extracting("reason", "count")
+			.containsExactly(tuple("계단 없음 미확인", 4L));
+
+		var stations = pgRepo.loadBlockedStationCountsForDashboard(5);
+		assertThat(stations).isPresent();
+		assertThat(stations.orElseThrow())
+			.extracting("stationId", "blockedCount")
+			.containsExactly(tuple("station-a", 3L));
+
+		assertThat(executedSql).hasSize(3);
+		assertThat(executedSql.get(0)).contains("r.origin_station_id").contains("jsonb_array_elements");
+		assertThat(executedSql.get(1)).contains("jsonb_array_elements_text").contains("GROUP BY reason");
+		assertThat(executedSql.get(2)).contains("CROSS JOIN LATERAL").contains("GROUP BY station_id");
 	}
 
 	private RouteSearchResult directRouteSearch(
