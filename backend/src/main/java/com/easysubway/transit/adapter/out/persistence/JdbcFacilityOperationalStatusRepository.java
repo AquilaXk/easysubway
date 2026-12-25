@@ -188,7 +188,8 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 				if (observedFacilities.contains(row.facilityId())) {
 					continue;
 				}
-				if (row.source() == FacilityStatusSource.SEOUL_METRO_FEED || row.isExpiredAt(observedAt)) {
+				if (row.source() == FacilityStatusSource.SEOUL_METRO_FEED
+					|| FacilityOperationalStatusPriority.isExpiredAt(row, observedAt)) {
 					absentFeedRows.add(new Object[] {row.facilityId(), row.source().name(), timestamp(row.observedAt())});
 				} else {
 					adminVerifiedAbsent++;

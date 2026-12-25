@@ -172,10 +172,7 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		}
 		if (realtimeOrNull == null
 			|| !(realtimeOrNull.runtimeView() instanceof RaptorRealtimeRuntimeView realtimeRuntime)
-			|| realtimeRuntime.routeRuntimeView() != runtime
-			|| !realtimeOrNull.identity().equals(realtimeRuntime.identity())
-			|| !runtime.routeBundleSha256().equals(realtimeRuntime.routeBundleSha256())
-			|| runtime.generation() != realtimeRuntime.generation()) {
+			|| realtimeRuntime.routeRuntimeView() != runtime) {
 			throw new IllegalArgumentException("realtime runtime view does not match captured Journey generation");
 		}
 		return realtimeRuntime;

@@ -107,10 +107,10 @@ class FacilityOperationalStatusPriorityTest {
 			ID, FacilityOperationalState.OUT_OF_SERVICE, FacilityStatusSource.ADMIN_VERIFIED, "M", ADMIN_AT, ADMIN_AT, T1);
 		var nonExpiringAdmin = admin(FacilityOperationalState.OUT_OF_SERVICE, "M", ADMIN_AT);
 
-		assertThat(nonExpiringAdmin.isExpiredAt(T1)).isFalse();
-		assertThat(expiringAdmin.isExpiredAt(T1.minusSeconds(1))).isFalse();
-		assertThat(expiringAdmin.isExpiredAt(T1)).isTrue();
-		assertThat(expiringAdmin.isExpiredAt(T1.plusSeconds(1))).isTrue();
+		assertThat(FacilityOperationalStatusPriority.isExpiredAt(nonExpiringAdmin, T1)).isFalse();
+		assertThat(FacilityOperationalStatusPriority.isExpiredAt(expiringAdmin, T1.minusSeconds(1))).isFalse();
+		assertThat(FacilityOperationalStatusPriority.isExpiredAt(expiringAdmin, T1)).isTrue();
+		assertThat(FacilityOperationalStatusPriority.isExpiredAt(expiringAdmin, T1.plusSeconds(1))).isTrue();
 		assertThat(FacilityOperationalStatusPriority.resolveFeed(expiringAdmin, "M", T1.minusSeconds(1)))
 			.isEqualTo(FeedAction.KEEP);
 		assertThat(FacilityOperationalStatusPriority.resolveFeed(expiringAdmin, "M", T1))

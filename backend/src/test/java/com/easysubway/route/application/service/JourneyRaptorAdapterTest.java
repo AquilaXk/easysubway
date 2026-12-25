@@ -1906,7 +1906,7 @@ class JourneyRaptorAdapterTest {
 				0, 0, 0, 0, new com.easysubway.journey.application.JourneyProfileRaptorPort.NoTransfer()),
 			List.of(halfNullRide));
 		assertThatThrownBy(() -> JourneyCandidateMapper.toCandidate(
-			transferReq, EFFECTIVE, brokenItinerary, runtime.fareCatalog()))
+			transferReq, EFFECTIVE, brokenItinerary, runtime.fareCatalog(), List.of()))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("incomplete");
 	}

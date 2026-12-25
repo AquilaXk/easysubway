@@ -35,10 +35,4 @@ public record FacilityOperationalStatus(
 		Objects.requireNonNull(observedAt, "observedAt");
 		Objects.requireNonNull(updatedAt, "updatedAt");
 	}
-
-	/** 선택적 만료 시각({@code expiresAt})이 설정되어 있고 {@code now}가 만료 시각 이상이면 참이다. */
-	public boolean isExpiredAt(Instant now) {
-		Objects.requireNonNull(now, "now");
-		return expiresAt != null && !now.isBefore(expiresAt);
-	}
 }

@@ -30,6 +30,13 @@ public final class FacilityOperationalStatusPriority {
 	private FacilityOperationalStatusPriority() {
 	}
 
+	/** 선택적 만료 시각({@code expiresAt})이 설정되어 있고 {@code now}가 만료 시각 이상이면 참이다. */
+	public static boolean isExpiredAt(FacilityOperationalStatus status, Instant now) {
+		Objects.requireNonNull(status, "status");
+		Objects.requireNonNull(now, "now");
+		return status.expiresAt() != null && !now.isBefore(status.expiresAt());
+	}
+
 	public static FeedAction resolveFeed(FacilityOperationalStatus existing, String sourceCode, Instant observedAt) {
 		Objects.requireNonNull(sourceCode, "sourceCode");
 		Objects.requireNonNull(observedAt, "observedAt");
@@ -39,7 +46,7 @@ public final class FacilityOperationalStatusPriority {
 		if (existing.source() == FacilityStatusSource.SEOUL_METRO_FEED) {
 			return observedAt.isBefore(existing.observedAt()) ? FeedAction.KEEP : FeedAction.OVERWRITE;
 		}
-		if (existing.isExpiredAt(observedAt)) {
+		if (isExpiredAt(existing, observedAt)) {
 			return FeedAction.OVERWRITE;
 		}
 		if (sourceCode.equals(existing.sourceCode())) {

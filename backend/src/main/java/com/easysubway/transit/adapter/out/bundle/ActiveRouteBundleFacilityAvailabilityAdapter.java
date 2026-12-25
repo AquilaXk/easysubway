@@ -9,6 +9,7 @@ import com.easysubway.transit.adapter.out.persistence.JdbcFacilityOperationalSta
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
+import com.easysubway.transit.domain.FacilityOperationalStatusPriority;
 import com.easysubway.transit.domain.FacilityStatusSource;
 import java.time.Clock;
 import java.time.Duration;
@@ -187,7 +188,8 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 		Set<String> outOfServiceFacilityIds = new LinkedHashSet<>();
 		Set<String> internalOutOfServiceFacilityIds = new LinkedHashSet<>();
 		for (FacilityOperationalStatus status : statuses) {
-			if (status.status() != FacilityOperationalState.OUT_OF_SERVICE || status.isExpiredAt(now)) {
+			if (status.status() != FacilityOperationalState.OUT_OF_SERVICE
+				|| FacilityOperationalStatusPriority.isExpiredAt(status, now)) {
 				continue;
 			}
 			boolean adminVerified = status.source() == FacilityStatusSource.ADMIN_VERIFIED;
@@ -213,14 +215,13 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 				FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED,
 				internalBlockedEdgeIds.size(),
 				internalOutOfServiceFacilityIds.size());
-			return internalBlockedEdgeIds.isEmpty() && internalOutOfServiceFacilityIds.isEmpty()
+			return internalOutOfServiceFacilityIds.isEmpty()
 				? FacilityAvailabilityView.unavailable()
 				: FacilityAvailabilityView.unavailable(
 					Set.copyOf(internalBlockedEdgeIds), Set.copyOf(internalOutOfServiceFacilityIds));
 		}
 		Instant heartbeatAt = observed.get();
-		if (blockedEdgeIds.isEmpty() && internalBlockedEdgeIds.isEmpty()
-			&& outOfServiceFacilityIds.isEmpty() && internalOutOfServiceFacilityIds.isEmpty()) {
+		if (outOfServiceFacilityIds.isEmpty()) {
 			return FacilityAvailabilityView.empty(heartbeatAt);
 		}
 		return FacilityAvailabilityView.of(

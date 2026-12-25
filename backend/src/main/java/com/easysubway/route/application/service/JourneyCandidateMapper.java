@@ -117,16 +117,7 @@ final class JourneyCandidateMapper {
 		Map<String, OfficialFareQuote> fareQuotes
 	) {
 		Objects.requireNonNull(fareQuotes, "fareQuotes");
-		return toCandidate(request, effectiveInstant, itinerary, FareCatalog.quotesOnly(fareQuotes));
-	}
-
-	static JourneyCandidate toCandidate(
-		JourneyRequest request,
-		Instant effectiveInstant,
-		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
-		FareCatalog fareCatalog
-	) {
-		return toCandidate(request, effectiveInstant, itinerary, fareCatalog, List.of());
+		return toCandidate(request, effectiveInstant, itinerary, FareCatalog.quotesOnly(fareQuotes), List.of());
 	}
 
 	static JourneyCandidate toCandidate(
