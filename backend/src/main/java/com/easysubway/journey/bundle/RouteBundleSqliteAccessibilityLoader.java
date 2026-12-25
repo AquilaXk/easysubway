@@ -169,39 +169,42 @@ final class RouteBundleSqliteAccessibilityLoader {
 		}
 		Set<String> columns = RouteBundleSqliteSchemaReader.requireRequiredColumns(
 			connection, "facilities", FACILITIES_REQUIRED_COLUMNS);
-		boolean hasExitId = columns.contains("exit_id");
-		boolean hasFloorFrom = columns.contains("floor_from");
-		boolean hasFloorTo = columns.contains("floor_to");
-		boolean hasDescription = columns.contains("description");
-		boolean hasStatus = columns.contains("status");
-		boolean hasOperationalStatus = columns.contains("operational_status");
-		boolean hasProvenanceKind = columns.contains("provenance_kind");
-		boolean hasVerifiedAt = columns.contains("verified_at");
-		boolean hasConfidence = columns.contains("confidence");
 		var bundleFacilities = new ArrayList<RouteBundleFacilityCatalog.BundleFacility>();
 		var smrtElevatorFacilities = new ArrayList<RouteBundleFacilityCatalog.Facility>();
 		try (var statement = connection.prepareStatement("SELECT * FROM facilities ORDER BY id COLLATE BINARY");
 			var rows = statement.executeQuery()) {
+			int idIdx = rows.findColumn("id");
+			int stationIdIdx = rows.findColumn("station_id");
+			int typeIdx = rows.findColumn("type");
+			int nameIdx = rows.findColumn("name");
+			int exitIdIdx = findOptionalColumn(rows, columns, "exit_id");
+			int floorFromIdx = findOptionalColumn(rows, columns, "floor_from");
+			int floorToIdx = findOptionalColumn(rows, columns, "floor_to");
+			int descriptionIdx = findOptionalColumn(rows, columns, "description");
+			int statusIdx = findOptionalColumn(rows, columns, "status");
+			int operationalStatusIdx = findOptionalColumn(rows, columns, "operational_status");
+			int provenanceKindIdx = findOptionalColumn(rows, columns, "provenance_kind");
+			int verifiedAtIdx = findOptionalColumn(rows, columns, "verified_at");
+			int confidenceIdx = findOptionalColumn(rows, columns, "confidence");
 			while (rows.next()) {
-				String id = RouteBundleSqliteSchemaReader.requireText(rows.getString("id"), "bundle facility id");
-				String stationId = RouteBundleSqliteSchemaReader.requireText(rows.getString("station_id"), "bundle facility station");
-				String exitId = hasExitId ? rows.getString("exit_id") : null;
-				String type = RouteBundleSqliteSchemaReader.requireText(rows.getString("type"), "bundle facility type");
-				String name = RouteBundleSqliteSchemaReader.requireText(rows.getString("name"), "bundle facility name");
+				String id = RouteBundleSqliteSchemaReader.requireText(rows.getString(idIdx), "bundle facility id");
+				String stationId = RouteBundleSqliteSchemaReader.requireText(rows.getString(stationIdIdx), "bundle facility station");
+				String type = RouteBundleSqliteSchemaReader.requireText(rows.getString(typeIdx), "bundle facility type");
+				String name = RouteBundleSqliteSchemaReader.requireText(rows.getString(nameIdx), "bundle facility name");
 				var facility = new RouteBundleFacilityCatalog.BundleFacility(
 					id,
 					stationId,
-					exitId,
+					exitIdIdx > 0 ? rows.getString(exitIdIdx) : null,
 					type,
 					name,
-					hasFloorFrom ? rows.getString("floor_from") : "",
-					hasFloorTo ? rows.getString("floor_to") : "",
-					hasDescription ? rows.getString("description") : "",
-					hasStatus ? rows.getString("status") : "UNKNOWN",
-					hasOperationalStatus ? rows.getString("operational_status") : "UNKNOWN",
-					hasProvenanceKind ? rows.getString("provenance_kind") : "UNKNOWN",
-					hasVerifiedAt ? rows.getLong("verified_at") : 0L,
-					hasConfidence ? rows.getInt("confidence") : 0
+					floorFromIdx > 0 ? rows.getString(floorFromIdx) : "",
+					floorToIdx > 0 ? rows.getString(floorToIdx) : "",
+					descriptionIdx > 0 ? rows.getString(descriptionIdx) : "",
+					statusIdx > 0 ? rows.getString(statusIdx) : "UNKNOWN",
+					operationalStatusIdx > 0 ? rows.getString(operationalStatusIdx) : "UNKNOWN",
+					provenanceKindIdx > 0 ? rows.getString(provenanceKindIdx) : "UNKNOWN",
+					verifiedAtIdx > 0 ? rows.getLong(verifiedAtIdx) : 0L,
+					confidenceIdx > 0 ? rows.getInt(confidenceIdx) : 0
 				);
 				bundleFacilities.add(facility);
 				if (id.startsWith(RouteBundleFacilityCatalog.SMRT_ELEVATOR_PREFIX)) {
@@ -219,28 +222,36 @@ final class RouteBundleSqliteAccessibilityLoader {
 		}
 		Set<String> columns = RouteBundleSqliteSchemaReader.requireRequiredColumns(
 			connection, "station_exits", STATION_EXITS_REQUIRED_COLUMNS);
-		boolean hasDescription = columns.contains("description");
-		boolean hasLatitude = columns.contains("latitude");
-		boolean hasLongitude = columns.contains("longitude");
-		boolean hasElevatorConnection = columns.contains("has_elevator_connection");
-		boolean hasDataSourceType = columns.contains("data_source_type");
 		var exits = new ArrayList<RouteBundleFacilityCatalog.BundleStationExit>();
 		try (var statement = connection.prepareStatement("SELECT * FROM station_exits ORDER BY id COLLATE BINARY");
 			var rows = statement.executeQuery()) {
+			int idIdx = rows.findColumn("id");
+			int stationIdIdx = rows.findColumn("station_id");
+			int exitNumberIdx = rows.findColumn("exit_number");
+			int descriptionIdx = findOptionalColumn(rows, columns, "description");
+			int latitudeIdx = findOptionalColumn(rows, columns, "latitude");
+			int longitudeIdx = findOptionalColumn(rows, columns, "longitude");
+			int elevatorConnectionIdx = findOptionalColumn(rows, columns, "has_elevator_connection");
+			int dataSourceTypeIdx = findOptionalColumn(rows, columns, "data_source_type");
 			while (rows.next()) {
 				exits.add(new RouteBundleFacilityCatalog.BundleStationExit(
-					RouteBundleSqliteSchemaReader.requireText(rows.getString("id"), "bundle station_exit id"),
-					RouteBundleSqliteSchemaReader.requireText(rows.getString("station_id"), "bundle station_exit station"),
-					RouteBundleSqliteSchemaReader.requireText(rows.getString("exit_number"), "bundle station_exit number"),
-					hasDescription ? rows.getString("description") : "",
-					hasLatitude ? RouteBundleSqliteSchemaReader.optionalFiniteDouble(rows, "latitude") : null,
-					hasLongitude ? RouteBundleSqliteSchemaReader.optionalFiniteDouble(rows, "longitude") : null,
-					hasElevatorConnection && rows.getInt("has_elevator_connection") != 0,
-					hasDataSourceType ? rows.getString("data_source_type") : "OFFICIAL_FILE"
+					RouteBundleSqliteSchemaReader.requireText(rows.getString(idIdx), "bundle station_exit id"),
+					RouteBundleSqliteSchemaReader.requireText(rows.getString(stationIdIdx), "bundle station_exit station"),
+					RouteBundleSqliteSchemaReader.requireText(rows.getString(exitNumberIdx), "bundle station_exit number"),
+					descriptionIdx > 0 ? rows.getString(descriptionIdx) : "",
+					latitudeIdx > 0 ? RouteBundleSqliteSchemaReader.optionalFiniteDouble(rows, latitudeIdx, "latitude") : null,
+					longitudeIdx > 0 ? RouteBundleSqliteSchemaReader.optionalFiniteDouble(rows, longitudeIdx, "longitude") : null,
+					elevatorConnectionIdx > 0 && rows.getInt(elevatorConnectionIdx) != 0,
+					dataSourceTypeIdx > 0 ? rows.getString(dataSourceTypeIdx) : "OFFICIAL_FILE"
 				));
 			}
 		}
 		return List.copyOf(exits);
+	}
+
+	private static int findOptionalColumn(java.sql.ResultSet rows, Set<String> available, String column)
+		throws SQLException {
+		return available.contains(column) ? rows.findColumn(column) : -1;
 	}
 
 	static List<CarDoorHint> loadCarDoorHints(Connection connection) throws SQLException {

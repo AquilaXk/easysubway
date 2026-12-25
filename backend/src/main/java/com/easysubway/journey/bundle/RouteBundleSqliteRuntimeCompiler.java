@@ -81,7 +81,10 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	private static final List<String> TRANSIT_FREQUENCIES_COLUMNS = List.of(
 		"trip_id", "start_time_seconds", "end_time_seconds", "headway_seconds", "exact_times");
 	private static final List<String> TRANSIT_FEED_INFO_COLUMNS = List.of("id", "feed_end_date");
-	private static final int MAX_STOP_TIMES_INITIAL_CAPACITY = 4_000_000;
+	// 임의(휴리스틱) 값: transit_stop_times 사전 COUNT(*) 전체 스캔을 없애고 일반 번들의 초기 재배열을 줄인다.
+	private static final int INITIAL_STOP_TIMES_CAPACITY = 65_536;
+	// 임의(휴리스틱) 값: 읽기 전용 SQLite 컴파일 연결의 페이지 캐시 상한(16 MiB, 연결 종료 시 즉시 해제).
+	private static final String SQLITE_READONLY_CACHE_PRAGMA = "PRAGMA cache_size=-16384";
 	private static final String SELECT_TRANSIT_TRIPS_LEGACY = """
 		SELECT id, route_id, service_id, trip_headsign, direction_id, service_class, service_pattern,
 		 service_day_start_seconds FROM transit_trips ORDER BY id COLLATE BINARY
@@ -202,6 +205,8 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		Connection connection = DriverManager.getConnection("jdbc:sqlite:" + sqlite.toAbsolutePath());
 		try {
 			RouteBundleSqliteSchemaReader.execute(connection, "PRAGMA query_only=ON");
+			RouteBundleSqliteSchemaReader.execute(connection, "PRAGMA temp_store=MEMORY");
+			RouteBundleSqliteSchemaReader.execute(connection, SQLITE_READONLY_CACHE_PRAGMA);
 			RouteBundleSqliteSchemaReader.requireSqliteIntegrity(connection);
 			RouteBundleSqliteSchemaReader.requireColumns(
 				connection, "artifact_component_identity", ARTIFACT_COMPONENT_IDENTITY_COLUMNS);
@@ -497,10 +502,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 					rows.getString(6), rows.getString(7), normalizedTrainNo, serviceDayStartSeconds));
 			}
 		}
-		int stopTimeCount = RouteBundleSqliteSchemaReader.querySingleInt(
-			connection, "SELECT COUNT(*) FROM transit_stop_times");
-		var stopTimes = new ArrayList<TransitStopTime>(
-			Math.max(0, Math.min(stopTimeCount, MAX_STOP_TIMES_INITIAL_CAPACITY)));
+		var stopTimes = new ArrayList<TransitStopTime>(INITIAL_STOP_TIMES_CAPACITY);
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
 			SELECT trip_id, stop_sequence, station_id, line_id, arrival_seconds, departure_seconds,
 			 pickup_type, drop_off_type FROM transit_stop_times ORDER BY trip_id COLLATE BINARY, stop_sequence

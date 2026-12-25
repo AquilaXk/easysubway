@@ -171,8 +171,8 @@ final class RouteBundleSqliteSchemaReader {
 		}
 	}
 
-	static Double optionalFiniteDouble(ResultSet rows, String column) throws SQLException {
-		Object value = rows.getObject(column);
+	static Double optionalFiniteDouble(ResultSet rows, int columnIndex, String column) throws SQLException {
+		Object value = rows.getObject(columnIndex);
 		if (value == null) {
 			return null;
 		}
