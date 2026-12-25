@@ -420,7 +420,7 @@ class RouteTimetableRaptorPlannerAccessibleAlternativesTest {
 				stop("v1", 1, ORIGIN, "L1", 29_400), stop("v1", 2, "v", "L1", 30_000),
 				stop("x1", 1, ORIGIN, "L3", 29_400), stop("x1", 2, "x", "L3", 29_500),
 				stop("x2", 1, "x", "L4", 29_800), stop("x2", 2, "v", "L4", 29_880),
-				stop("w1", 1, "v", "L2", 30_600), stop("w1", 2, DESTINATION, "L2", 31_200)),
+				stop("w1", 1, "v", "L2", 30_780), stop("w1", 2, DESTINATION, "L2", 31_380)),
 			List.of(), List.of(), null, new LoadRouteTimetablePort.RouteAccessData(nodes, edges, rules, evidence));
 	}
 
@@ -449,7 +449,7 @@ class RouteTimetableRaptorPlannerAccessibleAlternativesTest {
 			List.of(trip("v1", "L1"), trip("w1", "L2")),
 			List.of(
 				stop("v1", 1, ORIGIN, "L1", 29_400), stop("v1", 2, "v", "L1", 30_000),
-				stop("w1", 1, "v", "L2", 30_600), stop("w1", 2, DESTINATION, "L2", 31_200)),
+				stop("w1", 1, "v", "L2", 30_780), stop("w1", 2, DESTINATION, "L2", 31_380)),
 			List.of(), List.of(), null,
 			new LoadRouteTimetablePort.RouteAccessData(nodes, junctionEdges, rules, evidence));
 	}

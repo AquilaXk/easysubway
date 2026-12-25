@@ -1083,7 +1083,7 @@ class JourneyRaptorAdapterTest {
 
 	@Test
 	void viaSearchPreservesReachableSecondLegWhenJunctionTransferExceeds180SecondsAndEarlierTripExists() {
-		var base = waypointTimetable("IN_STATION", 300, 0, 33_300, true, "STEP_FREE");
+		var base = waypointTimetable("IN_STATION", 300, 0, 33_360, true, "STEP_FREE");
 		var trips = List.of(
 			new TransitTrip("trip-first", "route-first", "daily", "station-transfer", "down", "SUBWAY", "LOCAL", "2001", 0),
 			new TransitTrip("trip-second-early", "route-second", "daily", "station-b", "down", "SUBWAY", "LOCAL", "2002-early", 0),
@@ -1091,10 +1091,10 @@ class JourneyRaptorAdapterTest {
 		var stopTimes = List.of(
 			new TransitStopTime("trip-first", 1, "station-a", "line-a", 32_400, 32_400, 0, 0),
 			new TransitStopTime("trip-first", 2, "station-transfer", "line-a", 33_000, 33_000, 0, 0),
-			new TransitStopTime("trip-second-early", 1, "station-transfer", "line-b", 33_240, 33_240, 0, 0),
-			new TransitStopTime("trip-second-early", 2, "station-b", "line-b", 33_840, 33_840, 0, 0),
-			new TransitStopTime("trip-second", 1, "station-transfer", "line-b", 33_300, 33_300, 0, 0),
-			new TransitStopTime("trip-second", 2, "station-b", "line-b", 33_900, 33_900, 0, 0));
+			new TransitStopTime("trip-second-early", 1, "station-transfer", "line-b", 33_300, 33_300, 0, 0),
+			new TransitStopTime("trip-second-early", 2, "station-b", "line-b", 33_900, 33_900, 0, 0),
+			new TransitStopTime("trip-second", 1, "station-transfer", "line-b", 33_360, 33_360, 0, 0),
+			new TransitStopTime("trip-second", 2, "station-b", "line-b", 33_960, 33_960, 0, 0));
 		var runtime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, GENERATION, new RouteTimetable(
 			base.serviceCalendars(), base.serviceCalendarDates(), base.transitRoutes(), trips, stopTimes,
 			base.transitFrequencies(), List.of(), null, base.routeAccessData()));
@@ -1108,7 +1108,7 @@ class JourneyRaptorAdapterTest {
 
 		assertThat(result.candidates()).hasSize(1);
 		var candidate = result.candidates().getFirst();
-		assertThat(candidate.plannedArrivalTime()).isEqualTo(Instant.parse("2026-07-01T00:25:00Z"));
+		assertThat(candidate.plannedArrivalTime()).isEqualTo(Instant.parse("2026-07-01T00:26:00Z"));
 		assertThat(((JourneyCandidate.Transfer) candidate.legs().get(1)).durationSeconds()).isEqualTo(300);
 	}
 
@@ -2863,14 +2863,15 @@ class JourneyRaptorAdapterTest {
 			new TransitTrip("trip-leg1", "route-a", "daily", "station-via", "down", "SUBWAY", "LOCAL", "4001", 0),
 			new TransitTrip("trip-too-soon", "route-a", "daily", "station-b", "down", "SUBWAY", "LOCAL", "4002", 0),
 			new TransitTrip("trip-valid-slack", "route-a", "daily", "station-b", "down", "SUBWAY", "LOCAL", "4003", 0));
-		// leg1 arrives at 33_000 (09:10:00). Transfer walk takes 240s (> 180s default), so 33_200 is invalid and 33_300 is valid.
+		// leg1 arrives at 33_000 (09:10:00). Transfer walk takes 288s (360m @ STANDARD) + 60s boarding slack = 348s,
+		// so 33_300 (+300s) is invalid and 33_360 (+360s) is valid.
 		var stopTimes = List.of(
 			new TransitStopTime("trip-leg1", 1, "station-a", "line-a", 32_400, 32_400, 0, 0),
 			new TransitStopTime("trip-leg1", 2, "station-via", "line-a", 33_000, 33_000, 0, 0),
-			new TransitStopTime("trip-too-soon", 1, "station-via", "line-a", 33_200, 33_200, 0, 0),
-			new TransitStopTime("trip-too-soon", 2, "station-b", "line-a", 33_500, 33_500, 0, 0),
-			new TransitStopTime("trip-valid-slack", 1, "station-via", "line-a", 33_300, 33_300, 0, 0),
-			new TransitStopTime("trip-valid-slack", 2, "station-b", "line-a", 33_900, 33_900, 0, 0));
+			new TransitStopTime("trip-too-soon", 1, "station-via", "line-a", 33_300, 33_300, 0, 0),
+			new TransitStopTime("trip-too-soon", 2, "station-b", "line-a", 33_600, 33_600, 0, 0),
+			new TransitStopTime("trip-valid-slack", 1, "station-via", "line-a", 33_360, 33_360, 0, 0),
+			new TransitStopTime("trip-valid-slack", 2, "station-b", "line-a", 33_960, 33_960, 0, 0));
 		var edges = List.of(
 			new PathwayEdge("same-line-stairs", "p-via-a", "p-via-b", 240, 360, true, true, 100,
 				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY"));
@@ -2897,7 +2898,7 @@ class JourneyRaptorAdapterTest {
 			1, 2, () -> false);
 		var standardResult = new JourneyRaptorAdapter().plan(standardReq, snapshot(runtime), EFFECTIVE, null, measurement());
 		assertThat(standardResult.candidates()).singleElement().satisfies(candidate -> {
-			assertThat(candidate.plannedArrivalTime()).isEqualTo(Instant.parse("2026-07-01T00:25:00Z"));
+			assertThat(candidate.plannedArrivalTime()).isEqualTo(Instant.parse("2026-07-01T00:26:00Z"));
 			assertThat(candidate.walkingDistanceMeters()).isEqualTo(360);
 			assertThat(candidate.accessibility().stairFree()).isFalse();
 		});
@@ -3068,6 +3069,141 @@ class JourneyRaptorAdapterTest {
 			assertThat(ride.toStationId()).isEqualTo("station-b");
 			assertThat(ride.stops()).extracting(JourneyCandidate.Stop::stationId)
 				.containsExactly("station-mid", "station-transfer", "station-b");
+		});
+	}
+
+	@Test
+	void viaSearchAllowsVerifiedTransferBelow180SecondsWhenBoardingSlackIsMetAndRejectsBelowBoardingSlack() {
+		// P1-08: 75m @ STANDARD (4500 m/h) = 60s walk + 60s boarding slack = 120s (< old 180s floor).
+		// trip-second-too-soon at +110s (< 120s) must be rejected; trip-second-ok at +120s must succeed.
+		var base = waypointTimetable("IN_STATION", 60, 75, 33_120, true, "STEP_FREE");
+		var trips = List.of(
+			new TransitTrip("trip-first", "route-first", "daily", "station-transfer", "down", "SUBWAY", "LOCAL", "6001", 0),
+			new TransitTrip("trip-second-too-soon", "route-second", "daily", "station-b", "down", "SUBWAY", "LOCAL", "6002", 0),
+			new TransitTrip("trip-second-ok", "route-second", "daily", "station-b", "down", "SUBWAY", "LOCAL", "6003", 0));
+		var stopTimes = List.of(
+			new TransitStopTime("trip-first", 1, "station-a", "line-a", 32_400, 32_400, 0, 0),
+			new TransitStopTime("trip-first", 2, "station-transfer", "line-a", 33_000, 33_000, 0, 0),
+			new TransitStopTime("trip-second-too-soon", 1, "station-transfer", "line-b", 33_110, 33_110, 0, 0),
+			new TransitStopTime("trip-second-too-soon", 2, "station-b", "line-b", 33_400, 33_400, 0, 0),
+			new TransitStopTime("trip-second-ok", 1, "station-transfer", "line-b", 33_120, 33_120, 0, 0),
+			new TransitStopTime("trip-second-ok", 2, "station-b", "line-b", 33_500, 33_500, 0, 0));
+		var runtime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, GENERATION, new RouteTimetable(
+			base.serviceCalendars(), base.serviceCalendarDates(), base.transitRoutes(), trips, stopTimes,
+			base.transitFrequencies(), List.of(), null, base.routeAccessData()));
+		var request = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b", "station-transfer",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE,
+			2, 1, () -> false);
+
+		var result = new JourneyRaptorAdapter().plan(request, snapshot(runtime), EFFECTIVE, null, measurement());
+
+		assertThat(result.candidates()).singleElement().satisfies(candidate -> {
+			assertThat(candidate.legs().get(2)).isInstanceOfSatisfying(JourneyCandidate.Ride.class, ride ->
+				assertThat(ride.tripId()).isEqualTo("trip-second-ok"));
+			assertThat(((JourneyCandidate.Transfer) candidate.legs().get(1)).durationSeconds()).isEqualTo(60);
+		});
+	}
+
+	@Test
+	void viaSearchPreservesThirdLeg1ParetoAlternativeAndDeduplicatesSharedLeg2Scan() {
+		// P1-08: leg1 has 3 Pareto alternatives at station-via:
+		//  1) 1-transfer stairs arriving at 33_000 (fastest, stairs)
+		//  2) 1-transfer step-free arriving at 33_100 (slower, step-free)
+		//  3) 0-transfer direct arriving at 33_200 (fewest transfers, step-free, line-direct)
+		// Even with alternativeCount=1, leg1 must NOT be truncated to 2; leg1 #3 (line-direct) has a
+		// 60s transfer to line-out catching an earlier train (or step-free 0-transfer + 1-transfer).
+		// Also, leg1 #1 (arr 33_000 + 160s = 33_160) and leg1 #2 (arr 33_100 + 60s = 33_160) share the
+		// exact same (leg2ReadyAt, maxTransfers2) key so leg2 scan cache hits without duplicate scan.
+		var calendar = new ServiceCalendar(
+			"daily", true, true, true, true, true, true, true,
+			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
+		var routes = List.of(
+			new TransitRoute("r-a", "line-a", "A", "A", "station-hub", "Asia/Seoul"),
+			new TransitRoute("r-b1", "line-b1", "B1", "B1", "station-via", "Asia/Seoul"),
+			new TransitRoute("r-b2", "line-b2", "B2", "B2", "station-via", "Asia/Seoul"),
+			new TransitRoute("r-direct", "line-direct", "D", "D", "station-via", "Asia/Seoul"),
+			new TransitRoute("r-out", "line-out", "O", "O", "station-b", "Asia/Seoul"));
+		var trips = List.of(
+			new TransitTrip("t-a", "r-a", "daily", "station-hub", "down", "SUBWAY", "LOCAL", "7001", 0),
+			new TransitTrip("t-b1", "r-b1", "daily", "station-via", "down", "SUBWAY", "LOCAL", "7002", 0),
+			new TransitTrip("t-b2", "r-b2", "daily", "station-via", "down", "SUBWAY", "LOCAL", "7003", 0),
+			new TransitTrip("t-direct", "r-direct", "daily", "station-via", "down", "SUBWAY", "LOCAL", "7004", 0),
+			new TransitTrip("t-out-shared", "r-out", "daily", "station-b", "down", "SUBWAY", "LOCAL", "7005", 0),
+			new TransitTrip("t-out-fast-from-direct", "r-out", "daily", "station-b", "down", "SUBWAY", "LOCAL", "7006", 0));
+		var stopTimes = List.of(
+			new TransitStopTime("t-a", 1, "station-a", "line-a", 32_400, 32_400, 0, 0),
+			new TransitStopTime("t-a", 2, "station-hub", "line-a", 32_600, 32_600, 0, 0),
+			// Leg1 #1: via stairs at hub (60s + 60s -> 32_720), arrives via at 33_000 on line-b1
+			new TransitStopTime("t-b1", 1, "station-hub", "line-b1", 32_720, 32_720, 0, 0),
+			new TransitStopTime("t-b1", 2, "station-via", "line-b1", 33_000, 33_000, 0, 0),
+			// Leg1 #2: via step-free at hub (120s + 60s -> 32_780), arrives via at 33_100 on line-b2
+			new TransitStopTime("t-b2", 1, "station-hub", "line-b2", 32_780, 32_780, 0, 0),
+			new TransitStopTime("t-b2", 2, "station-via", "line-b2", 33_100, 33_100, 0, 0),
+			// Leg1 #3: direct 0-transfer on line-direct arriving via at 33_200
+			new TransitStopTime("t-direct", 1, "station-a", "line-direct", 32_400, 32_400, 0, 0),
+			new TransitStopTime("t-direct", 2, "station-via", "line-direct", 33_200, 33_200, 0, 0),
+			// Leg2 shared: departs at 33_220 (33_160 + 60s boardingSlack) -> arrives 33_900
+			new TransitStopTime("t-out-shared", 1, "station-via", "line-out", 33_220, 33_220, 0, 0),
+			new TransitStopTime("t-out-shared", 2, "station-b", "line-out", 33_900, 33_900, 0, 0),
+			// Leg2 from direct: departs at 33_320 (33_200 + 60s + 60s) -> arrives 33_600 (EARLIEST overall!)
+			new TransitStopTime("t-out-fast-from-direct", 1, "station-via", "line-out", 33_320, 33_320, 0, 0),
+			new TransitStopTime("t-out-fast-from-direct", 2, "station-b", "line-out", 33_600, 33_600, 0, 0));
+		var nodes = List.of(
+			new PathwayNode("n-h-a", "station-hub", "line-a", "PLATFORM"),
+			new PathwayNode("n-h-b1", "station-hub", "line-b1", "PLATFORM"),
+			new PathwayNode("n-h-b2", "station-hub", "line-b2", "PLATFORM"),
+			new PathwayNode("n-v-b1", "station-via", "line-b1", "PLATFORM"),
+			new PathwayNode("n-v-b2", "station-via", "line-b2", "PLATFORM"),
+			new PathwayNode("n-v-d", "station-via", "line-direct", "PLATFORM"),
+			new PathwayNode("n-v-o", "station-via", "line-out", "PLATFORM"));
+		var edges = List.of(
+			new PathwayEdge("e-h-b1", "n-h-a", "n-h-b1", 60, 75, false, true, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY"),
+			new PathwayEdge("e-h-b2", "n-h-a", "n-h-b2", 120, 150, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"),
+			// line-b1 -> line-out: 160s (200m @ STANDARD) => 33_000 + 160 = 33_160
+			new PathwayEdge("e-v-b1", "n-v-b1", "n-v-o", 160, 200, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"),
+			// line-b2 -> line-out: 60s (75m @ STANDARD) => 33_100 + 60 = 33_160 (same Leg2ScanKey as b1!)
+			new PathwayEdge("e-v-b2", "n-v-b2", "n-v-o", 60, 75, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"),
+			// line-direct -> line-out: 60s (75m @ STANDARD) => 33_200 + 60 = 33_260
+			new PathwayEdge("e-v-d", "n-v-d", "n-v-o", 60, 75, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"));
+		var rules = List.of(
+			new TransferRule("r-h-b1", "station-hub", "line-a", "station-hub", "line-b1", "IN_STATION", 60, "e-h-b1", null, "VERIFIED"),
+			new TransferRule("r-h-b2", "station-hub", "line-a", "station-hub", "line-b2", "IN_STATION", 120, "e-h-b2", "e-h-b2", "VERIFIED"),
+			new TransferRule("r-v-b1", "station-via", "line-b1", "station-via", "line-out", "IN_STATION", 160, "e-v-b1", "e-v-b1", "VERIFIED"),
+			new TransferRule("r-v-b2", "station-via", "line-b2", "station-via", "line-out", "IN_STATION", 60, "e-v-b2", "e-v-b2", "VERIFIED"),
+			new TransferRule("r-v-d", "station-via", "line-direct", "station-via", "line-out", "IN_STATION", 60, "e-v-d", "e-v-d", "VERIFIED"));
+		var evidence = List.of(
+			new RouteEdgeEvidence("ev-h-b1", "station-hub", "line-b1", "e-h-b1", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null),
+			new RouteEdgeEvidence("ev-h-b2", "station-hub", "line-b2", "e-h-b2", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null),
+			new RouteEdgeEvidence("ev-v-b1", "station-via", "line-out", "e-v-b1", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null),
+			new RouteEdgeEvidence("ev-v-b2", "station-via", "line-out", "e-v-b2", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null),
+			new RouteEdgeEvidence("ev-v-d", "station-via", "line-out", "e-v-d", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null));
+		var runtime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, GENERATION, new RouteTimetable(
+			List.of(calendar), List.of(), routes, trips, stopTimes, List.of(), List.of(), null,
+			new LoadRouteTimetablePort.RouteAccessData(nodes, edges, rules, evidence)));
+		var request = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b", "station-via",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE,
+			2, 1, () -> false);
+
+		var result = new JourneyRaptorAdapter().plan(request, snapshot(runtime), EFFECTIVE, null, measurement());
+
+		assertThat(result.candidates()).singleElement().satisfies(candidate -> {
+			assertThat(candidate.transferCount()).isEqualTo(1);
+			assertThat(candidate.plannedArrivalTime()).isEqualTo(Instant.parse("2026-07-01T00:20:00Z"));
+			assertThat(candidate.legs().get(0)).isInstanceOfSatisfying(JourneyCandidate.Ride.class, ride ->
+				assertThat(ride.tripId()).isEqualTo("t-direct"));
+			assertThat(candidate.legs().get(2)).isInstanceOfSatisfying(JourneyCandidate.Ride.class, ride ->
+				assertThat(ride.tripId()).isEqualTo("t-out-fast-from-direct"));
 		});
 	}
 }

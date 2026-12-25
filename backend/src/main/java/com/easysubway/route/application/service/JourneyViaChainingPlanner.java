@@ -60,8 +60,8 @@ final class JourneyViaChainingPlanner {
 			requiredRequest.walkingPace(),
 			requiredRequest.mobilityProfile(),
 			requiredRequest.constraintMode(),
-			Math.min(requiredRequest.maxTransfers(), 2),
-			Math.min(requiredRequest.alternativeCount(), 2),
+			requiredRequest.maxTransfers(),
+			3,
 			requiredRequest.cancellationSignal()
 		);
 		JourneyRaptorQuery leg1Query = JourneyRaptorQuery.from(leg1Request, requiredEffectiveInstant);
@@ -86,17 +86,16 @@ final class JourneyViaChainingPlanner {
 					planned1.measurementObservation()));
 		}
 
-		List<RouteTimetableRaptorPlanner.JourneyItinerary> selectedLeg1 = itineraries1.stream().limit(2).toList();
-
 		int totalRoutes = planned1.scanMetrics().expandedRoutes();
 		int totalTrips = planned1.scanMetrics().expandedTrips();
 		int totalTransfers = planned1.scanMetrics().expandedTransfers();
 
 		List<RouteTimetableRaptorPlanner.JourneyItinerary> chainedItineraries = new ArrayList<>();
+		Map<Leg2ScanKey, Leg2ScanResult> leg2Cache = new LinkedHashMap<>();
 
 		int viaStation = timetable.stationIndex(viaStationId);
 
-		for (RouteTimetableRaptorPlanner.JourneyItinerary leg1 : selectedLeg1) {
+		for (RouteTimetableRaptorPlanner.JourneyItinerary leg1 : itineraries1) {
 			RouteTimetableRaptorPlanner.JourneyRideProjection lastRide1 = findLastRide(leg1);
 			int leg1RideCount = countRides(leg1);
 			int fromLine = timetable.lineIndex(lastRide1.lineId());
@@ -114,7 +113,7 @@ final class JourneyViaChainingPlanner {
 					requiredRequest.mobilityProfile(),
 					requiredRequest.constraintMode(),
 					maxTransfers2PassThrough,
-					requiredRequest.alternativeCount(),
+					3,
 					requiredRequest.cancellationSignal()
 				);
 				JourneyRaptorQuery passThroughQuery = JourneyRaptorQuery.from(passThroughRequest, leg1Arrival);
@@ -163,41 +162,45 @@ final class JourneyViaChainingPlanner {
 				requiredRequest, timetable, viaStation, fromLine, facilityOverlay
 			)) {
 				Instant leg2ReadyAt = leg1Arrival.plusSeconds(readySlackSeconds);
+				Leg2ScanKey scanKey = new Leg2ScanKey(leg2ReadyAt, maxTransfers2);
+				Leg2ScanResult cached = leg2Cache.get(scanKey);
+				if (cached == null) {
+					JourneyRequest leg2Request = new JourneyRequest(
+						requiredRequest.requestId(),
+						viaStationId,
+						requiredRequest.destinationStationId(),
+						null,
+						new JourneyRequest.Departure.Scheduled(leg2ReadyAt),
+						requiredRequest.timePolicy(),
+						requiredRequest.walkingPace(),
+						requiredRequest.mobilityProfile(),
+						requiredRequest.constraintMode(),
+						maxTransfers2,
+						3,
+						requiredRequest.cancellationSignal()
+					);
+					JourneyRaptorQuery leg2Query = JourneyRaptorQuery.from(leg2Request, leg2ReadyAt);
+					RaptorRealtimeOverlay realtimeOverlay2 =
+						JourneyCandidateMapper.requireRealtimeOverlay(
+							leg2Request, requiredSnapshot, routeRuntime, realtimeOrNull, leg2Query, facilityOverlay);
 
-				JourneyRequest leg2Request = new JourneyRequest(
-					requiredRequest.requestId(),
-					viaStationId,
-					requiredRequest.destinationStationId(),
-					null,
-					new JourneyRequest.Departure.Scheduled(leg2ReadyAt),
-					requiredRequest.timePolicy(),
-					requiredRequest.walkingPace(),
-					requiredRequest.mobilityProfile(),
-					requiredRequest.constraintMode(),
-					maxTransfers2,
-					requiredRequest.alternativeCount(),
-					requiredRequest.cancellationSignal()
-				);
-				JourneyRaptorQuery leg2Query = JourneyRaptorQuery.from(leg2Request, leg2ReadyAt);
-				RaptorRealtimeOverlay realtimeOverlay2 =
-					JourneyCandidateMapper.requireRealtimeOverlay(
-						leg2Request, requiredSnapshot, routeRuntime, realtimeOrNull, leg2Query, facilityOverlay);
+					RouteTimetableRaptorPlanner.JourneyPlan planned2 = planner.journeyItineraries(
+						leg2Query,
+						timetable,
+						realtimeOverlay2,
+						requiredMeasurement,
+						requiredRequest.requestId(),
+						requiredSnapshot.routeBundleSha256(),
+						requiredSnapshot.generation()
+					);
+					totalRoutes += planned2.scanMetrics().expandedRoutes();
+					totalTrips += planned2.scanMetrics().expandedTrips();
+					totalTransfers += planned2.scanMetrics().expandedTransfers();
+					cached = new Leg2ScanResult(planned2.itineraries(), realtimeOverlay2);
+					leg2Cache.put(scanKey, cached);
+				}
 
-				RouteTimetableRaptorPlanner.JourneyPlan planned2 = planner.journeyItineraries(
-					leg2Query,
-					timetable,
-					realtimeOverlay2,
-					requiredMeasurement,
-					requiredRequest.requestId(),
-					requiredSnapshot.routeBundleSha256(),
-					requiredSnapshot.generation()
-				);
-
-				totalRoutes += planned2.scanMetrics().expandedRoutes();
-				totalTrips += planned2.scanMetrics().expandedTrips();
-				totalTransfers += planned2.scanMetrics().expandedTransfers();
-
-				for (RouteTimetableRaptorPlanner.JourneyItinerary leg2 : planned2.itineraries()) {
+				for (RouteTimetableRaptorPlanner.JourneyItinerary leg2 : cached.itineraries()) {
 					RouteTimetableRaptorPlanner.JourneyRideProjection firstRide2 = findFirstRide(leg2);
 					RouteTimetableRaptorPlanner.JourneyItinerary chained = chainLegs(
 						requiredRequest,
@@ -206,7 +209,7 @@ final class JourneyViaChainingPlanner {
 						leg2,
 						lastRide1,
 						firstRide2,
-						realtimeOverlay2
+						cached.realtimeOverlay()
 					);
 					if (chained != null) {
 						chainedItineraries.add(chained);
@@ -342,7 +345,8 @@ final class JourneyViaChainingPlanner {
 			}
 		}
 
-		if (availableSlack < Math.max(duration, 180)) {
+		int boardingSlack = RouteTimetableRaptorPlanner.boardingSlackSeconds(request);
+		if (availableSlack < (long) duration + boardingSlack) {
 			return null;
 		}
 
@@ -412,7 +416,7 @@ final class JourneyViaChainingPlanner {
 		combinedLegs.addAll(leg2.legs());
 
 		JourneyProfileRaptorPort.ItineraryMetrics metrics =
-			RaptorItineraryProjector.itineraryMetrics(combinedLegs, 0);
+			RaptorItineraryProjector.itineraryMetrics(combinedLegs, boardingSlack);
 
 		boolean realtime = request.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED;
 		return new RouteTimetableRaptorPlanner.JourneyItinerary(
@@ -487,7 +491,8 @@ final class JourneyViaChainingPlanner {
 		}
 
 		JourneyProfileRaptorPort.ItineraryMetrics metrics =
-			RaptorItineraryProjector.itineraryMetrics(combinedLegs, 0);
+			RaptorItineraryProjector.itineraryMetrics(
+				combinedLegs, RouteTimetableRaptorPlanner.boardingSlackSeconds(request));
 		boolean realtime = request.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED;
 		return new RouteTimetableRaptorPlanner.JourneyItinerary(
 			leg1.serviceDate(),
@@ -507,6 +512,15 @@ final class JourneyViaChainingPlanner {
 	private record ChainedCandidate(JourneyCandidate candidate, boolean unconfirmedStairFreeTransfer) {
 	}
 
+	private record Leg2ScanKey(Instant readyAt, int maxTransfers) {
+	}
+
+	private record Leg2ScanResult(
+		List<RouteTimetableRaptorPlanner.JourneyItinerary> itineraries,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+	}
+
 	private static Set<Integer> leg2ReadySlacks(
 		JourneyRequest request,
 		RaptorCompiledTimetable timetable,
@@ -515,12 +529,11 @@ final class JourneyViaChainingPlanner {
 		RaptorRealtimeOverlay facilityOverlay
 	) {
 		Set<Integer> slacks = new LinkedHashSet<>();
-		int boardingSlack = RouteTimetableRaptorPlanner.boardingSlackSeconds(request);
-		slacks.add(Math.max(0, 180 - boardingSlack));
 		int profileBit = accessProfileBit(request.mobilityProfile(), request.constraintMode());
 		int lineCount = timetable.lineCount();
 		for (int toLine = 0; toLine < lineCount; toLine++) {
 			if (toLine == fromLine && !requiresJunctionTransition(timetable, station, fromLine, toLine)) {
+				slacks.add(0);
 				continue;
 			}
 			int transition = resolveJunctionTransition(timetable, station, fromLine, toLine, profileBit, facilityOverlay);
@@ -530,7 +543,7 @@ final class JourneyViaChainingPlanner {
 					timetable.transitionDurationSeconds(transition),
 					timetable.transitionDistanceMeters(transition)
 				);
-				slacks.add(Math.max(0, Math.max(duration, 180) - boardingSlack));
+				slacks.add(duration);
 			}
 		}
 		return slacks;
