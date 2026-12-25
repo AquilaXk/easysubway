@@ -10,6 +10,7 @@ import { LEDGER_WRITER_WORKFLOWS, REFRESH_CLAIM_PREFIXES } from "../ci/refresh-o
 import {
   SOURCE_REVERIFICATION_COVERAGE_GOLDEN_OUTPUTS,
   SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS,
+  SOURCE_REVERIFICATION_DAEGU_STATION_EXIT_LEDGER_OUTPUTS,
   SOURCE_REVERIFICATION_RECIPE_IDS,
   SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS,
   isSourceReverificationAllowedPath,
@@ -192,6 +193,15 @@ test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일, �
     assert.equal(isSourceReverificationInPlaceOutput(golden, recipeId), false, String(recipeId));
   }
   assert.equal(isSourceReverificationAllowedPath(golden), false);
+  const daeguExitLedger = "tools/datapack/release/daegu-station-exit-mapping-ledger.json";
+  assert.deepEqual([...SOURCE_REVERIFICATION_DAEGU_STATION_EXIT_LEDGER_OUTPUTS], [daeguExitLedger]);
+  assert.equal(isSourceReverificationAllowedPath(daeguExitLedger, "daegu-sources"), true);
+  assert.equal(isSourceReverificationInPlaceOutput(daeguExitLedger, "daegu-sources"), true);
+  for (const recipeId of ["daegu-accessibility", "gwangju-topology", null]) {
+    assert.equal(isSourceReverificationAllowedPath(daeguExitLedger, recipeId), false, String(recipeId));
+    assert.equal(isSourceReverificationInPlaceOutput(daeguExitLedger, recipeId), false, String(recipeId));
+  }
+  assert.equal(isSourceReverificationAllowedPath(daeguExitLedger), false);
 });
 
 test("정본 커버리지 fixture 입력을 바꾸는 recipe는 모두 골든 갱신 단계를 갖고 그 변화가 골든 해시로 드러난다", async () => {

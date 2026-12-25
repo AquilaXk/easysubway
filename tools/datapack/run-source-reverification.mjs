@@ -36,6 +36,10 @@ import { evaluateLedgerChange, parseLedgerChangePolicy } from "../ci/source-ledg
 import { ledgerHead } from "../ci/decide-source-reverification.mjs";
 import { isSourceReverificationAllowedPath, isSourceReverificationInPlaceOutput, SOURCE_EXPECTATION_CHANGED } from "../ci/source-reverification-paths.mjs";
 import { DAEGU_LINES } from "./collect-daegu-datapack-sources.mjs";
+import {
+  DAEGU_STATION_EXIT_LEDGER_PATH,
+  DAEGU_STATION_EXIT_SOURCE_ID,
+} from "./lib/daegu-station-exit-mapping-ledger.mjs";
 import { credentialForms } from "./collect-kric-station-timetables.mjs";
 import { REVERIFICATION_RECIPES, dependencyGroups } from "./source-reverification-recipes.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -397,6 +401,16 @@ async function verifyDaeguRegistration(ctx) {
     const registered = await ctx.readJson(`tools/datapack/sources/${ledgerHead(ledger, sourceId).snapshotId}.json`);
     for (const key of ["capturedAt", "rawSha256", "contentSha256"]) {
       if (!text(collected[key]) || registered[key] !== collected[key]) fail(`the registered ${sourceId} snapshot differs from the collected one in ${key}`);
+    }
+  }
+  const inventory = await ctx.readJson(INVENTORY_PATH);
+  const routeMapSource = inventory?.sources?.find(({ id }) => id === DAEGU_STATION_EXIT_SOURCE_ID);
+  const exitEvidence = routeMapSource?.stationExitAdmissionEvidence;
+  if (exitEvidence) {
+    const exitLedger = await ctx.readJson(DAEGU_STATION_EXIT_LEDGER_PATH);
+    if (routeMapSource.routeMapAdmissionEvidence?.snapshotId !== exitEvidence.snapshotId
+      || exitLedger?.snapshotId !== exitEvidence.snapshotId) {
+      fail("the Daegu station exit mapping ledger snapshotId differs from the registered admission evidence");
     }
   }
 }

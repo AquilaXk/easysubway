@@ -150,7 +150,7 @@ export const REVERIFICATION_RECIPES = Object.freeze([
     inventoryChanges: changes({
       ...Object.fromEntries(DAEGU_TOPOLOGY_SOURCE_IDS.map((id) => [id, TOPOLOGY_FIELDS])),
       ...Object.fromEntries(DAEGU_TIMETABLE_SOURCE_IDS.map((id) => [id, SCHEDULE_FIELDS])),
-      "daegu-transportation-route-map-positions": ROUTE_MAP_FIELDS,
+      "daegu-transportation-route-map-positions": [...ROUTE_MAP_FIELDS, "stationExitAdmissionEvidence"],
       ...Object.fromEntries(DAEGU_LINES.map((line) => [`molit-urban-rail-full-route-daegu-line${line}-membership`, MEMBERSHIP_FIELDS])),
     }),
     due: ledgerHead(...DAEGU_TOPOLOGY_SOURCE_IDS),

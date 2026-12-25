@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "artifactKind": "daegu-station-exit-mapping-ledger",
   "sourceId": "daegu-transportation-route-map-positions",
-  "snapshotId": "daegu-transportation-route-map-positions-8e5bcbd487c966bbc8786c00078f3bdb7cab30143a96ac474ad49f1ddcfbabf4",
+  "snapshotId": "daegu-transportation-route-map-positions-63adc58b16ea42bfbcf098e79004c553515189c9ce3d482b84a3e1735a096354",
   "exitRowsSha256": "e79f3b8673645f45ddaf63eb759a029c6b44c59e8a5224bcdca81dec1ccb785c",
   "capturedAt": "2026-07-24T03:00:00.000Z",
   "observedDataUpdatedAt": "2024-10-14",

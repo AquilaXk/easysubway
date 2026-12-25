@@ -47,8 +47,12 @@ async function runChain(temporary) {
     readJson: async (relative) => {
       const registered = prepared.flatMap(({ snapshots }) => snapshots);
       const found = registered.find((snapshot) => relative === `tools/datapack/sources/${daeguSourceSnapshotIdentity(snapshot)}.json`);
-      const real = found ? null : JSON.parse(await readFile(path.join(root, relative), "utf8"));
       if (found) return found;
+      if (relative === "tools/datapack/source-inventory.json" && prepared[0]) return prepared[0].inventory;
+      if (relative === "tools/datapack/release/daegu-station-exit-mapping-ledger.json" && prepared[0]?.dependentStationExitLedger) {
+        return JSON.parse(prepared[0].dependentStationExitLedger.bytes);
+      }
+      const real = JSON.parse(await readFile(path.join(root, relative), "utf8"));
       if (relative !== "tools/datapack/release/source-snapshots.json") return real;
       return [...real, ...registered.map((snapshot) => ({ sourceId: snapshot.sourceId, snapshotId: daeguSourceSnapshotIdentity(snapshot), previousSnapshotId: ledgerHead(real, snapshot.sourceId).snapshotId }))];
     },
@@ -79,8 +83,10 @@ test("대구 recipe: --download 수집 산출물이 등록기 입력(--input-dir
   const { files, calls, prepared, operationDir } = await runChain(temporary);
   assert.deepEqual(calls.map(({ script }) => script), ["collect-daegu-datapack-sources.mjs", "register-daegu-datapack-sources.mjs"]);
   assert.equal(prepared.length, 1);
-  const [{ snapshots, rawByDataset }] = prepared;
+  const [{ snapshots, rawByDataset, dependentSnapshot, dependentStationExitLedger }] = prepared;
   assert.equal(snapshots.length, 6);
+  assert.ok(dependentStationExitLedger);
+  assert.equal(JSON.parse(dependentStationExitLedger.bytes).snapshotId, dependentSnapshot.snapshotId);
   // 등록기가 읽은 원본은 포털에서 받은 바이트와 정확히 같다.
   for (const datasetId of DATASET_IDS) assert.ok(Buffer.from(rawByDataset.get(datasetId)).equals(files[datasetId]), datasetId);
   // 등록기가 다시 만든 snapshot은 수집기가 쓴 snapshot과 같은 원천·시각·내용을 가리킨다.

@@ -20,6 +20,10 @@ import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { compareStrings } from "./lib/ledger-admission-cli.mjs";
 import { SOURCE_REGISTRATION_OUTPUTS, createSourceRegistrationTransaction } from "./lib/source-registration-transaction.mjs";
 import { buildDaeguTopologyDependents } from "./lib/daegu-topology-dependents.mjs";
+import {
+  DAEGU_STATION_EXIT_LEDGER_PATH,
+  buildDaeguStationExitMappingLedger,
+} from "./lib/daegu-station-exit-mapping-ledger.mjs";
 import { daeguMembershipSnapshotIdentity } from "./materialize-daegu-timetable.mjs";
 import {
   preauthenticatedObjectStorageClient,
@@ -34,6 +38,11 @@ import {
 } from "./source-governance-policy.mjs";
 
 const OUTPUTS = SOURCE_REGISTRATION_OUTPUTS;
+const DAEGU_REGISTRATION_OUTPUTS = Object.freeze([
+  ...SOURCE_REGISTRATION_OUTPUTS,
+  DAEGU_STATION_EXIT_LEDGER_PATH,
+]);
+const CANONICAL_PACK_PATH = "tools/datapack/release/capital-production-canonical-pack.json";
 const MOLIT_SOURCE_ID = "molit-urban-rail-full-route";
 const MAP_SOURCE_ID = "daegu-transportation-route-map-positions";
 const SOURCE_IDS = Object.freeze(DAEGU_LINES.flatMap(({ lineNumber }) => [
@@ -217,6 +226,7 @@ export async function prepareDaeguSourceRegistration({
     registration,
     dependentSnapshot: dependents.snapshot,
     dependentInputs: dependents.inputs,
+    dependentStationExitLedger: dependents.stationExitLedger ?? null,
   };
 }
 
@@ -275,19 +285,30 @@ async function outputsFromPrepared(prepared, receipts) {
     governanceBytes,
     json(prepared.freshness),
   ];
-  return OUTPUTS.map((relative, index) => ({
+  const outputs = OUTPUTS.map((relative, index) => ({
     relative,
     bytes: values[index],
     prestateBytes: prepared.currentBytes[index],
     inputs,
   }));
+  if (prepared.dependentStationExitLedger) {
+    appendInput(inputs, prepared.dependentStationExitLedger.packInput);
+    outputs.push({
+      relative: prepared.dependentStationExitLedger.relative,
+      bytes: prepared.dependentStationExitLedger.bytes,
+      prestateBytes: prepared.dependentStationExitLedger.prestateBytes,
+      inputs,
+    });
+  }
+  return outputs;
 }
 
 const transaction = createSourceRegistrationTransaction({
   label: "Daegu six-source",
+  outputs: DAEGU_REGISTRATION_OUTPUTS,
   validateOutputs(outputs) {
     const inputs = outputs?.[0]?.inputs;
-    if (!Array.isArray(outputs) || !isDeepStrictEqual(outputs.map(({ relative }) => relative), OUTPUTS)
+    if (!Array.isArray(outputs) || !isDeepStrictEqual(outputs.map(({ relative }) => relative), DAEGU_REGISTRATION_OUTPUTS)
       || !Array.isArray(inputs) || new Set(inputs.map(({ absolute }) => absolute)).size !== inputs.length
       || outputs.some((row) => !Buffer.isBuffer(row.bytes) || !Buffer.isBuffer(row.prestateBytes) || row.inputs !== inputs)
       || inputs.some(({ absolute, bytes }) => !path.isAbsolute(absolute ?? "") || !Buffer.isBuffer(bytes))) {
@@ -338,12 +359,22 @@ export function daeguDependentRebindOutputPlan(prepared) {
     prepared.currentBytes[2],
     prepared.currentBytes[3],
   ];
-  return OUTPUTS.map((relative, index) => ({
+  const outputs = OUTPUTS.map((relative, index) => ({
     relative,
     bytes: values[index],
     prestateBytes: prepared.currentBytes[index],
     inputs,
   }));
+  if (prepared.stationExitLedger) {
+    appendInput(inputs, prepared.stationExitLedger.packInput);
+    outputs.push({
+      relative: prepared.stationExitLedger.relative,
+      bytes: prepared.stationExitLedger.bytes,
+      prestateBytes: prepared.stationExitLedger.prestateBytes,
+      inputs,
+    });
+  }
+  return outputs;
 }
 
 export async function rebindDaeguDatapackDependents(options = {}) {
@@ -481,7 +512,7 @@ async function prepareDaeguTopologyDependents({
       bytes: await readFile(absolutePath),
     };
   }));
-  return buildDaeguTopologyDependents({
+  const dependents = buildDaeguTopologyDependents({
     inventory,
     topologySnapshots,
     topologyInputs,
@@ -489,6 +520,32 @@ async function prepareDaeguTopologyDependents({
     mapSnapshotBytes: await readFile(mapSnapshotAbsolute),
     csvInputs,
   });
+  const reboundSource = select(dependents.inventory.sources, ({ id }) => id === MAP_SOURCE_ID, "Daegu route map source");
+  const exitEvidence = reboundSource.stationExitAdmissionEvidence;
+  if (!exitEvidence) return dependents;
+  const canonicalPackAbsolute = rootedInput(root, CANONICAL_PACK_PATH, "Daegu canonical pack");
+  const ledgerAbsolute = rootedInput(root, DAEGU_STATION_EXIT_LEDGER_PATH, "Daegu station exit mapping ledger");
+  const [packBytes, ledgerBytes] = await Promise.all([readFile(canonicalPackAbsolute), readFile(ledgerAbsolute)]);
+  const canonicalPack = parse(packBytes, "canonical pack");
+  const { ledger: exitLedger, hashes } = buildDaeguStationExitMappingLedger({
+    snapshot: parse(dependents.snapshot.bytes, "Daegu route map snapshot"),
+    pack: canonicalPack.packs?.[0],
+    snapshotId: dependents.snapshot.snapshotId,
+  });
+  if (hashes.mappingLedgerSha256 !== exitEvidence.mappingLedgerSha256
+    || hashes.aliasLedgerSha256 !== exitEvidence.aliasLedgerSha256
+    || hashes.dedupeLedgerSha256 !== exitEvidence.dedupeLedgerSha256) {
+    throw new Error("Daegu station exit mapping ledger hash changed during topology rebind");
+  }
+  return {
+    ...dependents,
+    stationExitLedger: {
+      relative: DAEGU_STATION_EXIT_LEDGER_PATH,
+      bytes: json(exitLedger),
+      prestateBytes: ledgerBytes,
+      packInput: { absolute: canonicalPackAbsolute, bytes: packBytes },
+    },
+  };
 }
 
 async function admittedTopologyInputs(root, inventory) {

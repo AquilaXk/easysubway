@@ -44,9 +44,13 @@ export const SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS = Object.freeze([
 
 const SNAPSHOT_FILE = /^tools\/datapack\/sources\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/u;
 const KRIC_LINE4_TIMETABLE_RECIPE_ID = "kric-line4-timetable";
+const DAEGU_SOURCES_RECIPE_ID = "daegu-sources";
 export const SOURCE_REVERIFICATION_SCHEDULE_PROVENANCE_OUTPUTS = Object.freeze([
   "tools/datapack/inputs/capital-pilot-production-source-input.json",
   "tools/datapack/release/capital-production-reviewed-pack.json",
+]);
+export const SOURCE_REVERIFICATION_DAEGU_STATION_EXIT_LEDGER_OUTPUTS = Object.freeze([
+  "tools/datapack/release/daegu-station-exit-mapping-ledger.json",
 ]);
 export const SOURCE_REVERIFICATION_COVERAGE_GOLDEN_OUTPUTS = Object.freeze([
   "tools/datapack/testdata/official-source-coverage.sha256",
@@ -68,6 +72,7 @@ export function isSourceReverificationAllowedPath(relative, recipeId = null) {
   if (typeof relative !== "string") return false;
   if (SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS.includes(relative) || SNAPSHOT_FILE.test(relative)) return true;
   if (recipeId === KRIC_LINE4_TIMETABLE_RECIPE_ID && SOURCE_REVERIFICATION_SCHEDULE_PROVENANCE_OUTPUTS.includes(relative)) return true;
+  if (recipeId === DAEGU_SOURCES_RECIPE_ID && SOURCE_REVERIFICATION_DAEGU_STATION_EXIT_LEDGER_OUTPUTS.includes(relative)) return true;
   return SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS.includes(recipeId)
     && SOURCE_REVERIFICATION_COVERAGE_GOLDEN_OUTPUTS.includes(relative);
 }
@@ -76,6 +81,7 @@ export function isSourceReverificationInPlaceOutput(relative, recipeId = null) {
   if (typeof relative !== "string") return false;
   if (SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS.includes(relative)) return true;
   if (recipeId === KRIC_LINE4_TIMETABLE_RECIPE_ID && SOURCE_REVERIFICATION_SCHEDULE_PROVENANCE_OUTPUTS.includes(relative)) return true;
+  if (recipeId === DAEGU_SOURCES_RECIPE_ID && SOURCE_REVERIFICATION_DAEGU_STATION_EXIT_LEDGER_OUTPUTS.includes(relative)) return true;
   return SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS.includes(recipeId)
     && SOURCE_REVERIFICATION_COVERAGE_GOLDEN_OUTPUTS.includes(relative);
 }

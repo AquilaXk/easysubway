@@ -64,7 +64,7 @@ const fakeLib = {
 
 // 대구 verify 단계가 읽는 "등록 출력"을 수집 snapshot에서 만든다: 원장 head 행과 그 snapshot 파일(등록기는 downloadProvenance 없이 같은 원천·시각·원본·내용으로 다시 만든다, 수집→등록 일치는 daegu-chain 테스트가 실제 등록기로 고정한다).
 const LEDGER = "tools/datapack/release/source-snapshots.json";
-function daeguRegistrationOverlay(operationDir, { mutate = (snapshot) => snapshot } = {}) {
+function daeguRegistrationOverlay(operationDir, { mutate = (snapshot) => snapshot, mutateExitLedger = null } = {}) {
   const read = async (relative) => JSON.parse(await readFile(path.join(root, relative), "utf8"));
   const collected = async () => Promise.all((await readdir(path.join(operationDir, "collected"))).map(async (name) => JSON.parse(await readFile(path.join(operationDir, "collected", name), "utf8"))));
   return async (relative) => {
@@ -78,6 +78,9 @@ function daeguRegistrationOverlay(operationDir, { mutate = (snapshot) => snapsho
       const { downloadProvenance, ...snapshot } = (await collected()).find(({ sourceId }) => sourceId === match[1]);
       return mutate(snapshot);
     }
+    if (relative === "tools/datapack/release/daegu-station-exit-mapping-ledger.json" && mutateExitLedger) {
+      return mutateExitLedger(await read(relative));
+    }
     return read(relative);
   };
 }
@@ -87,7 +90,7 @@ const ledgerHeadId = (ledger, sourceId) => {
   return rows.find((row) => !referenced.has(row.snapshotId)).snapshotId;
 };
 
-async function record(recipeId, { shared = new Map(), env = { DATA_GO_KR_SERVICE_KEY: "service-key-value", KRIC_SERVICE_KEY: "kric-key-value", SEOUL_OPENAPI_KEY: "seoul-key-value" }, mutateRegistered } = {}) {
+async function record(recipeId, { shared = new Map(), env = { DATA_GO_KR_SERVICE_KEY: "service-key-value", KRIC_SERVICE_KEY: "kric-key-value", SEOUL_OPENAPI_KEY: "seoul-key-value" }, mutateRegistered, mutateExitLedger } = {}) {
   const operationDir = path.join(temporary, `${recipeId}-${Math.random().toString(16).slice(2)}`);
   await mkdir(operationDir, { recursive: true });
   const calls = [];
@@ -96,7 +99,7 @@ async function record(recipeId, { shared = new Map(), env = { DATA_GO_KR_SERVICE
     execute: async (script, args, { env: extra = {} } = {}) => { calls.push({ script, args, env: extra }); await FAKE_EFFECTS[script]?.(args); return { stdout: "" }; },
     head: async () => HEAD, originMain: async () => MAIN,
     readJson: recipeId === "daegu-sources"
-      ? daeguRegistrationOverlay(operationDir, { mutate: mutateRegistered })
+      ? daeguRegistrationOverlay(operationDir, { mutate: mutateRegistered, mutateExitLedger })
       : async (relative) => JSON.parse(await readFile(path.join(root, relative), "utf8")),
     file: (name) => path.join(operationDir, name),
   };
@@ -292,6 +295,10 @@ test("대구 등록 출력의 capturedAt·rawSha256·contentSha256이 수집 sna
   for (const key of ["capturedAt", "rawSha256", "contentSha256"]) {
     await assert.rejects(record("daegu-sources", { mutateRegistered: (snapshot) => ({ ...snapshot, [key]: "changed" }) }), new RegExp(`differs from the collected one in ${key}`, "u"));
   }
+  await assert.rejects(
+    record("daegu-sources", { mutateExitLedger: (ledger) => ({ ...ledger, snapshotId: "daegu-transportation-route-map-positions-stale" }) }),
+    /station exit mapping ledger snapshotId differs/u,
+  );
 });
 
 test("대구 snapshot의 capturedAt이 서로 다르거나 정규형이 아니면 등록하지 않고 실패한다", async () => {
