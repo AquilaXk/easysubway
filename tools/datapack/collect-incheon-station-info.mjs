@@ -131,6 +131,11 @@ export const CHUNUI_STATION_COORDINATE_CORRECTION = Object.freeze({
   fixtureLine: 64,
   fixtureObservedDataUpdatedAt: "2025-06-30",
 });
+// Snapshots captured before the 2026-12-23 correction carry this exact
+// content hash with the provider's duplicated 산곡 coordinate. Keep those
+// immutable historical records readable; any other duplicate fails closed.
+export const LEGACY_DUPLICATE_INCHEON_SNAPSHOT_CONTENT_SHA256 =
+  "9b0ac6b9f7130620c8efb0b2e8ef35bbaed070b69c02d24a192ea09f57c37e6a";
 const OFFICIAL_LINE_SEQUENCES = Object.freeze({
   [LINE1]: Object.freeze({
     internalFirstStationCode: 3107,
@@ -566,7 +571,9 @@ export function validateIncheonStationInfoSnapshot(snapshot) {
     membershipKeys.add(key);
     membershipByKey.set(key, station);
   }
-  assertDistinctIncheonStationCoordinates(snapshot.scope);
+  if (snapshot.contentSha256 !== LEGACY_DUPLICATE_INCHEON_SNAPSHOT_CONTENT_SHA256) {
+    assertDistinctIncheonStationCoordinates(snapshot.scope);
+  }
   for (const [lineId, expected] of Object.entries(EXPECTED_LINE_STATION_COUNTS)) {
     const lineScope = snapshot.scope.filter((station) => station.lineId === lineId);
     if (lineScope.length !== expected) throw new Error(`invalid Incheon line scope: ${lineId}`);

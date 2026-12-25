@@ -9,6 +9,7 @@ import { assertErrorOmitsSecrets, defineSourceCollectionRetryTests } from "./lib
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
 
 import {
+  LEGACY_DUPLICATE_INCHEON_SNAPSHOT_CONTENT_SHA256,
   collectIncheonStationInfo,
   currentIncheonStationCodeDerivations,
   decodeIncheonStationInfoCsv,
@@ -389,6 +390,15 @@ test("인천 station-info collector는 같은 노선의 서로 다른 역이 완
     positions: duplicatedSnapshot.positions,
   })).digest("hex");
   assert.throws(() => validateIncheonStationInfoSnapshot(duplicatedSnapshot), duplicateError);
+});
+
+test("인천 station-info generic validator는 보정 전 알려진 중복 좌표 historical snapshot을 읽는다", async () => {
+  const historical = JSON.parse(await readFile(path.join(
+    root,
+    "tools/datapack/sources/incheon-transit-station-info-20261208.json",
+  )));
+  assert.equal(historical.contentSha256, LEGACY_DUPLICATE_INCHEON_SNAPSHOT_CONTENT_SHA256);
+  assert.equal(validateIncheonStationInfoSnapshot(historical), historical);
 });
 
 test("인천 station-info collector는 2026-06-30 공식 FILE의 3755 춘의 중복 좌표를 공식 fixture 좌표로 보정한다", async () => {
