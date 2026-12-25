@@ -46,7 +46,7 @@ jobs:
       - name: Provider Approval Expiry / Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Provider Approval Expiry / Check repository approvals
         id: check
@@ -96,7 +96,7 @@ jobs:
       - name: Data Pack Expiry Alert / Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Data Pack Expiry Alert / Stage product contracts
         run: node tools/datapack/stage-contracts.mjs

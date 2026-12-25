@@ -175,7 +175,7 @@ jobs:
       - name: Data Pack Mobile Compatibility / Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
       - name: Data Pack Mobile Compatibility / Validate candidate run and artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -260,7 +260,7 @@ jobs:
       - name: Android Release Artifact / Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Android Release Artifact / Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
@@ -490,7 +490,7 @@ jobs:
       - name: Android Production RC Artifact / Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Android Production RC Artifact / Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
@@ -741,7 +741,7 @@ jobs:
       - name: Play internal upload / Set up Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Play internal upload / Download production RC artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -867,7 +867,7 @@ jobs:
       - name: Backend Release Image / Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Backend Release Image / Require successful main CI
         if: ${{ github.event_name == 'push' }}

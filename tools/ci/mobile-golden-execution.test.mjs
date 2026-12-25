@@ -288,7 +288,8 @@ test("workflow pins comparison, mutation, evidence, and no baseline writes", () 
   assert.match(workflow, /runs-on: macos-15/u);
   assert.match(workflow, /flutter-version-file: \.fvmrc/u);
   assert.doesNotMatch(workflow, /flutter-version:/u);
-  assert.match(workflow, /node-version: "24"/u);
+  assert.match(workflow, /node-version-file: \.nvmrc/u);
+  assert.doesNotMatch(workflow, /node-version:/u);
   assert.match(workflow, /mobile-golden-execution\.mjs verify/u);
   assert.match(workflow, /mobile-golden-execution\.mjs verify-mutation/u);
   assert.match(workflow, /EASYSUBWAY_GOLDEN_MUTATION=true/u);
