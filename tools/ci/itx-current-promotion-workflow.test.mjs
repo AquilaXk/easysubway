@@ -33,7 +33,7 @@ test("정기 실행 변수는 코드가 켜지 않고 QA 보고 뒤 별도 설�
 
 test("트리거: 3시간마다 정기 실행과 사람 dispatch(force_collect·replay_run_id). push 트리거는 없다", () => {
   assert.deepEqual(Object.keys(workflow.on), ["schedule", "workflow_dispatch"]);
-  assert.deepEqual(workflow.on.schedule, [{ cron: "0 */3 * * *" }]);
+  assert.deepEqual(workflow.on.schedule, [{ cron: "13 */3 * * *" }]);
   const { inputs } = workflow.on.workflow_dispatch;
   assert.deepEqual(Object.keys(inputs), ["force_collect", "replay_run_id"]);
   assert.equal(inputs.force_collect.required, false);
