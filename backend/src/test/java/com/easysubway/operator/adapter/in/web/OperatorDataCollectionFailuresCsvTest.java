@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.annotation.DirtiesContext;
+import com.easysubway.support.ResetInMemoryTestState;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 	"easysubway.user.password=user-test-password"
 })
 @AutoConfigureMockMvc
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+@ResetInMemoryTestState
 @DisplayName("운영기관 데이터 수집 실패 현황 CSV")
 class OperatorDataCollectionFailuresCsvTest {
 
