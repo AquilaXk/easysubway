@@ -262,6 +262,83 @@ class Wave2bPostgresOnConflictContainerTest {
 		assertThat(mixed.etaSource()).isEqualTo(EtaSource.MIXED);
 		assertThat(fallback.etaSource()).isEqualTo(EtaSource.PLANNED_WITHOUT_REALTIME);
 		assertThat(empty.etaSource()).isEqualTo(EtaSource.PLANNED);
+
+		repository.saveRouteSearch(new RouteSearchResult(
+			"rs-blocked-1", "S1", "상록수", "S2", "사당", MobilityType.WHEELCHAIR, RouteSearchStatus.BLOCKED,
+			"L4", "4호선", 0, List.of(), List.of(),
+			List.of(" 엘리베이터 없음 ", " ", "환승 불가"), base.plusMinutes(6)));
+		repository.saveRouteSearch(new RouteSearchResult(
+			"rs-blocked-2", "S1", "상록수", "S3", "이수", MobilityType.SENIOR, RouteSearchStatus.BLOCKED,
+			"L4", "4호선", 0, List.of(), List.of(),
+			List.of("엘리베이터 없음"), base.plusMinutes(7)));
+
+		assertThat(repository.loadRouteSearchDashboardWindow().orElseThrow()).hasSize(8);
+		assertThat(repository.loadBlockedReasonCountsForDashboard()).isPresent();
+		assertThat(repository.loadBlockedReasonCountsForDashboard().orElseThrow())
+			.extracting("reason", "count")
+			.containsExactly(
+				org.assertj.core.groups.Tuple.tuple("엘리베이터 없음", 2L),
+				org.assertj.core.groups.Tuple.tuple("환승 불가", 1L));
+		assertThat(repository.loadBlockedStationCountsForDashboard(2)).isPresent();
+		assertThat(repository.loadBlockedStationCountsForDashboard(2).orElseThrow())
+			.extracting("stationId", "blockedCount")
+			.containsExactly(
+				org.assertj.core.groups.Tuple.tuple("S1", 2L),
+				org.assertj.core.groups.Tuple.tuple("S2", 1L));
+	}
+
+	@Test
+	@DisplayName("PostgreSQL saveReviewedReportIfStatus는 일반·익명화 신고 모두 단일 UPDATE RETURNING으로 처리한다")
+	void postgresSaveReviewedReportIfStatusHandlesNormalAndAnonymizedAtomically() {
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+		jdbcTemplate.update("DELETE FROM facility_report_review_audits");
+		jdbcTemplate.update("DELETE FROM facility_reports");
+		var reportRepo = new com.easysubway.report.adapter.out.persistence.JdbcFacilityReportRepository(
+			dataSource, objectKey -> {});
+		LocalDateTime createdAt = LocalDateTime.of(2026, 7, 3, 9, 0);
+		LocalDateTime reviewedAt = LocalDateTime.of(2026, 7, 3, 10, 0);
+		var submitted = new com.easysubway.report.domain.FacilityReport(
+			"pg-rep-1", "user-1", "station-1", "facility-1",
+			com.easysubway.report.domain.FacilityReportType.BROKEN, "엘리베이터 정지",
+			null, null, null, null, null, null,
+			com.easysubway.report.domain.FacilityReportStatus.SUBMITTED, createdAt, null, null);
+		reportRepo.saveReport(submitted);
+
+		var accepted = new com.easysubway.report.domain.FacilityReport(
+			submitted.id(), submitted.publicReceiptCode(), submitted.userId(),
+			submitted.stationId(), submitted.facilityId(), submitted.reportType(), submitted.description(),
+			null, null, null, null, null, null, null, null, null,
+			com.easysubway.report.domain.FacilityReportStatus.ACCEPTED, createdAt, reviewedAt, "admin-1", null, null);
+		assertThat(reportRepo.saveReviewedReportIfStatus(accepted,
+			com.easysubway.report.domain.FacilityReportStatus.SUBMITTED))
+			.hasValueSatisfying(saved -> {
+				assertThat(saved.status()).isEqualTo(com.easysubway.report.domain.FacilityReportStatus.ACCEPTED);
+				assertThat(saved.reviewedBy()).isEqualTo("admin-1");
+			});
+		// 기대 상태 불일치 시 empty 반환
+		assertThat(reportRepo.saveReviewedReportIfStatus(accepted,
+			com.easysubway.report.domain.FacilityReportStatus.SUBMITTED)).isEmpty();
+
+		// 익명화 행은 검수 시 개인정보를 복원하지 않고 운영 필드만 갱신한다.
+		var anonSubmitted = new com.easysubway.report.domain.FacilityReport(
+			"pg-rep-2", "user-2", "station-1", "facility-1",
+			com.easysubway.report.domain.FacilityReportType.BROKEN, "원본 신고 본문",
+			null, null, null, null, null, null,
+			com.easysubway.report.domain.FacilityReportStatus.SUBMITTED, createdAt, null, null);
+		reportRepo.saveReport(anonSubmitted);
+		reportRepo.anonymizeFacilityReportsByUserId("user-2");
+		var staleReview = new com.easysubway.report.domain.FacilityReport(
+			anonSubmitted.id(), anonSubmitted.publicReceiptCode(), "user-2",
+			anonSubmitted.stationId(), anonSubmitted.facilityId(), anonSubmitted.reportType(), "원본 신고 본문",
+			null, null, null, null, null, null, null, null, null,
+			com.easysubway.report.domain.FacilityReportStatus.REJECTED, createdAt, reviewedAt, "admin-1", null, null);
+		assertThat(reportRepo.saveReviewedReportIfStatus(staleReview,
+			com.easysubway.report.domain.FacilityReportStatus.SUBMITTED))
+			.hasValueSatisfying(saved -> {
+				assertThat(saved.status()).isEqualTo(com.easysubway.report.domain.FacilityReportStatus.REJECTED);
+				assertThat(saved.userId()).isEqualTo(com.easysubway.report.domain.FacilityReport.ANONYMIZED_USER_ID);
+				assertThat(saved.description()).isEqualTo("사용자 데이터 삭제로 신고 내용이 삭제되었습니다.");
+			});
 	}
 
 	private static RouteSearchResult routeWithSources(

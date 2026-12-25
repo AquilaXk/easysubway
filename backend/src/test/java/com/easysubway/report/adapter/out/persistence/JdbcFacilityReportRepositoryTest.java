@@ -481,6 +481,46 @@ class JdbcFacilityReportRepositoryTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
+	@DisplayName("PostgreSQL saveReviewedReportIfStatus는 익명화 가드와 RETURNING 단일 왕복 UPDATE를 실행한다")
+	void postgresqlSaveReviewedReportIfStatusUsesSingleRoundTripReturningUpdate() {
+		JdbcTemplate pgTemplate = mock(JdbcTemplate.class);
+		when(pgTemplate.execute(any(ConnectionCallback.class))).thenReturn(JdbcDatabaseDialect.POSTGRESQL);
+		FacilityReport input = reviewedReport("report-pg-review");
+		AtomicReference<String> capturedSql = new AtomicReference<>();
+		AtomicReference<Object[]> capturedArgs = new AtomicReference<>();
+		when(pgTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
+			.thenAnswer(invocation -> {
+				capturedSql.set(invocation.getArgument(0, String.class));
+				capturedArgs.set((Object[]) invocation.getRawArguments()[2]);
+				return java.util.List.of(input);
+			})
+			.thenReturn(java.util.List.of());
+
+		var pgRepository = new JdbcFacilityReportRepository(pgTemplate);
+
+		assertThat(pgRepository.saveReviewedReportIfStatus(input, FacilityReportStatus.SUBMITTED))
+			.contains(input);
+		assertThat(pgRepository.saveReviewedReportIfStatus(input, FacilityReportStatus.SUBMITTED))
+			.isEmpty();
+		verify(pgTemplate, times(2)).query(anyString(), any(RowMapper.class), any(Object[].class));
+		verify(pgTemplate, never()).update(anyString(), any(Object[].class));
+
+		String sql = capturedSql.get();
+		Object[] args = capturedArgs.get();
+		long placeholderCount = sql.chars().filter(ch -> ch == '?').count();
+		assertThat(sql)
+			.contains("UPDATE facility_reports")
+			.contains("FROM (SELECT ?::varchar AS anon_id) guard")
+			.contains("WHERE facility_reports.report_id = ?")
+			.contains("RETURNING facility_reports.report_id");
+		assertThat(args).hasSize((int) placeholderCount);
+		assertThat(args[20]).isEqualTo(FacilityReport.ANONYMIZED_USER_ID);
+		assertThat(args[21]).isEqualTo("report-pg-review");
+		assertThat(args[22]).isEqualTo(FacilityReportStatus.SUBMITTED.name());
+	}
+
+	@Test
 	@DisplayName("사용자 데이터 삭제 요청은 검수 완료 신고의 검수 정보를 유지한다")
 	void anonymizeFacilityReportsByUserIdKeepsReviewedReportMetadata() {
 		repository.saveReport(submittedReport("report-0", "anonymous-user-2", 8));

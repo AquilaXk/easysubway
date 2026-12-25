@@ -110,6 +110,55 @@ public class JdbcFacilityReportRepository implements
 			receipt_token_hash
 		""";
 
+	private static final String POSTGRESQL_UPDATE_REVIEWED_REPORT_SQL = """
+		UPDATE facility_reports
+		SET public_receipt_code = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.public_receipt_code ELSE ? END,
+			user_id = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.user_id ELSE ? END,
+			station_id = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.station_id ELSE ? END,
+			facility_id = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.facility_id ELSE ? END,
+			report_type = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.report_type ELSE ? END,
+			description = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.description ELSE ? END,
+			photo_file_name = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.photo_file_name ELSE ? END,
+			photo_content_type = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.photo_content_type ELSE ? END,
+			photo_object_key = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.photo_object_key ELSE ? END,
+			photo_thumbnail_object_key = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.photo_thumbnail_object_key ELSE ? END,
+			photo_sha256 = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.photo_sha256 ELSE ? END,
+			photo_size_bytes = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.photo_size_bytes ELSE ? END,
+			latitude = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.latitude ELSE ? END,
+			longitude = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.longitude ELSE ? END,
+			duplicate_of_report_id = ?,
+			status = ?,
+			reviewed_at = ?,
+			reviewed_by = ?,
+			client_submission_id = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.client_submission_id ELSE ? END,
+			receipt_token_hash = CASE WHEN facility_reports.user_id = guard.anon_id THEN facility_reports.receipt_token_hash ELSE ? END
+		FROM (SELECT ?::varchar AS anon_id) guard
+		WHERE facility_reports.report_id = ?
+			AND facility_reports.status = ?
+		RETURNING facility_reports.report_id,
+			facility_reports.public_receipt_code,
+			facility_reports.user_id,
+			facility_reports.station_id,
+			facility_reports.facility_id,
+			facility_reports.report_type,
+			facility_reports.description,
+			facility_reports.photo_file_name,
+			facility_reports.photo_content_type,
+			facility_reports.photo_object_key,
+			facility_reports.photo_thumbnail_object_key,
+			facility_reports.photo_sha256,
+			facility_reports.photo_size_bytes,
+			facility_reports.latitude,
+			facility_reports.longitude,
+			facility_reports.duplicate_of_report_id,
+			facility_reports.status,
+			facility_reports.created_at,
+			facility_reports.reviewed_at,
+			facility_reports.reviewed_by,
+			facility_reports.client_submission_id,
+			facility_reports.receipt_token_hash
+		""";
+
 	private final JdbcTemplate jdbcTemplate;
 	private final JdbcDatabaseDialect databaseDialect;
 	private final DeleteFacilityReportPhotoPort deleteFacilityReportPhotoPort;
@@ -373,6 +422,9 @@ public class JdbcFacilityReportRepository implements
 		FacilityReport report,
 		FacilityReportStatus expectedStatus
 	) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
+			return updateReviewedReportIfStatusWithPostgresql(report, expectedStatus);
+		}
 		int anonymizedUpdatedCount = updateAnonymizedReportOperationalFields(report, expectedStatus);
 		if (anonymizedUpdatedCount > 0) {
 			return loadReport(report.id());
@@ -435,6 +487,39 @@ public class JdbcFacilityReportRepository implements
 			return Optional.empty();
 		}
 		return loadReport(report.id());
+	}
+
+	private Optional<FacilityReport> updateReviewedReportIfStatusWithPostgresql(
+		FacilityReport report,
+		FacilityReportStatus expectedStatus
+	) {
+		return jdbcTemplate.query(
+			POSTGRESQL_UPDATE_REVIEWED_REPORT_SQL,
+			JdbcFacilityReportSqlSupport::mapFacilityReport,
+			report.publicReceiptCode(),
+			report.userId(),
+			report.stationId(),
+			report.facilityId(),
+			report.reportType().name(),
+			report.description(),
+			report.photoFileName(),
+			report.photoContentType(),
+			report.photoObjectKey(),
+			report.photoThumbnailObjectKey(),
+			report.photoSha256(),
+			report.photoSizeBytes(),
+			report.latitude(),
+			report.longitude(),
+			report.duplicateOfReportId(),
+			report.status().name(),
+			report.reviewedAt(),
+			report.reviewedBy(),
+			report.clientSubmissionId(),
+			report.receiptTokenHash(),
+			FacilityReport.ANONYMIZED_USER_ID,
+			report.id(),
+			expectedStatus.name()
+		).stream().findFirst();
 	}
 
 	@Override
