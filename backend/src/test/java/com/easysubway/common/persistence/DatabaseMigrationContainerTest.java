@@ -500,6 +500,77 @@ class DatabaseMigrationContainerTest {
 	}
 
 	@Test
+	@DisplayName("PostgreSQL V94와 V95는 expires_at 컬럼과 운영 성능 인덱스 4종을 유효하게 만든다")
+	void postgresqlV94AndV95AddExpiresAtAndPerformanceIndexes() {
+		String schema = "perf_operational_indexes_" + System.nanoTime();
+		var dataSource = new DriverManagerDataSource(
+			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+		flyway(dataSource, "classpath:db/migration/postgresql", schema)
+			.target(MigrationVersion.fromVersion("93"))
+			.load()
+			.migrate();
+
+		migrate(dataSource, "classpath:db/migration/postgresql", schema);
+
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+		Map<String, Object> expiresAtColumn = jdbcTemplate.queryForMap("""
+			SELECT data_type, is_nullable
+			FROM information_schema.columns
+			WHERE table_schema = ?
+				AND table_name = 'facility_operational_status'
+				AND column_name = 'expires_at'
+			""", schema);
+		assertThat(expiresAtColumn.get("data_type")).isEqualTo("timestamp with time zone");
+		assertThat(expiresAtColumn.get("is_nullable")).isEqualTo("YES");
+
+		Map<String, Map<String, Object>> indexes = new LinkedHashMap<>();
+		jdbcTemplate.query("""
+			SELECT c.relname AS index_name,
+				i.indisvalid,
+				i.indisready,
+				LOWER(pg_get_indexdef(i.indexrelid)) AS index_def,
+				LOWER(COALESCE(pg_get_expr(i.indpred, i.indrelid), '')) AS predicate
+			FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname IN (
+					'idx_push_notification_outbox_pending_claim',
+					'idx_push_notification_outbox_completed_created',
+					'idx_facility_operational_status_out_of_service',
+					'idx_admin_login_audits_occurred_at'
+				)
+			ORDER BY c.relname
+			""", rs -> {
+				Map<String, Object> row = new LinkedHashMap<>();
+				row.put("indisvalid", rs.getBoolean("indisvalid"));
+				row.put("indisready", rs.getBoolean("indisready"));
+				row.put("index_def", rs.getString("index_def"));
+				row.put("predicate", rs.getString("predicate"));
+				indexes.put(rs.getString("index_name"), row);
+			}, schema);
+
+		assertThat(indexes).containsOnlyKeys(
+			"idx_admin_login_audits_occurred_at",
+			"idx_facility_operational_status_out_of_service",
+			"idx_push_notification_outbox_completed_created",
+			"idx_push_notification_outbox_pending_claim"
+		);
+		indexes.forEach((name, row) -> {
+			assertThat(row.get("indisvalid")).as(name + " indisvalid").isEqualTo(true);
+			assertThat(row.get("indisready")).as(name + " indisready").isEqualTo(true);
+		});
+		assertThat((String) indexes.get("idx_push_notification_outbox_pending_claim").get("predicate"))
+			.contains("status").contains("'pending'");
+		assertThat((String) indexes.get("idx_push_notification_outbox_completed_created").get("predicate"))
+			.contains("status").contains("'sent'").contains("'failed'");
+		assertThat((String) indexes.get("idx_facility_operational_status_out_of_service").get("predicate"))
+			.contains("status").contains("'out_of_service'");
+		assertThat((String) indexes.get("idx_admin_login_audits_occurred_at").get("index_def"))
+			.contains("using btree (occurred_at)");
+	}
+
+	@Test
 	@DisplayName("PostgreSQL transaction 안의 동일 callback replay는 오류 없이 한 row로 수렴한다")
 	void postgresqlCallbackReplayIsIdempotentInsideTransaction() {
 		String schema = "datapack_callback_replay_" + System.nanoTime();

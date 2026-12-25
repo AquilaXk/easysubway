@@ -123,6 +123,14 @@
     {
       "file": "V93__service_notice_partial_index.sql",
       "sha256": "5729be76ac9cd9e8c3eb33d71ba17c5a521377d5ba2457fcfec50344d1653742"
+    },
+    {
+      "file": "V94__facility_operational_status_expires_at.sql",
+      "sha256": "95f7a71cb4ffdf268450d2d7abe1b83a941cea7d41a7cd4006efb744c632c1c5"
+    },
+    {
+      "file": "V95__performance_operational_indexes.sql",
+      "sha256": "74c31f047c30e28af6f9d68f9a6da70c77b004052883b6d8251923dac7e84b5c"
     }
   ],
   "allowlist": [
@@ -209,6 +217,13 @@
       "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
       "expiresAt": "2030-01-01T00:00:00.000Z",
       "sha256": "5729be76ac9cd9e8c3eb33d71ba17c5a521377d5ba2457fcfec50344d1653742"
+    },
+    {
+      "file": "V95__performance_operational_indexes.sql",
+      "reason": "push_notification_outbox 대기 클레임·완료 정리, facility_operational_status 가동불가 고속 조회, admin_login_audits 보관 정리를 위한 순수 additive 인덱스 4종을 CONCURRENTLY로 생성한다. WHERE 부분 인덱스 구문은 DDL 게이트 분류기가 지원하지 않지만 테이블·데이터·기존 인덱스를 변경하지 않는다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "74c31f047c30e28af6f9d68f9a6da70c77b004052883b6d8251923dac7e84b5c"
     }
   ]
 }
