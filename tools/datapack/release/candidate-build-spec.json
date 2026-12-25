@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261225-seq240",
-  "publishedAt": "2026-12-25T08:15:33.595Z",
-  "releaseSequence": 240,
-  "builderGitSha": "1ae55034571e11b80e5b3992c57a5ae422521872",
+  "candidateId": "nationwide-candidate-20261225-seq241",
+  "publishedAt": "2026-12-25T09:58:52.251Z",
+  "releaseSequence": 241,
+  "builderGitSha": "048488570d82c353f66aa0f8ca7c5f55703351c3",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "75a820389f686e6e2dfa3e2732ebd1966a86335d8cdb9115120444538d8d9692",
+  "fixtureSha256": "d82b1c8eee9277b50dbe32440260fb6663eed61f0c0c2cbd731c4a4032743998",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -663,8 +663,8 @@
       ]
     }
   ],
-  "sourceSnapshotSetHash": "e254d6501b3e7db43441b2482f7a872cedf62dbc75f8254b9b1cd9c6c069bf25",
-  "sourceInventorySha256": "5c4fdaefd4e9a51390f87b2d8d0a084a9b1e4e785a3de636c64fa51b67704437",
+  "sourceSnapshotSetHash": "c4b0fcdcf952b49888c420e4104291966fb5288bd143f83ef23f37c208593642",
+  "sourceInventorySha256": "d61f7465e3796f436e9309af8437c099269ed73cdf2b3b37d6081ac46ab6e2b4",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "dc14dcfd281cde8f076d2328e191c0065ac87056091ebcfd035d200eff455112"
+      "sha256": "ed2f260c2d56a839983e443a83ed55a009b95e5054040cb1dbd11b6aec3094f7"
     }
   },
   "officialOdFareEvidence": {
