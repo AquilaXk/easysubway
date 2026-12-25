@@ -109,38 +109,28 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
       if (selected == _allTerminus) {
         return l10n.stationTimetableAllDestinations;
       }
-      final base = selected.endsWith('행')
-          ? selected.substring(0, selected.length - 1)
-          : selected;
-      return l10n.realtimeDirectionBound(base);
+      return _formatBoundDestinationLabel(selected, l10n);
     }
 
-    final clean = _stripTowardAndLocalizeQualifier(direction.name, l10n);
-    const genericDirections = {
-      '상행',
-      '하행',
-      '상선',
-      '하선',
-      '내선',
-      '외선',
-      '순환',
-      '내선순환',
-      '외선순환',
-    };
-    if (clean.isNotEmpty && !genericDirections.contains(clean)) {
-      return clean.endsWith('행')
-          ? l10n.realtimeDirectionBound(clean.substring(0, clean.length - 1))
-          : clean;
+    final (:base, :qualifier) = _parseDirectionParts(direction.name);
+    if (base.isNotEmpty && !_timetableDirectionTokens.contains(base)) {
+      final formattedBase = base.endsWith('행')
+          ? _formatBoundDestinationLabel(base, l10n)
+          : base;
+      if (qualifier != null) {
+        return '$formattedBase (${_localizeDirectionToken(qualifier, l10n)})';
+      }
+      return formattedBase;
     }
 
     final destinations = direction.departures
         .map((d) => d.destination.trim())
-        .where((d) => d.isNotEmpty && !genericDirections.contains(d))
+        .where((d) => d.isNotEmpty && !_timetableDirectionTokens.contains(d))
         .toSet();
     if (destinations.isNotEmpty) {
       final last = destinations.last;
       return last.endsWith('행')
-          ? l10n.realtimeDirectionBound(last.substring(0, last.length - 1))
+          ? _formatBoundDestinationLabel(last, l10n)
           : last;
     }
     return l10n.stationTimetableAllDestinations;
@@ -224,19 +214,25 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     StationTimetableDirection direction,
     AppLocalizations l10n,
   ) {
-    final destinationLabel = departure.destinationLabelOf(l10n);
-    if (destinationLabel.isNotEmpty) {
-      return destinationLabel;
-    }
-    final fallback = direction.name.replaceAll('방면', '').trim();
-    if (fallback.isNotEmpty) {
-      if (fallback.contains('순환')) {
-        return fallback;
+    final rawDestination = departure.destination.trim();
+    if (rawDestination.isNotEmpty) {
+      if (_timetableDirectionTokens.contains(rawDestination)) {
+        return _localizeDirectionToken(rawDestination, l10n);
       }
-      final base = fallback.endsWith('행')
-          ? fallback.substring(0, fallback.length - 1)
-          : fallback;
-      return l10n.realtimeDirectionBound(base);
+      return departure.destinationLabelOf(l10n);
+    }
+    final (:base, :qualifier) = _parseDirectionParts(direction.name);
+    if (base.isNotEmpty) {
+      if (_timetableDirectionTokens.contains(base)) {
+        return _localizeDirectionToken(base, l10n);
+      }
+      if (base.contains('순환')) {
+        return base;
+      }
+      final label = qualifier != null
+          ? '$base (${_localizeDirectionToken(qualifier, l10n)})'
+          : base;
+      return _formatBoundDestinationLabel(label, l10n);
     }
     return l10n.realtimeTrainFallback;
   }
@@ -394,54 +390,81 @@ String formatStationDirectionName(
     return '';
   }
 
-  final towardMatch = _towardDirectionPattern.firstMatch(clean);
-  if (towardMatch != null) {
-    final base = towardMatch.group(1)!.trim();
-    final qualifier = towardMatch.group(2)?.trim();
-    final toward = labels.realtimeDirectionToward(
-      _localizeDirectionToken(base, labels),
-    );
-    if (qualifier != null && qualifier.isNotEmpty) {
-      return '$toward (${_localizeDirectionToken(qualifier, labels)})';
-    }
-    return toward;
-  }
-
-  final stripped = clean.replaceAll(_towardTokenPattern, ' ').trim();
-  if (stripped.isEmpty) {
+  final (:base, :qualifier) = _parseDirectionParts(clean);
+  if (base.isEmpty) {
     return '';
   }
-  return labels.realtimeDirectionToward(
-    _localizeDirectionToken(stripped, labels),
+  final toward = labels.realtimeDirectionToward(
+    _localizeDirectionToken(base, labels),
   );
+  if (qualifier != null) {
+    return '$toward (${_localizeDirectionToken(qualifier, labels)})';
+  }
+  return toward;
 }
 
-final _towardDirectionPattern = RegExp(r'^(.+?)\s*방면(?:\s*\(([^()]+)\))?$');
+const _timetableDirectionTokens = {
+  '상행',
+  '하행',
+  '상선',
+  '하선',
+  '내선',
+  '외선',
+  '순환',
+  '내선순환',
+  '외선순환',
+};
+
+final _directionQualifierPattern = RegExp(r'^(.*?)(?:\s*\(([^()]+)\))?$');
 final _towardTokenPattern = RegExp(r'\s*방면\s*');
 
-String _stripTowardAndLocalizeQualifier(String raw, AppLocalizations l10n) {
+({String base, String? qualifier}) _parseDirectionParts(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return (base: '', qualifier: null);
+  }
+  final match = _directionQualifierPattern.firstMatch(trimmed);
+  final head = (match?.group(1) ?? trimmed)
+      .replaceAll(_towardTokenPattern, ' ')
+      .trim();
+  final rawQualifier = match
+      ?.group(2)
+      ?.replaceAll(_towardTokenPattern, ' ')
+      .trim();
+  final qualifier = (rawQualifier != null && rawQualifier.isNotEmpty)
+      ? rawQualifier
+      : null;
+  if (head.isEmpty && qualifier != null) {
+    return (base: qualifier, qualifier: null);
+  }
+  return (base: head, qualifier: qualifier);
+}
+
+String _formatBoundDestinationLabel(String raw, AppLocalizations l10n) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) {
     return '';
   }
-  final towardMatch = _towardDirectionPattern.firstMatch(trimmed);
-  if (towardMatch != null) {
-    final base = towardMatch.group(1)!.trim();
-    final qualifier = towardMatch.group(2)?.trim();
-    if (qualifier != null && qualifier.isNotEmpty) {
-      return '$base (${_localizeDirectionToken(qualifier, l10n)})';
-    }
-    return base;
+  if (_timetableDirectionTokens.contains(trimmed)) {
+    return _localizeDirectionToken(trimmed, l10n);
   }
-  return trimmed.replaceAll(_towardTokenPattern, ' ').trim();
+  final base = trimmed.endsWith('행')
+      ? trimmed.substring(0, trimmed.length - 1)
+      : trimmed;
+  return l10n.realtimeDirectionBound(base);
 }
 
 String _localizeDirectionToken(String token, AppLocalizations l10n) {
+  final isKorean = l10n.localeName == 'ko';
   return switch (token) {
     '상행' => l10n.realtimeDirectionUpbound,
     '하행' => l10n.realtimeDirectionDownbound,
     '내선' => l10n.realtimeDirectionUpInner,
     '외선' => l10n.realtimeDirectionUpOuter,
+    '상선' => isKorean ? token : l10n.realtimeDirectionUpbound,
+    '하선' => isKorean ? token : l10n.realtimeDirectionDownbound,
+    '내선순환' => isKorean ? token : l10n.realtimeDirectionUpInner,
+    '외선순환' => isKorean ? token : l10n.realtimeDirectionUpOuter,
     _ => token,
   };
 }

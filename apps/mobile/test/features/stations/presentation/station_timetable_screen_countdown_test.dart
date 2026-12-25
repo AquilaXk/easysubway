@@ -819,9 +819,165 @@ void main() {
 
     expect(formatStationDirectionName('상행', l10n: en), 'To Upbound');
     expect(formatStationDirectionName('하행', l10n: ja), '下り方面');
+    expect(
+      formatStationDirectionName('교대 (외선)', l10n: en),
+      'To 교대 (Outer loop)',
+    );
+    expect(formatStationDirectionName('교대 (외선)', l10n: ja), '교대方面 (外回り)');
+    expect(formatStationDirectionName('교대 (외선)', l10n: zh), '开往교대方向 (外圈)');
+    expect(
+      formatStationDirectionName('교대 방면 (외선순환)', l10n: en),
+      'To 교대 (Outer loop)',
+    );
+    expect(formatStationDirectionName('내선순환', l10n: en), 'To Inner loop');
+    expect(formatStationDirectionName('외선순환', l10n: ja), '外回り方面');
+    expect(formatStationDirectionName('외선순환', l10n: zh), '开往外圈方向');
+    expect(formatStationDirectionName('외선순환'), '외선순환 방면');
+    expect(formatStationDirectionName('상선', l10n: en), 'To Upbound');
+    expect(formatStationDirectionName('하선', l10n: en), 'To Downbound');
+    expect(formatStationDirectionName('방면 (내선)', l10n: en), 'To Inner loop');
     expect(formatStationDirectionName('방면', l10n: en), '');
     expect(formatStationDirectionName('', l10n: en), '');
   });
+
+  testWidgets(
+    'StationTimetableScreen은 방면 없는 괄호 토큰·순환 폴백·상행 종착 선택에서도 한국어를 누출하지 않는다',
+    (tester) async {
+      const line = StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        nameEn: 'Line 2',
+        color: '#00A84D',
+        stationCode: '222',
+      );
+      const timetable = StationTimetable(
+        stationId: 'station-gangnam',
+        lineId: 'seoul-2',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '교대 (외선)',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '교대 (외선)',
+                seconds: 8 * 3600,
+                destination: '상행',
+              ),
+            ],
+          ),
+          StationTimetableDirection(
+            name: '외선순환',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '외선순환',
+                seconds: 8 * 3600 + 120,
+                destination: '',
+              ),
+            ],
+          ),
+        ],
+      );
+      final repo = _FakeTimetableRepo({
+        StationTimetableDayType.weekday: timetable,
+      });
+
+      await withClock(Clock.fixed(_kst(2026, 7, 6, 7, 50, 0)), () async {
+        for (final (
+              locale,
+              expectedParenDir,
+              expectedParenTerminus,
+              expectedOuterDir,
+              expectedOuterDest,
+              expectedUpbound,
+            )
+            in const [
+              (
+                Locale('en'),
+                'To 교대 (Outer loop)',
+                '교대 (Outer loop)',
+                'To Outer loop',
+                'Outer loop',
+                'Upbound',
+              ),
+              (Locale('ja'), '교대方面 (外回り)', '교대 (外回り)', '外回り方面', '外回り', '上り'),
+              (Locale('zh'), '开往교대方向 (外圈)', '교대 (外圈)', '开往外圈方向', '外圈', '上行'),
+            ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey('timetable-edge-${locale.languageCode}'),
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: StationTimetableScreen(
+                stationId: 'station-gangnam',
+                stationName: '강남',
+                lines: const [line],
+                repository: repo,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('stationTimetableDirection-교대 (외선)')),
+              matching: find.text(expectedParenDir),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(
+                const Key('stationTimetableTerminusDropdown-교대 (외선)'),
+              ),
+              matching: find.text(expectedParenTerminus),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('stationTimetableDirection-외선순환')),
+              matching: find.text(expectedOuterDir),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text(expectedOuterDest), findsOneWidget);
+          expect(find.text('외선순환'), findsNothing);
+          expect(find.text('교대 (외선)'), findsNothing);
+
+          final dropdownFinder = find.byKey(
+            const Key('stationTimetableTerminusDropdown-교대 (외선)'),
+          );
+          await tester.tap(dropdownFinder);
+          await tester.pumpAndSettle();
+
+          final upboundMenuItem = find.byKey(
+            const Key('stationTimetableTerminusItem-상행'),
+          );
+          expect(
+            find.descendant(
+              of: upboundMenuItem,
+              matching: find.text(expectedUpbound),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(upboundMenuItem);
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: dropdownFinder,
+              matching: find.text(expectedUpbound),
+            ),
+            findsOneWidget,
+          );
+          expect(find.textContaining('To 상'), findsNothing);
+          expect(find.textContaining('상行き'), findsNothing);
+          expect(find.textContaining('开往상'), findsNothing);
+        }
+      });
+    },
+  );
 
   testWidgets('StationTimetableScreen은 비한국어 로케일에서 방면명과 선택한 종착역 필터를 번역해 표시한다', (
     tester,

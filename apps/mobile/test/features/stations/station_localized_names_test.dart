@@ -177,6 +177,19 @@ void main() {
     expect(emptyNameExit.displayNameOf(ja), '2番出口');
     expect(emptyNameExit.displayNameOf(zh), '2号出口');
 
+    const paddedNumberExit = StationExitInfo(
+      id: 'exit-3',
+      stationId: 'station-sangnoksu',
+      exitNumber: ' 3 ',
+      name: '3번 출구',
+      hasElevatorConnection: false,
+      dataConfidence: 'HIGH',
+    );
+    expect(paddedNumberExit.displayNameOf(ko), '3번 출구');
+    expect(paddedNumberExit.displayNameOf(en), '3 Exit');
+    expect(paddedNumberExit.displayNameOf(ja), '3番出口');
+    expect(paddedNumberExit.displayNameOf(zh), '3号出口');
+
     const mapStation = NetworkMapStation(
       id: 'st-1',
       nameKo: '강남',

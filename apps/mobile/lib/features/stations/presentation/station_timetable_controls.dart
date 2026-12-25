@@ -515,11 +515,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
           PopupMenuItem(
             key: Key('stationTimetableTerminusItem-$dest'),
             value: dest,
-            child: Text(
-              l10n.realtimeDirectionBound(
-                dest.endsWith('행') ? dest.substring(0, dest.length - 1) : dest,
-              ),
-            ),
+            child: Text(_formatBoundDestinationLabel(dest, l10n)),
           ),
       ],
       child: dropdownChild,

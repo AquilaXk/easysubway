@@ -775,4 +775,154 @@ void main() {
       expect(find.text('하행 방면'), findsNothing);
     }
   });
+
+  testWidgets('비한국어 로케일에서 내선·외선순환·행 접미 행선지 및 빈 direction 상행 폴백이 깨지지 않는다', (
+    tester,
+  ) async {
+    for (final (
+          locale,
+          inner,
+          outer,
+          towardInner,
+          towardOuter,
+          innerSemantics,
+          outerSemantics,
+          boundSemantics,
+        )
+        in const [
+          (
+            Locale('en'),
+            'Inner loop',
+            'Outer loop',
+            'To Inner loop',
+            'To Outer loop',
+            'To Inner loop, Inner loop 2 min',
+            'To Outer loop, Outer loop 4 min',
+            'To Banwol, To 사당 3 min',
+          ),
+          (
+            Locale('ja'),
+            '内回り',
+            '外回り',
+            '内回り方面',
+            '外回り方面',
+            '内回り方面, 内回り 2分',
+            '外回り方面, 外回り 4分',
+            'Banwol方面, 사당行き 3分',
+          ),
+          (
+            Locale('zh'),
+            '内圈',
+            '外圈',
+            '开往内圈方向',
+            '开往外圈方向',
+            '开往内圈方向, 内圈 2分钟',
+            '开往外圈方向, 外圈 4分钟',
+            '开往Banwol方向, 开往사당 3分钟',
+          ),
+        ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey('nearby-loop-${locale.languageCode}'),
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: NearbyArrivalPanel(
+              data: NearbyArrivalPanelData(
+                status: NearbyArrivalPanelStatus.fresh,
+                arrivals: [
+                  NearbyArrivalData(
+                    direction: '내선순환',
+                    destination: '',
+                    etaSeconds: 120,
+                    message: '',
+                  ),
+                  NearbyArrivalData(
+                    direction: '외선순환',
+                    destination: '',
+                    etaSeconds: 240,
+                    message: '',
+                  ),
+                ],
+              ),
+              leftName: null,
+              rightName: null,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(towardInner), findsOneWidget);
+      expect(find.text(towardOuter), findsOneWidget);
+      expect(find.text(inner), findsOneWidget);
+      expect(find.text(outer), findsOneWidget);
+      expect(find.text('내선순환'), findsNothing);
+      expect(find.text('외선순환'), findsNothing);
+      expect(find.bySemanticsLabel(innerSemantics), findsOneWidget);
+      expect(find.bySemanticsLabel(outerSemantics), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey('nearby-bound-suffix-${locale.languageCode}'),
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: NearbyArrivalPanel(
+              data: NearbyArrivalPanelData(
+                status: NearbyArrivalPanelStatus.fresh,
+                arrivals: [
+                  NearbyArrivalData(
+                    direction: '상행',
+                    destination: '사당행',
+                    etaSeconds: 180,
+                    message: '',
+                  ),
+                ],
+              ),
+              leftName: 'Banwol',
+              rightName: 'Handaeap',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel(boundSemantics), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('사당행')), findsNothing);
+    }
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        key: ValueKey('nearby-empty-direction-upbound-en'),
+        locale: Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: NearbyArrivalPanel(
+            data: NearbyArrivalPanelData(
+              status: NearbyArrivalPanelStatus.fresh,
+              arrivals: [
+                NearbyArrivalData(
+                  direction: '',
+                  destination: '상행',
+                  etaSeconds: 60,
+                  message: '',
+                ),
+              ],
+            ),
+            leftName: null,
+            rightName: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('To Upbound'), findsOneWidget);
+    expect(find.text('Upbound'), findsOneWidget);
+    expect(find.text('To 상'), findsNothing);
+  });
 }

@@ -61,7 +61,7 @@ class StationExitInfo {
   final String? nearbyDoorHint;
 
   static String defaultNameOf(String exitNumber, AppLocalizations l10n) =>
-      '$exitNumber${l10n.stationExitNumberSuffix}';
+      '${exitNumber.trim()}${l10n.stationExitNumberSuffix}';
 
   static String defaultKoreanName(String exitNumber) =>
       defaultNameOf(exitNumber, _koL10n);
