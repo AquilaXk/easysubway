@@ -151,3 +151,70 @@ tests:
       - eval_time: 22m
         alertname: AlertmanagerFailedToSendAlerts
         exp_alerts: []
+
+  - interval: 5m
+    name: Homeserver backup staleness alerts fire when heartbeat exceeds 36 hours
+    input_series:
+      - series: 'easysubway_backup_last_success_timestamp_seconds{target="postgres"}'
+        values: '0x450'
+      - series: 'easysubway_backup_last_success_timestamp_seconds{target="object-storage"}'
+        values: '0x450'
+      - series: 'easysubway_backup_last_success_timestamp_seconds{target="report-photos"}'
+        values: '0x450'
+    alert_rule_test:
+      - eval_time: 37h
+        alertname: HomeserverPostgresBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-homeserver-backup
+            exp_annotations:
+              summary: Homeserver PostgreSQL backup is older than 36 hours
+              description: easysubway_backup_last_success_timestamp_seconds{target="postgres"} has not advanced within 36 hours (24h RPO + 12h grace).
+              title_ko: "홈서버 PostgreSQL 백업 지연(36시간 초과)"
+              impact_ko: "정기 DB 백업이 실패하거나 멈춰 RPO 24시간을 초과할 위험이 있습니다."
+              action_ko: "k3s postgres-backup CronJob 로그와 postgres-backups PVC 용량·상태를 확인하세요."
+      - eval_time: 37h
+        alertname: HomeserverObjectStorageBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-homeserver-backup
+            exp_annotations:
+              summary: Homeserver object-storage backup is older than 36 hours
+              description: easysubway_backup_last_success_timestamp_seconds{target="object-storage"} has not advanced within 36 hours (24h RPO + 12h grace).
+              title_ko: "홈서버 오브젝트 스토리지 백업 지연(36시간 초과)"
+              impact_ko: "데이터팩·제보 사진 증분 미러 백업이 중단돼 복구 지점이 오래되었습니다."
+              action_ko: "k3s object-storage-backup CronJob 로그와 백업 대상 볼륨(PVC 또는 외장디스크) 상태를 확인하세요."
+      - eval_time: 37h
+        alertname: HomeserverReportPhotoBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-homeserver-backup
+            exp_annotations:
+              summary: Homeserver report-photo bucket backup is older than 36 hours
+              description: easysubway_backup_last_success_timestamp_seconds{target="report-photos"} has not advanced within 36 hours.
+              title_ko: "홈서버 제보 사진 백업 지연(36시간 초과)"
+              impact_ko: "사용자 시설 제보 사진 버킷 백업이 최신 상태가 아닙니다."
+              action_ko: "object-storage-backup CronJob의 EASYSUBWAY_REPORT_UPLOAD_BUCKET 설정과 로그를 확인하세요."
+
+  - interval: 5m
+    name: Homeserver backup staleness alerts stay silent when heartbeat is fresh
+    input_series:
+      - series: 'easysubway_backup_last_success_timestamp_seconds{target="postgres"}'
+        values: '100000x450'
+      - series: 'easysubway_backup_last_success_timestamp_seconds{target="object-storage"}'
+        values: '100000x450'
+      - series: 'easysubway_backup_last_success_timestamp_seconds{target="report-photos"}'
+        values: '100000x450'
+    alert_rule_test:
+      - eval_time: 37h
+        alertname: HomeserverPostgresBackupStale
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: HomeserverObjectStorageBackupStale
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: HomeserverReportPhotoBackupStale
+        exp_alerts: []

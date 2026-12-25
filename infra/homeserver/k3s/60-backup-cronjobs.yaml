@@ -83,16 +83,21 @@ spec:
                   ts="$(date -u +%Y%m%dT%H%M%SZ)"
                   tmp="/backups/easysubway-postgres-${ts}.dump.tmp"
                   out="/backups/easysubway-postgres-${ts}.dump"
-                  trap 'rm -f "${tmp}"' EXIT
+                  hb_tmp="/backups/.postgres-backup-heartbeat.prom.tmp.$$"
+                  trap 'rm -f "${tmp}" "${hb_tmp}"' EXIT
                   pg_dump --format=custom --no-owner --no-privileges -U "${POSTGRES_USER}" "${POSTGRES_DB}" > "${tmp}"
                   test -s "${tmp}"
                   pg_restore --list "${tmp}" >/dev/null
                   mv "${tmp}" "${out}"
                   sha256sum "${out}" > "${out}.sha256"
                   chmod 600 "${out}" "${out}.sha256"
-                  trap - EXIT
                   find /backups -maxdepth 1 -type f \( -name 'easysubway-postgres-*.dump' -o -name 'easysubway-postgres-*.dump.sha256' \) -mtime +30 -delete
-                  printf 'k3s postgres backup complete: %s\n' "${out}"
+                  backup_epoch="$(date +%s)"
+                  printf '# HELP easysubway_backup_last_success_timestamp_seconds Unix timestamp of the last verified homeserver backup completion.\n# TYPE easysubway_backup_last_success_timestamp_seconds gauge\neasysubway_backup_last_success_timestamp_seconds{target="postgres"} %s\n' "${backup_epoch}" > "${hb_tmp}"
+                  chmod 600 "${hb_tmp}"
+                  mv -f "${hb_tmp}" "/backups/.postgres-backup-heartbeat.prom"
+                  trap - EXIT
+                  printf 'k3s postgres backup complete: %s (epoch=%s)\n' "${out}" "${backup_epoch}"
               resources:
                 requests: {cpu: 100m, memory: 256Mi}
                 limits: {memory: 1Gi, ephemeral-storage: 1Gi}
@@ -269,6 +274,8 @@ spec:
               image: ghcr.io/aquilaxk/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
               envFrom:
                 - secretRef: {name: object-storage-credentials}
+                - configMapRef: {name: object-storage-backup-config, optional: true}
+                - secretRef: {name: homeserver-secondary-backup-target, optional: true}
               env:
                 - {name: HOME, value: /tmp}
                 - {name: MC_CONFIG_DIR, value: /tmp/mc}
@@ -284,10 +291,40 @@ spec:
                   esac
                   test -n "${MINIO_ROOT_USER:-}" && test -n "${MINIO_ROOT_PASSWORD:-}" || { echo "source object storage credentials missing" >&2; exit 1; }
                   umask 077
+                  validate_bucket_name() {
+                    b="$1"
+                    label="$2"
+                    case "${b}" in
+                      ""|?|??|*[!a-z0-9.-]*|-*|*-|.*|*.|*..*)
+                        printf 'invalid %s bucket name: %s\n' "${label}" "${b}" >&2
+                        exit 1
+                        ;;
+                    esac
+                    if [ "${#b}" -gt 63 ]; then
+                      printf 'invalid %s bucket name length: %s\n' "${label}" "${b}" >&2
+                      exit 1
+                    fi
+                  }
+                  verify_mc_diff() {
+                    src_ref="$1"
+                    dst_ref="$2"
+                    diff_label="$3"
+                    v_rc=0
+                    v_out="$(mc diff "${src_ref}" "${dst_ref}")" || v_rc=$?
+                    if [ "${v_rc}" -ne 0 ]; then
+                      if [ -n "${v_out}" ]; then
+                        printf '%s checksum diff:\n%s\n' "${diff_label}" "${v_out}" >&2
+                      else
+                        printf 'mc diff failed during %s: exit_code=%s\n' "${diff_label}" "${v_rc}" >&2
+                      fi
+                      exit 1
+                    fi
+                    test -z "${v_out}" || { printf '%s checksum diff:\n%s\n' "${diff_label}" "${v_out}" >&2; exit 1; }
+                  }
                   backup_dir="/backups/${MINIO_BACKUP_TARGET}/easysubway-datapacks"
                   mkdir -p "${backup_dir}"
                   mc alias set source http://object-storage:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" >/dev/null
-                  # 증분 미러: 변경분만 온노드 백업 PVC에 복제한다.
+                  # 증분 미러: 변경분만 온노드 백업 PVC 또는 외장디스크 마운트에 복제한다.
                   mc mirror --preserve --remove source/easysubway-datapacks "${backup_dir}" >/dev/null
                   # 체크섬(ETag/크기) 검증: 차이가 있으면 목록을 출력하고, 명령 자체가 오류로 종료했는데 출력도 없으면
                   # 빈 출력으로 통과시키지 않고 Fail-Closed 종료한다.
@@ -302,7 +339,114 @@ spec:
                     exit 1
                   fi
                   test -z "${diff_output}" || { printf 'object storage backup checksum diff:\n%s\n' "${diff_output}" >&2; exit 1; }
-                  printf 'k3s object storage mirror backup complete: bucket=easysubway-datapacks retention_days=30 rpo_hours=24\n'
+
+                  # 시설 제보 사진 버킷(EASYSUBWAY_REPORT_UPLOAD_BUCKET)이 설정되고 datapack 버킷과 다르면 함께 미러·검증한다.
+                  report_bucket="${EASYSUBWAY_REPORT_UPLOAD_BUCKET:-}"
+                  report_mirrored=0
+                  report_status="skipped"
+                  if [ -n "${report_bucket}" ]; then
+                    validate_bucket_name "${report_bucket}" "EASYSUBWAY_REPORT_UPLOAD_BUCKET"
+                    if [ "${report_bucket}" != "easysubway-datapacks" ]; then
+                      report_backup_dir="/backups/${MINIO_BACKUP_TARGET}/${report_bucket}"
+                      mkdir -p "${report_backup_dir}"
+                      mc mirror --preserve --remove "source/${report_bucket}" "${report_backup_dir}" >/dev/null
+                      verify_mc_diff "source/${report_bucket}" "${report_backup_dir}" "report photo bucket backup"
+                      report_mirrored=1
+                      report_status="${report_bucket}"
+                    else
+                      report_status="same-as-datapacks"
+                    fi
+                  fi
+
+                  # 선택적 홈서버 보조 백업 훅(외장 USB/NAS 하위 디렉터리 dir 또는 홈 NAS/보조 S3 s3, 클라우드 의존성 없음).
+                  # 미설정(또는 disabled)이면 무동작 통과하고, 활성화 시 누락·검증 실패는 모두 Fail-Closed로 중단한다.
+                  secondary_mode="${EASYSUBWAY_SECONDARY_BACKUP_MODE:-disabled}"
+                  secondary_mirrored=0
+                  secondary_status="disabled"
+                  case "${secondary_mode}" in
+                    ""|disabled)
+                      secondary_status="disabled"
+                      ;;
+                    dir)
+                      sec_subdir="${EASYSUBWAY_SECONDARY_BACKUP_SUBDIR:-}"
+                      case "${sec_subdir}" in
+                        ""|*[!a-z0-9._-]*|.*|*..*)
+                          echo "invalid EASYSUBWAY_SECONDARY_BACKUP_SUBDIR for secondary dir backup" >&2
+                          exit 1
+                          ;;
+                      esac
+                      if [ "${sec_subdir}" = "${MINIO_BACKUP_TARGET}" ]; then
+                        echo "EASYSUBWAY_SECONDARY_BACKUP_SUBDIR must differ from MINIO_BACKUP_TARGET" >&2
+                        exit 1
+                      fi
+                      sec_root="/backups/${sec_subdir}"
+                      if [ -L "${sec_root}" ] || [ ! -d "${sec_root}" ]; then
+                        printf 'secondary backup directory missing or symlink: %s\n' "${sec_root}" >&2
+                        exit 1
+                      fi
+                      sec_dp_dir="${sec_root}/easysubway-datapacks"
+                      mkdir -p "${sec_dp_dir}"
+                      mc mirror --preserve --remove source/easysubway-datapacks "${sec_dp_dir}" >/dev/null
+                      verify_mc_diff source/easysubway-datapacks "${sec_dp_dir}" "secondary dir datapack backup"
+                      if [ "${report_mirrored}" -eq 1 ]; then
+                        sec_rp_dir="${sec_root}/${report_bucket}"
+                        mkdir -p "${sec_rp_dir}"
+                        mc mirror --preserve --remove "source/${report_bucket}" "${sec_rp_dir}" >/dev/null
+                        verify_mc_diff "source/${report_bucket}" "${sec_rp_dir}" "secondary dir report photo backup"
+                      fi
+                      secondary_mirrored=1
+                      secondary_status="dir:${sec_subdir}"
+                      ;;
+                    s3)
+                      sec_endpoint="${EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT:-}"
+                      sec_bucket="${EASYSUBWAY_SECONDARY_BACKUP_BUCKET:-}"
+                      sec_access="${EASYSUBWAY_SECONDARY_BACKUP_ACCESS_KEY:-}"
+                      sec_secret="${EASYSUBWAY_SECONDARY_BACKUP_SECRET_KEY:-}"
+                      case "${sec_endpoint}" in
+                        http://*|https://*) ;;
+                        *) echo "EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT must start with http:// or https://" >&2; exit 1 ;;
+                      esac
+                      validate_bucket_name "${sec_bucket}" "EASYSUBWAY_SECONDARY_BACKUP_BUCKET"
+                      test -n "${sec_access}" && test -n "${sec_secret}" || {
+                        echo "secondary s3 backup target credentials missing" >&2
+                        exit 1
+                      }
+                      mc alias set secondary "${sec_endpoint}" "${sec_access}" "${sec_secret}" >/dev/null
+                      mc mirror --preserve --remove source/easysubway-datapacks "secondary/${sec_bucket}/easysubway-datapacks" >/dev/null
+                      verify_mc_diff source/easysubway-datapacks "secondary/${sec_bucket}/easysubway-datapacks" "secondary s3 datapack backup"
+                      if [ "${report_mirrored}" -eq 1 ]; then
+                        mc mirror --preserve --remove "source/${report_bucket}" "secondary/${sec_bucket}/${report_bucket}" >/dev/null
+                        verify_mc_diff "source/${report_bucket}" "secondary/${sec_bucket}/${report_bucket}" "secondary s3 report photo backup"
+                      fi
+                      secondary_mirrored=1
+                      secondary_status="s3:${sec_bucket}"
+                      ;;
+                    *)
+                      printf 'invalid EASYSUBWAY_SECONDARY_BACKUP_MODE: %s (expected disabled|dir|s3)\n' "${secondary_mode}" >&2
+                      exit 1
+                      ;;
+                  esac
+
+                  # 모든 백업·체크섬 검증 통과 후에만 Dead-Man's-Switch 하트비트 메트릭을 원자적으로 갱신한다.
+                  backup_epoch="$(date +%s)"
+                  hb_file="/backups/${MINIO_BACKUP_TARGET}/.object-storage-backup-heartbeat.prom"
+                  hb_tmp="${hb_file}.tmp.$$"
+                  trap 'rm -f "${hb_tmp}"' EXIT
+                  {
+                    printf '# HELP easysubway_backup_last_success_timestamp_seconds Unix timestamp of the last verified homeserver backup completion.\n'
+                    printf '# TYPE easysubway_backup_last_success_timestamp_seconds gauge\n'
+                    printf 'easysubway_backup_last_success_timestamp_seconds{target="object-storage"} %s\n' "${backup_epoch}"
+                    if [ "${report_mirrored}" -eq 1 ]; then
+                      printf 'easysubway_backup_last_success_timestamp_seconds{target="report-photos"} %s\n' "${backup_epoch}"
+                    fi
+                    if [ "${secondary_mirrored}" -eq 1 ]; then
+                      printf 'easysubway_backup_last_success_timestamp_seconds{target="secondary"} %s\n' "${backup_epoch}"
+                    fi
+                  } > "${hb_tmp}"
+                  chmod 600 "${hb_tmp}"
+                  mv -f "${hb_tmp}" "${hb_file}"
+                  trap - EXIT
+                  printf 'k3s object storage mirror backup complete: bucket=easysubway-datapacks report_bucket=%s secondary=%s epoch=%s retention_days=30 rpo_hours=24\n' "${report_status}" "${secondary_status}" "${backup_epoch}"
               resources:
                 requests: {cpu: 100m, memory: 128Mi}
                 limits: {memory: 512Mi, ephemeral-storage: 1Gi}

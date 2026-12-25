@@ -177,6 +177,10 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /CloudflaredTunnelNoHealthyConnections/);
   assert.match(k3sAlerts, /CloudflaredTunnelRequestErrors/);
   assert.match(k3sAlerts, /CloudflaredTunnelFiveXxResponses/);
+  assert.match(k3sAlerts, /HomeserverPostgresBackupStale/);
+  assert.match(k3sAlerts, /HomeserverObjectStorageBackupStale/);
+  assert.match(k3sAlerts, /HomeserverReportPhotoBackupStale/);
+  assert.match(k3sAlerts, /easysubway_backup_last_success_timestamp_seconds/);
   assert.match(k3sAlerts, /minio_node_drive_used_bytes/);
   assert.match(k3sAlerts, /minio_bucket_usage_total_bytes/);
   assert.match(k3sAlerts, /minio_s3_requests_5xx_errors_total/);
@@ -1221,11 +1225,14 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
     assert.match(recovered.stderr, /attempt 1\/12\): postgres:5432 - no response/);
     assert.match(recovered.stdout, /k3s postgres backup complete:/);
     assert.doesNotMatch(`${recovered.stdout}\n${recovered.stderr}`, /super-secret-pg-password/);
+    const pgHeartbeat = readFileSync(join(backupsDir, ".postgres-backup-heartbeat.prom"), "utf8");
+    assert.match(pgHeartbeat, /easysubway_backup_last_success_timestamp_seconds\{target="postgres"\} \d+/);
 
     // 2. 12회 모두 실패 시 13회차 프로브나 12회차 후속 sleep 없이 직전 진단과 함께 Fail-Closed 종료(비밀번호 미노출)
     rmSync(countFile, { force: true });
     rmSync(sleepCountFile, { force: true });
     rmSync(dumpMarker, { force: true });
+    rmSync(join(backupsDir, ".postgres-backup-heartbeat.prom"), { force: true });
     const exhausted = spawnSync("sh", ["-euo", "pipefail", "-c", localizedScript], {
       encoding: "utf8",
       env: { ...baseEnv, ISREADY_SUCCEED_ON: "13" },
@@ -1234,6 +1241,7 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
     assert.equal(readFileSync(countFile, "utf8"), "12");
     assert.equal(readFileSync(sleepCountFile, "utf8"), "11");
     assert.equal(existsSync(dumpMarker), false);
+    assert.equal(existsSync(join(backupsDir, ".postgres-backup-heartbeat.prom")), false);
     assert.match(exhausted.stderr, /not ready after 12 attempts: postgres:5432 - no response/);
     assert.doesNotMatch(exhausted.stderr, /accepting connections/);
     assert.doesNotMatch(`${exhausted.stdout}\n${exhausted.stderr}`, /super-secret-pg-password/);
@@ -1971,6 +1979,142 @@ test("postgres-restore-rehearsal CronJob은 실제 임시 scratch DB에 pg_resto
     assert.notEqual(missingCore.status, 0);
     assert.match(missingCore.stderr, /missing core tables \(found 3 of 4\)/);
     assert.match(readFileSync(psqlLog, "utf8"), /DROP DATABASE IF EXISTS "easysubway_rehearsal_\d+" WITH \(FORCE\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("object-storage-backup CronJob은 제보 사진 버킷 미러·선택적 홈서버 보조 백업 훅(dir/s3)·성공 하트비트를 Fail-Closed로 수행한다", () => {
+  const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
+  const jobBlock = backupManifest.match(/name: object-storage-backup[\s\S]*?(?=\n---\n)/);
+  assert.ok(jobBlock, "object-storage-backup block missing");
+  assert.match(jobBlock[0], /configMapRef: \{name: object-storage-backup-config, optional: true\}/);
+  assert.match(jobBlock[0], /secretRef: \{name: homeserver-secondary-backup-target, optional: true\}/);
+
+  const scriptMatch = jobBlock[0].match(/- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/);
+  assert.ok(scriptMatch, "object-storage-backup inline script missing");
+  const script = scriptMatch[1].replace(/^ {18}/gm, "");
+  assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0);
+
+  const dir = mkdtempSync(join(tmpdir(), "k3s-minio-report-sec-"));
+  try {
+    const binDir = join(dir, "bin");
+    const backupsDir = join(dir, "backups");
+    const mcLog = join(dir, "mc.log");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(join(backupsDir, "usb-offsite"), { recursive: true });
+
+    writeFileSync(
+      join(binDir, "mc"),
+      [
+        "#!/bin/sh",
+        "set -eu",
+        `printf '%s\\n' "$*" >> ${JSON.stringify(mcLog)}`,
+        'case "${1:-}" in',
+        "  diff)",
+        '    if [ -n "${MC_FAIL_DIFF_MATCH:-}" ]; then',
+        '      case "$*" in',
+        '        *"${MC_FAIL_DIFF_MATCH}"*) echo "diff-mismatch-entry"; exit 1 ;;',
+        "      esac",
+        "    fi",
+        "    exit 0 ;;",
+        "  *) exit 0 ;;",
+        "esac",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+
+    const localized = script.replaceAll("/backups", backupsDir);
+    const runBackup = (env = {}) => {
+      rmSync(mcLog, { force: true });
+      rmSync(join(backupsDir, "object-storage-backups", ".object-storage-backup-heartbeat.prom"), { force: true });
+      return spawnSync("sh", ["-eu", "-c", localized], {
+        encoding: "utf8",
+        env: {
+          PATH: `${binDir}:/usr/bin:/bin`,
+          HOME: dir,
+          MC_CONFIG_DIR: join(dir, "mc"),
+          MINIO_BACKUP_TARGET: "object-storage-backups",
+          MINIO_ROOT_USER: "unit-user",
+          MINIO_ROOT_PASSWORD: "unit-root-secret-value",
+          ...env,
+        },
+      });
+    };
+
+    // 1. EASYSUBWAY_REPORT_UPLOAD_BUCKET + dir 보조 백업(외장 USB/NAS 하위 디렉터리): 두 버킷 모두 미러·diff + 하트비트 3종 기록
+    const dirMode = runBackup({
+      EASYSUBWAY_REPORT_UPLOAD_BUCKET: "easysubway-reports",
+      EASYSUBWAY_SECONDARY_BACKUP_MODE: "dir",
+      EASYSUBWAY_SECONDARY_BACKUP_SUBDIR: "usb-offsite",
+    });
+    assert.equal(dirMode.status, 0, dirMode.stderr);
+    assert.match(dirMode.stdout, /report_bucket=easysubway-reports secondary=dir:usb-offsite/);
+    const dirLog = readFileSync(mcLog, "utf8");
+    assert.match(dirLog, /mirror --preserve --remove source\/easysubway-reports .*object-storage-backups\/easysubway-reports/);
+    assert.match(dirLog, /diff source\/easysubway-reports .*object-storage-backups\/easysubway-reports/);
+    assert.match(dirLog, /mirror --preserve --remove source\/easysubway-datapacks .*usb-offsite\/easysubway-datapacks/);
+    assert.match(dirLog, /mirror --preserve --remove source\/easysubway-reports .*usb-offsite\/easysubway-reports/);
+    const hbDir = readFileSync(join(backupsDir, "object-storage-backups", ".object-storage-backup-heartbeat.prom"), "utf8");
+    assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="object-storage"\} \d+/);
+    assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="report-photos"\} \d+/);
+    assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="secondary"\} \d+/);
+
+    // 2. report bucket이 easysubway-datapacks와 같으면 중복 미러 없이 통과
+    const sameBucket = runBackup({ EASYSUBWAY_REPORT_UPLOAD_BUCKET: "easysubway-datapacks" });
+    assert.equal(sameBucket.status, 0, sameBucket.stderr);
+    assert.match(sameBucket.stdout, /report_bucket=same-as-datapacks secondary=disabled/);
+
+    // 3. s3 보조 백업 모드: 홈 NAS/S3 호환 타깃에 미러·검증하고 비밀 키를 출력하지 않는다.
+    const s3Mode = runBackup({
+      EASYSUBWAY_REPORT_UPLOAD_BUCKET: "easysubway-reports",
+      EASYSUBWAY_SECONDARY_BACKUP_MODE: "s3",
+      EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT: "https://nas-minio.local:9000",
+      EASYSUBWAY_SECONDARY_BACKUP_BUCKET: "homeserver-offsite",
+      EASYSUBWAY_SECONDARY_BACKUP_ACCESS_KEY: "sec-access-key",
+      EASYSUBWAY_SECONDARY_BACKUP_SECRET_KEY: "sec-super-secret-key",
+    });
+    assert.equal(s3Mode.status, 0, s3Mode.stderr);
+    assert.match(s3Mode.stdout, /report_bucket=easysubway-reports secondary=s3:homeserver-offsite/);
+    assert.doesNotMatch(`${s3Mode.stdout}\n${s3Mode.stderr}`, /sec-super-secret-key|unit-root-secret-value/);
+    const s3Log = readFileSync(mcLog, "utf8");
+    assert.match(s3Log, /mirror --preserve --remove source\/easysubway-datapacks secondary\/homeserver-offsite\/easysubway-datapacks/);
+    assert.match(s3Log, /mirror --preserve --remove source\/easysubway-reports secondary\/homeserver-offsite\/easysubway-reports/);
+
+    // 4. Fail-Closed 검증: 잘못된 report bucket, 누락된 s3 자격증명, 존재하지 않는 dir, 충돌 subdir, 알 수 없는 mode, report diff 실패
+    assert.notEqual(runBackup({ EASYSUBWAY_REPORT_UPLOAD_BUCKET: "Bad_Bucket" }).status, 0);
+    assert.notEqual(
+      runBackup({
+        EASYSUBWAY_SECONDARY_BACKUP_MODE: "s3",
+        EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT: "https://nas-minio.local:9000",
+        EASYSUBWAY_SECONDARY_BACKUP_BUCKET: "homeserver-offsite",
+      }).status,
+      0,
+    );
+    assert.notEqual(
+      runBackup({
+        EASYSUBWAY_SECONDARY_BACKUP_MODE: "dir",
+        EASYSUBWAY_SECONDARY_BACKUP_SUBDIR: "missing-usb",
+      }).status,
+      0,
+    );
+    assert.notEqual(
+      runBackup({
+        EASYSUBWAY_SECONDARY_BACKUP_MODE: "dir",
+        EASYSUBWAY_SECONDARY_BACKUP_SUBDIR: "object-storage-backups",
+      }).status,
+      0,
+    );
+    assert.notEqual(runBackup({ EASYSUBWAY_SECONDARY_BACKUP_MODE: "oci" }).status, 0);
+
+    const diffFail = runBackup({
+      EASYSUBWAY_REPORT_UPLOAD_BUCKET: "easysubway-reports",
+      MC_FAIL_DIFF_MATCH: "easysubway-reports",
+    });
+    assert.notEqual(diffFail.status, 0);
+    assert.match(diffFail.stderr, /report photo bucket backup checksum diff/);
+    assert.equal(existsSync(join(backupsDir, "object-storage-backups", ".object-storage-backup-heartbeat.prom")), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
