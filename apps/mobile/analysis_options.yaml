@@ -32,6 +32,8 @@ linter:
   rules:
     unawaited_futures: true
     discarded_futures: true
+    cancel_subscriptions: true
+    close_sinks: true
     prefer_const_constructors: true
     unnecessary_lambdas: true
     avoid_slow_async_io: true

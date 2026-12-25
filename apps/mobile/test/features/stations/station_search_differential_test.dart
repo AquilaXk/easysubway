@@ -20,9 +20,7 @@ void main() {
       );
       addTearDown(() => workDir.deleteSync(recursive: true));
       final packFile = File('${workDir.path}/nationwide.sqlite')
-        ..writeAsBytesSync(
-          gzip.decode(File(bundledDatapackAssetPath).readAsBytesSync()),
-        );
+        ..writeAsBytesSync(readBundledDatapackBytes());
       final database = CatalogDatabase(NativeDatabase(packFile));
       addTearDown(database.close);
 

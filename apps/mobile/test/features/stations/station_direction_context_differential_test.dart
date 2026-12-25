@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_edge_topology.dart';
+import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_direction_context.dart';
@@ -20,9 +21,7 @@ void main() {
       );
       addTearDown(() => workDir.deleteSync(recursive: true));
       final packFile = File('${workDir.path}/nationwide.sqlite')
-        ..writeAsBytesSync(
-          gzip.decode(File(bundledDatapackAssetPath).readAsBytesSync()),
-        );
+        ..writeAsBytesSync(readBundledDatapackBytes());
       final database = CatalogDatabase(NativeDatabase(packFile));
       addTearDown(database.close);
       final repository = DriftStationRepository(database: database);
@@ -47,7 +46,7 @@ void main() {
       }
       expect(linesByStation.length, greaterThanOrEqualTo(900));
 
-      final mapsByRegion = <String, dynamic>{};
+      final mapsByRegion = <String, NetworkMapData>{};
       for (final region in regionByStation.values.toSet()) {
         mapsByRegion[region] = await repository.getNetworkMap(region: region);
       }
