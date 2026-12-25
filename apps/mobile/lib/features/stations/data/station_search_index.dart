@@ -13,6 +13,22 @@ enum StationSearchTermKind {
   chosung,
 }
 
+/// 검색 질의 및 정규화 문자열의 64-bit 1-gram(문자 단위) Bloom 필터 서명을 계산한다.
+///
+/// 1글자 부분일치 질의(`상`, `강` 등)에서도 `(target & query) == query` 비트 연산으로
+/// 불일치 대상을 문자열 스캔 전에 O(1)로 기각한다(거짓 음성 0).
+int computeSearchUnigramBloom64(String text) {
+  final len = text.length;
+  var mask = 0;
+  for (var i = 0; i < len; i++) {
+    final c = text.codeUnitAt(i);
+    final h1 = ((c * 31) ^ (c >> 5)) & 63;
+    final h2 = ((c * 67) ^ (c >> 8) ^ 29) & 63;
+    mask |= (1 << h1) | (1 << h2);
+  }
+  return mask;
+}
+
 /// 검색 질의 및 정규화 문자열의 64-bit 2-gram Bloom 필터 서명을 계산한다.
 ///
 /// 부분일치(`contains`) 스캔 시 `(target.bloom64 & queryBloom) == queryBloom` 비트

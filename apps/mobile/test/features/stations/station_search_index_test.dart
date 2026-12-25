@@ -130,4 +130,37 @@ void main() {
       reason: 'h1·h2 독립 해시는 1-bit 붕괴율이 5% 미만이어야 한다',
     );
   });
+
+  test('computeSearchUnigramBloom64는 1글자 포함 모든 부분문자열에서 거짓 음성 0%다', () {
+    expect(computeSearchUnigramBloom64(''), 0);
+    const samples = ['강남구청', '상록수역', '서울과학기술대', 'sangnoksu', 'ソウル駅', '首尔站'];
+    for (final sample in samples) {
+      final targetMask = computeSearchUnigramBloom64(sample);
+      expect(targetMask, isNot(0));
+      for (var i = 0; i < sample.length; i++) {
+        final singleChar = sample.substring(i, i + 1);
+        final qMask = computeSearchUnigramBloom64(singleChar);
+        expect(
+          targetMask & qMask,
+          qMask,
+          reason: '1-char "$singleChar" in "$sample" must never false-negative',
+        );
+      }
+      for (var start = 0; start < sample.length; start++) {
+        for (var end = start + 1; end <= sample.length; end++) {
+          final sub = sample.substring(start, end);
+          final qMask = computeSearchUnigramBloom64(sub);
+          expect(
+            targetMask & qMask,
+            qMask,
+            reason: '"$sub" in "$sample" must never false-negative',
+          );
+        }
+      }
+    }
+    // 1글자 질의 '강'은 '상록수'에서 기각되어야 한다(단일 문자 판별력 확인).
+    final sangnoksu = computeSearchUnigramBloom64('상록수');
+    final gang = computeSearchUnigramBloom64('강');
+    expect(sangnoksu & gang, isNot(gang));
+  });
 }
