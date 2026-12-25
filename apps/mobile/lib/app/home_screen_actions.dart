@@ -122,4 +122,66 @@ extension _HomeScreenActions on _HomeScreenState {
     );
     return true;
   }
+
+  void _handleJourneyDeepLinkChanged() {
+    final notifier = widget.journeyDeepLinkNotifier;
+    final request = notifier?.value;
+    if (!mounted || notifier == null || request == null) {
+      return;
+    }
+    notifier.value = null;
+    unawaited(_applyJourneyDeepLink(request));
+  }
+
+  Future<void> _applyJourneyDeepLink(JourneyDeepLinkRequest request) async {
+    final generation = ++_journeyDeepLinkGeneration;
+    final StationDetail origin;
+    final StationDetail destination;
+    try {
+      origin = await widget.repository.getStationDetail(
+        request.originStationId,
+      );
+      destination = await widget.repository.getStationDetail(
+        request.destinationStationId,
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted ||
+        generation != _journeyDeepLinkGeneration ||
+        origin.id != request.originStationId ||
+        destination.id != request.destinationStationId) {
+      return;
+    }
+    _autoRouteDebounce?.cancel();
+    _routeDraftController.clear();
+    _routeDraftController.setOrigin(
+      RouteDraftStation(
+        id: origin.id,
+        nameKo: origin.nameKo,
+        nameEn: origin.nameEn,
+        nameJa: origin.nameJa,
+        nameZhHans: origin.nameZhHans,
+        nameZhHant: origin.nameZhHant,
+      ),
+    );
+    _routeDraftController.setDestination(
+      RouteDraftStation(
+        id: destination.id,
+        nameKo: destination.nameKo,
+        nameEn: destination.nameEn,
+        nameJa: destination.nameJa,
+        nameZhHans: destination.nameZhHans,
+        nameZhHant: destination.nameZhHant,
+      ),
+    );
+    _autoRouteDebounce?.cancel();
+    _autoRoutedDraftSignature = '${origin.id} ${destination.id}';
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _updateHomeState(() {
+      _routeTabMobilityType = _mobilityType;
+      _routeTabTransportScope = RouteTransportScope.subway;
+      _selectTab(2);
+    });
+  }
 }

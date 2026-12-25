@@ -10,6 +10,7 @@ import 'package:easysubway_mobile/features/ads/ad_repository.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_photo.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
+import 'package:easysubway_mobile/features/home_widget/home_widget_link_handler.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/service_notice/data/notice_repository.dart';
 import 'package:easysubway_mobile/features/support/support_access.dart';
@@ -78,6 +79,7 @@ EasySubwayApp buildEasySubwayTestApp({
   bool isUsingBundledDataPack = false,
   List<Locale> Function()? systemLocalesProvider,
   GlobalKey<NavigatorState>? navigatorKey,
+  ValueNotifier<JourneyDeepLinkRequest?>? journeyDeepLinkNotifier,
   Key? key,
 }) {
   // Widget fixtures use a dual-port fake; adapt it only at this test composition boundary.
@@ -131,6 +133,7 @@ EasySubwayApp buildEasySubwayTestApp({
     systemLocalesProvider: systemLocalesProvider ?? _defaultTestSystemLocales,
     initialOnboardingState: initialOnboardingState,
     navigatorKey: navigatorKey,
+    journeyDeepLinkNotifier: journeyDeepLinkNotifier,
     key: key,
   );
 }

@@ -163,11 +163,15 @@ Future<void> main() async {
 
   final photoPicker = ImagePickerFacilityReportPhotoPicker();
   final navigatorKey = GlobalKey<NavigatorState>();
+  final journeyDeepLinkNotifier = ValueNotifier<JourneyDeepLinkRequest?>(null);
   final onboardingStore = const SecureOnboardingResultStore();
   final draftTargetStore = const SecureFacilityReportDraftTargetStore();
   debugMainRunApp(
     AppBootstrapLifecycle(
-      close: bootstrap.close,
+      close: () async {
+        journeyDeepLinkNotifier.dispose();
+        await bootstrap.close();
+      },
       resumeDataPackUpdate: () async {
         await bootstrap.resumeDataPackUpdate();
         await next_train_widget_runtime.runNextTrainWidgetOperationSafely(
@@ -187,6 +191,9 @@ Future<void> main() async {
       child: HomeWidgetLinkHandler(
         clicks: debugMainHomeWidgetClicks(),
         navigatorKey: navigatorKey,
+        onJourneyDeepLink: (request) {
+          journeyDeepLinkNotifier.value = request;
+        },
         stationDetailBuilder: (stationId) => StationDetailScreen(
           repository: bootstrap.dependencies.repository,
           reportRepository: bootstrap.dependencies.reportRepository,
@@ -214,6 +221,7 @@ Future<void> main() async {
         ),
         child: EasySubwayApp(
           navigatorKey: navigatorKey,
+          journeyDeepLinkNotifier: journeyDeepLinkNotifier,
           dependencies: bootstrap.dependencies,
           onboardingStore: onboardingStore,
           facilityReportDraftTargetStore: draftTargetStore,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easysubway_mobile/app/app_bootstrap.dart';
 import 'package:easysubway_mobile/app/app_dependencies.dart';
+import 'package:easysubway_mobile/app/easy_subway_app.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
@@ -142,6 +143,14 @@ void main() {
     );
     final lifecycle = root as AppBootstrapLifecycle;
     final linkHandler = lifecycle.child as HomeWidgetLinkHandler;
+    final easySubwayApp = linkHandler.child as EasySubwayApp;
+    const journeyRequest = JourneyDeepLinkRequest(
+      originStationId: 'station-sadang',
+      destinationStationId: 'station-gangnam',
+    );
+    expect(linkHandler.onJourneyDeepLink, isNotNull);
+    linkHandler.onJourneyDeepLink!(journeyRequest);
+    expect(easySubwayApp.journeyDeepLinkNotifier?.value, same(journeyRequest));
     final detail =
         linkHandler.stationDetailBuilder('station-sangnoksu')
             as StationDetailScreen;
@@ -185,6 +194,7 @@ void main() {
     linkHandler.navigatorKey.currentState!.pop();
     await tester.pumpAndSettle();
     await pushed;
+    await lifecycle.close();
   });
 }
 

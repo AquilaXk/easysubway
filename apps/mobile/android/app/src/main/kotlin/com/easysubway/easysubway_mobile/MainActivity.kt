@@ -59,17 +59,23 @@ class MainActivity : FlutterActivity() {
         if (targetIntent == null) {
             return null
         }
-        if (targetIntent.action == HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION &&
-            !isValidStationDetailUri(targetIntent.data)
-        ) {
+        if (targetIntent.action == HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION) {
+            if (isValidStationDetailUri(targetIntent.data) ||
+                isValidJourneyDeepLinkUri(targetIntent.data)
+            ) {
+                return targetIntent
+            }
             return Intent(targetIntent).apply {
                 action = null
                 data = null
             }
         }
-        if (targetIntent.action == Intent.ACTION_VIEW &&
-            !isValidJourneyDeepLinkUri(targetIntent.data)
-        ) {
+        if (targetIntent.action == Intent.ACTION_VIEW) {
+            if (isValidJourneyDeepLinkUri(targetIntent.data)) {
+                return Intent(targetIntent).apply {
+                    action = HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION
+                }
+            }
             return Intent(targetIntent).apply {
                 action = null
                 data = null

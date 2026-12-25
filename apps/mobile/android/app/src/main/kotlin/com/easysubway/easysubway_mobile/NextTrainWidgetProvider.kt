@@ -9,7 +9,13 @@ import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
+import dev.fluttercommunity.workmanager.BackgroundWorker
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
@@ -17,6 +23,38 @@ import es.antonborri.home_widget.HomeWidgetProvider
 class NextTrainWidgetProvider : HomeWidgetProvider() {
     companion object {
         private const val REFRESH_REQUEST_CODE_OFFSET = 100_000
+        internal const val EXTRA_MANUAL_REFRESH =
+            "com.easysubway.easysubway_mobile.EXTRA_MANUAL_REFRESH"
+        internal const val MANUAL_REFRESH_UNIQUE_WORK_NAME =
+            "next-train-widget-manual-refresh"
+        internal const val REFRESH_DART_TASK_NAME = "nextTrainWidgetRefresh"
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE &&
+            intent.getBooleanExtra(EXTRA_MANUAL_REFRESH, false)
+        ) {
+            enqueueManualRefresh(context)
+        }
+        super.onReceive(context, intent)
+    }
+
+    private fun enqueueManualRefresh(context: Context) {
+        val inputData = Data.Builder()
+            .putString(BackgroundWorker.DART_TASK_KEY, REFRESH_DART_TASK_NAME)
+            .build()
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
+            .build()
+        val request = OneTimeWorkRequest.Builder(BackgroundWorker::class.java)
+            .setInputData(inputData)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            MANUAL_REFRESH_UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -41,7 +79,9 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WorkManager.getInstance(context).cancelUniqueWork("next-train-widget-refresh")
+        val workManager = WorkManager.getInstance(context)
+        workManager.cancelUniqueWork("next-train-widget-refresh")
+        workManager.cancelUniqueWork(MANUAL_REFRESH_UNIQUE_WORK_NAME)
     }
 
     override fun onUpdate(
@@ -86,6 +126,7 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
             val refreshIntent = Intent(context, NextTrainWidgetProvider::class.java).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(widgetId))
+                putExtra(EXTRA_MANUAL_REFRESH, true)
             }
             val refreshPendingIntent = PendingIntent.getBroadcast(
                 context,

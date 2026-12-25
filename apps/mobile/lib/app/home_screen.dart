@@ -17,6 +17,7 @@ import '../features/favorites/domain/favorite_route.dart';
 import '../features/favorites/favorite_facility.dart';
 import '../features/favorites/presentation/favorite_home_screen.dart';
 import '../features/get_off_alarm/get_off_alarm_controller.dart';
+import '../features/home_widget/home_widget_link_handler.dart';
 import '../features/journey/application/journey_search_controller.dart';
 import '../features/journey/domain/transfer_guide.dart';
 import '../features/journey/journey_session_provider.dart';
@@ -99,6 +100,7 @@ class HomeScreen extends StatefulWidget {
     this.viewPreferences = const OnboardingViewPreferences.defaults(),
     this.facilityReportDraftTargetStore,
     this.bundledDataPackStale = false,
+    this.journeyDeepLinkNotifier,
     String? initialMobilityType,
     super.key,
   }) : initialMobilityType =
@@ -138,6 +140,7 @@ class HomeScreen extends StatefulWidget {
   final OnboardingViewPreferences viewPreferences;
   final FacilityReportDraftTargetStore? facilityReportDraftTargetStore;
   final bool bundledDataPackStale;
+  final ValueNotifier<JourneyDeepLinkRequest?>? journeyDeepLinkNotifier;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -163,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// 다시 완성하면 서명이 달라져 새로 전환한다.
   String? _autoRoutedDraftSignature;
   Timer? _autoRouteDebounce;
+  int _journeyDeepLinkGeneration = 0;
 
   /// 풀페이지 역 검색 ↔ 홈 노선도 지역 동기화용.
   final NetworkMapRegionBridge _mapRegionBridge = NetworkMapRegionBridge();
@@ -188,6 +192,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         : walkingPaceFromSpeedKmh(savedTransferWalkSpeed);
     _routeDraftController = RouteDraftController();
     _routeDraftController.addListener(_handleRouteDraftChanged);
+    final journeyDeepLinkNotifier = widget.journeyDeepLinkNotifier;
+    if (journeyDeepLinkNotifier != null) {
+      journeyDeepLinkNotifier.addListener(_handleJourneyDeepLinkChanged);
+      if (journeyDeepLinkNotifier.value != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _handleJourneyDeepLinkChanged();
+        });
+      }
+    }
     final facilitiesFuture = _loadNotificationFacilities();
     _favoriteFacilitiesFuture = facilitiesFuture;
     _hasNotificationItemsFuture = _loadHasNotificationItems(facilitiesFuture);
@@ -217,6 +230,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _noticeController!.dispose();
     }
     _autoRouteDebounce?.cancel();
+    widget.journeyDeepLinkNotifier?.removeListener(
+      _handleJourneyDeepLinkChanged,
+    );
     _routeDraftController.removeListener(_handleRouteDraftChanged);
     _routeDraftController.dispose();
     super.dispose();
@@ -291,6 +307,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _hasNotificationItemsFuture = _loadHasNotificationItems(
         _favoriteFacilitiesFuture,
       );
+    }
+    if (widget.journeyDeepLinkNotifier != oldWidget.journeyDeepLinkNotifier) {
+      oldWidget.journeyDeepLinkNotifier?.removeListener(
+        _handleJourneyDeepLinkChanged,
+      );
+      final journeyDeepLinkNotifier = widget.journeyDeepLinkNotifier;
+      if (journeyDeepLinkNotifier != null) {
+        journeyDeepLinkNotifier.addListener(_handleJourneyDeepLinkChanged);
+        if (journeyDeepLinkNotifier.value != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _handleJourneyDeepLinkChanged();
+          });
+        }
+      }
     }
   }
 

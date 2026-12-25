@@ -18,6 +18,7 @@ import '../features/facility_report/domain/facility_report_photo.dart';
 import '../features/facility_report/domain/facility_report_repository.dart';
 import '../features/facility_report/domain/facility_report_target.dart';
 import '../features/get_off_alarm/get_off_alarm_controller.dart';
+import '../features/home_widget/home_widget_link_handler.dart';
 import '../features/home_widget/next_train_widget_runtime.dart';
 import 'home_screen.dart';
 import '../features/mobility_profile/mobility_profile_policy.dart';
@@ -78,6 +79,7 @@ class EasySubwayApp extends StatefulWidget {
     AppLocaleController? localeController,
     List<Locale> Function()? systemLocalesProvider,
     GlobalKey<NavigatorState>? navigatorKey,
+    ValueNotifier<JourneyDeepLinkRequest?>? journeyDeepLinkNotifier,
     Future<void> Function()? clearHomeWidgetData,
     Key? key,
   }) : this._(
@@ -106,6 +108,7 @@ class EasySubwayApp extends StatefulWidget {
                  ? const DemoFavoriteRouteRepository().listFavoriteRoutes()
                  : null),
          navigatorKey: navigatorKey,
+         journeyDeepLinkNotifier: journeyDeepLinkNotifier,
          clearHomeWidgetData: clearHomeWidgetData,
          key: key,
        );
@@ -130,6 +133,7 @@ class EasySubwayApp extends StatefulWidget {
     required this.systemLocalesProvider,
     required this.recentRoutesFuture,
     this.navigatorKey,
+    this.journeyDeepLinkNotifier,
     this.clearHomeWidgetData,
     super.key,
   }) : repository = dependencies.repository,
@@ -197,6 +201,7 @@ class EasySubwayApp extends StatefulWidget {
   final List<Locale> Function()? systemLocalesProvider;
   final Future<List<FavoriteRoute>>? recentRoutesFuture;
   final GlobalKey<NavigatorState>? navigatorKey;
+  final ValueNotifier<JourneyDeepLinkRequest?>? journeyDeepLinkNotifier;
 
   @override
   State<EasySubwayApp> createState() => _EasySubwayAppState();
@@ -300,6 +305,7 @@ class _EasySubwayAppState extends State<EasySubwayApp> {
                 recentRoutesFuture: widget.recentRoutesFuture,
                 bundledDataPackFreshness: widget.bundledDataPackFreshness,
                 isUsingBundledDataPack: widget.isUsingBundledDataPack,
+                journeyDeepLinkNotifier: widget.journeyDeepLinkNotifier,
               ),
             ),
           ),
@@ -342,6 +348,7 @@ class _EasySubwayHome extends StatefulWidget {
     required this.recentRoutesFuture,
     required this.bundledDataPackFreshness,
     this.isUsingBundledDataPack = false,
+    this.journeyDeepLinkNotifier,
     this.clearHomeWidgetData,
   });
 
@@ -379,6 +386,7 @@ class _EasySubwayHome extends StatefulWidget {
   final Future<List<FavoriteRoute>>? recentRoutesFuture;
   final BundledDataPackFreshness? bundledDataPackFreshness;
   final bool isUsingBundledDataPack;
+  final ValueNotifier<JourneyDeepLinkRequest?>? journeyDeepLinkNotifier;
 
   @override
   State<_EasySubwayHome> createState() => _EasySubwayHomeState();
@@ -492,6 +500,7 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
         noticeRepository: widget.noticeRepository,
         recentRoutesFuture: widget.recentRoutesFuture,
         bundledDataPackStale: _bundledDataPackStale,
+        journeyDeepLinkNotifier: widget.journeyDeepLinkNotifier,
         onUserDataDeleted: _handleUserDataDeleted,
         onMobilityProfileChanged: _saveMobilityProfile,
         onViewPreferencesChanged: _saveViewPreferences,
