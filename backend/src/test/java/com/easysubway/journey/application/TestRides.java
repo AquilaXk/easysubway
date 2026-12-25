@@ -53,6 +53,7 @@ public final class TestRides {
 			"LOCAL", plannedDeparture, plannedArrival, realtimeDeparture, realtimeArrival,
 			List.of(
 				new JourneyCandidate.Stop(fromStationId, null, plannedDeparture, null, realtimeDeparture),
-				new JourneyCandidate.Stop(toStationId, plannedArrival, null, realtimeArrival, null)));
+				new JourneyCandidate.Stop(toStationId, plannedArrival, null, realtimeArrival, null)),
+			List.of(), List.of(), List.of());
 	}
 }

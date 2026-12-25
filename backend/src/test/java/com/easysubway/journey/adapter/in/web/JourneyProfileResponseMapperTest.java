@@ -67,7 +67,16 @@ class JourneyProfileResponseMapperTest {
 			java.util.List.of(
 				new JourneyCandidate.Stop("origin", null, START.plusSeconds(60), null, null),
 				new JourneyCandidate.Stop("mid-served", START.plusSeconds(120), START.plusSeconds(150), null, null),
-				new JourneyCandidate.Stop("interchange", START.plusSeconds(240), null, null, null))));
+				new JourneyCandidate.Stop("interchange", START.plusSeconds(240), null, null, null)),
+			java.util.List.of(new JourneyCandidate.AlightingCarDoor(3, 2, "ELEVATOR")),
+			java.util.List.of(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap(
+				"1-1", 1, 1,
+				com.easysubway.route.application.port.out.LoadRouteTimetablePort.GapGrade.WIDE,
+				com.easysubway.route.application.port.out.LoadRouteTimetablePort.HeightDiffGrade.HIGH, true)),
+			java.util.List.of(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap(
+				"4-2", 4, 2,
+				com.easysubway.route.application.port.out.LoadRouteTimetablePort.GapGrade.NORMAL,
+				com.easysubway.route.application.port.out.LoadRouteTimetablePort.HeightDiffGrade.LOW, false))));
 		var express = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(600),
 			null, null, original.metrics(), original.fare(), legs);
 		var plan = new JourneyProfileRaptorPort.DepartureWindowPlan(
@@ -88,6 +97,16 @@ class JourneyProfileResponseMapperTest {
 		assertThat(ride.path("stops").get(1).path("plannedDepartureTime").asText()).isEqualTo(START.plusSeconds(150).toString());
 		assertThat(ride.path("stops").get(2).path("stationId").asText()).isEqualTo("interchange");
 		assertThat(ride.path("stops").get(2).path("plannedDepartureTime").isNull()).isTrue();
+		assertThat(ride.path("alightingCarDoors")).hasSize(1);
+		assertThat(ride.path("alightingCarDoors").get(0).path("carNumber").asInt()).isEqualTo(3);
+		assertThat(ride.path("alightingCarDoors").get(0).path("doorNumber").asInt()).isEqualTo(2);
+		assertThat(ride.path("alightingCarDoors").get(0).path("targetFacilityType").asText()).isEqualTo("ELEVATOR");
+		assertThat(ride.path("boardingPlatformGaps")).hasSize(1);
+		assertThat(ride.path("boardingPlatformGaps").get(0).path("platformPosition").asText()).isEqualTo("1-1");
+		assertThat(ride.path("boardingPlatformGaps").get(0).path("gapGrade").asText()).isEqualTo("WIDE");
+		assertThat(ride.path("alightingPlatformGaps")).hasSize(1);
+		assertThat(ride.path("alightingPlatformGaps").get(0).path("platformPosition").asText()).isEqualTo("4-2");
+		assertThat(ride.path("alightingPlatformGaps").get(0).path("gapGrade").asText()).isEqualTo("NORMAL");
 	}
 
 	@Test

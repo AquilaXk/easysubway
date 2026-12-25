@@ -213,7 +213,8 @@ final class JourneyProfileResponseMapper {
 				legs.add(new JourneyCandidate.Ride(
 						ride.lineId(), ride.tripId(), ride.directionStationId(), ride.fromStationId(),
 						ride.toStationId(), ride.servicePattern(), ride.plannedDepartureTime(), ride.plannedArrivalTime(),
-						null, null, ride.stops(), List.of(), List.of(), List.of()));
+						null, null, ride.stops(),
+						ride.alightingCarDoors(), ride.boardingPlatformGaps(), ride.alightingPlatformGaps()));
 				stage = 2;
 				last = ride.toStationId();
 				rideSeen = true;

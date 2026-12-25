@@ -51,6 +51,49 @@ class JourneyProfileRideStopsTest {
 	}
 
 	@Test
+	@DisplayName("프로필 RideLeg는 하차 문 안내와 승·하차 승강장 연단 간격을 유실 없이 전달한다")
+	void profileRideLegPreservesAlightingCarDoorsAndPlatformGaps() {
+		var baseAccess = accessData(List.of("station-a:l1", "station-d:l1"), List.of());
+		var boardingGap = new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap(
+			"1-1", 1, 1,
+			com.easysubway.route.application.port.out.LoadRouteTimetablePort.GapGrade.WIDE,
+			com.easysubway.route.application.port.out.LoadRouteTimetablePort.HeightDiffGrade.HIGH, true);
+		var alightingGap = new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap(
+			"5-4", 5, 4,
+			com.easysubway.route.application.port.out.LoadRouteTimetablePort.GapGrade.NORMAL,
+			com.easysubway.route.application.port.out.LoadRouteTimetablePort.HeightDiffGrade.LOW, false);
+		var access = new com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteAccessData(
+			baseAccess.pathwayNodes(), baseAccess.pathwayEdges(), baseAccess.transferRules(), baseAccess.routeEdgeEvidence(),
+			List.of(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.CarDoorHint(
+				"station-d", "l1", "DOWN", "ELEVATOR", 5, 4)),
+			Map.of(
+				new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGapKey("station-a", "l1", "DOWN"),
+				List.of(boardingGap),
+				new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGapKey("station-d", "l1", "DOWN"),
+				List.of(alightingGap)));
+		var tripDown = new com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip(
+			"t1", "r1", "daily", "station-d", "down", "SUBWAY", "LOCAL", null, 0);
+		RouteTimetable timetable = new RouteTimetable(
+			List.of(DAILY), List.of(), List.of(route("r1", "l1")), List.of(tripDown),
+			List.of(
+				stop("t1", 1, "station-a", "l1", 25200, 25200, 0, 0),
+				stop("t1", 2, "station-d", "l1", 25800, 25800, 0, 0)),
+			List.of(), List.of(), null, access);
+
+		var plan = new RouteTimetableRaptorPlanner().journeyItineraries(
+			query("station-a", "station-d", Instant.parse("2026-07-05T21:50:00Z"), 0), timetable);
+		var itinerary = JourneyProfileRaptorAdapter.itinerary(plan.itineraries().getFirst(), Map.of());
+		var ride = itinerary.legs().stream()
+			.filter(JourneyProfileRaptorPort.RideLeg.class::isInstance)
+			.map(JourneyProfileRaptorPort.RideLeg.class::cast)
+			.findFirst().orElseThrow();
+
+		assertThat(ride.alightingCarDoors()).containsExactly(new JourneyCandidate.AlightingCarDoor(5, 4, "ELEVATOR"));
+		assertThat(ride.boardingPlatformGaps()).containsExactly(boardingGap);
+		assertThat(ride.alightingPlatformGaps()).containsExactly(alightingGap);
+	}
+
+	@Test
 	@DisplayName("투영 탑승 구간도 운행 유형과 정차역을 명시적으로 받는 정규 생성자만 가진다")
 	void rideProjectionExposesOnlyItsCanonicalConstructor() {
 		assertThat(RouteTimetableRaptorPlanner.JourneyRideProjection.class.getDeclaredConstructors()).hasSize(1);

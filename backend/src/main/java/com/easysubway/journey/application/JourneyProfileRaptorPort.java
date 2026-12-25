@@ -1,5 +1,6 @@
 package com.easysubway.journey.application;
 
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -387,7 +388,10 @@ public interface JourneyProfileRaptorPort {
 		Instant plannedArrivalTime,
 		Instant realtimeDepartureTime,
 		Instant realtimeArrivalTime,
-		List<JourneyCandidate.Stop> stops
+		List<JourneyCandidate.Stop> stops,
+		List<JourneyCandidate.AlightingCarDoor> alightingCarDoors,
+		List<PlatformGap> boardingPlatformGaps,
+		List<PlatformGap> alightingPlatformGaps
 	) implements Leg {
 		public RideLeg {
 			lineId = requireText(lineId, "lineId");
@@ -397,6 +401,9 @@ public interface JourneyProfileRaptorPort {
 			toStationId = requireText(toStationId, "toStationId");
 			servicePattern = requireText(servicePattern, "servicePattern");
 			stops = List.copyOf(Objects.requireNonNull(stops, "stops"));
+			alightingCarDoors = List.copyOf(Objects.requireNonNull(alightingCarDoors, "alightingCarDoors"));
+			boardingPlatformGaps = List.copyOf(Objects.requireNonNull(boardingPlatformGaps, "boardingPlatformGaps"));
+			alightingPlatformGaps = List.copyOf(Objects.requireNonNull(alightingPlatformGaps, "alightingPlatformGaps"));
 			plannedDepartureTime = Objects.requireNonNull(plannedDepartureTime, "plannedDepartureTime");
 			plannedArrivalTime = Objects.requireNonNull(plannedArrivalTime, "plannedArrivalTime");
 			if (plannedArrivalTime.isBefore(plannedDepartureTime)) {

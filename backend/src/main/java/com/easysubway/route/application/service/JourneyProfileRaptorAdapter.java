@@ -254,7 +254,12 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 					ride.realtimeDepartureTime(), ride.realtimeArrivalTime(),
 					ride.stops().stream().map(stop -> new JourneyCandidate.Stop(
 						stop.stationId(), stop.plannedArrivalTime(), stop.plannedDepartureTime(),
-						stop.realtimeArrivalTime(), stop.realtimeDepartureTime())).toList()));
+						stop.realtimeArrivalTime(), stop.realtimeDepartureTime())).toList(),
+					ride.alightingCarDoors().stream()
+						.map(d -> new JourneyCandidate.AlightingCarDoor(d.carNumber(), d.doorNumber(), d.targetFacilityType()))
+						.toList(),
+					ride.boardingPlatformGaps(),
+					ride.alightingPlatformGaps()));
 			}
 		}
 		return new JourneyProfileRaptorPort.Itinerary(
