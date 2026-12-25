@@ -250,6 +250,114 @@ esac
   }
 });
 
+test("RC chain은 RC dispatch 단계에서 main 이동으로 실패하면 후보 파일이 그대로이고 다른 활성·성공 run이 없을 때만 requeue한다", async () => {
+  const stepName = "Requeue when main moved before release candidate dispatch";
+  const step = stepBody(rcChain, stepName);
+  assert.match(step, /if: \$\{\{ failure\(\) && steps\.supersede\.outputs\.current == 'true' && steps\.dispatch\.outcome == 'failure' \}\}/u);
+  assert.match(step, /\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n/u);
+  assert.ok(rcChain.indexOf(step) < rcChain.indexOf(`      - name: ${FAILURE_REPORT}\n`), "the failure report remains the last step");
+  const script = runBlock(step);
+  assert.doesNotMatch(script, /\$\{\{/u);
+
+  const base = await mkdtemp(path.join(os.tmpdir(), "chain-dispatch-requeue-"));
+  const origin = path.join(base, "origin");
+  const clone = path.join(base, "clone");
+  try {
+    const env = { ...process.env, PATH: process.env.PATH, HOME: process.env.HOME };
+    await mkdir(origin, { recursive: true });
+    const git = (cwd, ...args) => {
+      const result = spawnSync("/usr/bin/git", args, { cwd, env, encoding: "utf8" });
+      assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+      return result.stdout.trim();
+    };
+    git(origin, "init", "-q", "-b", "main");
+    git(origin, "config", "user.name", "test");
+    git(origin, "config", "user.email", "test@example.invalid");
+    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), "{\"candidateId\":\"seq246\"}\n");
+    await writeFile(path.join(origin, "tools/datapack/release/release-request.json"), "{\"candidateId\":\"seq246\"}\n");
+    git(origin, "add", ".");
+    git(origin, "commit", "-q", "-m", "candidate commit");
+    const rcSha = git(origin, "rev-parse", "HEAD");
+    git(base, "clone", "-q", origin, clone);
+
+    await writeFile(path.join(origin, "unrelated.txt"), "unrelated move\n");
+    git(origin, "add", "unrelated.txt");
+    git(origin, "commit", "-q", "-m", "unrelated move");
+    const unrelatedSha = git(origin, "rev-parse", "HEAD");
+
+    const runRequeue = async ({ mainSha = unrelatedSha, runId = "9001", candidateRuns = [{ id: 9001, status: "in_progress", conclusion: null, head_sha: rcSha }] }) => {
+      const directory = await mkdtemp(path.join(os.tmpdir(), "chain-dispatch-requeue-run-"));
+      try {
+        const log = path.join(directory, "calls");
+        await writeFile(log, "");
+        await writeFile(path.join(directory, "gh"), `#!/bin/bash
+echo "gh $*" >> "${log}"
+case "$*" in
+  *"git/ref/heads/main"*) echo "${mainSha}" ;;
+  *"datapack-release-candidate-chain.yml/runs"*) cat <<'JSON'
+${JSON.stringify({ workflow_runs: candidateRuns })}
+JSON
+;;
+  "workflow run "*) exit 0 ;;
+  *) echo "unexpected gh call: $*" >&2; exit 2 ;;
+esac
+`);
+        await chmod(path.join(directory, "gh"), 0o755);
+        const result = spawnSync("/bin/bash", ["-e", "-c", script], {
+          cwd: clone,
+          encoding: "utf8",
+          env: {
+            PATH: `${directory}:${process.env.PATH}`,
+            HOME: process.env.HOME,
+            GITHUB_REPOSITORY: "AquilaXk/easysubway",
+            GITHUB_SHA: rcSha,
+            GITHUB_RUN_ID: runId,
+            GH_TOKEN: "t",
+          },
+        });
+        return { ...result, calls: (await readFile(log, "utf8")).split("\n").filter(Boolean) };
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    };
+
+    // 자기 자신(id=9001)만 in_progress이고 후보 파일이 그대로면 새 main에서 requeue한다.
+    const requeued = await runRequeue({});
+    assert.equal(requeued.status, 0, requeued.stderr);
+    assert.ok(requeued.calls.includes("gh workflow run datapack-release-candidate-chain.yml --repo AquilaXk/easysubway --ref main"));
+
+    // 다른 활성 run 또는 새 main에서 이미 성공한 run이 있으면 중복 requeue를 건너뛴다.
+    for (const [label, candidateRuns] of [
+      ["another active run", [{ id: 9001, status: "in_progress", conclusion: null, head_sha: rcSha }, { id: 9002, status: "queued", conclusion: null, head_sha: unrelatedSha }]],
+      ["already succeeded on new main", [{ id: 9001, status: "in_progress", conclusion: null, head_sha: rcSha }, { id: 9003, status: "completed", conclusion: "success", head_sha: unrelatedSha }]],
+    ]) {
+      const skipped = await runRequeue({ candidateRuns });
+      assert.equal(skipped.status, 0, `${label}: ${skipped.stderr}`);
+      assert.equal(skipped.calls.some((call) => call.startsWith("gh workflow run")), false, label);
+    }
+
+    // main이 그대로이면 dispatch 실패 원인이 main 이동이 아니므로 requeue하지 않는다.
+    const unchanged = await runRequeue({ mainSha: rcSha });
+    assert.equal(unchanged.status, 0, unchanged.stderr);
+    assert.equal(unchanged.calls.some((call) => call.startsWith("gh workflow run")), false);
+
+    // 잘못된 run id 또는 잘못된 main sha는 Fail-Closed로 거부한다.
+    assert.notEqual((await runRequeue({ runId: "x" })).status, 0);
+    assert.notEqual((await runRequeue({ mainSha: "not-a-sha" })).status, 0);
+
+    // 후보 파일이 바뀐 새 main이면 새 push의 실행이 이어받으므로 requeue하지 않는다.
+    await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), "{\"candidateId\":\"seq247\"}\n");
+    git(origin, "commit", "-q", "-am", "newer candidate");
+    const newerSha = git(origin, "rev-parse", "HEAD");
+    const newerCandidate = await runRequeue({ mainSha: newerSha });
+    assert.equal(newerCandidate.status, 0, newerCandidate.stderr);
+    assert.equal(newerCandidate.calls.some((call) => call.startsWith("gh workflow run")), false);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
 // F1: RC가 dispatch된 뒤 체인이 시작되지 못하는 모든 경우(RC 실패·timed_out·startup_failure·취소, 60분 대기 timeout, dispatch 실패, 체인 run 미발견)를
 // 체인 실패 이슈(#926)로 올린다. 취소도 포함한다: 무인 원칙에서 이 RC의 발행이 시작되지 못했다는 사실은 사람이 알아야 하는 상태이고, 다음 후보가 올 때까지
 // 아무도 알아채지 못하기 때문이다(사람이 일부러 취소했다면 이슈를 닫으면 된다).

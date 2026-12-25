@@ -249,8 +249,9 @@ export async function publishStage(ctx, state) {
   const token = ctx.tokens.data;
   const candidateRunId = requirePositive(state.rc.runId, "rc.runId");
   const promotionRunId = requirePositive(state.hub.promotionRunId, "hub.promotionRunId");
-  if (await mainSha(ctx, REPOSITORIES.data, token) !== state.rc.sha) {
-    fail("CHAIN_MAIN_MOVED", `data main is no longer the release candidate commit ${state.rc.sha}`);
+  const currentMainSha = await mainSha(ctx, REPOSITORIES.data, token);
+  if (currentMainSha !== state.rc.sha) {
+    fail("CHAIN_MAIN_MOVED", `data main is no longer the release candidate commit ${state.rc.sha} (main=${currentMainSha})`);
   }
   const modeArgs = await ctx.readModeArgs({ candidateRunId, promotionRunId });
   if (modeArgs?.candidateRunId !== candidateRunId || modeArgs?.promotionRunId !== promotionRunId) {
@@ -476,22 +477,39 @@ export function parseChainCliArgs(argv) {
   return { stage, statePath: options["--state"], issueRef: options["--issue-ref"] };
 }
 
+async function persistPlanAnomaly(statePath, env, { runId, sha, code, detail }) {
+  const failedState = {
+    schemaVersion: 1,
+    rc: { runId, sha },
+    startedAt: new Date().toISOString(),
+    anomaly: { stage: "plan", code, detail },
+  };
+  await writeFile(statePath, `${JSON.stringify(failedState, null, 2)}\n`);
+  await summary(env, [`- plan: 실패 \`${code}\` ${detail}`]);
+}
+
 export async function runChainStage({ stage, statePath, issueRef, env = process.env, repositoryRoot = process.cwd(), gh } = {}) {
   if (stage === "plan") {
     const runId = requiredEnv(env, "RC_RUN_ID", DECIMAL);
     const sha = requiredEnv(env, "RC_RUN_SHA", SHA);
     const context = await buildContext(env, { repositoryRoot, gh, issueRef });
     // 체크아웃(= workflow_run·workflow_dispatch 시점의 기본 브랜치)과 원격 main이 모두 RC 커밋이어야 한다. 도구와 입력 파일이 RC와 같은 커밋에서 온다.
-    if (requiredEnv(env, "GITHUB_SHA", SHA) !== sha || await mainSha(context, REPOSITORIES.data, context.tokens.data) !== sha) {
-      const detail = `data main is not the release candidate commit ${sha}`;
-      const failedState = {
-        schemaVersion: 1,
-        rc: { runId, sha },
-        startedAt: new Date().toISOString(),
-        anomaly: { stage: "plan", code: "CHAIN_MAIN_MOVED", detail },
-      };
-      await writeFile(statePath, `${JSON.stringify(failedState, null, 2)}\n`);
-      await summary(env, [`- plan: 실패 \`CHAIN_MAIN_MOVED\` ${detail}`]);
+    const checkoutSha = requiredEnv(env, "GITHUB_SHA", SHA);
+    let remoteMainSha = null;
+    if (checkoutSha === sha) {
+      try {
+        remoteMainSha = await mainSha(context, REPOSITORIES.data, context.tokens.data);
+      } catch (error) {
+        if (error instanceof ChainError) {
+          await persistPlanAnomaly(statePath, env, { runId, sha, code: error.code, detail: error.detail });
+        }
+        throw error;
+      }
+    }
+    if (checkoutSha !== sha || remoteMainSha !== sha) {
+      const actual = checkoutSha !== sha ? `checkout=${checkoutSha}` : `main=${remoteMainSha}`;
+      const detail = `data main is not the release candidate commit ${sha} (${actual})`;
+      await persistPlanAnomaly(statePath, env, { runId, sha, code: "CHAIN_MAIN_MOVED", detail });
       fail("CHAIN_MAIN_MOVED", detail);
     }
     requirePlanContext(context);

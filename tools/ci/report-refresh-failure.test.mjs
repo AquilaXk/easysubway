@@ -626,6 +626,29 @@ test("체인 실패 보고는 RUNNER_TEMP/chain-state.json의 실제 anomaly.cod
     assert.match(prePublish.annotation, /단계=publish 코드=CHAIN_MAIN_MOVED/u);
     assert.doesNotMatch(prePublish.annotation, /rollback\.manifestMismatch/u);
 
+    // 1-b) plan 단계의 CHAIN_MAIN_MOVED / GITHUB_CALL_FAILED는 publish 전이므로 rollback.manifestMismatch 오보를 내지 않는다.
+    for (const [runId, code, detail] of [
+      ["50629042385", "CHAIN_MAIN_MOVED", `data main is not the release candidate commit ${"c".repeat(40)} (main=${"d".repeat(40)})`],
+      ["50629042386", "GITHUB_CALL_FAILED", "gh api exited 1: HTTP 502"],
+    ]) {
+      await writeFile(chainStateFile, JSON.stringify({
+        schemaVersion: 1,
+        rc: { runId: 50629042377, sha: "c".repeat(40) },
+        anomaly: { stage: "plan", code, detail },
+      }));
+      const planFailure = await reportRefreshFailure({
+        argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", runId],
+        env: { RUNNER_TEMP: dir },
+        emitAnnotation: (line) => { annotations.push(line); },
+        now: () => start,
+      });
+      assert.match(planFailure.summary, /- 체인 실패 단계: `plan`/u, code);
+      assert.match(planFailure.summary, new RegExp(`- 체인 이상 코드: \`${code}\``, "u"), code);
+      assert.equal(planFailure.summary.includes(CHAIN_ROLLBACK_NOTE), false, code);
+      assert.match(planFailure.annotation, new RegExp(`단계=plan 코드=${code}`, "u"), code);
+      assert.doesNotMatch(planFailure.annotation, /rollback\.manifestMismatch/u, code);
+    }
+
     // 2) publish 단계라도 production-publish 이후 실패(PUBLISH_MANIFEST_MISMATCH, publish 필드 미기록)는 anomaly.code와 rollback.manifestMismatch 안내를 모두 포함한다.
     await writeFile(chainStateFile, JSON.stringify({
       schemaVersion: 1,

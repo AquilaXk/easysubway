@@ -366,8 +366,14 @@ test("발행: main이 RC 커밋 그대로일 때 저장소 파일 기반 modeArg
 
 test("발행: data main이 RC 이후 움직였으면 dispatch 없이 CHAIN_MAIN_MOVED로 실패한다", async () => {
   const { world, publishContext } = publishWorld();
-  world.refs[DATA] = "9".repeat(40);
-  await rejectsWith(publishStage(publishContext(), afterHub()), "CHAIN_MAIN_MOVED");
+  const movedSha = "9".repeat(40);
+  world.refs[DATA] = movedSha;
+  await assert.rejects(publishStage(publishContext(), afterHub()), (error) => {
+    assert.ok(error instanceof ChainError);
+    assert.equal(error.code, "CHAIN_MAIN_MOVED");
+    assert.match(error.detail, new RegExp(`main=${movedSha}`, "u"));
+    return true;
+  });
   assert.equal(world.dispatches.length, 0);
 });
 
@@ -576,10 +582,10 @@ test("계획: 배포·검증에 필요한 공개 URL이 없거나 형식이 틀�
   }
 });
 
-test("계획: main 이동(CHAIN_MAIN_MOVED)으로 실패하면 publish 없는 anomaly 상태를 기록해 보고·자동 재큐잉이 구분할 수 있다", async () => {
-  for (const [label, env, options] of [
-    ["remote main moved", {}, { mainSha: "9".repeat(40) }],
-    ["checkout GITHUB_SHA moved", { GITHUB_SHA: "8".repeat(40) }, { mainSha: RC_SHA }],
+test("계획: main 이동(CHAIN_MAIN_MOVED)으로 실패하면 publish 없는 anomaly 상태와 실제 불일치 SHA를 기록해 보고·자동 재큐잉이 구분할 수 있다", async () => {
+  for (const [label, env, options, expectedActual] of [
+    ["remote main moved", {}, { mainSha: "9".repeat(40) }, `main=${"9".repeat(40)}`],
+    ["checkout GITHUB_SHA moved", { GITHUB_SHA: "8".repeat(40) }, { mainSha: RC_SHA }, `checkout=${"8".repeat(40)}`],
   ]) {
     const planned = await planOnce(env, options);
     await rejectsWith(planned.run(), "CHAIN_MAIN_MOVED");
@@ -590,6 +596,36 @@ test("계획: main 이동(CHAIN_MAIN_MOVED)으로 실패하면 publish 없는 an
     assert.equal(saved.anomaly.stage, "plan", label);
     assert.equal(saved.anomaly.code, "CHAIN_MAIN_MOVED", label);
     assert.match(saved.anomaly.detail, new RegExp(RC_SHA, "u"), label);
+    assert.ok(saved.anomaly.detail.includes(expectedActual), label);
+  }
+});
+
+test("계획: 원격 main 조회(mainSha)가 ChainError로 실패해도 plan anomaly 상태를 기록해 보고가 rollback.manifestMismatch로 오분류하지 않게 한다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "chain-plan-api-fail-"));
+  try {
+    const statePath = path.join(dir, "chain-state.json");
+    const env = {
+      RC_RUN_ID: "7001",
+      RC_RUN_SHA: RC_SHA,
+      GITHUB_SHA: RC_SHA,
+      GH_TOKEN: "t",
+      CHAIN_API_BASE_URL: "https://api.example.invalid",
+      CHAIN_DATAPACK_BASE_URL: "https://packs.example.invalid",
+      CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: "https://objects.example.invalid/n/ns/b/bucket/o",
+    };
+    const failingGh = {
+      api: async () => { throw new ChainError("GITHUB_CALL_FAILED", "gh api exited 1: HTTP 502"); },
+      dispatch: async () => { throw new Error("plan must not dispatch"); },
+      cancel: async () => {},
+    };
+    await rejectsWith(runChainStage({ stage: "plan", statePath, env, repositoryRoot: process.cwd(), gh: failingGh }), "GITHUB_CALL_FAILED");
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    assert.equal(saved.publish, undefined);
+    assert.equal(saved.anomaly.stage, "plan");
+    assert.equal(saved.anomaly.code, "GITHUB_CALL_FAILED");
+    assert.match(saved.anomaly.detail, /HTTP 502/u);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

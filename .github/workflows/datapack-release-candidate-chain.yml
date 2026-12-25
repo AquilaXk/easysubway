@@ -267,6 +267,47 @@ jobs:
           done
           [[ -n "${chain_run_id}" ]] || { echo "the release chain run was not found after the dispatch" >&2; exit 1; }
           echo "release chain run ${chain_run_id} started for the release-candidate run ${RC_RUN_ID}; the merge lock continues in that run."
+      # RC를 dispatch하기 전(또는 dispatch 직후)에 main이 움직여 실패한 경우, 후보 파일이 그대로이면 새 main에서 RC 체인을 다시 실행해 후보 고립을 막는다.
+      - name: Requeue when main moved before release candidate dispatch
+        if: ${{ failure() && steps.supersede.outputs.current == 'true' && steps.dispatch.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_RUN_ID}" =~ ^[1-9][0-9]*$ ]] || { echo "GITHUB_RUN_ID is invalid" >&2; exit 1; }
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "${main_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo "main ref sha is invalid: ${main_sha}" >&2; exit 1; }
+          if [[ "${main_sha}" == "${GITHUB_SHA}" ]]; then
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin main
+          if ! git cat-file -e "${main_sha}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "${main_sha}"
+          fi
+          set +e
+          git diff --quiet "${GITHUB_SHA}" "${main_sha}" -- tools/datapack/release/candidate-build-spec.json tools/datapack/release/release-request.json
+          diff_status=$?
+          set -e
+          case "${diff_status}" in
+            0)
+              active_or_same="$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/datapack-release-candidate-chain.yml/runs" -f branch=main -f per_page=20 \
+                | jq -r --arg sha "${main_sha}" --argjson self "${GITHUB_RUN_ID}" '[.workflow_runs[] | select(.id != $self and (.status != "completed" or (.head_sha == $sha and .conclusion == "success")))] | length')"
+              [[ "${active_or_same}" =~ ^[0-9]+$ ]] || { echo "candidate chain run list is invalid" >&2; exit 1; }
+              if [[ "${active_or_same}" -gt 0 ]]; then
+                echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} before RC dispatch; a candidate chain run is already active or succeeded on ${main_sha}, skipping duplicate requeue."
+                exit 0
+              fi
+              echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} before RC dispatch while candidate files stayed unchanged; requeueing datapack-release-candidate-chain.yml on main."
+              gh workflow run datapack-release-candidate-chain.yml --repo "${GITHUB_REPOSITORY}" --ref main
+              ;;
+            1)
+              echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} with newer candidate files; the newer push's run takes over."
+              ;;
+            *)
+              echo "candidate main move diff check failed (git diff exit ${diff_status})" >&2
+              exit "${diff_status}"
+              ;;
+          esac
       # RC를 dispatch한 뒤 체인이 시작되지 못한 모든 실패를 체인 실패 이슈(#926)로 올린다: RC 실패·timed_out·startup_failure·취소, 60분 대기 timeout,
       # dispatch 실패, 체인 run 미발견. 취소도 올린다. 무인 원칙에서 이 RC의 발행이 시작되지 못했다는 사실은 사람이 알아야 하는 상태이고,
       # 다음 후보가 오기 전에는 아무도 알아채지 못한다(사람이 일부러 취소했다면 이슈를 닫으면 된다).
