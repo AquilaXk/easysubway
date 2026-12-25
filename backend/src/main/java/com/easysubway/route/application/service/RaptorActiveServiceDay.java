@@ -215,18 +215,56 @@ final class RaptorActiveServiceDay {
 		private final byte[] pickupTypes;
 		private final byte[] dropOffTypes;
 
-		PrimitiveTripTimes(List<TransitStopTime> stopTimes) {
-			arrivalSeconds = new int[stopTimes.size()];
-			departureSeconds = new int[stopTimes.size()];
-			pickupTypes = new byte[stopTimes.size()];
-			dropOffTypes = new byte[stopTimes.size()];
-			for (int index = 0; index < stopTimes.size(); index += 1) {
+		PrimitiveTripTimes(List<TransitStopTime> stopTimes, byte[] pickupTypes, byte[] dropOffTypes) {
+			int size = stopTimes.size();
+			arrivalSeconds = new int[size];
+			departureSeconds = new int[size];
+			for (int index = 0; index < size; index += 1) {
 				TransitStopTime stopTime = stopTimes.get(index);
 				arrivalSeconds[index] = stopTime.arrivalSeconds();
 				departureSeconds[index] = stopTime.departureSeconds();
-				pickupTypes[index] = (byte) stopTime.pickupType();
-				dropOffTypes[index] = (byte) stopTime.dropOffType();
 			}
+			this.pickupTypes = pickupTypes;
+			this.dropOffTypes = dropOffTypes;
+		}
+
+		private PrimitiveTripTimes(
+			int[] arrivalSeconds,
+			int[] departureSeconds,
+			byte[] pickupTypes,
+			byte[] dropOffTypes
+		) {
+			this.arrivalSeconds = arrivalSeconds;
+			this.departureSeconds = departureSeconds;
+			this.pickupTypes = pickupTypes;
+			this.dropOffTypes = dropOffTypes;
+		}
+
+		static PrimitiveTripTimes shifted(
+			List<TransitStopTime> stopTimes,
+			int offsetSeconds,
+			byte[] pickupTypes,
+			byte[] dropOffTypes
+		) {
+			int size = stopTimes.size();
+			int[] arrivals = new int[size];
+			int[] departures = new int[size];
+			int limit = com.easysubway.route.application.port.out.LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE;
+			for (int index = 0; index < size; index += 1) {
+				TransitStopTime stopTime = stopTimes.get(index);
+				int arr = stopTime.arrivalSeconds() + offsetSeconds;
+				int dep = stopTime.departureSeconds() + offsetSeconds;
+				if (arr < 0 || dep < 0 || arr >= limit || dep >= limit) {
+					return null;
+				}
+				arrivals[index] = arr;
+				departures[index] = dep;
+			}
+			return new PrimitiveTripTimes(arrivals, departures, pickupTypes, dropOffTypes);
+		}
+
+		int stopCount() {
+			return arrivalSeconds.length;
 		}
 
 		int arrivalSeconds(int stopIndex) {
@@ -243,6 +281,14 @@ final class RaptorActiveServiceDay {
 
 		int[] departureSecondsDirect() {
 			return departureSeconds;
+		}
+
+		int pickupType(int stopIndex) {
+			return pickupTypes[stopIndex];
+		}
+
+		int dropOffType(int stopIndex) {
+			return dropOffTypes[stopIndex];
 		}
 
 		boolean allowsPickup(int stopIndex) {

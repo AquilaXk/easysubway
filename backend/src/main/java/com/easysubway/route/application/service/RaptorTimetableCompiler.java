@@ -28,6 +28,7 @@ import com.easysubway.route.application.service.RaptorTimetableModels.RoutePatte
 import com.easysubway.route.application.service.RaptorTimetableModels.ScanInput;
 import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import com.easysubway.route.application.service.RaptorTimetableModels.ServiceDay;
+import com.easysubway.route.application.service.RaptorTimetableModels.StopPatternTemplate;
 import static com.easysubway.route.application.service.RaptorItineraryProjector.serviceInstant;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.NO_PATTERNS;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.SERVICE_ZONE;
@@ -126,12 +127,11 @@ final class RaptorTimetableCompiler {
 			return 0;
 		}
 		int matches = 0;
-		List<TransitStopTime> stopTimes = trip.stopTimes();
-		for (int stopIndex = 0; stopIndex < stopTimes.size(); stopIndex += 1) {
-			TransitStopTime stop = stopTimes.get(stopIndex);
-			if (stop.stopSequence() != departure.stopSequence()
-				|| !Objects.equals(stop.stationId(), departure.stationId())
-				|| !Objects.equals(stop.lineId(), departure.lineId())
+		int stopCount = trip.stopCount();
+		for (int stopIndex = 0; stopIndex < stopCount; stopIndex += 1) {
+			if (trip.stopSequence(stopIndex) != departure.stopSequence()
+				|| !Objects.equals(trip.stationId(stopIndex), departure.stationId())
+				|| !Objects.equals(trip.lineId(stopIndex), departure.lineId())
 				|| !serviceInstant(serviceDay, trip.arrivalSeconds(stopIndex)).equals(departure.scheduledArrivalAt())
 				|| !serviceInstant(serviceDay, trip.departureSeconds(stopIndex)).equals(departure.scheduledDepartureAt())) {
 				continue;
@@ -298,7 +298,7 @@ final class RaptorTimetableCompiler {
 		}
 		int previousDeparture = -1;
 		try {
-			for (int stopIndex = 0; stopIndex < trip.stopTimes().size(); stopIndex += 1) {
+			for (int stopIndex = 0; stopIndex < trip.stopCount(); stopIndex += 1) {
 				int arrival = Math.addExact(trip.arrivalSeconds(stopIndex), update.arrivalDeltaSeconds());
 				int departure = Math.addExact(trip.departureSeconds(stopIndex), update.departureDeltaSeconds());
 				if (arrival < 0 || departure < arrival
@@ -357,10 +357,16 @@ final class RaptorTimetableCompiler {
 		TransitTrip trip,
 		TransitRoute route,
 		List<TransitStopTime> stopTimes,
-		List<TransitFrequency> frequencies
+		List<TransitFrequency> frequencies,
+		Map<StopPatternTemplate, StopPatternTemplate> templatePool
 	) {
+		StopPatternTemplate candidate = StopPatternTemplate.from(stopTimes);
+		StopPatternTemplate template = templatePool.computeIfAbsent(candidate, key -> key);
+		byte[] pickups = template.pickupTypesDirect();
+		byte[] dropOffs = template.dropOffTypesDirect();
 		if (frequencies.isEmpty()) {
-			return List.of(new ScheduledTrip(-1, trip, route, stopTimes, new PrimitiveTripTimes(stopTimes)));
+			return List.of(new ScheduledTrip(
+				-1, trip, route, template, new PrimitiveTripTimes(stopTimes, pickups, dropOffs)));
 		}
 		int firstDepartureSeconds = stopTimes.getFirst().departureSeconds();
 		List<ScheduledTrip> scheduledTrips = new ArrayList<>();
@@ -371,47 +377,23 @@ final class RaptorTimetableCompiler {
 			for (int departureSeconds = frequency.startTimeSeconds();
 				 departureSeconds < frequency.endTimeSeconds();
 				 departureSeconds += frequency.headwaySeconds()) {
-				shiftedStopTimes(stopTimes, departureSeconds - firstDepartureSeconds)
-					.ifPresent(shifted -> scheduledTrips.add(
-						new ScheduledTrip(-1, trip, route, shifted, new PrimitiveTripTimes(shifted))));
+				PrimitiveTripTimes shifted = PrimitiveTripTimes.shifted(
+					stopTimes, departureSeconds - firstDepartureSeconds, pickups, dropOffs);
+				if (shifted != null) {
+					scheduledTrips.add(new ScheduledTrip(-1, trip, route, template, shifted));
+				}
 			}
 		}
 		return List.copyOf(scheduledTrips);
 	}
 
-	private static java.util.Optional<List<TransitStopTime>> shiftedStopTimes(List<TransitStopTime> stopTimes, int offsetSeconds) {
-		List<TransitStopTime> shifted = new ArrayList<>();
-		for (TransitStopTime stopTime : stopTimes) {
-			int arrivalSeconds = stopTime.arrivalSeconds() + offsetSeconds;
-			int departureSeconds = stopTime.departureSeconds() + offsetSeconds;
-			if (arrivalSeconds < 0
-				|| departureSeconds < 0
-				|| arrivalSeconds >= LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE
-				|| departureSeconds >= LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE) {
-				return java.util.Optional.empty();
-			}
-			shifted.add(new TransitStopTime(
-				stopTime.tripId(),
-				stopTime.stopSequence(),
-				stopTime.stationId(),
-				stopTime.lineId(),
-				arrivalSeconds,
-				departureSeconds,
-				stopTime.pickupType(),
-				stopTime.dropOffType()
-			));
-		}
-		return java.util.Optional.of(List.copyOf(shifted));
-	}
-
 	static Map<String, List<BoardingStop>> boardingsByStation(List<ScheduledTrip> trips) {
 		Map<String, List<BoardingStop>> boardings = new HashMap<>();
 		for (ScheduledTrip trip : trips) {
-			List<TransitStopTime> stopTimes = trip.stopTimes();
-			for (int stopIndex = 0; stopIndex < stopTimes.size(); stopIndex += 1) {
-				TransitStopTime stopTime = stopTimes.get(stopIndex);
-				boardings.computeIfAbsent(stopTime.stationId(), ignored -> new ArrayList<>())
-					.add(new BoardingStop(trip, stopIndex, stopTime));
+			int stopCount = trip.stopCount();
+			for (int stopIndex = 0; stopIndex < stopCount; stopIndex += 1) {
+				boardings.computeIfAbsent(trip.stationId(stopIndex), ignored -> new ArrayList<>())
+					.add(new BoardingStop(trip, stopIndex));
 			}
 		}
 		for (Map.Entry<String, List<BoardingStop>> entry : boardings.entrySet()) {
@@ -457,16 +439,14 @@ final class RaptorTimetableCompiler {
 		List<int[]> stopsByPattern = new ArrayList<>();
 		List<List<ScheduledTrip>> tripsByPattern = new ArrayList<>();
 		for (ScheduledTrip trip : scheduledTrips) {
-			List<TransitStopTime> stopTimes = trip.stopTimes();
-			int stopCount = stopTimes.size();
+			int stopCount = trip.stopCount();
 			int[] stationSequence = new int[stopCount];
 			int[] lineSequence = new int[stopCount];
 			int[] accessSignature = new int[stopCount];
 			for (int i = 0; i < stopCount; i += 1) {
-				TransitStopTime stopTime = stopTimes.get(i);
-				stationSequence[i] = stationIndex.get(stopTime.stationId());
-				lineSequence[i] = lineIndex.getOrDefault(stopTime.lineId(), -1);
-				accessSignature[i] = (stopTime.pickupType() << 16) | (stopTime.dropOffType() & 0xffff);
+				stationSequence[i] = stationIndex.get(trip.stationId(i));
+				lineSequence[i] = lineIndex.getOrDefault(trip.lineId(i), -1);
+				accessSignature[i] = (trip.pickupType(i) << 16) | (trip.dropOffType(i) & 0xffff);
 			}
 			RoutePatternKey key = new RoutePatternKey(
 				trip.trip().routeId(), stationSequence, lineSequence, accessSignature);
@@ -502,7 +482,8 @@ final class RaptorTimetableCompiler {
 	}
 
 	private static boolean canShareScanPattern(ScheduledTrip earlier, ScheduledTrip later) {
-		for (int stop = 0; stop < earlier.stopTimes().size(); stop += 1) {
+		int stopCount = earlier.stopCount();
+		for (int stop = 0; stop < stopCount; stop += 1) {
 			if (earlier.arrivalSeconds(stop) > later.arrivalSeconds(stop)
 				|| earlier.departureSeconds(stop) > later.departureSeconds(stop)
 				|| (stop > 0

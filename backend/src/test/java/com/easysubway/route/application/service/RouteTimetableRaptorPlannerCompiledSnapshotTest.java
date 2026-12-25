@@ -1626,4 +1626,75 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 		primitiveArrayField.setAccessible(true);
 		return primitiveArrayField.get(times);
 	}
+
+	@Test
+	@DisplayName("P1-10/P2-04: 컴파일된 시간표는 원시 RouteTimetable을 보유하지 않고 정차 템플릿 공유·방향 조회·잠금 없는 동시 캐시를 보장한다")
+	void releasesRawTimetableSharesStopTemplatesAndHandlesConcurrentCachesLockFree() throws Exception {
+		// Unsorted trip ids ("z-trip" before "a-trip") verify tripDirection indexing after source release,
+		// and identical stop sequences share the exact same StopPatternTemplate instance.
+		var calendar = new LoadRouteTimetablePort.ServiceCalendar(
+			"daily", true, true, true, true, true, true, true,
+			WEDNESDAY.minusDays(5), WEDNESDAY.plusDays(15), "Asia/Seoul");
+		var route = new LoadRouteTimetablePort.TransitRoute("route-1", "line-1", "1", "Line 1", "up", "Asia/Seoul");
+		var zTrip = new LoadRouteTimetablePort.TransitTrip("z-trip", "route-1", "daily", "B", "inner", "SUBWAY", "LOCAL", "9001", 0);
+		var aTrip = new LoadRouteTimetablePort.TransitTrip("a-trip", "route-1", "daily", "B", "outer", "SUBWAY", "LOCAL", "9002", 0);
+		var stopTimes = List.of(
+			new LoadRouteTimetablePort.TransitStopTime("z-trip", 1, "station-a", "line-1", 30_000, 30_000, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("z-trip", 2, "station-b", "line-1", 30_600, 30_600, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("a-trip", 1, "station-a", "line-1", 31_000, 31_000, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("a-trip", 2, "station-b", "line-1", 31_600, 31_600, 0, 0));
+		var rawTimetable = new LoadRouteTimetablePort.RouteTimetable(
+			List.of(calendar), List.of(), List.of(route), List.of(zTrip, aTrip), stopTimes,
+			List.of(), List.of(), null, LoadRouteTimetablePort.RouteAccessData.empty());
+		var compiled = planner.compile(rawTimetable);
+
+		// Verify no field on RaptorCompiledTimetable retains RouteTimetable
+		for (var field : RaptorCompiledTimetable.class.getDeclaredFields()) {
+			assertThat(field.getType()).isNotEqualTo(LoadRouteTimetablePort.RouteTimetable.class);
+		}
+		assertThat(compiled.tripDirection("z-trip")).isEqualTo("inner");
+		assertThat(compiled.tripDirection("a-trip")).isEqualTo("outer");
+		assertThat(compiled.tripDirection("missing")).isNull();
+		assertThat(compiled.scheduledTrip(0).stops()).isSameAs(compiled.scheduledTrip(1).stops());
+		assertThat(compiled.scheduledTrip(0).stops().equals("other")).isFalse();
+
+		// Concurrent activeServiceDay + stationDepartures DCL
+		int threads = 8;
+		var latch = new java.util.concurrent.CountDownLatch(1);
+		try (var executor = java.util.concurrent.Executors.newFixedThreadPool(threads)) {
+			List<java.util.concurrent.Future<RaptorActiveServiceDay>> dayFutures = new java.util.ArrayList<>();
+			List<java.util.concurrent.Future<List<RaptorCompiledTimetable.StationDepartureOccurrence>>> depFutures = new java.util.ArrayList<>();
+			for (int i = 0; i < threads; i++) {
+				dayFutures.add(executor.submit(() -> {
+					latch.await();
+					return compiled.activeServiceDay(WEDNESDAY);
+				}));
+				depFutures.add(executor.submit(() -> {
+					latch.await();
+					return compiled.stationDepartures("station-a");
+				}));
+			}
+			latch.countDown();
+			var firstDay = dayFutures.getFirst().get();
+			var firstDeps = depFutures.getFirst().get();
+			for (var f : dayFutures) {
+				assertThat(f.get()).isSameAs(firstDay);
+			}
+			for (var f : depFutures) {
+				assertThat(f.get()).isSameAs(firstDeps);
+			}
+			assertThat(firstDeps).hasSize(2);
+		}
+
+		// RuntimeView prewarmServiceDays + stationTimetableIndex releases pendingTimetableForStationIndex
+		var runtimeView = RaptorRouteBundleRuntimeView.compile("a".repeat(64), 1L, rawTimetable);
+		runtimeView.prewarmServiceDays(WEDNESDAY, WEDNESDAY.plusDays(1));
+		runtimeView.prewarmServiceDays((LocalDate[]) null);
+		runtimeView.prewarmServiceDays(new LocalDate[] { null });
+		assertThat(runtimeView.compiledTimetable().isServiceDayCached(WEDNESDAY)).isTrue();
+		assertThat(runtimeView.compiledTimetable().isServiceDayCached(WEDNESDAY.plusDays(1))).isTrue();
+		assertThat(runtimeView.stationTimetableIndex()).isNotNull();
+		var withGen = runtimeView.withGeneration(2L);
+		assertThat(withGen.stationTimetableIndex()).isSameAs(runtimeView.stationTimetableIndex());
+	}
 }

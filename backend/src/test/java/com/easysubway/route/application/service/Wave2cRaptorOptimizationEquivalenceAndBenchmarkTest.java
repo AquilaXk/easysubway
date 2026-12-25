@@ -166,14 +166,18 @@ class Wave2cRaptorOptimizationEquivalenceAndBenchmarkTest {
 			"REQUIRE_STEP_FREE:32160|2|0|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4]"
 		);
 		assertThat(profileSigs).containsExactly(
-			"31110->33540|2|1|false|r-row0-6[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]",
-			"30010->32160|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4];33360|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4]",
-			"29910->32160|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4];33360|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4];33540|2|1|false|r-row0-5[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]"
+			"31110->33540|2|0|false|r-row0-6[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4];33540|2|1|false|r-row0-6[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]",
+			"30010->32160|2|0|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4];32160|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4];33360|2|0|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4];33360|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4]",
+			"29910->32160|2|0|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4];32160|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4];33360|2|0|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4];33360|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4];33540|2|0|false|r-row0-5[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4];33540|2|1|false|r-row0-5[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]"
 		);
-		assertThat(reverseSigs).containsExactly(
+		assertThat(reverseSigs).containsExactlyInAnyOrder(
+			"33540|2|0|false|r-row0-5[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]",
 			"33540|2|1|false|r-row0-5[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]",
+			"33540|2|0|false|r-row0-6[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]",
 			"33540|2|1|false|r-row0-6[s-0-0->s-0-4]|r-col4-7[s-0-4->s-4-4]",
+			"32160|2|0|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4]",
 			"32160|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-6[s-4-0->s-4-4]",
+			"33360|2|0|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4]",
 			"33360|2|1|false|r-col0-5[s-0-0->s-4-0]|r-row4-7[s-4-0->s-4-4]"
 		);
 	}

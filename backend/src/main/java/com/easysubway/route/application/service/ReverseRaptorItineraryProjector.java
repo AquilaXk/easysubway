@@ -450,8 +450,8 @@ final class ReverseRaptorItineraryProjector {
 				}
 				Integer nextHeadwaySeconds = timetable.nextHeadwaySeconds(
 					next.trip().serviceDate(),
-					next.trip().stopTimes().get(next.boardIndex()).stationId(),
-					next.trip().stopTimes().get(next.alightIndex()).stationId(),
+					next.trip().stationId(next.boardIndex()),
+					next.trip().stationId(next.alightIndex()),
 					next.trip().scheduledTrip().route().lineId(),
 					next.trip().realtimeOverlay().departureSeconds(next.trip().scheduledTrip(), next.boardIndex()),
 					next.trip().realtimeOverlay()
@@ -489,7 +489,7 @@ final class ReverseRaptorItineraryProjector {
 				boolean stepFree = RaptorItineraryProjector.stepFreeAlightingCarDoors(
 					query.mobilityPreset(), query.accessProfileBit());
 				List<RouteTimetableRaptorPlanner.AlightingCarDoor> alightingCarDoors = timetable.selectAlightingCarDoors(
-					ride.trip().stopTimes().get(ride.alightIndex()).stationId(),
+					ride.trip().stationId(ride.alightIndex()),
 					ride.trip().scheduledTrip().route().lineId(),
 					ride.trip().scheduledTrip().trip().directionId(),
 					nextIsTransfer,
@@ -499,7 +499,7 @@ final class ReverseRaptorItineraryProjector {
 				for (int i = ride.boardIndex(); i <= ride.alightIndex(); i++) {
 					if (i == ride.boardIndex() || i == ride.alightIndex()
 						|| ride.trip().allowsPickup(i) || ride.trip().allowsDropOff(i)) {
-						String stationId = ride.trip().stopTimes().get(i).stationId();
+						String stationId = ride.trip().stationId(i);
 						Instant plannedArr = i == ride.boardIndex() ? null
 							: serviceInstant(ride.trip().serviceDate(), ride.trip().arrivalSeconds(i));
 						Instant plannedDep = i == ride.alightIndex() ? null
@@ -516,9 +516,9 @@ final class ReverseRaptorItineraryProjector {
 				projected.add(new RouteTimetableRaptorPlanner.JourneyRideProjection(
 					ride.trip().scheduledTrip().route().lineId(),
 					ride.trip().scheduledTrip().trip().id(),
-					ride.trip().stopTimes().getLast().stationId(),
-					ride.trip().stopTimes().get(ride.boardIndex()).stationId(),
-					ride.trip().stopTimes().get(ride.alightIndex()).stationId(),
+					ride.trip().lastStationId(),
+					ride.trip().stationId(ride.boardIndex()),
+					ride.trip().stationId(ride.alightIndex()),
 					ride.trip().scheduledTrip().trip().servicePattern(),
 					serviceInstant(ride.trip().serviceDate(), ride.trip().departureSeconds(ride.boardIndex())),
 					serviceInstant(ride.trip().serviceDate(), ride.trip().arrivalSeconds(ride.alightIndex())),
@@ -529,11 +529,11 @@ final class ReverseRaptorItineraryProjector {
 					List.copyOf(stops),
 					alightingCarDoors,
 					timetable.platformGaps(
-						ride.trip().stopTimes().get(ride.boardIndex()).stationId(),
+						ride.trip().stationId(ride.boardIndex()),
 						ride.trip().scheduledTrip().route().lineId(),
 						ride.trip().scheduledTrip().trip().directionId()),
 					timetable.platformGaps(
-						ride.trip().stopTimes().get(ride.alightIndex()).stationId(),
+						ride.trip().stationId(ride.alightIndex()),
 						ride.trip().scheduledTrip().route().lineId(),
 						ride.trip().scheduledTrip().trip().directionId()),
 					ride.trip().scheduledTrip().trip().serviceClass()

@@ -1,8 +1,10 @@
 package com.easysubway.journey.bundle;
 
 import com.easysubway.journey.application.JourneyRequestMeasurement;
+import com.easysubway.journey.application.ServiceDayResolver;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,6 +38,7 @@ public final class RouteBundleActivationRegistry {
 					var replacement = new State(current.generation, current.active, candidate, now);
 					var replacementSnapshot = candidateSnapshot(replacement);
 					if (state.compareAndSet(current, replacement)) {
+						prewarmStagedCandidate(candidate, now);
 						return replacementSnapshot;
 					}
 					continue;
@@ -45,9 +48,15 @@ public final class RouteBundleActivationRegistry {
 			var staged = new State(current.generation, current.active, candidate, now);
 			var stagedSnapshot = candidateSnapshot(staged);
 			if (state.compareAndSet(current, staged)) {
+				prewarmStagedCandidate(candidate, now);
 				return stagedSnapshot;
 			}
 		}
+	}
+
+	private static void prewarmStagedCandidate(VerifiedRouteBundleCandidate candidate, Instant now) {
+		LocalDate today = ServiceDayResolver.resolve(now).serviceDate();
+		candidate.runtimeView().prewarmServiceDays(today, today.plusDays(1));
 	}
 
 	public CandidateSnapshot candidateSnapshot() {

@@ -263,7 +263,7 @@ final class RaptorProfileTripIndex {
 				if (size > 0) {
 					if (isOrdered) {
 						bTables[index] = block.activeServiceDay().patternTripTable(
-							pattern, pTrips.getFirst().stopTimes().size());
+							pattern, pTrips.getFirst().stopCount());
 					}
 					for (int t = 0; t < size; t += 1) {
 						limits.consumeWork();

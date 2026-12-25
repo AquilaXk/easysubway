@@ -241,15 +241,110 @@ final class RaptorTimetableModels {
 		}
 	}
 
+	/**
+	 * P1-10: 같은 정차역·노선·순번·승하차 허용 패턴을 가진 열차들이 공유하는 불변 정차 템플릿.
+	 * 원시 {@code List<TransitStopTime>}을 열차마다 힙에 유지하지 않고 패턴별로 1건만 공유한다.
+	 */
+	static final class StopPatternTemplate {
+		private final String[] stationIds;
+		private final String[] lineIds;
+		private final int[] stopSequences;
+		private final byte[] pickupTypes;
+		private final byte[] dropOffTypes;
+		private final int hashCode;
+
+		StopPatternTemplate(
+			String[] stationIds,
+			String[] lineIds,
+			int[] stopSequences,
+			byte[] pickupTypes,
+			byte[] dropOffTypes
+		) {
+			this.stationIds = stationIds;
+			this.lineIds = lineIds;
+			this.stopSequences = stopSequences;
+			this.pickupTypes = pickupTypes;
+			this.dropOffTypes = dropOffTypes;
+			int h = Arrays.hashCode(stationIds);
+			h = 31 * h + Arrays.hashCode(lineIds);
+			h = 31 * h + Arrays.hashCode(stopSequences);
+			h = 31 * h + Arrays.hashCode(pickupTypes);
+			h = 31 * h + Arrays.hashCode(dropOffTypes);
+			this.hashCode = h;
+		}
+
+		static StopPatternTemplate from(List<TransitStopTime> stopTimes) {
+			int size = stopTimes.size();
+			String[] stations = new String[size];
+			String[] lines = new String[size];
+			int[] sequences = new int[size];
+			byte[] pickups = new byte[size];
+			byte[] dropOffs = new byte[size];
+			for (int i = 0; i < size; i += 1) {
+				TransitStopTime st = stopTimes.get(i);
+				stations[i] = st.stationId();
+				lines[i] = st.lineId();
+				sequences[i] = st.stopSequence();
+				pickups[i] = (byte) st.pickupType();
+				dropOffs[i] = (byte) st.dropOffType();
+			}
+			return new StopPatternTemplate(stations, lines, sequences, pickups, dropOffs);
+		}
+
+		byte[] pickupTypesDirect() {
+			return pickupTypes;
+		}
+
+		byte[] dropOffTypesDirect() {
+			return dropOffTypes;
+		}
+
+		String stationId(int stopIndex) {
+			return stationIds[stopIndex];
+		}
+
+		String lastStationId() {
+			return stationIds[stationIds.length - 1];
+		}
+
+		String lineId(int stopIndex) {
+			return lineIds[stopIndex];
+		}
+
+		int stopSequence(int stopIndex) {
+			return stopSequences[stopIndex];
+		}
+
+		@Override
+		public boolean equals(Object obj) {
+			if (this == obj) return true;
+			if (!(obj instanceof StopPatternTemplate other)) return false;
+			return Arrays.equals(stationIds, other.stationIds)
+				&& Arrays.equals(lineIds, other.lineIds)
+				&& Arrays.equals(stopSequences, other.stopSequences)
+				&& Arrays.equals(pickupTypes, other.pickupTypes)
+				&& Arrays.equals(dropOffTypes, other.dropOffTypes);
+		}
+
+		@Override
+		public int hashCode() {
+			return hashCode;
+		}
+	}
+
 	record ScheduledTrip(
 		int index,
 		TransitTrip trip,
 		TransitRoute route,
-		List<TransitStopTime> stopTimes,
+		StopPatternTemplate stops,
 		PrimitiveTripTimes times
 	) {
 		ScheduledTrip withIndex(int denseIndex) {
-			return new ScheduledTrip(denseIndex, trip, route, stopTimes, times);
+			return new ScheduledTrip(denseIndex, trip, route, stops, times);
+		}
+
+		int stopCount() {
+			return times.stopCount();
 		}
 
 		int arrivalSeconds(int stopIndex) {
@@ -260,6 +355,14 @@ final class RaptorTimetableModels {
 			return times.departureSeconds(stopIndex);
 		}
 
+		int pickupType(int stopIndex) {
+			return times.pickupType(stopIndex);
+		}
+
+		int dropOffType(int stopIndex) {
+			return times.dropOffType(stopIndex);
+		}
+
 		boolean allowsPickup(int stopIndex) {
 			return times.allowsPickup(stopIndex);
 		}
@@ -268,18 +371,30 @@ final class RaptorTimetableModels {
 			return times.allowsDropOff(stopIndex);
 		}
 
+		String stationId(int stopIndex) {
+			return stops.stationId(stopIndex);
+		}
+
+		String lastStationId() {
+			return stops.lastStationId();
+		}
+
 		String lineId(int stopIndex) {
-			return stopTimes.get(stopIndex).lineId();
+			return stops.lineId(stopIndex);
+		}
+
+		int stopSequence(int stopIndex) {
+			return stops.stopSequence(stopIndex);
 		}
 	}
 
-	record BoardingStop(ScheduledTrip trip, int stopIndex, TransitStopTime stopTime) {
+	record BoardingStop(ScheduledTrip trip, int stopIndex) {
 	}
 
 	record DepartureEvent(ScheduledTrip scheduledTrip, int stopIndex, int effectiveDepartureSeconds) {
 		DepartureEvent {
 			Objects.requireNonNull(scheduledTrip, "scheduledTrip must not be null");
-			if (stopIndex < 0 || stopIndex >= scheduledTrip.stopTimes().size()) {
+			if (stopIndex < 0 || stopIndex >= scheduledTrip.stopCount()) {
 				throw new IllegalArgumentException("stopIndex must address scheduledTrip");
 			}
 		}
@@ -305,12 +420,12 @@ final class RaptorTimetableModels {
 			return scheduledTrip.trip();
 		}
 
-		TransitStopTime from() {
-			return scheduledTrip.stopTimes().get(fromIndex);
+		String fromStationId() {
+			return scheduledTrip.stationId(fromIndex);
 		}
 
-		TransitStopTime to() {
-			return scheduledTrip.stopTimes().get(toIndex);
+		String toStationId() {
+			return scheduledTrip.stationId(toIndex);
 		}
 
 		int departureSeconds() {
@@ -346,7 +461,7 @@ final class RaptorTimetableModels {
 		}
 
 		String lineId() {
-			return scheduledTrip.route() == null ? from().lineId() : scheduledTrip.route().lineId();
+			return scheduledTrip.route() == null ? scheduledTrip.lineId(fromIndex) : scheduledTrip.route().lineId();
 		}
 	}
 

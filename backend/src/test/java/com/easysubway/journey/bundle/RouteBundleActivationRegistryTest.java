@@ -343,6 +343,26 @@ class RouteBundleActivationRegistryTest {
 	}
 
 	@Test
+	void stagePrewarmsTodayAndTomorrowServiceDaysOnCandidateRuntimeView() {
+		var registry = registryAt(T0);
+		var warmedDates = new java.util.ArrayList<java.time.LocalDate>();
+		RouteBundleRuntimeView trackingView = new RouteBundleRuntimeView() {
+			@Override
+			public void prewarmServiceDays(java.time.LocalDate... serviceDates) {
+				warmedDates.addAll(java.util.Arrays.asList(serviceDates));
+			}
+		};
+		var base = candidate("a", T0.minusSeconds(1), T0.plusSeconds(60));
+		var trackedCandidate = new VerifiedRouteBundleCandidate(
+			base.identity(), base.admissionEvidence(), base.servingEvidence(), trackingView, base.verifiedAt());
+
+		registry.stage(trackedCandidate, 0);
+
+		var expectedToday = com.easysubway.journey.application.ServiceDayResolver.resolve(T0).serviceDate();
+		assertThat(warmedDates).containsExactly(expectedToday, expectedToday.plusDays(1));
+	}
+
+	@Test
 	void holdsDistinctCompiledActiveAndCandidateCapitalBundlesSimultaneouslyBeforeSwitchClearsCandidate() {
 		var registry = registryAt(T0);
 		stageAndActivateFreshCapitalBundle(registry);

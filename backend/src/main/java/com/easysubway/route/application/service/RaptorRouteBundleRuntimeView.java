@@ -7,6 +7,7 @@ import com.easysubway.journey.application.StationTimetableSnapshotPort.StationLi
 import com.easysubway.journey.bundle.RouteBundleRuntimeView;
 import com.easysubway.journey.bundle.RouteBundleStationTimetableSource;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteTimetable;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -37,40 +38,13 @@ public final class RaptorRouteBundleRuntimeView
 	private final List<BundleStationExit> bundleStationExits;
 	private final Object stationTimetableIndexLock = new Object();
 	private final AtomicReference<StationTimetableIndex> stationTimetableIndex = new AtomicReference<>();
+	private volatile RouteTimetable pendingTimetableForStationIndex; // NOSONAR java:S3077 -- cleared once StationTimetableIndex materializes
 
 	private RaptorRouteBundleRuntimeView(
 		String routeBundleSha256,
 		long generation,
 		RaptorCompiledTimetable compiledTimetable,
-		List<Facility> smrtElevatorFacilities,
-		Map<String, OfficialFareQuote> officialFareQuotes,
-		Set<StationLine> canonicalStationLines,
-		Map<String, Set<String>> candidateFacilityEdgeIds,
-		Set<String> canonicalStationIds,
-		List<BundleFacility> bundleFacilities,
-		List<BundleStationExit> bundleStationExits
-	) {
-		this(
-			routeBundleSha256,
-			generation,
-			compiledTimetable,
-			smrtElevatorFacilities,
-			officialFareQuotes,
-			SubwayFareTable.empty(),
-			SubwayDistanceTable.empty(),
-			canonicalStationLines,
-			filterCompiledTransitionEdges(compiledTimetable, candidateFacilityEdgeIds),
-			canonicalStationIds,
-			bundleFacilities,
-			bundleStationExits,
-			true
-		);
-	}
-
-	private RaptorRouteBundleRuntimeView(
-		String routeBundleSha256,
-		long generation,
-		RaptorCompiledTimetable compiledTimetable,
+		RouteTimetable pendingTimetableForStationIndex,
 		List<Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> officialFareQuotes,
 		SubwayFareTable subwayFareTable,
@@ -85,6 +59,7 @@ public final class RaptorRouteBundleRuntimeView
 			routeBundleSha256,
 			generation,
 			compiledTimetable,
+			pendingTimetableForStationIndex,
 			smrtElevatorFacilities,
 			officialFareQuotes,
 			subwayFareTable,
@@ -102,6 +77,7 @@ public final class RaptorRouteBundleRuntimeView
 		String routeBundleSha256,
 		long generation,
 		RaptorCompiledTimetable compiledTimetable,
+		RouteTimetable pendingTimetableForStationIndex,
 		List<Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> officialFareQuotes,
 		SubwayFareTable subwayFareTable,
@@ -117,6 +93,7 @@ public final class RaptorRouteBundleRuntimeView
 		if (generation < 1) throw new IllegalArgumentException("generation must be positive");
 		this.generation = generation;
 		this.compiledTimetable = Objects.requireNonNull(compiledTimetable, "compiledTimetable");
+		this.pendingTimetableForStationIndex = pendingTimetableForStationIndex;
 		this.smrtElevatorFacilities = List.copyOf(smrtElevatorFacilities);
 		Objects.requireNonNull(officialFareQuotes, "officialFareQuotes");
 		if (!(officialFareQuotes instanceof BitPackedOdFareStore)) {
@@ -262,10 +239,12 @@ public final class RaptorRouteBundleRuntimeView
 		SubwayFareTable subwayFareTable,
 		SubwayDistanceTable subwayDistances
 	) {
+		RouteTimetable requiredTimetable = Objects.requireNonNull(timetable, "timetable");
 		return new RaptorRouteBundleRuntimeView(
 			routeBundleSha256,
 			generation,
-			new RouteTimetableRaptorPlanner().compile(Objects.requireNonNull(timetable, "timetable")),
+			new RouteTimetableRaptorPlanner().compile(requiredTimetable),
+			requiredTimetable,
 			Objects.requireNonNull(smrtElevatorFacilities, "smrtElevatorFacilities"),
 			officialFareQuotes,
 			subwayFareTable,
@@ -296,10 +275,11 @@ public final class RaptorRouteBundleRuntimeView
 		if (generation == targetGeneration) {
 			return this;
 		}
-		return new RaptorRouteBundleRuntimeView(
+		var copy = new RaptorRouteBundleRuntimeView(
 			routeBundleSha256,
 			targetGeneration,
 			compiledTimetable,
+			pendingTimetableForStationIndex,
 			smrtElevatorFacilities,
 			officialFareQuotes,
 			subwayFareTable,
@@ -311,6 +291,24 @@ public final class RaptorRouteBundleRuntimeView
 			bundleStationExits,
 			true
 		);
+		StationTimetableIndex cached = stationTimetableIndex.get();
+		if (cached != null) {
+			copy.stationTimetableIndex.set(cached);
+			copy.pendingTimetableForStationIndex = null;
+		}
+		return copy;
+	}
+
+	@Override
+	public void prewarmServiceDays(LocalDate... serviceDates) {
+		if (serviceDates == null) {
+			return;
+		}
+		for (LocalDate serviceDate : serviceDates) {
+			if (serviceDate != null) {
+				compiledTimetable.activeServiceDay(serviceDate);
+			}
+		}
 	}
 
 	@Override
@@ -384,8 +382,9 @@ public final class RaptorRouteBundleRuntimeView
 		synchronized (stationTimetableIndexLock) {
 			cached = stationTimetableIndex.get();
 			if (cached == null) {
-				cached = StationTimetableIndex.of(compiledTimetable.source());
+				cached = StationTimetableIndex.of(pendingTimetableForStationIndex);
 				stationTimetableIndex.set(cached);
+				pendingTimetableForStationIndex = null;
 			}
 			return cached;
 		}

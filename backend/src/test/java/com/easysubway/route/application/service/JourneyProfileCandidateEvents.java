@@ -53,7 +53,7 @@ final class JourneyProfileCandidateEvents {
 		Set<String> canonicalLineIds
 	) {
 		if (canonicalLineIds == null || canonicalLineIds.isEmpty()) throw new IllegalArgumentException("canonical lines are required");
-		Set<String> known = timetable.source().transitRoutes().stream().map(route -> route.lineId()).collect(java.util.stream.Collectors.toSet());
+		Set<String> known = timetable.knownRouteLineIds();
 		if (!known.containsAll(canonicalLineIds)) throw new IllegalArgumentException("canonical line is not compiled");
 		Map<Integer, RaptorTimetableModels.ScheduledTrip> unique = new LinkedHashMap<>();
 		var active = timetable.activeServiceDay(serviceDate);
@@ -65,9 +65,8 @@ final class JourneyProfileCandidateEvents {
 		List<Event> events = new ArrayList<>();
 		for (var trip : unique.values()) {
 			List<Stop> stops = new ArrayList<>();
-			for (int index = 0; index < trip.stopTimes().size(); index += 1) {
-				var stop = trip.stopTimes().get(index);
-				stops.add(new Stop(stop.stationId(), stop.lineId(), trip.arrivalSeconds(index), trip.departureSeconds(index),
+			for (int index = 0; index < trip.stopCount(); index += 1) {
+				stops.add(new Stop(trip.stationId(index), trip.lineId(index), trip.arrivalSeconds(index), trip.departureSeconds(index),
 					trip.allowsPickup(index), trip.allowsDropOff(index)));
 			}
 			events.add(new Event(trip.route().id(), trip.route().lineId(), trip.trip().id(), trip.index(), serviceDate, stops));

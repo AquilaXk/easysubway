@@ -108,8 +108,8 @@ final class RaptorItineraryProjector {
 				).getSeconds();
 				Integer nextHeadwaySeconds = timetable.nextHeadwaySeconds(
 					ride.serviceDay(input.serviceDay()).date(),
-					ride.from().stationId(),
-					ride.to().stationId(),
+					ride.fromStationId(),
+					ride.toStationId(),
 					ride.lineId(),
 					ride.departureSeconds(),
 					ride.realtimeOverlay()
@@ -124,8 +124,8 @@ final class RaptorItineraryProjector {
 				);
 				legs.add(new JourneyAccessProjection(
 					JourneyAccessKind.TRANSFER,
-					previous.to().stationId(),
-					ride.from().stationId(),
+					previous.toStationId(),
+					ride.fromStationId(),
 					verifiedTransferSeconds,
 					timetable.transitionDistanceMeters(transferTransition),
 					timetable.transitionIncludesStairs(transferTransition),
@@ -143,7 +143,7 @@ final class RaptorItineraryProjector {
 			boolean nextIsTransfer = (index + 1 < path.size());
 			boolean stepFree = stepFreeAlightingCarDoors(input.mobilityPreset(), input.constraintMode());
 			List<AlightingCarDoor> alightingCarDoors = timetable.selectAlightingCarDoors(
-				ride.to().stationId(),
+				ride.toStationId(),
 				ride.lineId(),
 				ride.scheduledTrip().trip().directionId(),
 				nextIsTransfer,
@@ -153,7 +153,7 @@ final class RaptorItineraryProjector {
 			for (int i = ride.fromIndex(); i <= ride.toIndex(); i++) {
 				if (i == ride.fromIndex() || i == ride.toIndex()
 						|| ride.scheduledTrip().allowsPickup(i) || ride.scheduledTrip().allowsDropOff(i)) {
-					String stationId = ride.scheduledTrip().stopTimes().get(i).stationId();
+					String stationId = ride.scheduledTrip().stationId(i);
 					Instant plannedArr = i == ride.fromIndex() ? null
 						: serviceInstant(ride.serviceDay(input.serviceDay()), ride.scheduledTrip().arrivalSeconds(i));
 					Instant plannedDep = i == ride.toIndex() ? null
@@ -170,9 +170,9 @@ final class RaptorItineraryProjector {
 			legs.add(new JourneyRideProjection(
 				ride.lineId(),
 				ride.tripId(),
-				ride.scheduledTrip().stopTimes().getLast().stationId(),
-				ride.from().stationId(),
-				ride.to().stationId(),
+				ride.scheduledTrip().lastStationId(),
+				ride.fromStationId(),
+				ride.toStationId(),
 				ride.trip().servicePattern(),
 				ride.plannedDepartureTime(input.serviceDay()),
 				ride.plannedArrivalTime(input.serviceDay()),
@@ -180,8 +180,8 @@ final class RaptorItineraryProjector {
 				evidence == null ? null : ride.realtimeArrivalTime(input.serviceDay()),
 				List.copyOf(stops),
 				alightingCarDoors,
-				timetable.platformGaps(ride.from().stationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
-				timetable.platformGaps(ride.to().stationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
+				timetable.platformGaps(ride.fromStationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
+				timetable.platformGaps(ride.toStationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
 				ride.trip().serviceClass()
 			));
 		}

@@ -2,7 +2,6 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
 import com.easysubway.journey.application.ServiceDayResolver;
-import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.service.RaptorActiveServiceDay.PatternTripTable;
 import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import com.easysubway.route.application.service.ReverseTimetableRaptorPlanner.PlanningLimit;
@@ -42,7 +41,8 @@ final class ReverseRaptorTripIndex {
 		}
 
 		int index() { return scheduledTrip.index(); }
-		List<TransitStopTime> stopTimes() { return scheduledTrip.stopTimes(); }
+		String stationId(int stopIndex) { return scheduledTrip.stationId(stopIndex); }
+		String lastStationId() { return scheduledTrip.lastStationId(); }
 		int departureSeconds(int stopIndex) { return scheduledTrip.departureSeconds(stopIndex); }
 		int arrivalSeconds(int stopIndex) { return scheduledTrip.arrivalSeconds(stopIndex); }
 		boolean allowsPickup(int stopIndex) { return scheduledTrip.allowsPickup(stopIndex); }
@@ -161,7 +161,7 @@ final class ReverseRaptorTripIndex {
 					}
 					if (isOrdered) {
 						bTables[index] = block.activeServiceDay().patternTripTable(
-							pattern, pTrips.getFirst().stopTimes().size());
+							pattern, pTrips.getFirst().stopCount());
 					}
 					for (int t = 0; t < size; t += 1) {
 						limits.consumeWork();

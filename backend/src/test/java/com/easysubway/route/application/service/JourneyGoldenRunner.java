@@ -118,24 +118,24 @@ final class JourneyGoldenRunner {
 		List<JourneyTimetableRealtimeResolver.Update> updates = new ArrayList<>();
 		for (int index = 0; index < compiledTimetable.scheduledTripCount(); index += 1) {
 			RaptorTimetableModels.ScheduledTrip trip = compiledTimetable.scheduledTrip(index);
-			List<TransitStopTime> stopTimes = trip.stopTimes();
-			if (stopTimes.size() < 2) continue;
-			TransitStopTime firstStop = stopTimes.getFirst();
-			boolean targeted = targetLines.contains(firstStop.lineId());
+			int stopCount = trip.stopCount();
+			if (stopCount < 2) continue;
+			String firstLineId = trip.lineId(0);
+			boolean targeted = targetLines.contains(firstLineId);
 			int delta = targeted ? realtime.delaySeconds() : 0;
 			int firstDeparture = trip.departureSeconds(0);
-			int lastDeparture = trip.departureSeconds(stopTimes.size() - 1);
+			int lastDeparture = trip.departureSeconds(stopCount - 1);
 			if (lastDeparture + Math.max(0, delta) < readySeconds || firstDeparture > windowEndSeconds) {
 				continue;
 			}
 			var departure = new JourneyTimetableRealtimeResolver.Departure(
-				firstStop.stationId(),
-				firstStop.lineId(),
+				trip.stationId(0),
+				firstLineId,
 				trip.trip().id(),
 				trip.trip().trainNo(),
 				trip.trip().servicePattern(),
 				fixture.serviceDate(),
-				firstStop.stopSequence(),
+				trip.stopSequence(0),
 				serviceDayStart.plusSeconds(trip.arrivalSeconds(0)),
 				serviceDayStart.plusSeconds(firstDeparture)
 			);
