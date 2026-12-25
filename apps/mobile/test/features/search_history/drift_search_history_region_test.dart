@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart'
     show ApplyInterceptor, QueryExecutor, QueryInterceptor, Value;
 import 'package:drift/native.dart';
+import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
 import 'package:easysubway_mobile/features/search_history/data/drift_search_history_repository.dart';
@@ -321,6 +322,48 @@ void main() {
       expect(await zeroMaxRepository.listRecentEntries(region: '부산'), isEmpty);
     },
   );
+
+  test('catalogDatabase가 있을 때 경로 행이 없으면 카탈로그 조회를 건너뛰고 있으면 역명을 보강한다', () async {
+    final userDatabase = user_db.UserDatabase.memory();
+    final catalogRecorder = _HistorySqlRecordingInterceptor();
+    final catalogDatabase = CatalogDatabase(
+      NativeDatabase.memory().interceptWith(catalogRecorder),
+    );
+    addTearDown(() async {
+      await userDatabase.close();
+      await catalogDatabase.close();
+    });
+    await catalogDatabase.seedBaselineIfEmpty();
+
+    final repository = DriftSearchHistoryRepository(
+      userDatabase: userDatabase,
+      catalogDatabase: catalogDatabase,
+    );
+    await repository.recordSearch('사당', region: '수도권');
+    catalogRecorder.selects.clear();
+
+    final stationOnly = await repository.listRecentEntries(region: '수도권');
+    expect(stationOnly, hasLength(1));
+    expect(catalogRecorder.selects, isEmpty);
+
+    await repository.recordRouteSearch(
+      RecentRouteSearchEntry(
+        originStationId: 'station-sadang',
+        originStationName: '사당',
+        destinationStationId: 'station-sangnoksu',
+        destinationStationName: '상록수',
+        region: '수도권',
+        searchedAt: DateTime.utc(2026, 7, 3),
+      ),
+    );
+    catalogRecorder.selects.clear();
+
+    final withRoute = await repository.listRecentEntries(region: '수도권');
+    final routeEntry = withRoute.whereType<RecentRouteSearchEntry>().single;
+    expect(routeEntry.originStationNameEn, 'Sadang');
+    expect(routeEntry.destinationStationNameEn, 'Sangnoksu');
+    expect(catalogRecorder.selects, hasLength(1));
+  });
 }
 
 class _HistorySqlRecordingInterceptor extends QueryInterceptor {

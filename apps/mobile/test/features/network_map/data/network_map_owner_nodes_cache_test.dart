@@ -116,6 +116,13 @@ void main() {
       );
       expect(labels['seoul']?['시청']?.single.role, 'transfer');
     });
+
+    test('기본 rootBundle 경로로 번들 라벨·로고 장애물 sidecar를 로드한다', () async {
+      final labels = await loadNetworkMapOwnerLabelsByRegion();
+      final logos = await loadNetworkMapOwnerLogoObstacleRectsByRegion();
+      expect(labels['seoul'], isNotEmpty);
+      expect(logos, isNotEmpty);
+    });
   });
 }
 

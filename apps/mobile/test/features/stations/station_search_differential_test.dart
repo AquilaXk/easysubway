@@ -67,6 +67,12 @@ void main() {
           region: null,
           lineId: null,
         ),
+        // 현대 한글 자모 분해 + 비자모 접미('z'): ranked < 3이 보장되어 퍼지 폴백이 U+1161/U+11A8를 실행한다
+        (
+          query: '\u1109\u1161\u11BC\u1105\u1169\u11A8\u1109\u116Ez',
+          region: null,
+          lineId: null,
+        ),
         // 호환 자모 분해 -> 퍼지 distance == 0
         (query: 'ㄱㅏㅇㄴㅏㅁ', region: null, lineId: null),
       ];
