@@ -1824,6 +1824,7 @@ test("10-data.yaml object-storage postStart 훅은 기동 시 datapack 공개 �
     const helperPolicyRun = spawnSync(
       "python3",
       [
+        "-B",
         "-c",
         `import importlib.util, sys
 spec = importlib.util.spec_from_file_location("helper", sys.argv[1])
@@ -1857,6 +1858,119 @@ sys.stdout.buffer.write(mod.build_datapack_bucket_policy())`,
     assert.notEqual(timedOut.status, 0);
     assert.equal(readFileSync(readyCountFile, "utf8"), "30");
     assert.match(timedOut.stderr, /did not become ready/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("postgres-restore-rehearsal CronJob은 실제 임시 scratch DB에 pg_restore·flyway/핵심 테이블 검증을 수행하고 EXIT 트랩으로 항상 정리한다", () => {
+  const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
+  const jobBlock = backupManifest.match(/name: postgres-restore-rehearsal[\s\S]*?(?=\n---\n)/);
+  assert.ok(jobBlock, "postgres-restore-rehearsal manifest block missing");
+  assert.match(jobBlock[0], /secretRef: \{name: data-credentials\}/);
+  assert.match(jobBlock[0], /readOnlyRootFilesystem: true/);
+  assert.match(jobBlock[0], /runAsNonRoot: true/);
+  assert.match(jobBlock[0], /mountPath: \/backups, readOnly: true/);
+  assert.match(jobBlock[0], /image: imresamu\/postgis:18-3\.6@sha256:[a-f0-9]{64}/);
+
+  const scriptMatch = jobBlock[0].match(/- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/);
+  assert.ok(scriptMatch, "postgres-restore-rehearsal inline script missing");
+  const script = scriptMatch[1].replace(/^ {18}/gm, "");
+  assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0, "postgres-restore-rehearsal script must be POSIX sh valid");
+
+  const dir = mkdtempSync(join(tmpdir(), "k3s-pg-rehearsal-scratch-"));
+  try {
+    const backupsDir = join(dir, "backups");
+    const binDir = join(dir, "bin");
+    const psqlLog = join(dir, "psql.log");
+    const restoreLog = join(dir, "pg_restore.log");
+    mkdirSync(backupsDir, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+
+    const dumpFile = join(backupsDir, "easysubway-postgres-20261226T000000Z.dump");
+    writeFileSync(dumpFile, "PGDMP-stub-payload\n");
+    writeFileSync(`${dumpFile}.sha256`, `0000000000000000000000000000000000000000000000000000000000000000  ${dumpFile}\n`);
+
+    writeFileSync(join(binDir, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(binDir, "sha256sum"), '#!/bin/sh\nif [ "${STUB_BAD_SHA:-0}" = "1" ]; then exit 1; fi\nexit 0\n', { mode: 0o755 });
+    writeFileSync(join(binDir, "pg_isready"), '#!/bin/sh\necho "postgres:5432 - accepting connections"\nexit 0\n', { mode: 0o755 });
+    writeFileSync(
+      join(binDir, "pg_restore"),
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> ${JSON.stringify(restoreLog)}`,
+        'if [ "${1:-}" = "--list" ]; then',
+        '  echo "123; 0 0 TABLE DATA public facility_reports easysubway"',
+        "  exit 0",
+        "fi",
+        'if [ "${STUB_RESTORE_FAIL:-0}" = "1" ]; then echo "pg_restore simulated corruption" >&2; exit 1; fi',
+        "exit 0",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(binDir, "psql"),
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> ${JSON.stringify(psqlLog)}`,
+        'case "$*" in',
+        '  *"FROM flyway_schema_history"*) printf "%s\\n" "${STUB_FLYWAY_ROWS:-79}" ;;',
+        '  *"table_name IN"*) printf "%s\\n" "${STUB_CORE_TABLES:-4}" ;;',
+        '  *"FROM information_schema.tables"*) printf "%s\\n" "${STUB_PUBLIC_TABLES:-42}" ;;',
+        "esac",
+        "exit 0",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+
+    const localized = script.replaceAll("/backups", backupsDir);
+    const runRehearsal = (env = {}) => {
+      rmSync(psqlLog, { force: true });
+      rmSync(restoreLog, { force: true });
+      return spawnSync("sh", ["-euo", "pipefail", "-c", localized], {
+        encoding: "utf8",
+        env: {
+          PATH: `${binDir}:/usr/bin:/bin`,
+          PGHOST: "postgres",
+          PGPORT: "5432",
+          POSTGRES_USER: "easysubway",
+          POSTGRES_DB: "easysubway",
+          POSTGRES_PASSWORD: "super-secret-pg-password",
+          ...env,
+        },
+      });
+    };
+
+    // 1. 정상 복원: easysubway_rehearsal_<pid> 생성 -> pg_restore -> flyway/핵심 테이블 검증 -> EXIT 트랩 DROP DATABASE
+    const ok = runRehearsal();
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /k3s postgres restore rehearsal passed:.*scratch_db=easysubway_rehearsal_\d+.*flyway_rows=79 core_tables=4 public_tables=42/);
+    assert.doesNotMatch(`${ok.stdout}\n${ok.stderr}`, /super-secret-pg-password/);
+    const okRestore = readFileSync(restoreLog, "utf8");
+    assert.match(okRestore, /--exit-on-error --no-owner --no-privileges -h postgres -p 5432 -U easysubway -d easysubway_rehearsal_\d+/);
+    const okPsql = readFileSync(psqlLog, "utf8");
+    assert.match(okPsql, /CREATE DATABASE "easysubway_rehearsal_\d+"/);
+    assert.match(okPsql, /DROP DATABASE IF EXISTS "easysubway_rehearsal_\d+" WITH \(FORCE\)/);
+
+    // 2. pg_restore 실패 시에도 EXIT 트랩이 임시 DB를 반드시 삭제하고 Fail-Closed 종료한다.
+    const restoreFail = runRehearsal({ STUB_RESTORE_FAIL: "1" });
+    assert.notEqual(restoreFail.status, 0);
+    assert.match(readFileSync(psqlLog, "utf8"), /DROP DATABASE IF EXISTS "easysubway_rehearsal_\d+" WITH \(FORCE\)/);
+    assert.doesNotMatch(`${restoreFail.stdout}\n${restoreFail.stderr}`, /super-secret-pg-password/);
+
+    // 3. flyway_schema_history 성공 행이 0개이면 Fail-Closed 실패 + 임시 DB 삭제.
+    const noFlyway = runRehearsal({ STUB_FLYWAY_ROWS: "0" });
+    assert.notEqual(noFlyway.status, 0);
+    assert.match(noFlyway.stderr, /no successful flyway_schema_history rows/);
+    assert.match(readFileSync(psqlLog, "utf8"), /DROP DATABASE IF EXISTS "easysubway_rehearsal_\d+" WITH \(FORCE\)/);
+
+    // 4. 핵심 테이블이 누락되면 Fail-Closed 실패 + 임시 DB 삭제.
+    const missingCore = runRehearsal({ STUB_CORE_TABLES: "3" });
+    assert.notEqual(missingCore.status, 0);
+    assert.match(missingCore.stderr, /missing core tables \(found 3 of 4\)/);
+    assert.match(readFileSync(psqlLog, "utf8"), /DROP DATABASE IF EXISTS "easysubway_rehearsal_\d+" WITH \(FORCE\)/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

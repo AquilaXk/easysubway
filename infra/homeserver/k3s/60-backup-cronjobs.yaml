@@ -140,12 +140,18 @@ spec:
           containers:
             - name: restore-rehearsal
               image: imresamu/postgis:18-3.6@sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4
+              envFrom:
+                - secretRef: {name: data-credentials}
+              env:
+                - {name: PGHOST, value: postgres}
+                - {name: PGPORT, value: "5432"}
               command:
                 - sh
                 - -euo
                 - pipefail
                 - -c
                 - |
+                  umask 077
                   latest="$(ls -1t /backups/easysubway-postgres-*.dump 2>/dev/null | head -n 1 || true)"
                   test -n "${latest}" || { echo "no postgres backup dump found" >&2; exit 1; }
                   test -f "${latest}.sha256" || { echo "missing checksum file for ${latest}" >&2; exit 1; }
@@ -157,7 +163,62 @@ spec:
                   sha256sum --check --status "${latest}.sha256"
                   table_count="$(pg_restore --list "${latest}" | grep -c ' TABLE DATA ' || true)"
                   test "${table_count}" -ge 1 || { echo "backup archive has no TABLE DATA entries" >&2; exit 1; }
-                  printf 'k3s postgres restore rehearsal passed: %s (table_data=%s)\n' "${latest}" "${table_count}"
+                  test -n "${POSTGRES_USER:-}" && test -n "${POSTGRES_PASSWORD:-}" && test -n "${POSTGRES_DB:-}" || {
+                    echo "postgres credentials missing for restore rehearsal" >&2
+                    exit 1
+                  }
+                  export PGPASSWORD="${POSTGRES_PASSWORD}"
+                  # k3s 신규 Job 파드 기동 직후 NetworkPolicy 동기화 또는 PostgreSQL 재기동 중 일시 연결 거부를 흡수한다.
+                  # 상한: 12회 시도, 시도 간 5초 대기 = 최대 55초 대기(임의 휴리스틱, activeDeadlineSeconds=1800 이내). 소진 시 Fail-Closed 종료.
+                  export PGCONNECT_TIMEOUT=10
+                  ready=0
+                  last_status=""
+                  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                    if last_status="$(pg_isready -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d postgres -t 5 2>&1)"; then
+                      ready=1
+                      break
+                    fi
+                    printf 'waiting for postgres (%s:%s) readiness (attempt %s/12): %s\n' "${PGHOST}" "${PGPORT}" "${attempt}" "${last_status}" >&2
+                    if [ "${attempt}" -lt 12 ]; then
+                      sleep 5
+                    fi
+                  done
+                  test "${ready}" -eq 1 || {
+                    printf 'postgres (%s:%s) not ready after 12 attempts: %s\n' "${PGHOST}" "${PGPORT}" "${last_status}" >&2
+                    exit 1
+                  }
+                  SCRATCH_DB="easysubway_rehearsal_$$"
+                  case "${SCRATCH_DB}" in
+                    "${POSTGRES_DB}"|postgres|template0|template1|*[!a-z0-9_]*)
+                      printf 'refusing unsafe scratch database name: %s\n' "${SCRATCH_DB}" >&2
+                      exit 2
+                      ;;
+                  esac
+                  cleanup() {
+                    psql -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d postgres -v ON_ERROR_STOP=0 -c "DROP DATABASE IF EXISTS \"${SCRATCH_DB}\" WITH (FORCE);" >/dev/null 2>&1 \
+                      || psql -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d postgres -v ON_ERROR_STOP=0 -c "DROP DATABASE IF EXISTS \"${SCRATCH_DB}\";" >/dev/null 2>&1 \
+                      || true
+                  }
+                  trap cleanup EXIT
+                  psql -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"${SCRATCH_DB}\";" >/dev/null
+                  psql -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"${SCRATCH_DB}\";" >/dev/null
+                  pg_restore --exit-on-error --no-owner --no-privileges -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${SCRATCH_DB}" "${latest}"
+                  flyway_rows="$(psql -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${SCRATCH_DB}" -v ON_ERROR_STOP=1 -tA -c "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true;" | tr -d '[:space:]')"
+                  case "${flyway_rows}" in
+                    ''|*[!0-9]*) echo "invalid flyway_schema_history row count: ${flyway_rows}" >&2; exit 1 ;;
+                  esac
+                  test "${flyway_rows}" -ge 1 || { echo "restored database has no successful flyway_schema_history rows" >&2; exit 1; }
+                  core_tables="$(psql -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${SCRATCH_DB}" -v ON_ERROR_STOP=1 -tA -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name IN ('facility_reports', 'admin_users', 'mobility_profiles', 'data_source_snapshots');" | tr -d '[:space:]')"
+                  case "${core_tables}" in
+                    ''|*[!0-9]*) echo "invalid core table count: ${core_tables}" >&2; exit 1 ;;
+                  esac
+                  test "${core_tables}" -eq 4 || { printf 'restored database missing core tables (found %s of 4)\n' "${core_tables}" >&2; exit 1; }
+                  public_tables="$(psql -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${SCRATCH_DB}" -v ON_ERROR_STOP=1 -tA -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE';" | tr -d '[:space:]')"
+                  case "${public_tables}" in
+                    ''|*[!0-9]*) echo "invalid public table count: ${public_tables}" >&2; exit 1 ;;
+                  esac
+                  test "${public_tables}" -ge 4 || { printf 'restored database has unexpected public table count: %s\n' "${public_tables}" >&2; exit 1; }
+                  printf 'k3s postgres restore rehearsal passed: %s (scratch_db=%s table_data=%s flyway_rows=%s core_tables=%s public_tables=%s)\n' "${latest}" "${SCRATCH_DB}" "${table_count}" "${flyway_rows}" "${core_tables}" "${public_tables}"
               resources:
                 requests: {cpu: 100m, memory: 256Mi}
                 limits: {memory: 1Gi, ephemeral-storage: 512Mi}
