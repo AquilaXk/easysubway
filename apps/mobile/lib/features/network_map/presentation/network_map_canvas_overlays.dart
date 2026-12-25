@@ -221,9 +221,6 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     final attribution = _attributionTextByRegion?[data.selectedRegion];
     _ensureStructuredRouteMap(context.l10n, data);
     final map = _structuredRouteMapCache!;
-    final lineColors = _structuredLineColorsCache!;
-    final labelTextByStationId = _structuredLabelTextCache!;
-    final lineBadgeLabelByLineId = _structuredLineBadgeLabelCache!;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final largeText = textScale > 1.01;
     final basemapAssetId = routeMapBasemapRegionId(data.selectedRegion);
@@ -265,16 +262,6 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
             topInset: _obscuredTop,
             bottomInset: _obscuredBottom,
           ),
-        StructuredRouteMapView(
-          map: map,
-          camera: camera,
-          lineColors: lineColors,
-          labelTextByStationId: labelTextByStationId,
-          lineBadgeLabelByLineId: lineBadgeLabelByLineId,
-          drawLines: false,
-          drawStationSymbols: false,
-          sourceOrigin: sourceOrigin,
-        ),
       ],
     );
   }
@@ -304,14 +291,6 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     _structuredLineColorsCache = routeMapLineColors({
       for (final line in data.lines) line.id: line.color,
     });
-    _structuredLabelTextCache = {
-      for (final station in data.stations)
-        station.id: routeMapStationLabel(station.localizedNameOf(labels)),
-    };
-    _structuredLineBadgeLabelCache = {
-      for (final line in data.lines)
-        line.id: routeMapLineBadgeLabel(line.displayNameOf(labels)),
-    };
     _realtimeTrainProjectorCache = RealtimeTrainProjector.fromMapData(
       data: data,
       structuredMap: structured,

@@ -429,6 +429,15 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
     ..style = PaintingStyle.stroke
     ..isAntiAlias = true;
 
+  static final Paint _bodyFillPaint = Paint()
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+
+  static final Paint _bodyStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.3
+    ..isAntiAlias = true;
+
   @override
   void paint(Canvas canvas, Size size) {
     final geometry = _RealtimeTrainMarkerGeometry.forSize(markerSize);
@@ -440,6 +449,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
     final windshield = geometry.windshieldPath;
     final badgeRadius = geometry.badgeRadius;
     final badgeCenterLocal = geometry.badgeCenterLocal;
+    _bodyFillPaint.color = bodyFillColor;
+    _bodyStrokePaint.color = bodyStrokeColor;
 
     for (final marker in markers) {
       final train = marker.train;
@@ -465,13 +476,7 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       canvas.drawRRect(shadowRRect, _shadowPaint);
 
       // 3) 흰색 캡슐형 차체
-      canvas.drawRRect(
-        bodyRRect,
-        Paint()
-          ..style = PaintingStyle.fill
-          ..color = bodyFillColor
-          ..isAntiAlias = true,
-      );
+      canvas.drawRRect(bodyRRect, _bodyFillPaint);
 
       // 4) 차체 내부 클립 후 노선색 띠 + 전두부 솔리드 윈드실드
       canvas.save();
@@ -483,14 +488,7 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       canvas.restore();
 
       // 5) 차체 외곽선
-      canvas.drawRRect(
-        bodyRRect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = bodyStrokeColor
-          ..strokeWidth = 1.3
-          ..isAntiAlias = true,
-      );
+      canvas.drawRRect(bodyRRect, _bodyStrokePaint);
 
       // 6) 노선 번호 원형 배지(숫자는 항상 정립 표시)
       canvas.save();

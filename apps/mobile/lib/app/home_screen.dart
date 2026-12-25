@@ -166,10 +166,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _autoRoutedDraftSignature;
   Timer? _autoRouteDebounce;
 
-  // #2109 Fix: 풀페이지 검색(햄버거 메뉴 경유) 결과 탭으로 반환된 역. 노선도에
-  // focus + 역 말풍선 + 해당 역 하단 패널을 요청하는 채널이다.
-  StationSearchResult? _mapFocusStationRequest;
-
   /// 풀페이지 역 검색 ↔ 홈 노선도 지역 동기화용.
   final NetworkMapRegionBridge _mapRegionBridge = NetworkMapRegionBridge();
 
@@ -491,197 +487,201 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
     }
 
-    if (_selectedTabIndex == 0) {
-      return rootTab(
-        NetworkMapScreen(
-          repository: networkMapRepository,
-          routeDraftController: _routeDraftController,
-          regionBridge: _mapRegionBridge,
-          onOpenStationSearch: (regionLabel, _) =>
-              unawaited(openStationSearch(regionLabel)),
-          onStationSearchClosed: () => unawaited(refreshHomeState()),
-          onPickStationForSlot: (slot, regionLabel, _) =>
-              unawaited(openStationSearchForSlot(slot, regionLabel)),
-          stationSearchRepository: repository,
-          timetableRepository: widget.timetableRepository,
-          reportRepository: reportRepository,
-          favoriteRepository: favoriteRepository,
-          adRepository: adRepository,
-          searchHistoryRepository: searchHistoryRepository,
-          facilityReportDraftTargetStore: facilityReportDraftTargetStore,
-          onOpenFacilityReport: openFacilityReport,
-          locationProvider: locationProvider,
-          viewportRepository: widget.networkMapViewportRepository,
-          realtimeRepository: widget.realtimeRepository,
-          onOpenSavedItems: openSavedTab,
-          onOpenTrainSearch: _openTrainSearch,
-          onOpenSettings: openMoreTab,
-          onOpenNotificationInbox: _openNotificationInbox,
-          onOpenServiceNotices: noticeController == null
-              ? null
-              : _openServiceNotices,
-          disruptionBanner:
-              (noticeController == null && notificationRepository == null)
-              ? null
-              : FutureBuilder<bool>(
-                  future: _hasNotificationItemsFuture,
-                  builder: (context, snapshot) {
-                    return NewNotificationBar(
-                      disruptionChanges: noticeController,
-                      hasDisruption: noticeController == null
-                          ? null
-                          : () => noticeController.topDisruption != null,
-                      hasNotificationItems: snapshot.data ?? false,
-                      onOpenInbox: _openNotificationInbox,
-                    );
-                  },
-                ),
-          focusStationRequest: _mapFocusStationRequest,
-          onFocusStationRequestHandled: () =>
-              setState(() => _mapFocusStationRequest = null),
-          onRegionLabelChanged: (regionLabel) {
-            if (regionLabel == _currentRegionLabel) {
-              return;
-            }
-            setState(() => _currentRegionLabel = regionLabel);
-          },
+    final isMapTab = _selectedTabIndex == 0;
+    final Widget? activeSecondaryTab = switch (_selectedTabIndex) {
+      2 => JourneySearchScreen(
+        repository: widget.journeyRepository,
+        attestor: widget.journeyAttestor,
+        sessionProvider: widget.journeySessionProvider,
+        draft: _routeDraftController.draft,
+        autoSearchOnReady: true,
+        onSwapOriginDestination: _routeDraftController.swapOriginDestination,
+        onClearWaypoint: _routeDraftController.clearWaypoint,
+        mobilityType: _routeTabMobilityType ?? initialMobilityType,
+        initialWalkingPace: _walkingPace,
+        excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),
+        onShellBackToHome: closeRouteTab,
+        getOffAlarmController: widget.getOffAlarmController,
+        favoriteRouteRepository: favoriteRouteRepository,
+        stationNameResolver: journeyAlarmStationNameResolver(
+          repository,
+          l10n: context.l10n,
         ),
-      );
-    }
+        stationNamesResolver: journeyAlarmStationNamesResolver(
+          repository,
+          l10n: context.l10n,
+        ),
+        transferGuideRepository: widget.transferGuideRepository,
+        onOpenStation: (stationId) => unawaited(
+          showStationDetailSheet<void>(
+            context: context,
+            repository: repository,
+            reportRepository: reportRepository,
+            favoriteRepository: favoriteRepository,
+            bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
+            realtimeRepository: realtimeRepository,
+            networkMapRepository: widget.networkMapRepository,
+            timetableRepository: widget.timetableRepository,
+            stationId: stationId,
+            facilityReportDraftTargetStore: facilityReportDraftTargetStore,
+            onOpenFacilityReport: openFacilityReport,
+          ),
+        ),
+        onOpenStationTimetable: (stationId) =>
+            unawaited(_openStationTimetable(stationId)),
+      ),
+      3 => FavoriteHomeScreen(
+        favoriteRepository: favoriteRepository,
+        favoriteFacilityRepository: favoriteFacilityRepository,
+        favoriteRouteRepository: favoriteRouteRepository,
+        onOpenStationDetail: (favorite) async {
+          await showStationDetailSheet<void>(
+            context: context,
+            repository: repository,
+            reportRepository: reportRepository,
+            favoriteRepository: favoriteRepository,
+            bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
+            realtimeRepository: realtimeRepository,
+            networkMapRepository: widget.networkMapRepository,
+            timetableRepository: widget.timetableRepository,
+            stationId: favorite.stationId,
+            facilityReportDraftTargetStore: facilityReportDraftTargetStore,
+            routeDraftController: _routeDraftController,
+            onOpenFacilityReport: openFacilityReport,
+            initiallyFavorite: true,
+          );
+        },
+        onOpenFacilityReport: openFacilityReport,
+        onOpenFavoriteRoute: (favorite) async {
+          if (!favorite.canReSearch) {
+            return;
+          }
+          _routeDraftController.clear();
+          _routeDraftController.setOrigin(
+            RouteDraftStation(
+              id: favorite.originStationId,
+              nameKo: favorite.originStationName,
+              nameEn: favorite.originStationNameEn,
+              nameJa: favorite.originStationNameJa,
+              nameZhHans: favorite.originStationNameZhHans,
+              nameZhHant: favorite.originStationNameZhHant,
+            ),
+          );
+          _routeDraftController.setDestination(
+            RouteDraftStation(
+              id: favorite.destinationStationId,
+              nameKo: favorite.destinationStationName,
+              nameEn: favorite.destinationStationNameEn,
+              nameJa: favorite.destinationStationNameJa,
+              nameZhHans: favorite.destinationStationNameZhHans,
+              nameZhHant: favorite.destinationStationNameZhHant,
+            ),
+          );
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          openRouteTab(favorite.mobilityType);
+        },
+        onShellBack: openPreviousTabOrHome,
+        onSearchStation: () {
+          openHomeTab();
+          unawaited(openStationSearch(_currentRegionLabel));
+        },
+      ),
+      4 => AppSettingsScreen(
+        currentPreset: currentPreset,
+        initialWalkingPace: _walkingPace,
+        viewPreferences: widget.viewPreferences,
+        notificationRepository: notificationRepository,
+        notificationPermissionProvider: notificationPermissionProvider,
+        onViewPreferencesChanged: widget.onViewPreferencesChanged,
+        onOpenMobilityProfile: _openMobilityProfile,
+        onPresetChanged: _applyMobilityPreset,
+        onWalkingPaceChanged: (pace) {
+          setState(() {
+            _walkingPace = pace;
+          });
+        },
+        onOpenSupportAccess: _openSupportAccess,
+        onOpenInquiry: _openInquiry,
+        onOpenServiceInfo: _openServiceInfo,
+        onOpenMyReports: _openMyReports,
+        onShellBack: openPreviousTabOrHome,
+      ),
+      _ => null,
+    };
 
-    if (_selectedTabIndex == 2) {
-      return rootTab(
-        JourneySearchScreen(
-          repository: widget.journeyRepository,
-          attestor: widget.journeyAttestor,
-          sessionProvider: widget.journeySessionProvider,
-          draft: _routeDraftController.draft,
-          autoSearchOnReady: true,
-          onSwapOriginDestination: _routeDraftController.swapOriginDestination,
-          onClearWaypoint: _routeDraftController.clearWaypoint,
-          mobilityType: _routeTabMobilityType ?? initialMobilityType,
-          initialWalkingPace: _walkingPace,
-          excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),
-          onShellBackToHome: closeRouteTab,
-          getOffAlarmController: widget.getOffAlarmController,
-          favoriteRouteRepository: favoriteRouteRepository,
-          stationNameResolver: journeyAlarmStationNameResolver(
-            repository,
-            l10n: context.l10n,
-          ),
-          stationNamesResolver: journeyAlarmStationNamesResolver(
-            repository,
-            l10n: context.l10n,
-          ),
-          transferGuideRepository: widget.transferGuideRepository,
-          onOpenStation: (stationId) => unawaited(
-            showStationDetailSheet<void>(
-              context: context,
-              repository: repository,
-              reportRepository: reportRepository,
-              favoriteRepository: favoriteRepository,
-              bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
-              realtimeRepository: realtimeRepository,
-              networkMapRepository: widget.networkMapRepository,
-              timetableRepository: widget.timetableRepository,
-              stationId: stationId,
-              facilityReportDraftTargetStore: facilityReportDraftTargetStore,
-              onOpenFacilityReport: openFacilityReport,
+    return rootTab(
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: !isMapTab,
+            child: HeroMode(
+              enabled: isMapTab,
+              child: ExcludeFocus(
+                excluding: !isMapTab,
+                child: TickerMode(
+                  enabled: isMapTab,
+                  child: NetworkMapScreen(
+                    repository: networkMapRepository,
+                    routeDraftController: _routeDraftController,
+                    regionBridge: _mapRegionBridge,
+                    onOpenStationSearch: (regionLabel, _) =>
+                        unawaited(openStationSearch(regionLabel)),
+                    onStationSearchClosed: () => unawaited(refreshHomeState()),
+                    onPickStationForSlot: (slot, regionLabel, _) =>
+                        unawaited(openStationSearchForSlot(slot, regionLabel)),
+                    stationSearchRepository: repository,
+                    timetableRepository: widget.timetableRepository,
+                    reportRepository: reportRepository,
+                    favoriteRepository: favoriteRepository,
+                    adRepository: adRepository,
+                    searchHistoryRepository: searchHistoryRepository,
+                    facilityReportDraftTargetStore:
+                        facilityReportDraftTargetStore,
+                    onOpenFacilityReport: openFacilityReport,
+                    locationProvider: locationProvider,
+                    viewportRepository: widget.networkMapViewportRepository,
+                    realtimeRepository: widget.realtimeRepository,
+                    onOpenSavedItems: openSavedTab,
+                    onOpenTrainSearch: _openTrainSearch,
+                    onOpenSettings: openMoreTab,
+                    onOpenNotificationInbox: _openNotificationInbox,
+                    onOpenServiceNotices: noticeController == null
+                        ? null
+                        : _openServiceNotices,
+                    disruptionBanner:
+                        (noticeController == null &&
+                            notificationRepository == null)
+                        ? null
+                        : FutureBuilder<bool>(
+                            future: _hasNotificationItemsFuture,
+                            builder: (context, snapshot) {
+                              return NewNotificationBar(
+                                disruptionChanges: noticeController,
+                                hasDisruption: noticeController == null
+                                    ? null
+                                    : () =>
+                                          noticeController.topDisruption !=
+                                          null,
+                                hasNotificationItems: snapshot.data ?? false,
+                                onOpenInbox: _openNotificationInbox,
+                              );
+                            },
+                          ),
+                    onRegionLabelChanged: (regionLabel) {
+                      if (regionLabel == _currentRegionLabel) {
+                        return;
+                      }
+                      setState(() => _currentRegionLabel = regionLabel);
+                    },
+                  ),
+                ),
+              ),
             ),
           ),
-          onOpenStationTimetable: (stationId) =>
-              unawaited(_openStationTimetable(stationId)),
-        ),
-      );
-    }
-
-    if (_selectedTabIndex == 3) {
-      return rootTab(
-        FavoriteHomeScreen(
-          favoriteRepository: favoriteRepository,
-          favoriteFacilityRepository: favoriteFacilityRepository,
-          favoriteRouteRepository: favoriteRouteRepository,
-          onOpenStationDetail: (favorite) async {
-            await showStationDetailSheet<void>(
-              context: context,
-              repository: repository,
-              reportRepository: reportRepository,
-              favoriteRepository: favoriteRepository,
-              bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
-              realtimeRepository: realtimeRepository,
-              networkMapRepository: widget.networkMapRepository,
-              timetableRepository: widget.timetableRepository,
-              stationId: favorite.stationId,
-              facilityReportDraftTargetStore: facilityReportDraftTargetStore,
-              routeDraftController: _routeDraftController,
-              onOpenFacilityReport: openFacilityReport,
-              initiallyFavorite: true,
-            );
-          },
-          onOpenFacilityReport: openFacilityReport,
-          onOpenFavoriteRoute: (favorite) async {
-            if (!favorite.canReSearch) {
-              return;
-            }
-            _routeDraftController.clear();
-            _routeDraftController.setOrigin(
-              RouteDraftStation(
-                id: favorite.originStationId,
-                nameKo: favorite.originStationName,
-                nameEn: favorite.originStationNameEn,
-                nameJa: favorite.originStationNameJa,
-                nameZhHans: favorite.originStationNameZhHans,
-                nameZhHant: favorite.originStationNameZhHant,
-              ),
-            );
-            _routeDraftController.setDestination(
-              RouteDraftStation(
-                id: favorite.destinationStationId,
-                nameKo: favorite.destinationStationName,
-                nameEn: favorite.destinationStationNameEn,
-                nameJa: favorite.destinationStationNameJa,
-                nameZhHans: favorite.destinationStationNameZhHans,
-                nameZhHant: favorite.destinationStationNameZhHant,
-              ),
-            );
-            Navigator.of(context).popUntil((route) => route.isFirst);
-            openRouteTab(favorite.mobilityType);
-          },
-          onShellBack: openPreviousTabOrHome,
-          onSearchStation: () {
-            openHomeTab();
-            unawaited(openStationSearch(_currentRegionLabel));
-          },
-        ),
-      );
-    }
-
-    if (_selectedTabIndex == 4) {
-      return rootTab(
-        AppSettingsScreen(
-          currentPreset: currentPreset,
-          initialWalkingPace: _walkingPace,
-          viewPreferences: widget.viewPreferences,
-          notificationRepository: notificationRepository,
-          notificationPermissionProvider: notificationPermissionProvider,
-          onViewPreferencesChanged: widget.onViewPreferencesChanged,
-          onOpenMobilityProfile: _openMobilityProfile,
-          onPresetChanged: _applyMobilityPreset,
-          onWalkingPaceChanged: (pace) {
-            setState(() {
-              _walkingPace = pace;
-            });
-          },
-          onOpenSupportAccess: _openSupportAccess,
-          onOpenInquiry: _openInquiry,
-          onOpenServiceInfo: _openServiceInfo,
-          onOpenMyReports: _openMyReports,
-          onShellBack: openPreviousTabOrHome,
-        ),
-      );
-    }
-
-    // 탭 셸(0~4)이 모든 경로를 처리하므로 여기까지 도달하지 않는다.
-    return const SizedBox.shrink();
+          ?activeSecondaryTab,
+        ],
+      ),
+    );
   }
 }

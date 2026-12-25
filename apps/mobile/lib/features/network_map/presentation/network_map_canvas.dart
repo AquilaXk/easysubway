@@ -212,8 +212,6 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   String? _structuredCacheKey;
   StructuredRouteMap? _structuredRouteMapCache;
   Map<String, Color>? _structuredLineColorsCache;
-  Map<String, String>? _structuredLabelTextCache;
-  Map<String, String>? _structuredLineBadgeLabelCache;
   // 역 말풍선 환승 앵커(#2192): 렌더 캡슐 중심 유도에 쓰는 파생값. structured 캐시와
   // 같은 키로 무효화한다. designScale은 렌더러 모드 판정과 동일 값이어야 한다.
   double? _structuredDesignScaleCache;

@@ -1665,26 +1665,24 @@ void _registerNetworkMapWidgetTests() {
     );
     await tester.pumpAndSettle();
 
-    // (a) 단일 통합 basemap 위에 라벨-온리 오버레이만 얹는다. express-only 분기
-    // (basemap 없는 경로)는 사라졌다.
+    // (a) 단일 통합 basemap만 마운트하고 빈 StructuredRouteMapView는 올리지 않는다.
     expect(find.byType(RouteMapBasemapView), findsOneWidget);
-    final overlay = tester.widget<StructuredRouteMapView>(
-      find.byType(StructuredRouteMapView),
-    );
-    expect(overlay.drawLines, isFalse);
-    expect(overlay.drawStationSymbols, isFalse);
+    expect(find.byType(StructuredRouteMapView), findsNothing);
 
     // (a) 입력 NetworkMapData의 노선·역이 필터로 줄지 않는다(개수 불감소).
+    final canvas = tester.widget<NetworkMapCanvas>(
+      find.byType(NetworkMapCanvas),
+    );
     expect(
-      overlay.map.lines.map((line) => line.lineId).toSet(),
+      canvas.data.lines.map((line) => line.id).toSet(),
       fixture.lines.map((line) => line.id).toSet(),
     );
     expect(
-      overlay.map.stations.length,
+      canvas.data.stations.length,
       greaterThanOrEqualTo(fixture.stations.length),
     );
     expect(
-      overlay.map.stations.map((station) => station.lineId).toSet(),
+      canvas.data.stations.map((station) => station.lineId).toSet(),
       fixture.lines.map((line) => line.id).toSet(),
     );
 

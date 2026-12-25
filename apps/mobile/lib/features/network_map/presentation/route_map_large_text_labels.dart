@@ -242,7 +242,12 @@ RouteMapLargeTextLabelLayout solveRouteMapLargeTextLabelLayout({
 
   final mapCenter = _entriesCenter(candidates);
   final clearance = _kLabelClearanceSourcePx * factor * scale;
-  final placedBounds = <Rect>[];
+  // Heuristic spatial grid cell size: ~48 design px scaled to match typical label
+  // bounds so each rect spans ~1-4 buckets and collision checks stay O(1) amortized.
+  final spatialGrid = _LargeTextRectSpatialGrid(math.max(16.0, 48.0 * scale));
+  for (final obstacle in obstacles) {
+    spatialGrid.insert(obstacle);
+  }
   final labels = <RouteMapLargeTextLabel>[];
   var hidden = 0;
   for (final candidate in candidates) {
@@ -256,22 +261,7 @@ RouteMapLargeTextLabelLayout solveRouteMapLargeTextLabelLayout({
         final shift = step == 0 ? Offset.zero : unit * shiftDistance;
         final movedBounds = bounds.shift(shift);
         final probe = movedBounds.inflate(clearance);
-        var collides = false;
-        for (final obstacle in obstacles) {
-          if (_overlapsOpen(probe, obstacle)) {
-            collides = true;
-            break;
-          }
-        }
-        if (!collides) {
-          for (final other in placedBounds) {
-            if (_overlapsOpen(probe, other)) {
-              collides = true;
-              break;
-            }
-          }
-        }
-        if (collides) {
+        if (spatialGrid.overlapsAny(probe)) {
           continue;
         }
         placed = RouteMapLargeTextLabel(
@@ -298,10 +288,54 @@ RouteMapLargeTextLabelLayout solveRouteMapLargeTextLabelLayout({
       hidden += 1;
       continue;
     }
-    placedBounds.add(placed.bounds);
+    spatialGrid.insert(placed.bounds);
     labels.add(placed);
   }
   return RouteMapLargeTextLabelLayout(labels: labels, hiddenCount: hidden);
+}
+
+class _LargeTextRectSpatialGrid {
+  _LargeTextRectSpatialGrid(this.cellSize);
+
+  final double cellSize;
+  final Map<int, List<Rect>> _cells = <int, List<Rect>>{};
+
+  int _cellCoord(double value) => (value / cellSize).floor();
+
+  int _cellKey(int cx, int cy) => (cx << 32) ^ (cy & 0xFFFFFFFF);
+
+  void insert(Rect rect) {
+    final minX = _cellCoord(rect.left);
+    final maxX = _cellCoord(rect.right);
+    final minY = _cellCoord(rect.top);
+    final maxY = _cellCoord(rect.bottom);
+    for (var cy = minY; cy <= maxY; cy++) {
+      for (var cx = minX; cx <= maxX; cx++) {
+        (_cells[_cellKey(cx, cy)] ??= <Rect>[]).add(rect);
+      }
+    }
+  }
+
+  bool overlapsAny(Rect probe) {
+    final minX = _cellCoord(probe.left);
+    final maxX = _cellCoord(probe.right);
+    final minY = _cellCoord(probe.top);
+    final maxY = _cellCoord(probe.bottom);
+    for (var cy = minY; cy <= maxY; cy++) {
+      for (var cx = minX; cx <= maxX; cx++) {
+        final bucket = _cells[_cellKey(cx, cy)];
+        if (bucket == null) {
+          continue;
+        }
+        for (final rect in bucket) {
+          if (_overlapsOpen(probe, rect)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
 }
 
 Offset _entriesCenter(

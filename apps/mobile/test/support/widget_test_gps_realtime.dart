@@ -2254,7 +2254,7 @@ void _registerGpsRealtimeWidgetTests() {
     await tester.tap(find.byKey(const Key('nearbyStationButton')));
     await tester.pump();
     busanMap.completeError(StateError('부산 지도 load 실패'));
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
 
     expect(tester.takeException(), isA<StateError>());
     expect(find.byKey(const Key('networkMapStationSheet')), findsNothing);
@@ -2284,7 +2284,7 @@ void _registerGpsRealtimeWidgetTests() {
     );
 
     await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
 
     expect(find.byKey(const Key('networkMapStationSheet')), findsNothing);
     expect(find.text('주변 역을 불러오지 못했어요.'), findsOneWidget);

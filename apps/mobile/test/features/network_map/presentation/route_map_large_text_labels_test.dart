@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_design_space.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
 import 'package:easysubway_mobile/features/network_map/domain/structured_route_map.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_label_layout.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/route_map_label_placement.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_large_text_labels.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/structured_route_map_painter.dart';
 import 'package:flutter/material.dart';
@@ -379,4 +382,261 @@ void main() {
       isEmpty,
     );
   });
+
+  test('균일 공간 격자 배치가 O(N²) 브루트포스 오라클과 100% 동일한 좌표를 출력한다', () {
+    final rng = math.Random(20261226);
+    const roles = ['transfer', 'terminal', 'ordinary'];
+    const anchors = [
+      RouteMapOwnerLabelAnchor.start,
+      RouteMapOwnerLabelAnchor.middle,
+      RouteMapOwnerLabelAnchor.end,
+    ];
+    final stations = <RouteMapStructuredStation>[
+      for (var i = 0; i < 180; i++)
+        RouteMapStructuredStation(
+          stationId: 'st-$i',
+          lineId: 'L${i % 4}',
+          sequence: i,
+          position: Offset(
+            (i % 15) * 42.0 + rng.nextDouble() * 14.0,
+            (i ~/ 15) * 38.0 + rng.nextDouble() * 14.0,
+          ),
+          labelPolygon: const [],
+          labelClass: i % 9 == 0
+              ? RouteMapLabelClass.transfer
+              : RouteMapLabelClass.regular,
+        ),
+    ];
+    final map = _map(stations: stations);
+    final entries = <RouteMapOwnerLabelEntry>[
+      for (var i = 0; i < 220; i++)
+        _entry(
+          '역명$i',
+          role: roles[i % roles.length],
+          x: (i % 16) * 36.0 + rng.nextDouble() * 12.0,
+          y: (i ~/ 16) * 32.0 + rng.nextDouble() * 12.0,
+          fontSizePx: i % 3 == 0 ? 14 : 12,
+          anchor: anchors[i % anchors.length],
+        ),
+    ];
+    final logos = <Rect>[
+      const Rect.fromLTRB(50, 50, 120, 80),
+      const Rect.fromLTRB(320, 180, 410, 220),
+    ];
+    const design = RouteMapDesignSpace(designScale: 1.5);
+    const labelScale = 1.6;
+
+    final actual = solveRouteMapLargeTextLabelLayout(
+      map: map,
+      design: design,
+      entries: entries,
+      labelScale: labelScale,
+      logoObstacleRectsSource: logos,
+      measureLabel: _measureLabel,
+    );
+    final oracle = _bruteForceSolveLargeTextLabelLayout(
+      map: map,
+      design: design,
+      entries: entries,
+      labelScale: labelScale,
+      logoObstacleRectsSource: logos,
+      measureLabel: _measureLabel,
+    );
+
+    expect(actual.hiddenCount, oracle.hiddenCount);
+    expect(actual.labels.length, oracle.labels.length);
+    for (var i = 0; i < actual.labels.length; i++) {
+      final a = actual.labels[i];
+      final b = oracle.labels[i];
+      expect(a.id, b.id);
+      expect(a.priority, b.priority);
+      expect(a.bounds, b.bounds);
+      expect(a.lines.length, b.lines.length);
+      for (var j = 0; j < a.lines.length; j++) {
+        expect(a.lines[j].text, b.lines[j].text);
+        expect(a.lines[j].rect, b.lines[j].rect);
+        expect(a.lines[j].bold, b.lines[j].bold);
+        expect(a.lines[j].fontSizePx, b.lines[j].fontSizePx);
+      }
+    }
+  });
+}
+
+RouteMapLargeTextLabelLayout _bruteForceSolveLargeTextLabelLayout({
+  required StructuredRouteMap map,
+  required RouteMapDesignSpace design,
+  required Iterable<RouteMapOwnerLabelEntry> entries,
+  required double labelScale,
+  required List<Rect> logoObstacleRectsSource,
+  required Size Function(
+    String text, {
+    required bool bold,
+    required double fontSize,
+  })
+  measureLabel,
+}) {
+  bool overlapsOpen(Rect a, Rect b) =>
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top;
+
+  Offset unitFor(RouteMapLabelAnchor anchor) => switch (anchor) {
+    RouteMapLabelAnchor.right => const Offset(1, 0),
+    RouteMapLabelAnchor.left => const Offset(-1, 0),
+    RouteMapLabelAnchor.above => const Offset(0, -1),
+    RouteMapLabelAnchor.below => const Offset(0, 1),
+    RouteMapLabelAnchor.aboveRight => const Offset(0.7071, -0.7071),
+    RouteMapLabelAnchor.belowRight => const Offset(0.7071, 0.7071),
+    RouteMapLabelAnchor.aboveLeft => const Offset(-0.7071, -0.7071),
+    RouteMapLabelAnchor.belowLeft => const Offset(-0.7071, 0.7071),
+  };
+
+  final scale = design.designScale;
+  final factor = labelScale.isFinite && labelScale > 1.0 ? labelScale : 1.0;
+  final obstacles = <Rect>[
+    ...routeMapTransferObstacleRects(map, design, basemap: true),
+    for (final station in map.stations)
+      if (station.labelClass != RouteMapLabelClass.transfer)
+        Rect.fromCenter(
+          center: design.toDesign(station.position),
+          width: 2.5 * scale * 2,
+          height: 2.5 * scale * 2,
+        ),
+    for (final rect in logoObstacleRectsSource)
+      Rect.fromLTRB(
+        rect.left * scale,
+        rect.top * scale,
+        rect.right * scale,
+        rect.bottom * scale,
+      ),
+  ];
+
+  final candidates = <({RouteMapLargeTextLabel label, Rect bounds})>[];
+  var index = 0;
+  for (final entry in entries) {
+    final bold = entry.role != 'ordinary';
+    final fontSizeDesign = entry.fontSizePx * factor * scale;
+    final rawLines = entry.lines.isNotEmpty
+        ? entry.lines
+        : [
+            RouteMapOwnerLabelLine(
+              text: entry.station,
+              position: entry.position,
+            ),
+          ];
+    final basePosition = rawLines.first.position;
+    final lines = <RouteMapLargeTextLabelLine>[];
+    for (final rawLine in rawLines) {
+      final position = Offset(
+        basePosition.dx + (rawLine.position.dx - basePosition.dx) * factor,
+        basePosition.dy + (rawLine.position.dy - basePosition.dy) * factor,
+      );
+      final size = measureLabel(
+        rawLine.text,
+        bold: bold,
+        fontSize: fontSizeDesign,
+      );
+      final anchorDesign = position * scale;
+      final top = anchorDesign.dy - 0.8 * fontSizeDesign;
+      final left = switch (entry.anchor) {
+        RouteMapOwnerLabelAnchor.middle => anchorDesign.dx - size.width / 2,
+        RouteMapOwnerLabelAnchor.end => anchorDesign.dx - size.width,
+        RouteMapOwnerLabelAnchor.start => anchorDesign.dx,
+      };
+      lines.add(
+        RouteMapLargeTextLabelLine(
+          text: rawLine.text,
+          rect: Rect.fromLTWH(left, top, size.width, size.height),
+          bold: bold,
+          fontSizePx: fontSizeDesign,
+        ),
+      );
+    }
+    var bounds = lines.first.rect;
+    for (final line in lines.skip(1)) {
+      bounds = bounds.expandToInclude(line.rect);
+    }
+    final priority = switch (entry.role) {
+      'transfer' => 0,
+      'terminal' => 1,
+      _ => 2,
+    };
+    candidates.add((
+      label: RouteMapLargeTextLabel(
+        id: '${entry.station}:${index++}',
+        priority: priority,
+        bounds: bounds,
+        lines: lines,
+      ),
+      bounds: bounds,
+    ));
+  }
+
+  candidates.sort((a, b) {
+    final byPriority = a.label.priority.compareTo(b.label.priority);
+    if (byPriority != 0) return byPriority;
+    final byTop = a.bounds.top.compareTo(b.bounds.top);
+    if (byTop != 0) return byTop;
+    final byLeft = a.bounds.left.compareTo(b.bounds.left);
+    return byLeft != 0 ? byLeft : a.label.id.compareTo(b.label.id);
+  });
+
+  var minX = double.infinity, minY = double.infinity;
+  var maxX = -double.infinity, maxY = -double.infinity;
+  for (final c in candidates) {
+    minX = math.min(minX, c.bounds.left);
+    minY = math.min(minY, c.bounds.top);
+    maxX = math.max(maxX, c.bounds.right);
+    maxY = math.max(maxY, c.bounds.bottom);
+  }
+  final mapCenter = Offset((minX + maxX) / 2, (minY + maxY) / 2);
+  final clearance = 1.5 * factor * scale;
+  const steps = <double>[0, 2, 4, 7, 10, 14, 20, 28, 38, 50, 64];
+  final placedBounds = <Rect>[];
+  final labels = <RouteMapLargeTextLabel>[];
+  var hidden = 0;
+
+  for (final candidate in candidates) {
+    final order = routeMapMapOutwardAnchorOrder(
+      candidate.bounds.center,
+      mapCenter,
+    );
+    RouteMapLargeTextLabel? placed;
+    for (final step in steps) {
+      final shiftDistance = step * factor * scale;
+      for (final anchor in order) {
+        final shift = step == 0 ? Offset.zero : unitFor(anchor) * shiftDistance;
+        final movedBounds = candidate.bounds.shift(shift);
+        final probe = movedBounds.inflate(clearance);
+        if (obstacles.any((o) => overlapsOpen(probe, o)) ||
+            placedBounds.any((o) => overlapsOpen(probe, o))) {
+          continue;
+        }
+        placed = RouteMapLargeTextLabel(
+          id: candidate.label.id,
+          priority: candidate.label.priority,
+          bounds: movedBounds,
+          lines: [
+            for (final line in candidate.label.lines)
+              RouteMapLargeTextLabelLine(
+                text: line.text,
+                rect: line.rect.shift(shift),
+                bold: line.bold,
+                fontSizePx: line.fontSizePx,
+              ),
+          ],
+        );
+        break;
+      }
+      if (placed != null) break;
+    }
+    if (placed == null) {
+      hidden += 1;
+      continue;
+    }
+    placedBounds.add(placed.bounds);
+    labels.add(placed);
+  }
+  return RouteMapLargeTextLabelLayout(labels: labels, hiddenCount: hidden);
 }
