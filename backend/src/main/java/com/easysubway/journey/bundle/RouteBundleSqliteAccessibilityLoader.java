@@ -42,6 +42,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 	private static final List<String> ACCESSIBILITY_EVIDENCE_COLUMNS = List.of(
 		"evaluation_digest", "materialization_digest", "canonical_json");
 	private static final Set<String> VALID_EVALUATION_STATES = Set.of("PASS", "BLOCKED", "NOT_APPLICABLE");
+	private static final Set<String> VALID_PLATFORM_GAP_DIRECTIONS = Set.of("UP", "DOWN", "INNER", "OUTER");
 	private static final List<String> FACILITIES_REQUIRED_COLUMNS = List.of("id", "station_id", "type", "name");
 	private static final List<String> STATION_EXITS_REQUIRED_COLUMNS = List.of("id", "station_id", "exit_number");
 	private static final List<String> CAR_DOOR_HINTS_COLUMNS = List.of(
@@ -312,7 +313,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 				""")) {
 			while (rows.next()) {
 				String direction = RouteBundleSqliteSchemaReader.requireText(rows.getString(3), "station_platform_gaps direction");
-				if (!"UP".equals(direction) && !"DOWN".equals(direction)) {
+				if (!VALID_PLATFORM_GAP_DIRECTIONS.contains(direction)) {
 					throw new IllegalArgumentException("invalid platform gap direction: " + direction);
 				}
 				int curved = rows.getInt(9);
@@ -415,7 +416,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 			case "IN_STATION_TRANSFER" -> from.lineId() != null && to.lineId() != null
 				&& from.stationId().equals(to.stationId()) && !from.lineId().equals(to.lineId());
 			case OUT_OF_STATION_TRANSFER -> from.lineId() != null && to.lineId() != null
-				&& !from.stationId().equals(to.stationId());
+				&& (!from.stationId().equals(to.stationId()) || !from.lineId().equals(to.lineId()));
 			default -> false;
 		};
 		if (!valid) throw new IllegalArgumentException("projected topology endpoint is invalid");

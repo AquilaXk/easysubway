@@ -1318,13 +1318,65 @@ class RouteBundleSqliteRuntimeCompilerTest {
 	}
 
 	@Test
-	void rejectsPlatformGapDirectionOutsideUpDown() throws Exception {
-		var payloads = payloadsWithGaps(false,
-			gap("g1", "station-a", "line-1", "EAST", "1-1", 1, 1, "WIDE", "LOW", 0));
+	void acceptsCircularInnerOuterPlatformGapsAndRejectsUnknownDirection() throws Exception {
+		var validPayloads = payloadsWithGaps(false,
+			gap("g-in", "station-a", "line-1", "INNER", "내선 1-1", 1, 1, "WIDE", "HIGH", 1),
+			gap("g-out", "station-a", "line-1", "OUTER", "외선 2-2", 2, 2, "NORMAL", "LOW", 0));
+		var timetable = new RouteBundleSqliteRuntimeCompiler().readTimetable(input(validPayloads));
+		assertThat(timetable.routeAccessData().platformGaps())
+			.containsKeys(
+				new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGapKey("station-a", "line-1", "INNER"),
+				new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGapKey("station-a", "line-1", "OUTER"));
 
-		assertThatThrownBy(() -> new RouteBundleSqliteRuntimeCompiler().readTimetable(input(payloads)))
+		var invalidPayloads = payloadsWithGaps(false,
+			gap("g1", "station-a", "line-1", "EAST", "1-1", 1, 1, "WIDE", "LOW", 0));
+		assertThatThrownBy(() -> new RouteBundleSqliteRuntimeCompiler().readTimetable(input(invalidPayloads)))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("invalid platform gap direction: EAST");
+	}
+
+	@Test
+	void allowsSameStationInterLineOutOfStationTransferAndRejectsSameStationSameLineSelfLoop() throws Exception {
+		var validEdges = List.of(
+			new Edge("entry-a", "station-a", "station-a:line-1:platform-a", 120, 60, "ENTRY", "", "SUBWAY", 0),
+			new Edge("ride-a-b", "station-a:line-1:platform-a", "station-b:line-1:platform-b", 600, 1000, "RIDE", "LOCAL", "SUBWAY", 0),
+			new Edge("transfer-out-same-station", "station-b:line-1:platform-b", "station-b:line-2:platform-b", 180, 120, "OUT_OF_STATION_TRANSFER", "", "SUBWAY", 0),
+			new Edge("exit-b", "station-b:line-2:platform-b", "station-b", 60, 40, "EXIT", "", "SUBWAY", 0));
+		var validPayloads = payloads(validEdges, value -> value, "OFFICIAL_SOURCE", "VERIFIED", "STEP_FREE");
+		validPayloads.put(RouteBundleSqliteRuntimeCompiler.ACCESSIBILITY_PATH, Zstd.compress(sqlite("accessibility-same-station-out", connection -> {
+			common(connection, identitySql());
+			facilities(connection);
+			execute(connection, "CREATE TABLE route_accessibility_edge_evidence (evaluation_digest TEXT NOT NULL PRIMARY KEY, materialization_digest TEXT NOT NULL, canonical_json TEXT NOT NULL)");
+			var evaluation = evaluation(validEdges, Map.of());
+			insert(connection, "INSERT INTO route_accessibility_edge_evidence VALUES(?,?,?)",
+				evaluation.path("evaluationDigest").textValue(), "c".repeat(64), canonical(evaluation));
+		}), 10));
+		var validTimetable = new RouteBundleSqliteRuntimeCompiler().readTimetable(input(validPayloads));
+		assertThat(validTimetable.routeAccessData().transferRules())
+			.filteredOn(r -> "transfer-out-same-station".equals(r.id()))
+			.singleElement().satisfies(rule -> {
+				assertThat(rule.transferType()).isEqualTo("OUT_OF_STATION");
+				assertThat(rule.fromStationId()).isEqualTo("station-b");
+				assertThat(rule.toStationId()).isEqualTo("station-b");
+				assertThat(rule.fromLineId()).isEqualTo("line-1");
+				assertThat(rule.toLineId()).isEqualTo("line-2");
+			});
+
+		var selfLoopEdges = List.of(
+			new Edge("entry-a", "station-a", "station-a:line-1:platform-a", 120, 60, "ENTRY", "", "SUBWAY", 0),
+			new Edge("transfer-out-self", "station-b:line-1:platform-b", "station-b:line-1:platform-b", 180, 120, "OUT_OF_STATION_TRANSFER", "", "SUBWAY", 0));
+		var selfLoopPayloads = payloads(selfLoopEdges, value -> value, "OFFICIAL_SOURCE", "VERIFIED", "STEP_FREE");
+		selfLoopPayloads.put(RouteBundleSqliteRuntimeCompiler.ACCESSIBILITY_PATH, Zstd.compress(sqlite("accessibility-self-loop-out", connection -> {
+			common(connection, identitySql());
+			facilities(connection);
+			execute(connection, "CREATE TABLE route_accessibility_edge_evidence (evaluation_digest TEXT NOT NULL PRIMARY KEY, materialization_digest TEXT NOT NULL, canonical_json TEXT NOT NULL)");
+			var evaluation = evaluation(selfLoopEdges, Map.of());
+			insert(connection, "INSERT INTO route_accessibility_edge_evidence VALUES(?,?,?)",
+				evaluation.path("evaluationDigest").textValue(), "c".repeat(64), canonical(evaluation));
+		}), 10));
+		assertThatThrownBy(() -> new RouteBundleSqliteRuntimeCompiler().readTimetable(input(selfLoopPayloads)))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("projected topology endpoint is invalid");
 	}
 
 	@Test

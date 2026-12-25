@@ -215,12 +215,20 @@ class RouteTimetableCarDoorHintsTest {
 		)));
 		var both = new RouteTimetableRaptorPlanner.AlightingCarDoor(3, 1, "ELEVATOR");
 		var up = new RouteTimetableRaptorPlanner.AlightingCarDoor(9, 2, "ELEVATOR");
+		var inner = new RouteTimetableRaptorPlanner.AlightingCarDoor(1, 1, "ELEVATOR");
+		var outer = new RouteTimetableRaptorPlanner.AlightingCarDoor(2, 2, "ELEVATOR");
 
 		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "increasing", false, true)).containsExactly(both);
 		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "decreasing", false, true)).containsExactly(both);
 		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", null, false, true)).containsExactly(both);
 		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "up", false, true)).containsExactly(both, up);
+		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "UP", false, true)).containsExactly(both, up);
 		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "down", false, true)).containsExactly(both);
+		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "DOWN", false, true)).containsExactly(both);
+		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "inner", false, true)).containsExactly(inner, both);
+		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "INNER", false, true)).containsExactly(inner, both);
+		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "outer", false, true)).containsExactly(outer, both);
+		assertThat(compiled.selectAlightingCarDoors("station-b", "line-1", "OUTER", false, true)).containsExactly(outer, both);
 		assertThat(compiled.selectAlightingCarDoors("station-b", "line-3", "increasing", false, true)).isEmpty();
 	}
 

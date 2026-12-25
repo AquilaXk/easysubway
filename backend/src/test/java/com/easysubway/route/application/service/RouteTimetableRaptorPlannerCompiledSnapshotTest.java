@@ -163,6 +163,12 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 			), new LoadRouteTimetablePort.TransferRule(
 				"rule-only", "station-a", "line", "station-a", "line", "IN_STATION",
 				178, null, null, "VERIFIED"
+			), new LoadRouteTimetablePort.TransferRule(
+				"unknown-station-rule", "station-missing", "line", "station-a", "line", "OUT_OF_STATION",
+				120, null, null, "VERIFIED"
+			), new LoadRouteTimetablePort.TransferRule(
+				"empty-candidate-rule", "station-a", "line", "station-b", "line", "OUT_OF_STATION",
+				0, null, null, "VERIFIED"
 			)),
 			List.of(new LoadRouteTimetablePort.RouteEdgeEvidence(
 				"entry-evidence", "station-a", "line", "verified-entry", "ENTRY",
@@ -182,7 +188,8 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 		assertThat(compiled.transitionDurationSeconds(ruleOnlyTransfer)).isEqualTo(178);
 		assertThat(compiled.transitionVerificationStatus(ruleOnlyTransfer)).isEqualTo("MISSING");
 		assertThat(compiled.transferTransition(stationA, line, line, strict, false)).isEqualTo(-1);
-		assertThat(compiled.unsupportedTransferCount()).isOne();
+		// P2-03: compiled OUT_OF_STATION rules are supported; only uncompilable rules (missing endpoint or 0 candidates) count as unsupported.
+		assertThat(compiled.unsupportedTransferCount()).isEqualTo(2);
 	}
 
 	@Test

@@ -188,14 +188,12 @@ final class RaptorAccessTransitions {
 		for (TransferRule rule : timetable.routeAccessData().transferRules()) {
 			boolean outOfStation = "OUT_OF_STATION".equals(rule.transferType())
 				|| !rule.fromStationId().equals(rule.toStationId());
-			if (outOfStation) {
-				unsupported += 1;
-			}
 			Integer fromStation = stationIndex.get(rule.fromStationId());
 			Integer toStation = stationIndex.get(rule.toStationId());
 			Integer fromLine = lineIndex.get(rule.fromLineId());
 			Integer toLine = lineIndex.get(rule.toLineId());
 			if (fromStation == null || toStation == null || fromLine == null || toLine == null) {
+				unsupported += 1;
 				continue;
 			}
 			List<Candidate> candidates;
@@ -209,6 +207,7 @@ final class RaptorAccessTransitions {
 			}
 			PathwayEdge normalEdge = ownedByRule(edges.get(rule.pathwayEdgeId()), rule, nodes);
 			PathwayEdge strictEdge = ownedByRule(edges.get(rule.strictStepFreePathwayEdgeId()), rule, nodes);
+			int beforeSize = candidates.size();
 			if (normalEdge == null && strictEdge == null && rule.minTransferSeconds() > 0) {
 				// #469 F1: 동선이 없는 규칙은 계단 여부도 미확정이다.
 				candidates.add(new Candidate(rule.minTransferSeconds(), TRANSFER_DISTANCE_METERS,
@@ -233,6 +232,9 @@ final class RaptorAccessTransitions {
 					Math.max(rule.minTransferSeconds(), strictEdge.durationSeconds()),
 					true
 				));
+			}
+			if (candidates.size() == beforeSize) {
+				unsupported += 1;
 			}
 		}
 		long[] explicitTransferKeys = transfers.keySet().stream().mapToLong(Long::longValue).sorted().toArray();

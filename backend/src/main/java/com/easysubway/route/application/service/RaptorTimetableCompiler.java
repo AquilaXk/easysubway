@@ -575,6 +575,23 @@ final class RaptorTimetableCompiler {
 		return Map.copyOf(immutable);
 	}
 
+	/**
+	 * P1-11: 공식 방향(up/down/inner/outer, 대소문자 허용)만 표준 힌트 방향(UP/DOWN/INNER/OUTER)으로 정규화한다.
+	 * increasing/decreasing 등 방향 근거가 없는 값은 {@code null}을 반환해 Fail-Closed로 유지한다.
+	 */
+	static String canonicalHintDirection(String directionId) {
+		if (directionId == null) {
+			return null;
+		}
+		return switch (directionId) {
+			case "up", "UP" -> "UP";
+			case "down", "DOWN" -> "DOWN";
+			case "inner", "INNER" -> "INNER";
+			case "outer", "OUTER" -> "OUTER";
+			default -> null;
+		};
+	}
+
 	static List<AlightingCarDoor> selectAlightingCarDoors(
 		Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine,
 		String stationId,
@@ -587,8 +604,8 @@ final class RaptorTimetableCompiler {
 			return List.of();
 		}
 		// BOTH는 공식 원천이 방향 구분 없이 제공한 힌트라 모든 트립에 적용한다.
-		// UP/DOWN은 공식 up/down 트립에만 대응하며 INNER/OUTER와 그 외 방향은 추정하지 않는다.
-		String targetDirection = "up".equals(directionId) ? "UP" : "down".equals(directionId) ? "DOWN" : null;
+		// UP/DOWN/INNER/OUTER는 공식 방향 트립에만 대응하며 그 외 방향은 추정하지 않는다.
+		String targetDirection = canonicalHintDirection(directionId);
 		List<LoadRouteTimetablePort.CarDoorHint> stationLineHints =
 			carDoorHintsByStationLine.getOrDefault(new CarDoorStationLineKey(stationId, lineId), List.of());
 		if (stationLineHints.isEmpty()) {

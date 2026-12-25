@@ -84,6 +84,28 @@ class RouteTimetablePlatformGapsTest {
 	}
 
 	@Test
+	@DisplayName("P1-11: 순환선 inner/INNER·outer/OUTER trip은 INNER/OUTER 연단 간격을 싣는다")
+	void circularInnerAndOuterTripsCarryDirectionalGaps() {
+		var innerGaps = List.of(new PlatformGap("내선 2-1", 2, 1, GapGrade.WIDE, HeightDiffGrade.HIGH, true));
+		var outerGaps = List.of(new PlatformGap("외선 4-3", 4, 3, GapGrade.NORMAL, HeightDiffGrade.LOW, false));
+		var gaps = Map.of(
+			new PlatformGapKey(STATION_A, LINE_1, "INNER"), innerGaps,
+			new PlatformGapKey(STATION_A, LINE_1, "OUTER"), outerGaps,
+			new PlatformGapKey(STATION_B, LINE_1, "INNER"), innerGaps);
+
+		for (String dir : new String[] {"inner", "INNER"}) {
+			JourneyRideProjection ride = firstRide(dir, gaps);
+			assertThat(ride.boardingPlatformGaps()).containsExactlyElementsOf(innerGaps);
+			assertThat(ride.alightingPlatformGaps()).containsExactlyElementsOf(innerGaps);
+		}
+		for (String dir : new String[] {"outer", "OUTER"}) {
+			JourneyRideProjection ride = firstRide(dir, gaps);
+			assertThat(ride.boardingPlatformGaps()).containsExactlyElementsOf(outerGaps);
+			assertThat(ride.alightingPlatformGaps()).isEmpty();
+		}
+	}
+
+	@Test
 	@DisplayName("(2) increasing/decreasing/null trip은 방향 근거가 없어 빈 배열이다")
 	void nonOfficialDirectionTripHasEmptyGaps() {
 		var gaps = Map.of(

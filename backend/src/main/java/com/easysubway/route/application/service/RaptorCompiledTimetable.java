@@ -780,11 +780,11 @@ final class RaptorCompiledTimetable {
 			carDoorHintsByStationLine, stationId, lineId, directionId, nextIsTransfer, stepFree);
 	}
 
-	// 공식 상·하행(up/down) trip만 UP/DOWN 행에 대응한다. increasing/decreasing 등은 방향 근거가 없어 싣지 않는다.
+	// 공식 상·하행(up/down) 및 순환(inner/outer) trip만 대응한다. increasing/decreasing 등은 방향 근거가 없어 싣지 않는다.
 	List<PlatformGap> platformGaps(
 		String stationId, String lineId, String directionId
 	) {
-		String direction = "up".equals(directionId) ? "UP" : "down".equals(directionId) ? "DOWN" : null;
+		String direction = RaptorTimetableCompiler.canonicalHintDirection(directionId);
 		if (stationId == null || lineId == null || direction == null) {
 			return List.of();
 		}
