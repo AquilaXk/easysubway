@@ -47,6 +47,7 @@ const CLI_ENTRYPOINTS = [
   { script: "publish-seoul-accessibility-raw", args: REJECTED_FLAG, stderr: GENERIC_INVALID_ARGUMENTS },
   { script: "publish-seoul-transfer-raw", args: REJECTED_FLAG, stderr: /arguments must be --observation-directory/ },
   { script: "read-kric-retained-file-observations", args: REJECTED_FLAG, stderr: /KRIC_RETAINED_FILE_OBSERVATION_READER_ARGUMENTS/ },
+  { script: "refresh-coverage-golden", args: REJECTED_FLAG, stderr: /unknown argument: --bogus-arg/ },
   { script: "register-current-incheon-accessibility-snapshot", args: REJECTED_FLAG, stderr: GENERIC_INVALID_ARGUMENTS },
   { script: "register-kric-capital-timetable", args: REJECTED_FLAG, stderr: /usage: register-kric-capital-timetable\.mjs --operation-directory/ },
   { script: "run-current-incheon-accessibility-refresh", args: REJECTED_FLAG, stderr: /usage: --observation-name <safe> --receipt <absolute external path>/ },

@@ -213,3 +213,23 @@ test('findAffectedTests expands transitive module imports across multiple hops a
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('findAffectedTests includes cli-entrypoints.test.mjs when a top-level tools/datapack script changes', () => {
+  const root = createFixtureRepo({
+    'tools/datapack/cli-entrypoints.test.mjs': '// directory-scanning entrypoint guard\n',
+    'tools/datapack/new-cli-script.mjs': 'if (isMainModule(import.meta.url)) {}\n',
+    'tools/datapack/lib/helper.mjs': 'export const helper = 1;\n',
+  });
+  try {
+    assert.deepEqual(
+      findAffectedTests(['tools/datapack/new-cli-script.mjs'], root),
+      ['tools/datapack/cli-entrypoints.test.mjs'],
+    );
+    assert.deepEqual(
+      findAffectedTests(['tools/datapack/lib/helper.mjs'], root),
+      [],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

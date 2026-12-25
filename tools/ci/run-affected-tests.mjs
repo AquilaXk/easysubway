@@ -233,6 +233,18 @@ function addDirectTest(changed, repoRoot, affected) {
   return false;
 }
 
+const DATAPACK_CLI_ENTRYPOINT_SCRIPT_PATTERN = /^tools\/datapack\/[^/]+\.mjs$/u;
+const DATAPACK_CLI_ENTRYPOINTS_TEST = 'tools/datapack/cli-entrypoints.test.mjs';
+
+function addDatapackCliEntrypointTest(changed, repoRoot, affected) {
+  if (!DATAPACK_CLI_ENTRYPOINT_SCRIPT_PATTERN.test(changed) || changed.endsWith('.test.mjs')) {
+    return;
+  }
+  if (existsSync(path.join(repoRoot, DATAPACK_CLI_ENTRYPOINTS_TEST))) {
+    affected.add(DATAPACK_CLI_ENTRYPOINTS_TEST);
+  }
+}
+
 function addContractTests(changed, allTests, affected) {
   if (!changed.startsWith('contracts/')) return;
   for (const t of allTests) {
@@ -388,6 +400,7 @@ export function findAffectedTests(changedFiles, repoRoot = REPO_ROOT, { readFile
     const isDirect = addDirectTest(changed, repoRoot, affected);
     if (isDirect) continue;
     addContractTests(changed, allTests, affected);
+    addDatapackCliEntrypointTest(changed, repoRoot, affected);
     nonDirectChanged.push(changed);
   }
   addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile);
