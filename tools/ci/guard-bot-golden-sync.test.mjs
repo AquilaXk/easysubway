@@ -117,6 +117,19 @@ const BOT_GIT_ENV = {
   GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
 };
 
+function distinctIsoDates(currentDate, count = 1) {
+  const parsed = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(String(currentDate ?? ""));
+  const baseMs = parsed
+    ? Date.UTC(Number(parsed[1]), Number(parsed[2]) - 1, Number(parsed[3]))
+    : Date.UTC(2026, 0, 1);
+  const dates = [];
+  for (let offset = 1; dates.length < count; offset += 1) {
+    const candidate = new Date(baseMs + offset * 86_400_000).toISOString().slice(0, 10);
+    if (candidate !== currentDate) dates.push(candidate);
+  }
+  return dates;
+}
+
 test("GOLDEN_RULES covers coverage, ITX topology evidence, and mobile consumer snapshots", () => {
   assert.deepEqual(
     GOLDEN_RULES.map((rule) => rule.id),
@@ -195,7 +208,7 @@ test("coverage golden co-update passes when pilot data and golden both update", 
   const headFiles = new Map(base.files);
   const nextInventory = structuredClone(base.inventory);
   const molit = nextInventory.sources.find((s) => s.id === "molit-urban-rail-full-route");
-  molit.observedDataUpdatedAt = molit.observedDataUpdatedAt === "2026-12-25" ? "2026-12-26" : "2026-12-25";
+  [molit.observedDataUpdatedAt] = distinctIsoDates(molit.observedDataUpdatedAt, 1);
   const nextDigest = computeCoverageGoldenHash(nextInventory, base.capitalInput);
   headFiles.set("tools/datapack/source-inventory.json", `${JSON.stringify(nextInventory, null, 2)}\n`);
   headFiles.set(COVERAGE_GOLDEN_PATH, `${nextDigest}\n`);
@@ -215,7 +228,7 @@ test("coverage golden fails with GOLDEN_MISSING_COUPDATE when pilot data changes
   const headFiles = new Map(base.files);
   const nextInventory = structuredClone(base.inventory);
   const molit = nextInventory.sources.find((s) => s.id === "molit-urban-rail-full-route");
-  molit.observedDataUpdatedAt = molit.observedDataUpdatedAt === "2026-12-25" ? "2026-12-26" : "2026-12-25";
+  [molit.observedDataUpdatedAt] = distinctIsoDates(molit.observedDataUpdatedAt, 1);
   headFiles.set("tools/datapack/source-inventory.json", `${JSON.stringify(nextInventory, null, 2)}\n`);
 
   const violations = evaluateGoldenSync({
@@ -236,7 +249,7 @@ test("coverage golden fails with GOLDEN_STALE when golden is touched with wrong 
   const headFiles = new Map(base.files);
   const nextInventory = structuredClone(base.inventory);
   const molit = nextInventory.sources.find((s) => s.id === "molit-urban-rail-full-route");
-  molit.observedDataUpdatedAt = molit.observedDataUpdatedAt === "2026-12-25" ? "2026-12-26" : "2026-12-25";
+  [molit.observedDataUpdatedAt] = distinctIsoDates(molit.observedDataUpdatedAt, 1);
   headFiles.set("tools/datapack/source-inventory.json", `${JSON.stringify(nextInventory, null, 2)}\n`);
   headFiles.set(COVERAGE_GOLDEN_PATH, `${"0".repeat(64)}\n`);
 
@@ -257,7 +270,7 @@ test("coverage golden passes when unrelated source-inventory entry changes witho
   const headFiles = new Map(base.files);
   const nextInventory = structuredClone(base.inventory);
   const busan = nextInventory.sources.find((s) => s.id === "busan-transportation-route-topology");
-  busan.observedDataUpdatedAt = busan.observedDataUpdatedAt === "2026-12-25" ? "2026-12-26" : "2026-12-25";
+  [busan.observedDataUpdatedAt] = distinctIsoDates(busan.observedDataUpdatedAt, 1);
   headFiles.set("tools/datapack/source-inventory.json", `${JSON.stringify(nextInventory, null, 2)}\n`);
 
   const violations = evaluateGoldenSync({
@@ -440,6 +453,19 @@ test("CLI rejects unsafe git refs starting with hyphen (fail-closed)", () => {
   assert.match(rejected.stderr, /Missing value for --base-ref|INVALID_GIT_REF/);
 });
 
+test("distinctIsoDates produces distinct valid dates regardless of current observedDataUpdatedAt", () => {
+  const liveInventory = readRepoJson("tools/datapack/source-inventory.json");
+  const liveMolitDate = liveInventory.sources.find((s) => s.id === "molit-urban-rail-full-route")?.observedDataUpdatedAt;
+  for (const current of ["2026-12-25", "2026-12-26", "2026-12-31", liveMolitDate]) {
+    const [first, second] = distinctIsoDates(current, 2);
+    assert.match(first, /^\d{4}-\d{2}-\d{2}$/u);
+    assert.match(second, /^\d{4}-\d{2}-\d{2}$/u);
+    assert.notEqual(first, current);
+    assert.notEqual(second, current);
+    assert.notEqual(first, second);
+  }
+});
+
 test("CLI enforces golden co-update, bot scope, and per-commit bot checks on a real git repository", () => {
   const tempRepo = mkdtempSync(path.join(os.tmpdir(), "guard-bot-golden-sync-"));
   try {
@@ -453,7 +479,8 @@ test("CLI enforces golden co-update, bot scope, and per-commit bot checks on a r
     // 1. Valid bot commit: pilot data + golden co-updated
     const inv1 = structuredClone(fixture.inventory);
     const molit1 = inv1.sources.find((s) => s.id === "molit-urban-rail-full-route");
-    molit1.observedDataUpdatedAt = "2026-12-25";
+    const [nextDate1, nextDate2] = distinctIsoDates(molit1.observedDataUpdatedAt, 2);
+    molit1.observedDataUpdatedAt = nextDate1;
     const hash1 = computeCoverageGoldenHash(inv1, fixture.capitalInput);
     writeFileSync(path.join(tempRepo, "tools/datapack/source-inventory.json"), `${JSON.stringify(inv1, null, 2)}\n`);
     writeFileSync(path.join(tempRepo, COVERAGE_GOLDEN_PATH), `${hash1}\n`);
@@ -470,7 +497,7 @@ test("CLI enforces golden co-update, bot scope, and per-commit bot checks on a r
 
     // 2. Bad bot commit: pilot data changes WITHOUT golden update
     const inv2 = structuredClone(inv1);
-    inv2.sources.find((s) => s.id === "molit-urban-rail-full-route").observedDataUpdatedAt = "2026-12-26";
+    inv2.sources.find((s) => s.id === "molit-urban-rail-full-route").observedDataUpdatedAt = nextDate2;
     writeFileSync(path.join(tempRepo, "tools/datapack/source-inventory.json"), `${JSON.stringify(inv2, null, 2)}\n`);
     git(tempRepo, ["add", "tools/datapack/source-inventory.json"]);
     git(tempRepo, ["commit", "-q", "-m", "chore(data): update molit without golden"], BOT_GIT_ENV);

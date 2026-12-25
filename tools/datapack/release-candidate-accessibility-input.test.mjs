@@ -79,12 +79,28 @@ test("committed build spec으로 release-candidate accessibility input을 만들
       canonicalPack.facilities.map(({ id }) => id).sort(),
       "운영 release 투영이 정본 승인 시설 행을 누락했다",
     );
-    const evidenceIdentity = (rows) => rows.map(({ stationId, lineId, facilityType, sourceId, evidenceKind, sourceSnapshotId }) =>
-      [stationId, lineId, facilityType, sourceId, evidenceKind, sourceSnapshotId].join("|")).sort();
+    const selectedAccessibilitySnapshotBySource = new Map(
+      ["kric-station-convenience-standard", "seoul-metro-accessibility"].map((sourceId) => {
+        const matches = buildSpec.sourceSnapshots.filter((row) => row.sourceId === sourceId);
+        assert.equal(matches.length, 1, `buildSpec.sourceSnapshots must select exactly one ${sourceId} snapshot`);
+        return [sourceId, matches[0].snapshotId];
+      }),
+    );
+    const evidenceIdentity = (rows, resolveSnapshotId = (row) => row.sourceSnapshotId) => rows
+      .map((row) => [
+        row.stationId, row.lineId, row.facilityType, row.sourceId, row.evidenceKind, resolveSnapshotId(row),
+      ].join("|"))
+      .sort();
+    // 운영 release 투영은 정본의 시설 증거 원천·종류를 보존하고, 재투영하는 서울 접근성 상태 probe는
+    // buildSpec.sourceSnapshots가 선택한 스냅샷 ID로 바인딩한다.
     assert.deepEqual(
       evidenceIdentity(projectedPack.stationFacilityEvidence),
-      evidenceIdentity(canonicalPack.stationFacilityEvidence),
-      "운영 release 투영이 정본 시설 증거 원천·종류를 바꿨다",
+      evidenceIdentity(canonicalPack.stationFacilityEvidence, (row) => (
+        row.sourceId === "seoul-metro-accessibility" && row.facilityType === "ACCESSIBILITY_STATUS_PROBE"
+          ? selectedAccessibilitySnapshotBySource.get("seoul-metro-accessibility")
+          : row.sourceSnapshotId
+      )),
+      "운영 release 투영이 정본 시설 증거 원천·종류 또는 후보 선택 스냅샷 바인딩을 바꿨다",
     );
     assert.equal(authority.buildInput.stationLineInputSha256, preparation.stationLineInput.sha256);
     assert.equal(authority.buildInput.routeEdgeInputSha256, preparation.routeEdgeInput.sha256);
@@ -235,6 +251,46 @@ test("syncCanonicalAccessibilityEvidence는 reviewedPack에 없는 정적 편의
     assert.equal(evidenceByKey.get(`seoul-4:${type}`)?.evidenceKind, "EXISTS");
   }
   assert.equal(pack.stationFacilityEvidence.length, canonicalEvidence.length + 1);
+});
+
+test("syncCanonicalAccessibilityEvidence는 서울 접근성 상태 probe 스냅샷을 reviewedPack 기준으로 갱신하면서 보존 행 스냅샷을 유지한다", () => {
+  const kric = "kric-station-convenience-standard";
+  const escalator = "kric-station-escalator-detailed";
+  const seoul = "seoul-metro-accessibility";
+  const reviewedSources = [seoul, kric].map((id) => ({ id, updatedAt: "reviewed" }));
+  const evidence = (facilityType, sourceId, evidenceKind, sourceSnapshotId) => ({
+    stationId: "station-sadang", lineId: "seoul-4", facilityType, sourceId, evidenceKind, sourceSnapshotId,
+  });
+  const canonical = {
+    manifest: { activePack: { id: "nationwide", version: "1" } },
+    packs: [{
+      id: "nationwide",
+      facilities: [],
+      stationFacilityEvidence: [
+        evidence("ACCESSIBILITY_STATUS_PROBE", seoul, "EXISTS", "seoul-metro-accessibility-20261224T090906914Z"),
+        evidence("ESCALATOR", escalator, "EXISTS", "kric-station-escalator-detailed-20261225T134015061Z"),
+        evidence("TOILET", kric, "EXISTS", "kric-station-convenience-standard-20261225T195227803Z"),
+      ],
+      networkEdges: [],
+      stationExits: [],
+      sourceInventory: reviewedSources.map(({ id }) => ({ id, updatedAt: "canonical" })),
+      minimumTableRows: {},
+    }],
+  };
+  syncCanonicalAccessibilityEvidence(canonical, {
+    facilities: [],
+    stationFacilityEvidence: [
+      evidence("ACCESSIBILITY_STATUS_PROBE", seoul, "EXISTS", "seoul-metro-accessibility-20261225T212644736Z"),
+      evidence("ESCALATOR", kric, "UNKNOWN", "kric-station-convenience-standard-20261225T195227803Z"),
+    ],
+    networkEdges: [],
+    sourceInventory: reviewedSources,
+  });
+  const byType = new Map(canonical.packs[0].stationFacilityEvidence.map((row) => [row.facilityType, row]));
+  assert.equal(byType.get("ACCESSIBILITY_STATUS_PROBE")?.sourceSnapshotId, "seoul-metro-accessibility-20261225T212644736Z");
+  assert.equal(byType.get("ESCALATOR")?.sourceId, escalator);
+  assert.equal(byType.get("ESCALATOR")?.sourceSnapshotId, "kric-station-escalator-detailed-20261225T134015061Z");
+  assert.equal(byType.get("TOILET")?.sourceSnapshotId, "kric-station-convenience-standard-20261225T195227803Z");
 });
 
 test("#3036 syncCanonicalAccessibilityEvidence는 networkEdges의 3-segment/hub 역 노드를 건너뛰지 않고 대상 역-노선으로 인식한다", () => {
