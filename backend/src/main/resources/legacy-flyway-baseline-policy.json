@@ -15,10 +15,10 @@
   "approval": "APPROVED_BY_ISSUE_8",
   "reason": "REVIEWED_LEGACY_V1_SCHEMA",
   "schemaFingerprintSha256": "077beae456593c54ea6c8b99a2f41f7c263623812aab17ff4ae018ce8c68290c",
-  "migrationInventorySha256": "84c25fc5aeb4c4777e38582261bc97be613ec6c2964f0ca91feabd0ca3cb5be2",
-  "migrationDdlPolicySha256": "3f48afbb706bc18dd6b006ec3eabf9547def55b53664e28c3708202e4cc0bf9d",
+  "migrationInventorySha256": "3804403286ce87c65a79643c1022e5d1fa69b46093c4950e64987d04bd26bd74",
+  "migrationDdlPolicySha256": "c464a6fb4c77a0832f8b9509dea1295db1034892fbbcf4205d563abe514600ee",
   "productionConfigSha256": "3d4a0474475db9440077a1fbf77b52ad1ce4365356dda5ed640cf47f471ab9e1",
-  "advisoryLockKey": 4960703508659600721,
+  "advisoryLockKey": 4960703508659600000,
   "resultReasons": [
     "BASELINED",
     "INVALID_ARGUMENTS",
