@@ -184,35 +184,51 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 	) {
 		Set<String> blockedEdgeIds = new LinkedHashSet<>();
 		Set<String> internalBlockedEdgeIds = new LinkedHashSet<>();
+		Set<String> outOfServiceFacilityIds = new LinkedHashSet<>();
+		Set<String> internalOutOfServiceFacilityIds = new LinkedHashSet<>();
 		for (FacilityOperationalStatus status : statuses) {
 			if (status.status() != FacilityOperationalState.OUT_OF_SERVICE || status.isExpiredAt(now)) {
 				continue;
+			}
+			boolean adminVerified = status.source() == FacilityStatusSource.ADMIN_VERIFIED;
+			if (observed.isPresent()) {
+				outOfServiceFacilityIds.add(status.facilityId());
+			}
+			if (adminVerified) {
+				internalOutOfServiceFacilityIds.add(status.facilityId());
 			}
 			Set<String> edgeIds = catalog.transitionEdgeIdsForFacility(status.facilityId());
 			if (!edgeIds.isEmpty()) {
 				if (observed.isPresent()) {
 					blockedEdgeIds.addAll(edgeIds);
 				}
-				if (status.source() == FacilityStatusSource.ADMIN_VERIFIED) {
+				if (adminVerified) {
 					internalBlockedEdgeIds.addAll(edgeIds);
 				}
 			}
 		}
 		if (observed.isEmpty()) {
 			log.warn(
-				"Missing successful collection heartbeat for feed={} — external feed unavailable (internalBlocked={})",
+				"Missing successful collection heartbeat for feed={} — external feed unavailable (internalBlocked={}, internalOutOfService={})",
 				FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED,
-				internalBlockedEdgeIds.size());
-			return internalBlockedEdgeIds.isEmpty()
+				internalBlockedEdgeIds.size(),
+				internalOutOfServiceFacilityIds.size());
+			return internalBlockedEdgeIds.isEmpty() && internalOutOfServiceFacilityIds.isEmpty()
 				? FacilityAvailabilityView.unavailable()
-				: FacilityAvailabilityView.unavailable(Set.copyOf(internalBlockedEdgeIds));
+				: FacilityAvailabilityView.unavailable(
+					Set.copyOf(internalBlockedEdgeIds), Set.copyOf(internalOutOfServiceFacilityIds));
 		}
 		Instant heartbeatAt = observed.get();
-		if (blockedEdgeIds.isEmpty() && internalBlockedEdgeIds.isEmpty()) {
+		if (blockedEdgeIds.isEmpty() && internalBlockedEdgeIds.isEmpty()
+			&& outOfServiceFacilityIds.isEmpty() && internalOutOfServiceFacilityIds.isEmpty()) {
 			return FacilityAvailabilityView.empty(heartbeatAt);
 		}
-		return FacilityAvailabilityView.blocked(
-			heartbeatAt, Set.copyOf(blockedEdgeIds), Set.copyOf(internalBlockedEdgeIds));
+		return FacilityAvailabilityView.of(
+			heartbeatAt,
+			Set.copyOf(blockedEdgeIds),
+			Set.copyOf(internalBlockedEdgeIds),
+			Set.copyOf(outOfServiceFacilityIds),
+			Set.copyOf(internalOutOfServiceFacilityIds));
 	}
 
 	record CachedFacilityAvailability(

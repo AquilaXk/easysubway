@@ -76,6 +76,31 @@ class FacilityAvailabilityViewTest {
 		FacilityAvailabilityView blocked1 = FacilityAvailabilityView.blocked(now, Set.of("edge-A"));
 		assertThat(blocked1.available()).isTrue();
 		assertThat(blocked1.blockedPathwayEdgeIds()).containsExactly("edge-A");
+		assertThat(blocked1.outOfServiceFacilityIds()).isEmpty();
+		assertThat(blocked1.internalOutOfServiceFacilityIds()).isEmpty();
+
+		FacilityAvailabilityView unavailWithFacilities = FacilityAvailabilityView.unavailable(Set.of("edge-I"), Set.of("elev-1"));
+		assertThat(unavailWithFacilities.available()).isFalse();
+		assertThat(unavailWithFacilities.internalBlockedPathwayEdgeIds()).containsExactly("edge-I");
+		assertThat(unavailWithFacilities.internalOutOfServiceFacilityIds()).containsExactly("elev-1");
+
+		FacilityAvailabilityView fullView = FacilityAvailabilityView.of(
+			now, Set.of("edge-A"), Set.of("edge-I"), Set.of("elev-1"), Set.of("elev-2"));
+		assertThat(fullView.available()).isTrue();
+		assertThat(fullView.outOfServiceFacilityIds()).containsExactly("elev-1");
+		assertThat(fullView.internalOutOfServiceFacilityIds()).containsExactly("elev-2");
+
+		var nullOutSets = new SimpleFacilityAvailabilityView(true, now, null, null, null, null);
+		assertThat(nullOutSets.outOfServiceFacilityIds()).isEmpty();
+		assertThat(nullOutSets.internalOutOfServiceFacilityIds()).isEmpty();
+
+		FacilityAvailabilityView customMinimal = new FacilityAvailabilityView() {
+			@Override public boolean available() { return true; }
+			@Override public Instant observedAt() { return now; }
+			@Override public Set<String> blockedPathwayEdgeIds() { return Set.of(); }
+		};
+		assertThat(customMinimal.outOfServiceFacilityIds()).isEmpty();
+		assertThat(customMinimal.internalOutOfServiceFacilityIds()).isEmpty();
 
 		FacilityAvailabilityPort port = FacilityAvailabilityPort.unavailable();
 		assertThat(port.currentView().available()).isFalse();

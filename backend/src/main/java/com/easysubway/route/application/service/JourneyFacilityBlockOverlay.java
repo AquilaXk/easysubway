@@ -4,11 +4,14 @@ import com.easysubway.journey.application.FacilityAvailabilityPort;
 import com.easysubway.journey.application.FacilityAvailabilityView;
 import com.easysubway.journey.application.FacilityStatusUnavailableException;
 import com.easysubway.journey.application.JourneyAlternatives;
+import com.easysubway.journey.application.JourneyCandidate;
 import com.easysubway.journey.application.JourneyRequest;
+import com.easysubway.journey.bundle.RouteBundleFacilityCatalog;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.BitSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -73,9 +76,13 @@ final class JourneyFacilityBlockOverlay {
 			internalUnmappedReason = compileBlocked(internalBlocked, timetable, blocked);
 			unmappedReason = internalUnmappedReason;
 		}
+		Set<String> feedOutOfService = view != null && unusableReason == null
+			? nonNullSet(view.outOfServiceFacilityIds()) : Set.of();
+		Set<String> internalOutOfService = view != null
+			? nonNullSet(view.internalOutOfServiceFacilityIds()) : Set.of();
 		if (unusableReason == null && unmappedReason == null) {
 			return new Capture(RaptorRealtimeOverlay.blockedOnly(blocked),
-				JourneyAlternatives.FacilityStatus.APPLIED);
+				JourneyAlternatives.FacilityStatus.APPLIED, feedOutOfService, internalOutOfService);
 		}
 		if (required && constraintMode == JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE) {
 			String reason = unusableReason != null ? unusableReason : unmappedReason;
@@ -93,13 +100,85 @@ final class JourneyFacilityBlockOverlay {
 		} else {
 			overlay = RaptorRealtimeOverlay.empty();
 		}
-		return new Capture(overlay, JourneyAlternatives.FacilityStatus.UNOBSERVED);
+		return new Capture(overlay, JourneyAlternatives.FacilityStatus.UNOBSERVED, Set.of(), internalOutOfService);
 	}
 
-	record Capture(RaptorRealtimeOverlay overlay, JourneyAlternatives.FacilityStatus status) {
+	enum StationElevatorAccess {
+		STEP_FREE_AVAILABLE,
+		OUT_OF_SERVICE_ALERT,
+		UNKNOWN
+	}
+
+	/** 출발/도착역 승강장-지상 엘리베이터 가동 요약을 O(1) 색인 조회로 판정한다. */
+	static StationElevatorAccess evaluateStationElevatorAccess(
+		RouteBundleFacilityCatalog catalog,
+		String stationId,
+		Capture capture
+	) {
+		Objects.requireNonNull(catalog, "catalog");
+		Objects.requireNonNull(capture, "capture");
+		List<String> elevatorIds = catalog.elevatorFacilityIdsForStation(stationId);
+		if (elevatorIds.isEmpty()) {
+			return StationElevatorAccess.UNKNOWN;
+		}
+		Set<String> feedOut = capture.status() == JourneyAlternatives.FacilityStatus.APPLIED
+			? capture.outOfServiceFacilityIds() : Set.of();
+		Set<String> internalOut = capture.internalOutOfServiceFacilityIds();
+		for (String elevatorId : elevatorIds) {
+			if (feedOut.contains(elevatorId) || internalOut.contains(elevatorId)) {
+				return StationElevatorAccess.OUT_OF_SERVICE_ALERT;
+			}
+		}
+		return capture.status() == JourneyAlternatives.FacilityStatus.APPLIED
+			? StationElevatorAccess.STEP_FREE_AVAILABLE
+			: StationElevatorAccess.UNKNOWN;
+	}
+
+	/** 출발/도착역 엘리베이터 고장 시 여정 accessibility.reasonCodes에 부착할 안내 코드를 만든다(0-환승 포함). */
+	static List<String> stationElevatorAdvisories(
+		RouteBundleFacilityCatalog catalog,
+		String originStationId,
+		String destinationStationId,
+		Capture capture
+	) {
+		boolean originAlert = evaluateStationElevatorAccess(catalog, originStationId, capture)
+			== StationElevatorAccess.OUT_OF_SERVICE_ALERT;
+		boolean destinationAlert = evaluateStationElevatorAccess(catalog, destinationStationId, capture)
+			== StationElevatorAccess.OUT_OF_SERVICE_ALERT;
+		if (!originAlert && !destinationAlert) {
+			return List.of();
+		}
+		if (originAlert && destinationAlert) {
+			return List.of(
+				JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE,
+				JourneyCandidate.Accessibility.REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE
+			);
+		}
+		return List.of(originAlert
+			? JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE
+			: JourneyCandidate.Accessibility.REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE);
+	}
+
+	private static Set<String> nonNullSet(Set<String> values) {
+		return values == null ? Set.of() : values;
+	}
+
+	record Capture(
+		RaptorRealtimeOverlay overlay,
+		JourneyAlternatives.FacilityStatus status,
+		Set<String> outOfServiceFacilityIds,
+		Set<String> internalOutOfServiceFacilityIds
+	) {
+		Capture(RaptorRealtimeOverlay overlay, JourneyAlternatives.FacilityStatus status) {
+			this(overlay, status, Set.of(), Set.of());
+		}
+
 		Capture {
 			java.util.Objects.requireNonNull(overlay, "overlay");
 			java.util.Objects.requireNonNull(status, "status");
+			outOfServiceFacilityIds = outOfServiceFacilityIds == null ? Set.of() : Set.copyOf(outOfServiceFacilityIds);
+			internalOutOfServiceFacilityIds = internalOutOfServiceFacilityIds == null
+				? Set.of() : Set.copyOf(internalOutOfServiceFacilityIds);
 		}
 	}
 

@@ -126,6 +126,16 @@ final class JourneyCandidateMapper {
 		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
 		FareCatalog fareCatalog
 	) {
+		return toCandidate(request, effectiveInstant, itinerary, fareCatalog, List.of());
+	}
+
+	static JourneyCandidate toCandidate(
+		JourneyRequest request,
+		Instant effectiveInstant,
+		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
+		FareCatalog fareCatalog,
+		List<String> stationElevatorAdvisories
+	) {
 		requireLegOrder(itinerary);
 		boolean realtime = request.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED;
 		List<JourneyCandidate.Leg> legs = new ArrayList<>(itinerary.legs().size());
@@ -209,7 +219,7 @@ final class JourneyCandidateMapper {
 			transferCount,
 			walkingDistanceMeters,
 			realtime ? JourneyCandidate.TimeSource.REALTIME : JourneyCandidate.TimeSource.TIMETABLE,
-			accessibilityOf(itinerary),
+			accessibilityOf(itinerary).withAdditionalReasonCodes(stationElevatorAdvisories),
 			fare,
 			legs,
 			List.of()

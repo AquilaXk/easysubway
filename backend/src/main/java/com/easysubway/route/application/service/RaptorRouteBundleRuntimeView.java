@@ -35,6 +35,7 @@ public final class RaptorRouteBundleRuntimeView
 	private final Map<String, Set<String>> transitionEdgeIdsByFacility;
 	private final Set<String> canonicalStationIds;
 	private final List<BundleFacility> bundleFacilities;
+	private final Map<String, List<String>> elevatorFacilityIdsByStation;
 	private final List<BundleStationExit> bundleStationExits;
 	private final Object stationTimetableIndexLock = new Object();
 	private final AtomicReference<StationTimetableIndex> stationTimetableIndex = new AtomicReference<>();
@@ -118,6 +119,7 @@ public final class RaptorRouteBundleRuntimeView
 		this.subwayDistances = Objects.requireNonNull(subwayDistances, "subwayDistances");
 		this.fareCatalog = new FareCatalog(this.officialFareQuotes, this.subwayFareTable, this.subwayDistances);
 		this.bundleFacilities = List.copyOf(Objects.requireNonNull(bundleFacilities, "bundleFacilities"));
+		this.elevatorFacilityIdsByStation = indexElevatorFacilitiesByStation(this.bundleFacilities);
 		this.bundleStationExits = List.copyOf(Objects.requireNonNull(bundleStationExits, "bundleStationExits"));
 	}
 
@@ -332,6 +334,32 @@ public final class RaptorRouteBundleRuntimeView
 	@Override
 	public List<BundleFacility> bundleFacilities() {
 		return bundleFacilities;
+	}
+
+	@Override
+	public List<String> elevatorFacilityIdsForStation(String stationId) {
+		if (stationId == null || stationId.isBlank()) {
+			return List.of();
+		}
+		return elevatorFacilityIdsByStation.getOrDefault(stationId, List.of());
+	}
+
+	private static Map<String, List<String>> indexElevatorFacilitiesByStation(List<BundleFacility> facilities) {
+		if (facilities.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, List<String>> grouped = new LinkedHashMap<>();
+		for (BundleFacility facility : facilities) {
+			if ("ELEVATOR".equalsIgnoreCase(facility.type())) {
+				grouped.computeIfAbsent(facility.stationId(), ignored -> new java.util.ArrayList<>()).add(facility.id());
+			}
+		}
+		if (grouped.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, List<String>> immutable = new LinkedHashMap<>(grouped.size());
+		grouped.forEach((stationId, ids) -> immutable.put(stationId, List.copyOf(ids)));
+		return Map.copyOf(immutable);
 	}
 
 	@Override

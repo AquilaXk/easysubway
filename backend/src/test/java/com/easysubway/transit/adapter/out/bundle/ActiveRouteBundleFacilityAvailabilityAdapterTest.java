@@ -134,7 +134,7 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 		Instant heartbeat = BUNDLE_NOW.minusSeconds(10);
 		when(statusStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
 			.thenReturn(Optional.of(heartbeat));
-		// ENTRY/EXIT 간선 시설이 OUT_OF_SERVICE여도 전환 간선이 없으므로 empty로 처리된다.
+		// ENTRY/EXIT 간선 시설이 OUT_OF_SERVICE이면 전환 간선 차단은 비어 있지만 출발/도착역 안내용 시설 id로 노출된다.
 		when(statusStore.loadStatuses()).thenReturn(List.of(
 			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OPERATING,
 				FacilityStatusSource.SEOUL_METRO_FEED, "M", heartbeat, heartbeat),
@@ -145,7 +145,24 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 
 		var view = new ActiveRouteBundleFacilityAvailabilityAdapter(registry, statusStore).currentView();
 
-		assertThat(view).isEqualTo(FacilityAvailabilityView.empty(heartbeat));
+		assertThat(view.available()).isTrue();
+		assertThat(view.observedAt()).isEqualTo(heartbeat);
+		assertThat(view.blockedPathwayEdgeIds()).isEmpty();
+		assertThat(view.internalBlockedPathwayEdgeIds()).isEmpty();
+		assertThat(view.outOfServiceFacilityIds()).containsExactlyInAnyOrder(ENTRY_ELEVATOR_ID, EXIT_ELEVATOR_ID);
+		assertThat(view.internalOutOfServiceFacilityIds()).containsExactly(EXIT_ELEVATOR_ID);
+
+		// 외부 피드 심장박동이 없어도 관리자 확인(ADMIN_VERIFIED) OUT_OF_SERVICE 시설 id는 보존된다.
+		var noHeartbeatStore = mock(FacilityOperationalStatusStore.class);
+		when(noHeartbeatStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
+			.thenReturn(Optional.empty());
+		when(noHeartbeatStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(EXIT_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.ADMIN_VERIFIED, null, heartbeat, heartbeat)));
+		var unavailWithInternal = new ActiveRouteBundleFacilityAvailabilityAdapter(registry, noHeartbeatStore).currentView();
+		assertThat(unavailWithInternal.available()).isFalse();
+		assertThat(unavailWithInternal.internalBlockedPathwayEdgeIds()).isEmpty();
+		assertThat(unavailWithInternal.internalOutOfServiceFacilityIds()).containsExactly(EXIT_ELEVATOR_ID);
 	}
 
 	@Test

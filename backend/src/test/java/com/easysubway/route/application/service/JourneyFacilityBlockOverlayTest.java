@@ -269,6 +269,70 @@ class JourneyFacilityBlockOverlayTest {
 		assertThat(unmappedInternalNone.overlay().isEmpty()).isTrue();
 	}
 
+	@Test
+	void evaluatesOriginAndDestinationStationElevatorAccessInO1() {
+		com.easysubway.journey.bundle.RouteBundleFacilityCatalog catalog =
+			new com.easysubway.journey.bundle.RouteBundleFacilityCatalog() {
+				@Override public List<Facility> smrtElevatorFacilities() { return List.of(); }
+				@Override
+				public List<String> elevatorFacilityIdsForStation(String stationId) {
+					return switch (stationId) {
+						case "origin" -> List.of("elev-origin-1");
+						case "destination" -> List.of("elev-dest-1", "elev-dest-2");
+						default -> List.of();
+					};
+				}
+			};
+		com.easysubway.journey.bundle.RouteBundleFacilityCatalog defaultCatalog = () -> List.of();
+		assertThat(defaultCatalog.elevatorFacilityIdsForStation("origin")).isEmpty();
+
+		var appliedEmpty = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.APPLIED);
+		assertThat(JourneyFacilityBlockOverlay.evaluateStationElevatorAccess(catalog, "origin", appliedEmpty))
+			.isEqualTo(JourneyFacilityBlockOverlay.StationElevatorAccess.STEP_FREE_AVAILABLE);
+		assertThat(JourneyFacilityBlockOverlay.evaluateStationElevatorAccess(catalog, "no-elev-station", appliedEmpty))
+			.isEqualTo(JourneyFacilityBlockOverlay.StationElevatorAccess.UNKNOWN);
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(catalog, "origin", "destination", appliedEmpty))
+			.isEmpty();
+
+		var unobservedEmpty = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.UNOBSERVED, null, null);
+		assertThat(JourneyFacilityBlockOverlay.evaluateStationElevatorAccess(catalog, "origin", unobservedEmpty))
+			.isEqualTo(JourneyFacilityBlockOverlay.StationElevatorAccess.UNKNOWN);
+
+		// External feed outage on origin only
+		var originFeedOut = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.APPLIED, Set.of("elev-origin-1"), Set.of());
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(catalog, "origin", "destination", originFeedOut))
+			.containsExactly("ORIGIN_ELEVATOR_OUT_OF_SERVICE");
+
+		// Internal admin-verified outage on destination even when external feed is UNOBSERVED
+		var destInternalOut = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.UNOBSERVED, Set.of(), Set.of("elev-dest-2"));
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(catalog, "origin", "destination", destInternalOut))
+			.containsExactly("DESTINATION_ELEVATOR_OUT_OF_SERVICE");
+
+		// Both origin and destination out of service
+		var bothOut = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.APPLIED,
+			Set.of("elev-origin-1", "elev-dest-1"), Set.of());
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(catalog, "origin", "destination", bothOut))
+			.containsExactly("ORIGIN_ELEVATOR_OUT_OF_SERVICE", "DESTINATION_ELEVATOR_OUT_OF_SERVICE");
+
+		// Null out-of-service sets returned by custom FacilityAvailabilityView are normalized safely
+		FacilityAvailabilityView nullOutView = new FacilityAvailabilityView() {
+			@Override public boolean available() { return true; }
+			@Override public Instant observedAt() { return NOW; }
+			@Override public Set<String> blockedPathwayEdgeIds() { return Set.of(); }
+			@Override public Set<String> outOfServiceFacilityIds() { return null; }
+			@Override public Set<String> internalOutOfServiceFacilityIds() { return null; }
+		};
+		var nullOutCapture = new JourneyFacilityBlockOverlay(() -> nullOutView, true, CLOCK)
+			.captureWithStatus(ConstraintMode.NONE, NO_TIMETABLE_NEEDED);
+		assertThat(nullOutCapture.outOfServiceFacilityIds()).isEmpty();
+		assertThat(nullOutCapture.internalOutOfServiceFacilityIds()).isEmpty();
+	}
+
 	private static RouteTimetable sampleTimetableWithTwoTransfers() {
 		var calendar = new ServiceCalendar(
 			"daily", true, true, true, true, true, true, true,

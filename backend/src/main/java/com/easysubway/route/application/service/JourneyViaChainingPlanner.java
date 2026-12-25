@@ -234,11 +234,13 @@ final class JourneyViaChainingPlanner {
 				: chained.candidate().plannedArrivalTime())
 			.thenComparingInt(chained -> chained.candidate().transferCount())
 			.thenComparingLong(chained -> chained.candidate().durationSeconds());
+		List<String> stationAdvisories = JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			routeRuntime, requiredRequest.originStationId(), requiredRequest.destinationStationId(), facilityCapture);
 		List<ChainedCandidate> candidates = new ArrayList<>();
 		for (RouteTimetableRaptorPlanner.JourneyItinerary itinerary : chainedItineraries) {
 			candidates.add(new ChainedCandidate(
 				JourneyCandidateMapper.toCandidate(
-					requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.fareCatalog()),
+					requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.fareCatalog(), stationAdvisories),
 				itinerary.unconfirmedStairFreeTransfer()));
 		}
 		candidates.sort(arrivalOrder);

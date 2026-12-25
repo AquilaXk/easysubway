@@ -25,12 +25,33 @@ public interface FacilityAvailabilityView {
 		return Set.of();
 	}
 
+	/**
+	 * 실시간 피드·관리자 확인에서 가동 불가({@code OUT_OF_SERVICE})인 시설 id 집합.
+	 * 환승 간선에 매핑되지 않은 출발/도착역 승강장-지상 엘리베이터 안내에 쓴다.
+	 */
+	default Set<String> outOfServiceFacilityIds() {
+		return Set.of();
+	}
+
+	/** 외부 피드가 비가용일 때도 보존되는 관리자 확인({@code ADMIN_VERIFIED}) 가동 불가 시설 id 집합. */
+	default Set<String> internalOutOfServiceFacilityIds() {
+		return Set.of();
+	}
+
 	static FacilityAvailabilityView unavailable() {
 		return UnavailableFacilityAvailabilityView.INSTANCE;
 	}
 
 	static FacilityAvailabilityView unavailable(Set<String> internalBlockedPathwayEdgeIds) {
 		return new SimpleFacilityAvailabilityView(false, null, Set.of(), internalBlockedPathwayEdgeIds);
+	}
+
+	static FacilityAvailabilityView unavailable(
+		Set<String> internalBlockedPathwayEdgeIds,
+		Set<String> internalOutOfServiceFacilityIds
+	) {
+		return new SimpleFacilityAvailabilityView(
+			false, null, Set.of(), internalBlockedPathwayEdgeIds, Set.of(), internalOutOfServiceFacilityIds);
 	}
 
 	static FacilityAvailabilityView empty(Instant observedAt) {
@@ -47,5 +68,17 @@ public interface FacilityAvailabilityView {
 		Set<String> internalBlockedPathwayEdgeIds
 	) {
 		return new SimpleFacilityAvailabilityView(true, observedAt, blockedPathwayEdgeIds, internalBlockedPathwayEdgeIds);
+	}
+
+	static FacilityAvailabilityView of(
+		Instant observedAt,
+		Set<String> blockedPathwayEdgeIds,
+		Set<String> internalBlockedPathwayEdgeIds,
+		Set<String> outOfServiceFacilityIds,
+		Set<String> internalOutOfServiceFacilityIds
+	) {
+		return new SimpleFacilityAvailabilityView(
+			true, observedAt, blockedPathwayEdgeIds, internalBlockedPathwayEdgeIds,
+			outOfServiceFacilityIds, internalOutOfServiceFacilityIds);
 	}
 }

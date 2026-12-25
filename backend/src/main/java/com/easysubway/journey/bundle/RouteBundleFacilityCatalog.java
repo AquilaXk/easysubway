@@ -30,6 +30,11 @@ public interface RouteBundleFacilityCatalog {
 		return List.of();
 	}
 
+	/** 지정한 정본 역의 번들 엘리베이터 시설 id 목록(O(1) 조회, 없으면 빈 목록). */
+	default List<String> elevatorFacilityIdsForStation(String stationId) {
+		return List.of();
+	}
+
 	/** 번들 accessibility 구성요소 {@code station_exits} 표의 출입구 목록(id 바이트 순). */
 	default List<BundleStationExit> bundleStationExits() {
 		return List.of();

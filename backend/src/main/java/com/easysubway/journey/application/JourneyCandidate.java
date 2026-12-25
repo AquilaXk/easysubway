@@ -134,6 +134,18 @@ public record JourneyCandidate(
 		public static final String REASON_VERIFIED = "ACCESSIBILITY_VERIFIED";
 		public static final String REASON_STAIRS_INCLUDED = "ACCESSIBILITY_STAIRS_INCLUDED";
 		public static final String REASON_UNDETERMINED = "ACCESSIBILITY_UNDETERMINED";
+		public static final String REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE = "ORIGIN_ELEVATOR_OUT_OF_SERVICE";
+		public static final String REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE = "DESTINATION_ELEVATOR_OUT_OF_SERVICE";
+
+		public Accessibility withAdditionalReasonCodes(List<String> additional) {
+			if (additional == null || additional.isEmpty()) {
+				return this;
+			}
+			List<String> merged = new java.util.ArrayList<>(reasonCodes.size() + additional.size());
+			merged.addAll(reasonCodes);
+			merged.addAll(additional);
+			return new Accessibility(stairFree, merged);
+		}
 
 		/**
 		 * #503: 여정의 계단 판정 3상태를 reasonCodes로 낸다. 모든 환승이 계단 없음 확정이면 VERIFIED, 계단 미확정 환승이

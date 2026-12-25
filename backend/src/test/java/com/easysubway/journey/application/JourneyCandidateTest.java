@@ -436,6 +436,11 @@ class JourneyCandidateTest {
 		assertThatThrownBy(() -> JourneyCandidate.Accessibility.ofStairAccess(false, true))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("unconfirmed stair access must be counted as stairs");
+		assertThat(verified.withAdditionalReasonCodes(null)).isSameAs(verified);
+		assertThat(verified.withAdditionalReasonCodes(List.of())).isSameAs(verified);
+		assertThat(verified.withAdditionalReasonCodes(List.of(
+			JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE)).reasonCodes())
+			.containsExactly("ACCESSIBILITY_VERIFIED", "ORIGIN_ELEVATOR_OUT_OF_SERVICE");
 	}
 
 	private record TestRealtimeView(String identity, String routeBundleSha256, long generation)

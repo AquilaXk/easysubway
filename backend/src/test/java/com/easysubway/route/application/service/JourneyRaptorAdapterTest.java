@@ -538,6 +538,65 @@ class JourneyRaptorAdapterTest {
 		}
 	}
 
+	@Test
+	void emitsOriginAndDestinationElevatorOutageAdvisoriesOnZeroTransferJourneys() {
+		var bundleFacilities = List.of(
+			new com.easysubway.journey.bundle.RouteBundleFacilityCatalog.BundleFacility(
+				"smrt-elev:0101:1:1번", "station-a", null, "ELEVATOR", "A역 1번 엘리베이터",
+				"B1", "1F", "", "AVAILABLE", "OPERATING", "OFFICIAL", 1_700_000_000L, 100),
+			new com.easysubway.journey.bundle.RouteBundleFacilityCatalog.BundleFacility(
+				"smrt-elev:0102:1:1번", "station-b", null, "ELEVATOR", "B역 1번 엘리베이터",
+				"B1", "1F", "", "AVAILABLE", "OPERATING", "OFFICIAL", 1_700_000_000L, 100),
+			new com.easysubway.journey.bundle.RouteBundleFacilityCatalog.BundleFacility(
+				"esc:0101:1", "station-a", null, "ESCALATOR", "A역 에스컬레이터",
+				"B1", "1F", "", "AVAILABLE", "OPERATING", "OFFICIAL", 1_700_000_000L, 100));
+		var runtime = RaptorRouteBundleRuntimeView.compile(
+			ROUTE_BUNDLE_SHA, GENERATION, timetable(true), List.of(), java.util.Map.of(),
+			java.util.Set.of(), java.util.Map.of(), java.util.Set.of("station-a", "station-b"),
+			bundleFacilities, List.of());
+		assertThat(runtime.elevatorFacilityIdsForStation(null)).isEmpty();
+		assertThat(runtime.elevatorFacilityIdsForStation(" ")).isEmpty();
+		assertThat(runtime.elevatorFacilityIdsForStation("station-a")).containsExactly("smrt-elev:0101:1:1번");
+		assertThat(runtime.elevatorFacilityIdsForStation("station-b")).containsExactly("smrt-elev:0102:1:1번");
+
+		var nonElevatorOnlyRuntime = RaptorRouteBundleRuntimeView.compile(
+			ROUTE_BUNDLE_SHA, GENERATION, timetable(true), List.of(), java.util.Map.of(),
+			java.util.Set.of(), java.util.Map.of(), java.util.Set.of("station-a", "station-b"),
+			List.of(bundleFacilities.get(2)), List.of());
+		assertThat(nonElevatorOnlyRuntime.elevatorFacilityIdsForStation("station-a")).isEmpty();
+
+		var directReq = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			0, 1, () -> false);
+
+		// 1) All elevators operating -> only ACCESSIBILITY_VERIFIED
+		var okAdapter = new JourneyRaptorAdapter(() -> FacilityAvailabilityView.empty(EFFECTIVE), true, FACILITY_CLOCK);
+		var okResult = okAdapter.plan(directReq, snapshot(runtime), EFFECTIVE, null, measurement());
+		assertThat(okResult.candidates()).singleElement().satisfies(candidate -> {
+			assertThat(candidate.transferCount()).isZero();
+			assertThat(candidate.accessibility().reasonCodes()).containsExactly("ACCESSIBILITY_VERIFIED");
+		});
+
+		// 2) Origin + destination elevators out of service -> 0-transfer journey emits both advisory codes
+		var outageView = FacilityAvailabilityView.of(
+			EFFECTIVE, java.util.Set.of(), java.util.Set.of(),
+			java.util.Set.of("smrt-elev:0101:1:1번", "smrt-elev:0102:1:1번"),
+			java.util.Set.of());
+		var outageAdapter = new JourneyRaptorAdapter(() -> outageView, true, FACILITY_CLOCK);
+		var outageResult = outageAdapter.plan(directReq, snapshot(runtime), EFFECTIVE, null, measurement());
+		assertThat(outageResult.candidates()).singleElement().satisfies(candidate -> {
+			assertThat(candidate.transferCount()).isZero();
+			assertThat(candidate.accessibility().stairFree()).isTrue();
+			assertThat(candidate.accessibility().reasonCodes()).containsExactly(
+				"ACCESSIBILITY_VERIFIED",
+				"ORIGIN_ELEVATOR_OUT_OF_SERVICE",
+				"DESTINATION_ELEVATOR_OUT_OF_SERVICE");
+		});
+	}
+
 	private static JourneyRequest viaRequest(JourneyRequest.MobilityProfile profile) {
 		return new JourneyRequest(
 			REQUEST_ID, RouteTimetableRaptorPlannerAccessibleAlternativesTest.ORIGIN,
