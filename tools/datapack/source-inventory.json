@@ -4397,8 +4397,8 @@
       "requiredForProductionPack": true,
       "productionUseAllowed": true,
       "updateFrequency": "daily",
-      "observedDataUpdatedAt": "2026-12-24",
-      "retrievedAt": "2026-12-24",
+      "observedDataUpdatedAt": "2026-12-25",
+      "retrievedAt": "2026-12-25",
       "license": {
         "type": "KOGL-1",
         "name": "공공누리 1유형",
@@ -4469,7 +4469,7 @@
           "productionUseAllowed": true,
           "unlockStatus": "not_required"
         },
-        "productionUseNoteKo": "fresh KRIC standard snapshot kric-station-convenience-standard-20261224T195810624Z registration verified.",
+        "productionUseNoteKo": "fresh KRIC standard snapshot kric-station-convenience-standard-20261225T195227803Z registration verified.",
         "sourceInventorySha256": "d9be49ab573a6437fb069ae7ebe1c8e988253501387b456e31344fd6a835536e"
       },
       "accessibilityAdmissionEvidence": {
@@ -4477,15 +4477,15 @@
         "decision": "APPROVED",
         "productionUseAllowed": true,
         "licenseEvidenceHash": "39978b3c3dd3fb64b7f15d739453b19ad0b51a0f216cea22d3efb77dbfebf398",
-        "snapshotId": "kric-station-convenience-standard-20261224T195810624Z",
-        "snapshotPath": "tools/datapack/sources/kric-station-convenience-standard-20261224T195810624Z.json",
-        "capturedAt": "2026-12-24T19:58:10.624Z",
-        "observedAt": "2026-12-24T19:58:10.624Z",
-        "freshUntil": "2026-12-25T19:58:10.624Z",
+        "snapshotId": "kric-station-convenience-standard-20261225T195227803Z",
+        "snapshotPath": "tools/datapack/sources/kric-station-convenience-standard-20261225T195227803Z.json",
+        "capturedAt": "2026-12-25T19:52:27.803Z",
+        "observedAt": "2026-12-25T19:52:27.803Z",
+        "freshUntil": "2026-12-26T19:52:27.803Z",
         "rawSha256": "80ed50473f5d60660f61d91a2d209b5d725d3c4238018fdf0df27dcd444a3716",
         "contentSha256": "a1bc79b920dd88a87cbe722fbcaba60736e06dace31569eb3aa3e230d4adc489",
         "schemaFingerprint": "6cf45df8488510187063c4b7396ca9628295d6961becdcf1de87f2ae521e8591",
-        "snapshotFileSha256": "a3cc9ca4da5c8a6e471648032be3446f225f47954c716699f54a54e2649d6b94",
+        "snapshotFileSha256": "ae7e47ae34d2d151afd86639bac5169369edc8cbe5215fbbd7f89bf51752b6c4",
         "absenceEvidenceMode": "EXHAUSTIVE_LIST_WITH_UNVERIFIED_EVIDENCE_BLOCKED"
       }
     },
