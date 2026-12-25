@@ -55,7 +55,7 @@ test("권한은 job에만 주고(actions: read, contents: write), 변수가 true
     job.if,
     "${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.event.sender.type == 'User') || vars.DATAPACK_SCHEDULED_SOURCE_REVERIFICATION == 'true') }}",
   );
-  assert.equal(job.environment, "production-deploy");
+  assert.equal(job.environment, "datapack-release-check");
   assert.equal(job.timeoutMinutes, 90);
   const concurrencyGroup = workflow.concurrency.group;
   assert.deepEqual(workflow.concurrency, {

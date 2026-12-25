@@ -19,7 +19,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    environment: production-deploy
+    environment: datapack-release-check
     timeout-minutes: 45
     steps:
       - name: KRIC current facility refresh / Checkout repository

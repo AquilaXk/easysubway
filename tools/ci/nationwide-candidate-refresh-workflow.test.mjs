@@ -107,8 +107,8 @@ test("후보 생성·범위 검증·main 직접 push는 STALE 또는 FORCED일 �
   }
 });
 
-test("job은 production-deploy environment에 묶이고 후보 갱신 step과 홈 저장소 relay만 저장소 자격증명을 읽는다", () => {
-  assert.equal(job.environment, "production-deploy");
+test("job은 datapack-release-check environment에 묶이고 후보 갱신 step과 홈 저장소 relay만 저장소 자격증명을 읽는다", () => {
+  assert.equal(job.environment, "datapack-release-check");
   assert.equal(step("Refresh nationwide candidate").env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL, "${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}");
   const referenced = collectReferencedSecrets(steps());
   assert.deepEqual(referenced, {

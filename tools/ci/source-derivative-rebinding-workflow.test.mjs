@@ -35,7 +35,7 @@ test("권한은 job에만 최소로 주고 변수가 true일 때만 push·정기
     job.if,
     "${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.event.sender.type == 'User') || vars.DATAPACK_SCHEDULED_SOURCE_REBINDING == 'true') }}",
   );
-  assert.equal(job.environment, "production-deploy");
+  assert.equal(job.environment, "datapack-release-check");
 });
 
 test("판정 step이 controller보다 먼저 돈다", () => {

@@ -12,7 +12,7 @@ import path from "node:path";
 const TOOL_VERSION = "1";
 const DEFAULT_REGION = "us-east-1";
 const MAX_RESPONSE_BYTES = 512 * 1024 * 1024;
-const CONCURRENCY = 6;
+const CONCURRENCY = Number(process.env.MIGRATION_CONCURRENCY || "6");
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
