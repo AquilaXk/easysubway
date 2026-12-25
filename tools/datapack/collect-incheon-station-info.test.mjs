@@ -36,20 +36,45 @@ const CSV_LINE_NAMES = Object.freeze({
   [LINE7]: "7호선",
 });
 
+const HEALTHY_FIXTURE_CSV = path.join(
+  root,
+  "tools/datapack/fixtures/incheon-station-info-raw/data-go-15083751.csv",
+);
+let currentStationSnapshotPromise;
+
 async function loadCurrentStationSnapshot() {
-  const inventory = JSON.parse(await readFile(path.join(
-    root,
-    "tools/datapack/source-inventory.json",
-  )));
-  const stationInfo = inventory.sources.filter(({ id }) => id === "incheon-transit-station-info");
-  assert.equal(stationInfo.length, 1, "current Incheon station-info source identity");
-  const admission = stationInfo[0].topologyAdmissionEvidence;
-  assert.equal(typeof admission?.snapshotPath, "string");
-  const snapshot = JSON.parse(await readFile(path.join(root, admission.snapshotPath)));
-  assert.equal(validateIncheonStationInfoSnapshot(snapshot), snapshot);
-  assert.equal(requireCurrentIncheonStationCodeDerivations(snapshot), snapshot);
-  assert.equal(typeof snapshot.observedDataUpdatedAt, "string");
-  return snapshot;
+  currentStationSnapshotPromise ??= (async () => {
+    const inventory = JSON.parse(await readFile(path.join(
+      root,
+      "tools/datapack/source-inventory.json",
+    )));
+    const stationInfo = inventory.sources.filter(({ id }) => id === "incheon-transit-station-info");
+    assert.equal(stationInfo.length, 1, "current Incheon station-info source identity");
+    const admission = stationInfo[0].topologyAdmissionEvidence;
+    assert.equal(typeof admission?.snapshotPath, "string");
+    // 활성 snapshot은 좌표 보정 전까지 중복 좌표 가드에 걸릴 수 있으므로 수집
+    // 시각만 읽고, 테스트 fixture는 정상인 2025-06-30 공식 FILE로 합성한다.
+    const activeSnapshot = JSON.parse(await readFile(path.join(root, admission.snapshotPath)));
+    const fixtureCsv = decodeIncheonStationInfoCsv(await readFile(HEALTHY_FIXTURE_CSV));
+    assert.match(fixtureCsv, /^3210,서구청,S2802,인천지하철 2호선,Seo-gu Office,/mu);
+    // 2025-06-30 원본의 I210 역명과 데이터기준일자만 현재 공식 메타데이터로
+    // 맞추고 좌표는 정상값을 유지한다.
+    const currentNameCsv = Buffer.from(fixtureCsv
+      .replace(
+        "3210,서구청,S2802,인천지하철 2호선,Seo-gu Office,",
+        "3210,서해구청,S2802,인천지하철 2호선,Seohae-gu Office,",
+      )
+      .replaceAll(",2025-06-30", `,${activeSnapshot.observedDataUpdatedAt}`), "utf8");
+    const snapshot = collectIncheonStationInfo({
+      csvBytes: currentNameCsv,
+      now: new Date(activeSnapshot.capturedAt),
+    });
+    assert.equal(validateIncheonStationInfoSnapshot(snapshot), snapshot);
+    assert.equal(requireCurrentIncheonStationCodeDerivations(snapshot), snapshot);
+    assert.equal(typeof snapshot.observedDataUpdatedAt, "string");
+    return snapshot;
+  })();
+  return currentStationSnapshotPromise;
 }
 
 function csvCell(value) {
@@ -312,6 +337,96 @@ test("인천 station-info collector는 schema·좌표·중복 분기를 fail clo
     "utf8",
   );
   assert.throws(() => parseIncheonStationInfoCsv(withGap), /official line code sequence/);
+});
+
+test("인천 station-info collector는 같은 노선의 서로 다른 역이 완전히 같은 좌표를 가지면 fail closed한다", async () => {
+  const currentSnapshot = await loadCurrentStationSnapshot();
+  const csvText = decodeIncheonStationInfoCsv(await loadCurrentCsv());
+  const rows = csvText.split("\n");
+  const sangokCells = rows.find((row) => row.startsWith("3762,산곡,"))?.split(",");
+  assert.equal(sangokCells?.[9], "37.5086623");
+  assert.equal(sangokCells?.[10], "126.703493");
+  // 2026-06-30 공식 FILE처럼 3755 춘의 좌표가 3762 산곡 좌표로 복사된 경우.
+  const duplicatedRows = rows.map((row) => {
+    if (!row.startsWith("3755,춘의,")) return row;
+    const cells = row.split(",");
+    cells[9] = sangokCells[9];
+    cells[10] = sangokCells[10];
+    return cells.join(",");
+  });
+  assert.notEqual(duplicatedRows.join("\n"), csvText);
+  const duplicatedCsv = Buffer.from(duplicatedRows.join("\n"), "utf8");
+  const duplicateError = /Incheon station info duplicate coordinates: line-15b3b8a93259:3755:춘의 and line-15b3b8a93259:3762:산곡 at 37\.5086623,126\.703493/;
+
+  assert.throws(() => parseIncheonStationInfoCsv(duplicatedCsv), duplicateError);
+  assert.throws(() => collectIncheonStationInfo({
+    csvBytes: duplicatedCsv,
+    now: new Date(currentSnapshot.capturedAt),
+  }), duplicateError);
+
+  const duplicatedSnapshot = structuredClone(currentSnapshot);
+  const chunuiScope = duplicatedSnapshot.scope.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3755"
+  ));
+  const sangokScope = duplicatedSnapshot.scope.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3762"
+  ));
+  chunuiScope.latitude = sangokScope.latitude;
+  chunuiScope.longitude = sangokScope.longitude;
+  const chunuiPosition = duplicatedSnapshot.positions.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3755"
+  ));
+  chunuiPosition.latitude = sangokScope.latitude;
+  chunuiPosition.longitude = sangokScope.longitude;
+  Object.assign(chunuiPosition, projectLatLon(sangokScope.latitude, sangokScope.longitude));
+  duplicatedSnapshot.scopeSha256 = createHash("sha256")
+    .update(JSON.stringify(duplicatedSnapshot.scope)).digest("hex");
+  duplicatedSnapshot.positionsSha256 = createHash("sha256")
+    .update(JSON.stringify(duplicatedSnapshot.positions)).digest("hex");
+  duplicatedSnapshot.contentSha256 = createHash("sha256").update(JSON.stringify({
+    scope: duplicatedSnapshot.scope,
+    edges: duplicatedSnapshot.edges,
+    positions: duplicatedSnapshot.positions,
+  })).digest("hex");
+  assert.throws(() => validateIncheonStationInfoSnapshot(duplicatedSnapshot), duplicateError);
+});
+
+test("인천 station-info collector는 2026-06-30 공식 FILE의 3755 춘의 중복 좌표를 공식 fixture 좌표로 보정한다", async () => {
+  const csvBytes = await readFile(path.join(
+    root,
+    "tools/datapack/fixtures/incheon-station-info-raw/data-go-15083751-20260630.csv",
+  ));
+  assert.equal(
+    createHash("sha256").update(csvBytes).digest("hex"),
+    "4fd138ac74d3e937b18762f0eb9b0013b5fc910380474dd0ef023affc2868d54",
+  );
+  const snapshot = collectIncheonStationInfo({
+    csvBytes,
+    now: new Date("2026-12-23T19:21:26.060Z"),
+  });
+  const chunui = snapshot.scope.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3755"
+  ));
+  const sangok = snapshot.scope.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3762"
+  ));
+  assert.deepEqual(
+    { latitude: chunui?.latitude, longitude: chunui?.longitude },
+    { latitude: 37.503799, longitude: 126.78725 },
+  );
+  assert.deepEqual(
+    { latitude: sangok?.latitude, longitude: sangok?.longitude },
+    { latitude: 37.5086623, longitude: 126.703493 },
+  );
+  const position = snapshot.positions.find(({ lineId, stationCode }) => (
+    lineId === LINE7 && stationCode === "3755"
+  ));
+  assert.deepEqual(
+    { x: position?.x, y: position?.y },
+    projectLatLon(37.503799, 126.78725),
+  );
+  assert.equal(validateIncheonStationInfoSnapshot(snapshot), snapshot);
+  assert.equal(snapshot.rawSha256, "4fd138ac74d3e937b18762f0eb9b0013b5fc910380474dd0ef023affc2868d54");
 });
 
 test("인천 station-info collector는 공식 FILE의 단일 데이터기준일자를 동적으로 보존하고 drift를 fail closed한다", async () => {

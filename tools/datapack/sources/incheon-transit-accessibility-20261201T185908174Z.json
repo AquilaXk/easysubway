@@ -62,22 +62,22 @@
   "topologyLineages": [
     {
       "sourceId": "incheon-transit-station-info",
-      "snapshotId": "incheon-transit-station-info-20261126",
-      "contentSha256": "9b0ac6b9f7130620c8efb0b2e8ef35bbaed070b69c02d24a192ea09f57c37e6a",
+      "snapshotId": "incheon-transit-station-info-20261223",
+      "contentSha256": "16092d2700f9bd87ec7fa77eb3722e61c135291bc2afea90797b54a4ba23839b",
       "lineId": "line-42b5805f3b5a"
     },
     {
       "sourceId": "incheon-transit-station-info",
-      "snapshotId": "incheon-transit-station-info-20261126",
-      "contentSha256": "9b0ac6b9f7130620c8efb0b2e8ef35bbaed070b69c02d24a192ea09f57c37e6a",
+      "snapshotId": "incheon-transit-station-info-20261223",
+      "contentSha256": "16092d2700f9bd87ec7fa77eb3722e61c135291bc2afea90797b54a4ba23839b",
       "lineId": "line-98718184f016"
     }
   ],
   "membershipLineages": [
     {
       "sourceId": "incheon-transit-station-info",
-      "snapshotId": "incheon-transit-station-info-20261126",
-      "contentSha256": "9b0ac6b9f7130620c8efb0b2e8ef35bbaed070b69c02d24a192ea09f57c37e6a",
+      "snapshotId": "incheon-transit-station-info-20261223",
+      "contentSha256": "16092d2700f9bd87ec7fa77eb3722e61c135291bc2afea90797b54a4ba23839b",
       "lineId": "line-15b3b8a93259"
     }
   ],
