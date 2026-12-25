@@ -2360,6 +2360,55 @@ class RealtimeGatewayServiceTest {
 		}
 	}
 
+	@Test
+	@DisplayName("동시 열차 위치 갱신에서도 lastServedPositionAt 워터마크가 원자적으로 단조 증가한다")
+	void concurrentTrainPositionUpdatesPreserveMonotonicWatermarkAtomically() throws Exception {
+		MutableClock clock = new MutableClock(Instant.parse("2026-06-26T08:01:00Z"));
+		AtomicInteger callCount = new AtomicInteger();
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				return List.of();
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				int idx = callCount.getAndIncrement();
+				String ts = (idx % 2 == 0) ? "2026-06-26T08:00:50Z" : "2026-06-26T08:00:30Z";
+				return List.of(new RealtimeTrainPosition("4", "상록수", "3101", "운행중", "상행", "당고개", ts));
+			}
+		};
+		RealtimeGatewayService service = serviceWithAlwaysAvailableQuota(provider, clock);
+		// 첫 호출로 08:00:50Z 워터마크 설정 후 캐시 만료 시점에 동시 다중 스레드가 이전(08:00:30Z)과 최신(08:00:50Z)을 경합한다.
+		RealtimeTrainPositionResult initial = service.trainPositions(line4Query());
+		assertThat(initial.trainPositions()).hasSize(1);
+		assertThat(initial.trainPositions().getFirst().providerReceivedAt()).isEqualTo("2026-06-26T08:00:50Z");
+
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService executor = Executors.newFixedThreadPool(8)) {
+			List<CompletableFuture<Void>> tasks = new java.util.ArrayList<>();
+			for (int i = 0; i < 8; i += 1) {
+				final int worker = i;
+				tasks.add(CompletableFuture.runAsync(() -> {
+					try {
+						start.await(5, TimeUnit.SECONDS);
+					} catch (InterruptedException interrupted) {
+						Thread.currentThread().interrupt();
+						return;
+					}
+					clock.instant = Instant.parse("2026-06-26T08:01:25Z").plusMillis(worker);
+					RealtimeTrainPositionResult res = service.trainPositions(line4Query());
+					for (RealtimeTrainPosition pos : res.trainPositions()) {
+						assertThat(Instant.parse(pos.providerReceivedAt()))
+							.isAfterOrEqualTo(Instant.parse("2026-06-26T08:00:50Z"));
+					}
+				}, executor));
+			}
+			start.countDown();
+			CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new)).get(10, TimeUnit.SECONDS);
+		}
+	}
+
 	private static final class MutableClock extends Clock {
 		private Instant instant;
 

@@ -539,16 +539,20 @@ public class RealtimeGatewayService {
 			String key = entry.getKey();
 			TimestampedTrainPosition item = entry.getValue();
 			Instant parsed = item.providerReceivedAt();
-			Instant lastServed = lastServedPositionAt.get(key);
-			if (lastServed != null && parsed.isBefore(lastServed)) {
+			boolean[] dropped = {false};
+			lastServedPositionAt.compute(key, (ignored, lastServed) -> {
+				if (lastServed != null && parsed.isBefore(lastServed)) {
+					dropped[0] = true;
+					return lastServed;
+				}
+				return (lastServed == null || parsed.isAfter(lastServed)) ? parsed : lastServed;
+			});
+			if (dropped[0]) {
 				providerMetrics.recordOutOfOrderDrop();
 				outOfOrderPositionDropCounter.increment();
 				continue;
 			}
 			kept.add(item.position());
-			if (lastServed == null || parsed.isAfter(lastServed)) {
-				lastServedPositionAt.put(key, parsed);
-			}
 		}
 
 		cleanExpiredLastServedPositions(receivedAt);

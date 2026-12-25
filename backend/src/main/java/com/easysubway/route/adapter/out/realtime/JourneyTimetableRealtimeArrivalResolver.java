@@ -117,7 +117,7 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 			}
 		}
 
-		Map<String, ArrivalCandidate> candidatesByTrainNo = new HashMap<>();
+		Map<String, MatchedCandidate> candidatesByTrainNo = new HashMap<>();
 		for (ArrivalCandidate candidate : resolution.candidates()) {
 			if (candidate == null
 				|| candidate.freshness() != ArrivalFreshness.FRESH_REALTIME
@@ -126,21 +126,19 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 				|| cancelledTrainNos.contains(candidate.trainNo())) {
 				continue;
 			}
-			if (selectArrivalDeparture(plannedByTrainNo.get(candidate.trainNo()), candidate, query.readyAt()) == null) {
+			Departure planned = selectArrivalDeparture(plannedByTrainNo.get(candidate.trainNo()), candidate, query.readyAt());
+			if (planned == null) {
 				continue;
 			}
 			candidatesByTrainNo.merge(
 				candidate.trainNo(),
-				candidate,
-				JourneyTimetableRealtimeArrivalResolver::earlierCandidate);
+				new MatchedCandidate(candidate, planned),
+				(left, right) -> earlierCandidate(left.candidate(), right.candidate()) == left.candidate() ? left : right);
 		}
 
-		for (ArrivalCandidate candidate : candidatesByTrainNo.values()) {
-			Departure planned = selectArrivalDeparture(
-				plannedByTrainNo.get(candidate.trainNo()), candidate, query.readyAt());
-			if (planned == null) {
-				continue;
-			}
+		for (MatchedCandidate matched : candidatesByTrainNo.values()) {
+			ArrivalCandidate candidate = matched.candidate();
+			Departure planned = matched.planned();
 			long deltaSeconds = Duration.between(
 				planned.scheduledArrivalAt(), candidate.expectedArrivalAt()).toSeconds();
 			if (deltaSeconds < Integer.MIN_VALUE || deltaSeconds > Integer.MAX_VALUE) {
@@ -288,6 +286,9 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 	}
 
 	private record ValidatedQuery(Query query, Map<String, List<Departure>> plannedByTrainNo) {
+	}
+
+	private record MatchedCandidate(ArrivalCandidate candidate, Departure planned) {
 	}
 
 	private record DepartureOccurrenceKey(String trainNo, String tripId, LocalDate serviceDate, int stopSequence) {
