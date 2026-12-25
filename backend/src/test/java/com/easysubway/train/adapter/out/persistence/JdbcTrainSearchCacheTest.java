@@ -266,6 +266,64 @@ class JdbcTrainSearchCacheTest {
 			.isEqualTo(Instant.EPOCH);
 	}
 
+	@Test
+	void postgresqlDialectUsesAnyArrayForFreshLegsAndSkipLockedSplitPurge() throws Exception {
+		Instant now = Instant.parse("2026-07-19T00:00:00Z");
+		var cached = leg("pg-key-1", now.minusSeconds(10), now.plusSeconds(60));
+		java.util.List<String> executedSql = new java.util.ArrayList<>();
+		java.sql.Connection connection = org.mockito.Mockito.mock(java.sql.Connection.class);
+		java.sql.PreparedStatement statement = org.mockito.Mockito.mock(java.sql.PreparedStatement.class);
+		java.sql.Array sqlArray = org.mockito.Mockito.mock(java.sql.Array.class);
+		org.mockito.Mockito.when(statement.getConnection()).thenReturn(connection);
+		org.mockito.Mockito.when(connection.createArrayOf(org.mockito.ArgumentMatchers.eq("varchar"), org.mockito.ArgumentMatchers.any()))
+			.thenReturn(sqlArray);
+		var pgJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(org.springframework.jdbc.core.ConnectionCallback<T> action) {
+				return (T) com.easysubway.common.persistence.JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> List<T> query(
+				String sql,
+				org.springframework.jdbc.core.PreparedStatementSetter pss,
+				org.springframework.jdbc.core.RowMapper<T> rowMapper
+			) {
+				executedSql.add(sql);
+				try {
+					pss.setValues(statement);
+				} catch (java.sql.SQLException exception) {
+					throw new IllegalStateException(exception);
+				}
+				return List.of((T) cached);
+			}
+
+			@Override
+			public int update(String sql, Object... args) {
+				executedSql.add(sql);
+				return 1;
+			}
+		};
+		var pgCache = new JdbcTrainSearchCache(pgJdbc);
+
+		assertThat(pgCache.freshLegs(List.of("pg-key-1", "pg-key-2"), now))
+			.containsExactly(Map.entry("pg-key-1", cached));
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst()).contains("WHERE cache_key = ANY(?)");
+
+		executedSql.clear();
+		assertThat(pgCache.purgeExpiredBefore(now)).isEqualTo(2);
+		assertThat(executedSql).hasSize(2);
+		assertThat(executedSql.get(0))
+			.contains("WHERE expires_at IS NOT NULL AND expires_at < ?")
+			.contains("FOR UPDATE SKIP LOCKED");
+		assertThat(executedSql.get(1))
+			.contains("WHERE expires_at IS NULL AND last_access_at < ?")
+			.contains("FOR UPDATE SKIP LOCKED");
+	}
+
 	private CachedLeg leg(String key, Instant observedAt, Instant expiresAt) {
 		return new CachedLeg(key, "{\"key\":\"" + key + "\"}", "{\"outbound\":[]}", hash('c'), observedAt, expiresAt);
 	}

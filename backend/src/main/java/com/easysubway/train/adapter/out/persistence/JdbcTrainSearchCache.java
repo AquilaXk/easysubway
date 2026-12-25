@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -25,6 +26,7 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 	private static final int QUERY_TIMEOUT_SECONDS = 2;
 	private static final int PURGE_BATCH_SIZE = 1000;
 	private static final int MAX_PURGE_BATCHES = 50;
+	private static final int FRESH_LEGS_H2_CHUNK_SIZE = 500;
 
 	private final JdbcTemplate jdbcTemplate;
 	private volatile JdbcDatabaseDialect databaseDialect;
@@ -129,19 +131,45 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 		if (distinctKeys.isEmpty()) {
 			return Map.of();
 		}
-		String placeholders = String.join(", ", Collections.nCopies(distinctKeys.size(), "?"));
-		Object[] args = new Object[distinctKeys.size() + 1];
-		for (int i = 0; i < distinctKeys.size(); i++) {
-			args[i] = distinctKeys.get(i);
+		Timestamp nowTs = Timestamp.from(now);
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
+			String[] keyArray = distinctKeys.toArray(String[]::new);
+			List<CachedLeg> rows = jdbcTemplate.query(
+				"""
+					SELECT cache_key, normalized_query_json, payload_json, payload_sha256, observed_at, expires_at
+					FROM train_search_cache
+					WHERE cache_key = ANY(?) AND payload_json IS NOT NULL AND expires_at > ?
+					""",
+				ps -> {
+					ps.setArray(1, ps.getConnection().createArrayOf("varchar", keyArray));
+					ps.setTimestamp(2, nowTs);
+				},
+				this::mapLeg
+			);
+			return indexLegsByKey(rows);
 		}
-		args[distinctKeys.size()] = Timestamp.from(now);
-		List<CachedLeg> rows = jdbcTemplate.query(
-			"SELECT cache_key, normalized_query_json, payload_json, payload_sha256, observed_at, expires_at "
-				+ "FROM train_search_cache "
-				+ "WHERE cache_key IN (" + placeholders + ") AND payload_json IS NOT NULL AND expires_at > ?",
-			this::mapLeg,
-			args
-		);
+		List<CachedLeg> rows = new ArrayList<>(distinctKeys.size());
+		for (int start = 0; start < distinctKeys.size(); start += FRESH_LEGS_H2_CHUNK_SIZE) {
+			List<String> chunk = distinctKeys.subList(
+				start, Math.min(start + FRESH_LEGS_H2_CHUNK_SIZE, distinctKeys.size()));
+			String placeholders = String.join(", ", Collections.nCopies(chunk.size(), "?"));
+			Object[] args = new Object[chunk.size() + 1];
+			for (int i = 0; i < chunk.size(); i++) {
+				args[i] = chunk.get(i);
+			}
+			args[chunk.size()] = nowTs;
+			rows.addAll(jdbcTemplate.query(
+				"SELECT cache_key, normalized_query_json, payload_json, payload_sha256, observed_at, expires_at "
+					+ "FROM train_search_cache "
+					+ "WHERE cache_key IN (" + placeholders + ") AND payload_json IS NOT NULL AND expires_at > ?",
+				this::mapLeg,
+				args
+			));
+		}
+		return indexLegsByKey(rows);
+	}
+
+	private static Map<String, CachedLeg> indexLegsByKey(List<CachedLeg> rows) {
 		if (rows.isEmpty()) {
 			return Map.of();
 		}
@@ -264,30 +292,38 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 	public int purgeExpiredBefore(Instant cutoff) {
 		Objects.requireNonNull(cutoff, "cutoff must not be null");
 		Timestamp cutoffTs = Timestamp.from(cutoff);
-		int totalDeleted = 0;
-		for (int batch = 0; batch < MAX_PURGE_BATCHES; batch++) {
-			int deleted = jdbcTemplate.update(
-				"""
-					DELETE FROM train_search_cache
-					WHERE cache_key IN (
-						SELECT cache_key
-						FROM train_search_cache
-						WHERE ((expires_at IS NOT NULL AND expires_at < ?)
-								OR (expires_at IS NULL AND last_access_at < ?))
-							AND (lease_owner IS NULL OR lease_expires_at <= CURRENT_TIMESTAMP)
-						LIMIT ?
-					)
-					""",
-				cutoffTs,
-				cutoffTs,
-				PURGE_BATCH_SIZE
-			);
-			totalDeleted += deleted;
-			if (deleted < PURGE_BATCH_SIZE) {
-				break;
-			}
-		}
-		return totalDeleted;
+		String lockClause = databaseDialect() == JdbcDatabaseDialect.POSTGRESQL
+			? "\nFOR UPDATE SKIP LOCKED"
+			: "";
+		int deletedExpired = JdbcDatabaseDialect.deleteInBatches(
+			jdbcTemplate,
+			"""
+				DELETE FROM train_search_cache
+				WHERE cache_key IN (
+					SELECT cache_key
+					FROM train_search_cache
+					WHERE expires_at IS NOT NULL AND expires_at < ?
+						AND (lease_owner IS NULL OR lease_expires_at <= CURRENT_TIMESTAMP)
+					LIMIT ?""" + lockClause + "\n)",
+			PURGE_BATCH_SIZE,
+			MAX_PURGE_BATCHES,
+			cutoffTs
+		);
+		int deletedOrphan = JdbcDatabaseDialect.deleteInBatches(
+			jdbcTemplate,
+			"""
+				DELETE FROM train_search_cache
+				WHERE cache_key IN (
+					SELECT cache_key
+					FROM train_search_cache
+					WHERE expires_at IS NULL AND last_access_at < ?
+						AND (lease_owner IS NULL OR lease_expires_at <= CURRENT_TIMESTAMP)
+					LIMIT ?""" + lockClause + "\n)",
+			PURGE_BATCH_SIZE,
+			MAX_PURGE_BATCHES,
+			cutoffTs
+		);
+		return deletedExpired + deletedOrphan;
 	}
 
 	private Instant databaseNow() {

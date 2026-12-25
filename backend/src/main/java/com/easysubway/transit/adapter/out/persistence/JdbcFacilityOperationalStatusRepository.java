@@ -223,6 +223,19 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 	}
 
 	private void advanceHeartbeat(String feed, OffsetDateTime at) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
+			jdbcTemplate.update(
+				"""
+					INSERT INTO facility_status_feed_heartbeat (feed, last_success_at)
+					VALUES (?, ?)
+					ON CONFLICT (feed) DO UPDATE
+					SET last_success_at = EXCLUDED.last_success_at
+					WHERE facility_status_feed_heartbeat.last_success_at <= EXCLUDED.last_success_at
+					""",
+				feed, at
+			);
+			return;
+		}
 		int updated = jdbcTemplate.update(
 			"UPDATE facility_status_feed_heartbeat SET last_success_at = ? WHERE feed = ? AND last_success_at <= ?",
 			at, feed, at

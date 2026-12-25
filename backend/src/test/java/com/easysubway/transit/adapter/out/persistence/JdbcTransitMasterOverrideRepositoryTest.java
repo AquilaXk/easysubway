@@ -1023,4 +1023,66 @@ class JdbcTransitMasterOverrideRepositoryTest {
 		assertThat(audits.getLast().updatedBy()).isEqualTo("admin-6");
 		assertThat(audits.getFirst().auditId()).isGreaterThan(audits.getLast().auditId());
 	}
+
+	@Test
+	@DisplayName("masterDataCapability 준비 상태 점검은 3개 테이블 EXISTS 단일 쿼리 1회로 수행되고 null provider도 안전하게 폴백한다")
+	void masterDataCapabilityProbesThreeTablesInSingleExistsQueryAndHandlesNullProviders() {
+		DataSource baseDataSource = overrideDataSource();
+		java.util.concurrent.atomic.AtomicInteger queryCount = new java.util.concurrent.atomic.AtomicInteger();
+		DataSource countingDataSource = (DataSource) java.lang.reflect.Proxy.newProxyInstance(
+			DataSource.class.getClassLoader(),
+			new Class<?>[] { DataSource.class },
+			(proxy, method, args) -> {
+				Object result = method.invoke(baseDataSource, args);
+				if ("getConnection".equals(method.getName()) && result instanceof Connection delegate) {
+					return java.lang.reflect.Proxy.newProxyInstance(
+						Connection.class.getClassLoader(),
+						new Class<?>[] { Connection.class },
+						(connProxy, connMethod, connArgs) -> {
+							if ("createStatement".equals(connMethod.getName())
+								|| "prepareStatement".equals(connMethod.getName())) {
+								queryCount.incrementAndGet();
+							}
+							return connMethod.invoke(delegate, connArgs);
+						}
+					);
+				}
+				return result;
+			}
+		);
+
+		var repository = new JdbcTransitMasterOverrideRepository(countingDataSource, objectMapper());
+		var capability = repository.masterDataCapability();
+
+		assertThat(capability.status()).isEqualTo(MasterDataCapabilityStatus.UP);
+		assertThat(queryCount.get()).isEqualTo(1);
+
+		var nullProviderRepository = new JdbcTransitMasterOverrideRepository(
+			emptyDataSource(),
+			objectMapper(),
+			(org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry>) null,
+			(org.springframework.beans.factory.ObjectProvider<RouteBundleActivationRegistry>) null
+		);
+		assertThatThrownBy(nullProviderRepository::loadAccessibilityFacilities)
+			.isInstanceOf(TransitDataAccessException.class);
+
+		@SuppressWarnings("unchecked")
+		org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> nonNullMeterProvider =
+			mock(org.springframework.beans.factory.ObjectProvider.class);
+		when(nonNullMeterProvider.getIfAvailable(org.mockito.ArgumentMatchers.any()))
+			.thenAnswer(inv -> ((java.util.function.Supplier<?>) inv.getArgument(0)).get());
+		@SuppressWarnings("unchecked")
+		org.springframework.beans.factory.ObjectProvider<RouteBundleActivationRegistry> nonNullBundleProvider =
+			mock(org.springframework.beans.factory.ObjectProvider.class);
+		var nonNullProviderRepository = new JdbcTransitMasterOverrideRepository(
+			emptyDataSource(),
+			objectMapper(),
+			nonNullMeterProvider,
+			nonNullBundleProvider
+		);
+		assertThat(nonNullProviderRepository.masterDataCapability().status())
+			.isEqualTo(MasterDataCapabilityStatus.READ_ONLY);
+		assertThatThrownBy(nonNullProviderRepository::loadAccessibilityFacilities)
+			.isInstanceOf(TransitDataAccessException.class);
+	}
 }

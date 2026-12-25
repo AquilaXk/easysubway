@@ -333,4 +333,61 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 
 		assertThat(metaDataCalls.get()).isEqualTo(1);
 	}
+
+	@Test
+	@DisplayName("PostgreSQL 심장박동 갱신은 단일 ON CONFLICT DO UPDATE upsert를 실행한다")
+	void postgresqlAdvanceHeartbeatUsesSingleOnConflictUpsert() {
+		java.util.List<String> executedSql = new java.util.ArrayList<>();
+		var pgJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(org.springframework.jdbc.core.ConnectionCallback<T> action) {
+				return (T) com.easysubway.common.persistence.JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			public <T> List<T> query(String sql, org.springframework.jdbc.core.RowMapper<T> rowMapper) {
+				return List.of();
+			}
+
+			@Override
+			public int[] batchUpdate(String sql, List<Object[]> batchArgs) {
+				return new int[batchArgs.size()];
+			}
+
+			@Override
+			public int update(String sql, Object... args) {
+				executedSql.add(sql);
+				return 1;
+			}
+		};
+		var noOpTx = new org.springframework.transaction.support.TransactionTemplate(
+			new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+				@Override
+				protected Object doGetTransaction() {
+					return new Object();
+				}
+
+				@Override
+				protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
+				}
+
+				@Override
+				protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
+				}
+
+				@Override
+				protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) {
+				}
+			});
+		var pgRepo = new JdbcFacilityOperationalStatusRepository(pgJdbc, noOpTx);
+
+		pgRepo.applyFeedCollection(FEED, List.of(), T0);
+
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst())
+			.contains("INSERT INTO facility_status_feed_heartbeat")
+			.contains("ON CONFLICT (feed) DO UPDATE")
+			.contains("WHERE facility_status_feed_heartbeat.last_success_at <= EXCLUDED.last_success_at");
+	}
 }

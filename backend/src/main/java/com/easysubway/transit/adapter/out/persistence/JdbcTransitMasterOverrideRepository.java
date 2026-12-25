@@ -240,9 +240,14 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 			.map(snapshot -> snapshot.identity().bundleId())
 			.orElse("static-seed+overrides");
 		try {
-			jdbcTemplate.query("SELECT 1 FROM transit_master_overrides LIMIT 1", rs -> Boolean.TRUE);
-			jdbcTemplate.query("SELECT 1 FROM transit_master_override_audits LIMIT 1", rs -> Boolean.TRUE);
-			jdbcTemplate.query("SELECT 1 FROM transit_master_override_locks LIMIT 1", rs -> Boolean.TRUE);
+			jdbcTemplate.query(
+				"""
+					SELECT EXISTS(SELECT 1 FROM transit_master_overrides),
+						EXISTS(SELECT 1 FROM transit_master_override_audits),
+						EXISTS(SELECT 1 FROM transit_master_override_locks)
+					""",
+				rs -> Boolean.TRUE
+			);
 			if (bundleLookup.stale()) {
 				return new MasterDataCapability(
 					MasterDataCapabilityStatus.STALE,
