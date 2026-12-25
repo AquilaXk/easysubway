@@ -60,12 +60,18 @@ class StationExitInfo {
   final String lastVerifiedAt;
   final String? nearbyDoorHint;
 
+  static String defaultNameOf(String exitNumber, AppLocalizations l10n) =>
+      '$exitNumber${l10n.stationExitNumberSuffix}';
+
+  static String defaultKoreanName(String exitNumber) =>
+      defaultNameOf(exitNumber, _koL10n);
+
   String displayNameOf(AppLocalizations l10n) {
-    final koreanSuffix = _koL10n.stationExitNumberSuffix;
-    if (name == '$exitNumber$koreanSuffix') {
-      return '$exitNumber${l10n.stationExitNumberSuffix}';
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed == defaultKoreanName(exitNumber)) {
+      return defaultNameOf(exitNumber, l10n);
     }
-    return name;
+    return trimmed;
   }
 
   bool get hasNearbyDoorHint =>

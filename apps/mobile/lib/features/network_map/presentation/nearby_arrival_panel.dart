@@ -172,7 +172,7 @@ class NearbyArrivalPanel extends StatelessWidget {
     final rows = [
       for (final arrival in visible)
         (
-          destination: _destinationOf(arrival),
+          destination: _destinationOf(arrival, l10n),
           eta: _formatArrivalEta(arrival, now: now, l10n: l10n),
         ),
     ];
@@ -217,17 +217,24 @@ class _NearbyStaleNotice extends StatelessWidget {
   }
 }
 
-String _destinationOf(NearbyArrivalData arrival) {
+String _destinationOf(NearbyArrivalData arrival, AppLocalizations l10n) {
   final destination = arrival.destination.trim();
-  return destination.isNotEmpty
-      ? destination
-      : _fallbackDestination(arrival.direction);
+  if (destination.isNotEmpty) {
+    return switch (destination) {
+      '상행' => l10n.realtimeDirectionUpbound,
+      '하행' => l10n.realtimeDirectionDownbound,
+      _ => destination,
+    };
+  }
+  return _fallbackDestination(arrival.direction, l10n);
 }
 
 /// 스크린리더는 `약수행`처럼 행선지임을 읽는다.
 String _destinationSpoken(String destination, AppLocalizations l10n) {
   if (destination.isEmpty ||
       nearbyDirectionWords.contains(destination) ||
+      destination == l10n.realtimeDirectionUpbound ||
+      destination == l10n.realtimeDirectionDownbound ||
       destination.endsWith('행')) {
     return destination;
   }
@@ -282,10 +289,11 @@ String _formatArrivalEta(
   return msg;
 }
 
-String _fallbackDestination(String direction) {
+String _fallbackDestination(String direction, AppLocalizations l10n) {
   final clean = direction.replaceAll('방면', '').trim();
   if (clean.isEmpty) return '';
-  if (clean == '상행' || clean == '하행') return clean;
+  if (clean == '상행') return l10n.realtimeDirectionUpbound;
+  if (clean == '하행') return l10n.realtimeDirectionDownbound;
   return clean.endsWith('행') ? clean.substring(0, clean.length - 1) : clean;
 }
 
@@ -320,7 +328,13 @@ String _resolveNearbyArrivalDirection(
       return l10n.realtimeDirectionToward(right);
     }
     final cleaned = cleanRaw.replaceAll('방면', '').trim();
-    return l10n.realtimeDirectionToward(cleaned);
+    return l10n.realtimeDirectionToward(
+      cleaned == '하행'
+          ? l10n.realtimeDirectionDownbound
+          : cleaned == '외선'
+          ? l10n.realtimeDirectionUpOuter
+          : cleaned,
+    );
   }
 
   if (isUp && !isDown) {
@@ -328,7 +342,13 @@ String _resolveNearbyArrivalDirection(
       return l10n.realtimeDirectionToward(left);
     }
     final cleaned = cleanRaw.replaceAll('방면', '').trim();
-    return l10n.realtimeDirectionToward(cleaned);
+    return l10n.realtimeDirectionToward(
+      cleaned == '상행'
+          ? l10n.realtimeDirectionUpbound
+          : cleaned == '내선'
+          ? l10n.realtimeDirectionUpInner
+          : cleaned,
+    );
   }
 
   if (rawLeft != null &&

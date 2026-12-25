@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/format/station_name_format.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/station_name_l10n.dart';
 
@@ -51,7 +52,7 @@ class RouteDraftStation {
   final String lineColor;
   final String stationCode;
 
-  String get displayName => stationNameWithSuffix(nameKo);
+  String get displayName => formatKoreanStationName(nameKo);
 
   String displayNameOf(AppLocalizations l10n) => localizedStationNameWithSuffix(
     l10n,
@@ -145,10 +146,4 @@ extension RouteDraftSlotLabel on RouteDraftSlot {
     RouteDraftSlot.waypoint => l10n.searchSlotWaypoint,
     RouteDraftSlot.destination => l10n.searchSlotDestination,
   };
-}
-
-/// 화면에 쓰는 역 이름. 이름 끝에 `역`이 없으면 붙인다(`창동` → `창동역`).
-String stationNameWithSuffix(String name) {
-  final trimmed = name.trim();
-  return trimmed.endsWith('역') ? trimmed : '$trimmed역';
 }

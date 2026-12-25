@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../core/format/station_name_format.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/station_name_l10n.dart';
 
@@ -285,7 +286,7 @@ class NetworkMapStation {
   final int sequence;
   final NetworkMapPosition position;
 
-  String get displayName => nameKo.endsWith('역') ? nameKo : '$nameKo역';
+  String get displayName => formatKoreanStationName(nameKo);
 
   String localizedNameOf(AppLocalizations l10n) => localizedStationName(
     l10n,

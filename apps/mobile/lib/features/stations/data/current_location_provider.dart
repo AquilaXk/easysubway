@@ -60,6 +60,7 @@ class MethodChannelCurrentLocationProvider implements CurrentLocationProvider {
       if (latitude == null || longitude == null) {
         throw CurrentLocationException(
           (await currentL10n()).searchLocationCheckFailed,
+          code: CurrentLocationErrorCode.locationUnavailable,
         );
       }
       return CurrentLocation(
@@ -77,11 +78,18 @@ class MethodChannelCurrentLocationProvider implements CurrentLocationProvider {
       rethrow;
     } on PlatformException catch (error) {
       final l10n = await currentL10n();
-      throw CurrentLocationException(_locationErrorMessage(error.code, l10n));
+      final code = _locationErrorCode(error.code);
+      throw CurrentLocationException(
+        _locationErrorMessage(code, l10n),
+        code: code,
+      );
     } catch (error, stackTrace) {
       reportMobileError(error, stackTrace, context: '현재 위치 조회 중 예외가 발생했습니다.');
       final l10n = await currentL10n();
-      throw CurrentLocationException(l10n.searchLocationCheckFailed);
+      throw CurrentLocationException(
+        l10n.searchLocationCheckFailed,
+        code: CurrentLocationErrorCode.unknown,
+      );
     }
   }
 
@@ -159,12 +167,25 @@ class MethodChannelCurrentLocationProvider implements CurrentLocationProvider {
     };
   }
 
-  String _locationErrorMessage(String code, AppLocalizations l10n) {
+  CurrentLocationErrorCode _locationErrorCode(String code) {
     return switch (code) {
-      'permissionDenied' => l10n.searchLocationUnavailable,
-      'locationDisabled' => l10n.searchLocationDisabled,
-      'locationUnavailable' => l10n.searchLocationCheckFailed,
-      _ => l10n.searchLocationCheckFailed,
+      'permissionDenied' => CurrentLocationErrorCode.permissionDenied,
+      'locationDisabled' => CurrentLocationErrorCode.locationDisabled,
+      'locationUnavailable' => CurrentLocationErrorCode.locationUnavailable,
+      _ => CurrentLocationErrorCode.unknown,
+    };
+  }
+
+  String _locationErrorMessage(
+    CurrentLocationErrorCode code,
+    AppLocalizations l10n,
+  ) {
+    return switch (code) {
+      CurrentLocationErrorCode.permissionDenied =>
+        l10n.searchLocationUnavailable,
+      CurrentLocationErrorCode.locationDisabled => l10n.searchLocationDisabled,
+      CurrentLocationErrorCode.locationUnavailable ||
+      CurrentLocationErrorCode.unknown => l10n.searchLocationCheckFailed,
     };
   }
 }

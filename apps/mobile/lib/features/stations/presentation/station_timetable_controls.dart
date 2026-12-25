@@ -449,14 +449,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
 
   Widget _buildTerminusFilterDropdown(StationTimetableDirection direction) {
     final l10n = context.l10n;
-    final currentRaw = _getDefaultTerminus(direction);
-    final current = currentRaw == _allTerminus
-        ? l10n.stationTimetableAllDestinations
-        : currentRaw.endsWith('행')
-        ? l10n.realtimeDirectionBound(
-            currentRaw.substring(0, currentRaw.length - 1),
-          )
-        : currentRaw;
+    final current = _getDefaultTerminusLabel(direction, l10n);
     final destinations = direction.departures
         .map((d) => d.destination.trim())
         .where((d) => d.isNotEmpty)

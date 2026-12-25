@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/application/station_search_controller.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
@@ -1129,7 +1130,10 @@ void main() {
   test('역 검색 컨트롤러는 위치 조회 실패를 쉬운 문구로 표시한다', () async {
     final repository = FakeStationSearchRepository();
     final locationProvider = FakeCurrentLocationProvider(
-      error: const CurrentLocationException('위치 권한을 확인해 주세요.'),
+      error: const CurrentLocationException(
+        '위치 권한을 확인해 주세요.',
+        code: CurrentLocationErrorCode.permissionDenied,
+      ),
     );
     final controller = StationSearchController(repository: repository);
 
@@ -1140,6 +1144,48 @@ void main() {
     expect(controller.state.status, StationSearchStatus.failure);
     expect(controller.state.message, '현재 위치를 사용할 수 없어요.');
   });
+
+  test(
+    '역 검색 컨트롤러는 비한국어 로케일에서도 권한 거부 코드로 위치 불가 문구를 선택하고 한국어 부분 문자열에 의존하지 않는다',
+    () async {
+      for (final locale in const [Locale('en'), Locale('ja'), Locale('zh')]) {
+        final l10n = lookupAppLocalizations(locale);
+        final repository = FakeStationSearchRepository();
+        final controller = StationSearchController(repository: repository)
+          ..l10n = l10n;
+
+        await controller.searchNearby(
+          FakeCurrentLocationProvider(
+            error: const CurrentLocationException(
+              'Permission denied',
+              code: CurrentLocationErrorCode.permissionDenied,
+            ),
+          ),
+        );
+        expect(controller.state.status, StationSearchStatus.failure);
+        expect(controller.state.message, l10n.searchLocationUnavailable);
+
+        await controller.searchNearby(
+          FakeCurrentLocationProvider(
+            error: const CurrentLocationException(''),
+          ),
+        );
+        expect(controller.state.status, StationSearchStatus.failure);
+        expect(controller.state.message, l10n.searchLocationCheckFailed);
+      }
+
+      final koController = StationSearchController(
+        repository: FakeStationSearchRepository(),
+      );
+      await koController.searchNearby(
+        FakeCurrentLocationProvider(
+          error: const CurrentLocationException('사용자 정의 권한 안내 문구'),
+        ),
+      );
+      expect(koController.state.status, StationSearchStatus.failure);
+      expect(koController.state.message, '사용자 정의 권한 안내 문구');
+    },
+  );
 
   test('역 검색 컨트롤러는 주변 검색 중 화면이 닫히면 늦은 응답을 알리지 않는다', () async {
     final repository = ControlledNearbyStationSearchRepository();

@@ -422,7 +422,7 @@ extension _DriftStationDetails on DriftStationRepository {
             id: row.read<String>('id'),
             stationId: row.read<String>('station_id'),
             exitNumber: exitNumber,
-            name: '$exitNumber번 출구',
+            name: StationExitInfo.defaultKoreanName(exitNumber),
             description: row.read<String?>('description') ?? '',
             latitude: row.read<double?>('latitude'),
             longitude: row.read<double?>('longitude'),

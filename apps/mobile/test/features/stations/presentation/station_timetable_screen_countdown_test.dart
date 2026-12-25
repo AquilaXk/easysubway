@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/stations/data/server_station_timetable_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -794,6 +795,175 @@ void main() {
     expect(formatStationDirectionName('미정'), '미정 방면');
     expect(formatStationDirectionName('역삼 방면 (내선)'), '역삼 방면 (내선)');
     expect(formatStationDirectionName('교대 방면 (외선)'), '교대 방면 (외선)');
+  });
+
+  test('formatStationDirectionName은 비한국어 로케일에서 원천 방면 접미를 통과시키지 않고 번역한다', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final ja = lookupAppLocalizations(const Locale('ja'));
+    final zh = lookupAppLocalizations(const Locale('zh'));
+
+    expect(formatStationDirectionName('미정 방면', l10n: en), 'To 미정');
+    expect(formatStationDirectionName('미정 방면', l10n: ja), '미정方面');
+    expect(formatStationDirectionName('미정 방면', l10n: zh), '开往미정方向');
+
+    expect(
+      formatStationDirectionName('역삼 방면 (내선)', l10n: en),
+      'To 역삼 (Inner loop)',
+    );
+    expect(formatStationDirectionName('역삼 방면 (내선)', l10n: ja), '역삼方面 (内回り)');
+    expect(formatStationDirectionName('역삼 방면 (내선)', l10n: zh), '开往역삼方向 (内圈)');
+    expect(
+      formatStationDirectionName('교대 방면 (외선)', l10n: en),
+      'To 교대 (Outer loop)',
+    );
+
+    expect(formatStationDirectionName('상행', l10n: en), 'To Upbound');
+    expect(formatStationDirectionName('하행', l10n: ja), '下り方面');
+    expect(formatStationDirectionName('방면', l10n: en), '');
+    expect(formatStationDirectionName('', l10n: en), '');
+  });
+
+  testWidgets('StationTimetableScreen은 비한국어 로케일에서 방면명과 선택한 종착역 필터를 번역해 표시한다', (
+    tester,
+  ) async {
+    const line = StationSearchLine(
+      id: 'seoul-4',
+      name: '수도권 4호선',
+      nameEn: 'Line 4',
+      color: '#00A5DE',
+      stationCode: '448',
+    );
+    const timetable = StationTimetable(
+      stationId: 'station-sangnoksu',
+      lineId: 'seoul-4',
+      dayType: StationTimetableDayType.weekday,
+      directions: [
+        StationTimetableDirection(
+          name: '진접 방면',
+          departures: [
+            StationTimetableDeparture(
+              directionName: '진접 방면',
+              seconds: 8 * 3600,
+              destination: '사당',
+            ),
+            StationTimetableDeparture(
+              directionName: '진접 방면',
+              seconds: 8 * 3600 + 300,
+              destination: '진접',
+            ),
+          ],
+        ),
+        StationTimetableDirection(
+          name: '교대 방면 (외선)',
+          departures: [
+            StationTimetableDeparture(
+              directionName: '교대 방면 (외선)',
+              seconds: 8 * 3600 + 120,
+              destination: '신도림',
+            ),
+          ],
+        ),
+      ],
+    );
+    final repo = _FakeTimetableRepo({
+      StationTimetableDayType.weekday: timetable,
+    });
+
+    await withClock(Clock.fixed(_kst(2026, 7, 6, 7, 50, 0)), () async {
+      for (final (
+            locale,
+            expectedDir,
+            expectedOuterDir,
+            expectedOuterTerminus,
+            expectedBound,
+            expectedAll,
+          )
+          in const [
+            (
+              Locale('en'),
+              'To 진접',
+              'To 교대 (Outer loop)',
+              '교대 (Outer loop)',
+              'To 사당',
+              'All',
+            ),
+            (Locale('ja'), '진접方面', '교대方面 (外回り)', '교대 (外回り)', '사당行き', 'すべて'),
+            (Locale('zh'), '开往진접方向', '开往교대方向 (外圈)', '교대 (外圈)', '开往사당', '全部'),
+          ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey('timetable-${locale.languageCode}'),
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: StationTimetableScreen(
+              stationId: 'station-sangnoksu',
+              stationName: '상록수',
+              lines: const [line],
+              repository: repo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('stationTimetableDirection-진접 방면')),
+            matching: find.text(expectedDir),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('stationTimetableDirection-교대 방면 (외선)')),
+            matching: find.text(expectedOuterDir),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(
+              const Key('stationTimetableTerminusDropdown-교대 방면 (외선)'),
+            ),
+            matching: find.text(expectedOuterTerminus),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('진접 방면'), findsNothing);
+        expect(find.text('교대 방면 (외선)'), findsNothing);
+
+        final dropdownFinder = find.byKey(
+          const Key('stationTimetableTerminusDropdown-진접 방면'),
+        );
+        await tester.tap(dropdownFinder);
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('stationTimetableTerminusItem-사당')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: dropdownFinder,
+            matching: find.text(expectedBound),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('사당행'), findsNothing);
+
+        await tester.tap(dropdownFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('stationTimetableTerminusItem-all')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: dropdownFinder, matching: find.text(expectedAll)),
+          findsOneWidget,
+        );
+      }
+    });
   });
 
   testWidgets(

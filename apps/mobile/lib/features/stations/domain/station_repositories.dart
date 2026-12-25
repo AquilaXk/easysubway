@@ -301,15 +301,7 @@ class RecentRouteSearchEntry extends RecentSearchEntry {
     );
   }
 
-  String get displayLabel {
-    final origin = _withStationSuffix(originStationName);
-    final destination = _withStationSuffix(destinationStationName);
-    final waypoint = waypointStationName?.trim();
-    if (waypoint != null && waypoint.isNotEmpty) {
-      return '$origin → ${_withStationSuffix(waypoint)} → $destination';
-    }
-    return '$origin → $destination';
-  }
+  String get displayLabel => localizedDisplayLabelOf(_koStationRepositoryL10n);
 
   String localizedDisplayLabelOf(AppLocalizations l10n) {
     final origin = originDisplayNameOf(l10n);
@@ -324,14 +316,6 @@ class RecentRouteSearchEntry extends RecentSearchEntry {
   /// 같은 경로(출발·경유·도착·지역)인지 식별하는 키. 중복 제거·개별 삭제에 쓴다.
   String get identityKey =>
       '$originStationId|${waypointStationId ?? ''}|$destinationStationId|$region';
-}
-
-String _withStationSuffix(String name) {
-  final trimmed = name.trim();
-  if (trimmed.isEmpty || trimmed.endsWith('역')) {
-    return trimmed;
-  }
-  return '$trimmed역';
 }
 
 abstract class SearchHistoryRepository {
@@ -431,12 +415,31 @@ abstract class CurrentLocationProvider {
 
 final _koStationRepositoryL10n = lookupAppLocalizations(const Locale('ko'));
 
+enum CurrentLocationErrorCode {
+  permissionDenied,
+  locationDisabled,
+  locationUnavailable,
+  unknown,
+}
+
 class CurrentLocationException implements Exception {
-  const CurrentLocationException(this.message);
+  const CurrentLocationException(this.message, {this.code});
 
   final String message;
+  final CurrentLocationErrorCode? code;
 
   String messageOf(AppLocalizations l10n) {
+    switch (code) {
+      case CurrentLocationErrorCode.permissionDenied:
+        return l10n.searchLocationUnavailable;
+      case CurrentLocationErrorCode.locationDisabled:
+        return l10n.searchLocationDisabled;
+      case CurrentLocationErrorCode.locationUnavailable:
+      case CurrentLocationErrorCode.unknown:
+        return l10n.searchLocationCheckFailed;
+      case null:
+        break;
+    }
     if (message == _koStationRepositoryL10n.searchLocationDisabled) {
       return l10n.searchLocationDisabled;
     }

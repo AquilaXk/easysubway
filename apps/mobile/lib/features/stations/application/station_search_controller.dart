@@ -230,10 +230,7 @@ class StationSearchController extends ChangeNotifier {
       _state = StationSearchState(
         status: StationSearchStatus.failure,
         results: const [],
-        message: _friendlyCurrentLocationErrorMessage(
-          error.messageOf(_l10n),
-          _l10n,
-        ),
+        message: _friendlyCurrentLocationErrorMessage(error, _l10n),
       );
     } on StationSearchException catch (error) {
       if (!_isActiveRequest(requestId)) {
@@ -294,11 +291,12 @@ class StationSearchController extends ChangeNotifier {
 }
 
 String _friendlyCurrentLocationErrorMessage(
-  String message,
+  CurrentLocationException error,
   AppLocalizations l10n,
 ) {
-  if (message.contains('권한')) {
+  if (error.code == CurrentLocationErrorCode.permissionDenied) {
     return l10n.searchLocationUnavailable;
   }
+  final message = error.messageOf(l10n).trim();
   return message.isEmpty ? l10n.searchLocationCheckFailed : message;
 }

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/l10n/l10n.dart';
+import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
+import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
@@ -147,6 +149,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('송현'), findsWidgets);
     expect(find.text('Songhyeon Station'), findsNothing);
+  });
+
+  test('출구 기본 이름과 중복 역 접미사 모델은 단일 헬퍼와 displayNameOf로 일관되게 동작한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final repository = DriftStationRepository(database: database);
+
+    final exits = await repository.listStationExits('station-sangnoksu');
+    expect(exits.single.name, '1번 출구');
+    expect(exits.single.displayNameOf(ko), '1번 출구');
+    expect(exits.single.displayNameOf(en), '1 Exit');
+    expect(exits.single.displayNameOf(ja), '1番出口');
+    expect(exits.single.displayNameOf(zh), '1号出口');
+
+    const emptyNameExit = StationExitInfo(
+      id: 'exit-2',
+      stationId: 'station-sangnoksu',
+      exitNumber: '2',
+      name: '',
+      hasElevatorConnection: false,
+      dataConfidence: 'HIGH',
+    );
+    expect(emptyNameExit.displayNameOf(ko), '2번 출구');
+    expect(emptyNameExit.displayNameOf(en), '2 Exit');
+    expect(emptyNameExit.displayNameOf(ja), '2番出口');
+    expect(emptyNameExit.displayNameOf(zh), '2号出口');
+
+    const mapStation = NetworkMapStation(
+      id: 'st-1',
+      nameKo: '강남',
+      nameEn: 'Gangnam',
+      nameJa: 'カンナム',
+      nameZhHans: '江南',
+      region: '수도권',
+      lineId: 'seoul-2',
+      stationCode: '222',
+      sequence: 1,
+      position: NetworkMapPosition(
+        x: 0,
+        y: 0,
+        labelDx: 0,
+        labelDy: 0,
+        upPath: '',
+        downPath: '',
+        sourceId: 'src-1',
+      ),
+    );
+    expect(mapStation.displayName, '강남역');
+    expect(mapStation.displayNameOf(en), 'Gangnam Station');
+    expect(mapStation.displayNameOf(ja), 'カンナム駅');
+    expect(mapStation.displayNameOf(zh), '江南站');
+
+    const emptyDraftStation = RouteDraftStation(id: 'st-empty', nameKo: '  ');
+    expect(emptyDraftStation.displayName, '');
+    const draftStation = RouteDraftStation(
+      id: 'st-2',
+      nameKo: '창동',
+      nameEn: 'Chang-dong',
+    );
+    expect(draftStation.displayName, '창동역');
+    expect(draftStation.displayNameOf(en), 'Chang-dong Station');
+
+    final recentRoute = RecentRouteSearchEntry(
+      originStationId: 'st-1',
+      originStationName: '강남',
+      originStationNameEn: 'Gangnam',
+      waypointStationId: 'st-2',
+      waypointStationName: '사당',
+      waypointStationNameEn: 'Sadang',
+      destinationStationId: 'st-3',
+      destinationStationName: '서울역',
+      destinationStationNameEn: 'Seoul Station',
+      region: '수도권',
+      searchedAt: DateTime.utc(2026, 12, 26),
+    );
+    expect(recentRoute.displayLabel, '강남역 → 사당역 → 서울역');
+    expect(
+      recentRoute.localizedDisplayLabelOf(en),
+      'Gangnam Station → Sadang Station → Seoul Station',
+    );
   });
 }
 

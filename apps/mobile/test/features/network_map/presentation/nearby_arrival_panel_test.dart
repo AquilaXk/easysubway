@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_arrival_panel.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_direction_columns.dart';
 import 'package:flutter/material.dart';
@@ -655,4 +656,123 @@ void main() {
       expect(find.bySemanticsLabel('반월 방면, 상행 1분'), findsOneWidget);
     },
   );
+
+  testWidgets('비한국어 로케일에서 상행·하행 행선지 및 방면 폴백을 번역 키로 표시한다', (tester) async {
+    for (final (
+          locale,
+          upbound,
+          downbound,
+          towardUp,
+          towardDown,
+          upSemantics,
+          downSemantics,
+        )
+        in const [
+          (
+            Locale('en'),
+            'Upbound',
+            'Downbound',
+            'To Upbound',
+            'To Downbound',
+            'To Banwol, Upbound 1 min',
+            'To Handaeap, Downbound 2 min',
+          ),
+          (
+            Locale('ja'),
+            '上り',
+            '下り',
+            '上り方面',
+            '下り方面',
+            'Banwol方面, 上り 1分',
+            'Handaeap方面, 下り 2分',
+          ),
+          (
+            Locale('zh'),
+            '上行',
+            '下行',
+            '开往上行方向',
+            '开往下行方向',
+            '开往Banwol方向, 上行 1分钟',
+            '开往Handaeap方向, 下行 2分钟',
+          ),
+        ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey('nearby-with-neighbors-${locale.languageCode}'),
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: NearbyArrivalPanel(
+              data: NearbyArrivalPanelData(
+                status: NearbyArrivalPanelStatus.fresh,
+                arrivals: [
+                  NearbyArrivalData(
+                    direction: '상행',
+                    destination: '',
+                    etaSeconds: 60,
+                    message: '',
+                  ),
+                  NearbyArrivalData(
+                    direction: '하행',
+                    destination: '',
+                    etaSeconds: 120,
+                    message: '',
+                  ),
+                ],
+              ),
+              leftName: 'Banwol',
+              rightName: 'Handaeap',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(upbound), findsOneWidget);
+      expect(find.text(downbound), findsOneWidget);
+      expect(find.text('상행'), findsNothing);
+      expect(find.text('하행'), findsNothing);
+      expect(find.bySemanticsLabel(upSemantics), findsOneWidget);
+      expect(find.bySemanticsLabel(downSemantics), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey('nearby-no-neighbors-${locale.languageCode}'),
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: NearbyArrivalPanel(
+              data: NearbyArrivalPanelData(
+                status: NearbyArrivalPanelStatus.fresh,
+                arrivals: [
+                  NearbyArrivalData(
+                    direction: '상행',
+                    destination: '',
+                    etaSeconds: 60,
+                    message: '',
+                  ),
+                  NearbyArrivalData(
+                    direction: '하행',
+                    destination: '',
+                    etaSeconds: 120,
+                    message: '',
+                  ),
+                ],
+              ),
+              leftName: null,
+              rightName: null,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(towardUp), findsOneWidget);
+      expect(find.text(towardDown), findsOneWidget);
+      expect(find.text('상행 방면'), findsNothing);
+      expect(find.text('하행 방면'), findsNothing);
+    }
+  });
 }

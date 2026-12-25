@@ -131,11 +131,23 @@ void main() {
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-        final expectedByCode = <String, String>{
-          'permissionDenied': localized.searchLocationUnavailable,
-          'locationDisabled': localized.searchLocationDisabled,
-          'locationUnavailable': localized.searchLocationCheckFailed,
-          'unknownCode': localized.searchLocationCheckFailed,
+        final expectedByCode = <String, (CurrentLocationErrorCode, String)>{
+          'permissionDenied': (
+            CurrentLocationErrorCode.permissionDenied,
+            localized.searchLocationUnavailable,
+          ),
+          'locationDisabled': (
+            CurrentLocationErrorCode.locationDisabled,
+            localized.searchLocationDisabled,
+          ),
+          'locationUnavailable': (
+            CurrentLocationErrorCode.locationUnavailable,
+            localized.searchLocationCheckFailed,
+          ),
+          'unknownCode': (
+            CurrentLocationErrorCode.unknown,
+            localized.searchLocationCheckFailed,
+          ),
         };
         final provider = MethodChannelCurrentLocationProvider(
           channel: channel,
@@ -143,22 +155,21 @@ void main() {
         );
 
         for (final entry in expectedByCode.entries) {
+          final (expectedCode, expectedMessage) = entry.value;
           messenger.setMockMethodCallHandler(channel, (call) async {
             throw PlatformException(code: entry.key);
           });
           await expectLater(
             provider.currentLocation(),
             throwsA(
-              isA<CurrentLocationException>().having(
-                (error) => error.message,
-                'message',
-                entry.value,
-              ),
+              isA<CurrentLocationException>()
+                  .having((error) => error.code, 'code', expectedCode)
+                  .having((error) => error.message, 'message', expectedMessage),
             ),
           );
-          expect(entry.value, isNot(ko.searchLocationDisabled));
-          expect(entry.value, isNot(ko.searchLocationUnavailable));
-          expect(entry.value, isNot(ko.searchLocationCheckFailed));
+          expect(expectedMessage, isNot(ko.searchLocationDisabled));
+          expect(expectedMessage, isNot(ko.searchLocationUnavailable));
+          expect(expectedMessage, isNot(ko.searchLocationCheckFailed));
         }
 
         messenger.setMockMethodCallHandler(
@@ -168,11 +179,17 @@ void main() {
         await expectLater(
           provider.currentLocation(),
           throwsA(
-            isA<CurrentLocationException>().having(
-              (error) => error.message,
-              'message',
-              localized.searchLocationCheckFailed,
-            ),
+            isA<CurrentLocationException>()
+                .having(
+                  (error) => error.code,
+                  'code',
+                  CurrentLocationErrorCode.locationUnavailable,
+                )
+                .having(
+                  (error) => error.message,
+                  'message',
+                  localized.searchLocationCheckFailed,
+                ),
           ),
         );
       },

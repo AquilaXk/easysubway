@@ -509,7 +509,10 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
       topInset: _obscuredTop,
       bottomInset: effectiveBottomInset,
       textScale: MediaQuery.textScalerOf(context).scale(1.0),
-      hasStationName: alignedStation.displayName.trim().isNotEmpty,
+      hasStationName: alignedStation
+          .displayNameOf(context.l10n)
+          .trim()
+          .isNotEmpty,
       hasRealtime: widget.realtimeActionFor?.call(alignedStation) != null,
       hasTimetable: widget.timetableActionFor?.call(alignedStation) != null,
       hasDetail: widget.detailActionFor?.call(alignedStation) != null,
