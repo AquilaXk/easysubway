@@ -309,7 +309,11 @@ def load_descriptor_bytes(
         parsed = urllib.parse.urlparse(descriptor_url)
         if parsed.scheme != "https" or not parsed.netloc:
             fail("EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL must be an https URL")
-        req = urllib.request.Request(descriptor_url, method="GET")
+        req = urllib.request.Request(
+            descriptor_url,
+            method="GET",
+            headers={"User-Agent": "easysubway-homeserver-helper/1", "Accept": "application/json"},
+        )
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 if resp.status != 200:
