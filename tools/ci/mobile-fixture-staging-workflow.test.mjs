@@ -300,6 +300,15 @@ test("CI는 구형 v18 migration 또는 station-catalog bootstrap을 실행하�
 const shardIds = ["contracts_shard_1", "contracts_shard_2", "contracts_shard_3", "contracts_shard_4"];
 const contractJobIds = ["contracts_mobile_v19", ...shardIds];
 
+test("모든 Data contracts job의 저장소 checkout은 고정 후보 입력 오프라인 캐시가 git 이력에서 바이트를 찾도록 전체 이력을 받는다", () => {
+  const ci = readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8");
+  for (const id of contractJobIds) {
+    const repository = namedWorkflowStep(namedJob(ci, id), "Checkout repository");
+    assert.match(repository, /persist-credentials:\s*false/);
+    assert.match(repository, /fetch-depth:\s*0/, id);
+  }
+});
+
 function assertPinnedFixtureJob(job, timeoutMinutes = 30) {
   assert.match(job, new RegExp(`^    timeout-minutes: ${timeoutMinutes}$`, "m"));
   assert.doesNotMatch(job, /\n    needs:/);
