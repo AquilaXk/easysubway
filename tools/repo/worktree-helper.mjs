@@ -11,7 +11,7 @@
  * Usage:
  *   node tools/repo/worktree-helper.mjs list
  *   node tools/repo/worktree-helper.mjs create <slug> [branch-name]
- *   node tools/repo/worktree-helper.mjs prune [--dry-run]
+ *   node tools/repo/worktree-helper.mjs prune [--dry-run] [--force]
  */
 
 import { execFileSync } from 'node:child_process';
@@ -155,17 +155,37 @@ function getMergedBranches(repoDir, execGit) {
   }
 }
 
-function removeMergedWorktree(repoDir, wt, { dryRun, mergedBranches, execGit }) {
+function isWorktreeDirty(worktreePath, execGit) {
+  try {
+    const status = execGit(['status', '--porcelain'], worktreePath, {
+      encoding: 'utf8',
+    });
+    return String(status ?? '').trim().length > 0;
+  } catch {
+    // Fail closed: treat status probe errors as dirty to avoid destructive removal.
+    return true;
+  }
+}
+
+function removeMergedWorktree(repoDir, wt, { dryRun, force = false, mergedBranches, execGit }) {
   if (path.resolve(wt.worktree) === path.resolve(repoDir) || !wt.branch || wt.branch === 'main') {
     return false;
   }
   if (!mergedBranches.has(wt.branch)) return false;
 
+  if (!force && isWorktreeDirty(wt.worktree, execGit)) {
+    console.warn(`Skipping dirty merged worktree: ${wt.worktree} (Branch: ${wt.branch}); clean changes or pass --force.`);
+    return false;
+  }
+
   console.log(`Merged worktree found: ${wt.worktree} (Branch: ${wt.branch})`);
   if (dryRun) return true;
 
   try {
-    execGit(['worktree', 'remove', '--force', wt.worktree], repoDir, {
+    const removeArgs = force
+      ? ['worktree', 'remove', '--force', wt.worktree]
+      : ['worktree', 'remove', wt.worktree];
+    execGit(removeArgs, repoDir, {
       stdio: 'inherit',
     });
     console.log('   Removed successfully.');
@@ -178,10 +198,11 @@ function removeMergedWorktree(repoDir, wt, { dryRun, mergedBranches, execGit }) 
 
 export function pruneWorktrees(options = {}) {
   const dryRun = options.dryRun || false;
+  const force = options.force || false;
   const repoDir = options.repoDir || REPO_ROOT;
   const execGit = options.execGit || defaultExecGit;
   const pruned = [];
-  console.log(`\n=== Pruning Merged Worktrees (dryRun=${dryRun}) ===\n`);
+  console.log(`\n=== Pruning Merged Worktrees (dryRun=${dryRun}, force=${force}) ===\n`);
 
   if (existsSync(repoDir)) {
     const worktrees = getWorktrees(repoDir, { execGit });
@@ -190,7 +211,7 @@ export function pruneWorktrees(options = {}) {
     if (candidates.length > 0) {
       const mergedBranches = getMergedBranches(repoDir, execGit);
       for (const wt of candidates) {
-        if (removeMergedWorktree(repoDir, wt, { dryRun, mergedBranches, execGit })) {
+        if (removeMergedWorktree(repoDir, wt, { dryRun, force, mergedBranches, execGit })) {
           pruned.push(wt.worktree);
         }
       }
@@ -219,7 +240,7 @@ export function main() {
       break;
     case 'prune':
     case 'clean':
-      pruneWorktrees({ dryRun: args.includes('--dry-run') });
+      pruneWorktrees({ dryRun: args.includes('--dry-run'), force: args.includes('--force') });
       break;
     default:
       console.log(`EasySubway Worktree Helper CLI
@@ -227,7 +248,7 @@ export function main() {
 Commands:
   list                       List all active worktrees for this monorepo
   create <slug> [branch]     Create a new isolated worktree
-  prune [--dry-run]          Prune worktrees whose branches are merged into main
+  prune [--dry-run] [--force] Prune worktrees whose branches are merged into main (skips dirty worktrees unless --force)
 `);
       break;
   }

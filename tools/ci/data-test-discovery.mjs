@@ -596,7 +596,7 @@ export function validateOwnership({
       durationMs: durationMs ?? null,
       executionProfile: profile ?? null,
     }))
-    .sort((left, right) => left.path.localeCompare(right.path));
+    .sort((left, right) => compareStrings(left.path, right.path));
   const classCounts = {};
   for (const entry of normalized) {
     for (const className of entry.classes) {

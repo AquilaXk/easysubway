@@ -28,6 +28,11 @@ test('parseArgs parses valid flags correctly', () => {
   assert.equal(options.verbose, true);
 });
 
+test('parseArgs fails closed when --base omits its reference value', () => {
+  assert.throws(() => parseArgs(['--base']), /--base requires a git reference value/);
+  assert.throws(() => parseArgs(['--base', '--dry-run']), /--base requires a git reference value/);
+});
+
 test('findAffectedTests directly includes modified test files', () => {
   const changed = ['tools/ci/data-test-discovery.test.mjs'];
   const affected = findAffectedTests(changed);
@@ -177,4 +182,34 @@ test('findAffectedTests avoids substring basename false positives', () => {
   const affected = findAffectedTests(['tools/lib/hash.mjs'], REPO_ROOT, { readFile: fakeRead });
   assert.equal(affected.includes('tools/ci/check-boundaries.test.mjs'), false);
   assert.equal(affected.includes('tools/ci/precheck.test.mjs'), true);
+});
+
+test('findAffectedTests expands transitive module imports across multiple hops and cycles', () => {
+  const root = createFixtureRepo({
+    'tools/lib/leaf.mjs': 'export const LEAF = 1;\n',
+    'tools/lib/mid.mjs': "import { LEAF } from './leaf.mjs';\nexport const MID = LEAF + 1;\n",
+    'tools/ci/top.mjs': "import { MID } from '../lib/mid.mjs';\nexport const TOP = MID + 1;\n",
+    'tools/ci/cycle-a.mjs': "import { B } from './cycle-b.mjs';\nimport { LEAF } from '../lib/leaf.mjs';\nexport const A = B + LEAF;\n",
+    'tools/ci/cycle-b.mjs': "import { A } from './cycle-a.mjs';\nexport const B = A;\n",
+    'tools/ci/top.test.mjs': "import { TOP } from './top.mjs';\nconsole.log(TOP);\n",
+    'tools/ci/consumer.test.mjs': "import { TOP } from './top.mjs';\nimport { B } from './cycle-b.mjs';\nconsole.log(TOP, B);\n",
+    'tools/ci/unrelated.test.mjs': 'export const ok = true;\n',
+  });
+  try {
+    const readCounts = new Map();
+    const countingReadFile = (filePath, encoding) => {
+      readCounts.set(filePath, (readCounts.get(filePath) ?? 0) + 1);
+      return readFileSync(filePath, encoding);
+    };
+    const affected = findAffectedTests(['tools/lib/leaf.mjs'], root, { readFile: countingReadFile });
+    assert.deepEqual(affected, [
+      'tools/ci/consumer.test.mjs',
+      'tools/ci/top.test.mjs',
+    ]);
+    for (const [filePath, count] of readCounts.entries()) {
+      assert.equal(count, 1, `expected single read for ${filePath}, got ${count}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

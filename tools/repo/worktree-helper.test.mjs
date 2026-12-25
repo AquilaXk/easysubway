@@ -114,7 +114,10 @@ test('pruneWorktrees protects primary checkout and current repoDir, and invokes 
     if (args[0] === 'branch' && args[1] === '--merged') {
       return '* main\n+ feat/primary-merged\n+ feat/self-merged\n+ feat/removable\n+ feat/locked\n';
     }
-    if (args[0] === 'worktree' && args[1] === 'remove' && args[3] === '/repo-wt-locked') {
+    if (args[0] === 'status' && args[1] === '--porcelain') {
+      return '';
+    }
+    if (args[0] === 'worktree' && args[1] === 'remove' && args[2] === '/repo-wt-locked') {
       throw new Error('worktree is locked');
     }
     return '';
@@ -125,9 +128,56 @@ test('pruneWorktrees protects primary checkout and current repoDir, and invokes 
   assert.deepEqual(
     calls.filter((args) => args[0] === 'worktree' && args[1] === 'remove'),
     [
-      ['worktree', 'remove', '--force', '/repo-wt-removable'],
-      ['worktree', 'remove', '--force', '/repo-wt-locked'],
+      ['worktree', 'remove', '/repo-wt-removable'],
+      ['worktree', 'remove', '/repo-wt-locked'],
     ],
   );
   assert.ok(calls.some((args) => args[0] === 'worktree' && args[1] === 'prune'));
+});
+
+test('pruneWorktrees skips dirty merged worktrees by default and removes them only with force', () => {
+  const calls = [];
+  const execGit = (args, cwd) => {
+    calls.push({ args, cwd });
+    if (args[0] === 'worktree' && args[1] === 'list') {
+      return [
+        'worktree /repo',
+        'HEAD aaaaaaaa',
+        'branch refs/heads/main',
+        '',
+        'worktree /repo-wt-dirty',
+        'HEAD bbbbbbbb',
+        'branch refs/heads/feat/new-uncommitted',
+        '',
+        'worktree /repo-wt-clean',
+        'HEAD cccccccc',
+        'branch refs/heads/feat/clean-merged',
+      ].join('\n');
+    }
+    if (args[0] === 'branch' && args[1] === '--merged') {
+      return '* main\n+ feat/new-uncommitted\n+ feat/clean-merged\n';
+    }
+    if (args[0] === 'status' && args[1] === '--porcelain') {
+      return cwd === '/repo-wt-dirty' ? ' M tools/repo/worktree-helper.mjs\n' : '';
+    }
+    return '';
+  };
+
+  const safePruned = pruneWorktrees({ repoDir: '.', dryRun: false, execGit });
+  assert.deepEqual(safePruned, ['/repo-wt-clean']);
+  assert.deepEqual(
+    calls.filter(({ args }) => args[0] === 'worktree' && args[1] === 'remove').map(({ args }) => args),
+    [['worktree', 'remove', '/repo-wt-clean']],
+  );
+
+  calls.length = 0;
+  const forcedPruned = pruneWorktrees({ repoDir: '.', dryRun: false, force: true, execGit });
+  assert.deepEqual(forcedPruned, ['/repo-wt-dirty', '/repo-wt-clean']);
+  assert.deepEqual(
+    calls.filter(({ args }) => args[0] === 'worktree' && args[1] === 'remove').map(({ args }) => args),
+    [
+      ['worktree', 'remove', '--force', '/repo-wt-dirty'],
+      ['worktree', 'remove', '--force', '/repo-wt-clean'],
+    ],
+  );
 });

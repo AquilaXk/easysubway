@@ -14,6 +14,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codepointCompare } from '../lib/codepoint-compare.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,7 +32,11 @@ export function parseArgs(argv = process.argv.slice(2)) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--base') {
-      options.base = argv[++i];
+      const value = argv[++i];
+      if (!value || value.startsWith('-')) {
+        throw new Error('--base requires a git reference value');
+      }
+      options.base = value;
     } else if (arg === '--dry-run') {
       options.dryRun = true;
     } else if (arg === '--verbose' || arg === '-v') {
@@ -183,22 +188,35 @@ export function getChangedFiles(base = 'origin/main', repoRoot = REPO_ROOT) {
     }
   }
 
-  return [...changed].sort((a, b) => a.localeCompare(b));
+  return [...changed].sort(codepointCompare);
 }
 
-function collectAllTests(dir, results = [], repoRoot = REPO_ROOT) {
+function collectFilesByPredicate(dir, predicate, results = [], repoRoot = REPO_ROOT) {
   if (!existsSync(dir)) return results;
   const entries = readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.')) {
-      collectAllTests(fullPath, results, repoRoot);
-    } else if (entry.isFile() && entry.name.endsWith('.test.mjs')) {
+      collectFilesByPredicate(fullPath, predicate, results, repoRoot);
+    } else if (entry.isFile() && predicate(entry.name)) {
       const relative = path.relative(repoRoot, fullPath).replaceAll('\\', '/');
       results.push(relative);
     }
   }
   return results;
+}
+
+function collectAllTests(dir, results = [], repoRoot = REPO_ROOT) {
+  return collectFilesByPredicate(dir, (name) => name.endsWith('.test.mjs'), results, repoRoot);
+}
+
+function collectSourceModules(dir, results = [], repoRoot = REPO_ROOT) {
+  return collectFilesByPredicate(
+    dir,
+    (name) => (name.endsWith('.mjs') || name.endsWith('.js')) && !name.endsWith('.test.mjs'),
+    results,
+    repoRoot,
+  );
 }
 
 function addDirectTest(changed, repoRoot, affected) {
@@ -261,22 +279,78 @@ function buildImportMatchers(nonDirectChanged) {
   return matchers;
 }
 
-function importsChangedModule(testFile, content, changedSet) {
-  if (!content.includes('./') && !content.includes('../')) return false;
-  const testDir = path.posix.dirname(testFile);
+function extractRelativeImportTargets(filePath, content) {
+  if (!content.includes('./') && !content.includes('../')) return [];
+  const fileDir = path.posix.dirname(filePath);
+  const targets = [];
   for (const match of content.matchAll(/(['"`])(\.{1,2}\/[^'"`]+)\1/gu)) {
-    const target = path.posix.normalize(path.posix.join(testDir, match[2]));
-    if (target !== '..' && !target.startsWith('../') && changedSet.has(target)) {
-      return true;
+    const target = path.posix.normalize(path.posix.join(fileDir, match[2]));
+    if (target !== '..' && !target.startsWith('../')) {
+      targets.push(target);
     }
+  }
+  return targets;
+}
+
+function expandTransitiveModuleChanges(nonDirectChanged, repoRoot, readFile) {
+  const hasJsSourceChange = nonDirectChanged.some(
+    (file) => (file.endsWith('.mjs') || file.endsWith('.js')) && !file.endsWith('.test.mjs'),
+  );
+  if (!hasJsSourceChange) return nonDirectChanged;
+
+  const sourceModules = [
+    ...collectSourceModules(path.join(repoRoot, 'tools'), [], repoRoot),
+    ...collectSourceModules(path.join(repoRoot, 'backend/tools'), [], repoRoot),
+  ];
+  const reverseImporters = new Map();
+  for (const modulePath of sourceModules) {
+    let content;
+    try {
+      content = readFile(path.join(repoRoot, modulePath), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const target of extractRelativeImportTargets(modulePath, content)) {
+      let importers = reverseImporters.get(target);
+      if (!importers) {
+        importers = [];
+        reverseImporters.set(target, importers);
+      }
+      importers.push(modulePath);
+    }
+  }
+
+  const expanded = new Set(nonDirectChanged);
+  const queue = [...nonDirectChanged];
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = queue[head];
+    const importers = reverseImporters.get(current);
+    if (!importers) continue;
+    for (const importer of importers) {
+      if (!expanded.has(importer)) {
+        expanded.add(importer);
+        queue.push(importer);
+      }
+    }
+  }
+  return [...expanded];
+}
+
+function importsChangedModule(testFile, content, changedSet) {
+  for (const target of extractRelativeImportTargets(testFile, content)) {
+    if (changedSet.has(target)) return true;
   }
   return false;
 }
 
 function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile) {
   if (nonDirectChanged.length === 0) return;
-  const matchers = buildImportMatchers(nonDirectChanged);
-  const changedSet = new Set(nonDirectChanged);
+  const expandedChanged = expandTransitiveModuleChanges(nonDirectChanged, repoRoot, readFile);
+  for (const file of expandedChanged) {
+    addDirectTest(file, repoRoot, affected);
+  }
+  const matchers = buildImportMatchers(expandedChanged);
+  const changedSet = new Set(expandedChanged);
   for (const testFile of allTests) {
     if (affected.has(testFile)) continue;
     let content;
@@ -318,7 +392,7 @@ export function findAffectedTests(changedFiles, repoRoot = REPO_ROOT, { readFile
   }
   addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile);
 
-  return [...affected].sort((a, b) => a.localeCompare(b));
+  return [...affected].sort(codepointCompare);
 }
 
 export async function run() {

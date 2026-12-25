@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.mjs";
+import { parsePorcelainStatusLine } from "./run-affected-tests.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -832,15 +833,24 @@ export function collectChangedFilesSinceBase(repositoryRoot = REPOSITORY_ROOT, b
   );
   if (!statusResult.ok) return null;
   for (const line of statusResult.stdout.split(/\r?\n/u)) {
-    if (line.length < 4) continue;
-    const raw = line.slice(3).trim();
-    if (!raw) continue;
-    for (const piece of raw.split(" -> ")) {
-      const cleaned = piece.replace(/^"|"$/gu, "").trim();
-      if (cleaned) files.add(cleaned);
+    for (const filePath of parsePorcelainStatusLine(line)) {
+      if (filePath) files.add(filePath);
     }
   }
   return [...files].sort(codepointCompare);
+}
+
+export function filterChecksByNames(checks, onlyNames) {
+  if (!Array.isArray(onlyNames) || onlyNames.length === 0) return checks;
+  const available = new Map(checks.map((check) => [check.name, check]));
+  const unknown = onlyNames.filter((name) => !available.has(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `unknown precheck name(s): ${unknown.join(", ")} (available: ${[...available.keys()].join(", ")})`,
+    );
+  }
+  const wanted = new Set(onlyNames);
+  return checks.filter((check) => wanted.has(check.name));
 }
 
 export function parsePrecheckArgs(argv = process.argv.slice(2)) {
@@ -858,10 +868,34 @@ export function parsePrecheckArgs(argv = process.argv.slice(2)) {
     else if (arg === "--gates-only") options.gatesOnly = true;
     else if (arg === "--sequential") options.sequential = true;
     else if (arg === "--no-timings") options.timings = false;
-    else if (arg === "--base" && i + 1 < argv.length) options.base = argv[++i];
-    else if (arg === "--concurrency" && i + 1 < argv.length) {
-      const parsed = Number.parseInt(argv[++i], 10);
-      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 16) options.concurrency = parsed;
+    else if (arg === "--stream") options.stream = true;
+    else if (arg === "--help" || arg === "-h") options.help = true;
+    else if (arg === "--base") {
+      if (i + 1 >= argv.length || !argv[i + 1] || argv[i + 1].startsWith("-")) {
+        throw new Error("--base requires a git reference value");
+      }
+      options.base = argv[++i];
+    } else if (arg === "--only") {
+      if (i + 1 >= argv.length || !argv[i + 1] || argv[i + 1].startsWith("-")) {
+        throw new Error("--only requires a comma-separated list of check names");
+      }
+      const names = argv[++i].split(",").map((name) => name.trim()).filter(Boolean);
+      if (names.length === 0) {
+        throw new Error("--only requires at least one check name");
+      }
+      options.only = [...(options.only ?? []), ...names];
+    } else if (arg === "--concurrency") {
+      if (i + 1 >= argv.length) {
+        throw new Error("--concurrency requires an integer from 1 to 16");
+      }
+      const raw = argv[++i];
+      const parsed = /^\d+$/u.test(raw) ? Number.parseInt(raw, 10) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 16) {
+        throw new Error(`--concurrency must be an integer from 1 to 16 (received "${raw}")`);
+      }
+      options.concurrency = parsed;
+    } else {
+      throw new Error(`unknown precheck argument: ${arg}`);
     }
   }
   return options;
@@ -916,6 +950,7 @@ export async function runPrecheckAsync({
   output = (line) => process.stdout.write(`${line}\n`),
   concurrency = 4,
   showTimings = true,
+  stream = false,
 }) {
   const startedAt = performance.now();
   const results = new Array(checks.length);
@@ -934,13 +969,17 @@ export async function runPrecheckAsync({
       } catch (error) {
         result = { ok: false, detail: error.message };
       }
-      results[index] = { name: check.name, ...result, durationMs: performance.now() - checkStart };
+      const entry = { name: check.name, ...result, durationMs: performance.now() - checkStart };
+      results[index] = entry;
+      if (stream) emitCheckOutcome(entry, { output, showTimings });
     }
   }
 
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  for (const entry of results) {
-    emitCheckOutcome(entry, { output, showTimings });
+  if (!stream) {
+    for (const entry of results) {
+      emitCheckOutcome(entry, { output, showTimings });
+    }
   }
   const totalMs = Math.round(performance.now() - startedAt);
   const failures = results.filter((result) => !result.ok);
@@ -955,20 +994,39 @@ export async function runPrecheckAsync({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const options = parsePrecheckArgs(process.argv.slice(2));
-  let checks = options.gatesOnly ? createNodeGateChecks() : createChecks();
-  if (options.changedOnly && !options.gatesOnly) {
-    const changed = collectChangedFilesSinceBase(REPOSITORY_ROOT, options.base);
-    if (changed !== null) {
-      checks = filterChecksForChangedFiles(checks, changed);
+  let options;
+  try {
+    options = parsePrecheckArgs(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write(`precheck: ${error.message}\n`);
+    process.exitCode = 2;
+  }
+  if (options?.help) {
+    process.stdout.write(
+      "Usage: node tools/ci/precheck.mjs [--changed-only] [--gates-only] [--base <ref>] [--only <name1,name2>] [--concurrency <1..16>] [--sequential] [--stream] [--no-timings]\n",
+    );
+  } else if (options) {
+    let checks = options.gatesOnly ? createNodeGateChecks() : createChecks();
+    if (options.changedOnly && !options.gatesOnly) {
+      const changed = collectChangedFilesSinceBase(REPOSITORY_ROOT, options.base);
+      if (changed !== null) {
+        checks = filterChecksForChangedFiles(checks, changed);
+      }
+    }
+    try {
+      checks = filterChecksByNames(checks, options.only);
+      const result = options.sequential
+        ? runPrecheck({ checks, showTimings: options.timings })
+        : await runPrecheckAsync({
+            checks,
+            concurrency: options.concurrency,
+            showTimings: options.timings,
+            stream: Boolean(options.stream),
+          });
+      process.exitCode = result.ok ? 0 : 1;
+    } catch (error) {
+      process.stderr.write(`precheck: ${error.message}\n`);
+      process.exitCode = 2;
     }
   }
-  const result = options.sequential
-    ? runPrecheck({ checks, showTimings: options.timings })
-    : await runPrecheckAsync({
-        checks,
-        concurrency: options.concurrency,
-        showTimings: options.timings,
-      });
-  process.exitCode = result.ok ? 0 : 1;
 }

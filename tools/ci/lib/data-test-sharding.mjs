@@ -145,7 +145,7 @@ export function buildDurationShards(entries, shardCount) {
   if (entries.length < shardCount) throw new Error('empty shard would be created');
 
   const ordered = [...entries].sort(
-    (left, right) => right.durationMs - left.durationMs || left.path.localeCompare(right.path),
+    (left, right) => right.durationMs - left.durationMs || compareStrings(left.path, right.path),
   );
   const shards = Array.from({ length: shardCount }, (_, index) => ({
     index: index + 1,
@@ -435,6 +435,6 @@ export function combineDurationEvidence({ verification, evidence, expectedHead, 
     className,
     maxWorkers: Math.max(...evidence.map(({ maxWorkers }) => maxWorkers ?? 0)),
     wallDurationMs: evidence.reduce((total, { wallDurationMs }) => total + wallDurationMs, 0),
-    tests: combined.sort((left, right) => left.path.localeCompare(right.path)),
+    tests: combined.sort((left, right) => compareStrings(left.path, right.path)),
   };
 }

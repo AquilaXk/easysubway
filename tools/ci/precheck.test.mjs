@@ -11,6 +11,7 @@ import {
   createChecks,
   createNodeGateChecks,
   defaultRunCommand,
+  filterChecksByNames,
   filterChecksForChangedFiles,
   parsePrecheckArgs,
   resolveDartExecutable,
@@ -982,6 +983,89 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
   assert.deepEqual(
     parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),
     { changedOnly: true, gatesOnly: true, base: "HEAD~1", concurrency: 6, sequential: true, timings: false },
+  );
+  assert.deepEqual(
+    parsePrecheckArgs(["--only", "boundaries,mirrors", "--stream", "--help"]),
+    {
+      changedOnly: false,
+      gatesOnly: false,
+      base: "origin/main",
+      concurrency: 4,
+      sequential: false,
+      timings: true,
+      only: ["boundaries", "mirrors"],
+      stream: true,
+      help: true,
+    },
+  );
+  assert.throws(() => parsePrecheckArgs(["--unknown-flag"]), /unknown precheck argument: --unknown-flag/);
+  assert.throws(() => parsePrecheckArgs(["--base"]), /--base requires a git reference value/);
+  assert.throws(() => parsePrecheckArgs(["--base", "--gates-only"]), /--base requires a git reference value/);
+  assert.throws(() => parsePrecheckArgs(["--only"]), /--only requires a comma-separated list of check names/);
+  assert.throws(() => parsePrecheckArgs(["--only", " , "]), /--only requires at least one check name/);
+  assert.throws(() => parsePrecheckArgs(["--concurrency"]), /--concurrency requires an integer from 1 to 16/);
+  assert.throws(() => parsePrecheckArgs(["--concurrency", "0"]), /--concurrency must be an integer from 1 to 16/);
+  assert.throws(() => parsePrecheckArgs(["--concurrency", "17"]), /--concurrency must be an integer from 1 to 16/);
+  assert.throws(() => parsePrecheckArgs(["--concurrency", "4px"]), /--concurrency must be an integer from 1 to 16/);
+
+  assert.deepEqual(
+    filterChecksByNames(checks, ["mirrors", "boundaries"]).map((c) => c.name),
+    ["boundaries", "mirrors"],
+  );
+  assert.throws(
+    () => filterChecksByNames(checks, ["boundaries", "nonexistent-check"]),
+    /unknown precheck name\(s\): nonexistent-check/,
+  );
+});
+
+test("runPrecheckAsync streams completed check output immediately when stream is enabled", async () => {
+  const checks = [
+    {
+      name: "slow-first",
+      run() {
+        return { ok: true };
+      },
+      async runAsync() {
+        await new Promise((resolve) => setTimeout(resolve, 45));
+        return { ok: true };
+      },
+    },
+    {
+      name: "fast-second",
+      run() {
+        return { ok: true };
+      },
+      async runAsync() {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return { ok: true };
+      },
+    },
+  ];
+  const { lines, output } = collectOutput();
+  const result = await runPrecheckAsync({ checks, output, concurrency: 2, showTimings: true, stream: true });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.results.map((entry) => entry.name), ["slow-first", "fast-second"]);
+  assert.match(lines[0], /^PASS fast-second \(\d+ms\)$/);
+  assert.match(lines[1], /^PASS slow-first \(\d+ms\)$/);
+});
+
+test("collectChangedFilesSinceBase parses porcelain rename and quoted entries", () => {
+  const fakeRunGit = (_exe, args) => {
+    if (args.includes("diff")) {
+      return { ok: true, exitCode: 0, signal: null, stdout: "tools/ci/precheck.mjs\n", stderr: "", error: null };
+    }
+    return {
+      ok: true,
+      exitCode: 0,
+      signal: null,
+      stdout: 'R  tools/ci/old.mjs -> tools/ci/new.mjs\n?? "tools/ci/quoted name.mjs"\n',
+      stderr: "",
+      error: null,
+    };
+  };
+  assert.deepEqual(
+    collectChangedFilesSinceBase(repositoryRoot, "origin/main", fakeRunGit),
+    ["tools/ci/new.mjs", "tools/ci/old.mjs", "tools/ci/precheck.mjs", "tools/ci/quoted name.mjs"],
   );
 });
 
