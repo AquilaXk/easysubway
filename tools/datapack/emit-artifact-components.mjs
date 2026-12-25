@@ -389,7 +389,7 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
     if (sourcePath !== null) target.exec(`ATTACH DATABASE ${sqlLiteral(sourcePath)} AS src`);
     try {
       for (const [table, columns] of Object.entries(REFERENCES)) copyTable(source, target, table, columns, present, selected, requiredKeys.get(table), sourcePath !== null);
-      for (const table of owned) copyTable(source, target, table, undefined, present, selected, requiredKeys.get(table), sourcePath !== null);
+      for (const table of owned) copyTable(source, target, table, undefined, present, selected, requiredKeys.get(table), sourcePath !== null, name === "timetable" && table === "transit_stop_times");
     } finally {
       if (sourcePath !== null) target.exec("DETACH DATABASE src");
     }
@@ -944,7 +944,7 @@ function epochSeconds(value) {
   return Math.floor(millis / 1000);
 }
 
-function copyTable(source, target, table, projection = undefined, presentTables = undefined, selected = undefined, uniqueKeys = [], attachedSrc = false) {
+function copyTable(source, target, table, projection = undefined, presentTables = undefined, selected = undefined, uniqueKeys = [], attachedSrc = false, withoutRowid = false) {
   const info = source.prepare(`PRAGMA table_xinfo(${quote(table)})`).all().filter((column) => !column.hidden); if (!info.length) throw new Error(`source table missing: ${table}`);
   const columns = projection ?? info.map((column) => column.name); if (columns.some((column) => !info.some((entry) => entry.name === column))) throw new Error(`source projection missing: ${table}`);
   const sourcePk = info.filter((column) => column.pk).sort((a, b) => a.pk - b.pk).map((column) => column.name);
@@ -953,7 +953,9 @@ function copyTable(source, target, table, projection = undefined, presentTables 
   if (pk.length) definitions.push(`PRIMARY KEY (${pk.map(quote).join(",")})`);
   for (const key of uniqueKeys) definitions.push(`UNIQUE (${key.map(quote).join(",")})`);
   for (const foreign of retainedForeignKeys(source, table, columns, presentTables, selected)) definitions.push(`FOREIGN KEY (${foreign.from.map(quote).join(",")}) REFERENCES ${quote(foreign.table)} (${foreign.to.map(quote).join(",")}) ON UPDATE ${foreign.onUpdate} ON DELETE ${foreign.onDelete} MATCH ${foreign.match}`);
-  target.exec(`CREATE TABLE ${quote(table)} (${definitions.join(",")})`);
+  // transit_stop_times는 복합 PRIMARY KEY (trip_id, stop_sequence) 순서로만 전체 스캔하므로
+  // WITHOUT ROWID를 적용해 중복 autoindex B-tree(sqlite_autoindex_transit_stop_times_1)를 제거한다.
+  target.exec(`CREATE TABLE ${quote(table)} (${definitions.join(",")})${withoutRowid && pk.length ? " WITHOUT ROWID" : ""}`);
   const colList = columns.map(quote).join(",");
   const orderList = columns.map((column) => `${quote(column)} COLLATE BINARY`).join(",");
   target.exec("BEGIN");

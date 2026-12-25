@@ -103,6 +103,13 @@ async function main() {
       emitStderr: calendarHorizonMode === "warn",
     }
     : null;
+  const semanticMode = args["semantic-mode"] ?? "off";
+  if (!["off", "warn", "error"].includes(semanticMode)) {
+    throw new Error(`--semantic-mode must be off, warn, or error: ${semanticMode}`);
+  }
+  const semanticValidation = semanticMode === "off"
+    ? null
+    : { mode: semanticMode, emitStderr: semanticMode === "warn" };
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const officialOdFareAdmissions = officialOdFareAdmissionsBySource(JSON.parse(
     await readFile(path.join(import.meta.dirname, "official-od-fare-admission.json"), "utf8"),
@@ -123,6 +130,7 @@ async function main() {
         serverRouteCoverageEvidence,
         routePresence,
         calendarHorizon,
+        semanticValidation,
       });
     }
     assertServerRouteCoverageConsumed(serverRouteCoverageEvidence);
@@ -143,6 +151,7 @@ async function validatePack(
     serverRouteCoverageEvidence = null,
     routePresence = null,
     calendarHorizon = null,
+    semanticValidation = null,
   } = {},
 ) {
   const compressedPath = localPackPathForUrl(root, pack);
@@ -187,6 +196,7 @@ async function validatePack(
     serverRouteCoverageEvidence,
     routePresence,
     calendarHorizon,
+    semanticValidation,
   });
 }
 
@@ -207,6 +217,7 @@ function validateSqlite(
     serverRouteCoverageEvidence = null,
     routePresence = null,
     calendarHorizon = null,
+    semanticValidation = null,
   },
 ) {
   const database = new DatabaseSync(sqlitePath, { readOnly: true });
@@ -253,13 +264,16 @@ function validateSqlite(
 
     validateNoRealtimePayloadTables(database, pack);
     validateNetworkEdgeReferences(database, pack);
-    validateTransitSchedule(database, pack, routePresence);
+    validateTransitSchedule(database, pack, routePresence, semanticValidation ?? {});
     if (calendarHorizon) {
       validateCalendarHorizon(database, pack, calendarHorizon);
     }
     validateFareTables(database, pack);
     validateOfficialOdFareQuotes(database, pack, officialOdFareAdmission);
     validateStationPathways(database, pack);
+    if (semanticValidation && semanticValidation.mode !== "off") {
+      validateStationPathwayReachability(database, pack, semanticValidation);
+    }
     validateStationCarDoorHints(database, pack);
     const productionCoverageError = validateProductionNetworkEdgeProvenance(database, pack, serverRouteCoverageEvidence, routePresence);
     validateProductionInternalRouteEdgeProvenance(database, pack);
@@ -446,10 +460,94 @@ function validateNetworkEdgeTypes(database, pack) {
   }
 }
 
-function validateTransitSchedule(database, pack, routePresence = null) {
-  if (!hasTable(database, "transit_trips")) {
-    return;
+// 실측·프로토콜 제약 값: 도시철도·광역철도 구간 최고 영업속도 상한(130 km/h)과
+// 고속 광역철도(GTX-A, ITX-청춘) 최고 영업속도 상한(200 km/h).
+export const DEFAULT_MAX_SUBWAY_SPEED_KMH = 130;
+export const DEFAULT_MAX_HIGH_SPEED_RAIL_KMH = 200;
+const HIGH_SPEED_LINE_IDS = new Set(["line-8604048b6430"]); // 수도권 GTX-A
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6_371_000 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function loadSemanticDistanceLookups(database) {
+  const rideDistanceMeters = new Map();
+  if (hasTable(database, "network_edges")) {
+    const edgeCols = new Set(database.prepare("PRAGMA table_info(network_edges)").all().map((c) => c.name));
+    if (edgeCols.has("from_node_id") && edgeCols.has("to_node_id") && edgeCols.has("distance_meters") && edgeCols.has("edge_type")) {
+      for (const edge of database
+        .prepare("SELECT from_node_id, to_node_id, distance_meters FROM network_edges WHERE edge_type = 'RIDE' AND distance_meters > 0")
+        .all()) {
+        const fromParts = String(edge.from_node_id).split(":");
+        const toParts = String(edge.to_node_id).split(":");
+        if (fromParts.length >= 2 && toParts.length >= 2 && fromParts[1] === toParts[1]) {
+          const key = `${fromParts[0]}\0${toParts[0]}\0${fromParts[1]}`;
+          const prev = rideDistanceMeters.get(key);
+          if (prev === undefined || edge.distance_meters < prev) {
+            rideDistanceMeters.set(key, edge.distance_meters);
+          }
+        }
+      }
+    }
   }
+  const stationCoords = new Map();
+  if (hasTable(database, "stations")) {
+    const stationCols = new Set(database.prepare("PRAGMA table_info(stations)").all().map((c) => c.name));
+    if (stationCols.has("latitude") && stationCols.has("longitude")) {
+      for (const row of database
+        .prepare("SELECT id, latitude, longitude FROM stations WHERE latitude IS NOT NULL AND longitude IS NOT NULL")
+        .all()) {
+        if (Number.isFinite(row.latitude) && Number.isFinite(row.longitude)) {
+          stationCoords.set(row.id, { lat: row.latitude, lon: row.longitude });
+        }
+      }
+    }
+  }
+  return { rideDistanceMeters, stationCoords };
+}
+
+function resolveInterStopDistanceMeters(fromStationId, toStationId, lineId, lookups) {
+  const direct = lookups.rideDistanceMeters.get(`${fromStationId}\0${toStationId}\0${lineId}`);
+  if (direct !== undefined) return direct;
+  const reverse = lookups.rideDistanceMeters.get(`${toStationId}\0${fromStationId}\0${lineId}`);
+  if (reverse !== undefined) return reverse;
+  const fromCoord = lookups.stationCoords.get(fromStationId);
+  const toCoord = lookups.stationCoords.get(toStationId);
+  if (fromCoord && toCoord) {
+    return haversineMeters(fromCoord.lat, fromCoord.lon, toCoord.lat, toCoord.lon);
+  }
+  return null;
+}
+
+function validateTransitSchedule(
+  database,
+  pack,
+  routePresence = null,
+  {
+    mode: semanticMode = "off",
+    maxSpeedKmh = DEFAULT_MAX_SUBWAY_SPEED_KMH,
+    maxHighSpeedKmh = DEFAULT_MAX_HIGH_SPEED_RAIL_KMH,
+    warnings = null,
+    emitStderr = false,
+  } = {},
+) {
+  if (!["off", "warn", "error"].includes(semanticMode)) {
+    throw new Error(`semanticValidation mode must be off, warn, or error: ${semanticMode}`);
+  }
+  if (!hasTable(database, "transit_trips")) {
+    return { semanticIssues: [] };
+  }
+  const runSemantics = semanticMode !== "off";
+  const semanticIssues = [];
+  const distanceLookups = runSemantics ? loadSemanticDistanceLookups(database) : null;
+  const tripCols = new Set(database.prepare("PRAGMA table_info(transit_trips)").all().map((c) => c.name));
+  const hasTrainNoCol = tripCols.has("train_no");
+  const hasServiceClassCol = tripCols.has("service_class");
 
   const calendars = new Map(
     database
@@ -479,11 +577,19 @@ function validateTransitSchedule(database, pack, routePresence = null) {
       .all()
       .map((row) => [row.id, row]),
   );
+  const tripSelect = [
+    "id",
+    "route_id",
+    "service_id",
+    ...(hasTrainNoCol ? ["train_no"] : []),
+    ...(hasServiceClassCol ? ["service_class"] : []),
+  ].join(", ");
   const trips = database
-    .prepare("SELECT id, route_id, service_id FROM transit_trips ORDER BY id")
+    .prepare(`SELECT ${tripSelect} FROM transit_trips ORDER BY id`)
     .all();
   // PRIMARY KEY (trip_id, stop_sequence) B-tree 순서대로 단일 스트리밍 패스 병합 조인해
   // trip별 N+1 쿼리·statement 재컴파일과 assertLaunchScopeLinesHaveTimetableTrips 중복 스캔을 제거한다.
+  // MobilityData 의미 검증(구간 속도 상한, 0초 역간 이동, 열차번호 시간 겹침)도 같은 단일 패스에 얹는다.
   const stopTimesIter = database
     .prepare(
       `
@@ -496,6 +602,7 @@ function validateTransitSchedule(database, pack, routePresence = null) {
   let currentStop = stopTimesIter.next();
   const tripCountByLine = new Map();
   const stopTimeCountByLine = new Map();
+  const trainIntervalsByKey = runSemantics && hasTrainNoCol ? new Map() : null;
   try {
     for (const trip of trips) {
       const calendar = calendars.get(trip.service_id);
@@ -515,11 +622,20 @@ function validateTransitSchedule(database, pack, routePresence = null) {
       let stopCount = 0;
       let previousSequence = 0;
       let previousDeparture = -1;
+      let previousStationId = null;
+      let firstStopSeconds = null;
+      let lastStopSeconds = null;
       let firstViolation = null;
+      const speedLimitKmh =
+        (hasServiceClassCol && trip.service_class === "ITX_CHEONGCHUN") || HIGH_SPEED_LINE_IDS.has(route.line_id)
+          ? maxHighSpeedKmh
+          : maxSpeedKmh;
       while (!currentStop.done && currentStop.value.trip_id === trip.id) {
         const stopTime = currentStop.value;
         stopCount += 1;
         stopTimeCountByLine.set(stopTime.line_id, (stopTimeCountByLine.get(stopTime.line_id) ?? 0) + 1);
+        if (firstStopSeconds === null) firstStopSeconds = stopTime.arrival_seconds;
+        lastStopSeconds = stopTime.departure_seconds;
         if (firstViolation === null) {
           if (stopTime.stop_sequence <= previousSequence) {
             firstViolation = `${pack.id}@${pack.version} transit_stop_times stop_sequence must be strictly increasing: ${trip.id}`;
@@ -532,9 +648,34 @@ function validateTransitSchedule(database, pack, routePresence = null) {
             firstViolation = `${pack.id}@${pack.version} transit_stop_times must not precede the 03:00 service-day boundary: ${trip.id}`;
           } else if (stopTime.line_id !== route.line_id) {
             firstViolation = `${pack.id}@${pack.version} transit_stop_times line_id must match route line_id: ${trip.id}`;
+          } else if (runSemantics && previousStationId !== null && stopTime.station_id !== previousStationId) {
+            const hopSeconds = stopTime.arrival_seconds - previousDeparture;
+            if (hopSeconds <= 0) {
+              semanticIssues.push({
+                code: "TRANSIT_ZERO_DURATION_HOP",
+                detail: `${pack.id}@${pack.version} transit_stop_times has 0s non-same-station hop: ${trip.id} (${previousStationId} -> ${stopTime.station_id})`,
+              });
+            } else {
+              const distMeters = resolveInterStopDistanceMeters(
+                previousStationId,
+                stopTime.station_id,
+                route.line_id,
+                distanceLookups,
+              );
+              if (distMeters !== null && distMeters > 0) {
+                const speedKmh = (distMeters / 1000) / (hopSeconds / 3600);
+                if (speedKmh > speedLimitKmh) {
+                  semanticIssues.push({
+                    code: "TRANSIT_SPEED_EXCEEDS_BOUND",
+                    detail: `${pack.id}@${pack.version} transit_stop_times speed ${speedKmh.toFixed(1)} km/h exceeds ${speedLimitKmh} km/h: ${trip.id} (${previousStationId} -> ${stopTime.station_id}, ${Math.round(distMeters)}m/${hopSeconds}s)`,
+                  });
+                }
+              }
+            }
           }
           previousSequence = stopTime.stop_sequence;
           previousDeparture = stopTime.departure_seconds;
+          previousStationId = stopTime.station_id;
         }
         currentStop = stopTimesIter.next();
       }
@@ -544,6 +685,15 @@ function validateTransitSchedule(database, pack, routePresence = null) {
       if (firstViolation !== null) {
         throw new Error(firstViolation);
       }
+      if (trainIntervalsByKey !== null && typeof trip.train_no === "string" && trip.train_no.trim() !== "") {
+        const trainKey = `${trip.service_id}\0${route.line_id}\0${trip.train_no.trim()}`;
+        let list = trainIntervalsByKey.get(trainKey);
+        if (!list) {
+          list = [];
+          trainIntervalsByKey.set(trainKey, list);
+        }
+        list.push({ tripId: trip.id, start: firstStopSeconds, end: lastStopSeconds });
+      }
     }
     while (!currentStop.done) {
       const remainingLineId = currentStop.value.line_id;
@@ -552,6 +702,36 @@ function validateTransitSchedule(database, pack, routePresence = null) {
     }
   } finally {
     stopTimesIter.return?.();
+  }
+
+  if (trainIntervalsByKey !== null) {
+    for (const [trainKey, intervals] of trainIntervalsByKey) {
+      if (intervals.length < 2) continue;
+      intervals.sort((a, b) => a.start - b.start || a.end - b.end || codepointCompare(a.tripId, b.tripId));
+      for (let i = 1; i < intervals.length; i += 1) {
+        const prev = intervals[i - 1];
+        const curr = intervals[i];
+        if (curr.start < prev.end) {
+          const [serviceId, lineId, trainNo] = trainKey.split("\0");
+          semanticIssues.push({
+            code: "TRANSIT_TRAIN_INTERVAL_OVERLAP",
+            detail: `${pack.id}@${pack.version} overlapping train_no interval (${serviceId}/${lineId}/${trainNo}): ${prev.tripId}[${prev.start}..${prev.end}] overlaps ${curr.tripId}[${curr.start}..${curr.end}]`,
+          });
+        }
+      }
+    }
+  }
+
+  if (semanticIssues.length > 0) {
+    if (semanticMode === "error") {
+      throw new Error(semanticIssues[0].detail);
+    }
+    for (const issue of semanticIssues) {
+      warnings?.push(issue);
+      if (emitStderr) {
+        process.stderr.write(`WARN [${issue.code}] ${issue.detail}\n`);
+      }
+    }
   }
 
   if (hasTable(database, "transit_frequencies")) {
@@ -578,6 +758,7 @@ function validateTransitSchedule(database, pack, routePresence = null) {
       stopTimeCountByLine,
     });
   }
+  return { semanticIssues };
 }
 
 export function assertLaunchScopeLinesHaveTimetableTrips({
@@ -961,6 +1142,96 @@ function pathwayEdgeConnectsTransferRule(edge, rule) {
     edge.to_station_id === rule.from_station_id &&
     edge.to_line_id === rule.from_line_id;
   return direct || reverse;
+}
+
+/**
+ * 역별 pathway 그래프의 연결성(BFS 도달 가능성)을 선형 O(V + E)로 검증한다.
+ * 같은 station_id 안의 pathway 노드들이 서로 단절된 연결 요소로 나뉘면 보고·거부한다.
+ */
+export function validateStationPathwayReachability(
+  database,
+  pack,
+  { mode = "error", warnings = null, emitStderr = false } = {},
+) {
+  if (!["off", "warn", "error"].includes(mode)) {
+    throw new Error(`pathwayReachability mode must be off, warn, or error: ${mode}`);
+  }
+  if (mode === "off" || !hasTable(database, "station_pathway_nodes") || !hasTable(database, "station_pathway_edges")) {
+    return { ok: true, issues: [] };
+  }
+  const nodesByStation = new Map();
+  const stationByNode = new Map();
+  for (const row of database
+    .prepare("SELECT id, station_id FROM station_pathway_nodes ORDER BY station_id, id")
+    .all()) {
+    stationByNode.set(row.id, row.station_id);
+    let list = nodesByStation.get(row.station_id);
+    if (!list) {
+      list = [];
+      nodesByStation.set(row.station_id, list);
+    }
+    list.push(row.id);
+  }
+  const adj = new Map();
+  const addLink = (a, b) => {
+    let list = adj.get(a);
+    if (!list) {
+      list = [];
+      adj.set(a, list);
+    }
+    list.push(b);
+  };
+  for (const edge of database
+    .prepare("SELECT from_node_id, to_node_id FROM station_pathway_edges ORDER BY id")
+    .all()) {
+    const fromStation = stationByNode.get(edge.from_node_id);
+    const toStation = stationByNode.get(edge.to_node_id);
+    if (fromStation && fromStation === toStation) {
+      // 역 내부 pathway 연결 요소 판정은 무방향 도달 가능성(약연결)을 확인한다.
+      addLink(edge.from_node_id, edge.to_node_id);
+      addLink(edge.to_node_id, edge.from_node_id);
+    }
+  }
+
+  const issues = [];
+  for (const [stationId, nodeIds] of nodesByStation) {
+    if (nodeIds.length < 2) continue;
+    const visited = new Set([nodeIds[0]]);
+    const queue = [nodeIds[0]];
+    for (let head = 0; head < queue.length; head += 1) {
+      const current = queue[head];
+      const neighbors = adj.get(current);
+      if (!neighbors) continue;
+      for (const next of neighbors) {
+        if (!visited.has(next)) {
+          visited.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    if (visited.size < nodeIds.length) {
+      const unreachable = nodeIds.filter((id) => !visited.has(id));
+      issues.push({
+        code: "PATHWAY_STATION_DISCONNECTED",
+        stationId,
+        unreachableNodeIds: unreachable,
+        detail: `${pack.id}@${pack.version} station_pathway_nodes disconnected in station ${stationId}: unreachable=${unreachable.join(", ")}`,
+      });
+    }
+  }
+
+  if (issues.length > 0) {
+    if (mode === "error") {
+      throw new Error(issues[0].detail);
+    }
+    for (const issue of issues) {
+      warnings?.push(issue);
+      if (emitStderr) {
+        process.stderr.write(`WARN [${issue.code}] ${issue.detail}\n`);
+      }
+    }
+  }
+  return { ok: issues.length === 0, issues };
 }
 
 function validateStationPathwayLegacyMappings(database, pack) {

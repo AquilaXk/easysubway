@@ -11,6 +11,7 @@ import {
   validateCalendarHorizon,
   validateSqlite,
   validateStationCarDoorHints,
+  validateStationPathwayReachability,
   validateTransitSchedule,
 } from "./validate-datapack.mjs";
 import { validateNetworkEdgeStationLineEndpoints } from "./lib/validate-route-graph.mjs";
@@ -268,6 +269,143 @@ test("validateCalendarHorizon enforces D-30 active calendar and feed_end_date ho
       () => validateCalendarHorizon(db, pack, { asOfDate: "20261226", minHorizonDays: 30, mode: "error" }),
       /transit_feed_info\.feed_end_date expires within 30 days: feed_end_date=20261231 < required=20270125/,
     );
+  } finally {
+    db.close();
+  }
+});
+
+test("validateTransitSchedule semantic mode catches 0s hops, >130 km/h speed violations, and overlapping train_no intervals in single pass", () => {
+  const createScheduleDb = () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(`
+      CREATE TABLE stations (id TEXT PRIMARY KEY, latitude REAL, longitude REAL);
+      CREATE TABLE lines (id TEXT PRIMARY KEY);
+      CREATE TABLE network_edges (
+        id TEXT PRIMARY KEY, from_node_id TEXT NOT NULL, to_node_id TEXT NOT NULL,
+        distance_meters INTEGER NOT NULL, edge_type TEXT NOT NULL
+      );
+      CREATE TABLE service_calendars (
+        service_id TEXT PRIMARY KEY, monday INTEGER, tuesday INTEGER, wednesday INTEGER,
+        thursday INTEGER, friday INTEGER, saturday INTEGER, sunday INTEGER,
+        start_date TEXT, end_date TEXT
+      );
+      CREATE TABLE transit_routes (id TEXT PRIMARY KEY, line_id TEXT NOT NULL);
+      CREATE TABLE transit_trips (
+        id TEXT PRIMARY KEY, route_id TEXT NOT NULL, service_id TEXT NOT NULL,
+        train_no TEXT, service_class TEXT NOT NULL DEFAULT 'SUBWAY'
+      );
+      CREATE TABLE transit_stop_times (
+        trip_id TEXT NOT NULL, stop_sequence INTEGER NOT NULL, station_id TEXT NOT NULL,
+        line_id TEXT NOT NULL, arrival_seconds INTEGER NOT NULL, departure_seconds INTEGER NOT NULL,
+        PRIMARY KEY (trip_id, stop_sequence)
+      );
+      INSERT INTO stations VALUES ('s1', 37.5000, 127.0000), ('s2', 37.5100, 127.0000), ('s3', 37.5200, 127.0000);
+      INSERT INTO lines VALUES ('l1');
+      INSERT INTO network_edges VALUES ('e1', 's1:l1', 's2:l1', 1200, 'RIDE'), ('e2', 's2:l1', 's3:l1', 1200, 'RIDE');
+      INSERT INTO service_calendars VALUES ('wd', 1,1,1,1,1,0,0, '20260101', '20261231');
+      INSERT INTO transit_routes VALUES ('r1', 'l1');
+    `);
+    return db;
+  };
+  const pack = { id: "semantic-test", version: "1" };
+
+  // Valid schedule: 1200m / 60s = 72 km/h <= 130 km/h, non-overlapping train_no
+  {
+    const db = createScheduleDb();
+    try {
+      db.exec(`
+        INSERT INTO transit_trips VALUES ('t1', 'r1', 'wd', '1001', 'SUBWAY'), ('t2', 'r1', 'wd', '1001', 'SUBWAY');
+        INSERT INTO transit_stop_times VALUES
+          ('t1', 1, 's1', 'l1', 21600, 21620), ('t1', 2, 's2', 'l1', 21680, 21700),
+          ('t2', 1, 's2', 'l1', 21700, 21720), ('t2', 2, 's3', 'l1', 21780, 21800);
+      `);
+      const res = validateTransitSchedule(db, pack, null, { mode: "error" });
+      assert.deepEqual(res.semanticIssues, []);
+    } finally {
+      db.close();
+    }
+  }
+
+  // 0s non-same-station hop fails in error mode, warns in warn mode
+  {
+    const db = createScheduleDb();
+    try {
+      db.exec(`
+        INSERT INTO transit_trips VALUES ('t1', 'r1', 'wd', '1001', 'SUBWAY');
+        INSERT INTO transit_stop_times VALUES ('t1', 1, 's1', 'l1', 21600, 21600), ('t1', 2, 's2', 'l1', 21600, 21620);
+      `);
+      assert.throws(
+        () => validateTransitSchedule(db, pack, null, { mode: "error" }),
+        /0s non-same-station hop: t1 \(s1 -> s2\)/,
+      );
+      const warnings = [];
+      validateTransitSchedule(db, pack, null, { mode: "warn", warnings });
+      assert.equal(warnings[0].code, "TRANSIT_ZERO_DURATION_HOP");
+    } finally {
+      db.close();
+    }
+  }
+
+  // Speed > 130 km/h (1200m / 20s = 216 km/h) fails in error mode
+  {
+    const db = createScheduleDb();
+    try {
+      db.exec(`
+        INSERT INTO transit_trips VALUES ('t1', 'r1', 'wd', '1002', 'SUBWAY');
+        INSERT INTO transit_stop_times VALUES ('t1', 1, 's1', 'l1', 21600, 21600), ('t1', 2, 's2', 'l1', 21620, 21640);
+      `);
+      assert.throws(
+        () => validateTransitSchedule(db, pack, null, { mode: "error" }),
+        /speed 216\.0 km\/h exceeds 130 km\/h: t1/,
+      );
+    } finally {
+      db.close();
+    }
+  }
+
+  // Overlapping (service_id, line_id, train_no) interval fails in error mode
+  {
+    const db = createScheduleDb();
+    try {
+      db.exec(`
+        INSERT INTO transit_trips VALUES ('t1', 'r1', 'wd', '2001', 'SUBWAY'), ('t2', 'r1', 'wd', '2001', 'SUBWAY');
+        INSERT INTO transit_stop_times VALUES
+          ('t1', 1, 's1', 'l1', 21600, 21620), ('t1', 2, 's2', 'l1', 21720, 21740),
+          ('t2', 1, 's2', 'l1', 21700, 21720), ('t2', 2, 's3', 'l1', 21820, 21840);
+      `);
+      assert.throws(
+        () => validateTransitSchedule(db, pack, null, { mode: "error" }),
+        /overlapping train_no interval \(wd\/l1\/2001\): t1\[21600\.\.21740\] overlaps t2\[21700\.\.21840\]/,
+      );
+    } finally {
+      db.close();
+    }
+  }
+});
+
+test("validateStationPathwayReachability verifies intra-station pathway BFS connectivity", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE station_pathway_nodes (id TEXT PRIMARY KEY, station_id TEXT NOT NULL);
+      CREATE TABLE station_pathway_edges (id TEXT PRIMARY KEY, from_node_id TEXT NOT NULL, to_node_id TEXT NOT NULL);
+      INSERT INTO station_pathway_nodes VALUES ('n1', 's1'), ('n2', 's1'), ('n3', 's1');
+      INSERT INTO station_pathway_edges VALUES ('pe1', 'n1', 'n2'), ('pe2', 'n2', 'n3');
+    `);
+    const pack = { id: "pathway-test", version: "1" };
+    assert.equal(validateStationPathwayReachability(db, pack, { mode: "error" }).ok, true);
+
+    // Add an isolated node in station s1
+    db.exec("INSERT INTO station_pathway_nodes VALUES ('n4', 's1')");
+    assert.throws(
+      () => validateStationPathwayReachability(db, pack, { mode: "error" }),
+      /station_pathway_nodes disconnected in station s1: unreachable=n4/,
+    );
+    const warnings = [];
+    const warnResult = validateStationPathwayReachability(db, pack, { mode: "warn", warnings });
+    assert.equal(warnResult.ok, false);
+    assert.equal(warnings[0].code, "PATHWAY_STATION_DISCONNECTED");
+    assert.deepEqual(warnings[0].unreachableNodeIds, ["n4"]);
   } finally {
     db.close();
   }

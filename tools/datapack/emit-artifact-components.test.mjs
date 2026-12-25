@@ -783,6 +783,15 @@ test("server-route-bundle은 current #8/#9 evidence를 accessibility bytes에만
           componentDb.prepare("PRAGMA table_info(transit_trips)").all().map((column) => column.name),
           ["id", "route_id", "service_id", "trip_headsign", "direction_id", "service_pattern", "service_class", "train_no", "service_day_start_seconds"],
         );
+        // transit_stop_times는 WITHOUT ROWID로 구성해 중복 autoindex B-tree를 없앤다.
+        assert.match(
+          componentDb.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='transit_stop_times'").get().sql,
+          /\bWITHOUT ROWID$/u,
+        );
+        assert.deepEqual(
+          componentDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='transit_stop_times'").all(),
+          [],
+        );
       }
     }
     componentDb.close();
