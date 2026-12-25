@@ -1825,8 +1825,8 @@
         "issue": 2479,
         "materializer": "tools/datapack/materialize-gwangju-accessibility.mjs",
         "verificationTest": "tools/datapack/materialize-gwangju-accessibility.test.mjs",
-        "snapshotId": "gwangju-transportation-accessibility-50824405e7e0d7ab841dcefe5f63c9a7b6979f21b1ef05c38e4452f8e8a3c035-20261223",
-        "snapshotPath": "tools/datapack/sources/gwangju-transportation-accessibility-50824405e7e0d7ab841dcefe5f63c9a7b6979f21b1ef05c38e4452f8e8a3c035-20261223.json",
+        "snapshotId": "gwangju-transportation-accessibility-3e1569fb2cc2edb74f730def55e2e57dfe69618473b63817a697330d530e2341-20261223",
+        "snapshotPath": "tools/datapack/sources/gwangju-transportation-accessibility-3e1569fb2cc2edb74f730def55e2e57dfe69618473b63817a697330d530e2341-20261223.json",
         "capturedAt": "2026-12-22T21:38:23.699Z",
         "freshUntil": "2026-12-23T21:38:23.699Z",
         "stationCount": 20,
@@ -1839,12 +1839,12 @@
           "15041362"
         ],
         "topologySourceId": "gwangju-transportation-route-topology",
-        "topologySnapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
+        "topologySnapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
         "topologyContentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a",
         "topologyLineages": [
           {
             "sourceId": "gwangju-transportation-route-topology",
-            "snapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
+            "snapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
             "contentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a",
             "lineId": "line-e57a361e8892"
           }
@@ -1927,9 +1927,9 @@
         "admissionKind": "official-file-latlon",
         "materializer": "tools/datapack/materialize-gwangju-route-map-positions.mjs",
         "verificationTest": "tools/datapack/materialize-gwangju-route-map-positions.test.mjs",
-        "snapshotId": "gwangju-transportation-route-map-positions-fab9d3d5d64fa105b416f22a24b1515039bb94bac2097b715df13f301d797d5d",
-        "snapshotPath": "tools/datapack/sources/gwangju-transportation-route-map-positions-fab9d3d5d64fa105b416f22a24b1515039bb94bac2097b715df13f301d797d5d.json",
-        "snapshotSha256": "fab9d3d5d64fa105b416f22a24b1515039bb94bac2097b715df13f301d797d5d",
+        "snapshotId": "gwangju-transportation-route-map-positions-e8a6a4fda281d50f60afddb26c3b0296e9e4c3de636cff753bb5d01c239891a6",
+        "snapshotPath": "tools/datapack/sources/gwangju-transportation-route-map-positions-e8a6a4fda281d50f60afddb26c3b0296e9e4c3de636cff753bb5d01c239891a6.json",
+        "snapshotSha256": "e8a6a4fda281d50f60afddb26c3b0296e9e4c3de636cff753bb5d01c239891a6",
         "capturedAt": "2026-07-25T02:00:00.000Z",
         "stationCount": 20,
         "rawStationCount": 20,
@@ -1948,12 +1948,12 @@
         },
         "observedDataUpdatedAt": "2022-12-02",
         "topologySourceId": "gwangju-transportation-route-topology",
-        "topologySnapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
+        "topologySnapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
         "topologyContentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a",
         "topologyLineages": [
           {
             "sourceId": "gwangju-transportation-route-topology",
-            "snapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
+            "snapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
             "contentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a",
             "lineId": "line-e57a361e8892"
           }
@@ -1990,8 +1990,8 @@
       "requiredForProductionPack": true,
       "productionUseAllowed": true,
       "updateFrequency": "daily admission refresh",
-      "observedDataUpdatedAt": "2026-12-22",
-      "retrievedAt": "2026-12-22",
+      "observedDataUpdatedAt": "2026-12-25",
+      "retrievedAt": "2026-12-25",
       "license": {
         "type": "PUBLIC_DATA_FREE_USE",
         "name": "공공데이터포털 이용허락범위 제한 없음",
@@ -2036,10 +2036,10 @@
         "issue": 2383,
         "materializer": "tools/datapack/materialize-gwangju-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-gwangju-timetable.test.mjs",
-        "snapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
-        "snapshotPath": "tools/datapack/sources/gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702.json",
-        "capturedAt": "2026-12-22T21:38:08.121Z",
-        "freshUntil": "2026-12-29T21:38:08.121Z",
+        "snapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
+        "snapshotPath": "tools/datapack/sources/gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce.json",
+        "capturedAt": "2026-12-25T15:50:41.622Z",
+        "freshUntil": "2027-01-01T15:50:41.622Z",
         "stationCount": 20,
         "edgeCount": 38,
         "excludedTransferCount": 0,
@@ -2062,7 +2062,7 @@
         "mappingSha256": "f7515bed1908e7b1aff2674f58b8425d94a8177d1fb5bed1f3fb8545cb347a03",
         "stationCodesSha256": "dc831a8f14fd33808b6e17ecbf829eb6d4c199b6c1d75c7673adaa97ad69df83",
         "stationCodeSourceId": "gwangju-transportation-route-topology",
-        "stationCodeSnapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
+        "stationCodeSnapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
         "stationCodeContentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a"
       },
       "admissionEvidence": {
@@ -6808,7 +6808,7 @@
         "mappingSha256": "f7515bed1908e7b1aff2674f58b8425d94a8177d1fb5bed1f3fb8545cb347a03",
         "stationCodesSha256": "dc831a8f14fd33808b6e17ecbf829eb6d4c199b6c1d75c7673adaa97ad69df83",
         "stationCodeSourceId": "gwangju-transportation-route-topology",
-        "stationCodeSnapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
+        "stationCodeSnapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
         "stationCodeContentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a"
       }
     },
@@ -8438,7 +8438,7 @@
         "observedAt": "2026-12-24T17:27:28.821Z",
         "retainedContractSha256": "cbeab971cfc0d577f7f35a5f3d0168344186bf519ab87ebdc7fb56e5a6b89a64",
         "topologySourceId": "gwangju-transportation-route-topology",
-        "topologySnapshotId": "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
+        "topologySnapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
         "topologyContentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a"
       },
       "admissionEvidence": {
