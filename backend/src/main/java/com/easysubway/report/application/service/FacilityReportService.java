@@ -45,15 +45,20 @@ import com.easysubway.transit.domain.Station;
 import com.easysubway.transit.domain.StationNotFoundException;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,6 +80,13 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 	private static final int PUBLIC_RECEIPT_CODE_SAVE_ATTEMPTS = 3;
 	// 드로어 "같은 시설 신고 목록" 상한(현재 신고 제외 전 조회 수). 폭주 방지·query budget 보호.
 	private static final int SAME_FACILITY_REPORT_LIMIT = 20;
+	// 휴리스틱 상수: 단건 목록 조회(listUserReports·listReports)의 전체 테이블 적재 방지 상한.
+	static final int LIST_REPORTS_LIMIT = 500;
+	// 휴리스틱 상수: 동일 시설·신고 유형 클러스터링 및 독립 제보자 버스트 감지 시간 창(2시간).
+	static final Duration REPORT_CLUSTER_WINDOW = Duration.ofHours(2);
+	// 휴리스틱 상수: 소프트 경고 준비 신호 임계 독립 제보자 수(자동 하드 차단은 절대 수행하지 않음).
+	static final int INDEPENDENT_REPORTER_BURST_THRESHOLD = 3;
+	private static final int OPEN_CLUSTER_QUERY_LIMIT = 2_000;
 
 	private final LoadTransitMasterPort loadTransitMasterPort;
 	private final SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort;
@@ -419,12 +431,7 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 
 	@Override
 	public List<FacilityReport> listUserReports(String userId) {
-		return sortedReports()
-			.stream()
-			// 익명화된 신고는 운영 확인 이력만 보존하므로 어떤 사용자 계정의 내역에도 다시 연결하지 않는다.
-			.filter(report -> !report.isAnonymizedUserData())
-			.filter(report -> userId.equals(report.userId()))
-			.toList();
+		return loadFacilityReportPort.loadUserReports(userId, LIST_REPORTS_LIMIT);
 	}
 
 	@Override
@@ -437,10 +444,53 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 
 	@Override
 	public List<FacilityReport> listReports(FacilityReportStatus status) {
-		return sortedReports()
-			.stream()
-			.filter(report -> status == null || report.status() == status)
-			.toList();
+		return loadFacilityReportPort.loadReportsByStatus(status, LIST_REPORTS_LIMIT);
+	}
+
+	/**
+	 * 최근 2시간 내 접수된 미처리(SUBMITTED·UNDER_REVIEW) 제보를 {@code (stationId, facilityId, reportType)} 단위로
+	 * 묶어 관리자 우선순위 정렬과 소프트 경고 준비 신호를 계산한다. 미검증 시민 제보는 절대 자동으로 시설을
+	 * 하드 차단({@code OUT_OF_SERVICE})하지 않는다.
+	 */
+	public List<FacilityReportCluster> listOpenReportClusters() {
+		LocalDateTime cutoff = LocalDateTime.now(clock).minus(REPORT_CLUSTER_WINDOW);
+		List<FacilityReport> recentOpenReports =
+			loadFacilityReportPort.loadOpenReportsCreatedSince(cutoff, OPEN_CLUSTER_QUERY_LIMIT);
+		Map<ReportClusterKey, ClusterAccumulator> accumulators = new LinkedHashMap<>();
+		for (FacilityReport report : recentOpenReports) {
+			ReportClusterKey key = new ReportClusterKey(
+				report.stationId(),
+				report.facilityId(),
+				report.reportType()
+			);
+			accumulators.computeIfAbsent(key, ignored -> new ClusterAccumulator()).add(report);
+		}
+		List<FacilityReportCluster> clusters = new ArrayList<>(accumulators.size());
+		for (Map.Entry<ReportClusterKey, ClusterAccumulator> entry : accumulators.entrySet()) {
+			ReportClusterKey key = entry.getKey();
+			ClusterAccumulator acc = entry.getValue();
+			int distinctReporters = acc.distinctReporters.size();
+			clusters.add(new FacilityReportCluster(
+				key.stationId(),
+				key.facilityId(),
+				key.reportType(),
+				acc.reportIds.size(),
+				distinctReporters,
+				distinctReporters >= INDEPENDENT_REPORTER_BURST_THRESHOLD,
+				acc.earliestCreatedAt,
+				acc.latestCreatedAt,
+				List.copyOf(acc.reportIds)
+			));
+		}
+		clusters.sort(Comparator
+			.comparing(FacilityReportCluster::softWarningReady).reversed()
+			.thenComparing(Comparator.comparingInt(FacilityReportCluster::distinctReporterCount).reversed())
+			.thenComparing(Comparator.comparingInt(FacilityReportCluster::openReportCount).reversed())
+			.thenComparing(Comparator.comparing(FacilityReportCluster::latestCreatedAt).reversed())
+			.thenComparing(FacilityReportCluster::stationId)
+			.thenComparing(FacilityReportCluster::facilityId)
+			.thenComparing(cluster -> cluster.reportType().name()));
+		return List.copyOf(clusters);
 	}
 
 	@Override
@@ -619,7 +669,7 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 		}
 	}
 
-	private boolean hasText(String value) {
+	private static boolean hasText(String value) {
 		return value != null && !value.isBlank();
 	}
 
@@ -706,14 +756,6 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 			photo.sha256(),
 			photo.sizeBytes()
 		));
-	}
-
-	private List<FacilityReport> sortedReports() {
-		// 사용자 화면과 관리자 화면 모두 최신 처리 상태를 먼저 보도록 같은 정렬 기준을 쓴다.
-		return loadFacilityReportPort.loadReports()
-			.stream()
-			.sorted(Comparator.comparing(FacilityReport::createdAt).reversed())
-			.toList();
 	}
 
 	private void alertReportStatusChanged(FacilityReport saved) {
@@ -910,5 +952,50 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 			case RECOVERED -> Optional.of(AccessibilityFacilityStatus.NORMAL);
 			case ROUTE_BLOCKED, STAIRS_PRESENT, ETA_INACCURATE, TRANSFER_IMPOSSIBLE, LOCATION_WRONG, INFORMATION_WRONG -> Optional.empty();
 		};
+	}
+
+	public record FacilityReportCluster(
+		String stationId,
+		String facilityId,
+		FacilityReportType reportType,
+		int openReportCount,
+		int distinctReporterCount,
+		boolean softWarningReady,
+		LocalDateTime earliestCreatedAt,
+		LocalDateTime latestCreatedAt,
+		List<String> reportIds
+	) {
+
+		public FacilityReportCluster {
+			reportIds = List.copyOf(reportIds);
+		}
+	}
+
+	private record ReportClusterKey(
+		String stationId,
+		String facilityId,
+		FacilityReportType reportType
+	) {
+	}
+
+	private static final class ClusterAccumulator {
+		private final List<String> reportIds = new ArrayList<>();
+		private final Set<String> distinctReporters = new LinkedHashSet<>();
+		private LocalDateTime earliestCreatedAt;
+		private LocalDateTime latestCreatedAt;
+
+		private void add(FacilityReport report) {
+			reportIds.add(report.id());
+			if (!report.isAnonymizedUserData() && hasText(report.userId())) {
+				distinctReporters.add(report.userId().trim());
+			}
+			LocalDateTime createdAt = report.createdAt();
+			if (earliestCreatedAt == null || createdAt.isBefore(earliestCreatedAt)) {
+				earliestCreatedAt = createdAt;
+			}
+			if (latestCreatedAt == null || createdAt.isAfter(latestCreatedAt)) {
+				latestCreatedAt = createdAt;
+			}
+		}
 	}
 }

@@ -21,6 +21,15 @@ public interface LoadFacilityReportPort {
 
 	List<FacilityReport> loadReports();
 
+	/** 특정 사용자의 비익명 신고를 최신순으로 상한(limit)까지 조회한다. */
+	List<FacilityReport> loadUserReports(String userId, int limit);
+
+	/** 상태별(또는 null 시 전체) 신고를 최신순으로 상한(limit)까지 조회한다. */
+	List<FacilityReport> loadReportsByStatus(FacilityReportStatus status, int limit);
+
+	/** 지정 시각 이후 접수된 미처리(SUBMITTED·UNDER_REVIEW) 신고를 상한(limit)까지 조회한다. */
+	List<FacilityReport> loadOpenReportsCreatedSince(LocalDateTime cutoff, int limit);
+
 	PageResult<FacilityReportSummary> loadUserReportSummaries(String userId, FacilityReportPageRequest pageRequest);
 
 	PageResult<FacilityReportSummary> loadReportSummaries(

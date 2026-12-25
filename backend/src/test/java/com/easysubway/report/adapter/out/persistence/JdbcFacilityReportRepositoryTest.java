@@ -1123,6 +1123,38 @@ class JdbcFacilityReportRepositoryTest {
 		);
 	}
 
+	@Test
+	@DisplayName("loadUserReports·loadReportsByStatus·loadOpenReportsCreatedSince는 DB 필터와 상한을 적용해 조회한다")
+	void filteredAndBoundedListQueriesFilterAndLimitInDatabase() {
+		repository.saveReport(submittedReport("u1-old", "user-1", 8));
+		repository.saveReport(submittedReport("u1-new", "user-1", 10));
+		repository.saveReport(submittedReport("u2-sub", "user-2", 9));
+		repository.saveReport(reportAt("u1-acc", "승인됨", FacilityReportStatus.ACCEPTED,
+			LocalDateTime.of(2026, 6, 17, 11, 0)));
+		repository.saveReport(reportAt("u2-review", "검토중", FacilityReportStatus.UNDER_REVIEW,
+			LocalDateTime.of(2026, 6, 17, 12, 0)));
+		repository.anonymizeFacilityReportsByUserId("user-2");
+
+		// loadUserReports: 익명 행 제외 + 최신순 + limit 적용
+		assertThat(repository.loadUserReports("user-1", 1))
+			.extracting(FacilityReport::id)
+			.containsExactly("u1-new");
+		assertThat(repository.loadUserReports(FacilityReport.ANONYMIZED_USER_ID, 10)).isEmpty();
+
+		// loadReportsByStatus: null은 전체, 지정 상태는 해당 상태만 + limit 적용
+		assertThat(repository.loadReportsByStatus(null, 2))
+			.extracting(FacilityReport::id)
+			.containsExactly("u2-review", "u1-acc");
+		assertThat(repository.loadReportsByStatus(FacilityReportStatus.SUBMITTED, 2))
+			.extracting(FacilityReport::id)
+			.containsExactly("u1-new", "u2-sub");
+
+		// loadOpenReportsCreatedSince: SUBMITTED·UNDER_REVIEW 중 cutoff 이후만 조회
+		assertThat(repository.loadOpenReportsCreatedSince(LocalDateTime.of(2026, 6, 17, 9, 0), 10))
+			.extracting(FacilityReport::id)
+			.containsExactly("u2-review", "u1-new", "u2-sub");
+	}
+
 	private FacilityReport reviewedReport(String reportId) {
 		return new FacilityReport(
 			reportId,

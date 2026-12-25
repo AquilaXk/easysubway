@@ -60,6 +60,39 @@ public class InMemoryFacilityReportRepository implements
 	}
 
 	@Override
+	public List<FacilityReport> loadUserReports(String userId, int limit) {
+		return reports.values()
+			.stream()
+			.filter(report -> !report.isAnonymizedUserData())
+			.filter(report -> userId.equals(report.userId()))
+			.sorted(reportOrder())
+			.limit(Math.max(limit, 0))
+			.toList();
+	}
+
+	@Override
+	public List<FacilityReport> loadReportsByStatus(FacilityReportStatus status, int limit) {
+		return reports.values()
+			.stream()
+			.filter(report -> status == null || report.status() == status)
+			.sorted(reportOrder())
+			.limit(Math.max(limit, 0))
+			.toList();
+	}
+
+	@Override
+	public List<FacilityReport> loadOpenReportsCreatedSince(LocalDateTime cutoff, int limit) {
+		return reports.values()
+			.stream()
+			.filter(report -> report.status() == FacilityReportStatus.SUBMITTED
+				|| report.status() == FacilityReportStatus.UNDER_REVIEW)
+			.filter(report -> !report.createdAt().isBefore(cutoff))
+			.sorted(reportOrder())
+			.limit(Math.max(limit, 0))
+			.toList();
+	}
+
+	@Override
 	public PageResult<FacilityReportSummary> loadUserReportSummaries(
 		String userId,
 		FacilityReportPageRequest pageRequest

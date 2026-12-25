@@ -223,6 +223,61 @@ public class JdbcFacilityReportRepository implements
 	}
 
 	@Override
+	public List<FacilityReport> loadUserReports(String userId, int limit) {
+		return jdbcTemplate.query(
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT + """
+				WHERE user_id = ?
+					AND user_id <> ?
+				ORDER BY created_at DESC, report_id ASC
+				LIMIT ?
+				""",
+			JdbcFacilityReportSqlSupport::mapFacilityReport,
+			userId,
+			FacilityReport.ANONYMIZED_USER_ID,
+			limit
+		);
+	}
+
+	@Override
+	public List<FacilityReport> loadReportsByStatus(FacilityReportStatus status, int limit) {
+		if (status == null) {
+			return jdbcTemplate.query(
+				JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT + """
+					ORDER BY created_at DESC, report_id ASC
+					LIMIT ?
+					""",
+				JdbcFacilityReportSqlSupport::mapFacilityReport,
+				limit
+			);
+		}
+		return jdbcTemplate.query(
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT + """
+				WHERE status = ?
+				ORDER BY created_at DESC, report_id ASC
+				LIMIT ?
+				""",
+			JdbcFacilityReportSqlSupport::mapFacilityReport,
+			status.name(),
+			limit
+		);
+	}
+
+	@Override
+	public List<FacilityReport> loadOpenReportsCreatedSince(LocalDateTime cutoff, int limit) {
+		return jdbcTemplate.query(
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT + """
+				WHERE status IN ('SUBMITTED', 'UNDER_REVIEW')
+					AND created_at >= ?
+				ORDER BY created_at DESC, report_id ASC
+				LIMIT ?
+				""",
+			JdbcFacilityReportSqlSupport::mapFacilityReport,
+			cutoff,
+			limit
+		);
+	}
+
+	@Override
 	public PageResult<FacilityReportSummary> loadUserReportSummaries(
 		String userId,
 		FacilityReportPageRequest pageRequest

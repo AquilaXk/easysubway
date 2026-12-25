@@ -2523,4 +2523,145 @@ class FacilityReportServiceTest {
 		assertThat(roService.confirmReportResultByReceiptToken(receiptCreated.report().id(), receiptCreated.receiptToken()).status())
 			.isEqualTo(FacilityReportStatus.RESOLVED);
 	}
+
+	@Test
+	@DisplayName("최근 2시간 미처리 제보를 (역, 시설, 유형) 클러스터로 묶고 독립 제보자 버스트(>=3명)만 소프트 경고 준비로 표시하며 자동 하드 차단은 하지 않는다")
+	void clustersOpenReportsWithinTwoHourWindowAndDetectsIndependentReporterBurstWithoutAutoHardBlock() {
+		var currentInstant = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-06-17T06:00:00Z"));
+		Clock mutableClock = new Clock() {
+			@Override
+			public java.time.ZoneId getZone() {
+				return ZoneOffset.UTC;
+			}
+
+			@Override
+			public Clock withZone(java.time.ZoneId zone) {
+				return this;
+			}
+
+			@Override
+			public Instant instant() {
+				return currentInstant.get();
+			}
+		};
+		var clusterTransit = new InMemoryTransitMasterRepository();
+		var clusterRepo = new InMemoryFacilityReportRepository();
+		var statusStoreCalls = new java.util.concurrent.atomic.AtomicInteger();
+		FacilityOperationalStatusStore spyingStore = new FacilityOperationalStatusStore() {
+			@Override
+			public List<com.easysubway.transit.domain.FacilityOperationalStatus> loadStatuses() {
+				return List.of();
+			}
+
+			@Override
+			public Optional<Instant> lastSuccessfulCollectionAt(String feed) {
+				return Optional.empty();
+			}
+
+			@Override
+			public FeedApplyResult applyFeedCollection(String feed, List<FeedObservation> observations, Instant observedAt) {
+				throw new UnsupportedOperationException();
+			}
+
+			@Override
+			public AdminVerifiedResult recordAdminVerified(String facilityId, FacilityOperationalState state, Instant verifiedAt) {
+				statusStoreCalls.incrementAndGet();
+				return new AdminVerifiedResult(true, Optional.empty(), Optional.empty());
+			}
+		};
+		var clusterService = FacilityReportTestFactory.create(
+			clusterTransit, clusterTransit, spyingStore, clusterRepo, clusterRepo, command -> {
+			}, mutableClock
+		);
+
+		// 1) 2시간 이전의 오래된 제보는 클러스터 창에서 제외된다.
+		currentInstant.set(Instant.parse("2026-06-17T03:59:00Z"));
+		clusterService.createReport(reportCommand("old-user", FacilityReportType.BROKEN, "오래된 고장 제보"));
+
+		// 2) 동일 사용자가 4건 반복 제보(CLOSED)해도 독립 제보자는 1명이므로 softWarningReady=false
+		currentInstant.set(Instant.parse("2026-06-17T05:10:00Z"));
+		for (int i = 0; i < 4; i++) {
+			clusterService.createReport(reportCommand("spam-user", FacilityReportType.CLOSED, "반복 제보 " + i));
+		}
+
+		// 3) 서로 다른 3명의 독립 제보자가 2시간 내 BROKEN 제보(비단조 시각 포함) -> softWarningReady=true + 최우선 정렬
+		currentInstant.set(Instant.parse("2026-06-17T05:30:00Z"));
+		var r2 = clusterService.createReport(reportCommand("reporter-2", FacilityReportType.BROKEN, "고장 2"));
+		currentInstant.set(Instant.parse("2026-06-17T05:20:00Z"));
+		var r1 = clusterService.createReport(reportCommand("reporter-1", FacilityReportType.BROKEN, "고장 1"));
+		currentInstant.set(Instant.parse("2026-06-17T05:45:00Z"));
+		var r3 = clusterService.createReport(reportCommand("reporter-3", FacilityReportType.BROKEN, "고장 3"));
+
+		// 4) 이미 승인(ACCEPTED)되거나 거절(REJECTED)된 제보는 미처리 클러스터에서 제외된다.
+		currentInstant.set(Instant.parse("2026-06-17T05:50:00Z"));
+		var rejected = clusterService.createReport(reportCommand("reporter-4", FacilityReportType.UNDER_CONSTRUCTION, "오신고"));
+		clusterService.reviewReport(reviewCommand(rejected.id(), FacilityReportReviewDecision.REJECT));
+
+		// 5) 익명화되었거나 userId가 비어 있는 제보는 distinctReporters에 포함하지 않지만 openReportCount에는 포함된다.
+		currentInstant.set(Instant.parse("2026-06-17T05:55:00Z"));
+		var anon = clusterService.createReport(reportCommand("to-anon", FacilityReportType.CLOSED, "곧 익명화"));
+		clusterRepo.anonymizeFacilityReportsByUserId("to-anon");
+		clusterRepo.saveReport(new FacilityReport(
+			"report-blank-owner",
+			" ",
+			"station-sangnoksu",
+			"facility-sangnoksu-elevator-1",
+			FacilityReportType.CLOSED,
+			"빈 소유자 레거시 제보",
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			FacilityReportStatus.SUBMITTED,
+			LocalDateTime.of(2026, 6, 17, 5, 40),
+			null,
+			null
+		));
+
+		currentInstant.set(Instant.parse("2026-06-17T06:00:00Z"));
+		List<FacilityReportService.FacilityReportCluster> clusters = clusterService.listOpenReportClusters();
+
+		assertThat(clusters).hasSize(2);
+		assertThat(clusters.get(0)).satisfies(burst -> {
+			assertThat(burst.stationId()).isEqualTo("station-sangnoksu");
+			assertThat(burst.facilityId()).isEqualTo("facility-sangnoksu-elevator-1");
+			assertThat(burst.reportType()).isEqualTo(FacilityReportType.BROKEN);
+			assertThat(burst.openReportCount()).isEqualTo(3);
+			assertThat(burst.distinctReporterCount()).isEqualTo(3);
+			assertThat(burst.softWarningReady()).isTrue();
+			assertThat(burst.earliestCreatedAt()).isEqualTo(LocalDateTime.of(2026, 6, 17, 5, 20));
+			assertThat(burst.latestCreatedAt()).isEqualTo(LocalDateTime.of(2026, 6, 17, 5, 45));
+			assertThat(burst.reportIds()).containsExactlyInAnyOrder(r1.id(), r2.id(), r3.id());
+		});
+		assertThat(clusters.get(1)).satisfies(spam -> {
+			assertThat(spam.reportType()).isEqualTo(FacilityReportType.CLOSED);
+			assertThat(spam.openReportCount()).isEqualTo(6);
+			assertThat(spam.distinctReporterCount()).isEqualTo(1);
+			assertThat(spam.softWarningReady()).isFalse();
+			assertThat(spam.reportIds()).contains(anon.id(), "report-blank-owner");
+		});
+
+		// 미검증 시민 제보 버스트는 절대 자동으로 시설 운영 상태를 하드 차단하지 않는다.
+		assertThat(statusStoreCalls).hasValue(0);
+		assertThat(clusterTransit.loadAccessibilityFacility("facility-sangnoksu-elevator-1").orElseThrow().status())
+			.isEqualTo(AccessibilityFacilityStatus.NORMAL);
+
+		// 저장소가 시간 오름차순으로 반환해도 earliest/latest 경계를 정확히 계산한다.
+		var ascendingPort = new InMemoryFacilityReportRepository() {
+			@Override
+			public List<FacilityReport> loadOpenReportsCreatedSince(LocalDateTime cutoff, int limit) {
+				return List.of(r1, r2, r3);
+			}
+		};
+		var ascendingService = FacilityReportTestFactory.create(
+			clusterTransit, clusterTransit, spyingStore, ascendingPort, clusterRepo, command -> {
+			}, mutableClock
+		);
+		assertThat(ascendingService.listOpenReportClusters()).singleElement().satisfies(cluster -> {
+			assertThat(cluster.earliestCreatedAt()).isEqualTo(LocalDateTime.of(2026, 6, 17, 5, 20));
+			assertThat(cluster.latestCreatedAt()).isEqualTo(LocalDateTime.of(2026, 6, 17, 5, 45));
+		});
+	}
 }
