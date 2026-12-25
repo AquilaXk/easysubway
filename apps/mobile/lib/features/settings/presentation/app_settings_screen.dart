@@ -305,21 +305,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     title: l10n.settingsSectionReading,
                     children: [
                       _AppSettingsPreferenceTile(
-                        key: const Key('simpleViewSettingsButton'),
-                        svgIconName: 'adjustments-horizontal',
-                        title: l10n.settingsSimpleView,
-                        enabled: _viewPreferences.simpleViewEnabled,
-                        onChanged: (value) {
-                          unawaited(
-                            _updateViewPreferences(
-                              _viewPreferences.copyWith(
-                                simpleViewEnabled: value,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      _AppSettingsPreferenceTile(
                         key: const Key('highContrastSettingsButton'),
                         svgIconName: 'circle-dot',
                         title: l10n.settingsHighContrast,
@@ -516,7 +501,6 @@ bool _isSameViewPreferences(
   OnboardingViewPreferences right,
 ) {
   return left.highContrastEnabled == right.highContrastEnabled &&
-      left.simpleViewEnabled == right.simpleViewEnabled &&
       _isSameStringList(left.excludedLineIds, right.excludedLineIds) &&
       left.transferWalkSpeedKmh == right.transferWalkSpeedKmh;
 }

@@ -57,9 +57,7 @@ void main() {
           locationProvider: _AccessibilityCurrentLocationProvider(),
           initialOnboardingState: _completedOnboardingState(
             preferences: const OnboardingViewPreferences(
-              largeTextEnabled: false,
               highContrastEnabled: true,
-              simpleViewEnabled: false,
             ),
           ),
         ),

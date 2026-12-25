@@ -18,16 +18,12 @@ void main() {
   test('온보딩 보기 설정은 쉬운 기본값으로 시작한다', () {
     const preferences = OnboardingViewPreferences.defaults();
 
-    expect(preferences.largeTextEnabled, isFalse);
     expect(preferences.highContrastEnabled, isFalse);
-    expect(preferences.simpleViewEnabled, isTrue);
   });
 
   test('온보딩 보기 설정은 제외 노선과 환승 도보 속도를 저장하고 복원한다', () {
     const preferences = OnboardingViewPreferences(
-      largeTextEnabled: false,
       highContrastEnabled: true,
-      simpleViewEnabled: true,
       excludedLineIds: ['1', 'airport'],
       transferWalkSpeedKmh: 4.5,
     );
@@ -344,9 +340,7 @@ void main() {
       expect(completedResult?.preset, MobilityPreset.stepFree);
       expect(completedResult?.mobilityType, 'WHEELCHAIR');
       // 보기 설정은 온보딩에서 더는 고르지 않으므로 기본값이 반환된다(#1563).
-      expect(completedResult?.preferences.largeTextEnabled, isFalse);
       expect(completedResult?.preferences.highContrastEnabled, isFalse);
-      expect(completedResult?.preferences.simpleViewEnabled, isTrue);
 
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
@@ -890,37 +884,25 @@ void main() {
   test('온보딩 완료 결과는 선택한 프리셋과 보기 설정을 함께 담는다', () {
     final result = const OnboardingResult(
       preset: MobilityPreset.slow,
-      preferences: OnboardingViewPreferences(
-        largeTextEnabled: false,
-        highContrastEnabled: true,
-        simpleViewEnabled: false,
-      ),
+      preferences: OnboardingViewPreferences(highContrastEnabled: true),
     );
 
     expect(result.preset, MobilityPreset.slow);
     expect(result.mobilityType, 'SENIOR');
-    expect(result.preferences.largeTextEnabled, isFalse);
     expect(result.preferences.highContrastEnabled, isTrue);
-    expect(result.preferences.simpleViewEnabled, isFalse);
   });
 
   test('온보딩 완료 결과는 로컬 저장용 문자열로 변환하고 다시 읽는다', () {
     final result = const OnboardingResult(
       preset: MobilityPreset.stepFree,
-      preferences: OnboardingViewPreferences(
-        largeTextEnabled: false,
-        highContrastEnabled: true,
-        simpleViewEnabled: false,
-      ),
+      preferences: OnboardingViewPreferences(highContrastEnabled: true),
     );
 
     final decoded = OnboardingResult.decode(result.encode());
 
     expect(decoded.preset, MobilityPreset.stepFree);
     expect(decoded.mobilityType, 'WHEELCHAIR');
-    expect(decoded.preferences.largeTextEnabled, isFalse);
     expect(decoded.preferences.highContrastEnabled, isTrue);
-    expect(decoded.preferences.simpleViewEnabled, isFalse);
   });
 
   test('온보딩 완료 결과는 새 preset 저장 포맷을 그대로 복원한다', () {
@@ -964,10 +946,10 @@ void main() {
     );
   });
 
-  test('온보딩 완료 결과는 손상된 보기 설정 저장값을 거부한다', () {
+  test('온보딩 완료 결과는 손상된 보기 설정 저장값을 거부하고 레거시 키는 호환한다', () {
     expect(
       () => OnboardingResult.decode(
-        '{"preset":"SLOW","preferences":{"largeTextEnabled":"yes","highContrastEnabled":false,"simpleViewEnabled":true}}',
+        '{"preset":"SLOW","preferences":{"highContrastEnabled":"yes"}}',
       ),
       throwsA(isA<FormatException>()),
     );
@@ -976,6 +958,11 @@ void main() {
       () => OnboardingResult.decode('{"preset":"SLOW","preferences":{}}'),
       throwsA(isA<FormatException>()),
     );
+
+    final legacy = OnboardingResult.decode(
+      '{"preset":"SLOW","preferences":{"largeTextEnabled":true,"highContrastEnabled":true,"simpleViewEnabled":true}}',
+    );
+    expect(legacy.preferences.highContrastEnabled, isTrue);
   });
 }
 

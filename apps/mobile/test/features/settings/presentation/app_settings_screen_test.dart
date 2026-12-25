@@ -284,14 +284,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(viewPrefChanged, isTrue);
 
-    // Simple view toggle
-    await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('simpleViewSettingsButton')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
-    await tester.pumpAndSettle();
+    // Dead simpleView toggle was removed (P0-07).
+    expect(find.byKey(const Key('simpleViewSettingsButton')), findsNothing);
 
     // My reports button
     await tester.scrollUntilVisible(
@@ -454,9 +448,7 @@ void main() {
         currentPreset: MobilityPreset.standard,
         initialWalkingPace: WalkingPace.standard,
         viewPreferences: const OnboardingViewPreferences(
-          largeTextEnabled: false,
           highContrastEnabled: false,
-          simpleViewEnabled: true,
           transferWalkSpeedKmh: 4.5,
         ),
         onViewPreferencesChanged: (preferences) async {

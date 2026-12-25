@@ -1,27 +1,23 @@
-/// 온보딩과 설정이 함께 저장하는 접근성 보기 기본값.
+/// 온보딩과 설정이 함께 저장하는 접근성·경로 보기 기본값.
+///
+/// 글자 크기는 OS `textScaler`를 단일 정본으로 사용하며, 이전 버전 저장본에
+/// `largeTextEnabled`·`simpleViewEnabled` 키가 남아 있더라도 역직렬화 시
+/// 안전하게 무시한다.
 class OnboardingViewPreferences {
   const OnboardingViewPreferences({
-    required this.largeTextEnabled,
     required this.highContrastEnabled,
-    required this.simpleViewEnabled,
     this.excludedLineIds = const <String>[],
     this.transferWalkSpeedKmh,
   });
 
   const OnboardingViewPreferences.defaults()
-    : largeTextEnabled = false,
-      highContrastEnabled = false,
-      simpleViewEnabled = true,
+    : highContrastEnabled = false,
       excludedLineIds = const <String>[],
       transferWalkSpeedKmh = null;
 
   factory OnboardingViewPreferences.fromJson(Map<String, Object?> json) {
-    final largeTextEnabled = json['largeTextEnabled'];
     final highContrastEnabled = json['highContrastEnabled'];
-    final simpleViewEnabled = json['simpleViewEnabled'];
-    if (largeTextEnabled is! bool ||
-        highContrastEnabled is! bool ||
-        simpleViewEnabled is! bool) {
+    if (highContrastEnabled is! bool) {
       throw const FormatException('Invalid onboarding preferences payload');
     }
     final rawExcluded = json['excludedLineIds'];
@@ -41,17 +37,13 @@ class OnboardingViewPreferences {
     }
 
     return OnboardingViewPreferences(
-      largeTextEnabled: largeTextEnabled,
       highContrastEnabled: highContrastEnabled,
-      simpleViewEnabled: simpleViewEnabled,
       excludedLineIds: List<String>.unmodifiable(excludedLineIds),
       transferWalkSpeedKmh: transferWalkSpeedKmh,
     );
   }
 
-  final bool largeTextEnabled;
   final bool highContrastEnabled;
-  final bool simpleViewEnabled;
 
   /// 경로 검색 결과에서 제외할 노선의 표준 키 목록(정렬·중복 없음).
   final List<String> excludedLineIds;
@@ -60,16 +52,12 @@ class OnboardingViewPreferences {
   final double? transferWalkSpeedKmh;
 
   OnboardingViewPreferences copyWith({
-    bool? largeTextEnabled,
     bool? highContrastEnabled,
-    bool? simpleViewEnabled,
     List<String>? excludedLineIds,
     double? transferWalkSpeedKmh,
   }) {
     return OnboardingViewPreferences(
-      largeTextEnabled: largeTextEnabled ?? this.largeTextEnabled,
       highContrastEnabled: highContrastEnabled ?? this.highContrastEnabled,
-      simpleViewEnabled: simpleViewEnabled ?? this.simpleViewEnabled,
       excludedLineIds: excludedLineIds ?? this.excludedLineIds,
       transferWalkSpeedKmh: transferWalkSpeedKmh ?? this.transferWalkSpeedKmh,
     );
@@ -77,9 +65,7 @@ class OnboardingViewPreferences {
 
   Map<String, Object?> toJson() {
     return {
-      'largeTextEnabled': largeTextEnabled,
       'highContrastEnabled': highContrastEnabled,
-      'simpleViewEnabled': simpleViewEnabled,
       if (excludedLineIds.isNotEmpty) 'excludedLineIds': excludedLineIds,
       if (transferWalkSpeedKmh != null)
         'transferWalkSpeedKmh': transferWalkSpeedKmh,

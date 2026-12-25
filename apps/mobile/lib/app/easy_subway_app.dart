@@ -242,8 +242,7 @@ class _EasySubwayAppState extends State<EasySubwayApp> {
           return ValueListenableBuilder<OnboardingViewPreferences>(
             valueListenable: _viewPreferencesNotifier,
             builder: (context, livePreferences, _) {
-              if (!livePreferences.highContrastEnabled &&
-                  !livePreferences.largeTextEnabled) {
+              if (!livePreferences.highContrastEnabled) {
                 return child ?? const SizedBox.shrink();
               }
               return OnboardingPreferenceScope(
@@ -481,7 +480,6 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
         trainSearchRepository: widget.trainSearchRepository,
         initialMobilityType: onboardingResult?.mobilityType,
         viewPreferences: preferences,
-        simpleViewEnabled: preferences.simpleViewEnabled,
         facilityReportDraftTargetStore: widget.facilityReportDraftTargetStore,
         supportAccessInfo: widget.supportAccessInfo,
         supportAccessLauncher: widget.supportAccessLauncher,

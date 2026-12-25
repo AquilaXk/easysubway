@@ -80,9 +80,7 @@ void main() {
             data: MediaQuery.of(context).copyWith(highContrast: true),
             child: OnboardingPreferenceScope(
               preferences: const OnboardingViewPreferences(
-                largeTextEnabled: false,
                 highContrastEnabled: true,
-                simpleViewEnabled: false,
               ),
               child: child!,
             ),

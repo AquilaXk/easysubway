@@ -38,9 +38,7 @@ enum SweepTheme {
   final String label;
 
   OnboardingViewPreferences get preferences => OnboardingViewPreferences(
-    largeTextEnabled: false,
     highContrastEnabled: this == highContrast || this == systemDarkHighContrast,
-    simpleViewEnabled: false,
   );
 
   Brightness get platformBrightness =>

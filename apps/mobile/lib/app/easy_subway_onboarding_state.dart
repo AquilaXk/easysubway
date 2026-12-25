@@ -272,7 +272,6 @@ bool _isSameViewPreferences(
   OnboardingViewPreferences right,
 ) {
   if (left.highContrastEnabled != right.highContrastEnabled ||
-      left.simpleViewEnabled != right.simpleViewEnabled ||
       left.transferWalkSpeedKmh != right.transferWalkSpeedKmh ||
       left.excludedLineIds.length != right.excludedLineIds.length) {
     return false;

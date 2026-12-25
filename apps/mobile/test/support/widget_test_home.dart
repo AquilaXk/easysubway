@@ -689,8 +689,8 @@ void _registerHomeWidgetTests() {
     expect(find.byKey(const Key('mapRegionTabs')), findsOneWidget);
     expectNoForbiddenUserCopy(tester);
     expect(find.byKey(const Key('networkMapLineFilter')), findsNothing);
-    expect(find.byKey(const Key('networkMapZoomInButton')), findsNothing);
-    expect(find.byKey(const Key('networkMapZoomOutButton')), findsNothing);
+    expect(find.byKey(const Key('networkMapZoomInButton')), findsOneWidget);
+    expect(find.byKey(const Key('networkMapZoomOutButton')), findsOneWidget);
     expect(find.byKey(const Key('networkMapOverviewButton')), findsNothing);
     expect(find.byKey(const Key('networkMapLocateButton')), findsNothing);
     expect(find.byKey(const Key('networkMapListButton')), findsNothing);
@@ -753,6 +753,34 @@ void _registerHomeWidgetTests() {
 
     expect(find.byType(JourneySearchScreen), findsOneWidget);
     expect(find.byKey(const Key('homeBottomNavigationBar')), findsNothing);
+    expect(
+      tester
+          .widget<JourneySearchScreen>(find.byType(JourneySearchScreen))
+          .mobilityType,
+      'WHEELCHAIR',
+    );
+  });
+
+  testWidgets('길찾기 화면의 1탭 이동유형 프리셋 변경이 홈 shell 경로 이동유형 상태를 갱신한다', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        repository: FakeStationSearchRepository(),
+        reportRepository: FakeFacilityReportRepository(),
+        favoriteRepository: FakeFavoriteStationRepository(),
+        favoriteFacilityRepository: FakeFavoriteFacilityRepository(),
+        favoriteRouteRepository: FakeFavoriteRouteRepository(),
+        notificationRepository: FakeNotificationSettingsRepository(),
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _openJourneySearchScreen(tester);
+    await tester.tap(find.byKey(const Key('journey-mobility-preset-stepFree')));
+    await tester.pumpAndSettle();
+
     expect(
       tester
           .widget<JourneySearchScreen>(find.byType(JourneySearchScreen))

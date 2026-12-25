@@ -304,11 +304,7 @@ void main() {
           onboardingState: const OnboardingState.completed(
             result: OnboardingResult(
               preset: MobilityPreset.standard,
-              preferences: OnboardingViewPreferences(
-                largeTextEnabled: false,
-                highContrastEnabled: true,
-                simpleViewEnabled: false,
-              ),
+              preferences: OnboardingViewPreferences(highContrastEnabled: true),
             ),
           ),
         ),

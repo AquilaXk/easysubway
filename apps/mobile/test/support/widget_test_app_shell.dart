@@ -655,9 +655,7 @@ void _registerAppShellWidgetTests() {
         notificationRepository: FakeNotificationSettingsRepository(),
         initialOnboardingState: _completedOnboardingStateWithPreferences(
           preferences: const OnboardingViewPreferences(
-            largeTextEnabled: false,
             highContrastEnabled: true,
-            simpleViewEnabled: true,
           ),
         ),
       ),
@@ -730,9 +728,7 @@ void _registerAppShellWidgetTests() {
           notificationRepository: FakeNotificationSettingsRepository(),
           initialOnboardingState: _completedOnboardingStateWithPreferences(
             preferences: const OnboardingViewPreferences(
-              largeTextEnabled: false,
               highContrastEnabled: false,
-              simpleViewEnabled: false,
             ),
           ),
         ),

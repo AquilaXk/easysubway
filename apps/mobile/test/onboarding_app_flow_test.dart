@@ -182,11 +182,7 @@ void main() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.stepFree,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: true,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: true),
       ),
     );
 
@@ -207,9 +203,7 @@ void main() {
       initialResult: const OnboardingResult(
         preset: MobilityPreset.standard,
         preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
           highContrastEnabled: false,
-          simpleViewEnabled: true,
           transferWalkSpeedKmh: 6.0,
         ),
       ),
@@ -278,9 +272,7 @@ void main() {
       final home2 = tester.widget<HomeScreen>(find.byType(HomeScreen));
       final viewSave = home2.onViewPreferencesChanged(
         const OnboardingViewPreferences(
-          largeTextEnabled: false,
           highContrastEnabled: true,
-          simpleViewEnabled: true,
           excludedLineIds: ['airport'],
         ),
       );
@@ -302,18 +294,10 @@ void main() {
 
       final home3 = tester.widget<HomeScreen>(find.byType(HomeScreen));
       final firstSave = home3.onViewPreferencesChanged(
-        const OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: true,
-          simpleViewEnabled: true,
-        ),
+        const OnboardingViewPreferences(highContrastEnabled: true),
       );
       final queuedSave = home3.onViewPreferencesChanged(
-        const OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: false,
-        ),
+        const OnboardingViewPreferences(highContrastEnabled: false),
       );
       await tester.pump();
       await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));

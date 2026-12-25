@@ -197,9 +197,7 @@ void _registerSettingsWidgetTests() {
           notificationRepository: FakeNotificationSettingsRepository(),
           initialOnboardingState: _completedOnboardingStateWithPreferences(
             preferences: const OnboardingViewPreferences(
-              largeTextEnabled: false,
               highContrastEnabled: false,
-              simpleViewEnabled: false,
             ),
           ),
         ),
@@ -239,9 +237,7 @@ void _registerSettingsWidgetTests() {
           notificationRepository: FakeNotificationSettingsRepository(),
           initialOnboardingState: _completedOnboardingStateWithPreferences(
             preferences: const OnboardingViewPreferences(
-              largeTextEnabled: false,
               highContrastEnabled: true,
-              simpleViewEnabled: false,
             ),
           ),
         ),
@@ -328,9 +324,7 @@ void _registerSettingsWidgetTests() {
           notificationRepository: FakeNotificationSettingsRepository(),
           initialOnboardingState: _completedOnboardingStateWithPreferences(
             preferences: const OnboardingViewPreferences(
-              largeTextEnabled: false,
               highContrastEnabled: true,
-              simpleViewEnabled: false,
             ),
           ),
         ),
@@ -365,7 +359,7 @@ void _registerSettingsWidgetTests() {
       final readingHeader = tester.widget<ColoredBox>(
         find.byKey(const Key('settingsSectionHeader-화면 및 접근성')),
       );
-      expect(readingHeader.color, EasySubwayAccessibleColors.scaffoldSurface);
+      expect(readingHeader.color, EasySubwayColorPrimitives.neutralWhite);
       final settingsSectionDividers = tester.widgetList<Divider>(
         find.descendant(
           of: find.byKey(const Key('settingsScreen')),
@@ -373,13 +367,13 @@ void _registerSettingsWidgetTests() {
         ),
       );
       final contentDividers = settingsSectionDividers
-          .where((divider) => divider.color == EasySubwayAccessibleColors.line)
+          .where(
+            (divider) =>
+                divider.color == EasySubwayAccessibleColors.highContrastText &&
+                divider.key == null,
+          )
           .toList();
-      expect(contentDividers, hasLength(4));
-      expect(
-        contentDividers,
-        everyElement(predicate<Divider>((divider) => divider.key == null)),
-      );
+      expect(contentDividers, hasLength(3));
       expect(find.byIcon(Icons.directions_walk), findsNothing);
       expect(find.byIcon(Icons.visibility_outlined), findsNothing);
       expect(find.byIcon(Icons.contrast), findsNothing);
@@ -400,7 +394,7 @@ void _registerSettingsWidgetTests() {
       expect(find.text('천천히'), findsWidgets);
       expect(find.text('큰 글자'), findsNothing);
       expect(find.text('고대비'), findsOneWidget);
-      expect(find.text('간편 보기'), findsOneWidget);
+      expect(find.text('간편 보기'), findsNothing);
       expect(
         EasySubwayAccessibleColors.brandSignature,
         const Color(0xFF5C6BC0),
@@ -427,7 +421,7 @@ void _registerSettingsWidgetTests() {
           .singleWhere((widget) => widget.value);
       expect(
         activeSettingsSwitch.activeTrackColor,
-        EasySubwayAccessibleColors.brandSignature,
+        EasySubwayAccessibleColors.highContrastPrimary,
       );
       expect(find.textContaining('데이터팩'), findsNothing);
       expect(find.textContaining('실기기 QA'), findsNothing);
@@ -435,12 +429,6 @@ void _registerSettingsWidgetTests() {
       expect(
         settingsActionSemantics(
           '천천히',
-        ).getSemanticsData().hasAction(SemanticsAction.tap),
-        isTrue,
-      );
-      expect(
-        settingsActionSemantics(
-          '간편 보기, 꺼짐, 두 번 탭해 켜기',
         ).getSemanticsData().hasAction(SemanticsAction.tap),
         isTrue,
       );
@@ -841,11 +829,7 @@ void _registerSettingsWidgetTests() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: false),
       ),
     );
 
@@ -861,30 +845,23 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     expect(find.byKey(const Key('largeTextSettingsButton')), findsNothing);
+    expect(find.byKey(const Key('simpleViewSettingsButton')), findsNothing);
     expect(find.text('큰 글자'), findsNothing);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
-    await tester.pumpAndSettle();
 
-    expect(onboardingStore.saveCount, 2);
-    expect(onboardingStore.savedResult?.preferences.largeTextEnabled, isFalse);
+    expect(onboardingStore.saveCount, 1);
     expect(
       onboardingStore.savedResult?.preferences.highContrastEnabled,
       isTrue,
     );
-    expect(onboardingStore.savedResult?.preferences.simpleViewEnabled, isFalse);
     expect(find.text('큰 글자'), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('고대비, 켜짐, .*두 번 탭해 끄기')),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel(RegExp('간편 보기, 꺼짐, .*두 번 탭해 켜기')),
       findsOneWidget,
     );
     await tester.binding.handlePopRoute();
@@ -906,17 +883,14 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     expect(find.byKey(const Key('largeTextSettingsButton')), findsNothing);
+    expect(find.byKey(const Key('simpleViewSettingsButton')), findsNothing);
     expect(find.text('큰 글자'), findsNothing);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     expect(
       find.bySemanticsLabel(RegExp('고대비, 켜짐, .*두 번 탭해 끄기')),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel(RegExp('간편 보기, 꺼짐, .*두 번 탭해 켜기')),
       findsOneWidget,
     );
   });
@@ -932,11 +906,7 @@ void _registerSettingsWidgetTests() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: false),
       ),
       saveError: StateError('save failed'),
     );
@@ -953,14 +923,13 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pumpAndSettle();
 
     expect(onboardingStore.saveCount, 1);
-    expect(onboardingStore.savedResult?.preferences.largeTextEnabled, isFalse);
     expect(
       onboardingStore.savedResult?.preferences.highContrastEnabled,
       isFalse,
@@ -1109,11 +1078,7 @@ void _registerSettingsWidgetTests() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: false),
       ),
       saveCompleters: [firstSave, latestSave],
     );
@@ -1130,22 +1095,18 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
+    await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
 
     expect(onboardingStore.saveCount, 1);
     expect(find.text('큰 글자'), findsNothing);
     expect(
-      find.bySemanticsLabel(RegExp('고대비, 켜짐, .*두 번 탭해 끄기')),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel(RegExp('간편 보기, 꺼짐, .*두 번 탭해 켜기')),
+      find.bySemanticsLabel(RegExp('고대비, 꺼짐, .*두 번 탭해 켜기')),
       findsOneWidget,
     );
 
@@ -1155,12 +1116,10 @@ void _registerSettingsWidgetTests() {
     latestSave.complete();
     await tester.pumpAndSettle();
 
-    expect(onboardingStore.savedResult?.preferences.largeTextEnabled, isFalse);
     expect(
       onboardingStore.savedResult?.preferences.highContrastEnabled,
-      isTrue,
+      isFalse,
     );
-    expect(onboardingStore.savedResult?.preferences.simpleViewEnabled, isFalse);
   });
 
   testWidgets('설정 화면 보기 옵션 첫 저장 실패 뒤에도 마지막 값을 유지한다', (tester) async {
@@ -1176,11 +1135,7 @@ void _registerSettingsWidgetTests() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: false),
       ),
       saveCompleters: [firstSave, latestSave],
     );
@@ -1197,12 +1152,12 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
+    await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
 
     firstSave.completeError(StateError('first save failed'));
@@ -1212,19 +1167,13 @@ void _registerSettingsWidgetTests() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(onboardingStore.savedResult?.preferences.largeTextEnabled, isFalse);
     expect(
       onboardingStore.savedResult?.preferences.highContrastEnabled,
-      isTrue,
+      isFalse,
     );
-    expect(onboardingStore.savedResult?.preferences.simpleViewEnabled, isFalse);
     expect(find.text('큰 글자'), findsNothing);
     expect(
-      find.bySemanticsLabel(RegExp('고대비, 켜짐, .*두 번 탭해 끄기')),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel(RegExp('간편 보기, 꺼짐, .*두 번 탭해 켜기')),
+      find.bySemanticsLabel(RegExp('고대비, 꺼짐, .*두 번 탭해 켜기')),
       findsOneWidget,
     );
     expect(find.text('설정을 저장하지 못했어요. 이전 값으로 되돌렸어요.'), findsNothing);
@@ -1243,11 +1192,7 @@ void _registerSettingsWidgetTests() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: false),
       ),
       saveCompleters: [firstSave, latestSave],
     );
@@ -1264,12 +1209,12 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
+    await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
 
     firstSave.complete();
@@ -1279,19 +1224,13 @@ void _registerSettingsWidgetTests() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(onboardingStore.savedResult?.preferences.largeTextEnabled, isFalse);
     expect(
       onboardingStore.savedResult?.preferences.highContrastEnabled,
       isTrue,
     );
-    expect(onboardingStore.savedResult?.preferences.simpleViewEnabled, isTrue);
     expect(find.text('큰 글자'), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('고대비, 켜짐, .*두 번 탭해 끄기')),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel(RegExp('간편 보기, 켜짐, .*두 번 탭해 끄기')),
       findsOneWidget,
     );
     expect(find.text('설정을 저장하지 못했어요. 이전 값으로 되돌렸어요.'), findsOneWidget);
@@ -1312,11 +1251,7 @@ void _registerSettingsWidgetTests() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: false),
       ),
       saveCompleters: [firstSave, latestSave],
     );
@@ -1333,12 +1268,12 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
+    await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
 
     firstSave.completeError(StateError('first save failed'));
@@ -1348,12 +1283,10 @@ void _registerSettingsWidgetTests() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(onboardingStore.savedResult?.preferences.largeTextEnabled, isFalse);
     expect(
       onboardingStore.savedResult?.preferences.highContrastEnabled,
       isFalse,
     );
-    expect(onboardingStore.savedResult?.preferences.simpleViewEnabled, isTrue);
     expect(find.text('큰 글자'), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('고대비, 꺼짐, .*두 번 탭해 켜기')),
@@ -1368,11 +1301,7 @@ void _registerSettingsWidgetTests() {
     final onboardingStore = MemoryOnboardingResultStore(
       initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: OnboardingViewPreferences(
-          largeTextEnabled: false,
-          highContrastEnabled: false,
-          simpleViewEnabled: true,
-        ),
+        preferences: OnboardingViewPreferences(highContrastEnabled: false),
       ),
       saveCompleters: [firstSave, latestSave],
     );
@@ -1389,7 +1318,7 @@ void _registerSettingsWidgetTests() {
 
     await _openSettingsScreen(tester);
     await tester.ensureVisible(
-      find.byKey(const Key('simpleViewSettingsButton')),
+      find.byKey(const Key('highContrastSettingsButton')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
@@ -1416,12 +1345,10 @@ void _registerSettingsWidgetTests() {
 
     expect(onboardingStore.savedResult?.preset, MobilityPreset.stepFree);
     expect(find.text('휠체어 이용'), findsWidgets);
-    expect(onboardingStore.savedResult?.preferences.largeTextEnabled, isFalse);
     expect(
       onboardingStore.savedResult?.preferences.highContrastEnabled,
       isTrue,
     );
-    expect(onboardingStore.savedResult?.preferences.simpleViewEnabled, isTrue);
   });
 
   testWidgets('설정 화면 보기 옵션은 시스템 글자 크기에서도 스위치를 조작할 수 있다', (tester) async {
@@ -1441,9 +1368,7 @@ void _registerSettingsWidgetTests() {
         favoriteRepository: FakeFavoriteStationRepository(),
         initialOnboardingState: _completedOnboardingStateWithPreferences(
           preferences: const OnboardingViewPreferences(
-            largeTextEnabled: false,
             highContrastEnabled: true,
-            simpleViewEnabled: false,
           ),
         ),
       ),
@@ -1453,9 +1378,9 @@ void _registerSettingsWidgetTests() {
     await _openSettingsScreen(tester);
 
     expect(find.byKey(const Key('largeTextSettingsButton')), findsNothing);
+    expect(find.byKey(const Key('simpleViewSettingsButton')), findsNothing);
     expect(find.text('큰 글자'), findsNothing);
     expect(find.byKey(const Key('highContrastSettingsButton')), findsOneWidget);
-    expect(find.byKey(const Key('simpleViewSettingsButton')), findsOneWidget);
     // 알림 미구현 고지 섹션은 제거됐다(#1570). 알림 저장소가 없으면 섹션 자체가 없다.
     expect(find.byKey(const Key('settingsSection-notification')), findsNothing);
     expect(find.text('알림은 아직 사용할 수 없어요'), findsNothing);

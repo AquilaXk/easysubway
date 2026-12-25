@@ -97,7 +97,6 @@ class HomeScreen extends StatefulWidget {
     required this.onViewPreferencesChanged,
     required this.recentRoutesFuture,
     this.viewPreferences = const OnboardingViewPreferences.defaults(),
-    this.simpleViewEnabled = true,
     this.facilityReportDraftTargetStore,
     this.bundledDataPackStale = false,
     String? initialMobilityType,
@@ -137,7 +136,6 @@ class HomeScreen extends StatefulWidget {
   final Future<List<FavoriteRoute>>? recentRoutesFuture;
   final String initialMobilityType;
   final OnboardingViewPreferences viewPreferences;
-  final bool simpleViewEnabled;
   final FacilityReportDraftTargetStore? facilityReportDraftTargetStore;
   final bool bundledDataPackStale;
 
@@ -497,6 +495,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         autoSearchOnReady: true,
         onSwapOriginDestination: _routeDraftController.swapOriginDestination,
         onClearWaypoint: _routeDraftController.clearWaypoint,
+        onMobilityPresetChanged: (preset) {
+          setState(() {
+            _routeTabMobilityType = mobilityPresetRepresentativeMobilityType(
+              preset,
+            );
+          });
+        },
         mobilityType: _routeTabMobilityType ?? initialMobilityType,
         initialWalkingPace: _walkingPace,
         excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),
@@ -518,6 +523,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             repository: repository,
             reportRepository: reportRepository,
             favoriteRepository: favoriteRepository,
+            favoriteFacilityRepository: favoriteFacilityRepository,
             bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
             realtimeRepository: realtimeRepository,
             networkMapRepository: widget.networkMapRepository,
@@ -540,6 +546,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             repository: repository,
             reportRepository: reportRepository,
             favoriteRepository: favoriteRepository,
+            favoriteFacilityRepository: favoriteFacilityRepository,
             bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
             realtimeRepository: realtimeRepository,
             networkMapRepository: widget.networkMapRepository,
@@ -634,6 +641,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     timetableRepository: widget.timetableRepository,
                     reportRepository: reportRepository,
                     favoriteRepository: favoriteRepository,
+                    favoriteFacilityRepository: favoriteFacilityRepository,
                     adRepository: adRepository,
                     searchHistoryRepository: searchHistoryRepository,
                     facilityReportDraftTargetStore:

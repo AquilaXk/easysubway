@@ -64,39 +64,51 @@ ThemeData _themeForPreferences(
       ? EasySubwayDarkColors.highContrastPrimary
       : EasySubwayAccessibleColors.highContrastPrimary;
   final onPrimary = isDark ? black : white;
-  // 라이트 고대비는 기존 화면 토큰(흰 표면·연회색 스캐폴드)을 유지하고,
-  // 다크 고대비만 검은 표면·흰 잉크로 뒤집는다.
-  final palette = isDark
-      ? basePalette.copyWith(
-          ink: ink,
-          inkSecondary: ink,
-          inkMuted: secondary,
-          line: ink,
-          surface: surface,
-          scaffold: surface,
-          accent: primary,
-          accentPressed: primary,
-          onPrimary: onPrimary,
-          onLine: white,
-          surfaceSubtle: surface,
-          surfaceBrandChrome: surface,
-          surfaceBrand: surface,
-          surfaceBrandStrong: surface,
-          surfaceSignature: surface,
-          interactionSecondarySurface: surface,
-          interactionSecondaryBorder: ink,
-          interactionOnBrand: primary,
-          interactionOnSignatureBorder: primary,
-          focusDefault: primary,
-          focusOnSignature: primary,
-          decorativeDivider: ink,
-          topBarSurface: surface,
-          topBarForeground: ink,
-          highContrastText: ink,
-          highContrastPrimary: primary,
-          highContrastSecondary: secondary,
-        )
-      : basePalette;
+  final baseTokens =
+      baseTheme.extension<EasySubwayTokens>() ??
+      (isDark ? EasySubwayTokens.dark : EasySubwayTokens.light);
+  final tokens = baseTokens.copyWith(
+    ink: ink,
+    inkSecondary: ink,
+    inkMuted: secondary,
+    line: ink,
+    surface: surface,
+    scaffold: surface,
+    accent: primary,
+  );
+  // 라이트·다크 모두 고대비 팔레트를 적용한다. 라이트는 순백 표면·순흑 잉크·
+  // 강한 테두리·고대비 프라이머리, 다크는 순흑 표면·순백 잉크로 대비를 높인다.
+  final palette = basePalette.copyWith(
+    ink: ink,
+    inkSecondary: ink,
+    inkMuted: secondary,
+    line: ink,
+    surface: surface,
+    scaffold: surface,
+    accent: primary,
+    accentPressed: isDark ? primary : black,
+    onPrimary: onPrimary,
+    onLine: white,
+    surfaceSubtle: surface,
+    surfaceBrandChrome: surface,
+    surfaceBrand: surface,
+    surfaceBrandStrong: surface,
+    surfaceSignature: isDark ? surface : primary,
+    interactionSecondarySurface: surface,
+    interactionSecondaryBorder: ink,
+    interactionOnBrand: primary,
+    interactionOnSignatureBorder: primary,
+    focusDefault: primary,
+    focusOnSignature: primary,
+    decorativeDivider: ink,
+    switchActiveTrack: primary,
+    switchInactiveTrack: secondary,
+    topBarSurface: isDark ? surface : primary,
+    topBarForeground: isDark ? ink : onPrimary,
+    highContrastText: ink,
+    highContrastPrimary: primary,
+    highContrastSecondary: secondary,
+  );
   final colorScheme = baseTheme.colorScheme.copyWith(
     brightness: isDark ? Brightness.dark : Brightness.light,
     primary: primary,
@@ -115,11 +127,7 @@ ThemeData _themeForPreferences(
 
   return baseTheme.copyWith(
     colorScheme: colorScheme,
-    extensions: [
-      baseTheme.extension<EasySubwayTokens>() ??
-          (isDark ? EasySubwayTokens.dark : EasySubwayTokens.light),
-      palette,
-    ],
+    extensions: [tokens, palette],
     scaffoldBackgroundColor: surface,
     appBarTheme: baseTheme.appBarTheme.copyWith(
       backgroundColor: surface,
