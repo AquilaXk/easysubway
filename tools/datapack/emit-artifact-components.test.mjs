@@ -241,7 +241,10 @@ test("server-route-bundle은 current #8/#9 evidence를 accessibility bytes에만
   db.exec(await readFile(path.join(fixtureRoot, "tools/datapack/schema/catalog-schema.sql"), "utf8"));
   db.exec("INSERT INTO operators VALUES('o1','운영사','Operator'); INSERT INTO lines(id,operator_id,name_ko,name_en,color) VALUES('l1','o1','1호선','Line 1','#123456'); INSERT INTO stations(id,name_ko,name_en,normalized_name,region) VALUES('s1','가역','Ga','가역','수도권'),('s2','나역','Na','나역','수도권'); INSERT INTO station_aliases(station_id,alias,normalized_alias) VALUES('s1','가','가'); INSERT INTO station_lines(station_id,line_id,line_sequence) VALUES('s1','l1',1),('s2','l1',2); INSERT INTO network_edges(id,from_node_id,to_node_id,duration_seconds,distance_meters,edge_type,service_pattern,service_class) VALUES('walkway-s1','s1:l1','s1:l1',0,0,'WALKWAY','','SUBWAY'),('ride-s1-s2','s1:l1','s2:l1',120,1000,'RIDE','LOCAL','SUBWAY'); INSERT INTO realtime_provider_line_mappings(provider_id,provider_line_id,line_id,source_id) VALUES('p','pl','l1','source'); INSERT INTO realtime_provider_station_mappings(provider_id,provider_line_id,provider_station_id,station_id,line_id,source_id) VALUES('p','pl','ps','s1','l1','source'); INSERT INTO station_pathway_nodes(id,station_id,line_id,node_type,label) VALUES('path-null','s1',NULL,'CONCOURSE','대합실'); INSERT INTO route_map_positions(station_id,line_id,region,x,y,label_dx,label_dy,label_polygon,up_path,down_path,source_id,source_name,source_url,license,license_status) VALUES('s1','l1','수도권',1,2,0,0,'raw polygon','','','source','source','https://example.test','license','PASS'),('s2','l1','수도권',3,4,0,0,'raw polygon','','','source','source','https://example.test','license','PASS'); INSERT INTO route_map_line_tracks(region,line_id,track_index,path,svg_color,source_id,source_name,source_url,license,license_status) VALUES('수도권','l1',1,'M0','#abcdef','source','source','https://example.test','license','PASS');");
   db.exec("UPDATE network_edges SET accessibility_status='UNAVAILABLE' WHERE id='ride-s1-s2'");
-  db.exec("INSERT INTO station_exits(id,station_id,exit_number) VALUES('s1-exit-1','s1','1')");
+  db.exec("UPDATE stations SET name_ja='ガ駅', name_zh_hans='加站', name_zh_hant='加站', importance_score=4.5 WHERE id='s1'");
+  db.exec("INSERT INTO station_exits(id,station_id,exit_number,description,latitude,longitude,has_elevator_connection) VALUES('s1-exit-1','s1','1','북쪽 출구',37.5,127.0,1)");
+  db.exec("INSERT INTO station_congestion_sources(source_snapshot_id,dataset_label,captured_at,attribution) VALUES('cong-snap-1','혼잡도 테스트','2026-10-01T00:00:00Z','서울교통공사')");
+  db.exec("INSERT INTO station_congestion_stats(station_id,line_id,direction,day_type,slot_start_minute,congestion_permille,source_snapshot_id) VALUES('s1','l1','UP','WEEKDAY',480,650,'cong-snap-1')");
   db.exec("INSERT INTO operators VALUES('seoul-metro','서울교통공사','Seoul Metro'); INSERT INTO lines(id,operator_id,name_ko,name_en,color) VALUES('seoul-2','seoul-metro','2호선','Line 2','#00aa00'); INSERT INTO stations(id,name_ko,name_en,normalized_name,region) VALUES('station-b35616704ce3','검증역','Terminal','검증역','수도권'); INSERT INTO station_lines(station_id,line_id,line_sequence) VALUES('station-b35616704ce3','seoul-2',1); INSERT INTO network_edges(id,from_node_id,to_node_id,duration_seconds,distance_meters,edge_type,service_pattern,service_class,accessibility_status) VALUES('walkway-terminal','station-b35616704ce3:seoul-2','station-b35616704ce3:seoul-2',0,0,'WALKWAY','','SUBWAY','AVAILABLE');");
   db.close();
   await cp("tools/datapack/source-candidates.json", path.join(fixtureRoot, "tools/datapack/source-candidates.json"));
@@ -644,16 +647,32 @@ test("server-route-bundle은 current #8/#9 evidence를 accessibility bytes에만
   assert.equal(catalogManifest.payloadSha256, await payloadDigest(catalogRoot));
   assert.equal((await readFile(path.join(catalogRoot, "payload/catalog.sqlite"))).readUInt32BE(96), 3053000);
   const catalog = new DatabaseSync(path.join(catalogRoot, "payload/catalog.sqlite"), { readOnly: true });
-  assert.deepEqual(catalog.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name COLLATE BINARY").all().map((row) => row.name), ["lines", "station_aliases", "station_contacts", "station_lines", "stations", "transfer_guide_sources", "transfer_guide_steps"]);
-  assert.deepEqual(catalog.prepare("PRAGMA table_info(stations)").all().map((column) => column.name), ["id", "name_ko", "name_en", "name_sub", "normalized_name", "region"]);
+  assert.deepEqual(catalog.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name COLLATE BINARY").all().map((row) => row.name), ["lines", "station_aliases", "station_congestion_sources", "station_congestion_stats", "station_contacts", "station_exits", "station_lines", "stations", "transfer_guide_sources", "transfer_guide_steps"]);
+  assert.deepEqual(catalog.prepare("PRAGMA table_info(stations)").all().map((column) => column.name), ["id", "name_ko", "name_en", "name_sub", "normalized_name", "region", "name_ja", "name_zh_hans", "name_zh_hant", "importance_score"]);
   assert.deepEqual(catalog.prepare("PRAGMA table_info(station_aliases)").all().map((column) => column.name), ["station_id", "alias", "normalized_alias"]);
   assert.deepEqual(catalog.prepare("PRAGMA table_info(lines)").all().map((column) => column.name), ["id", "name_ko", "name_en"]);
   assert.deepEqual(catalog.prepare("PRAGMA table_info(station_lines)").all().map((column) => column.name), ["station_id", "line_id", "station_code", "line_sequence"]);
+  assert.deepEqual(catalog.prepare("PRAGMA table_info(station_exits)").all().map((column) => column.name), ["id", "station_id", "exit_number", "description", "latitude", "longitude", "has_elevator_connection"]);
+  assert.deepEqual(catalog.prepare("PRAGMA table_info(station_congestion_stats)").all().map((column) => column.name), ["station_id", "line_id", "direction", "day_type", "slot_start_minute", "congestion_permille", "source_snapshot_id"]);
+  assert.deepEqual(catalog.prepare("PRAGMA table_info(station_congestion_sources)").all().map((column) => column.name), ["source_snapshot_id", "dataset_label", "captured_at", "attribution"]);
   assert.deepEqual(catalog.prepare("PRAGMA table_info(station_contacts)").all().map((column) => column.name), ["station_id", "line_id", "phone", "phone_raw", "source_snapshot_id"]);
   assert.deepEqual(catalog.prepare("PRAGMA table_info(transfer_guide_sources)").all().map((column) => column.name), ["source_snapshot_id", "dataset_label", "attribution", "raw_sha256"]);
   assert.deepEqual(catalog.prepare("PRAGMA table_info(transfer_guide_steps)").all().map((column) => column.name), ["station_id", "from_line_id", "from_prev_station_id", "to_line_id", "to_next_station_id", "step_order", "detail", "source_snapshot_id"]);
-  assert.deepEqual(catalog.prepare("SELECT id,name_ko,name_en,name_sub,normalized_name,region FROM stations ORDER BY id").all().map((row) => ({ ...row })), [{ id: "s1", name_ko: "가역", name_en: "Ga", name_sub: "", normalized_name: "가역", region: "수도권" }, { id: "s2", name_ko: "나역", name_en: "Na", name_sub: "", normalized_name: "나역", region: "수도권" }, { id: "station-b35616704ce3", name_ko: "검증역", name_en: "Terminal", name_sub: "", normalized_name: "검증역", region: "수도권" }]);
-  assert.equal(catalog.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('network_edges','transit_routes','transfer_rules','station_exits','fare_rules','operators')").all().length, 0);
+  assert.deepEqual(catalog.prepare("SELECT id,name_ko,name_en,name_sub,normalized_name,region,name_ja,name_zh_hans,name_zh_hant,importance_score FROM stations ORDER BY id").all().map((row) => ({ ...row })), [
+    { id: "s1", name_ko: "가역", name_en: "Ga", name_sub: "", normalized_name: "가역", region: "수도권", name_ja: "ガ駅", name_zh_hans: "加站", name_zh_hant: "加站", importance_score: 4.5 },
+    { id: "s2", name_ko: "나역", name_en: "Na", name_sub: "", normalized_name: "나역", region: "수도권", name_ja: "", name_zh_hans: "", name_zh_hant: "", importance_score: 0 },
+    { id: "station-b35616704ce3", name_ko: "검증역", name_en: "Terminal", name_sub: "", normalized_name: "검증역", region: "수도권", name_ja: "", name_zh_hans: "", name_zh_hant: "", importance_score: 0 },
+  ]);
+  assert.deepEqual(catalog.prepare("SELECT * FROM station_exits ORDER BY id").all().map((row) => ({ ...row })), [
+    { id: "s1-exit-1", station_id: "s1", exit_number: "1", description: "북쪽 출구", latitude: 37.5, longitude: 127, has_elevator_connection: 1 },
+  ]);
+  assert.deepEqual(catalog.prepare("SELECT * FROM station_congestion_stats ORDER BY station_id, line_id, direction, day_type, slot_start_minute").all().map((row) => ({ ...row })), [
+    { station_id: "s1", line_id: "l1", direction: "UP", day_type: "WEEKDAY", slot_start_minute: 480, congestion_permille: 650, source_snapshot_id: "cong-snap-1" },
+  ]);
+  assert.deepEqual(catalog.prepare("SELECT * FROM station_congestion_sources ORDER BY source_snapshot_id").all().map((row) => ({ ...row })), [
+    { source_snapshot_id: "cong-snap-1", dataset_label: "혼잡도 테스트", captured_at: "2026-10-01T00:00:00Z", attribution: "서울교통공사" },
+  ]);
+  assert.equal(catalog.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('network_edges','transit_routes','transfer_rules','fare_rules','operators')").all().length, 0);
   assert.equal(catalog.prepare("SELECT count(*) AS count FROM pragma_table_info('lines') WHERE name IN ('operator_id','color')").get().count, 0);
   catalog.close();
   const signingInput = JSON.parse(await readFile(path.join(temp, "one", "server-route-bundle/manifest.signing-input.json"), "utf8"));

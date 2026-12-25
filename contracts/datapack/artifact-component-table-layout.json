@@ -35,10 +35,11 @@
     "stationCatalogPack": {
       "payloadPaths": ["payload/catalog.sqlite"],
       "projections": {
-        "stations": ["id", "name_ko", "name_en", "name_sub", "normalized_name", "region"],
+        "stations": ["id", "name_ko", "name_en", "name_sub", "normalized_name", "region", "name_ja", "name_zh_hans", "name_zh_hant", "importance_score"],
         "station_aliases": ["station_id", "alias", "normalized_alias"],
         "lines": ["id", "name_ko", "name_en"],
         "station_lines": ["station_id", "line_id", "station_code", "line_sequence"],
+        "station_exits": ["id", "station_id", "exit_number", "description", "latitude", "longitude", "has_elevator_connection"],
         "station_congestion_stats": ["station_id", "line_id", "direction", "day_type", "slot_start_minute", "congestion_permille", "source_snapshot_id"],
         "station_congestion_sources": ["source_snapshot_id", "dataset_label", "captured_at", "attribution"],
         "station_contacts": ["station_id", "line_id", "phone", "phone_raw", "source_snapshot_id"],
