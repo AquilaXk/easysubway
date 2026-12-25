@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expandExternalStopTimes } from "./lib/external-stop-times.mjs";
 import { integrateRegionalTimetables } from "./lib/regional-timetable-integrator.mjs";
 import { assertLagIsContentEquivalent } from "./test-fixtures/ledger-lag-equivalence.mjs";
-import { HOLIDAYS_2026 } from "./materialize-incheon-timetable.mjs";
+import { HOLIDAYS_2026_2027 } from "./materialize-incheon-timetable.mjs";
 
 // #855: 대전·광주 시간표 통합(#814)이 공식 원천에 없는 도착 시각을 만들었다.
 // - 중간역 도착 = max(앞역 출발 + 30, 이 역 출발 - 20)
@@ -126,7 +126,7 @@ function integrateFromSources(finalPack) {
   const gwangju = loadRegion(GWANGJU);
   return integrateRegionalTimetables({
     finalPack,
-    holidayDates: HOLIDAYS_2026,
+    holidayDates: HOLIDAYS_2026_2027,
     daejeonTimetable: daejeon.timetable,
     daejeonAccessibility: daejeon.accessibility,
     gwangjuTimetable: gwangju.timetable,
@@ -177,7 +177,7 @@ test("대전: 원천 출발 시각 하나만 있는 역은 도착 = 출발 = 원
     observedAt: "2026-09-09T09:16:07.690Z",
     rows: daejeonRows,
   };
-  const integrated = integrateRegionalTimetables({ finalPack, holidayDates: HOLIDAYS_2026, daejeonTimetable, daejeonAccessibility });
+  const integrated = integrateRegionalTimetables({ finalPack, holidayDates: HOLIDAYS_2026_2027, daejeonTimetable, daejeonAccessibility });
   const daejeonTripIds = new Set(integrated.transitTrips.filter(({ sourceId }) => sourceId === DAEJEON.sourceId).map(({ id }) => id));
   const stops = integrated.transitStopTimes.filter(({ tripId }) => daejeonTripIds.has(tripId));
   const stationId = (code) => `st-${DAEJEON.lineId}-${DAEJEON_SYNTHETIC_STATIONS.findIndex(([c]) => c === code)}`;
@@ -226,7 +226,7 @@ test("광주: 원천 시각 하나만 있는 역은 도착 = 출발 = 원천 값
     capturedAt: "2026-07-20T12:12:41.584Z",
     rows: gwangjuRows,
   };
-  const integrated = integrateRegionalTimetables({ finalPack, holidayDates: HOLIDAYS_2026, gwangjuTimetable, gwangjuAccessibility });
+  const integrated = integrateRegionalTimetables({ finalPack, holidayDates: HOLIDAYS_2026_2027, gwangjuTimetable, gwangjuAccessibility });
   const gwangjuTripIds = new Set(integrated.transitTrips.filter(({ sourceId }) => sourceId === GWANGJU.sourceId).map(({ id }) => id));
   const stops = integrated.transitStopTimes.filter(({ tripId }) => gwangjuTripIds.has(tripId));
   const stationId = (code) => `st-${GWANGJU.lineId}-${GWANGJU_SYNTHETIC_STATIONS.findIndex(([c]) => c === code)}`;

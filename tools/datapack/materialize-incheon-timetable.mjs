@@ -31,12 +31,19 @@ const EXPECTED = Object.freeze({
   stopTimes: 40_898,
   calendars: 4,
 });
-// 수도권 2026 공휴일. 토요일이 HOLI service에 포함되므로 평일 공휴일만 WEEK 제거·HOLI 추가.
+// 수도권 2026·2027 공식 KASI 공휴일. 토요일이 HOLI service에 포함되므로 평일 공휴일만 WEEK 제거·HOLI 추가.
 export const HOLIDAYS_2026 = Object.freeze([
   "20260101", "20260216", "20260217", "20260218", "20260301", "20260302", "20260501",
   "20260505", "20260524", "20260525", "20260603", "20260606", "20260717", "20260815",
   "20260817", "20260924", "20260925", "20260926", "20261003", "20261005", "20261009", "20261225",
 ]);
+export const HOLIDAYS_2027 = Object.freeze([
+  "20270101", "20270206", "20270207", "20270208", "20270209", "20270301", "20270501",
+  "20270503", "20270505", "20270513", "20270606", "20270717", "20270719", "20270815",
+  "20270816", "20270914", "20270915", "20270916", "20271003", "20271004", "20271009",
+  "20271011", "20271225", "20271227",
+]);
+export const HOLIDAYS_2026_2027 = Object.freeze([...HOLIDAYS_2026, ...HOLIDAYS_2027]);
 
 function serviceIdFor(lineNumber, dayCode) {
   return `incheon-line${lineNumber}-${DAY_LABEL[dayCode]}-2026`;
@@ -351,15 +358,15 @@ function addCalendars(pack, line) {
     withProvenance({
       serviceId: serviceIdFor(number, "WEEK"),
       monday: true, tuesday: true, wednesday: true, thursday: true, friday: true,
-      saturday: false, sunday: false, startDate: "20260101", endDate: "20261231",
+      saturday: false, sunday: false, startDate: "20260101", endDate: "20271231",
     }, provenance),
     withProvenance({
       serviceId: serviceIdFor(number, "HOLI"),
       monday: false, tuesday: false, wednesday: false, thursday: false, friday: false,
-      saturday: true, sunday: true, startDate: "20260101", endDate: "20261231",
+      saturday: true, sunday: true, startDate: "20260101", endDate: "20271231",
     }, provenance),
   );
-  for (const date of HOLIDAYS_2026) {
+  for (const date of HOLIDAYS_2026_2027) {
     const weekday = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T00:00:00Z`).getUTCDay();
     pack.serviceCalendarDates.push(
       withProvenance({ serviceId: serviceIdFor(number, "HOLI"), date, exceptionType: 1 }, provenance, "GENERATED"),

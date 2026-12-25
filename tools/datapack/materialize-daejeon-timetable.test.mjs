@@ -158,23 +158,39 @@ test("materialized pack 내용 전체가 immutable pack identity에 반영된다
   assert.notEqual(materializedPackContentHash(pack, "20260720"), materializedPackContentHash(changed, "20260720"));
 });
 
-test("공식 휴일 근거가 없는 연도의 timetable refresh는 fail closed한다", async () => {
-  const refreshed = structuredClone(await inputs());
-  refreshed.timetableSnapshot.observedAt = "2027-01-01T00:00:00.000Z";
-  const evidence = refreshed.inventory.sources.find(({ id }) => id === "daejeon-train-timetable")
+test("2027 timetable refresh는 공식 2027 KASI 공휴일 근거로 통과하고 미보유 연도(2028)는 fail closed한다", async () => {
+  const refreshed2027 = structuredClone(await inputs());
+  refreshed2027.timetableSnapshot.observedAt = "2027-01-01T00:00:00.000Z";
+  const evidence2027 = refreshed2027.inventory.sources.find(({ id }) => id === "daejeon-train-timetable")
     .scheduleAdmissionEvidence;
-  evidence.capturedAt = refreshed.timetableSnapshot.observedAt;
-  evidence.freshUntil = "2027-01-02T00:00:00.000Z";
+  evidence2027.capturedAt = refreshed2027.timetableSnapshot.observedAt;
+  evidence2027.freshUntil = "2027-01-02T00:00:00.000Z";
 
   assert.throws(() => materializeDaejeonTimetable({
-    ...refreshed,
+    ...refreshed2027,
     now: new Date("2027-01-01T00:01:00.000Z"),
   }), /capturedAt Asia\/Seoul date/);
 
-  evidence.snapshotId = "daejeon-train-timetable-20270101";
-  assert.throws(() => materializeDaejeonTimetable({
-    ...refreshed,
+  evidence2027.snapshotId = "daejeon-train-timetable-20270101";
+  const fixture2027 = materializeDaejeonTimetable({
+    ...refreshed2027,
     now: new Date("2027-01-01T00:01:00.000Z"),
+  });
+  assert.equal(fixture2027.packs[0].serviceCalendars.find(({ serviceId }) => serviceId === "daejeon-weekday-2026").endDate, "20271231");
+  assert.ok(fixture2027.packs[0].serviceCalendarDates.some(({ serviceId, date, exceptionType }) => (
+    serviceId === "daejeon-holiday-2026" && date === "20270101" && exceptionType === 1
+  )));
+
+  const refreshed2028 = structuredClone(await inputs());
+  refreshed2028.timetableSnapshot.observedAt = "2028-01-01T00:00:00.000Z";
+  const evidence2028 = refreshed2028.inventory.sources.find(({ id }) => id === "daejeon-train-timetable")
+    .scheduleAdmissionEvidence;
+  evidence2028.capturedAt = refreshed2028.timetableSnapshot.observedAt;
+  evidence2028.freshUntil = "2028-01-02T00:00:00.000Z";
+  evidence2028.snapshotId = "daejeon-train-timetable-20280101";
+  assert.throws(() => materializeDaejeonTimetable({
+    ...refreshed2028,
+    now: new Date("2028-01-01T00:01:00.000Z"),
   }), /supported service calendar year/);
 });
 

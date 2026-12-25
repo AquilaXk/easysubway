@@ -9,6 +9,7 @@ import {
   validateSnapshot as validateTopologySnapshot,
 } from "./materialize-daejeon-route-topology.mjs";
 import { DAEJEON_COVERAGE_OPERATIONS } from "./probe-daejeon-coverage-api.mjs";
+import { HOLIDAYS_2026_2027 } from "./materialize-incheon-timetable.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -16,7 +17,7 @@ const SOURCE_ID = "daejeon-train-timetable";
 const TOPOLOGY_SOURCE_ID = "daejeon-station-distance-fare";
 const LINE_ID = "line-7051a9c2525c";
 const PACK_ID = "nationwide-daejeon-schedule";
-const SUPPORTED_SERVICE_CALENDAR_YEAR = "2026";
+const SUPPORTED_SERVICE_CALENDAR_YEARS = Object.freeze(["2026", "2027"]);
 const SEOUL_DATE_FORMATTER = new Intl.DateTimeFormat("en", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -30,10 +31,12 @@ const SERVICE_BY_DAY_TYPE = Object.freeze({
   "0": "daejeon-weekday-2026",
   "1": "daejeon-holiday-2026",
 });
-const HOLIDAY_DATES_2026 = Object.freeze([
-  "20260101", "20260216", "20260217", "20260218", "20260302", "20260505", "20260525",
-  "20260603", "20260817", "20260924", "20260925", "20261005", "20261009", "20261225",
-]);
+const WEEKDAY_HOLIDAY_DATES = Object.freeze(
+  HOLIDAYS_2026_2027.filter((date) => {
+    const day = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T00:00:00Z`).getUTCDay();
+    return day !== 0 && day !== 6;
+  }),
+);
 
 export function materializeDaejeonTimetable({
   baseFixture,
@@ -50,8 +53,8 @@ export function materializeDaejeonTimetable({
   if (version !== capturedDate) {
     throw new Error(`${SOURCE_ID} snapshotId must match capturedAt Asia/Seoul date`);
   }
-  if (!capturedDate.startsWith(SUPPORTED_SERVICE_CALENDAR_YEAR)) {
-    throw new Error(`${SOURCE_ID} snapshotId must use supported service calendar year ${SUPPORTED_SERVICE_CALENDAR_YEAR}`);
+  if (!SUPPORTED_SERVICE_CALENDAR_YEARS.some((year) => capturedDate.startsWith(year))) {
+    throw new Error(`${SOURCE_ID} snapshotId must use supported service calendar year (${SUPPORTED_SERVICE_CALENDAR_YEARS.join(", ")})`);
   }
   const fixture = materializeDaejeonRouteTopology({
     baseFixture,
@@ -75,15 +78,15 @@ export function materializeDaejeonTimetable({
     withProvenance({
       serviceId: SERVICE_BY_DAY_TYPE["0"],
       monday: true, tuesday: true, wednesday: true, thursday: true, friday: true,
-      saturday: false, sunday: false, startDate: "20260101", endDate: "20261231",
+      saturday: false, sunday: false, startDate: "20260101", endDate: "20271231",
     }, provenance),
     withProvenance({
       serviceId: SERVICE_BY_DAY_TYPE["1"],
       monday: false, tuesday: false, wednesday: false, thursday: false, friday: false,
-      saturday: true, sunday: true, startDate: "20260101", endDate: "20261231",
+      saturday: true, sunday: true, startDate: "20260101", endDate: "20271231",
     }, provenance),
   );
-  pack.serviceCalendarDates.push(...HOLIDAY_DATES_2026.flatMap((date) => [
+  pack.serviceCalendarDates.push(...WEEKDAY_HOLIDAY_DATES.flatMap((date) => [
     withProvenance({ serviceId: SERVICE_BY_DAY_TYPE["1"], date, exceptionType: 1 }, provenance, "GENERATED"),
     withProvenance({ serviceId: SERVICE_BY_DAY_TYPE["0"], date, exceptionType: 2 }, provenance, "GENERATED"),
   ]));

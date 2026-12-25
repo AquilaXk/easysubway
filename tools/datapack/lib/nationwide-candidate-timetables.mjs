@@ -8,12 +8,13 @@ import { buildNationwideAssemblyInputs } from "./nationwide-assembly-binding.mjs
 import { routeEdgeSha256 } from "../evaluate-route-accessibility-edges.mjs";
 import { outOfStationTransferNetworkEdges } from "../build-datapack.mjs";
 import {
-  HOLIDAYS_2026,
+  HOLIDAYS_2026_2027,
   materializeIncheonTimetable,
 } from "../materialize-incheon-timetable.mjs";
 import { buildNationwidePlatformInfoMap } from "./nationwide-platform-resolver.mjs";
 import { isOfficialToiletSourceAdmitted } from "./kric-official-platform-info.mjs";
 import {
+  RETAINED_KASI_CALENDAR_WINDOW,
   holidayCalendarViolations,
   integrateRegionalTimetables,
   retainedKasiHolidayDates,
@@ -74,7 +75,11 @@ const EXTERNAL_TIMETABLE_SOURCE_IDS = Object.freeze([
 // #903: 코레일 6개 노선·역별 API 5개 노선의 노선별 적재 요약과 격리 행.
 export const OFFICIAL_LINE_TIMETABLE_REPORT_PATH = "tools/datapack/release/nationwide-official-line-timetable-report.json";
 // 공용 적재기 운행 달력과 격리 상한(수도권과 같은 값).
-const OFFICIAL_LINE_CALENDAR = Object.freeze({ startDate: "20260101", endDate: "20261231", maxQuarantineRatio: 0.05 });
+const OFFICIAL_LINE_CALENDAR = Object.freeze({
+  startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate,
+  endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate,
+  maxQuarantineRatio: 0.05,
+});
 
 export const REGIONAL_TIMETABLE_QUARANTINE_PATH = "tools/datapack/release/nationwide-regional-timetable-quarantine.json";
 
@@ -146,7 +151,7 @@ export function initializeNationwidePackAndOfficialTimetables({
     pack: finalPack,
     snapshot: capitalTimetable,
     inventorySource: exactInventorySource(sourceInventory, CAPITAL_TIMETABLE_SOURCE_ID),
-    holidayDates: HOLIDAYS_2026,
+    holidayDates: HOLIDAYS_2026_2027,
   });
   for (const [table, rows] of Object.entries(capitalSchedule.tables)) finalPack[table] = [...finalPack[table], ...rows];
   if (finalPack.sourceInventory.some(({ id }) => id === CAPITAL_TIMETABLE_SOURCE_ID)) {
@@ -166,7 +171,7 @@ export function initializeNationwidePackAndOfficialTimetables({
     ["stationLines", stationLinesInput, STATION_LINES_SERVICE_ID_PREFIX, STATION_LINES_TRIP_ID_PREFIX],
   ].map(([name, { provider, lineBindings }, serviceIdPrefix, tripIdPrefix]) => {
     const { quarantine, lineSummaries, ...tables } = materializeOfficialLineTimetables({
-      pack: finalPack, provider, lineBindings, serviceIdPrefix, tripIdPrefix, holidayDates: HOLIDAYS_2026, ...OFFICIAL_LINE_CALENDAR,
+      pack: finalPack, provider, lineBindings, serviceIdPrefix, tripIdPrefix, holidayDates: HOLIDAYS_2026_2027, ...OFFICIAL_LINE_CALENDAR,
     });
     for (const [table, rows] of Object.entries(tables)) finalPack[table] = [...finalPack[table], ...rows];
     return { name, provider, quarantine, lineSummaries };
@@ -247,8 +252,8 @@ export async function integrateRegionalAndRetainedGwangjuTimetables({
 }) {
   const regionalSchedule = integrateRegionalTimetables({
     finalPack,
-    // #919: 공휴일은 KASI 특일 정보 기준 목록(fetch-kasi 테스트가 2026년 원문과 같음을 고정)이다.
-    holidayDates: HOLIDAYS_2026,
+    // #919: 공휴일은 KASI 특일 정보 기준 목록(fetch-kasi 테스트가 2026·2027년 원문과 같음을 고정)이다.
+    holidayDates: HOLIDAYS_2026_2027,
     busanTimetable,
     busanAccessibility,
     daeguTimetable1,
@@ -468,6 +473,7 @@ export function finalizeNationwidePackAndExternalStopTimes({
   finalPack.version = "1";
   finalPack.url = "https://datapack.aquilaxk.site/catalog/nationwide-v1.sqlite.gz";
   finalPack.transferRules = transferRules;
+  finalPack.transitFeedInfo = [{ id: 1, feedEndDate: RETAINED_KASI_CALENDAR_WINDOW.endDate }];
   finalPack.metadata = {
     ...finalPack.metadata,
     activePack: "nationwide",
@@ -490,6 +496,7 @@ export function finalizeNationwidePackAndExternalStopTimes({
     transit_stop_times: finalPack.transitStopTimes.length,
     service_calendars: finalPack.serviceCalendars.length,
     service_calendar_dates: finalPack.serviceCalendarDates.length,
+    transit_feed_info: finalPack.transitFeedInfo.length,
     station_car_door_hints: finalPack.stationCarDoorHints?.length ?? 0,
   };
 

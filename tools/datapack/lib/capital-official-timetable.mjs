@@ -16,7 +16,7 @@ export const CAPITAL_TIMETABLE_TRIP_ID_PREFIX = "kc";
 // 노선별 격리 상한. 2026-10-03 실측 최대값은 신림선 4.74%(33/696)다(1호선 고정 집합 제외).
 export const CAPITAL_TIMETABLE_MAX_QUARANTINE_RATIO = 0.05;
 const CALENDAR_START = "20260101";
-const CALENDAR_END = "20261231";
+const CALENDAR_END = "20271231";
 
 // 4호선 pilot(kric-subway-timetable, 상록수·사당 2정차)은 공식 전 노선 시간표로 교체한다(QA 승인 2026-10-03).
 const LINE4_PILOT_SOURCE_ID = "kric-subway-timetable";

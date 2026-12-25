@@ -5,13 +5,14 @@ import { pathToFileURL } from "node:url";
 
 import { busanTimetableCounts } from "./collect-busan-timetable.mjs";
 import { busanRouteTopologyContentHash } from "./collect-busan-route-topology.mjs";
+import { HOLIDAYS_2026_2027 } from "./materialize-incheon-timetable.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const SOURCE_ID = "busan-transportation-timetable";
 const TOPOLOGY_SOURCE_ID = "busan-transportation-route-topology";
 const PACK_ID = "nationwide-busan-schedule";
 const FRESHNESS_MILLIS = 24 * 60 * 60 * 1_000;
-const SUPPORTED_SERVICE_CALENDAR_YEAR = "2026";
+const SUPPORTED_SERVICE_CALENDAR_YEARS = Object.freeze(["2026", "2027"]);
 const LINE_IDS = Object.freeze({
   "1": "line-ab1a041f6266",
   "2": "line-eb7b47920390",
@@ -23,11 +24,6 @@ const SERVICES = Object.freeze({
   "2": "busan-saturday-2026",
   "3": "busan-holiday-2026",
 });
-const HOLIDAYS_2026 = Object.freeze([
-  "20260101", "20260216", "20260217", "20260218", "20260302", "20260505", "20260525",
-  "20260603", "20260606", "20260815", "20260817", "20260924", "20260925", "20260926",
-  "20261003", "20261005", "20261009", "20261225",
-]);
 
 export function materializeBusanTimetable({
   baseFixture,
@@ -181,8 +177,8 @@ function requiredSource(inventory, snapshot, topologySnapshot, counts) {
   if (version !== compactSeoulDate(evidence.capturedAt)) {
     throw new Error(`${SOURCE_ID} snapshotId must match capturedAt Asia/Seoul date`);
   }
-  if (!version.startsWith(SUPPORTED_SERVICE_CALENDAR_YEAR)) {
-    throw new Error(`${SOURCE_ID} snapshotId must use supported service calendar year ${SUPPORTED_SERVICE_CALENDAR_YEAR}`);
+  if (!SUPPORTED_SERVICE_CALENDAR_YEARS.some((year) => version.startsWith(year))) {
+    throw new Error(`${SOURCE_ID} snapshotId must use supported service calendar year (${SUPPORTED_SERVICE_CALENDAR_YEARS.join(", ")})`);
   }
   const capturedAt = Date.parse(evidence.capturedAt);
   const freshUntil = Date.parse(evidence.freshUntil);
@@ -257,19 +253,20 @@ function addCalendars(pack, provenance) {
   pack.serviceCalendars.push(
     withProvenance({
       serviceId: SERVICES["1"], monday: true, tuesday: true, wednesday: true, thursday: true, friday: true,
-      saturday: false, sunday: false, startDate: "20260101", endDate: "20261231",
+      saturday: false, sunday: false, startDate: "20260101", endDate: "20271231",
     }, provenance),
     withProvenance({
       serviceId: SERVICES["2"], monday: false, tuesday: false, wednesday: false, thursday: false, friday: false,
-      saturday: true, sunday: false, startDate: "20260101", endDate: "20261231",
+      saturday: true, sunday: false, startDate: "20260101", endDate: "20271231",
     }, provenance),
     withProvenance({
       serviceId: SERVICES["3"], monday: false, tuesday: false, wednesday: false, thursday: false, friday: false,
-      saturday: false, sunday: true, startDate: "20260101", endDate: "20261231",
+      saturday: false, sunday: true, startDate: "20260101", endDate: "20271231",
     }, provenance),
   );
-  pack.serviceCalendarDates.push(...HOLIDAYS_2026.flatMap((date) => {
+  pack.serviceCalendarDates.push(...HOLIDAYS_2026_2027.flatMap((date) => {
     const day = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T00:00:00Z`).getUTCDay();
+    if (day === 0) return [];
     return [
       withProvenance({ serviceId: SERVICES["3"], date, exceptionType: 1 }, provenance, "GENERATED"),
       withProvenance({ serviceId: day === 6 ? SERVICES["2"] : SERVICES["1"], date, exceptionType: 2 }, provenance, "GENERATED"),

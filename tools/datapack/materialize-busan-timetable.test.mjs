@@ -193,16 +193,18 @@ test("Busan materializer binds admitted changed timetable counts and rejects mis
   }), /inventory evidence does not match snapshot/);
 });
 
-test("부산 2026 토요일 공휴일은 휴일 운행을 추가하고 토요일 운행을 제거한다", async () => {
+test("부산 2026·2027 토요일 공휴일은 휴일 운행을 추가하고 토요일 운행을 제거한다", async () => {
   const { fixture } = await inputs();
   const dates = fixture.packs[0].serviceCalendarDates
     .filter(({ sourceId }) => sourceId === "busan-transportation-timetable");
-  for (const date of ["20260606", "20260815", "20260926", "20261003"]) {
+  for (const date of ["20260606", "20260815", "20260926", "20261003", "20270206", "20270501", "20270717", "20271009", "20271225"]) {
     assert.ok(dates.some((row) => row.date === date
-      && row.serviceId === "busan-holiday-2026" && row.exceptionType === 1));
+      && row.serviceId === "busan-holiday-2026" && row.exceptionType === 1), date);
     assert.ok(dates.some((row) => row.date === date
-      && row.serviceId === "busan-saturday-2026" && row.exceptionType === 2));
+      && row.serviceId === "busan-saturday-2026" && row.exceptionType === 2), date);
   }
+  // 일요일 공휴일은 이미 휴일 달력(sunday=true)이므로 평일 제거 예외를 만들지 않는다.
+  assert.equal(dates.some((row) => row.date === "20270606"), false);
 });
 
 test("부산 timetable은 다음 날짜의 fresh snapshot ID를 허용한다", async () => {

@@ -27,12 +27,30 @@ function validCalendarDate(date) {
   return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10).replaceAll("-", "") === date;
 }
 
-// #919 리뷰 F2: 공휴일 판정의 독립 근거는 보관된 KASI 특일 정보 2026년 1~12월 원문이다(release/kasi-public-holiday-2026).
-const RETAINED_KASI_HOLIDAY_DIRECTORY = fileURLToPath(new URL("../release/kasi-public-holiday-2026/", import.meta.url));
+// #919 리뷰 F2: 공휴일 판정의 독립 근거는 보관된 KASI 특일 정보 2026·2027년 1~12월 원문이다(release/kasi-public-holiday-{2026,2027}).
+export const RETAINED_KASI_HOLIDAY_YEARS = Object.freeze([2026, 2027]);
+export const RETAINED_KASI_CALENDAR_WINDOW = Object.freeze({
+  startDate: `${RETAINED_KASI_HOLIDAY_YEARS[0]}0101`,
+  endDate: `${RETAINED_KASI_HOLIDAY_YEARS.at(-1)}1231`,
+});
+const RETAINED_KASI_HOLIDAY_DIRECTORIES = Object.freeze(
+  RETAINED_KASI_HOLIDAY_YEARS.map((year) => ({
+    year,
+    directory: fileURLToPath(new URL(`../release/kasi-public-holiday-${year}/`, import.meta.url)),
+  })),
+);
 
-/** 보관된 KASI 원문에서 도출한 공휴일 집합(YYYYMMDD 정렬). 달력 창(2026)을 넘기려면 원문을 먼저 다시 보관해야 한다. */
+/** 지정 연도(2026·2027)의 보관된 KASI 원문에서 도출한 공휴일 집합(YYYYMMDD 정렬). */
+export function retainedKasiHolidayDatesForYear(year) {
+  const entry = RETAINED_KASI_HOLIDAY_DIRECTORIES.find((item) => item.year === year);
+  if (!entry) throw new Error(`REGIONAL_TIMETABLE_HOLIDAY_YEAR_UNSUPPORTED: ${year}`);
+  return readRetainedKasiHolidayDatesSync(entry.directory);
+}
+
+/** 보관된 KASI 원문(2026·2027)에서 도출한 공휴일 집합(YYYYMMDD 정렬). 달력 창을 넘기려면 원문을 먼저 다시 보관해야 한다. */
 export function retainedKasiHolidayDates() {
-  return readRetainedKasiHolidayDatesSync(RETAINED_KASI_HOLIDAY_DIRECTORY);
+  const dates = RETAINED_KASI_HOLIDAY_DIRECTORIES.flatMap(({ directory }) => readRetainedKasiHolidayDatesSync(directory));
+  return [...new Set(dates)].sort(codepointCompare);
 }
 
 /**
@@ -285,9 +303,9 @@ export function integrateRegionalTimetables({
   }
 
   addCalendars(
-    { serviceId: "busan-weekday-2026", monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: "20260101", endDate: "20261231", holiday: false },
-    { serviceId: "busan-saturday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: false, startDate: "20260101", endDate: "20261231", holiday: false },
-    { serviceId: "busan-holiday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: false, sunday: true, startDate: "20260101", endDate: "20261231", holiday: true }
+    { serviceId: "busan-weekday-2026", monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: false },
+    { serviceId: "busan-saturday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: false, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: false },
+    { serviceId: "busan-holiday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: false, sunday: true, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: true }
   );
 
   const busanResolvers = {};
@@ -383,9 +401,9 @@ export function integrateRegionalTimetables({
     });
 
     addCalendars(
-      { serviceId: `daegu-line${cfg.num}-weekday-2026`, monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: "20260101", endDate: "20261231", holiday: false },
-      { serviceId: `daegu-line${cfg.num}-saturday-2026`, monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: false, startDate: "20260101", endDate: "20261231", holiday: false },
-      { serviceId: `daegu-line${cfg.num}-holiday-2026`, monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: false, sunday: true, startDate: "20260101", endDate: "20261231", holiday: true }
+      { serviceId: `daegu-line${cfg.num}-weekday-2026`, monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: false },
+      { serviceId: `daegu-line${cfg.num}-saturday-2026`, monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: false, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: false },
+      { serviceId: `daegu-line${cfg.num}-holiday-2026`, monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: false, sunday: true, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: true }
     );
 
     if (cfg.timetable == null) continue;
@@ -450,8 +468,8 @@ export function integrateRegionalTimetables({
   });
 
   addCalendars(
-    { serviceId: "daejeon-weekday-2026", monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: "20260101", endDate: "20261231", holiday: false },
-    { serviceId: "daejeon-holiday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: true, startDate: "20260101", endDate: "20261231", holiday: true }
+    { serviceId: "daejeon-weekday-2026", monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: false },
+    { serviceId: "daejeon-holiday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: true, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: true }
   );
 
   const daejeonResolver = makeStationResolver(daejeonLineId, daejeonAccessibility?.rows);
@@ -602,8 +620,8 @@ export function integrateRegionalTimetables({
     });
 
     addCalendars(
-      { serviceId: "gwangju-weekday-2026", monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: "20260101", endDate: "20261231", holiday: false },
-      { serviceId: "gwangju-holiday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: true, startDate: "20260101", endDate: "20261231", holiday: true }
+      { serviceId: "gwangju-weekday-2026", monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: false },
+      { serviceId: "gwangju-holiday-2026", monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: true, startDate: RETAINED_KASI_CALENDAR_WINDOW.startDate, endDate: RETAINED_KASI_CALENDAR_WINDOW.endDate, holiday: true }
     );
 
     const gwangjuResolver = makeStationResolver(gwangjuLineId, gwangjuAccessibility?.rows);

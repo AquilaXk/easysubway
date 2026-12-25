@@ -12,7 +12,6 @@ import { duplicateDepartureGroups } from "./lib/timetable-duplicate-departures.m
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
 import { holidayCalendarViolations, retainedKasiHolidayDates } from "./lib/regional-timetable-integrator.mjs";
-import { HOLIDAYS_2026 } from "./materialize-incheon-timetable.mjs";
 import { CANDIDATE_INPUT_MANIFEST_PATH, assertCandidateInputsCurrent, createCandidateInputReader, parseCandidateInputManifest } from "./lib/candidate-input-bundle.mjs";
 import { candidatePinnedJson, candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
 import { collectKricStandardAccessibilityObservation } from "./collect-kric-accessibility-snapshots.mjs";
@@ -446,9 +445,19 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
   // #1140: 달력 예외 기대값은 생산 팩의 예외 행이 아니라 공휴일 원문(광주 보관본 계약의 KASI 월별 목록,
   // 그 밖은 보관된 KASI 공휴일 원문)과 각 서비스의 요일 정의·창에서 유도한다. 개수 리터럴이 없어 연도·창이 바뀌어도 고칠 곳이 없다.
   const holidayDates = retainedKasiHolidayDates();
-  const holidayYear = holidayDates[0].slice(0, 4);
-  assert.ok(holidayDates.every((date) => date.startsWith(holidayYear)), "KASI 보관본은 한 해 목록이어야 한다");
-  const yearWindow = { startDate: `${holidayYear}0101`, endDate: `${holidayYear}1231` };
+  const holidayYears = [...new Set(holidayDates.map((date) => date.slice(0, 4)))].sort();
+  assert.deepEqual(holidayYears, ["2026", "2027"], "KASI 보관본은 2026·2027 두 해 목록이어야 한다");
+  const fullYearWindow = { startDate: `${holidayYears[0]}0101`, endDate: `${holidayYears.at(-1)}1231` };
+  // 커밋된 팩(직전 릴리스 후보)은 차기 refresh 전까지 20261231 또는 20271231 창을 가질 수 있고,
+  // 방금 생성한 result.finalPack은 반드시 2026~2027 전체 창(20271231)으로 확장돼야 한다.
+  const committedFeedEndDate = pack.transitFeedInfo?.[0]?.feedEndDate;
+  assert.ok(
+    committedFeedEndDate === "20261231" || committedFeedEndDate === fullYearWindow.endDate,
+    `커밋된 전국 팩 feedEndDate가 허용 연도 창 밖이다: ${committedFeedEndDate}`,
+  );
+  assert.deepEqual(pack.transitFeedInfo, [{ id: 1, feedEndDate: committedFeedEndDate }]);
+  const yearWindow = { startDate: `${holidayYears[0]}0101`, endDate: committedFeedEndDate };
+  const committedHolidayDates = holidayDates.filter((date) => date >= yearWindow.startDate && date <= yearWindow.endDate);
   // 이동 창 서비스는 광주 KRIC 보관본(service-S2901-*)과 코레일 계획 시간표뿐이다. 나머지는 모두 연간 창이어야 한다.
   const isMovingWindowCalendar = ({ serviceId, sourceId }) =>
     serviceId.startsWith("service-S2901-") || sourceId === "korail-metropolitan-planned-timetable";
@@ -483,8 +492,9 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
     [...new Set(gwangjuMonths.flatMap(({ festivalDates }) => festivalDates))].sort(),
     "광주 보관본 명절 목록이 KASI 월별 결속과 어긋난다",
   );
+  const holidayYearSet = new Set(holidayYears);
   for (const month of gwangjuMonths) {
-    if (month.year !== Number(holidayYear)) continue;
+    if (!holidayYearSet.has(String(month.year))) continue;
     const ym = `${month.year}${String(month.month).padStart(2, "0")}`;
     assert.deepEqual(
       month.holidayDates,
@@ -574,7 +584,7 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
     "코레일 이동 창 공휴일 예외(연도 경계 포함)가 평일·휴일 쌍 규칙과 어긋난다",
   );
   const korailExceptionsInHolidayYear = korailSnapshot.tables.serviceCalendarDates
-    .filter(({ date }) => date >= yearWindow.startDate && date <= yearWindow.endDate);
+    .filter(({ date }) => date >= fullYearWindow.startDate && date <= fullYearWindow.endDate);
   const expectedKorailExceptionsInHolidayYear = korailMovingCalendars
     .flatMap((calendar) => expectedCalendarExceptions(calendar, holidayDates));
   assert.deepEqual(
@@ -587,7 +597,7 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
     ...pack.serviceCalendars
       .filter(({ serviceId }) => !korailServiceIds.has(serviceId))
       .flatMap((calendar) => expectedCalendarExceptions(calendar,
-        gwangjuServiceIds.has(calendar.serviceId) ? gwangjuContractHolidayDates : holidayDates)),
+        gwangjuServiceIds.has(calendar.serviceId) ? gwangjuContractHolidayDates : committedHolidayDates)),
     ...expectedKorailAllExceptions,
   ];
   assert.deepEqual(pack.serviceCalendarDates.map(exceptionKey).sort(), expectedExceptions.map(exceptionKey).sort());
@@ -597,10 +607,45 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
       serviceCalendars: pack.serviceCalendars,
       serviceCalendarDates: pack.serviceCalendarDates,
       transitTrips: pack.transitTrips,
-      holidayDates: [...new Set([...holidayDates, ...gwangjuContractHolidayDates, ...korailSnapshotHolidayDates])].sort(),
+      holidayDates: [...new Set([...committedHolidayDates, ...gwangjuContractHolidayDates, ...korailSnapshotHolidayDates])].sort(),
     }),
     [],
     "연도 경계 포함 전체 공휴일 달력 불변식 위반이 없어야 한다",
+  );
+
+  // 방금 prepareNationwideCandidate가 생성한 in-memory finalPack은 2026~2027 전체 창(20271231)과 46개 KASI 공휴일 예외를 모두 싣는다.
+  const preparedPack = result.finalPack;
+  assert.deepEqual(preparedPack.transitFeedInfo, [{ id: 1, feedEndDate: fullYearWindow.endDate }]);
+  const preparedYearWideCalendars = preparedPack.serviceCalendars.filter((calendar) => !isMovingWindowCalendar(calendar));
+  assert.ok(preparedYearWideCalendars.length > 0);
+  for (const calendar of preparedYearWideCalendars) {
+    assert.deepEqual(
+      { startDate: calendar.startDate, endDate: calendar.endDate },
+      fullYearWindow,
+      `생성된 ${calendar.serviceId} 연간 창이 20271231로 확장되지 않았다`,
+    );
+  }
+  const expectedPreparedExceptions = [
+    ...preparedPack.serviceCalendars
+      .filter(({ serviceId }) => !korailServiceIds.has(serviceId))
+      .flatMap((calendar) => expectedCalendarExceptions(calendar,
+        gwangjuServiceIds.has(calendar.serviceId) ? gwangjuContractHolidayDates : holidayDates)),
+    ...expectedKorailAllExceptions,
+  ];
+  assert.deepEqual(
+    preparedPack.serviceCalendarDates.map(exceptionKey).sort(),
+    expectedPreparedExceptions.map(exceptionKey).sort(),
+    "생성된 전국 팩의 2026~2027 공휴일 예외가 KASI 원문과 일치해야 한다",
+  );
+  assert.deepEqual(
+    holidayCalendarViolations({
+      serviceCalendars: preparedPack.serviceCalendars,
+      serviceCalendarDates: preparedPack.serviceCalendarDates,
+      transitTrips: preparedPack.transitTrips,
+      holidayDates: [...new Set([...holidayDates, ...gwangjuContractHolidayDates, ...korailSnapshotHolidayDates])].sort(),
+    }),
+    [],
+    "생성된 2026~2027 전국 팩에 공휴일 달력 불변식 위반이 없어야 한다",
   );
 
   // Station car door hints expanded nationwide. #854·#856: 계약 밖 KRIC 행(문 번호 범위 밖 2행)은

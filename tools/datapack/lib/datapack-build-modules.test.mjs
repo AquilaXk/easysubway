@@ -1060,4 +1060,17 @@ test("datapack-itx-admission: ITX 서버 시간표 행은 namespaced 달력·공
   const duplicatedTrip = clone();
   duplicatedTrip.transitTrips.push({ ...duplicatedTrip.transitTrips[0] });
   assert.throws(() => buildItxTimetableRows(duplicatedTrip, admitted), /ITX timetable trip id is duplicated/u);
+
+  const rollover2027 = clone();
+  rollover2027.selectedServiceDates = { weekday: "20261230", saturday: "20270102", holiday: "20270103" };
+  const rolloverRows = buildItxTimetableRows(rollover2027, admitted);
+  const newYear2027 = rolloverRows.serviceCalendarDates.filter((row) => row.date === "20270101");
+  assert.deepEqual(
+    newYear2027.map(({ serviceId, exceptionType }) => ({ serviceId, exceptionType }))
+      .sort((left, right) => left.serviceId.localeCompare(right.serviceId)),
+    [
+      { serviceId: "itx-cheongchun-holiday-kric", exceptionType: 1 },
+      { serviceId: "itx-cheongchun-weekday-kric", exceptionType: 2 },
+    ],
+  );
 });

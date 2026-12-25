@@ -843,6 +843,20 @@ test("#919 전국 후보 공휴일 목록(HOLIDAYS_2026)은 KASI 2026년 특일 
   assert.equal(kasiHolidays.length, 22);
 });
 
+test("전국 후보 2027 공휴일 목록(HOLIDAYS_2027)은 KASI 2027년 특일 정보 보관 원문의 공휴일과 같다", async () => {
+  const { HOLIDAYS_2026, HOLIDAYS_2027, HOLIDAYS_2026_2027 } = await import("./materialize-incheon-timetable.mjs");
+  // 2026-12-26 실측: getRestDeInfo solYear=2027, solMonth=1~12 공식 응답 원문(서비스 키는 응답에 없다).
+  const directory = path.join(import.meta.dirname, "release/kasi-public-holiday-2027");
+  const retained = await readKasiHolidayCalendarFiles(directory);
+  assert.deepEqual(retained.months.map(({ year, month }) => `${year}-${month}`),
+    Array.from({ length: 12 }, (_, index) => `2027-${index + 1}`));
+  const kasiHolidays = retained.months.flatMap((entry) => parseRetainedKasiHolidayMonth(entry).holidayDates).sort();
+  assert.deepEqual([...HOLIDAYS_2027], kasiHolidays);
+  assert.equal(kasiHolidays.length, 24);
+  assert.deepEqual([...HOLIDAYS_2026_2027], [...HOLIDAYS_2026, ...HOLIDAYS_2027]);
+  assert.equal(HOLIDAYS_2026_2027.length, 46);
+});
+
 // #1099 리뷰 F1: 일시 상태(HTTP 503)에서 재시도 예산이 소진돼도 NETWORK_UNKNOWN이 아니라 마지막 응답의 HTTP 분류를 남긴다.
 test("KASI HTTP 503에서 재시도 예산이 소진되면 마지막 응답의 KASI_HTTP 분류와 시도 수를 남긴다", async () => {
   let calls = 0;

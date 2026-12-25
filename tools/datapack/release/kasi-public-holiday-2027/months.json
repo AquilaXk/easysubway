@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "kasi-public-holiday-calendar",
+  "months": [
+    {
+      "year": 2027,
+      "month": 1,
+      "sha256": "37812741afda2009eb356875b83df98b1155d40ee04dc120e901463ca7d0d94d",
+      "retrievedAt": "2026-12-25T23:02:52.711Z",
+      "file": "2027-01.xml"
+    },
+    {
+      "year": 2027,
+      "month": 2,
+      "sha256": "8711ebf6fbcaf6dda0c090089b76317a0274111b4ce6342ffb864c6576ca5e8d",
+      "retrievedAt": "2026-12-25T23:02:52.754Z",
+      "file": "2027-02.xml"
+    },
+    {
+      "year": 2027,
+      "month": 3,
+      "sha256": "762df3c4f2ab2a259cd0ce5877702554d262d4ea1283056b8bd99581e04a45b7",
+      "retrievedAt": "2026-12-25T23:02:52.801Z",
+      "file": "2027-03.xml"
+    },
+    {
+      "year": 2027,
+      "month": 4,
+      "sha256": "384cf56e190fbe9ec36f6587e87a06842e3ebed3d7342580738e094bb2d068e6",
+      "retrievedAt": "2026-12-25T23:02:52.832Z",
+      "file": "2027-04.xml"
+    },
+    {
+      "year": 2027,
+      "month": 5,
+      "sha256": "37d5c4267bd4a4b737a518a1dabbebf1b9f023ed3848f82143d8a5372cfa82ad",
+      "retrievedAt": "2026-12-25T23:02:52.862Z",
+      "file": "2027-05.xml"
+    },
+    {
+      "year": 2027,
+      "month": 6,
+      "sha256": "eaf764e21974a4f8188389424d39e884f43bf7cc6c834818da9e3c75dbb69de5",
+      "retrievedAt": "2026-12-25T23:02:52.890Z",
+      "file": "2027-06.xml"
+    },
+    {
+      "year": 2027,
+      "month": 7,
+      "sha256": "40f6db299e52070054e09cb58b14508fd207643d01b0cfc84fc1ca4fbb555d0a",
+      "retrievedAt": "2026-12-25T23:02:52.918Z",
+      "file": "2027-07.xml"
+    },
+    {
+      "year": 2027,
+      "month": 8,
+      "sha256": "a6d52613951595ee6a6539f286b51efb4db18e69bc40f16c7714d5ab03cba0fc",
+      "retrievedAt": "2026-12-25T23:02:53.199Z",
+      "file": "2027-08.xml"
+    },
+    {
+      "year": 2027,
+      "month": 9,
+      "sha256": "0a2a47c14ecc5fc8185b076ddb2846caa313259e65b5d024b2fdbc6cee09df3c",
+      "retrievedAt": "2026-12-25T23:02:53.228Z",
+      "file": "2027-09.xml"
+    },
+    {
+      "year": 2027,
+      "month": 10,
+      "sha256": "d044d892fea4d5c4fa72e99cd4da6bdfb64a1a7010dce36498e26a5743c8ab43",
+      "retrievedAt": "2026-12-25T23:02:53.257Z",
+      "file": "2027-10.xml"
+    },
+    {
+      "year": 2027,
+      "month": 11,
+      "sha256": "384cf56e190fbe9ec36f6587e87a06842e3ebed3d7342580738e094bb2d068e6",
+      "retrievedAt": "2026-12-25T23:02:53.287Z",
+      "file": "2027-11.xml"
+    },
+    {
+      "year": 2027,
+      "month": 12,
+      "sha256": "c20fc038c1898f9b78689d9d027cbd279cd1ab961748f750a907b7e28cfe9d81",
+      "retrievedAt": "2026-12-25T23:02:53.317Z",
+      "file": "2027-12.xml"
+    }
+  ]
+}

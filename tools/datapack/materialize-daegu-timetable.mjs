@@ -9,6 +9,7 @@ import { parseMolitDaeguStationMappings } from "./build-molit-nationwide-fixture
 import { readSelectedSourceSnapshot } from "./lib/source-admission-input.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { topologySnapshotFreshnessMillis as topologyWindowMillis } from "./lib/topology-freshness-cutover.mjs";
+import { HOLIDAYS_2026_2027 } from "./materialize-incheon-timetable.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const ISSUE = 2407;
@@ -27,11 +28,6 @@ const LINE_META = Object.freeze({
   2: { nameKo: "대구 2호선", color: "#00aa80" },
   3: { nameKo: "대구 3호선", color: "#f5c400" },
 });
-const HOLIDAYS_2026 = Object.freeze([
-  "20260101", "20260216", "20260217", "20260218", "20260301", "20260302", "20260501",
-  "20260505", "20260524", "20260525", "20260603", "20260606", "20260717", "20260815",
-  "20260817", "20260924", "20260925", "20260926", "20261003", "20261005", "20261009", "20261225",
-]);
 export function materializeDaeguTimetable({
   baseFixture, topologySnapshots, timetableSnapshots, inventory, canonicalStationMappings,
 }) {
@@ -519,13 +515,13 @@ function addCalendars(pack, line) {
   const number = line.config.lineNumber;
   pack.serviceCalendars.push(
     withProvenance({ serviceId: serviceIdFor(number, "WEEK"), monday: true, tuesday: true, wednesday: true,
-      thursday: true, friday: true, saturday: false, sunday: false, startDate: "20260101", endDate: "20261231" }, provenance),
+      thursday: true, friday: true, saturday: false, sunday: false, startDate: "20260101", endDate: "20271231" }, provenance),
     withProvenance({ serviceId: serviceIdFor(number, "SAT"), monday: false, tuesday: false, wednesday: false,
-      thursday: false, friday: false, saturday: true, sunday: false, startDate: "20260101", endDate: "20261231" }, provenance),
+      thursday: false, friday: false, saturday: true, sunday: false, startDate: "20260101", endDate: "20271231" }, provenance),
     withProvenance({ serviceId: serviceIdFor(number, "HOLI"), monday: false, tuesday: false, wednesday: false,
-      thursday: false, friday: false, saturday: false, sunday: true, startDate: "20260101", endDate: "20261231" }, provenance),
+      thursday: false, friday: false, saturday: false, sunday: true, startDate: "20260101", endDate: "20271231" }, provenance),
   );
-  for (const date of HOLIDAYS_2026) {
+  for (const date of HOLIDAYS_2026_2027) {
     const weekday = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T00:00:00Z`).getUTCDay();
     pack.serviceCalendarDates.push(withProvenance({ serviceId: serviceIdFor(number, "HOLI"), date, exceptionType: 1 }, provenance, "GENERATED"));
     if (weekday !== 0) {

@@ -4,8 +4,14 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { holidayCalendarViolations, holidayExceptionRows, integrateRegionalTimetables, retainedKasiHolidayDates } from "./regional-timetable-integrator.mjs";
-import { HOLIDAYS_2026 } from "../materialize-incheon-timetable.mjs";
+import {
+  holidayCalendarViolations,
+  holidayExceptionRows,
+  integrateRegionalTimetables,
+  retainedKasiHolidayDates,
+  retainedKasiHolidayDatesForYear,
+} from "./regional-timetable-integrator.mjs";
+import { HOLIDAYS_2026, HOLIDAYS_2027, HOLIDAYS_2026_2027 } from "../materialize-incheon-timetable.mjs";
 import { checkNoSyntheticScheduleLoops } from "../../ci/guard-datapack-anti-cheat.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
@@ -51,7 +57,7 @@ test("integrateRegionalTimetables integrates all 4 regional authorities with aut
 
   const integrated = integrateRegionalTimetables({
     finalPack: initialPack,
-    holidayDates: HOLIDAYS_2026,
+    holidayDates: HOLIDAYS_2026_2027,
     busanTimetable,
     busanAccessibility,
     daeguTimetable1,
@@ -207,45 +213,50 @@ test("integrateRegionalTimetables integrates all 4 regional authorities with aut
   assert.equal(daeguTrips[0].providerRecordHash, sha256(JSON.stringify(daeguTimetable1.trips[0])));
 });
 
-// #919: 공휴일은 KASI 특일 정보 기준(HOLIDAYS_2026, fetch-kasi 테스트가 원문과 같음을 고정한다).
+// #919: 공휴일은 KASI 특일 정보 기준(HOLIDAYS_2026_2027, fetch-kasi 테스트가 원문과 같음을 고정한다).
 // 휴일 = 토·일·공휴일. 토요일 시간표가 있는 부산·대구는 토요일 공휴일에 휴일 시간표를 쓰고,
 // 토요일 시간표가 없는 대전은 휴일 달력이 토요일을 이미 포함한다. 세 기관 원천에는 명절 시간표가 없다(휴일 시간표).
 test("#919 부산·대구·대전 달력은 공휴일에 평일·토요일 달력을 빼고(2) 휴일 달력을 더한다(1)", async () => {
   const integrated = integrateRegionalTimetables({
     finalPack: { stations: [], stationLines: [], serviceCalendars: [], serviceCalendarDates: [] },
-    holidayDates: HOLIDAYS_2026,
+    holidayDates: HOLIDAYS_2026_2027,
   });
   const rows = integrated.serviceCalendarDates;
   const on = (date) => rows.filter((row) => row.date === date)
     .map(({ serviceId, exceptionType }) => `${serviceId}:${exceptionType}`).sort();
   const lines = (pattern) => ["daegu-line1", "daegu-line2", "daegu-line3"].map((prefix) => pattern.replace("daegu", prefix));
-  // 2026-10-09(금, 한글날)
-  assert.deepEqual(on("20261009"), [
-    "busan-holiday-2026:1", "busan-weekday-2026:2",
-    ...lines("daegu-holiday-2026:1"), ...lines("daegu-weekday-2026:2"),
-    "daejeon-holiday-2026:1", "daejeon-weekday-2026:2",
-  ].sort());
-  // 2026-10-03(토, 개천절): 토요일 시간표가 있는 기관만 토요일→휴일. 대전 휴일 달력은 토요일에 이미 운행한다.
-  assert.deepEqual(on("20261003"), [
-    "busan-holiday-2026:1", "busan-saturday-2026:2",
-    ...lines("daegu-holiday-2026:1"), ...lines("daegu-saturday-2026:2"),
-  ].sort());
-  // 2026-03-01(일, 삼일절): 일요일은 이미 휴일 달력이다.
+  // 2026-10-09(금, 한글날) · 2027-02-08(월, 설날) · 2027-12-27(월, 대체공휴일)
+  for (const weekdayHoliday of ["20261009", "20270208", "20271227"]) {
+    assert.deepEqual(on(weekdayHoliday), [
+      "busan-holiday-2026:1", "busan-weekday-2026:2",
+      ...lines("daegu-holiday-2026:1"), ...lines("daegu-weekday-2026:2"),
+      "daejeon-holiday-2026:1", "daejeon-weekday-2026:2",
+    ].sort());
+  }
+  // 2026-10-03(토, 개천절) · 2027-07-17(토, 제헌절): 토요일 시간표가 있는 기관만 토요일→휴일. 대전 휴일 달력은 토요일에 이미 운행한다.
+  for (const saturdayHoliday of ["20261003", "20270717"]) {
+    assert.deepEqual(on(saturdayHoliday), [
+      "busan-holiday-2026:1", "busan-saturday-2026:2",
+      ...lines("daegu-holiday-2026:1"), ...lines("daegu-saturday-2026:2"),
+    ].sort());
+  }
+  // 2026-03-01(일, 삼일절) · 2027-06-06(일, 현충일): 일요일은 이미 휴일 달력이다.
   assert.deepEqual(on("20260301"), []);
-  // 기관별 행 수: 부산·대구 노선당 평일 공휴일 16 + 토요일 공휴일 4 + 휴일 추가 20, 대전 평일 16 + 휴일 16
+  assert.deepEqual(on("20270606"), []);
+  // 기관별 행 수(2026·2027 합계): 부산·대구 노선당 평일 공휴일 31 + 토요일 공휴일 9 + 휴일 추가 40 = 80, 대전 평일 31 + 휴일 31 = 62
   const count = (prefix) => rows.filter(({ serviceId }) => serviceId.startsWith(prefix)).length;
   assert.deepEqual([count("busan-"), count("daegu-line1-"), count("daegu-line2-"), count("daegu-line3-"), count("daejeon-")],
-    [40, 40, 40, 40, 32]);
-  assert.equal(rows.length, 192);
+    [80, 80, 80, 80, 62]);
+  assert.equal(rows.length, 382);
   assert.ok(rows.every((row) => Object.keys(row).sort().join() === "date,exceptionType,serviceId"));
 });
 
 test("#919 공휴일 목록이 없거나 형식이 틀리면 달력을 추정으로 채우지 않고 실패한다", () => {
   const finalPack = { stations: [], stationLines: [], serviceCalendars: [], serviceCalendarDates: [] };
-  // 리뷰 F2(#922): 형식이 맞아도 보관된 KASI 2026 원문 공휴일 전체와 정확히 같지 않으면(빠진 날·더한 날) 실패한다.
-  const truncated = HOLIDAYS_2026.filter((date) => date !== "20261009");
+  // 리뷰 F2(#922): 형식이 맞아도 보관된 KASI 2026·2027 원문 공휴일 전체와 정확히 같지 않으면(빠진 날·더한 날) 실패한다.
+  const truncated = HOLIDAYS_2026_2027.filter((date) => date !== "20261009");
   for (const holidayDates of [undefined, [], ["2026-10-09"], ["20261309"], ["20261009", "20261009"], ["20251225"],
-    ["20261009"], truncated, [...HOLIDAYS_2026, "20261230"]]) {
+    ["20261009"], HOLIDAYS_2026, truncated, [...HOLIDAYS_2026_2027, "20261230"]]) {
     assert.throws(() => integrateRegionalTimetables({ finalPack, holidayDates }), /REGIONAL_TIMETABLE_HOLIDAY_DATES_INVALID/u);
   }
 });
@@ -313,8 +324,11 @@ test("#922 공휴일 불변식은 창 밖 달력을 운행 중으로 보지 않�
   assert.deepEqual(violations, []);
 });
 
-test("#922 보관된 KASI 2026 원문에서 도출한 공휴일 집합은 22일이고 전국 후보 목록과 같다", () => {
-  assert.deepEqual(retainedKasiHolidayDates(), [...HOLIDAYS_2026]);
+test("#922 보관된 KASI 2026·2027 원문에서 도출한 공휴일 집합은 46일이고 전국 후보 목록과 같다", () => {
+  assert.deepEqual(retainedKasiHolidayDatesForYear(2026), [...HOLIDAYS_2026]);
+  assert.deepEqual(retainedKasiHolidayDatesForYear(2027), [...HOLIDAYS_2027]);
+  assert.deepEqual(retainedKasiHolidayDates(), [...HOLIDAYS_2026_2027]);
+  assert.throws(() => retainedKasiHolidayDatesForYear(2028), /REGIONAL_TIMETABLE_HOLIDAY_YEAR_UNSUPPORTED/u);
 });
 
 test("#908 지역 시간표 입력에 snapshotId·evidenceHash·수집 시각이 없거나 행 해시가 어긋나면 통합이 실패한다", () => {
@@ -331,21 +345,21 @@ test("#908 지역 시간표 입력에 snapshotId·evidenceHash·수집 시각이
     rows: sampleRows,
   };
   assert.throws(() => integrateRegionalTimetables({
-    finalPack, holidayDates: HOLIDAYS_2026, busanTimetable: { ...validBusan, snapshotId: "" },
+    finalPack, holidayDates: HOLIDAYS_2026_2027, busanTimetable: { ...validBusan, snapshotId: "" },
   }), /REGIONAL_TIMETABLE_PROVENANCE_INVALID/u);
   assert.throws(() => integrateRegionalTimetables({
-    finalPack, holidayDates: HOLIDAYS_2026, busanTimetable: { ...validBusan, rowsSha256: "0".repeat(64) },
+    finalPack, holidayDates: HOLIDAYS_2026_2027, busanTimetable: { ...validBusan, rowsSha256: "0".repeat(64) },
   }), /REGIONAL_TIMETABLE_PROVENANCE_INVALID/u);
   assert.throws(() => integrateRegionalTimetables({
-    finalPack, holidayDates: HOLIDAYS_2026, busanTimetable: { ...validBusan, rowsSha256: undefined },
+    finalPack, holidayDates: HOLIDAYS_2026_2027, busanTimetable: { ...validBusan, rowsSha256: undefined },
   }), /REGIONAL_TIMETABLE_PROVENANCE_INVALID/u);
   assert.throws(() => integrateRegionalTimetables({
-    finalPack, holidayDates: HOLIDAYS_2026, busanTimetable: { ...validBusan, capturedAt: "not-a-date" },
+    finalPack, holidayDates: HOLIDAYS_2026_2027, busanTimetable: { ...validBusan, capturedAt: "not-a-date" },
   }), /REGIONAL_TIMETABLE_PROVENANCE_INVALID/u);
   assert.throws(() => integrateRegionalTimetables({
-    finalPack, holidayDates: HOLIDAYS_2026, daeguTimetable1: { sourceId: "daegu-line1-train-timetable", trips: [] },
+    finalPack, holidayDates: HOLIDAYS_2026_2027, daeguTimetable1: { sourceId: "daegu-line1-train-timetable", trips: [] },
   }), /REGIONAL_TIMETABLE_PROVENANCE_INVALID/u);
   assert.throws(() => integrateRegionalTimetables({
-    finalPack, holidayDates: HOLIDAYS_2026, daejeonTimetable: { sourceId: "daejeon-train-timetable", rows: [{ dayType: "0", drctType: "1", stNum: "101", tmZone: "5", tmList: "30" }] },
+    finalPack, holidayDates: HOLIDAYS_2026_2027, daejeonTimetable: { sourceId: "daejeon-train-timetable", rows: [{ dayType: "0", drctType: "1", stNum: "101", tmZone: "5", tmList: "30" }] },
   }), /REGIONAL_TIMETABLE_PROVENANCE_INVALID/u);
 });

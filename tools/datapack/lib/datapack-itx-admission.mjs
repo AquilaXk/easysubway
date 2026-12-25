@@ -15,7 +15,7 @@ import {
   sameStationCatalogPackIdentity,
   sameTopologyInputPackIdentity,
 } from "./datapack-pinned-inputs.mjs";
-import { HOLIDAYS_2026 } from "../materialize-incheon-timetable.mjs";
+import { HOLIDAYS_2026_2027 } from "../materialize-incheon-timetable.mjs";
 import {
   assertExactKeys,
   candidateBuildNow,
@@ -553,7 +553,7 @@ export function buildItxTimetableRows(source, { artifactId, evidenceHash, observ
   });
   const activeCalendars = new Set(serviceCalendars.map((calendar) => calendar.serviceId));
   const calendarDates = [];
-  for (const date of HOLIDAYS_2026.filter((value) => value >= startDate && value <= endDate).sort(codepointCompare)) {
+  for (const date of HOLIDAYS_2026_2027.filter((value) => value >= startDate && value <= endDate).sort(codepointCompare)) {
     const weekday = utcDay(date);
     if (weekday >= 1 && weekday <= 5 && activeCalendars.has(ITX_SERVICE_CALENDAR_IDS["weekday-kric"])) {
       calendarDates.push({
