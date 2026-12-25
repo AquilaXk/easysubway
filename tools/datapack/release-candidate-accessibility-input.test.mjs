@@ -70,6 +70,22 @@ test("committed build spec으로 release-candidate accessibility input을 만들
     const authority = JSON.parse(await readFile(outputs.authority, "utf8"));
     assert.equal(fixture.manifest.activePack.id, "nationwide");
     assert.deepEqual(fixture.packs.map(({ id }) => id), ["nationwide"]);
+    const canonicalFixture = readRepoJson(buildSpec.fixturePath);
+    const canonicalPack = canonicalFixture.packs.find(({ id }) => id === canonicalFixture.manifest.activePack.id);
+    const [projectedPack] = fixture.packs;
+    // 운영 release 투영이 정본의 승인된 시설 행(파일럿 2역-노선 정적 편의시설 5종·에스컬레이터 포함)을 누락하면 실패한다.
+    assert.deepEqual(
+      projectedPack.facilities.map(({ id }) => id).sort(),
+      canonicalPack.facilities.map(({ id }) => id).sort(),
+      "운영 release 투영이 정본 승인 시설 행을 누락했다",
+    );
+    const evidenceIdentity = (rows) => rows.map(({ stationId, lineId, facilityType, sourceId, evidenceKind, sourceSnapshotId }) =>
+      [stationId, lineId, facilityType, sourceId, evidenceKind, sourceSnapshotId].join("|")).sort();
+    assert.deepEqual(
+      evidenceIdentity(projectedPack.stationFacilityEvidence),
+      evidenceIdentity(canonicalPack.stationFacilityEvidence),
+      "운영 release 투영이 정본 시설 증거 원천·종류를 바꿨다",
+    );
     assert.equal(authority.buildInput.stationLineInputSha256, preparation.stationLineInput.sha256);
     assert.equal(authority.buildInput.routeEdgeInputSha256, preparation.routeEdgeInput.sha256);
     const nonRide = routeEdge.routeEdges.filter(({ edgeType }) => edgeType !== "RIDE");
@@ -160,6 +176,65 @@ test("#3036 syncCanonicalAccessibilityEvidence는 reviewed 역-노선의 접근�
   const [pack] = canonical.packs;
   assert.deepEqual(pack.facilities.map(({ id }) => id), ["line-2-elevator", "line-4-elevator-reviewed"]);
   assert.deepEqual(pack.stationFacilityEvidence.map(({ lineId, reviewed }) => `${lineId}:${reviewed === true}`), ["seoul-2:false", "seoul-4:true"]);
+});
+
+test("syncCanonicalAccessibilityEvidence는 reviewedPack에 없는 정적 편의시설 5종과 에스컬레이터 전용 원천 행·증거를 보존한다", () => {
+  const kric = "kric-station-convenience-standard";
+  const escalator = "kric-station-escalator-detailed";
+  const reviewedSources = ["seoul-metro-accessibility", kric].map((id) => ({ id, updatedAt: "reviewed" }));
+  const facility = (type, sourceId, id) => ({ id, stationId: "station-sadang", lineId: "seoul-4", type, sourceId });
+  const evidence = (facilityType, sourceId, evidenceKind) => ({
+    stationId: "station-sadang", lineId: "seoul-4", facilityType, sourceId, evidenceKind,
+  });
+  const convenienceTypes = ["TOILET", "ACCESSIBLE_TOILET", "CUSTOMER_CENTER", "NURSING_ROOM", "WHEELCHAIR_CHARGER"];
+  const canonicalFacilities = [
+    facility("ELEVATOR", kric, "canonical-elevator"),
+    facility("ESCALATOR", escalator, "canonical-escalator"),
+    ...convenienceTypes.map((type) => facility(type, kric, `canonical-${type.toLowerCase()}`)),
+  ];
+  const canonicalEvidence = [
+    evidence("ELEVATOR", kric, "EXISTS"),
+    evidence("ESCALATOR", escalator, "EXISTS"),
+    ...convenienceTypes.map((type) => evidence(type, kric, "EXISTS")),
+  ];
+  const canonical = {
+    manifest: { activePack: { id: "nationwide", version: "1" } },
+    packs: [{
+      id: "nationwide",
+      facilities: canonicalFacilities,
+      stationFacilityEvidence: canonicalEvidence,
+      networkEdges: [],
+      stationExits: [],
+      sourceInventory: reviewedSources.map(({ id }) => ({ id, updatedAt: "canonical" })),
+      minimumTableRows: {},
+    }],
+  };
+  syncCanonicalAccessibilityEvidence(canonical, {
+    facilities: [facility("ELEVATOR", kric, "reviewed-elevator")],
+    stationFacilityEvidence: [
+      evidence("ELEVATOR", kric, "EXISTS"),
+      evidence("ESCALATOR", kric, "UNKNOWN"),
+      evidence("WHEELCHAIR_LIFT", kric, "NOT_EXISTS"),
+    ],
+    networkEdges: [],
+    sourceInventory: reviewedSources,
+  });
+  const [pack] = canonical.packs;
+  assert.deepEqual(pack.facilities.map(({ id }) => id).sort(), [
+    ...convenienceTypes.map((type) => `canonical-${type.toLowerCase()}`),
+    "canonical-escalator",
+    "reviewed-elevator",
+  ].sort());
+  const evidenceByKey = new Map(pack.stationFacilityEvidence.map((row) => [
+    `${row.lineId}:${row.facilityType}`, row,
+  ]));
+  assert.equal(evidenceByKey.get("seoul-4:ESCALATOR")?.sourceId, escalator);
+  assert.equal(evidenceByKey.get("seoul-4:ESCALATOR")?.evidenceKind, "EXISTS");
+  assert.equal(evidenceByKey.get("seoul-4:ELEVATOR")?.sourceId, kric);
+  for (const type of convenienceTypes) {
+    assert.equal(evidenceByKey.get(`seoul-4:${type}`)?.evidenceKind, "EXISTS");
+  }
+  assert.equal(pack.stationFacilityEvidence.length, canonicalEvidence.length + 1);
 });
 
 test("#3036 syncCanonicalAccessibilityEvidence는 networkEdges의 3-segment/hub 역 노드를 건너뛰지 않고 대상 역-노선으로 인식한다", () => {

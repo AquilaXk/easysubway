@@ -11,6 +11,11 @@ import { resolveMobileFixtureOrLegacyPath, resolveMobileFixtureOrLegacyRelPath }
 
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { deriveReleaseProjection } from "./rebind-current-candidate-source-snapshots.mjs";
+import {
+  KRIC_ESCALATOR_SOURCE_ID,
+  KRIC_STANDARD_CONVENIENCE_FACILITY_TYPES,
+  KRIC_STANDARD_SOURCE_ID,
+} from "./lib/kric-standard-facilities.mjs";
 import { RETIRED_KRIC_ACCESSIBILITY_SOURCE_IDS } from "./lib/retired-sources.mjs";
 import { validateLineage } from "./source-snapshot-policy.mjs";
 import { readProductionSourceSet } from "./validate-candidate-source-set.mjs";
@@ -419,19 +424,37 @@ export function syncCanonicalAccessibilityEvidence(canonical, reviewedPack) {
   }
   const [pack] = activePacks;
   const targetStationLines = getTargetStationLineKeys(reviewedPack);
-  const retainedFacilities = (pack.facilities ?? []).filter(({ stationId, lineId, type, sourceId }) =>
+  const reviewedFacilities = reviewedPack.facilities ?? [];
+  const reviewedFacilityIds = new Set(reviewedFacilities.map(({ id }) => id));
+  // reviewedPack은 KRIC 표준 원천의 경로 관련 유형과 서울 상태 probe만 다시 만든다.
+  // 표준 원천이 함께 내는 정적 편의시설 5종과 에스컬레이터 전용 원천 행은 reviewedPack에 없으므로 정본 행을 보존한다.
+  const isSupersededFacility = ({ type, sourceId }) => {
+    if (replacedSourceIds.has(sourceId)) return true;
+    if (sourceId === KRIC_ESCALATOR_SOURCE_ID) return false;
+    if (sourceId === KRIC_STANDARD_SOURCE_ID) {
+      return !KRIC_STANDARD_CONVENIENCE_FACILITY_TYPES.includes(type);
+    }
+    return facilityTypes.includes(type);
+  };
+  const retainedFacilities = (pack.facilities ?? []).filter(({ id, stationId, lineId, type, sourceId }) =>
     !targetStationLines.has(`${stationId}:${lineId}`)
-      || (!facilityTypes.includes(type)
-        && !replacedSourceIds.has(sourceId)
-        && sourceId !== "kric-station-convenience-standard"));
-  pack.facilities = retainedFacilities.concat(reviewedPack.facilities ?? []);
+      || (!reviewedFacilityIds.has(id) && !isSupersededFacility({ type, sourceId })));
+  pack.facilities = retainedFacilities.concat(reviewedFacilities);
   const facilityIds = new Set(pack.facilities.map(({ id }) => id));
   pack.dataQualityRecords = (pack.dataQualityRecords ?? []).filter(({ targetType, targetId }) =>
     targetType !== "facility" || facilityIds.has(targetId));
-  pack.stationFacilityEvidence = (pack.stationFacilityEvidence ?? [])
+  const retainedEvidence = (pack.stationFacilityEvidence ?? [])
+    .filter(({ stationId, lineId, facilityType, sourceId }) =>
+      !targetStationLines.has(`${stationId}:${lineId}`)
+        || !facilityTypes.includes(facilityType)
+        || sourceId === KRIC_ESCALATOR_SOURCE_ID);
+  const retainedEvidenceKeys = new Set(retainedEvidence.map(({ stationId, lineId, facilityType }) =>
+    `${stationId}:${lineId}:${facilityType}`));
+  // 에스컬레이터 전용 원천 증거가 이미 있으면 표준 원천의 미커버 UNKNOWN 자리표시자로 같은 칸을 덮지 않는다.
+  const reviewedEvidence = (reviewedPack.stationFacilityEvidence ?? [])
     .filter(({ stationId, lineId, facilityType }) =>
-      !targetStationLines.has(`${stationId}:${lineId}`) || !facilityTypes.includes(facilityType))
-    .concat(reviewedPack.stationFacilityEvidence ?? []);
+      !retainedEvidenceKeys.has(`${stationId}:${lineId}:${facilityType}`));
+  pack.stationFacilityEvidence = retainedEvidence.concat(reviewedEvidence);
   pack.networkEdges = (pack.networkEdges ?? [])
     .filter((edge) => !isAccessibilityRouteEdge(edge))
     .concat(accessibilityRouteEdges(reviewedPack))
