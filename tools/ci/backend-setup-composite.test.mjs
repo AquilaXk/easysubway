@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BASELINE_CANDIDATE_LIMIT, BASELINE_RUN_LIMIT } from './journey-benchmark-previous.mjs';
@@ -52,6 +53,17 @@ test('the composite takes the Gradle cache and Node.js setup as explicit inputs 
   assert.match(
     composite,
     /- name: Warm Gradle dependency cache\n {6}if: \$\{\{ inputs\.gradle-cache == 'true' && steps\.setup_java\.outputs\.cache-hit != 'true' \}\}\n {6}shell: bash\n {6}run: node tools\/ci\/backend-gradle-prefetch\.mjs\n/,
+  );
+});
+
+test('the SpotBugs gate pins the current backend setup composite digest', () => {
+  const gate = read('../../tools/ci/backend-spotbugs-gate.mjs');
+  const pinned = gate.match(/^const SETUP_COMPOSITE_DIGEST = '([a-f0-9]{64})';$/m)?.[1];
+  assert.ok(pinned, 'gate must pin the backend setup composite digest');
+  assert.equal(
+    createHash('sha256').update(composite).digest('hex'),
+    pinned,
+    'backend setup composite changed; update SETUP_COMPOSITE_DIGEST in tools/ci/backend-spotbugs-gate.mjs',
   );
 });
 
