@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261225-seq235",
-  "publishedAt": "2026-12-25T00:33:03.882Z",
-  "releaseSequence": 235,
-  "builderGitSha": "bc1426447a52a8048598684f74e6bc3a5d8974ac",
+  "candidateId": "nationwide-candidate-20261225-seq236",
+  "publishedAt": "2026-12-25T01:41:38.086Z",
+  "releaseSequence": 236,
+  "builderGitSha": "7846c773dae1d88de3a6d59e9c37928132d31f7c",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "7a53c3814698decc5cf5bedf79006a1464fd168351c828a35337a99005e5df3d",
+  "fixtureSha256": "3e28aea268a16bfbae7d3eda515a7a04accb35178366f59a2e2a05beb532c215",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -663,8 +663,8 @@
       "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed"
     }
   ],
-  "sourceSnapshotSetHash": "d144667463d879336c6016a2235f11dfe36bc2652740c4556cc170fa33c3b8a7",
-  "sourceInventorySha256": "bd2926b83ddac33121304550c4afdaf50a84b3f409baf8d045ecd161bb48ef1a",
+  "sourceSnapshotSetHash": "49514a33ff2cd2693b3121ccc1bf665b3dfb65102e48d15a4350b3cd642dbe56",
+  "sourceInventorySha256": "beef7bf9b815fa94ab74ce14d052a31cc7fd9d2dfcc87d39b08410177dc4fc56",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -707,18 +707,18 @@
     "incheonTimetables": {
       "line1": {
         "path": "tools/datapack/sources/incheon-line1-train-timetable-20261224.json",
-        "sha256": "34070d836bc82fb755d775c879d69bedcf6dc39a9a370af489cc55461d6f8bc2",
+        "sha256": "07d8437a98a7c7de2579561bdee64eb1b6de88a43be84fff276b52553dfcc501",
         "snapshotId": "incheon-line1-train-timetable-20261224"
       },
       "line2": {
         "path": "tools/datapack/sources/incheon-line2-train-timetable-20261224.json",
-        "sha256": "f16567f721536701ea4141e91a58610cd1735313b63d202f20d8dba28dcf5a0d",
+        "sha256": "5faeac645a02ae27db355f58009006df70a6a788c6188017f272c09202037c51",
         "snapshotId": "incheon-line2-train-timetable-20261224"
       }
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "2bfe1f26fcf68391d483ece8979d0f0c50df26d75c26d74a624b77b13bfb62f5"
+      "sha256": "656f559d4515bae8f9499f7679f9ed98d71fbd64fe489a8cd0ecefd64a0145b7"
     }
   },
   "officialOdFareEvidence": {

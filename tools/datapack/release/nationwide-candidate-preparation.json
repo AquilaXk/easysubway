@@ -68,12 +68,12 @@
       "incheonTimetables": {
         "line1": {
           "path": "tools/datapack/sources/incheon-line1-train-timetable-20261224.json",
-          "sha256": "34070d836bc82fb755d775c879d69bedcf6dc39a9a370af489cc55461d6f8bc2",
+          "sha256": "07d8437a98a7c7de2579561bdee64eb1b6de88a43be84fff276b52553dfcc501",
           "snapshotId": "incheon-line1-train-timetable-20261224"
         },
         "line2": {
           "path": "tools/datapack/sources/incheon-line2-train-timetable-20261224.json",
-          "sha256": "f16567f721536701ea4141e91a58610cd1735313b63d202f20d8dba28dcf5a0d",
+          "sha256": "5faeac645a02ae27db355f58009006df70a6a788c6188017f272c09202037c51",
           "snapshotId": "incheon-line2-train-timetable-20261224"
         }
       }
@@ -7852,27 +7852,27 @@
     ]
   },
   "releaseIdentity": {
-    "candidateId": "nationwide-candidate-20261225-seq235",
-    "publishedAt": "2026-12-25T00:33:03.882Z",
-    "releaseSequence": 235
+    "candidateId": "nationwide-candidate-20261225-seq236",
+    "publishedAt": "2026-12-25T01:41:38.086Z",
+    "releaseSequence": 236
   },
   "builderIdentity": {
-    "gitSha": "bc1426447a52a8048598684f74e6bc3a5d8974ac",
+    "gitSha": "7846c773dae1d88de3a6d59e9c37928132d31f7c",
     "version": "build-datapack.mjs@26"
   },
   "authority": {
-    "candidateId": "nationwide-candidate-20261225-seq235",
+    "candidateId": "nationwide-candidate-20261225-seq236",
     "scopeId": "nationwide_routing_android_v1",
-    "approvalId": "release-request-nationwide-candidate-20261225-seq235",
+    "approvalId": "release-request-nationwide-candidate-20261225-seq236",
     "requestedBy": "data-operator-lead",
     "approvedBy": "data-release-authority"
   },
   "routeEdgeInput": {
     "path": "tools/datapack/release/nationwide-route-edge-input.json",
-    "sha256": "cd58594fa0936232e23fba0725707ebbad628e1805988b9f2ef7df1f461a1740"
+    "sha256": "5ba0259bd99186002df7977f5e7543aaf78df161cfdb5c0fe57161a403a44a38"
   },
   "stationLineInput": {
     "path": "tools/datapack/release/nationwide-station-line-input.json",
-    "sha256": "d66eab82af997e0c24d9acb656042576cfa2930b9f0928298bff21ce8a5a31c9"
+    "sha256": "0a45af808ccfc03863d9b337aa2746997ace8be2b2df17f11c05d6979f46ed67"
   }
 }
