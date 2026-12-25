@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,11 +10,21 @@ const execFileAsync = promisify(execFile);
 
 import { sha256 } from "../../lib/hash.mjs";
 import {
+  CANDIDATE_INPUT_FETCH_POLICY,
+  createCandidateInputReader,
+  parseCandidateInputManifest,
+} from "./candidate-input-bundle.mjs";
+import {
   candidatePinnedJson,
   candidatePinnedReader,
   candidatePinnedWorkspace,
 } from "../test-fixtures/candidate-pinned-inputs.mjs";
 import * as importOfficialSources from "../import-official-sources.mjs";
+import {
+  computeCoverageGoldenHash,
+  isAllowedBotGoldenUpdate,
+  refreshCoverageGolden,
+} from "../refresh-coverage-golden.mjs";
 import * as reportCoverageGaps from "../report-coverage-gaps.mjs";
 import {
   coverageKey as ingestCoverageKey,
@@ -360,35 +370,32 @@ test("coverage-gap 헬퍼 모듈은 CLI·API query 보안·scope·해시 정합�
   assert.equal(tierSummary.enhancement.missingCount, 1);
 });
 
-test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 바이트가 분할 전 정본 SHA-256과 일치한다", async () => {
-  const readPinned = await candidatePinnedReader({ root });
-  const [inventory, capitalPilotInput, targets] = await Promise.all([
+test("리팩터링 후 import-official-sources 출력 바이트가 분할 전 정본 SHA-256과 일치한다", async () => {
+  const [inventory, capitalPilotInput] = await Promise.all([
     // 두 fixture 입력은 같은 트리 상태에서 읽어야 한다. 인벤토리만 고정
     // 바이트로 읽으면 서울 갱신 커밋에서 고정 인벤토리와 트리 입력이 섞여
     // 어느 정본과도 맞지 않는 해시(de087f4c…)가 나온다(c95b502 Data CI).
     readFile(path.join(root, "tools/datapack/source-inventory.json"), "utf8").then(JSON.parse),
     readFile(path.join(root, "tools/datapack/inputs/capital-pilot-production-source-input.json"), "utf8").then(JSON.parse),
-    candidatePinnedJson(readPinned, "tools/datapack/nationwide-coverage-targets.json"),
   ]);
-  const capitalFixtureBytes = Buffer.from(
-    `${JSON.stringify(importOfficialSources.buildFixture(inventory, capitalPilotInput), null, 2)}\n`,
-  );
   // 정본 해시는 코드가 아니라 골든 파일에 둔다. 스냅샷 갱신으로 출력이
   // 바뀌면 UPDATE_GOLDEN=1로만 다시 쓰고, 그 diff를 같은 커밋에 넣는다.
   // CI에서는 켜지 않는다(CI=true면 거부한다). 갱신 봇 워크플로 문맥과
   // 명시적 허용 신호가 모두 있을 때만 예외로 허용한다.
   const goldenPath = path.join(root, "tools/datapack/testdata/official-source-coverage.sha256");
-  const actualHash = sha256(capitalFixtureBytes);
+  const actualHash = computeCoverageGoldenHash(inventory, capitalPilotInput);
   if (process.env.UPDATE_GOLDEN === "1") {
-    const allowBotGoldenUpdate =
-      process.env.ALLOW_UPDATE_GOLDEN_IN_BOT === "1" &&
-      ["Seoul Current Accessibility Refresh", "Source Reverification"].includes(process.env.GITHUB_WORKFLOW) &&
-      (process.env.GITHUB_EVENT_NAME === "schedule" || process.env.GITHUB_EVENT_NAME === "workflow_dispatch") &&
-      process.env.GITHUB_REF === "refs/heads/main";
-    if (process.env.CI === "true" && !allowBotGoldenUpdate) throw new Error("UPDATE_GOLDEN must not run in CI");
+    if (process.env.CI === "true" && !isAllowedBotGoldenUpdate(process.env)) {
+      throw new Error("UPDATE_GOLDEN must not run in CI");
+    }
     await writeFile(goldenPath, `${actualHash}\n`);
   }
   assert.equal(actualHash, (await readFile(goldenPath, "utf8")).trim());
+});
+
+test("리팩터링 후 report-coverage-gaps 출력 바이트가 고정 후보 입력 정본 해시와 일치한다", async () => {
+  const readPinned = await candidatePinnedReader({ root });
+  const targets = await candidatePinnedJson(readPinned, "tools/datapack/nationwide-coverage-targets.json");
   assert.equal(targets.schemaVersion, 2);
 
   const scratch = await mkdtemp(path.join(tmpdir(), "coverage-modules-parity-"));
@@ -422,6 +429,150 @@ test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 �
     );
   } finally {
     await workspace.cleanup();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("refresh-coverage-golden은 고정 후보 입력이 stale이고 candidate-inputs가 403이어도 외부 fetch 없이 골든을 갱신·검증한다", async () => {
+  const scratch = await mkdtemp(path.join(tmpdir(), "coverage-golden-separation-"));
+  const emptyCacheDir = path.join(scratch, "empty-cache");
+  try {
+    const [inventory, capitalPilotInput, manifestBytes] = await Promise.all([
+      readFile(path.join(root, "tools/datapack/source-inventory.json"), "utf8").then(JSON.parse),
+      readFile(path.join(root, "tools/datapack/inputs/capital-pilot-production-source-input.json"), "utf8").then(JSON.parse),
+      readFile(path.join(root, "tools/datapack/release/nationwide-candidate-input-manifest.json")),
+    ]);
+    const manifest = parseCandidateInputManifest(manifestBytes);
+    const mutatedInventory = structuredClone(inventory);
+    const molit = mutatedInventory.sources.find((source) => source.id === "molit-urban-rail-full-route");
+    assert.ok(molit, "molit-urban-rail-full-route source must exist");
+    molit.observedDataUpdatedAt = molit.observedDataUpdatedAt === "2026-12-25" ? "2026-12-26" : "2026-12-25";
+
+    await mkdir(path.join(scratch, "tools/datapack/inputs"), { recursive: true });
+    await mkdir(path.join(scratch, "tools/datapack/testdata"), { recursive: true });
+    await mkdir(path.join(scratch, "tools/datapack/release"), { recursive: true });
+    await mkdir(emptyCacheDir, { recursive: true });
+    await writeFile(
+      path.join(scratch, "tools/datapack/source-inventory.json"),
+      `${JSON.stringify(mutatedInventory, null, 2)}\n`,
+    );
+    await writeFile(
+      path.join(scratch, "tools/datapack/inputs/capital-pilot-production-source-input.json"),
+      `${JSON.stringify(capitalPilotInput, null, 2)}\n`,
+    );
+    await writeFile(
+      path.join(scratch, "tools/datapack/testdata/official-source-coverage.sha256"),
+      `${"0".repeat(64)}\n`,
+    );
+    await writeFile(
+      path.join(scratch, "tools/datapack/release/nationwide-candidate-input-manifest.json"),
+      manifestBytes,
+    );
+
+    // 1) 후보 고정 입력 경로는 stale 워크스페이스에서 외부 버킷(403)에 의존해 실패함을 확인한다.
+    await assert.rejects(
+      () => candidatePinnedWorkspace({ root: scratch, env: {}, cacheDirectory: emptyCacheDir }),
+      /CANDIDATE_INPUT_BASE_URL_REQUIRED/u,
+    );
+    let pinnedFetchCalls = 0;
+    const readPinned = createCandidateInputReader({
+      manifest,
+      readLocal: (relative) => readFile(path.join(scratch, relative)),
+      baseUrl: "https://example.invalid",
+      fetchImpl: async () => {
+        pinnedFetchCalls += 1;
+        return new Response("Forbidden", { status: 403 });
+      },
+      policy: { ...CANDIDATE_INPUT_FETCH_POLICY, attempts: 1, backoffMs: 0 },
+      cacheDirectory: emptyCacheDir,
+    });
+    await assert.rejects(
+      () => readPinned("tools/datapack/source-inventory.json"),
+      /CANDIDATE_INPUT_FETCH_FAILED.*HTTP 403/u,
+    );
+    assert.equal(pinnedFetchCalls, 1);
+
+    // 2) 같은 stale 워크스페이스에서 골든 갱신·검증은 외부 fetch 없이 성공한다.
+    const expectedNewHash = computeCoverageGoldenHash(mutatedInventory, capitalPilotInput);
+    const originalFetch = globalThis.fetch;
+    let goldenFetchCalls = 0;
+    globalThis.fetch = async () => {
+      goldenFetchCalls += 1;
+      return new Response("Forbidden", { status: 403 });
+    };
+    try {
+      const staleCheck = refreshCoverageGolden({ root: scratch, update: false, env: {} });
+      assert.equal(staleCheck.status, "stale");
+      assert.equal(staleCheck.actualHash, expectedNewHash);
+
+      const updated = refreshCoverageGolden({
+        root: scratch,
+        update: true,
+        env: {
+          CI: "true",
+          GITHUB_WORKFLOW: "Source Reverification",
+          GITHUB_EVENT_NAME: "schedule",
+          GITHUB_REF: "refs/heads/main",
+          ALLOW_UPDATE_GOLDEN_IN_BOT: "1",
+        },
+      });
+      assert.equal(updated.status, "updated");
+      assert.equal(updated.actualHash, expectedNewHash);
+      assert.equal(
+        (await readFile(path.join(scratch, "tools/datapack/testdata/official-source-coverage.sha256"), "utf8")).trim(),
+        expectedNewHash,
+      );
+
+      const verified = refreshCoverageGolden({ root: scratch, update: false, env: {} });
+      assert.equal(verified.status, "up-to-date");
+      assert.equal(goldenFetchCalls, 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // 3) CLI 경로(refresh-coverage-golden.mjs)도 EASYSUBWAY_DATA_PACK_BASE_URL·후보 캐시 없이 갱신·검증에 성공한다.
+    await writeFile(
+      path.join(scratch, "tools/datapack/testdata/official-source-coverage.sha256"),
+      `${"0".repeat(64)}\n`,
+    );
+    const cliEnv = { ...process.env, TMPDIR: emptyCacheDir };
+    for (const key of ["CI", "GITHUB_WORKFLOW", "GITHUB_EVENT_NAME", "GITHUB_REF", "ALLOW_UPDATE_GOLDEN_IN_BOT", "UPDATE_GOLDEN", "EASYSUBWAY_DATA_PACK_BASE_URL"]) {
+      delete cliEnv[key];
+    }
+    const botCliEnv = {
+      ...cliEnv,
+      CI: "true",
+      GITHUB_WORKFLOW: "Source Reverification",
+      GITHUB_EVENT_NAME: "schedule",
+      GITHUB_REF: "refs/heads/main",
+      ALLOW_UPDATE_GOLDEN_IN_BOT: "1",
+    };
+    const goldenScriptPath = path.join(root, "tools/datapack/refresh-coverage-golden.mjs");
+    await assert.rejects(
+      () => execFileAsync(process.execPath, [goldenScriptPath, "--root", scratch], { cwd: root, env: botCliEnv }),
+      (error) => {
+        assert.equal(error.code, 1);
+        assert.match(String(error.stderr), /coverage golden is stale/u);
+        return true;
+      },
+    );
+    const updatedCli = await execFileAsync(
+      process.execPath,
+      [goldenScriptPath, "--update", "--root", scratch],
+      { cwd: root, env: botCliEnv },
+    );
+    assert.match(updatedCli.stdout, /coverage golden updated/u);
+    assert.equal(
+      (await readFile(path.join(scratch, "tools/datapack/testdata/official-source-coverage.sha256"), "utf8")).trim(),
+      expectedNewHash,
+    );
+    const verifiedCli = await execFileAsync(
+      process.execPath,
+      [goldenScriptPath, "--root", scratch],
+      { cwd: root, env: botCliEnv },
+    );
+    assert.match(verifiedCli.stdout, /coverage golden is up to date/u);
+  } finally {
     await rm(scratch, { recursive: true, force: true });
   }
 });

@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { DEFAULT_REQUEST_TIMEOUT_MS, MAX_REQUEST_ATTEMPTS, RETRY_CAP_DELAY_MS } from "../datapack/collect-seoul-accessibility-evidence.mjs";
@@ -13,56 +11,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const goldenUpdateScript = path.join(root, "tools/datapack/refresh-coverage-golden.mjs");
 const goldenParityTest = path.join(root, "tools/datapack/lib/official-source-coverage-modules.test.mjs");
 const goldenPath = path.join(root, "tools/datapack/testdata/official-source-coverage.sha256");
-const candidateManifestPath = path.join(root, "tools/datapack/release/nationwide-candidate-input-manifest.json");
 
-// 골든 패리티 테스트는 후보 고정 입력을 읽는다. 작업 트리와 다른 고정 입력은 원격 버킷 대신
-// 로컬 git 이력에서 같은 sha256 바이트를 찾아 격리 캐시에 넣어 오프라인 실행을 가능하게 한다.
-// 이력이 얕아 고정 바이트를 찾지 못하면 캐시를 만들지 않고 기본 경로·진단 메시지를 그대로 쓴다.
-const seedLocalCandidateInputCache = () => {
-  if (!existsSync(candidateManifestPath)) return null;
-  const manifest = JSON.parse(readFileSync(candidateManifestPath, "utf8"));
-  const cacheRoot = mkdtempSync(path.join(tmpdir(), "seoul-golden-candidate-cache-"));
-  const cacheDirectory = path.join(cacheRoot, "easysubway-candidate-inputs");
-  mkdirSync(cacheDirectory, { recursive: true });
-  const gitBin = process.env.GIT_BIN || "git";
-  const hex = (bytes) => createHash("sha256").update(bytes).digest("hex");
-  for (const entry of manifest.files ?? []) {
-    let local = null;
-    try {
-      local = readFileSync(path.join(root, entry.path));
-    } catch {
-      // 작업 트리에 없는 입력은 이력에서 찾는다.
-    }
-    if (local !== null && local.length === entry.byteSize && hex(local) === entry.sha256) continue;
-    const revisions = spawnSync(gitBin, ["log", "--format=%H", "--", entry.path], { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-    if (revisions.status !== 0) {
-      rmSync(cacheRoot, { recursive: true, force: true });
-      return null;
-    }
-    let pinnedBytes = null;
-    for (const revision of revisions.stdout.trim().split("\n").filter(Boolean)) {
-      const blob = spawnSync(gitBin, ["cat-file", "blob", `${revision}:${entry.path}`], { cwd: root, maxBuffer: Math.max(entry.byteSize + 1024, 1024 * 1024) });
-      if (blob.status === 0 && blob.stdout.length === entry.byteSize && hex(blob.stdout) === entry.sha256) {
-        pinnedBytes = blob.stdout;
-        break;
-      }
-    }
-    if (pinnedBytes === null) {
-      rmSync(cacheRoot, { recursive: true, force: true });
-      return null;
-    }
-    writeFileSync(path.join(cacheDirectory, entry.sha256), pinnedBytes);
-  }
-  return cacheRoot;
-};
-const localCandidateCacheRoot = seedLocalCandidateInputCache();
-if (localCandidateCacheRoot) process.once("exit", () => rmSync(localCandidateCacheRoot, { recursive: true, force: true }));
 const spawnFailureMessage = (label, result) => {
   const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
-  const offlineHint = /CANDIDATE_INPUT_FETCH_FAILED|CANDIDATE_INPUT_BASE_URL_REQUIRED/u.test(output)
-    ? "\nPinned candidate inputs are unavailable offline; seed the local cache or set EASYSUBWAY_DATA_PACK_BASE_URL."
-    : "";
-  return `${label} failed (exit=${result.status ?? result.signal})${offlineHint}\n${output}`;
+  return `${label} failed (exit=${result.status ?? result.signal})\n${output}`;
 };
 const BOT_ENV = {
   CI: "true",
@@ -79,11 +31,20 @@ const OTHER_CI_ENV = {
 };
 const cleanEnv = (overrides) => {
   const env = { ...process.env };
-  for (const key of ["CI", "GITHUB_WORKFLOW", "GITHUB_EVENT_NAME", "GITHUB_REF", "ALLOW_UPDATE_GOLDEN_IN_BOT", "UPDATE_GOLDEN", "NODE_TEST_CONTEXT"]) delete env[key];
+  for (const key of [
+    "CI",
+    "GITHUB_WORKFLOW",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_REF",
+    "ALLOW_UPDATE_GOLDEN_IN_BOT",
+    "UPDATE_GOLDEN",
+    "NODE_TEST_CONTEXT",
+    "EASYSUBWAY_DATA_PACK_BASE_URL",
+  ]) {
+    delete env[key];
+  }
   return {
     ...env,
-    EASYSUBWAY_DATA_PACK_BASE_URL: "https://example.invalid",
-    ...(localCandidateCacheRoot ? { TMPDIR: localCandidateCacheRoot } : {}),
     ...overrides,
   };
 };
