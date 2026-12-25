@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { sha256 } from "../lib/hash.mjs";
@@ -58,18 +58,32 @@ export function verifyDisplaySvgProvenance(
     const canonicalSource = canonicalMaps.get(map.id);
     assert.ok(canonicalSource, `unknown region id: ${map.id}`);
     assert.equal(map.source, `${sourceDir}/${canonicalSource}`, `${map.id}: canonical source path`);
-    assert.equal(map.displaySvg, `${bundleDir}/${map.id}.svg`, `${map.id}: displaySvg path`);
+    assert.equal(
+      map.displaySvg,
+      undefined,
+      `${map.id}: dead raw displaySvg entry must not be shipped in basemap manifest`,
+    );
+    assert.equal(
+      map.displaySvgSha256,
+      undefined,
+      `${map.id}: dead raw displaySvgSha256 entry must not be shipped in basemap manifest`,
+    );
 
     const source = readFileSync(path.join(repositoryRoot, map.source));
-    const displaySvgPath = path.join(repositoryRoot, map.displaySvg);
-    const bundle = readFileSync(displaySvgPath);
     assert.equal(sha256(source), map.sourceSvgSha256, `${map.id}: sourceSvgSha256`);
-    assert.equal(sha256(bundle), map.displaySvgSha256, `${map.id}: displaySvgSha256`);
-    assert.deepEqual(bundle, source, `${map.id}: source and display SVG byte equality`);
     assertNoExternalSubresources(source, `${map.id}: source`);
-    assertNoExternalSubresources(bundle, `${map.id}: display bundle`);
   }
   assert.equal(seen.size, canonicalMaps.size, "unique region ids");
+
+  const bundleRoot = path.join(repositoryRoot, bundleDir);
+  if (existsSync(bundleRoot)) {
+    const rawSvgs = readdirSync(bundleRoot).filter((name) => name.endsWith(".svg"));
+    assert.deepEqual(
+      rawSvgs,
+      [],
+      `dead raw SVG assets must not exist in ${bundleDir}: ${rawSvgs.join(", ")}`,
+    );
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

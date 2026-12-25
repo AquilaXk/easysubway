@@ -32,9 +32,7 @@
     {
       "id": "seoul",
       "source": "tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg",
-      "displaySvg": "apps/mobile/assets/datapacks/metro_map_pack/basemap/seoul.svg",
       "sourceSvgSha256": "95e6e25b191150ef960d75d66589a06848d9509785bd17dedf3da6507e17bac2",
-      "displaySvgSha256": "95e6e25b191150ef960d75d66589a06848d9509785bd17dedf3da6507e17bac2",
       "normalizedSvgSha256": "d2e1bb5fb6b4325caff56a77ca8914cb2bc231f0064db688da8e125f8a6bd7de",
       "viewBox": [
         0,
@@ -473,9 +471,7 @@
     {
       "id": "busan",
       "source": "tools/route-map/route-map-defs/svg-sources/easy-subway-busan-v3.svg",
-      "displaySvg": "apps/mobile/assets/datapacks/metro_map_pack/basemap/busan.svg",
       "sourceSvgSha256": "de56c8764886672028484a203f686678f10d3031db3df206a237d3742d9dcc16",
-      "displaySvgSha256": "de56c8764886672028484a203f686678f10d3031db3df206a237d3742d9dcc16",
       "normalizedSvgSha256": "0886751e415757f65aec321fa98b979e0b06c1fe1e1ae81c8b0cb3fe253711d1",
       "viewBox": [
         0,
@@ -608,9 +604,7 @@
     {
       "id": "daegu",
       "source": "tools/route-map/route-map-defs/svg-sources/easy-subway-daegu-v3.svg",
-      "displaySvg": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.svg",
       "sourceSvgSha256": "0d4c4116fd8c7ff14d5ccbf1851971fa7aff02b4cacca264b8f5ef1a80f6b04e",
-      "displaySvgSha256": "0d4c4116fd8c7ff14d5ccbf1851971fa7aff02b4cacca264b8f5ef1a80f6b04e",
       "normalizedSvgSha256": "c069458eabfe01e17fc7e7a5049dae9f00fbf567756e7af348d4809270493af6",
       "viewBox": [
         0,
@@ -709,9 +703,7 @@
     {
       "id": "daejeon",
       "source": "tools/route-map/route-map-defs/svg-sources/easy-subway-daejeon-v3.svg",
-      "displaySvg": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daejeon.svg",
       "sourceSvgSha256": "c85ef1878ef5edeaf4d940a283d38543095ac2ae41de7d064d904f32f9fa95a1",
-      "displaySvgSha256": "c85ef1878ef5edeaf4d940a283d38543095ac2ae41de7d064d904f32f9fa95a1",
       "normalizedSvgSha256": "abf453d605fd0435155d73949f03cccc8da125458ba5dc25f4012f442e0649c4",
       "viewBox": [
         0,
@@ -759,9 +751,7 @@
     {
       "id": "gwangju",
       "source": "tools/route-map/route-map-defs/svg-sources/easy-subway-gwangju-v3.svg",
-      "displaySvg": "apps/mobile/assets/datapacks/metro_map_pack/basemap/gwangju.svg",
       "sourceSvgSha256": "65023cb2b2a7050bdfba021c6ab57fb115a26cf696ceb5a6570cfd01324cbf37",
-      "displaySvgSha256": "65023cb2b2a7050bdfba021c6ab57fb115a26cf696ceb5a6570cfd01324cbf37",
       "normalizedSvgSha256": "a99b882becf77ca809bb980c656e8222e861b320eacf44fce6dd97a167b79a49",
       "viewBox": [
         0,

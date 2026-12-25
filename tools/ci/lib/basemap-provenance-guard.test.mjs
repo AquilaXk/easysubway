@@ -48,10 +48,9 @@ function createTempProvenanceRepo() {
     basemapManifest.ownerLabelsSidecar.path,
     basemapManifest.lineOverlaysSidecar.path,
   ];
-  for (const { id, source } of REGION_FILES) {
+  for (const { source } of REGION_FILES) {
     files.push(`tools/route-map/route-map-defs/svg-sources/${source}.svg`);
     files.push(`tools/route-map/route-map-defs/${source}-geometry.json`);
-    files.push(`apps/mobile/assets/datapacks/metro_map_pack/basemap/${id}.svg`);
   }
   for (const map of basemapManifest.maps) {
     for (const variantId of ["outlined", "text"]) {

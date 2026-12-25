@@ -24,15 +24,12 @@ function fixture() {
   const maps = regions.map(([id, file]) => {
     const bytes = Buffer.from(`<svg><path id=\"${id}\"/></svg>\n`);
     const source = `${sourceDir}/${file}`;
-    const displaySvg = `${bundleDir}/${id}.svg`;
     const sourcePath = path.join(root, source);
-    const displayPath = path.join(root, displaySvg);
     mkdirSync(path.dirname(sourcePath), { recursive: true });
-    mkdirSync(path.dirname(displayPath), { recursive: true });
     writeFileSync(sourcePath, bytes);
-    writeFileSync(displayPath, bytes);
-    return { id, source, displaySvg, sourceSvgSha256: digest(bytes), displaySvgSha256: digest(bytes) };
+    return { id, source, sourceSvgSha256: digest(bytes) };
   });
+  mkdirSync(path.join(root, bundleDir), { recursive: true });
   writeFileSync(path.join(root, "manifest.json"), `${JSON.stringify({ maps })}\n`);
   return { root, maps };
 }
@@ -46,11 +43,11 @@ function withFixture(run) {
   }
 }
 
-test("verifyDisplaySvgProvenance: canonical source bytes and display bundle bytes must match", () => {
+test("verifyDisplaySvgProvenance: canonical source bytes match manifest and basemap bundle ships no dead raw SVGs", () => {
   withFixture(({ root }) => assert.doesNotThrow(() => verifyDisplaySvgProvenance(root, "manifest.json")));
 });
 
-test("verifyDisplaySvgProvenance: repository display artifacts match canonical sources", () => {
+test("verifyDisplaySvgProvenance: repository canonical sources match manifest with zero dead raw SVGs in basemap bundle", () => {
   assert.doesNotThrow(() => verifyDisplaySvgProvenance());
 });
 
@@ -72,18 +69,26 @@ test("verifyDisplaySvgProvenance: source byte drift fails", () => {
   });
 });
 
-test("verifyDisplaySvgProvenance: bundle byte drift fails", () => {
-  withFixture(({ root, maps }) => {
-    writeFileSync(path.join(root, maps[0].displaySvg), "changed");
-    assert.throws(() => verifyDisplaySvgProvenance(root, "manifest.json"), /displaySvgSha256|byte equality/);
+test("verifyDisplaySvgProvenance: dead raw SVG file in basemap bundle fails closed", () => {
+  withFixture(({ root }) => {
+    writeFileSync(path.join(root, bundleDir, "seoul.svg"), "<svg/>\n");
+    assert.throws(() => verifyDisplaySvgProvenance(root, "manifest.json"), /dead raw SVG assets/);
   });
 });
 
-test("verifyDisplaySvgProvenance: region/output mapping drift fails", () => {
+test("verifyDisplaySvgProvenance: legacy displaySvg manifest entry fails closed", () => {
   withFixture(({ root, maps }) => {
-    maps[0].displaySvg = `${bundleDir}/busan.svg`;
+    maps[0].displaySvg = `${bundleDir}/seoul.svg`;
     writeFileSync(path.join(root, "manifest.json"), `${JSON.stringify({ maps })}\n`);
-    assert.throws(() => verifyDisplaySvgProvenance(root, "manifest.json"), /displaySvg path/);
+    assert.throws(() => verifyDisplaySvgProvenance(root, "manifest.json"), /dead raw displaySvg entry/);
+  });
+});
+
+test("verifyDisplaySvgProvenance: canonical source path drift fails", () => {
+  withFixture(({ root, maps }) => {
+    maps[0].source = `${sourceDir}/easy-subway-busan-v3.svg`;
+    writeFileSync(path.join(root, "manifest.json"), `${JSON.stringify({ maps })}\n`);
+    assert.throws(() => verifyDisplaySvgProvenance(root, "manifest.json"), /canonical source path/);
   });
 });
 
@@ -91,9 +96,7 @@ test("verifyDisplaySvgProvenance: external SVG subresources fail closed", () => 
   withFixture(({ root, maps }) => {
     const bytes = Buffer.from('<svg><image href="https://example.test/map.png"/></svg>\n');
     writeFileSync(path.join(root, maps[0].source), bytes);
-    writeFileSync(path.join(root, maps[0].displaySvg), bytes);
     maps[0].sourceSvgSha256 = digest(bytes);
-    maps[0].displaySvgSha256 = digest(bytes);
     writeFileSync(path.join(root, "manifest.json"), `${JSON.stringify({ maps })}\n`);
     assert.throws(() => verifyDisplaySvgProvenance(root, "manifest.json"), /external SVG subresource/);
   });
@@ -115,9 +118,7 @@ test("verifyDisplaySvgProvenance: self-contained SVG contract rejects dynamic lo
     withFixture(({ root, maps }) => {
       const bytes = Buffer.from(markup);
       writeFileSync(path.join(root, maps[0].source), bytes);
-      writeFileSync(path.join(root, maps[0].displaySvg), bytes);
       maps[0].sourceSvgSha256 = digest(bytes);
-      maps[0].displaySvgSha256 = digest(bytes);
       writeFileSync(path.join(root, "manifest.json"), `${JSON.stringify({ maps })}\n`);
       assert.throws(
         () => verifyDisplaySvgProvenance(root, "manifest.json"),

@@ -31,7 +31,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
-  copyFileSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -200,10 +199,6 @@ const regions = [
   { id: "daejeon", svg: "easy-subway-daejeon-v3.svg" },
   { id: "gwangju", svg: "easy-subway-gwangju-v3.svg" },
 ];
-
-function sha256(filePath) {
-  return createHash("sha256").update(readFileSync(filePath)).digest("hex");
-}
 
 function sha256Value(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -452,8 +447,6 @@ async function main() {
 
   const buildMaps = prepared.map(
     ({ region, inputSvg, sourceSvg, normalizedSvg, viewBox, ownerLabels, lineOverlays }) => {
-      const outputDisplaySvg = path.join(outDir, `${region.id}.svg`);
-      copyFileSync(inputSvg, outputDisplaySvg);
       for (const { id: variantId } of BASEMAP_VARIANTS) {
         const fileName = basemapVectorFileName(variantId, region.id);
         process.stdout.write(
@@ -465,9 +458,7 @@ async function main() {
       return {
         id: region.id,
         source: relativeToRoot(inputSvg),
-        displaySvg: relativeToRoot(outputDisplaySvg),
         sourceSvgSha256: sha256Value(sourceSvg),
-        displaySvgSha256: sha256(outputDisplaySvg),
         normalizedSvgSha256: sha256Value(normalizedSvg),
         viewBox,
         ownerLabelCount: ownerLabels.length,
