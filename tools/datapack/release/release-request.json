@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-release-request",
-  "candidateId": "nationwide-candidate-20261225-seq241",
+  "candidateId": "nationwide-candidate-20261225-seq242",
   "scopeId": "nationwide_routing_android_v1",
-  "buildSpecSha256": "ae3bcd59dc5eda8871b267bad0825aabb2a6ab36e9d40a3376d37fc8117d54c5",
+  "buildSpecSha256": "d6dc4fb9e4fe1ee3f0388d5432aa69bae43f37b281859dffd3257205d4570a25",
   "sourceSnapshotSetHash": "c4b0fcdcf952b49888c420e4104291966fb5288bd143f83ef23f37c208593642",
   "approvedLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
   "requestedBy": "data-operator-lead",
   "approvedBy": "data-release-authority",
-  "approvalId": "release-request-nationwide-candidate-20261225-seq241",
+  "approvalId": "release-request-nationwide-candidate-20261225-seq242",
   "targetChannel": "production",
   "gateRun": {
     "repository": "AquilaXk/easysubway",
     "workflowPath": ".github/workflows/nationwide-candidate-refresh.yml",
-    "runId": 51766701205,
+    "runId": 51771681886,
     "runAttempt": 1,
     "event": "workflow_dispatch",
-    "headSha": "048488570d82c353f66aa0f8ca7c5f55703351c3",
+    "headSha": "f1ec3f79019d0c469f877236b21085214e9901b5",
     "actor": "AquilaXk"
   }
 }
