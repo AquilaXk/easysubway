@@ -461,6 +461,7 @@ class _LocalStationSummary {
     required this.dataSourceType,
     required this.lastVerifiedAt,
     required this.lines,
+    this.aliases = const [],
   });
 
   final String id;
@@ -478,6 +479,7 @@ class _LocalStationSummary {
   final String dataSourceType;
   final String lastVerifiedAt;
   final List<StationSearchLine> lines;
+  final List<String> aliases;
 
   List<String>? _normalizedTermsCache;
   List<String>? _chosungTermsCache;
@@ -524,6 +526,7 @@ class _LocalStationSummary {
     ];
     final normSub = nameSub.isEmpty ? '' : _normalize(nameSub);
     final subname = normSub.isEmpty ? const <String>[] : <String>[normSub];
+    final aliasTerms = _aliasSearchTerms(aliases);
 
     if (_normalizedTermsCache == null) {
       final normalizedTerms = <String>[
@@ -532,6 +535,7 @@ class _LocalStationSummary {
         ...japanese,
         ...chinese,
         ...subname,
+        ...aliasTerms,
       ];
       _normalizedTermsCache = List<String>.unmodifiable(normalizedTerms);
       final chosungTerms = <String>[];
@@ -557,6 +561,7 @@ class _LocalStationSummary {
       japaneseTerms: japanese,
       chineseTerms: chinese,
       subnameTerms: subname,
+      aliasTerms: aliasTerms,
       chosungTerms: _chosungTerms,
     );
   }
@@ -756,6 +761,43 @@ List<String> _englishNameSearchTerms(String nameEn) {
     }
   }
   return [normalized];
+}
+
+/// 공식 별칭·구 역명·약칭 검색 term. 한글 별칭 끝의 `역`을 뗀 형태도 함께 색인해
+/// `옛이름`과 `옛이름역` 질의 모두 정확 일치로 찾는다.
+List<String> _aliasSearchTerms(List<String> aliases) {
+  if (aliases.isEmpty) {
+    return const [];
+  }
+  final terms = <String>[];
+  final seen = <String>{};
+  for (final raw in aliases) {
+    final normalized = _normalize(raw);
+    if (normalized.isEmpty) {
+      continue;
+    }
+    if (seen.add(normalized)) {
+      terms.add(normalized);
+    }
+    if (normalized.endsWith('역') &&
+        normalized.length > 1 &&
+        _containsHangulSyllable(normalized)) {
+      final base = normalized.substring(0, normalized.length - 1);
+      if (seen.add(base)) {
+        terms.add(base);
+      }
+    }
+  }
+  return terms;
+}
+
+bool _containsHangulSyllable(String value) {
+  for (final rune in value.runes) {
+    if (rune >= 0xAC00 && rune <= 0xD7A3) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// 질의 자모 수에 비례한 편집거리 허용치. 너무 짧은 질의는 퍼지 대상에서 뺀다.

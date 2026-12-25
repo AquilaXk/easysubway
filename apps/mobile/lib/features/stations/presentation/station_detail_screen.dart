@@ -185,6 +185,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
       return;
     }
     setState(() => _selectedLineId = lineId);
+    unawaited(_controller.selectLine(lineId));
   }
 
   @override
@@ -571,7 +572,12 @@ class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
       realtimeRepository: widget.realtimeRepository,
     );
     _bindFavorite(widget.stationId, widget.initiallyFavorite);
-    unawaited(_controller.load(widget.stationId));
+    unawaited(
+      _controller.load(
+        widget.stationId,
+        initialLineId: widget.lineForChrome?.id,
+      ),
+    );
   }
 
   @override
@@ -588,7 +594,12 @@ class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.stationId != widget.stationId) {
       _bindFavorite(widget.stationId, widget.initiallyFavorite);
-      unawaited(_controller.load(widget.stationId));
+      unawaited(
+        _controller.load(
+          widget.stationId,
+          initialLineId: widget.lineForChrome?.id,
+        ),
+      );
     }
   }
 

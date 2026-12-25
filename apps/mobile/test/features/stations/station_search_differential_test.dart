@@ -104,6 +104,65 @@ void main() {
       }
     },
   );
+
+  test(
+    'station_aliases 공식 별칭·약칭 검색이 오라클과 일치하고 내부 station- ID는 노출하지 않는다',
+    () async {
+      final database = CatalogDatabase.memory();
+      addTearDown(database.close);
+      await database.seedBaselineIfEmpty();
+      await database.customStatement('''
+        INSERT INTO station_aliases (station_id, alias, normalized_alias)
+        VALUES
+          ('station-sangnoksu', '안산상록역', '안산상록역'),
+          ('station-sangnoksu', 'SNU-Alias', 'snualias'),
+          ('station-sangnoksu', '   ', '   '),
+          ('station-sangnoksu', 'station-sangnoksu-absorbed', 'stationsangnoksuabsorbed')
+      ''');
+
+      final oracleStations = await _loadOracleStations(database);
+      final repository = DriftStationRepository(database: database);
+      await repository.warmSearchCache();
+
+      for (final query in const [
+        '안산상록',
+        '안산상록역',
+        'ㅇㅅㅅㄹ',
+        '상록',
+        'snu-alias',
+        'snualias',
+        'station-sangnoksu-absorbed',
+      ]) {
+        final actual = await repository.searchStations(query);
+        final expected = _oracleSearch(oracleStations, query);
+        expect(
+          actual.map((s) => s.id).toList(),
+          orderedEquals(expected),
+          reason: 'Alias mismatch for query="$query"',
+        );
+      }
+
+      final byKoreanAlias = await repository.searchStations('안산상록');
+      expect(byKoreanAlias.first.id, 'station-sangnoksu');
+      final byAsciiAlias = await repository.searchStations('snualias');
+      expect(byAsciiAlias.first.id, 'station-sangnoksu');
+      final byInternalId = await repository.searchStations(
+        'station-sangnoksu-absorbed',
+      );
+      expect(byInternalId, isEmpty);
+
+      // 단일 역 조회 경로에서도 station_aliases 조회가 정상 동작한다.
+      final freshRepo = DriftStationRepository(database: database);
+      final detail = await freshRepo.getStationDetail('station-sangnoksu');
+      expect(detail.id, 'station-sangnoksu');
+
+      // station_aliases 테이블이 없는 구 카탈로그에서도 안전하게 빈 별칭으로 동작한다.
+      await database.customStatement('DROP TABLE station_aliases');
+      final legacyRepo = DriftStationRepository(database: database);
+      final legacyResults = await legacyRepo.searchStations('상록수');
+      expect(legacyResults.map((s) => s.id), contains('station-sangnoksu'));
+    },
+  );
 }
 
 final class _OracleStation {
@@ -157,6 +216,33 @@ Future<List<_OracleStation>> _loadOracleStations(
         .putIfAbsent(row.read<String>('station_id'), () => <String>{})
         .add(row.read<String>('line_id'));
   }
+  final aliasRows = await database.customSelect('''
+    SELECT sa.station_id, sa.alias, sa.normalized_alias
+    FROM station_aliases sa
+    WHERE sa.alias NOT LIKE 'station-%'
+      AND sa.alias NOT LIKE '%호선%'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM station_lines sl
+        WHERE sl.station_id = sa.station_id
+          AND sl.station_code = sa.alias
+      )
+  ''').get();
+  final aliasesByStation = <String, List<String>>{};
+  for (final row in aliasRows) {
+    final list = aliasesByStation.putIfAbsent(
+      row.read<String>('station_id'),
+      () => <String>[],
+    );
+    final alias = row.read<String>('alias');
+    final normalizedAlias = row.read<String>('normalized_alias');
+    if (alias.isNotEmpty) {
+      list.add(alias);
+    }
+    if (normalizedAlias.isNotEmpty && normalizedAlias != alias) {
+      list.add(normalizedAlias);
+    }
+  }
 
   return [
     for (final row in stationRows)
@@ -177,6 +263,7 @@ Future<List<_OracleStation>> _loadOracleStations(
           if (_norm(nameZhHans).isNotEmpty) _norm(nameZhHans),
           if (_norm(nameZhHant).isNotEmpty) _norm(nameZhHant),
           if (nameSub.isNotEmpty && _norm(nameSub).isNotEmpty) _norm(nameSub),
+          ..._aliasTerms(aliasesByStation[id] ?? const []),
         ];
         final chosungs = [
           for (final t in terms)
@@ -354,6 +441,24 @@ List<String> _englishTerms(String nameEn) {
     if (base.isNotEmpty) return [n, base];
   }
   return [n];
+}
+
+List<String> _aliasTerms(List<String> aliases) {
+  if (aliases.isEmpty) return const [];
+  final out = <String>[];
+  final seen = <String>{};
+  for (final raw in aliases) {
+    final n = _norm(raw);
+    if (n.isEmpty) continue;
+    if (seen.add(n)) out.add(n);
+    if (n.endsWith('역') &&
+        n.length > 1 &&
+        n.runes.any((r) => r >= 0xAC00 && r <= 0xD7A3)) {
+      final base = n.substring(0, n.length - 1);
+      if (seen.add(base)) out.add(base);
+    }
+  }
+  return out;
 }
 
 bool _isJamoOnly(String v) {

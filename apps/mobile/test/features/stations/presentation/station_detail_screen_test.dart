@@ -618,6 +618,61 @@ void main() {
     expect(find.text('시간표'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('StationDetailExpandHost는 stationId 변경 시 새 역과 선택 호선으로 다시 불러온다', (
+    tester,
+  ) async {
+    final searchRepo = _NeighborStationRepository();
+    final realtimeRepo = _FakeRealtimeRepository();
+    const line2 = StationSearchLine(
+      id: 'seoul-2',
+      name: '수도권 2호선',
+      color: '#00A84D',
+      stationCode: '226',
+    );
+    const line4 = StationSearchLine(
+      id: 'seoul-4',
+      name: '수도권 4호선',
+      color: '#00A5DE',
+      stationCode: '432',
+    );
+    var currentStationId = 'station-sadang';
+    var currentLine = line2;
+    late StateSetter rebuildHost;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              rebuildHost = setState;
+              return StationDetailExpandHost(
+                repository: searchRepo,
+                reportRepository: const UnavailableFacilityReportRepository(),
+                realtimeRepository: realtimeRepo,
+                stationId: currentStationId,
+                lineForChrome: currentLine,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(searchRepo.requestedStationIds, ['station-sadang']);
+
+    rebuildHost(() {
+      currentStationId = 'station-bangbae';
+      currentLine = line4;
+    });
+    await tester.pumpAndSettle();
+
+    expect(searchRepo.requestedStationIds, [
+      'station-sadang',
+      'station-bangbae',
+    ]);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _UnsupportedRealtimeRepository implements RealtimeRepository {

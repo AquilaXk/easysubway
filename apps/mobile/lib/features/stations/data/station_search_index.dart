@@ -10,6 +10,7 @@ enum StationSearchTermKind {
   japanese,
   chinese,
   subname,
+  alias,
   chosung,
 }
 
@@ -86,6 +87,7 @@ class StationSearchIndexStationRow {
     this.japaneseTerms = const [],
     this.chineseTerms = const [],
     required this.subnameTerms,
+    this.aliasTerms = const [],
     required this.chosungTerms,
   });
 
@@ -95,6 +97,7 @@ class StationSearchIndexStationRow {
   final List<String> japaneseTerms;
   final List<String> chineseTerms;
   final List<String> subnameTerms;
+  final List<String> aliasTerms;
   final List<String> chosungTerms;
 }
 
@@ -105,6 +108,7 @@ class StationSearchIndex {
     required this.sortedJapaneseTerms,
     required this.sortedChineseTerms,
     required this.sortedSubnameTerms,
+    required this.sortedAliasTerms,
     required this.sortedChosungTerms,
   });
 
@@ -113,6 +117,7 @@ class StationSearchIndex {
   final List<StationSearchTermEntry> sortedJapaneseTerms;
   final List<StationSearchTermEntry> sortedChineseTerms;
   final List<StationSearchTermEntry> sortedSubnameTerms;
+  final List<StationSearchTermEntry> sortedAliasTerms;
   final List<StationSearchTermEntry> sortedChosungTerms;
 
   factory StationSearchIndex.build(List<StationSearchIndexStationRow> rows) {
@@ -121,6 +126,7 @@ class StationSearchIndex {
     final japanese = <StationSearchTermEntry>[];
     final chinese = <StationSearchTermEntry>[];
     final subname = <StationSearchTermEntry>[];
+    final alias = <StationSearchTermEntry>[];
     final chosung = <StationSearchTermEntry>[];
 
     void addTerms(
@@ -183,6 +189,13 @@ class StationSearchIndex {
         rowIndex,
       );
       addTerms(
+        row.aliasTerms,
+        alias,
+        StationSearchTermKind.alias,
+        row.stationId,
+        rowIndex,
+      );
+      addTerms(
         row.chosungTerms,
         chosung,
         StationSearchTermKind.chosung,
@@ -196,6 +209,7 @@ class StationSearchIndex {
     japanese.sort();
     chinese.sort();
     subname.sort();
+    alias.sort();
     chosung.sort();
 
     return StationSearchIndex._(
@@ -204,6 +218,7 @@ class StationSearchIndex {
       sortedJapaneseTerms: UnmodifiableListView(japanese),
       sortedChineseTerms: UnmodifiableListView(chinese),
       sortedSubnameTerms: UnmodifiableListView(subname),
+      sortedAliasTerms: UnmodifiableListView(alias),
       sortedChosungTerms: UnmodifiableListView(chosung),
     );
   }
@@ -243,6 +258,7 @@ class StationSearchIndex {
     collectPrefixMatches(sortedJapaneseTerms, query, sink);
     collectPrefixMatches(sortedChineseTerms, query, sink);
     collectPrefixMatches(sortedSubnameTerms, query, sink);
+    collectPrefixMatches(sortedAliasTerms, query, sink);
   }
 
   /// [query]로 시작하는 term의 정수 station 인덱스를 [visitedBitset]으로
@@ -299,6 +315,7 @@ class StationSearchIndex {
     collectPrefixIndices(sortedJapaneseTerms, query, visitedBitset, onMatch);
     collectPrefixIndices(sortedChineseTerms, query, visitedBitset, onMatch);
     collectPrefixIndices(sortedSubnameTerms, query, visitedBitset, onMatch);
+    collectPrefixIndices(sortedAliasTerms, query, visitedBitset, onMatch);
   }
 
   Set<String> lookupPrefix(

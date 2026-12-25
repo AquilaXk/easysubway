@@ -595,6 +595,7 @@ class DriftStationRepository
         )
         .get();
 
+    final aliasesByStation = await _readStationAliases(stationId: stationId);
     final summaries = <String, _LocalStationSummary>{};
     for (final row in rows) {
       final stationId = row.read<String>('id');
@@ -618,6 +619,7 @@ class DriftStationRepository
             row.read<int?>('last_verified_at_value'),
           ),
           lines: [],
+          aliases: aliasesByStation[stationId] ?? const [],
         ),
       );
 
@@ -639,6 +641,46 @@ class DriftStationRepository
     }
 
     return summaries.values.toList(growable: false);
+  }
+
+  Future<Map<String, List<String>>> _readStationAliases({
+    String? stationId,
+  }) async {
+    if (!await _hasTable('station_aliases')) {
+      return const {};
+    }
+    final stationFilter = stationId == null ? '' : ' AND sa.station_id = ?';
+    final rows = await database
+        .customSelect(
+          '''
+          SELECT sa.station_id, sa.alias, sa.normalized_alias
+          FROM station_aliases sa
+          WHERE sa.alias NOT LIKE 'station-%'
+            AND sa.alias NOT LIKE '%호선%'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM station_lines sl
+              WHERE sl.station_id = sa.station_id
+                AND sl.station_code = sa.alias
+            )$stationFilter
+          ''',
+          variables: [if (stationId != null) Variable.withString(stationId)],
+        )
+        .get();
+    final aliasesByStation = <String, List<String>>{};
+    for (final row in rows) {
+      final id = row.read<String>('station_id');
+      final list = aliasesByStation.putIfAbsent(id, () => <String>[]);
+      final alias = row.read<String>('alias');
+      final normalizedAlias = row.read<String>('normalized_alias');
+      if (alias.isNotEmpty) {
+        list.add(alias);
+      }
+      if (normalizedAlias.isNotEmpty && normalizedAlias != alias) {
+        list.add(normalizedAlias);
+      }
+    }
+    return aliasesByStation;
   }
 }
 

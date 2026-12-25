@@ -249,17 +249,21 @@ class StationDetailController extends ChangeNotifier {
     this.realtimeRepository,
     this.enableRealtimePolling = true,
     this.realtimePollingInterval = const Duration(seconds: 15),
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final StationSearchRepository repository;
   final NetworkMapRepository? networkMapRepository;
   final RealtimeRepository? realtimeRepository;
   final bool enableRealtimePolling;
   final Duration realtimePollingInterval;
+  final DateTime Function() _now;
 
   StationDetailState _state = const StationDetailState.loading();
   AppLocalizations _l10n = _koDetailL10n;
   bool _isDisposed = false;
+  String? _selectedLineId;
+  final Map<String, DateTime> _lineSnapshotFetchedAt = <String, DateTime>{};
 
   /// 화면이 현재 로케일의 카탈로그를 주입한다. 직접 생성한 테스트는 한국어로 시작한다.
   set l10n(AppLocalizations value) {
@@ -273,13 +277,16 @@ class StationDetailController extends ChangeNotifier {
   int _realtimeFailureCount = 0;
 
   StationDetailState get state => _state;
+  String? get selectedLineId => _selectedLineId;
   int get realtimeFailureCount => _realtimeFailureCount;
   bool get isRealtimePolling =>
       _realtimePollingTimer != null && _realtimePollingTimer!.isActive;
 
-  Future<void> load(String stationId) async {
+  Future<void> load(String stationId, {String? initialLineId}) async {
     final generation = ++_loadGeneration;
     stopRealtimePolling();
+    _selectedLineId = initialLineId;
+    _lineSnapshotFetchedAt.clear();
     _state = const StationDetailState.loading();
     notifyListeners();
 
@@ -343,6 +350,7 @@ class StationDetailController extends ChangeNotifier {
     final generation = _loadGeneration;
     _isRealtimeRefreshInFlight = true;
     stopRealtimePolling();
+    _lineSnapshotFetchedAt.clear();
     final previous = _state;
     final hasRetainedArrivals = _hasRealtimeArrivals(
       previous.realtimeSnapshot,
@@ -397,6 +405,48 @@ class StationDetailController extends ChangeNotifier {
     _inFlightPollToken = null;
   }
 
+  /// 사용자가 환승역에서 호선 탭을 바꿀 때 선택 호선을 갱신한다.
+  /// 캐시가 폴링 주기 안에 있으면 네트워크 호출을 생략하고, 없거나 만료됐으면
+  /// 해당 호선만 즉시 재조회해 캐시에 반영한다.
+  Future<void> selectLine(String lineId) async {
+    if (_isDisposed || _selectedLineId == lineId) {
+      return;
+    }
+    _selectedLineId = lineId;
+    final detail = _state.detail;
+    final repository = realtimeRepository;
+    if (detail == null || repository == null) {
+      return;
+    }
+    StationSearchLine? targetLine;
+    for (final line in detail.lines) {
+      if (line.id == lineId) {
+        targetLine = line;
+        break;
+      }
+    }
+    if (targetLine == null) {
+      return;
+    }
+    final fetchedAt = _lineSnapshotFetchedAt[targetLine.id];
+    if (fetchedAt != null &&
+        _state.realtimeLineSnapshots.containsKey(targetLine.id) &&
+        _now().difference(fetchedAt) < realtimePollingInterval) {
+      return;
+    }
+    final generation = _loadGeneration;
+    final snapshot = await _loadLineRealtimeSnapshot(
+      repository,
+      detail,
+      targetLine,
+    );
+    if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
+      return;
+    }
+    _lineSnapshotFetchedAt[targetLine.id] = _now();
+    _applySingleLineRealtimeSnapshot(detail, targetLine.id, snapshot);
+  }
+
   Future<void> _pollRealtimeSnapshot(
     StationDetail detail,
     int generation,
@@ -406,26 +456,26 @@ class StationDetailController extends ChangeNotifier {
         !_isCurrentLoad(generation)) {
       return;
     }
+    final repository = realtimeRepository;
+    final selectedLine = _resolveSelectedLine(detail);
+    if (repository == null || selectedLine == null) {
+      return;
+    }
     final pollToken = Object();
     _inFlightPollToken = pollToken;
     try {
-      final realtime = await _loadRealtimeSnapshots(detail);
+      final snapshot = await _loadLineRealtimeSnapshot(
+        repository,
+        detail,
+        selectedLine,
+      );
       if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
         return;
       }
-      if (realtime.merged.status == RealtimeSnapshotStatus.fresh ||
-          realtime.merged.status == RealtimeSnapshotStatus.stale) {
-        _state = StationDetailState(
-          status: _state.status,
-          detail: _state.detail,
-          exits: _state.exits,
-          facilities: _state.facilities,
-          realtimeSnapshot: realtime.merged,
-          realtimeLineSnapshots: realtime.byLine,
-          realtimeDirectionContexts: _state.realtimeDirectionContexts,
-          message: _state.message,
-        );
-        notifyListeners();
+      _lineSnapshotFetchedAt[selectedLine.id] = _now();
+      if (snapshot.status == RealtimeSnapshotStatus.fresh ||
+          snapshot.status == RealtimeSnapshotStatus.stale) {
+        _applySingleLineRealtimeSnapshot(detail, selectedLine.id, snapshot);
       }
     } catch (_) {
       // Periodic background polling fails silently.
@@ -434,6 +484,47 @@ class StationDetailController extends ChangeNotifier {
         _inFlightPollToken = null;
       }
     }
+  }
+
+  StationSearchLine? _resolveSelectedLine(StationDetail detail) {
+    if (detail.lines.isEmpty) {
+      return null;
+    }
+    final selectedId = _selectedLineId;
+    if (selectedId != null) {
+      for (final line in detail.lines) {
+        if (line.id == selectedId) {
+          return line;
+        }
+      }
+    }
+    return detail.lines.first;
+  }
+
+  void _applySingleLineRealtimeSnapshot(
+    StationDetail detail,
+    String lineId,
+    RealtimeSnapshot snapshot,
+  ) {
+    final byLine = <String, RealtimeSnapshot>{
+      ..._state.realtimeLineSnapshots,
+      lineId: snapshot,
+    };
+    final orderedSnapshots = [
+      for (final line in detail.lines)
+        if (byLine.containsKey(line.id)) byLine[line.id]!,
+    ];
+    _state = StationDetailState(
+      status: _state.status,
+      detail: _state.detail,
+      exits: _state.exits,
+      facilities: _state.facilities,
+      realtimeSnapshot: _mergeLineRealtimeSnapshots(orderedSnapshots),
+      realtimeLineSnapshots: Map<String, RealtimeSnapshot>.unmodifiable(byLine),
+      realtimeDirectionContexts: _state.realtimeDirectionContexts,
+      message: _state.message,
+    );
+    notifyListeners();
   }
 
   Future<void> _refreshRealtimeSnapshot(
@@ -466,6 +557,10 @@ class StationDetailController extends ChangeNotifier {
         : null;
     if (failed) {
       _realtimeFailureCount++;
+    }
+    final fetchedAt = _now();
+    for (final lineId in realtime.byLine.keys) {
+      _lineSnapshotFetchedAt[lineId] = fetchedAt;
     }
     _state = StationDetailState(
       status: _state.status,

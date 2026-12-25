@@ -68,6 +68,22 @@ void main() {
     expect(index.lookupNamePrefix('서울'), {'gongneung'});
   });
 
+  test('별칭(aliasTerms)도 prefix 조회에 포함한다', () {
+    final index = StationSearchIndex.build(const [
+      StationSearchIndexStationRow(
+        stationId: 'station-yongin',
+        koreanTerms: ['용인중앙시장', '용인중앙시장역'],
+        englishTerms: [],
+        subnameTerms: [],
+        aliasTerms: ['운동장송담대', '운동장·송담대'],
+        chosungTerms: ['ㅇㅇㅈㅇㅅㅈ', 'ㅇㄷㅈㅅㄷㄷ'],
+      ),
+    ]);
+
+    expect(index.lookupNamePrefix('운동장'), {'station-yongin'});
+    expect(index.lookupChosungPrefix('ㅇㄷㅈ'), {'station-yongin'});
+  });
+
   test('computeSearchBloom64는 1글자 거짓 음성을 내지 않고 2-gram 두 해시가 독립적이다', () {
     int popcount64(int value) {
       var x = value;

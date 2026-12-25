@@ -773,6 +773,209 @@ void main() {
     await retryFuture;
     expect(controller.isRealtimePolling, isFalse);
   });
+
+  test('4개 호선 환승역 15초 폴링은 현재 선택된 호선 1개만 조회하고 호선 전환 시 캐시·즉시 조회를 적용한다', () async {
+    var currentTime = DateTime.utc(2026, 7, 10, 10, 0, 0);
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-1',
+        name: '수도권 1호선',
+        color: '#0052A4',
+        stationCode: '133',
+      ),
+      StationSearchLine(
+        id: 'seoul-4',
+        name: '수도권 4호선',
+        color: '#00A5DE',
+        stationCode: '426',
+      ),
+      StationSearchLine(
+        id: 'arex',
+        name: '공항철도',
+        color: '#0090D2',
+        stationCode: 'A01',
+      ),
+      StationSearchLine(
+        id: 'gyeongui-jungang',
+        name: '경의중앙선',
+        color: '#77C4A3',
+        stationCode: 'P313',
+      ),
+    ]);
+    final polledLineIds = <String>[];
+    var responseVersion = 0;
+    final realtimeRepo = _ControllableRealtimeRepo((query) async {
+      polledLineIds.add(query.lineId);
+      responseVersion++;
+      return RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '10:00:0$responseVersion',
+        arrivals: [
+          RealtimeArrival(
+            lineId: query.lineId,
+            stationName: '서울역',
+            destination: '목적지',
+            direction: '상행',
+            trainNo: 'T$responseVersion',
+            message: '2분 후',
+            etaSeconds: 120,
+          ),
+        ],
+      );
+    });
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      realtimePollingInterval: const Duration(milliseconds: 15),
+      now: () => currentTime,
+    );
+    addTearDown(controller.dispose);
+
+    // 초기 로드 전 selectLine 호출은 안전하게 상태만 기록한다.
+    await controller.selectLine('seoul-4');
+    expect(controller.selectedLineId, 'seoul-4');
+
+    await controller.load('station-seoul');
+    expect(controller.selectedLineId, isNull);
+    expect(polledLineIds, ['seoul-1', 'seoul-4', 'arex', 'gyeongui-jungang']);
+    polledLineIds.clear();
+
+    // 첫 주기 폴링은 기본 선택(첫 번째 호선 seoul-1) 1개만 요청한다(4→1, 75% 절감).
+    final firstPollDone = Completer<void>();
+    void watchFirstPoll() {
+      if (!firstPollDone.isCompleted && polledLineIds.isNotEmpty) {
+        firstPollDone.complete();
+      }
+    }
+
+    controller.addListener(watchFirstPoll);
+    await firstPollDone.future.timeout(const Duration(seconds: 2));
+    controller.removeListener(watchFirstPoll);
+    controller.stopRealtimePolling();
+    expect(polledLineIds, ['seoul-1']);
+
+    // 폴링 주기 이내 호선 전환은 캐시를 사용해 추가 네트워크 호출을 하지 않는다.
+    polledLineIds.clear();
+    await controller.selectLine('seoul-4');
+    expect(controller.selectedLineId, 'seoul-4');
+    expect(polledLineIds, isEmpty);
+
+    // 동일 호선 재선택과 미존재 호선 선택은 네트워크 호출을 하지 않는다.
+    await controller.selectLine('seoul-4');
+    await controller.selectLine('unknown-line');
+    expect(polledLineIds, isEmpty);
+
+    // 캐시가 만료된 뒤 다른 호선으로 전환하면 해당 호선 1개만 즉시 조회한다.
+    currentTime = currentTime.add(const Duration(seconds: 20));
+    await controller.selectLine('arex');
+    expect(polledLineIds, ['arex']);
+    expect(
+      controller.state.realtimeLineSnapshots['arex']?.arrivals,
+      hasLength(1),
+    );
+
+    // 선택 호선(arex) 기준으로 다음 폴링 틱은 arex만 조회한다.
+    polledLineIds.clear();
+    final arexPollDone = Completer<void>();
+    void watchArexPoll() {
+      if (!arexPollDone.isCompleted && polledLineIds.isNotEmpty) {
+        arexPollDone.complete();
+      }
+    }
+
+    controller.addListener(watchArexPoll);
+    controller.startRealtimePolling(interval: const Duration(milliseconds: 10));
+    await arexPollDone.future.timeout(const Duration(seconds: 2));
+    controller.removeListener(watchArexPoll);
+    controller.stopRealtimePolling();
+    expect(polledLineIds, ['arex']);
+  });
+
+  test(
+    'selectLine 진행 중 새 역 load가 일어나면 이전 호선 응답을 버리고 빈 호선 역 폴링도 안전하게 건너뛴다',
+    () async {
+      var currentTime = DateTime.utc(2026, 7, 10, 10, 0, 0);
+      final staleLineCompleter = Completer<RealtimeSnapshot>();
+      var initialLoadDone = false;
+      final realtimeRepo = _ControllableRealtimeRepo((query) {
+        if (!initialLoadDone) {
+          return Future.value(const RealtimeSnapshot.unavailable());
+        }
+        if (query.stationId == 'station-sadang' && query.lineId == 'seoul-4') {
+          return staleLineCompleter.future;
+        }
+        return Future.value(const RealtimeSnapshot.unavailable());
+      });
+      final searchRepo = _TransferStationSearchRepo(const [
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '226',
+        ),
+        StationSearchLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          stationCode: '433',
+        ),
+      ]);
+      final controller = StationDetailController(
+        repository: searchRepo,
+        realtimeRepository: realtimeRepo,
+        enableRealtimePolling: false,
+        realtimePollingInterval: const Duration(seconds: 15),
+        now: () => currentTime,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.load('station-sadang');
+      initialLoadDone = true;
+      currentTime = currentTime.add(const Duration(seconds: 20));
+      final staleSelect = controller.selectLine('seoul-4');
+      await Future<void>.delayed(Duration.zero);
+
+      // 다른 역 로드 후 이전 selectLine 응답이 도착해도 덮어쓰지 않는다.
+      await controller.load('station-other');
+      staleLineCompleter.complete(
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '10:01:00',
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-4',
+              stationName: '사당',
+              destination: '오이도',
+              direction: '하행',
+              trainNo: '4002',
+              message: '2분 후',
+              etaSeconds: 120,
+            ),
+          ],
+        ),
+      );
+      await staleSelect;
+      expect(
+        controller.state.realtimeSnapshot.status,
+        RealtimeSnapshotStatus.unavailable,
+      );
+
+      // 노선이 비어 있는 역에서 폴링 틱이 돌아도 예외 없이 종료한다.
+      final emptyLinesController = StationDetailController(
+        repository: _TransferStationSearchRepo(const []),
+        realtimeRepository: realtimeRepo,
+        realtimePollingInterval: const Duration(milliseconds: 10),
+      );
+      addTearDown(emptyLinesController.dispose);
+      await emptyLinesController.load('station-empty');
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      emptyLinesController.stopRealtimePolling();
+      expect(
+        emptyLinesController.state.realtimeSnapshot.status,
+        RealtimeSnapshotStatus.unsupported,
+      );
+    },
+  );
 }
 
 class _ControllableRealtimeRepo implements RealtimeRepository {
