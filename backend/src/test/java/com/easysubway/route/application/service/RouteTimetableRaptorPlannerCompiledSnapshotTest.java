@@ -1688,26 +1688,37 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 
 		// Concurrent activeServiceDay + stationDepartures DCL
 		int threads = 8;
-		var latch = new java.util.concurrent.CountDownLatch(1);
+		var dayReady = new java.util.concurrent.CountDownLatch(threads);
+		var dayStart = new java.util.concurrent.CountDownLatch(1);
+		var depReady = new java.util.concurrent.CountDownLatch(threads);
+		var depStart = new java.util.concurrent.CountDownLatch(1);
 		try (var executor = java.util.concurrent.Executors.newFixedThreadPool(threads)) {
 			List<java.util.concurrent.Future<RaptorActiveServiceDay>> dayFutures = new java.util.ArrayList<>();
-			List<java.util.concurrent.Future<List<RaptorCompiledTimetable.StationDepartureOccurrence>>> depFutures = new java.util.ArrayList<>();
 			for (int i = 0; i < threads; i++) {
 				dayFutures.add(executor.submit(() -> {
-					latch.await();
+					dayReady.countDown();
+					dayStart.await();
 					return compiled.activeServiceDay(WEDNESDAY);
 				}));
-				depFutures.add(executor.submit(() -> {
-					latch.await();
-					return compiled.stationDepartures("station-a");
-				}));
 			}
-			latch.countDown();
+			dayReady.await();
+			dayStart.countDown();
 			var firstDay = dayFutures.getFirst().get();
-			var firstDeps = depFutures.getFirst().get();
 			for (var f : dayFutures) {
 				assertThat(f.get()).isSameAs(firstDay);
 			}
+
+			List<java.util.concurrent.Future<List<RaptorCompiledTimetable.StationDepartureOccurrence>>> depFutures = new java.util.ArrayList<>();
+			for (int i = 0; i < threads; i++) {
+				depFutures.add(executor.submit(() -> {
+					depReady.countDown();
+					depStart.await();
+					return compiled.stationDepartures("station-a");
+				}));
+			}
+			depReady.await();
+			depStart.countDown();
+			var firstDeps = depFutures.getFirst().get();
 			for (var f : depFutures) {
 				assertThat(f.get()).isSameAs(firstDeps);
 			}
