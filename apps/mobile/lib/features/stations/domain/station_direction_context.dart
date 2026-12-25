@@ -35,4 +35,21 @@ class StationDirectionContext {
   bool get isEmpty =>
       (previousStation?.trim().isEmpty ?? true) &&
       (nextStation?.trim().isEmpty ?? true);
+
+  StationDirectionContext reversed() {
+    return StationDirectionContext(
+      previousStation: nextStation,
+      previousStationEn: nextStationEn,
+      previousStationJa: nextStationJa,
+      previousStationZhHans: nextStationZhHans,
+      previousStationZhHant: nextStationZhHant,
+      nextStation: previousStation,
+      nextStationEn: previousStationEn,
+      nextStationJa: previousStationJa,
+      nextStationZhHans: previousStationZhHans,
+      nextStationZhHant: previousStationZhHant,
+      previousStationId: nextStationId,
+      nextStationId: previousStationId,
+    );
+  }
 }

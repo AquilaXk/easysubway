@@ -25,11 +25,11 @@ StationTimetableRepository createNextTrainWidgetTimetableRepository(
   }
   final apiClient = ApiClient(baseUri: baseUri);
   final journeyRepository = JourneyApiRepository(apiClient);
+  final stationRepository = DriftStationRepository(database: catalog);
   return _CloseableNextTrainWidgetTimetableRepository(
     journeyRepository: journeyRepository,
-    stationNameResolver: stationDetailNameResolver(
-      DriftStationRepository(database: catalog),
-    ),
+    stationNameResolver: stationDetailNameResolver(stationRepository),
+    stationNameBatchResolver: stationBatchNameResolver(stationRepository),
     sessionProvider: JourneySessionProvider(
       repository: journeyRepository,
       attestor: createAttestor(),
@@ -44,6 +44,7 @@ class _CloseableNextTrainWidgetTimetableRepository
   _CloseableNextTrainWidgetTimetableRepository({
     required super.journeyRepository,
     required super.stationNameResolver,
+    super.stationNameBatchResolver,
     required super.sessionProvider,
     required this._onClose,
   });

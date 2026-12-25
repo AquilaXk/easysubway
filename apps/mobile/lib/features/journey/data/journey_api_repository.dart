@@ -411,6 +411,7 @@ class JourneyApiRepository implements JourneyRepository {
         'Station timetable identity or freshness mismatch',
       );
     }
+    final serviceDayStartUtcUsCache = <String, int>{};
     for (final group in success.directionGroups) {
       if (group.directionName?.trim().isEmpty ?? false) {
         throw const FormatException(
@@ -425,10 +426,16 @@ class JourneyApiRepository implements JourneyRepository {
           );
         }
         previous = departure.departureAt;
-        if (!_serviceDayInstantUtc(
-          departure.serviceDate.toString(),
-          departure.secondsFromServiceDayStart,
-        ).isAtSameMomentAs(departure.departureAt.toUtc())) {
+        final serviceDateKey = departure.serviceDate.toString();
+        final dayStartUtcUs = serviceDayStartUtcUsCache.putIfAbsent(
+          serviceDateKey,
+          () => _seoulServiceDayStartUtcUs(serviceDateKey),
+        );
+        final expectedUtcUs =
+            dayStartUtcUs +
+            departure.secondsFromServiceDayStart *
+                Duration.microsecondsPerSecond;
+        if (expectedUtcUs != departure.departureAt.microsecondsSinceEpoch) {
           throw const FormatException(
             'Station timetable departure time mismatch',
           );
@@ -437,16 +444,15 @@ class JourneyApiRepository implements JourneyRepository {
     }
   }
 
-  DateTime _serviceDayInstantUtc(String serviceDate, int seconds) {
-    final parts = serviceDate.split('-').map(int.parse).toList(growable: false);
-    if (parts.length != 3 || seconds < 0 || seconds > 107999) {
-      throw const FormatException('Station timetable service day is invalid');
-    }
+  int _seoulServiceDayStartUtcUs(String serviceDate) {
+    final year = int.parse(serviceDate.substring(0, 4));
+    final month = int.parse(serviceDate.substring(5, 7));
+    final day = int.parse(serviceDate.substring(8, 10));
     return DateTime.utc(
-      parts[0],
-      parts[1],
-      parts[2],
-    ).subtract(const Duration(hours: 9)).add(Duration(seconds: seconds));
+      year,
+      month,
+      day,
+    ).subtract(const Duration(hours: 9)).microsecondsSinceEpoch;
   }
 
   void _requireOrdered(DateTime departure, DateTime arrival, String label) {

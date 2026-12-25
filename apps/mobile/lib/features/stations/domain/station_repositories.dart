@@ -1,6 +1,7 @@
 import 'package:clock/clock.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/station_name_l10n.dart';
+import 'station_direction_context.dart';
 import 'station_line.dart';
 import 'station_models.dart';
 
@@ -74,6 +75,14 @@ abstract interface class StationLocalizedNameBatchRepository {
   Future<Map<String, StationNameRecord>> findStationNameRecordsByIds(
     Iterable<String> stationIds,
   );
+}
+
+/// 특정 역의 노선별 이전·다음 역 방향 문맥을 노선도 전체 로드 없이 직접 조회하는 선택 계약.
+abstract interface class StationDirectionContextRepository {
+  Future<Map<String, StationDirectionContext>> loadStationDirectionContexts({
+    required String stationId,
+    required Iterable<String> lineIds,
+  });
 }
 
 /// 로컬 카탈로그 검색 인덱스를 미리 올리는 선택 계약.

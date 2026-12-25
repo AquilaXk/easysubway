@@ -891,6 +891,163 @@ void main() {
     expect(result.dayType, StationTimetableDayType.sundayHoliday);
     expect(result.serviceDate, '2026-10-09');
   });
+
+  group('stationNameBatchResolver 배치 조회와 단건 폴백', () {
+    test('배치 조회기가 있으면 모든 방면·종착 역명을 1회 배치로 해석하고 단건 조회를 호출하지 않는다', () async {
+      final journey = _FakeJourneyRepository(
+        timetable: _success(
+          selector: contract.StationTimetableNextDeparturesSelector(
+            asOf: now,
+            horizonDays: 1,
+          ),
+          directionGroups: [
+            contract.StationTimetableDirectionGroup(
+              nextStationId: 'station-chongshin',
+              directionName: null,
+              departures: [
+                _departure(
+                  '2026-08-11',
+                  32400,
+                  '2026-08-11T00:00:00Z',
+                  terminalStationId: 'station-danggogae',
+                ),
+                _departure(
+                  '2026-08-11',
+                  32700,
+                  '2026-08-11T00:05:00Z',
+                  terminalStationId: 'station-seongsu',
+                ),
+              ],
+            ),
+            contract.StationTimetableDirectionGroup(
+              nextStationId: 'station-gyodae',
+              directionName: null,
+              departures: [
+                _departure(
+                  '2026-08-11',
+                  33000,
+                  '2026-08-11T00:10:00Z',
+                  terminalStationId: 'station-yeoksam',
+                ),
+              ],
+            ),
+          ],
+          departures: const [],
+          now: now,
+        ),
+        now: now,
+      );
+
+      final batchCalls = <Set<String>>[];
+      var singleCalls = 0;
+      final repository = ServerStationTimetableRepository(
+        journeyRepository: journey,
+        stationNameResolver: (stationId) async {
+          singleCalls++;
+          return _catalogName(stationId);
+        },
+        stationNameBatchResolver: (stationIds) async {
+          batchCalls.add(stationIds.toSet());
+          return {
+            for (final id in stationIds)
+              if (_catalogNames.containsKey(id)) id: _catalogNames[id]!,
+          };
+        },
+        sessionProvider: JourneySessionProvider(
+          repository: journey,
+          attestor: const _Attestor(),
+          now: () => now,
+          nonceGenerator: (_) => 'AAAAAAAAAAAAAAAAAAAAAA',
+        ),
+        now: () => now,
+      );
+
+      final timetable = await repository.loadNextStationTimetable(
+        stationId: 'station-sadang',
+        lineId: 'seoul-4',
+        asOf: now,
+      );
+
+      expect(batchCalls, [
+        {
+          'station-chongshin',
+          'station-danggogae',
+          'station-seongsu',
+          'station-gyodae',
+          'station-yeoksam',
+        },
+      ]);
+      expect(singleCalls, 0);
+      expect(timetable.directions.map((d) => d.name), [
+        '총신대입구(이수) 방면',
+        '교대 방면',
+      ]);
+      expect(timetable.directions[0].departures.map((d) => d.destination), [
+        '당고개',
+        '성수',
+      ]);
+      expect(timetable.directions[1].departures.single.destination, '역삼');
+    });
+
+    test('배치 조회 누락·공백·예외 시 단건 조회기로 안전하게 폴백한다', () async {
+      final journey = _FakeJourneyRepository(
+        timetable: _success(
+          selector: contract.StationTimetableNextDeparturesSelector(
+            asOf: now,
+            horizonDays: 1,
+          ),
+          departures: [
+            _departure(
+              '2026-08-11',
+              32400,
+              '2026-08-11T00:00:00Z',
+              terminalStationId: 'station-danggogae',
+            ),
+          ],
+          now: now,
+        ),
+        now: now,
+      );
+
+      final fallbackIds = <String>[];
+      final throwingBatchRepo = ServerStationTimetableRepository(
+        journeyRepository: journey,
+        stationNameResolver: (stationId) async {
+          fallbackIds.add(stationId);
+          return _catalogName(stationId);
+        },
+        stationNameBatchResolver: (_) async => throw StateError('batch failed'),
+        sessionProvider: JourneySessionProvider(
+          repository: journey,
+          attestor: const _Attestor(),
+          now: () => now,
+          nonceGenerator: (_) => 'AAAAAAAAAAAAAAAAAAAAAA',
+        ),
+        now: () => now,
+      );
+
+      final timetable = await throwingBatchRepo.loadNextStationTimetable(
+        stationId: 'station-sadang',
+        lineId: 'seoul-4',
+        asOf: now,
+      );
+
+      expect(fallbackIds, ['station-chongshin', 'station-danggogae']);
+      expect(timetable.directions.single.name, '총신대입구(이수) 방면');
+      expect(timetable.directions.single.departures.single.destination, '당고개');
+    });
+
+    test('stationBatchNameResolver는 배치 계약 구현 여부에 따라 조회기를 반환한다', () async {
+      expect(stationBatchNameResolver(_StationDetailRepository()), isNull);
+      final batchResolver = stationBatchNameResolver(
+        _BatchStationDetailRepository(),
+      );
+      expect(batchResolver, isNotNull);
+      expect(await batchResolver!(['station-yeoksam']), {
+        'station-yeoksam': '역삼',
+      });
+    });
+  });
 }
 
 // 앱 카탈로그 역 이름(테스트용).
@@ -1141,4 +1298,17 @@ class _StationDetailRepository implements StationSearchRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _BatchStationDetailRepository extends _StationDetailRepository
+    implements StationNameBatchRepository {
+  @override
+  Future<Map<String, String>> findStationNamesByIds(
+    Iterable<String> stationIds,
+  ) async {
+    return {
+      for (final id in stationIds)
+        if (id == 'station-yeoksam') id: '역삼',
+    };
+  }
 }

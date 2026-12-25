@@ -227,6 +227,9 @@ class AppDependencies {
           stationNameResolver: stationDetailNameResolver(
             resolvedStationRepository,
           ),
+          stationNameBatchResolver: stationBatchNameResolver(
+            resolvedStationRepository,
+          ),
           sessionProvider: resolvedJourneySessionProvider,
         );
     final resolvedStationTimetableRepository =

@@ -1,6 +1,169 @@
 part of 'drift_station_repository.dart';
 
 extension _DriftStationDetails on DriftStationRepository {
+  Future<Map<String, StationDirectionContext>> _loadStationDirectionContexts({
+    required String stationId,
+    required Iterable<String> lineIds,
+  }) async {
+    final canonicalStationId = await database.resolveCanonicalStationId(
+      stationId,
+    );
+    final targetLineIds = lineIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+    if (targetLineIds.isEmpty) {
+      return const <String, StationDirectionContext>{};
+    }
+    final targetLineSet = targetLineIds.toSet();
+    final targetNodes = [
+      for (final lineId in targetLineIds) '$canonicalStationId:$lineId',
+    ];
+    final nodePlaceholders = List.filled(targetNodes.length, '?').join(',');
+    final nodeVars = [
+      for (final node in targetNodes) Variable.withString(node),
+    ];
+    final edgeRows = await database
+        .customSelect(
+          '''
+          SELECT from_node_id, to_node_id
+          FROM network_edges
+          WHERE (from_node_id IN ($nodePlaceholders) OR to_node_id IN ($nodePlaceholders))
+            AND edge_type = 'RIDE'
+            AND UPPER(COALESCE(service_class, 'SUBWAY')) = 'SUBWAY'
+            AND UPPER(COALESCE(NULLIF(service_pattern, ''), 'LOCAL')) = 'LOCAL'
+          ''',
+          variables: [...nodeVars, ...nodeVars],
+        )
+        .get();
+    if (edgeRows.isEmpty) {
+      return const <String, StationDirectionContext>{};
+    }
+
+    final neighborsByLine = <String, Set<String>>{};
+    final stationIdsToLoad = <String>{canonicalStationId};
+    for (final row in edgeRows) {
+      final from = _splitNetworkNode(row.read<String>('from_node_id'));
+      final to = _splitNetworkNode(row.read<String>('to_node_id'));
+      if (from == null ||
+          to == null ||
+          from.lineId != to.lineId ||
+          !targetLineSet.contains(from.lineId)) {
+        continue;
+      }
+      final neighborId = from.stationId == canonicalStationId
+          ? to.stationId
+          : from.stationId;
+      if (neighborId == canonicalStationId) {
+        continue;
+      }
+      (neighborsByLine[from.lineId] ??= <String>{}).add(neighborId);
+      stationIdsToLoad.add(neighborId);
+    }
+    if (neighborsByLine.isEmpty) {
+      return const <String, StationDirectionContext>{};
+    }
+
+    final stationColumns = await _stationColumns();
+    final nameJaColumn = stationColumns.contains('name_ja')
+        ? 's.name_ja AS name_ja'
+        : "'' AS name_ja";
+    final nameZhHansColumn = stationColumns.contains('name_zh_hans')
+        ? 's.name_zh_hans AS name_zh_hans'
+        : "'' AS name_zh_hans";
+    final nameZhHantColumn = stationColumns.contains('name_zh_hant')
+        ? 's.name_zh_hant AS name_zh_hant'
+        : "'' AS name_zh_hant";
+    final stationList = stationIdsToLoad.toList(growable: false);
+    final activeLines = neighborsByLine.keys.toList(growable: false);
+    final stationPlaceholders = List.filled(stationList.length, '?').join(',');
+    final linePlaceholders = List.filled(activeLines.length, '?').join(',');
+    final infoRows = await database
+        .customSelect(
+          '''
+          SELECT
+            sl.station_id,
+            sl.line_id,
+            sl.line_sequence,
+            s.name_ko,
+            s.name_en,
+            $nameJaColumn,
+            $nameZhHansColumn,
+            $nameZhHantColumn
+          FROM station_lines sl
+          JOIN stations s ON s.id = sl.station_id
+          WHERE sl.station_id IN ($stationPlaceholders)
+            AND sl.line_id IN ($linePlaceholders)
+          ''',
+          variables: [
+            for (final id in stationList) Variable.withString(id),
+            for (final id in activeLines) Variable.withString(id),
+          ],
+        )
+        .get();
+
+    final infoByLineAndStation = <String, Map<String, _DirectionStationInfo>>{};
+    for (final row in infoRows) {
+      final lineId = row.read<String>('line_id');
+      final id = row.read<String>('station_id');
+      (infoByLineAndStation[lineId] ??= {})[id] = (
+        id: id,
+        sequence: row.read<int>('line_sequence'),
+        nameKo: row.read<String>('name_ko'),
+        nameEn: row.read<String?>('name_en') ?? '',
+        nameJa: row.read<String?>('name_ja') ?? '',
+        nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+        nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+      );
+    }
+
+    final contexts = <String, StationDirectionContext>{};
+    for (final entry in neighborsByLine.entries) {
+      final lineId = entry.key;
+      final byStation = infoByLineAndStation[lineId];
+      final selected = byStation?[canonicalStationId];
+      if (byStation == null || selected == null) {
+        continue;
+      }
+      _DirectionStationInfo? left;
+      _DirectionStationInfo? right;
+      for (final neighborId in entry.value) {
+        final candidate = byStation[neighborId];
+        if (candidate == null) {
+          continue;
+        }
+        if (candidate.sequence < selected.sequence) {
+          if (left == null || candidate.sequence > left.sequence) {
+            left = candidate;
+          }
+        } else if (candidate.sequence > selected.sequence) {
+          if (right == null || candidate.sequence < right.sequence) {
+            right = candidate;
+          }
+        }
+      }
+      final context = StationDirectionContext(
+        previousStation: left?.nameKo,
+        previousStationEn: left?.nameEn ?? '',
+        previousStationJa: left?.nameJa ?? '',
+        previousStationZhHans: left?.nameZhHans ?? '',
+        previousStationZhHant: left?.nameZhHant ?? '',
+        nextStation: right?.nameKo,
+        nextStationEn: right?.nameEn ?? '',
+        nextStationJa: right?.nameJa ?? '',
+        nextStationZhHans: right?.nameZhHans ?? '',
+        nextStationZhHant: right?.nameZhHant ?? '',
+        previousStationId: left?.id,
+        nextStationId: right?.id,
+      );
+      if (!context.isEmpty) {
+        contexts[lineId] = context;
+      }
+    }
+    return Map<String, StationDirectionContext>.unmodifiable(contexts);
+  }
+
   Future<Map<String, StationNameRecord>> _findStationNameRecordsByIds(
     Iterable<String> stationIds,
   ) async {
@@ -403,3 +566,13 @@ String _fieldValidationConfidence(String? qualityLevel, int? checkedAt) {
       ? 'HIGH'
       : 'LOW';
 }
+
+typedef _DirectionStationInfo = ({
+  String id,
+  int sequence,
+  String nameKo,
+  String nameEn,
+  String nameJa,
+  String nameZhHans,
+  String nameZhHant,
+});

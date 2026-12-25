@@ -189,40 +189,42 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
       Variable.withInt(limit),
     ];
 
-    final stationRows = await userDatabase
-        .customSelect(
-          '''
-          SELECT query, region, searched_at,
-                 station_id, line_id, line_name, line_color, station_code
-          FROM search_history
-          $regionWhere
-          ORDER BY searched_at DESC, id DESC LIMIT ?
-          ''',
-          variables: queryVariables,
-          readsFrom: {userDatabase.searchHistory},
-        )
-        .get();
-    final routeRows = await userDatabase
-        .customSelect(
-          '''
-          SELECT origin_station_id, origin_station_name,
-                 origin_line_id, origin_line_name, origin_line_color,
-                 origin_station_code,
-                 waypoint_station_id, waypoint_station_name,
-                 waypoint_line_id, waypoint_line_name, waypoint_line_color,
-                 waypoint_station_code,
-                 destination_station_id, destination_station_name,
-                 destination_line_id, destination_line_name,
-                 destination_line_color, destination_station_code,
-                 region, searched_at
-          FROM route_search_history
-          $regionWhere
-          ORDER BY searched_at DESC, id DESC LIMIT ?
-          ''',
-          variables: queryVariables,
-          readsFrom: {userDatabase.routeSearchHistory},
-        )
-        .get();
+    final (stationRows, routeRows) = await (
+      userDatabase
+          .customSelect(
+            '''
+            SELECT query, region, searched_at,
+                   station_id, line_id, line_name, line_color, station_code
+            FROM search_history
+            $regionWhere
+            ORDER BY searched_at DESC, id DESC LIMIT ?
+            ''',
+            variables: queryVariables,
+            readsFrom: {userDatabase.searchHistory},
+          )
+          .get(),
+      userDatabase
+          .customSelect(
+            '''
+            SELECT origin_station_id, origin_station_name,
+                   origin_line_id, origin_line_name, origin_line_color,
+                   origin_station_code,
+                   waypoint_station_id, waypoint_station_name,
+                   waypoint_line_id, waypoint_line_name, waypoint_line_color,
+                   waypoint_station_code,
+                   destination_station_id, destination_station_name,
+                   destination_line_id, destination_line_name,
+                   destination_line_color, destination_station_code,
+                   region, searched_at
+            FROM route_search_history
+            $regionWhere
+            ORDER BY searched_at DESC, id DESC LIMIT ?
+            ''',
+            variables: queryVariables,
+            readsFrom: {userDatabase.routeSearchHistory},
+          )
+          .get(),
+    ).wait;
 
     final entries = <RecentSearchEntry>[];
     for (final row in stationRows) {
@@ -276,7 +278,7 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
     }
 
     final catalog = catalogDatabase;
-    if (catalog != null) {
+    if (catalog != null && routeRows.isNotEmpty) {
       final routeIds = <String>{};
       for (final entry in entries) {
         if (entry is RecentRouteSearchEntry) {

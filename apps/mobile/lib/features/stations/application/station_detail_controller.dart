@@ -499,6 +499,24 @@ class StationDetailController extends ChangeNotifier {
       return const <String, StationDirectionContext>{};
     }
     try {
+      if (repository is StationDirectionContextRepository) {
+        final rawContexts =
+            await (repository as StationDirectionContextRepository)
+                .loadStationDirectionContexts(
+                  stationId: detail.id,
+                  lineIds: [for (final line in detail.lines) line.id],
+                );
+        final contexts = <String, StationDirectionContext>{};
+        for (final entry in rawContexts.entries) {
+          final context = _reversedDirectionSequenceLineIds.contains(entry.key)
+              ? entry.value.reversed()
+              : entry.value;
+          if (!context.isEmpty) {
+            contexts[entry.key] = context;
+          }
+        }
+        return Map.unmodifiable(contexts);
+      }
       final region = detail.region.trim();
       final mapData = await repository.getNetworkMap(
         region: region.isEmpty ? null : region,

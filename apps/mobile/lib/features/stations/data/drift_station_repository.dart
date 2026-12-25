@@ -8,6 +8,7 @@ import '../../../core/database/catalog/catalog_database.dart';
 import '../../../core/perf/easy_subway_perf.dart';
 import '../../network_map/domain/network_map_edge_topology.dart';
 import '../../network_map/domain/network_map_models.dart';
+import '../domain/station_direction_context.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
@@ -21,6 +22,7 @@ class DriftStationRepository
         StationSearchRepository,
         StationNameBatchRepository,
         StationLocalizedNameBatchRepository,
+        StationDirectionContextRepository,
         StationSearchCache,
         StationLineFilterRepository,
         NetworkMapRepository {
@@ -115,6 +117,12 @@ class DriftStationRepository
   @override
   Future<StationDetail> getStationDetail(String stationId) =>
       _getStationDetail(stationId);
+
+  @override
+  Future<Map<String, StationDirectionContext>> loadStationDirectionContexts({
+    required String stationId,
+    required Iterable<String> lineIds,
+  }) => _loadStationDirectionContexts(stationId: stationId, lineIds: lineIds);
 
   @override
   Future<Map<String, String>> findStationNamesByIds(
@@ -643,6 +651,17 @@ String? _lineIdFromNetworkNode(String nodeId) {
     return null;
   }
   return nodeId.substring(separator + 1);
+}
+
+({String stationId, String lineId})? _splitNetworkNode(String nodeId) {
+  final separator = nodeId.indexOf(':');
+  if (separator <= 0 || separator >= nodeId.length - 1) {
+    return null;
+  }
+  return (
+    stationId: nodeId.substring(0, separator),
+    lineId: nodeId.substring(separator + 1),
+  );
 }
 
 String _storedNetworkMapRegion(String region) {

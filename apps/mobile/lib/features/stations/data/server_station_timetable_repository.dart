@@ -11,11 +11,25 @@ export '../domain/station_repositories.dart'
 typedef StationTimetableStationNameResolver =
     Future<String> Function(String stationId);
 
+/// 여러 역 ID의 앱 카탈로그 이름을 한 번에 해소하는 선택 배치 조회기.
+typedef StationTimetableStationNameBatchResolver =
+    Future<Map<String, String>> Function(Iterable<String> stationIds);
+
 /// 역 검색 저장소(앱 카탈로그)의 역 상세 이름으로 이름을 붙인다.
 StationTimetableStationNameResolver stationDetailNameResolver(
   StationSearchRepository repository,
 ) =>
     (stationId) async => (await repository.getStationDetail(stationId)).nameKo;
+
+/// 역 검색 저장소가 배치 역명 조회를 지원하면 배치 조회기를 반환한다.
+StationTimetableStationNameBatchResolver? stationBatchNameResolver(
+  StationSearchRepository repository,
+) {
+  if (repository is StationNameBatchRepository) {
+    return (repository as StationNameBatchRepository).findStationNamesByIds;
+  }
+  return null;
+}
 
 /// Server-authoritative timetable adapter. It never retains a prior timetable
 /// when the Journey V3 operation rejects a request. The catalog is used only to
@@ -25,11 +39,13 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
     required JourneyRepository journeyRepository,
     required JourneySessionProvider sessionProvider,
     required StationTimetableStationNameResolver stationNameResolver,
+    StationTimetableStationNameBatchResolver? stationNameBatchResolver,
     DateTime Function()? now,
   }) : this._(
          journeyRepository,
          sessionProvider,
          stationNameResolver,
+         stationNameBatchResolver,
          now ?? DateTime.now,
        );
 
@@ -37,12 +53,14 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
     this._journeyRepository,
     this._sessionProvider,
     this._stationNameResolver,
+    this._stationNameBatchResolver,
     this._now,
   );
 
   final JourneyRepository _journeyRepository;
   final JourneySessionProvider _sessionProvider;
   final StationTimetableStationNameResolver _stationNameResolver;
+  final StationTimetableStationNameBatchResolver? _stationNameBatchResolver;
   final DateTime Function() _now;
 
   static const int _maxWeekdayHolidayProbes = 7;
@@ -246,6 +264,28 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
     final nextStationIds = <String>{};
     final directions = <StationTimetableDirection>[];
     final names = <String, String>{};
+    final batchResolver = _stationNameBatchResolver;
+    if (batchResolver != null && response.directionGroups.isNotEmpty) {
+      final requiredIds = <String>{};
+      for (final group in response.directionGroups) {
+        requiredIds.add(group.nextStationId);
+        for (final departure in group.departures) {
+          requiredIds.add(departure.terminalStationId);
+        }
+      }
+      if (requiredIds.isNotEmpty) {
+        try {
+          final batchNames = await batchResolver(requiredIds);
+          for (final entry in batchNames.entries) {
+            if (entry.value.trim().isNotEmpty) {
+              names[entry.key] = entry.value;
+            }
+          }
+        } catch (_) {
+          // 배치 조회 실패 시 단건 조회기로 폴백해 기존 오류 규약을 유지한다.
+        }
+      }
+    }
     Future<String> stationName(String stationId) async {
       final cached = names[stationId];
       if (cached != null) return cached;
@@ -265,6 +305,7 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
       return names[stationId] = name;
     }
 
+    final serviceDayStartUtcUsCache = <String, int>{};
     for (final group in response.directionGroups) {
       final nextStationId = group.nextStationId;
       if (!nextStationIds.add(nextStationId)) {
@@ -278,7 +319,7 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
                 departure.departureAt.isBefore(previousDepartureAt)) ||
             departure.secondsFromServiceDayStart < 0 ||
             departure.secondsFromServiceDayStart > 107999 ||
-            !_matchesSeoulServiceDate(departure)) {
+            !_matchesSeoulServiceDate(departure, serviceDayStartUtcUsCache)) {
           throw const FormatException(
             'Station timetable departure ordering mismatch',
           );
@@ -318,23 +359,30 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
     );
   }
 
-  bool _matchesSeoulServiceDate(contract.StationTimetableDeparture departure) {
-    return _serviceDayInstantUtc(
-      departure.serviceDate.toString(),
-      departure.secondsFromServiceDayStart,
-    ).isAtSameMomentAs(departure.departureAt.toUtc());
+  bool _matchesSeoulServiceDate(
+    contract.StationTimetableDeparture departure,
+    Map<String, int> serviceDayStartUtcUsCache,
+  ) {
+    final serviceDateKey = departure.serviceDate.toString();
+    final dayStartUtcUs = serviceDayStartUtcUsCache.putIfAbsent(
+      serviceDateKey,
+      () => _seoulServiceDayStartUtcUs(serviceDateKey),
+    );
+    final expectedUtcUs =
+        dayStartUtcUs +
+        departure.secondsFromServiceDayStart * Duration.microsecondsPerSecond;
+    return expectedUtcUs == departure.departureAt.microsecondsSinceEpoch;
   }
 
-  DateTime _serviceDayInstantUtc(String serviceDate, int seconds) {
-    final parts = serviceDate.split('-').map(int.parse).toList(growable: false);
-    if (parts.length != 3 || seconds < 0 || seconds > 107999) {
-      throw const FormatException('Station timetable service day is invalid');
-    }
+  int _seoulServiceDayStartUtcUs(String serviceDate) {
+    final year = int.parse(serviceDate.substring(0, 4));
+    final month = int.parse(serviceDate.substring(5, 7));
+    final day = int.parse(serviceDate.substring(8, 10));
     return DateTime.utc(
-      parts[0],
-      parts[1],
-      parts[2],
-    ).subtract(const Duration(hours: 9)).add(Duration(seconds: seconds));
+      year,
+      month,
+      day,
+    ).subtract(const Duration(hours: 9)).microsecondsSinceEpoch;
   }
 
   String _seoulDate(DateTime instant) {
