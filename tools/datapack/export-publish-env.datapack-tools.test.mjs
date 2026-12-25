@@ -124,7 +124,10 @@ test("데이터팩 remote publish env exporter는 opt-in이 없으면 원격 pub
     LOCAL_PLACEHOLDER_ENV_LINES,
     async ({ githubEnvFile, githubOutputFile, runExporter }) => {
       await runExporter();
-      assert.match(await readFile(githubEnvFile, "utf8"), /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+      const exported = await readFile(githubEnvFile, "utf8");
+      assert.match(exported, /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+      assert.match(exported, /^EASYSUBWAY_DATA_PACK_BASE_URL=https:\/\/datapack\.aquilaxk\.site$/m);
+      assert.doesNotMatch(exported, /access-key|secret-key/);
       assert.match(await readFile(githubOutputFile, "utf8"), /^enabled=false$/m);
     },
   );
@@ -150,7 +153,10 @@ test("데이터팩 remote publish env exporter는 허용된 workflow에서 inval
     async ({ githubEnvFile, githubOutputFile, runExporter }) => {
       const { stderr } = await runExporter(["--allow-invalid-disabled"]);
       assert.match(stderr, /remote publish disabled: EASYSUBWAY_DATA_PACK_BASE_URL must be an HTTPS public URL/);
-      assert.match(await readFile(githubEnvFile, "utf8"), /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+      const exported = await readFile(githubEnvFile, "utf8");
+      assert.match(exported, /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+      assert.match(exported, /^EASYSUBWAY_DATA_PACK_BASE_URL=https:\/\/datapack\.aquilaxk\.site$/m);
+      assert.doesNotMatch(exported, /access-key|secret-key/);
       assert.match(await readFile(githubOutputFile, "utf8"), /^enabled=false$/m);
       assert.match(await readFile(githubOutputFile, "utf8"), /^invalid=true$/m);
     },

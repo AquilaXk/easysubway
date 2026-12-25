@@ -49,6 +49,7 @@ DATAPACK_BUCKET = "easysubway-datapacks"
 MAP_CATALOG_BUCKET = "easysubway-map-catalog"
 DATAPACK_PUBLIC_READ_PREFIXES = (
     "catalog/*",
+    "candidate-inputs/sha256/*",
     "server-route-bundles/*",
     "server-route-bundle-publication-descriptors/*",
 )

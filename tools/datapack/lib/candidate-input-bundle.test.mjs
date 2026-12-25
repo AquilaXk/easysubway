@@ -161,6 +161,20 @@ test("받기 실패 진단은 시도 횟수·URL·원인·캐시 경로와 오�
   });
 });
 
+test("HTTP 403 받기 실패는 공개 읽기 bucket policy를 확인하라고 진단한다", async () => {
+  const manifest = await recordedManifest();
+  const entry = manifest.files.find((file) => file.path === "tools/datapack/source-inventory.json");
+  await assert.rejects(createCandidateInputReader({
+    cacheDirectory: freshCacheDirectory(), manifest, readLocal: async () => Buffer.from("changed\n"), baseUrl: BASE_URL,
+    fetchImpl: async () => new Response(null, { status: 403 }),
+    policy: { ...CANDIDATE_INPUT_FETCH_POLICY, attempts: 1, backoffMs: 0 },
+  })(entry.path), (error) => {
+    assert.match(error.message, /CANDIDATE_INPUT_FETCH_FAILED: tools\/datapack\/source-inventory\.json/u);
+    assert.match(error.message, /cause=HTTP 403 \(public read denied: check candidate-inputs\/sha256\/\* bucket policy\)/u);
+    return true;
+  });
+});
+
 test("받기 실패는 정책 횟수 안에서만 다시 시도하고, 시간 제한을 넘기면 중단한다", async () => {
   // #943 리뷰 F3: 시도마다 30초 + 최저 1MB/s로 받는 데 걸리는 시간. 34MB 입력은 64초다.
   assert.deepEqual(CANDIDATE_INPUT_FETCH_POLICY, { attempts: 3, baseTimeoutMs: 30_000, minBytesPerSecond: 1_000_000, backoffMs: 1_000 });

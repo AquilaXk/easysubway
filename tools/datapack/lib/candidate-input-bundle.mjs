@@ -146,7 +146,9 @@ async function fetchPinnedObject({ entry, baseUrl, fetchImpl, policy, cacheDirec
         }
         return bytes;
       }
-      lastReason = `HTTP ${response.status}`;
+      lastReason = response.status === 403
+        ? "HTTP 403 (public read denied: check candidate-inputs/sha256/* bucket policy)"
+        : `HTTP ${response.status}`;
     } catch (error) {
       if (error?.final) throw error;
       const cause = error?.cause?.code || error?.cause?.message || error?.code || error?.message;

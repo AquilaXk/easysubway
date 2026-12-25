@@ -121,7 +121,12 @@ function escapeGithubCommandValue(value) {
 }
 
 async function disableRemotePublish(githubEnv, githubOutput, { invalid = false } = {}) {
-  await appendFile(githubEnv, "EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled\n");
+  // 원격 발행을 끄더라도 후보 고정 입력을 읽는 공개 base URL은 남긴다. exploratory의
+  // deterministic-release 재현 테스트가 이 값을 EASYSUBWAY_DATA_PACK_BASE_URL로 쓴다.
+  await appendFile(
+    githubEnv,
+    `EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled\nEASYSUBWAY_DATA_PACK_BASE_URL=${HOME_MINIO_PUBLIC_BASE_URL}\n`,
+  );
   await appendFile(githubOutput, `enabled=false\n${invalid ? "invalid=true\n" : ""}`);
 }
 

@@ -1875,6 +1875,8 @@ test("exploratory 원격 발행 env 검증은 홈 MinIO 사설 endpoint를 통�
   const homeMinio = runPublishEnvExporter(HOME_MINIO_PUBLISH_ENV, ["--disable-remote-publish"]);
   assert.equal(homeMinio.status, 0, homeMinio.stderr);
   assert.match(homeMinio.output.githubEnv, /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+  assert.match(homeMinio.output.githubEnv, /^EASYSUBWAY_DATA_PACK_BASE_URL=https:\/\/datapack\.aquilaxk\.site$/m);
+  assert.doesNotMatch(homeMinio.output.githubEnv, /access-key|secret-key/);
   assert.match(homeMinio.output.githubOutput, /^enabled=false$/m);
   assert.doesNotMatch(homeMinio.output.githubOutput, /^invalid=true$/m);
 
@@ -1886,6 +1888,8 @@ test("exploratory 원격 발행 env 검증은 홈 MinIO 사설 endpoint를 통�
   const exploratoryWithValidEnv = runPublishEnvExporter(publicPublishEnv, ["--disable-remote-publish"]);
   assert.equal(exploratoryWithValidEnv.status, 0, exploratoryWithValidEnv.stderr);
   assert.match(exploratoryWithValidEnv.output.githubEnv, /^EASYSUBWAY_DATAPACK_REMOTE_PUBLISH=disabled$/m);
+  assert.match(exploratoryWithValidEnv.output.githubEnv, /^EASYSUBWAY_DATA_PACK_BASE_URL=https:\/\/datapack\.aquilaxk\.site$/m);
+  assert.doesNotMatch(exploratoryWithValidEnv.output.githubEnv, /access-key|secret-key/);
   assert.match(exploratoryWithValidEnv.output.githubOutput, /^enabled=false$/m);
 });
 

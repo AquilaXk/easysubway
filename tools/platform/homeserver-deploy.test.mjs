@@ -364,10 +364,12 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
     assert.deepEqual(allowRead.Action, ["s3:GetObject"]);
     assert.deepEqual(allowRead.Resource, [
       "arn:aws:s3:::easysubway-datapacks/catalog/*",
+      "arn:aws:s3:::easysubway-datapacks/candidate-inputs/sha256/*",
       "arn:aws:s3:::easysubway-datapacks/server-route-bundles/*",
       "arn:aws:s3:::easysubway-datapacks/server-route-bundle-publication-descriptors/*",
     ]);
-    assert.doesNotMatch(policyRequest.body, /source-raw|candidates|s3:PutObject|s3:\*/);
+    assert.doesNotMatch(policyRequest.body, /source-raw|s3:PutObject|s3:\*/);
+    assert.doesNotMatch(policyRequest.body, /easysubway-datapacks\/candidate-inputs\/\*/);
     assert.equal(minioRequests.filter((request) => request.url.startsWith("/easysubway-map-catalog")).length, 1);
     assert.equal(minioRequests.filter((request) => request.url === "/easysubway-map-catalog?policy=").length, 0);
 
