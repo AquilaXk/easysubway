@@ -1,9 +1,11 @@
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_notifier.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_schedule_mode.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_scheduler.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 void main() {
   ScheduledGetOffAlarm alarm(int index) {
@@ -280,5 +282,100 @@ void main() {
 
       await expectLater(notifier.cancelAll(), throwsA(same(error)));
     });
+
+    test(
+      'Android 알림 페이로드는 ongoing·chronometerCountDown·도착시각 when과 환승/하차 구분 진동 패턴을 plugin에 전달한다',
+      () async {
+        final l10n = lookupAppLocalizations(const Locale('ko'));
+        final arrivalAt = DateTime.utc(2026, 7, 10, 10, 15);
+        final destinationAlarm = ScheduledGetOffAlarm(
+          stationId: 'station-sangnoksu',
+          stationName: '상록수',
+          kind: GetOffAlarmKind.destination,
+          fireAt: arrivalAt.subtract(const Duration(minutes: 2)),
+          arrivalAt: arrivalAt,
+          slot: 0,
+        );
+        final transferAlarm = ScheduledGetOffAlarm(
+          stationId: 'station-geumjeong',
+          stationName: '금정',
+          kind: GetOffAlarmKind.transfer,
+          fireAt: arrivalAt.subtract(const Duration(minutes: 5)),
+          arrivalAt: arrivalAt,
+          slot: 1,
+        );
+
+        final recordingPlugin = _RecordingNotificationsPlugin();
+        final notifier = LocalGetOffAlarmNotifier(
+          recordingPlugin,
+          isAndroid: true,
+          initializePlugin: () async {},
+          pendingIds: () async => const [],
+          cancelId: (_) async {},
+        );
+
+        final directDest = notifier.androidDetailsFor(destinationAlarm, l10n);
+        final directTransfer = notifier.androidDetailsFor(transferAlarm, l10n);
+        expect(directDest.ongoing, isTrue);
+        expect(directDest.usesChronometer, isTrue);
+        expect(directDest.chronometerCountDown, isTrue);
+        expect(directDest.showWhen, isTrue);
+        expect(directDest.when, arrivalAt.millisecondsSinceEpoch);
+        expect(directDest.enableVibration, isTrue);
+        expect(
+          directDest.vibrationPattern,
+          LocalGetOffAlarmNotifier.destinationVibrationPattern,
+        );
+        expect(
+          directTransfer.vibrationPattern,
+          LocalGetOffAlarmNotifier.transferVibrationPattern,
+        );
+        expect(
+          directDest.vibrationPattern,
+          isNot(equals(directTransfer.vibrationPattern)),
+        );
+
+        final result = await notifier.scheduleAlarms([
+          transferAlarm,
+          destinationAlarm,
+        ], mode: GetOffAlarmScheduleMode.exact);
+        expect(result.scheduledCount, 2);
+        expect(result.failedCount, 0);
+        expect(recordingPlugin.scheduled, hasLength(2));
+        expect(
+          recordingPlugin.scheduled[0].android?.vibrationPattern,
+          LocalGetOffAlarmNotifier.transferVibrationPattern,
+        );
+        expect(
+          recordingPlugin.scheduled[1].android?.vibrationPattern,
+          LocalGetOffAlarmNotifier.destinationVibrationPattern,
+        );
+        expect(recordingPlugin.scheduled[1].android?.ongoing, isTrue);
+        expect(recordingPlugin.scheduled[1].android?.usesChronometer, isTrue);
+        expect(
+          recordingPlugin.scheduled[1].android?.chronometerCountDown,
+          isTrue,
+        );
+      },
+    );
   });
+}
+
+class _RecordingNotificationsPlugin extends Fake
+    implements FlutterLocalNotificationsPlugin {
+  final List<NotificationDetails> scheduled = <NotificationDetails>[];
+
+  @override
+  Future<void> zonedSchedule({
+    required int id,
+    String? title,
+    String? body,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required AndroidScheduleMode androidScheduleMode,
+    String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    scheduled.add(notificationDetails);
+  }
 }

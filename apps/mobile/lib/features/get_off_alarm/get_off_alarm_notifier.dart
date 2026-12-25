@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -123,34 +124,66 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
 
   static const String _channelId = 'get_off_alarm';
 
-  AndroidNotificationDetails _androidDetails(AppLocalizations l10n) =>
-      AndroidNotificationDetails(
-        _channelId,
-        l10n.journeyAlarmTitle,
-        channelDescription: l10n.getOffAlarmChannelDescription,
-        importance: Importance.max,
-        priority: Priority.high,
-        category: AndroidNotificationCategory.navigation,
-      );
+  /// 환승 알림용 짧은 2회 진동 패턴(ms, 휴리스틱 구분 패턴).
+  static final Int64List transferVibrationPattern = Int64List.fromList(
+    const <int>[0, 220, 140, 220],
+  );
+
+  /// 최종 하차 알림용 강한 3회 진동 패턴(ms, 휴리스틱 구분 패턴).
+  static final Int64List destinationVibrationPattern = Int64List.fromList(
+    const <int>[0, 350, 150, 350, 150, 500],
+  );
+
+  /// 알림 종류(환승 vs 최종 하차)에 따른 구분 진동 패턴을 반환한다.
+  static Int64List vibrationPatternFor(GetOffAlarmKind kind) {
+    return switch (kind) {
+      GetOffAlarmKind.transfer => transferVibrationPattern,
+      GetOffAlarmKind.destination => destinationVibrationPattern,
+    };
+  }
+
+  /// 위치 권한·포그라운드 서비스 없이 도착 시각 카운트다운(`usesChronometer` +
+  /// `chronometerCountDown`)과 `ongoing` 고정 표시, 환승/하차 구분 진동 패턴을
+  /// 담은 Android 알림 세부 페이로드를 만든다.
+  AndroidNotificationDetails androidDetailsFor(
+    ScheduledGetOffAlarm alarm,
+    AppLocalizations l10n,
+  ) => AndroidNotificationDetails(
+    _channelId,
+    l10n.journeyAlarmTitle,
+    channelDescription: l10n.getOffAlarmChannelDescription,
+    importance: Importance.max,
+    priority: Priority.high,
+    category: AndroidNotificationCategory.navigation,
+    ongoing: true,
+    showWhen: true,
+    when: alarm.arrivalAt.millisecondsSinceEpoch,
+    usesChronometer: true,
+    chronometerCountDown: true,
+    enableVibration: true,
+    vibrationPattern: vibrationPatternFor(alarm.kind),
+  );
 
   Future<void> _scheduleAlarm(
     int id,
+    ScheduledGetOffAlarm alarm,
     String title,
     String body,
-    DateTime fireAt,
     AndroidScheduleMode mode,
     AppLocalizations l10n,
   ) {
     final override = _scheduleAlarmOverride;
     if (override != null) {
-      return override(id, title, body, fireAt, mode);
+      return override(id, title, body, alarm.fireAt, mode);
     }
     return _plugin.zonedSchedule(
       id: id,
       title: title,
       body: body,
-      scheduledDate: tz.TZDateTime.from(fireAt, tz.local),
-      notificationDetails: NotificationDetails(android: _androidDetails(l10n)),
+      scheduledDate: tz.TZDateTime.from(alarm.fireAt, tz.local),
+      notificationDetails: NotificationDetails(
+        android: androidDetailsFor(alarm, l10n),
+      ),
       androidScheduleMode: mode,
     );
   }
@@ -201,9 +234,9 @@ class LocalGetOffAlarmNotifier implements GetOffAlarmNotifier {
       try {
         await _scheduleAlarm(
           id,
+          alarm,
           _titleFor(alarm, l10n),
           _bodyFor(alarm, l10n),
-          alarm.fireAt,
           scheduleMode,
           l10n,
         );
