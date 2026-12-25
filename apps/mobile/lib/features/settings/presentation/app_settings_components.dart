@@ -580,3 +580,78 @@ class _AppSettingsPreferenceTile extends StatelessWidget {
     );
   }
 }
+
+class _ThemeModeSettingsTile extends StatelessWidget {
+  const _ThemeModeSettingsTile({
+    required this.themeMode,
+    required this.onChanged,
+    super.key,
+  });
+
+  final AppThemeMode themeMode;
+  final ValueChanged<AppThemeMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = EasySubwayPalette.of(context);
+    final stackSegments = MediaQuery.textScalerOf(context).scale(13.5) > 22;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AppSvgIcon.tabler(
+                'adjustments-horizontal',
+                size: 20,
+                color: palette.contentSecondary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l10n.settingsThemeMode,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: palette.text,
+                    fontWeight: EasySubwayFontWeight.regular,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _SegmentButtonGroup(
+            stackVertically: stackSegments,
+            children: [
+              _SegmentButton(
+                buttonKey: const Key('themeModeSegment-system'),
+                title: l10n.settingsThemeModeSystem,
+                subtitle: l10n.settingsThemeModeSystemDetail,
+                selected: themeMode == AppThemeMode.system,
+                allowShrink: !stackSegments,
+                onTap: () => onChanged(AppThemeMode.system),
+              ),
+              _SegmentButton(
+                buttonKey: const Key('themeModeSegment-light'),
+                title: l10n.settingsThemeModeLight,
+                subtitle: l10n.settingsThemeModeLightDetail,
+                selected: themeMode == AppThemeMode.light,
+                allowShrink: !stackSegments,
+                onTap: () => onChanged(AppThemeMode.light),
+              ),
+              _SegmentButton(
+                buttonKey: const Key('themeModeSegment-dark'),
+                title: l10n.settingsThemeModeDark,
+                subtitle: l10n.settingsThemeModeDarkDetail,
+                selected: themeMode == AppThemeMode.dark,
+                allowShrink: !stackSegments,
+                onTap: () => onChanged(AppThemeMode.dark),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

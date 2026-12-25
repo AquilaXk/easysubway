@@ -21,16 +21,18 @@ void main() {
     expect(preferences.highContrastEnabled, isFalse);
   });
 
-  test('온보딩 보기 설정은 제외 노선과 환승 도보 속도를 저장하고 복원한다', () {
+  test('온보딩 보기 설정은 제외 노선, 환승 도보 속도, 수동 테마 모드를 저장하고 복원한다', () {
     const preferences = OnboardingViewPreferences(
       highContrastEnabled: true,
       excludedLineIds: ['1', 'airport'],
       transferWalkSpeedKmh: 4.5,
+      themeMode: AppThemeMode.dark,
     );
 
     final json = preferences.toJson();
     expect(json['excludedLineIds'], ['1', 'airport']);
     expect(json['transferWalkSpeedKmh'], 4.5);
+    expect(json['themeMode'], 'dark');
 
     final decoded = OnboardingViewPreferences.fromJson({
       ...json,
@@ -38,12 +40,29 @@ void main() {
     });
     expect(decoded.excludedLineIds, ['1', 'airport']);
     expect(decoded.transferWalkSpeedKmh, 4.5);
+    expect(decoded.themeMode, AppThemeMode.dark);
+
+    final lightDecoded = OnboardingViewPreferences.fromJson({
+      ...json,
+      'themeMode': 'light',
+    });
+    expect(lightDecoded.themeMode, AppThemeMode.light);
+
+    final defaultTheme = const OnboardingViewPreferences.defaults();
+    expect(defaultTheme.themeMode, AppThemeMode.system);
+    expect(defaultTheme.toJson().containsKey('themeMode'), isFalse);
+    expect(
+      defaultTheme.copyWith(themeMode: AppThemeMode.light).themeMode,
+      AppThemeMode.light,
+    );
 
     final invalidSpeed = OnboardingViewPreferences.fromJson({
       ...json,
       'transferWalkSpeedKmh': 5.0,
+      'themeMode': 'unknown',
     });
     expect(invalidSpeed.transferWalkSpeedKmh, isNull);
+    expect(invalidSpeed.themeMode, AppThemeMode.system);
   });
 
   test('온보딩 저장소는 secure storage 복원 실패 시 저장값을 지운다', () async {

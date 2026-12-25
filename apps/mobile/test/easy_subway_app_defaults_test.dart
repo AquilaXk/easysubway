@@ -50,6 +50,40 @@ void main() {
     expect(find.byKey(const Key('notificationSettingsButton')), findsNothing);
     expect(find.widgetWithText(OutlinedButton, '알림 설정'), findsNothing);
   });
+
+  testWidgets(
+    'EasySubwayApp은 수동 테마 설정(시스템/라이트/다크)을 MaterialApp.themeMode에 반영한다',
+    (tester) async {
+      for (final (appMode, expectedThemeMode) in const [
+        (AppThemeMode.system, ThemeMode.system),
+        (AppThemeMode.light, ThemeMode.light),
+        (AppThemeMode.dark, ThemeMode.dark),
+      ]) {
+        await tester.pumpWidget(
+          buildEasySubwayTestApp(
+            key: ValueKey(appMode),
+            repository: _UnusedStationSearchRepository(),
+            reportRepository: _UnusedFacilityReportRepository(),
+            initialOnboardingState: OnboardingState.completed(
+              result: OnboardingResult(
+                preset: MobilityPreset.standard,
+                preferences: OnboardingViewPreferences(
+                  highContrastEnabled: false,
+                  themeMode: appMode,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final materialApp = tester.widget<MaterialApp>(
+          find.byType(MaterialApp),
+        );
+        expect(materialApp.themeMode, expectedThemeMode);
+      }
+    },
+  );
 }
 
 OnboardingState _completedOnboardingState() {

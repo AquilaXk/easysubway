@@ -227,77 +227,82 @@ class _EasySubwayAppState extends State<EasySubwayApp> {
       initialMode: widget.initialLocaleMode,
       controller: widget.localeController,
       systemLocalesProvider: widget.systemLocalesProvider,
-      builder: (context, localeController) => MaterialApp(
-        navigatorKey: widget.navigatorKey,
-        onGenerateTitle: (context) => context.l10n.appTitle,
-        locale: localeController.locale,
-        supportedLocales: AppLocalePolicy.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        debugShowCheckedModeBanner: false,
-        scrollBehavior: const EasySubwayScrollBehavior(),
-        theme: _buildEasySubwayTheme(),
-        darkTheme: _buildEasySubwayTheme(brightness: Brightness.dark),
-        themeMode: ThemeMode.system,
-        builder: (context, child) {
-          return ValueListenableBuilder<OnboardingViewPreferences>(
+      builder: (context, localeController) =>
+          ValueListenableBuilder<OnboardingViewPreferences>(
             valueListenable: _viewPreferencesNotifier,
-            builder: (context, livePreferences, _) {
-              if (!livePreferences.highContrastEnabled) {
-                return child ?? const SizedBox.shrink();
-              }
-              return OnboardingPreferenceScope(
-                preferences: livePreferences,
-                applyPlatformBoldText: false,
-                child: child ?? const SizedBox.shrink(),
-              );
-            },
-          );
-        },
-        home: DataPackMeteredConsentGate(
-          stateRepository: widget.dataPackUpdateStateRepository,
-          onAccept: widget.onDataPackMeteredConsent,
-          recheckAfter: widget.dataPackUpdate,
-          child: _EasySubwayHome(
-            repository: widget.repository,
-            reportRepository: widget.reportRepository,
-            journeyRepository: widget.journeyRepository,
-            journeyAttestor: widget.journeyAttestor,
-            journeySessionProvider: widget.journeySessionProvider,
-            stationTimetableRepository: widget.stationTimetableRepository,
-            getOffAlarmController: widget.getOffAlarmController,
-            transferGuideRepository: widget.transferGuideRepository,
-            favoriteRepository: widget.favoriteRepository,
-            favoriteFacilityRepository: widget.favoriteFacilityRepository,
-            favoriteRouteRepository: widget.favoriteRouteRepository,
-            adRepository: widget.adRepository,
-            searchHistoryRepository: widget.searchHistoryRepository,
-            networkMapRepository: widget.networkMapRepository,
-            networkMapViewportRepository: widget.networkMapViewportRepository,
-            realtimeRepository: widget.realtimeRepository,
-            notificationRepository: widget.notificationRepository,
-            notificationPermissionProvider:
-                widget.notificationPermissionProvider,
-            locationProvider: widget.locationProvider,
-            trainSearchRepository: widget.trainSearchRepository,
-            initialOnboardingState: widget.initialOnboardingState,
-            viewPreferencesNotifier: _viewPreferencesNotifier,
-            onboardingStore: widget.onboardingStore,
-            facilityReportDraftTargetStore:
-                widget.facilityReportDraftTargetStore,
-            facilityReportLostPhotoRestorer:
-                widget.facilityReportLostPhotoRestorer,
-            legacyCredentialCleaner: widget.legacyCredentialCleaner,
-            clearHomeWidgetData: widget.clearHomeWidgetData,
-            supportAccessInfo: widget.supportAccessInfo,
-            supportAccessLauncher: widget.supportAccessLauncher,
-            userDataDeletionRepository: widget.userDataDeletionRepository,
-            noticeRepository: widget.noticeRepository,
-            recentRoutesFuture: widget.recentRoutesFuture,
-            bundledDataPackFreshness: widget.bundledDataPackFreshness,
-            isUsingBundledDataPack: widget.isUsingBundledDataPack,
+            builder: (context, livePreferences, homeChild) => MaterialApp(
+              navigatorKey: widget.navigatorKey,
+              onGenerateTitle: (context) => context.l10n.appTitle,
+              locale: localeController.locale,
+              supportedLocales: AppLocalePolicy.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              debugShowCheckedModeBanner: false,
+              scrollBehavior: const EasySubwayScrollBehavior(),
+              theme: _buildEasySubwayTheme(),
+              darkTheme: _buildEasySubwayTheme(brightness: Brightness.dark),
+              themeMode: switch (livePreferences.themeMode) {
+                AppThemeMode.system => ThemeMode.system,
+                AppThemeMode.light => ThemeMode.light,
+                AppThemeMode.dark => ThemeMode.dark,
+              },
+              builder: (context, child) {
+                if (!livePreferences.highContrastEnabled) {
+                  return child ?? const SizedBox.shrink();
+                }
+                return OnboardingPreferenceScope(
+                  preferences: livePreferences,
+                  applyPlatformBoldText: false,
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
+              home: homeChild,
+            ),
+            child: DataPackMeteredConsentGate(
+              stateRepository: widget.dataPackUpdateStateRepository,
+              onAccept: widget.onDataPackMeteredConsent,
+              recheckAfter: widget.dataPackUpdate,
+              child: _EasySubwayHome(
+                repository: widget.repository,
+                reportRepository: widget.reportRepository,
+                journeyRepository: widget.journeyRepository,
+                journeyAttestor: widget.journeyAttestor,
+                journeySessionProvider: widget.journeySessionProvider,
+                stationTimetableRepository: widget.stationTimetableRepository,
+                getOffAlarmController: widget.getOffAlarmController,
+                transferGuideRepository: widget.transferGuideRepository,
+                favoriteRepository: widget.favoriteRepository,
+                favoriteFacilityRepository: widget.favoriteFacilityRepository,
+                favoriteRouteRepository: widget.favoriteRouteRepository,
+                adRepository: widget.adRepository,
+                searchHistoryRepository: widget.searchHistoryRepository,
+                networkMapRepository: widget.networkMapRepository,
+                networkMapViewportRepository:
+                    widget.networkMapViewportRepository,
+                realtimeRepository: widget.realtimeRepository,
+                notificationRepository: widget.notificationRepository,
+                notificationPermissionProvider:
+                    widget.notificationPermissionProvider,
+                locationProvider: widget.locationProvider,
+                trainSearchRepository: widget.trainSearchRepository,
+                initialOnboardingState: widget.initialOnboardingState,
+                viewPreferencesNotifier: _viewPreferencesNotifier,
+                onboardingStore: widget.onboardingStore,
+                facilityReportDraftTargetStore:
+                    widget.facilityReportDraftTargetStore,
+                facilityReportLostPhotoRestorer:
+                    widget.facilityReportLostPhotoRestorer,
+                legacyCredentialCleaner: widget.legacyCredentialCleaner,
+                clearHomeWidgetData: widget.clearHomeWidgetData,
+                supportAccessInfo: widget.supportAccessInfo,
+                supportAccessLauncher: widget.supportAccessLauncher,
+                userDataDeletionRepository: widget.userDataDeletionRepository,
+                noticeRepository: widget.noticeRepository,
+                recentRoutesFuture: widget.recentRoutesFuture,
+                bundledDataPackFreshness: widget.bundledDataPackFreshness,
+                isUsingBundledDataPack: widget.isUsingBundledDataPack,
+              ),
+            ),
           ),
-        ),
-      ),
     );
   }
 }

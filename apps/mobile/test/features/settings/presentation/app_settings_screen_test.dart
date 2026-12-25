@@ -505,4 +505,41 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets('화면 테마 세그먼트에서 시스템·라이트·다크를 선택할 수 있다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final saved = <OnboardingViewPreferences>[];
+
+    await tester.pumpWidget(
+      buildTestHost(
+        onViewPreferencesChanged: (prefs) async => saved.add(prefs),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('themeModeSettingsTile')),
+      160,
+    );
+    await tester.pumpAndSettle();
+
+    // 이미 선택된 '시스템' 재탭은 중복 저장하지 않는다.
+    await tester.tap(find.byKey(const Key('themeModeSegment-system')));
+    await tester.pumpAndSettle();
+    expect(saved, isEmpty);
+
+    await tester.tap(find.byKey(const Key('themeModeSegment-dark')));
+    await tester.pumpAndSettle();
+    expect(saved.last.themeMode, AppThemeMode.dark);
+
+    await tester.tap(find.byKey(const Key('themeModeSegment-light')));
+    await tester.pumpAndSettle();
+    expect(saved.last.themeMode, AppThemeMode.light);
+
+    await tester.tap(find.byKey(const Key('themeModeSegment-system')));
+    await tester.pumpAndSettle();
+    expect(saved.last.themeMode, AppThemeMode.system);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
 }

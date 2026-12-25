@@ -1,3 +1,18 @@
+/// 앱 화면 밝기 모드. 기본값은 OS 설정을 따르는 [AppThemeMode.system]이다.
+enum AppThemeMode {
+  system,
+  light,
+  dark;
+
+  static AppThemeMode fromJsonValue(Object? raw) {
+    return switch (raw) {
+      'light' => AppThemeMode.light,
+      'dark' => AppThemeMode.dark,
+      _ => AppThemeMode.system,
+    };
+  }
+}
+
 /// 온보딩과 설정이 함께 저장하는 접근성·경로 보기 기본값.
 ///
 /// 글자 크기는 OS `textScaler`를 단일 정본으로 사용하며, 이전 버전 저장본에
@@ -8,12 +23,14 @@ class OnboardingViewPreferences {
     required this.highContrastEnabled,
     this.excludedLineIds = const <String>[],
     this.transferWalkSpeedKmh,
+    this.themeMode = AppThemeMode.system,
   });
 
   const OnboardingViewPreferences.defaults()
     : highContrastEnabled = false,
       excludedLineIds = const <String>[],
-      transferWalkSpeedKmh = null;
+      transferWalkSpeedKmh = null,
+      themeMode = AppThemeMode.system;
 
   factory OnboardingViewPreferences.fromJson(Map<String, Object?> json) {
     final highContrastEnabled = json['highContrastEnabled'];
@@ -40,6 +57,7 @@ class OnboardingViewPreferences {
       highContrastEnabled: highContrastEnabled,
       excludedLineIds: List<String>.unmodifiable(excludedLineIds),
       transferWalkSpeedKmh: transferWalkSpeedKmh,
+      themeMode: AppThemeMode.fromJsonValue(json['themeMode']),
     );
   }
 
@@ -51,15 +69,20 @@ class OnboardingViewPreferences {
   /// 환승 도보 속도(km/h). null이면 이동 프리셋의 기본 보행 속도를 쓴다.
   final double? transferWalkSpeedKmh;
 
+  /// 수동 화면 테마 선택값(시스템/라이트/다크). 기본값은 [AppThemeMode.system].
+  final AppThemeMode themeMode;
+
   OnboardingViewPreferences copyWith({
     bool? highContrastEnabled,
     List<String>? excludedLineIds,
     double? transferWalkSpeedKmh,
+    AppThemeMode? themeMode,
   }) {
     return OnboardingViewPreferences(
       highContrastEnabled: highContrastEnabled ?? this.highContrastEnabled,
       excludedLineIds: excludedLineIds ?? this.excludedLineIds,
       transferWalkSpeedKmh: transferWalkSpeedKmh ?? this.transferWalkSpeedKmh,
+      themeMode: themeMode ?? this.themeMode,
     );
   }
 
@@ -69,6 +92,7 @@ class OnboardingViewPreferences {
       if (excludedLineIds.isNotEmpty) 'excludedLineIds': excludedLineIds,
       if (transferWalkSpeedKmh != null)
         'transferWalkSpeedKmh': transferWalkSpeedKmh,
+      if (themeMode != AppThemeMode.system) 'themeMode': themeMode.name,
     };
   }
 }

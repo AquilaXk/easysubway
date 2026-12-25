@@ -319,6 +319,20 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           );
                         },
                       ),
+                      _ThemeModeSettingsTile(
+                        key: const Key('themeModeSettingsTile'),
+                        themeMode: _viewPreferences.themeMode,
+                        onChanged: (mode) {
+                          if (_viewPreferences.themeMode == mode) {
+                            return;
+                          }
+                          unawaited(
+                            _updateViewPreferences(
+                              _viewPreferences.copyWith(themeMode: mode),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                   _AppSettingsSection(
@@ -502,7 +516,8 @@ bool _isSameViewPreferences(
 ) {
   return left.highContrastEnabled == right.highContrastEnabled &&
       _isSameStringList(left.excludedLineIds, right.excludedLineIds) &&
-      left.transferWalkSpeedKmh == right.transferWalkSpeedKmh;
+      left.transferWalkSpeedKmh == right.transferWalkSpeedKmh &&
+      left.themeMode == right.themeMode;
 }
 
 bool _isSameStringList(List<String> left, List<String> right) {

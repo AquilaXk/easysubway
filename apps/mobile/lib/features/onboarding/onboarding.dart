@@ -16,7 +16,8 @@ import '../../secure_key_value_storage.dart';
 import '../stations/domain/station_repositories.dart';
 import 'onboarding_preferences.dart';
 
-export 'onboarding_preferences.dart' show OnboardingViewPreferences;
+export 'onboarding_preferences.dart'
+    show AppThemeMode, OnboardingViewPreferences;
 
 const _onboardingResultStorageKey = 'easysubway.onboarding.result';
 

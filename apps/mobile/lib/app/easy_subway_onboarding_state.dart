@@ -273,6 +273,7 @@ bool _isSameViewPreferences(
 ) {
   if (left.highContrastEnabled != right.highContrastEnabled ||
       left.transferWalkSpeedKmh != right.transferWalkSpeedKmh ||
+      left.themeMode != right.themeMode ||
       left.excludedLineIds.length != right.excludedLineIds.length) {
     return false;
   }
