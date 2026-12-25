@@ -51,7 +51,7 @@ const OCI_IDENTITY = {
   endpoint: OCI_ENV.OCI_SERVER_ROUTE_COMPAT_ENDPOINT,
 };
 const PUBLIC_BASE_URL = serverRouteOciPublicBaseUrl(OCI_ENV);
-const PUBLIC_BASE_URL_PATTERN = "^https://objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com/n/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o$";
+const PUBLIC_BASE_URL_PATTERN = "^https://(?:objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com/n/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o|datapack\\.aquilaxk\\.site)$";
 const PUBLICATION_NOW = Date.parse("2026-08-10T00:00:00.000Z");
 const keyPair = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const privateKey = keyPair.privateKey.export({ type: "pkcs8", format: "pem" });

@@ -41,7 +41,7 @@ jobs:
       actions: read
       contents: write
     # 후보 입력 발행(OCI) 사전 인증 URL은 이 environment의 secret이다. secret은 후보를 만드는 step의 env에서만 읽는다.
-    environment: datapack-release-check
+    environment: production-deploy
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -91,6 +91,20 @@ jobs:
         run: |
           set -euo pipefail
           node tools/ci/plan-datapack-release-chain.mjs gate-run --output "${RUNNER_TEMP}/candidate-gate-run.json"
+      - name: Open home object storage relay
+        if: ${{ steps.decision.outputs.state == 'STALE' || steps.decision.outputs.state == 'FORCED' }}
+        uses: ./.github/actions/home-minio-relay
+        with:
+          tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          tailscale-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tailscale-tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+          home-tailscale-host: ${{ vars.HOME_TAILSCALE_HOST }}
+          ssh-user: ${{ secrets.HOME_SSH_USER }}
+          ssh-port: ${{ secrets.HOME_SSH_PORT || '22' }}
+          ssh-key: ${{ secrets.HOME_SSH_KEY }}
+          known-hosts: ${{ secrets.HOME_KNOWN_HOSTS }}
+          access-key: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
+          secret-key: ${{ secrets.HOME_MINIO_SECRET_KEY }}
       - name: Refresh nationwide candidate
         if: ${{ steps.decision.outputs.state == 'STALE' || steps.decision.outputs.state == 'FORCED' }}
         env:

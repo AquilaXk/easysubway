@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { appendFile, readFile } from "node:fs/promises";
+import { HOME_MINIO_BUCKET, HOME_MINIO_PUBLIC_BASE_URL, isAllowedHomeMinioEndpoint } from "./lib/home-minio-endpoint.mjs";
 
 const exportedNames = [
   "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT",
@@ -27,6 +28,10 @@ async function main() {
   const githubOutput = requireArg(args, "github-output");
   const allowInvalidDisabled = args.has("allow-invalid-disabled");
   const requireOciS3Compat = args.has("require-oci-s3-compat");
+  const requireHomeMinio = args.has("require-home-minio");
+  if (requireOciS3Compat && requireHomeMinio) {
+    throw new Error("--require-oci-s3-compat and --require-home-minio are mutually exclusive");
+  }
   const env = parseDotenv(await readFile(envFile, "utf8"));
 
   if (env.EASYSUBWAY_DATAPACK_REMOTE_PUBLISH_ENABLED !== "true") {
@@ -36,7 +41,9 @@ async function main() {
 
   try {
     requireHttpsPublicUrl(env.EASYSUBWAY_DATA_PACK_BASE_URL, "EASYSUBWAY_DATA_PACK_BASE_URL");
-    if (requireOciS3Compat) {
+    if (requireHomeMinio) {
+      requireHomeMinioPublishEnvironment(env);
+    } else if (requireOciS3Compat) {
       requireOciS3CompatPublishEnvironment(env);
     } else if (env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL) {
       requireHttpsPublicUrl(
@@ -195,6 +202,28 @@ function requireOciS3CompatPublishEnvironment(env) {
   }
 }
 
+function requireHomeMinioPublishEnvironment(env) {
+  if (
+    env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL !== undefined
+    && env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL !== ""
+  ) {
+    throw new Error("EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL must be empty for home MinIO publish");
+  }
+  if (env.EASYSUBWAY_DATA_PACK_BASE_URL !== HOME_MINIO_PUBLIC_BASE_URL) {
+    throw new Error(`EASYSUBWAY_DATA_PACK_BASE_URL must be ${HOME_MINIO_PUBLIC_BASE_URL} for home MinIO publish`);
+  }
+  if (!isAllowedHomeMinioEndpoint(env.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT)) {
+    throw new Error("EASYSUBWAY_OBJECT_STORAGE_ENDPOINT must be the loopback or tailnet MinIO relay endpoint for home MinIO publish");
+  }
+  if (env.EASYSUBWAY_DATAPACK_BUCKET !== HOME_MINIO_BUCKET) {
+    throw new Error(`EASYSUBWAY_DATAPACK_BUCKET must be ${HOME_MINIO_BUCKET} for home MinIO publish`);
+  }
+  requireNonEmpty(env.EASYSUBWAY_OBJECT_STORAGE_REGION, "EASYSUBWAY_OBJECT_STORAGE_REGION");
+  requireSafeSegment(env.EASYSUBWAY_OBJECT_STORAGE_REGION, "EASYSUBWAY_OBJECT_STORAGE_REGION");
+  requireNonEmpty(env.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY, "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY");
+  requireNonEmpty(env.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY, "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY");
+}
+
 function parseCanonicalOciPublicTuple(value) {
   requireNonEmpty(value, "EASYSUBWAY_DATA_PACK_BASE_URL");
   const match = value.match(
@@ -214,7 +243,7 @@ function parseArgs(argv) {
   const args = new Map();
   for (let index = 0; index < argv.length; index += 1) {
     const key = argv[index];
-    if (key === "--allow-invalid-disabled" || key === "--require-oci-s3-compat") {
+    if (key === "--allow-invalid-disabled" || key === "--require-oci-s3-compat" || key === "--require-home-minio") {
       args.set(key.slice(2), true);
       continue;
     }

@@ -39,9 +39,10 @@ SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 IMAGE_REF_RE = re.compile(r"^ghcr\.io/aquilaxk/easysubway-backend@(sha256:[0-9a-f]{64})$")
 OCI_PUBLIC_BASE_RE = re.compile(
-    r"^https://objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com/"
+    r"^(?:https://objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com/"
     r"n/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/"
-    r"b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o$"
+    r"b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o"
+    r"|https://datapack\.aquilaxk\.site)$"
 )
 BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
 DATAPACK_BUCKET = "easysubway-datapacks"

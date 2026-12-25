@@ -55,7 +55,7 @@ test("권한은 job에만 주고(actions: read, contents: write), 변수가 true
     job.if,
     "${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.event.sender.type == 'User') || vars.DATAPACK_SCHEDULED_SOURCE_REVERIFICATION == 'true') }}",
   );
-  assert.equal(job.environment, "datapack-release-check");
+  assert.equal(job.environment, "production-deploy");
   assert.equal(job.timeoutMinutes, 90);
   const concurrencyGroup = workflow.concurrency.group;
   assert.deepEqual(workflow.concurrency, {
@@ -193,7 +193,10 @@ test("run 스크립트에는 표현식을 직접 넣지 않는다", () => {
 });
 
 test("action은 SHA로 고정하고 광역 스테이징·강제 push를 쓰지 않는다", () => {
-  for (const [, reference] of yml.matchAll(/\n\s+uses: ([^\s]+)/gu)) assert.match(reference, /@[0-9a-f]{40}$/u, reference);
+  for (const [, reference] of yml.matchAll(/\n\s+uses: ([^\s]+)/gu)) {
+    if (reference.startsWith("./.github/actions/")) continue;
+    assert.match(reference, /@[0-9a-f]{40}$/u, reference);
+  }
   assert.doesNotMatch(yml, /git add -A|git add \.|--force|push -f/u);
 });
 

@@ -91,7 +91,7 @@ test("accepts only the closed CLI contract", () => {
 });
 test("workflow fails closed on main ref checks and retains only recovery metadata", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/current-capital-topology-registration.yml", import.meta.url), "utf8");
-  assert.match(workflow, /environment: datapack-release-check/u);
+  assert.match(workflow, /environment: production-deploy/u);
   assert.match(workflow, /git ls-remote origin refs\/heads\/main/u);
   assert.doesNotMatch(workflow, /gh pr|gh issue|automation\//u);
   assert.match(workflow, /source_root=[^\n]+[\s\S]*mkdir -p "\$\{source_root\}"[\s\S]*chmod 700 "\$\{source_root\}"[\s\S]*gh run download[^\n]+--dir "\$\{source_root\}"/u);

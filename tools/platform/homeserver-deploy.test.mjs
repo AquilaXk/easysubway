@@ -45,7 +45,7 @@ function makeDescriptor({ activeFrom, freshUntil, keyId = "production-v1" }) {
         signedManifestRawSha256: "a".repeat(64),
       },
       locator: {
-        publicBaseUrl: "https://objectstorage.ap-seoul-1.oraclecloud.com/n/axvym6vk8g7i/b/easysubway-datapacks/o",
+        publicBaseUrl: "https://datapack.aquilaxk.site",
       },
     },
   };

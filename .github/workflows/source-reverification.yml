@@ -39,7 +39,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    environment: datapack-release-check
+    environment: production-deploy
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -100,6 +100,20 @@ jobs:
           name: source-reverification-${{ steps.decision.outputs.replay_run_id }}
           path: ${{ runner.temp }}/source-reverification-replay/${{ github.run_id }}
           github-token: ${{ github.token }}
+      - name: Open home object storage relay
+        if: ${{ steps.decision.outputs.state == 'RUN' }}
+        uses: ./.github/actions/home-minio-relay
+        with:
+          tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          tailscale-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tailscale-tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+          home-tailscale-host: ${{ vars.HOME_TAILSCALE_HOST }}
+          ssh-user: ${{ secrets.HOME_SSH_USER }}
+          ssh-port: ${{ secrets.HOME_SSH_PORT || '22' }}
+          ssh-key: ${{ secrets.HOME_SSH_KEY }}
+          known-hosts: ${{ secrets.HOME_KNOWN_HOSTS }}
+          access-key: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
+          secret-key: ${{ secrets.HOME_MINIO_SECRET_KEY }}
       - name: Reverify due P7D sources
         id: reverify
         if: ${{ steps.decision.outputs.state == 'RUN' }}

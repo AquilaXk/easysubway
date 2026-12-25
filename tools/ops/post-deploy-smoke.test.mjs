@@ -451,12 +451,12 @@ test("post-deploy smoke contract file matches the expected schema", async () => 
   assert.equal(adminLogin.path, "/admin/login");
   assert.ok(Array.isArray(adminLogin.mustIncludeAny) && adminLogin.mustIncludeAny.length >= 1);
 
-  // The datapack axis is an independent failure domain (OCI Object Storage).
+  // The datapack axis is an independent failure domain (home object storage).
   assert.equal(datapack.deploymentAttributed, false);
   assert.equal(datapack.catalogPath, "/catalog/current.json");
   assert.equal(datapack.requiredArrayField, "packs");
-  // Same OCI value pinned by the repository contract test.
-  assert.match(datapack.baseUrl, /^https:\/\/objectstorage\.ap-seoul-1\.oraclecloud\.com\/n\/axvym6vk8g7i\/b\/easysubway-datapacks\/o$/);
+  // Same home public value pinned by the repository contract test.
+  assert.equal(datapack.baseUrl, "https://datapack.aquilaxk.site");
 });
 
 test("post-deploy smoke requires an explicit base url", async () => {

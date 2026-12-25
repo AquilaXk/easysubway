@@ -7,9 +7,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import { HOME_MINIO_BUCKET, isAllowedHomeMinioEndpoint } from "./lib/home-minio-endpoint.mjs";
 
 const emptySha256 = sha256(Buffer.alloc(0));
 const CURRENT_LIVE_CHAIN_OCI_PAR = /^https:\/\/objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/p\/[^\/?#\s]+\/n\/axvym6vk8g7i\/b\/easysubway-datapacks\/o\/?$/u;
+const HOME_SIGNED_STORAGE = Symbol("homeSignedStorage");
 const OCI_PAR_REQUEST_TIMEOUT_MS = 20_000;
 const OCI_PAR_MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 const OCI_PAR_ERROR_RESPONSE_MAX_BYTES = 64 * 1024;
@@ -178,11 +180,40 @@ async function main() {
  * happen to be present in the process environment.
  */
 export function requireCurrentCapitalLiveChainOciParBaseUrl(env = process.env) {
-  const value = env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
-  if (typeof value !== "string" || !CURRENT_LIVE_CHAIN_OCI_PAR.test(value.trim())) {
-    throw new Error("current live-chain OCI publication requires the exact Oracle Object Storage PAR base URL");
+  const home = homeStorageConfigFromEnv(env);
+  if (home) {
+    // 기존 파싱 코드가 namespace·bucket을 읽을 수 있도록 PAR 형태의 경로를 유지하되
+    // 실제 요청은 마커에 담긴 홈 MinIO 서명 자격증명으로 보낸다.
+    const url = new URL("/p/home/n/axvym6vk8g7i/b/easysubway-datapacks/o", home.endpoint);
+    Object.defineProperty(url, HOME_SIGNED_STORAGE, { value: Object.freeze(home), enumerable: false });
+    return url;
   }
-  return new URL(value.trim());
+  const value = env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
+  if (typeof value === "string" && CURRENT_LIVE_CHAIN_OCI_PAR.test(value.trim())) {
+    return new URL(value.trim());
+  }
+  throw new Error("current live-chain OCI publication requires the exact Oracle Object Storage PAR base URL");
+}
+
+export function isHomeMinioStorageEnv(env = process.env) {
+  return homeStorageConfigFromEnv(env) !== null;
+}
+
+export function homeObjectStorageClientFromEnv(env = process.env, options = {}) {
+  const config = homeStorageConfigFromEnv(env);
+  return config ? homeObjectStorageClient(config, options) : null;
+}
+
+function homeStorageConfigFromEnv(env) {
+  const endpoint = env?.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT?.trim();
+  if (!isAllowedHomeMinioEndpoint(endpoint)) return null;
+  const bucket = env?.EASYSUBWAY_DATAPACK_BUCKET?.trim();
+  if (bucket !== HOME_MINIO_BUCKET) return null;
+  const region = env?.EASYSUBWAY_OBJECT_STORAGE_REGION?.trim();
+  const accessKey = env?.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY?.trim();
+  const secretKey = env?.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY?.trim();
+  if (!region || !accessKey || !secretKey) return null;
+  return { endpoint, bucket, region, accessKey, secretKey };
 }
 
 export async function publishImmutableObjectPlan({ plan, root, client = null, env = process.env }) {
@@ -234,6 +265,10 @@ function validateImmutableObjectPlan(plan) {
 }
 
 export function objectStorageClient(env = process.env) {
+  const home = homeStorageConfigFromEnv(env);
+  if (home) {
+    return homeObjectStorageClient(home);
+  }
   const preauthBaseUrl = env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL?.trim();
   if (preauthBaseUrl) {
     return preauthenticatedObjectStorageClient(new URL(preauthBaseUrl));
@@ -344,6 +379,8 @@ export function objectStorageClient(env = process.env) {
 }
 
 export function preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody = true, requestImpl = unsignedRequest } = {}) {
+  const home = baseUrl?.[HOME_SIGNED_STORAGE];
+  if (home) return homeObjectStorageClient(home, { includeErrorBody });
   const failureSuffix = (body) => includeErrorBody ? errorBodySuffix(body) : "";
   const boundedRequest = (options) => requestImpl({
     ...options,
@@ -444,6 +481,83 @@ export function preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody 
       if (response.statusCode === 404) return { exists: false };
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+      }
+      return { exists: true, body: response.body };
+    },
+  };
+}
+
+function homeObjectStorageClient(config, { includeErrorBody = true } = {}) {
+  const endpoint = new URL(config.endpoint);
+  const failureSuffix = (body) => includeErrorBody ? errorBodySuffix(body) : "";
+  const call = (method, key, body, headers = {}) => signedRequest({
+    endpoint,
+    bucket: config.bucket,
+    key,
+    region: config.region,
+    accessKey: config.accessKey,
+    secretKey: config.secretKey,
+    method,
+    body,
+    headers,
+  });
+  return {
+    verifiesObjectBytes: true,
+    putObject: async (key, bytes, step) => {
+      const response = await call("PUT", key, bytes, {
+        "content-length": String(bytes.length),
+        "content-type": contentTypeForKey(key),
+        "cache-control": cacheControlForKey(key),
+        "x-amz-meta-sha256": step.sha256,
+        "x-amz-meta-size-bytes": String(step.sizeBytes),
+      });
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new Error(`${key} PUT failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+      }
+    },
+    putObjectIfAbsent: async (key, bytes, step) => {
+      const response = await call("PUT", key, bytes, {
+        "content-length": String(bytes.length),
+        "content-type": contentTypeForKey(key),
+        "cache-control": cacheControlForKey(key),
+        "if-none-match": "*",
+        "x-amz-meta-sha256": step.sha256,
+        "x-amz-meta-size-bytes": String(step.sizeBytes),
+      });
+      if (response.statusCode === 412) return false;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new Error(`${key} conditional PUT failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+      }
+      return true;
+    },
+    verifyObject: async (key, step) => {
+      const response = await call("GET", key, Buffer.alloc(0));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+      }
+      if (response.body.length !== step.sizeBytes) {
+        throw new Error(`${key} uploaded size mismatch`);
+      }
+      if (sha256(response.body) !== step.sha256) {
+        throw new Error(`${key} uploaded checksum mismatch`);
+      }
+    },
+    headObject: async (key) => {
+      const response = await call("HEAD", key, Buffer.alloc(0));
+      if (response.statusCode === 404) return { exists: false };
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new Error(`${key} HEAD failed with HTTP ${response.statusCode}`);
+      }
+      return { exists: true, sha256: response.headers["x-amz-meta-sha256"] };
+    },
+    readObject: async (key, { maxResponseBytes } = {}) => {
+      const response = await call("GET", key, Buffer.alloc(0));
+      if (response.statusCode === 404) return { exists: false };
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+      }
+      if (maxResponseBytes !== undefined && response.body.length > maxResponseBytes) {
+        throw new Error(`${key} GET response exceeds bounded size`);
       }
       return { exists: true, body: response.body };
     },

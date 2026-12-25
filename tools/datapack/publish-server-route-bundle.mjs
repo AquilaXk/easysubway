@@ -20,7 +20,7 @@ import { inspectSignedServerRouteBundle } from "./sign-server-route-bundle.mjs";
 
 const execFileAsync = promisify(execFile);
 const COMPONENTS = ["accessibility", "fare", "timetable", "topology"];
-const PUBLIC_BASE_URL_PATTERN = /^https:\/\/objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/n\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/b\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/o$/;
+const PUBLIC_BASE_URL_PATTERN = /^https:\/\/(?:objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/n\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/b\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/o|datapack\.aquilaxk\.site)$/;
 const PASS_GATES = [
   "sourceFreshness",
   "stationLineAccessibility",
@@ -514,7 +514,7 @@ function validatePublicBaseUrl(value) {
     throw new Error("public base URL must be an exact HTTPS URL");
   }
   if (!PUBLIC_BASE_URL_PATTERN.test(rawValue) || canonical !== rawValue) {
-    throw new Error("public base URL must be an exact credential-free OCI public bucket endpoint");
+    throw new Error("public base URL must be an exact credential-free public bucket endpoint");
   }
   return rawValue;
 }

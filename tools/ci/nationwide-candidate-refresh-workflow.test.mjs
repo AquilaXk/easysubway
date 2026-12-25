@@ -107,11 +107,15 @@ test("후보 생성·범위 검증·main 직접 push는 STALE 또는 FORCED일 �
   }
 });
 
-test("job은 datapack-release-check environment에 묶이고 후보 갱신 step만 OCI secret을 읽는다", () => {
-  assert.equal(job.environment, "datapack-release-check");
+test("job은 production-deploy environment에 묶이고 후보 갱신 step과 홈 저장소 relay만 저장소 자격증명을 읽는다", () => {
+  assert.equal(job.environment, "production-deploy");
   assert.equal(step("Refresh nationwide candidate").env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL, "${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}");
   const referenced = collectReferencedSecrets(steps());
   assert.deepEqual(referenced, {
+    "Open home object storage relay": [
+      "HOME_KNOWN_HOSTS", "HOME_MINIO_ACCESS_KEY", "HOME_MINIO_SECRET_KEY",
+      "HOME_SSH_KEY", "HOME_SSH_PORT", "HOME_SSH_USER", "TS_OAUTH_CLIENT_ID", "TS_OAUTH_SECRET",
+    ],
     "Refresh nationwide candidate": ["EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL"],
     "Commit and push nationwide candidate directly to main": ["AUTOMATION_PUSH_TOKEN"],
   });

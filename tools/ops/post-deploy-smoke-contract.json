@@ -98,7 +98,7 @@
       "id": "datapack",
       "titleKo": "데이터팩 배포 URL (오프라인)",
       "deploymentAttributed": false,
-      "baseUrl": "https://objectstorage.ap-seoul-1.oraclecloud.com/n/axvym6vk8g7i/b/easysubway-datapacks/o",
+      "baseUrl": "https://datapack.aquilaxk.site",
       "catalogPath": "/catalog/current.json",
       "requiredArrayField": "packs"
     }

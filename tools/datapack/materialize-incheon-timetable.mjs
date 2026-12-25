@@ -124,7 +124,7 @@ export function materializeIncheonTimetable({
   }));
   pack.id = `${PACK_ID}-${composition}`;
   pack.version = version;
-  pack.url = `https://objectstorage.ap-seoul-1.oraclecloud.com/n/axvym6vk8g7i/b/easysubway-datapacks/o/catalog/${pack.id}-v${version}.sqlite.gz`;
+  pack.url = `https://datapack.aquilaxk.site/catalog/${pack.id}-v${version}.sqlite.gz`;
   fixture.manifest.activePack = { id: pack.id, version };
   return fixture;
 }

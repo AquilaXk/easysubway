@@ -466,7 +466,7 @@ export function finalizeNationwidePackAndExternalStopTimes({
 
   finalPack.id = "nationwide";
   finalPack.version = "1";
-  finalPack.url = "https://objectstorage.ap-seoul-1.oraclecloud.com/n/axvym6vk8g7i/b/easysubway-datapacks/o/catalog/nationwide-v1.sqlite.gz";
+  finalPack.url = "https://datapack.aquilaxk.site/catalog/nationwide-v1.sqlite.gz";
   finalPack.transferRules = transferRules;
   finalPack.metadata = {
     ...finalPack.metadata,

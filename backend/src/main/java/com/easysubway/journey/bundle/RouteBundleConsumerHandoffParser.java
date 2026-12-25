@@ -45,9 +45,10 @@ public final class RouteBundleConsumerHandoffParser {
 	private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 	private static final long MAX_SAFE_INTEGER = 9_007_199_254_740_991L;
 	private static final Pattern OCI_PUBLIC_BASE = Pattern.compile(
-		"https://objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com/"
+		"(?:https://objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com/"
 			+ "n/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/"
-			+ "b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o");
+			+ "b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o"
+			+ "|https://datapack\\.aquilaxk\\.site)");
 	private static final List<String> OBJECT_PATHS = List.of(
 		"compatibility.json",
 		"manifest.json",

@@ -39,7 +39,7 @@ export function materializeDaejeonRouteTopology({
   const version = snapshotVersion(snapshot.observedAt);
   pack.id = `${PACK_ID}-${compositionSha256}`;
   pack.version = version;
-  pack.url = `https://objectstorage.ap-seoul-1.oraclecloud.com/n/axvym6vk8g7i/b/easysubway-datapacks/o/catalog/${pack.id}-v${version}.sqlite.gz`;
+  pack.url = `https://datapack.aquilaxk.site/catalog/${pack.id}-v${version}.sqlite.gz`;
   fixture.manifest.activePack = { id: pack.id, version: pack.version };
 
   if (pack.sourceInventory.some(({ id }) => id === SOURCE_ID)) {

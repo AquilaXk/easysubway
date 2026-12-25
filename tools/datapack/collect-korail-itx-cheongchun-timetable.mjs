@@ -34,6 +34,7 @@ import {
   completenessFailureReason,
 } from "./lib/korail-itx-collect.mjs";
 import { promoteItxSourceCandidate } from "./lib/korail-itx-promotion.mjs";
+import { homeObjectStorageClientFromEnv } from "./publish-object-storage.mjs";
 
 export {
   materializeKorailItxRows,
@@ -175,6 +176,7 @@ async function runPromoteCandidateCli({ args, env, now, promoteImpl, rebindImpl,
     throw new Error("ITX_PROMOTION_AUTHORITY_AMBIGUOUS");
   }
   const rawStorageBaseUrl = args["raw-storage-base-url"] ?? env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
+  const rawStorageClient = homeObjectStorageClientFromEnv(env, { includeErrorBody: false });
   const promotion = await promoteImpl({
     candidatePath: requiredString(args["promote-candidate"], "--promote-candidate"),
     completenessPath: requiredString(args["completeness-evidence"], "--completeness-evidence"),
@@ -182,9 +184,11 @@ async function runPromoteCandidateCli({ args, env, now, promoteImpl, rebindImpl,
       gate: {
         capturePath: requiredString(args["provider-capture"], "--provider-capture"),
         replayEvidencePath: requiredString(args["replay-evidence"], "--replay-evidence"),
-        ...(typeof rawStorageBaseUrl === "string" && rawStorageBaseUrl.trim() !== ""
-          ? { rawStorageBaseUrl: rawStorageBaseUrl.trim() }
-          : {}),
+        ...(rawStorageClient !== null
+          ? { rawStorageClient }
+          : typeof rawStorageBaseUrl === "string" && rawStorageBaseUrl.trim() !== ""
+            ? { rawStorageBaseUrl: rawStorageBaseUrl.trim() }
+            : {}),
       },
     } : {
       approvedSha256: args["approved-sha256"],

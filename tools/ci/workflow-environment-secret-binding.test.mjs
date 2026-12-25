@@ -34,8 +34,10 @@ test("계약은 닫힌 형식이고 한 이름이 두 분류에 있지 않다", 
 
 test("계약에 분류한 저장소·환경 전용·미등록 secret은 모두 실제 workflow가 읽는다(분류가 낡지 않았다)", () => {
   const read = new Set(Object.values(repositoryWorkflows()).flatMap((text) => [...referencedSecrets(text)]));
+  // 구 발행 경로 롤백용 시크릿은 홈 발행 전환 뒤에도 저장소에 남겨 두므로 workflow 참조에서 빠져도 허용한다.
+  const rollbackRetained = new Set(["OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY", "OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY"]);
   for (const [name, entry] of classificationTable(contract)) {
-    if (entry.kind !== "github") assert.ok(read.has(name), `${name}(${entry.kind})을 읽는 workflow가 없다. 분류에서 지운다`);
+    if (entry.kind !== "github" && !rollbackRetained.has(name)) assert.ok(read.has(name), `${name}(${entry.kind})을 읽는 workflow가 없다. 분류에서 지운다`);
   }
 });
 
@@ -80,7 +82,7 @@ test("반례: environment가 없거나 다른 environment이거나 workflow 수�
   assert.deepEqual(check({ "expr.yml": `name: ok\n${jobWith("    environment:\n      name: \${{ github.event_name == 'x' && 'production-datapack' || 'datapack-release-check' }}\n")}` }), []);
   const missing = check({ "missing.yml": `name: bad\n${jobWith("")}` });
   assert.equal(missing.length, 1);
-  assert.match(missing[0], /missing\.yml: job refresh이 환경 범위 secret EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL을 읽지만 datapack-release-check environment에 묶여 있지 않다/u);
+  assert.match(missing[0], /missing\.yml: job refresh이 환경 범위 secret EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL을 읽지만 datapack-release-check 또는 production-deploy environment에 묶여 있지 않다/u);
   assert.equal(check({ "other.yml": `name: bad\n${jobWith("    environment: production-datapack\n")}` }).length, 1);
   assert.equal(check({ "similar.yml": `name: bad\n${jobWith("    environment: datapack-release-check-copy\n")}` }).length, 1);
   const header = check({ "header.yml": `name: bad\nenv:\n  X: \${{ secrets.${SECRET} }}\n${jobWith("    environment: datapack-release-check\n")}` });

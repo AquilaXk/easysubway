@@ -57,7 +57,7 @@
       "properties": {
         "publicBaseUrl": {
           "type": "string",
-          "pattern": "^https://objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com/n/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o$"
+          "pattern": "^https://(?:objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com/n/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o|datapack\\.aquilaxk\\.site)$"
         },
         "objectPrefix": { "type": "string", "pattern": "^server-route-bundles/v1/[a-f0-9]{64}/$" }
       }

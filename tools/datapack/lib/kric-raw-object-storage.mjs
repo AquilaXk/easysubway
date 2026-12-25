@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { deriveRawRetentionExpiresAt } from "../source-governance-policy.mjs";
-import { publishImmutableObjectPlan } from "../publish-object-storage.mjs";
+import { isHomeMinioStorageEnv, publishImmutableObjectPlan } from "../publish-object-storage.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 const SHA256 = /^[0-9a-f]{64}$/u;
@@ -182,10 +182,10 @@ export function requiredText(value, label) {
 }
 
 export function requireOciParBaseUrl(env = process.env) {
+  if (isHomeMinioStorageEnv(env)) return;
   const value = env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
-  if (typeof value !== "string" || !OCI_PAR_BASE_URL.test(value.trim())) {
-    throw new Error("EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL must be an OCI HTTPS preauthenticated object URL");
-  }
+  if (typeof value === "string" && OCI_PAR_BASE_URL.test(value.trim())) return;
+  throw new Error("EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL must be an OCI HTTPS preauthenticated object URL");
 }
 
 function canonicalUtcInstant(value, label) {

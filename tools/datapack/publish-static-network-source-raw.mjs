@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { assertSelectedHeadPreflight } from "./publish-seoul-transfer-raw.mjs";
-import { publishImmutableObjectPlan } from "./publish-object-storage.mjs";
+import { isHomeMinioStorageEnv, publishImmutableObjectPlan } from "./publish-object-storage.mjs";
 import { deriveRawRetentionExpiresAt } from "./source-governance-policy.mjs";
 
 const NAMESPACE = "axvym6vk8g7i";
@@ -22,7 +22,7 @@ export async function publishStaticNetworkSourceRaw({ repositoryRoot, expectedMa
     || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(capturedAt ?? "")
     || typeof rawRelativePath !== "string" || path.isAbsolute(rawRelativePath) || rawRelativePath !== type.rawRelativePath
     || !(now instanceof Date) || Number.isNaN(now.valueOf())) throw new Error("static OCI publication arguments are invalid");
-  if (!OCI_PAR.test(env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL?.trim() ?? "")) throw new Error("static OCI publication requires an OCI PAR URL");
+  if (!OCI_PAR.test(env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL?.trim() ?? "") && !isHomeMinioStorageEnv(env)) throw new Error("static OCI publication requires an OCI PAR URL");
   await assertSelectedHeadPreflight({ repositoryRoot, expectedMainSha, expectedHeadSha, gitRunner });
   const rawBytes = await readFile(path.join(operationRoot, rawRelativePath)); const rawSha256 = sha(rawBytes); const date = capturedAt.slice(0, 10).replaceAll("-", "");
   const policy = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/source-governance-policy.json"), "utf8"));

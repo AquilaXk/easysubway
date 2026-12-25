@@ -8,6 +8,7 @@ import { collectPublicStaticNetworkV2 } from "./collect-public-static-network-v2
 import { projectMolit, projectPositions } from "./collect-current-static-network-successors.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { publishStaticNetworkSourceRaw } from "./publish-static-network-source-raw.mjs";
+import { isHomeMinioStorageEnv } from "./publish-object-storage.mjs";
 import { assertSelectedHeadPreflight } from "./publish-seoul-transfer-raw.mjs";
 import { assertCurrentStaticNetworkTopologyAdmission } from "./register-current-static-network-successors.mjs";
 import { runPublicStaticNetworkV2Transition } from "./run-current-static-network-successors.mjs";
@@ -39,7 +40,7 @@ async function selectedHead({ repositoryRoot, expectedMainSha, expectedHeadSha }
 
 export async function runPublicStaticNetworkV2Operation({ repositoryRoot = ROOT, operationRoot, now = new Date(), fetchImpl = fetch, serviceKey = process.env.DATA_GO_KR_SERVICE_KEY, env = process.env, client = null, expectedMainSha, expectedHeadSha, assertSelectedHead = selectedHead, collectImpl = collectPublicStaticNetworkV2, publishImpl = publishStaticNetworkSourceRaw, transitionImpl = runPublicStaticNetworkV2Transition } = {}) {
   if (!(now instanceof Date) || Number.isNaN(now.valueOf())) throw new Error("public static v2 operation now is invalid");
-  if (typeof env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL !== "string" || env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL.trim() === "") {
+  if (!isHomeMinioStorageEnv(env) && (typeof env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL !== "string" || env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL.trim() === "")) {
     throw new Error("public static v2 operation requires OCI PAR URL");
   }
   let normalizedServiceKey;

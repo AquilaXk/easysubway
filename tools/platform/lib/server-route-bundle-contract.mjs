@@ -21,8 +21,8 @@ const SCHEMA_IDENTITIES = Object.freeze([
   {
     role: "publication-receipt",
     path: "contracts/datapack/server-route-bundle-publication-receipt.schema.json",
-    gitBlob: "98395dc2928dc818b8b409b65c1ed1e19af9b9da",
-    rawSha256: "79c2396c383461dc45b6503ccd3b85bdbf3fc64183e31042f09c92c84db44d3e",
+    gitBlob: "615e6f4f4a8510a384b540656d45ecd41db071f4",
+    rawSha256: "1be844212fa48ea3b33d71c3ac4271a9d1bbde990fe4c910a361a0074a2b2967",
   },
   {
     role: "component-manifest",
@@ -68,7 +68,7 @@ const GIT_SHA = /^[a-f0-9]{40}$/;
 const KST_INSTANT =
   /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}\+09:00$/;
 const PUBLIC_BASE_URL =
-  /^https:\/\/objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/n\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/b\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/o$/;
+  /^https:\/\/(?:objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/n\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/b\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/o|datapack\.aquilaxk\.site)$/;
 const OBJECT_PREFIX = /^server-route-bundles\/v1\/[a-f0-9]{64}\/$/;
 const SIGNATURE_VALUE = /^[A-Za-z0-9_-]+$/;
 const ERROR_MESSAGES = Object.freeze({

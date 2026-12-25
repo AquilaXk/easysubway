@@ -50,7 +50,7 @@ jobs:
       actions: read
       attestations: read
     environment:
-      name: ${{ (github.event.inputs.mode == 'production-publish' || github.event.inputs.mode == 'rollback' || github.event.inputs.mode == 'rollout-update' || (github.event_name == 'schedule' && vars.DATAPACK_SCHEDULED_PUBLISH_ENABLED == 'true')) && 'production-datapack' || 'datapack-release-check' }}
+      name: ${{ (github.event.inputs.mode == 'production-publish' || github.event.inputs.mode == 'rollback' || github.event.inputs.mode == 'rollout-update' || (github.event_name == 'schedule' && vars.DATAPACK_SCHEDULED_PUBLISH_ENABLED == 'true')) && 'production-deploy' || 'datapack-release-check' }}
     env:
       NODE_OPTIONS: --disable-warning=ExperimentalWarning
       GH_TOKEN: ${{ github.token }}
@@ -460,6 +460,21 @@ jobs:
             printf '%s=%s\n' "${name}" "${!name}" >> "${GITHUB_ENV}"
           done
 
+      - name: Data Pack Release / Open home object storage relay
+        if: ${{ steps.release-mode.outputs.mode == 'production-publish' && github.ref == 'refs/heads/main' }}
+        uses: ./.github/actions/home-minio-relay
+        with:
+          tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          tailscale-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tailscale-tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+          home-tailscale-host: ${{ vars.HOME_TAILSCALE_HOST }}
+          ssh-user: ${{ secrets.HOME_SSH_USER }}
+          ssh-port: ${{ secrets.HOME_SSH_PORT || '22' }}
+          ssh-key: ${{ secrets.HOME_SSH_KEY }}
+          known-hosts: ${{ secrets.HOME_KNOWN_HOSTS }}
+          access-key: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
+          secret-key: ${{ secrets.HOME_MINIO_SECRET_KEY }}
+
       - name: Data Pack Release / Validate remote object storage publish env
         id: remote-publish-env
         if: ${{ steps.release-mode.outputs.mode != 'release-candidate' && steps.release-mode.outputs.mode != 'candidate-create' }}
@@ -475,10 +490,16 @@ jobs:
             --github-output "${GITHUB_OUTPUT}"
           )
           if [[ "${{ steps.release-mode.outputs.mode }}" == "production-publish" ]]; then
-            publish_env_args+=(--require-oci-s3-compat)
-            # OCI S3 호환 발행은 사전 인증 URL을 쓰지 않는다. 환경 dotenv에 남은 값은 발행 전에 비운다.
-            env_without_preauth="${RUNNER_TEMP}/easysubway-deploy.no-preauth.env"
-            grep -v '^EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL=' "${EASYSUBWAY_ENV_FILE}" > "${env_without_preauth}" || true
+            publish_env_args+=(--require-home-minio)
+            # 홈 MinIO 사설 릴레이 발행은 사전 인증 URL을 쓰지 않고, 동적 relay endpoint로 연결한다.
+            env_without_preauth="${RUNNER_TEMP}/easysubway-deploy.home.env"
+            grep -v '^EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL=' "${EASYSUBWAY_ENV_FILE}" \
+              | awk -v endpoint="${HOME_MINIO_RELAY_ENDPOINT}" '
+                  BEGIN { seen = 0 }
+                  /^EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=/ { print "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=" endpoint; seen = 1; next }
+                  { print }
+                  END { if (!seen) print "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=" endpoint }
+                ' > "${env_without_preauth}"
             mv "${env_without_preauth}" "${EASYSUBWAY_ENV_FILE}"
           fi
           node tools/datapack/export-publish-env.mjs "${publish_env_args[@]}"
@@ -1157,16 +1178,17 @@ jobs:
         env:
           EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM }}
           EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID }}
-          OCI_SERVER_ROUTE_NAMESPACE: ${{ vars.OCI_SERVER_ROUTE_NAMESPACE }}
-          OCI_SERVER_ROUTE_BUCKET: ${{ vars.OCI_SERVER_ROUTE_BUCKET }}
-          OCI_SERVER_ROUTE_REGION: ${{ vars.OCI_SERVER_ROUTE_REGION }}
+          OCI_SERVER_ROUTE_NAMESPACE: home
+          OCI_SERVER_ROUTE_BUCKET: easysubway-datapacks
+          OCI_SERVER_ROUTE_REGION: us-east-1
           OCI_SERVER_ROUTE_COMPAT_ENDPOINT: ${{ vars.OCI_SERVER_ROUTE_COMPAT_ENDPOINT }}
           OCI_SERVER_ROUTE_PUBLIC_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
-          OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY: ${{ secrets.OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY }}
-          OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY: ${{ secrets.OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY }}
+          OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
+          OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY: ${{ secrets.HOME_MINIO_SECRET_KEY }}
         run: |
           set -euo pipefail
           [[ "${CANDIDATE_HEAD_SHA}" == "${GITHUB_SHA}" ]]
+          export OCI_SERVER_ROUTE_COMPAT_ENDPOINT="${HOME_MINIO_RELAY_ENDPOINT}"
           git checkout --detach "${GITHUB_SHA}"
           route_root="${EASYSUBWAY_DATAPACK_STAGE}/server-route-bundle"
           route_inputs="${EASYSUBWAY_DATAPACK_STAGE}/server-route-bundle-inputs"

@@ -15,7 +15,7 @@ import {
 import { prepareNationwideCandidate } from "./prepare-nationwide-candidate-run.mjs";
 import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
 import { STATION_I18N_SNAPSHOT_PATH } from "./lib/station-i18n-names.mjs";
-import { preauthenticatedObjectStorageClient } from "./publish-object-storage.mjs";
+import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 // #942: 전국 후보가 읽은 저장소 입력을 매니페스트로 기록하고(record), 그 바이트를 OCI 공개 읽기 경로에 올린다(publish).
@@ -79,7 +79,7 @@ export async function publishNationwideCandidateInputs({ repositoryRoot = ROOT, 
   let storage = client;
   if (!storage) {
     requireOciParBaseUrl(env);
-    storage = preauthenticatedObjectStorageClient(new URL(env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL.trim()), { includeErrorBody: false });
+    storage = preauthenticatedObjectStorageClient(requireCurrentCapitalLiveChainOciParBaseUrl(env), { includeErrorBody: false });
   }
   return publishCandidateInputObjects({ manifest, readLocal, client: storage });
 }

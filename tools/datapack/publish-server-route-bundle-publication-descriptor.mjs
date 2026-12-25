@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { DEFAULT_HTTP_TIMEOUT_MS, readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import { HOME_MINIO_BUCKET, HOME_MINIO_PUBLIC_BASE_URL, isAllowedHomeMinioEndpoint } from "./lib/home-minio-endpoint.mjs";
 
 const execFileAsync = promisify(execFile);
 const REPOSITORY = "AquilaXk/easysubway";
@@ -92,7 +93,8 @@ export function createServerRouteOciClient(env = process.env, fetchImpl = fetch)
 }
 
 export function serverRouteOciPublicBaseUrl(env = process.env) {
-  const { namespace, bucket, region } = ociIdentity(env);
+  const { namespace, bucket, region, endpoint } = ociIdentity(env);
+  if (isAllowedHomeMinioEndpoint(endpoint)) return HOME_MINIO_PUBLIC_BASE_URL;
   return `https://objectstorage.${region}.oraclecloud.com/n/${namespace}/b/${bucket}/o`;
 }
 
@@ -118,6 +120,10 @@ function ociIdentity(env) {
   const namespace = segment(required(env.OCI_SERVER_ROUTE_NAMESPACE, "OCI_SERVER_ROUTE_NAMESPACE"));
   const bucket = segment(required(env.OCI_SERVER_ROUTE_BUCKET, "OCI_SERVER_ROUTE_BUCKET"));
   const region = segment(required(env.OCI_SERVER_ROUTE_REGION, "OCI_SERVER_ROUTE_REGION"));
+  if (isAllowedHomeMinioEndpoint(env.OCI_SERVER_ROUTE_COMPAT_ENDPOINT)) {
+    if (bucket !== HOME_MINIO_BUCKET) throw new Error("home MinIO server-route publishing requires the datapack bucket");
+    return { namespace, bucket, region, endpoint: env.OCI_SERVER_ROUTE_COMPAT_ENDPOINT };
+  }
   const endpoint = `https://${namespace}.compat.objectstorage.${region}.oraclecloud.com`;
   if (env.OCI_SERVER_ROUTE_COMPAT_ENDPOINT !== endpoint) throw new Error("OCI_SERVER_ROUTE_COMPAT_ENDPOINT must be the exact OCI compatibility endpoint");
   return { namespace, bucket, region, endpoint };

@@ -127,8 +127,8 @@ jobs:
             echo "HOME_APP_DIR must be a clean absolute path without traversal or shell metacharacters" >&2
             exit 1
           fi
-          if [[ -n "${INPUT_DESCRIPTOR_URL}" && ! "${INPUT_DESCRIPTOR_URL}" =~ ^https://objectstorage\.[a-z0-9-]+\.oraclecloud\.com/n/[A-Za-z0-9._~-]+/b/[A-Za-z0-9._~-]+/o/server-route-bundle-publication-descriptors/v2/[a-f0-9]{64}\.json$ ]]; then
-            echo "route_bundle_descriptor_url must be a valid OCI v2 descriptor HTTPS URL" >&2
+          if [[ -n "${INPUT_DESCRIPTOR_URL}" && ! "${INPUT_DESCRIPTOR_URL}" =~ ^https://(objectstorage\.[a-z0-9-]+\.oraclecloud\.com/n/[A-Za-z0-9._~-]+/b/[A-Za-z0-9._~-]+/o|datapack\.aquilaxk\.site)/server-route-bundle-publication-descriptors/v2/[a-f0-9]{64}\.json$ ]]; then
+            echo "route_bundle_descriptor_url must be a valid v2 descriptor HTTPS URL" >&2
             exit 1
           fi
           case "${INPUT_OBSERVABILITY_ENABLED}" in
@@ -288,7 +288,12 @@ jobs:
           trap cleanup_remote EXIT
 
           if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
-            printf '%s\n' "${HOME_SERVER_ENV}" > "${LOCAL_ENV}"
+            printf '%s\n' "${HOME_SERVER_ENV}" | awk '
+              BEGIN { seen = 0 }
+              /^EASYSUBWAY_DATAPACK_CATALOG_BASE_URL=/ { print "EASYSUBWAY_DATAPACK_CATALOG_BASE_URL=https://datapack.aquilaxk.site"; seen = 1; next }
+              { print }
+              END { if (!seen) print "EASYSUBWAY_DATAPACK_CATALOG_BASE_URL=https://datapack.aquilaxk.site" }
+            ' > "${LOCAL_ENV}"
             chmod 600 "${LOCAL_ENV}"
             scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_ENV}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/home-server.env"
             rm -f "${LOCAL_ENV}"

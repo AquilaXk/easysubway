@@ -18,7 +18,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    environment: datapack-release-check
+    environment: production-deploy
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -47,6 +47,20 @@ jobs:
             --policy release/product-gates/datapack-freshness-sla.json \
             --output "${INCHEON_REFRESH_DECISION}" \
             --github-output "${GITHUB_OUTPUT}"
+      - name: Open home object storage relay
+        if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        uses: ./.github/actions/home-minio-relay
+        with:
+          tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          tailscale-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tailscale-tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+          home-tailscale-host: ${{ vars.HOME_TAILSCALE_HOST }}
+          ssh-user: ${{ secrets.HOME_SSH_USER }}
+          ssh-port: ${{ secrets.HOME_SSH_PORT || '22' }}
+          ssh-key: ${{ secrets.HOME_SSH_KEY }}
+          known-hosts: ${{ secrets.HOME_KNOWN_HOSTS }}
+          access-key: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
+          secret-key: ${{ secrets.HOME_MINIO_SECRET_KEY }}
       - name: Validate storage configuration
         if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
         env:

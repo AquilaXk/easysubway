@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { validateKorailTimetableFileReceipt } from "./collect-korail-metropolitan-timetable-file.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
-import { preauthenticatedObjectStorageClient } from "./publish-object-storage.mjs";
+import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
 import { RAW_PUBLICATION_MODE, planRawObjectPublication, verifyReusedRawObject } from "./lib/same-raw-reverification.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -29,7 +29,7 @@ export async function publishKorailTimetableRaw({ preparation, collectionDirecto
   const beforeStore = instant(clock(), "CLOCK");
   assertCurrent(prepared, beforeStore);
   let parBaseUrl;
-  try { requireOciParBaseUrl(env); parBaseUrl = new URL(env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL.trim()); } catch { fail("OCI_ENV"); }
+  try { requireOciParBaseUrl(env); parBaseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env); } catch { fail("OCI_ENV"); }
   const [, namespace, bucket] = PAR_PATH.exec(parBaseUrl.pathname) ?? [];
   if (!namespace || !bucket) fail("OCI_ENV");
   const storage = client ?? preauthenticatedObjectStorageClient(parBaseUrl, { includeErrorBody: false });

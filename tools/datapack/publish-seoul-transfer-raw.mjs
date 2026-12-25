@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { deriveRawRetentionExpiresAt } from "./source-governance-policy.mjs";
-import { publishImmutableObjectPlan } from "./publish-object-storage.mjs";
+import { isHomeMinioStorageEnv, publishImmutableObjectPlan } from "./publish-object-storage.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 import { readSeoulTransferObservationDirectory } from "./collect-current-seoul-transfer-distance-duration-snapshot.mjs";
 import { readStableRegularFile } from "./rebind-current-candidate-source-snapshots.mjs";
@@ -70,7 +70,7 @@ export async function publishSeoulTransferRawArtifact({ observationDirectory, re
   requireAbsolute(observationDirectory, "observationDirectory");
   requireAbsolute(receiptPath, "receiptPath");
   if (!(now instanceof Date) || Number.isNaN(now.valueOf())) throw new Error("publication time must be a valid Date");
-  if (!OCI_PAR.test(env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL?.trim() ?? "")) throw new Error("EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL must be an OCI HTTPS preauthenticated object URL");
+  if (!OCI_PAR.test(env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL?.trim() ?? "") && !isHomeMinioStorageEnv(env)) throw new Error("EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL must be an OCI HTTPS preauthenticated object URL");
   if (!skipGitPreflight) {
     if (expectedHeadSha !== undefined) await assertSelectedHeadPreflight({ repositoryRoot, expectedMainSha, expectedHeadSha, gitRunner });
     else await assertExactMainPreflight({ repositoryRoot, expectedMainSha, gitRunner });
@@ -103,7 +103,7 @@ export async function publishSeoulTransferRawArtifact({ observationDirectory, re
     if (error?.cause?.code !== "ENOENT" && error?.code !== "ENOENT") throw error;
   }
   try {
-    await publishImmutableObjectPlan({ root: path.resolve(observationDirectory), client, plan: { steps: [
+    await publishImmutableObjectPlan({ root: path.resolve(observationDirectory), client, env, plan: { steps: [
       { type: "put-immutable-bundle-object", objectKey, sourcePath: "raw-snapshot.json", sha256: rawObjectSha256, sizeBytes: observation.rawBytes.length },
       { type: "verify-immutable-bundle-object", objectKey, sourcePath: "raw-snapshot.json", sha256: rawObjectSha256, sizeBytes: observation.rawBytes.length },
     ] } });
