@@ -6,6 +6,7 @@ import com.easysubway.realtime.domain.RealtimeStatus;
 import com.easysubway.realtime.domain.TrainCarCongestion;
 import com.easysubway.realtime.domain.TrainCongestionLine;
 import com.easysubway.realtime.domain.TrainCongestionTrain;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,7 +14,12 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -172,7 +178,193 @@ class TrainCongestionGatewayServiceTest {
 		assertThat(provider.callsByLine.get(TrainCongestionLine.LINE_4)).hasValue(1);
 	}
 
+	@Test
+	@DisplayName("5분 초과 만료 데이터와 미래 시각 dataUpdatedAt은 Fail-Closed로 거부하고 캐시하지 않는다")
+	void rejectsStaleOverFiveMinutesAndFutureTimestampsFailClosed() {
+		Instant now = Instant.parse("2026-12-22T13:00:00Z");
+		MutableClock clock = new MutableClock(now);
+		SimpleMeterRegistry registry = new SimpleMeterRegistry();
+		FakeProvider provider = new FakeProvider();
+		TrainCongestionGatewayService service = new TrainCongestionGatewayService(
+			provider, clock, new RealtimeProviderControl(), registry
+		);
+
+		// 1) 미래 시각 포함 -> 전체 Fail-Closed 거부 & 지표 증가 & 미캐시
+		provider.rows.put(TrainCongestionLine.LINE_4, List.of(
+			trainAt("4016", 4, now.plusSeconds(1)),
+			trainAt("4017", 4, now.minusSeconds(30))
+		));
+		RealtimeTrainCongestionResult futureResult = service.trainCongestion(
+			new TrainCongestionQuery("seoul-4", null, null, "4017")
+		);
+		assertThat(futureResult.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(futureResult.fallbackCode()).isEqualTo("PROVIDER_ERROR");
+		assertThat(registry.get("easysubway.realtime.congestion.future_timestamp.rejected")
+			.tag("provider", "seoul-metro-congestion").counter().count()).isEqualTo(1.0);
+
+		// 2) 5분(300s) 초과 만료 행만 존재 -> Fail-Closed 거부 & 미캐시
+		provider.rows.put(TrainCongestionLine.LINE_4, List.of(
+			trainAt("4016", 4, now.minusSeconds(301))
+		));
+		RealtimeTrainCongestionResult staleResult = service.trainCongestion(
+			new TrainCongestionQuery("seoul-4", null, null, "4016")
+		);
+		assertThat(staleResult.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(staleResult.fallbackCode()).isEqualTo("PROVIDER_ERROR");
+
+		// 3) 캐시 히트 시점에 oldestDataUpdatedAt이 5분을 넘기면 캐시를 폐기하고 재조회한다.
+		provider.rows.put(TrainCongestionLine.LINE_4, List.of(
+			trainAt("4016", 4, now.minusSeconds(295))
+		));
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).status())
+			.isEqualTo(RealtimeStatus.FRESH);
+		int callsAfterCacheFill = provider.calls.get();
+		clock.instant = now.plusSeconds(6); // cacheAge=6s(<=15s)이지만 dataUpdatedAt age=301s(>300s)
+		provider.rows.put(TrainCongestionLine.LINE_4, List.of(
+			trainAt("4016", 4, clock.instant.minusSeconds(10))
+		));
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).status())
+			.isEqualTo(RealtimeStatus.FRESH);
+		assertThat(provider.calls.get()).isEqualTo(callsAfterCacheFill + 1);
+	}
+
+	@Test
+	@DisplayName("RealtimeProviderControl 킬스위치·429/5xx 서킷 브레이커·HALF-OPEN 단일 프로브·Micrometer 지표를 적용한다")
+	void enforcesKillSwitchCircuitBreakerHalfOpenAndMetrics() throws Exception {
+		MutableClock clock = new MutableClock(Instant.parse("2026-12-22T13:00:00Z"));
+		RealtimeProviderControl control = new RealtimeProviderControl();
+		SimpleMeterRegistry registry = new SimpleMeterRegistry();
+		FakeProvider provider = new FakeProvider();
+		TrainCongestionGatewayService service = new TrainCongestionGatewayService(
+			provider, clock, control, registry
+		);
+
+		// 1) 킬스위치 비활성화 시 provider 호출 없이 UNSUPPORTED(PROVIDER_DISABLED)
+		control.disableProvider("seoul-metro-congestion", "MAINTENANCE");
+		RealtimeTrainCongestionResult disabled = service.trainCongestion(
+			new TrainCongestionQuery("seoul-4", null, null, "4016")
+		);
+		assertThat(disabled.status()).isEqualTo(RealtimeStatus.UNSUPPORTED);
+		assertThat(disabled.fallbackCode()).isEqualTo("PROVIDER_DISABLED");
+		assertThat(provider.calls).hasValue(0);
+		control.enableProvider("seoul-metro-congestion");
+
+		// 2) 429 quota 초과 -> 60초 서킷 개방
+		provider.failure = new RealtimeProviderException("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-metro-congestion").gauge().value()).isEqualTo(1.0);
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(provider.calls).hasValue(1);
+
+		// 60초 경과 후 quota 서킷 닫힘 -> 게이지 0 확인 후 5회 연속 5xx/timeout으로 실패 서킷 개방
+		clock.instant = clock.instant.plusSeconds(61);
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-metro-congestion").gauge().value()).isZero();
+		provider.failure = new RealtimeProviderException("PROVIDER_UNAVAILABLE");
+		for (int i = 0; i < 5; i++) {
+			assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+				.isEqualTo("PROVIDER_UNAVAILABLE");
+		}
+		assertThat(provider.calls).hasValue(6);
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-metro-congestion").gauge().value()).isEqualTo(1.0);
+		// 서킷 개방 중 추가 호출 차단
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("PROVIDER_UNAVAILABLE");
+		assertThat(provider.calls).hasValue(6);
+
+		// 30초 경과 후 HALF-OPEN 프로브가 실패하면 실패 서킷이 즉시 다시 열린다.
+		clock.instant = clock.instant.plusSeconds(30);
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-metro-congestion").gauge().value()).isZero();
+		provider.failure = new RealtimeProviderException("PROVIDER_TIMEOUT");
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("PROVIDER_TIMEOUT");
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-metro-congestion").gauge().value()).isEqualTo(1.0);
+		assertThat(provider.calls).hasValue(7);
+
+		// 다시 30초 경과 -> HALF-OPEN 단일 프로브 검증(동시 요청 거부 + 프로브 성공 시 서킷 닫힘)
+		clock.instant = clock.instant.plusSeconds(30);
+		provider.failure = null;
+		provider.rows.put(TrainCongestionLine.LINE_4, List.of(
+			trainAt("4016", 4, clock.instant.minusSeconds(10)),
+			trainAt("4017", 4, clock.instant.minusSeconds(25)),
+			trainAt("4018", 4, clock.instant.minusSeconds(5))
+		));
+		CountDownLatch probeEntered = new CountDownLatch(1);
+		CountDownLatch releaseProbe = new CountDownLatch(1);
+		provider.onEnter = probeEntered;
+		provider.onRelease = releaseProbe;
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			CompletableFuture<RealtimeTrainCongestionResult> probe = CompletableFuture.supplyAsync(
+				() -> service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")), executor);
+			assertThat(probeEntered.await(5, TimeUnit.SECONDS)).isTrue();
+			RealtimeTrainCongestionResult rejected = service.trainCongestion(
+				new TrainCongestionQuery("seoul-4", null, null, "4016"));
+			assertThat(rejected.fallbackCode()).isEqualTo("PROVIDER_UNAVAILABLE");
+			releaseProbe.countDown();
+			assertThat(probe.get(5, TimeUnit.SECONDS).status()).isEqualTo(RealtimeStatus.FRESH);
+		}
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-metro-congestion").gauge().value()).isZero();
+		assertThat(registry.get("easysubway.realtime.provider.calls")
+			.tag("provider", "seoul-metro-congestion").counter().count()).isEqualTo(8.0);
+		assertThat(registry.get("easysubway.realtime.provider.latency")
+			.tag("provider", "seoul-metro-congestion").timer().count()).isEqualTo(8L);
+		assertThat(registry.get("easysubway.realtime.provider.results")
+			.tags("provider", "seoul-metro-congestion", "status", "fresh").counter().count()).isEqualTo(1.0);
+		assertThat(registry.get("easysubway.realtime.provider.results")
+			.tags("provider", "seoul-metro-congestion", "status", "unsupported").counter().count()).isEqualTo(1.0);
+	}
+
+	@Test
+	@DisplayName("null/빈 입력·예기치 않은 런타임 예외·빈 스냅샷 재사용·시계 역행을 Fail-Closed로 처리한다")
+	void handlesEdgeInputsUnexpectedExceptionsEmptyCacheAndClockRewind() {
+		MutableClock clock = new MutableClock(Instant.parse("2026-12-22T13:00:00Z"));
+		FakeProvider provider = new FakeProvider();
+		TrainCongestionGatewayService service = new TrainCongestionGatewayService(provider, clock);
+
+		assertThat(service.trainCongestion(null).fallbackCode()).isEqualTo("UNSUPPORTED_LINE");
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "   ")).fallbackCode())
+			.isEqualTo("TRAIN_NOT_FOUND");
+		assertThat(TrainCongestionGatewayService.normalizeTrainNo(null)).isEmpty();
+		assertThat(TrainCongestionGatewayService.normalizeTrainNo("k102")).isEqualTo("K102");
+
+		// 빈 응답 스냅샷은 CACHE_TTL 내 재사용된다(oldestDataUpdatedAt == null).
+		provider.rows.put(TrainCongestionLine.LINE_4, List.of());
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("EMPTY_PROVIDER_RESULT");
+		clock.instant = clock.instant.plusSeconds(5);
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("EMPTY_PROVIDER_RESULT");
+		assertThat(provider.calls).hasValue(1);
+
+		// 시계가 캐시 시각 이전으로 역행하면 캐시를 무효화한다.
+		clock.instant = clock.instant.minusSeconds(10);
+		provider.runtimeFailure = new IllegalStateException("unexpected bug");
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("PROVIDER_ERROR");
+		assertThat(provider.calls).hasValue(2);
+
+		// 미등록 providerCause와 null cause는 PROVIDER_ERROR로 닫는다.
+		provider.runtimeFailure = null;
+		provider.failure = new RealtimeProviderException("UNMAPPED_CAUSE");
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("PROVIDER_ERROR");
+		provider.failure = new RealtimeProviderException(null);
+		assertThat(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")).fallbackCode())
+			.isEqualTo("PROVIDER_ERROR");
+	}
+
 	private static TrainCongestionTrain train(String trainNo, int carCount) {
+		return trainAt(trainNo, carCount, Instant.parse("2026-12-22T12:59:30Z"));
+	}
+
+	private static TrainCongestionTrain trainAt(String trainNo, int carCount, Instant dataUpdatedAt) {
 		List<TrainCarCongestion> cars = new ArrayList<>();
 		String[] grades = {"여유", "보통", "주의", "혼잡"};
 		for (int i = 1; i <= carCount; i++) {
@@ -183,7 +375,7 @@ class TrainCongestionGatewayServiceTest {
 			"상행",
 			"상록수",
 			"한대앞",
-			Instant.parse("2026-12-22T12:59:30Z"),
+			dataUpdatedAt,
 			cars
 		);
 	}
@@ -193,18 +385,36 @@ class TrainCongestionGatewayServiceTest {
 		final Map<TrainCongestionLine, AtomicInteger> callsByLine = new ConcurrentHashMap<>();
 		final AtomicInteger calls = new AtomicInteger();
 		volatile RealtimeProviderException failure;
+		volatile RuntimeException runtimeFailure;
 		volatile Duration delay = Duration.ZERO;
+		volatile CountDownLatch onEnter;
+		volatile CountDownLatch onRelease;
 
 		@Override
 		public List<TrainCongestionTrain> fetchLine(TrainCongestionLine line) {
 			calls.incrementAndGet();
 			callsByLine.computeIfAbsent(line, ignored -> new AtomicInteger()).incrementAndGet();
+			CountDownLatch enter = onEnter;
+			CountDownLatch release = onRelease;
+			if (enter != null) {
+				enter.countDown();
+			}
+			if (release != null) {
+				try {
+					release.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+				}
+			}
 			if (!delay.isZero()) {
 				try {
 					Thread.sleep(delay.toMillis());
 				} catch (InterruptedException exception) {
 					Thread.currentThread().interrupt();
 				}
+			}
+			if (runtimeFailure != null) {
+				throw runtimeFailure;
 			}
 			if (failure != null) {
 				throw failure;

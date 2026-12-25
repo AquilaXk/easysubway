@@ -15,10 +15,14 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -162,6 +166,197 @@ class SeoulMetroTrainCongestionProviderTest {
 		SeoulMetroTrainCongestionProvider provider = provider("  ");
 
 		assertThatThrownBy(() -> provider.fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+	}
+
+	@Test
+	@DisplayName("1페이지 이후 다중 페이지는 가상 스레드로 병렬 조회하며 페이지 순서를 보존한다")
+	void fetchesRemainingPagesInParallelWithVirtualThreads() throws Exception {
+		CountDownLatch page2And3Arrived = new CountDownLatch(2);
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+		server.createContext("/", exchange -> {
+			String query = exchange.getRequestURI().getQuery();
+			int pageNo = query.contains("pageNo=3") ? 3 : (query.contains("pageNo=2") ? 2 : 1);
+			if (pageNo >= 2) {
+				page2And3Arrived.countDown();
+				try {
+					page2And3Arrived.await(2, TimeUnit.SECONDS);
+				} catch (InterruptedException ignored) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			String row = singleRowPayload("401" + pageNo);
+			respond(exchange, 200,
+				"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":3,\"items\":{\"item\":[" + row + "]}}}}");
+		});
+		server.start();
+		SeoulMetroTrainCongestionProvider provider = provider("test-key");
+
+		List<TrainCongestionTrain> trains = provider.fetchLine(TrainCongestionLine.LINE_4);
+
+		assertThat(page2And3Arrived.getCount()).isZero();
+		assertThat(trains).extracting(TrainCongestionTrain::trainNo).containsExactly("4011", "4012", "4013");
+	}
+
+	@Test
+	@DisplayName("전체 조회 마감 시간 초과, HTTP 429, 페이지 상한·불일치 오류를 Fail-Closed로 닫는다")
+	void enforcesOverallDeadlineAndPropagatesParallelPageErrors() throws Exception {
+		// 1) 전체 마감 시간 초과 -> PROVIDER_TIMEOUT
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+		server.createContext("/", exchange -> {
+			String query = exchange.getRequestURI().getQuery();
+			if (query.contains("pageNo=2")) {
+				try {
+					Thread.sleep(400);
+				} catch (InterruptedException ignored) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			respond(exchange, 200,
+				"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":2,\"items\":{\"item\":[" + singleRowPayload("4016") + "]}}}}");
+		});
+		server.start();
+		URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+		var shortDeadlineProvider = new SeoulMetroTrainCongestionProvider(
+			"test-key", baseUri, JSON,
+			HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build(),
+			Clock.systemUTC(), Duration.ofMillis(120)
+		);
+		assertThatThrownBy(() -> shortDeadlineProvider.fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_TIMEOUT");
+		tearDown();
+
+		// 2) 페이지 2에서 HTTP 429 -> PROVIDER_QUOTA_EXCEEDED 전파
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			if (exchange.getRequestURI().getQuery().contains("pageNo=2")) {
+				respond(exchange, 429, "rate limited");
+				return;
+			}
+			respond(exchange, 200,
+				"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":2,\"items\":{\"item\":[" + singleRowPayload("4016") + "]}}}}");
+		});
+		server.start();
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_QUOTA_EXCEEDED");
+		tearDown();
+
+		// 3) 페이지 수 상한(MAX_PAGES=10) 초과 -> PROVIDER_UNAVAILABLE
+		start("{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":11,\"items\":{\"item\":[" + singleRowPayload("4016") + "]}}}}",
+			new AtomicReference<>(), new AtomicReference<>());
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+		tearDown();
+
+		// 4) 2페이지 totalCount 불일치 -> PROVIDER_UNAVAILABLE
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			int reportedTotal = exchange.getRequestURI().getQuery().contains("pageNo=2") ? 3 : 2;
+			respond(exchange, 200,
+				"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":" + reportedTotal
+					+ ",\"items\":{\"item\":[" + singleRowPayload("4016") + "]}}}}");
+		});
+		server.start();
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+		tearDown();
+
+		// 5) 2페이지 fetch 시 이미 전체 데드라인이 소진되었으면 PROVIDER_TIMEOUT으로 종료한다.
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		var nowRef = new AtomicReference<>(java.time.Instant.parse("2026-11-05T00:00:00Z"));
+		server.createContext("/", exchange -> {
+			nowRef.set(java.time.Instant.parse("2026-11-05T00:00:05Z"));
+			respond(exchange, 200,
+				"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":2,\"items\":{\"item\":["
+					+ singleRowPayload("4016") + "]}}}}");
+		});
+		server.start();
+		URI expiredBaseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+		var expiredClock = new java.time.Clock() {
+			@Override
+			public java.time.ZoneId getZone() {
+				return java.time.ZoneOffset.UTC;
+			}
+
+			@Override
+			public java.time.Clock withZone(java.time.ZoneId zone) {
+				return this;
+			}
+
+			@Override
+			public java.time.Instant instant() {
+				return nowRef.get();
+			}
+		};
+		var expiringProvider = new SeoulMetroTrainCongestionProvider(
+			"test-key", expiredBaseUri, JSON,
+			HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build(),
+			expiredClock,
+			Duration.ofSeconds(4)
+		);
+		assertThatThrownBy(() -> expiringProvider.fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_TIMEOUT");
+		tearDown();
+
+		// 6) HTTP 500, 비정상 JSON, 오류 resultCode, totalCount=0 빈 목록을 결정적으로 처리한다.
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> respond(exchange, 500, "error"));
+		server.start();
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+		tearDown();
+
+		start("not-json", new AtomicReference<>(), new AtomicReference<>());
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+		tearDown();
+
+		start("{\"response\":{\"header\":{\"resultCode\":\"99\"},\"body\":{\"totalCount\":0}}}",
+			new AtomicReference<>(), new AtomicReference<>());
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+		tearDown();
+
+		start("{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":0,\"items\":{\"item\":[]}}}}",
+			new AtomicReference<>(), new AtomicReference<>());
+		assertThat(provider("test-key").fetchLine(TrainCongestionLine.LINE_4)).isEmpty();
+		tearDown();
+
+		start("{\"response\":{\"header\":{\"resultCode\":\"30\"},\"body\":{\"totalCount\":0}}}",
+			new AtomicReference<>(), new AtomicReference<>());
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_AUTH_REJECTED");
+		tearDown();
+
+		start("{\"OpenAPI_ServiceResponse\":{\"cmmMsgHeader\":{\"returnReasonCode\":\"30\"}}}",
+			new AtomicReference<>(), new AtomicReference<>());
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_AUTH_REJECTED");
+		tearDown();
+
+		start("{\"response\":{\"header\":{\"resultCode\":\"00\"}}}",
+			new AtomicReference<>(), new AtomicReference<>());
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+		tearDown();
+
+		start("{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"totalCount\":501,\"items\":{\"item\":[" + singleRowPayload("4016") + "]}}}}",
+			new AtomicReference<>(), new AtomicReference<>());
+		assertThatThrownBy(() -> provider("test-key").fetchLine(TrainCongestionLine.LINE_4))
 			.isInstanceOf(RealtimeProviderException.class)
 			.hasMessage("PROVIDER_UNAVAILABLE");
 	}

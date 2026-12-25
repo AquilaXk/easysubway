@@ -16,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -25,6 +26,12 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +52,8 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 	private static final URI DEFAULT_BASE_URI = URI.create("https://apis.data.go.kr/B553766/congestion/");
 	private static final ZoneId PROVIDER_ZONE = ZoneId.of("Asia/Seoul");
 	private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
+	// 휴리스틱 상수: 노선 전체 다중 페이지 조회의 총 상한 마감 시간(4초).
+	static final Duration OVERALL_FETCH_DEADLINE = Duration.ofSeconds(4);
 	private static final int MAX_RESPONSE_BYTES = 1_048_576;
 	private static final int PAGE_SIZE = 100;
 	private static final int MAX_PAGES = 10;
@@ -57,6 +66,8 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 	private final URI baseUri;
 	private final ObjectMapper objectMapper;
 	private final HttpClient httpClient;
+	private final Clock clock;
+	private final Duration overallFetchDeadline;
 
 	@Autowired
 	SeoulMetroTrainCongestionProvider(
@@ -67,7 +78,9 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 			serviceKey,
 			DEFAULT_BASE_URI,
 			objectMapper,
-			HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build()
+			HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build(),
+			Clock.systemUTC(),
+			OVERALL_FETCH_DEADLINE
 		);
 	}
 
@@ -77,10 +90,23 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 		ObjectMapper objectMapper,
 		HttpClient httpClient
 	) {
+		this(serviceKey, baseUri, objectMapper, httpClient, Clock.systemUTC(), OVERALL_FETCH_DEADLINE);
+	}
+
+	SeoulMetroTrainCongestionProvider(
+		String serviceKey,
+		URI baseUri,
+		ObjectMapper objectMapper,
+		HttpClient httpClient,
+		Clock clock,
+		Duration overallFetchDeadline
+	) {
 		this.serviceKey = decodedServiceKey(serviceKey);
 		this.baseUri = Objects.requireNonNull(baseUri, "baseUri");
 		this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
 		this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
+		this.clock = Objects.requireNonNull(clock, "clock");
+		this.overallFetchDeadline = Objects.requireNonNull(overallFetchDeadline, "overallFetchDeadline");
 	}
 
 	@Override
@@ -118,39 +144,97 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 	}
 
 	private List<JsonNode> fetchAllRows(TrainCongestionLine line) {
-		List<JsonNode> rows = new ArrayList<>();
-		Integer totalCount = null;
-		for (int pageNo = 1; pageNo <= MAX_PAGES; pageNo++) {
-			Page page = fetchPage(line, pageNo);
-			if (page.totalCount() == 0) {
-				return List.of();
-			}
-			if (totalCount == null) {
-				totalCount = page.totalCount();
-			} else if (!totalCount.equals(page.totalCount())) {
-				throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
-			}
-			if (page.rows().isEmpty() && rows.size() < totalCount) {
+		Instant deadline = clock.instant().plus(overallFetchDeadline);
+		Page firstPage = fetchPage(line, 1, deadline);
+		int totalCount = firstPage.totalCount();
+		if (totalCount == 0) {
+			return List.of();
+		}
+		if (totalCount > MAX_ROWS || firstPage.rows().isEmpty()) {
+			throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
+		}
+		List<JsonNode> rows = new ArrayList<>(Math.min(totalCount, MAX_ROWS));
+		rows.addAll(firstPage.rows());
+		if (rows.size() >= totalCount) {
+			return rows;
+		}
+		int effectivePageSize = firstPage.rows().size();
+		int totalPages = (totalCount + effectivePageSize - 1) / effectivePageSize;
+		if (totalPages > MAX_PAGES) {
+			throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
+		}
+		List<Page> remainingPages = fetchRemainingPagesInParallel(line, totalPages, deadline);
+		for (Page page : remainingPages) {
+			if (page.totalCount() != totalCount || page.rows().isEmpty()) {
 				throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
 			}
 			rows.addAll(page.rows());
-			if (rows.size() >= MAX_ROWS || rows.size() >= totalCount) {
-				break;
-			}
 		}
-		if (rows.size() > MAX_ROWS || (totalCount != null && rows.size() < totalCount)) {
+		if (rows.size() > MAX_ROWS || rows.size() < totalCount) {
 			throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
 		}
 		return rows;
 	}
 
-	private Page fetchPage(TrainCongestionLine line, int pageNo) {
+	private List<Page> fetchRemainingPagesInParallel(
+		TrainCongestionLine line,
+		int totalPages,
+		Instant deadline
+	) {
+		List<Future<Page>> futures = new ArrayList<>(totalPages - 1);
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			for (int pageNo = 2; pageNo <= totalPages; pageNo++) {
+				int targetPage = pageNo;
+				futures.add(executor.submit(() -> fetchPage(line, targetPage, deadline)));
+			}
+			List<Page> pages = new ArrayList<>(futures.size());
+			for (Future<Page> future : futures) {
+				Duration remaining = remainingBudget(deadline);
+				try {
+					pages.add(future.get(remaining.toMillis(), TimeUnit.MILLISECONDS));
+				} catch (TimeoutException exception) {
+					cancelAll(futures);
+					throw new RealtimeProviderException("PROVIDER_TIMEOUT");
+				} catch (ExecutionException exception) {
+					cancelAll(futures);
+					if (exception.getCause() instanceof RealtimeProviderException providerException) {
+						throw providerException;
+					}
+					throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
+				} catch (InterruptedException exception) {
+					cancelAll(futures);
+					Thread.currentThread().interrupt();
+					throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
+				}
+			}
+			return pages;
+		}
+	}
+
+	private static void cancelAll(List<Future<Page>> futures) {
+		for (Future<Page> future : futures) {
+			future.cancel(true);
+		}
+	}
+
+	private Duration remainingBudget(Instant deadline) {
+		Duration remaining = Duration.between(clock.instant(), deadline);
+		if (!remaining.isPositive()) {
+			throw new RealtimeProviderException("PROVIDER_TIMEOUT");
+		}
+		return remaining;
+	}
+
+	private Page fetchPage(TrainCongestionLine line, int pageNo, Instant deadline) {
+		Duration remainingBeforeRequest = remainingBudget(deadline);
+		Duration requestTimeout = remainingBeforeRequest.compareTo(REQUEST_TIMEOUT) < 0
+			? remainingBeforeRequest
+			: REQUEST_TIMEOUT;
 		URI uri = pageUri(line, pageNo);
 		HttpRequest request = HttpRequest.newBuilder(uri)
-			.timeout(REQUEST_TIMEOUT)
+			.timeout(requestTimeout)
 			.GET()
 			.build();
-		long startedAt = System.nanoTime();
 		try {
 			HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
 			try (InputStream body = response.body()) {
@@ -160,11 +244,14 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 				if (response.statusCode() < 200 || response.statusCode() >= 300) {
 					throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
 				}
-				Duration remaining = REQUEST_TIMEOUT.minusNanos(System.nanoTime() - startedAt);
+				Duration remainingForBody = remainingBudget(deadline);
+				Duration bodyTimeout = remainingForBody.compareTo(REQUEST_TIMEOUT) < 0
+					? remainingForBody
+					: REQUEST_TIMEOUT;
 				byte[] bytes = BoundedResponseBody.read(
 					body,
 					MAX_RESPONSE_BYTES,
-					remaining,
+					bodyTimeout,
 					() -> new RealtimeProviderException("PROVIDER_UNAVAILABLE")
 				);
 				JsonNode payload = objectMapper.readTree(bytes);
