@@ -2409,6 +2409,208 @@ class RealtimeGatewayServiceTest {
 		}
 	}
 
+	@Test
+	@DisplayName("연속 timeout/5xx 실패로 서킷이 개방되고 30초 뒤 HALF-OPEN 단일 프로브만 통과하며 성공 시 닫히고 Micrometer 지표에 노출된다")
+	void failureCircuitBreakerOpensHalfOpenSingleProbeAndExposesMetrics() throws Exception {
+		MutableClock clock = new MutableClock(Instant.parse("2026-06-26T08:00:00Z"));
+		SimpleMeterRegistry registry = new SimpleMeterRegistry();
+		AtomicInteger calls = new AtomicInteger();
+		CountDownLatch probeEntered = new CountDownLatch(1);
+		CountDownLatch releaseProbe = new CountDownLatch(1);
+		var mode = new java.util.concurrent.atomic.AtomicReference<>("TIMEOUT");
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				calls.incrementAndGet();
+				String current = mode.get();
+				if ("TIMEOUT".equals(current)) {
+					throw new RealtimeProviderException("PROVIDER_TIMEOUT");
+				}
+				if ("UNAVAILABLE".equals(current)) {
+					throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
+				}
+				if ("PROBE_FAIL".equals(current)) {
+					probeEntered.countDown();
+					try {
+						releaseProbe.await(5, TimeUnit.SECONDS);
+					} catch (InterruptedException ignored) {
+						Thread.currentThread().interrupt();
+					}
+					throw new RealtimeProviderException("PROVIDER_TIMEOUT");
+				}
+				if ("QUOTA".equals(current)) {
+					throw new RealtimeProviderException("PROVIDER_QUOTA_EXCEEDED");
+				}
+				if ("UNEXPECTED".equals(current)) {
+					throw new IllegalStateException("unexpected bug");
+				}
+				return List.of(new RealtimeArrival(
+					"1004", "상록수", "당고개", "상행", "4123", 120,
+					"2분 후", "전역 출발", clock.instant().toString(),
+					"일반", "당고개", "상행", "일반", "99", Boolean.TRUE, Boolean.FALSE, "2분 후 원문"
+				));
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				calls.incrementAndGet();
+				if ("POS_OK".equals(mode.get())) {
+					return List.of(new RealtimeTrainPosition(
+						"1004", "상록수", "4123", "1", "상행", "당고개", clock.instant().toString()
+					));
+				}
+				throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
+			}
+		};
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			InMemoryRealtimeMappingPort.seededFixture(),
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			registry
+		);
+
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-topis").gauge().value()).isZero();
+
+		// 5회 연속 timeout/unavailable 실패 -> 서킷 개방
+		for (int i = 0; i < 3; i++) {
+			assertThat(service.arrivals(sangnoksuQuery()).fallbackCode()).isEqualTo("PROVIDER_TIMEOUT");
+		}
+		mode.set("UNAVAILABLE");
+		for (int i = 0; i < 2; i++) {
+			assertThat(service.arrivals(sangnoksuQuery()).fallbackCode()).isEqualTo("PROVIDER_UNAVAILABLE");
+		}
+		assertThat(calls).hasValue(5);
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-topis").gauge().value()).isEqualTo(1.0);
+
+		// 개방 중에는 arrivals와 trainPositions 모두 원천 호출 없이 차단된다.
+		assertThat(service.arrivals(sangnoksuQuery()).fallbackCode()).isEqualTo("PROVIDER_UNAVAILABLE");
+		assertThat(service.trainPositions(line4Query()).fallbackCode()).isEqualTo("PROVIDER_UNAVAILABLE");
+		assertThat(calls).hasValue(5);
+
+		// 30초 경과 -> HALF-OPEN: 단일 프로브만 통과하고 동시 두 번째 요청은 즉시 거부된다.
+		clock.instant = clock.instant.plus(RealtimeGatewayService.FAILURE_CIRCUIT_OPEN);
+		mode.set("PROBE_FAIL");
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			CompletableFuture<RealtimeArrivalResult> probe = CompletableFuture.supplyAsync(
+				() -> service.arrivals(sangnoksuQuery()), executor);
+			assertThat(probeEntered.await(5, TimeUnit.SECONDS)).isTrue();
+			RealtimeArrivalResult rejectedDuringProbe = service.arrivals(sangnoksuQuery());
+			assertThat(rejectedDuringProbe.fallbackCode()).isEqualTo("PROVIDER_UNAVAILABLE");
+			releaseProbe.countDown();
+			assertThat(probe.get(5, TimeUnit.SECONDS).fallbackCode()).isEqualTo("PROVIDER_TIMEOUT");
+		}
+		assertThat(calls).hasValue(6);
+		// 프로브 실패로 즉시 다시 30초 개방된다.
+		assertThat(service.arrivals(sangnoksuQuery()).fallbackCode()).isEqualTo("PROVIDER_UNAVAILABLE");
+		assertThat(calls).hasValue(6);
+
+		// 30초 뒤 실패 서킷 만료 시 게이지는 0으로 내려간다.
+		clock.instant = clock.instant.plus(RealtimeGatewayService.FAILURE_CIRCUIT_OPEN);
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-topis").gauge().value()).isZero();
+		mode.set("UNEXPECTED");
+		assertThatThrownBy(() -> service.arrivals(sangnoksuQuery()))
+			.isInstanceOf(IllegalStateException.class);
+
+		// 다시 HALF-OPEN 프로브 성공(trainPositions 경로 포함) -> 서킷이 닫히고 원문 arvlMsg2·메타 필드가 보존된다.
+		mode.set("POS_OK");
+		assertThat(service.trainPositions(line4Query()).status()).isEqualTo(RealtimeStatus.FRESH);
+		mode.set("OK");
+		RealtimeArrivalResult recovered = service.arrivals(sangnoksuQuery());
+		assertThat(recovered.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(recovered.arrivals()).singleElement().satisfies(a -> {
+			assertThat(a.rawMessage()).isEqualTo("2분 후 원문");
+			assertThat(a.arrivalCode()).isEqualTo("99");
+			assertThat(a.lastTrain()).isTrue();
+			assertThat(a.express()).isFalse();
+		});
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-topis").gauge().value()).isZero();
+
+		// 429 quota 서킷 개방 및 만료도 circuit.open 게이지에 반영된다.
+		clock.instant = clock.instant.plusSeconds(30);
+		mode.set("QUOTA");
+		assertThat(service.arrivals(sangnoksuQuery()).fallbackCode()).isEqualTo("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-topis").gauge().value()).isEqualTo(1.0);
+		clock.instant = clock.instant.plusSeconds(61);
+		assertThat(registry.get("easysubway.realtime.provider.circuit.open")
+			.tag("provider", "seoul-topis").gauge().value()).isZero();
+
+		// Unsupported 결과 카운터도 Micrometer에 기록된다.
+		service.arrivals(new RealtimeQuery("station-outside", "other", null, "외부역", null));
+		assertThat(registry.get("easysubway.realtime.provider.calls")
+			.tag("provider", "seoul-topis").counter().count()).isEqualTo(10.0);
+		assertThat(registry.get("easysubway.realtime.provider.latency")
+			.tag("provider", "seoul-topis").timer().count()).isEqualTo(10L);
+		assertThat(registry.get("easysubway.realtime.provider.results")
+			.tags("provider", "seoul-topis", "status", "fresh").counter().count()).isEqualTo(2.0);
+		assertThat(registry.get("easysubway.realtime.provider.results")
+			.tags("provider", "seoul-topis", "status", "unavailable").counter().count()).isGreaterThanOrEqualTo(10.0);
+		assertThat(registry.get("easysubway.realtime.provider.results")
+			.tags("provider", "seoul-topis", "status", "unsupported").counter().count()).isEqualTo(1.0);
+	}
+
+	@Test
+	@DisplayName("캐시 재사용 시 cachedAt뿐 아니라 oldestProviderReceivedAt도 PROVIDER_FRESHNESS_TTL(90초) 이내여야 한다")
+	void cacheReuseEnforcesOldestProviderReceivedAtFreshnessTtl() {
+		MutableClock clock = new MutableClock(Instant.parse("2026-06-26T08:00:00Z"));
+		AtomicInteger arrivalCalls = new AtomicInteger();
+		AtomicInteger positionCalls = new AtomicInteger();
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				int call = arrivalCalls.incrementAndGet();
+				Instant newest = clock.instant();
+				Instant oldest = call == 1 ? newest.minusSeconds(80) : newest;
+				return List.of(
+					new RealtimeArrival("1004", "상록수", "당고개", "상행", "4123", 180, "3분 후", "전역", newest.toString()),
+					new RealtimeArrival("1004", "상록수", "오이도", "하행", "4124", 120, "2분 후", "전역", oldest.toString())
+				);
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				int call = positionCalls.incrementAndGet();
+				Instant newest = clock.instant();
+				Instant oldest = call == 1 ? newest.minusSeconds(80) : newest;
+				return List.of(
+					new RealtimeTrainPosition("1004", "상록수", "4123", "1", "상행", "당고개", newest.toString()),
+					new RealtimeTrainPosition("1004", "한대앞", "4124", "1", "하행", "오이도", oldest.toString())
+				);
+			}
+		};
+		RealtimeGatewayService service = serviceWithAlwaysAvailableQuota(provider, clock);
+
+		// t=0: oldestProviderReceivedAt = t-80s
+		assertThat(service.arrivals(sangnoksuQuery()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(service.trainPositions(line4Query()).status()).isEqualTo(RealtimeStatus.FRESH);
+
+		// t=+10s: cacheAge=10s(<=20s), oldestAge=90s(<=90s) -> 캐시 히트
+		clock.instant = Instant.parse("2026-06-26T08:00:10Z");
+		assertThat(service.arrivals(sangnoksuQuery()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(service.trainPositions(line4Query()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(1);
+		assertThat(positionCalls).hasValue(1);
+
+		// t=+11s: cacheAge=11s(<=20s)이지만 oldestAge=91s(>90s) -> 캐시 폐기 후 재조회!
+		clock.instant = Instant.parse("2026-06-26T08:00:11Z");
+		assertThat(service.arrivals(sangnoksuQuery()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(service.trainPositions(line4Query()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(2);
+		assertThat(positionCalls).hasValue(2);
+
+		// 시계가 cachedAt/oldestProviderReceivedAt 이전으로 역행하면 캐시를 폐기하고 재조회한다.
+		clock.instant = Instant.parse("2026-06-26T08:00:05Z");
+		assertThat(service.arrivals(sangnoksuQuery()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(3);
+	}
+
 	private static final class MutableClock extends Clock {
 		private Instant instant;
 

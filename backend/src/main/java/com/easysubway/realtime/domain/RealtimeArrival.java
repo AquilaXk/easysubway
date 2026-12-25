@@ -1,5 +1,7 @@
 package com.easysubway.realtime.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 public record RealtimeArrival(
 	String lineId,
 	String stationName,
@@ -13,7 +15,11 @@ public record RealtimeArrival(
 	String servicePattern,
 	String rawDestination,
 	String rawDirection,
-	String rawServicePattern
+	String rawServicePattern,
+	@JsonInclude(JsonInclude.Include.NON_NULL) String arrivalCode,
+	@JsonInclude(JsonInclude.Include.NON_NULL) Boolean lastTrain,
+	@JsonInclude(JsonInclude.Include.NON_NULL) Boolean express,
+	@JsonInclude(JsonInclude.Include.NON_NULL) String rawMessage
 ) {
 	public RealtimeArrival {
 		rawDestination = rawDestination == null ? destination : rawDestination;
@@ -22,7 +28,7 @@ public record RealtimeArrival(
 	}
 
 	/**
-	 * provider 수신 시각만 교체한 복사본. 나머지 필드(raw 원본 포함)는 보존한다.
+	 * provider 수신 시각만 교체한 복사본. 나머지 필드(raw 원본·TOPIS 상태 메타 포함)는 보존한다.
 	 */
 	public RealtimeArrival withProviderReceivedAt(String providerReceivedAt) {
 		return new RealtimeArrival(
@@ -38,12 +44,16 @@ public record RealtimeArrival(
 			servicePattern,
 			rawDestination,
 			rawDirection,
-			rawServicePattern
+			rawServicePattern,
+			arrivalCode,
+			lastTrain,
+			express,
+			rawMessage
 		);
 	}
 
 	/**
-	 * ETA(초)와 안내 문구만 교체한 복사본. 나머지 필드는 보존한다.
+	 * ETA(초)와 안내 문구만 교체한 복사본. 나머지 필드(원문 arvlMsg2 포함)는 보존한다.
 	 */
 	public RealtimeArrival withEtaAndMessage(Integer etaSeconds, String message) {
 		return new RealtimeArrival(
@@ -59,7 +69,11 @@ public record RealtimeArrival(
 			servicePattern,
 			rawDestination,
 			rawDirection,
-			rawServicePattern
+			rawServicePattern,
+			arrivalCode,
+			lastTrain,
+			express,
+			rawMessage
 		);
 	}
 
@@ -80,7 +94,47 @@ public record RealtimeArrival(
 			servicePattern,
 			rawDestination,
 			rawDirection,
-			rawServicePattern
+			rawServicePattern,
+			arrivalCode,
+			lastTrain,
+			express,
+			rawMessage
+		);
+	}
+
+	public RealtimeArrival(
+		String lineId,
+		String stationName,
+		String destination,
+		String direction,
+		String trainNo,
+		Integer etaSeconds,
+		String message,
+		String positionMessage,
+		String providerReceivedAt,
+		String servicePattern,
+		String rawDestination,
+		String rawDirection,
+		String rawServicePattern
+	) {
+		this(
+			lineId,
+			stationName,
+			destination,
+			direction,
+			trainNo,
+			etaSeconds,
+			message,
+			positionMessage,
+			providerReceivedAt,
+			servicePattern,
+			rawDestination,
+			rawDirection,
+			rawServicePattern,
+			null,
+			null,
+			null,
+			null
 		);
 	}
 
@@ -109,7 +163,11 @@ public record RealtimeArrival(
 			servicePattern,
 			destination,
 			direction,
-			servicePattern
+			servicePattern,
+			null,
+			null,
+			null,
+			null
 		);
 	}
 
@@ -137,6 +195,10 @@ public record RealtimeArrival(
 			null,
 			destination,
 			direction,
+			null,
+			null,
+			null,
+			null,
 			null
 		);
 	}

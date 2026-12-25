@@ -10,7 +10,9 @@ import com.easysubway.realtime.domain.RealtimeTrainPosition;
 import com.easysubway.realtime.domain.RealtimeTripMapping;
 import com.google.common.cache.CacheBuilder;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.text.ParsePosition;
 import java.time.Clock;
 import java.time.Duration;
@@ -31,6 +33,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,6 +50,9 @@ public class RealtimeGatewayService {
 	private static final Duration PROVIDER_FRESHNESS_TTL = Duration.ofSeconds(90);
 	private static final Duration ARRIVAL_ARCHIVE_RETENTION = Duration.ofDays(30);
 	private static final Duration QUOTA_CIRCUIT_OPEN = Duration.ofSeconds(60);
+	// 휴리스틱 상수: 연속 timeout/5xx 실패 시 원천 연쇄 지연을 차단하는 서킷 임계값과 개방 쿨다운.
+	static final int FAILURE_CIRCUIT_THRESHOLD = 5;
+	static final Duration FAILURE_CIRCUIT_OPEN = Duration.ofSeconds(30);
 	private static final int MAX_CACHE_ENTRIES = 4096;
 	private static final int MAX_LAST_SERVED_POSITIONS = 5000;
 	private static final ZoneId PROVIDER_ZONE = ZoneId.of("Asia/Seoul");
@@ -79,7 +86,15 @@ public class RealtimeGatewayService {
 	private final Map<String, Instant> lastServedPositionAt = new ConcurrentHashMap<>();
 	private final Counter outOfOrderPositionDropCounter;
 	private final Counter futureTimestampRejectedCounter;
-	private volatile java.time.Instant quotaCircuitOpenUntil;
+	private final Counter providerCallsCounter;
+	private final Timer providerLatencyTimer;
+	private final Counter freshResultsCounter;
+	private final Counter unavailableResultsCounter;
+	private final Counter unsupportedResultsCounter;
+	private volatile Instant quotaCircuitOpenUntil;
+	private volatile Instant failureCircuitOpenUntil;
+	private final AtomicInteger consecutiveFailures = new AtomicInteger();
+	private final AtomicBoolean halfOpenProbeInFlight = new AtomicBoolean();
 
 	@Autowired
 	public RealtimeGatewayService(
@@ -116,6 +131,30 @@ public class RealtimeGatewayService {
 		this.futureTimestampRejectedCounter = Counter.builder("easysubway.realtime.provider.future_timestamp.rejected")
 			.description("Realtime provider responses rejected because provider timestamps are ahead of gateway clock")
 			.register(meterRegistry);
+		this.providerCallsCounter = Counter.builder("easysubway.realtime.provider.calls")
+			.description("Total upstream realtime provider calls")
+			.tag("provider", PROVIDER_ID)
+			.register(meterRegistry);
+		this.providerLatencyTimer = Timer.builder("easysubway.realtime.provider.latency")
+			.description("Upstream realtime provider call latency")
+			.tag("provider", PROVIDER_ID)
+			.register(meterRegistry);
+		this.freshResultsCounter = Counter.builder("easysubway.realtime.provider.results")
+			.description("Realtime gateway responses by status")
+			.tags("provider", PROVIDER_ID, "status", "fresh")
+			.register(meterRegistry);
+		this.unavailableResultsCounter = Counter.builder("easysubway.realtime.provider.results")
+			.description("Realtime gateway responses by status")
+			.tags("provider", PROVIDER_ID, "status", "unavailable")
+			.register(meterRegistry);
+		this.unsupportedResultsCounter = Counter.builder("easysubway.realtime.provider.results")
+			.description("Realtime gateway responses by status")
+			.tags("provider", PROVIDER_ID, "status", "unsupported")
+			.register(meterRegistry);
+		Gauge.builder("easysubway.realtime.provider.circuit.open", this, service -> service.isAnyCircuitOpen() ? 1.0 : 0.0)
+			.description("Whether the realtime provider circuit breaker is currently open (1=open, 0=closed)")
+			.tag("provider", PROVIDER_ID)
+			.register(meterRegistry);
 		this.provider = provider;
 		this.clock = clock;
 		this.mappingPort = mappingPort;
@@ -146,22 +185,30 @@ public class RealtimeGatewayService {
 		);
 		Instant now = clock.instant();
 		CachedArrival cached = arrivalCache.get(cacheKey);
-		if (cached != null && canReuseCache(arrivalCache, cacheKey, cached, cached.cachedAt(), now)) {
+		if (cached != null
+			&& canReuseCache(arrivalCache, cacheKey, cached, cached.cachedAt(), cached.oldestProviderReceivedAt(), now)) {
 			return recordArrivalResult(adjustCachedArrivalResult(cached, now));
 		}
-		if (isQuotaCircuitOpen()) {
+		CircuitPermit permit = acquireCircuitPermit(now);
+		if (permit == CircuitPermit.REJECTED_QUOTA) {
 			return recordArrivalResult(RealtimeArrivalResult.unavailable("PROVIDER_QUOTA_EXCEEDED"));
 		}
+		if (permit == CircuitPermit.REJECTED_FAILURE) {
+			return recordArrivalResult(RealtimeArrivalResult.unavailable("PROVIDER_UNAVAILABLE"));
+		}
+		boolean halfOpenProbe = permit == CircuitPermit.HALF_OPEN_PROBE;
 		CompletableFuture<RealtimeArrivalResult> request = new CompletableFuture<>();
 		CompletableFuture<RealtimeArrivalResult> existing = arrivalRequests.putIfAbsent(cacheKey, request);
 		if (existing != null) {
+			releaseHalfOpenProbe(halfOpenProbe);
 			return recordArrivalResult(joinArrival(existing));
 		}
 		try {
-			RealtimeArrivalResult result = fetchArrivals(normalizedQuery, cacheKey);
+			RealtimeArrivalResult result = fetchArrivals(normalizedQuery, cacheKey, halfOpenProbe);
 			request.complete(result);
 			return recordArrivalResult(result);
 		} catch (RuntimeException exception) {
+			releaseHalfOpenProbe(halfOpenProbe);
 			request.completeExceptionally(exception);
 			throw exception;
 		} finally {
@@ -169,10 +216,15 @@ public class RealtimeGatewayService {
 		}
 	}
 
-	private RealtimeArrivalResult fetchArrivals(NormalizedRealtimeQuery normalizedQuery, ArrivalCacheKey cacheKey) {
+	private RealtimeArrivalResult fetchArrivals(
+		NormalizedRealtimeQuery normalizedQuery,
+		ArrivalCacheKey cacheKey,
+		boolean halfOpenProbe
+	) {
 		Instant providerCallStartedAt = clock.instant();
 		try {
 			List<RealtimeArrival> arrivals = provider.arrivals(normalizedQuery.query());
+			recordCircuitSuccess(halfOpenProbe);
 			if (arrivals.isEmpty()) {
 				providerMetrics.recordEmptyResult();
 				return RealtimeArrivalResult.unavailable("EMPTY_PROVIDER_RESULT");
@@ -198,7 +250,7 @@ public class RealtimeGatewayService {
 				receivedAt.toString(),
 				processed.arrivals()
 			);
-			arrivalCache.put(cacheKey, new CachedArrival(result, receivedAt));
+			arrivalCache.put(cacheKey, new CachedArrival(result, receivedAt, processed.oldestProviderReceivedAt()));
 			return result;
 		} catch (RealtimeProviderException exception) {
 			String providerCause = exception.providerCause();
@@ -208,10 +260,10 @@ public class RealtimeGatewayService {
 			if ("PROVIDER_REQUEST_REJECTED".equals(providerCause)) {
 				log.error("TOPIS request rejected: code={} capability={}", providerCause, "arrivals");
 			}
-			openQuotaCircuitIfNeeded(providerCause);
+			recordCircuitFailure(providerCause, halfOpenProbe);
 			return RealtimeArrivalResult.unavailable(publicUnavailableCause);
 		} finally {
-			providerMetrics.recordProviderCall(Duration.between(providerCallStartedAt, clock.instant()));
+			recordProviderCallMetrics(Duration.between(providerCallStartedAt, clock.instant()));
 		}
 	}
 
@@ -234,23 +286,32 @@ public class RealtimeGatewayService {
 			normalizedQuery.query().lineName(),
 			normalizedQuery.cacheVersion()
 		);
+		Instant now = clock.instant();
 		CachedTrainPosition cached = trainPositionCache.get(cacheKey);
-		if (cached != null && canReuseCache(trainPositionCache, cacheKey, cached, cached.cachedAt(), clock.instant())) {
+		if (cached != null
+			&& canReuseCache(trainPositionCache, cacheKey, cached, cached.cachedAt(), cached.oldestProviderReceivedAt(), now)) {
 			return recordTrainPositionResult(cached.result());
 		}
-		if (isQuotaCircuitOpen()) {
+		CircuitPermit permit = acquireCircuitPermit(now);
+		if (permit == CircuitPermit.REJECTED_QUOTA) {
 			return recordTrainPositionResult(RealtimeTrainPositionResult.unavailable("PROVIDER_QUOTA_EXCEEDED"));
 		}
+		if (permit == CircuitPermit.REJECTED_FAILURE) {
+			return recordTrainPositionResult(RealtimeTrainPositionResult.unavailable("PROVIDER_UNAVAILABLE"));
+		}
+		boolean halfOpenProbe = permit == CircuitPermit.HALF_OPEN_PROBE;
 		CompletableFuture<RealtimeTrainPositionResult> request = new CompletableFuture<>();
 		CompletableFuture<RealtimeTrainPositionResult> existing = trainPositionRequests.putIfAbsent(cacheKey, request);
 		if (existing != null) {
+			releaseHalfOpenProbe(halfOpenProbe);
 			return recordTrainPositionResult(joinTrainPosition(existing));
 		}
 		try {
-			RealtimeTrainPositionResult result = fetchTrainPositions(normalizedQuery.query(), cacheKey);
+			RealtimeTrainPositionResult result = fetchTrainPositions(normalizedQuery.query(), cacheKey, halfOpenProbe);
 			request.complete(result);
 			return recordTrainPositionResult(result);
 		} catch (RuntimeException exception) {
+			releaseHalfOpenProbe(halfOpenProbe);
 			request.completeExceptionally(exception);
 			throw exception;
 		} finally {
@@ -260,19 +321,21 @@ public class RealtimeGatewayService {
 
 	private RealtimeTrainPositionResult fetchTrainPositions(
 		RealtimeQuery normalizedQuery,
-		TrainPositionCacheKey cacheKey
+		TrainPositionCacheKey cacheKey,
+		boolean halfOpenProbe
 	) {
 		Instant providerCallStartedAt = clock.instant();
 		try {
 			List<RealtimeTrainPosition> trainPositions = provider.trainPositions(normalizedQuery);
+			recordCircuitSuccess(halfOpenProbe);
 			if (trainPositions.isEmpty()) {
 				providerMetrics.recordEmptyResult();
 				return RealtimeTrainPositionResult.unavailable("EMPTY_PROVIDER_RESULT");
 			}
 			Instant receivedAt = clock.instant();
 			ProcessedTrainPositions processedPositions = freshTrainPositions(trainPositions, receivedAt);
-			List<RealtimeTrainPosition> orderedTrainPositions = orderedTrainPositions(processedPositions.positions(), receivedAt);
-			if (orderedTrainPositions.isEmpty()) {
+			OrderedTrainPositions ordered = orderedTrainPositions(processedPositions.positions(), receivedAt);
+			if (ordered.positions().isEmpty()) {
 				if (processedPositions.futureItemCount() > 0) {
 					recordFutureTimestampRejection(
 						"trainPositions",
@@ -288,9 +351,12 @@ public class RealtimeGatewayService {
 			}
 			RealtimeTrainPositionResult result = RealtimeTrainPositionResult.fresh(
 				receivedAt.toString(),
-				orderedTrainPositions
+				ordered.positions()
 			);
-			trainPositionCache.put(cacheKey, new CachedTrainPosition(result, receivedAt));
+			trainPositionCache.put(
+				cacheKey,
+				new CachedTrainPosition(result, receivedAt, ordered.oldestProviderReceivedAt())
+			);
 			return result;
 		} catch (RealtimeProviderException exception) {
 			String providerCause = exception.providerCause();
@@ -300,10 +366,10 @@ public class RealtimeGatewayService {
 			if ("PROVIDER_REQUEST_REJECTED".equals(providerCause)) {
 				log.error("TOPIS request rejected: code={} capability={}", providerCause, "trainPositions");
 			}
-			openQuotaCircuitIfNeeded(providerCause);
+			recordCircuitFailure(providerCause, halfOpenProbe);
 			return RealtimeTrainPositionResult.unavailable(publicUnavailableCause);
 		} finally {
-			providerMetrics.recordProviderCall(Duration.between(providerCallStartedAt, clock.instant()));
+			recordProviderCallMetrics(Duration.between(providerCallStartedAt, clock.instant()));
 		}
 	}
 
@@ -317,13 +383,31 @@ public class RealtimeGatewayService {
 	}
 
 	private RealtimeArrivalResult recordArrivalResult(RealtimeArrivalResult result) {
-		providerMetrics.recordResult(result.status());
+		recordResultMetrics(result.status());
 		return result;
 	}
 
 	private RealtimeTrainPositionResult recordTrainPositionResult(RealtimeTrainPositionResult result) {
-		providerMetrics.recordResult(result.status());
+		recordResultMetrics(result.status());
 		return result;
+	}
+
+	private void recordProviderCallMetrics(Duration latency) {
+		Duration nonNegative = Duration.ofNanos(Math.max(0L, latency.toNanos()));
+		providerMetrics.recordProviderCall(nonNegative);
+		providerCallsCounter.increment();
+		providerLatencyTimer.record(nonNegative);
+	}
+
+	private void recordResultMetrics(RealtimeStatus status) {
+		providerMetrics.recordResult(status);
+		if (status == RealtimeStatus.FRESH) {
+			freshResultsCounter.increment();
+		} else if (status == RealtimeStatus.UNAVAILABLE) {
+			unavailableResultsCounter.increment();
+		} else {
+			unsupportedResultsCounter.increment();
+		}
 	}
 
 	private void recordFutureTimestampRejection(
@@ -385,6 +469,7 @@ public class RealtimeGatewayService {
 			return new ProcessedArrivals(
 				List.of(),
 				List.of(),
+				null,
 				false,
 				matchedLineItemCount,
 				futureItemCount,
@@ -393,9 +478,13 @@ public class RealtimeGatewayService {
 		}
 		List<RealtimeArrival> freshArrivals = new ArrayList<>(candidates.size());
 		List<RealtimeArrivalObservation> observations = new ArrayList<>(candidates.size());
+		Instant oldestProviderReceivedAt = null;
 		for (TimestampedArrival candidate : candidates) {
 			RealtimeArrival arrival = candidate.arrival();
 			Instant providerReceivedAt = candidate.providerReceivedAt();
+			if (oldestProviderReceivedAt == null || providerReceivedAt.isBefore(oldestProviderReceivedAt)) {
+				oldestProviderReceivedAt = providerReceivedAt;
+			}
 			// provider 로컬(예: TOPIS KST "yyyy-MM-dd HH:mm:ss") timestamp를 경계에서 ISO(Instant)로
 			// 정규화해 하류 소비처(route resolver의 Instant.parse)가 파싱 가능하게 한다. 원문 포맷 누출 차단.
 			RealtimeArrival normalized = arrival.withProviderReceivedAt(providerReceivedAt.toString());
@@ -431,6 +520,7 @@ public class RealtimeGatewayService {
 		return new ProcessedArrivals(
 			List.copyOf(freshArrivals),
 			List.copyOf(observations),
+			oldestProviderReceivedAt,
 			sawStaleMatchedLineItem,
 			matchedLineItemCount,
 			0,
@@ -518,12 +608,12 @@ public class RealtimeGatewayService {
 		);
 	}
 
-	private List<RealtimeTrainPosition> orderedTrainPositions(
+	private OrderedTrainPositions orderedTrainPositions(
 		List<TimestampedTrainPosition> trainPositions,
 		Instant receivedAt
 	) {
 		if (trainPositions.isEmpty()) {
-			return List.of();
+			return new OrderedTrainPositions(List.of(), null);
 		}
 		Map<String, TimestampedTrainPosition> deduplicated = LinkedHashMap.newLinkedHashMap(trainPositions.size());
 		for (TimestampedTrainPosition item : trainPositions) {
@@ -535,6 +625,7 @@ public class RealtimeGatewayService {
 		}
 
 		List<RealtimeTrainPosition> kept = new ArrayList<>(deduplicated.size());
+		Instant oldestProviderReceivedAt = null;
 		for (Map.Entry<String, TimestampedTrainPosition> entry : deduplicated.entrySet()) {
 			String key = entry.getKey();
 			TimestampedTrainPosition item = entry.getValue();
@@ -552,11 +643,14 @@ public class RealtimeGatewayService {
 				outOfOrderPositionDropCounter.increment();
 				continue;
 			}
+			if (oldestProviderReceivedAt == null || parsed.isBefore(oldestProviderReceivedAt)) {
+				oldestProviderReceivedAt = parsed;
+			}
 			kept.add(item.position());
 		}
 
 		cleanExpiredLastServedPositions(receivedAt);
-		return List.copyOf(kept);
+		return new OrderedTrainPositions(List.copyOf(kept), oldestProviderReceivedAt);
 	}
 
 	private String trainPositionKey(RealtimeTrainPosition position) {
@@ -800,13 +894,24 @@ public class RealtimeGatewayService {
 		);
 	}
 
-	private <K, T> boolean canReuseCache(Map<K, T> cache, K cacheKey, T cached, java.time.Instant cachedAt, Instant now) {
-		Duration age = Duration.between(cachedAt, now);
-		if (age.isNegative()) {
+	private <K, T> boolean canReuseCache(
+		Map<K, T> cache,
+		K cacheKey,
+		T cached,
+		Instant cachedAt,
+		Instant oldestProviderReceivedAt,
+		Instant now
+	) {
+		Duration cacheAge = Duration.between(cachedAt, now);
+		Duration providerAge = Duration.between(oldestProviderReceivedAt, now);
+		if (cacheAge.isNegative()
+			|| providerAge.isNegative()
+			|| cacheAge.compareTo(CACHE_TTL) > 0
+			|| providerAge.compareTo(PROVIDER_FRESHNESS_TTL) > 0) {
 			cache.remove(cacheKey, cached);
 			return false;
 		}
-		return age.compareTo(CACHE_TTL) <= 0;
+		return true;
 	}
 
 	private record ArrivalCacheKey(
@@ -824,15 +929,70 @@ public class RealtimeGatewayService {
 	) {
 	}
 
-	private boolean isQuotaCircuitOpen() {
-		java.time.Instant openUntil = quotaCircuitOpenUntil;
-		return openUntil != null && clock.instant().isBefore(openUntil);
+	private boolean isQuotaCircuitOpen(Instant now) {
+		Instant openUntil = quotaCircuitOpenUntil;
+		return openUntil != null && now.isBefore(openUntil);
 	}
 
-	private void openQuotaCircuitIfNeeded(String providerCause) {
-		if ("PROVIDER_QUOTA_EXCEEDED".equals(providerCause)) {
-			quotaCircuitOpenUntil = clock.instant().plus(QUOTA_CIRCUIT_OPEN);
+	private boolean isFailureCircuitOpen(Instant now) {
+		Instant openUntil = failureCircuitOpenUntil;
+		return openUntil != null && now.isBefore(openUntil);
+	}
+
+	boolean isAnyCircuitOpen() {
+		Instant now = clock.instant();
+		return isQuotaCircuitOpen(now) || isFailureCircuitOpen(now);
+	}
+
+	private CircuitPermit acquireCircuitPermit(Instant now) {
+		if (isQuotaCircuitOpen(now)) {
+			return CircuitPermit.REJECTED_QUOTA;
 		}
+		Instant failureOpenUntil = this.failureCircuitOpenUntil;
+		if (failureOpenUntil == null) {
+			return CircuitPermit.ALLOWED;
+		}
+		if (now.isBefore(failureOpenUntil)) {
+			return CircuitPermit.REJECTED_FAILURE;
+		}
+		return halfOpenProbeInFlight.compareAndSet(false, true)
+			? CircuitPermit.HALF_OPEN_PROBE
+			: CircuitPermit.REJECTED_FAILURE;
+	}
+
+	private void recordCircuitSuccess(boolean halfOpenProbe) {
+		consecutiveFailures.set(0);
+		failureCircuitOpenUntil = null;
+		releaseHalfOpenProbe(halfOpenProbe);
+	}
+
+	private void recordCircuitFailure(String providerCause, boolean halfOpenProbe) {
+		Instant now = clock.instant();
+		if ("PROVIDER_QUOTA_EXCEEDED".equals(providerCause)) {
+			quotaCircuitOpenUntil = now.plus(QUOTA_CIRCUIT_OPEN);
+		} else if (isCircuitBreakingFailure(providerCause)) {
+			if (halfOpenProbe || consecutiveFailures.incrementAndGet() >= FAILURE_CIRCUIT_THRESHOLD) {
+				failureCircuitOpenUntil = now.plus(FAILURE_CIRCUIT_OPEN);
+			}
+		}
+		releaseHalfOpenProbe(halfOpenProbe);
+	}
+
+	private void releaseHalfOpenProbe(boolean halfOpenProbe) {
+		if (halfOpenProbe) {
+			halfOpenProbeInFlight.set(false);
+		}
+	}
+
+	private static boolean isCircuitBreakingFailure(String providerCause) {
+		return "PROVIDER_TIMEOUT".equals(providerCause) || "PROVIDER_UNAVAILABLE".equals(providerCause);
+	}
+
+	private enum CircuitPermit {
+		ALLOWED,
+		HALF_OPEN_PROBE,
+		REJECTED_QUOTA,
+		REJECTED_FAILURE
 	}
 
 	private String publicUnavailableCause(String providerCause) {
@@ -841,10 +1001,18 @@ public class RealtimeGatewayService {
 			: "PROVIDER_ERROR";
 	}
 
-	private record CachedArrival(RealtimeArrivalResult result, java.time.Instant cachedAt) {
+	private record CachedArrival(
+		RealtimeArrivalResult result,
+		Instant cachedAt,
+		Instant oldestProviderReceivedAt
+	) {
 	}
 
-	private record CachedTrainPosition(RealtimeTrainPositionResult result, java.time.Instant cachedAt) {
+	private record CachedTrainPosition(
+		RealtimeTrainPositionResult result,
+		Instant cachedAt,
+		Instant oldestProviderReceivedAt
+	) {
 	}
 
 	private static final class ProviderMetrics {
@@ -963,10 +1131,17 @@ public class RealtimeGatewayService {
 	private record ProcessedArrivals(
 		List<RealtimeArrival> arrivals,
 		List<RealtimeArrivalObservation> observations,
+		Instant oldestProviderReceivedAt,
 		boolean sawStaleMatchedLineItem,
 		int matchedLineItemCount,
 		int futureItemCount,
 		long maxFutureSkewSeconds
+	) {
+	}
+
+	private record OrderedTrainPositions(
+		List<RealtimeTrainPosition> positions,
+		Instant oldestProviderReceivedAt
 	) {
 	}
 

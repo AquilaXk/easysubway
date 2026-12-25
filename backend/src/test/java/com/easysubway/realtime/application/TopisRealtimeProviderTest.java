@@ -303,8 +303,8 @@ class TopisRealtimeProviderTest {
 	}
 
 	@Test
-	@DisplayName("역 도착 조회는 환승역의 다른 노선 행에 밀리지 않도록 한 번의 호출로 0~20행을 요청한다")
-	void arrivalRequestAsksForRowsZeroToTwentyInOneCall() throws Exception {
+	@DisplayName("역 도착 조회는 환승역의 다른 노선 행에 밀리지 않도록 한 번의 호출로 0~40행을 요청한다")
+	void arrivalRequestAsksForRowsZeroToFortyInOneCall() throws Exception {
 		List<URI> requested = new CopyOnWriteArrayList<>();
 		HttpClient httpClient = stationRowsClient(
 			List.of(euljiro3gaRow("1003", "3007", "하행", "120")),
@@ -316,7 +316,7 @@ class TopisRealtimeProviderTest {
 		assertThat(requested).singleElement()
 			.extracting(URI::getRawPath)
 			.asString()
-			.endsWith("/json/realtimeStationArrival/0/20/"
+			.endsWith("/json/realtimeStationArrival/0/40/"
 				+ URLEncoder.encode("을지로3가", StandardCharsets.UTF_8));
 	}
 
@@ -645,6 +645,79 @@ class TopisRealtimeProviderTest {
 			.arrivals(EULJIRO_3GA_LINE_3_ARRIVALS))
 			.isInstanceOf(RealtimeProviderException.class)
 			.hasMessage("PROVIDER_UNAVAILABLE");
+	}
+
+	@Test
+	@DisplayName("arvlCd·lstcarAt·directAt·원문 arvlMsg2를 파싱하고 barvlDt=0은 arvlCd가 진입(0)·도착(1)일 때만 0초로 채택한다")
+	void parsesArrivalMetadataAndCrossValidatesZeroBarvlDtWithArvlCd() {
+		ChunkedBodyHttpClient httpClient = ChunkedBodyHttpClient.ok("""
+			{
+			  "errorMessage": {"status": 200, "code": "INFO-000", "message": "정상 처리되었습니다."},
+			  "realtimeArrivalList": [
+			    {"subwayId": "1003", "statnNm": "을지로3가", "bstatnNm": "오금", "updnLine": "하행",
+			     "btrainNo": "3001", "barvlDt": "0", "arvlCd": "0", "lstcarAt": "1", "directAt": "1",
+			     "arvlMsg2": "을지로3가 진입", "arvlMsg3": "을지로3가", "recptnDt": "2026-09-29 08:00:00", "btrainSttus": "급행"},
+			    {"subwayId": "1003", "statnNm": "을지로3가", "bstatnNm": "대화", "updnLine": "상행",
+			     "btrainNo": "3002", "barvlDt": 0, "arvlCd": "1", "lstcarAt": "0", "directAt": "7",
+			     "arvlMsg2": "을지로3가 도착", "arvlMsg3": "을지로3가", "recptnDt": "2026-09-29 08:00:00", "btrainSttus": "특급"},
+			    {"subwayId": "1003", "statnNm": "을지로3가", "bstatnNm": "오금", "updnLine": "하행",
+			     "btrainNo": "3003", "barvlDt": "0", "arvlCd": "99", "lstcarAt": "", "directAt": "0",
+			     "arvlMsg2": "4분 30초 후", "arvlMsg3": "안국", "recptnDt": "2026-09-29 08:00:00", "btrainSttus": "일반"},
+			    {"subwayId": "1003", "statnNm": "을지로3가", "bstatnNm": "대화", "updnLine": "상행",
+			     "btrainNo": "3004", "barvlDt": -5, "arvlCd": "99", "lstcarAt": "9", "directAt": "9",
+			     "arvlMsg2": "", "arvlMsg3": "충무로", "recptnDt": "2026-09-29 08:00:00", "btrainSttus": "일반"},
+			    {"subwayId": "1003", "statnNm": "을지로3가", "bstatnNm": "오금", "updnLine": "하행",
+			     "btrainNo": "3005", "barvlDt": "-1", "arvlCd": "1",
+			     "arvlMsg2": "30초 후", "arvlMsg3": "종로3가", "recptnDt": "2026-09-29 08:00:00", "btrainSttus": "일반"},
+			    {"subwayId": "1003", "statnNm": "을지로3가", "bstatnNm": "대화", "updnLine": "상행",
+			     "btrainNo": "3006", "barvlDt": "abc", "arvlCd": "0",
+			     "arvlMsg2": "2분 후", "arvlMsg3": "충무로", "recptnDt": "2026-09-29 08:00:00", "btrainSttus": "일반"}
+			  ]
+			}
+			""");
+
+		List<RealtimeArrival> arrivals = provider(httpClient).arrivals(EULJIRO_3GA_LINE_3_ARRIVALS);
+
+		assertThat(arrivals).hasSize(6);
+		assertThat(arrivals.get(0)).satisfies(a -> {
+			assertThat(a.etaSeconds()).isEqualTo(0);
+			assertThat(a.arrivalCode()).isEqualTo("0");
+			assertThat(a.lastTrain()).isTrue();
+			assertThat(a.express()).isTrue();
+			assertThat(a.rawMessage()).isEqualTo("을지로3가 진입");
+		});
+		assertThat(arrivals.get(1)).satisfies(a -> {
+			assertThat(a.etaSeconds()).isEqualTo(0);
+			assertThat(a.arrivalCode()).isEqualTo("1");
+			assertThat(a.lastTrain()).isFalse();
+			assertThat(a.express()).isTrue();
+			assertThat(a.rawMessage()).isEqualTo("을지로3가 도착");
+		});
+		assertThat(arrivals.get(2)).satisfies(a -> {
+			assertThat(a.etaSeconds()).isEqualTo(270);
+			assertThat(a.arrivalCode()).isEqualTo("99");
+			assertThat(a.lastTrain()).isNull();
+			assertThat(a.express()).isFalse();
+			assertThat(a.rawMessage()).isEqualTo("4분 30초 후");
+		});
+		assertThat(arrivals.get(3)).satisfies(a -> {
+			assertThat(a.etaSeconds()).isNull();
+			assertThat(a.lastTrain()).isNull();
+			assertThat(a.express()).isNull();
+			assertThat(a.rawMessage()).isNull();
+		});
+		assertThat(arrivals.get(4).etaSeconds()).isEqualTo(30);
+		assertThat(arrivals.get(5).etaSeconds()).isEqualTo(120);
+
+		// 13-arg backwards-compatible constructor preserves existing semantics with null optional metadata.
+		RealtimeArrival legacy = new RealtimeArrival(
+			"1003", "을지로3가", "오금", "하행", "3007", 60, "1분 후", "종로3가",
+			"2026-09-29T00:00:00Z", "일반", "오금", "하행", "일반"
+		);
+		assertThat(legacy.arrivalCode()).isNull();
+		assertThat(legacy.lastTrain()).isNull();
+		assertThat(legacy.express()).isNull();
+		assertThat(legacy.rawMessage()).isNull();
 	}
 
 	private static TopisRealtimeProvider provider(HttpClient httpClient) {

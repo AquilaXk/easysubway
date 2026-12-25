@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -78,9 +79,9 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 		if (serviceKey.isBlank()) {
 			throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
 		}
-		// 역 단위 응답이라 환승역에서는 다른 노선 행이 섞인다. gateway가 조회 노선만 남기므로 조회 노선 행이
-		// 행 제한 밖으로 밀리지 않게 한 번의 호출(quota 동일)로 0~20행을 받는다.
-		JsonNode payload = request("realtimeStationArrival/0/20/%s".formatted(pathSegment(query.stationQueryName())));
+		// 역 단위 응답이라 환승역(3~4개 노선 교차)에서는 다른 노선 행이 섞인다. gateway가 조회 노선만 남기므로
+		// 조회 노선 행이 행 제한 밖으로 밀리지 않게 한 번의 호출(quota 동일)로 0~40행을 받는다.
+		JsonNode payload = request("realtimeStationArrival/0/40/%s".formatted(pathSegment(query.stationQueryName())));
 		return arrivalsFromPayload(payload);
 	}
 
@@ -97,19 +98,32 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 				continue;
 			}
 			String arvlMsg2 = stringOrEmpty(item, "arvlMsg2");
-			Integer barvlDt = positiveInt(item, "barvlDt");
-			Integer etaSeconds = barvlDt != null ? barvlDt : parseEtaFromMessage(arvlMsg2);
+			String arrivalCode = blankToNull(stringOrEmpty(item, "arvlCd"));
+			Boolean lastTrain = parseLastTrain(stringOrEmpty(item, "lstcarAt")).orElse(null);
+			Boolean express = parseExpress(stringOrEmpty(item, "directAt")).orElse(null);
+			Integer barvlDt = nonNegativeInt(item, "barvlDt");
+			Integer etaSeconds = resolveEtaSeconds(barvlDt, arrivalCode, arvlMsg2);
+			String dest = destination(item);
+			String dir = stringOrEmpty(item, "updnLine");
+			String servicePattern = stringOrEmpty(item, "btrainSttus");
 			arrivals.add(new RealtimeArrival(
 				lineId,
 				stationName,
-				destination(item),
-				stringOrEmpty(item, "updnLine"),
+				dest,
+				dir,
 				stringOrEmpty(item, "btrainNo"),
 				etaSeconds,
 				arvlMsg2,
 				stringOrEmpty(item, "arvlMsg3"),
 				stringOrEmpty(item, "recptnDt"),
-				stringOrEmpty(item, "btrainSttus")
+				servicePattern,
+				dest,
+				dir,
+				servicePattern,
+				arrivalCode,
+				lastTrain,
+				express,
+				blankToNull(arvlMsg2)
 			));
 		}
 		return requiredItemsOnly("ARRIVALS", items.size(), arrivals);
@@ -297,20 +311,61 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 	}
 
 	static Integer positiveInt(JsonNode node, String fieldName) {
+		Integer value = nonNegativeInt(node, fieldName);
+		return value != null && value > 0 ? value : null;
+	}
+
+	static Integer nonNegativeInt(JsonNode node, String fieldName) {
 		JsonNode value = node.path(fieldName);
 		if (value.isInt()) {
 			int val = value.asInt();
-			return val > 0 ? val : null;
+			return val >= 0 ? val : null;
 		}
 		if (value.isTextual()) {
 			try {
 				int val = Integer.parseInt(value.asText().trim());
-				return val > 0 ? val : null;
+				return val >= 0 ? val : null;
 			} catch (NumberFormatException exception) {
 				return null;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * TOPIS {@code barvlDt}가 0일 때는 {@code arvlCd}가 진입("0") 또는 도착("1")으로 교차 검증될 때만
+	 * 0초로 채택하고, 그 외(미제공 센티넬 0)는 {@code arvlMsg2} 파싱으로 폴백한다.
+	 */
+	private static Integer resolveEtaSeconds(Integer barvlDt, String arrivalCode, String arvlMsg2) {
+		if (barvlDt != null && barvlDt > 0) {
+			return barvlDt;
+		}
+		if (barvlDt != null && barvlDt == 0 && ("0".equals(arrivalCode) || "1".equals(arrivalCode))) {
+			return 0;
+		}
+		return parseEtaFromMessage(arvlMsg2);
+	}
+
+	private static Optional<Boolean> parseLastTrain(String raw) {
+		return switch (raw.trim()) {
+			case "1" -> Optional.of(Boolean.TRUE);
+			case "0" -> Optional.of(Boolean.FALSE);
+			default -> Optional.empty();
+		};
+	}
+
+	/** TOPIS directAt: 1=급행, 7=특급, 0=일반. */
+	private static Optional<Boolean> parseExpress(String raw) {
+		return switch (raw.trim()) {
+			case "1", "7" -> Optional.of(Boolean.TRUE);
+			case "0" -> Optional.of(Boolean.FALSE);
+			default -> Optional.empty();
+		};
+	}
+
+	private static String blankToNull(String value) {
+		String trimmed = value.trim();
+		return trimmed.isEmpty() ? null : trimmed;
 	}
 
 	static Integer parseEtaFromMessage(String message) {
