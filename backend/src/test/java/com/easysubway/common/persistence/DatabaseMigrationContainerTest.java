@@ -449,6 +449,57 @@ class DatabaseMigrationContainerTest {
 	}
 
 	@Test
+	@DisplayName("PostgreSQL V93은 service_notice 조회용 부분 인덱스를 만들고 V85 인덱스를 제거한다")
+	void postgresqlV93ReplacesServiceNoticeIndexWithPartialIndex() {
+		String schema = "service_notice_partial_index_" + System.nanoTime();
+		var dataSource = new DriverManagerDataSource(
+			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+		flyway(dataSource, "classpath:db/migration/postgresql", schema)
+			.target(MigrationVersion.fromVersion("91"))
+			.load()
+			.migrate();
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*)
+			FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_service_notice_unpublished_published'
+			""", Integer.class, schema)).isEqualTo(1);
+
+		migrate(dataSource, "classpath:db/migration/postgresql", schema);
+
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*)
+			FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_service_notice_unpublished_published'
+			""", Integer.class, schema)).isZero();
+		Map<String, Object> index = jdbcTemplate.queryForMap("""
+			SELECT i.indisvalid,
+				i.indisready,
+				LOWER(pg_get_indexdef(i.indexrelid)) AS index_def,
+				LOWER(pg_get_expr(i.indpred, i.indrelid)) AS predicate
+			FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_service_notice_unpublished_published_partial'
+			""", schema);
+
+		assertThat(index.get("indisvalid")).isEqualTo(true);
+		assertThat(index.get("indisready")).isEqualTo(true);
+		assertThat((String) index.get("index_def"))
+			.contains("using btree (published_at desc, expires_at)")
+			.contains("where");
+		assertThat((String) index.get("predicate"))
+			.contains("unpublished_at")
+			.contains("is null");
+	}
+
+	@Test
 	@DisplayName("PostgreSQL transaction 안의 동일 callback replay는 오류 없이 한 row로 수렴한다")
 	void postgresqlCallbackReplayIsIdempotentInsideTransaction() {
 		String schema = "datapack_callback_replay_" + System.nanoTime();
