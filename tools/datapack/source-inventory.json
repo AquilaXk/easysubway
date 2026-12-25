@@ -8276,8 +8276,8 @@
       "requiredForProductionPack": true,
       "productionUseAllowed": true,
       "updateFrequency": "P7D",
-      "observedDataUpdatedAt": "2026-12-23",
-      "retrievedAt": "2026-12-23",
+      "observedDataUpdatedAt": "2026-12-25",
+      "retrievedAt": "2026-12-25",
       "license": {
         "type": "KOGL-1",
         "name": "공공누리 제1유형",
@@ -8328,10 +8328,10 @@
         "status": "APPROVED",
         "issue": 456,
         "sourceId": "capital-route-topology",
-        "snapshotId": "capital-route-topology-20261223",
-        "snapshotPath": "tools/datapack/sources/capital-route-topology-20261223.json",
-        "snapshotFileSha256": "ea7580760877e123849c5d35fa3dc6115deaffd5e5bb5cdf3d46b175887e284c",
-        "snapshotRawSha256": "ea7580760877e123849c5d35fa3dc6115deaffd5e5bb5cdf3d46b175887e284c",
+        "snapshotId": "capital-route-topology-20261225",
+        "snapshotPath": "tools/datapack/sources/capital-route-topology-20261225.json",
+        "snapshotFileSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+        "snapshotRawSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
         "lineIds": [
           "line-472a81add377",
@@ -8345,16 +8345,16 @@
         ],
         "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
         "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-        "rawReceiptSha256": "8827b10b04f25f0eb59a522f757c8475dfbbcba3b2a87c2e19d524d06b8f7652",
-        "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261223/ea7580760877e123849c5d35fa3dc6115deaffd5e5bb5cdf3d46b175887e284c.json",
-        "rawObjectSha256": "ea7580760877e123849c5d35fa3dc6115deaffd5e5bb5cdf3d46b175887e284c",
+        "rawReceiptSha256": "4e701032fa69bf9694e3a0954a2605e4c99766963e65b0d2258d7c62bf9ced4c",
+        "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261225/ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712.json",
+        "rawObjectSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
         "byteSize": 260470,
         "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
         "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
         "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-        "evaluatedAt": "2026-12-23T19:23:53.179Z",
+        "evaluatedAt": "2026-12-25T07:07:16.644Z",
         "predecessorSnapshotIds": [
-          "capital-route-topology-20261221"
+          "capital-route-topology-20261223"
         ]
       }
     },
