@@ -181,6 +181,21 @@ export function evaluateItxPromotionMetricChecks({ policy, candidate, previous, 
   return checks;
 }
 
+function hasCompletenessFetchFailureCode(completeness) {
+  const hasReason = Object.hasOwn(completeness ?? {}, "failureReasonCode");
+  const hasStage = Object.hasOwn(completeness ?? {}, "failureStage");
+  if (!hasReason && !hasStage) return false;
+  // itx-snapshot-anomaly-v1(ZERO_TOLERANCE)의 diff 표지는 수집 오류가 아니다.
+  // 변동 한도 판정은 evaluateItxPromotionMetricChecks가 맡으므로 수집 오류(COMMITTED_FETCH·FETCH_ERRORS)로 오분류하지 않는다.
+  if (completeness?.failureStage === "SNAPSHOT_DIFF"
+    && completeness?.failureReasonCode === "SNAPSHOT_ANOMALY_BLOCKED"
+    && completeness?.validationStatus === "SUPPORTED"
+    && completeness?.admissionStatus === "CHANGE_REVIEW_REQUIRED") {
+    return false;
+  }
+  return true;
+}
+
 /**
  * 커밋된 파일만으로 다시 계산할 수 있는 결속·수집 오류 check(후보, 완전성 증거).
  * raw provider capture·오프라인 replay는 저장소에 남지 않아 다시 계산할 수 없다. 그 check(SOURCE_BINDING·FETCH_ERRORS)는
@@ -198,7 +213,7 @@ export function evaluateItxPromotionCommittedChecks({ policy, candidate, candida
   const lineage = Array.isArray(candidate?.sourceLineage) ? candidate.sourceLineage : [];
   const fetch = [];
   if (completeness?.validationStatus !== "SUPPORTED" || completeness?.validationMode !== "ADMISSION") fetch.push("COMPLETENESS_NOT_SUPPORTED");
-  if (Object.hasOwn(completeness ?? {}, "failureReasonCode") || Object.hasOwn(completeness ?? {}, "failureStage")) fetch.push("COMPLETENESS_FAILURE_CODE");
+  if (hasCompletenessFetchFailureCode(completeness)) fetch.push("COMPLETENESS_FAILURE_CODE");
   for (const dayCd of policy.dayCds) {
     const days = completenessDays.filter((day) => day?.dayCd === dayCd);
     const lineageDays = lineage.filter((day) => day?.dayCd === dayCd);
@@ -266,7 +281,7 @@ function evaluateBinding({ candidate, candidateSha256, completeness, completenes
 function evaluateFetchErrors({ completeness, capture, replay, limits, dayCds }) {
   const failures = [];
   if (completeness?.validationStatus !== "SUPPORTED" || completeness?.validationMode !== "ADMISSION") failures.push("COMPLETENESS_NOT_SUPPORTED");
-  if (Object.hasOwn(completeness ?? {}, "failureReasonCode") || Object.hasOwn(completeness ?? {}, "failureStage")) failures.push("COMPLETENESS_FAILURE_CODE");
+  if (hasCompletenessFetchFailureCode(completeness)) failures.push("COMPLETENESS_FAILURE_CODE");
   for (const dayCd of dayCds) {
     const days = (completeness?.serviceDays ?? []).filter((day) => day?.dayCd === dayCd);
     if (days.length !== 1) {

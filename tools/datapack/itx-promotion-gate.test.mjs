@@ -851,3 +851,55 @@ test("PASS 게이트 영수증으로 만든 원장(source-snapshots.json) 행은
     /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
   );
 });
+
+test("ZERO_TOLERANCE SNAPSHOT_DIFF 표지는 수집 오류(COMMITTED_FETCH·FETCH_ERRORS)로 오분류하지 않고 지표 한도로만 판정한다", () => {
+  const withSnapshotDiff = ({ mutate = () => {}, policy = POLICY } = {}) => {
+    const input = gateInput({ mutate });
+    input.completeness.admissionStatus = "CHANGE_REVIEW_REQUIRED";
+    input.completeness.failureStage = "SNAPSHOT_DIFF";
+    input.completeness.failureReasonCode = "SNAPSHOT_ANOMALY_BLOCKED";
+    const completenessBytes = Buffer.from(`${JSON.stringify(input.completeness, null, 2)}\n`);
+    input.candidate.completenessEvidenceSha256 = sha256(completenessBytes);
+    input.completenessSha256 = sha256(completenessBytes);
+    return evaluateItxPromotionGate({ ...input, policy });
+  };
+
+  // 실제 시간표 변경이 정책 한도를 넘으면 지표 체크만 BLOCK하고 수집 오류는 PASS로 남는다.
+  const mutateTrips = ({ sets }) => { sets["8"] = daySets("8", { trains: 36 }); };
+  const blocked = withSnapshotDiff({ mutate: mutateTrips });
+  assert.equal(blocked.status, "BLOCK");
+  assert.ok(blocked.blockedCheckIds.includes("TRIP_COUNT:8"));
+  assert.equal(blocked.blockedCheckIds.includes("COMMITTED_FETCH"), false);
+  assert.equal(blocked.blockedCheckIds.includes("FETCH_ERRORS"), false);
+  assert.equal(blocked.checks.find(({ id }) => id === "COMMITTED_FETCH").status, "PASS");
+  assert.equal(blocked.checks.find(({ id }) => id === "FETCH_ERRORS").status, "PASS");
+
+  // 정책 한도 안의 변경이면 SNAPSHOT_DIFF 표지가 있어도 PASS한다.
+  const widened = structuredClone(POLICY);
+  widened.limits.tripCountDeltaPermille = 100;
+  widened.limits.tripMembershipDeltaPermille = 100;
+  widened.limits.timetableTupleRemovedPermille = 150;
+  widened.limits.stopPatternChangedTripsPermille = 100;
+  widened.limits.lastDepartureShiftSeconds = 2400;
+  const passed = withSnapshotDiff({ mutate: mutateTrips, policy: parseItxPromotionGatePolicy(widened) });
+  assert.equal(passed.status, "PASS");
+
+  // 부분 표지·상태 불일치·실제 수집 오류 코드는 계속 fail-closed로 차단한다.
+  for (const [label, corrupt] of [
+    ["reason만 SNAPSHOT_ANOMALY_BLOCKED", (c) => { c.admissionStatus = "CHANGE_REVIEW_REQUIRED"; c.failureReasonCode = "SNAPSHOT_ANOMALY_BLOCKED"; }],
+    ["stage만 SNAPSHOT_DIFF", (c) => { c.admissionStatus = "CHANGE_REVIEW_REQUIRED"; c.failureStage = "SNAPSHOT_DIFF"; }],
+    ["admissionStatus가 SUPPORTED", (c) => { c.admissionStatus = "SUPPORTED"; c.failureStage = "SNAPSHOT_DIFF"; c.failureReasonCode = "SNAPSHOT_ANOMALY_BLOCKED"; }],
+    ["validationStatus가 MISSING", (c) => { c.validationStatus = "MISSING"; c.admissionStatus = "CHANGE_REVIEW_REQUIRED"; c.failureStage = "SNAPSHOT_DIFF"; c.failureReasonCode = "SNAPSHOT_ANOMALY_BLOCKED"; }],
+    ["실제 수집 실패 stage", (c) => { c.admissionStatus = "CHANGE_REVIEW_REQUIRED"; c.failureStage = "ROSTER"; c.failureReasonCode = "SNAPSHOT_ANOMALY_BLOCKED"; }],
+  ]) {
+    const input = gateInput();
+    corrupt(input.completeness);
+    const bytes = Buffer.from(`${JSON.stringify(input.completeness, null, 2)}\n`);
+    input.candidate.completenessEvidenceSha256 = sha256(bytes);
+    input.completenessSha256 = sha256(bytes);
+    const receipt = evaluateItxPromotionGate(input);
+    assert.equal(receipt.status, "BLOCK", label);
+    assert.ok(receipt.blockedCheckIds.includes("COMMITTED_FETCH"), label);
+    assert.ok(receipt.blockedCheckIds.includes("FETCH_ERRORS"), label);
+  }
+});
