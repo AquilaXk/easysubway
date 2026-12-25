@@ -399,8 +399,8 @@ test("CHAIN_MAIN_MOVED pre-publish failure requeues candidate chain only when ca
     const rcSha = git(origin, "rev-parse", "HEAD");
     git(base, "clone", "-q", origin, clone);
 
-    await writeFile(path.join(origin, "README.md"), "unrelated move\n");
-    git(origin, "add", "README.md");
+    await writeFile(path.join(origin, "unrelated.txt"), "unrelated move\n");
+    git(origin, "add", "unrelated.txt");
     git(origin, "commit", "-q", "-m", "unrelated move");
     const unrelatedSha = git(origin, "rev-parse", "HEAD");
 
