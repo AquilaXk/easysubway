@@ -222,7 +222,7 @@ export function parseArguments(argv) {
     else if (name === "--output" && typeof value === "string" && value !== "") options.output = value;
     else fail("PROBE_ARGUMENTS", `unexpected argument ${String(name)}`);
   }
-  if (!VANTAGE.test(options.vantage ?? "")) fail("PROBE_ARGUMENTS", "--vantage must be a lowercase label such as oci-seoul-k3s");
+  if (!VANTAGE.test(options.vantage ?? "")) fail("PROBE_ARGUMENTS", "--vantage must be a lowercase label such as homeserver-k3s");
   return options;
 }
 

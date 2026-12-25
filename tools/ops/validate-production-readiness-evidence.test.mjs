@@ -476,7 +476,12 @@ const markdownPathReferenceExclusions = [];
 
 test("추적 중인 마크다운 문서의 상대 링크와 인라인 코드 레포 경로는 실제로 존재한다", () => {
   const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-  const relativePaths = collectMarkdownFiles(repoRoot).sort();
+  const trackedMarkdown = execFileSync("git", ["-C", repoRoot, "ls-files", "-z", "--", "*.md"], {
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter((entry) => entry.length > 0 && existsSync(path.join(repoRoot, entry)));
+  const relativePaths = (trackedMarkdown.length > 0 ? trackedMarkdown : collectMarkdownFiles(repoRoot)).sort();
   const matchedExclusions = new Set();
   const result = scanMarkdownPathReferences({
     repoRoot,

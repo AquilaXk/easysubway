@@ -116,9 +116,9 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   const stagedDigest = "f".repeat(64);
   const cases = [
     [pinnedImg, "", "", "", "deploy", stagedDigest],
-    [pinnedImg, "", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json", "true", "deploy", stagedDigest],
+    [pinnedImg, "", "https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json", "true", "deploy", stagedDigest],
     [pinnedImg, "aquilaxk", "", "false", "deploy", stagedDigest],
-    [pinnedImg, "aquilaxk", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json", "", "deploy", stagedDigest],
+    [pinnedImg, "aquilaxk", "https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json", "", "deploy", stagedDigest],
     [pinnedImg, "user'name", "", "true", "deploy", stagedDigest],
     ["", "", "", "", "rollback", stagedDigest],
   ];

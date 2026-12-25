@@ -82,7 +82,7 @@ spec:
             - {name: EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_PATH, value: /etc/easysubway/journey-profile-resource-policy.json}
             - {name: EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_SHA256, value: 6fdecdfb0f7f00ff1987969b63045186e08bf43917757643ceda670394e6a4a2}
             - {name: EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES, value: "65536"}
-            # k3s 파드 재시작·노드 재부팅 자가복구: 기동 시 검증된 번들을 자동 활성화하고, 만료·OCI 일시 장애 시
+            # k3s 파드 재시작·노드 재부팅 자가복구: 기동 시 검증된 번들을 자동 활성화하고, 만료·오브젝트 스토리지 일시 장애 시
             # CrashLoopBackOff 대신 degraded 모드로 기동해 /admin·제보·실시간을 살리고 주기 재시도로 복구한다.
             - {name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_AUTO_ACTIVATE_ON_STARTUP, value: "true"}
             - {name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ALLOW_DEGRADED_STARTUP, value: "true"}

@@ -79,6 +79,7 @@ test("reconcile-homeserver-bucket-policy.sh passes bash -n and matches homeserve
   const helperPolicyRun = spawnSync(
     "python3",
     [
+      "-B",
       "-c",
       `import importlib.util, sys
 spec = importlib.util.spec_from_file_location("helper", sys.argv[1])

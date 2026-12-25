@@ -231,10 +231,10 @@ test("라운드 사이에만 간격만큼 쉬고 라운드마다 모든 대상�
   const sleeps = [];
   const emitted = [];
   const probe = async (target, { round, vantage }) => ({ target: target.id, round, vantage });
-  await runRounds({ targets, rounds: 3, intervalMs: 600_000, vantage: "oci", probe, sleep: async (ms) => { sleeps.push(ms); }, emit: (record) => emitted.push(record) });
+  await runRounds({ targets, rounds: 3, intervalMs: 600_000, vantage: "homeserver", probe, sleep: async (ms) => { sleeps.push(ms); }, emit: (record) => emitted.push(record) });
   assert.deepEqual(sleeps, [600_000, 600_000]);
   assert.deepEqual(emitted.map(({ round, target }) => `${round}${target}`), ["1a", "1b", "2a", "2b", "3a", "3b"]);
-  assert.ok(emitted.every(({ vantage }) => vantage === "oci"));
+  assert.ok(emitted.every(({ vantage }) => vantage === "homeserver"));
 });
 
 test("--align이면 첫 라운드와 라운드 사이를 실제 벽시계 간격 경계까지 기다린다", async () => {
@@ -259,7 +259,7 @@ test("--align이면 첫 라운드와 라운드 사이를 실제 벽시계 간격
 });
 
 test("인자는 vantage 필수·라운드와 간격 상한·하한을 지키고 알 수 없는 인자는 거부한다", () => {
-  assert.deepEqual(parseArguments(["--vantage", "oci-seoul-k3s"]), { vantage: "oci-seoul-k3s", rounds: 1, intervalSeconds: 600, align: false, output: null });
+  assert.deepEqual(parseArguments(["--vantage", "homeserver-k3s"]), { vantage: "homeserver-k3s", rounds: 1, intervalSeconds: 600, align: false, output: null });
   assert.deepEqual(parseArguments(["--vantage", "gha-us", "--rounds", "6", "--interval-seconds", "600", "--output", "/tmp/x.jsonl"]), { vantage: "gha-us", rounds: 6, intervalSeconds: 600, align: false, output: "/tmp/x.jsonl" });
   assert.deepEqual(parseArguments(["--align", "--vantage", "gha-us", "--rounds", "2", "--align"]), { vantage: "gha-us", rounds: 2, intervalSeconds: 600, align: true, output: null }, "--align은 값이 없는 플래그다");
   for (const bad of [[], ["--vantage", "Bad Label"], ["--vantage", "ok", "--rounds", "0"], ["--vantage", "ok", "--rounds", "13"], ["--vantage", "ok", "--rounds", "2", "--interval-seconds", "59"], ["--vantage", "ok", "--extra", "1"], ["--vantage"], ["--vantage", "ok", "--rounds", "x"]]) {
@@ -314,7 +314,7 @@ test("CLI는 JSON Lines를 stdout과 파일에 같은 내용으로 쓰고 실패
 });
 
 test("요약은 vantage·대상별 성공률, 단계 지연 분위수, 실패 단계·코드, KST 17~23시 구간을 낸다", () => {
-  const record = (overrides) => ({ observedAt: "2026-10-21T00:00:00.000Z", vantage: "oci-seoul-k3s", round: 1, target: "kric-open-api", host: "openapi.kric.go.kr", port: 443, ok: true, httpStatus: 200, dnsMs: 5, connectMs: 10, tlsMs: 20, firstByteMs: 30, totalMs: 65, failedStage: null, errorCode: null, ...overrides });
+  const record = (overrides) => ({ observedAt: "2026-10-21T00:00:00.000Z", vantage: "homeserver-k3s", round: 1, target: "kric-open-api", host: "openapi.kric.go.kr", port: 443, ok: true, httpStatus: 200, dnsMs: 5, connectMs: 10, tlsMs: 20, firstByteMs: 30, totalMs: 65, failedStage: null, errorCode: null, ...overrides });
   const records = [
     record({}),
     record({ observedAt: "2026-10-21T09:00:00.000Z", firstByteMs: 90, totalMs: 125 }),
@@ -322,7 +322,7 @@ test("요약은 vantage·대상별 성공률, 단계 지연 분위수, 실패 �
     record({ vantage: "gha-us", observedAt: "2026-10-21T09:00:00.000Z" }),
   ];
   const summary = summarizeRecords(records);
-  assert.deepEqual(summary.map(({ vantage, target }) => `${vantage}/${target}`), ["gha-us/kric-open-api", "oci-seoul-k3s/kric-open-api"]);
+  assert.deepEqual(summary.map(({ vantage, target }) => `${vantage}/${target}`), ["gha-us/kric-open-api", "homeserver-k3s/kric-open-api"]);
   const seoul = summary[1];
   assert.deepEqual([seoul.samples, seoul.failures, seoul.successRate], [3, 1, 2 / 3]);
   assert.deepEqual(seoul.failureReasons, { "connect/ETIMEDOUT": 1 });
@@ -333,7 +333,7 @@ test("요약은 vantage·대상별 성공률, 단계 지연 분위수, 실패 �
   assert.equal(summary[0].failures, 0);
 });
 
-const summaryRecord = (observedAt, overrides = {}) => ({ schema: "SOURCE_REACHABILITY_PROBE_V1", observedAt, vantage: "oci-seoul-k3s", round: 1, target: "kric-open-api", host: "openapi.kric.go.kr", port: 443, ok: true, httpStatus: 200, dnsMs: 1, connectMs: 2, tlsMs: 3, firstByteMs: 4, totalMs: 10, failedStage: null, errorCode: null, ...overrides });
+const summaryRecord = (observedAt, overrides = {}) => ({ schema: "SOURCE_REACHABILITY_PROBE_V1", observedAt, vantage: "homeserver-k3s", round: 1, target: "kric-open-api", host: "openapi.kric.go.kr", port: 443, ok: true, httpStatus: 200, dnsMs: 1, connectMs: 2, tlsMs: 3, firstByteMs: 4, totalMs: 10, failedStage: null, errorCode: null, ...overrides });
 const failedRecord = (observedAt) => summaryRecord(observedAt, { ok: false, httpStatus: null, tlsMs: null, firstByteMs: null, failedStage: "connect", errorCode: "ETIMEDOUT" });
 
 // KST 17~23시는 17:00:00.000~23:59:59.999이다. 경계 양쪽과 UTC 날짜 경계를 실패 기록으로 각각 놓아 어느 열에 들어가는지 고정한다.
