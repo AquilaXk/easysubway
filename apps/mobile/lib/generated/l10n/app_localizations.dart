@@ -5899,6 +5899,132 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'기기 인증 서비스를 지금 사용할 수 없어요.'**
   String get journeyErrorRouteSessionAttestationUnavailable;
+
+  /// No description provided for @stationFacilityDetailFloorLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'층수'**
+  String get stationFacilityDetailFloorLabel;
+
+  /// No description provided for @stationFacilityDetailExitLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'연결 출구'**
+  String get stationFacilityDetailExitLabel;
+
+  /// No description provided for @stationFacilityDetailStatusLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'운행 상태'**
+  String get stationFacilityDetailStatusLabel;
+
+  /// No description provided for @stationFacilityDetailReportButton.
+  ///
+  /// In ko, this message translates to:
+  /// **'고장 제보'**
+  String get stationFacilityDetailReportButton;
+
+  /// No description provided for @stationFacilityFavoriteAdd.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾는 시설 추가'**
+  String get stationFacilityFavoriteAdd;
+
+  /// No description provided for @stationFacilityFavoriteRemove.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾는 시설 해제'**
+  String get stationFacilityFavoriteRemove;
+
+  /// No description provided for @stationFacilityFavoriteAdded.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾는 시설에 저장했습니다.'**
+  String get stationFacilityFavoriteAdded;
+
+  /// No description provided for @stationFacilityFavoriteRemoved.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾는 시설에서 해제했습니다.'**
+  String get stationFacilityFavoriteRemoved;
+
+  /// No description provided for @stationFacilityDetailOpenHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'세부 위치 확인 및 고장 제보'**
+  String get stationFacilityDetailOpenHint;
+
+  /// No description provided for @stationExitElevatorAlert.
+  ///
+  /// In ko, this message translates to:
+  /// **'출구 승강기 주의: {status}'**
+  String stationExitElevatorAlert(String status);
+
+  /// No description provided for @networkMapZoomInSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선도 확대'**
+  String get networkMapZoomInSemantics;
+
+  /// No description provided for @networkMapZoomOutSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선도 축소'**
+  String get networkMapZoomOutSemantics;
+
+  /// No description provided for @journeyDepartureSheetArriveBy.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착 시각'**
+  String get journeyDepartureSheetArriveBy;
+
+  /// No description provided for @journeyArrivalWord.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착'**
+  String get journeyArrivalWord;
+
+  /// No description provided for @journeyArrivalAtLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'{day} {time} 도착'**
+  String journeyArrivalAtLabel(String day, String time);
+
+  /// No description provided for @journeyMobilityPresetBarSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'이동 유형 빠른 전환'**
+  String get journeyMobilityPresetBarSemantics;
+
+  /// No description provided for @networkMapStationListTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선별 역 목록'**
+  String get networkMapStationListTitle;
+
+  /// No description provided for @networkMapStationListButtonTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'노선별 역 목록 열기'**
+  String get networkMapStationListButtonTooltip;
+
+  /// No description provided for @networkMapStationListTransferSummary.
+  ///
+  /// In ko, this message translates to:
+  /// **'환승: {lines}'**
+  String networkMapStationListTransferSummary(String lines);
+
+  /// No description provided for @networkMapStationListSingleLine.
+  ///
+  /// In ko, this message translates to:
+  /// **'단독 역'**
+  String get networkMapStationListSingleLine;
+
+  /// No description provided for @networkMapStationListEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'표시할 역이 없습니다.'**
+  String get networkMapStationListEmpty;
 }
 
 class _AppLocalizationsDelegate

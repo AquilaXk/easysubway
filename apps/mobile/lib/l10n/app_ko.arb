@@ -2647,5 +2647,50 @@
   "journeyErrorJourneyProfileTimeout": "시간대 경로 검색 시간이 초과되었어요. 다시 검색해 주세요.",
   "journeyErrorInvalidJourneySessionRequest": "경로 검색 인증 요청을 확인할 수 없어요.",
   "journeyErrorRouteSessionAttestationRejected": "기기 인증을 확인하지 못했어요.",
-  "journeyErrorRouteSessionAttestationUnavailable": "기기 인증 서비스를 지금 사용할 수 없어요."
+  "journeyErrorRouteSessionAttestationUnavailable": "기기 인증 서비스를 지금 사용할 수 없어요.",
+  "stationFacilityDetailFloorLabel": "층수",
+  "stationFacilityDetailExitLabel": "연결 출구",
+  "stationFacilityDetailStatusLabel": "운행 상태",
+  "stationFacilityDetailReportButton": "고장 제보",
+  "stationFacilityFavoriteAdd": "즐겨찾는 시설 추가",
+  "stationFacilityFavoriteRemove": "즐겨찾는 시설 해제",
+  "stationFacilityFavoriteAdded": "즐겨찾는 시설에 저장했습니다.",
+  "stationFacilityFavoriteRemoved": "즐겨찾는 시설에서 해제했습니다.",
+  "stationFacilityDetailOpenHint": "세부 위치 확인 및 고장 제보",
+  "stationExitElevatorAlert": "출구 승강기 주의: {status}",
+  "@stationExitElevatorAlert": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapZoomInSemantics": "노선도 확대",
+  "networkMapZoomOutSemantics": "노선도 축소",
+  "journeyDepartureSheetArriveBy": "도착 시각",
+  "journeyArrivalWord": "도착",
+  "journeyArrivalAtLabel": "{day} {time} 도착",
+  "@journeyArrivalAtLabel": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyMobilityPresetBarSemantics": "이동 유형 빠른 전환",
+  "networkMapStationListTitle": "노선별 역 목록",
+  "networkMapStationListButtonTooltip": "노선별 역 목록 열기",
+  "networkMapStationListTransferSummary": "환승: {lines}",
+  "@networkMapStationListTransferSummary": {
+    "placeholders": {
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapStationListSingleLine": "단독 역",
+  "networkMapStationListEmpty": "표시할 역이 없습니다."
 }

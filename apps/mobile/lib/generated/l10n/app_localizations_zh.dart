@@ -3333,4 +3333,73 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get journeyErrorRouteSessionAttestationUnavailable => '设备认证服务当前不可用。';
+
+  @override
+  String get stationFacilityDetailFloorLabel => '楼层';
+
+  @override
+  String get stationFacilityDetailExitLabel => '连接出口';
+
+  @override
+  String get stationFacilityDetailStatusLabel => '运行状态';
+
+  @override
+  String get stationFacilityDetailReportButton => '故障反馈';
+
+  @override
+  String get stationFacilityFavoriteAdd => '收藏设施';
+
+  @override
+  String get stationFacilityFavoriteRemove => '取消收藏设施';
+
+  @override
+  String get stationFacilityFavoriteAdded => '已添加到收藏设施。';
+
+  @override
+  String get stationFacilityFavoriteRemoved => '已取消收藏设施。';
+
+  @override
+  String get stationFacilityDetailOpenHint => '查看详情并反馈故障';
+
+  @override
+  String stationExitElevatorAlert(String status) {
+    return '出口电梯提示：$status';
+  }
+
+  @override
+  String get networkMapZoomInSemantics => '放大路线图';
+
+  @override
+  String get networkMapZoomOutSemantics => '缩小路线图';
+
+  @override
+  String get journeyDepartureSheetArriveBy => '到达时间';
+
+  @override
+  String get journeyArrivalWord => '到达';
+
+  @override
+  String journeyArrivalAtLabel(String day, String time) {
+    return '$day $time 到达';
+  }
+
+  @override
+  String get journeyMobilityPresetBarSemantics => '快速切换出行方式';
+
+  @override
+  String get networkMapStationListTitle => '按线路查看车站';
+
+  @override
+  String get networkMapStationListButtonTooltip => '打开按线路车站列表';
+
+  @override
+  String networkMapStationListTransferSummary(String lines) {
+    return '换乘：$lines';
+  }
+
+  @override
+  String get networkMapStationListSingleLine => '非换乘站';
+
+  @override
+  String get networkMapStationListEmpty => '没有可显示的车站。';
 }

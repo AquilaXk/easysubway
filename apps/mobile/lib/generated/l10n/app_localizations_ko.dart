@@ -3373,4 +3373,73 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get journeyErrorRouteSessionAttestationUnavailable =>
       '기기 인증 서비스를 지금 사용할 수 없어요.';
+
+  @override
+  String get stationFacilityDetailFloorLabel => '층수';
+
+  @override
+  String get stationFacilityDetailExitLabel => '연결 출구';
+
+  @override
+  String get stationFacilityDetailStatusLabel => '운행 상태';
+
+  @override
+  String get stationFacilityDetailReportButton => '고장 제보';
+
+  @override
+  String get stationFacilityFavoriteAdd => '즐겨찾는 시설 추가';
+
+  @override
+  String get stationFacilityFavoriteRemove => '즐겨찾는 시설 해제';
+
+  @override
+  String get stationFacilityFavoriteAdded => '즐겨찾는 시설에 저장했습니다.';
+
+  @override
+  String get stationFacilityFavoriteRemoved => '즐겨찾는 시설에서 해제했습니다.';
+
+  @override
+  String get stationFacilityDetailOpenHint => '세부 위치 확인 및 고장 제보';
+
+  @override
+  String stationExitElevatorAlert(String status) {
+    return '출구 승강기 주의: $status';
+  }
+
+  @override
+  String get networkMapZoomInSemantics => '노선도 확대';
+
+  @override
+  String get networkMapZoomOutSemantics => '노선도 축소';
+
+  @override
+  String get journeyDepartureSheetArriveBy => '도착 시각';
+
+  @override
+  String get journeyArrivalWord => '도착';
+
+  @override
+  String journeyArrivalAtLabel(String day, String time) {
+    return '$day $time 도착';
+  }
+
+  @override
+  String get journeyMobilityPresetBarSemantics => '이동 유형 빠른 전환';
+
+  @override
+  String get networkMapStationListTitle => '노선별 역 목록';
+
+  @override
+  String get networkMapStationListButtonTooltip => '노선별 역 목록 열기';
+
+  @override
+  String networkMapStationListTransferSummary(String lines) {
+    return '환승: $lines';
+  }
+
+  @override
+  String get networkMapStationListSingleLine => '단독 역';
+
+  @override
+  String get networkMapStationListEmpty => '표시할 역이 없습니다.';
 }

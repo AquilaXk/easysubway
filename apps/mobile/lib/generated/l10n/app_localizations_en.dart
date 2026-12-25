@@ -3512,4 +3512,74 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get journeyErrorRouteSessionAttestationUnavailable =>
       'Device authentication service is unavailable right now.';
+
+  @override
+  String get stationFacilityDetailFloorLabel => 'Floor';
+
+  @override
+  String get stationFacilityDetailExitLabel => 'Connected exit';
+
+  @override
+  String get stationFacilityDetailStatusLabel => 'Status';
+
+  @override
+  String get stationFacilityDetailReportButton => 'Report issue';
+
+  @override
+  String get stationFacilityFavoriteAdd => 'Save facility';
+
+  @override
+  String get stationFacilityFavoriteRemove => 'Remove saved facility';
+
+  @override
+  String get stationFacilityFavoriteAdded => 'Saved to favorite facilities.';
+
+  @override
+  String get stationFacilityFavoriteRemoved =>
+      'Removed from favorite facilities.';
+
+  @override
+  String get stationFacilityDetailOpenHint => 'View details and report issues';
+
+  @override
+  String stationExitElevatorAlert(String status) {
+    return 'Exit lift alert: $status';
+  }
+
+  @override
+  String get networkMapZoomInSemantics => 'Zoom in map';
+
+  @override
+  String get networkMapZoomOutSemantics => 'Zoom out map';
+
+  @override
+  String get journeyDepartureSheetArriveBy => 'Arrive by';
+
+  @override
+  String get journeyArrivalWord => 'arrive';
+
+  @override
+  String journeyArrivalAtLabel(String day, String time) {
+    return '$day $time arrive';
+  }
+
+  @override
+  String get journeyMobilityPresetBarSemantics => 'Quick mobility mode';
+
+  @override
+  String get networkMapStationListTitle => 'Stations by line';
+
+  @override
+  String get networkMapStationListButtonTooltip => 'Open station list by line';
+
+  @override
+  String networkMapStationListTransferSummary(String lines) {
+    return 'Transfer: $lines';
+  }
+
+  @override
+  String get networkMapStationListSingleLine => 'Single line';
+
+  @override
+  String get networkMapStationListEmpty => 'No stations available.';
 }

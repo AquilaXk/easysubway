@@ -3377,4 +3377,73 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get journeyErrorRouteSessionAttestationUnavailable =>
       '端末認証サービスを現在利用できません。';
+
+  @override
+  String get stationFacilityDetailFloorLabel => '階';
+
+  @override
+  String get stationFacilityDetailExitLabel => '接続出口';
+
+  @override
+  String get stationFacilityDetailStatusLabel => '運行状況';
+
+  @override
+  String get stationFacilityDetailReportButton => '故障を通報';
+
+  @override
+  String get stationFacilityFavoriteAdd => 'お気に入り施設に追加';
+
+  @override
+  String get stationFacilityFavoriteRemove => 'お気に入り施設から削除';
+
+  @override
+  String get stationFacilityFavoriteAdded => 'お気に入り施設に保存しました。';
+
+  @override
+  String get stationFacilityFavoriteRemoved => 'お気に入り施設から削除しました。';
+
+  @override
+  String get stationFacilityDetailOpenHint => '詳細確認・故障通報';
+
+  @override
+  String stationExitElevatorAlert(String status) {
+    return '出口エレベーター注意: $status';
+  }
+
+  @override
+  String get networkMapZoomInSemantics => '路線図を拡大';
+
+  @override
+  String get networkMapZoomOutSemantics => '路線図を縮小';
+
+  @override
+  String get journeyDepartureSheetArriveBy => '到着時刻';
+
+  @override
+  String get journeyArrivalWord => '到着';
+
+  @override
+  String journeyArrivalAtLabel(String day, String time) {
+    return '$day $time 到着';
+  }
+
+  @override
+  String get journeyMobilityPresetBarSemantics => '移動タイプを切り替え';
+
+  @override
+  String get networkMapStationListTitle => '路線別駅一覧';
+
+  @override
+  String get networkMapStationListButtonTooltip => '路線別駅一覧を開く';
+
+  @override
+  String networkMapStationListTransferSummary(String lines) {
+    return '乗換: $lines';
+  }
+
+  @override
+  String get networkMapStationListSingleLine => '単独駅';
+
+  @override
+  String get networkMapStationListEmpty => '表示できる駅がありません。';
 }
