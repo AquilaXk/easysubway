@@ -9,3 +9,23 @@
 export function codepointCompare(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
+
+// UTF-8 바이트 순서 비교자.
+// Buffer.compare(Buffer.from(left), Buffer.from(right))와 모든 JS 문자열에서 수학적으로 동치다.
+// U+0000..U+D7FF(ASCII·한글·CJK 등)에서는 UTF-16 code unit 순서가 UTF-8 바이트 순서와
+// 단조 일치하므로 Buffer 할당 없이 비교하고, 서로게이트·PUA(>= 0xD800)에서만 Buffer.compare로 폴백한다.
+export function utf8ByteCompare(left, right) {
+  if (left === right) return 0;
+  const minLength = Math.min(left.length, right.length);
+  for (let i = 0; i < minLength; i += 1) {
+    const leftCode = left.charCodeAt(i);
+    const rightCode = right.charCodeAt(i);
+    if (leftCode !== rightCode) {
+      if (leftCode < 0xd800 && rightCode < 0xd800) {
+        return leftCode < rightCode ? -1 : 1;
+      }
+      return Buffer.compare(Buffer.from(left), Buffer.from(right));
+    }
+  }
+  return left.length < right.length ? -1 : 1;
+}

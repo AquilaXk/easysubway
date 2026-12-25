@@ -12,6 +12,13 @@ export const DEFAULT_MAX_CSV_COLUMNS = 1_000;
  * @param {{ maxBytes?: number, maxRows?: number, maxColumns?: number, skipEmptyRows?: boolean }} [options]
  * @returns {string[][]}
  */
+function requirePositiveLimit(value, label) {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${label} must be a positive safe integer`);
+  }
+  return value;
+}
+
 export function parseRfc4180Csv(
   text,
   {
@@ -24,6 +31,9 @@ export function parseRfc4180Csv(
   if (typeof text !== "string") {
     throw new Error("CSV input must be a string");
   }
+  requirePositiveLimit(maxBytes, "maxBytes");
+  requirePositiveLimit(maxRows, "maxRows");
+  requirePositiveLimit(maxColumns, "maxColumns");
   const byteLength = Buffer.byteLength(text, "utf8");
   if (byteLength > maxBytes) {
     throw new Error(`CSV input size exceeds limit (${maxBytes}): exceeds max bytes`);
@@ -32,6 +42,8 @@ export function parseRfc4180Csv(
   const rows = [];
   let row = [];
   let field = "";
+  let fieldPrefix = "";
+  let spanStart = 0;
   let quoted = false;
   let justClosedQuote = false;
   let fieldWasQuoted = false;
@@ -64,14 +76,17 @@ export function parseRfc4180Csv(
     if (quoted) {
       if (ch === '"') {
         if (offset + 1 < len && text[offset + 1] === '"') {
-          field += '"';
+          fieldPrefix += text.slice(spanStart, offset + 1);
           offset += 1;
+          spanStart = offset + 1;
         } else {
+          field = fieldPrefix.length === 0
+            ? text.slice(spanStart, offset)
+            : fieldPrefix + text.slice(spanStart, offset);
+          fieldPrefix = "";
           quoted = false;
           justClosedQuote = true;
         }
-      } else {
-        field += ch;
       }
       continue;
     }
@@ -85,6 +100,7 @@ export function parseRfc4180Csv(
         field = "";
         justClosedQuote = false;
         fieldWasQuoted = false;
+        spanStart = offset + 1;
         continue;
       }
       if (ch === "\n") {
@@ -92,43 +108,45 @@ export function parseRfc4180Csv(
         field = "";
         justClosedQuote = false;
         fieldWasQuoted = false;
+        spanStart = offset + 1;
         continue;
       }
       throw new Error(`unexpected character after closing quote at offset ${offset}`);
     }
 
     if (ch === '"') {
-      if (field.length !== 0) {
+      if (offset !== spanStart) {
         throw new Error(`unexpected quote in unquoted CSV field at offset ${offset}`);
       }
       quoted = true;
       fieldWasQuoted = true;
+      fieldPrefix = "";
+      spanStart = offset + 1;
       continue;
     }
 
     if (ch === ",") {
-      pushField(field);
-      field = "";
+      pushField(spanStart === offset ? "" : text.slice(spanStart, offset));
       fieldWasQuoted = false;
+      spanStart = offset + 1;
       continue;
     }
 
     if (ch === "\n") {
-      commitRow(field, fieldWasQuoted);
-      field = "";
+      commitRow(spanStart === offset ? "" : text.slice(spanStart, offset), fieldWasQuoted);
       fieldWasQuoted = false;
+      spanStart = offset + 1;
       continue;
     }
-
-    field += ch;
   }
 
   if (quoted) {
     throw new Error("unterminated CSV quote");
   }
 
-  if (field !== "" || row.length > 0 || justClosedQuote) {
-    commitRow(field, fieldWasQuoted || justClosedQuote);
+  const tail = justClosedQuote ? field : (spanStart === len ? "" : text.slice(spanStart, len));
+  if (tail !== "" || row.length > 0 || justClosedQuote) {
+    commitRow(tail, fieldWasQuoted || justClosedQuote);
   }
 
   return rows;

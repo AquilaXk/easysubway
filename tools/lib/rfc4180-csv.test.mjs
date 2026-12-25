@@ -40,4 +40,18 @@ test("parseRfc4180Csv는 잘못된 따옴표와 maxBytes·maxRows·maxColumns �
   // maxColumns 경계 검증
   assert.deepEqual(parseRfc4180Csv("1,2,3\n", { maxColumns: 3 }), [["1", "2", "3"]]);
   assert.throws(() => parseRfc4180Csv("1,2,3,4\n", { maxColumns: 3 }), /CSV column count exceeds limit/);
+
+  // 비양수·비정수 상한 옵션 Fail-Closed 거부
+  assert.throws(() => parseRfc4180Csv("a,b\n", { maxBytes: 0 }), /maxBytes must be a positive safe integer/);
+  assert.throws(() => parseRfc4180Csv("a,b\n", { maxRows: -1 }), /maxRows must be a positive safe integer/);
+  assert.throws(() => parseRfc4180Csv("a,b\n", { maxColumns: Number.NaN }), /maxColumns must be a positive safe integer/);
+
+  // 다중 이스케이프 따옴표 + 멀티바이트 + 빈 셀 조합
+  assert.deepEqual(
+    parseRfc4180Csv(',"a""""b","한글""따옴표""",\r\n"",x,"y\r\nz"'),
+    [
+      ["", 'a""b', '한글"따옴표"', ""],
+      ["", "x", "y\r\nz"],
+    ],
+  );
 });
