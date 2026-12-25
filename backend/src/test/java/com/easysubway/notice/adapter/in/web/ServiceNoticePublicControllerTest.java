@@ -80,4 +80,41 @@ class ServiceNoticePublicControllerTest {
 		mockMvc.perform(get("/api/notices/active").header("If-None-Match", etag))
 			.andExpect(status().isNotModified());
 	}
+
+	@Test
+	@DisplayName("동일 공지의 제목·본문·심각도가 바뀌면 ETag도 바뀌어 304 대신 200 최신 내용을 돌려준다")
+	void etagChangesWhenTitleBodyOrSeverityChanges() throws Exception {
+		LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+		LocalDateTime publishedAt = now.minusHours(1);
+		LocalDateTime expiresAt = now.plusHours(2);
+		repository.save(new ServiceNotice("notice-1", ServiceNoticeScope.LINE, "2",
+			"2호선 지연", "초기 안내", ServiceNoticeSeverity.INFO,
+			publishedAt, expiresAt, "operator-a"));
+
+		String etag1 = mockMvc.perform(get("/api/notices/active"))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getHeader("ETag");
+
+		// 제목 변경
+		jdbcTemplate.update("UPDATE service_notice SET title = ? WHERE id = ?", "2호선 운행 중단", "notice-1");
+		String etag2 = mockMvc.perform(get("/api/notices/active").header("If-None-Match", etag1))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data[0].title").value("2호선 운행 중단"))
+			.andReturn().getResponse().getHeader("ETag");
+		org.assertj.core.api.Assertions.assertThat(etag2).isNotEqualTo(etag1);
+
+		// 본문 변경
+		jdbcTemplate.update("UPDATE service_notice SET body = ? WHERE id = ?", "대체 버스를 이용하세요.", "notice-1");
+		String etag3 = mockMvc.perform(get("/api/notices/active").header("If-None-Match", etag2))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getHeader("ETag");
+		org.assertj.core.api.Assertions.assertThat(etag3).isNotEqualTo(etag2);
+
+		// 심각도 변경
+		jdbcTemplate.update("UPDATE service_notice SET severity = ? WHERE id = ?", "DISRUPTION", "notice-1");
+		String etag4 = mockMvc.perform(get("/api/notices/active").header("If-None-Match", etag3))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getHeader("ETag");
+		org.assertj.core.api.Assertions.assertThat(etag4).isNotEqualTo(etag3);
+	}
 }

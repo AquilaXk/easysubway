@@ -49,12 +49,25 @@ class ServiceNoticePublicController {
 	private static String etagFor(List<NoticeResponse> notices) {
 		StringBuilder fingerprint = new StringBuilder();
 		for (NoticeResponse notice : notices) {
-			fingerprint.append(notice.id())
-				.append('@').append(notice.publishedAt())
-				.append('~').append(notice.expiresAt())
-				.append(';');
+			appendField(fingerprint, notice.id());
+			appendField(fingerprint, notice.scope());
+			appendField(fingerprint, notice.scopeValue());
+			appendField(fingerprint, notice.severity());
+			appendField(fingerprint, notice.title());
+			appendField(fingerprint, notice.body());
+			appendField(fingerprint, notice.publishedAt() == null ? null : notice.publishedAt().toString());
+			appendField(fingerprint, notice.expiresAt() == null ? null : notice.expiresAt().toString());
+			fingerprint.append('\n');
 		}
 		return "\"" + DigestUtils.md5DigestAsHex(
 			fingerprint.toString().getBytes(StandardCharsets.UTF_8)) + "\"";
+	}
+
+	private static void appendField(StringBuilder builder, String value) {
+		if (value == null) {
+			builder.append("-1:|");
+			return;
+		}
+		builder.append(value.length()).append(':').append(value).append('|');
 	}
 }
