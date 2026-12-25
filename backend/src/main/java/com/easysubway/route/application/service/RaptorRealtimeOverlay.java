@@ -21,6 +21,7 @@ final class RaptorRealtimeOverlay {
 	private final int[] affectedPatterns;
 	private final long[] affectedPatternBits;
 	private final long[] blockedTransitionBits;
+	private final boolean hasNegativeDurationDelta;
 
 	RaptorRealtimeOverlay(
 		String version,
@@ -67,6 +68,14 @@ final class RaptorRealtimeOverlay {
 		this.affectedPatterns = affectedPatterns;
 		this.affectedPatternBits = buildPatternBits(affectedPatterns);
 		this.blockedTransitionBits = blockedTransitionBits;
+		boolean negativeDuration = false;
+		for (int i = 0; i < tripIndexes.length; i += 1) {
+			if (!cancelled[i] && arrivalDeltas[i] < departureDeltas[i]) {
+				negativeDuration = true;
+				break;
+			}
+		}
+		this.hasNegativeDurationDelta = negativeDuration;
 	}
 
 	private static long[] toBits(BitSet bitSet) {
@@ -183,6 +192,10 @@ final class RaptorRealtimeOverlay {
 
 	boolean hasBlockedTransitions() {
 		return blockedTransitionBits.length != 0;
+	}
+
+	boolean hasNegativeDurationDelta() {
+		return hasNegativeDurationDelta;
 	}
 
 	/** 이 overlay가 막는 전환 집합의 복사본. 역방향 탐색이 같은 차단 집합의 라벨끼리만 비교할 때 쓴다. */

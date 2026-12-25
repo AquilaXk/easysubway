@@ -190,37 +190,12 @@ final class RaptorProfileForwardScan {
 				ScheduledTrip representative = timetable.patternRepresentative(pattern);
 				int[] result = new int[stops.length];
 				int lineCount = timetable.lineCount();
-				int uniformLine = -1;
-				boolean uniform = true;
-				for (int i = 0; i < stops.length; i += 1) {
-					int line = timetable.patternLine(pattern, i);
-					if (line >= 0) {
-						if (uniformLine < 0) {
-							uniformLine = line;
-						} else if (uniformLine != line) {
-							uniform = false;
-							break;
-						}
-					}
-				}
-				if (uniform) {
-					int suffixBest = UNREACHABLE_BOARDINGS;
-					for (int pos = stops.length - 1; pos >= 0; pos -= 1) {
-						int line = timetable.patternLine(pattern, pos);
-						result[pos] = line >= 0 ? suffixBest : UNREACHABLE_BOARDINGS;
-						if (uniformLine >= 0 && representative.allowsDropOff(pos)) {
-							suffixBest = Math.min(suffixBest, remainingBoardings[stops[pos] * lineCount + uniformLine]);
-						}
-					}
-				} else {
-					for (int board = 0; board < stops.length; board += 1) {
-						int line = timetable.patternLine(pattern, board);
-						int best = UNREACHABLE_BOARDINGS;
-						for (int alight = board + 1; alight < stops.length && line >= 0; alight += 1) {
-							if (!representative.allowsDropOff(alight)) continue;
-							best = Math.min(best, remainingBoardings[stops[alight] * lineCount + line]);
-						}
-						result[board] = best;
+				int suffixBest = UNREACHABLE_BOARDINGS;
+				for (int pos = stops.length - 1; pos >= 0; pos -= 1) {
+					int posLine = timetable.patternLine(pattern, pos);
+					result[pos] = posLine >= 0 ? suffixBest : UNREACHABLE_BOARDINGS;
+					if (posLine >= 0 && representative.allowsDropOff(pos)) {
+						suffixBest = Math.min(suffixBest, remainingBoardings[stops[pos] * lineCount + posLine]);
 					}
 				}
 				values = result;
@@ -257,7 +232,7 @@ final class RaptorProfileForwardScan {
 				}
 				int labelIncomingLine = pool.incomingLine[label];
 
-				for (int packed : timetable.packedFirstPatternPosByStop(labelStation)) {
+				for (int packed : timetable.stopOccurrences(labelStation)) {
 					limits.consumeWork();
 					expandedRoutes += 1;
 					int pattern = packed >>> 16;
@@ -295,10 +270,10 @@ final class RaptorProfileForwardScan {
 					limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
 					continue;
 				}
-				for (int packed : timetable.packedFirstPatternPosByStop(footpath.toStation())) {
+				for (int packed : timetable.stopOccurrences(footpath.toStation())) {
 					limits.consumeWork();
 					expandedRoutes += 1;
-					// packedFirstPatternPosByStop은 stopsByPattern의 역색인이라 도착역은 항상 패턴 안에 있다.
+					// stopOccurrences는 순환 노선의 재방문 위치까지 모두 포함한다.
 					int pattern = packed >>> 16;
 					int position = packed & 0xFFFF;
 					ProfilePatternTrips patternTrips = trips.tripsByPattern(pattern);
@@ -371,7 +346,8 @@ final class RaptorProfileForwardScan {
 						limits.consumeWork();
 						if (!patternTrips.allowsDropOff(block, localIdx, alight)) continue;
 						int alightStation = stops[alight];
-						if (overBudget(childBoardings, alightStation, boardingLine)) {
+						int alightLine = timetable.patternLine(pattern, alight);
+						if (overBudget(childBoardings, alightStation, alightLine)) {
 							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
 							continue;
 						}
@@ -381,7 +357,7 @@ final class RaptorProfileForwardScan {
 							continue;
 						}
 						admitCandidate(
-							childStart, arrival, childBoardings, alightStation, boardingLine, warnings,
+							childStart, arrival, childBoardings, alightStation, alightLine, warnings,
 							childAccessSec, childAccessMeters, childStairs, childSlack,
 							label, tripIdx, position, alight, transition, nativeDate,
 							patternTrips, block, localIdx);

@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayEdge;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteAccessData;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteEdgeEvidence;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteTimetable;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.ServiceCalendar;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransferRule;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitRoute;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
@@ -290,5 +294,230 @@ class RouteTimetableRaptorPlannerBugsRegressionTest {
 		assertThat(rideLeg.toStationId()).isEqualTo("sta-3");
 		assertThat(rideLeg.plannedDepartureTime()).isEqualTo(java.time.Instant.parse("2026-07-05T23:01:00Z"));
 		assertThat(rideLeg.plannedArrivalTime()).isEqualTo(java.time.Instant.parse("2026-07-05T23:06:40Z"));
+	}
+
+	@Test
+	@DisplayName("P0-04: 다노선 직결 패턴에서 프로필 탐색이 하차 노선 기준으로 환승 및 잔여 승차 수를 계산한다")
+	void multiLinePatternUsesAlightLineInProfileAndLowerBound() {
+		var planner = new RouteTimetableRaptorPlanner();
+		LocalDate date = LocalDate.of(2026, 7, 6);
+		var cal = new ServiceCalendar("daily", true, true, true, true, true, true, true, date, date, "Asia/Seoul");
+		var r1 = new TransitRoute("r-through", "line-a", "A", "Through", "sta-x", "Asia/Seoul");
+		var r2 = new TransitRoute("r-next", "line-c", "C", "Next", "sta-dest", "Asia/Seoul");
+		var t1 = new TransitTrip("t-through", "r-through", "daily", "sta-x", "down", "LOCAL", 0);
+		var t2 = new TransitTrip("t-next", "r-next", "daily", "sta-dest", "down", "LOCAL", 0);
+		var stops = List.of(
+			new TransitStopTime("t-through", 1, "sta-a", "line-a", 32_400, 32_400, 0, 0),
+			new TransitStopTime("t-through", 2, "sta-x", "line-b", 32_700, 32_700, 0, 0),
+			new TransitStopTime("t-next", 1, "sta-x", "line-c", 33_000, 33_000, 0, 0),
+			new TransitStopTime("t-next", 2, "sta-dest", "line-c", 33_300, 33_300, 0, 0)
+		);
+		var nodes = List.of(
+			new PathwayNode("p-xb", "sta-x", "line-b", "PLATFORM"),
+			new PathwayNode("p-xc", "sta-x", "line-c", "PLATFORM")
+		);
+		var edge = new PathwayEdge("e-bc", "p-xb", "p-xc", 60, 50, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE");
+		var rule = new TransferRule("tr-bc", "sta-x", "line-b", "sta-x", "line-c",
+			"IN_STATION", 60, "e-bc", "e-bc", "VERIFIED");
+		var ev = new RouteEdgeEvidence("ev-bc", "sta-x", "line-c", "e-bc", "TRANSFER",
+			"OFFICIAL_SOURCE", "VERIFIED", true, null);
+		var timetable = new RouteTimetable(
+			List.of(cal), List.of(), List.of(r1, r2), List.of(t1, t2), stops,
+			List.of(), List.of(), null,
+			new RouteAccessData(nodes, List.of(edge), List.of(rule), List.of(ev))
+		);
+		var compiled = planner.compile(timetable);
+		java.time.Instant start = java.time.Instant.parse("2026-07-05T23:55:00Z");
+
+		var pointQuery = new com.easysubway.journey.application.JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "sta-a", "sta-dest",
+			new com.easysubway.journey.application.JourneyRaptorQuery.DepartAt(start),
+			com.easysubway.journey.application.JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			com.easysubway.journey.application.JourneyRequest.WalkingPace.STANDARD,
+			com.easysubway.journey.application.JourneyRequest.MobilityProfile.STEP_FREE,
+			com.easysubway.journey.application.JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			1, 2, () -> false);
+		var pointItineraries = planner.journeyItineraries(pointQuery, compiled).itineraries();
+		assertThat(pointItineraries).hasSize(1);
+
+		var profileQuery = new com.easysubway.journey.application.JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "sta-a", "sta-dest",
+			new com.easysubway.journey.application.JourneyRaptorQuery.DepartBetween(start, start.plusSeconds(300)),
+			com.easysubway.journey.application.JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			com.easysubway.journey.application.JourneyRequest.WalkingPace.STANDARD,
+			com.easysubway.journey.application.JourneyRequest.MobilityProfile.STEP_FREE,
+			com.easysubway.journey.application.JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			1, 2, () -> false);
+		var limits = new com.easysubway.journey.application.JourneyProfileResourcePolicy.ProfilePlanningLimits(
+			100_000, 32, 32, 32);
+		var profilePoints = planner.departureProfile(
+			profileQuery, compiled, RaptorRealtimeOverlay.empty(), limits,
+			new JourneyProfilePruningObservationAccumulator(
+				"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+				com.easysubway.journey.application.JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR));
+		assertThat(profilePoints).isNotEmpty();
+		assertThat(profilePoints.getFirst().itineraries()).hasSize(1);
+		assertThat(profilePoints.getFirst().itineraries().getFirst().plannedArrivalTime())
+			.isEqualTo(pointItineraries.getFirst().plannedArrivalTime());
+	}
+
+	@Test
+	@DisplayName("P0-04: 순환 노선 재방문 역에서 프로필 탐색이 두 번째 정차 위치 승차를 놓치지 않는다")
+	void circularPatternSecondOccurrenceIsBoardableInForwardProfile() {
+		var planner = new RouteTimetableRaptorPlanner();
+		LocalDate date = LocalDate.of(2026, 7, 6);
+		var cal = new ServiceCalendar("daily", true, true, true, true, true, true, true, date, date, "Asia/Seoul");
+		var rFeed = new TransitRoute("r-feed", "line-f", "F", "Feed", "sta-hub", "Asia/Seoul");
+		var rLoop = new TransitRoute("r-loop", "line-l", "L", "Loop", "sta-dest", "Asia/Seoul");
+		var tFeed = new TransitTrip("t-feed", "r-feed", "daily", "sta-hub", "down", "LOCAL", 0);
+		var tLoop = new TransitTrip("t-loop", "r-loop", "daily", "sta-dest", "inner", "LOCAL", 0);
+		// t-loop visits sta-hub at pos 0 (32400) AND pos 2 (33600); t-feed arrives at sta-hub at 33000.
+		var stops = List.of(
+			new TransitStopTime("t-feed", 1, "sta-origin", "line-f", 32_700, 32_700, 0, 0),
+			new TransitStopTime("t-feed", 2, "sta-hub", "line-f", 33_000, 33_000, 0, 0),
+			new TransitStopTime("t-loop", 1, "sta-hub", "line-l", 32_400, 32_400, 0, 0),
+			new TransitStopTime("t-loop", 2, "sta-mid", "line-l", 33_000, 33_000, 0, 0),
+			new TransitStopTime("t-loop", 3, "sta-hub", "line-l", 33_600, 33_600, 0, 0),
+			new TransitStopTime("t-loop", 4, "sta-dest", "line-l", 34_200, 34_200, 0, 0)
+		);
+		var nodes = List.of(
+			new PathwayNode("p-hf", "sta-hub", "line-f", "PLATFORM"),
+			new PathwayNode("p-hl", "sta-hub", "line-l", "PLATFORM")
+		);
+		var edge = new PathwayEdge("e-fl", "p-hf", "p-hl", 60, 50, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE");
+		var rule = new TransferRule("tr-fl", "sta-hub", "line-f", "sta-hub", "line-l",
+			"IN_STATION", 60, "e-fl", "e-fl", "VERIFIED");
+		var ev = new RouteEdgeEvidence("ev-fl", "sta-hub", "line-l", "e-fl", "TRANSFER",
+			"OFFICIAL_SOURCE", "VERIFIED", true, null);
+		var timetable = new RouteTimetable(
+			List.of(cal), List.of(), List.of(rFeed, rLoop), List.of(tFeed, tLoop), stops,
+			List.of(), List.of(), null,
+			new RouteAccessData(nodes, List.of(edge), List.of(rule), List.of(ev))
+		);
+		var compiled = planner.compile(timetable);
+		java.time.Instant start = java.time.Instant.parse("2026-07-06T00:00:00Z");
+
+		var profileQuery = new com.easysubway.journey.application.JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "sta-origin", "sta-dest",
+			new com.easysubway.journey.application.JourneyRaptorQuery.DepartBetween(start, start.plusSeconds(300)),
+			com.easysubway.journey.application.JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			com.easysubway.journey.application.JourneyRequest.WalkingPace.STANDARD,
+			com.easysubway.journey.application.JourneyRequest.MobilityProfile.STEP_FREE,
+			com.easysubway.journey.application.JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			1, 2, () -> false);
+		var limits = new com.easysubway.journey.application.JourneyProfileResourcePolicy.ProfilePlanningLimits(
+			100_000, 32, 32, 32);
+		var points = planner.departureProfile(
+			profileQuery, compiled, RaptorRealtimeOverlay.empty(), limits,
+			new JourneyProfilePruningObservationAccumulator(
+				"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+				com.easysubway.journey.application.JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR));
+		assertThat(points).isNotEmpty();
+		assertThat(points.getFirst().itineraries()).hasSize(1);
+		assertThat(points.getFirst().itineraries().getFirst().plannedArrivalTime())
+			.isEqualTo(java.time.Instant.parse("2026-07-06T00:30:00Z"));
+	}
+
+	@Test
+	@DisplayName("P0-05: FAST 보행 속도의 역 밖 환승과 음수 실시간 주행 단축이 목표 하한 가지치기에 오차단되지 않는다")
+	void fastFootpathAndNegativeRealtimeDeltaRemainAdmissibleInPointRaptor() {
+		var planner = new RouteTimetableRaptorPlanner();
+		LocalDate date = LocalDate.of(2026, 7, 6);
+		var cal = new ServiceCalendar("daily", true, true, true, true, true, true, true, date, date, "Asia/Seoul");
+
+		// 1) WalkingPace.FAST footpath admissibility:
+		// Direct train arrives at 30_250. Footpath route: leg1 arrives at fp-from 29_950,
+		// footpath has baseline=400s but distance=100m (FAST=60s), leg2 departs fp-to 30_070 -> dest 30_200.
+		var rDirect = new TransitRoute("r-dir", "l-dir", "D", "Direct", "dest", "Asia/Seoul");
+		var rLeg1 = new TransitRoute("r-1", "l-1", "1", "Leg1", "fp-from", "Asia/Seoul");
+		var rLeg2 = new TransitRoute("r-2", "l-2", "2", "Leg2", "dest", "Asia/Seoul");
+		var tDirect = new TransitTrip("t-dir", "r-dir", "daily", "dest", "down", "LOCAL", 0);
+		var tLeg1 = new TransitTrip("t-1", "r-1", "daily", "fp-from", "down", "LOCAL", 0);
+		var tLeg2 = new TransitTrip("t-2", "r-2", "daily", "dest", "down", "LOCAL", 0);
+		var fpStops = List.of(
+			new TransitStopTime("t-dir", 1, "origin", "l-dir", 29_400, 29_400, 0, 0),
+			new TransitStopTime("t-dir", 2, "dest", "l-dir", 30_250, 30_250, 0, 0),
+			new TransitStopTime("t-1", 1, "origin", "l-1", 29_400, 29_400, 0, 0),
+			new TransitStopTime("t-1", 2, "fp-from", "l-1", 29_950, 29_950, 0, 0),
+			new TransitStopTime("t-2", 1, "fp-to", "l-2", 30_070, 30_070, 0, 0),
+			new TransitStopTime("t-2", 2, "dest", "l-2", 30_200, 30_200, 0, 0)
+		);
+		var fpNodes = List.of(
+			new PathwayNode("n-from", "fp-from", "l-1", "PLATFORM"),
+			new PathwayNode("n-to", "fp-to", "l-2", "PLATFORM")
+		);
+		var fpEdge = new PathwayEdge("e-fp", "n-from", "n-to", 400, 100, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE");
+		var fpRule = new TransferRule("tr-fp", "fp-from", "l-1", "fp-to", "l-2",
+			"OUT_OF_STATION", 400, "e-fp", "e-fp", "VERIFIED");
+		var fpEv = new RouteEdgeEvidence("ev-fp", "fp-to", "l-2", "e-fp", "TRANSFER",
+			"OFFICIAL_SOURCE", "VERIFIED", true, null);
+		var fpTimetable = new RouteTimetable(
+			List.of(cal), List.of(), List.of(rDirect, rLeg1, rLeg2), List.of(tDirect, tLeg1, tLeg2), fpStops,
+			List.of(), List.of(), null,
+			new RouteAccessData(fpNodes, List.of(fpEdge), List.of(fpRule), List.of(fpEv))
+		);
+		var fpCompiled = planner.compile(fpTimetable);
+		var fastQuery = new com.easysubway.journey.application.JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "origin", "dest",
+			new com.easysubway.journey.application.JourneyRaptorQuery.DepartAt(java.time.Instant.parse("2026-07-05T23:00:00Z")),
+			com.easysubway.journey.application.JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			com.easysubway.journey.application.JourneyRequest.WalkingPace.FAST,
+			com.easysubway.journey.application.JourneyRequest.MobilityProfile.STANDARD,
+			com.easysubway.journey.application.JourneyRequest.ConstraintMode.NONE,
+			1, 1, () -> false);
+		var fastResult = planner.journeyItineraries(fastQuery, fpCompiled).itineraries();
+		assertThat(fastResult).hasSize(1);
+		assertThat(fastResult.getFirst().plannedArrivalTime())
+			.isEqualTo(date.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).plusSeconds(30_200).toInstant());
+
+		// 2) Negative realtime duration delta (arrivalDelta < departureDelta):
+		// Direct train arrives at 30_300. Transfer route: leg1 arrives mid at 29_900;
+		// leg2 scheduled 30_000 -> 30_480 (480s), realtime arrivalDelta = -300 -> actual arrival 30_180!
+		var rtStops = List.of(
+			new TransitStopTime("t-dir", 1, "origin", "l-dir", 29_400, 29_400, 0, 0),
+			new TransitStopTime("t-dir", 2, "dest", "l-dir", 30_300, 30_300, 0, 0),
+			new TransitStopTime("t-1", 1, "origin", "l-1", 29_400, 29_400, 0, 0),
+			new TransitStopTime("t-1", 2, "mid", "l-1", 29_900, 29_900, 0, 0),
+			new TransitStopTime("t-2", 1, "mid", "l-2", 30_000, 30_000, 0, 0),
+			new TransitStopTime("t-2", 2, "dest", "l-2", 30_480, 30_480, 0, 0)
+		);
+		var rtNodes = List.of(
+			new PathwayNode("n-m1", "mid", "l-1", "PLATFORM"),
+			new PathwayNode("n-m2", "mid", "l-2", "PLATFORM")
+		);
+		var rtEdge = new PathwayEdge("e-mid", "n-m1", "n-m2", 30, 30, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE");
+		var rtRule = new TransferRule("tr-mid", "mid", "l-1", "mid", "l-2",
+			"IN_STATION", 30, "e-mid", "e-mid", "VERIFIED");
+		var rtEv = new RouteEdgeEvidence("ev-mid", "mid", "l-2", "e-mid", "TRANSFER",
+			"OFFICIAL_SOURCE", "VERIFIED", true, null);
+		var rtTimetable = new RouteTimetable(
+			List.of(cal), List.of(), List.of(rDirect, rLeg1, rLeg2), List.of(tDirect, tLeg1, tLeg2), rtStops,
+			List.of(), List.of(), null,
+			new RouteAccessData(rtNodes, List.of(rtEdge), List.of(rtRule), List.of(rtEv))
+		);
+		var rtCompiled = planner.compile(rtTimetable);
+		var rtOverlay = planner.compileRealtimeOverlay(rtCompiled,
+			new com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdates(
+				"rt-fast", true, List.of(
+					new com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdate(
+						"t-2", -300, 0, false, "snap-1", java.time.Instant.parse("2026-07-05T23:00:00Z"))),
+				null));
+		assertThat(rtOverlay.hasNegativeDurationDelta()).isTrue();
+		var rtQuery = new com.easysubway.journey.application.JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "origin", "dest",
+			new com.easysubway.journey.application.JourneyRaptorQuery.DepartAt(java.time.Instant.parse("2026-07-05T23:00:00Z")),
+			com.easysubway.journey.application.JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			com.easysubway.journey.application.JourneyRequest.WalkingPace.STANDARD,
+			com.easysubway.journey.application.JourneyRequest.MobilityProfile.STANDARD,
+			com.easysubway.journey.application.JourneyRequest.ConstraintMode.NONE,
+			1, 1, () -> false);
+		var rtResult = planner.journeyItineraries(rtQuery, rtCompiled, rtOverlay).itineraries();
+		assertThat(rtResult).hasSize(1);
+		assertThat(rtResult.getFirst().realtimeArrivalTime())
+			.isEqualTo(date.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).plusSeconds(30_180).toInstant());
 	}
 }

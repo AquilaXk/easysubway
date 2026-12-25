@@ -58,11 +58,9 @@ final class RaptorLowerBoundCalculator {
 		if (incoming != null) {
 			for (OutOfStationFootpath fp : incoming) {
 				int v = fp.fromStation();
-				int[] cand = fp.candidateTransitionsDirect();
-				int footTime = cand.length > 0 ? timetable.transitionDurationSeconds(cand[0]) : 0;
-				long nextDist = (long) dist + footTime;
-				if (nextDist < lb[v]) {
-					lb[v] = (int) nextDist;
+				// 역 밖 환승 보행 시간은 걸음 속도(FAST 등)에 따라 기준 시간보다 짧을 수 있어 하한에서는 0으로 둔다.
+				if (dist < lb[v]) {
+					lb[v] = dist;
 					pq.decreased(v);
 				}
 			}
@@ -234,33 +232,17 @@ final class RaptorLowerBoundCalculator {
 			for (int pattern = 0; pattern < patternCount; pattern += 1) {
 				int[] stops = timetable.patternStops(pattern);
 				ScheduledTrip representative = timetable.patternRepresentative(pattern);
-				if (timetable.isSingleLinePattern(pattern)) {
-					int singleLine = timetable.patternLine(pattern, 0);
-					boolean reachedAfter = false;
-					for (int pos = stops.length - 1; pos >= 0; pos -= 1) {
-						int stateIdx = stops[pos] * lines + singleLine;
-						if (reachedAfter && representative.allowsPickup(pos)) {
-							boardableBits[stateIdx >>> 6] |= (1L << stateIdx);
-							anyBoardable = true;
-						}
-						if (!reachedAfter && representative.allowsDropOff(pos) && remaining[stateIdx] <= prevLimit) {
-							reachedAfter = true;
-						}
+				boolean reachedAfter = false;
+				for (int pos = stops.length - 1; pos >= 0; pos -= 1) {
+					int posLine = timetable.patternLine(pattern, pos);
+					if (posLine < 0) continue;
+					int stateIdx = stops[pos] * lines + posLine;
+					if (reachedAfter && representative.allowsPickup(pos)) {
+						boardableBits[stateIdx >>> 6] |= (1L << stateIdx);
+						anyBoardable = true;
 					}
-				} else {
-					for (int board = 0; board < stops.length; board += 1) {
-						if (!representative.allowsPickup(board)) continue;
-						int line = timetable.patternLine(pattern, board);
-						if (line < 0) continue;
-						for (int alight = board + 1; alight < stops.length; alight += 1) {
-							if (representative.allowsDropOff(alight)
-								&& remaining[stops[alight] * lines + line] <= prevLimit) {
-								int stateIdx = stops[board] * lines + line;
-								boardableBits[stateIdx >>> 6] |= (1L << stateIdx);
-								anyBoardable = true;
-								break;
-							}
-						}
+					if (!reachedAfter && representative.allowsDropOff(pos) && remaining[stateIdx] <= prevLimit) {
+						reachedAfter = true;
 					}
 				}
 			}

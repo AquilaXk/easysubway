@@ -131,7 +131,7 @@ final class RaptorForwardRoundScanner {
 					null
 				);
 			}
-			workspace.setTargetStation(destination, timetable.destinationLowerBounds(destination));
+			workspace.setTargetStation(destination, targetLowerBounds(timetable, destination, realtimeOverlay));
 			for (int pattern : timetable.patternsByStop(origin)) {
 				int[] stops = timetable.patternStops(pattern);
 				for (ScheduledTrip trip : activeServiceDay.tripsByPattern(pattern)) {
@@ -204,7 +204,7 @@ final class RaptorForwardRoundScanner {
 			if (origin < 0 || destination < 0) {
 				return new ScanResult(input.serviceDay(), JourneyAlternatives.Selection.empty(), scanMetrics(workspace));
 			}
-			int[] lowerBounds = timetable.destinationLowerBounds(destination);
+			int[] lowerBounds = targetLowerBounds(timetable, destination, realtimeOverlay);
 			workspace.setTargetStation(destination, lowerBounds);
 			workspace.improveOrigin(origin, input.readyAtSeconds());
 
@@ -213,6 +213,18 @@ final class RaptorForwardRoundScanner {
 		} finally {
 			workspacePool.release(workspace);
 		}
+	}
+
+	private static int[] targetLowerBounds(
+		RaptorCompiledTimetable timetable,
+		int destination,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+		if (realtimeOverlay.hasNegativeDurationDelta()) {
+			return RaptorLowerBoundCalculator.computeProfileLowerBounds(
+				timetable, destination, List.of(realtimeOverlay));
+		}
+		return timetable.destinationLowerBounds(destination);
 	}
 
 	private static void scanMarkedRounds(

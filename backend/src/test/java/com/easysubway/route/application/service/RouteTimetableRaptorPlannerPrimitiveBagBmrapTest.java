@@ -278,8 +278,8 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 		int destIdx = compiledFp.stationIndex(DESTINATION);
 		int[] lbFp = RaptorLowerBoundCalculator.computeStationLowerBounds(compiledFp, destIdx);
 		int branchIdx = compiledFp.stationIndex("sta-branch");
-		// sta-branch -> DESTINATION 도보 300초 연결선이 존재하므로 lb는 300이어야 함
-		assertThat(lbFp[branchIdx]).isEqualTo(300);
+		// sta-branch -> DESTINATION 역 밖 도보 연결은 보행 속도(FAST 등)에 따라 기준 시간보다 짧을 수 있어 하한은 0이어야 함
+		assertThat(lbFp[branchIdx]).isZero();
 
 		// 3. 미존재 패턴의 주행시간 조회 및 out-of-range footpathsToStation
 		assertThat(compiled.minPatternRunningTime(9999, 0, 1)).isEqualTo(Integer.MAX_VALUE / 2);
