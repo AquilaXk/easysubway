@@ -588,13 +588,69 @@ class JdbcPushNotificationOutboxRepositoryTest {
 			.contains("ORDER BY processing_claimed_at ASC, created_at ASC")
 			.contains("LIMIT ?")
 			.contains("FOR UPDATE SKIP LOCKED")
-			.contains("RETURNING *")
+			.contains("RETURNING notification_id")
+			.doesNotContain("RETURNING *")
 			.doesNotContain("WITH pending_candidates AS");
 
 		executedSql.clear();
 		pgRepository.loadPendingPushNotifications("user-1");
 		assertThat(executedSql).hasSize(1);
 		assertThat(executedSql.getFirst()).doesNotContain("FOR UPDATE SKIP LOCKED");
+	}
+
+	@Test
+	@DisplayName("PostgreSQL savePendingPushNotificationsIfAbsent는 unnest CTE 단일 왕복으로 청크 처리하고 충돌 행만 반환한다")
+	void savesPendingBatchWithPostgresqlUnnestCte() throws Exception {
+		var existing = notification(
+			"push-pg-0", "user-1", PushNotificationType.REPORT_STATUS, PushNotificationStatus.SENT, 8);
+		List<String> executedSql = new ArrayList<>();
+		java.util.concurrent.atomic.AtomicInteger chunkCall = new java.util.concurrent.atomic.AtomicInteger();
+		java.sql.Connection connection = org.mockito.Mockito.mock(java.sql.Connection.class);
+		java.sql.PreparedStatement statement = org.mockito.Mockito.mock(java.sql.PreparedStatement.class);
+		java.sql.Array sqlArray = org.mockito.Mockito.mock(java.sql.Array.class);
+		org.mockito.Mockito.when(statement.getConnection()).thenReturn(connection);
+		org.mockito.Mockito.when(connection.createArrayOf(org.mockito.ArgumentMatchers.eq("varchar"), org.mockito.ArgumentMatchers.any()))
+			.thenReturn(sqlArray);
+		var pgJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(ConnectionCallback<T> action) {
+				return (T) JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> List<T> query(
+				String sql,
+				org.springframework.jdbc.core.PreparedStatementSetter pss,
+				RowMapper<T> rowMapper
+			) {
+				executedSql.add(sql);
+				try {
+					pss.setValues(statement);
+				} catch (java.sql.SQLException exception) {
+					throw new IllegalStateException(exception);
+				}
+				// 첫 호출은 무충돌(빈 목록), 두 번째 호출은 existing 충돌 1건 반환
+				return chunkCall.getAndIncrement() == 0 ? List.of() : List.of((T) existing);
+			}
+		};
+		var pgRepository = new JdbcPushNotificationOutboxRepository(pgJdbc);
+
+		// 1) 무충돌 2건 -> 1회 unnest 쿼리, 원본 그대로 반환
+		var n0 = notification("push-pg-0", "user-1", PushNotificationType.REPORT_STATUS, 9);
+		var n1 = notification("push-pg-1", "user-1", PushNotificationType.REPORT_STATUS, 10);
+		assertThat(pgRepository.savePendingPushNotificationsIfAbsent(List.of(n0, n1)))
+			.containsExactly(n0, n1);
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst())
+			.contains("FROM unnest(")
+			.contains("ON CONFLICT (notification_id) DO NOTHING")
+			.contains("RETURNING notification_id");
+
+		// 2) 충돌 1건 포함 -> 기존 SENT 행으로 치환, 비충돌 행 유지
+		assertThat(pgRepository.savePendingPushNotificationsIfAbsent(List.of(n0, n1)))
+			.containsExactly(existing, n1);
 	}
 
 	private static com.easysubway.notification.application.port.in.PushNotificationHistoryQuery query(

@@ -15,6 +15,7 @@ import com.easysubway.notification.domain.PushNotificationFailureReasonCount;
 import com.easysubway.notification.domain.PushNotificationStatus;
 import com.easysubway.notification.domain.PushNotificationType;
 import com.easysubway.user.application.port.out.DeleteUserPushNotificationPort;
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -157,7 +158,16 @@ public class JdbcPushNotificationOutboxRepository implements
 						ORDER BY created_at ASC, notification_id ASC
 						LIMIT ?
 					)
-					RETURNING *
+					RETURNING notification_id,
+						user_id,
+						platform,
+						device_token,
+						notification_type,
+						title,
+						body,
+						status,
+						failure_reason,
+						created_at
 					""",
 				this::mapPushNotification,
 				PushNotificationStatus.PROCESSING.name(),
@@ -318,49 +328,39 @@ public class JdbcPushNotificationOutboxRepository implements
 		if (notifications.size() == 1) {
 			return List.of(savePendingPushNotificationIfAbsent(notifications.getFirst()));
 		}
-		String insertSql = databaseDialect == JdbcDatabaseDialect.H2
-			? """
-				INSERT INTO push_notification_outbox (
-					notification_id, user_id, platform, device_token, notification_type,
-					title, body, status, failure_reason, processing_claimed_at, created_at
-				)
-				SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-				WHERE NOT EXISTS (
-					SELECT 1 FROM push_notification_outbox WHERE notification_id = ?
-				)
-				"""
-			: """
-				INSERT INTO push_notification_outbox (
-					notification_id, user_id, platform, device_token, notification_type,
-					title, body, status, failure_reason, processing_claimed_at, created_at
-				)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT (notification_id) DO NOTHING
-				""";
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
+			return savePendingPushNotificationsIfAbsentWithPostgresql(notifications);
+		}
+		String insertSql = """
+			INSERT INTO push_notification_outbox (
+				notification_id, user_id, platform, device_token, notification_type,
+				title, body, status, failure_reason, processing_claimed_at, created_at
+			)
+			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			WHERE NOT EXISTS (
+				SELECT 1 FROM push_notification_outbox WHERE notification_id = ?
+			)
+			""";
 		List<String> conflictedIds = new ArrayList<>();
 		for (int start = 0; start < notifications.size(); start += BULK_BATCH_CHUNK_SIZE) {
 			List<PushNotification> chunk = notifications.subList(
 				start, Math.min(start + BULK_BATCH_CHUNK_SIZE, notifications.size()));
 			List<Object[]> batchArgs = new ArrayList<>(chunk.size());
 			for (PushNotification notification : chunk) {
-				if (databaseDialect == JdbcDatabaseDialect.H2) {
-					batchArgs.add(new Object[] {
-						notification.notificationId(),
-						notification.userId(),
-						notification.platform().name(),
-						notification.deviceToken(),
-						notification.type().name(),
-						notification.title(),
-						notification.body(),
-						notification.status().name(),
-						notification.failureReason(),
-						null,
-						notification.createdAt(),
-						notification.notificationId()
-					});
-				} else {
-					batchArgs.add(pushNotificationParameters(notification));
-				}
+				batchArgs.add(new Object[] {
+					notification.notificationId(),
+					notification.userId(),
+					notification.platform().name(),
+					notification.deviceToken(),
+					notification.type().name(),
+					notification.title(),
+					notification.body(),
+					notification.status().name(),
+					notification.failureReason(),
+					null,
+					notification.createdAt(),
+					notification.notificationId()
+				});
 			}
 			int[] counts = jdbcTemplate.batchUpdate(insertSql, batchArgs);
 			for (int index = 0; index < chunk.size(); index++) {
@@ -375,6 +375,148 @@ public class JdbcPushNotificationOutboxRepository implements
 		Map<String, PushNotification> existingById = new LinkedHashMap<>(conflictedIds.size());
 		for (PushNotification existing : loadPushNotificationsByIds(conflictedIds)) {
 			existingById.put(existing.notificationId(), existing);
+		}
+		List<PushNotification> resolved = new ArrayList<>(notifications.size());
+		for (PushNotification notification : notifications) {
+			resolved.add(existingById.getOrDefault(notification.notificationId(), notification));
+		}
+		return resolved;
+	}
+
+	private static final String POSTGRESQL_UNNEST_INSERT_IF_ABSENT_SQL = """
+		WITH input(
+			notification_id,
+			user_id,
+			platform,
+			device_token,
+			notification_type,
+			title,
+			body,
+			status,
+			failure_reason,
+			created_at_text
+		) AS (
+			SELECT *
+			FROM unnest(
+				?::varchar[],
+				?::varchar[],
+				?::varchar[],
+				?::varchar[],
+				?::varchar[],
+				?::varchar[],
+				?::varchar[],
+				?::varchar[],
+				?::varchar[],
+				?::varchar[]
+			)
+		),
+		inserted AS (
+			INSERT INTO push_notification_outbox (
+				notification_id,
+				user_id,
+				platform,
+				device_token,
+				notification_type,
+				title,
+				body,
+				status,
+				failure_reason,
+				processing_claimed_at,
+				created_at
+			)
+			SELECT notification_id,
+				user_id,
+				platform,
+				device_token,
+				notification_type,
+				title,
+				body,
+				status,
+				failure_reason,
+				NULL,
+				created_at_text::timestamp
+			FROM input
+			ON CONFLICT (notification_id) DO NOTHING
+			RETURNING notification_id
+		)
+		SELECT o.notification_id,
+			o.user_id,
+			o.platform,
+			o.device_token,
+			o.notification_type,
+			o.title,
+			o.body,
+			o.status,
+			o.failure_reason,
+			o.created_at
+		FROM push_notification_outbox o
+		WHERE o.notification_id IN (SELECT notification_id FROM input)
+			AND NOT EXISTS (
+				SELECT 1
+				FROM inserted ins
+				WHERE ins.notification_id = o.notification_id
+			)
+		""";
+
+	private List<PushNotification> savePendingPushNotificationsIfAbsentWithPostgresql(
+		List<PushNotification> notifications
+	) {
+		Map<String, PushNotification> existingById = null;
+		for (int start = 0; start < notifications.size(); start += BULK_BATCH_CHUNK_SIZE) {
+			List<PushNotification> chunk = notifications.subList(
+				start, Math.min(start + BULK_BATCH_CHUNK_SIZE, notifications.size()));
+			int size = chunk.size();
+			String[] notificationIds = new String[size];
+			String[] userIds = new String[size];
+			String[] platforms = new String[size];
+			String[] deviceTokens = new String[size];
+			String[] types = new String[size];
+			String[] titles = new String[size];
+			String[] bodies = new String[size];
+			String[] statuses = new String[size];
+			String[] failureReasons = new String[size];
+			String[] createdAts = new String[size];
+			for (int i = 0; i < size; i++) {
+				PushNotification item = chunk.get(i);
+				notificationIds[i] = item.notificationId();
+				userIds[i] = item.userId();
+				platforms[i] = item.platform().name();
+				deviceTokens[i] = item.deviceToken();
+				types[i] = item.type().name();
+				titles[i] = item.title();
+				bodies[i] = item.body();
+				statuses[i] = item.status().name();
+				failureReasons[i] = item.failureReason();
+				createdAts[i] = item.createdAt().toString();
+			}
+			List<PushNotification> conflicts = jdbcTemplate.query(
+				POSTGRESQL_UNNEST_INSERT_IF_ABSENT_SQL,
+				ps -> {
+					Connection connection = ps.getConnection();
+					ps.setArray(1, connection.createArrayOf("varchar", notificationIds));
+					ps.setArray(2, connection.createArrayOf("varchar", userIds));
+					ps.setArray(3, connection.createArrayOf("varchar", platforms));
+					ps.setArray(4, connection.createArrayOf("varchar", deviceTokens));
+					ps.setArray(5, connection.createArrayOf("varchar", types));
+					ps.setArray(6, connection.createArrayOf("varchar", titles));
+					ps.setArray(7, connection.createArrayOf("varchar", bodies));
+					ps.setArray(8, connection.createArrayOf("varchar", statuses));
+					ps.setArray(9, connection.createArrayOf("varchar", failureReasons));
+					ps.setArray(10, connection.createArrayOf("varchar", createdAts));
+				},
+				this::mapPushNotification
+			);
+			if (!conflicts.isEmpty()) {
+				if (existingById == null) {
+					existingById = new LinkedHashMap<>(conflicts.size());
+				}
+				for (PushNotification conflict : conflicts) {
+					existingById.put(conflict.notificationId(), conflict);
+				}
+			}
+		}
+		if (existingById == null) {
+			return List.copyOf(notifications);
 		}
 		List<PushNotification> resolved = new ArrayList<>(notifications.size());
 		for (PushNotification notification : notifications) {

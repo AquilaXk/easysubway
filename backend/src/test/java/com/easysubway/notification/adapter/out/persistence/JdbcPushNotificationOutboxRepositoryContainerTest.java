@@ -6,7 +6,6 @@ import com.easysubway.notification.domain.DevicePlatform;
 import com.easysubway.notification.domain.PushNotification;
 import com.easysubway.notification.domain.PushNotificationStatus;
 import com.easysubway.notification.domain.PushNotificationType;
-import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -17,10 +16,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementSetter;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -38,23 +41,34 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 	private static final PostgreSQLContainer<?> POSTGRES =
 		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
 
-	@Test
-	@DisplayName("idempotent 대기 알림 저장은 같은 트랜잭션 안에서 중복 키 예외 없이 기존 알림을 반환한다")
-	void savePendingPushNotificationIfAbsentDoesNotAbortPostgresqlTransaction() {
-		var dataSource = new DriverManagerDataSource(
+	private static DriverManagerDataSource sharedDataSource;
+
+	@BeforeAll
+	static void migrateOnce() {
+		sharedDataSource = new DriverManagerDataSource(
 			POSTGRES.getJdbcUrl(),
 			POSTGRES.getUsername(),
 			POSTGRES.getPassword()
 		);
 		Flyway.configure()
 			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
+			.dataSource(sharedDataSource)
 			.locations("classpath:db/migration/postgresql")
 			.load()
 			.migrate();
-		var jdbcTemplate = new JdbcTemplate(dataSource);
+	}
+
+	@BeforeEach
+	void cleanOutbox() {
+		new JdbcTemplate(sharedDataSource).update("DELETE FROM push_notification_outbox");
+	}
+
+	@Test
+	@DisplayName("idempotent 대기 알림 저장은 같은 트랜잭션 안에서 중복 키 예외 없이 기존 알림을 반환한다")
+	void savePendingPushNotificationIfAbsentDoesNotAbortPostgresqlTransaction() {
+		var jdbcTemplate = new JdbcTemplate(sharedDataSource);
 		var repository = new JdbcPushNotificationOutboxRepository(jdbcTemplate);
-		var transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+		var transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(sharedDataSource));
 		var pendingNotification = notification("push-postgres-idempotent", PushNotificationStatus.PENDING);
 		var sentNotification = notification("push-postgres-idempotent", PushNotificationStatus.SENT);
 		repository.savePushNotification(sentNotification);
@@ -77,8 +91,8 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 	}
 
 	@Test
-	@DisplayName("PostgreSQL reWriteBatchedInserts=true 배치 저장은 SUCCESS_NO_INFO(-2) 반환 시 500건 청크로 재조회한다")
-	void savePendingPushNotificationsIfAbsentChunksReloadUnderPostgresqlReWriteBatchedInserts() {
+	@DisplayName("PostgreSQL reWriteBatchedInserts=true 환경에서 배치 저장은 unnest CTE 단일 왕복으로 처리해 불필요한 IN 재조회를 없앤다")
+	void savePendingPushNotificationsIfAbsentUsesSingleRoundTripUnnestUnderReWriteBatchedInserts() {
 		var dataSource = new DriverManagerDataSource(
 			POSTGRES.getJdbcUrl(),
 			POSTGRES.getUsername(),
@@ -87,21 +101,16 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 		var properties = new Properties();
 		properties.setProperty("reWriteBatchedInserts", "true");
 		dataSource.setConnectionProperties(properties);
-		Flyway.configure()
-			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
 
-		List<int[]> observedBatchCounts = new ArrayList<>();
+		AtomicInteger unnestChunkQueries = new AtomicInteger();
 		List<Integer> observedInPlaceholderCounts = new ArrayList<>();
 		var recordingJdbcTemplate = new JdbcTemplate(dataSource) {
 			@Override
-			public int[] batchUpdate(String sql, List<Object[]> batchArgs) {
-				int[] counts = super.batchUpdate(sql, batchArgs);
-				observedBatchCounts.add(counts);
-				return counts;
+			public <T> List<T> query(String sql, PreparedStatementSetter pss, RowMapper<T> rowMapper) {
+				if (sql.contains("FROM unnest(")) {
+					unnestChunkQueries.incrementAndGet();
+				}
+				return super.query(sql, pss, rowMapper);
 			}
 
 			@Override
@@ -124,17 +133,9 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 
 		List<PushNotification> resolved = repository.savePendingPushNotificationsIfAbsent(batch);
 
-		// pgjdbc reWriteBatchedInserts=true는 2의 거듭제곱 단위로 묶는다(500=128*3+64+32+16+4 -> 전원 -2, 5=4+1 -> 앞 4건 -2·마지막 1건 1).
-		assertThat(observedBatchCounts).hasSize(2);
-		assertThat(observedBatchCounts.getFirst()).hasSize(500).containsOnly(Statement.SUCCESS_NO_INFO);
-		assertThat(observedBatchCounts.getLast()).containsExactly(
-			Statement.SUCCESS_NO_INFO,
-			Statement.SUCCESS_NO_INFO,
-			Statement.SUCCESS_NO_INFO,
-			Statement.SUCCESS_NO_INFO,
-			1
-		);
-		assertThat(observedInPlaceholderCounts).containsExactly(500, 4);
+		// 505건은 500 + 5 = 2회 unnest CTE로 끝나며 기존 reWriteBatchedInserts(-2)로 인한 전량 IN 재조회가 0건이다.
+		assertThat(unnestChunkQueries.get()).isEqualTo(2);
+		assertThat(observedInPlaceholderCounts).isEmpty();
 		assertThat(resolved).hasSize(505);
 		assertThat(resolved.getFirst()).isEqualTo(alreadySent);
 		assertThat(resolved.get(503).notificationId()).isEqualTo("push-pg-batch-503");
@@ -151,20 +152,9 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 	@Test
 	@DisplayName("PostgreSQL 동시 배치 클레임은 트랜잭션 잠금 중인 행을 건너뛰어 같은 행을 두 번 잡지 않는다")
 	void concurrentClaimBatchesOnPostgreSqlDoNotClaimSameRows() throws Exception {
-		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
-		);
-		Flyway.configure()
-			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
-		var jdbcTemplate = new JdbcTemplate(dataSource);
+		var jdbcTemplate = new JdbcTemplate(sharedDataSource);
 		var repository = new JdbcPushNotificationOutboxRepository(jdbcTemplate);
-		var transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+		var transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(sharedDataSource));
 		for (int index = 0; index < 4; index++) {
 			repository.savePushNotification(new PushNotification(
 				"push-pg-concurrent-" + index,
