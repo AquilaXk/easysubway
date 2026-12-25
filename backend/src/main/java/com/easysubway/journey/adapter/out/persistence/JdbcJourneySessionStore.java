@@ -65,6 +65,12 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 		Instant now,
 		Session session
 	) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
+			if (shouldRunExpiredCleanup(now.toEpochMilli())) {
+				cleanupExpiredPostgresql(Timestamp.from(now));
+			}
+			return claimNonceAndSaveSessionPostgresql(nonceSha256, nonceExpiresAt, now, session);
+		}
 		Boolean claimed = transactions.execute(status -> {
 			if (shouldRunExpiredCleanup(now.toEpochMilli())) {
 				Timestamp cutoff = Timestamp.from(now);
@@ -95,7 +101,7 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 					CLEANUP_BATCH_SIZE
 				);
 			}
-			if (!claimNonce(nonceSha256, nonceExpiresAt, now)) {
+			if (!claimNonceWithSavepoint(nonceSha256, nonceExpiresAt, now)) {
 				return false;
 			}
 			jdbcTemplate.update(
@@ -110,19 +116,66 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 		return Boolean.TRUE.equals(claimed);
 	}
 
-	private boolean claimNonce(String nonceSha256, Instant nonceExpiresAt, Instant now) {
-		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
-			return jdbcTemplate.update(
-				"""
+	private void cleanupExpiredPostgresql(Timestamp cutoff) {
+		jdbcTemplate.update(
+			"""
+				DELETE FROM journey_v3_nonce_claims
+				WHERE nonce_sha256 IN (
+					SELECT nonce_sha256
+					FROM journey_v3_nonce_claims
+					WHERE expires_at <= ?
+					LIMIT ?
+					FOR UPDATE SKIP LOCKED
+				)
+				""",
+			cutoff,
+			CLEANUP_BATCH_SIZE
+		);
+		jdbcTemplate.update(
+			"""
+				DELETE FROM journey_v3_sessions
+				WHERE token_sha256 IN (
+					SELECT token_sha256
+					FROM journey_v3_sessions
+					WHERE expires_at <= ?
+					LIMIT ?
+					FOR UPDATE SKIP LOCKED
+				)
+				""",
+			cutoff,
+			CLEANUP_BATCH_SIZE
+		);
+	}
+
+	private boolean claimNonceAndSaveSessionPostgresql(
+		String nonceSha256,
+		Instant nonceExpiresAt,
+		Instant now,
+		Session session
+	) {
+		return jdbcTemplate.update(
+			"""
+				WITH claimed AS (
 					INSERT INTO journey_v3_nonce_claims (nonce_sha256, claimed_at, expires_at)
 					VALUES (?, ?, ?)
 					ON CONFLICT (nonce_sha256) DO NOTHING
-					""",
-				nonceSha256,
-				Timestamp.from(now),
-				Timestamp.from(nonceExpiresAt)
-			) == 1;
-		}
+					RETURNING 1
+				)
+				INSERT INTO journey_v3_sessions (token_sha256, scope, issued_at, expires_at)
+				SELECT ?, ?, ?, ?
+				FROM claimed
+				""",
+			nonceSha256,
+			Timestamp.from(now),
+			Timestamp.from(nonceExpiresAt),
+			session.tokenSha256(),
+			session.scope(),
+			Timestamp.from(session.issuedAt()),
+			Timestamp.from(session.expiresAt())
+		) == 1;
+	}
+
+	private boolean claimNonceWithSavepoint(String nonceSha256, Instant nonceExpiresAt, Instant now) {
 		return Boolean.TRUE.equals(jdbcTemplate.execute((ConnectionCallback<Boolean>) connection -> {
 			Savepoint savepoint = connection.setSavepoint();
 			try (PreparedStatement statement = connection.prepareStatement(

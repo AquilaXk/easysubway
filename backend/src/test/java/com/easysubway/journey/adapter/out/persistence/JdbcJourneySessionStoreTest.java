@@ -400,6 +400,51 @@ class JdbcJourneySessionStoreTest {
 	}
 
 	@Test
+	@DisplayName("PostgreSQL claimNonceAndSaveSession은 단일 CTE로 발급하고 만료 정리는 SKIP LOCKED로 분리한다")
+	void usesSingleCteAndSkipLockedCleanupOnPostgreSql() throws Exception {
+		DataSource dataSource = mock(DataSource.class);
+		Connection connection = mock(Connection.class);
+		DatabaseMetaData metaData = mock(DatabaseMetaData.class);
+		PreparedStatement statement = mock(PreparedStatement.class);
+		List<String> executedSql = new ArrayList<>();
+
+		when(dataSource.getConnection()).thenReturn(connection);
+		when(connection.getMetaData()).thenReturn(metaData);
+		when(metaData.getDatabaseProductName()).thenReturn("PostgreSQL");
+		when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+			executedSql.add(invocation.getArgument(0));
+			return statement;
+		});
+		when(statement.executeUpdate()).thenReturn(0, 0, 1, 1, 0);
+
+		var pgStore = new JdbcJourneySessionStore(dataSource, Duration.ofSeconds(5));
+		var session = new Session(TOKEN_HASH, "journey:v3", NOW, NOW.plusSeconds(600));
+
+		// 1) 첫 호출: SKIP LOCKED 만료 정리 2회 + 단일 CTE 발급 1회 = 3문장
+		assertThat(pgStore.claimNonceAndSaveSession(NONCE_HASH, NOW.plusSeconds(120), NOW, session)).isTrue();
+		assertThat(executedSql).hasSize(3);
+		assertThat(executedSql.get(0)).contains("DELETE FROM journey_v3_nonce_claims").contains("FOR UPDATE SKIP LOCKED");
+		assertThat(executedSql.get(1)).contains("DELETE FROM journey_v3_sessions").contains("FOR UPDATE SKIP LOCKED");
+		assertThat(executedSql.get(2))
+			.contains("WITH claimed AS")
+			.contains("ON CONFLICT (nonce_sha256) DO NOTHING")
+			.contains("INSERT INTO journey_v3_sessions");
+
+		// 2) cleanup interval 내 호출: 단일 CTE 1문장만 실행 (0 DELETE, 0 명시 트랜잭션)
+		executedSql.clear();
+		assertThat(pgStore.claimNonceAndSaveSession("11".repeat(32), NOW.plusSeconds(121), NOW.plusSeconds(1), session))
+			.isTrue();
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst()).contains("WITH claimed AS");
+
+		// 3) 중복 nonce: CTE 반환 행 0 -> false
+		executedSql.clear();
+		assertThat(pgStore.claimNonceAndSaveSession(NONCE_HASH, NOW.plusSeconds(122), NOW.plusSeconds(2), session))
+			.isFalse();
+		assertThat(executedSql).hasSize(1);
+	}
+
+	@Test
 	@DisplayName("production repository는 Spring persistence advisor가 proxy할 수 있다")
 	void remainsProxyableInProductionProfiles() {
 		assertThat(Modifier.isFinal(JdbcJourneySessionStore.class.getModifiers())).isFalse();
