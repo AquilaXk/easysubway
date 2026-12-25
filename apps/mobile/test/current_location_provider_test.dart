@@ -7,6 +7,8 @@ import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/stations/data/current_location_provider.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
+import 'package:easysubway_mobile/mobile_error_reporter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -250,6 +252,67 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('현재 위치 제공자는 기본 로케일 해석 시 시스템 언어 오류 문구를 쓴다', () async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.localesTestValue = const [Locale('ja')];
+    addTearDown(binding.platformDispatcher.clearLocalesTestValue);
+    const channel = MethodChannel('test/current-location-system-locale');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'locationDisabled');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final provider = MethodChannelCurrentLocationProvider(channel: channel);
+
+    await expectLater(
+      provider.currentLocation(),
+      throwsA(
+        isA<CurrentLocationException>().having(
+          (error) => error.message,
+          'message',
+          lookupAppLocalizations(const Locale('ja')).searchLocationDisabled,
+        ),
+      ),
+    );
+  });
+
+  test('현재 위치 제공자는 예상 밖 응답 오류를 보고하고 현재 로케일 문구로 실패한다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('test/current-location-unexpected-error');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return {
+        'latitude': 37.3028,
+        'longitude': 126.8665,
+        'measuredAtMillis': double.infinity,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final localized = lookupAppLocalizations(const Locale('en'));
+    final provider = MethodChannelCurrentLocationProvider(
+      channel: channel,
+      l10nResolver: () async => localized,
+    );
+    final reported = <FlutterErrorDetails>[];
+
+    await runWithMobileErrorReporter(reported.add, () async {
+      await expectLater(
+        provider.currentLocation(),
+        throwsA(
+          isA<CurrentLocationException>().having(
+            (error) => error.message,
+            'message',
+            localized.searchLocationCheckFailed,
+          ),
+        ),
+      );
+    });
+
+    expect(reported, hasLength(1));
   });
 
   test('현재 위치 제공자는 위치 설정 열기를 네이티브 채널에 요청한다', () async {
