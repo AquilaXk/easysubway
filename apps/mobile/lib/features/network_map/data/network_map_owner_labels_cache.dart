@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show Rect;
@@ -15,6 +16,7 @@ typedef _DecodedOwnerLabelsSidecar = ({
 // 5권역 결합 sidecar는 process 생애주기 동안 바뀌지 않으므로 한 번의 Future를
 // 공유한다. 로드 실패 시 Future만 비워 다음 마운트에서 재시도한다.
 Future<_DecodedOwnerLabelsSidecar>? _sharedSidecarFuture;
+bool _hasFailedRetainedSidecarPrefetch = false;
 
 // 완료된 값은 캔버스 첫 build가 동기로 읽어 초기 카메라 줌 팝을 피한다.
 Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>?
@@ -56,14 +58,20 @@ Future<_DecodedOwnerLabelsSidecar> _loadNetworkMapOwnerSidecar({
       .then((payload) {
         _sharedOwnerLabelsByRegionValue = payload.labels;
         _sharedOwnerLogoObstaclesByRegionValue = payload.logoObstacles;
+        _hasFailedRetainedSidecarPrefetch = false;
         return payload;
       })
       .catchError((Object error, StackTrace stackTrace) {
-        if (clearOnError && identical(_sharedSidecarFuture, pending)) {
-          _sharedSidecarFuture = null;
+        if (identical(_sharedSidecarFuture, pending)) {
+          if (clearOnError) {
+            _sharedSidecarFuture = null;
+          } else {
+            _hasFailedRetainedSidecarPrefetch = true;
+          }
         }
         Error.throwWithStackTrace(error, stackTrace);
       });
+  _hasFailedRetainedSidecarPrefetch = false;
   _sharedSidecarFuture = pending;
   return pending;
 }
@@ -79,6 +87,24 @@ prefetchNetworkMapOwnerLabelsByRegion({
     bundle: bundle,
     clearOnError: false,
   ).then((payload) => payload.labels);
+}
+
+/// 화면 마운트 시점의 선행 로드 래퍼.
+/// 이미 진행 중이거나 실패가 유지된 Future가 있으면 중복 호출을 생략하고,
+/// 실패해도 첫 캔버스 소비자가 같은 시도의 오류를 리포팅·무효화하거나
+/// [clearFailedNetworkMapOwnerLabelsPrefetch]가 비울 때까지 Future를 유지한다.
+void prefetchNetworkMapOwnerLabelsSidecar({
+  @visibleForTesting AssetBundle? bundle,
+}) {
+  if (_sharedSidecarFuture != null) {
+    return;
+  }
+  unawaited(
+    prefetchNetworkMapOwnerLabelsByRegion(bundle: bundle).catchError(
+      (Object _, StackTrace _) =>
+          const <String, Map<String, List<RouteMapOwnerLabelEntry>>>{},
+    ),
+  );
 }
 
 Future<Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>>
@@ -102,11 +128,19 @@ Future<Map<String, List<Rect>>> loadNetworkMapOwnerLogoObstacleRectsByRegion({
 
 void invalidateNetworkMapOwnerLabelsLoad() {
   _sharedSidecarFuture = null;
+  _hasFailedRetainedSidecarPrefetch = false;
+}
+
+void clearFailedNetworkMapOwnerLabelsPrefetch() {
+  if (_hasFailedRetainedSidecarPrefetch) {
+    invalidateNetworkMapOwnerLabelsLoad();
+  }
 }
 
 @visibleForTesting
 void resetNetworkMapOwnerLabelsCacheForTest() {
   _sharedSidecarFuture = null;
+  _hasFailedRetainedSidecarPrefetch = false;
   _sharedOwnerLabelsByRegionValue = null;
   _sharedOwnerLogoObstaclesByRegionValue = null;
 }

@@ -25,8 +25,6 @@ import '../features/network_map/domain/network_map_edge_topology.dart';
 import '../features/network_map/domain/network_map_models.dart';
 import '../features/network_map/domain/route_map_line_choices.dart';
 import '../features/network_map/domain/route_map_min_scale.dart';
-import '../features/network_map/domain/route_map_owner_labels.dart';
-import '../features/network_map/domain/route_map_owner_nodes.dart';
 import '../features/network_map/presentation/nearby_data_source_toggle.dart';
 import '../features/network_map/presentation/network_map_chrome_controls.dart';
 import '../features/network_map/presentation/network_map_canvas.dart';
@@ -288,18 +286,9 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
     // 바이트 읽기와 결과 대입만 남는다.
     //
     // 실패는 캔버스의 _loadOwnerLabels가 리포팅·재시도를 담당하므로 여기서는
-    // 삼킨다(중복 리포트 방지).
-    unawaited(
-      prefetchNetworkMapOwnerLabelsByRegion().catchError(
-        (Object _, StackTrace _) =>
-            const <String, Map<String, List<RouteMapOwnerLabelEntry>>>{},
-      ),
-    );
-    unawaited(
-      loadNetworkMapOwnerNodesByRegion().catchError(
-        (Object _, StackTrace _) => const <String, RouteMapOwnerNodesLookup>{},
-      ),
-    );
+    // 삼킨다(중복 리포트·동일 마운트 중복 로드 방지).
+    prefetchNetworkMapOwnerLabelsSidecar();
+    prefetchNetworkMapOwnerNodesSidecar();
   }
 
   /// #2109 Fix: 풀페이지 검색(햄버거 메뉴 경유) 결과 탭으로 반환된
@@ -501,6 +490,8 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
 
   @override
   void dispose() {
+    clearFailedNetworkMapOwnerLabelsPrefetch();
+    clearFailedNetworkMapOwnerNodesPrefetch();
     _nearbyLookupMessageTimer?.cancel();
     widget.regionBridge?.detach();
     widget.routeDraftController.removeListener(_handleDraftChangedForSearch);
