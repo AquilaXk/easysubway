@@ -31,8 +31,8 @@
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "d9c1999bf39b208b163de4a1ddbcd901e168e2d379989324764d566258adbafc",
-        "fanInSha256": "bef886521df5f0f8dae452fa3fd6162747d4147bafb83d37cf578eb6eeca2402",
+        "sha256": "382980e53624a1a5184acf3910682c325970c5bd4d00ff3435f84184fbddc52a",
+        "fanInSha256": "1a17fb2c7216b85ba79387e256de9d681739ad819a98807cb51a934d4315fe27",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
         "sourceSetSha256": "9f7e98e747fa6d5d908fd5f39e11cb52a3942aa6ec732a51d625d0de03fb8062",
         "regionalMatrixSha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421"
