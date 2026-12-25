@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Repository
 @Profile("prod | staging | release | prod-like")
@@ -22,8 +23,29 @@ public class JdbcRealtimeArrivalArchiveRepository implements RealtimeArrivalArch
 
 	static final int DELETE_BATCH_SIZE = 1_000;
 	private static final int MAX_DELETE_BATCHES = 100;
+	private static final String POSTGRESQL_DELETE_EXPIRED_SQL = """
+		DELETE FROM realtime_arrival_observations
+		WHERE id IN (
+			SELECT id
+			FROM realtime_arrival_observations
+			WHERE retained_until <= ?
+			LIMIT ?
+			FOR UPDATE SKIP LOCKED
+		)
+		""";
+	private static final String H2_DELETE_EXPIRED_SQL = """
+		DELETE FROM realtime_arrival_observations
+		WHERE id IN (
+			SELECT id
+			FROM realtime_arrival_observations
+			WHERE retained_until <= ?
+			LIMIT ?
+		)
+		""";
 
 	private final JdbcTemplate jdbcTemplate;
+	private final TransactionTemplate batchTransactions;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcRealtimeArrivalArchiveRepository(DataSource dataSource) {
@@ -31,7 +53,13 @@ public class JdbcRealtimeArrivalArchiveRepository implements RealtimeArrivalArch
 	}
 
 	JdbcRealtimeArrivalArchiveRepository(JdbcTemplate jdbcTemplate) {
+		this(jdbcTemplate, JdbcDatabaseDialect.perBatchTransactionTemplate(jdbcTemplate));
+	}
+
+	JdbcRealtimeArrivalArchiveRepository(JdbcTemplate jdbcTemplate, TransactionTemplate batchTransactions) {
 		this.jdbcTemplate = jdbcTemplate;
+		this.batchTransactions = batchTransactions;
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	@Override
@@ -71,7 +99,6 @@ public class JdbcRealtimeArrivalArchiveRepository implements RealtimeArrivalArch
 	}
 
 	@Override
-	@Transactional
 	public int deleteExpired(Instant now) {
 		return deleteExpired(now, DELETE_BATCH_SIZE, MAX_DELETE_BATCHES);
 	}
@@ -79,17 +106,13 @@ public class JdbcRealtimeArrivalArchiveRepository implements RealtimeArrivalArch
 	int deleteExpired(Instant now, int batchSize, int maxBatches) {
 		Objects.requireNonNull(now, "now must not be null");
 		OffsetDateTime cutoff = now.atOffset(ZoneOffset.UTC);
-		return JdbcDatabaseDialect.deleteInBatches(
+		String sql = databaseDialect == JdbcDatabaseDialect.POSTGRESQL
+			? POSTGRESQL_DELETE_EXPIRED_SQL
+			: H2_DELETE_EXPIRED_SQL;
+		return JdbcDatabaseDialect.deleteInBatchTransactions(
 			jdbcTemplate,
-			"""
-				DELETE FROM realtime_arrival_observations
-				WHERE id IN (
-					SELECT id
-					FROM realtime_arrival_observations
-					WHERE retained_until <= ?
-					LIMIT ?
-				)
-				""",
+			batchTransactions,
+			sql,
 			batchSize,
 			maxBatches,
 			cutoff

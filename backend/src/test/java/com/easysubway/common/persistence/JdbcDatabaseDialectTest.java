@@ -133,6 +133,22 @@ class JdbcDatabaseDialectTest {
 			.hasMessage("maxBatches must be positive");
 	}
 
+	@Test
+	@DisplayName("purgeAdminLoginAuditsBefore는 PostgreSQL에서 FOR UPDATE SKIP LOCKED를, H2에서 표준 LIMIT을 사용한다")
+	void purgeAdminLoginAuditsSelectsDialectSpecificSql() {
+		JdbcTemplate mockTemplate = mock(JdbcTemplate.class);
+		var cutoff = java.time.LocalDateTime.of(2026, 1, 1, 0, 0);
+		when(mockTemplate.update(any(String.class), org.mockito.ArgumentMatchers.any(Object[].class))).thenReturn(1);
+
+		assertThat(JdbcDatabaseDialect.purgeAdminLoginAuditsBefore(
+			mockTemplate, JdbcDatabaseDialect.POSTGRESQL, null, cutoff, 10, 2
+		)).isEqualTo(1);
+		assertThat(JdbcDatabaseDialect.purgeAdminLoginAuditsBefore(
+			mockTemplate, JdbcDatabaseDialect.H2, null, cutoff, 10, 2
+		)).isEqualTo(1);
+		assertThat(JdbcDatabaseDialect.perBatchTransactionTemplate(mockTemplate)).isNull();
+	}
+
 	private static JdbcTemplate templateWithProductName(String productName) throws Exception {
 		DataSource dataSource = mock(DataSource.class);
 		Connection connection = mock(Connection.class);

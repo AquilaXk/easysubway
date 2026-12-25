@@ -223,6 +223,55 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 		}
 	}
 
+	@Test
+	@DisplayName("PostgreSQL purgeCompletedBefore는 90일 지난 SENT·FAILED 행만 배치·SKIP LOCKED로 삭제하고 PENDING 및 최근 행은 보존한다")
+	void purgeCompletedBeforeDeletesOnlyExpiredSentAndFailedRowsOnPostgresql() {
+		var jdbcTemplate = new JdbcTemplate(sharedDataSource);
+		var repository = new JdbcPushNotificationOutboxRepository(jdbcTemplate);
+		LocalDateTime cutoff = LocalDateTime.of(2026, 6, 1, 0, 0);
+
+		repository.savePushNotification(notificationAt("old-sent-1", PushNotificationStatus.SENT, cutoff.minusDays(5)));
+		repository.savePushNotification(notificationAt("old-sent-2", PushNotificationStatus.SENT, cutoff.minusDays(3)));
+		repository.savePushNotification(notificationAt("old-failed-1", PushNotificationStatus.FAILED, cutoff.minusDays(1), "TEMP"));
+		repository.savePushNotification(notificationAt("old-pending", PushNotificationStatus.PENDING, cutoff.minusDays(10)));
+		repository.savePushNotification(notificationAt("recent-sent", PushNotificationStatus.SENT, cutoff.plusDays(1)));
+
+		int deleted = repository.purgeCompletedBefore(cutoff, 2, 10);
+
+		assertThat(deleted).isEqualTo(3);
+		assertThat(repository.loadPushNotifications("anonymous-user-postgres"))
+			.extracting(PushNotification::notificationId)
+			.containsExactlyInAnyOrder("old-pending", "recent-sent");
+	}
+
+	private PushNotification notificationAt(
+		String notificationId,
+		PushNotificationStatus status,
+		LocalDateTime createdAt
+	) {
+		return notificationAt(notificationId, status, createdAt, null);
+	}
+
+	private PushNotification notificationAt(
+		String notificationId,
+		PushNotificationStatus status,
+		LocalDateTime createdAt,
+		String failureReason
+	) {
+		return new PushNotification(
+			notificationId,
+			"anonymous-user-postgres",
+			DevicePlatform.ANDROID,
+			"device-token-" + notificationId,
+			PushNotificationType.REPORT_STATUS,
+			"신고 처리 결과",
+			"제보해 주신 신고가 확인되어 시설 정보에 반영되었습니다.",
+			status,
+			failureReason,
+			createdAt
+		);
+	}
+
 	private PushNotification notification(String notificationId, PushNotificationStatus status) {
 		return new PushNotification(
 			notificationId,

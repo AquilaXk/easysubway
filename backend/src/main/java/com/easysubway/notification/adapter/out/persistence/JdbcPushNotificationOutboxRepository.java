@@ -47,6 +47,30 @@ public class JdbcPushNotificationOutboxRepository implements
 
 	private static final Duration PROCESSING_CLAIM_TIMEOUT = Duration.ofMinutes(5);
 	private static final int MAX_CLAIM_BATCH_SIZE = 1000;
+	public static final Duration COMPLETED_RETENTION = Duration.ofDays(90);
+	static final int RETENTION_DELETE_BATCH_SIZE = 1_000;
+	private static final int MAX_RETENTION_DELETE_BATCHES = 100;
+	private static final String POSTGRESQL_PURGE_COMPLETED_SQL = """
+		DELETE FROM push_notification_outbox
+		WHERE notification_id IN (
+			SELECT notification_id
+			FROM push_notification_outbox
+			WHERE status IN ('SENT', 'FAILED')
+				AND created_at < ?
+			LIMIT ?
+			FOR UPDATE SKIP LOCKED
+		)
+		""";
+	private static final String H2_PURGE_COMPLETED_SQL = """
+		DELETE FROM push_notification_outbox
+		WHERE notification_id IN (
+			SELECT notification_id
+			FROM push_notification_outbox
+			WHERE status IN ('SENT', 'FAILED')
+				AND created_at < ?
+			LIMIT ?
+		)
+		""";
 
 	private final JdbcTemplate jdbcTemplate;
 	private final JdbcDatabaseDialect databaseDialect;
@@ -798,6 +822,25 @@ public class JdbcPushNotificationOutboxRepository implements
 				WHERE user_id = ?
 				""",
 			userId
+		);
+	}
+
+	/** 완료(SENT·FAILED) 상태이면서 보관 기한({@link #COMPLETED_RETENTION})이 지난 알림을 배치별 트랜잭션으로 정리한다. */
+	public int purgeCompletedBefore(LocalDateTime cutoff) {
+		return purgeCompletedBefore(cutoff, RETENTION_DELETE_BATCH_SIZE, MAX_RETENTION_DELETE_BATCHES);
+	}
+
+	int purgeCompletedBefore(LocalDateTime cutoff, int batchSize, int maxBatches) {
+		String sql = databaseDialect == JdbcDatabaseDialect.POSTGRESQL
+			? POSTGRESQL_PURGE_COMPLETED_SQL
+			: H2_PURGE_COMPLETED_SQL;
+		return JdbcDatabaseDialect.deleteInBatchTransactions(
+			jdbcTemplate,
+			JdbcDatabaseDialect.perBatchTransactionTemplate(jdbcTemplate),
+			sql,
+			batchSize,
+			maxBatches,
+			cutoff
 		);
 	}
 

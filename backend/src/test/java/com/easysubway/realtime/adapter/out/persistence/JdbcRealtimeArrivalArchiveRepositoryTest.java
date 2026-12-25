@@ -243,6 +243,75 @@ class JdbcRealtimeArrivalArchiveRepositoryTest {
 			.isZero();
 	}
 
+	@Test
+	@DisplayName("deleteExpired는 메서드 전체 @Transactional 없이 배치별 독립 트랜잭션을 쓰고 PostgreSQL에서는 FOR UPDATE SKIP LOCKED를 사용한다")
+	void deleteExpiredUsesPerBatchTransactionsAndSkipLockedOnPostgresql() throws NoSuchMethodException {
+		assertThat(JdbcRealtimeArrivalArchiveRepository.class
+			.getMethod("deleteExpired", Instant.class)
+			.getAnnotation(Transactional.class))
+			.isNull();
+
+		// DataSource @Autowired 생성자 경로 검증
+		var dataSource = new DriverManagerDataSource(
+			"jdbc:h2:mem:realtime-arrival-archive-ctor-" + UUID.randomUUID()
+				+ ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+			"sa",
+			""
+		);
+		Flyway.configure().dataSource(dataSource).locations("classpath:db/migration/h2").load().migrate();
+		var autowiredRepo = new JdbcRealtimeArrivalArchiveRepository(dataSource);
+		autowiredRepo.saveAll(List.of(
+			observation(Instant.parse("2026-06-01T08:00:00Z"), Instant.parse("2026-07-01T08:00:00Z"))
+		));
+		assertThat(autowiredRepo.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"))).isEqualTo(1);
+
+		// PostgreSQL 방언 경로에서 FOR UPDATE SKIP LOCKED와 배치별 트랜잭션 실행 횟수를 검증한다.
+		var executedSql = new java.util.ArrayList<String>();
+		var batchTxCount = new java.util.concurrent.atomic.AtomicInteger();
+		var pgJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(org.springframework.jdbc.core.ConnectionCallback<T> action) {
+				return (T) com.easysubway.common.persistence.JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			public int update(String sql, Object... args) {
+				executedSql.add(sql);
+				return executedSql.size() == 1 ? 2 : 1;
+			}
+		};
+		var countingTx = new org.springframework.transaction.support.TransactionTemplate(
+			new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+				@Override
+				protected Object doGetTransaction() {
+					return new Object();
+				}
+
+				@Override
+				protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
+					batchTxCount.incrementAndGet();
+				}
+
+				@Override
+				protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
+				}
+
+				@Override
+				protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) {
+				}
+			});
+		var pgRepo = new JdbcRealtimeArrivalArchiveRepository(pgJdbc, countingTx);
+
+		int deleted = pgRepo.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"), 2, 5);
+
+		assertThat(deleted).isEqualTo(3);
+		assertThat(batchTxCount).hasValue(2);
+		assertThat(executedSql)
+			.hasSize(2)
+			.allSatisfy(sql -> assertThat(sql).contains("FOR UPDATE SKIP LOCKED"));
+	}
+
 	private RealtimeArrivalObservation observation(Instant backendReceivedAt, Instant retainedUntil) {
 		return new RealtimeArrivalObservation(
 			"seoul-topis",

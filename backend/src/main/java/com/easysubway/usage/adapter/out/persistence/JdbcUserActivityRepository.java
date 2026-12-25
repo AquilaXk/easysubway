@@ -8,6 +8,7 @@ import com.easysubway.usage.application.port.out.SummarizeUserActivityPort;
 import com.easysubway.usage.domain.InvalidUserActivityException;
 import com.easysubway.usage.domain.UserActivityDashboardSummary;
 import com.easysubway.usage.domain.UserActivityDashboardSummary.DailyUserActivity;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -24,6 +25,47 @@ import org.springframework.stereotype.Repository;
 public class JdbcUserActivityRepository implements RecordUserActivityPort, RecordApiTrafficPort, SummarizeUserActivityPort {
 
 	private static final int USER_ID_MAX_LENGTH = 120;
+	public static final Duration EVENT_RETENTION = Duration.ofDays(90);
+	static final int RETENTION_DELETE_BATCH_SIZE = 1_000;
+	private static final int MAX_RETENTION_DELETE_BATCHES = 100;
+	private static final String POSTGRESQL_PURGE_API_TRAFFIC_SQL = """
+		DELETE FROM api_traffic_events
+		WHERE ctid IN (
+			SELECT ctid
+			FROM api_traffic_events
+			WHERE occurred_at < ?
+			LIMIT ?
+			FOR UPDATE SKIP LOCKED
+		)
+		""";
+	private static final String H2_PURGE_API_TRAFFIC_SQL = """
+		DELETE FROM api_traffic_events
+		WHERE _ROWID_ IN (
+			SELECT _ROWID_
+			FROM api_traffic_events
+			WHERE occurred_at < ?
+			LIMIT ?
+		)
+		""";
+	private static final String POSTGRESQL_PURGE_USER_ACTIVITY_SQL = """
+		DELETE FROM user_activity_events
+		WHERE ctid IN (
+			SELECT ctid
+			FROM user_activity_events
+			WHERE occurred_at < ?
+			LIMIT ?
+			FOR UPDATE SKIP LOCKED
+		)
+		""";
+	private static final String H2_PURGE_USER_ACTIVITY_SQL = """
+		DELETE FROM user_activity_events
+		WHERE _ROWID_ IN (
+			SELECT _ROWID_
+			FROM user_activity_events
+			WHERE occurred_at < ?
+			LIMIT ?
+		)
+		""";
 	// occurred_at은 UTC 벽시계다. 오프셋을 더한 뒤 날짜로 자르면 한국 날짜가 된다(H2·PostgreSQL 공통 문법).
 	// 행을 거르는 WHERE는 컬럼을 그대로 두어 occurred_at 인덱스를 타고, 이 식은 걸러진 행의 묶기에만 쓴다.
 	// 쿼리 본문의 {koreanDate} 자리에 이 식을 끼운다(String.format은 SpotBugs VA_FORMAT_STRING_USES_NEWLINE 대상이다).
@@ -86,6 +128,44 @@ public class JdbcUserActivityRepository implements RecordUserActivityPort, Recor
 			statusCode,
 			durationMillis,
 			occurredAt
+		);
+	}
+
+	/** {@code api_traffic_events}에서 보관 기간(90일)이 지난 행을 배치별 트랜잭션·SKIP LOCKED로 정리한다. */
+	public int purgeApiTrafficBefore(LocalDateTime cutoff) {
+		return purgeApiTrafficBefore(cutoff, RETENTION_DELETE_BATCH_SIZE, MAX_RETENTION_DELETE_BATCHES);
+	}
+
+	int purgeApiTrafficBefore(LocalDateTime cutoff, int batchSize, int maxBatches) {
+		String sql = databaseDialect() == JdbcDatabaseDialect.POSTGRESQL
+			? POSTGRESQL_PURGE_API_TRAFFIC_SQL
+			: H2_PURGE_API_TRAFFIC_SQL;
+		return JdbcDatabaseDialect.deleteInBatchTransactions(
+			jdbcTemplate,
+			JdbcDatabaseDialect.perBatchTransactionTemplate(jdbcTemplate),
+			sql,
+			batchSize,
+			maxBatches,
+			cutoff
+		);
+	}
+
+	/** {@code user_activity_events}에서 보관 기간(90일)이 지난 행을 배치별 트랜잭션·SKIP LOCKED로 정리한다. */
+	public int purgeUserActivityBefore(LocalDateTime cutoff) {
+		return purgeUserActivityBefore(cutoff, RETENTION_DELETE_BATCH_SIZE, MAX_RETENTION_DELETE_BATCHES);
+	}
+
+	int purgeUserActivityBefore(LocalDateTime cutoff, int batchSize, int maxBatches) {
+		String sql = databaseDialect() == JdbcDatabaseDialect.POSTGRESQL
+			? POSTGRESQL_PURGE_USER_ACTIVITY_SQL
+			: H2_PURGE_USER_ACTIVITY_SQL;
+		return JdbcDatabaseDialect.deleteInBatchTransactions(
+			jdbcTemplate,
+			JdbcDatabaseDialect.perBatchTransactionTemplate(jdbcTemplate),
+			sql,
+			batchSize,
+			maxBatches,
+			cutoff
 		);
 	}
 
