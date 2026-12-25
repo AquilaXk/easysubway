@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { DEFAULT_REQUEST_TIMEOUT_MS, MAX_REQUEST_ATTEMPTS, RETRY_CAP_DELAY_MS } from "../datapack/collect-seoul-accessibility-evidence.mjs";
+import { evaluateGithubExpression } from "./github-expression.mjs";
+import { assertNoExpressionInRunScripts, ifCondition, loadWorkflow } from "./refresh-workflow-contract-helpers.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."); const workflowPath = path.join(root, ".github/workflows/seoul-current-accessibility-refresh.yml");
 const goldenUpdateScript = path.join(root, "tools/datapack/refresh-coverage-golden.mjs");
 const goldenParityTest = path.join(root, "tools/datapack/lib/official-source-coverage-modules.test.mjs");
@@ -177,12 +179,94 @@ test("Seoul collection and publication are separate steps that share the observa
   for (const body of [collect, publish]) {
     assert.match(body, /DATA_GO_KR_SERVICE_KEY: \$\{\{ secrets\.DATA_GO_KR_SERVICE_KEY \}\}/);
     assert.match(body, /\[\[ "\$\(git rev-parse HEAD\)" == "\$\{SEOUL_REFRESH_MAIN_SHA\}" \]\]/);
-    assert.match(body, /\n        if: \$\{\{ steps\.decision\.outputs\.state == 'DUE' \|\| steps\.decision\.outputs\.state == 'EXPIRED' \}\}\n/);
+    assert.match(body, /\n        if: \$\{\{ \(steps\.decision\.outputs\.state == 'DUE' \|\| steps\.decision\.outputs\.state == 'EXPIRED'\) && steps\.main_guard\.outputs\.current == 'true' \}\}\n/);
   }
   assert.match(publish, /git ls-remote origin refs\/heads\/main/);
   const at = (name) => yml.indexOf(`      - name: ${name}\n`);
-  assert.ok(at("Prepare paths") < at("Collect current snapshot") && at("Collect current snapshot") < at("Publish and register Seoul accessibility snapshot") && at("Publish and register Seoul accessibility snapshot") < at("Commit and push Seoul accessibility refresh"));
+  assert.ok(
+    at("Prepare paths") < at("Check main did not move before collection")
+    && at("Check main did not move before collection") < at("Open home object storage relay")
+    && at("Open home object storage relay") < at("Collect current snapshot")
+    && at("Collect current snapshot") < at("Publish and register Seoul accessibility snapshot")
+    && at("Publish and register Seoul accessibility snapshot") < at("Commit and push Seoul accessibility refresh"),
+  );
   assert.equal(yml.includes("Collect and bind current snapshot"), false);
+});
+
+test("Seoul refresh guards main movement before collection, publish, and push with notice+exit 0 while surfacing skipped EXPIRED runs", () => {
+  const { steps, step } = loadWorkflow(root, "seoul-current-accessibility-refresh.yml");
+  assertNoExpressionInRunScripts({ steps, file: "seoul-current-accessibility-refresh.yml" });
+
+  const mainGuard = step("Check main did not move before collection");
+  assert.equal(mainGuard.id, "main_guard");
+  assert.equal(ifCondition(mainGuard), "${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}");
+  assert.equal(mainGuard.env.GH_TOKEN, "${{ github.token }}");
+  assert.match(mainGuard.run, /git ls-remote origin refs\/heads\/main \| cut -f1/u);
+  assert.match(mainGuard.run, /\[\[ "\$\{remote_main\}" =~ \^\[0-9a-f\]\{40\}\$ \]\]/u);
+  assert.match(mainGuard.run, /::notice title=Seoul accessibility refresh::main moved/u);
+  assert.match(mainGuard.run, /echo "current=false" >> "\$\{GITHUB_OUTPUT\}"\n\s*exit 0/u);
+  assert.match(mainGuard.run, /echo "current=true" >> "\$\{GITHUB_OUTPUT\}"/u);
+
+  const publish = step("Publish and register Seoul accessibility snapshot");
+  assert.equal(publish.id, "publish");
+  assert.match(publish.run, /git ls-remote origin refs\/heads\/main \| cut -f1/u);
+  assert.match(publish.run, /\[\[ "\$\{remote_main\}" =~ \^\[0-9a-f\]\{40\}\$ \]\]/u);
+  assert.match(publish.run, /::notice title=Seoul accessibility refresh::main moved/u);
+  assert.match(publish.run, /echo "published=false" >> "\$\{GITHUB_OUTPUT\}"\n\s*exit 0/u);
+  assert.match(publish.run, /echo "published=true" >> "\$\{GITHUB_OUTPUT\}"/u);
+
+  const golden = step("Refresh coverage golden hash");
+  const push = step("Commit and push Seoul accessibility refresh");
+  assert.equal(push.id, "push");
+  const expectedPostPublishCondition = "${{ (steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED') && steps.main_guard.outputs.current == 'true' && steps.publish.outputs.published == 'true' }}";
+  assert.equal(ifCondition(golden), expectedPostPublishCondition);
+  assert.equal(ifCondition(push), expectedPostPublishCondition);
+  assert.match(push.run, /::notice title=Seoul accessibility refresh::main moved/u);
+  assert.match(push.run, /echo "pushed=false" >> "\$\{GITHUB_OUTPUT\}"\n\s*exit 0/u);
+  assert.match(push.run, /echo "pushed=true" >> "\$\{GITHUB_OUTPUT\}"/u);
+
+  const expiredSurface = step("Surface an expired refresh skipped by main movement");
+  const surfaceCond = ifCondition(expiredSurface);
+  assert.match(expiredSurface.run, /::error title=Seoul accessibility refresh::/u);
+  assert.match(expiredSurface.run, /\nexit 1$/u);
+  assert.equal(
+    evaluateGithubExpression(surfaceCond, {
+      steps: { decision: { outputs: { state: "EXPIRED" } }, "main_guard": { outputs: { current: "false" } }, publish: { outputs: {} }, push: { outputs: {} } },
+    }),
+    true,
+    "EXPIRED skipped before collection must fail and trigger failure alert",
+  );
+  assert.equal(
+    evaluateGithubExpression(surfaceCond, {
+      steps: { decision: { outputs: { state: "EXPIRED" } }, "main_guard": { outputs: { current: "true" } }, publish: { outputs: { published: "false" } }, push: { outputs: {} } },
+    }),
+    true,
+    "EXPIRED skipped before publish must fail and trigger failure alert",
+  );
+  assert.equal(
+    evaluateGithubExpression(surfaceCond, {
+      steps: { decision: { outputs: { state: "EXPIRED" } }, "main_guard": { outputs: { current: "true" } }, publish: { outputs: { published: "true" } }, push: { outputs: { pushed: "false" } } },
+    }),
+    true,
+    "EXPIRED skipped before push must fail and trigger failure alert",
+  );
+  assert.equal(
+    evaluateGithubExpression(surfaceCond, {
+      steps: { decision: { outputs: { state: "EXPIRED" } }, "main_guard": { outputs: { current: "true" } }, publish: { outputs: { published: "true" } }, push: { outputs: { pushed: "true" } } },
+    }),
+    false,
+    "EXPIRED that successfully pushed does not trip skipped-expired failure",
+  );
+  assert.equal(
+    evaluateGithubExpression(surfaceCond, {
+      steps: { decision: { outputs: { state: "DUE" } }, "main_guard": { outputs: { current: "false" } }, publish: { outputs: {} }, push: { outputs: {} } },
+    }),
+    false,
+    "DUE skipped by main movement exits 0 with notice only",
+  );
+  const stepNames = steps().map(({ name }) => name);
+  assert.ok(stepNames.indexOf("Commit and push Seoul accessibility refresh") < stepNames.indexOf(expiredSurface.name));
+  assert.ok(stepNames.indexOf(expiredSurface.name) < stepNames.indexOf("Upload sanitized evidence"));
 });
 
 const WORST_CASE_PAGES = 10;

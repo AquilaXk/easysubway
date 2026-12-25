@@ -97,6 +97,8 @@ export function classifyRecipeFailure(step, message) {
 
 const ANSI_ESCAPE = /\u001b\[[0-9;?]*[ -/]*[@-~]/gu;
 const FAILURE_DETAIL_MAX_LENGTH = 2000;
+const FAILURE_STDOUT_TAIL_LINES = 20;
+const FAILURE_STDOUT_MAX_LENGTH = 1500;
 
 // 환경의 비밀 값과 query의 key=값, OCI 사전 인증 경로(/p/<token>/)는 실패 메시지에 남기지 않는다.
 function redact(detail, env) {
@@ -111,10 +113,24 @@ function redact(detail, env) {
   return result.length > FAILURE_DETAIL_MAX_LENGTH ? result.slice(-FAILURE_DETAIL_MAX_LENGTH) : result;
 }
 
-function failureDetail(error) {
-  const lines = String(error?.stderr ?? "").replace(ANSI_ESCAPE, "").split("\n")
-    .filter((line) => !/^\s+at\s/u.test(line) && !/^Node\.js v\d/u.test(line)).map((line) => line.trim()).filter(Boolean);
-  return lines.length > 0 ? lines.join(" | ") : String(error?.message ?? error);
+function extractFailureLines(stream) {
+  return String(stream ?? "").replace(ANSI_ESCAPE, "").split("\n")
+    .filter((line) => !/^\s+at\s/u.test(line) && !/^Node\.js v\d/u.test(line))
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function failureDetail(error) {
+  const stderrLines = extractFailureLines(error?.stderr);
+  if (stderrLines.length > 0) return stderrLines.join(" | ");
+  const stdoutLines = extractFailureLines(error?.stdout);
+  if (stdoutLines.length > 0) {
+    const tail = stdoutLines.slice(-FAILURE_STDOUT_TAIL_LINES).join(" | ");
+    const bounded = tail.length > FAILURE_STDOUT_MAX_LENGTH ? tail.slice(-FAILURE_STDOUT_MAX_LENGTH) : tail;
+    const message = extractFailureLines(error?.message).join(" | ");
+    return message ? `${message} | stdout: ${bounded}` : bounded;
+  }
+  return String(error?.message ?? error);
 }
 
 function recipeError(recipe, step, error, env) {

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { classifyRecipeFailure, defaultExecute, evaluateEvidenceChange, runSourceReverification } from "./run-source-reverification.mjs";
+import { classifyRecipeFailure, defaultExecute, evaluateEvidenceChange, failureDetail, runSourceReverification } from "./run-source-reverification.mjs";
 import { createTempDirectory } from "../lib/test-helpers.mjs";
 import { countTelemetryRequests } from "../ci/provider-call-ledger.mjs";
 import { reportReverificationFailures } from "../ci/source-reverification-failures.mjs";
@@ -149,6 +149,58 @@ test("기본 실행기는 KRIC 키를 상속시키지 않고 명시한 단계의
   const execute = defaultExecute(root, { PATH: process.env.PATH, KRIC_SERVICE_KEY: KRIC_TEST_KEY });
   assert.deepEqual(JSON.parse((await execute("print-env.mjs", [])).stdout), []);
   assert.deepEqual(JSON.parse((await execute("print-env.mjs", [], { env: { KRIC_SERVICE_KEY: KRIC_TEST_KEY } })).stdout), ["KRIC_SERVICE_KEY"]);
+});
+
+test("failureDetail은 stderr가 비어 있을 때 stdout 끝부분을 함께 취해 실패 원인을 보존한다", async (t) => {
+  // stderr가 있으면 기존과 동일하게 stderr만 사용한다.
+  assert.equal(
+    failureDetail({ message: "Command failed: x", stderr: "boom stderr\n    at fn (a.mjs:1:1)\nNode.js v24.19.0\n", stdout: "ignored stdout" }),
+    "boom stderr",
+  );
+  // stderr가 비고 stdout이 있으면 message와 stdout 끝부분을 함께 반환한다(스택·ANSI 제거, 끝 20줄·길이 상한).
+  const noisyStdout = [
+    ...Array.from({ length: 30 }, (_, index) => `old-line-${index}`),
+    "\u001b[31m✖ failing test\u001b[0m",
+    "  Error: CANDIDATE_INPUT_FETCH_FAILED: HTTP 403",
+    "    at fetchPinnedObject (candidate-input-bundle.mjs:142:11)",
+    "Node.js v24.19.0",
+  ].join("\n");
+  const detail = failureDetail({ message: "Command failed: node refresh-coverage-golden.mjs --update\n", stderr: "", stdout: noisyStdout });
+  assert.match(detail, /^Command failed: node refresh-coverage-golden\.mjs --update \| stdout: /u);
+  assert.ok(detail.includes("CANDIDATE_INPUT_FETCH_FAILED: HTTP 403"));
+  assert.equal(detail.includes("old-line-0"), false);
+  assert.equal(detail.includes("fetchPinnedObject"), false);
+  assert.equal(detail.includes("\u001b["), false);
+  // stdout이 매우 길어도 끝부분 상한 안에서 실패 원인이 유지된다.
+  const hugeDetail = failureDetail({ message: "Command failed", stderr: "   \n", stdout: `${"a".repeat(3000)}\nTAIL_CAUSE_403` });
+  assert.ok(hugeDetail.endsWith("TAIL_CAUSE_403"));
+  assert.ok(hugeDetail.length <= 1600);
+  // stderr·stdout이 모두 비면 message로 떨어진다.
+  assert.equal(failureDetail({ message: "Command failed: empty", stderr: "", stdout: "  \n" }), "Command failed: empty");
+
+  // 실제 자식 프로세스(defaultExecute)가 stderr 없이 stdout에만 원인을 남기고 실패해도 원인이 드러나고, recipeError에서 비밀이 가려진다.
+  const root = await fixtureRepository(t);
+  await mkdir(path.join(root, "tools/datapack"), { recursive: true });
+  await writeFile(
+    path.join(root, "tools/datapack/fail-stdout-only.mjs"),
+    "process.stdout.write(`header\\nCANDIDATE_INPUT_FETCH_FAILED: HTTP 403 key=${process.env.SECRET_ECHO}\\n`);\nprocess.exit(1);\n",
+  );
+  git(root, "add", "tools/datapack/fail-stdout-only.mjs");
+  git(root, "commit", "-q", "-m", "helper");
+  const env = { PATH: process.env.PATH, KRIC_SERVICE_KEY: KRIC_TEST_KEY, SECRET_ECHO: KRIC_TEST_KEY };
+  const execute = defaultExecute(root, env);
+  await assert.rejects(
+    runSourceReverification(options(root, {
+      env,
+      execute,
+      recipes: [meta("golden")],
+      recipeIds: ["golden"],
+      steps: { golden: stepsOf("register", async (ctx) => { await ctx.execute("fail-stdout-only.mjs", []); }) },
+    })),
+    (error) => error.message.startsWith("SOURCE_REGISTRATION_FAILED: golden/only: Command failed:")
+      && error.message.includes("stdout: header | CANDIDATE_INPUT_FETCH_FAILED: HTTP 403 key=***")
+      && !error.message.includes(KRIC_TEST_KEY),
+  );
 });
 
 // PR #1452 F3: 하루 호출 예산은 자식 collector가 SOURCE_FETCH_TELEMETRY_PATH 파일에 남긴 시도 기록을 다음 run이 센 값으로 정한다.

@@ -48,8 +48,24 @@ jobs:
           : > "${claims}"
           printf '[]\n' > "${claim_evidence}"
           node tools/ci/decide-current-seoul-accessibility-refresh.mjs --inventory tools/datapack/source-inventory.json --policy release/product-gates/datapack-freshness-sla.json --prs "${prs}" --claims "${claims}" --claim-evidence "${claim_evidence}" --repository "${GITHUB_REPOSITORY}" --output "${SEOUL_REFRESH_DECISION}" --github-output "${GITHUB_OUTPUT}"
-      - name: Open home object storage relay
+      - name: Check main did not move before collection
+        id: main_guard
         if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          remote_main="$(git ls-remote origin refs/heads/main | cut -f1)"
+          [[ "${remote_main}" =~ ^[0-9a-f]{40}$ ]] || { echo "failed to resolve origin refs/heads/main" >&2; exit 1; }
+          if [[ "${remote_main}" != "${SEOUL_REFRESH_MAIN_SHA}" ]]; then
+            echo "::notice title=Seoul accessibility refresh::main moved from ${SEOUL_REFRESH_MAIN_SHA} before collection; nothing was collected or pushed and a newer run decides on the new main."
+            echo "current=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "current=true" >> "${GITHUB_OUTPUT}"
+      - name: Open home object storage relay
+        if: ${{ (steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED') && steps.main_guard.outputs.current == 'true' }}
         uses: ./.github/actions/home-minio-relay
         with:
           tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -63,7 +79,7 @@ jobs:
           access-key: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
           secret-key: ${{ secrets.HOME_MINIO_SECRET_KEY }}
       - name: Validate provider configuration
-        if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        if: ${{ (steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED') && steps.main_guard.outputs.current == 'true' }}
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
           EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: ${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}
@@ -72,7 +88,7 @@ jobs:
           [[ -n "${DATA_GO_KR_SERVICE_KEY:-}" && "${DATA_GO_KR_SERVICE_KEY}" != *$'\n'* && "${DATA_GO_KR_SERVICE_KEY}" != *$'\r'* ]] || { echo "DATA_GO_KR_SERVICE_KEY must be a nonempty single line" >&2; exit 1; }
           [[ -n "${EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL:-}" && "${EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL}" != *$'\n'* && "${EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL}" != *$'\r'* ]] || { echo "EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL must be a nonempty single line" >&2; exit 1; }
       - name: Collect current snapshot
-        if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        if: ${{ (steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED') && steps.main_guard.outputs.current == 'true' }}
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
           EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: ${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}
@@ -84,7 +100,7 @@ jobs:
           node tools/datapack/run-current-seoul-accessibility-registration.mjs --observation-name "refresh-${GITHUB_RUN_ID}" --receipt "${SEOUL_REFRESH_RECEIPT}" --phase collect
       - name: Publish and register Seoul accessibility snapshot
         id: publish
-        if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        if: ${{ (steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED') && steps.main_guard.outputs.current == 'true' }}
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
           EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: ${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}
@@ -94,10 +110,17 @@ jobs:
           # #995: 수집 step이 남긴 observation을 OCI에 게시하고 원장에 등록한다. 게시 직전 origin/main 이동 여부를 먼저 검사한다.
           [[ "$(git rev-parse HEAD)" == "${SEOUL_REFRESH_MAIN_SHA}" ]] || { echo "Seoul refresh operation is not running from its source main" >&2; exit 1; }
           gh auth setup-git
-          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "${SEOUL_REFRESH_MAIN_SHA}" ]] || { echo "Seoul refresh source main changed before publish" >&2; exit 1; }
+          remote_main="$(git ls-remote origin refs/heads/main | cut -f1)"
+          [[ "${remote_main}" =~ ^[0-9a-f]{40}$ ]] || { echo "failed to resolve origin refs/heads/main" >&2; exit 1; }
+          if [[ "${remote_main}" != "${SEOUL_REFRESH_MAIN_SHA}" ]]; then
+            echo "::notice title=Seoul accessibility refresh::main moved from ${SEOUL_REFRESH_MAIN_SHA} before publish; nothing was published or pushed and a newer run decides on the new main."
+            echo "published=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
           node tools/datapack/run-current-seoul-accessibility-registration.mjs --observation-name "refresh-${GITHUB_RUN_ID}" --receipt "${SEOUL_REFRESH_RECEIPT}" --phase publish
+          echo "published=true" >> "${GITHUB_OUTPUT}"
       - name: Refresh coverage golden hash
-        if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        if: ${{ (steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED') && steps.main_guard.outputs.current == 'true' && steps.publish.outputs.published == 'true' }}
         env:
           EASYSUBWAY_DATA_PACK_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
           ALLOW_UPDATE_GOLDEN_IN_BOT: "1"
@@ -108,7 +131,8 @@ jobs:
           # CI 차단은 유지하고, 이 봇 워크플로 문맥에만 명시적 허용 신호를 넘긴다.
           node tools/datapack/refresh-coverage-golden.mjs --update
       - name: Commit and push Seoul accessibility refresh
-        if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        id: push
+        if: ${{ (steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED') && steps.main_guard.outputs.current == 'true' && steps.publish.outputs.published == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
@@ -134,8 +158,18 @@ jobs:
           cat "${summary_file}" >> "${GITHUB_STEP_SUMMARY}"
           gh auth setup-git
           git fetch --no-tags origin main
-          [[ "$(git rev-parse origin/main)" == "${SEOUL_REFRESH_MAIN_SHA}" ]] || { echo "Seoul refresh target main changed before push" >&2; exit 1; }
+          if [[ "$(git rev-parse origin/main)" != "${SEOUL_REFRESH_MAIN_SHA}" ]]; then
+            echo "::notice title=Seoul accessibility refresh::main moved from ${SEOUL_REFRESH_MAIN_SHA} before push; nothing was pushed and a newer run decides on the new main."
+            echo "pushed=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
           git push origin HEAD:main
+          echo "pushed=true" >> "${GITHUB_OUTPUT}"
+      - name: Surface an expired refresh skipped by main movement
+        if: ${{ steps.decision.outputs.state == 'EXPIRED' && (steps.main_guard.outputs.current == 'false' || steps.publish.outputs.published == 'false' || steps.push.outputs.pushed == 'false') }}
+        run: |
+          echo "::error title=Seoul accessibility refresh::seoul-metro-accessibility is EXPIRED and this run could not refresh because main moved from ${SEOUL_REFRESH_MAIN_SHA}; a newer run must refresh on the latest main."
+          exit 1
       - name: Upload sanitized evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
