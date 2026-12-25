@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -1062,15 +1063,32 @@ const CAR_DOOR_HINT_FACILITY_TYPES = new Set([
   "TRANSFER",
   "WHEELCHAIR_LIFT",
 ]);
-// 노선별 열차 편성 길이(칸수) 자료가 리포에 존재하지 않으므로(2026-07 저장소 전반 실측:
-// consist length/편성 길이 테이블 없음) car_number는 전역 상한
-// 1~10, door_number는 1~4를 사용한다. 이 상한은 스키마 CHECK 제약이 1차 방어선이며, 여기서는
-// 스키마를 우회하는 경로(예: 향후 다른 삽입 경로)에 대비한 방어적 2차 검증이다. 노선별 편성
-// 자료가 리포에 편입되면 그 자료로 노선별 상한 대조로 강화한다.
+// 실측·운영 제약 값: 전역 상한 1~10칸·1~4문이며, 노선별 공식 편성 길이(line-consist-lengths.json)가
+// 정의된 노선은 해당 노선 maxCars로 더 엄격하게 검증한다.
 const CAR_DOOR_HINT_MAX_CAR_NUMBER = 10;
 const CAR_DOOR_HINT_MAX_DOOR_NUMBER = 4;
 
-export function validateStationCarDoorHints(database, pack) {
+let cachedLineConsistLengths = null;
+export function loadLineConsistLengths() {
+  if (cachedLineConsistLengths !== null) return cachedLineConsistLengths;
+  const raw = JSON.parse(
+    readFileSync(path.join(import.meta.dirname, "line-consist-lengths.json"), "utf8"),
+  );
+  if (raw?.schemaVersion !== 1 || raw?.artifactKind !== "line-consist-lengths" || !raw?.lines || typeof raw.lines !== "object") {
+    throw new Error("line-consist-lengths.json schema is invalid");
+  }
+  const map = new Map();
+  for (const [lineId, spec] of Object.entries(raw.lines)) {
+    if (!Number.isInteger(spec?.maxCars) || spec.maxCars < 1 || spec.maxCars > CAR_DOOR_HINT_MAX_CAR_NUMBER) {
+      throw new Error(`line-consist-lengths.json invalid maxCars for ${lineId}`);
+    }
+    map.set(lineId, spec.maxCars);
+  }
+  cachedLineConsistLengths = map;
+  return map;
+}
+
+export function validateStationCarDoorHints(database, pack, { lineConsistLengths = loadLineConsistLengths() } = {}) {
   if (!hasTable(database, "station_car_door_hints")) {
     return;
   }
@@ -1101,13 +1119,14 @@ export function validateStationCarDoorHints(database, pack) {
         `${pack.id}@${pack.version} station_car_door_hints target_facility_type is invalid: ${hint.id}`,
       );
     }
+    const maxCarsForLine = lineConsistLengths?.get(hint.line_id) ?? CAR_DOOR_HINT_MAX_CAR_NUMBER;
     if (
       !Number.isInteger(hint.car_number) ||
       hint.car_number < 1 ||
-      hint.car_number > CAR_DOOR_HINT_MAX_CAR_NUMBER
+      hint.car_number > maxCarsForLine
     ) {
       throw new Error(
-        `${pack.id}@${pack.version} station_car_door_hints car_number out of range: ${hint.id}`,
+        `${pack.id}@${pack.version} station_car_door_hints car_number out of range (${hint.car_number} > ${maxCarsForLine} for ${hint.line_id}): ${hint.id}`,
       );
     }
     if (

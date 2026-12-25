@@ -237,6 +237,45 @@ test("RED9 직전 역이 하나로 정해지지 않는 분기역은 담지 않�
   assert.deepEqual(result.summary.excludedByReason, { FROM_ARRIVAL_AMBIGUOUS: 1 });
 });
 
+test("RED9b 종착역(완행 이웃 1개)은 유일한 이웃을 직전 역으로 확정하고, 2이웃 중간역의 종착 표기는 거부한다", () => {
+  const terminusCatalog = catalogOf({
+    stations: [["s-kkachi", "까치산"], ["s-sinjeongneg", "신정네거리"], ["s-hwagok", "화곡"], ["s-sinjeong", "신정"]],
+    lines: [["l-2", "수도권 2호선"], ["l-5", "수도권 5호선"]],
+    memberships: [["s-kkachi", "l-2"], ["s-sinjeongneg", "l-2"], ["s-kkachi", "l-5"], ["s-hwagok", "l-5"], ["s-sinjeong", "l-5"]],
+  });
+  const terminusEdges = [
+    ...both("s-kkachi", "s-sinjeongneg", "l-2"),
+    ...both("s-hwagok", "s-kkachi", "l-5"),
+    ...both("s-kkachi", "s-sinjeong", "l-5"),
+  ];
+  const byNeighborHeading = sourceRows({
+    line: "2호선", station: "까치산", from: "2호선 신정네거리 방면", to: "5호선 화곡 방면",
+    details: ["1) 2호선 신정네거리 방면 승강장 하차", "2) 5호선 화곡 방면 승강장으로 이동"],
+  });
+  const byTerminalLabel = sourceRows({
+    line: "2호선", station: "까치산", from: "2호선 까치산(종착역)", to: "5호선 신정 방면",
+    details: ["1) 2호선 까치산(종착역) 승강장 하차", "2) 5호선 신정 방면 승강장으로 이동"],
+  });
+  const res = derive({ rows: [...byNeighborHeading, ...byTerminalLabel], catalog: terminusCatalog, routeEdges: terminusEdges });
+  assert.equal(res.summary.mappedSequenceCount, 2);
+  assert.deepEqual(
+    [...new Set(res.rows.map((r) => `${r.stationId}|${r.fromLineId}|${r.fromPrevStationId}|${r.toLineId}|${r.toNextStationId}`))].sort(),
+    [
+      "s-kkachi|l-2|s-sinjeongneg|l-5|s-hwagok",
+      "s-kkachi|l-2|s-sinjeongneg|l-5|s-sinjeong",
+    ],
+  );
+
+  // 2이웃 중간역(사당)에 (종착역) 표기가 오면 FROM_ARRIVAL_AMBIGUOUS로 거부한다.
+  const fakeTerminalAtMid = sourceRows({
+    line: "2호선", station: "사당", from: "2호선 사당(종착역)", to: "4호선 총신대입구 방면",
+    details: ["1) 2호선 사당(종착역) 하차", "2) 승차"],
+  });
+  const rejected = derive({ rows: fakeTerminalAtMid, catalog: SADANG_CATALOG, routeEdges: SADANG_EDGES });
+  assert.equal(rejected.rows.length, 0);
+  assert.deepEqual(rejected.summary.excludedByReason, { FROM_ARRIVAL_AMBIGUOUS: 1 });
+});
+
 test("RED10 결과는 키·단계 순서로 결정적이다", () => {
   const forward = derive({ rows: [...SADANG_2_TO_4, ...SADANG_4_TO_2], catalog: SADANG_CATALOG, routeEdges: SADANG_EDGES });
   const reversed = derive({ rows: [...SADANG_4_TO_2, ...SADANG_2_TO_4], catalog: SADANG_CATALOG, routeEdges: [...SADANG_EDGES].reverse() });
@@ -498,6 +537,13 @@ const VARIANT_HEADING_NAMES = new Map([
   ["9호선 노들방면 승강장", "노들"],
   ["1호선 용산 방면 승강장", "용산"],
   ["9호선 샛강방면 승강장", "샛강"],
+  ["3호선 가락시장 방면 승강장", "가락시장"],
+  ["3호선 일원 방면 승강장", "일원"],
+  ["수인분당선 복정 방면 승강장", "복정"],
+  ["1호선 석계방면", "석계"],
+  ["1호선 월계방면", "월계"],
+  ["1호선 동인천방면", "동인천"],
+  ["수인선 신포방면", "신포"],
 ]);
 
 // F6: 모든 키에서 방면 규칙 불변식을 실데이터로 단언한다. 이웃 역은 후보 팩의 완행 RIDE 간선에서 테스트가 따로 구한다.
@@ -530,6 +576,7 @@ test("후보 실측: 모든 키에서 첫 단계 방면 역은 from_prev와 다�
   // #1025: 엄격한 원문 서식('<노선> <역> 방면')은 정규식으로, 서식 차이(승강장 접미·붙은 방면·공백 역명)는 원천 라벨별 기대 역명 목록으로 대조한다.
   // 목록은 원천 스냅샷의 실제 라벨을 보고 손으로 적은 값이며 운영 파서와 정규식을 공유하지 않는다.
   const headingName = (direction) => /^(\S+) (\S+) 방면$/u.exec(direction.trim())?.[2] ?? VARIANT_HEADING_NAMES.get(direction);
+  const terminalStationName = (direction) => /^(\S+) (\S.*?) ?\(종착(?:역)?\)$/u.exec(direction.trim().replace(/ 승강장$/u, ""))?.[2];
   const neighborNamed = (stationId, lineId, name) => [...(neighbors.get(`${stationId}\0${lineId}`) ?? [])]
     .filter((neighborId) => namesOf(neighborId).has(normalize(name)));
   const keys = new Map();
@@ -538,25 +585,34 @@ test("후보 실측: 모든 키에서 첫 단계 방면 역은 from_prev와 다�
     keys.set(key, [...(keys.get(key) ?? []), row]);
   }
   assert.ok(keys.size > 0);
+  let terminusKeys = 0;
   for (const rows of keys.values()) {
     const { stationId, fromLineId, fromPrevStationId, toLineId, toNextStationId } = rows[0];
     const details = rows.map(({ detail }) => detail);
     const fromNeighbors = neighbors.get(`${stationId}\0${fromLineId}`) ?? new Set();
-    assert.equal(fromNeighbors.size, 2, "출발 노선의 완행 이웃은 정확히 둘이다");
+    assert.ok(fromNeighbors.size === 1 || fromNeighbors.size === 2, "출발 노선의 완행 이웃은 1(종착역) 또는 2(중간역)여야 한다");
     assert.ok(fromNeighbors.has(fromPrevStationId), "from_prev는 완행 이웃이다");
     assert.ok((neighbors.get(`${stationId}\0${toLineId}`) ?? new Set()).has(toNextStationId), "to_next는 도착 노선의 완행 이웃이다");
+    if (fromNeighbors.size === 1) terminusKeys += 1;
     const holds = sourceSequences.filter((sequence) => namesOf(stationId).has(normalize(sequence.station))
       && sequence.raw.length === details.length && sequence.raw.every((raw, index) => raw.trim() === details[index]))
       .some((sequence) => {
-        const heading = headingName(sequence.first);
         const next = headingName(sequence.last);
-        if (!heading || !next) return false;
+        if (!next || !neighborNamed(stationId, toLineId, next).includes(toNextStationId)) return false;
+        if (fromNeighbors.size === 1) {
+          const termName = terminalStationName(sequence.first);
+          if (termName && namesOf(stationId).has(normalize(termName))) return true;
+          const heading = headingName(sequence.first);
+          return Boolean(heading) && neighborNamed(stationId, fromLineId, heading).includes(fromPrevStationId);
+        }
+        const heading = headingName(sequence.first);
+        if (!heading) return false;
         const headings = neighborNamed(stationId, fromLineId, heading);
-        return headings.length === 1 && headings[0] !== fromPrevStationId
-          && neighborNamed(stationId, toLineId, next).includes(toNextStationId);
+        return headings.length === 1 && headings[0] !== fromPrevStationId;
       });
     assert.ok(holds, `방면 불변식 위반: ${JSON.stringify(rows[0])}`);
   }
+  assert.ok(terminusKeys > 0, "종착역(1이웃) 환승 안내 시퀀스가 실제로 매핑되어야 한다");
 });
 
 test("후보 실측: 고속터미널 9->3, 왕십리 2->5, 사당 2<->4 시퀀스가 원문 그대로 담긴다", async () => {

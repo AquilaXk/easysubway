@@ -7,6 +7,7 @@ import test from "node:test";
 
 import {
   coverageNodeId,
+  loadLineConsistLengths,
   stationLineNodeFromEdgeEndpoint,
   validateCalendarHorizon,
   validateSqlite,
@@ -101,6 +102,31 @@ test("validateStationCarDoorHints rejects missing station-line pairs without del
     /references missing station-line: 3/,
   );
   collisionDb.close();
+
+  // Official per-line consist lengths from line-consist-lengths.json
+  const consistLengths = loadLineConsistLengths();
+  assert.equal(consistLengths.size, 36);
+  assert.equal(consistLengths.get("line-7051a9c2525c"), 4); // 대전 1호선
+  assert.equal(consistLengths.get("line-828f04afc588"), 1); // 수도권 에버라인
+  assert.equal(consistLengths.get("line-f0e747248a31"), 6); // 수도권 9호선
+
+  const daejeonValid = createDb([["s-dj", "line-7051a9c2525c"]], [[10, "s-dj", "line-7051a9c2525c", "ELEVATOR", 4, 2]]);
+  assert.doesNotThrow(() => validateStationCarDoorHints(daejeonValid, { id: "nationwide", version: "1" }));
+  daejeonValid.close();
+
+  const daejeonOver = createDb([["s-dj", "line-7051a9c2525c"]], [[11, "s-dj", "line-7051a9c2525c", "ELEVATOR", 5, 2]]);
+  assert.throws(
+    () => validateStationCarDoorHints(daejeonOver, { id: "nationwide", version: "1" }),
+    /car_number out of range \(5 > 4 for line-7051a9c2525c\): 11/,
+  );
+  daejeonOver.close();
+
+  const everlineOver = createDb([["s-ev", "line-828f04afc588"]], [[12, "s-ev", "line-828f04afc588", "STAIR", 2, 1]]);
+  assert.throws(
+    () => validateStationCarDoorHints(everlineOver, { id: "nationwide", version: "1" }),
+    /car_number out of range \(2 > 1 for line-828f04afc588\): 12/,
+  );
+  everlineOver.close();
 });
 
 test("validateTransitSchedule validates multi-trip schedules in a single streaming pass and preserves exact error rules", () => {

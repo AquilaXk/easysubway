@@ -215,14 +215,30 @@ function groupSequences(rows) {
 }
 
 function resolveKey({ entry, mapping, stations, linesAtStation, tableLines, neighbors }) {
-  const lines = resolveDirectionLines({ entry, mapping, linesAtStation, tableLines, stations });
+  const lines = resolveDirectionLines({ entry, mapping, linesAtStation, tableLines, stations, allowTerminal: true });
   if (lines.reason) return { reason: lines.reason };
-  const { from, to } = lines;
-  const toLineId = lines.toLineId;
-  const fromHeading = directionStation(mapping.stationId, mapping.lineId, from.stationName, stations, neighbors);
+  const { from, to, toLineId, fromTerminal } = lines;
   const toNext = directionStation(mapping.stationId, toLineId, to.stationName, stations, neighbors);
-  if (!fromHeading || !toNext) return { reason: "DIRECTION_NAME_UNRESOLVED" };
+  if (!toNext) return { reason: "DIRECTION_NAME_UNRESOLVED" };
   const fromNeighbors = [...(neighbors.get(`${mapping.stationId}\0${mapping.lineId}`) ?? [])];
+  if (fromNeighbors.length === 1) {
+    // 완행 이웃이 하나뿐인 종착역은 도착 열차의 직전 역이 그 유일한 이웃으로 하나로 정해진다.
+    // 첫 단계가 "<노선> <현재역>(종착역)"이거나 그 유일한 이웃 방면일 때만 수용한다(추정 없음).
+    if (!fromTerminal) {
+      const fromHeading = directionStation(mapping.stationId, mapping.lineId, from.stationName, stations, neighbors);
+      if (!fromHeading) return { reason: "DIRECTION_NAME_UNRESOLVED" };
+    }
+    return {
+      stationId: mapping.stationId,
+      fromLineId: mapping.lineId,
+      fromPrevStationId: fromNeighbors[0],
+      toLineId,
+      toNextStationId: toNext,
+    };
+  }
+  if (fromTerminal) return { reason: "FROM_ARRIVAL_AMBIGUOUS" };
+  const fromHeading = directionStation(mapping.stationId, mapping.lineId, from.stationName, stations, neighbors);
+  if (!fromHeading) return { reason: "DIRECTION_NAME_UNRESOLVED" };
   if (fromNeighbors.length !== REQUIRED_LOCAL_NEIGHBORS) return { reason: "FROM_ARRIVAL_AMBIGUOUS" };
   const [fromPrev] = fromNeighbors.filter((neighborId) => neighborId !== fromHeading);
   return {
