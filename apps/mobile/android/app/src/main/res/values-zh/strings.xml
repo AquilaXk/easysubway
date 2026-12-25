@@ -4,5 +4,4 @@
     <string name="next_train_widget_description">收藏车站的下一班列车</string>
     <string name="next_train_widget_select_station">选择车站</string>
     <string name="next_train_widget_status_unavailable">无法确认时刻表。</string>
-    <string name="original_route_map_reload_failed">无法重新加载线路图。</string>
 </resources>

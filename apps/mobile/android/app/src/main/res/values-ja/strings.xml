@@ -4,5 +4,4 @@
     <string name="next_train_widget_description">お気に入りの駅の次の列車</string>
     <string name="next_train_widget_select_station">駅を選択</string>
     <string name="next_train_widget_status_unavailable">時刻表を確認できませんでした。</string>
-    <string name="original_route_map_reload_failed">路線図を再読み込みできませんでした。</string>
 </resources>

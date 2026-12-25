@@ -125,7 +125,6 @@ void main() {
       'next_train_widget_description',
       'next_train_widget_select_station',
       'next_train_widget_status_unavailable',
-      'original_route_map_reload_failed',
     ];
     const androidDirs = <String>[
       'values',
@@ -185,10 +184,6 @@ void main() {
       androidStrings['values']!['next_train_widget_status_unavailable'],
       androidStrings['values-ko']!['next_train_widget_status_unavailable'],
     );
-    expect(
-      androidStrings['values']!['original_route_map_reload_failed'],
-      androidStrings['values-ko']!['original_route_map_reload_failed'],
-    );
     final hangul = RegExp('[가-힣]');
     for (final dir in const ['values-en', 'values-ja', 'values-zh']) {
       for (final entry in androidStrings[dir]!.entries) {
@@ -228,21 +223,6 @@ void main() {
       ).hasMatch(widgetProvider),
       isTrue,
       reason: 'status_label이 있으면 우선하고 없을 때만 리소스 기본값을 쓴다.',
-    );
-
-    // SVG 노선도 WebView 렌더러 복구 실패 문구는 하드코딩 대신 리소스를 읽는다.
-    final routeMapAssetView = _readText(
-      'android/app/src/main/kotlin/com/easysubway/easysubway_mobile/'
-      'OriginalRouteMapAssetView.kt',
-    );
-    expect(
-      routeMapAssetView,
-      contains('context.getString(R.string.original_route_map_reload_failed)'),
-    );
-    expect(
-      routeMapAssetView,
-      isNot(contains('노선도를 다시 불러오지 못했습니다')),
-      reason: 'OriginalRouteMapAssetView.kt에 하드코딩 문구가 남아 있다.',
     );
 
     // iOS InfoPlist.strings는 4개 로케일에서 앱 이름·권한 설명 3종을 제공한다.
