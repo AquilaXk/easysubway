@@ -8,7 +8,7 @@ import path from "node:path";
 import { defineSourceCollectionRetryTests } from "./lib/source-collection-retry-test-support.mjs";
 import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./lib/source-fetch-telemetry.mjs";
 import { createTransientRetryBudget } from "./lib/transient-retry.mjs";
-import { decodeXml, readKasiHolidayCalendarFiles, collectKasiHolidayCalendarFiles, collectKasiHolidayCalendarWindowFiles, fetchKasiPublicHolidayCalendar, fetchKasiPublicHolidayCalendarObservation, parseRetainedKasiHolidayMonth } from "./fetch-kasi-public-holiday-calendar.mjs";
+import { decodeXml, readKasiHolidayCalendarFiles, readRetainedKasiHolidayDatesSync, collectKasiAnnualRollingHolidayCalendarFiles, collectKasiHolidayCalendarFiles, collectKasiHolidayCalendarWindowFiles, fetchKasiPublicHolidayCalendar, fetchKasiPublicHolidayCalendarObservation, parseRetainedKasiHolidayMonth } from "./fetch-kasi-public-holiday-calendar.mjs";
 
 // 재시도 대기와 예산을 테스트마다 격리한다(실제 1·2·4·8·16초를 기다리지 않고, 프로세스 공용 예산을 소모하지 않는다).
 // 난수 0.5로 full jitter 대기(base 2초·cap 20초)는 1·2초다.
@@ -64,6 +64,43 @@ test("KASI window collects the exact cross-year months, stops before a manifest,
     fetchImpl: async () => { invalidCalls += 1; },
   }), /window is invalid/);
   assert.equal(invalidCalls, 0);
+});
+
+test("KASI annual rolling collects 24 months (YYYY + YYYY+1) into one verified manifest and rejects invalid startYear", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "kasi-rolling-test-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const calls = [];
+  const outputDirectory = path.join(root, "rolling-2026-2027");
+  const fetchImpl = async (url) => {
+    const year = url.searchParams.get("solYear");
+    const month = url.searchParams.get("solMonth");
+    calls.push(`${year}-${month}`);
+    const items = month === "01" ? [{ date: `${year}0101`, holiday: "Y", name: "1월1일" }] : [];
+    return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(holidayXml(items)) };
+  };
+  const manifest = await collectKasiAnnualRollingHolidayCalendarFiles({
+    outputDirectory,
+    startYear: 2026,
+    serviceKey: "test-key",
+    fetchImpl,
+  });
+  assert.equal(calls.length, 24);
+  assert.equal(calls[0], "2026-01");
+  assert.equal(calls[11], "2026-12");
+  assert.equal(calls[12], "2027-01");
+  assert.equal(calls[23], "2027-12");
+  assert.equal(manifest.months.length, 24);
+  assert.deepEqual(readRetainedKasiHolidayDatesSync(outputDirectory), ["20260101", "20270101"]);
+
+  await assert.rejects(
+    collectKasiAnnualRollingHolidayCalendarFiles({
+      outputDirectory: path.join(root, "bad-year"),
+      startYear: 9999,
+      serviceKey: "test-key",
+      fetchImpl,
+    }),
+    /annual rolling startYear is invalid/,
+  );
 });
 
 test("retained KASI month binds original bytes and reuses complete month validation", () => {

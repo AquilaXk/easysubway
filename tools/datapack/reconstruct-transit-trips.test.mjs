@@ -253,3 +253,42 @@ test("재구성은 servicePattern·정차 역할·배열 입력을 implicit defa
     { ...base, stationId: "station-sangnoksu", trnNo: "T4", arrivalSeconds: 31200, departureSeconds: 31200 },
   ], CONTEXT), /TERMINAL stop must be last/);
 });
+
+test("재구성은 하행 열차의 동일 분 시각 동률을 lineSequence 감소 방향으로 정렬한다", () => {
+  // oido(47) -> sangnoksu(43) -> geumjeong(35) -> sadang(28): sangnoksu와 geumjeong이 동일 시각 40600
+  const rows = [
+    { stationId: "station-sadang", lineId: "seoul-4", trnNo: "D5001", dayCd: "01", arrivalSeconds: 41200, departureSeconds: 41200 },
+    { stationId: "station-geumjeong", lineId: "seoul-4", trnNo: "D5001", dayCd: "01", arrivalSeconds: 40600, departureSeconds: 40600 },
+    { stationId: "station-sangnoksu", lineId: "seoul-4", trnNo: "D5001", dayCd: "01", arrivalSeconds: 40600, departureSeconds: 40600 },
+    { stationId: "station-oido", lineId: "seoul-4", trnNo: "D5001", dayCd: "01", arrivalSeconds: 40000, departureSeconds: 40000 },
+  ];
+  const { transitTrips, transitStopTimes } = reconstructTransitTrips(rows.map(withThrough), CONTEXT);
+  assert.equal(transitTrips[0].directionId, "down");
+  assert.deepEqual(
+    transitStopTimes.map((s) => s.stationId),
+    ["station-oido", "station-sangnoksu", "station-geumjeong", "station-sadang"],
+  );
+});
+
+test("재구성은 자정 이후 운행일 초(24시+)와 정차 간 도착<직전 출발 역전을 검증한다", () => {
+  const midnightRows = [
+    { stationId: "station-sadang", lineId: "seoul-4", trnNo: "M9001", dayCd: "01", arrivalSeconds: null, departureSeconds: 86280, stopRole: "ORIGIN", servicePattern: "LOCAL" },
+    { stationId: "station-geumjeong", lineId: "seoul-4", trnNo: "M9001", dayCd: "01", arrivalSeconds: 86520, departureSeconds: 86550, stopRole: "THROUGH", servicePattern: "LOCAL" },
+    { stationId: "station-sangnoksu", lineId: "seoul-4", trnNo: "M9001", dayCd: "01", arrivalSeconds: 87000, departureSeconds: null, stopRole: "TERMINAL", servicePattern: "LOCAL" },
+  ];
+  const { transitStopTimes } = reconstructTransitTrips(midnightRows, CONTEXT);
+  assert.deepEqual(transitStopTimes.map((s) => [s.stationId, s.arrivalSeconds, s.departureSeconds]), [
+    ["station-sadang", 86280, 86280],
+    ["station-geumjeong", 86520, 86550],
+    ["station-sangnoksu", 87000, 87000],
+  ]);
+
+  const overlappingRows = [
+    { stationId: "station-sadang", lineId: "seoul-4", trnNo: "O9002", dayCd: "01", arrivalSeconds: 30000, departureSeconds: 30300, stopRole: "THROUGH", servicePattern: "LOCAL" },
+    { stationId: "station-geumjeong", lineId: "seoul-4", trnNo: "O9002", dayCd: "01", arrivalSeconds: 30200, departureSeconds: 30400, stopRole: "THROUGH", servicePattern: "LOCAL" },
+  ];
+  assert.throws(
+    () => reconstructTransitTrips(overlappingRows, CONTEXT),
+    /stop times must be monotonic: seoul-4\|O9002\|01/,
+  );
+});

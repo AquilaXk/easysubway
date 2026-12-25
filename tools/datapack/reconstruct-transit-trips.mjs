@@ -38,18 +38,22 @@ export function reconstructTransitTrips(rows, context) {
 
   for (const key of [...groups.keys()].sort((left, right) => codepointCompare(left, right))) {
     const groupRows = groups.get(key);
-    const ordered = [...groupRows]
-      .map((row) => ({ ...row, lineSequence: resolveLineSequence(lineSequenceByStationLine, row) }))
-      .sort(
-        (left, right) =>
-          stopOrderSeconds(left) - stopOrderSeconds(right) ||
-          left.lineSequence - right.lineSequence,
-      );
+    const enriched = groupRows.map((row) => ({
+      ...row,
+      lineSequence: resolveLineSequence(lineSequenceByStationLine, row),
+    }));
+    const tieDirection = inferTieBreakDirection(enriched);
+    const ordered = enriched.sort(
+      (left, right) =>
+        stopOrderSeconds(left) - stopOrderSeconds(right) ||
+        tieDirection * (left.lineSequence - right.lineSequence),
+    );
 
     if (ordered.length < 2) {
       throw new Error(`reconstruct: trip must have at least 2 stops: ${key}`);
     }
 
+    validateMonotonicStopTimes(ordered, key);
     const directionId = validateLineWideOrderAndDirection(ordered, key);
     validateTerminalPositions(ordered, key);
     const lineId = ordered[0].lineId;
@@ -89,6 +93,45 @@ export function reconstructTransitTrips(rows, context) {
 
 function stopOrderSeconds(row) {
   return row.departureSeconds ?? row.arrivalSeconds;
+}
+
+// 분 단위 시각표에서 하행(lineSequence 감소) 열차의 인접 정차 두 곳이 같은 시각을 가질 때
+// 오름차순 lineSequence로 동률 정렬하면 역전이 생긴다. 시각이 구분되는 첫·끝 정차(또는
+// ORIGIN/TERMINAL)의 lineSequence 방향으로 동률 정렬 방향을 결정한다.
+function inferTieBreakDirection(rows) {
+  let minTime = Infinity;
+  let maxTime = -Infinity;
+  for (const row of rows) {
+    const time = stopOrderSeconds(row);
+    if (time < minTime) minTime = time;
+    if (time > maxTime) maxTime = time;
+  }
+  if (minTime < maxTime) {
+    const earliest = rows.filter((row) => stopOrderSeconds(row) === minTime);
+    const latest = rows.filter((row) => stopOrderSeconds(row) === maxTime);
+    const firstSeq = earliest.reduce((sum, row) => sum + row.lineSequence, 0) / earliest.length;
+    const lastSeq = latest.reduce((sum, row) => sum + row.lineSequence, 0) / latest.length;
+    if (lastSeq < firstSeq) return -1;
+    if (lastSeq > firstSeq) return 1;
+  }
+  const origin = rows.find((row) => row.stopRole === "ORIGIN");
+  const terminal = rows.find((row) => row.stopRole === "TERMINAL");
+  if (origin && terminal && terminal.lineSequence !== origin.lineSequence) {
+    return terminal.lineSequence < origin.lineSequence ? -1 : 1;
+  }
+  return 1;
+}
+
+function validateMonotonicStopTimes(ordered, key) {
+  let previousDeparture = -1;
+  for (const row of ordered) {
+    const arrival = row.arrivalSeconds ?? row.departureSeconds;
+    const departure = row.departureSeconds ?? row.arrivalSeconds;
+    if (arrival < previousDeparture) {
+      throw new Error(`reconstruct: stop times must be monotonic: ${key}`);
+    }
+    previousDeparture = departure;
+  }
 }
 
 function validateTerminalPositions(ordered, key) {

@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   coverageNodeId,
   stationLineNodeFromEdgeEndpoint,
+  validateCalendarHorizon,
   validateSqlite,
   validateStationCarDoorHints,
   validateTransitSchedule,
@@ -213,5 +214,61 @@ test("validateSqlite rejects invalid SQL table identifiers in minimumTableRows f
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("validateCalendarHorizon enforces D-30 active calendar and feed_end_date horizon with error and warn modes", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE service_calendars (
+        service_id TEXT PRIMARY KEY, monday INTEGER, tuesday INTEGER, wednesday INTEGER,
+        thursday INTEGER, friday INTEGER, saturday INTEGER, sunday INTEGER,
+        start_date TEXT, end_date TEXT
+      );
+      CREATE TABLE transit_feed_info (id INTEGER PRIMARY KEY, feed_end_date TEXT NOT NULL);
+      INSERT INTO service_calendars VALUES ('wd', 1,1,1,1,1,0,0, '20260101', '20261231');
+      INSERT INTO transit_feed_info VALUES (1, '20261231');
+    `);
+    const pack = { id: "nationwide", version: "1" };
+
+    // Exactly D-30 (2026-12-01 + 30d = 2026-12-31) passes
+    const okResult = validateCalendarHorizon(db, pack, { asOfDate: "20261201", minHorizonDays: 30, mode: "error" });
+    assert.equal(okResult.ok, true);
+    assert.equal(okResult.requiredEndDate, "20261231");
+    assert.equal(okResult.maxCalendarEndDate, "20261231");
+
+    // D-29 (2026-12-02 + 30d = 2027-01-01 > 2026-12-31) fails closed in error mode
+    assert.throws(
+      () => validateCalendarHorizon(db, pack, { asOfDate: "20261202", minHorizonDays: 30, mode: "error" }),
+      /service_calendars active horizon expires within 30 days: max_end_date=20261231 < required=20270101/,
+    );
+
+    // Warn mode records structured warnings without throwing
+    const warnings = [];
+    const warnResult = validateCalendarHorizon(db, pack, {
+      asOfDate: "20261226",
+      minHorizonDays: 30,
+      mode: "warn",
+      warnings,
+    });
+    assert.equal(warnResult.ok, false);
+    assert.deepEqual(
+      warnings.map((w) => w.code),
+      ["CALENDAR_HORIZON_SHORT", "FEED_INFO_HORIZON_SHORT"],
+    );
+
+    // Off mode does not break historical fixtures
+    const offResult = validateCalendarHorizon(db, pack, { asOfDate: "20261226", minHorizonDays: 30, mode: "off" });
+    assert.equal(offResult.ok, true);
+
+    // Calendar extended to 20271231 but stale transit_feed_info still caught
+    db.exec("UPDATE service_calendars SET end_date = '20271231' WHERE service_id = 'wd'");
+    assert.throws(
+      () => validateCalendarHorizon(db, pack, { asOfDate: "20261226", minHorizonDays: 30, mode: "error" }),
+      /transit_feed_info\.feed_end_date expires within 30 days: feed_end_date=20261231 < required=20270125/,
+    );
+  } finally {
+    db.close();
   }
 });

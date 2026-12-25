@@ -90,6 +90,19 @@ async function main() {
     args["max-public-catalog-user-version"],
     "--max-public-catalog-user-version",
   );
+  const calendarHorizonAsOf = args["calendar-horizon-as-of"] ?? null;
+  const calendarHorizonDays = args["calendar-horizon-days"] !== undefined
+    ? optionalNonNegativeIntegerArgument(args["calendar-horizon-days"], "--calendar-horizon-days")
+    : DEFAULT_CALENDAR_HORIZON_DAYS;
+  const calendarHorizonMode = args["calendar-horizon-mode"] ?? (calendarHorizonAsOf ? "error" : "off");
+  const calendarHorizon = calendarHorizonAsOf
+    ? {
+      asOfDate: calendarHorizonAsOf,
+      minHorizonDays: calendarHorizonDays,
+      mode: calendarHorizonMode,
+      emitStderr: calendarHorizonMode === "warn",
+    }
+    : null;
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const officialOdFareAdmissions = officialOdFareAdmissionsBySource(JSON.parse(
     await readFile(path.join(import.meta.dirname, "official-od-fare-admission.json"), "utf8"),
@@ -109,6 +122,7 @@ async function main() {
         officialOdFareAdmission: officialOdFareAdmissions,
         serverRouteCoverageEvidence,
         routePresence,
+        calendarHorizon,
       });
     }
     assertServerRouteCoverageConsumed(serverRouteCoverageEvidence);
@@ -128,6 +142,7 @@ async function validatePack(
     officialOdFareAdmission = null,
     serverRouteCoverageEvidence = null,
     routePresence = null,
+    calendarHorizon = null,
   } = {},
 ) {
   const compressedPath = localPackPathForUrl(root, pack);
@@ -171,6 +186,7 @@ async function validatePack(
     officialOdFareAdmission,
     serverRouteCoverageEvidence,
     routePresence,
+    calendarHorizon,
   });
 }
 
@@ -190,6 +206,7 @@ function validateSqlite(
     officialOdFareAdmission = null,
     serverRouteCoverageEvidence = null,
     routePresence = null,
+    calendarHorizon = null,
   },
 ) {
   const database = new DatabaseSync(sqlitePath, { readOnly: true });
@@ -237,6 +254,9 @@ function validateSqlite(
     validateNoRealtimePayloadTables(database, pack);
     validateNetworkEdgeReferences(database, pack);
     validateTransitSchedule(database, pack, routePresence);
+    if (calendarHorizon) {
+      validateCalendarHorizon(database, pack, calendarHorizon);
+    }
     validateFareTables(database, pack);
     validateOfficialOdFareQuotes(database, pack, officialOdFareAdmission);
     validateStationPathways(database, pack);
@@ -613,6 +633,151 @@ export function assertLaunchScopeLinesHaveTimetableTrips({
       `${pack.id}@${pack.version} launch-scope line has 0 transit_trips: ${missingLineIds.length} (${missingLineIds.join(", ")})`,
     );
   }
+}
+
+// 운영 안전 제약 값: 연말·개정기 달력 만료 최소 D-30(30일) 전에 조기 감지한다.
+export const DEFAULT_CALENDAR_HORIZON_DAYS = 30;
+const YYYYMMDD_RE = /^(\d{4})(\d{2})(\d{2})$/u;
+
+function optionalNonNegativeIntegerArgument(value, flagName) {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new Error(`${flagName} must be a non-negative integer`);
+  }
+  return parsed;
+}
+
+function parseYyyymmddUtc(value, label) {
+  const match = typeof value === "string" ? YYYYMMDD_RE.exec(value) : null;
+  if (!match) {
+    throw new Error(`${label} must be YYYYMMDD: ${value}`);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const millis = Date.UTC(year, month - 1, day);
+  const date = new Date(millis);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() + 1 !== month ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error(`${label} is not a valid calendar date: ${value}`);
+  }
+  return millis;
+}
+
+function addCalendarDaysYyyymmdd(yyyymmdd, days) {
+  const millis = parseYyyymmddUtc(yyyymmdd, "asOfDate");
+  const shifted = new Date(millis + days * 86_400_000);
+  return [
+    String(shifted.getUTCFullYear()).padStart(4, "0"),
+    String(shifted.getUTCMonth() + 1).padStart(2, "0"),
+    String(shifted.getUTCDate()).padStart(2, "0"),
+  ].join("");
+}
+
+export function validateCalendarHorizon(
+  database,
+  pack,
+  {
+    asOfDate,
+    minHorizonDays = DEFAULT_CALENDAR_HORIZON_DAYS,
+    mode = "error",
+    warnings = null,
+    emitStderr = false,
+  } = {},
+) {
+  if (!["off", "warn", "error"].includes(mode)) {
+    throw new Error(`calendarHorizon mode must be off, warn, or error: ${mode}`);
+  }
+  if (mode === "off" || !hasTable(database, "service_calendars")) {
+    return {
+      ok: true,
+      asOfDate: asOfDate ?? null,
+      minHorizonDays,
+      requiredEndDate: null,
+      maxCalendarEndDate: null,
+      feedEndDate: null,
+      issues: [],
+    };
+  }
+  if (!Number.isSafeInteger(minHorizonDays) || minHorizonDays < 0) {
+    throw new Error(`calendarHorizon minHorizonDays must be a non-negative integer: ${minHorizonDays}`);
+  }
+  const requiredEndDate = addCalendarDaysYyyymmdd(asOfDate, minHorizonDays);
+  const calendarDateAddsByService = new Map();
+  if (hasTable(database, "service_calendar_dates")) {
+    for (const row of database
+      .prepare("SELECT service_id, date FROM service_calendar_dates WHERE exception_type = 1")
+      .all()) {
+      const dates = calendarDateAddsByService.get(row.service_id) ?? [];
+      dates.push(row.date);
+      calendarDateAddsByService.set(row.service_id, dates);
+    }
+  }
+  let maxCalendarEndDate = null;
+  for (const calendar of database
+    .prepare(
+      `
+      SELECT service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday,
+             start_date, end_date
+      FROM service_calendars
+      ORDER BY service_id
+    `,
+    )
+    .all()) {
+    if (!serviceCalendarHasActiveDate(calendar, calendarDateAddsByService.get(calendar.service_id) ?? [])) {
+      continue;
+    }
+    if (maxCalendarEndDate === null || calendar.end_date > maxCalendarEndDate) {
+      maxCalendarEndDate = calendar.end_date;
+    }
+  }
+
+  let feedEndDate = null;
+  if (hasTable(database, "transit_feed_info")) {
+    const feedRow = database.prepare("SELECT feed_end_date FROM transit_feed_info WHERE id = 1").get();
+    if (feedRow?.feed_end_date) {
+      feedEndDate = feedRow.feed_end_date;
+    }
+  }
+
+  const issues = [];
+  if (maxCalendarEndDate === null || maxCalendarEndDate < requiredEndDate) {
+    issues.push({
+      code: "CALENDAR_HORIZON_SHORT",
+      detail: `${pack.id}@${pack.version} service_calendars active horizon expires within ${minHorizonDays} days: max_end_date=${maxCalendarEndDate ?? "NONE"} < required=${requiredEndDate} (as_of=${asOfDate})`,
+    });
+  }
+  if (feedEndDate !== null && feedEndDate < requiredEndDate) {
+    issues.push({
+      code: "FEED_INFO_HORIZON_SHORT",
+      detail: `${pack.id}@${pack.version} transit_feed_info.feed_end_date expires within ${minHorizonDays} days: feed_end_date=${feedEndDate} < required=${requiredEndDate} (as_of=${asOfDate})`,
+    });
+  }
+
+  if (issues.length > 0) {
+    if (mode === "error") {
+      throw new Error(issues[0].detail);
+    }
+    for (const issue of issues) {
+      warnings?.push(issue);
+      if (emitStderr) {
+        process.stderr.write(`WARN [${issue.code}] ${issue.detail}\n`);
+      }
+    }
+  }
+
+  return {
+    ok: issues.length === 0,
+    asOfDate,
+    minHorizonDays,
+    requiredEndDate,
+    maxCalendarEndDate,
+    feedEndDate,
+    issues,
+  };
 }
 
 function serviceCalendarHasActiveDate(calendar, addedDates) {

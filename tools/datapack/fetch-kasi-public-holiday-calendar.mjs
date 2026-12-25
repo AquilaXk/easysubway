@@ -72,6 +72,19 @@ export async function collectKasiHolidayCalendarWindowFiles({ outputDirectory, s
   return writeKasiHolidayCalendarFiles(outputDirectory, months);
 }
 
+/** 연말 달력 만료 방지를 위해 기준 연도(YYYY)와 다음 연도(YYYY+1) 24개월을 하나의 완료 manifest로 수집한다. */
+export async function collectKasiAnnualRollingHolidayCalendarFiles({ outputDirectory, startYear, ...providerInput }) {
+  if (!Number.isInteger(startYear) || startYear < 2000 || startYear > 9998) {
+    throw new Error("KASI annual rolling startYear is invalid");
+  }
+  return collectKasiHolidayCalendarWindowFiles({
+    outputDirectory,
+    startDate: `${startYear}0101`,
+    endDate: `${startYear + 1}1231`,
+    ...providerInput,
+  });
+}
+
 async function writeKasiHolidayCalendarFiles(outputDirectory, observations) {
   const months = [];
   for (const { raw, xml, ...identity } of observations) {
@@ -480,13 +493,22 @@ function safeToken(value) { return /^[A-Za-z0-9._-]{1,32}$/.test(value ?? "") ? 
 if (isMainModule(import.meta.url)) {
   const args = process.argv.slice(2);
   try {
-    if (args.length !== 6 || args[0] !== "--year" || args[2] !== "--months" || args[4] !== "--output-directory"
-      || !/^\d{4}$/.test(args[1]) || !/^\d{1,2}(,\d{1,2})*$/.test(args[3])) {
-      throw new Error("usage: --year YYYY --months M,M --output-directory <new-absolute-directory>");
+    if (args.length === 4 && args[0] === "--rolling-from-year" && args[2] === "--output-directory"
+      && /^\d{4}$/.test(args[1])) {
+      await collectKasiAnnualRollingHolidayCalendarFiles({
+        startYear: Number(args[1]),
+        outputDirectory: args[3],
+        serviceKey: process.env.DATA_GO_KR_SERVICE_KEY,
+      });
+      console.log("KASI annual rolling (24-month) evidence written");
+    } else if (args.length === 6 && args[0] === "--year" && args[2] === "--months" && args[4] === "--output-directory"
+      && /^\d{4}$/.test(args[1]) && /^\d{1,2}(,\d{1,2})*$/.test(args[3])) {
+      await collectKasiHolidayCalendarFiles({ year: Number(args[1]), months: args[3].split(",").map(Number),
+        outputDirectory: args[5], serviceKey: process.env.DATA_GO_KR_SERVICE_KEY });
+      console.log("KASI monthly evidence written");
+    } else {
+      throw new Error("usage: --year YYYY --months M,M --output-directory <new-absolute-directory> | --rolling-from-year YYYY --output-directory <new-absolute-directory>");
     }
-    await collectKasiHolidayCalendarFiles({ year: Number(args[1]), months: args[3].split(",").map(Number),
-      outputDirectory: args[5], serviceKey: process.env.DATA_GO_KR_SERVICE_KEY });
-    console.log("KASI monthly evidence written");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
