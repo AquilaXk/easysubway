@@ -419,15 +419,15 @@ void main() {
 
       await tester.tap(find.byKey(const Key('stationListLineChip-seoul-4')));
       await tester.pumpAndSettle();
-      // Semantics onTap 콜백으로 역 선택 경로 검증
+      // Semantics tap 액션이 노드에 정상 등록되어 있고 실제로 동작하는지 검증한다.
       final semanticsHandle = tester.ensureSemantics();
-      final ichonNode = tester.getSemantics(
-        find.byKey(const Key('stationListRow-st-ichon')),
+      final ichonFinder = find.byKey(const Key('stationListRow-st-ichon'));
+      final ichonSemantics = tester.getSemantics(ichonFinder);
+      expect(
+        ichonSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
       );
-      tester.binding.rootPipelineOwner.semanticsOwner!.performAction(
-        ichonNode.id,
-        SemanticsAction.tap,
-      );
+      tester.semantics.tap(find.semantics.byLabel('이촌, 단독 역'));
       semanticsHandle.dispose();
       await tester.pumpAndSettle();
       expect(
@@ -707,13 +707,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final wpNode = tester.getSemantics(
-        find.byKey(const Key('stationAccessibleAction-waypoint')),
+      final wpFinder = find.byKey(
+        const Key('stationAccessibleAction-waypoint'),
       );
-      tester.binding.rootPipelineOwner.semanticsOwner!.performAction(
-        wpNode.id,
-        SemanticsAction.tap,
+      final wpSemantics = tester.getSemantics(wpFinder);
+      expect(
+        wpSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
       );
+      tester.semantics.tap(find.semantics.byLabel('경유지 해제'));
       semanticsHandle.dispose();
       await tester.tap(
         find.byKey(const Key('stationAccessibleAction-destination')),
