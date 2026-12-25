@@ -52,9 +52,14 @@ public record JourneyCandidate(
 			throw new IllegalArgumentException("alternativeCategories must be unique and ordered");
 		}
 		boolean candidateHasRealtime = realtimeDepartureTime != null;
+		boolean firstRideChecked = false;
 		for (Leg leg : legs) {
-			if (leg instanceof Ride ride && (ride.realtimeDepartureTime() != null) != candidateHasRealtime) {
-				throw new IllegalArgumentException("ride realtime fields do not match candidate timeSource");
+			if (leg instanceof Ride ride) {
+				boolean rideHasRealtime = ride.realtimeDepartureTime() != null;
+				if (!candidateHasRealtime ? rideHasRealtime : (!firstRideChecked && !rideHasRealtime)) {
+					throw new IllegalArgumentException("ride realtime fields do not match candidate timeSource");
+				}
+				firstRideChecked = true;
 			}
 		}
 	}

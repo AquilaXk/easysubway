@@ -67,6 +67,42 @@ class JourneyCandidateTest {
 		assertThat(candidate.hasRealtime()).isTrue();
 		assertThat(candidate.realtimeDepartureTime()).isEqualTo(realtimeDeparture);
 		assertThat(candidate.realtimeArrivalTime()).isEqualTo(realtimeArrival);
+
+		// Multi-leg REALTIME candidate allows downstream transfer rides outside the origin observation window
+		// to carry timetable-only (null realtime) times as well as observed realtime times.
+		JourneyCandidate mixedMultiLeg = TestJourneyCandidates.unavailableFare(
+			"journey-multi-mixed", DEPARTURE, ARRIVAL.plusSeconds(600), realtimeDeparture, ARRIVAL.plusSeconds(600),
+			900, 1, 80,
+			JourneyCandidate.TimeSource.REALTIME,
+			new JourneyCandidate.Accessibility(true, List.of()),
+			List.of(
+				TestRides.candidateRide(
+					"line-1", "trip-1", "station-mid", "station-origin", "station-mid",
+					DEPARTURE, ARRIVAL, realtimeDeparture, realtimeArrival),
+				new JourneyCandidate.Transfer("station-mid", "station-mid", 60),
+				TestRides.candidateRide(
+					"line-2", "trip-2", "station-dest", "station-mid", "station-dest",
+					ARRIVAL.plusSeconds(120), ARRIVAL.plusSeconds(600), null, null)
+			)
+		);
+		assertThat(mixedMultiLeg.hasRealtime()).isTrue();
+		JourneyCandidate allRealtimeMultiLeg = TestJourneyCandidates.unavailableFare(
+			"journey-multi-rt", DEPARTURE, ARRIVAL.plusSeconds(600), realtimeDeparture, ARRIVAL.plusSeconds(630),
+			900, 1, 80,
+			JourneyCandidate.TimeSource.REALTIME,
+			new JourneyCandidate.Accessibility(true, List.of()),
+			List.of(
+				TestRides.candidateRide(
+					"line-1", "trip-1", "station-mid", "station-origin", "station-mid",
+					DEPARTURE, ARRIVAL, realtimeDeparture, realtimeArrival),
+				new JourneyCandidate.Transfer("station-mid", "station-mid", 60),
+				TestRides.candidateRide(
+					"line-2", "trip-2", "station-dest", "station-mid", "station-dest",
+					ARRIVAL.plusSeconds(120), ARRIVAL.plusSeconds(600),
+					ARRIVAL.plusSeconds(150), ARRIVAL.plusSeconds(630))
+			)
+		);
+		assertThat(allRealtimeMultiLeg.hasRealtime()).isTrue();
 	}
 
 	@Test

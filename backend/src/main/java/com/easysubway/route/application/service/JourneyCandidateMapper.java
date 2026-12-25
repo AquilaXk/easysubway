@@ -157,9 +157,11 @@ final class JourneyCandidateMapper {
 			RouteTimetableRaptorPlanner.JourneyRideProjection ride =
 				(RouteTimetableRaptorPlanner.JourneyRideProjection) projection;
 			rideCount = Math.addExact(rideCount, 1);
-			boolean completeRealtimePair = ride.realtimeDepartureTime() != null
-				&& ride.realtimeArrivalTime() != null;
-			if (completeRealtimePair != realtime) {
+			boolean hasRealtimeDeparture = ride.realtimeDepartureTime() != null;
+			boolean hasRealtimeArrival = ride.realtimeArrivalTime() != null;
+			if (hasRealtimeDeparture != hasRealtimeArrival
+				|| (!realtime && hasRealtimeDeparture)
+				|| (realtime && rideCount == 1 && !hasRealtimeDeparture)) {
 				throw new IllegalArgumentException("Journey realtime overlay is incomplete for selected ride");
 			}
 			legs.add(new JourneyCandidate.Ride(

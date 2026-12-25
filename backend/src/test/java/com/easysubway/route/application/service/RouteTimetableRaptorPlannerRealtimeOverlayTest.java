@@ -108,6 +108,23 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 	}
 
 	@Test
+	@DisplayName("P0-02: 단건 무효·미매칭 실시간 갱신만 격리 제거하고 나머지 정상 열차 오버레이는 유지한다")
+	void isolatesInvalidSingleTrainUpdatesWhilePreservingValidOverlayEntries() {
+		var overlay = planner.compileRealtimeOverlay(compiled, updates(
+			new TimetableRealtimeUpdate("trip-unmatched-extra", 60, 60, false, "snapshot-live", OBSERVED_AT),
+			new TimetableRealtimeUpdate("trip-local", -100_000, -100_000, false, "snapshot-live", OBSERVED_AT),
+			new TimetableRealtimeUpdate("trip-express", 60, 60, false, "snapshot-live", OBSERVED_AT)
+		));
+
+		assertThat(overlay.available()).isTrue();
+		assertThat(overlay.isEmpty()).isFalse();
+		var ride = ride(planner.journeyItineraries(query(), compiled, overlay).itineraries().getFirst());
+		assertThat(ride.tripId()).isEqualTo("trip-express");
+		assertThat(ride.realtimeDepartureTime()).isEqualTo(ride.plannedDepartureTime().plusSeconds(60));
+		assertThat(ride.realtimeArrivalTime()).isEqualTo(ride.plannedArrivalTime().plusSeconds(60));
+	}
+
+	@Test
 	@DisplayName("realtime delta로 정적 trip 순서가 역전돼도 실제 최속 trip을 선택한다")
 	void overlayHandlesRealtimeOvertakingWithinStaticPattern() {
 		var overtakingCompiled = planner.compile(nonOvertakingTimetable());

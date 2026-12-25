@@ -250,14 +250,20 @@ final class RaptorTimetableCompiler {
 		if (updatesList != null) {
 			for (TimetableRealtimeUpdate update : updatesList) {
 				int scheduledTripIndex = timetable.uniqueScheduledTripIndex(update.tripId());
-				if (scheduledTripIndex < 0 || seen.get(scheduledTripIndex)
+				if (scheduledTripIndex < 0
 					|| !validRealtimeUpdate(timetable.scheduledTrip(scheduledTripIndex), update)) {
+					continue;
+				}
+				if (seen.get(scheduledTripIndex)) {
 					return RaptorRealtimeOverlay.empty();
 				}
 				seen.set(scheduledTripIndex);
 				indexed.add(new IndexedRealtimeUpdate(scheduledTripIndex, update));
 				affectedPatternBits.set(timetable.patternOfScheduledTrip(scheduledTripIndex));
 			}
+		}
+		if (indexed.isEmpty() && blockedTransitions.isEmpty()) {
+			return RaptorRealtimeOverlay.empty();
 		}
 		indexed.sort(Comparator.comparingInt(IndexedRealtimeUpdate::scheduledTripIndex));
 		int[] tripIndexes = new int[indexed.size()];

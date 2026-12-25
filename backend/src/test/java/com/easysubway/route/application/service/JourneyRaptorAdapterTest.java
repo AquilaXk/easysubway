@@ -1770,6 +1770,89 @@ class JourneyRaptorAdapterTest {
 	}
 
 	@Test
+	void allowsMultiLegTransferUnderRealtimeRequiredWhenOriginLegIsObservedAndDownstreamLegIsTimetable() {
+		var calendar = new ServiceCalendar(
+			"daily", true, true, true, true, true, true, true,
+			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
+		var routes = List.of(
+			new TransitRoute("r1", "line-a", "A", "Line A", "station-mid", "Asia/Seoul"),
+			new TransitRoute("r2", "line-b", "B", "Line B", "station-b", "Asia/Seoul"));
+		var trips = List.of(
+			new TransitTrip("trip-1", "r1", "daily", "station-mid", "down", "SUBWAY", "LOCAL", "1001", 0),
+			new TransitTrip("trip-2", "r2", "daily", "station-b", "down", "SUBWAY", "LOCAL", "2001", 0));
+		var stopTimes = List.of(
+			new TransitStopTime("trip-1", 1, "station-a", "line-a", 32_400, 32_400, 0, 0),
+			new TransitStopTime("trip-1", 2, "station-mid", "line-a", 33_000, 33_000, 0, 0),
+			new TransitStopTime("trip-2", 1, "station-mid", "line-b", 33_600, 33_600, 0, 0),
+			new TransitStopTime("trip-2", 2, "station-b", "line-b", 34_200, 34_200, 0, 0));
+		var nodes = List.of(
+			new PathwayNode("p-mid-a", "station-mid", "line-a", "PLATFORM"),
+			new PathwayNode("p-mid-b", "station-mid", "line-b", "PLATFORM"));
+		var edge = new PathwayEdge("tr-edge", "p-mid-a", "p-mid-b", 120, 100, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE");
+		var rule = new TransferRule("tr-rule", "station-mid", "line-a", "station-mid", "line-b",
+			"IN_STATION", 120, "tr-edge", "tr-edge", "VERIFIED");
+		var ev = new RouteEdgeEvidence("tr-ev", "station-mid", "line-b", "tr-edge", "TRANSFER",
+			"OFFICIAL_SOURCE", "VERIFIED", true, null);
+		var transferTimetable = new RouteTimetable(
+			List.of(calendar), List.of(), routes, trips, stopTimes, List.of(), List.of(), null,
+			new LoadRouteTimetablePort.RouteAccessData(nodes, List.of(edge), List.of(rule), List.of(ev)));
+		var runtime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, GENERATION, transferTimetable);
+		// Realtime update covers ONLY origin departure trip-1 (not downstream transfer trip-2).
+		var originOnlyUpdates = new JourneyTimetableRealtimeResolver.Updates(
+			"realtime-1", true,
+			List.of(new JourneyTimetableRealtimeResolver.Update(
+				new JourneyTimetableRealtimeResolver.Departure(
+					"station-a", "line-a", "trip-1", "1001", "LOCAL", LocalDate.of(2026, 7, 1), 1,
+					Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-07-01T00:00:00Z")),
+				60, 60, false, "realtime-1", EFFECTIVE)),
+			null);
+		var realtimeRuntime = RaptorRealtimeRuntimeView.compile("realtime-1", runtime, originOnlyUpdates);
+		var observation = new JourneyRealtimePort.RealtimeObservation(
+			"realtime-1", ROUTE_BUNDLE_SHA, realtimeRuntime, VALID_UNTIL, true);
+		var transferReq = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE), JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD, JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE, 1, 1, () -> false);
+
+		var candidates = new JourneyRaptorAdapter().plan(
+			transferReq, snapshot(runtime), EFFECTIVE, observation, measurement()).candidates();
+		assertThat(candidates).hasSize(1);
+		var candidate = candidates.getFirst();
+		assertThat(candidate.timeSource()).isEqualTo(JourneyCandidate.TimeSource.REALTIME);
+		var rides = candidate.legs().stream()
+			.filter(JourneyCandidate.Ride.class::isInstance)
+			.map(JourneyCandidate.Ride.class::cast)
+			.toList();
+		assertThat(rides).hasSize(2);
+		assertThat(rides.get(0).realtimeDepartureTime()).isEqualTo(Instant.parse("2026-07-01T00:01:00Z"));
+		assertThat(rides.get(0).realtimeArrivalTime()).isEqualTo(Instant.parse("2026-07-01T00:11:00Z"));
+		assertThat(rides.get(1).realtimeDepartureTime()).isNull();
+		assertThat(rides.get(1).realtimeArrivalTime()).isNull();
+
+		// Half-null realtime ride pair must still be rejected fail-closed.
+		var halfNullRide = new RouteTimetableRaptorPlanner.JourneyRideProjection(
+			"line-a", "trip-1", "station-b", "station-a", "station-b", "LOCAL",
+			Instant.parse("2026-07-01T00:00:00Z"), Instant.parse("2026-07-01T00:10:00Z"),
+			Instant.parse("2026-07-01T00:01:00Z"), null,
+			List.of(
+				new RouteTimetableRaptorPlanner.JourneyStopProjection("station-a", null, Instant.parse("2026-07-01T00:00:00Z"), null, null),
+				new RouteTimetableRaptorPlanner.JourneyStopProjection("station-b", Instant.parse("2026-07-01T00:10:00Z"), null, null, null)),
+			List.of(), List.of(), List.of(), "SUBWAY");
+		var brokenItinerary = new RouteTimetableRaptorPlanner.JourneyItinerary(
+			LocalDate.of(2026, 7, 1), EFFECTIVE, Instant.parse("2026-07-01T00:10:00Z"),
+			EFFECTIVE, Instant.parse("2026-07-01T00:10:00Z"),
+			new com.easysubway.journey.application.JourneyProfileRaptorPort.ItineraryMetrics(
+				0, 0, 0, 0, new com.easysubway.journey.application.JourneyProfileRaptorPort.NoTransfer()),
+			List.of(halfNullRide));
+		assertThatThrownBy(() -> JourneyCandidateMapper.toCandidate(
+			transferReq, EFFECTIVE, brokenItinerary, runtime.fareCatalog()))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("incomplete");
+	}
+
+	@Test
 	void rejectsPointRuntimeReuseForAnotherEffectiveServiceDate() {
 		var runtime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, GENERATION, timetable(true));
 		var realtimeRuntime = RaptorRealtimeRuntimeView.compile(
