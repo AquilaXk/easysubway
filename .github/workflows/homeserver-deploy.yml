@@ -77,7 +77,7 @@ jobs:
           HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT }}
           HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
           HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
-          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
+          GH_TOKEN: ${{ secrets.TEMP_SYNC_GH_TOKEN }}
         run: |
           set -euo pipefail
           for name in TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_PORT HOME_SSH_KEY HOME_KNOWN_HOSTS; do
