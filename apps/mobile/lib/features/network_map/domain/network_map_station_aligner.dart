@@ -1,3 +1,4 @@
+import 'network_map_edge_topology.dart' show freezeNetworkMapList;
 import 'network_map_models.dart';
 import 'route_map_line_overlay_index.dart' show routeMapBasemapRegionId;
 import 'route_map_owner_labels.dart';
@@ -125,13 +126,21 @@ NetworkMapData alignNetworkMapDataForBasemap(
   if (basemapAssetId == null || (!hasNodes && !hasEntries)) {
     return data;
   }
-  final alignedStations = [
-    for (final station in data.stations)
-      alignStationForBasemap(
-        station,
-        ownerNodes: ownerNodes,
-        ownerEntries: ownerEntries,
-      ),
-  ];
-  return data.copyWith(stations: alignedStations);
+  var changed = false;
+  final alignedStations = <NetworkMapStation>[];
+  for (final station in data.stations) {
+    final aligned = alignStationForBasemap(
+      station,
+      ownerNodes: ownerNodes,
+      ownerEntries: ownerEntries,
+    );
+    if (!identical(aligned, station)) {
+      changed = true;
+    }
+    alignedStations.add(aligned);
+  }
+  if (!changed) {
+    return data;
+  }
+  return data.copyWith(stations: freezeNetworkMapList(alignedStations));
 }

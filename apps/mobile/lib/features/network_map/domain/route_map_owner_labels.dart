@@ -163,19 +163,65 @@ Map<String, List<RouteMapOwnerLabelEntry>> _buildOwnerLabelMap(
   return result;
 }
 
-/// sidecar 전체 JSON을 region별로 한 번에 파싱한다(로더가 1회 호출해 캐시).
-/// sidecar는 여기서 1회만 decode하고 그 결과를 모든 region이 공유한다.
-Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>
-routeMapOwnerLabelsByRegionFrom(String sidecarJson) {
+/// sidecar 전체 JSON을 1회만 decode해 권역별 라벨과 로고 장애물 사각형을 함께 파싱한다.
+({
+  Map<String, Map<String, List<RouteMapOwnerLabelEntry>>> labels,
+  Map<String, List<Rect>> logoObstacles,
+})
+parseRouteMapOwnerLabelsSidecarFrom(String sidecarJson) {
   final decoded = jsonDecode(sidecarJson);
   if (decoded is! Map || decoded['regions'] is! Map) {
     throw const FormatException('Invalid route map owner labels payload');
   }
   final regions = decoded['regions'] as Map;
-  return {
-    for (final key in regions.keys)
-      if (key is String) key: _buildOwnerLabelMap(regions[key]),
-  };
+  final labels =
+      Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>.unmodifiable({
+        for (final key in regions.keys)
+          if (key is String) key: _buildOwnerLabelMap(regions[key]),
+      });
+  final logoObstacles = _extractLogoObstaclesByRegion(decoded['logoObstacles']);
+  return (labels: labels, logoObstacles: logoObstacles);
+}
+
+Map<String, List<Rect>> _extractLogoObstaclesByRegion(Object? rawObstacles) {
+  if (rawObstacles is! Map) {
+    return const <String, List<Rect>>{};
+  }
+  final result = <String, List<Rect>>{};
+  for (final entry in rawObstacles.entries) {
+    final regionId = entry.key;
+    final list = entry.value;
+    if (regionId is! String || list is! List) {
+      continue;
+    }
+    final rects = <Rect>[];
+    for (final raw in list) {
+      if (raw is! Map) {
+        continue;
+      }
+      final x = raw['x'];
+      final y = raw['y'];
+      final halfWidth = raw['halfWidth'];
+      final halfHeight = raw['halfHeight'];
+      if (x is! num || y is! num || halfWidth is! num || halfHeight is! num) {
+        continue;
+      }
+      final dx = x.toDouble();
+      final dy = y.toDouble();
+      final hw = halfWidth.toDouble();
+      final hh = halfHeight.toDouble();
+      rects.add(Rect.fromLTRB(dx - hw, dy - hh, dx + hw, dy + hh));
+    }
+    result[regionId] = List<Rect>.unmodifiable(rects);
+  }
+  return Map<String, List<Rect>>.unmodifiable(result);
+}
+
+/// sidecar 전체 JSON을 region별로 한 번에 파싱한다(로더가 1회 호출해 캐시).
+/// sidecar는 여기서 1회만 decode하고 그 결과를 모든 region이 공유한다.
+Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>
+routeMapOwnerLabelsByRegionFrom(String sidecarJson) {
+  return parseRouteMapOwnerLabelsSidecarFrom(sidecarJson).labels;
 }
 
 /// basemap 모드 sidecar asset 경로. metro_map_pack/basemap/는 pubspec.yaml에

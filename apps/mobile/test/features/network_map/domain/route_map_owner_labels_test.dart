@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -241,6 +243,34 @@ void main() {
         () => routeMapOwnerLabelsByRegionFrom('{"regions": {"seoul": 123}}'),
         throwsFormatException,
       );
+    });
+  });
+
+  group('parseRouteMapOwnerLabelsSidecarFrom', () {
+    test('단일 decode로 라벨과 로고 장애물을 함께 파싱하고 잘못된 장애물 항목은 건너뛴다', () {
+      const sidecar = '''
+      {
+        "regions": {
+          "seoul": [
+            {"station": "시청", "role": "transfer", "x": 10.0, "y": 20.0, "anchor": "start", "fontSizePx": 13.0}
+          ]
+        },
+        "logoObstacles": {
+          "seoul": [
+            {"x": 100, "y": 200, "halfWidth": 10, "halfHeight": 5},
+            "bad-entry",
+            {"x": "nan", "y": 0, "halfWidth": 1, "halfHeight": 1}
+          ],
+          "badRegion": "not-a-list"
+        }
+      }
+      ''';
+      final parsed = parseRouteMapOwnerLabelsSidecarFrom(sidecar);
+      expect(parsed.labels['seoul']!['시청']!.single.role, 'transfer');
+      expect(parsed.logoObstacles['seoul'], [
+        const Rect.fromLTRB(90, 195, 110, 205),
+      ]);
+      expect(parsed.logoObstacles.containsKey('badRegion'), isFalse);
     });
   });
 }

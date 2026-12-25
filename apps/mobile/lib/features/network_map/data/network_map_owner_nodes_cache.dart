@@ -2,7 +2,7 @@ import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
 import '../domain/route_map_owner_nodes.dart';
 
@@ -23,15 +23,22 @@ Map<String, RouteMapOwnerNodesLookup> _decodeNetworkMapOwnerNodesSidecar(
   return routeMapOwnerNodesByRegionFrom(utf8.decode(bytes));
 }
 
-Future<Map<String, RouteMapOwnerNodesLookup>>
-loadNetworkMapOwnerNodesByRegion() {
+Future<Map<String, RouteMapOwnerNodesLookup>> loadNetworkMapOwnerNodesByRegion({
+  @visibleForTesting AssetBundle? bundle,
+}) {
   if (_sharedOwnerNodesByRegionError != null) {
     return Future<Map<String, RouteMapOwnerNodesLookup>>.error(
       _sharedOwnerNodesByRegionError!,
       _sharedOwnerNodesByRegionStackTrace,
     );
   }
-  return _sharedOwnerNodesByRegionFuture ??= rootBundle
+  final existing = _sharedOwnerNodesByRegionFuture;
+  if (existing != null) {
+    return existing;
+  }
+  final activeBundle = bundle ?? rootBundle;
+  late final Future<Map<String, RouteMapOwnerNodesLookup>> pending;
+  pending = activeBundle
       .load(kRouteMapOwnerNodesAssetPath)
       .then(
         (data) => compute(
@@ -42,7 +49,15 @@ loadNetworkMapOwnerNodesByRegion() {
       .then((byRegion) {
         _sharedOwnerNodesByRegionValue = byRegion;
         return byRegion;
+      })
+      .catchError((Object error, StackTrace stackTrace) {
+        if (identical(_sharedOwnerNodesByRegionFuture, pending)) {
+          _sharedOwnerNodesByRegionFuture = null;
+        }
+        Error.throwWithStackTrace(error, stackTrace);
       });
+  _sharedOwnerNodesByRegionFuture = pending;
+  return pending;
 }
 
 void invalidateNetworkMapOwnerNodesLoad() {

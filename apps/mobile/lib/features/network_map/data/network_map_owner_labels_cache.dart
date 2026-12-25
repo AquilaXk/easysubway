@@ -1,21 +1,20 @@
-import 'dart:convert' show jsonDecode, utf8;
+import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
 import '../domain/route_map_owner_labels.dart';
 
+typedef _DecodedOwnerLabelsSidecar = ({
+  Map<String, Map<String, List<RouteMapOwnerLabelEntry>>> labels,
+  Map<String, List<Rect>> logoObstacles,
+});
+
 // 5권역 결합 sidecar는 process 생애주기 동안 바뀌지 않으므로 한 번의 Future를
 // 공유한다. 로드 실패 시 Future만 비워 다음 마운트에서 재시도한다.
-Future<
-  ({
-    Map<String, Map<String, List<RouteMapOwnerLabelEntry>>> labels,
-    Map<String, List<List<double>>> logoRects,
-  })
->?
-_sharedSidecarFuture;
+Future<_DecodedOwnerLabelsSidecar>? _sharedSidecarFuture;
 
 // 완료된 값은 캔버스 첫 build가 동기로 읽어 초기 카메라 줌 팝을 피한다.
 Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>?
@@ -28,70 +27,24 @@ get cachedNetworkMapOwnerLabelsByRegion => _sharedOwnerLabelsByRegionValue;
 Map<String, List<Rect>>? get cachedNetworkMapOwnerLogoObstaclesByRegion =>
     _sharedOwnerLogoObstaclesByRegionValue;
 
-({
-  Map<String, Map<String, List<RouteMapOwnerLabelEntry>>> labels,
-  Map<String, List<List<double>>> logoRects,
-})
-_decodeNetworkMapOwnerLabelsSidecar(Uint8List bytes) {
-  final json = utf8.decode(bytes);
-  return (
-    labels: routeMapOwnerLabelsByRegionFrom(json),
-    logoRects: _decodeLogoObstacleRectsByRegion(json),
-  );
-}
-
-Map<String, List<List<double>>> _decodeLogoObstacleRectsByRegion(
-  String sidecarJson,
+_DecodedOwnerLabelsSidecar _decodeNetworkMapOwnerLabelsSidecar(
+  Uint8List bytes,
 ) {
-  final decoded = jsonDecode(sidecarJson);
-  if (decoded is! Map) {
-    return const {};
-  }
-  final obstacles = decoded['logoObstacles'];
-  if (obstacles is! Map) {
-    return const {};
-  }
-  final result = <String, List<List<double>>>{};
-  for (final entry in obstacles.entries) {
-    final regionId = entry.key;
-    final list = entry.value;
-    if (regionId is! String || list is! List) {
-      continue;
-    }
-    final rects = <List<double>>[];
-    for (final raw in list) {
-      if (raw is! Map) {
-        continue;
-      }
-      final x = raw['x'];
-      final y = raw['y'];
-      final halfWidth = raw['halfWidth'];
-      final halfHeight = raw['halfHeight'];
-      if (x is! num || y is! num || halfWidth is! num || halfHeight is! num) {
-        continue;
-      }
-      rects.add([
-        x.toDouble() - halfWidth.toDouble(),
-        y.toDouble() - halfHeight.toDouble(),
-        x.toDouble() + halfWidth.toDouble(),
-        y.toDouble() + halfHeight.toDouble(),
-      ]);
-    }
-    result[regionId] = rects;
-  }
-  return result;
+  return parseRouteMapOwnerLabelsSidecarFrom(utf8.decode(bytes));
 }
 
-Future<
-  ({
-    Map<String, Map<String, List<RouteMapOwnerLabelEntry>>> labels,
-    Map<String, List<List<double>>> logoRects,
-  })
->
-_loadNetworkMapOwnerSidecar() {
+Future<_DecodedOwnerLabelsSidecar> _loadNetworkMapOwnerSidecar({
+  AssetBundle? bundle,
+}) {
+  final existing = _sharedSidecarFuture;
+  if (existing != null) {
+    return existing;
+  }
   // 바이트만 읽고(rootBundle.load는 compute를 타지 않는다) 디코드·파싱 전체를
   // 한 번의 worker isolate로 넘겨 UI isolate에는 결과 대입만 남긴다.
-  return _sharedSidecarFuture ??= rootBundle
+  final activeBundle = bundle ?? rootBundle;
+  late final Future<_DecodedOwnerLabelsSidecar> pending;
+  pending = activeBundle
       .load(kRouteMapOwnerLabelsAssetPath)
       .then(
         (data) => compute(
@@ -101,31 +54,36 @@ _loadNetworkMapOwnerSidecar() {
       )
       .then((payload) {
         _sharedOwnerLabelsByRegionValue = payload.labels;
-        _sharedOwnerLogoObstaclesByRegionValue = {
-          for (final entry in payload.logoRects.entries)
-            entry.key: [
-              for (final r in entry.value)
-                Rect.fromLTRB(r[0], r[1], r[2], r[3]),
-            ],
-        };
+        _sharedOwnerLogoObstaclesByRegionValue = payload.logoObstacles;
         return payload;
+      })
+      .catchError((Object error, StackTrace stackTrace) {
+        if (identical(_sharedSidecarFuture, pending)) {
+          _sharedSidecarFuture = null;
+        }
+        Error.throwWithStackTrace(error, stackTrace);
       });
+  _sharedSidecarFuture = pending;
+  return pending;
 }
 
 Future<Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>>
-loadNetworkMapOwnerLabelsByRegion() {
-  return _loadNetworkMapOwnerSidecar().then((payload) => payload.labels);
+loadNetworkMapOwnerLabelsByRegion({@visibleForTesting AssetBundle? bundle}) {
+  return _loadNetworkMapOwnerSidecar(
+    bundle: bundle,
+  ).then((payload) => payload.labels);
 }
 
-Future<Map<String, List<Rect>>> loadNetworkMapOwnerLogoObstacleRectsByRegion() {
-  return _loadNetworkMapOwnerSidecar().then(
-    (payload) => {
-      for (final entry in payload.logoRects.entries)
-        entry.key: [
-          for (final r in entry.value) Rect.fromLTRB(r[0], r[1], r[2], r[3]),
-        ],
-    },
-  );
+Future<Map<String, List<Rect>>> loadNetworkMapOwnerLogoObstacleRectsByRegion({
+  @visibleForTesting AssetBundle? bundle,
+}) {
+  final cached = _sharedOwnerLogoObstaclesByRegionValue;
+  if (cached != null) {
+    return Future<Map<String, List<Rect>>>.value(cached);
+  }
+  return _loadNetworkMapOwnerSidecar(
+    bundle: bundle,
+  ).then((payload) => payload.logoObstacles);
 }
 
 void invalidateNetworkMapOwnerLabelsLoad() {
@@ -144,10 +102,10 @@ void primeNetworkMapOwnerLabelsCacheForTest(
   Map<String, Map<String, List<RouteMapOwnerLabelEntry>>> byRegion,
 ) {
   _sharedOwnerLabelsByRegionValue = byRegion;
-  _sharedOwnerLogoObstaclesByRegionValue = const {};
+  _sharedOwnerLogoObstaclesByRegionValue = const <String, List<Rect>>{};
   _sharedSidecarFuture = Future.value((
     labels: byRegion,
-    logoRects: const <String, List<List<double>>>{},
+    logoObstacles: const <String, List<Rect>>{},
   ));
 }
 

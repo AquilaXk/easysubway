@@ -1,5 +1,10 @@
+import 'dart:convert' show utf8;
+import 'dart:typed_data' show ByteData, Uint8List;
+
+import 'package:easysubway_mobile/features/network_map/data/network_map_owner_labels_cache.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_nodes_cache.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_nodes.dart';
+import 'package:flutter/services.dart' show CachingAssetBundle;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -53,5 +58,80 @@ void main() {
         expect(identical(byRegion, cachedAgain), isTrue);
       },
     );
+
+    test('노드 캐시 로드 실패 시 공유 Future를 비워 다음 호출에서 복구된다', () async {
+      final failing = _FlakyAssetBundle(fail: true, payload: '{}');
+      await expectLater(
+        loadNetworkMapOwnerNodesByRegion(bundle: failing),
+        throwsStateError,
+      );
+
+      final recovering = _FlakyAssetBundle(
+        fail: false,
+        payload:
+            '{"regions":{"seoul":[{"stationId":"s1","lineId":"l1","name":"역1","x":1,"y":2}]}}',
+      );
+      final loaded = await loadNetworkMapOwnerNodesByRegion(bundle: recovering);
+      expect(loaded['seoul']?.entries.length, 1);
+    });
   });
+
+  group('network_map_owner_labels_cache', () {
+    tearDown(resetNetworkMapOwnerLabelsCacheForTest);
+
+    test('라벨·로고 장애물 캐시는 동일 Map을 재사용하고 실패 후 다음 호출에서 재시도한다', () async {
+      final failing = _FlakyAssetBundle(fail: true, payload: '{}');
+      await expectLater(
+        loadNetworkMapOwnerLabelsByRegion(bundle: failing),
+        throwsStateError,
+      );
+
+      const validSidecar = '''
+      {
+        "regions": {
+          "seoul": [
+            {"station": "시청", "role": "transfer", "x": 10.0, "y": 20.0, "anchor": "start", "fontSizePx": 13.0}
+          ]
+        },
+        "logoObstacles": {
+          "seoul": [{"x": 100, "y": 200, "halfWidth": 10, "halfHeight": 5}]
+        }
+      }
+      ''';
+      final recovering = _FlakyAssetBundle(fail: false, payload: validSidecar);
+      final logosBefore = await loadNetworkMapOwnerLogoObstacleRectsByRegion(
+        bundle: recovering,
+      );
+      final logosAfter = await loadNetworkMapOwnerLogoObstacleRectsByRegion(
+        bundle: recovering,
+      );
+      final labels = await loadNetworkMapOwnerLabelsByRegion(
+        bundle: recovering,
+      );
+      expect(recovering.loadCount, 1);
+      expect(identical(logosBefore, logosAfter), isTrue);
+      expect(
+        identical(logosBefore, cachedNetworkMapOwnerLogoObstaclesByRegion),
+        isTrue,
+      );
+      expect(labels['seoul']?['시청']?.single.role, 'transfer');
+    });
+  });
+}
+
+class _FlakyAssetBundle extends CachingAssetBundle {
+  _FlakyAssetBundle({required this.fail, required this.payload});
+
+  final bool fail;
+  final String payload;
+  int loadCount = 0;
+
+  @override
+  Future<ByteData> load(String key) async {
+    loadCount++;
+    if (fail) {
+      throw StateError('transient bundle failure');
+    }
+    return ByteData.sublistView(Uint8List.fromList(utf8.encode(payload)));
+  }
 }

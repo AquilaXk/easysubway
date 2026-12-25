@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:easysubway_mobile/features/network_map/domain/network_map_edge_topology.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_station_aligner.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
@@ -1169,6 +1170,108 @@ void main() {
         expect(stationReplaced.stationCode, '202');
         expect(stationReplaced.sequence, 2);
         expect(stationReplaced.position.x, 100);
+      },
+    );
+
+    test(
+      'alignNetworkMapDataForBasemap은 변경 없으면 원본을 그대로 돌려주고 변경 시 frozen 리스트를 반환한다',
+      () {
+        const alreadyAligned = NetworkMapStation(
+          id: 's1',
+          nameKo: '역1',
+          nameEn: 'S1',
+          region: '수도권',
+          lineId: 'seoul-2',
+          stationCode: '201',
+          sequence: 1,
+          position: NetworkMapPosition(
+            x: 100,
+            y: 200,
+            labelDx: 0,
+            labelDy: 0,
+            upPath: '',
+            downPath: '',
+            sourceId: 'src',
+          ),
+        );
+        const needsAlign = NetworkMapStation(
+          id: 's2',
+          nameKo: '역2',
+          nameEn: 'S2',
+          region: '수도권',
+          lineId: 'seoul-2',
+          stationCode: '202',
+          sequence: 2,
+          position: NetworkMapPosition(
+            x: 120,
+            y: 220,
+            labelDx: 0,
+            labelDy: 0,
+            upPath: '',
+            downPath: '',
+            sourceId: 'src',
+          ),
+        );
+        final sameLookup = RouteMapOwnerNodesLookup(
+          entries: const [
+            RouteMapOwnerNodeEntry(
+              stationId: 's1',
+              lineId: 'seoul-2',
+              name: '역1',
+              x: 100,
+              y: 200,
+            ),
+          ],
+        );
+        final unchangedData = NetworkMapData(
+          regions: const [NetworkMapRegion(name: '수도권')],
+          selectedRegion: '수도권',
+          lines: const [],
+          stations: freezeNetworkMapList(const [alreadyAligned]),
+          edges: const [],
+          positionSources: const [],
+        );
+        expect(
+          identical(
+            alignNetworkMapDataForBasemap(
+              unchangedData,
+              ownerNodes: sameLookup,
+            ),
+            unchangedData,
+          ),
+          isTrue,
+        );
+
+        final movedLookup = RouteMapOwnerNodesLookup(
+          entries: const [
+            RouteMapOwnerNodeEntry(
+              stationId: 's2',
+              lineId: 'seoul-2',
+              name: '역2',
+              x: 300,
+              y: 400,
+            ),
+          ],
+        );
+        final data = NetworkMapData(
+          regions: const [NetworkMapRegion(name: '수도권')],
+          selectedRegion: '수도권',
+          lines: const [],
+          stations: freezeNetworkMapList(const [alreadyAligned, needsAlign]),
+          edges: const [],
+          positionSources: const [],
+        );
+        final aligned = alignNetworkMapDataForBasemap(
+          data,
+          ownerNodes: movedLookup,
+        );
+        expect(identical(aligned, data), isFalse);
+        expect(aligned.stations[1].position.x, 300);
+        // aligned.stations는 _FrozenList이므로 freezeNetworkMapList가 동일 인스턴스를 반환한다.
+        expect(
+          identical(freezeNetworkMapList(aligned.stations), aligned.stations),
+          isTrue,
+        );
       },
     );
   });
