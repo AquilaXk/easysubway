@@ -655,7 +655,7 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
   assert.doesNotMatch(excludeFilter, /NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE/u);
   assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 18);
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteSearchRepository.java', import.meta.url), 'utf8');
-  assert.equal(digest(source), '20e36fa690779c67ddf12ebfce7f1b55ad80e43bec3e43a3d70a48ded3894746');
+  assert.equal(digest(source), 'b625124930f9ae7be1a6a281bb91176def6ec5ed3a6d3a65fd3eae5d203973b0');
   assert.match(source, /JdbcDatabaseDialect\.detect\(jdbcTemplate\)/u);
   assert.match(source, /RouteFeedbackDashboardSummary countSummary = requireFeedbackCountSummary\(/u);
   const repositoryRebindings = [
