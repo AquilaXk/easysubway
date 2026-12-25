@@ -220,6 +220,63 @@ jobs:
           path: ${{ runner.temp }}/chain-state.json
           if-no-files-found: ignore
           retention-days: 14
+      # 발행 전(plan·publish)에 main 이동(CHAIN_MAIN_MOVED)으로 멈춘 경우, 후보 파일이 그대로이면 새 main에서 RC 체인을 다시 실행해 후보 고립을 막는다.
+      - name: Requeue candidate chain when main moved before publish
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          state_file="${RUNNER_TEMP}/chain-state.json"
+          if [[ ! -f "${state_file}" ]]; then
+            exit 0
+          fi
+          code="$(jq -r '.anomaly.code // ""' "${state_file}")"
+          stage="$(jq -r '.anomaly.stage // ""' "${state_file}")"
+          has_publish="$(jq -r 'if .publish != null then "true" else "false" end' "${state_file}")"
+          if [[ "${code}" != "CHAIN_MAIN_MOVED" || "${has_publish}" != "false" ]]; then
+            exit 0
+          fi
+          if [[ "${stage}" != "plan" && "${stage}" != "publish" ]]; then
+            exit 0
+          fi
+          [[ "${RC_RUN_SHA}" =~ ^[a-f0-9]{40}$ ]] || { echo "RC_RUN_SHA is invalid: ${RC_RUN_SHA}" >&2; exit 1; }
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "${main_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo "main ref sha is invalid: ${main_sha}" >&2; exit 1; }
+          if [[ "${main_sha}" == "${RC_RUN_SHA}" ]]; then
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin main
+          if ! git cat-file -e "${RC_RUN_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "${RC_RUN_SHA}"
+          fi
+          if ! git cat-file -e "${main_sha}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "${main_sha}"
+          fi
+          set +e
+          git diff --quiet "${RC_RUN_SHA}" "${main_sha}" -- tools/datapack/release/candidate-build-spec.json tools/datapack/release/release-request.json
+          diff_status=$?
+          set -e
+          case "${diff_status}" in
+            0)
+              active_or_same="$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/datapack-release-candidate-chain.yml/runs" -f branch=main -f per_page=20 \
+                | jq -r --arg sha "${main_sha}" '[.workflow_runs[] | select(.status != "completed" or (.head_sha == $sha and .conclusion == "success"))] | length')"
+              [[ "${active_or_same}" =~ ^[0-9]+$ ]] || { echo "candidate chain run list is invalid" >&2; exit 1; }
+              if [[ "${active_or_same}" -gt 0 ]]; then
+                echo "::notice title=Release chain::main moved from ${RC_RUN_SHA} to ${main_sha}; a candidate chain run is already active or succeeded on ${main_sha}, skipping duplicate requeue."
+                exit 0
+              fi
+              echo "::notice title=Release chain::main moved from ${RC_RUN_SHA} to ${main_sha} before publish while candidate files stayed unchanged; requeueing datapack-release-candidate-chain.yml on main."
+              gh workflow run datapack-release-candidate-chain.yml --repo "${GITHUB_REPOSITORY}" --ref main
+              ;;
+            1)
+              echo "::notice title=Release chain::main moved from ${RC_RUN_SHA} to ${main_sha} with newer candidate files; the newer push's candidate chain run takes over."
+              ;;
+            *)
+              echo "chain main move diff check failed (git diff exit ${diff_status})" >&2
+              exit "${diff_status}"
+              ;;
+          esac
       - name: Report the chain failure summary
         if: ${{ failure() }}
         run: node tools/ci/report-refresh-failure.mjs --workflow datapack-release-cross-repo-chain.yml --repository "${GITHUB_REPOSITORY}" --run-id "${GITHUB_RUN_ID}"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -367,5 +367,129 @@ echo '{"outcome":"${outcome}"}' > "$dir/final-release-decision.json"`;
     const denied = await runStep("Download the published route bundle descriptor", env, decisionOnlyGh(outcome), { "chain-state.json": good });
     assert.notEqual(denied.status, 0, outcome);
     assert.equal(denied.githubEnv, "", outcome);
+  }
+});
+
+test("CHAIN_MAIN_MOVED pre-publish failure requeues candidate chain only when candidate files are unchanged and no active/succeeded run exists", async () => {
+  const stepName = "Requeue candidate chain when main moved before publish";
+  const body = stepBody(stepName);
+  assert.match(body, /if: \$\{\{ failure\(\) \}\}/u);
+  assert.match(body, /\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n/u);
+  const script = stepScript(stepName);
+  assert.doesNotMatch(script, /\$\{\{/u);
+
+  const base = await mkdtemp(path.join(os.tmpdir(), "cross-chain-requeue-"));
+  const origin = path.join(base, "origin");
+  const clone = path.join(base, "clone");
+  try {
+    const git = (cwd, ...args) => {
+      const result = spawnSync("/usr/bin/git", args, { cwd, env: process.env, encoding: "utf8" });
+      assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+      return result.stdout.trim();
+    };
+    await mkdir(origin, { recursive: true });
+    git(origin, "init", "-q", "-b", "main");
+    git(origin, "config", "user.name", "test");
+    git(origin, "config", "user.email", "test@example.invalid");
+    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), '{"candidateId":"seq245"}\n');
+    await writeFile(path.join(origin, "tools/datapack/release/release-request.json"), '{"candidateId":"seq245"}\n');
+    git(origin, "add", ".");
+    git(origin, "commit", "-q", "-m", "rc commit");
+    const rcSha = git(origin, "rev-parse", "HEAD");
+    git(base, "clone", "-q", origin, clone);
+
+    await writeFile(path.join(origin, "README.md"), "unrelated move\n");
+    git(origin, "add", "README.md");
+    git(origin, "commit", "-q", "-m", "unrelated move");
+    const unrelatedSha = git(origin, "rev-parse", "HEAD");
+
+    const runRequeue = async ({ state, mainSha = unrelatedSha, candidateRuns = [] }) => {
+      const dir = await mkdtemp(path.join(os.tmpdir(), "cross-chain-requeue-run-"));
+      try {
+        const log = path.join(dir, "calls");
+        await writeFile(log, "");
+        if (state !== null) {
+          await writeFile(path.join(dir, "chain-state.json"), JSON.stringify(state));
+        }
+        await writeFile(path.join(dir, "gh"), `#!/bin/bash
+echo "gh $*" >> "${log}"
+case "$*" in
+  *"git/ref/heads/main"*) echo "${mainSha}" ;;
+  *"datapack-release-candidate-chain.yml/runs"*) cat <<'JSON'
+${JSON.stringify({ workflow_runs: candidateRuns })}
+JSON
+;;
+  "workflow run "*) exit 0 ;;
+  *) echo "unexpected gh call: $*" >&2; exit 2 ;;
+esac
+`);
+        await chmod(path.join(dir, "gh"), 0o755);
+        const result = spawnSync("/bin/bash", ["-e", "-c", script], {
+          cwd: clone,
+          encoding: "utf8",
+          env: {
+            PATH: `${dir}:${process.env.PATH}`,
+            HOME: process.env.HOME,
+            RUNNER_TEMP: dir,
+            GITHUB_REPOSITORY: "AquilaXk/easysubway",
+            RC_RUN_SHA: rcSha,
+            GH_TOKEN: "t",
+          },
+        });
+        const calls = (await readFile(log, "utf8")).split("\n").filter(Boolean);
+        return { ...result, calls };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    };
+
+    // plan/publish CHAIN_MAIN_MOVED with unchanged candidate files -> requeues once.
+    for (const stage of ["plan", "publish"]) {
+      const ok = await runRequeue({
+        state: { schemaVersion: 1, rc: { runId: "7001", sha: rcSha }, anomaly: { stage, code: "CHAIN_MAIN_MOVED", detail: "moved" } },
+      });
+      assert.equal(ok.status, 0, `${stage}: ${ok.stderr}`);
+      assert.ok(ok.calls.includes("gh workflow run datapack-release-candidate-chain.yml --repo AquilaXk/easysubway --ref main"), stage);
+    }
+
+    // Duplicate requeue prevented when a candidate chain run is active or already succeeded on main_sha.
+    for (const [label, candidateRuns] of [
+      ["active run", [{ id: 1, status: "in_progress", conclusion: null, head_sha: unrelatedSha }]],
+      ["queued run", [{ id: 2, status: "queued", conclusion: null, head_sha: rcSha }]],
+      ["already succeeded on new main", [{ id: 3, status: "completed", conclusion: "success", head_sha: unrelatedSha }]],
+    ]) {
+      const skipped = await runRequeue({
+        state: { schemaVersion: 1, rc: { runId: "7001", sha: rcSha }, anomaly: { stage: "plan", code: "CHAIN_MAIN_MOVED", detail: "moved" } },
+        candidateRuns,
+      });
+      assert.equal(skipped.status, 0, `${label}: ${skipped.stderr}`);
+      assert.equal(skipped.calls.some((call) => call.startsWith("gh workflow run")), false, label);
+    }
+
+    // Non-CHAIN_MAIN_MOVED, post-publish, or missing state never requeues and makes no gh calls.
+    for (const [label, state] of [
+      ["missing state", null],
+      ["other error", { anomaly: { stage: "hub-gates", code: "COMPAT_FAILED", detail: "fail" } }],
+      ["post-publish", { publish: { runId: 99 }, anomaly: { stage: "publish", code: "CHAIN_MAIN_MOVED", detail: "x" } }],
+      ["deploy stage", { anomaly: { stage: "deploy", code: "CHAIN_MAIN_MOVED", detail: "x" } }],
+    ]) {
+      const untouched = await runRequeue({ state });
+      assert.equal(untouched.status, 0, `${label}: ${untouched.stderr}`);
+      assert.deepEqual(untouched.calls, [], label);
+    }
+
+    // Candidate files changed on the new main -> newer push's candidate chain takes over.
+    await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), '{"candidateId":"seq246"}\n');
+    git(origin, "commit", "-q", "-am", "newer candidate");
+    const newerSha = git(origin, "rev-parse", "HEAD");
+    const newer = await runRequeue({
+      state: { schemaVersion: 1, rc: { runId: "7001", sha: rcSha }, anomaly: { stage: "plan", code: "CHAIN_MAIN_MOVED", detail: "moved" } },
+      mainSha: newerSha,
+    });
+    assert.equal(newer.status, 0, newer.stderr);
+    assert.equal(newer.calls.some((call) => call.startsWith("gh workflow run")), false);
+  } finally {
+    await rm(base, { recursive: true, force: true });
   }
 });

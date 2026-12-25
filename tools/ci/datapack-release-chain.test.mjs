@@ -576,6 +576,23 @@ test("계획: 배포·검증에 필요한 공개 URL이 없거나 형식이 틀�
   }
 });
 
+test("계획: main 이동(CHAIN_MAIN_MOVED)으로 실패하면 publish 없는 anomaly 상태를 기록해 보고·자동 재큐잉이 구분할 수 있다", async () => {
+  for (const [label, env, options] of [
+    ["remote main moved", {}, { mainSha: "9".repeat(40) }],
+    ["checkout GITHUB_SHA moved", { GITHUB_SHA: "8".repeat(40) }, { mainSha: RC_SHA }],
+  ]) {
+    const planned = await planOnce(env, options);
+    await rejectsWith(planned.run(), "CHAIN_MAIN_MOVED");
+    const saved = JSON.parse(await readFile(planned.statePath, "utf8"));
+    assert.equal(saved.schemaVersion, 1, label);
+    assert.deepEqual(saved.rc, { runId: "7001", sha: RC_SHA }, label);
+    assert.equal(saved.publish, undefined, label);
+    assert.equal(saved.anomaly.stage, "plan", label);
+    assert.equal(saved.anomaly.code, "CHAIN_MAIN_MOVED", label);
+    assert.match(saved.anomaly.detail, new RegExp(RC_SHA, "u"), label);
+  }
+});
+
 test("승격 이슈 참조: 기본값(AquilaXk/easysubway#2705)을 유지하고 --issue-ref 또는 PROMOTION_ISSUE_REF로 재정의하며 잘못된 형식은 거부한다", async () => {
   assert.equal(DEFAULT_PROMOTION_ISSUE_REF, "AquilaXk/easysubway#2705");
   assert.equal(PROMOTION_ISSUE_REF, DEFAULT_PROMOTION_ISSUE_REF);

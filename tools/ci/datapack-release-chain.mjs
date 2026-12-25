@@ -483,7 +483,16 @@ export async function runChainStage({ stage, statePath, issueRef, env = process.
     const context = await buildContext(env, { repositoryRoot, gh, issueRef });
     // 체크아웃(= workflow_run·workflow_dispatch 시점의 기본 브랜치)과 원격 main이 모두 RC 커밋이어야 한다. 도구와 입력 파일이 RC와 같은 커밋에서 온다.
     if (requiredEnv(env, "GITHUB_SHA", SHA) !== sha || await mainSha(context, REPOSITORIES.data, context.tokens.data) !== sha) {
-      fail("CHAIN_MAIN_MOVED", `data main is not the release candidate commit ${sha}`);
+      const detail = `data main is not the release candidate commit ${sha}`;
+      const failedState = {
+        schemaVersion: 1,
+        rc: { runId, sha },
+        startedAt: new Date().toISOString(),
+        anomaly: { stage: "plan", code: "CHAIN_MAIN_MOVED", detail },
+      };
+      await writeFile(statePath, `${JSON.stringify(failedState, null, 2)}\n`);
+      await summary(env, [`- plan: 실패 \`CHAIN_MAIN_MOVED\` ${detail}`]);
+      fail("CHAIN_MAIN_MOVED", detail);
     }
     requirePlanContext(context);
     const state = { schemaVersion: 1, rc: { runId, sha }, startedAt: new Date().toISOString() };
