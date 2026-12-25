@@ -430,8 +430,8 @@ final class JourneyEngineDifferentialHarness {
 			.atZone(ServiceDayResolver.ZONE).toLocalDate();
 		LocalDate last = arriveBy.arrivalDeadline().atZone(ServiceDayResolver.ZONE).toLocalDate();
 		List<JourneyProfileExactOracle.Ride> rides = rides(source, first.datesUntil(last.plusDays(1)).toList());
-		List<JourneyProfileExactOracle.Access> accesses = canonical(usable(accesses(source, query, blocked)),
-			Mobility.of(query).prefersStepFree());
+		List<JourneyProfileExactOracle.Access> accesses = paretoProfileAccesses(
+			usable(accesses(source, query, blocked)), Mobility.of(query));
 		List<JourneyProfileExactOracle.Candidate> expected = new JourneyProfileExactOracle().solveLatestReadyWindow(
 			oracleQuery(query, arriveBy.earliestReadyAt(), arriveBy.arrivalDeadline()),
 			window(rides, arriveBy.earliestReadyAt(), arriveBy.arrivalDeadline()), accesses);
@@ -453,8 +453,8 @@ final class JourneyEngineDifferentialHarness {
 		JourneyRaptorQuery query = testCase.query();
 		LocalDate serviceDate = ((JourneyRaptorQuery.LastConnection) query.temporalQuery()).serviceDate();
 		List<JourneyProfileExactOracle.Ride> rides = rides(source, List.of(serviceDate));
-		List<JourneyProfileExactOracle.Access> accesses = canonical(usable(accesses(source, query, blocked)),
-			Mobility.of(query).prefersStepFree());
+		List<JourneyProfileExactOracle.Access> accesses = paretoProfileAccesses(
+			usable(accesses(source, query, blocked)), Mobility.of(query));
 		Instant earliest = serviceDate.atStartOfDay(ServiceDayResolver.ZONE).toInstant();
 		Instant terminal = terminal(query.destinationStationId(), rides);
 		List<JourneyProfileExactOracle.Candidate> expected = terminal == null || !terminal.isAfter(earliest) ? List.of()
@@ -486,8 +486,8 @@ final class JourneyEngineDifferentialHarness {
 			.atZone(ServiceDayResolver.ZONE).toLocalDate().plusDays(1);
 		LocalDate lastNative = range.latestReadyAt().atZone(ServiceDayResolver.ZONE).toLocalDate();
 		List<JourneyProfileExactOracle.Ride> rides = rides(source, firstNative.datesUntil(lastNative.plusDays(1)).toList());
-		List<JourneyProfileExactOracle.Access> accesses = canonical(usable(accesses(source, query, blocked)),
-			mobility.prefersStepFree());
+		List<JourneyProfileExactOracle.Access> accesses = paretoProfileAccesses(
+			usable(accesses(source, query, blocked)), mobility);
 		Instant deadline = terminal(query.destinationStationId(), rides);
 
 		// 시간대 안의 출발 사건(출발역 승차 - 승차 여유)과 서비스일 조각마다의 마지막 준비 시각이 필수 시점이다.
@@ -737,6 +737,48 @@ final class JourneyEngineDifferentialHarness {
 			selected.merge(key, access, (left, right) -> order.compare(right, left) < 0 ? right : left);
 		}
 		return List.copyOf(selected.values());
+	}
+
+	/**
+	 * P1-06: 프로필 탐색의 계단 대 무단차 파레토 전환 대안. 엄격 무단차는 최단 무단차 1건, 비엄격 모드는
+	 * (출발역, 도착역, 출발 노선, 도착 노선)마다 최속 1건 + 확정 무단차 1건(다를 때 최대 2건)을 넘긴다.
+	 */
+	static List<JourneyProfileExactOracle.Access> paretoProfileAccesses(
+		List<JourneyProfileExactOracle.Access> usable, Mobility mobility
+	) {
+		if (!mobility.allowsStairs()) {
+			return canonical(usable, false);
+		}
+		Comparator<JourneyProfileExactOracle.Access> classOrder = Comparator
+			.comparingInt(JourneyProfileExactOracle.Access::walkingDistanceMeters)
+			.thenComparingInt(JourneyProfileExactOracle.Access::durationSeconds);
+		Map<String, JourneyProfileExactOracle.Access> stepFreeByKey = new LinkedHashMap<>();
+		Map<String, JourneyProfileExactOracle.Access> stairsByKey = new LinkedHashMap<>();
+		for (JourneyProfileExactOracle.Access access : usable) {
+			String key = access.fromStationId() + '\u0000' + access.toStationId()
+				+ '\u0000' + access.fromLineId() + '\u0000' + access.toLineId();
+			if (access.accessibilityBurden() == 0) {
+				stepFreeByKey.merge(key, access, (left, right) -> classOrder.compare(right, left) < 0 ? right : left);
+			} else {
+				stairsByKey.merge(key, access, (left, right) -> classOrder.compare(right, left) < 0 ? right : left);
+			}
+		}
+		Set<String> allKeys = new java.util.LinkedHashSet<>(stepFreeByKey.keySet());
+		allKeys.addAll(stairsByKey.keySet());
+		List<JourneyProfileExactOracle.Access> result = new ArrayList<>();
+		for (String key : allKeys) {
+			JourneyProfileExactOracle.Access stepFree = stepFreeByKey.get(key);
+			JourneyProfileExactOracle.Access stairs = stairsByKey.get(key);
+			if (stepFree != null) {
+				result.add(stepFree);
+			}
+			if (stairs != null && (stepFree == null
+				|| stairs.walkingDistanceMeters() < stepFree.walkingDistanceMeters()
+				|| stairs.durationSeconds() < stepFree.durationSeconds())) {
+				result.add(stairs);
+			}
+		}
+		return List.copyOf(result);
 	}
 
 	private static JourneyProfileExactOracle.Query oracleQuery(JourneyRaptorQuery query, Instant earliest, Instant deadline) {

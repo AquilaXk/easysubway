@@ -721,6 +721,30 @@ final class RaptorCompiledTimetable {
 			candidates, profileBit, ignoreBlocked, requireVerifiedDistance, requireVerifiedDistance, realtimeOverlay);
 	}
 
+	int secondaryParetoTransition(
+		int[] candidates,
+		int primary,
+		int profileBit,
+		boolean requireVerifiedDistance,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+		return accessTransitions.secondaryPareto(
+			candidates, primary, profileBit, requireVerifiedDistance, requireVerifiedDistance, realtimeOverlay);
+	}
+
+	int secondaryTransferTransition(
+		int station,
+		int fromLine,
+		int toLine,
+		int primary,
+		int profileBit,
+		boolean requireVerifiedDistance,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+		return secondaryParetoTransition(
+			transferTransitions(station, fromLine, toLine), primary, profileBit, requireVerifiedDistance, realtimeOverlay);
+	}
+
 	int[] transferTransitions(int station, int fromLine, int toLine) {
 		return accessTransitions.transferCandidates(station, fromLine, toLine);
 	}

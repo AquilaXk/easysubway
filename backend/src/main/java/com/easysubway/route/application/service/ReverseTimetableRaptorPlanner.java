@@ -284,12 +284,16 @@ final class ReverseTimetableRaptorPlanner {
 	record TransferMatch(int transition, String fromStationId) {
 	}
 
-	record TransferEvaluation(TransferMatch match, boolean hasOpportunity) {
-		static final TransferEvaluation NONE = new TransferEvaluation(null, false);
-		static final TransferEvaluation INELIGIBLE = new TransferEvaluation(null, true);
+	record TransferEvaluation(TransferMatch match, TransferMatch alternative, boolean hasOpportunity) {
+		static final TransferEvaluation NONE = new TransferEvaluation(null, null, false);
+		static final TransferEvaluation INELIGIBLE = new TransferEvaluation(null, null, true);
 
 		static TransferEvaluation of(TransferMatch match) {
-			return new TransferEvaluation(match, true);
+			return new TransferEvaluation(match, null, true);
+		}
+
+		static TransferEvaluation of(TransferMatch match, TransferMatch alternative) {
+			return new TransferEvaluation(match, alternative, true);
 		}
 	}
 

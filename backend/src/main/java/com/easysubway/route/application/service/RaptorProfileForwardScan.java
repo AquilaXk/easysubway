@@ -251,6 +251,15 @@ final class RaptorProfileForwardScan {
 					}
 					if (labelBoardings > 0) expandedTransfers += 1;
 					boardPattern(label, pattern, position, boardingLine, transition, patternTrips);
+					if (labelBoardings > 0 && input.preservesStairAlternatives()) {
+						int altTransition = timetable.secondaryTransferTransition(
+							labelStation, labelIncomingLine, boardingLine, transition,
+							input.accessProfileBit(), input.requiresVerifiedJourneyDistance(), accessOverlay);
+						if (altTransition >= 0) {
+							expandedTransfers += 1;
+							boardPattern(label, pattern, position, boardingLine, altTransition, patternTrips);
+						}
+					}
 				}
 				if (labelBoardings > 0) {
 					propagateOutOfStationFootpaths(label, labelStation, labelIncomingLine);
@@ -270,6 +279,11 @@ final class RaptorProfileForwardScan {
 					limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
 					continue;
 				}
+				int altTransition = input.preservesStairAlternatives()
+					? timetable.secondaryParetoTransition(
+						footpath.candidateTransitionsDirect(), transition,
+						input.accessProfileBit(), input.requiresVerifiedJourneyDistance(), accessOverlay)
+					: -1;
 				for (int packed : timetable.stopOccurrences(footpath.toStation())) {
 					limits.consumeWork();
 					expandedRoutes += 1;
@@ -281,6 +295,10 @@ final class RaptorProfileForwardScan {
 						|| timetable.patternLine(pattern, position) != footpath.toLine()) continue;
 					expandedTransfers += 1;
 					boardPattern(label, pattern, position, footpath.toLine(), transition, patternTrips);
+					if (altTransition >= 0) {
+						expandedTransfers += 1;
+						boardPattern(label, pattern, position, footpath.toLine(), altTransition, patternTrips);
+					}
 				}
 			}
 		}

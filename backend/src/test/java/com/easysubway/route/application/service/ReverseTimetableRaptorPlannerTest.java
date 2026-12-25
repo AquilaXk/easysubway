@@ -731,7 +731,8 @@ class ReverseTimetableRaptorPlannerTest {
 			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
-		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
+		assertThat(result.itineraries()).hasSize(2);
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
 			var transfer = itinerary.legs().stream()
 				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
 					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
@@ -739,6 +740,15 @@ class ReverseTimetableRaptorPlannerTest {
 				.findFirst().orElseThrow();
 			assertThat(transfer.transferType()).isEqualTo("OUT_OF_STATION");
 			assertThat(transfer.includesStairs()).isFalse();
+		});
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
+			var transfer = itinerary.legs().stream()
+				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
+					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
+				.map(RouteTimetableRaptorPlanner.JourneyAccessProjection.class::cast)
+				.findFirst().orElseThrow();
+			assertThat(transfer.transferType()).isEqualTo("OUT_OF_STATION");
+			assertThat(transfer.includesStairs()).isTrue();
 		});
 	}
 
@@ -861,7 +871,8 @@ class ReverseTimetableRaptorPlannerTest {
 			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
-		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
+		assertThat(result.itineraries()).hasSize(2);
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
 			var transfer = itinerary.legs().stream()
 				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
 					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
@@ -872,6 +883,17 @@ class ReverseTimetableRaptorPlannerTest {
 			assertThat(transfer.transferType()).isEqualTo("OUT_OF_STATION");
 			assertThat(transfer.includesStairs()).isFalse();
 			assertThat(transfer.verified()).isTrue();
+		});
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
+			var transfer = itinerary.legs().stream()
+				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
+					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
+				.map(RouteTimetableRaptorPlanner.JourneyAccessProjection.class::cast)
+				.findFirst().orElseThrow();
+			assertThat(transfer.fromStationId()).isEqualTo("station-transfer");
+			assertThat(transfer.toStationId()).isEqualTo("station-transfer");
+			assertThat(transfer.transferType()).isNull();
+			assertThat(transfer.includesStairs()).isTrue();
 		});
 	}
 
@@ -889,7 +911,8 @@ class ReverseTimetableRaptorPlannerTest {
 			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
-		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
+		assertThat(result.itineraries()).hasSize(2);
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
 			var transfer = itinerary.legs().stream()
 				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
 					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
@@ -900,6 +923,17 @@ class ReverseTimetableRaptorPlannerTest {
 			assertThat(transfer.transferType()).isEqualTo("OUT_OF_STATION");
 			assertThat(transfer.includesStairs()).isFalse();
 			assertThat(transfer.verified()).isTrue();
+		});
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
+			var transfer = itinerary.legs().stream()
+				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
+					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
+				.map(RouteTimetableRaptorPlanner.JourneyAccessProjection.class::cast)
+				.findFirst().orElseThrow();
+			assertThat(transfer.fromStationId()).isEqualTo("station-transfer");
+			assertThat(transfer.toStationId()).isEqualTo("station-transfer");
+			assertThat(transfer.transferType()).isEqualTo("OUT_OF_STATION");
+			assertThat(transfer.includesStairs()).isTrue();
 		});
 	}
 
@@ -912,7 +946,8 @@ class ReverseTimetableRaptorPlannerTest {
 			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
-		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
+		assertThat(result.itineraries()).hasSize(2);
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
 			var transfer = itinerary.legs().stream()
 				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
 					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
@@ -922,6 +957,17 @@ class ReverseTimetableRaptorPlannerTest {
 			assertThat(transfer.toStationId()).isEqualTo("station-transfer");
 			assertThat(transfer.transferType()).isNull();
 			assertThat(transfer.includesStairs()).isTrue();
+		});
+		assertThat(result.itineraries()).anySatisfy(itinerary -> {
+			var transfer = itinerary.legs().stream()
+				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
+					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
+				.map(RouteTimetableRaptorPlanner.JourneyAccessProjection.class::cast)
+				.findFirst().orElseThrow();
+			assertThat(transfer.fromStationId()).isEqualTo("station-transfer");
+			assertThat(transfer.toStationId()).isEqualTo("station-transfer");
+			assertThat(transfer.transferType()).isEqualTo("OUT_OF_STATION");
+			assertThat(transfer.includesStairs()).isFalse();
 		});
 	}
 

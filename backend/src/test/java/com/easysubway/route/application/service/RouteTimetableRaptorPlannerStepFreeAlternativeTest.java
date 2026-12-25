@@ -168,6 +168,88 @@ class RouteTimetableRaptorPlannerStepFreeAlternativeTest {
 			.containsExactly(tuple(36L, STEP_FREE_HUB, false));
 	}
 
+	@Test
+	@DisplayName("P1-06: 같은 환승역에 계단·무단차 동선이 공존할 때 정·역방향 프로필 탐색이 비엄격 모드에서 두 대안을 모두 보존한다")
+	void profileForwardAndReversePreserveSameStationStairsAndStepFreeAlternatives() {
+		var planner = new RouteTimetableRaptorPlanner();
+		var reversePlanner = new ReverseTimetableRaptorPlanner();
+		// Same hub has fast stairs transfer (60s, 50m -> catches earlier t2a) and step-free transfer (240s, 200m -> catches later t2b).
+		List<LoadRouteTimetablePort.PathwayNode> nodes = List.of(
+			new LoadRouteTimetablePort.PathwayNode("p-h-l1", STAIR_HUB, "l1", "PLATFORM"),
+			new LoadRouteTimetablePort.PathwayNode("p-h-l2", STAIR_HUB, "l2", "PLATFORM"));
+		var stairsEdge = new LoadRouteTimetablePort.PathwayEdge(
+			"tr-stairs", "p-h-l1", "p-h-l2", 60, 50, false, true, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY");
+		var stepFreeEdge = new LoadRouteTimetablePort.PathwayEdge(
+			"tr-stepfree", "p-h-l1", "p-h-l2", 240, 200, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE");
+		var rule = new LoadRouteTimetablePort.TransferRule(
+			"tr-rule", STAIR_HUB, "l1", STAIR_HUB, "l2", "IN_STATION", 60, "tr-stairs", "tr-stepfree", "VERIFIED");
+		var evidence = List.of(
+			verifiedEvidence("ev-st", STAIR_HUB, "l2", "tr-stairs", "TRANSFER"),
+			verifiedEvidence("ev-sf", STAIR_HUB, "l2", "tr-stepfree", "TRANSFER"));
+		var dualHubTimetable = timetable(
+			List.of(route("r1", "l1"), route("r2", "l2")),
+			List.of(trip("t1", "r1"), trip("t2-fast", "r2"), trip("t2-stepfree", "r2")),
+			List.of(
+				stop("t1", 1, ORIGIN, "l1", 29_400),
+				stop("t1", 2, STAIR_HUB, "l1", 29_700),
+				stop("t2-fast", 1, STAIR_HUB, "l2", 29_820),
+				stop("t2-fast", 2, DESTINATION, "l2", 30_120),
+				stop("t2-stepfree", 1, STAIR_HUB, "l2", 30_120),
+				stop("t2-stepfree", 2, DESTINATION, "l2", 30_420)),
+			new LoadRouteTimetablePort.RouteAccessData(nodes, List.of(stairsEdge, stepFreeEdge), List.of(rule), evidence));
+		var compiled = planner.compile(dualHubTimetable);
+		var limits = new com.easysubway.journey.application.JourneyProfileResourcePolicy.ProfilePlanningLimits(
+			100_000, 32, 32, 32);
+		Instant start = Instant.parse("2026-07-05T23:00:00Z");
+
+		// 1) Forward DEPART_BETWEEN (STANDARD + NONE): keeps BOTH faster stairs (30_120) and slower step-free (30_420)
+		var fwdQuery = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", ORIGIN, DESTINATION,
+			new JourneyRaptorQuery.DepartBetween(start, start.plusSeconds(300)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 1, 3, () -> false);
+		var fwdPoints = planner.departureProfile(
+			fwdQuery, compiled, RaptorRealtimeOverlay.empty(), limits,
+			new JourneyProfilePruningObservationAccumulator(
+				"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+				com.easysubway.journey.application.JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR));
+		assertThat(fwdPoints).isNotEmpty();
+		assertThat(fwdPoints.getFirst().itineraries())
+			.extracting(RouteTimetableRaptorPlannerStepFreeAlternativeTest::hasStairs)
+			.contains(true, false);
+		assertThat(fwdPoints.getFirst().itineraries())
+			.anySatisfy(it -> assertThat(hasStairs(it)).isTrue())
+			.anySatisfy(it -> assertThat(hasStairs(it)).isFalse());
+
+		// 2) Reverse ARRIVE_BY (STANDARD + NONE): keeps BOTH faster stairs and step-free
+		var revBase = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", ORIGIN, DESTINATION,
+			new JourneyRaptorQuery.DepartAt(start),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 1, 3, () -> false);
+		var revResult = reversePlanner.arriveBy(
+			planner.reverseArriveByQuery(revBase, SERVICE_DATE, 28_800, 31_000),
+			compiled, compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(revResult.itineraries())
+			.extracting(RouteTimetableRaptorPlannerStepFreeAlternativeTest::hasStairs)
+			.contains(true, false);
+
+		// 3) Reverse ARRIVE_BY (REQUIRE_STEP_FREE): keeps ONLY step-free
+		var strictBase = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", ORIGIN, DESTINATION,
+			new JourneyRaptorQuery.DepartAt(start),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE, 1, 3, () -> false);
+		var strictRev = reversePlanner.arriveBy(
+			planner.reverseArriveByQuery(strictBase, SERVICE_DATE, 28_800, 31_000),
+			compiled, compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(strictRev.itineraries())
+			.extracting(RouteTimetableRaptorPlannerStepFreeAlternativeTest::hasStairs)
+			.containsOnly(false);
+	}
+
 	private static long durationMinutes(JourneyItinerary itinerary) {
 		return Math.round(Duration.between(itinerary.plannedDepartureTime(), itinerary.plannedArrivalTime()).toSeconds() / 60.0);
 	}

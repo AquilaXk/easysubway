@@ -461,37 +461,57 @@ final class ReverseRaptorWindowedSearch {
 					if (evaluation.hasOpportunity()) limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
 					continue;
 				}
-				TransferMatch match = evaluation.match();
-				int seconds = ReverseRaptorItineraryProjector.transferSeconds(query, timetable, match.transition());
-				long latestArrival = (long) labelDeparture - seconds - query.boardingSlackSeconds();
-				int transition = match.transition();
-				String fromStationId = match.fromStationId();
-				if (patternTrips.ordered(block)) {
-					int last = patternTrips.lastArrivingAtOrBefore(block, alight, latestArrival);
-					for (int localIdx = last; localIdx >= 0; localIdx -= 1) {
-						limits.consumeWork();
-						int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
-						if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
-							// 순서가 보장된 묶음에서는 더 이른 열차도 모두 창 밖이다.
-							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
-							break;
-						}
-						boardUpstream(label, pattern, patternTrips, stops, block, localIdx, alight, arrival,
-							transition, seconds, fromStationId, stationId);
-					}
-				} else {
-					for (int localIdx = 0; localIdx < blockLen; localIdx += 1) {
-						limits.consumeWork();
-						int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
-						if (arrival > latestArrival) continue;
-						if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
-							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
-							continue;
-						}
-						boardUpstream(label, pattern, patternTrips, stops, block, localIdx, alight, arrival,
-							transition, seconds, fromStationId, stationId);
-					}
+				expandTransferMatch(label, stationId, upstreamStation, labelDeparture,
+					pattern, patternTrips, stops, block, blockLen, alight, evaluation.match());
+				if (evaluation.alternative() != null) {
+					expandTransferMatch(label, stationId, upstreamStation, labelDeparture,
+						pattern, patternTrips, stops, block, blockLen, alight, evaluation.alternative());
 				}
+			}
+		}
+	}
+
+	private void expandTransferMatch(
+		int label,
+		String stationId,
+		int upstreamStation,
+		int labelDeparture,
+		int pattern,
+		ReversePatternTrips patternTrips,
+		int[] stops,
+		int block,
+		int blockLen,
+		int alight,
+		TransferMatch match
+	) {
+		int seconds = ReverseRaptorItineraryProjector.transferSeconds(query, timetable, match.transition());
+		long latestArrival = (long) labelDeparture - seconds - query.boardingSlackSeconds();
+		int transition = match.transition();
+		String fromStationId = match.fromStationId();
+		if (patternTrips.ordered(block)) {
+			int last = patternTrips.lastArrivingAtOrBefore(block, alight, latestArrival);
+			for (int localIdx = last; localIdx >= 0; localIdx -= 1) {
+				limits.consumeWork();
+				int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
+				if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
+					// 순서가 보장된 묶음에서는 더 이른 열차도 모두 창 밖이다.
+					limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+					break;
+				}
+				boardUpstream(label, pattern, patternTrips, stops, block, localIdx, alight, arrival,
+					transition, seconds, fromStationId, stationId);
+			}
+		} else {
+			for (int localIdx = 0; localIdx < blockLen; localIdx += 1) {
+				limits.consumeWork();
+				int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
+				if (arrival > latestArrival) continue;
+				if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
+					limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+					continue;
+				}
+				boardUpstream(label, pattern, patternTrips, stops, block, localIdx, alight, arrival,
+					transition, seconds, fromStationId, stationId);
 			}
 		}
 	}

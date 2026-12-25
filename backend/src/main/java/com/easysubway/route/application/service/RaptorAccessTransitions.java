@@ -491,6 +491,62 @@ final class RaptorAccessTransitions {
 		return -1;
 	}
 
+	/**
+	 * P1-06: 비엄격 모드에서 대표 전환({@code primary})과 계단 여부가 다른 파레토 대안 전환 1개를 고른다.
+	 * {@code primary}가 계단·미확정이면 가장 짧은 확정 무단차 전환을, 확정 무단차이면 {@code primary}보다
+	 * 짧은 최속 전환을 반환한다. 엄격 무단차이거나 대안이 없으면 -1이다.
+	 */
+	int secondaryPareto(
+		int[] candidates,
+		int primary,
+		int profileBit,
+		boolean requireVerified,
+		boolean requireMeasurement,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+		if (primary < 0 || candidates.length < 2 || (profileBit & STRICT_PROFILE_MASK) != 0) {
+			return -1;
+		}
+		boolean primaryHasStairs = includesStairs(primary);
+		int requiredFlags = requireVerified
+			? (requireMeasurement ? FLAG_VERIFIED_WITH_MEASUREMENT : FLAG_VERIFIED)
+			: 0;
+		int best = -1;
+		for (int transition : candidates) {
+			if (transition == primary || isTransitionBlocked(realtimeOverlay, transition)
+				|| (blockedProfiles[transition] & profileBit) != 0
+				|| (transitionFlags[transition] & requiredFlags) != requiredFlags) {
+				continue;
+			}
+			boolean hasStairs = includesStairs(transition);
+			if (primaryHasStairs == hasStairs) {
+				continue;
+			}
+			if (!primaryHasStairs && isStairsDominatedByStepFree(primary, transition, requireVerified)) {
+				continue;
+			}
+			if (best < 0 || (requireVerified
+				? distanceMeters[transition] < distanceMeters[best]
+				: durationSeconds[transition] < durationSeconds[best])) {
+				best = transition;
+			}
+		}
+		return best;
+	}
+
+	private boolean isStairsDominatedByStepFree(int stepFree, int stairs, boolean requireVerified) {
+		if (!requireVerified) {
+			return durationSeconds[stairs] >= durationSeconds[stepFree]
+				&& distanceMeters[stairs] >= distanceMeters[stepFree];
+		}
+		int sfDist = distanceMeters[stepFree];
+		int stDist = distanceMeters[stairs];
+		if (sfDist > 0) {
+			return stDist >= sfDist;
+		}
+		return stDist == 0 && durationSeconds[stairs] >= durationSeconds[stepFree];
+	}
+
 	private static boolean isTransitionBlocked(RaptorRealtimeOverlay realtimeOverlay, int transition) {
 		return realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(transition);
 	}
