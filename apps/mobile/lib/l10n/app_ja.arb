@@ -986,6 +986,6 @@
   "settingsThemeModeLight": "ライト",
   "settingsThemeModeDark": "ダーク",
   "settingsThemeModeSystemDetail": "端末の設定に従う",
-  "settingsThemeModeLightDetail": "常にライト表示",
-  "settingsThemeModeDarkDetail": "常にダーク表示"
+  "settingsThemeModeLightDetail": "ライト表示",
+  "settingsThemeModeDarkDetail": "ダーク表示"
 }

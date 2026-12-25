@@ -379,7 +379,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                 mobilityPresetSvgIcon(preset),
                 size: 16,
                 color: _activePreset == preset
-                    ? colors.primary
+                    ? colors.interactionOnBrand
                     : colors.secondaryText,
               ),
               label: Text(
@@ -390,7 +390,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                       ? EasySubwayFontWeight.emphasis
                       : EasySubwayFontWeight.regular,
                   color: _activePreset == preset
-                      ? colors.primary
+                      ? colors.interactionOnBrand
                       : colors.secondaryText,
                 ),
               ),

@@ -3469,8 +3469,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get settingsThemeModeSystemDetail => '기기 설정 따름';
 
   @override
-  String get settingsThemeModeLightDetail => '항상 밝은 화면';
+  String get settingsThemeModeLightDetail => '밝은 화면';
 
   @override
-  String get settingsThemeModeDarkDetail => '항상 어두운 화면';
+  String get settingsThemeModeDarkDetail => '어두운 화면';
 }

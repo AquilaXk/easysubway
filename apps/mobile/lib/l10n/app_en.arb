@@ -986,6 +986,6 @@
   "settingsThemeModeLight": "Light",
   "settingsThemeModeDark": "Dark",
   "settingsThemeModeSystemDetail": "Follow device setting",
-  "settingsThemeModeLightDetail": "Always light",
-  "settingsThemeModeDarkDetail": "Always dark"
+  "settingsThemeModeLightDetail": "Light appearance",
+  "settingsThemeModeDarkDetail": "Dark appearance"
 }

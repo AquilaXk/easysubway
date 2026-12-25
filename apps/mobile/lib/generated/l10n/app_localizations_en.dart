@@ -3609,8 +3609,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsThemeModeSystemDetail => 'Follow device setting';
 
   @override
-  String get settingsThemeModeLightDetail => 'Always light';
+  String get settingsThemeModeLightDetail => 'Light appearance';
 
   @override
-  String get settingsThemeModeDarkDetail => 'Always dark';
+  String get settingsThemeModeDarkDetail => 'Dark appearance';
 }

@@ -3473,8 +3473,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsThemeModeSystemDetail => '端末の設定に従う';
 
   @override
-  String get settingsThemeModeLightDetail => '常にライト表示';
+  String get settingsThemeModeLightDetail => 'ライト表示';
 
   @override
-  String get settingsThemeModeDarkDetail => '常にダーク表示';
+  String get settingsThemeModeDarkDetail => 'ダーク表示';
 }

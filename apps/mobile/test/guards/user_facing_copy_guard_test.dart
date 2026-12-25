@@ -107,11 +107,6 @@ const _allowlist = <_Allowed>[
     '오류 보고 context. 화면에 표시하지 않는다.',
   ),
   _Allowed(
-    'lib/features/account/user_data_deletion.dart',
-    '사용자 정보 삭제 API 응답 처리 중 예외가 발생했습니다.',
-    '오류 보고 context. 화면에 표시하지 않는다.',
-  ),
-  _Allowed(
     'lib/features/notifications/notification_settings.dart',
     '알림 설정 API 요청 처리 중 예외가 발생했습니다.',
     '오류 보고 context. 화면에 표시하지 않는다.',

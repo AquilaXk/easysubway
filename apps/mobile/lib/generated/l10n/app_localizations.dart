@@ -6077,13 +6077,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsThemeModeLightDetail.
   ///
   /// In ko, this message translates to:
-  /// **'항상 밝은 화면'**
+  /// **'밝은 화면'**
   String get settingsThemeModeLightDetail;
 
   /// No description provided for @settingsThemeModeDarkDetail.
   ///
   /// In ko, this message translates to:
-  /// **'항상 어두운 화면'**
+  /// **'어두운 화면'**
   String get settingsThemeModeDarkDetail;
 }
 

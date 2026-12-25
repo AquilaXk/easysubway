@@ -986,6 +986,6 @@
   "settingsThemeModeLight": "浅色",
   "settingsThemeModeDark": "深色",
   "settingsThemeModeSystemDetail": "跟随设备设置",
-  "settingsThemeModeLightDetail": "始终浅色显示",
-  "settingsThemeModeDarkDetail": "始终深色显示"
+  "settingsThemeModeLightDetail": "浅色显示",
+  "settingsThemeModeDarkDetail": "深色显示"
 }

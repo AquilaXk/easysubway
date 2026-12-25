@@ -2701,6 +2701,6 @@
   "settingsThemeModeLight": "라이트",
   "settingsThemeModeDark": "다크",
   "settingsThemeModeSystemDetail": "기기 설정 따름",
-  "settingsThemeModeLightDetail": "항상 밝은 화면",
-  "settingsThemeModeDarkDetail": "항상 어두운 화면"
+  "settingsThemeModeLightDetail": "밝은 화면",
+  "settingsThemeModeDarkDetail": "어두운 화면"
 }

@@ -701,9 +701,13 @@ class RealtimeTrainPopover extends StatelessWidget {
                   if (train.isExpress) ...[
                     DecoratedBox(
                       key: const Key('realtimeTrainPopoverExpressBadge'),
-                      decoration: const ShapeDecoration(
+                      decoration: ShapeDecoration(
                         color: EasySubwayAccessibleColors.red,
-                        shape: StadiumBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            EasySubwayRadius.control,
+                          ),
+                        ),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
