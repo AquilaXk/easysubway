@@ -14,6 +14,8 @@ const DEFAULT_REGION = "us-east-1";
 const MAX_RESPONSE_BYTES = 512 * 1024 * 1024;
 const CONCURRENCY = Number(process.env.MIGRATION_CONCURRENCY || "6");
 
+const compareCodePoints = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
+
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -132,7 +134,7 @@ function s3Request({ creds, method, key = "", query = {}, body = Buffer.alloc(0)
     ...extraHeaders,
   };
   const lowerHeaders = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
-  const signedHeaderNames = Object.keys(lowerHeaders).sort();
+  const signedHeaderNames = Object.keys(lowerHeaders).sort(compareCodePoints);
   const canonicalHeaders = `${signedHeaderNames.map((name) => `${name}:${String(lowerHeaders[name]).trim().replace(/\s+/g, " ")}`).join("\n")}\n`;
   const canonicalRequest = [
     method,
@@ -286,7 +288,7 @@ async function loadLedgerKeys(ledgerPath) {
     if (bucketSeparator <= 0) throw new Error("ledger rawObjectUri is malformed");
     keys.add(rest.slice(bucketSeparator + 1));
   }
-  return { rows: rows.length, ociRows, uniqueKeys: [...keys].sort() };
+  return { rows: rows.length, ociRows, uniqueKeys: [...keys].sort(compareCodePoints) };
 }
 
 function prefixSummary(objects) {
@@ -445,15 +447,15 @@ async function main() {
     copiedCount,
     copiedBytes,
     verifiedCount,
-    missingKeys: [...new Set([...missingKeys, ...targetMissing])].sort(),
-    mismatchedKeys: [...new Set([...mismatchedKeys, ...targetMismatched])].sort(),
+    missingKeys: [...new Set([...missingKeys, ...targetMissing])].sort(compareCodePoints),
+    mismatchedKeys: [...new Set([...mismatchedKeys, ...targetMismatched])].sort(compareCodePoints),
     prefixes: prefixSummary(sourceList),
     ledger: ledger
       ? {
         rows: ledger.rows,
         ociRows: ledger.ociRows,
         uniqueKeys: ledger.uniqueKeys.length,
-        missingKeys: ledgerMissing.sort(),
+        missingKeys: ledgerMissing.sort(compareCodePoints),
       }
       : null,
     objects: records.filter(Boolean),
