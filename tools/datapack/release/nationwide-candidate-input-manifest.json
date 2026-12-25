@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261225-seq245",
-  "candidateBuildSpecSha256": "a6a3207dc9b8929cb2731f2dd949edb46f8dd13d761d226b15ce58a4bde479f3",
-  "preparationSha256": "ae0dbdc1bef59d288815789bc2f71699cab8fc2a0f2ef31593c65ea16c3f757f",
-  "fanInSha256": "c7e6e53f4259a8a5600a0a9167c05c889d696a734835e53e3703f472457785e0",
+  "candidateId": "nationwide-candidate-20261225-seq246",
+  "candidateBuildSpecSha256": "8f0c26c4ba9e408f6181a0ee6e6d2868ef2a96981489f309419f25c7b7c56cac",
+  "preparationSha256": "3148e8ee6198d5734b8a88f1f4fdfa744401b9a8fa5fb36d1a56c1d41011c261",
+  "fanInSha256": "605320b91219864af0f69cfa4bbf5474cab81289c715997de5918e3c19533f51",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "c7e6e53f4259a8a5600a0a9167c05c889d696a734835e53e3703f472457785e0",
+      "sha256": "605320b91219864af0f69cfa4bbf5474cab81289c715997de5918e3c19533f51",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "ea48411c33abc38e30c5fdfbca8222d373d9caf4194067b2641ec9a09f65faf1",
-      "byteSize": 10835399
+      "sha256": "d9f54b51f140c44fb07c0a6ef4ff9ea06f9d270d08fa4934835cf092871543dc",
+      "byteSize": 12234250
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "6cf7489640ec3f685a80dc48daee2c8c4108eeafa872945cdc3558b9cf98cbf3",
+      "sha256": "e1e641ba02e695cd4cb69743214adb0fc27266bc540158a9ba6867d6266b0675",
       "byteSize": 435711
     },
     {
@@ -213,8 +213,8 @@
       "byteSize": 29394372
     },
     {
-      "path": "tools/datapack/sources/kric-station-convenience-standard-20261224T195810624Z.json",
-      "sha256": "a3cc9ca4da5c8a6e471648032be3446f225f47954c716699f54a54e2649d6b94",
+      "path": "tools/datapack/sources/kric-station-convenience-standard-20261225T195227803Z.json",
+      "sha256": "ae7e47ae34d2d151afd86639bac5169369edc8cbe5215fbbd7f89bf51752b6c4",
       "byteSize": 938693
     },
     {

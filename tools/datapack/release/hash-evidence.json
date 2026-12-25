@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "f6bf0748bfd404dadf3aedd82b08497bb61c4e30",
+  "builderGitSha": "1a284d9ed73ee755103f463d1391545cdf4fb9a1",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,7 +12,7 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "ca9ed7e26fa8cbc31be73e755a39b21ed689ca88b3b5c17a54f3dca0071a633d",
+      "value": "b6c2a2b7f1edb184de6d1aba04b08d2812af8f7e27f6f0142eba31ccbfef9718",
       "exporterKind": "facility-evidence",
       "rowCount": 2529,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "f018e69d81394682c0baf2df30370091ce3c0f0d4932003c8032686b27c5e0f0"
+    "value": "235f1db8270f80f815cf77113a2c130a41b27d3ea765f70a88c4bdc7f538ca5f"
   },
   "sourceInventorySha256": {
-    "value": "d0f48fa0622b2a877d8743c6f28d59fd33adacaeca069766f6bd6619d582966a"
+    "value": "658bc4042d420be48b0893a89fb46780c1cef7ca1af85620c71464668563c585"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "de84c6e4006f84b5c5ded75e74e041e0e62bc9c6d795c43d56affd9c8b937c75"
+    "sha256": "a564197c8c6b98ecf53ab750e5e6d0f14cbb66a7b33c3a6ce8db1de80faa605c"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261225-seq245"
+      "value": "nationwide-candidate-20261225-seq246"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261225-seq245"
+      "value": "release-request-nationwide-candidate-20261225-seq246"
     }
   },
   "perSourceEvidence": [
@@ -80,27 +80,6 @@
       "perSourceSnapshotSetHash": "9b6888976e49e2e7eea372a74246a652ca4b124e1745ca1a360f6236d0c3048d"
     },
     {
-      "sourceId": "seoul-metro-route-map-positions",
-      "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-      "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-      "adminReviewRecordHash": "ffff63f1182addecce58f285b2d982931dec58d6e403ecac9437a2959ed3aea1",
-      "perSourceSnapshotSetHash": "5b9cc10602991d161807fe50bda7fb01713fbba44612c390f54c7219ea517b46"
-    },
-    {
-      "sourceId": "molit-urban-rail-full-route",
-      "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-      "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-      "adminReviewRecordHash": "deb0280494956f8ff72fabc34bec250ff17a30b702ac32c6a4589f3d1e302395",
-      "perSourceSnapshotSetHash": "703169b8e323052248e51220599b81a885ec9aaecbab048588830aa32698a33c"
-    },
-    {
-      "sourceId": "seoul-metro-accessibility",
-      "snapshotId": "seoul-metro-accessibility-20261224T090906914Z",
-      "rawSha256": "eb906bb9a7aaef9202761034f6c43235a24f91b892db2fbc862cd92700c14570",
-      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
-      "perSourceSnapshotSetHash": "c977525df1e375d8f8d1779df6eec99968e3bc26ab35ac1be34c59cbae6524ac"
-    },
-    {
       "sourceId": "kric-nationwide-timetable-file",
       "snapshotId": "kric-nationwide-timetable-file-f48a1d64e202ac010e22bcec934e1c0ffba619fb3ec8af21ef381487d4b0f127",
       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
@@ -111,13 +90,6 @@
         }
       ],
       "perSourceSnapshotSetHash": "3df2934650d8398631d8c07cd0ee5e3f24e01e4813d90e9739e0810693a9b6f3"
-    },
-    {
-      "sourceId": "kric-station-convenience-standard",
-      "snapshotId": "kric-station-convenience-standard-20261224T195810624Z",
-      "rawSha256": "2845cee85a33b78bba7bfd90409b1cb56e825c780fc09d5bd776540054fa0f8d",
-      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
-      "perSourceSnapshotSetHash": "a30d04ef2aeab6bb3488ffaaf0fc19c79106738189c9093b9dfd008aa98c3234"
     },
     {
       "sourceId": "kric-subway-timetable-station-lines",
@@ -355,6 +327,34 @@
         }
       ],
       "perSourceSnapshotSetHash": "bc1995a16cdeaacb4ea574902dc2a20432f407e1d8d75f9d43c9d4b14dd6f320"
+    },
+    {
+      "sourceId": "kric-station-convenience-standard",
+      "snapshotId": "kric-station-convenience-standard-20261225T195227803Z",
+      "rawSha256": "aae5d0394ac4b8e6abbeac2ef28e133295e7e217a68c7f6ea4ff1b4a47b603b2",
+      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
+      "perSourceSnapshotSetHash": "353029aed13f7d6d8d00e9b7af83d33464b2828f62906072bd4d5a967238bc9b"
+    },
+    {
+      "sourceId": "seoul-metro-route-map-positions",
+      "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+      "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
+      "adminReviewRecordHash": "ffff63f1182addecce58f285b2d982931dec58d6e403ecac9437a2959ed3aea1",
+      "perSourceSnapshotSetHash": "fe18ce5cc34548108e0f90e6b6947d3cab2646cbb8f417e2f4e6a192ed236a9a"
+    },
+    {
+      "sourceId": "molit-urban-rail-full-route",
+      "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+      "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
+      "adminReviewRecordHash": "deb0280494956f8ff72fabc34bec250ff17a30b702ac32c6a4589f3d1e302395",
+      "perSourceSnapshotSetHash": "3164c52a090daa87aa95af40286b4470936c95b1a8932658e2b9d4adf9c1042a"
+    },
+    {
+      "sourceId": "seoul-metro-accessibility",
+      "snapshotId": "seoul-metro-accessibility-20261225T212644736Z",
+      "rawSha256": "dc7adb0a64e8d81407bddc906b5b1a20fc29633d051292468d74bc6e6520fb3b",
+      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
+      "perSourceSnapshotSetHash": "90fe6e1a61c528b9f65855399ca1fed76704f6f9b278cd94be3a23ab20a0cdcb"
     }
   ],
   "officialOdFareEvidence": {

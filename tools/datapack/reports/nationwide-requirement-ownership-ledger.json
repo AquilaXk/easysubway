@@ -19,7 +19,7 @@
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "6cf7489640ec3f685a80dc48daee2c8c4108eeafa872945cdc3558b9cf98cbf3"
+        "sha256": "e1e641ba02e695cd4cb69743214adb0fc27266bc540158a9ba6867d6266b0675"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -27,14 +27,14 @@
       },
       "sourceSnapshots": {
         "path": "tools/datapack/release/source-snapshots.json",
-        "sha256": "ea48411c33abc38e30c5fdfbca8222d373d9caf4194067b2641ec9a09f65faf1"
+        "sha256": "d9f54b51f140c44fb07c0a6ef4ff9ea06f9d270d08fa4934835cf092871543dc"
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "c7e6e53f4259a8a5600a0a9167c05c889d696a734835e53e3703f472457785e0",
-        "fanInSha256": "bc30154150ae2861c8fae055eb7f287706e7f0d616cc31ea501f4edb248d9da5",
+        "sha256": "605320b91219864af0f69cfa4bbf5474cab81289c715997de5918e3c19533f51",
+        "fanInSha256": "bcf2520ce56902489ecf78e054d523e56c65ba41485dbc7370aea17bb22cfa72",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
-        "sourceSetSha256": "14fab5b6ad06d9a0079dec43fc3458f60a46d0c7a93fbb49a7ab2baeb5398e1d",
+        "sourceSetSha256": "125445b073018640ad8bc8413de2dd0d2289d4f56923fb50711a8aca050c55e4",
         "regionalMatrixSha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421"
       }
     }
@@ -773,8 +773,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -783,8 +783,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -850,7 +850,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -893,9 +893,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -1626,8 +1626,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -1636,8 +1636,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -1703,7 +1703,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -1746,9 +1746,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -2479,8 +2479,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -2489,8 +2489,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -2556,7 +2556,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -2599,9 +2599,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -3332,8 +3332,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -3342,8 +3342,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -3409,7 +3409,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -3452,9 +3452,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -3930,8 +3930,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -3940,8 +3940,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -3959,7 +3959,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -3996,9 +3996,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -4549,8 +4549,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -4559,8 +4559,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -4578,7 +4578,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -4615,9 +4615,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -5285,8 +5285,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -5295,8 +5295,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -6011,8 +6011,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -6021,8 +6021,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -6737,8 +6737,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -6747,8 +6747,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -7266,8 +7266,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -7276,8 +7276,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -7295,7 +7295,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -7332,9 +7332,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -7810,8 +7810,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -7820,8 +7820,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -7839,7 +7839,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -7876,9 +7876,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -8354,8 +8354,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -8364,8 +8364,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -8383,7 +8383,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -8420,9 +8420,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -8923,8 +8923,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -8933,8 +8933,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -8952,7 +8952,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -8989,9 +8989,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -9492,8 +9492,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -9502,8 +9502,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -9521,7 +9521,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -9558,9 +9558,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -10061,8 +10061,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -10071,8 +10071,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -10090,7 +10090,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -10127,9 +10127,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -10630,8 +10630,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -10640,8 +10640,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -10659,7 +10659,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -10696,9 +10696,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -11174,8 +11174,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -11184,8 +11184,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -11203,7 +11203,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -11240,9 +11240,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -11718,8 +11718,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -11728,8 +11728,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -11747,7 +11747,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -11784,9 +11784,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -12287,8 +12287,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -12297,8 +12297,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -12316,7 +12316,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -12353,9 +12353,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -12856,8 +12856,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -12866,8 +12866,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -12885,7 +12885,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -12922,9 +12922,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -13500,8 +13500,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -13510,8 +13510,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -13529,7 +13529,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -13566,9 +13566,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -14144,8 +14144,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -14154,8 +14154,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -14173,7 +14173,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -14210,9 +14210,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -14713,8 +14713,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -14723,8 +14723,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -14742,7 +14742,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -14779,9 +14779,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -15282,8 +15282,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -15292,8 +15292,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -15311,7 +15311,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -15348,9 +15348,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -15926,8 +15926,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -15936,8 +15936,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -15955,7 +15955,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -15992,9 +15992,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -16495,8 +16495,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -16505,8 +16505,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -16524,7 +16524,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -16561,9 +16561,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -17097,8 +17097,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -17107,8 +17107,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -17126,7 +17126,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -17163,9 +17163,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -17741,8 +17741,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -17751,8 +17751,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -17770,7 +17770,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -17807,9 +17807,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -18385,8 +18385,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -18395,8 +18395,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -18414,7 +18414,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -18451,9 +18451,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -18929,8 +18929,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -18939,8 +18939,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -18958,7 +18958,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -18995,9 +18995,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -19473,8 +19473,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -19483,8 +19483,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -19502,7 +19502,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -19539,9 +19539,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -19961,12 +19961,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -19975,8 +19975,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -19997,7 +19997,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -20023,7 +20023,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -20032,7 +20032,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -20090,25 +20090,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -20117,7 +20117,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -20136,9 +20136,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -20274,8 +20274,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -20284,8 +20284,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -20303,7 +20303,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -20340,9 +20340,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -20762,12 +20762,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -20776,8 +20776,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -20798,7 +20798,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -20824,7 +20824,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -20833,7 +20833,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -20891,25 +20891,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -20918,7 +20918,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -20937,9 +20937,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -21075,8 +21075,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -21085,8 +21085,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -21104,7 +21104,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -21141,9 +21141,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -21563,12 +21563,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -21577,8 +21577,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -21599,7 +21599,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -21625,7 +21625,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -21634,7 +21634,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -21692,25 +21692,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -21719,7 +21719,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -21738,9 +21738,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -21876,8 +21876,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -21886,8 +21886,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -21905,7 +21905,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -21942,9 +21942,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -22364,12 +22364,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -22378,8 +22378,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -22400,7 +22400,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -22426,7 +22426,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -22435,7 +22435,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -22493,25 +22493,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -22520,7 +22520,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -22539,9 +22539,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -22677,8 +22677,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -22687,8 +22687,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -22706,7 +22706,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -22743,9 +22743,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -23165,12 +23165,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -23179,8 +23179,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -23201,7 +23201,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -23227,7 +23227,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -23236,7 +23236,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -23294,25 +23294,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -23321,7 +23321,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -23340,9 +23340,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -23478,8 +23478,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -23488,8 +23488,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -23507,7 +23507,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -23544,9 +23544,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -23966,12 +23966,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -23980,8 +23980,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -24002,7 +24002,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -24028,7 +24028,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -24037,7 +24037,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -24095,25 +24095,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -24122,7 +24122,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -24141,9 +24141,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -24279,8 +24279,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -24289,8 +24289,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -24308,7 +24308,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -24345,9 +24345,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -24767,12 +24767,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -24781,8 +24781,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -24803,7 +24803,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -24829,7 +24829,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -24838,7 +24838,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -24896,25 +24896,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -24923,7 +24923,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -24942,9 +24942,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -25080,8 +25080,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -25090,8 +25090,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -25109,7 +25109,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -25146,9 +25146,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -25568,12 +25568,12 @@
             {
               "sourceId": "seoul-metro-route-map-positions",
               "observedDataUpdatedAt": "2025-08-14",
-              "retrievedAt": "2026-12-22",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
-                  "freshUntil": "2027-03-22T21:47:43.014Z"
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -25582,8 +25582,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-03-22T21:47:43.014Z"
+                "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-03-25T21:24:02.111Z"
               }
             }
           ]
@@ -25604,7 +25604,7 @@
                   "snapshotId": "seoul-metro-route-map-positions-20260724",
                   "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
                   "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-                  "capturedAt": "2026-12-22T21:47:43.014Z",
+                  "capturedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 274,
                   "datasetId": "15099316",
                   "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -25630,7 +25630,7 @@
                     "8": 18
                   },
                   "observedDataUpdatedAt": "2025-08-14",
-                  "freshUntil": "2027-03-22T21:47:43.014Z",
+                  "freshUntil": "2027-03-25T21:24:02.111Z",
                   "topologySourceId": "capital-route-topology",
                   "currentTopologyAdmission": {
                     "schemaVersion": 1,
@@ -25639,7 +25639,7 @@
                     "status": "ADMITTED",
                     "topologySnapshotId": "capital-route-topology-20261225",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-                    "positionSnapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "reviewedAt": "2026-12-25T07:04:38.835Z",
                     "freshUntil": "2027-01-01T07:04:38.835Z",
                     "topologyLineages": [
@@ -25697,25 +25697,25 @@
                     "schemaVersion": 2,
                     "artifactKind": "seoul-public-route-map-layout-admission",
                     "status": "ADMITTED",
-                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
-                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261222T214743014Z.json",
-                    "snapshotSha256": "cabcf74ea19ac7eaf51771bebe467062abd42872d790f49b9900dae1f242d5dc",
+                    "positionSnapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
+                    "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261225T212402111Z.json",
+                    "snapshotSha256": "d8821d0436817a8ed2e4a16adf20f0097ca678650d227e0e56455030c80882a0",
                     "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
                     "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
                     "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-                    "topologySnapshotId": "capital-route-topology-20261221",
-                    "topologySnapshotSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
-                    "topologySnapshotIdentity": "capital-route-topology-20261221:91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
+                    "topologySnapshotId": "capital-route-topology-20261225",
+                    "topologySnapshotSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
+                    "topologySnapshotIdentity": "capital-route-topology-20261225:ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
                     "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
                     "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
                     "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
                     "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
                     "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
                     "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-                    "semanticInputSha256": "94ed2e2d0577b84e5003e03921d12addcbc89198ee7406c981bfd4ff5c16d659",
+                    "semanticInputSha256": "e041ea5ae75580f52f763eaf188f2a3280a9ea28814b56e870fd38bef59621d1",
                     "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
                     "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-                    "layoutArtifactSha256": "022a1441cc2973416a9fb0b761ea669e61d25b61988bc1d32d52e55da943f19e"
+                    "layoutArtifactSha256": "91731622e7818347d77b606363698622c972f8f4e6f646052d1b9f39bea9e07f"
                   }
                 },
                 {
@@ -25724,7 +25724,7 @@
                   "issue": 447,
                   "candidateId": "seoul-metro-route-map-positions",
                   "sourceId": "seoul-metro-route-map-positions",
-                  "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+                  "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
                   "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
@@ -25743,9 +25743,9 @@
           "refs": [
             {
               "sourceId": "seoul-metro-route-map-positions",
-              "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
+              "snapshotId": "seoul-metro-route-map-positions-current-20261225T212402111Z",
               "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261225/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json"
             }
           ]
         },
@@ -25881,8 +25881,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -25891,8 +25891,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -25910,7 +25910,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -25947,9 +25947,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -26356,11 +26356,11 @@
                   "issue": 2407,
                   "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-51f5a01f4708bddce119a89619b8c8f3ba59cec150b60fba72711d46181eb1a1",
+                  "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-e9d870bfe8bf27933ce72e3f1351e7af30230f7ce1db14059cf99076807b8070",
                   "lineIds": [
                     "line-0ffaa95b1b5d"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 30,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -26734,8 +26734,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -26744,8 +26744,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -26778,11 +26778,11 @@
                   "issue": 2407,
                   "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-51f5a01f4708bddce119a89619b8c8f3ba59cec150b60fba72711d46181eb1a1",
+                  "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-e9d870bfe8bf27933ce72e3f1351e7af30230f7ce1db14059cf99076807b8070",
                   "lineIds": [
                     "line-0ffaa95b1b5d"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 30,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -26809,7 +26809,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -26852,9 +26852,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -27261,11 +27261,11 @@
                   "issue": 2407,
                   "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-decda8246f613972623d68414a7fcf682496979031229bec4e948092c5d6c517",
+                  "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-cbffa5a1893da9384a7cfb22d77c8abdc0679308c5544d57f7063c5a320e4c33",
                   "lineIds": [
                     "line-5b8d9b05e7e6"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 35,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -27639,8 +27639,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -27649,8 +27649,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -27683,11 +27683,11 @@
                   "issue": 2407,
                   "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-decda8246f613972623d68414a7fcf682496979031229bec4e948092c5d6c517",
+                  "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-cbffa5a1893da9384a7cfb22d77c8abdc0679308c5544d57f7063c5a320e4c33",
                   "lineIds": [
                     "line-5b8d9b05e7e6"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 35,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -27714,7 +27714,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -27757,9 +27757,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -28166,11 +28166,11 @@
                   "issue": 2407,
                   "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-d9cef7ab1ba5bd810cd4e26191676f9efe3a086577aed248848ddd3d40bfddb3",
+                  "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-d268b7a524affc9db26bd0c57858aa1d96d4c61370cc3f73383db86322072e33",
                   "lineIds": [
                     "line-e2938a4cc492"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 29,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -28544,8 +28544,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -28554,8 +28554,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -28588,11 +28588,11 @@
                   "issue": 2407,
                   "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-d9cef7ab1ba5bd810cd4e26191676f9efe3a086577aed248848ddd3d40bfddb3",
+                  "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-d268b7a524affc9db26bd0c57858aa1d96d4c61370cc3f73383db86322072e33",
                   "lineIds": [
                     "line-e2938a4cc492"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 29,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -28619,7 +28619,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -28662,9 +28662,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -29263,8 +29263,8 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -29273,8 +29273,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -29292,7 +29292,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -29329,9 +29329,9 @@
           "refs": [
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -29729,11 +29729,11 @@
                   "issue": 2346,
                   "materializer": "tools/datapack/materialize-daejeon-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-daejeon-route-topology.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daejeon-membership-a088e3c6117b913001d0607dcd4dafb8cd376e1a4326a4a6a87219b0432a9583",
+                  "snapshotId": "molit-urban-rail-full-route-daejeon-membership-59ae285c6122baeb3eb6bb229e6e7e6f9d9a3d247650fd535828536a58cced56",
                   "lineIds": [
                     "line-7051a9c2525c"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 22,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -30096,8 +30096,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -30106,8 +30106,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -30139,11 +30139,11 @@
                   "issue": 2346,
                   "materializer": "tools/datapack/materialize-daejeon-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-daejeon-route-topology.test.mjs",
-                  "snapshotId": "molit-urban-rail-full-route-daejeon-membership-a088e3c6117b913001d0607dcd4dafb8cd376e1a4326a4a6a87219b0432a9583",
+                  "snapshotId": "molit-urban-rail-full-route-daejeon-membership-59ae285c6122baeb3eb6bb229e6e7e6f9d9a3d247650fd535828536a58cced56",
                   "lineIds": [
                     "line-7051a9c2525c"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 22,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -30170,7 +30170,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -30213,9 +30213,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
@@ -30617,7 +30617,7 @@
                   "lineIds": [
                     "line-e57a361e8892"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 20,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -31657,8 +31657,8 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "observedDataUpdatedAt": "2026-12-22",
-              "retrievedAt": "2026-12-22",
+              "observedDataUpdatedAt": "2026-12-25",
+              "retrievedAt": "2026-12-25",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -31667,8 +31667,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
-                "freshnessExpiresAt": "2027-01-21T21:47:43.014Z"
+                "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
+                "freshnessExpiresAt": "2027-01-24T21:24:02.111Z"
               }
             }
           ]
@@ -31704,7 +31704,7 @@
                   "lineIds": [
                     "line-e57a361e8892"
                   ],
-                  "verifiedAt": "2026-12-22T21:47:43.014Z",
+                  "verifiedAt": "2026-12-25T21:24:02.111Z",
                   "stationCount": 20,
                   "membershipSourceId": "molit-urban-rail-full-route",
                   "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -31731,7 +31731,7 @@
                   "issue": 1397,
                   "candidateId": "molit-urban-rail-full-route",
                   "sourceId": "molit-urban-rail-full-route",
-                  "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+                  "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
                   "decision": "APPROVED",
                   "approvedBy": "aquilaXk10",
                   "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -31774,9 +31774,9 @@
             },
             {
               "sourceId": "molit-urban-rail-full-route",
-              "snapshotId": "molit-urban-rail-full-route-current-20261222T214743014Z",
+              "snapshotId": "molit-urban-rail-full-route-current-20261225T212402111Z",
               "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261222/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261225/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv"
             }
           ]
         },
