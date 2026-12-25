@@ -680,6 +680,7 @@
     {"path":"tools/datapack/launch-candidate-binding.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":4},
     {"path":"tools/datapack/line-i18n-names.test.mjs","semanticOwner":"data455","classes":["required-pr"],"durationMs":500},
     {"path":"tools/datapack/lib/bounded-zlib.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":50},
+    {"path":"tools/datapack/lib/pack-delta.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":120},
     {"path":"tools/datapack/lib/xml-decode.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":50},
     {"path":"tools/datapack/lib/zip-xlsx.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":50},
     {"path":"tools/datapack/lib/candidate-input-bundle.test.mjs","semanticOwner":"data942","classes":["required-pr"],"durationMs":100},
