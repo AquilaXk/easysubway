@@ -20,10 +20,21 @@ import com.easysubway.journey.bundle.RouteBundleSqliteRuntimeCompiler;
 import com.easysubway.route.application.service.JourneyRaptorAdapter;
 import com.easysubway.route.application.service.RaptorRouteBundleRuntimeView;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspacePool;
+import com.easysubway.transit.adapter.out.persistence.JdbcFacilityOperationalStatusRepository;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
+import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedObservation;
+import com.easysubway.transit.application.service.FacilityOperationalStatusAdminService;
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
 import com.easysubway.transit.domain.FacilityStatusSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -172,6 +183,7 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 				.isEqualTo(Instant.parse("2026-08-12T01:25:00Z")));
 
 		// 2) 서울교통공사 피드 OUT_OF_SERVICE -> 빠른 엘리베이터 차단, 대체 엘리베이터(240s + 180s slack -> 10:17)로 10:20 열차 -> 10:30 도착
+		adapter.invalidateCache();
 		when(statusStore.loadStatuses()).thenReturn(List.of(
 			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
 				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat),
@@ -184,6 +196,7 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 				.isEqualTo(Instant.parse("2026-08-12T01:30:00Z")));
 
 		// 3) 관리자 확인(ADMIN_VERIFIED) OUT_OF_SERVICE까지 겹치면 무단차 경로 없음(REQUIRE_STEP_FREE 빈 후보, STANDARD는 NOT_FOUND + APPLIED)
+		adapter.invalidateCache();
 		when(statusStore.loadStatuses()).thenReturn(List.of(
 			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
 				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat),
@@ -366,6 +379,128 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 		var blankSourceExit = new RouteBundleFacilityCatalog.BundleStationExit(
 			"exit-2", "st-1", "2번", "서쪽", 37.5, 127.0, true, " ");
 		assertThat(blankSourceExit.dataSourceType()).isEqualTo("OFFICIAL_FILE");
+	}
+
+	@Test
+	void cachesSnapshotWithinTtlFailsClosedWhenExpiredAndDbFailsAndRefreshesOnBundleOrClockChange() throws Exception {
+		RaptorRouteBundleRuntimeView runtime1 = compileRealBundle();
+		RaptorRouteBundleRuntimeView runtime2 = compileRealBundle();
+		var clock = new MutableClock(BUNDLE_NOW);
+		var registry = activatedRegistry(clock, runtime1);
+		var statusStore = mock(FacilityOperationalStatusStore.class);
+		Instant heartbeat = BUNDLE_NOW.minusSeconds(10);
+		when(statusStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
+			.thenReturn(Optional.of(heartbeat));
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat)));
+
+		var adapter = new ActiveRouteBundleFacilityAvailabilityAdapter(
+			registry, statusStore, clock, Duration.ofSeconds(5));
+
+		var first = adapter.currentView();
+		clock.set(BUNDLE_NOW.plusSeconds(4));
+		var cached = adapter.currentView();
+		assertThat(cached).isEqualTo(first);
+		verify(statusStore, times(1)).loadStatuses();
+
+		// 시계가 과거로 되감기면 캐시를 재사용하지 않는다.
+		clock.set(BUNDLE_NOW.minusSeconds(1));
+		adapter.currentView();
+		verify(statusStore, times(2)).loadStatuses();
+
+		// 번들이 교체되면 캐시를 재사용하지 않는다.
+		registry.stage(LoadScenarioBundles.candidate("b", runtime2, clock.instant()), 1);
+		registry.activate(LoadScenarioBundles.manifestSha256("b"), 1);
+		adapter.currentView();
+		verify(statusStore, times(3)).loadStatuses();
+
+		// TTL 만료 후 DB 장애가 나면 이전 캐시를 재사용하지 않고 Fail-Closed unavailable()을 돌려준다.
+		clock.set(BUNDLE_NOW.plusSeconds(10));
+		when(statusStore.loadStatuses()).thenThrow(new IllegalStateException("db down"));
+		assertThat(adapter.currentView()).isEqualTo(FacilityAvailabilityView.unavailable());
+
+		// 번들이 같더라도 저장소 mutationRevision이 증가했다면 스냅샷을 재사용하지 않는다.
+		var snapshot = new ActiveRouteBundleFacilityAvailabilityAdapter.CachedFacilityAvailability(
+			runtime1, 1L, BUNDLE_NOW, first);
+		assertThat(snapshot.isReusable(runtime1, 1L, BUNDLE_NOW.plusSeconds(2), Duration.ofSeconds(5))).isTrue();
+		assertThat(snapshot.isReusable(runtime1, 2L, BUNDLE_NOW.plusSeconds(2), Duration.ofSeconds(5))).isFalse();
+	}
+
+	@Test
+	void jdbcRepositoryQueriesOutOfServiceOnlyAndImmediatelyInvalidatesAdapterCacheOnWrites() throws Exception {
+		var dataSource = new DriverManagerDataSource(
+			"jdbc:h2:mem:adapter-cache-" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+			"sa",
+			""
+		);
+		new ResourceDatabasePopulator(
+			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql")
+		).execute(dataSource);
+		var jdbcRepo = new JdbcFacilityOperationalStatusRepository(
+			dataSource, new DataSourceTransactionManager(dataSource));
+		RaptorRouteBundleRuntimeView runtime = compileRealBundle();
+		var clock = new MutableClock(BUNDLE_NOW);
+		var registry = activatedRegistry(clock, runtime);
+
+		jdbcRepo.applyFeedCollection(
+			FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED,
+			List.of(
+				new FeedObservation(FAST_ELEVATOR_ID, FacilityOperationalState.OPERATING, "M"),
+				new FeedObservation(ALT_ELEVATOR_ID, FacilityOperationalState.OPERATING, "M")
+			),
+			BUNDLE_NOW
+		);
+
+		var adapter = new ActiveRouteBundleFacilityAvailabilityAdapter(
+			registry, jdbcRepo, clock, Duration.ofSeconds(10));
+
+		assertThat(adapter.currentView()).isEqualTo(FacilityAvailabilityView.empty(BUNDLE_NOW));
+
+		// 피드 수집 쓰기 직후 TTL 만료 전에도 캐시가 즉시 무효화된다.
+		jdbcRepo.applyFeedCollection(
+			FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED,
+			List.of(
+				new FeedObservation(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE, "S"),
+				new FeedObservation(ALT_ELEVATOR_ID, FacilityOperationalState.OPERATING, "M")
+			),
+			BUNDLE_NOW.plusSeconds(1)
+		);
+		var afterFeedWrite = adapter.currentView();
+		assertThat(afterFeedWrite.blockedPathwayEdgeIds()).containsExactly("transfer-fast-elev");
+
+		// 관리자 확인 쓰기 직후에도 TTL 만료 전에 캐시가 즉시 무효화된다.
+		jdbcRepo.recordAdminVerified(ALT_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE, BUNDLE_NOW.plusSeconds(2));
+		var afterAdminWrite = adapter.currentView();
+		assertThat(afterAdminWrite.blockedPathwayEdgeIds())
+			.containsExactlyInAnyOrder("transfer-fast-elev", "transfer-alt-elev");
+		assertThat(afterAdminWrite.internalBlockedPathwayEdgeIds()).containsExactly("transfer-alt-elev");
+
+		// 조회 도중 동시 쓰기로 리비전이 증가하면 오래된 스냅샷을 캐시하지 않는다.
+		var concurrentRepo = org.mockito.Mockito.spy(jdbcRepo);
+		AtomicInteger loadCalls = new AtomicInteger();
+		org.mockito.Mockito.doAnswer(invocation -> {
+			List<FacilityOperationalStatus> result = (List<FacilityOperationalStatus>) invocation.callRealMethod();
+			if (loadCalls.incrementAndGet() == 1) {
+				concurrentRepo.recordAdminVerified(
+					ALT_ELEVATOR_ID, FacilityOperationalState.OPERATING, BUNDLE_NOW.plusSeconds(3));
+			}
+			return result;
+		}).when(concurrentRepo).loadOutOfServiceStatuses();
+		var raceAdapter = new ActiveRouteBundleFacilityAvailabilityAdapter(
+			registry, concurrentRepo, clock, Duration.ofSeconds(10));
+		raceAdapter.currentView();
+		// 동시 쓰기로 캐시가 건너뛰어졌으므로 두 번째 호출이 최신 상태를 다시 조회한다.
+		var afterRace = raceAdapter.currentView();
+		assertThat(afterRace.blockedPathwayEdgeIds()).containsExactly("transfer-fast-elev");
+		assertThat(loadCalls.get()).isEqualTo(2);
+
+		// 후보(candidate) 어댑터는 캐시를 쓰지 않아 즉시 최신 DB를 조회한다.
+		registry.stage(LoadScenarioBundles.candidate("b", runtime, clock.instant()), 1);
+		var candidateAdapter = ActiveRouteBundleFacilityAvailabilityAdapter.forCandidate(registry, jdbcRepo);
+		assertThat(candidateAdapter.currentView().blockedPathwayEdgeIds()).containsExactly("transfer-fast-elev");
+		jdbcRepo.recordAdminVerified(FAST_ELEVATOR_ID, FacilityOperationalState.OPERATING, BUNDLE_NOW.plusSeconds(4));
+		assertThat(candidateAdapter.currentView().blockedPathwayEdgeIds()).isEmpty();
 	}
 
 	private static RouteBundleActivationRegistry activatedRegistry(Clock clock, RouteBundleRuntimeView runtime) {

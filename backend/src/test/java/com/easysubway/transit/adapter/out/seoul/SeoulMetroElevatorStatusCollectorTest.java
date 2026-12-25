@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
+import com.easysubway.notification.application.port.in.FacilityStatusChangedAlertCommand;
 import com.easysubway.transit.adapter.out.persistence.JdbcFacilityOperationalStatusRepository;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedApplyResult;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedObservation;
+import com.easysubway.transit.domain.AccessibilityFacilityStatus;
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
 import com.easysubway.transit.domain.FacilityStatusSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -229,6 +233,7 @@ class SeoulMetroElevatorStatusCollectorTest {
 		List<String> bodies = List.of(
 			"not-json",
 			"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"items\":{\"item\":{}},\"totalCount\":1}}}",
+			"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"items\":{\"item\":\"bad\"},\"totalCount\":1}}}",
 			"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"items\":{\"item\":[]},\"totalCount\":\"x\"}}}",
 			"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"items\":{\"item\":[]},\"totalCount\":-1}}}",
 			page("[]", 0),
@@ -464,6 +469,98 @@ class SeoulMetroElevatorStatusCollectorTest {
 		}
 	}
 
+	@Test
+	@DisplayName("단일 JSON 객체 item 응답을 정상 수집한다")
+	void acceptsSingleObjectItemResponse() throws IOException {
+		String singleObject = "{\"stnCd\":\"0201\",\"stnNm\":\"가역\",\"lineNm\":\"2호선\",\"dtlPstn\":\"1번 출입구\",\"oprtngSitu\":\"S\"}";
+		startServer(exchange -> respond(exchange, 200, page(singleObject, 1)));
+		var collector = collector("test-key");
+
+		collector.collect();
+
+		assertThat(store.applied).singleElement()
+			.extracting(AppliedCollection::observations)
+			.isEqualTo(List.of(
+				new FeedObservation("smrt-elev:0201:2:1번 출입구", FacilityOperationalState.OUT_OF_SERVICE, "S")
+			));
+		assertThat(counter("success", "NONE")).isEqualTo(1.0);
+	}
+
+	@Test
+	@DisplayName("HTTP 429 응답은 HTTP_429 사유 태그로 분리 기록한다")
+	void tagsHttp429Separately() throws IOException {
+		startServer(exchange -> respond(exchange, 429, "rate limited"));
+		var collector = collector("test-key");
+
+		collector.collect();
+
+		assertFailedWithoutApplying("HTTP_429");
+	}
+
+	@Test
+	@DisplayName("남은 마감 시간이 요청 타임아웃보다 짧으면 남은 시간으로 타임아웃을 제한하고 초과 시 UPSTREAM_TIMEOUT으로 실패한다")
+	void clampsPageTimeoutToRemainingDeadlineAndHandlesHttpTimeout() throws IOException {
+		// 1) collectionDeadline(2s) < REQUEST_TIMEOUT(10s)에서 정상 수집이 성공한다.
+		startServer(exchange -> respond(exchange, 200, page(PAGE_ONE_ROWS, 5)));
+		var shortDeadlineCollector = new SeoulMetroElevatorStatusCollector(
+			"test-key", endpoint(), store, objectMapper, meterRegistry, httpClient(), clock, 1000, 1_048_576,
+			Duration.ofSeconds(2)
+		);
+		shortDeadlineCollector.collect();
+		assertThat(counter("success", "NONE")).isEqualTo(1.0);
+		stopServer();
+
+		// 2) 서버 응답이 남은 마감 시간을 넘겨 HttpTimeoutException이 나면 UPSTREAM_TIMEOUT으로 기록한다.
+		startServer(exchange -> {
+			try {
+				Thread.sleep(300);
+			} catch (InterruptedException ignored) {
+				Thread.currentThread().interrupt();
+			}
+			respond(exchange, 200, page(PAGE_ONE_ROWS, 5));
+		});
+		var timingOutCollector = new SeoulMetroElevatorStatusCollector(
+			"test-key", endpoint(), store, objectMapper, meterRegistry, httpClient(), clock, 1000, 1_048_576,
+			Duration.ofMillis(80)
+		);
+		timingOutCollector.collect();
+		assertThat(counter("failure", "UPSTREAM_TIMEOUT")).isEqualTo(1.0);
+	}
+
+	@Test
+	@DisplayName("신규 OUT_OF_SERVICE 전이가 있으면 선택적 알림 훅을 호출하고 일부 알림 실패가 수집 성공을 막지 않는다")
+	void dispatchesAlertsForNewlyOutOfServiceTransitionsAndIsolatesAlertErrors() throws IOException {
+		startServer(exchange -> respond(exchange, 200, page(PAGE_ONE_ROWS, 5)));
+		store.newlyOutOfService = List.of("smrt-elev:0201:2:1번 출입구", "smrt-elev:0201:2:2번 출입구");
+		List<FacilityStatusChangedAlertCommand> dispatched = new ArrayList<>();
+		FacilityStatusAlertUseCase alertUseCase = command -> {
+			dispatched.add(command);
+			if (command.facilityId().endsWith("1번 출입구")) {
+				throw new IllegalStateException("unmapped facility");
+			}
+		};
+		var collector = new SeoulMetroElevatorStatusCollector(
+			"test-key", endpoint(), store, objectMapper, meterRegistry, httpClient(), clock, 1000, 1_048_576,
+			Duration.ofSeconds(30), SeoulMetroElevatorFeed::classify, alertUseCase
+		);
+
+		collector.collect();
+
+		assertThat(counter("success", "NONE")).isEqualTo(1.0);
+		assertThat(dispatched).containsExactly(
+			new FacilityStatusChangedAlertCommand("smrt-elev:0201:2:1번 출입구", AccessibilityFacilityStatus.BROKEN),
+			new FacilityStatusChangedAlertCommand("smrt-elev:0201:2:2번 출입구", AccessibilityFacilityStatus.BROKEN)
+		);
+
+		// 스프링 @Autowired 생성자 경로도 검증한다.
+		var beanFactory = new StaticListableBeanFactory();
+		var autowiredCollector = new SeoulMetroElevatorStatusCollector(
+			"", store, objectMapper, new SimpleMeterRegistry(),
+			beanFactory.getBeanProvider(FacilityStatusAlertUseCase.class)
+		);
+		autowiredCollector.collect();
+	}
+
 	private void assertFailedWithoutApplying(String reason) {
 		assertThat(store.applied).isEmpty();
 		assertThat(counter("failure", reason)).isEqualTo(1.0);
@@ -557,6 +654,7 @@ class SeoulMetroElevatorStatusCollectorTest {
 
 		private final List<AppliedCollection> applied = new ArrayList<>();
 		private RuntimeException failWith;
+		private List<String> newlyOutOfService = List.of();
 
 		@Override
 		public List<FacilityOperationalStatus> loadStatuses() {
@@ -574,7 +672,7 @@ class SeoulMetroElevatorStatusCollectorTest {
 				throw failWith;
 			}
 			applied.add(new AppliedCollection(feed, List.copyOf(observations), observedAt));
-			return new FeedApplyResult(observations.size() - 1, 1, 3, 2);
+			return new FeedApplyResult(observations.size() - 1, 1, 3, 2, newlyOutOfService);
 		}
 
 		@Override

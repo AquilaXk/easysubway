@@ -66,7 +66,24 @@ public interface FacilityOperationalStatusStore {
 	 * @param keptAdminVerified 관리자 확인이 더 최근이라 원천 값으로 바꾸지 않은 시설 수
 	 * @param removed 이번 회차 관측에 없어 지운 원천({@code SEOUL_METRO_FEED}) 행 수
 	 * @param adminVerifiedAbsent 이번 회차 관측에 없지만 관리자 확인이라 남긴 행 수
+	 * @param newlyOutOfServiceFacilityIds 이번 회차에 {@code OPERATING -> OUT_OF_SERVICE}로 전이가 관측된 시설 id 목록(미관측 삭제 제외)
 	 */
-	record FeedApplyResult(int written, int keptAdminVerified, int removed, int adminVerifiedAbsent) {
+	record FeedApplyResult(
+		int written,
+		int keptAdminVerified,
+		int removed,
+		int adminVerifiedAbsent,
+		List<String> newlyOutOfServiceFacilityIds
+	) {
+
+		public FeedApplyResult {
+			newlyOutOfServiceFacilityIds = List.copyOf(
+				Objects.requireNonNull(newlyOutOfServiceFacilityIds, "newlyOutOfServiceFacilityIds")
+			);
+		}
+
+		public FeedApplyResult(int written, int keptAdminVerified, int removed, int adminVerifiedAbsent) {
+			this(written, keptAdminVerified, removed, adminVerifiedAbsent, List.of());
+		}
 	}
 }

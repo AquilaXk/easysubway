@@ -1,10 +1,13 @@
 package com.easysubway.transit.adapter.out.seoul;
 
 import com.easysubway.common.http.BoundedResponseBody;
+import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
+import com.easysubway.notification.application.port.in.FacilityStatusChangedAlertCommand;
 import com.easysubway.transit.adapter.out.seoul.SeoulMetroElevatorFeed.Classification;
 import com.easysubway.transit.adapter.out.seoul.SeoulMetroElevatorFeed.UnidentifiableReason;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedApplyResult;
+import com.easysubway.transit.domain.AccessibilityFacilityStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
@@ -18,6 +21,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -79,6 +84,7 @@ public final class SeoulMetroElevatorStatusCollector {
 	private final int maxResponseBytes;
 	private final Duration collectionDeadline;
 	private final Function<List<JsonNode>, Classification> classifier;
+	private final FacilityStatusAlertUseCase alertUseCase;
 	private final Map<String, AtomicInteger> facilitiesByCode = new ConcurrentHashMap<>();
 	private final Map<UnidentifiableReason, AtomicInteger> unidentifiable = new EnumMap<>(UnidentifiableReason.class);
 	private final AtomicInteger adminVerifiedKept = new AtomicInteger();
@@ -91,7 +97,8 @@ public final class SeoulMetroElevatorStatusCollector {
 		@Value("${EASYSUBWAY_SEOUL_METRO_ELEVATOR_SERVICE_KEY:}") String serviceKey,
 		FacilityOperationalStatusStore store,
 		ObjectMapper objectMapper,
-		MeterRegistry meterRegistry
+		MeterRegistry meterRegistry,
+		ObjectProvider<FacilityStatusAlertUseCase> alertUseCaseProvider
 	) {
 		this(
 			serviceKey,
@@ -102,7 +109,10 @@ public final class SeoulMetroElevatorStatusCollector {
 			HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build(),
 			Clock.systemUTC(),
 			DEFAULT_PAGE_SIZE,
-			DEFAULT_MAX_RESPONSE_BYTES
+			DEFAULT_MAX_RESPONSE_BYTES,
+			DEFAULT_COLLECTION_DEADLINE,
+			SeoulMetroElevatorFeed::classify,
+			alertUseCaseProvider.getIfAvailable()
 		);
 	}
 
@@ -199,6 +209,36 @@ public final class SeoulMetroElevatorStatusCollector {
 		Duration collectionDeadline,
 		Function<List<JsonNode>, Classification> classifier
 	) {
+		this(
+			serviceKey,
+			endpoint,
+			store,
+			objectMapper,
+			meterRegistry,
+			httpClient,
+			clock,
+			pageSize,
+			maxResponseBytes,
+			collectionDeadline,
+			classifier,
+			null
+		);
+	}
+
+	SeoulMetroElevatorStatusCollector(
+		String serviceKey,
+		URI endpoint,
+		FacilityOperationalStatusStore store,
+		ObjectMapper objectMapper,
+		MeterRegistry meterRegistry,
+		HttpClient httpClient,
+		Clock clock,
+		int pageSize,
+		int maxResponseBytes,
+		Duration collectionDeadline,
+		Function<List<JsonNode>, Classification> classifier,
+		FacilityStatusAlertUseCase alertUseCase
+	) {
 		this.serviceKey = decodedServiceKey(serviceKey);
 		this.endpoint = endpoint;
 		this.store = store;
@@ -210,6 +250,7 @@ public final class SeoulMetroElevatorStatusCollector {
 		this.maxResponseBytes = maxResponseBytes;
 		this.collectionDeadline = requirePositiveDuration(collectionDeadline);
 		this.classifier = Objects.requireNonNull(classifier, "classifier");
+		this.alertUseCase = alertUseCase;
 		for (String code : SeoulMetroElevatorFeed.REPORTED_CODES) {
 			AtomicInteger count = new AtomicInteger();
 			facilitiesByCode.put(code, count);
@@ -260,6 +301,7 @@ public final class SeoulMetroElevatorStatusCollector {
 			Classification classification = classifier.apply(fetchAllRows());
 			FeedApplyResult result = apply(classification, observedAt);
 			recordSuccess(classification, result, observedAt);
+			notifyOutOfServiceTransitions(result.newlyOutOfServiceFacilityIds());
 		} catch (CollectionFailure failure) {
 			fail(failure.reason, failure.getCause());
 		} catch (SeoulMetroElevatorFeedException exception) {
@@ -298,6 +340,25 @@ public final class SeoulMetroElevatorStatusCollector {
 		);
 	}
 
+	private void notifyOutOfServiceTransitions(List<String> newlyOutOfServiceFacilityIds) {
+		if (alertUseCase == null) {
+			return;
+		}
+		for (String facilityId : newlyOutOfServiceFacilityIds) {
+			try {
+				alertUseCase.alertFacilityStatusChanged(
+					new FacilityStatusChangedAlertCommand(facilityId, AccessibilityFacilityStatus.BROKEN)
+				);
+			} catch (RuntimeException exception) {
+				log.warn(
+					"Failed to dispatch facility outage alert after feed transition: facilityId={}, cause={}",
+					facilityId,
+					exception.getClass().getSimpleName()
+				);
+			}
+		}
+	}
+
 	private void fail(String reason, Throwable cause) {
 		collections("failure", reason).increment();
 		log.warn(
@@ -325,12 +386,12 @@ public final class SeoulMetroElevatorStatusCollector {
 		Integer totalCount = null;
 		int pageNo = 1;
 		while (totalCount == null || rows.size() < totalCount) {
-			ensureWithinDeadline(deadline);
+			Duration remaining = remainingBudget(deadline);
 			if (pageNo > MAX_PAGES) {
 				throw new CollectionFailure("UPSTREAM_PAGE_LIMIT_EXCEEDED", null);
 			}
-			JsonNode body = fetchPage(pageNo);
-			ensureWithinDeadline(deadline);
+			JsonNode body = fetchPage(pageNo, remaining, deadline);
+			remainingBudget(deadline);
 			int pageTotal = totalCount(body);
 			if (pageTotal > MAX_TOTAL_ROWS) {
 				throw new CollectionFailure("MALFORMED_RESPONSE", null);
@@ -340,11 +401,16 @@ public final class SeoulMetroElevatorStatusCollector {
 			}
 			totalCount = pageTotal;
 			JsonNode items = body.path("items").path("item");
-			if (!items.isArray()) {
+			int beforeSize = rows.size();
+			if (items.isArray()) {
+				items.forEach(rows::add);
+			} else if (items.isObject()) {
+				rows.add(items);
+			} else {
 				throw new CollectionFailure("MALFORMED_RESPONSE", null);
 			}
-			items.forEach(rows::add);
-			if (rows.size() > totalCount || rows.size() < totalCount && items.isEmpty()) {
+			int added = rows.size() - beforeSize;
+			if (rows.size() > totalCount || (rows.size() < totalCount && added == 0)) {
 				throw new CollectionFailure("MALFORMED_RESPONSE", null);
 			}
 			pageNo++;
@@ -355,10 +421,12 @@ public final class SeoulMetroElevatorStatusCollector {
 		return rows;
 	}
 
-	private void ensureWithinDeadline(Instant deadline) {
-		if (clock.instant().isAfter(deadline)) {
+	private Duration remainingBudget(Instant deadline) {
+		Duration remaining = Duration.between(clock.instant(), deadline);
+		if (!remaining.isPositive()) {
 			throw new CollectionFailure("UPSTREAM_TIMEOUT", null);
 		}
+		return remaining;
 	}
 
 	private static Duration requirePositiveDuration(Duration duration) {
@@ -377,24 +445,32 @@ public final class SeoulMetroElevatorStatusCollector {
 		return totalCount.intValue();
 	}
 
-	private JsonNode fetchPage(int pageNo) {
+	private JsonNode fetchPage(int pageNo, Duration remaining, Instant deadline) {
 		URI uri = URI.create(endpoint + "?serviceKey=" + URLEncoder.encode(serviceKey, StandardCharsets.UTF_8)
 			+ "&pageNo=" + pageNo + "&numOfRows=" + pageSize + "&dataType=JSON");
-		HttpRequest request = HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT).GET().build();
+		Duration pageTimeout = remaining.compareTo(REQUEST_TIMEOUT) < 0 ? remaining : REQUEST_TIMEOUT;
+		HttpRequest request = HttpRequest.newBuilder(uri).timeout(pageTimeout).GET().build();
 		byte[] bytes;
 		try {
 			HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
 			try (InputStream body = response.body()) {
+				if (response.statusCode() == 429) {
+					throw new CollectionFailure("HTTP_429", null);
+				}
 				if (response.statusCode() != 200) {
 					throw new CollectionFailure("HTTP_STATUS", null);
 				}
+				Duration bodyRemaining = remainingBudget(deadline);
+				Duration bodyTimeout = bodyRemaining.compareTo(REQUEST_TIMEOUT) < 0 ? bodyRemaining : REQUEST_TIMEOUT;
 				bytes = BoundedResponseBody.read(
 					body,
 					maxResponseBytes,
-					REQUEST_TIMEOUT,
+					bodyTimeout,
 					() -> new CollectionFailure("MALFORMED_RESPONSE", null)
 				);
 			}
+		} catch (HttpTimeoutException exception) {
+			throw new CollectionFailure("UPSTREAM_TIMEOUT", exception);
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			throw new CollectionFailure("INTERRUPTED", exception);

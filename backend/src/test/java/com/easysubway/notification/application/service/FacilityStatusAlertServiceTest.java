@@ -74,7 +74,8 @@ class FacilityStatusAlertServiceTest {
 		favoriteFacilityRepository,
 		favoriteStationRepository,
 		favoriteRouteRepository,
-		dispatchService
+		dispatchService,
+		CLOCK
 	);
 
 	@Test
@@ -180,6 +181,70 @@ class FacilityStatusAlertServiceTest {
 		assertThatNoException().isThrownBy(() -> service.alertFacilityStatusChanged(
 			new FacilityStatusChangedAlertCommand("facility-inactive-elevator", AccessibilityFacilityStatus.BROKEN)
 		));
+	}
+
+	@Test
+	@DisplayName("같은 30분 쿨다운 버킷 안에서 상태가 반복 플랩핑해도 동일 상태 알림을 중복 생성하지 않고 다음 버킷에서 다시 발송한다")
+	void flappingWithinThirtyMinuteBucketDeduplicatesAndNextBucketSendsAgain() {
+		registerDevice("flap-user", DevicePlatform.ANDROID, "flap-token");
+		favoriteFacilityRepository.saveFavoriteFacility(new FavoriteFacility(
+			"flap-user",
+			"facility-sangnoksu-elevator-1",
+			LocalDateTime.of(2026, 6, 14, 9, 0)
+		));
+		var mutableInstant = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-06-14T02:00:00Z"));
+		Clock mutableClock = new Clock() {
+			@Override
+			public ZoneId getZone() {
+				return ZoneId.of("Asia/Seoul");
+			}
+
+			@Override
+			public Clock withZone(ZoneId zone) {
+				return this;
+			}
+
+			@Override
+			public Instant instant() {
+				return mutableInstant.get();
+			}
+		};
+		var timedService = new FacilityStatusAlertService(
+			transitRepository,
+			favoriteFacilityRepository,
+			favoriteStationRepository,
+			favoriteRouteRepository,
+			dispatchService,
+			mutableClock
+		);
+
+		timedService.alertFacilityStatusChanged(new FacilityStatusChangedAlertCommand(
+			"facility-sangnoksu-elevator-1", AccessibilityFacilityStatus.BROKEN
+		));
+		// 10분 뒤 정상 -> 다시 5분 뒤 고장(같은 30분 버킷): BROKEN 중복 억제
+		mutableInstant.set(Instant.parse("2026-06-14T02:10:00Z"));
+		timedService.alertFacilityStatusChanged(new FacilityStatusChangedAlertCommand(
+			"facility-sangnoksu-elevator-1", AccessibilityFacilityStatus.NORMAL
+		));
+		mutableInstant.set(Instant.parse("2026-06-14T02:15:00Z"));
+		timedService.alertFacilityStatusChanged(new FacilityStatusChangedAlertCommand(
+			"facility-sangnoksu-elevator-1", AccessibilityFacilityStatus.BROKEN
+		));
+
+		assertThat(outboxRepository.loadPushNotifications("flap-user"))
+			.extracting("body")
+			.containsExactly(
+				"상록수역 1번 출구 엘리베이터 상태가 고장으로 바뀌었습니다.",
+				"상록수역 1번 출구 엘리베이터 상태가 정상으로 바뀌었습니다."
+			);
+
+		// 다음 30분 버킷(02:30Z)에서는 새 고장 알림이 정상 생성된다.
+		mutableInstant.set(Instant.parse("2026-06-14T02:30:00Z"));
+		timedService.alertFacilityStatusChanged(new FacilityStatusChangedAlertCommand(
+			"facility-sangnoksu-elevator-1", AccessibilityFacilityStatus.BROKEN
+		));
+
+		assertThat(outboxRepository.loadPushNotifications("flap-user")).hasSize(3);
 	}
 
 	private void registerDevice(String userId, DevicePlatform platform, String token) {

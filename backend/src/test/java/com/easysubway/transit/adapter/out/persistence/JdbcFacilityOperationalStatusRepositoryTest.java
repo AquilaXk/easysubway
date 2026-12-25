@@ -85,7 +85,7 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 			new FeedObservation(EXIT_1, FacilityOperationalState.OPERATING, "M")
 		), T0);
 
-		assertThat(result).isEqualTo(new FeedApplyResult(1, 0, 0, 0));
+		assertThat(result).isEqualTo(new FeedApplyResult(1, 0, 0, 0, List.of(EXIT_1)));
 		assertThat(stale).isEqualTo(new FeedApplyResult(0, 0, 0, 0));
 		assertThat(repository.loadStatuses()).containsExactly(
 			new FacilityOperationalStatus(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, FacilityStatusSource.SEOUL_METRO_FEED, "T", T1, T1)
@@ -389,5 +389,110 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 			.contains("INSERT INTO facility_status_feed_heartbeat")
 			.contains("ON CONFLICT (feed) DO UPDATE")
 			.contains("WHERE facility_status_feed_heartbeat.last_success_at <= EXCLUDED.last_success_at");
+	}
+
+	@Test
+	@DisplayName("loadOutOfServiceStatuses는 OUT_OF_SERVICE 상태만 조회하고 쓰기 시 리비전·리스너를 갱신한다")
+	void loadOutOfServiceStatusesFiltersAndNotifiesMutationListeners() {
+		AtomicInteger listenerCalls = new AtomicInteger();
+		repository.registerInvalidationListener(listenerCalls::incrementAndGet);
+		long initialRevision = repository.mutationRevision();
+
+		repository.applyFeedCollection(FEED, List.of(
+			new FeedObservation(EXIT_1, FacilityOperationalState.OPERATING, "M"),
+			new FeedObservation(EXIT_2, FacilityOperationalState.OUT_OF_SERVICE, "S")
+		), T0);
+		assertThat(repository.mutationRevision()).isEqualTo(initialRevision + 1);
+		assertThat(listenerCalls.get()).isEqualTo(1);
+		assertThat(repository.loadOutOfServiceStatuses())
+			.extracting(FacilityOperationalStatus::facilityId)
+			.containsExactly(EXIT_2);
+
+		// 관리자 확인이 거부(older)되면 리비전·리스너가 증가하지 않는다.
+		assertThat(repository.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, T0.minusSeconds(10)).recorded())
+			.isFalse();
+		assertThat(repository.mutationRevision()).isEqualTo(initialRevision + 1);
+		assertThat(listenerCalls.get()).isEqualTo(1);
+
+		// 관리자 확인이 기록되면 리비전·리스너가 즉시 증가한다.
+		assertThat(repository.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, ADMIN_AT).recorded())
+			.isTrue();
+		assertThat(repository.mutationRevision()).isEqualTo(initialRevision + 2);
+		assertThat(listenerCalls.get()).isEqualTo(2);
+		assertThat(repository.loadOutOfServiceStatuses())
+			.extracting(FacilityOperationalStatus::facilityId)
+			.containsExactly(EXIT_1, EXIT_2);
+	}
+
+	@Test
+	@DisplayName("applyFeedCollection은 실제 커밋된 OPERATING->OUT_OF_SERVICE 전이만 반환하고 삭제·동시경합 미갱신은 제외한다")
+	void applyFeedCollectionReportsOnlyCommittedOperatingToOutOfServiceTransitions() {
+		// 첫 수집(INSERT)은 이전 상태가 없으므로 전이에 포함하지 않는다.
+		FeedApplyResult initial = repository.applyFeedCollection(FEED, List.of(
+			new FeedObservation(EXIT_1, FacilityOperationalState.OPERATING, "M"),
+			new FeedObservation(EXIT_2, FacilityOperationalState.OUT_OF_SERVICE, "S")
+		), T0);
+		assertThat(initial.newlyOutOfServiceFacilityIds()).isEmpty();
+
+		// EXIT_1: OPERATING -> OUT_OF_SERVICE (포함), EXIT_2: OUT_OF_SERVICE -> OUT_OF_SERVICE (제외)
+		FeedApplyResult second = repository.applyFeedCollection(FEED, List.of(
+			new FeedObservation(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, "T"),
+			new FeedObservation(EXIT_2, FacilityOperationalState.OUT_OF_SERVICE, "I")
+		), T1);
+		assertThat(second.newlyOutOfServiceFacilityIds()).containsExactly(EXIT_1);
+
+		// absent-row 삭제는 전이에 포함하지 않는다.
+		FeedApplyResult absent = repository.applyFeedCollection(FEED, List.of(), T2);
+		assertThat(absent.removed()).isEqualTo(2);
+		assertThat(absent.newlyOutOfServiceFacilityIds()).isEmpty();
+
+		// 동시 갱신 경합으로 batchUpdate 결과 카운트가 0인 행은 전이에 포함하지 않는다.
+		var zeroUpdateJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(org.springframework.jdbc.core.ConnectionCallback<T> action) {
+				return (T) com.easysubway.common.persistence.JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			public <T> List<T> query(String sql, org.springframework.jdbc.core.RowMapper<T> rowMapper) {
+				return List.of((T) new FacilityOperationalStatus(
+					EXIT_1, FacilityOperationalState.OPERATING, FacilityStatusSource.SEOUL_METRO_FEED, "M", T0, T0));
+			}
+
+			@Override
+			public int[] batchUpdate(String sql, List<Object[]> batchArgs) {
+				return new int[batchArgs.size()]; // all 0
+			}
+
+			@Override
+			public int update(String sql, Object... args) {
+				return 1;
+			}
+		};
+		var noOpTx = new org.springframework.transaction.support.TransactionTemplate(
+			new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+				@Override
+				protected Object doGetTransaction() {
+					return new Object();
+				}
+
+				@Override
+				protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
+				}
+
+				@Override
+				protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
+				}
+
+				@Override
+				protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) {
+				}
+			});
+		var contestedRepo = new JdbcFacilityOperationalStatusRepository(zeroUpdateJdbc, noOpTx);
+		FeedApplyResult contested = contestedRepo.applyFeedCollection(FEED, List.of(
+			new FeedObservation(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, "S")
+		), T1);
+		assertThat(contested.newlyOutOfServiceFacilityIds()).isEmpty();
 	}
 }

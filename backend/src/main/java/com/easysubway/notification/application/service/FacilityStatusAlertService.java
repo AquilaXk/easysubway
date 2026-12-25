@@ -14,20 +14,29 @@ import com.easysubway.transit.domain.AccessibilityFacilityNotFoundException;
 import com.easysubway.transit.domain.AccessibilityFacilityStatus;
 import com.easysubway.transit.domain.Station;
 import com.easysubway.transit.domain.StationNotFoundException;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 public class FacilityStatusAlertService implements FacilityStatusAlertUseCase {
+
+	// 휴리스틱 상수: 시설 상태 플랩핑 시 동일 (facilityId, targetStatus) 중복 발송 억제 쿨다운 버킷.
+	static final Duration FLAPPING_COOLDOWN_BUCKET = Duration.ofMinutes(30);
 
 	private final LoadTransitMasterPort loadTransitMasterPort;
 	private final LoadFavoriteFacilityAlertTargetPort loadFavoriteFacilityAlertTargetPort;
 	private final LoadFavoriteStationAlertTargetPort loadFavoriteStationAlertTargetPort;
 	private final LoadFavoriteRouteAlertTargetPort loadFavoriteRouteAlertTargetPort;
 	private final PushNotificationDispatchUseCase pushNotificationDispatchUseCase;
+	private final Clock clock;
 
+	@Autowired
 	public FacilityStatusAlertService(
 		LoadTransitMasterPort loadTransitMasterPort,
 		LoadFavoriteFacilityAlertTargetPort loadFavoriteFacilityAlertTargetPort,
@@ -35,17 +44,40 @@ public class FacilityStatusAlertService implements FacilityStatusAlertUseCase {
 		LoadFavoriteRouteAlertTargetPort loadFavoriteRouteAlertTargetPort,
 		PushNotificationDispatchUseCase pushNotificationDispatchUseCase
 	) {
+		this(
+			loadTransitMasterPort,
+			loadFavoriteFacilityAlertTargetPort,
+			loadFavoriteStationAlertTargetPort,
+			loadFavoriteRouteAlertTargetPort,
+			pushNotificationDispatchUseCase,
+			Clock.systemUTC()
+		);
+	}
+
+	public FacilityStatusAlertService(
+		LoadTransitMasterPort loadTransitMasterPort,
+		LoadFavoriteFacilityAlertTargetPort loadFavoriteFacilityAlertTargetPort,
+		LoadFavoriteStationAlertTargetPort loadFavoriteStationAlertTargetPort,
+		LoadFavoriteRouteAlertTargetPort loadFavoriteRouteAlertTargetPort,
+		PushNotificationDispatchUseCase pushNotificationDispatchUseCase,
+		Clock clock
+	) {
 		this.loadTransitMasterPort = loadTransitMasterPort;
 		this.loadFavoriteFacilityAlertTargetPort = loadFavoriteFacilityAlertTargetPort;
 		this.loadFavoriteStationAlertTargetPort = loadFavoriteStationAlertTargetPort;
 		this.loadFavoriteRouteAlertTargetPort = loadFavoriteRouteAlertTargetPort;
 		this.pushNotificationDispatchUseCase = pushNotificationDispatchUseCase;
+		this.clock = Objects.requireNonNull(clock, "clock");
 	}
 
 	@Override
 	public void alertFacilityStatusChanged(FacilityStatusChangedAlertCommand command) {
 		AccessibilityFacility facility = loadFacility(command.facilityId());
 		Station station = loadStation(facility.stationId());
+		long cooldownBucket = Math.floorDiv(
+			clock.instant().getEpochSecond(),
+			FLAPPING_COOLDOWN_BUCKET.toSeconds()
+		);
 
 		// 시설과 역 즐겨찾기는 같은 알림 유형이므로 사용자별 중복 발송을 먼저 제거한다.
 		var stationFacilityUsers = new LinkedHashSet<String>();
@@ -60,7 +92,14 @@ public class FacilityStatusAlertService implements FacilityStatusAlertUseCase {
 				userId,
 				PushNotificationType.FAVORITE_STATION_FACILITY,
 				"시설 상태 변경",
-				stationFacilityBody
+				stationFacilityBody,
+				cooldownIdempotencyKey(
+					PushNotificationType.FAVORITE_STATION_FACILITY,
+					userId,
+					facility.id(),
+					command.status(),
+					cooldownBucket
+				)
 			));
 		}
 
@@ -72,13 +111,36 @@ public class FacilityStatusAlertService implements FacilityStatusAlertUseCase {
 				userId,
 				PushNotificationType.FAVORITE_ROUTE_FACILITY,
 				"즐겨찾기 경로 시설 변경",
-				routeBody
+				routeBody,
+				cooldownIdempotencyKey(
+					PushNotificationType.FAVORITE_ROUTE_FACILITY,
+					userId,
+					facility.id(),
+					command.status(),
+					cooldownBucket
+				)
 			));
 		}
 
 		if (!commands.isEmpty()) {
 			pushNotificationDispatchUseCase.dispatchBatch(commands);
 		}
+	}
+
+	private static String cooldownIdempotencyKey(
+		PushNotificationType type,
+		String userId,
+		String facilityId,
+		AccessibilityFacilityStatus targetStatus,
+		long cooldownBucket
+	) {
+		return "facility-status:%s:%s:%s:%s:%d".formatted(
+			type.name(),
+			userId,
+			facilityId,
+			targetStatus.name(),
+			cooldownBucket
+		);
 	}
 
 	private AccessibilityFacility loadFacility(String facilityId) {

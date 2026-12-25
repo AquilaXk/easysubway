@@ -18,8 +18,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,6 +50,8 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 
 	private final JdbcTemplate jdbcTemplate;
 	private final TransactionTemplate transactions;
+	private final AtomicLong mutationRevision = new AtomicLong();
+	private final CopyOnWriteArrayList<Runnable> invalidationListeners = new CopyOnWriteArrayList<>();
 	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
@@ -69,6 +74,31 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 		return jdbcTemplate.query(SELECT_COLUMNS + " ORDER BY facility_id", JdbcFacilityOperationalStatusRepository::mapStatus);
 	}
 
+	/** 경로 탐색 차단 간선 계산용으로 {@code OUT_OF_SERVICE} 상태인 시설 행만 조회한다. */
+	public List<FacilityOperationalStatus> loadOutOfServiceStatuses() {
+		return jdbcTemplate.query(
+			SELECT_COLUMNS + " WHERE status = 'OUT_OF_SERVICE' ORDER BY facility_id",
+			JdbcFacilityOperationalStatusRepository::mapStatus
+		);
+	}
+
+	/** 쓰기(수집 반영·관리자 확인)가 커밋될 때마다 단조 증가하는 리비전 번호. */
+	public long mutationRevision() {
+		return mutationRevision.get();
+	}
+
+	/** 쓰기 커밋 직후 호출될 캐시 무효화 리스너를 등록한다. */
+	public void registerInvalidationListener(Runnable listener) {
+		invalidationListeners.add(Objects.requireNonNull(listener, "listener"));
+	}
+
+	private void notifyMutated() {
+		mutationRevision.incrementAndGet();
+		for (Runnable listener : invalidationListeners) {
+			listener.run();
+		}
+	}
+
 	@Override
 	public Optional<Instant> lastSuccessfulCollectionAt(String feed) {
 		return jdbcTemplate.query(
@@ -80,13 +110,14 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 
 	@Override
 	public FeedApplyResult applyFeedCollection(String feed, List<FeedObservation> observations, Instant observedAt) {
-		return transactions.execute(status -> {
+		FeedApplyResult result = transactions.execute(status -> {
 			Map<String, FacilityOperationalStatus> existing = new HashMap<>();
 			for (FacilityOperationalStatus row : loadStatuses()) {
 				existing.put(row.facilityId(), row);
 			}
 			List<Object[]> inserts = new ArrayList<>();
 			List<Object[]> overwrites = new ArrayList<>();
+			List<String> overwriteOutOfServiceCandidates = new ArrayList<>();
 			List<Object[]> sourceCodes = new ArrayList<>();
 			int keptAdminVerified = 0;
 			OffsetDateTime at = timestamp(observedAt);
@@ -105,6 +136,12 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 						observation.state().name(), FacilityStatusSource.SEOUL_METRO_FEED.name(), observation.sourceCode(), at, at,
 						observation.facilityId(), current.source().name(), timestamp(current.observedAt())
 					});
+					overwriteOutOfServiceCandidates.add(
+						current.status() == FacilityOperationalState.OPERATING
+							&& observation.state() == FacilityOperationalState.OUT_OF_SERVICE
+							? observation.facilityId()
+							: null
+					);
 				} else if (action == FeedAction.RECORD_SOURCE_CODE) {
 					keptAdminVerified++;
 					sourceCodes.add(new Object[] {
@@ -121,14 +158,22 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 					""",
 				inserts
 			));
-			written += sum(jdbcTemplate.batchUpdate(
+			int[] overwriteCounts = jdbcTemplate.batchUpdate(
 				"""
 					UPDATE facility_operational_status
 					SET status = ?, source = ?, source_code = ?, observed_at = ?, updated_at = ?
 					WHERE facility_id = ? AND source = ? AND observed_at = ?
 					""",
 				overwrites
-			));
+			);
+			written += sum(overwriteCounts);
+			List<String> newlyOutOfServiceFacilityIds = new ArrayList<>();
+			for (int i = 0; i < overwriteCounts.length; i++) {
+				String transitionedFacilityId = overwriteOutOfServiceCandidates.get(i);
+				if (overwriteCounts[i] > 0 && transitionedFacilityId != null) {
+					newlyOutOfServiceFacilityIds.add(transitionedFacilityId);
+				}
+			}
 			jdbcTemplate.batchUpdate(
 				"""
 					UPDATE facility_operational_status
@@ -157,13 +202,15 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 				absentFeedRows
 			));
 			advanceHeartbeat(feed, at);
-			return new FeedApplyResult(written, keptAdminVerified, removed, adminVerifiedAbsent);
+			return new FeedApplyResult(written, keptAdminVerified, removed, adminVerifiedAbsent, newlyOutOfServiceFacilityIds);
 		});
+		notifyMutated();
+		return result;
 	}
 
 	@Override
 	public AdminVerifiedResult recordAdminVerified(String facilityId, FacilityOperationalState state, Instant verifiedAt) {
-		return transactions.execute(status -> {
+		AdminVerifiedResult result = Objects.requireNonNull(transactions.execute(status -> {
 			OffsetDateTime at = timestamp(verifiedAt);
 			List<PreviousStatus> previousRows = jdbcTemplate.query(
 				"SELECT status, source FROM facility_operational_status WHERE facility_id = ? FOR UPDATE",
@@ -191,7 +238,11 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 			}
 			int inserted = insertAdminVerifiedIfAbsent(facilityId, state, at);
 			return new AdminVerifiedResult(inserted == 1, Optional.empty(), Optional.empty());
-		});
+		}), "recordAdminVerified result");
+		if (result.recorded()) {
+			notifyMutated();
+		}
+		return result;
 	}
 
 	/**
