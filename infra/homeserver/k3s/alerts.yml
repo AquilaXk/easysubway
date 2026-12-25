@@ -191,6 +191,81 @@ groups:
           impact_ko: "장기 창에서 오류 예산이 소진되고 있어 추적·개선 작업이 필요합니다."
           action_ko: "Grafana 대시보드와 /admin/api/errors에서 동일 구간 오류를 대조 확인하세요."
 
+      - alert: ElevatorFeedStale
+        expr: max by (feed) (easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}) > 300
+        for: 5m
+        labels:
+          severity: warning
+          service: aquila-facility-status
+        annotations:
+          summary: Elevator operational status feed is stale
+          description: "Facility status feed {{ $labels.feed }} has not completed a successful collection for more than 5 minutes."
+          title_ko: "엘리베이터 가동 상태 수집 지연"
+          impact_ko: "교통약자 무단차 경로 탐색에서 실시간 엘리베이터 고장 반영이 중단되거나 Fail-Closed로 거부될 수 있습니다."
+          action_ko: "백엔드 로그와 서울교통공사 getFcElvtr 응답·인증키·네트워크 egress를 확인하세요."
+
+      - alert: HikariPoolPending
+        expr: max by (pool) (hikaricp_connections_pending{job="backend_app_metrics"}) > 0
+        for: 3m
+        labels:
+          severity: warning
+          service: aquila-backend-db-pool
+        annotations:
+          summary: HikariCP connection pool has pending threads
+          description: "HikariCP pool {{ $labels.pool }} has threads waiting for a database connection for 3m."
+          title_ko: "DB 커넥션 풀 대기 스레드 발생"
+          impact_ko: "API 요청 지연이 커지거나 타임아웃으로 이어질 수 있습니다."
+          action_ko: "PostgreSQL 활성 쿼리·락 경합과 백엔드 커넥션 풀 사용량을 점검하세요."
+
+      - alert: HikariPoolExhaustion
+        expr: |
+          (
+            max by (pool) (hikaricp_connections_active{job="backend_app_metrics"})
+            /
+            (max by (pool) (hikaricp_connections_max{job="backend_app_metrics"}) > 0)
+          ) >= 0.90
+        for: 3m
+        labels:
+          severity: critical
+          service: aquila-backend-db-pool
+        annotations:
+          summary: HikariCP connection pool utilization is 90% or higher
+          description: "HikariCP pool {{ $labels.pool }} active connections remained at or above 90% of max capacity for 3m."
+          title_ko: "DB 커넥션 풀 포화 임박 (90% 이상)"
+          impact_ko: "커넥션 고갈로 주요 API와 관리자 요청이 연쇄 실패할 수 있습니다."
+          action_ko: "장기 실행 트랜잭션과 PostgreSQL 부하를 즉시 확인하고 원인 쿼리를 차단하세요."
+
+      - alert: BackendJvmHeapHigh
+        expr: |
+          (
+            sum(jvm_memory_used_bytes{job="backend_app_metrics",area="heap"})
+            /
+            (sum(jvm_memory_max_bytes{job="backend_app_metrics",area="heap"}) > 0)
+          ) >= 0.85
+        for: 10m
+        labels:
+          severity: warning
+          service: aquila-backend-jvm
+        annotations:
+          summary: Backend JVM heap usage is 85% or higher
+          description: Backend JVM heap utilization remained at or above 85% of max heap for 10m.
+          title_ko: "백엔드 JVM 힙 사용률 85% 이상 지속"
+          impact_ko: "GC 정지가 늘어나 응답 지연 또는 OOMKilled 재시작이 발생할 수 있습니다."
+          action_ko: "Grafana JVM 메모리·GC 추이와 최근 캐시·번들 적재 이력을 점검하세요."
+
+      - alert: RealtimeProviderCircuitOpen
+        expr: max by (provider) (easysubway_realtime_provider_circuit_open{job="backend_app_metrics"}) >= 1
+        for: 2m
+        labels:
+          severity: warning
+          service: aquila-realtime-provider
+        annotations:
+          summary: Realtime upstream provider circuit breaker is open
+          description: "Realtime provider {{ $labels.provider }} circuit breaker has remained open for 2m due to quota or consecutive upstream failures."
+          title_ko: "실시간 원천 서킷 브레이커 개방"
+          impact_ko: "실시간 도착·열차 위치·혼잡도 응답이 UNAVAILABLE로 폴백됩니다."
+          action_ko: "해당 원천의 429 한도 초과·타임아웃·5xx 장애 여부를 확인하세요."
+
   - name: easysubway-journey-latency-slo
     rules:
       - record: easysubway:journey_search_latency_bad_ratio:rate5m
@@ -464,50 +539,6 @@ groups:
           title_ko: "데이터팩 버킷 사용량 40Gi 계획의 90% 이상 긴급"
           impact_ko: "PVC와 노드 디스크 여유가 소진되어 데이터팩 발행·이관이 실패할 수 있습니다."
           action_ko: "버킷 정리 또는 용량 증설 방법을 즉시 검토하세요."
-
-      # 온노드 백업 PVC(object-storage-backups, 40Gi 계획) 사용률 경보.
-      # kubelet volume stats(kubelet_volume_stats_used_bytes)를 수집하는 환경에서 평가된다.
-      - alert: MinioBackupPvcUsageWarning
-        expr: |
-          (
-            max(kubelet_volume_stats_used_bytes{namespace="easysubway",persistentvolumeclaim="object-storage-backups"})
-            /
-            (40 * 1024 * 1024 * 1024)
-          ) >= 0.80
-          and
-          (
-            max(kubelet_volume_stats_used_bytes{namespace="easysubway",persistentvolumeclaim="object-storage-backups"})
-            /
-            (40 * 1024 * 1024 * 1024)
-          ) < 0.90
-        for: 10m
-        labels:
-          severity: warning
-          service: aquila-object-storage
-        annotations:
-          summary: MinIO backup PVC usage exceeds 80% of the 40 GiB plan
-          description: object-storage-backups PVC usage is at least 80% and below 90% of the 40 GiB plan for 10m.
-          title_ko: "MinIO 백업 PVC 사용량 40Gi 계획의 80% 이상"
-          impact_ko: "백업 PVC 여유가 줄어 MinIO 증분 미러 백업이 실패할 수 있습니다."
-          action_ko: "백업 PVC 사용량과 노드 루트 디스크 여유를 확인하고 오래된 불필요 파일을 정리하세요."
-
-      - alert: MinioBackupPvcUsageCritical
-        expr: |
-          (
-            max(kubelet_volume_stats_used_bytes{namespace="easysubway",persistentvolumeclaim="object-storage-backups"})
-            /
-            (40 * 1024 * 1024 * 1024)
-          ) >= 0.90
-        for: 10m
-        labels:
-          severity: critical
-          service: aquila-object-storage
-        annotations:
-          summary: MinIO backup PVC usage exceeds 90% of the 40 GiB plan
-          description: object-storage-backups PVC usage is at least 90% of the 40 GiB plan for 10m.
-          title_ko: "MinIO 백업 PVC 사용량 40Gi 계획의 90% 이상 긴급"
-          impact_ko: "백업 PVC와 노드 루트 디스크 여유가 소진되어 MinIO 백업·복구 리허설이 실패할 수 있습니다."
-          action_ko: "백업 PVC 정리 또는 노드 디스크 여유 확보를 즉시 검토하세요."
 
       - alert: MinioS3FiveXxErrors
         expr: sum(rate(minio_s3_requests_5xx_errors_total{job="minio_cluster_metrics"}[5m])) > 0

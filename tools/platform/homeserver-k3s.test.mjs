@@ -165,9 +165,14 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /MinioDriveUsageWarning/);
   assert.match(k3sAlerts, /MinioDriveUsageCritical/);
   assert.match(k3sAlerts, /MinioDatapackBucketUsageWarning/);
-  assert.match(k3sAlerts, /MinioBackupPvcUsageWarning/);
-  assert.match(k3sAlerts, /MinioBackupPvcUsageCritical/);
-  assert.match(k3sAlerts, /kubelet_volume_stats_used_bytes\{namespace="easysubway",persistentvolumeclaim="object-storage-backups"\}/);
+  assert.doesNotMatch(k3sAlerts, /MinioBackupPvcUsageWarning|MinioBackupPvcUsageCritical|kubelet_volume_stats_used_bytes/);
+  assert.match(k3sAlerts, /ElevatorFeedStale/);
+  assert.match(k3sAlerts, /easysubway_facility_status_feed_seconds_since_last_success/);
+  assert.match(k3sAlerts, /HikariPoolPending/);
+  assert.match(k3sAlerts, /HikariPoolExhaustion/);
+  assert.match(k3sAlerts, /BackendJvmHeapHigh/);
+  assert.match(k3sAlerts, /RealtimeProviderCircuitOpen/);
+  assert.match(k3sAlerts, /easysubway_realtime_provider_circuit_open/);
   assert.match(k3sAlerts, /MinioS3FiveXxErrors/);
   assert.match(k3sAlerts, /CloudflaredTunnelNoHealthyConnections/);
   assert.match(k3sAlerts, /CloudflaredTunnelRequestErrors/);
