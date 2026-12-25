@@ -76,13 +76,13 @@ class JdbcDatapackReleaseBlockerSummaryRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("근거 행이 없는 역은 2회 집계 쿼리로 집계 전 상태를 반환한다")
-	void summarizeStationWithoutEvidenceExecutesTwoQueries() {
+	@DisplayName("근거 행이 없는 역은 1회 통합 집계 쿼리로 집계 전 상태를 반환한다")
+	void summarizeStationWithoutEvidenceExecutesOneQuery() {
 		queryCount.set(0);
 
 		StationReleaseBlockerSummary summary = repository.summarizeStation("station-empty");
 
-		assertThat(queryCount.get()).isEqualTo(2);
+		assertThat(queryCount.get()).isEqualTo(1);
 		assertThat(summary.stationId()).isEqualTo("station-empty");
 		assertThat(summary.status()).isEqualTo("확인 필요");
 		assertThat(summary.totalBlockers()).isZero();
@@ -95,8 +95,8 @@ class JdbcDatapackReleaseBlockerSummaryRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("모든 근거가 정상인 역은 2회 집계 쿼리로 PASS를 반환한다")
-	void summarizeStationWithHealthyEvidenceReturnsPassInTwoQueries() {
+	@DisplayName("모든 근거가 정상인 역은 1회 통합 집계 쿼리로 PASS를 반환한다")
+	void summarizeStationWithHealthyEvidenceReturnsPassInOneQuery() {
 		insertFacility("f-ok-1", "station-ok", "EXISTS", "AVAILABLE", NOW_UTC.plusHours(1), true, "NONE");
 		insertRouteEdge("r-ok-1", "station-ok", "ENTRY", "OFFICIAL_SOURCE", "VERIFIED", true);
 		// 다른 역의 차단 행은 집계에 섞이지 않아야 한다.
@@ -106,7 +106,7 @@ class JdbcDatapackReleaseBlockerSummaryRepositoryTest {
 
 		StationReleaseBlockerSummary summary = repository.summarizeStation("station-ok");
 
-		assertThat(queryCount.get()).isEqualTo(2);
+		assertThat(queryCount.get()).isEqualTo(1);
 		assertThat(summary.status()).isEqualTo("PASS");
 		assertThat(summary.totalBlockers()).isZero();
 		assertThat(summary.rows())
@@ -118,8 +118,8 @@ class JdbcDatapackReleaseBlockerSummaryRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("차단 요인이 섞인 역은 시설과 경로 게이트 차단 건수를 조건부 집계 2회로 정확히 합산한다")
-	void summarizeStationCountsConditionalFacilityAndRouteBlockersInTwoQueries() {
+	@DisplayName("차단 요인이 섞인 역은 시설과 경로 게이트 차단 건수를 단일 통합 쿼리로 정확히 합산한다")
+	void summarizeStationCountsConditionalFacilityAndRouteBlockersInOneQuery() {
 		// 통과 1건 + 차단 5건(strict=false, unknown_pending, check_required, unresolved, expired)
 		insertFacility("f-pass", "station-mix", "EXISTS", "AVAILABLE", NOW_UTC.plusDays(1), true, "NONE");
 		insertFacility("f-strict", "station-mix", "EXISTS", "AVAILABLE", NOW_UTC.plusDays(1), false, "NONE");
@@ -137,7 +137,7 @@ class JdbcDatapackReleaseBlockerSummaryRepositoryTest {
 
 		StationReleaseBlockerSummary summary = repository.summarizeStation("station-mix");
 
-		assertThat(queryCount.get()).isEqualTo(2);
+		assertThat(queryCount.get()).isEqualTo(1);
 		assertThat(summary.status()).isEqualTo("확인 필요");
 		assertThat(summary.totalBlockers()).isEqualTo(8L);
 		assertThat(summary.rows())
@@ -164,13 +164,15 @@ class JdbcDatapackReleaseBlockerSummaryRepositoryTest {
 			.migrate();
 		var beanFactory = new StaticListableBeanFactory();
 		beanFactory.addBean("clock", Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+		AtomicInteger summaryQueries = new AtomicInteger();
 		var emptyRepository = new JdbcDatapackReleaseBlockerSummaryRepository(
-			emptyDataSource,
+			countingDataSource(emptyDataSource, summaryQueries),
 			beanFactory.getBeanProvider(Clock.class)
 		);
 
 		DatapackReleaseBlockerSummary summary = emptyRepository.summarize();
 
+		assertThat(summaryQueries.get()).isEqualTo(2);
 		assertThat(summary.candidateId()).isEqualTo("-");
 		assertThat(summary.productionCandidateId()).isEqualTo("-");
 		assertThat(summary.status()).isEqualTo("확인 필요");
@@ -188,9 +190,44 @@ class JdbcDatapackReleaseBlockerSummaryRepositoryTest {
 				approval_status, created_at
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 'PASS', 'PASS', 'PASS', 'PASS', 'DRAFT', ?)
 			""", "cand-null-manifest", "kr-metro", "catalog", "1.0.0", hash, hash, hash, hash, NOW_UTC);
+		summaryQueries.set(0);
 		DatapackReleaseBlockerSummary withCandidate = emptyRepository.summarize();
+		assertThat(summaryQueries.get()).isEqualTo(2);
 		assertThat(withCandidate.candidateId()).isEqualTo("cand-null-manifest");
 		assertThat(withCandidate.manifestSha256()).isEqualTo("-");
+
+		// evidence bundle·candidate input·production channel이 모두 있을 때도 3회 쿼리 이내로 집계된다.
+		var rawJdbc = new JdbcTemplate(emptyDataSource);
+		rawJdbc.update("""
+			INSERT INTO datapack_release_evidence_bundles (
+				id, candidate_id, evidence_bundle_sha256, workflow_run_url,
+				validator_status, route_regression_status, manifest_signature_status,
+				android_evidence_status, created_at
+			) VALUES ('ev-1', 'cand-null-manifest', ?, 'https://ci.example/runs/1?token=secret',
+				'PASS', 'PASS', 'PASS', 'PASS', ?)
+			""", hash, NOW_UTC);
+		rawJdbc.update("""
+			INSERT INTO datapack_candidate_inputs (
+				id, candidate_id, source_snapshot_ids, approved_alias_ledger_hash,
+				facility_evidence_ledger_hash, route_evidence_ledger_hash,
+				approved_override_set_hash, created_at
+			) VALUES ('in-1', 'cand-null-manifest', 'snap-1, snap-2', ?, ?, ?, ?, ?)
+			""", hash, hash, hash, hash, NOW_UTC);
+		rawJdbc.update("""
+			INSERT INTO datapack_release_channels (
+				channel, candidate_id, manifest_url, manifest_sha256,
+				previous_stable_candidate_id, previous_manifest_sha256, rollback_available,
+				last_operation_type, last_operation_status, requested_by, approved_by,
+				reason, idempotency_key, updated_at
+			) VALUES ('production', 'cand-null-manifest', 'https://cdn.example/m.json', ?,
+				NULL, NULL, FALSE, 'PROMOTE', 'PASS', 'ops', 'lead', 'ok', 'idem-1', ?)
+			""", hash, NOW_UTC);
+		summaryQueries.set(0);
+		DatapackReleaseBlockerSummary fullSummary = emptyRepository.summarize();
+		assertThat(summaryQueries.get()).isEqualTo(3);
+		assertThat(fullSummary.productionCandidateId()).isEqualTo("cand-null-manifest");
+		assertThat(fullSummary.rollbackCandidateId()).isEqualTo("-");
+		assertThat(fullSummary.sourceFreshnessBlockers()).isEqualTo(2L);
 	}
 
 	private void insertFacility(

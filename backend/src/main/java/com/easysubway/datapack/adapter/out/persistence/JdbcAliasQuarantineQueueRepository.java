@@ -42,7 +42,17 @@ public class JdbcAliasQuarantineQueueRepository {
 				r.resolution_status AS latest_resolution_status,
 				r.canonical_entity_type AS latest_canonical_entity_type,
 				r.canonical_entity_id AS latest_canonical_entity_id
-			FROM source_quarantine_records q
+			FROM (
+				SELECT id, source_id, source_snapshot_id, provider_record_hash,
+					reason_code, severity, redacted_excerpt, resolution_status,
+					resolved_by, resolved_at, created_at
+				FROM source_quarantine_records
+				ORDER BY
+					CASE resolution_status WHEN 'OPEN' THEN 0 ELSE 1 END,
+					created_at DESC,
+					id ASC
+				LIMIT ?
+			) q
 			LEFT JOIN source_quarantine_resolutions r
 				ON r.id = (
 					SELECT r2.id
@@ -55,7 +65,6 @@ public class JdbcAliasQuarantineQueueRepository {
 				CASE q.resolution_status WHEN 'OPEN' THEN 0 ELSE 1 END,
 				q.created_at DESC,
 				q.id ASC
-			LIMIT ?
 			""", this::mapQuarantine, limit);
 	}
 

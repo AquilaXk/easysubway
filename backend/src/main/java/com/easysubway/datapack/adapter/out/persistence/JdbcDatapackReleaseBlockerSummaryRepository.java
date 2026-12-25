@@ -51,42 +51,22 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 
 	public DatapackReleaseBlockerSummary summarize() {
 		LocalDateTime evaluationAt = LocalDateTime.now(clock());
-		Optional<CandidateGateSummary> candidate = latestCandidate();
+		Optional<LatestCandidateBundle> latest = latestCandidateBundle();
+		Optional<CandidateGateSummary> candidate = latest.map(LatestCandidateBundle::candidate);
 		long candidateGateBlockers = candidate.map(CandidateGateSummary::blockerCount).orElse(0L);
-		long aliasBlockers = count("""
-			SELECT COUNT(*)
-			FROM external_alias_approvals
-			WHERE approval_status <> 'APPROVED'
-				AND superseded_by IS NULL
-			""");
-		long quarantineBlockers = count("""
-			SELECT COUNT(*)
-			FROM source_quarantine_records
-			WHERE resolution_status = 'OPEN'
-			""");
-		long sourceFreshnessBlockers = countSourceFreshnessBlockers(candidate, evaluationAt);
-		long manualOverrideBlockers = countManualOverrideBlockers();
-		long facilityBlockers = countFacilityBlockers(evaluationAt);
-		long routeGateBlockers = countRouteGateBlockers();
-		long callbackReconciliationBlockers = count("""
-			SELECT COUNT(*) FROM datapack_release_deliveries
-			WHERE channel = 'production' AND state <> 'DELIVERED'
-			  AND NOT (state = 'DEAD_LETTER'
-				AND http_class = 'STALE'
-				AND sanitized_detail = 'CURRENT_RELEASE_ADVANCED')
-			""") + count("""
-			SELECT COUNT(*) FROM datapack_release_request request
-			WHERE request.target_channel = 'production'
-			  AND request.status IN ('APPROVED', 'DISPATCHED')
-			  AND request.updated_at <= ?
-			  AND NOT EXISTS (
-				SELECT 1 FROM datapack_release_deliveries delivery
-				WHERE delivery.release_request_id = request.approval_id
-			  )
-			""", evaluationAt.minusMinutes(10));
-		EvidenceBundleSummary evidenceBundle = evidenceBundle(candidate);
+		GlobalBlockerCounts counts = loadGlobalBlockerCounts(evaluationAt);
+		long aliasBlockers = counts.aliasBlockers();
+		long quarantineBlockers = counts.quarantineBlockers();
+		long sourceFreshnessBlockers = countSourceFreshnessBlockers(latest, evaluationAt);
+		long manualOverrideBlockers = counts.manualOverrideBlockers();
+		long facilityBlockers = counts.facilityBlockers();
+		long routeGateBlockers = counts.routeGateBlockers();
+		long callbackReconciliationBlockers = counts.callbackReconciliationBlockers();
+		EvidenceBundleSummary evidenceBundle = latest
+			.map(LatestCandidateBundle::evidenceBundle)
+			.orElseGet(EvidenceBundleSummary::empty);
 		ManifestSignatureSummary manifestSignature = evidenceBundle.manifestSignature();
-		ReleaseChannelSummary productionChannel = productionChannel();
+		ReleaseChannelSummary productionChannel = counts.productionChannel();
 		long totalBlockers = candidateGateBlockers
 			+ aliasBlockers
 			+ quarantineBlockers
@@ -135,8 +115,9 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 
 	public StationReleaseBlockerSummary summarizeStation(String stationId) {
 		LocalDateTime evaluationAt = LocalDateTime.now(clock());
-		StationBlockerCounts facilityCounts = countStationFacilityBlockers(stationId, evaluationAt);
-		StationBlockerCounts routeCounts = countStationRouteGateBlockers(stationId);
+		CombinedStationBlockerCounts combined = countStationBlockers(stationId, evaluationAt);
+		StationBlockerCounts facilityCounts = combined.facility();
+		StationBlockerCounts routeCounts = combined.route();
 		long totalBlockers = facilityCounts.blockerCount() + routeCounts.blockerCount();
 		boolean hasAnyEvidence = facilityCounts.evidenceRowCount() > 0 || routeCounts.evidenceRowCount() > 0;
 		return new StationReleaseBlockerSummary(
@@ -158,19 +139,28 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 		);
 	}
 
-	private Optional<CandidateGateSummary> latestCandidate() {
+	private Optional<LatestCandidateBundle> latestCandidateBundle() {
 		return jdbcTemplate.query("""
-			SELECT id, scope_id, source_snapshot_set_hash, manifest_sha256,
-				coverage_status, validator_status,
-				route_regression_status, android_evidence_status, created_at
-			FROM datapack_candidates
-			ORDER BY created_at DESC, id ASC
+			SELECT c.id, c.scope_id, c.source_snapshot_set_hash, c.manifest_sha256,
+				c.coverage_status, c.validator_status,
+				c.route_regression_status, c.android_evidence_status, c.created_at,
+				e.candidate_id AS evidence_candidate_id,
+				e.evidence_bundle_sha256, e.workflow_run_url,
+				e.validator_status AS evidence_validator_status,
+				e.route_regression_status AS evidence_route_regression_status,
+				e.manifest_signature_status AS evidence_manifest_signature_status,
+				e.android_evidence_status AS evidence_android_evidence_status,
+				i.source_snapshot_ids
+			FROM datapack_candidates c
+			LEFT JOIN datapack_release_evidence_bundles e ON e.candidate_id = c.id
+			LEFT JOIN datapack_candidate_inputs i ON i.candidate_id = c.id
+			ORDER BY c.created_at DESC, c.id ASC
 			LIMIT 1
-			""", this::mapCandidate).stream().findFirst();
+			""", this::mapLatestCandidateBundle).stream().findFirst();
 	}
 
-	private CandidateGateSummary mapCandidate(ResultSet resultSet, int rowNumber) throws SQLException {
-		return new CandidateGateSummary(
+	private LatestCandidateBundle mapLatestCandidateBundle(ResultSet resultSet, int rowNumber) throws SQLException {
+		CandidateGateSummary candidate = new CandidateGateSummary(
 			resultSet.getString("id"),
 			resultSet.getString("scope_id"),
 			resultSet.getString("source_snapshot_set_hash"),
@@ -181,6 +171,96 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 			resultSet.getString("android_evidence_status"),
 			resultSet.getObject("created_at", LocalDateTime.class)
 		);
+		EvidenceBundleSummary evidenceBundle = resultSet.getString("evidence_candidate_id") == null
+			? EvidenceBundleSummary.empty()
+			: new EvidenceBundleSummary(
+				true,
+				resultSet.getString("evidence_bundle_sha256"),
+				redactedUrl(resultSet.getString("workflow_run_url")),
+				resultSet.getString("evidence_validator_status"),
+				resultSet.getString("evidence_route_regression_status"),
+				resultSet.getString("evidence_manifest_signature_status"),
+				resultSet.getString("evidence_android_evidence_status")
+			);
+		return new LatestCandidateBundle(candidate, evidenceBundle, resultSet.getString("source_snapshot_ids"));
+	}
+
+	private GlobalBlockerCounts loadGlobalBlockerCounts(LocalDateTime evaluationAt) {
+		return Objects.requireNonNull(jdbcTemplate.queryForObject("""
+			SELECT
+				(SELECT COUNT(*)
+					FROM external_alias_approvals
+					WHERE approval_status <> 'APPROVED'
+						AND superseded_by IS NULL) AS alias_blockers,
+				(SELECT COUNT(*)
+					FROM source_quarantine_records
+					WHERE resolution_status = 'OPEN') AS quarantine_blockers,
+				(SELECT COUNT(*)
+					FROM manual_overrides
+					WHERE superseded_by IS NULL
+						AND (
+							approval_status <> 'APPROVED'
+							OR conflict_status = 'UNRESOLVED'
+							OR approved_by IS NULL
+							OR approved_at IS NULL
+							OR approved_by = requested_by
+							OR (strict_route_eligible = TRUE AND route_safety_approved_by IS NULL)
+						)) AS manual_override_blockers,
+				(SELECT COUNT(*)
+					FROM facility_evidence
+					WHERE (
+						strict_route_eligible = FALSE
+						OR evidence_kind = 'UNKNOWN_PENDING_REVIEW'
+						OR operational_status IN ('UNKNOWN', 'CHECK_REQUIRED')
+						OR conflict_status = 'UNRESOLVED'
+						OR freshness_expires_at <= ?
+					)) AS facility_blockers,
+				(SELECT COUNT(*)
+					FROM route_edge_evidence
+					WHERE (
+						strict_route_eligible = FALSE
+						OR edge_type = 'GENERATED_CONNECTOR'
+						OR provenance_kind IN ('GENERATED', 'UNKNOWN')
+						OR verification_status IN ('UNKNOWN', 'GENERATED', 'STALE', 'MISSING')
+					)) AS route_gate_blockers,
+				(SELECT COUNT(*)
+					FROM datapack_release_deliveries
+					WHERE channel = 'production' AND state <> 'DELIVERED'
+						AND NOT (state = 'DEAD_LETTER'
+							AND http_class = 'STALE'
+							AND sanitized_detail = 'CURRENT_RELEASE_ADVANCED')) AS delivery_blockers,
+				(SELECT COUNT(*)
+					FROM datapack_release_request request
+					WHERE request.target_channel = 'production'
+						AND request.status IN ('APPROVED', 'DISPATCHED')
+						AND request.updated_at <= ?
+						AND NOT EXISTS (
+							SELECT 1 FROM datapack_release_deliveries delivery
+							WHERE delivery.release_request_id = request.approval_id
+						)) AS request_blockers,
+				(SELECT candidate_id
+					FROM datapack_release_channels
+					WHERE channel = 'production') AS prod_candidate_id,
+				(SELECT previous_stable_candidate_id
+					FROM datapack_release_channels
+					WHERE channel = 'production') AS prod_rollback_candidate_id
+			""", (resultSet, rowNumber) -> {
+			String prodCandidateId = resultSet.getString("prod_candidate_id");
+			ReleaseChannelSummary channel = prodCandidateId == null
+				? ReleaseChannelSummary.empty()
+				: new ReleaseChannelSummary(
+					prodCandidateId,
+					valueOrDash(resultSet.getString("prod_rollback_candidate_id")));
+			return new GlobalBlockerCounts(
+				resultSet.getLong("alias_blockers"),
+				resultSet.getLong("quarantine_blockers"),
+				resultSet.getLong("manual_override_blockers"),
+				resultSet.getLong("facility_blockers"),
+				resultSet.getLong("route_gate_blockers"),
+				resultSet.getLong("delivery_blockers") + resultSet.getLong("request_blockers"),
+				channel
+			);
+		}, evaluationAt, evaluationAt.minusMinutes(10)), "global datapack blocker counts");
 	}
 
 	private List<ReleaseReadinessRow> readinessRows(
@@ -231,68 +311,18 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 		);
 	}
 
-	private EvidenceBundleSummary evidenceBundle(Optional<CandidateGateSummary> candidate) {
-		if (candidate.isEmpty()) {
-			return EvidenceBundleSummary.empty();
-		}
-		return jdbcTemplate.query("""
-			SELECT evidence_bundle_sha256, workflow_run_url, validator_status,
-				route_regression_status, manifest_signature_status, android_evidence_status
-			FROM datapack_release_evidence_bundles
-			WHERE candidate_id = ?
-			""", (resultSet, rowNumber) -> new EvidenceBundleSummary(
-				true,
-				resultSet.getString("evidence_bundle_sha256"),
-				redactedUrl(resultSet.getString("workflow_run_url")),
-				resultSet.getString("validator_status"),
-				resultSet.getString("route_regression_status"),
-				resultSet.getString("manifest_signature_status"),
-				resultSet.getString("android_evidence_status")
-			), candidate.get().candidateId()).stream().findFirst().orElse(EvidenceBundleSummary.empty());
-	}
-
-	private ReleaseChannelSummary productionChannel() {
-		return jdbcTemplate.query("""
-			SELECT candidate_id, previous_stable_candidate_id
-			FROM datapack_release_channels
-			WHERE channel = 'production'
-			""", (resultSet, rowNumber) -> new ReleaseChannelSummary(
-			resultSet.getString("candidate_id"),
-			valueOrDash(resultSet.getString("previous_stable_candidate_id"))
-		)).stream().findFirst().orElse(ReleaseChannelSummary.empty());
-	}
-
-	private long countManualOverrideBlockers() {
-		return count("""
-			SELECT COUNT(*)
-			FROM manual_overrides
-			WHERE superseded_by IS NULL
-				AND (
-					approval_status <> 'APPROVED'
-					OR conflict_status = 'UNRESOLVED'
-					OR approved_by IS NULL
-					OR approved_at IS NULL
-					OR approved_by = requested_by
-					OR (strict_route_eligible = TRUE AND route_safety_approved_by IS NULL)
-				)
-			""");
-	}
-
-	private long countSourceFreshnessBlockers(Optional<CandidateGateSummary> candidate, LocalDateTime evaluationAt) {
-		if (candidate.isEmpty()) {
+	private long countSourceFreshnessBlockers(Optional<LatestCandidateBundle> latest, LocalDateTime evaluationAt) {
+		if (latest.isEmpty()) {
 			return 0L;
 		}
-		List<String> snapshotIds = jdbcTemplate.query("""
-			SELECT source_snapshot_ids
-			FROM datapack_candidate_inputs
-			WHERE candidate_id = ?
-			""", (resultSet, rowNumber) -> resultSet.getString("source_snapshot_ids"), candidate.get().candidateId())
-			.stream()
-			.flatMap(value -> Arrays.stream(value.split(",")))
-			.map(String::trim)
-			.filter(value -> !value.isEmpty())
-			.distinct()
-			.toList();
+		String rawSnapshotIds = latest.get().sourceSnapshotIds();
+		List<String> snapshotIds = rawSnapshotIds == null
+			? List.of()
+			: Arrays.stream(rawSnapshotIds.split(","))
+				.map(String::trim)
+				.filter(value -> !value.isEmpty())
+				.distinct()
+				.toList();
 		if (snapshotIds.isEmpty()) {
 			return 1L;
 		}
@@ -308,76 +338,46 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 			.count();
 	}
 
-	private long countFacilityBlockers(LocalDateTime evaluationAt) {
-		return count("""
-			SELECT COUNT(*)
-			FROM facility_evidence
-			WHERE (
-				strict_route_eligible = FALSE
-				OR evidence_kind = 'UNKNOWN_PENDING_REVIEW'
-				OR operational_status IN ('UNKNOWN', 'CHECK_REQUIRED')
-				OR conflict_status = 'UNRESOLVED'
-				OR freshness_expires_at <= ?
-			)
-			""", evaluationAt);
-	}
-
-	private long countRouteGateBlockers() {
-		return count("""
-			SELECT COUNT(*)
-			FROM route_edge_evidence
-			WHERE (
-				strict_route_eligible = FALSE
-				OR edge_type = 'GENERATED_CONNECTOR'
-				OR provenance_kind IN ('GENERATED', 'UNKNOWN')
-				OR verification_status IN ('UNKNOWN', 'GENERATED', 'STALE', 'MISSING')
-			)
-			""");
-	}
-
-	private StationBlockerCounts countStationFacilityBlockers(String stationId, LocalDateTime evaluationAt) {
+	private CombinedStationBlockerCounts countStationBlockers(String stationId, LocalDateTime evaluationAt) {
 		return Objects.requireNonNull(jdbcTemplate.queryForObject("""
-			SELECT COUNT(*) AS evidence_rows,
-				COALESCE(SUM(CASE WHEN (
-					strict_route_eligible = FALSE
-					OR evidence_kind = 'UNKNOWN_PENDING_REVIEW'
-					OR operational_status IN ('UNKNOWN', 'CHECK_REQUIRED')
-					OR conflict_status = 'UNRESOLVED'
-					OR freshness_expires_at <= ?
-				) THEN 1 ELSE 0 END), 0) AS blocker_count
-			FROM facility_evidence
-			WHERE station_id = ?
-			""", (resultSet, rowNumber) -> new StationBlockerCounts(
-			resultSet.getLong("evidence_rows"),
-			resultSet.getLong("blocker_count")
-		), evaluationAt, stationId), "station facility blocker counts");
-	}
-
-	private StationBlockerCounts countStationRouteGateBlockers(String stationId) {
-		return Objects.requireNonNull(jdbcTemplate.queryForObject("""
-			SELECT COUNT(*) AS evidence_rows,
-				COALESCE(SUM(CASE WHEN (
-					strict_route_eligible = FALSE
-					OR edge_type = 'GENERATED_CONNECTOR'
-					OR provenance_kind IN ('GENERATED', 'UNKNOWN')
-					OR verification_status IN ('UNKNOWN', 'GENERATED', 'STALE', 'MISSING')
-				) THEN 1 ELSE 0 END), 0) AS blocker_count
-			FROM route_edge_evidence
-			WHERE station_id = ?
-			""", (resultSet, rowNumber) -> new StationBlockerCounts(
-			resultSet.getLong("evidence_rows"),
-			resultSet.getLong("blocker_count")
-		), stationId), "station route blocker counts");
-	}
-
-	private long count(String sql) {
-		Long result = jdbcTemplate.queryForObject(sql, Long.class);
-		return result == null ? 0L : result;
-	}
-
-	private long count(String sql, Object parameter) {
-		Long result = jdbcTemplate.queryForObject(sql, Long.class, parameter);
-		return result == null ? 0L : result;
+			SELECT
+				f.evidence_rows AS facility_rows,
+				f.blocker_count AS facility_blockers,
+				r.evidence_rows AS route_rows,
+				r.blocker_count AS route_blockers
+			FROM (
+				SELECT COUNT(*) AS evidence_rows,
+					COALESCE(SUM(CASE WHEN (
+						strict_route_eligible = FALSE
+						OR evidence_kind = 'UNKNOWN_PENDING_REVIEW'
+						OR operational_status IN ('UNKNOWN', 'CHECK_REQUIRED')
+						OR conflict_status = 'UNRESOLVED'
+						OR freshness_expires_at <= ?
+					) THEN 1 ELSE 0 END), 0) AS blocker_count
+				FROM facility_evidence
+				WHERE station_id = ?
+			) f
+			CROSS JOIN (
+				SELECT COUNT(*) AS evidence_rows,
+					COALESCE(SUM(CASE WHEN (
+						strict_route_eligible = FALSE
+						OR edge_type = 'GENERATED_CONNECTOR'
+						OR provenance_kind IN ('GENERATED', 'UNKNOWN')
+						OR verification_status IN ('UNKNOWN', 'GENERATED', 'STALE', 'MISSING')
+					) THEN 1 ELSE 0 END), 0) AS blocker_count
+				FROM route_edge_evidence
+				WHERE station_id = ?
+			) r
+			""", (resultSet, rowNumber) -> new CombinedStationBlockerCounts(
+			new StationBlockerCounts(
+				resultSet.getLong("facility_rows"),
+				resultSet.getLong("facility_blockers")
+			),
+			new StationBlockerCounts(
+				resultSet.getLong("route_rows"),
+				resultSet.getLong("route_blockers")
+			)
+		), evaluationAt, stationId, stationId), "station blocker counts");
 	}
 
 	private static String releaseStatus(Optional<CandidateGateSummary> candidate, long totalBlockers) {
@@ -494,6 +494,30 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 		private static String statusOrNeed(String status) {
 			return status == null || status.isBlank() ? "확인 필요" : status;
 		}
+	}
+
+	private record LatestCandidateBundle(
+		CandidateGateSummary candidate,
+		EvidenceBundleSummary evidenceBundle,
+		String sourceSnapshotIds
+	) {
+	}
+
+	private record GlobalBlockerCounts(
+		long aliasBlockers,
+		long quarantineBlockers,
+		long manualOverrideBlockers,
+		long facilityBlockers,
+		long routeGateBlockers,
+		long callbackReconciliationBlockers,
+		ReleaseChannelSummary productionChannel
+	) {
+	}
+
+	private record CombinedStationBlockerCounts(
+		StationBlockerCounts facility,
+		StationBlockerCounts route
+	) {
 	}
 
 	private record StationBlockerCounts(long evidenceRowCount, long blockerCount) {
