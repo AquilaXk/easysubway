@@ -1,26 +1,29 @@
 package com.easysubway.usage.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 
-import com.easysubway.usage.application.port.out.RecordUserActivityPort;
 import com.easysubway.usage.application.port.out.RecordApiTrafficPort;
+import com.easysubway.usage.application.port.out.RecordUserActivityPort;
 import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import java.io.IOException;
 import java.security.Principal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
 
 @DisplayName("사용자 활동 기록 필터")
 class UserActivityTrackingFilterTest {
@@ -35,13 +38,19 @@ class UserActivityTrackingFilterTest {
 	private final TestTicker ticker = new TestTicker();
 	private final UserActivityTrackingFilter filter = new UserActivityTrackingFilter(port, port, clock, ticker::nanoTime);
 
+	@AfterEach
+	void closeFilter() {
+		filter.close();
+	}
+
 	@Test
-	@DisplayName("성공한 인증 사용자 API 요청은 활동으로 기록한다")
+	@DisplayName("성공한 인증 사용자 API 요청은 비동기로 활동·트래픽을 기록한다")
 	void successfulAuthenticatedApiRequestRecordsActivity() throws Exception {
 		MockHttpServletRequest request = apiRequest("/api/v1/reports", "anonymous-user-1");
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
 		filter.doFilter(request, response, successfulChain(Duration.ofMillis(125)));
+		assertThat(filter.flush(Duration.ofSeconds(5))).isTrue();
 
 		assertThat(port.records)
 			.extracting(record -> record.userId() + ":" + record.occurredAt())
@@ -59,6 +68,7 @@ class UserActivityTrackingFilterTest {
 			new MockHttpServletResponse(),
 			failingChain(Duration.ofMillis(480))
 		);
+		assertThat(filter.flush(Duration.ofSeconds(5))).isTrue();
 
 		assertThat(port.records).isEmpty();
 		assertThat(port.apiTrafficRecords)
@@ -71,6 +81,7 @@ class UserActivityTrackingFilterTest {
 	void adminRequestsAreIgnoredFromTrafficMetric() throws Exception {
 		filter.doFilter(apiRequest("/admin/routes/searches/page", "admin-user"), new MockHttpServletResponse(), successfulChain(Duration.ofMillis(95)));
 		filter.doFilter(apiRequest("/api/v1/reports", null), new MockHttpServletResponse(), successfulChain(Duration.ofMillis(110)));
+		assertThat(filter.flush(Duration.ofSeconds(5))).isTrue();
 
 		assertThat(port.records).isEmpty();
 		assertThat(port.apiTrafficRecords)
@@ -89,8 +100,97 @@ class UserActivityTrackingFilterTest {
 		));
 
 		filter.doFilter(request, new MockHttpServletResponse(), successfulChain(Duration.ofMillis(100)));
+		assertThat(filter.flush(Duration.ofSeconds(5))).isTrue();
 
 		assertThat(port.records).isEmpty();
+	}
+
+	@Test
+	@DisplayName("같은 사용자의 같은 한국 날짜 반복 요청은 인메모리에서 중복 제거해 한 번만 DB에 기록하고 날짜가 바뀌면 다시 기록한다")
+	void deduplicatesUserActivityPerDayInMemory() throws Exception {
+		filter.doFilter(apiRequest("/api/v1/realtime/arrivals", "user-1"), new MockHttpServletResponse(), successfulChain(Duration.ofMillis(20)));
+		filter.doFilter(apiRequest("/api/v1/trains/search", "user-1"), new MockHttpServletResponse(), successfulChain(Duration.ofMillis(30)));
+		clock.advance(Duration.ofHours(24));
+		filter.doFilter(apiRequest("/api/v1/realtime/arrivals", "user-1"), new MockHttpServletResponse(), successfulChain(Duration.ofMillis(25)));
+		assertThat(filter.flush(Duration.ofSeconds(5))).isTrue();
+
+		assertThat(port.apiTrafficRecords).hasSize(3);
+		assertThat(port.records)
+			.extracting(record -> record.userId() + ":" + record.occurredAt().toLocalDate())
+			.containsExactly("user-1:2026-06-17", "user-1:2026-06-18");
+	}
+
+	@Test
+	@DisplayName("DB 쓰기가 지연되거나 예외를 던져도 /api/v1/realtime·/api/v1/trains 요청은 블로킹되거나 실패하지 않는다")
+	void hotPathNeverBlocksOrFailsWhenAnalyticsDbStallsOrThrows() throws Exception {
+		CountDownLatch dbStarted = new CountDownLatch(1);
+		CountDownLatch releaseDb = new CountDownLatch(1);
+		AtomicBoolean shouldFail = new AtomicBoolean(true);
+		RecordUserActivityPort failingActivityPort = (userId, occurredAt) -> {
+			if (shouldFail.get()) {
+				throw new IllegalStateException("analytics db down");
+			}
+		};
+		RecordApiTrafficPort slowThenFailingTrafficPort = (statusCode, durationMillis, occurredAt) -> {
+			dbStarted.countDown();
+			try {
+				releaseDb.await(5, TimeUnit.SECONDS);
+			} catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+			}
+			if (shouldFail.get()) {
+				throw new IllegalStateException("analytics db write failed");
+			}
+		};
+		try (var asyncFilter = new UserActivityTrackingFilter(
+			failingActivityPort, slowThenFailingTrafficPort, clock, ticker::nanoTime, 4, 16, true
+		)) {
+			// 요청은 DB 래치가 풀리기 전에 즉시 완료되어야 한다.
+			assertThatNoException().isThrownBy(() -> asyncFilter.doFilter(
+				apiRequest("/api/v1/realtime/arrivals", "user-1"),
+				new MockHttpServletResponse(),
+				successfulChain(Duration.ofMillis(12))
+			));
+			assertThat(dbStarted.await(5, TimeUnit.SECONDS)).isTrue();
+			releaseDb.countDown();
+			assertThat(asyncFilter.flush(Duration.ofSeconds(5))).isTrue();
+
+			// 실패 후에도 워커 스레드는 살아 있고 다음 요청을 정상 처리한다.
+			shouldFail.set(false);
+			assertThatNoException().isThrownBy(() -> asyncFilter.doFilter(
+				apiRequest("/api/v1/trains/search", "user-1"),
+				new MockHttpServletResponse(),
+				successfulChain(Duration.ofMillis(15))
+			));
+			assertThat(asyncFilter.flush(Duration.ofSeconds(5))).isTrue();
+		}
+	}
+
+	@Test
+	@DisplayName("유한 큐가 가득 차면 요청을 막지 않고 초과 이벤트를 드롭한다")
+	void dropsEventsWhenBoundedQueueIsFull() throws Exception {
+		try (var boundedFilter = new UserActivityTrackingFilter(
+			port, port, clock, ticker::nanoTime, 1, 16, false
+		)) {
+			boundedFilter.doFilter(
+				apiRequest("/api/v1/realtime/arrivals", "user-1"),
+				new MockHttpServletResponse(),
+				successfulChain(Duration.ofMillis(10))
+			);
+			// 큐 용량이 1이므로 apiTraffic 1건이 큐에 들어가고 userActivity 1건은 드롭된다.
+			assertThat(boundedFilter.droppedEventCount()).isEqualTo(1L);
+			boundedFilter.drainAvailable();
+			assertThat(port.apiTrafficRecords).hasSize(1);
+			assertThat(port.records).isEmpty();
+
+			// 드롭된 userActivity는 중복 캐시에서 해제되었으므로 큐가 빈 뒤 다음 요청에서 기록된다.
+			boundedFilter.doFilter(
+				apiRequest("/api/v1/realtime/arrivals", "user-1"),
+				new MockHttpServletResponse(),
+				successfulChain(Duration.ofMillis(15))
+			);
+			assertThat(boundedFilter.droppedEventCount()).isEqualTo(2L);
+		}
 	}
 
 	private static MockHttpServletRequest apiRequest(String path, String userId) {
@@ -102,9 +202,7 @@ class UserActivityTrackingFilterTest {
 	}
 
 	private FilterChain successfulChain(Duration duration) {
-		return (request, response) -> {
-			ticker.advance(duration);
-		};
+		return (request, response) -> ticker.advance(duration);
 	}
 
 	private FilterChain failingChain(Duration duration) {
@@ -116,8 +214,8 @@ class UserActivityTrackingFilterTest {
 
 	private static final class RecordingUserActivityPort implements RecordUserActivityPort, RecordApiTrafficPort {
 
-		private final List<Record> records = new ArrayList<>();
-		private final List<ApiTrafficRecord> apiTrafficRecords = new ArrayList<>();
+		private final List<Record> records = new CopyOnWriteArrayList<>();
+		private final List<ApiTrafficRecord> apiTrafficRecords = new CopyOnWriteArrayList<>();
 
 		@Override
 		public void recordUserActivity(String userId, LocalDateTime occurredAt) {

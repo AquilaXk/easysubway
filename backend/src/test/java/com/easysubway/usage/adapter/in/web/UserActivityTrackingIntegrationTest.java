@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,9 @@ class UserActivityTrackingIntegrationTest {
 	@Autowired
 	private MockMvc mockMvc;
 
+	@Autowired
+	private UserActivityTrackingFilter userActivityTrackingFilter;
+
 	@TestConfiguration
 	static class FixedClockConfiguration {
 
@@ -56,6 +60,7 @@ class UserActivityTrackingIntegrationTest {
 					}
 					"""))
 			.andExpect(status().isCreated());
+		assertThat(userActivityTrackingFilter.flush(Duration.ofSeconds(5))).isTrue();
 
 		String html = mockMvc.perform(get("/admin/usage/activity/page")
 				.with(httpBasic("admin-user", "admin-test-password")))
