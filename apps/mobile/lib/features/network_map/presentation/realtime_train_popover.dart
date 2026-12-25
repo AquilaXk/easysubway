@@ -62,102 +62,110 @@ class RealtimeTrainPopover extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: train.lineColor,
-                        shape: const CircleBorder(),
-                      ),
-                      child: Center(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Padding(
-                            padding: const EdgeInsets.all(2),
-                            child: Text(
-                              train.lineBadgeLabel,
-                              style: const TextStyle(
-                                color: EasySubwayColorPrimitives.neutralWhite,
-                                fontSize: 10,
-                                fontWeight: EasySubwayFontWeight.emphasis,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final bounded = constraints.hasBoundedWidth;
+                  final trainNumberText = Text(
+                    l10n.realtimeTrainNumberLabel(train.trainNo),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: EasySubwayPopoverColors.onSurface,
+                      fontSize: 13,
+                      fontWeight: EasySubwayFontWeight.emphasis,
+                    ),
+                  );
+                  return Row(
+                    mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: train.lineColor,
+                            shape: const CircleBorder(),
+                          ),
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: Text(
+                                  train.lineBadgeLabel,
+                                  style: const TextStyle(
+                                    color:
+                                        EasySubwayColorPrimitives.neutralWhite,
+                                    fontSize: 10,
+                                    fontWeight: EasySubwayFontWeight.emphasis,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  if (train.isExpress) ...[
-                    DecoratedBox(
-                      key: const Key('realtimeTrainPopoverExpressBadge'),
-                      decoration: ShapeDecoration(
-                        color: EasySubwayAccessibleColors.red,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            EasySubwayRadius.control,
+                      const SizedBox(width: 6),
+                      if (train.isExpress) ...[
+                        DecoratedBox(
+                          key: const Key('realtimeTrainPopoverExpressBadge'),
+                          decoration: ShapeDecoration(
+                            color: EasySubwayAccessibleColors.red,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                EasySubwayRadius.control,
+                              ),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1.5,
+                            ),
+                            child: Text(
+                              l10n.realtimeExpressBadgeShort,
+                              style: const TextStyle(
+                                color: EasySubwayColorPrimitives.neutralWhite,
+                                fontSize: 10,
+                                fontWeight: EasySubwayFontWeight.emphasis,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                      ],
+                      if (bounded)
+                        Expanded(child: trainNumberText)
+                      else
+                        Flexible(child: trainNumberText),
+                      const SizedBox(width: 4),
+                      SizedBox(
+                        width: EasySubwayTouchTarget.iconOnly,
+                        height: EasySubwayTouchTarget.iconOnly,
+                        child: IconButton(
+                          key: const Key('realtimeTrainPopoverCloseButton'),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(
+                              EasySubwayTouchTarget.iconOnly,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: EdgeInsets.zero,
+                          ),
+                          iconSize: 18,
+                          tooltip: l10n.commonClose,
+                          color: EasySubwayPopoverColors.onSurface,
+                          onPressed: onClose,
+                          icon: const AppSvgIcon.tabler(
+                            'x',
+                            size: 18,
+                            color: EasySubwayPopoverColors.onSurface,
                           ),
                         ),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1.5,
-                        ),
-                        child: Text(
-                          l10n.realtimeExpressBadgeShort,
-                          style: const TextStyle(
-                            color: EasySubwayColorPrimitives.neutralWhite,
-                            fontSize: 10,
-                            fontWeight: EasySubwayFontWeight.emphasis,
-                            height: 1.1,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                  ],
-                  Flexible(
-                    child: Text(
-                      l10n.realtimeTrainNumberLabel(train.trainNo),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: EasySubwayPopoverColors.onSurface,
-                        fontSize: 13,
-                        fontWeight: EasySubwayFontWeight.emphasis,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  SizedBox(
-                    width: EasySubwayTouchTarget.iconOnly,
-                    height: EasySubwayTouchTarget.iconOnly,
-                    child: IconButton(
-                      key: const Key('realtimeTrainPopoverCloseButton'),
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(
-                          EasySubwayTouchTarget.iconOnly,
-                        ),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        padding: EdgeInsets.zero,
-                      ),
-                      iconSize: 18,
-                      tooltip: l10n.commonClose,
-                      color: EasySubwayPopoverColors.onSurface,
-                      onPressed: onClose,
-                      icon: const AppSvgIcon.tabler(
-                        'x',
-                        size: 18,
-                        color: EasySubwayPopoverColors.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 4),
               Text(

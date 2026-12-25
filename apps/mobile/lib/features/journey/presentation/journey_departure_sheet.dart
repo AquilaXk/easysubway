@@ -374,20 +374,27 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
 
   Widget _modeChip(_SheetMode mode, String label) {
     final selected = _mode == mode;
+    final colors = EasySubwayPalette.of(context);
+    final highContrast = MediaQuery.highContrastOf(context);
+    final selectedBg = highContrast
+        ? colors.primary
+        : colors.surfaceBrandChrome;
+    final selectedFg = highContrast
+        ? colors.onPrimary
+        : colors.interactionOnBrand;
+    final unselectedFg = highContrast ? colors.ink : colors.secondaryText;
     return ChoiceChip(
       key: Key('journey-departure-sheet-mode-${mode.name}'),
       showCheckmark: false,
       selected: selected,
       onSelected: (_) => _selectMode(mode),
-      backgroundColor: EasySubwayPalette.of(context).surface,
-      selectedColor: EasySubwayPalette.of(context).surface,
+      backgroundColor: colors.surface,
+      selectedColor: selectedBg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(EasySubwayRadius.card),
         side: BorderSide(
-          color: selected
-              ? EasySubwayPalette.of(context).primary
-              : EasySubwayPalette.of(context).line,
-          width: selected ? 1.5 : 1,
+          color: selected ? colors.primary : colors.line,
+          width: selected ? (highContrast ? 2 : 1.5) : 1,
         ),
       ),
       label: Text(
@@ -397,9 +404,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
           fontWeight: selected
               ? EasySubwayFontWeight.emphasis
               : EasySubwayFontWeight.regular,
-          color: selected
-              ? EasySubwayPalette.of(context).primary
-              : EasySubwayPalette.of(context).secondaryText,
+          color: selected ? selectedFg : unselectedFg,
         ),
       ),
     );

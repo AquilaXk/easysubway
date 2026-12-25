@@ -353,6 +353,14 @@ extension _JourneySearchControls on _JourneySearchScreenState {
   Widget _mobilityPresetBar({required bool enabled}) {
     final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
+    final highContrast = MediaQuery.highContrastOf(context);
+    final selectedBg = highContrast
+        ? colors.primary
+        : colors.surfaceBrandChrome;
+    final selectedFg = highContrast
+        ? colors.onPrimary
+        : colors.interactionOnBrand;
+    final unselectedFg = highContrast ? colors.ink : colors.secondaryText;
     return Semantics(
       container: true,
       label: l10n.journeyMobilityPresetBarSemantics,
@@ -370,7 +378,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                   ? (_) => unawaited(_selectMobilityPreset(preset))
                   : null,
               backgroundColor: colors.surface,
-              selectedColor: colors.surfaceBrand,
+              selectedColor: selectedBg,
               materialTapTargetSize: MaterialTapTargetSize.padded,
               shape: RoundedRectangleBorder(
                 borderRadius: const BorderRadius.all(
@@ -378,15 +386,15 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                 ),
                 side: BorderSide(
                   color: _activePreset == preset ? colors.primary : colors.line,
-                  width: _activePreset == preset ? 1.5 : 1,
+                  width: _activePreset == preset
+                      ? (highContrast ? 2 : 1.5)
+                      : 1,
                 ),
               ),
               avatar: AppSvgIcon.tabler(
                 mobilityPresetSvgIcon(preset),
                 size: 16,
-                color: _activePreset == preset
-                    ? colors.interactionOnBrand
-                    : colors.secondaryText,
+                color: _activePreset == preset ? selectedFg : unselectedFg,
               ),
               label: Text(
                 localizedMobilityPresetDisplayName(l10n, preset),
@@ -395,9 +403,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                   fontWeight: _activePreset == preset
                       ? EasySubwayFontWeight.emphasis
                       : EasySubwayFontWeight.regular,
-                  color: _activePreset == preset
-                      ? colors.interactionOnBrand
-                      : colors.secondaryText,
+                  color: _activePreset == preset ? selectedFg : unselectedFg,
                 ),
               ),
             ),

@@ -132,6 +132,13 @@ class _NetworkMapAccessibleStationListSheetState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
+    final highContrast = MediaQuery.highContrastOf(context);
+    final selectedChipBg = highContrast
+        ? colors.primary
+        : colors.surfaceBrandChrome;
+    final selectedChipFg = highContrast
+        ? colors.onPrimary
+        : colors.interactionOnBrand;
     final selectedLineId = _selectedLineId;
     final stations = _orderedStationsForLine(selectedLineId);
     final selectedLine = selectedLineId == null
@@ -211,7 +218,7 @@ class _NetworkMapAccessibleStationListSheetState
                           setState(() => _selectedLineId = choice.lineId);
                         },
                         backgroundColor: colors.surface,
-                        selectedColor: colors.surfaceBrand,
+                        selectedColor: selectedChipBg,
                         materialTapTargetSize: MaterialTapTargetSize.padded,
                         shape: RoundedRectangleBorder(
                           borderRadius: const BorderRadius.all(
@@ -221,7 +228,9 @@ class _NetworkMapAccessibleStationListSheetState
                             color: choice.lineId == selectedLineId
                                 ? colors.primary
                                 : colors.line,
-                            width: choice.lineId == selectedLineId ? 1.5 : 1,
+                            width: choice.lineId == selectedLineId
+                                ? (highContrast ? 2 : 1.5)
+                                : 1,
                           ),
                         ),
                         label: Text(
@@ -232,7 +241,7 @@ class _NetworkMapAccessibleStationListSheetState
                                 ? EasySubwayFontWeight.emphasis
                                 : EasySubwayFontWeight.regular,
                             color: choice.lineId == selectedLineId
-                                ? colors.primary
+                                ? selectedChipFg
                                 : colors.ink,
                           ),
                         ),
@@ -498,41 +507,60 @@ class StationAccessibleActionSheet extends StatelessWidget {
                   runSpacing: EasySubwaySpacing.sm,
                   children: [
                     for (final (slot, icon, label, spoken) in roleItems)
-                      OutlinedButton.icon(
-                        key: Key('stationAccessibleAction-${slot.name}'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(
-                            EasySubwayTouchTarget.iconOnly,
-                            EasySubwayTouchTarget.iconOnly,
-                          ),
-                          backgroundColor: selectedSlots.contains(slot)
-                              ? colors.surfaceBrand
-                              : colors.surface,
-                          foregroundColor: selectedSlots.contains(slot)
+                      Builder(
+                        builder: (context) {
+                          final highContrast = MediaQuery.highContrastOf(
+                            context,
+                          );
+                          final isSelected = selectedSlots.contains(slot);
+                          final isDisabled = disabledSlots.contains(slot);
+                          final selectedBg = highContrast
                               ? colors.primary
-                              : colors.ink,
-                          side: BorderSide(
-                            color: selectedSlots.contains(slot)
-                                ? colors.primary
-                                : colors.line,
-                          ),
-                        ),
-                        onPressed: disabledSlots.contains(slot)
-                            ? null
-                            : () => onAction(slot),
-                        icon: ExcludeSemantics(
-                          child: AppSvgIcon.tabler(
-                            icon,
-                            size: 18,
-                            color: selectedSlots.contains(slot)
-                                ? colors.primary
-                                : colors.secondaryText,
-                          ),
-                        ),
-                        label: Semantics(
-                          label: spoken,
-                          child: ExcludeSemantics(child: Text(label)),
-                        ),
+                              : colors.surfaceBrandChrome;
+                          final selectedFg = highContrast
+                              ? colors.onPrimary
+                              : colors.interactionOnBrand;
+                          final iconColor = isDisabled
+                              ? colors.inkMuted.withValues(alpha: 0.45)
+                              : isSelected
+                              ? selectedFg
+                              : colors.secondaryText;
+                          return OutlinedButton.icon(
+                            key: Key('stationAccessibleAction-${slot.name}'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(
+                                EasySubwayTouchTarget.iconOnly,
+                                EasySubwayTouchTarget.iconOnly,
+                              ),
+                              backgroundColor: isSelected
+                                  ? selectedBg
+                                  : colors.surface,
+                              foregroundColor: isSelected
+                                  ? selectedFg
+                                  : colors.ink,
+                              side: BorderSide(
+                                color: isDisabled
+                                    ? colors.line
+                                    : isSelected
+                                    ? colors.primary
+                                    : colors.line,
+                                width: isSelected && highContrast ? 2 : 1,
+                              ),
+                            ),
+                            onPressed: isDisabled ? null : () => onAction(slot),
+                            icon: ExcludeSemantics(
+                              child: AppSvgIcon.tabler(
+                                icon,
+                                size: 18,
+                                color: iconColor,
+                              ),
+                            ),
+                            label: Semantics(
+                              label: spoken,
+                              child: ExcludeSemantics(child: Text(label)),
+                            ),
+                          );
+                        },
                       ),
                   ],
                 ),
