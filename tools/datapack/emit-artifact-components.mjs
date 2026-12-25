@@ -9,7 +9,13 @@ import { constants, zstdCompressSync } from "node:zlib";
 import { utf8ByteCompare } from "../lib/codepoint-compare.mjs";
 import { deriveBundleEdgeProvenance } from "./lib/bundle-edge-provenance.mjs";
 import { admittedItxTimetableSource, buildItxTimetableRows } from "./lib/datapack-itx-admission.mjs";
-import { insertCapitalSubwayFareRows, insertItxFareQuotes, loadCapitalSubwayFareRules } from "./lib/fare-source-rules.mjs";
+import {
+  insertCapitalSubwayFareRows,
+  insertItxFareQuotes,
+  insertRegionalSubwayFareRows,
+  loadCapitalSubwayFareRules,
+  loadRegionalSubwayFareRules,
+} from "./lib/fare-source-rules.mjs";
 import { serviceDaySeconds } from "./lib/service-day-seconds.mjs";
 import { networkEdgeStairColumns } from "./lib/network-edge-stair-columns.mjs";
 import { canonicalJson, selectEffectiveDataPack, validateArtifactComponentManifest, withoutSignature } from "./lib/manifest-validation.mjs";
@@ -142,15 +148,17 @@ export async function emitArtifactComponents(input) {
   const itxTimetable = hasItxRouteServiceEvidence(source)
     ? await admittedItxTimetableSource({ buildSpec, repositoryRoot: root, now: new Date(ids.builtAt) })
     : null;
-  const capitalSubwayFareRules = await loadCapitalSubwayFareRules({
-    repositoryRoot: path.resolve(import.meta.dirname, "../.."),
-  });
+  const fareRulesRoot = path.resolve(import.meta.dirname, "../..");
+  const [capitalSubwayFareRules, regionalSubwayFareRules] = await Promise.all([
+    loadCapitalSubwayFareRules({ repositoryRoot: fareRulesRoot }),
+    loadRegionalSubwayFareRules({ repositoryRoot: fareRulesRoot }),
+  ]);
 
   return serializeArtifactComponents({
     output, sourceBytes, sourceSchema, sourceSchemaBytes, ids, buildSpec, buildSpecBytes,
     layout, buildContract, mapAssets, evaluationAt, stationLineInput: input.stationLineInput,
     routeEdgeInput: input.routeEdgeInput, routeEdgePolicy, stationElevatorPaths, stationPlatformGaps, transferStairAccess,
-    itxTimetable, capitalSubwayFareRules,
+    itxTimetable, capitalSubwayFareRules, regionalSubwayFareRules,
     skipSourceProjection: input.skipSourceProjection ?? false,
   });
 }
@@ -181,7 +189,8 @@ export function hasItxRouteServiceEvidence(sourcePath) {
 export async function serializeArtifactComponents({
   output, sourceBytes, sourceSchema, sourceSchemaBytes, ids, buildSpec, buildSpecBytes,
   layout, buildContract, mapAssets, evaluationAt, stationLineInput, routeEdgeInput, routeEdgePolicy,
-  stationElevatorPaths, stationPlatformGaps, transferStairAccess, itxTimetable = null, capitalSubwayFareRules = null,
+  stationElevatorPaths, stationPlatformGaps, transferStairAccess, itxTimetable = null,
+  capitalSubwayFareRules = null, regionalSubwayFareRules = null,
   skipSourceProjection = false,
 } = {}) {
   requireStationElevatorPaths(stationElevatorPaths);
@@ -212,6 +221,7 @@ export async function serializeArtifactComponents({
       transferStairAccess,
       itxTimetable,
       capitalSubwayFareRules,
+      regionalSubwayFareRules,
     }, snapshot);
     sourceDb.close(); sourceDb = undefined;
     await Promise.all([snapshot, `${snapshot}-wal`, `${snapshot}-shm`].map((file) => rm(file, { force: true })));
@@ -397,6 +407,9 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
     if (name === "fare") {
       if (evidenceInput.capitalSubwayFareRules) {
         insertCapitalSubwayFareRows(target, source, evidenceInput.capitalSubwayFareRules);
+      }
+      if (evidenceInput.regionalSubwayFareRules) {
+        insertRegionalSubwayFareRows(target, source, evidenceInput.regionalSubwayFareRules);
       }
       if (evidenceInput.itxTimetable) insertItxFareQuotes(target, source, evidenceInput.itxTimetable);
     }

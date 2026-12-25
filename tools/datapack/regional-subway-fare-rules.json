@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "regional-subway-fare-rules",
+  "snapshotId": "regional-subway-fare-rules-2026-12",
+  "regions": [
+    {
+      "zone": {
+        "id": "busan-metro",
+        "nameKo": "부산 도시철도 운임",
+        "region": "부산권",
+        "currencyCode": "KRW",
+        "sourceId": "busan-transportation-official-fare-table"
+      },
+      "evidence": {
+        "sourceCandidateId": "busan-transportation-official-fare-table",
+        "officialUrl": "https://www2.humetro.busan.kr/homepage/chs/page/subLocation.do?menu_no=1001010501",
+        "linkedOdQuotesPath": "tools/datapack/official-od-fare-quotes.json",
+        "linkedOdQuotesSha256": "2cb76dab762ee36ac3689074953d4061af807d4a3ea7c8452b75c6aa4a5cd4c4",
+        "verifiedAt": "2026-12-26",
+        "sectionRule": "1구간 10km 이내 / 2구간 10km 초과 단일 추가"
+      },
+      "rule": {
+        "id": "busan-metro-standard",
+        "baseCardFare": 1600,
+        "baseCashFare": 1700,
+        "baseDistanceMeters": 10000,
+        "additionalSteps": [
+          {
+            "distanceMeters": 1,
+            "cardFare": 200,
+            "cashFare": 200,
+            "youthCardFare": 150,
+            "youthCashFare": 150,
+            "childCardFare": 0,
+            "childCashFare": 100
+          },
+          {
+            "distanceMeters": 1000000,
+            "cardFare": 0,
+            "cashFare": 0,
+            "youthCardFare": 0,
+            "youthCashFare": 0,
+            "childCardFare": 0,
+            "childCashFare": 0
+          }
+        ]
+      },
+      "discounts": [
+        {
+          "id": "busan-metro-youth",
+          "riderType": "YOUTH",
+          "cardFare": 1050,
+          "cashFare": 1150,
+          "freeRide": false,
+          "descriptionKo": "청소년 운임"
+        },
+        {
+          "id": "busan-metro-child",
+          "riderType": "CHILD",
+          "cardFare": 0,
+          "cashFare": 700,
+          "freeRide": false,
+          "descriptionKo": "어린이 운임 (교통카드 무료)"
+        }
+      ],
+      "coveredLineIds": [
+        "line-ab1a041f6266",
+        "line-eb7b47920390",
+        "line-d74614a04530",
+        "line-d812a5bc1e5f"
+      ],
+      "excludedLineIds": [
+        "line-e4cce88f0d7f",
+        "line-f52eb59d8497"
+      ]
+    },
+    {
+      "zone": {
+        "id": "daejeon-metro",
+        "nameKo": "대전 도시철도 운임",
+        "region": "대전권",
+        "currencyCode": "KRW",
+        "sourceId": "daejeon-transportation-official-cyberstation-fare-table"
+      },
+      "evidence": {
+        "sourceSnapshotPath": "tools/datapack/sources/djtc-cyberstation-20260623.html",
+        "sourceSnapshotSha256": "af1e26de65a8f84ed949ef8a68c05fa358fee4d8de2fd3132d674f0f4c18de1b",
+        "capturedDate": "2026-06-23",
+        "sectionRule": "1구간 10km 이내 / 2구간 10km 초과 단일 추가"
+      },
+      "rule": {
+        "id": "daejeon-metro-standard",
+        "baseCardFare": 1550,
+        "baseCashFare": 1700,
+        "baseDistanceMeters": 10000,
+        "additionalSteps": [
+          {
+            "distanceMeters": 1,
+            "cardFare": 100,
+            "cashFare": 100,
+            "youthCardFare": 80,
+            "youthCashFare": 100,
+            "childCardFare": 50,
+            "childCashFare": 50
+          },
+          {
+            "distanceMeters": 1000000,
+            "cardFare": 0,
+            "cashFare": 0,
+            "youthCardFare": 0,
+            "youthCashFare": 0,
+            "childCardFare": 0,
+            "childCashFare": 0
+          }
+        ]
+      },
+      "discounts": [
+        {
+          "id": "daejeon-metro-youth",
+          "riderType": "YOUTH",
+          "cardFare": 880,
+          "cashFare": 1700,
+          "freeRide": false,
+          "descriptionKo": "청소년 운임"
+        },
+        {
+          "id": "daejeon-metro-child",
+          "riderType": "CHILD",
+          "cardFare": 550,
+          "cashFare": 600,
+          "freeRide": false,
+          "descriptionKo": "어린이 운임"
+        }
+      ],
+      "coveredLineIds": [
+        "line-7051a9c2525c"
+      ],
+      "excludedLineIds": []
+    }
+  ],
+  "unverifiedRegions": [
+    {
+      "regionId": "daegu",
+      "region": "대구권",
+      "operatorId": "daegu-transportation",
+      "lineIds": [
+        "line-5b8d9b05e7e6",
+        "line-e2938a4cc492",
+        "line-0ffaa95b1b5d"
+      ],
+      "status": "UNVERIFIED_NOT_EMITTED",
+      "reason": "OFFICIAL_FARE_SOURCE_NOT_ADMITTED_IN_REPO"
+    },
+    {
+      "regionId": "gwangju",
+      "region": "광주권",
+      "operatorId": "gwangju-metropolitan-rapid-transit",
+      "lineIds": [
+        "line-e57a361e8892"
+      ],
+      "status": "UNVERIFIED_NOT_EMITTED",
+      "reason": "OFFICIAL_FARE_SOURCE_NOT_ADMITTED_IN_REPO"
+    }
+  ]
+}

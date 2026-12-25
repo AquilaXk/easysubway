@@ -9,8 +9,11 @@ import {
   buildItxFareQuotes,
   insertCapitalSubwayFareRows,
   insertItxFareQuotes,
+  insertRegionalSubwayFareRows,
   loadCapitalSubwayFareRules,
+  loadRegionalSubwayFareRules,
   validateCapitalSubwayFareRules,
+  validateRegionalSubwayFareRules,
 } from "./fare-source-rules.mjs";
 import { admittedItxTimetableSource } from "./datapack-itx-admission.mjs";
 
@@ -129,4 +132,128 @@ test("ITX fare completeness OD 운임이 충돌하면 인용을 만들지 않는
     ],
   };
   assert.throws(() => buildItxFareQuotes(completeness, { artifactId: "itx-test" }), /ITX fare conflict/);
+});
+
+function estimateFromRule(entry, distanceMeters) {
+  const { rule, discounts } = entry;
+  const youth = discounts.find((d) => d.riderType === "YOUTH");
+  const child = discounts.find((d) => d.riderType === "CHILD");
+  let adultCard = rule.baseCardFare;
+  let adultCash = rule.baseCashFare;
+  let youthCard = youth?.cardFare ?? adultCard;
+  let youthCash = youth?.cashFare ?? adultCash;
+  let childCard = child?.cardFare ?? adultCard;
+  let childCash = child?.cashFare ?? adultCash;
+  let remaining = Math.max(0, distanceMeters - rule.baseDistanceMeters);
+  for (let index = 0; index < rule.additionalSteps.length && remaining > 0; index += 1) {
+    const step = rule.additionalSteps[index];
+    const lastStep = index === rule.additionalSteps.length - 1;
+    const charged = lastStep ? remaining : Math.min(remaining, step.distanceMeters);
+    const units = Math.ceil(charged / step.distanceMeters);
+    adultCard += units * step.cardFare;
+    adultCash += units * step.cashFare;
+    youthCard += units * step.youthCardFare;
+    youthCash += units * step.youthCashFare;
+    childCard += units * step.childCardFare;
+    childCash += units * step.childCashFare;
+    remaining -= charged;
+  }
+  return { adultCard, adultCash, youthCard, youthCash, childCard, childCash };
+}
+
+test("regional subway fare rules는 검증된 부산·대전 공식 운임 원천과 정확히 일치하고 미검증 지역(대구·광주)은 방출하지 않는다", async () => {
+  const rules = await loadRegionalSubwayFareRules({ repositoryRoot: root });
+  assert.deepEqual(rules.regions.map(({ zone }) => zone.id), ["busan-metro", "daejeon-metro"]);
+  assert.deepEqual(rules.unverifiedRegions.map(({ regionId }) => regionId), ["daegu", "gwangju"]);
+  assert.ok(rules.unverifiedRegions.every((entry) => entry.status === "UNVERIFIED_NOT_EMITTED"));
+
+  // 부산 1구간/2구간 검증: 커밋된 official-od-fare-quotes.json의 부산 공식 인용과 일치해야 한다.
+  const busan = rules.regions.find(({ zone }) => zone.id === "busan-metro");
+  const odQuotes = JSON.parse(await readFile(path.join(root, "tools/datapack/official-od-fare-quotes.json"), "utf8"));
+  const busanQuotes = odQuotes.quotes.filter(({ sourceId }) => sourceId === "busan-transportation-official-od-fares");
+  const busanSec1Quote = busanQuotes.find(({ gnrlCardFare }) => gnrlCardFare === 1600);
+  const busanSec2Quote = busanQuotes.find(({ gnrlCardFare }) => gnrlCardFare === 1800);
+  assert.ok(busanSec1Quote && busanSec2Quote);
+  assert.deepEqual(estimateFromRule(busan, 10_000), {
+    adultCard: busanSec1Quote.gnrlCardFare,
+    adultCash: busanSec1Quote.gnrlCashFare,
+    youthCard: busanSec1Quote.yungCardFare,
+    youthCash: busanSec1Quote.yungCashFare,
+    childCard: busanSec1Quote.childCardFare,
+    childCash: busanSec1Quote.childCashFare,
+  });
+  for (const dist of [10_001, 45_000]) {
+    assert.deepEqual(estimateFromRule(busan, dist), {
+      adultCard: busanSec2Quote.gnrlCardFare,
+      adultCash: busanSec2Quote.gnrlCashFare,
+      youthCard: busanSec2Quote.yungCardFare,
+      youthCash: busanSec2Quote.yungCashFare,
+      childCard: busanSec2Quote.childCardFare,
+      childCash: busanSec2Quote.childCashFare,
+    });
+  }
+
+  // 대전 1구간/2구간 검증: 커밋된 djtc-cyberstation-20260623.html 원문과 일치해야 한다.
+  const daejeon = rules.regions.find(({ zone }) => zone.id === "daejeon-metro");
+  const djtcHtml = await readFile(path.join(root, daejeon.evidence.sourceSnapshotPath), "utf8");
+  assert.match(djtcHtml, /성인 : 교통카드 1,550원\(2구간 1,650원\) \/ 보통권 1,700원\(2구간 1,800원\)/);
+  assert.match(djtcHtml, /청소년 : 교통카드 880원\(2구간 960원\) \/ 보통권 1,700원\(2구간 1,800원\)/);
+  assert.match(djtcHtml, /어린이 : 교통카드 550원\(2구간 600원\) \/ 할인권 600원\(2구간 650원\)/);
+  assert.deepEqual(estimateFromRule(daejeon, 10_000), {
+    adultCard: 1550, adultCash: 1700, youthCard: 880, youthCash: 1700, childCard: 550, childCash: 600,
+  });
+  for (const dist of [10_001, 22_600]) {
+    assert.deepEqual(estimateFromRule(daejeon, dist), {
+      adultCard: 1650, adultCash: 1800, youthCard: 960, youthCash: 1800, childCard: 600, childCash: 650,
+    });
+  }
+
+  // Fail-Closed validation checks
+  assert.throws(() => validateRegionalSubwayFareRules({
+    ...rules,
+    regions: [busan, { ...daejeon, coveredLineIds: [busan.coveredLineIds[0]] }],
+  }), /duplicate covered line id/);
+  assert.throws(() => validateRegionalSubwayFareRules({
+    ...rules,
+    unverifiedRegions: [{ ...rules.unverifiedRegions[0], lineIds: [busan.coveredLineIds[0]] }],
+  }), /overlaps covered lines/);
+});
+
+test("insertRegionalSubwayFareRows는 부산 1~4호선·대전 1호선만 결속하고 제외 노선·미검증 지역은 건너뛰며 멱등하다", async () => {
+  const rules = await loadRegionalSubwayFareRules({ repositoryRoot: root });
+  const source = new DatabaseSync(":memory:");
+  const target = new DatabaseSync(":memory:");
+  try {
+    fareSchema(source);
+    fareSchema(target);
+    source.exec(`
+      INSERT INTO stations VALUES
+        ('st-busan-1', '부산권'),
+        ('st-busan-lrt', '부산권'),
+        ('st-daejeon-1', '대전권'),
+        ('st-daegu-1', '대구권'),
+        ('st-gwangju-1', '광주권');
+      INSERT INTO station_lines VALUES
+        ('st-busan-1', 'line-ab1a041f6266'),
+        ('st-busan-lrt', 'line-e4cce88f0d7f'),
+        ('st-daejeon-1', 'line-7051a9c2525c'),
+        ('st-daegu-1', 'line-5b8d9b05e7e6'),
+        ('st-gwangju-1', 'line-e57a361e8892');
+    `);
+    const first = insertRegionalSubwayFareRows(target, source, rules);
+    assert.deepEqual(first, { zoneCount: 2, ruleCount: 2, discountCount: 4, stationZoneCount: 2 });
+    assert.deepEqual(
+      target.prepare("SELECT station_id, line_id, zone_id FROM station_fare_zones ORDER BY station_id").all().map((row) => ({ ...row })),
+      [
+        { station_id: "st-busan-1", line_id: "line-ab1a041f6266", zone_id: "busan-metro" },
+        { station_id: "st-daejeon-1", line_id: "line-7051a9c2525c", zone_id: "daejeon-metro" },
+      ],
+    );
+    assert.deepEqual(insertRegionalSubwayFareRows(target, source, rules), {
+      zoneCount: 0, ruleCount: 0, discountCount: 0, stationZoneCount: 0,
+    });
+  } finally {
+    source.close();
+    target.close();
+  }
 });
