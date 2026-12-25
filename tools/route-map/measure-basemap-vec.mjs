@@ -196,6 +196,62 @@ export function summarizeVecMeasures(measures) {
   return rows;
 }
 
+export const BASEMAP_VEC_BUDGET_METRICS = Object.freeze([
+  "bytes",
+  "drawPath",
+  "maxZoomWindowDraws",
+  "maxZoomWindowPoints",
+]);
+
+/**
+ * 배포 `.vec` 파일들의 실측값(`bytes`, `drawPath`, `maxZoomWindowDraws`, `maxZoomWindowPoints`)을
+ * 0-여유 ratchet 예산(`basemap-vec-budget.json`)과 대조한다.
+ * 초과(회귀)뿐 아니라 여유(실측 < 상한)도 실패로 드러내 예산을 실측값으로 잠근다.
+ */
+export function verifyBasemapVecBudget({ basemapDir, budget, measures = null }) {
+  if (!budget || budget.schemaVersion !== 1 || budget.artifactKind !== "route-map-basemap-vec-budget"
+    || !budget.files || typeof budget.files !== "object" || Array.isArray(budget.files)) {
+    throw new Error("basemap-vec-budget schema is invalid");
+  }
+  const actualMeasures = measures ?? measureDirectory(basemapDir);
+  const actualNames = [...actualMeasures.keys()].sort(codepointCompare);
+  const budgetNames = Object.keys(budget.files).sort(codepointCompare);
+  const violations = [];
+
+  const actualSet = new Set(actualNames);
+  const budgetSet = new Set(budgetNames);
+  for (const name of actualNames) {
+    if (!budgetSet.has(name)) violations.push(`${name}: missing from basemap-vec-budget.json`);
+  }
+  for (const name of budgetNames) {
+    if (!actualSet.has(name)) violations.push(`${name}: budgeted .vec file does not exist`);
+  }
+
+  for (const name of actualNames) {
+    const ceiling = budget.files[name];
+    if (!ceiling) continue;
+    const measured = actualMeasures.get(name);
+    const values = {
+      bytes: measured.bytes,
+      drawPath: measured.commands.drawPath ?? 0,
+      maxZoomWindowDraws: measured.maxZoomWindowDraws,
+      maxZoomWindowPoints: measured.maxZoomWindowPoints,
+    };
+    for (const metric of BASEMAP_VEC_BUDGET_METRICS) {
+      const expected = ceiling[metric];
+      const actual = values[metric];
+      if (!Number.isSafeInteger(expected) || expected < 0) {
+        violations.push(`${name}.${metric}: invalid budget ceiling (${expected})`);
+      } else if (actual > expected) {
+        violations.push(`${name}.${metric}: exceeded budget (${actual} > ${expected})`);
+      } else if (actual < expected) {
+        violations.push(`${name}.${metric}: ratchet slack (${actual} < ${expected}); tighten basemap-vec-budget.json`);
+      }
+    }
+  }
+  return { ok: violations.length === 0, fileCount: actualNames.length, violations };
+}
+
 function main([beforeDir, afterDir]) {
   if (!beforeDir) throw new Error("사용법: measure-basemap-vec.mjs <dir> [<dir-after>]");
   const before = summarizeVecMeasures(measureDirectory(beforeDir));

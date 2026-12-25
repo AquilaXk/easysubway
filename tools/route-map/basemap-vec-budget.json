@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "route-map-basemap-vec-budget",
+  "ratchetPolicy": "zero-slack-exact-match",
+  "metrics": [
+    "bytes",
+    "drawPath",
+    "maxZoomWindowDraws",
+    "maxZoomWindowPoints"
+  ],
+  "files": {
+    "busan.line-ab1a041f6266.text.vec": {
+      "bytes": 11854,
+      "drawPath": 91,
+      "maxZoomWindowDraws": 5,
+      "maxZoomWindowPoints": 50
+    },
+    "busan.line-ab1a041f6266.vec": {
+      "bytes": 40430,
+      "drawPath": 155,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 558
+    },
+    "busan.line-d74614a04530.text.vec": {
+      "bytes": 6420,
+      "drawPath": 47,
+      "maxZoomWindowDraws": 5,
+      "maxZoomWindowPoints": 60
+    },
+    "busan.line-d74614a04530.vec": {
+      "bytes": 22500,
+      "drawPath": 93,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 562
+    },
+    "busan.line-d812a5bc1e5f.text.vec": {
+      "bytes": 4801,
+      "drawPath": 35,
+      "maxZoomWindowDraws": 5,
+      "maxZoomWindowPoints": 48
+    },
+    "busan.line-d812a5bc1e5f.vec": {
+      "bytes": 16092,
+      "drawPath": 53,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 697
+    },
+    "busan.line-e4cce88f0d7f.text.vec": {
+      "bytes": 7382,
+      "drawPath": 52,
+      "maxZoomWindowDraws": 6,
+      "maxZoomWindowPoints": 211
+    },
+    "busan.line-e4cce88f0d7f.vec": {
+      "bytes": 29173,
+      "drawPath": 80,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 1231
+    },
+    "busan.line-eb7b47920390.text.vec": {
+      "bytes": 13302,
+      "drawPath": 99,
+      "maxZoomWindowDraws": 5,
+      "maxZoomWindowPoints": 64
+    },
+    "busan.line-eb7b47920390.vec": {
+      "bytes": 50270,
+      "drawPath": 179,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 1171
+    },
+    "busan.line-f52eb59d8497.text.vec": {
+      "bytes": 7572,
+      "drawPath": 55,
+      "maxZoomWindowDraws": 5,
+      "maxZoomWindowPoints": 71
+    },
+    "busan.line-f52eb59d8497.vec": {
+      "bytes": 30546,
+      "drawPath": 87,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 777
+    },
+    "busan.text.vec": {
+      "bytes": 46645,
+      "drawPath": 339,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 231
+    },
+    "busan.vec": {
+      "bytes": 170700,
+      "drawPath": 561,
+      "maxZoomWindowDraws": 13,
+      "maxZoomWindowPoints": 1231
+    },
+    "daegu.line-0ffaa95b1b5d.text.vec": {
+      "bytes": 8694,
+      "drawPath": 67,
+      "maxZoomWindowDraws": 7,
+      "maxZoomWindowPoints": 81
+    },
+    "daegu.line-0ffaa95b1b5d.vec": {
+      "bytes": 40213,
+      "drawPath": 84,
+      "maxZoomWindowDraws": 13,
+      "maxZoomWindowPoints": 1557
+    },
+    "daegu.line-5b8d9b05e7e6.text.vec": {
+      "bytes": 10761,
+      "drawPath": 81,
+      "maxZoomWindowDraws": 7,
+      "maxZoomWindowPoints": 69
+    },
+    "daegu.line-5b8d9b05e7e6.vec": {
+      "bytes": 52471,
+      "drawPath": 114,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 1253
+    },
+    "daegu.line-8f7ed01f290a.text.vec": {
+      "bytes": 3146,
+      "drawPath": 23,
+      "maxZoomWindowDraws": 5,
+      "maxZoomWindowPoints": 60
+    },
+    "daegu.line-8f7ed01f290a.vec": {
+      "bytes": 10956,
+      "drawPath": 37,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 414
+    },
+    "daegu.line-e2938a4cc492.text.vec": {
+      "bytes": 8782,
+      "drawPath": 65,
+      "maxZoomWindowDraws": 5,
+      "maxZoomWindowPoints": 41
+    },
+    "daegu.line-e2938a4cc492.vec": {
+      "bytes": 32360,
+      "drawPath": 85,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 1004
+    },
+    "daegu.text.vec": {
+      "bytes": 29239,
+      "drawPath": 218,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 172
+    },
+    "daegu.vec": {
+      "bytes": 126571,
+      "drawPath": 282,
+      "maxZoomWindowDraws": 15,
+      "maxZoomWindowPoints": 1570
+    },
+    "daejeon.line-7051a9c2525c.text.vec": {
+      "bytes": 6589,
+      "drawPath": 49,
+      "maxZoomWindowDraws": 4,
+      "maxZoomWindowPoints": 57
+    },
+    "daejeon.line-7051a9c2525c.vec": {
+      "bytes": 25209,
+      "drawPath": 60,
+      "maxZoomWindowDraws": 6,
+      "maxZoomWindowPoints": 884
+    },
+    "daejeon.text.vec": {
+      "bytes": 8000,
+      "drawPath": 53,
+      "maxZoomWindowDraws": 6,
+      "maxZoomWindowPoints": 143
+    },
+    "daejeon.vec": {
+      "bytes": 26621,
+      "drawPath": 64,
+      "maxZoomWindowDraws": 8,
+      "maxZoomWindowPoints": 892
+    },
+    "gwangju.line-e57a361e8892.text.vec": {
+      "bytes": 5598,
+      "drawPath": 43,
+      "maxZoomWindowDraws": 4,
+      "maxZoomWindowPoints": 57
+    },
+    "gwangju.line-e57a361e8892.vec": {
+      "bytes": 29086,
+      "drawPath": 55,
+      "maxZoomWindowDraws": 6,
+      "maxZoomWindowPoints": 990
+    },
+    "gwangju.text.vec": {
+      "bytes": 7012,
+      "drawPath": 47,
+      "maxZoomWindowDraws": 6,
+      "maxZoomWindowPoints": 143
+    },
+    "gwangju.vec": {
+      "bytes": 30498,
+      "drawPath": 59,
+      "maxZoomWindowDraws": 8,
+      "maxZoomWindowPoints": 1063
+    },
+    "seoul.line-051552e50435.text.vec": {
+      "bytes": 11486,
+      "drawPath": 71,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 146
+    },
+    "seoul.line-051552e50435.vec": {
+      "bytes": 42943,
+      "drawPath": 94,
+      "maxZoomWindowDraws": 17,
+      "maxZoomWindowPoints": 939
+    },
+    "seoul.line-15b3b8a93259.text.vec": {
+      "bytes": 21398,
+      "drawPath": 146,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 154
+    },
+    "seoul.line-15b3b8a93259.vec": {
+      "bytes": 74895,
+      "drawPath": 166,
+      "maxZoomWindowDraws": 13,
+      "maxZoomWindowPoints": 1095
+    },
+    "seoul.line-2b2d9eaa53d0.text.vec": {
+      "bytes": 9080,
+      "drawPath": 66,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 117
+    },
+    "seoul.line-2b2d9eaa53d0.vec": {
+      "bytes": 37126,
+      "drawPath": 75,
+      "maxZoomWindowDraws": 14,
+      "maxZoomWindowPoints": 1390
+    },
+    "seoul.line-30886152e4f8.text.vec": {
+      "bytes": 5461,
+      "drawPath": 35,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 74
+    },
+    "seoul.line-30886152e4f8.vec": {
+      "bytes": 22062,
+      "drawPath": 35,
+      "maxZoomWindowDraws": 15,
+      "maxZoomWindowPoints": 1335
+    },
+    "seoul.line-3f41718e0833.text.vec": {
+      "bytes": 16825,
+      "drawPath": 114,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 187
+    },
+    "seoul.line-3f41718e0833.vec": {
+      "bytes": 61947,
+      "drawPath": 142,
+      "maxZoomWindowDraws": 18,
+      "maxZoomWindowPoints": 967
+    },
+    "seoul.line-41a8c75ec9d8.text.vec": {
+      "bytes": 19117,
+      "drawPath": 129,
+      "maxZoomWindowDraws": 12,
+      "maxZoomWindowPoints": 201
+    },
+    "seoul.line-41a8c75ec9d8.vec": {
+      "bytes": 65397,
+      "drawPath": 164,
+      "maxZoomWindowDraws": 19,
+      "maxZoomWindowPoints": 829
+    },
+    "seoul.line-42b5805f3b5a.text.vec": {
+      "bytes": 11623,
+      "drawPath": 65,
+      "maxZoomWindowDraws": 7,
+      "maxZoomWindowPoints": 93
+    },
+    "seoul.line-42b5805f3b5a.vec": {
+      "bytes": 44088,
+      "drawPath": 57,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 1396
+    },
+    "seoul.line-472a81add377.text.vec": {
+      "bytes": 37651,
+      "drawPath": 275,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 192
+    },
+    "seoul.line-472a81add377.vec": {
+      "bytes": 126982,
+      "drawPath": 307,
+      "maxZoomWindowDraws": 15,
+      "maxZoomWindowPoints": 984
+    },
+    "seoul.line-54a7b980b7c3.text.vec": {
+      "bytes": 10254,
+      "drawPath": 76,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 113
+    },
+    "seoul.line-54a7b980b7c3.vec": {
+      "bytes": 42312,
+      "drawPath": 85,
+      "maxZoomWindowDraws": 15,
+      "maxZoomWindowPoints": 1371
+    },
+    "seoul.line-5500c1600f71.text.vec": {
+      "bytes": 2365,
+      "drawPath": 11,
+      "maxZoomWindowDraws": 8,
+      "maxZoomWindowPoints": 81
+    },
+    "seoul.line-5500c1600f71.vec": {
+      "bytes": 7682,
+      "drawPath": 19,
+      "maxZoomWindowDraws": 14,
+      "maxZoomWindowPoints": 567
+    },
+    "seoul.line-558d0bd8312d.text.vec": {
+      "bytes": 25708,
+      "drawPath": 184,
+      "maxZoomWindowDraws": 14,
+      "maxZoomWindowPoints": 209
+    },
+    "seoul.line-558d0bd8312d.vec": {
+      "bytes": 96740,
+      "drawPath": 205,
+      "maxZoomWindowDraws": 18,
+      "maxZoomWindowPoints": 1291
+    },
+    "seoul.line-62096860ab09.text.vec": {
+      "bytes": 7686,
+      "drawPath": 35,
+      "maxZoomWindowDraws": 7,
+      "maxZoomWindowPoints": 70
+    },
+    "seoul.line-62096860ab09.vec": {
+      "bytes": 22265,
+      "drawPath": 28,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 1158
+    },
+    "seoul.line-6e39be0cb6e2.text.vec": {
+      "bytes": 26187,
+      "drawPath": 176,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 250
+    },
+    "seoul.line-6e39be0cb6e2.vec": {
+      "bytes": 104175,
+      "drawPath": 218,
+      "maxZoomWindowDraws": 18,
+      "maxZoomWindowPoints": 1148
+    },
+    "seoul.line-80fc4d5350d4.text.vec": {
+      "bytes": 23461,
+      "drawPath": 160,
+      "maxZoomWindowDraws": 10,
+      "maxZoomWindowPoints": 201
+    },
+    "seoul.line-80fc4d5350d4.vec": {
+      "bytes": 84324,
+      "drawPath": 193,
+      "maxZoomWindowDraws": 17,
+      "maxZoomWindowPoints": 1196
+    },
+    "seoul.line-828f04afc588.text.vec": {
+      "bytes": 5224,
+      "drawPath": 35,
+      "maxZoomWindowDraws": 7,
+      "maxZoomWindowPoints": 70
+    },
+    "seoul.line-828f04afc588.vec": {
+      "bytes": 21851,
+      "drawPath": 30,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 995
+    },
+    "seoul.line-8604048b6430.text.vec": {
+      "bytes": 10517,
+      "drawPath": 59,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 131
+    },
+    "seoul.line-8604048b6430.vec": {
+      "bytes": 31713,
+      "drawPath": 80,
+      "maxZoomWindowDraws": 14,
+      "maxZoomWindowPoints": 841
+    },
+    "seoul.line-98718184f016.text.vec": {
+      "bytes": 12644,
+      "drawPath": 79,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 136
+    },
+    "seoul.line-98718184f016.vec": {
+      "bytes": 54491,
+      "drawPath": 70,
+      "maxZoomWindowDraws": 11,
+      "maxZoomWindowPoints": 1363
+    },
+    "seoul.line-aefa08ccc0a9.text.vec": {
+      "bytes": 4689,
+      "drawPath": 32,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 104
+    },
+    "seoul.line-aefa08ccc0a9.vec": {
+      "bytes": 19546,
+      "drawPath": 39,
+      "maxZoomWindowDraws": 16,
+      "maxZoomWindowPoints": 1142
+    },
+    "seoul.line-e4939a4b4713.text.vec": {
+      "bytes": 5557,
+      "drawPath": 33,
+      "maxZoomWindowDraws": 6,
+      "maxZoomWindowPoints": 65
+    },
+    "seoul.line-e4939a4b4713.vec": {
+      "bytes": 20307,
+      "drawPath": 38,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 741
+    },
+    "seoul.line-e9e9a5b520a4.text.vec": {
+      "bytes": 10558,
+      "drawPath": 61,
+      "maxZoomWindowDraws": 8,
+      "maxZoomWindowPoints": 383
+    },
+    "seoul.line-e9e9a5b520a4.vec": {
+      "bytes": 45401,
+      "drawPath": 96,
+      "maxZoomWindowDraws": 14,
+      "maxZoomWindowPoints": 1359
+    },
+    "seoul.line-f0e747248a31.text.vec": {
+      "bytes": 16495,
+      "drawPath": 110,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 157
+    },
+    "seoul.line-f0e747248a31.vec": {
+      "bytes": 64197,
+      "drawPath": 136,
+      "maxZoomWindowDraws": 14,
+      "maxZoomWindowPoints": 1265
+    },
+    "seoul.seoul-2.text.vec": {
+      "bytes": 22616,
+      "drawPath": 158,
+      "maxZoomWindowDraws": 9,
+      "maxZoomWindowPoints": 147
+    },
+    "seoul.seoul-2.vec": {
+      "bytes": 81666,
+      "drawPath": 215,
+      "maxZoomWindowDraws": 17,
+      "maxZoomWindowPoints": 1178
+    },
+    "seoul.seoul-4.text.vec": {
+      "bytes": 21685,
+      "drawPath": 152,
+      "maxZoomWindowDraws": 14,
+      "maxZoomWindowPoints": 214
+    },
+    "seoul.seoul-4.vec": {
+      "bytes": 79252,
+      "drawPath": 173,
+      "maxZoomWindowDraws": 18,
+      "maxZoomWindowPoints": 1440
+    },
+    "seoul.shinbundang.text.vec": {
+      "bytes": 8646,
+      "drawPath": 51,
+      "maxZoomWindowDraws": 8,
+      "maxZoomWindowPoints": 91
+    },
+    "seoul.shinbundang.vec": {
+      "bytes": 33064,
+      "drawPath": 65,
+      "maxZoomWindowDraws": 12,
+      "maxZoomWindowPoints": 1158
+    },
+    "seoul.text.vec": {
+      "bytes": 260217,
+      "drawPath": 1696,
+      "maxZoomWindowDraws": 26,
+      "maxZoomWindowPoints": 1227
+    },
+    "seoul.vec": {
+      "bytes": 927988,
+      "drawPath": 1649,
+      "maxZoomWindowDraws": 34,
+      "maxZoomWindowPoints": 2847
+    }
+  }
+}

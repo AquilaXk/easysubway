@@ -939,6 +939,7 @@
     {"path":"tools/route-map/basemap-line-overlays.test.mjs","semanticOwner":"data1484","classes":["required-pr"],"durationMs":1190},
     {"path":"tools/route-map/basemap-paint-order-gate.test.mjs","semanticOwner":"data21","classes":["required-pr"],"durationMs":42},
     {"path":"tools/route-map/basemap-svg-fidelity-gate.test.mjs","semanticOwner":"data21","classes":["required-pr"],"durationMs":9431},
+    {"path":"tools/route-map/basemap-vec-budget.test.mjs","semanticOwner":"data1495","classes":["required-pr"],"durationMs":550},
     {"path":"tools/route-map/build-polyline-pack.test.mjs","semanticOwner":"data21","classes":["required-pr"],"durationMs":507},
     {"path":"tools/route-map/busan-free-crossing-gate.test.mjs","semanticOwner":"data21","classes":["required-pr"],"durationMs":39},
     {"path":"tools/route-map/capital-route-map-coverage.test.mjs","semanticOwner":"data21","classes":["required-pr"],"durationMs":448},
