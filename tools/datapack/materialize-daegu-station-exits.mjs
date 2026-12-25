@@ -104,7 +104,8 @@ export function validateDaeguStationExitSource({ inventory, snapshot, snapshotSh
     throw new Error(`${SOURCE_ID} route map inventory evidence does not match snapshot for station exits`);
   }
   if (!exitEvidence || typeof exitEvidence !== "object" || Array.isArray(exitEvidence)
-    || Object.keys(exitEvidence).sort().join("\0") !== [...STATION_EXIT_EVIDENCE_KEYS].sort().join("\0")
+    || Object.keys(exitEvidence).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join("\0")
+      !== [...STATION_EXIT_EVIDENCE_KEYS].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join("\0")
     || exitEvidence.issue !== 2473
     || exitEvidence.admissionKind !== "official-file-station-exits"
     || exitEvidence.materializer !== "tools/datapack/materialize-daegu-station-exits.mjs"
