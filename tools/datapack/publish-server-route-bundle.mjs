@@ -509,7 +509,8 @@ function validatePublicBaseUrl(value) {
   const rawValue = requiredRaw(value, "public base URL");
   let canonical;
   try {
-    canonical = new URL(rawValue).toString();
+    const parsed = new URL(rawValue);
+    canonical = parsed.pathname === "/" && !rawValue.endsWith("/") ? parsed.origin : parsed.toString();
   } catch {
     throw new Error("public base URL must be an exact HTTPS URL");
   }
