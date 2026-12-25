@@ -35,6 +35,7 @@ _DecodedOwnerLabelsSidecar _decodeNetworkMapOwnerLabelsSidecar(
 
 Future<_DecodedOwnerLabelsSidecar> _loadNetworkMapOwnerSidecar({
   AssetBundle? bundle,
+  bool clearOnError = true,
 }) {
   final existing = _sharedSidecarFuture;
   if (existing != null) {
@@ -58,13 +59,26 @@ Future<_DecodedOwnerLabelsSidecar> _loadNetworkMapOwnerSidecar({
         return payload;
       })
       .catchError((Object error, StackTrace stackTrace) {
-        if (identical(_sharedSidecarFuture, pending)) {
+        if (clearOnError && identical(_sharedSidecarFuture, pending)) {
           _sharedSidecarFuture = null;
         }
         Error.throwWithStackTrace(error, stackTrace);
       });
   _sharedSidecarFuture = pending;
   return pending;
+}
+
+/// 화면 마운트 선행 로드용 진입점.
+/// 실패 시 공유 Future를 즉시 비우지 않아 곧이어 마운트되는 캔버스가 동일 시도의
+/// 결과를 받아 1회만 보고·무효화하도록 보장한다.
+Future<Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>>
+prefetchNetworkMapOwnerLabelsByRegion({
+  @visibleForTesting AssetBundle? bundle,
+}) {
+  return _loadNetworkMapOwnerSidecar(
+    bundle: bundle,
+    clearOnError: false,
+  ).then((payload) => payload.labels);
 }
 
 Future<Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>>

@@ -290,7 +290,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
     // 실패는 캔버스의 _loadOwnerLabels가 리포팅·재시도를 담당하므로 여기서는
     // 삼킨다(중복 리포트 방지).
     unawaited(
-      loadNetworkMapOwnerLabelsByRegion().catchError(
+      prefetchNetworkMapOwnerLabelsByRegion().catchError(
         (Object _, StackTrace _) =>
             const <String, Map<String, List<RouteMapOwnerLabelEntry>>>{},
       ),
