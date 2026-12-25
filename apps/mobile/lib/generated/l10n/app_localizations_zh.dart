@@ -3317,6 +3317,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '所选时间无法应用实时信息。';
 
   @override
+  String get journeyErrorTemporalQueryTooComplex => '请缩小搜索时间范围。';
+
+  @override
   String get journeyErrorRaptorFrontierCapacityExceeded => '无法安全计算候选路线。';
 
   @override

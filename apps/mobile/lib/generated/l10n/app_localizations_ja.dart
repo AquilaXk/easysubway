@@ -3357,6 +3357,9 @@ class AppLocalizationsJa extends AppLocalizations {
       '選択した時間にはリアルタイム情報を適用できません。';
 
   @override
+  String get journeyErrorTemporalQueryTooComplex => '検索時間の範囲を狭めてください。';
+
+  @override
   String get journeyErrorRaptorFrontierCapacityExceeded =>
       '経路候補を安全に計算できませんでした。';
 

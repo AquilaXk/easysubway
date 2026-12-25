@@ -1,5 +1,8 @@
+import 'dart:ui';
+
 import 'package:easysubway_mobile/features/journey/presentation/result/journey_result_view_model.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 모든 시각은 UTC로 적고, 기대값은 KST(+9) HH:mm으로 손으로 적는다.
@@ -1085,4 +1088,37 @@ void main() {
     expect(copy.offersStandardRoutes, isFalse);
     expect(journeyFailureCopy(null).message, '경로를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
   });
+
+  test(
+    'profileJourneys 422 TEMPORAL_QUERY_TOO_COMPLEX는 4개 언어 ARB 문구를 반환한다',
+    () {
+      final disposition = JourneyErrorDispositions.lookup(
+        JourneyOperation.profileJourneys,
+        422,
+        JourneyErrorCode.temporalQueryTooComplex,
+      );
+
+      const expectedByLocale = <String, String>{
+        'ko': '검색 시간 범위를 줄여 주세요.',
+        'en': 'Please narrow the search time range.',
+        'ja': '検索時間の範囲を狭めてください。',
+        'zh': '请缩小搜索时间范围。',
+      };
+
+      final defaultCopy = journeyFailureCopy(disposition);
+      expect(defaultCopy.message, expectedByLocale['ko']);
+      expect(defaultCopy.detail, isNull);
+      expect(defaultCopy.offersStandardRoutes, isFalse);
+
+      for (final entry in expectedByLocale.entries) {
+        final copy = journeyFailureCopy(
+          disposition,
+          l10n: lookupAppLocalizations(Locale(entry.key)),
+        );
+        expect(copy.message, entry.value, reason: entry.key);
+        expect(copy.detail, isNull, reason: entry.key);
+        expect(copy.offersStandardRoutes, isFalse, reason: entry.key);
+      }
+    },
+  );
 }

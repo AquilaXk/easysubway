@@ -3490,6 +3490,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Live info can\'t be applied to the selected time.';
 
   @override
+  String get journeyErrorTemporalQueryTooComplex =>
+      'Please narrow the search time range.';
+
+  @override
   String get journeyErrorRaptorFrontierCapacityExceeded =>
       'Couldn\'t safely calculate route candidates.';
 

@@ -951,6 +951,7 @@
   "journeyErrorNoRouteArrivingByDeadline": "到着時刻までに間に合う経路がありません。",
   "journeyErrorNoLastConnection": "現在の条件で利用できる終電の接続がありません。",
   "journeyErrorRealtimeNotApplicableToTemporalQuery": "選択した時間にはリアルタイム情報を適用できません。",
+  "journeyErrorTemporalQueryTooComplex": "検索時間の範囲を狭めてください。",
   "journeyErrorRaptorFrontierCapacityExceeded": "経路候補を安全に計算できませんでした。",
   "journeyErrorJourneyProfileTimeout": "時間帯別の経路検索がタイムアウトしました。もう一度検索してください。",
   "journeyErrorInvalidJourneySessionRequest": "経路検索の認証リクエストを確認できません。",

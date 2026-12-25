@@ -782,6 +782,8 @@ String _journeyFailureMessageOf(
     'journeyErrorNoLastConnection' => l10n.journeyErrorNoLastConnection,
     'journeyErrorRealtimeNotApplicableToTemporalQuery' =>
       l10n.journeyErrorRealtimeNotApplicableToTemporalQuery,
+    'journeyErrorTemporalQueryTooComplex' =>
+      l10n.journeyErrorTemporalQueryTooComplex,
     'journeyErrorRaptorFrontierCapacityExceeded' =>
       l10n.journeyErrorRaptorFrontierCapacityExceeded,
     'journeyErrorJourneyProfileTimeout' =>

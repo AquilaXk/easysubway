@@ -3353,6 +3353,9 @@ class AppLocalizationsKo extends AppLocalizations {
       '선택한 시간에는 실시간 정보를 적용할 수 없어요.';
 
   @override
+  String get journeyErrorTemporalQueryTooComplex => '검색 시간 범위를 줄여 주세요.';
+
+  @override
   String get journeyErrorRaptorFrontierCapacityExceeded =>
       '경로 후보를 안전하게 계산하지 못했어요.';
 

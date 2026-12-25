@@ -951,6 +951,7 @@
   "journeyErrorNoRouteArrivingByDeadline": "No route arrives by the selected time.",
   "journeyErrorNoLastConnection": "No last-train connection is available for these conditions.",
   "journeyErrorRealtimeNotApplicableToTemporalQuery": "Live info can't be applied to the selected time.",
+  "journeyErrorTemporalQueryTooComplex": "Please narrow the search time range.",
   "journeyErrorRaptorFrontierCapacityExceeded": "Couldn't safely calculate route candidates.",
   "journeyErrorJourneyProfileTimeout": "The time-based route search timed out. Please search again.",
   "journeyErrorInvalidJourneySessionRequest": "Couldn't check the route search authentication request.",

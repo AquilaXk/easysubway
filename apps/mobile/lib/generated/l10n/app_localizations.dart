@@ -5864,6 +5864,12 @@ abstract class AppLocalizations {
   /// **'선택한 시간에는 실시간 정보를 적용할 수 없어요.'**
   String get journeyErrorRealtimeNotApplicableToTemporalQuery;
 
+  /// No description provided for @journeyErrorTemporalQueryTooComplex.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색 시간 범위를 줄여 주세요.'**
+  String get journeyErrorTemporalQueryTooComplex;
+
   /// No description provided for @journeyErrorRaptorFrontierCapacityExceeded.
   ///
   /// In ko, this message translates to:

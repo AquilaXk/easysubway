@@ -26,13 +26,10 @@ const _operationSpecificArbKeys = <String, String>{
       'journeyErrorInvalidStationTimetableRequest',
 };
 
-/// 현재 프로덕션 view model switch와 4개 언어 ARB에 미등록된 계약 키 목록.
+/// 현재 프로덕션 view model switch와 4개 언어 ARB에 미등록된 계약 키 기준선(빈 집합).
 ///
-/// 새 미등록 키가 생기면 실패하고, 기존 미등록 키가 view model·ARB에 등록되면
-/// 이 기준선에서 지우도록 양방향 집합 일치로 검증한다.
-const _knownUnregisteredMobileResourceKeys = <String>{
-  'journeyErrorTemporalQueryTooComplex',
-};
+/// 새 미등록 키가 생기면 즉시 실패하도록 양방향 집합 일치로 검증한다.
+const _knownUnregisteredMobileResourceKeys = <String>{};
 
 final _hangulPattern = RegExp(r'[가-힣]');
 
@@ -215,6 +212,18 @@ void main() {
         staleSwitchKeys,
         isEmpty,
         reason: '계약에 없는 죽은 switch 키가 view model에 남아 있다: $staleSwitchKeys',
+      );
+
+      final mismatchedSwitchTargets = viewModelSwitchMap.entries
+          .where((entry) => entry.key != entry.value)
+          .map((entry) => '${entry.key} => l10n.${entry.value}')
+          .toList();
+      expect(
+        mismatchedSwitchTargets,
+        isEmpty,
+        reason:
+            'view model switch가 자신의 mobileResourceKey와 다른 ARB getter에 연결됐다: '
+            '$mismatchedSwitchTargets',
       );
     });
 

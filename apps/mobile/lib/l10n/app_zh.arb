@@ -951,6 +951,7 @@
   "journeyErrorNoRouteArrivingByDeadline": "没有能在到达时间前抵达的路线。",
   "journeyErrorNoLastConnection": "当前条件下没有可用的末班车换乘。",
   "journeyErrorRealtimeNotApplicableToTemporalQuery": "所选时间无法应用实时信息。",
+  "journeyErrorTemporalQueryTooComplex": "请缩小搜索时间范围。",
   "journeyErrorRaptorFrontierCapacityExceeded": "无法安全计算候选路线。",
   "journeyErrorJourneyProfileTimeout": "分时段路线搜索超时。请重新搜索。",
   "journeyErrorInvalidJourneySessionRequest": "无法确认路线搜索认证请求。",
