@@ -11,13 +11,16 @@ import { assertFailureReportLast, assertNoExpressionInRunScripts, ifCondition, l
 
 const FILE = "current-capital-topology-registration.yml";
 const { yml, workflow, job, steps, step } = loadWorkflow(path.resolve(import.meta.dirname, "../.."), FILE);
-const WRITES = "${{ steps.decision.outputs.state == 'REGISTER' || steps.decision.outputs.state == 'RECOVER_CLAIM' }}";
+const WRITES = "${{ steps.decision.outputs.state == 'REGISTER' || steps.decision.outputs.state == 'RECOVER_CLAIM' || steps.repair.outputs.changed == 'true' }}";
 
-test("트리거: 수도권 topology 활성화 산출 경로 push, 정기 복구 실행, 사람 dispatch(복구 run 입력 유지)", () => {
+test("트리거: 수도권 topology 활성화 산출 경로와 인천 원천 snapshot 경로 push, 정기 복구 실행, 사람 dispatch(복구 run 입력 유지)", () => {
   assert.deepEqual(workflow.on.push, {
     branches: ["main"],
     paths: [
       "tools/datapack/sources/capital-route-topology-*.json",
+      "tools/datapack/sources/incheon-transit-station-info-*.json",
+      "tools/datapack/sources/incheon-line1-train-timetable-*.json",
+      "tools/datapack/sources/incheon-line2-train-timetable-*.json",
       "tools/datapack/release/capital-topology-reverification-*.json",
     ],
   });
@@ -64,6 +67,26 @@ test("게시·복구·직접 push는 REGISTER 또는 RECOVER_CLAIM일 때만 돌
   assert.equal(ifCondition(step("Commit and push registration outputs directly to main")), WRITES);
   assert.doesNotMatch(yml, /inputs\.recovery_run_id == ''/u);
   assert.doesNotMatch(yml, /inputs\.recovery_run_id != ''/u);
+});
+
+test("REGISTERED 판정에서는 인천 원천 원문 객체를 검증·복구하고, 변경 파일이 있을 때만 push한다", () => {
+  const repair = step("Verify and repair Incheon source raw objects");
+  assert.equal(repair.id, "repair");
+  assert.equal(ifCondition(repair), "${{ steps.decision.outputs.state == 'REGISTERED' }}");
+  assert.deepEqual(repair.env, {
+    EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}",
+  });
+  assert.ok(repair.run.includes("node tools/datapack/register-incheon-datapack-sources.mjs --write --skip-registered-heads --forbid-policy-change"));
+  assert.ok(repair.run.includes('if [[ -n "$(git status --porcelain=v1)" ]]; then'));
+  assert.ok(repair.run.includes('echo "changed=true" >> "${GITHUB_OUTPUT}"'));
+  assert.ok(repair.run.includes('echo "changed=false" >> "${GITHUB_OUTPUT}"'));
+  assert.doesNotMatch(yml, /echo[^\n]*EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL/u);
+  assert.doesNotMatch(yml, /printenv[^\n]*EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL/u);
+  const all = steps();
+  const repairIndex = all.findIndex(({ name }) => name === "Verify and repair Incheon source raw objects");
+  const publishIndex = all.findIndex(({ name }) => name === "Publish and register once");
+  const commitIndex = all.findIndex(({ name }) => name === "Commit and push registration outputs directly to main");
+  assert.ok(publishIndex < repairIndex && repairIndex < commitIndex);
 });
 
 test("복구 run id는 판정 결과에서만 받고, producer run의 이벤트는 dispatch·push·schedule을 받는다", () => {

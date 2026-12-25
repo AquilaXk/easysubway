@@ -25,6 +25,35 @@ export async function publishSourceRawObject({ sourcePath, sha256, sizeBytes, ta
   }
 }
 
+/**
+ * 기존 원문 객체를 발행 검증과 같은 GET 본문·크기·sha256 규칙으로 확인한다.
+ * 객체가 확실히 없을 때만 false를 돌려주고, 읽기 실패나 내용 불일치는 발행 검증 실패로 던진다.
+ */
+export async function verifySourceRawObject({ sourcePath, sha256, sizeBytes, target, baseUrl, client, label }) {
+  const storage = client ?? preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody: false });
+  const object = { objectKey: target.objectKey, sourcePath: path.basename(sourcePath), sha256, sizeBytes };
+  let readCompleted = false;
+  let exists = false;
+  try {
+    await publishImmutableObjectPlan({
+      root: path.dirname(sourcePath),
+      plan: { steps: [{ type: "verify-immutable-bundle-object", ...object }] },
+      client: {
+        readObject: async (...args) => {
+          const stored = await storage.readObject(...args);
+          readCompleted = true;
+          exists = stored?.exists === true;
+          return stored;
+        },
+      },
+    });
+    return true;
+  } catch {
+    if (readCompleted && !exists) return false;
+    throw new Error(`${label} OCI verification failed`);
+  }
+}
+
 const RECEIPT_KEYS = [
   "schemaVersion", "artifactKind", "sourceId", "snapshotId", "capturedAt", "rawObjectUri",
   "rawObjectSha256", "byteSize", "storedAt", "rawRetentionExpiresAt", "ociNamespace",

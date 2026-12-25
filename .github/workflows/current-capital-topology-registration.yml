@@ -11,6 +11,9 @@ on:
       - main
     paths:
       - tools/datapack/sources/capital-route-topology-*.json
+      - tools/datapack/sources/incheon-transit-station-info-*.json
+      - tools/datapack/sources/incheon-line1-train-timetable-*.json
+      - tools/datapack/sources/incheon-line2-train-timetable-*.json
       - tools/datapack/release/capital-topology-reverification-*.json
   schedule:
     - cron: "5 */2 * * *"
@@ -124,8 +127,21 @@ jobs:
           git fetch --no-tags origin main:refs/remotes/origin/main
           [[ "$(git rev-parse HEAD)" == "${REGISTRATION_MAIN_SHA}" && "$(git rev-parse origin/main)" == "${REGISTRATION_MAIN_SHA}" ]] || { echo "main changed before recovery registration" >&2; exit 1; }
           node tools/datapack/run-current-capital-route-topology-registration.mjs recover-published --repository-root "${GITHUB_WORKSPACE}" --source-operation-root "${REGISTRATION_SOURCE_OPERATION_ROOT}" --target-operation-root "${REGISTRATION_OPERATION_ROOT}" --expected-main-sha "${REGISTRATION_MAIN_SHA}" --expected-publication-operation-id "${RECOVERY_RUN_ID}"
+      - name: Verify and repair Incheon source raw objects
+        id: repair
+        if: ${{ steps.decision.outputs.state == 'REGISTERED' }}
+        env:
+          EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: ${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}
+        run: |
+          set -euo pipefail
+          node tools/datapack/register-incheon-datapack-sources.mjs --write --skip-registered-heads --forbid-policy-change
+          if [[ -n "$(git status --porcelain=v1)" ]]; then
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+          fi
       - name: Commit and push registration outputs directly to main
-        if: ${{ steps.decision.outputs.state == 'REGISTER' || steps.decision.outputs.state == 'RECOVER_CLAIM' }}
+        if: ${{ steps.decision.outputs.state == 'REGISTER' || steps.decision.outputs.state == 'RECOVER_CLAIM' || steps.repair.outputs.changed == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |

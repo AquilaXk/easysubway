@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
-import { publishSourceRawObject, validateSourceRawObjectReceipt } from "./lib/source-raw-object-publication.mjs";
+import { publishSourceRawObject, validateSourceRawObjectReceipt, verifySourceRawObject } from "./lib/source-raw-object-publication.mjs";
 import { requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
 import {
   buildAppendOnlyGovernancePolicyRegistration,
@@ -460,10 +460,41 @@ export async function publishAndRegisterIncheonDatapackSources({
     throw new Error("REGISTRATION_POLICY_CHANGE_REQUIRED: Incheon source governance policy changed");
   }
   const existingSnapshotIds = new Set(prepared.ledger.map((row) => row?.snapshotId));
-  const headsBySource = validateLineage(prepared.ledger).headsBySource;
+  const { headsBySource, chainsBySource } = validateLineage(prepared.ledger);
+  const rowBySnapshotId = new Map(prepared.ledger.map((row) => [row.snapshotId, row]));
   const itemsToRegister = [];
   for (const item of prepared.items) {
-    if (skipRegisteredHeads && headsBySource[item.spec.sourceId] === item.snapshotId) continue;
+    if (skipRegisteredHeads && headsBySource[item.spec.sourceId] === item.snapshotId) {
+      const headRow = rowBySnapshotId.get(item.snapshotId);
+      const target = receiptTargetFor({
+        sourceId: item.spec.sourceId,
+        capturedAt: item.snapshot.capturedAt,
+        rawObjectSha256: item.rawObjectSha256,
+        env,
+      });
+      const ledgerMatches = headRow?.rawObjectSha256 === item.rawObjectSha256
+        && headRow?.byteSize === item.snapshotBytes.length;
+      if (ledgerMatches) {
+        const objectVerified = await verifySourceRawObject({
+          sourcePath: item.snapshotFile,
+          sha256: item.rawObjectSha256,
+          sizeBytes: item.snapshotBytes.length,
+          target,
+          baseUrl: target.baseUrl,
+          client,
+          label: `${LABEL} (${item.spec.sourceId})`,
+        });
+        if (objectVerified) continue;
+      }
+      const chain = chainsBySource[item.spec.sourceId] ?? [];
+      const predecessorId = chain.length > 1 ? chain[chain.length - 2] : null;
+      itemsToRegister.push({
+        item,
+        replacesHeadSnapshotId: item.snapshotId,
+        previousRow: predecessorId ? rowBySnapshotId.get(predecessorId) ?? null : null,
+      });
+      continue;
+    }
     if (existingSnapshotIds.has(item.snapshotId)) {
       throw new Error(
         skipRegisteredHeads
@@ -471,13 +502,18 @@ export async function publishAndRegisterIncheonDatapackSources({
           : `${LABEL} snapshot is already registered: ${item.snapshotId}`,
       );
     }
-    itemsToRegister.push(item);
+    const previousHeadId = headsBySource[item.spec.sourceId];
+    itemsToRegister.push({
+      item,
+      replacesHeadSnapshotId: null,
+      previousRow: previousHeadId ? rowBySnapshotId.get(previousHeadId) ?? null : null,
+    });
   }
 
-  const rowBySnapshotId = new Map(prepared.ledger.map((row) => [row.snapshotId, row]));
   const addedRows = [];
+  const repairedRows = [];
 
-  for (const item of itemsToRegister) {
+  for (const { item, replacesHeadSnapshotId, previousRow } of itemsToRegister) {
     const target = receiptTargetFor({
       sourceId: item.spec.sourceId,
       capturedAt: item.snapshot.capturedAt,
@@ -509,8 +545,6 @@ export async function publishAndRegisterIncheonDatapackSources({
       objectKey: target.objectKey,
       contentType: "application/json",
     };
-    const previousHeadId = headsBySource[item.spec.sourceId];
-    const previousRow = previousHeadId ? rowBySnapshotId.get(previousHeadId) ?? null : null;
     const row = buildIncheonSnapshotLedgerRow({
       item,
       receipt,
@@ -520,10 +554,15 @@ export async function publishAndRegisterIncheonDatapackSources({
       previousRow,
       now: prepared.now,
     });
-    addedRows.push(row);
+    if (replacesHeadSnapshotId) repairedRows.push(row);
+    else addedRows.push(row);
   }
 
-  const nextLedger = [...prepared.ledger, ...addedRows];
+  const repairedBySnapshotId = new Map(repairedRows.map((row) => [row.snapshotId, row]));
+  const nextLedger = [
+    ...prepared.ledger.map((row) => repairedBySnapshotId.get(row.snapshotId) ?? row),
+    ...addedRows,
+  ];
   validateLineage(nextLedger);
   const nextLedgerBytes = jsonBytes(nextLedger);
 
@@ -549,6 +588,7 @@ export async function publishAndRegisterIncheonDatapackSources({
     ledger: nextLedger,
     ledgerBytes: nextLedgerBytes,
     addedRows,
+    repairedRows,
   };
 }
 
@@ -556,12 +596,16 @@ export { SPEC_BY_SOURCE_ID };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const writeFiles = process.argv.includes("--write");
+  const skipRegisteredHeads = process.argv.includes("--skip-registered-heads");
+  const forbidPolicyChange = process.argv.includes("--forbid-policy-change");
   const repositoryRoot = path.resolve(import.meta.dirname, "../..");
-  publishAndRegisterIncheonDatapackSources({ repositoryRoot, writeFiles })
-    .then(({ addedRows }) => {
+  publishAndRegisterIncheonDatapackSources({ repositoryRoot, writeFiles, skipRegisteredHeads, forbidPolicyChange })
+    .then(({ addedRows, repairedRows }) => {
       console.log(JSON.stringify({
         registeredSourceIds: addedRows.map(({ sourceId }) => sourceId),
         registeredSnapshotIds: addedRows.map(({ snapshotId }) => snapshotId),
+        repairedSourceIds: repairedRows.map(({ sourceId }) => sourceId),
+        repairedSnapshotIds: repairedRows.map(({ snapshotId }) => snapshotId),
       }));
     })
     .catch((error) => {

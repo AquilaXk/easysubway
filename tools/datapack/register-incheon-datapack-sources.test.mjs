@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -194,4 +195,147 @@ test("registerIncheonDatapackSources는 OCI 원본 발행·영수증 검증·원
     }),
     /Incheon source snapshot freshness is not current/u,
   );
+});
+
+async function registeredIncheonFixture() {
+  const [inventoryBytes, governanceBytes, freshnessBytes, ledgerBytes] = await Promise.all([
+    readFile(path.join(root, "tools/datapack/source-inventory.json")),
+    readFile(path.join(root, "tools/datapack/source-governance-policy.json")),
+    readFile(path.join(root, "release/product-gates/datapack-freshness-sla.json")),
+    readFile(path.join(root, "tools/datapack/release/source-snapshots.json")),
+  ]);
+  const parsedInventory = JSON.parse(inventoryBytes);
+  const maxCapturedMillis = Math.max(...INCHEON_DATAPACK_SOURCE_SPECS.map((spec) => (
+    Date.parse(parsedInventory.sources.find(({ id }) => id === spec.sourceId)[spec.admissionKind].capturedAt)
+  )));
+  const baseLedger = JSON.parse(ledgerBytes).filter((row) => !INCHEON_DATAPACK_SOURCE_IDS.includes(row.sourceId));
+  const storedObjects = new Map();
+  const puts = [];
+  const reads = [];
+  const client = {
+    async putObjectIfAbsent(objectKey, bytes) {
+      puts.push(objectKey);
+      if (storedObjects.has(objectKey)) return false;
+      storedObjects.set(objectKey, Buffer.from(bytes));
+      return true;
+    },
+    async readObject(objectKey) {
+      reads.push(objectKey);
+      const body = storedObjects.get(objectKey);
+      return body ? { exists: true, body: Buffer.from(body) } : { exists: false };
+    },
+  };
+  const env = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: TEST_PAR_BASE_URL };
+  const now = new Date(maxCapturedMillis + 3_600_000);
+  const registered = await publishAndRegisterIncheonDatapackSources({
+    repositoryRoot: root,
+    inventoryBytes,
+    governanceBytes,
+    freshnessBytes,
+    ledgerBytes: Buffer.from(`${JSON.stringify(baseLedger, null, 2)}\n`),
+    env,
+    client,
+    now,
+    writeFiles: false,
+  });
+  return { freshnessBytes, storedObjects, puts, reads, client, env, now, registered };
+}
+
+async function callSkipRegisteredHeads(fixture, repositoryRoot = root) {
+  return publishAndRegisterIncheonDatapackSources({
+    repositoryRoot,
+    inventoryBytes: fixture.registered.inventoryBytes,
+    governanceBytes: fixture.registered.governanceBytes,
+    freshnessBytes: fixture.freshnessBytes,
+    ledgerBytes: fixture.registered.ledgerBytes,
+    env: fixture.env,
+    client: fixture.client,
+    now: fixture.now,
+    writeFiles: false,
+    skipRegisteredHeads: true,
+    forbidPolicyChange: true,
+  });
+}
+
+test("등록된 head snapshot의 해시·크기가 원장과 다르면 재발행하고 원장 행을 갱신한다", async (t) => {
+  const fixture = await registeredIncheonFixture();
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), "incheon-source-head-"));
+  t.after(() => rm(tempRoot, { recursive: true, force: true }));
+  const inventory = JSON.parse(fixture.registered.inventoryBytes);
+  const snapshots = INCHEON_DATAPACK_SOURCE_SPECS.map((spec) => {
+    const source = inventory.sources.find(({ id }) => id === spec.sourceId);
+    const evidence = source[spec.admissionKind];
+    return { sourceId: spec.sourceId, snapshotId: evidence.snapshotId, relativePath: evidence.snapshotPath };
+  });
+  for (const { relativePath } of snapshots) {
+    const destination = path.join(tempRoot, relativePath);
+    await mkdir(path.dirname(destination), { recursive: true });
+    await copyFile(path.join(root, relativePath), destination);
+  }
+  const changed = snapshots.find(({ sourceId }) => sourceId === "incheon-transit-station-info");
+  const changedPath = path.join(tempRoot, changed.relativePath);
+  const changedBytes = Buffer.concat([await readFile(changedPath), Buffer.from("\n")]);
+  await writeFile(changedPath, changedBytes);
+  const changedSha256 = sha256(changedBytes);
+  const beforePuts = fixture.puts.length;
+
+  const result = await callSkipRegisteredHeads(fixture, tempRoot);
+
+  assert.equal(result.addedRows.length, 0);
+  assert.equal(result.repairedRows.length, 1);
+  assert.equal(result.repairedRows[0].sourceId, changed.sourceId);
+  assert.equal(result.repairedRows[0].snapshotId, changed.snapshotId);
+  assert.equal(result.repairedRows[0].rawObjectSha256, changedSha256);
+  assert.equal(result.repairedRows[0].byteSize, changedBytes.length);
+  assert.match(result.repairedRows[0].rawObjectUri, new RegExp(changedSha256, "u"));
+  assert.equal(fixture.puts.length - beforePuts, 1);
+  assert.deepEqual(
+    fixture.storedObjects.get(result.repairedRows[0].rawObjectUri.replace("oci://axvym6vk8g7i/easysubway-datapacks/", "")),
+    changedBytes,
+  );
+  const changedHead = terminalHead(changed.sourceId, result.ledger);
+  assert.equal(changedHead.rawObjectSha256, changedSha256);
+  assert.equal(changedHead.byteSize, changedBytes.length);
+  assert.equal(changedHead.rawObjectUri, result.repairedRows[0].rawObjectUri);
+  for (const spec of INCHEON_DATAPACK_SOURCE_SPECS.filter(({ sourceId }) => sourceId !== changed.sourceId)) {
+    assert.deepEqual(
+      terminalHead(spec.sourceId, result.ledger),
+      terminalHead(spec.sourceId, fixture.registered.ledger),
+    );
+  }
+});
+
+test("등록된 head 원문 객체가 없으면 재발행·검증하고 원장을 바꾸지 않는다", async () => {
+  const fixture = await registeredIncheonFixture();
+  const sourceId = "incheon-line1-train-timetable";
+  const head = terminalHead(sourceId, fixture.registered.ledger);
+  const objectKey = head.rawObjectUri.replace("oci://axvym6vk8g7i/easysubway-datapacks/", "");
+  const expectedBytes = fixture.storedObjects.get(objectKey);
+  assert.ok(expectedBytes);
+  fixture.storedObjects.delete(objectKey);
+  const beforePuts = fixture.puts.length;
+
+  const result = await callSkipRegisteredHeads(fixture);
+
+  assert.equal(result.addedRows.length, 0);
+  assert.equal(result.repairedRows.length, 1);
+  assert.equal(result.repairedRows[0].snapshotId, head.snapshotId);
+  assert.ok(result.ledgerBytes.equals(fixture.registered.ledgerBytes));
+  assert.equal(fixture.puts.length - beforePuts, 1);
+  assert.deepEqual(fixture.storedObjects.get(objectKey), expectedBytes);
+});
+
+test("등록된 head snapshot의 해시·크기와 원문 객체가 일치하면 재발행 없이 건너뛴다", async () => {
+  const fixture = await registeredIncheonFixture();
+  const beforePuts = fixture.puts.length;
+  const beforeReads = fixture.reads.length;
+
+  const result = await callSkipRegisteredHeads(fixture);
+
+  assert.equal(result.addedRows.length, 0);
+  assert.equal(result.repairedRows.length, 0);
+  assert.ok(result.ledgerBytes.equals(fixture.registered.ledgerBytes));
+  assert.ok(result.inventoryBytes.equals(fixture.registered.inventoryBytes));
+  assert.equal(fixture.puts.length, beforePuts);
+  assert.equal(fixture.reads.length - beforeReads, 3);
 });

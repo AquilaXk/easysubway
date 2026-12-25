@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { publishSourceRawObject, validateSourceRawObjectReceipt } from "./source-raw-object-publication.mjs";
+import { publishSourceRawObject, validateSourceRawObjectReceipt, verifySourceRawObject } from "./source-raw-object-publication.mjs";
 
 test("source raw publication performs one immutable PUT and GET without adopting an existing object", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "source-raw-publication-"));
@@ -27,6 +27,29 @@ test("source raw publication performs one immutable PUT and GET without adopting
     options.client.putObjectIfAbsent = async () => { calls.push("PUT"); return false; };
     await assert.rejects(publishSourceRawObject(options), /^Error: Test source OCI publication failed$/u);
     assert.deepEqual(calls, ["PUT"]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("source raw verification distinguishes a missing object from mismatched content and read failure", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "source-raw-verify-"));
+  try {
+    const bytes = Buffer.from('{"fixtureClass":"TEST_ONLY"}\n');
+    const sourcePath = path.join(root, "snapshot.json");
+    await writeFile(sourcePath, bytes);
+    const options = {
+      sourcePath, sha256: createHash("sha256").update(bytes).digest("hex"), sizeBytes: bytes.length,
+      target: { objectKey: "test-only/snapshot.json" }, label: "Test source",
+    };
+    await assert.doesNotReject(verifySourceRawObject({ ...options, client: { readObject: async () => ({ exists: true, body: bytes }) } }));
+    assert.equal(await verifySourceRawObject({ ...options, client: { readObject: async () => ({ exists: false }) } }), false);
+    await assert.rejects(
+      verifySourceRawObject({ ...options, client: { readObject: async () => ({ exists: true, body: Buffer.from("tampered") }) } }),
+      /^Error: Test source OCI verification failed$/u,
+    );
+    await assert.rejects(
+      verifySourceRawObject({ ...options, client: { readObject: async () => { throw new Error("network"); } } }),
+      /^Error: Test source OCI verification failed$/u,
+    );
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

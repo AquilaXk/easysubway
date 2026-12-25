@@ -130,7 +130,10 @@ export async function runCurrentCapitalRouteTopologyRegistration({
     readOptionalJson(path.join(repository, "tools/datapack/source-inventory.json")),
     readOptionalJson(path.join(repository, "tools/datapack/release/source-snapshots.json")),
   ]);
-  if (hasPendingIncheonAdmissions(postInventory, postLedger)) {
+  const hasCompleteIncheonSources = Array.isArray(postInventory?.sources)
+    && INCHEON_DATAPACK_SOURCE_SPECS.every((spec) => postInventory.sources.some(({ id }) => id === spec.sourceId));
+  if (Array.isArray(postLedger) && hasCompleteIncheonSources
+    && (result !== null || hasPendingIncheonAdmissions(postInventory, postLedger))) {
     if (result === null) {
       await exactMain({ repositoryRoot: repository, expectedMainSha, expectedHeadSha });
     }

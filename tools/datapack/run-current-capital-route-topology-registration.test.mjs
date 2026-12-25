@@ -28,6 +28,36 @@ test("runs protected admission, create-once publication, and registration in ord
   });
   assert.deepEqual(calls, ["admission", "publish", "register"]); assert.deepEqual(result, { status: "PASS", sourceId: "capital-route-topology", snapshotId: "capital-route-topology-20260904", targets: TARGETS });
 });
+test("capital topology 등록 뒤 인천 원천이 이미 등록 상태여도 원문 객체 가드를 호출한다", async (t) => {
+  const f = await fixture(); t.after(() => rm(f.base, { recursive: true, force: true }));
+  const bytes = Buffer.from('{"sourceId":"capital-route-topology"}\n'); const calls = [];
+  const incheonInventory = { sources: [
+    { id: "incheon-transit-station-info", topologyAdmissionEvidence: { snapshotId: "i1" } },
+    { id: "incheon-line1-train-timetable", scheduleAdmissionEvidence: { snapshotId: "i2" } },
+    { id: "incheon-line2-train-timetable", scheduleAdmissionEvidence: { snapshotId: "i3" } },
+  ] };
+  const incheonLedger = [
+    { sourceId: "incheon-transit-station-info", snapshotId: "i1" },
+    { sourceId: "incheon-line1-train-timetable", snapshotId: "i2" },
+    { sourceId: "incheon-line2-train-timetable", snapshotId: "i3" },
+  ];
+  const result = await runCurrentCapitalRouteTopologyRegistration({ repositoryRoot: f.repositoryRoot, operationRoot: f.operationRoot, expectedMainSha: SHA, now: new Date("2026-09-04T00:00:00.000Z"),
+    readAdmission: async () => ({ sourceId: "capital-route-topology", snapshotId: "capital-route-topology-20260904", topologyBytes: bytes }),
+    publish: async ({ receiptPath }) => { await writeFile(receiptPath, JSON.stringify({ sourceId: "capital-route-topology", snapshotId: "capital-route-topology-20260904", rawObjectSha256: digest(bytes) })); },
+    register: async () => {
+      await writeFile(path.join(f.repositoryRoot, "tools/datapack/source-inventory.json"), `${JSON.stringify(incheonInventory)}\n`);
+      await writeFile(path.join(f.repositoryRoot, "tools/datapack/release/source-snapshots.json"), `${JSON.stringify(incheonLedger)}\n`);
+      return { targets: TARGETS };
+    },
+    registerIncheon: async (options) => { calls.push(options); return { addedRows: [], repairedRows: [] }; },
+    exactMain: async () => ({}),
+  });
+  assert.equal(result.status, "PASS");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].skipRegisteredHeads, true);
+  assert.equal(calls[0].forbidPolicyChange, true);
+  assert.equal(calls[0].writeFiles, true);
+});
 test("does not register after publication failure", async (t) => {
   const f = await fixture(); t.after(() => rm(f.base, { recursive: true, force: true }));
   let registered = false;
