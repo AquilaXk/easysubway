@@ -30,13 +30,14 @@ Future<void> showEasySubwayRegionMenu({
   required String selectedRegion,
   required ValueChanged<String> onRegionSelected,
 }) async {
+  final l10n = triggerContext.l10n;
   final available = regions.isEmpty
-      ? const [
-          EasySubwayRegionMenuItem(id: '수도권', label: '수도권'),
-          EasySubwayRegionMenuItem(id: '부산', label: '부산'),
-          EasySubwayRegionMenuItem(id: '대구', label: '대구'),
-          EasySubwayRegionMenuItem(id: '광주', label: '광주'),
-          EasySubwayRegionMenuItem(id: '대전', label: '대전'),
+      ? [
+          EasySubwayRegionMenuItem(id: '수도권', label: l10n.regionNameCapital),
+          EasySubwayRegionMenuItem(id: '부산', label: l10n.regionNameBusan),
+          EasySubwayRegionMenuItem(id: '대구', label: l10n.regionNameDaegu),
+          EasySubwayRegionMenuItem(id: '광주', label: l10n.regionNameGwangju),
+          EasySubwayRegionMenuItem(id: '대전', label: l10n.regionNameDaejeon),
         ]
       : regions;
 
@@ -54,7 +55,7 @@ Future<void> showEasySubwayRegionMenu({
   await showGeneralDialog<void>(
     context: triggerContext,
     barrierDismissible: true,
-    barrierLabel: triggerContext.l10n.regionMenuCloseBarrier,
+    barrierLabel: l10n.regionMenuCloseBarrier,
     barrierColor: const Color(0x99000000),
     pageBuilder: (context, animation, secondaryAnimation) {
       // #404: 큰 글자에서 행이 자라도 패널은 트리거 아래 남은 화면 높이(하단

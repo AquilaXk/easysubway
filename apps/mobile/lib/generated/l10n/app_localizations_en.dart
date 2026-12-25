@@ -310,6 +310,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get regionMenuCloseBarrier => 'Close region menu';
 
   @override
+  String get regionNameCapital => 'Capital Area';
+
+  @override
+  String get regionNameBusan => 'Busan';
+
+  @override
+  String get regionNameDaegu => 'Daegu';
+
+  @override
+  String get regionNameGwangju => 'Gwangju';
+
+  @override
+  String get regionNameDaejeon => 'Daejeon';
+
+  @override
   String get networkMapPopoverRealtime => 'Live';
 
   @override

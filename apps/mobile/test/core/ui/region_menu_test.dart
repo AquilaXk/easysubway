@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/ui/region_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -166,6 +167,96 @@ void main() {
 
     expect(find.byType(EasySubwayRegionMenuPanel), findsOneWidget);
     expect(find.text('수도권'), findsWidgets);
+  });
+
+  group('빈 목록 폴백 권역명이 4개 로케일을 따른다', () {
+    const expectedByLocale = <String, List<EasySubwayRegionMenuItem>>{
+      'ko': [
+        EasySubwayRegionMenuItem(id: '수도권', label: '수도권'),
+        EasySubwayRegionMenuItem(id: '부산', label: '부산'),
+        EasySubwayRegionMenuItem(id: '대구', label: '대구'),
+        EasySubwayRegionMenuItem(id: '광주', label: '광주'),
+        EasySubwayRegionMenuItem(id: '대전', label: '대전'),
+      ],
+      'en': [
+        EasySubwayRegionMenuItem(id: '수도권', label: 'Capital Area'),
+        EasySubwayRegionMenuItem(id: '부산', label: 'Busan'),
+        EasySubwayRegionMenuItem(id: '대구', label: 'Daegu'),
+        EasySubwayRegionMenuItem(id: '광주', label: 'Gwangju'),
+        EasySubwayRegionMenuItem(id: '대전', label: 'Daejeon'),
+      ],
+      'ja': [
+        EasySubwayRegionMenuItem(id: '수도권', label: '首都圏'),
+        EasySubwayRegionMenuItem(id: '부산', label: '釜山'),
+        EasySubwayRegionMenuItem(id: '대구', label: '大邱'),
+        EasySubwayRegionMenuItem(id: '광주', label: '光州'),
+        EasySubwayRegionMenuItem(id: '대전', label: '大田'),
+      ],
+      'zh': [
+        EasySubwayRegionMenuItem(id: '수도권', label: '首都圈'),
+        EasySubwayRegionMenuItem(id: '부산', label: '釜山'),
+        EasySubwayRegionMenuItem(id: '대구', label: '大邱'),
+        EasySubwayRegionMenuItem(id: '광주', label: '光州'),
+        EasySubwayRegionMenuItem(id: '대전', label: '大田'),
+      ],
+    };
+
+    for (final entry in expectedByLocale.entries) {
+      final localeCode = entry.key;
+      final expectedRegions = entry.value;
+
+      for (final textScale in const [1.0, 2.0]) {
+        testWidgets('$localeCode 로케일·글자 배율 $textScale에서 빈 목록 폴백 5개 권역이 현지화되고 '
+            '원본 키로 선택된다', (tester) async {
+          String? selected;
+          await _openRegionMenuAtTextScale(
+            tester,
+            screenSize: _portraitPhone,
+            textScaler: TextScaler.linear(textScale),
+            regions: const [],
+            locale: Locale(localeCode),
+            onRegionSelected: (id) => selected = id,
+          );
+
+          expect(tester.takeException(), isNull);
+          _expectPanelInsideScreen(tester, _portraitPhone);
+          _expectEveryRegionLabelFullyVisible(tester, expectedRegions);
+          _expectSelectedCheckmarkVisible(
+            tester,
+            screenWidth: _portraitPhone.width,
+          );
+
+          final selectedRow = find.byKey(
+            const ValueKey('networkMapRegionMenuRow_수도권'),
+          );
+          final labelRect = tester.getRect(
+            find.descendant(
+              of: selectedRow,
+              matching: find.text(expectedRegions.first.label),
+            ),
+          );
+          final checkRect = tester.getRect(
+            find.descendant(
+              of: selectedRow,
+              matching: find.byKey(const Key('regionSelectedCheckmark')),
+            ),
+          );
+          expect(
+            checkRect.left - labelRect.right,
+            greaterThanOrEqualTo(8.0),
+            reason: '$localeCode 선택 행에서 체크 아이콘과 권역명 간격이 8dp 이상이어야 한다',
+          );
+
+          await tester.tap(
+            find.byKey(const ValueKey('networkMapRegionMenuRow_부산')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(selected, '부산');
+          expect(find.byType(EasySubwayRegionMenuPanel), findsNothing);
+        });
+      }
+    }
   });
 
   group('#404 큰 글자 설정에서 권역명이 잘리지 않는다', () {
@@ -451,6 +542,7 @@ Future<void> _openRegionMenuAtTextScale(
   required Size screenSize,
   required TextScaler textScaler,
   required List<EasySubwayRegionMenuItem> regions,
+  Locale? locale,
   double bottomInset = 0,
   ValueChanged<String>? onRegionSelected,
 }) async {
@@ -464,6 +556,13 @@ Future<void> _openRegionMenuAtTextScale(
 
   await tester.pumpWidget(
     MaterialApp(
+      locale: locale,
+      localizationsDelegates: locale == null
+          ? null
+          : AppLocalizations.localizationsDelegates,
+      supportedLocales: locale == null
+          ? const [Locale('en', 'US')]
+          : AppLocalizations.supportedLocales,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: textScaler),
         child: child!,

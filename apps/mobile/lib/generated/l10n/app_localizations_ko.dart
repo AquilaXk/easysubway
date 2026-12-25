@@ -302,6 +302,21 @@ class AppLocalizationsKo extends AppLocalizations {
   String get regionMenuCloseBarrier => '지역 메뉴 닫기';
 
   @override
+  String get regionNameCapital => '수도권';
+
+  @override
+  String get regionNameBusan => '부산';
+
+  @override
+  String get regionNameDaegu => '대구';
+
+  @override
+  String get regionNameGwangju => '광주';
+
+  @override
+  String get regionNameDaejeon => '대전';
+
+  @override
   String get networkMapPopoverRealtime => '실시간';
 
   @override

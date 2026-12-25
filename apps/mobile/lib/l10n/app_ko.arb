@@ -181,6 +181,11 @@
     }
   },
   "regionMenuCloseBarrier": "지역 메뉴 닫기",
+  "regionNameCapital": "수도권",
+  "regionNameBusan": "부산",
+  "regionNameDaegu": "대구",
+  "regionNameGwangju": "광주",
+  "regionNameDaejeon": "대전",
   "networkMapPopoverRealtime": "실시간",
   "networkMapPopoverTimetable": "전체 시간표",
   "networkMapPopoverDetail": "상세",

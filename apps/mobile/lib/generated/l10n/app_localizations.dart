@@ -637,6 +637,36 @@ abstract class AppLocalizations {
   /// **'지역 메뉴 닫기'**
   String get regionMenuCloseBarrier;
 
+  /// No description provided for @regionNameCapital.
+  ///
+  /// In ko, this message translates to:
+  /// **'수도권'**
+  String get regionNameCapital;
+
+  /// No description provided for @regionNameBusan.
+  ///
+  /// In ko, this message translates to:
+  /// **'부산'**
+  String get regionNameBusan;
+
+  /// No description provided for @regionNameDaegu.
+  ///
+  /// In ko, this message translates to:
+  /// **'대구'**
+  String get regionNameDaegu;
+
+  /// No description provided for @regionNameGwangju.
+  ///
+  /// In ko, this message translates to:
+  /// **'광주'**
+  String get regionNameGwangju;
+
+  /// No description provided for @regionNameDaejeon.
+  ///
+  /// In ko, this message translates to:
+  /// **'대전'**
+  String get regionNameDaejeon;
+
   /// No description provided for @networkMapPopoverRealtime.
   ///
   /// In ko, this message translates to:

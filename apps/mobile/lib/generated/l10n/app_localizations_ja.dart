@@ -302,6 +302,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get regionMenuCloseBarrier => '地域メニューを閉じる';
 
   @override
+  String get regionNameCapital => '首都圏';
+
+  @override
+  String get regionNameBusan => '釜山';
+
+  @override
+  String get regionNameDaegu => '大邱';
+
+  @override
+  String get regionNameGwangju => '光州';
+
+  @override
+  String get regionNameDaejeon => '大田';
+
+  @override
   String get networkMapPopoverRealtime => 'リアルタイム';
 
   @override

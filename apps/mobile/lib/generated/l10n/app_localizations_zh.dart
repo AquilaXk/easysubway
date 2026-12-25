@@ -300,6 +300,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get regionMenuCloseBarrier => '关闭地区菜单';
 
   @override
+  String get regionNameCapital => '首都圈';
+
+  @override
+  String get regionNameBusan => '釜山';
+
+  @override
+  String get regionNameDaegu => '大邱';
+
+  @override
+  String get regionNameGwangju => '光州';
+
+  @override
+  String get regionNameDaejeon => '大田';
+
+  @override
   String get networkMapPopoverRealtime => '实时';
 
   @override
