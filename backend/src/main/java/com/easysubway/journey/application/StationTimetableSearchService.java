@@ -58,7 +58,6 @@ public final class StationTimetableSearchService {
 		}
 		SourceIdentity source = sourceIdentity(snapshot.sourceIdentity());
 		StationTimetableIndex index = snapshot.index();
-		RouteTimetable timetable = index.timetable();
 		if (snapshot.canonicalStationLines() == null) {
 			throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 		}
@@ -82,20 +81,20 @@ public final class StationTimetableSearchService {
 		Set<String> servingServiceIds = new HashSet<>();
 		for (DepartureCandidate candidate : candidates) servingServiceIds.add(candidate.trip().serviceId());
 		LocalDate referenceDate = selectorServiceDate(request.selector());
-		DayType resolvedDayType = resolveDayType(timetable, referenceDate, servingServiceIds);
+		DayType resolvedDayType = resolveDayType(index, referenceDate, servingServiceIds);
 		if (!(request.selector() instanceof Selector.NextDeparturesSelector)) {
-			requireHolidayCalendarCoverage(timetable, referenceDate, servingServiceIds, resolvedDayType);
+			requireHolidayCalendarCoverage(index, referenceDate, servingServiceIds, resolvedDayType);
 		}
 		if (request.selector() instanceof Selector.DayTypeSelector dayType
 			&& dayType.dayType() != resolvedDayType) {
 			throw failure(Failure.INVALID_JOURNEY_REQUEST);
 		}
-		List<Departure> selected = select(candidates, timetable, request.selector());
+		List<Departure> selected = select(candidates, index, request.selector());
 		if (request.selector() instanceof Selector.NextDeparturesSelector) {
 			// 다음 출발은 여러 서비스일에 걸치므로, 실제로 출발을 내는 서비스일마다 같은 기준을 적용한다.
 			for (LocalDate serviceDate : selected.stream().map(Departure::serviceDate).distinct().toList()) {
-				requireHolidayCalendarCoverage(timetable, serviceDate, servingServiceIds,
-					resolveDayType(timetable, serviceDate, servingServiceIds));
+				requireHolidayCalendarCoverage(index, serviceDate, servingServiceIds,
+					resolveDayType(index, serviceDate, servingServiceIds));
 			}
 		}
 		return new SearchResult(
@@ -149,7 +148,7 @@ public final class StationTimetableSearchService {
 					} catch (ArithmeticException exception) {
 						throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 					}
-					if (!validFrequencyInstance(index.stopsOfTrip(stop.tripId()), shift)) {
+					if (!validFrequencyInstance(tripStops, shift)) {
 						base = nextFrequencyBase(base, frequency.headwaySeconds());
 						continue;
 					}
@@ -195,14 +194,15 @@ public final class StationTimetableSearchService {
 
 	private static List<Departure> select(
 		List<DepartureCandidate> candidates,
-		RouteTimetable timetable,
+		StationTimetableIndex index,
 		Selector selector
 	) {
+		RouteTimetable timetable = index.timetable();
 		List<Departure> result = new ArrayList<>();
 		if (selector instanceof Selector.ServiceDateSelector serviceDate) {
-			appendForDate(result, candidates, timetable, serviceDate.serviceDate());
+			appendForDate(result, candidates, index, serviceDate.serviceDate());
 		} else if (selector instanceof Selector.DayTypeSelector dayType) {
-			appendForDate(result, candidates, timetable, dayType.referenceDate());
+			appendForDate(result, candidates, index, dayType.referenceDate());
 		} else {
 			Selector.NextDeparturesSelector next = (Selector.NextDeparturesSelector) selector;
 			LocalDate referenceDate = ServiceDayResolver.resolve(next.asOf()).serviceDate();
@@ -216,7 +216,7 @@ public final class StationTimetableSearchService {
 				last = timetable.feedEndDate();
 			}
 			for (LocalDate date = first; !date.isAfter(last); date = date.plusDays(1)) {
-				appendForDate(result, candidates, timetable, date);
+				appendForDate(result, candidates, index, date);
 			}
 			result.removeIf(value -> value.departureAt().isBefore(next.asOf()) || !value.departureAt().isBefore(until));
 			validateDepartureOrderAndIdentity(result);
@@ -236,13 +236,14 @@ public final class StationTimetableSearchService {
 	private static void appendForDate(
 		List<Departure> target,
 		List<DepartureCandidate> candidates,
-		RouteTimetable timetable,
+		StationTimetableIndex index,
 		LocalDate serviceDate
 	) {
+		RouteTimetable timetable = index.timetable();
 		if (timetable.feedEndDate() != null && serviceDate.isAfter(timetable.feedEndDate())) {
 			throw failure(Failure.TIMETABLE_STALE);
 		}
-		Set<String> activeServiceIds = activeServices(timetable, serviceDate);
+		Set<String> activeServiceIds = activeServices(index, serviceDate);
 		for (DepartureCandidate candidate : candidates) {
 			if (!activeServiceIds.contains(candidate.trip().serviceId())) continue;
 			Instant departureAt = serviceDate.atStartOfDay(SERVICE_ZONE)
@@ -255,18 +256,22 @@ public final class StationTimetableSearchService {
 		}
 	}
 
-	private static Set<String> activeServices(RouteTimetable timetable, LocalDate serviceDate) {
-		Map<String, Integer> exception = new HashMap<>();
-		for (ServiceCalendarDate date : timetable.serviceCalendarDates()) {
-			if (!serviceDate.equals(date.date()) || exception.put(date.serviceId(), date.exceptionType()) != null) {
-				if (serviceDate.equals(date.date())) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
+	private static Set<String> activeServices(StationTimetableIndex index, LocalDate serviceDate) {
+		if (index.hasInvalidCalendarTimezone()) {
+			throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
+		}
+		List<ServiceCalendarDate> dateExceptions = index.exceptionsOn(serviceDate);
+		Map<String, Integer> exception = HashMap.newHashMap(dateExceptions.size());
+		for (ServiceCalendarDate date : dateExceptions) {
+			if (exception.put(date.serviceId(), date.exceptionType()) != null) {
+				throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			}
 		}
 		Set<String> active = new HashSet<>();
-		for (ServiceCalendar calendar : timetable.serviceCalendars()) {
-			if (!SERVICE_ZONE.getId().equals(calendar.timezone())) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
+		DayOfWeek dayOfWeek = serviceDate.getDayOfWeek();
+		for (ServiceCalendar calendar : index.timetable().serviceCalendars()) {
 			if (!serviceDate.isBefore(calendar.startDate()) && !serviceDate.isAfter(calendar.endDate())
-				&& runsOn(calendar, serviceDate.getDayOfWeek())) {
+				&& runsOn(calendar, dayOfWeek)) {
 				active.add(calendar.serviceId());
 			}
 		}
@@ -289,34 +294,32 @@ public final class StationTimetableSearchService {
 	// 공휴일에 같은 열차를 쓰지만, 토요일은 번들의 달력 예외가 그 날을 공휴일로 표시할 때만 휴일 종류다. 평일·주말을
 	// 함께 도는 달력은 날짜 자체의 요일을 쓴다. 서로 다른 종류의 달력이 같은 날 함께 돌거나, 운행 중인 서비스의 달력이
 	// 없거나 종류를 정할 수 없으면 원천 불일치로 실패한다.
-	private static DayType resolveDayType(RouteTimetable timetable, LocalDate serviceDate, Set<String> servingServiceIds) {
+	private static DayType resolveDayType(
+		StationTimetableIndex index, LocalDate serviceDate, Set<String> servingServiceIds
+	) {
 		DayType civil = DayType.from(serviceDate);
 		// activeServices가 모든 달력의 시간대(Asia/Seoul)를 먼저 검사한다.
-		Set<String> active = new HashSet<>(activeServices(timetable, serviceDate));
-		Map<String, List<ServiceCalendar>> calendars = new HashMap<>();
-		for (ServiceCalendar calendar : timetable.serviceCalendars()) {
-			if (!servingServiceIds.contains(calendar.serviceId())) continue;
-			calendars.computeIfAbsent(calendar.serviceId(), ignored -> new ArrayList<>()).add(calendar);
-		}
+		Set<String> active = activeServices(index, serviceDate);
 		active.retainAll(servingServiceIds);
 		if (active.isEmpty()) {
 			// 이 역·노선의 서비스가 그 날 빠지기만 하고 대신 도는 서비스가 없으면 날짜 종류를 정할 수 없다.
-			for (ServiceCalendarDate exception : timetable.serviceCalendarDates()) {
-				if (serviceDate.equals(exception.date()) && exception.exceptionType() == 2
-					&& servingServiceIds.contains(exception.serviceId())) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
+			for (ServiceCalendarDate exception : index.exceptionsOn(serviceDate)) {
+				if (exception.exceptionType() == 2 && servingServiceIds.contains(exception.serviceId())) {
+					throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
+				}
 			}
 			return civil;
 		}
 		Set<DayType> classes = new HashSet<>();
 		for (String serviceId : active) {
-			List<ServiceCalendar> matches = calendars.get(serviceId);
+			List<ServiceCalendar> matches = index.calendarsForService(serviceId);
 			if (matches == null || matches.size() != 1) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			ServiceCalendar calendar = matches.getFirst();
 			DayType signature = calendarSignature(calendar);
 			// calendarSignature가 SUNDAY_HOLIDAY를 돌려줄 때 sunday()는 이미 참이므로 토·일 통합 달력은 saturday()로 가른다.
 			if (signature == DayType.SUNDAY_HOLIDAY && civil == DayType.SATURDAY
 				&& calendar.saturday()
-				&& !holidayCalendarAddition(timetable, serviceDate)) {
+				&& !index.hasHolidayCalendarAddition(serviceDate)) {
 				signature = DayType.SATURDAY;
 			}
 			if (signature == null && runsOn(calendar, serviceDate.getDayOfWeek())) signature = civil;
@@ -327,51 +330,20 @@ public final class StationTimetableSearchService {
 		return classes.iterator().next();
 	}
 
-	// 주말·공휴일 통합 달력은 토요일에도 원래 운행하므로 토요일 공휴일에는 자체 예외가 없다. 번들의 다른 달력(또는
-	// 자기 달력)이 그 날을 휴일 종류로 추가(exceptionType 1)했는지로 공휴일을 판정한다. 근거가 없으면 민사 토요일이다.
-	private static boolean holidayCalendarAddition(RouteTimetable timetable, LocalDate serviceDate) {
-		Map<String, Integer> calendarCounts = new HashMap<>();
-		Map<String, ServiceCalendar> calendarsById = new HashMap<>();
-		for (ServiceCalendar calendar : timetable.serviceCalendars()) {
-			calendarCounts.merge(calendar.serviceId(), 1, Integer::sum);
-			calendarsById.put(calendar.serviceId(), calendar);
-		}
-		for (ServiceCalendarDate exception : timetable.serviceCalendarDates()) {
-			if (!serviceDate.equals(exception.date()) || exception.exceptionType() != 1) continue;
-			if (calendarCounts.getOrDefault(exception.serviceId(), 0) == 1
-				&& calendarSignature(calendarsById.get(exception.serviceId())) == DayType.SUNDAY_HOLIDAY) return true;
-		}
-		return false;
-	}
-
 	// #476 F2: 번들의 다른 기관 달력이 그 날을 휴일로 표시(휴일 종류 달력 추가)했는데 이 역·노선 달력에는 그 날 예외가 하나도
 	// 없고 휴일 시간표도 돌지 않으면, 평일·토요일 시간표를 성공으로 내지 않는다(fallback 금지). 근거는 번들에 이미 있는 예외뿐이며
 	// 서버가 공휴일을 따로 조회하거나 추정하지 않는다. 기관 달력에 예외가 실리면(data#919) 자동으로 정상 응답한다.
 	private static void requireHolidayCalendarCoverage(
-		RouteTimetable timetable, LocalDate serviceDate, Set<String> servingServiceIds, DayType resolvedDayType
+		StationTimetableIndex index, LocalDate serviceDate, Set<String> servingServiceIds, DayType resolvedDayType
 	) {
-		if (resolvedDayType == DayType.SUNDAY_HOLIDAY) return;
-		Map<String, Integer> calendarCounts = new HashMap<>();
-		Map<String, ServiceCalendar> calendarsById = new HashMap<>();
-		for (ServiceCalendar calendar : timetable.serviceCalendars()) {
-			calendarCounts.merge(calendar.serviceId(), 1, Integer::sum);
-			calendarsById.put(calendar.serviceId(), calendar);
-		}
-		boolean holidayElsewhere = false;
-		for (ServiceCalendarDate exception : timetable.serviceCalendarDates()) {
-			if (!serviceDate.equals(exception.date())) continue;
+		if (resolvedDayType == DayType.SUNDAY_HOLIDAY || !index.hasHolidayCalendarAddition(serviceDate)) return;
+		for (ServiceCalendarDate exception : index.exceptionsOn(serviceDate)) {
 			if (servingServiceIds.contains(exception.serviceId())) return;
-			if (exception.exceptionType() == 1 && calendarCounts.getOrDefault(exception.serviceId(), 0) == 1
-				&& calendarSignature(calendarsById.get(exception.serviceId())) == DayType.SUNDAY_HOLIDAY) {
-				holidayElsewhere = true;
-			}
 		}
-		if (holidayElsewhere) {
-			throw new FailureException(Failure.TIMETABLE_NOT_COVERED, FailureDetail.HOLIDAY_CALENDAR_EXCEPTION_MISSING);
-		}
+		throw new FailureException(Failure.TIMETABLE_NOT_COVERED, FailureDetail.HOLIDAY_CALENDAR_EXCEPTION_MISSING);
 	}
 
-	private static DayType calendarSignature(ServiceCalendar calendar) {
+	static DayType calendarSignature(ServiceCalendar calendar) {
 		if (calendar.monday() && calendar.tuesday() && calendar.wednesday() && calendar.thursday() && calendar.friday()
 			&& !calendar.saturday() && !calendar.sunday()) return DayType.WEEKDAY;
 		if (!calendar.monday() && !calendar.tuesday() && !calendar.wednesday() && !calendar.thursday() && !calendar.friday()
@@ -420,13 +392,23 @@ public final class StationTimetableSearchService {
 	// 종착역을 키에서 빼면 이 실제 열차들이 원천 중복으로 오판돼 역 전체가 503이 된다. 대가로 종착역만 다른 복제 행은
 	// 중복으로 잡지 못하지만, 종착역까지 같은 행은 계속 원천 중복으로 실패시킨다.
 	private static void validateDepartureOrderAndIdentity(List<Departure> departures) {
-		Set<String> unique = new HashSet<>();
+		Set<DepartureIdentityKey> unique = HashSet.newHashSet(departures.size());
 		for (Departure departure : departures) {
-			String identity = departure.nextStationId() + "\u0000" + departure.serviceDate() + "\u0000"
-				+ departure.secondsFromServiceDayStart() + "\u0000" + departure.servicePattern() + "\u0000" + departure.serviceClass()
-				+ "\u0000" + departure.terminalStationId();
+			DepartureIdentityKey identity = new DepartureIdentityKey(
+				departure.nextStationId(), departure.serviceDate(), departure.secondsFromServiceDayStart(),
+				departure.servicePattern(), departure.serviceClass(), departure.terminalStationId());
 			if (!unique.add(identity)) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 		}
+	}
+
+	private record DepartureIdentityKey(
+		String nextStationId,
+		LocalDate serviceDate,
+		int secondsFromServiceDayStart,
+		String servicePattern,
+		String serviceClass,
+		String terminalStationId
+	) {
 	}
 
 	private static SourceIdentity sourceIdentity(SourceIdentity identity) {

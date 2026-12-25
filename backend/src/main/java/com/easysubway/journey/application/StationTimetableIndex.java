@@ -1,23 +1,30 @@
 package com.easysubway.journey.application;
 
+import com.easysubway.journey.application.StationTimetableSearchService.DayType;
 import com.easysubway.journey.application.StationTimetableSearchService.Failure;
 import com.easysubway.journey.application.StationTimetableSearchService.FailureException;
 import com.easysubway.journey.application.StationTimetableSnapshotPort.StationLine;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteTimetable;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.ServiceCalendar;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.ServiceCalendarDate;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitFrequency;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitRoute;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
- * #476 F3: 번들 한 세대의 역 시간표 색인. 열차·노선·열차별 정차·열차별 간격 운행·역·노선별 정차를 세대마다 한 번만 만든다.
+ * #476 F3: 번들 한 세대의 역 시간표 색인. 열차·노선·열차별 정차·열차별 간격 운행·역·노선별 정차·달력·예외를
+ * 세대마다 한 번만 만든다.
  *
  * <p>색인은 그 세대의 런타임 객체에 묶여 함께 버려지므로, 세대가 바뀌면 새 세대는 새 색인을 쓰고 진행 중인 요청은 자기가
  * 잡은 세대의 색인을 끝까지 쓴다. 역·노선별 출발 후보는 처음 요청될 때 계산해 같은 세대 안에서 재사용한다(실패도 재사용).
@@ -32,6 +39,10 @@ public final class StationTimetableIndex {
 	private final Map<String, List<TransitStopTime>> stopsByTrip;
 	private final Map<String, List<TransitFrequency>> frequenciesByTrip;
 	private final Map<StationLine, List<TransitStopTime>> stopsByStationLine;
+	private final Map<String, List<ServiceCalendar>> calendarsByServiceId;
+	private final Map<LocalDate, List<ServiceCalendarDate>> exceptionsByDate;
+	private final Set<LocalDate> holidayAdditionDates;
+	private final boolean invalidCalendarTimezone;
 	private final ConcurrentHashMap<StationLine, Object> departures = new ConcurrentHashMap<>();
 
 	private StationTimetableIndex(RouteTimetable timetable) {
@@ -62,6 +73,39 @@ public final class StationTimetableIndex {
 		for (TransitFrequency frequency : frequencies) {
 			frequenciesByTrip.computeIfAbsent(frequency.tripId(), ignored -> new ArrayList<>()).add(frequency);
 		}
+		boolean badTz = false;
+		Map<String, List<ServiceCalendar>> calsByService = new HashMap<>();
+		for (ServiceCalendar calendar : timetable.serviceCalendars()) {
+			if (!StationTimetableSearchService.SERVICE_ZONE.getId().equals(calendar.timezone())) {
+				badTz = true;
+			}
+			calsByService.computeIfAbsent(calendar.serviceId(), ignored -> new ArrayList<>(1)).add(calendar);
+		}
+		this.invalidCalendarTimezone = badTz;
+		Map<String, List<ServiceCalendar>> immutableCals = HashMap.newHashMap(calsByService.size());
+		for (var entry : calsByService.entrySet()) {
+			immutableCals.put(entry.getKey(), List.copyOf(entry.getValue()));
+		}
+		this.calendarsByServiceId = Map.copyOf(immutableCals);
+
+		Map<LocalDate, List<ServiceCalendarDate>> excByDate = new HashMap<>();
+		Set<LocalDate> holidayDates = new HashSet<>();
+		for (ServiceCalendarDate exception : timetable.serviceCalendarDates()) {
+			excByDate.computeIfAbsent(exception.date(), ignored -> new ArrayList<>()).add(exception);
+			if (exception.exceptionType() == 1) {
+				List<ServiceCalendar> matches = this.calendarsByServiceId.get(exception.serviceId());
+				if (matches != null && matches.size() == 1
+					&& StationTimetableSearchService.calendarSignature(matches.getFirst()) == DayType.SUNDAY_HOLIDAY) {
+					holidayDates.add(exception.date());
+				}
+			}
+		}
+		Map<LocalDate, List<ServiceCalendarDate>> immutableExc = HashMap.newHashMap(excByDate.size());
+		for (var entry : excByDate.entrySet()) {
+			immutableExc.put(entry.getKey(), List.copyOf(entry.getValue()));
+		}
+		this.exceptionsByDate = Map.copyOf(immutableExc);
+		this.holidayAdditionDates = Set.copyOf(holidayDates);
 	}
 
 	public static StationTimetableIndex of(RouteTimetable timetable) {
@@ -91,6 +135,22 @@ public final class StationTimetableIndex {
 
 	List<TransitFrequency> frequenciesOfTrip(String tripId) {
 		return frequenciesByTrip.getOrDefault(tripId, List.of());
+	}
+
+	List<ServiceCalendar> calendarsForService(String serviceId) {
+		return calendarsByServiceId.get(serviceId);
+	}
+
+	List<ServiceCalendarDate> exceptionsOn(LocalDate serviceDate) {
+		return exceptionsByDate.getOrDefault(serviceDate, List.of());
+	}
+
+	boolean hasHolidayCalendarAddition(LocalDate serviceDate) {
+		return holidayAdditionDates.contains(serviceDate);
+	}
+
+	boolean hasInvalidCalendarTimezone() {
+		return invalidCalendarTimezone;
 	}
 
 	TransitTrip trip(String tripId) {

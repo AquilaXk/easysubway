@@ -1122,6 +1122,32 @@ class StationTimetableSearchServiceTest {
 			(pattern & 8) != 0, (pattern & 16) != 0, (pattern & 32) != 0, (pattern & 64) != 0,
 			LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul");
 	}
+	@Test
+	void stationTimetableIndexPreIndexesCalendarsExceptionsAndHolidayAdditions() {
+		LocalDate holiday = LocalDate.parse("2026-10-09");
+		LocalDate regular = LocalDate.parse("2026-10-12");
+		RouteTimetable timetable = timetable(
+			List.of(
+				new ServiceCalendar("weekday", true, true, true, true, true, false, false,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("sunday-holiday", false, false, false, false, false, false, true,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul")),
+			List.of(
+				new ServiceCalendarDate("weekday", holiday, 2),
+				new ServiceCalendarDate("sunday-holiday", holiday, 1)),
+			List.of(),
+			List.of(new TransitTrip("holiday-trip", "route", "sunday-holiday", "headsign", "0", "SUBWAY", "LOCAL", null, 0)));
+
+		StationTimetableIndex index = StationTimetableIndex.of(timetable);
+		assertThat(index.hasInvalidCalendarTimezone()).isFalse();
+		assertThat(index.calendarsForService("weekday")).hasSize(1);
+		assertThat(index.calendarsForService("missing")).isNull();
+		assertThat(index.exceptionsOn(holiday)).hasSize(2);
+		assertThat(index.exceptionsOn(regular)).isEmpty();
+		assertThat(index.hasHolidayCalendarAddition(holiday)).isTrue();
+		assertThat(index.hasHolidayCalendarAddition(regular)).isFalse();
+	}
+
 	private static RouteTimetable timetable() { return timetable(List.of(calendar()), List.of(), List.of(), List.of()); }
 	private static RouteTimetable timetable(
 		List<ServiceCalendar> calendars, List<ServiceCalendarDate> dates, List<TransitFrequency> frequencies, List<TransitTrip> extraTrips
