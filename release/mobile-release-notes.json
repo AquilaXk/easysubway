@@ -75,6 +75,30 @@
           "Adds dark theme, per-car real-time congestion on the route map, large-text label improvements, and refreshed station facility data."
         ]
       }
+    },
+    "1.0.10": {
+      "ko": {
+        "summary": "쉬운 지하철 1.0.10 업데이트에서는 모바일 다국어 체계를 넓히고 대구 출구와 전국 역사 시설 데이터를 보강했습니다.",
+        "changes": [
+          "설정의 언어 선택 화면에서 한국어·영어·일본어·중국어를 고르고 즉시 적용할 수 있게 다국어 문자열 체계를 넓혔습니다. 역·노선 이름과 주요 화면, 날짜·알림 문구를 데이터팩과 화면 문자열에서 함께 표시합니다.",
+          "대구 1~3호선 공식 출구 자료에서 확인한 고유 (역, 출구) 390행을 데이터팩에 반영했습니다.",
+          "전국 역사 시설 4,688행 투영에 고객안내센터·수유실·휠체어 충전·화장실·장애인 화장실 5종과 에스컬레이터 행을 보존하도록 보강했습니다.",
+          "인천 7호선 춘의역 좌표가 인근 역 좌표로 잘못 복사된 원본을 원본 스냅샷 해시에 묶어 바로잡았습니다.",
+          "운영 안내 부분 인덱스 V93, 릴리즈 게이트 상태 파일을 수동 체크리스트로 옮기는 축소 재설계, 작업 흐름 재발 방지 가드를 반영했습니다.",
+          "일부 화면의 칸별 혼잡도 표시 점검과 4개 언어 번역 품질 검수는 아직 진행 중이며, 이번 릴리즈에는 Play 스토어 업로드와 테스트 배포가 포함되지 않습니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.0.10 expands the mobile localization setup and strengthens Daegu station exit and nationwide station facility data.",
+        "changes": [
+          "Adds a language selection screen for Korean, English, Japanese, and Chinese with immediate switching, and expands localized station and line names, screen labels, dates, dialogs, and notifications from data packs and UI strings.",
+          "Adds 390 unique station-exit rows for Daegu lines 1 to 3 from the official exit dataset.",
+          "Preserves five KRIC facility types (customer service center, nursing room, wheelchair charging, restroom, accessible restroom) and escalator rows in the 4,688-row nationwide facility projection.",
+          "Corrects Chunui station coordinates on Incheon Line 7, where the official source repeated a nearby station's coordinates, with the fix tied to the exact source snapshot hash.",
+          "Includes the V93 partial index for active service notices, trims release gate state files into a manual checklist, and adds workflow guards against recurring failures.",
+          "Congestion display checks and locale quality review are still in progress, and this release does not include Play Store upload or testing rollout."
+        ]
+      }
     }
   }
 }
