@@ -229,14 +229,14 @@ final class RaptorScanWorkspace {
 		lowerBounds = null;
 		Arrays.fill(bestTargetArrivalSeconds, 0, WARNING_STATE_COUNT, UNREACHED);
 
-		if (bufferReallocated || touchedSlotCount == 0) {
+		if (bufferReallocated) {
 			Arrays.fill(arrivalSeconds, 0, labelSlots, UNREACHED);
 			Arrays.fill(reachedMaskByBase, 0, baseCount, (byte) 0);
 			Arrays.fill(parentTripAndStops, 0, labelSlots, -1L);
 			Arrays.fill(parentLink, 0, labelSlots, -1L);
 			Arrays.fill(warningBits, 0, labelSlots, (byte) 0);
 			touchedSlotCount = 0;
-		} else {
+		} else if (touchedSlotCount > 0) {
 			for (int i = 0; i < touchedSlotCount; i += 1) {
 				int s = touchedSlots[i];
 				arrivalSeconds[s] = UNREACHED;
@@ -430,6 +430,20 @@ final class RaptorScanWorkspace {
 			return dummyUnreachedSlot(warningState);
 		}
 		return (stationSlot * LABEL_SLOT_COUNT + boardings) * WARNING_STATE_COUNT + warningState;
+	}
+
+	int baseSlotForLocalIncomingLine(
+		RaptorCompiledTimetable timetable,
+		int boardings,
+		int station,
+		int localLineIndex,
+		int incomingLine
+	) {
+		if (stationLines == timetable.stationLinesDirect()) {
+			int stationSlot = stationSlotOffsets[station] + localLineIndex;
+			return (stationSlot * LABEL_SLOT_COUNT + boardings) * WARNING_STATE_COUNT;
+		}
+		return slot(boardings, station, incomingLine, 0);
 	}
 
 	int noIncomingLine() {

@@ -180,9 +180,13 @@ final class RaptorActiveServiceDay {
 		}
 
 		int earliestBoardableTripSlot(int stopPosition, int earliestDepartureSeconds) {
+			return earliestBoardableTripSlot(stopPosition, earliestDepartureSeconds, tripCount);
+		}
+
+		int earliestBoardableTripSlot(int stopPosition, int earliestDepartureSeconds, int highBound) {
 			int base = stopPosition * tripCount;
 			int low = 0;
-			int high = tripCount;
+			int high = highBound;
 			int[] deps = departureSeconds;
 			while (low < high) {
 				int middle = (low + high) >>> 1;
@@ -231,6 +235,14 @@ final class RaptorActiveServiceDay {
 
 		int departureSeconds(int stopIndex) {
 			return departureSeconds[stopIndex];
+		}
+
+		int[] arrivalSecondsDirect() {
+			return arrivalSeconds;
+		}
+
+		int[] departureSecondsDirect() {
+			return departureSeconds;
 		}
 
 		boolean allowsPickup(int stopIndex) {

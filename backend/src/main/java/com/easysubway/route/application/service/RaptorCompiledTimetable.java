@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +68,7 @@ final class RaptorCompiledTimetable {
 	private final int[][] packedFirstPatternPosByStop;
 	private final int[][] slotOfStopInPattern;
 	private final Map<String, Integer> tripIndexById;
-	private final Map<String, List<StationDepartureOccurrence>> departuresByStation;
+	private volatile Map<String, List<StationDepartureOccurrence>> departuresByStation; // NOSONAR java:S3077 -- publishes immutable Map.copyOf snapshot
 	private final LinkedHashMap<LocalDate, RaptorActiveServiceDay> activeServiceDays =
 		new LinkedHashMap<>(16, 0.75f, true);
 	private final AtomicReference<CachedServiceDay> recentServiceDay = new AtomicReference<>();
@@ -84,6 +85,7 @@ final class RaptorCompiledTimetable {
 	private final AtomicReferenceArray<int[]> staticProfileLowerBoundsToward;
 	private final AtomicReferenceArray<int[]> staticProfileLowerBoundsFrom;
 	private final ConcurrentHashMap<RidesBeforeKey, int[]> ridesBeforeCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<RidesBeforeKey, int[]> forwardRemainingBoardingsCache = new ConcurrentHashMap<>();
 	private final Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine;
 
 	RaptorCompiledTimetable(RouteTimetable source) {
@@ -97,14 +99,29 @@ final class RaptorCompiledTimetable {
 			throw new IllegalArgumentException("generation must be positive");
 		}
 		this.generation = generation;
-		stationIndex = RaptorTimetableCompiler.denseIndex(source.transitStopTimes().stream().map(TransitStopTime::stationId).toList());
+		List<TransitStopTime> allStopTimes = source.transitStopTimes();
+		Set<String> uniqueStationIds = new HashSet<>();
+		Set<String> uniqueLineIds = new HashSet<>();
+		for (TransitStopTime stopTime : allStopTimes) {
+			uniqueStationIds.add(stopTime.stationId());
+			uniqueLineIds.add(stopTime.lineId());
+		}
+		stationIndex = RaptorTimetableCompiler.denseIndexFromSet(uniqueStationIds);
 		stationIds = new String[stationIndex.size()];
 		for (Map.Entry<String, Integer> entry : stationIndex.entrySet()) {
 			stationIds[entry.getValue()] = entry.getKey();
 		}
-		routeIndex = RaptorTimetableCompiler.denseIndex(source.transitRoutes().stream().map(TransitRoute::id).toList());
-		tripIndex = RaptorTimetableCompiler.denseIndex(source.transitTrips().stream().map(TransitTrip::id).toList());
-		lineIndex = RaptorTimetableCompiler.denseIndex(source.transitStopTimes().stream().map(TransitStopTime::lineId).toList());
+		lineIndex = RaptorTimetableCompiler.denseIndexFromSet(uniqueLineIds);
+		Set<String> uniqueRouteIds = HashSet.newHashSet(source.transitRoutes().size());
+		for (TransitRoute route : source.transitRoutes()) {
+			uniqueRouteIds.add(route.id());
+		}
+		routeIndex = RaptorTimetableCompiler.denseIndexFromSet(uniqueRouteIds);
+		Set<String> uniqueTripIds = HashSet.newHashSet(source.transitTrips().size());
+		for (TransitTrip trip : source.transitTrips()) {
+			uniqueTripIds.add(trip.id());
+		}
+		tripIndex = RaptorTimetableCompiler.denseIndexFromSet(uniqueTripIds);
 
 		Map<String, TransitRoute> routesById = RaptorTimetableCompiler.routesById(source);
 		Map<String, List<TransitStopTime>> stopTimesByTrip = RaptorTimetableCompiler.stopTimesByTrip(source);
@@ -128,7 +145,8 @@ final class RaptorCompiledTimetable {
 			compiledTrips.set(index, compiledTrips.get(index).withIndex(index));
 		}
 		scheduledTrips = List.copyOf(compiledTrips);
-		CompiledRoutePatterns routePatterns = RaptorTimetableCompiler.compileRoutePatterns(scheduledTrips, stationIndex);
+		CompiledRoutePatterns routePatterns = RaptorTimetableCompiler.compileRoutePatterns(
+			scheduledTrips, stationIndex, lineIndex);
 		stopsByPattern = routePatterns.stopsByPattern().toArray(int[][]::new);
 		patternsByStop = RaptorTimetableCompiler.invertPatterns(stopsByPattern, stationIndex.size());
 		tripsByPattern = routePatterns.tripsByPattern();
@@ -276,7 +294,7 @@ final class RaptorCompiledTimetable {
 			List<OutOfStationFootpath> list = toList.get(i);
 			if (!list.isEmpty()) {
 				list.sort(Comparator.comparingInt((OutOfStationFootpath fp) ->
-					accessTransitions.durationSeconds(fp.candidateTransitions()[0]))
+					accessTransitions.durationSeconds(fp.candidateTransitionsDirect()[0]))
 					.thenComparingInt(OutOfStationFootpath::fromStation)
 					.thenComparingInt(OutOfStationFootpath::fromLine));
 			}
@@ -289,11 +307,16 @@ final class RaptorCompiledTimetable {
 			int[] minHops = new int[numStops * numStops];
 			Arrays.fill(minHops, Integer.MAX_VALUE / 2);
 			List<ScheduledTrip> pTrips = tripsByPattern.get(pattern);
-			for (ScheduledTrip trip : pTrips) {
+			for (int t = 0, tripCount = pTrips.size(); t < tripCount; t += 1) {
+				RaptorActiveServiceDay.PrimitiveTripTimes times = pTrips.get(t).times();
+				int[] arrivals = times.arrivalSecondsDirect();
+				int[] departures = times.departureSecondsDirect();
 				for (int i = 0; i < numStops; i += 1) {
+					int depI = departures[i];
+					int rowOffset = i * numStops;
 					for (int j = i + 1; j < numStops; j += 1) {
-						int dur = trip.arrivalSeconds(j) - trip.departureSeconds(i);
-						int idx = i * numStops + j;
+						int dur = arrivals[j] - depI;
+						int idx = rowOffset + j;
 						if (dur < minHops[idx]) {
 							minHops[idx] = dur;
 						}
@@ -363,7 +386,7 @@ final class RaptorCompiledTimetable {
 		carDoorHintsByStationLine = RaptorTimetableCompiler.indexCarDoorHintsByStationLine(
 			source.routeAccessData().carDoorHints());
 
-		Map<String, Integer> tripMap = new HashMap<>(scheduledTrips.size());
+		Map<String, Integer> tripMap = HashMap.newHashMap(scheduledTrips.size());
 		for (ScheduledTrip trip : scheduledTrips) {
 			String id = trip.trip().id();
 			if (tripMap.putIfAbsent(id, trip.index()) != null) {
@@ -371,7 +394,13 @@ final class RaptorCompiledTimetable {
 			}
 		}
 		this.tripIndexById = Map.copyOf(tripMap);
+	}
 
+	private Map<String, List<StationDepartureOccurrence>> departuresByStation() {
+		Map<String, List<StationDepartureOccurrence>> snapshot = departuresByStation;
+		if (snapshot != null) {
+			return snapshot;
+		}
 		Map<String, List<StationDepartureOccurrence>> depTemp = new HashMap<>();
 		for (ScheduledTrip trip : scheduledTrips) {
 			String trainNo = trip.trip().trainNo();
@@ -390,7 +419,9 @@ final class RaptorCompiledTimetable {
 		for (var entry : depTemp.entrySet()) {
 			depBuilt.put(entry.getKey(), List.copyOf(entry.getValue()));
 		}
-		this.departuresByStation = Map.copyOf(depBuilt);
+		snapshot = Map.copyOf(depBuilt);
+		departuresByStation = snapshot;
+		return snapshot;
 	}
 
 	record StationDepartureOccurrence(
@@ -445,13 +476,44 @@ final class RaptorCompiledTimetable {
 		}
 		RidesBeforeKey key = new RidesBeforeKey(
 			origin, query.accessProfileBit(), query.requiresVerifiedJourneyDistance(), maxRides);
-		int[] cached = ridesBeforeCache.get(key);
+		return getOrCacheBounded(ridesBeforeCache, key,
+			() -> ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(this, query, origin, maxRides));
+	}
+
+	/**
+	 * (역, 들어온 노선)에서 도착역까지 필요한 최소 승차 수 캐시. 실시간 차단이 없을 때는
+	 * {@code (destination, accessProfileBit, requiresVerifiedJourneyDistance, maxBoardings)}만으로 정해진다.
+	 */
+	int[] forwardRemainingBoardings(
+		RaptorTimetableModels.ScanInput input,
+		RaptorRealtimeOverlay accessOverlay,
+		int destination,
+		int maxBoardings
+	) {
+		if (destination < 0 || destination >= stationCount()
+			|| (accessOverlay != null && accessOverlay.hasBlockedTransitions())) {
+			return RaptorLowerBoundCalculator.forwardRemainingBoardings(
+				this, input, accessOverlay, destination, maxBoardings);
+		}
+		RidesBeforeKey key = new RidesBeforeKey(
+			destination, input.accessProfileBit(), input.requiresVerifiedJourneyDistance(), maxBoardings);
+		return getOrCacheBounded(forwardRemainingBoardingsCache, key,
+			() -> RaptorLowerBoundCalculator.forwardRemainingBoardings(
+				this, input, accessOverlay, destination, maxBoardings));
+	}
+
+	private static int[] getOrCacheBounded(
+		ConcurrentHashMap<RidesBeforeKey, int[]> cache,
+		RidesBeforeKey key,
+		java.util.function.Supplier<int[]> supplier
+	) {
+		int[] cached = cache.get(key);
 		if (cached != null) {
 			return cached;
 		}
-		int[] computed = ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(this, query, origin, maxRides);
-		if (ridesBeforeCache.size() < MAX_RIDES_BEFORE_CACHE_SIZE) {
-			int[] existing = ridesBeforeCache.putIfAbsent(key, computed);
+		int[] computed = supplier.get();
+		if (cache.size() < MAX_RIDES_BEFORE_CACHE_SIZE) {
+			int[] existing = cache.putIfAbsent(key, computed);
 			if (existing != null) {
 				return existing;
 			}
@@ -728,20 +790,46 @@ final class RaptorCompiledTimetable {
 		int fromStation = stationIndex(fromStationId);
 		int toStation = stationIndex(toStationId);
 		int lineIdx = lineIndex(lineId);
+		if (fromStation < 0 || toStation < 0 || lineIdx < 0) {
+			return null;
+		}
 		RaptorActiveServiceDay activeDay = activeServiceDay(serviceDate);
 		int minHeadway = Integer.MAX_VALUE;
-		for (int packed : packedFirstPatternPosByStop(fromStation)) {
+		for (int packed : stopOccurrences(fromStation)) {
 			int pattern = packed >>> 16;
 			int fromPos = packed & 0xFFFF;
-			int[] stops = stopsByPattern[pattern];
-			int toPos = RouteTimetableRaptorPlanner.indexOf(stops, toStation);
-			if (fromPos >= toPos || patternLine(pattern, fromPos) != lineIdx) {
+			if (patternLine(pattern, fromPos) != lineIdx) {
 				continue;
 			}
-			for (ScheduledTrip candidate : activeDay.tripsByPattern(pattern)) {
-				int dep = realtimeOverlay.departureSeconds(candidate, fromPos);
-				if (!realtimeOverlay.cancelled(candidate) && dep > boardedDepartureSeconds) {
-					minHeadway = Math.min(minHeadway, dep - boardedDepartureSeconds);
+			ScheduledTrip representative = patternRepresentative(pattern);
+			if (!representative.allowsPickup(fromPos)) {
+				continue;
+			}
+			int[] stops = stopsByPattern[pattern];
+			boolean reachesToAfter = false;
+			for (int pos = fromPos + 1; pos < stops.length; pos += 1) {
+				if (stops[pos] == toStation && representative.allowsDropOff(pos)) {
+					reachesToAfter = true;
+					break;
+				}
+			}
+			if (!reachesToAfter) {
+				continue;
+			}
+			if (!realtimeOverlay.affectsPattern(pattern)) {
+				RaptorActiveServiceDay.PatternTripTable table = activeDay.patternTripTable(pattern, stops.length);
+				if (!table.isEmpty() && boardedDepartureSeconds < Integer.MAX_VALUE) {
+					int nextSlot = table.earliestBoardableTripSlot(fromPos, boardedDepartureSeconds + 1);
+					if (nextSlot >= 0) {
+						minHeadway = Math.min(minHeadway, table.departureSeconds(fromPos, nextSlot) - boardedDepartureSeconds);
+					}
+				}
+			} else {
+				for (ScheduledTrip candidate : activeDay.tripsByPattern(pattern)) {
+					int dep = realtimeOverlay.departureSeconds(candidate, fromPos);
+					if (!realtimeOverlay.cancelled(candidate) && dep > boardedDepartureSeconds) {
+						minHeadway = Math.min(minHeadway, dep - boardedDepartureSeconds);
+					}
 				}
 			}
 		}
@@ -847,7 +935,7 @@ final class RaptorCompiledTimetable {
 	}
 
 	List<StationDepartureOccurrence> stationDepartures(String stationId) {
-		return departuresByStation.getOrDefault(stationId, List.of());
+		return departuresByStation().getOrDefault(stationId, List.of());
 	}
 
 	int patternOfScheduledTrip(int scheduledTripIndex) {

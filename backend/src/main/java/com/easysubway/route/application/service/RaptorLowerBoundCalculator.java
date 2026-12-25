@@ -58,7 +58,7 @@ final class RaptorLowerBoundCalculator {
 		if (incoming != null) {
 			for (OutOfStationFootpath fp : incoming) {
 				int v = fp.fromStation();
-				int[] cand = fp.candidateTransitions();
+				int[] cand = fp.candidateTransitionsDirect();
 				int footTime = cand.length > 0 ? timetable.transitionDurationSeconds(cand[0]) : 0;
 				long nextDist = (long) dist + footTime;
 				if (nextDist < lb[v]) {
@@ -218,7 +218,7 @@ final class RaptorLowerBoundCalculator {
 		int totalStates = stations * lines;
 		int[] remaining = new int[totalStates];
 		Arrays.fill(remaining, UNREACHABLE_BOARDINGS);
-		if (destination < 0 || lines == 0) return remaining;
+		if (destination < 0 || destination >= stations) return remaining;
 		for (int line = 0; line < lines; line += 1) remaining[destination * lines + line] = 0;
 		int wordCount = (totalStates + 63) >>> 6;
 		long[] boardableBits = new long[wordCount];
@@ -308,7 +308,7 @@ final class RaptorLowerBoundCalculator {
 						if (remaining[index] <= boardings || (updatedBits[index >>> 6] & (1L << index)) != 0L) continue;
 						int targetIdx = footpath.toStation() * lines + footpath.toLine();
 						if ((boardableBits[targetIdx >>> 6] & (1L << targetIdx)) != 0L
-							&& timetable.selectTransition(footpath.candidateTransitions(), accessProfileBit, false,
+							&& timetable.selectTransition(footpath.candidateTransitionsDirect(), accessProfileBit, false,
 								requireVerified, accessOverlay) >= 0) {
 							updatedBits[index >>> 6] |= (1L << index);
 							updatedList[updatedCount++] = index;

@@ -3,6 +3,8 @@ package com.easysubway.route.application.service;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
 import com.easysubway.journey.application.ServiceDayResolver;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
+import com.easysubway.route.application.service.RaptorActiveServiceDay.PatternTripTable;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import com.easysubway.route.application.service.ReverseTimetableRaptorPlanner.PlanningLimit;
 import com.easysubway.route.application.service.ReverseTimetableRaptorPlanner.ReversePlanningLimitException;
 import java.time.Duration;
@@ -30,7 +32,7 @@ final class ReverseRaptorTripIndex {
 
 	record DatedScheduledTrip(
 		LocalDate serviceDate,
-		RaptorTimetableModels.ScheduledTrip scheduledTrip,
+		ScheduledTrip scheduledTrip,
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
 		DatedScheduledTrip {
@@ -55,14 +57,16 @@ final class ReverseRaptorTripIndex {
 	}
 
 	/**
-	 * #461: 질의 서비스일 범위의 활성 운행. 패턴별 열차는 탐색이 그 패턴을 처음 볼 때만 펼친다(전 열차 사전 복사 없음).
+	 * #461: 질의 서비스일 범위의 활성 운행. 패턴별 열차는 탐색이 그 패턴을 처음 볼 때만 준비한다(열차별 래퍼 복사 없음).
 	 * 시각은 질의 서비스일 0시 기준 초다.
 	 */
 	static final class ReverseTrips {
 		private final List<DateBlock> blocks;
-		private final LocalDate anchorServiceDate;
+		private final LocalDate[] blockDates;
+		private final RaptorRealtimeOverlay[] blockOverlays;
+		private final int[] blockOffsets;
 		private final ReverseLimitTracker limits;
-		/** 패턴 번호로 바로 찾는 질의 단위 캐시(#462). 처음 보는 패턴만 펼친다. */
+		/** 패턴 번호로 바로 찾는 질의 단위 캐시(#462). 처음 보는 패턴만 준비한다. */
 		private final ReversePatternTrips[] byPattern;
 		private final Map<RaptorRealtimeOverlay, Integer> groupByOverlay =
 			new IdentityHashMap<>();
@@ -72,7 +76,16 @@ final class ReverseRaptorTripIndex {
 			List<DateBlock> blocks, LocalDate anchorServiceDate, ReverseLimitTracker limits, int patternCount
 		) {
 			this.blocks = List.copyOf(blocks);
-			this.anchorServiceDate = anchorServiceDate;
+			int count = this.blocks.size();
+			this.blockDates = new LocalDate[count];
+			this.blockOverlays = new RaptorRealtimeOverlay[count];
+			this.blockOffsets = new int[count];
+			for (int i = 0; i < count; i += 1) {
+				DateBlock block = this.blocks.get(i);
+				this.blockDates[i] = block.serviceDate();
+				this.blockOverlays[i] = block.realtimeOverlay();
+				this.blockOffsets[i] = serviceDateOffsetSeconds(anchorServiceDate, block.serviceDate());
+			}
 			this.limits = limits;
 			this.byPattern = new ReversePatternTrips[patternCount];
 		}
@@ -121,89 +134,133 @@ final class ReverseRaptorTripIndex {
 		}
 
 		List<RaptorRealtimeOverlay> overlays() {
-			return blocks.stream().map(DateBlock::realtimeOverlay).toList();
+			return List.of(blockOverlays);
 		}
 
-		/** 한 패턴의 날짜별 열차. 펼친 열차마다 작업량 1이다. */
+		/** 한 패턴의 날짜별 열차 묶음. 열차마다 작업량 1이다. */
+		@SuppressWarnings("unchecked")
 		ReversePatternTrips pattern(int pattern) {
 			ReversePatternTrips cached = byPattern[pattern];
 			if (cached != null) return cached;
-			List<DatedScheduledTrip> datedTrips = new ArrayList<>();
-			List<Integer> offsets = new ArrayList<>();
-			int[] starts = new int[blocks.size()];
-			boolean[] ordered = new boolean[blocks.size()];
-			RaptorRealtimeOverlay[] blockOverlays =
-				new RaptorRealtimeOverlay[blocks.size()];
-			for (int index = 0; index < blocks.size(); index += 1) {
+			int count = blocks.size();
+			List<ScheduledTrip>[] bTrips = new List[count];
+			PatternTripTable[] bTables = new PatternTripTable[count];
+			boolean[] ordered = new boolean[count];
+			ScheduledTrip first = null;
+			int total = 0;
+			for (int index = 0; index < count; index += 1) {
 				DateBlock block = blocks.get(index);
-				starts[index] = datedTrips.size();
-				ordered[index] = !block.realtimeOverlay().affectsPattern(pattern);
-				blockOverlays[index] = block.realtimeOverlay();
-				int offset = serviceDateOffsetSeconds(anchorServiceDate, block.serviceDate());
-				for (RaptorTimetableModels.ScheduledTrip trip : block.activeServiceDay().tripsByPattern(pattern)) {
-					limits.consumeWork();
-					datedTrips.add(new DatedScheduledTrip(block.serviceDate(), trip, block.realtimeOverlay()));
-					offsets.add(offset);
+				List<ScheduledTrip> pTrips = block.activeServiceDay().tripsByPattern(pattern);
+				bTrips[index] = pTrips;
+				boolean isOrdered = !block.realtimeOverlay().affectsPattern(pattern);
+				ordered[index] = isOrdered;
+				int size = pTrips.size();
+				if (size > 0) {
+					if (first == null) {
+						first = pTrips.getFirst();
+					}
+					if (isOrdered) {
+						bTables[index] = block.activeServiceDay().patternTripTable(
+							pattern, pTrips.getFirst().stopTimes().size());
+					}
+					for (int t = 0; t < size; t += 1) {
+						limits.consumeWork();
+					}
+					total += size;
 				}
 			}
-			ReversePatternTrips value = new ReversePatternTrips(datedTrips,
-				offsets.stream().mapToInt(Integer::intValue).toArray(), starts, ordered, blockOverlays);
+			ReversePatternTrips value = new ReversePatternTrips(
+				bTrips, bTables, blockDates, blockOverlays, blockOffsets, ordered, first, total);
 			byPattern[pattern] = value;
 			return value;
 		}
 	}
 
 	/**
-	 * 한 패턴의 날짜별 열차 묶음. 묶음 i는 {@code blockStarts[i]}부터 다음 묶음 시작 전까지다. 실시간 변경이 닿지 않은
-	 * 묶음은 정차역마다 도착·출발이 줄지 않는다(비추월 패턴)라서 이분 탐색과 조기 종료를 쓴다.
+	 * 한 패턴의 날짜별 열차 묶음. 블록별 원시 테이블·메타데이터를 공유해 래퍼 할당을 없애고,
+	 * 실시간 변경이 닿지 않은 묶음은 평탄 테이블 이분 탐색과 조기 종료를 쓴다.
 	 */
 	static final class ReversePatternTrips {
-		private final List<DatedScheduledTrip> trips;
-		private final int[] offsets;
-		private final int[] blockStarts;
+		private final List<ScheduledTrip>[] blockTrips;
+		private final PatternTripTable[] blockTables;
+		private final LocalDate[] blockDates;
+		private final RaptorRealtimeOverlay[] blockOverlays;
+		private final int[] blockOffsets;
 		private final boolean[] ordered;
-		private final RaptorRealtimeOverlay[] overlays;
+		private final ScheduledTrip firstTrip;
+		private final int totalTrips;
 
 		private ReversePatternTrips(
-			List<DatedScheduledTrip> trips,
-			int[] offsets,
-			int[] blockStarts,
+			List<ScheduledTrip>[] blockTrips,
+			PatternTripTable[] blockTables,
+			LocalDate[] blockDates,
+			RaptorRealtimeOverlay[] blockOverlays,
+			int[] blockOffsets,
 			boolean[] ordered,
-			RaptorRealtimeOverlay[] overlays
+			ScheduledTrip firstTrip,
+			int totalTrips
 		) {
-			this.trips = List.copyOf(trips);
-			this.offsets = offsets;
-			this.blockStarts = blockStarts;
+			this.blockTrips = blockTrips;
+			this.blockTables = blockTables;
+			this.blockDates = blockDates;
+			this.blockOverlays = blockOverlays;
+			this.blockOffsets = blockOffsets;
 			this.ordered = ordered;
-			this.overlays = overlays;
+			this.firstTrip = firstTrip;
+			this.totalTrips = totalTrips;
 		}
 
-		boolean isEmpty() { return trips.isEmpty(); }
-		DatedScheduledTrip first() { return trips.getFirst(); }
-		DatedScheduledTrip trip(int index) { return trips.get(index); }
-		int blockCount() { return blockStarts.length; }
-		int blockStart(int block) { return blockStarts[block]; }
-		int blockEnd(int block) { return block + 1 < blockStarts.length ? blockStarts[block + 1] : trips.size(); }
+		boolean isEmpty() { return totalTrips == 0; }
+		ScheduledTrip first() { return firstTrip; }
+		int blockCount() { return blockTrips.length; }
+		int blockLength(int block) { return blockTrips[block].size(); }
 		boolean ordered(int block) { return ordered[block]; }
-		RaptorRealtimeOverlay overlay(int block) { return overlays[block]; }
+		LocalDate serviceDate(int block) { return blockDates[block]; }
+		RaptorRealtimeOverlay overlay(int block) { return blockOverlays[block]; }
+		ScheduledTrip scheduledTrip(int block, int localIndex) { return blockTrips[block].get(localIndex); }
 
-		int arrivalSeconds(int index, int stop) {
-			DatedScheduledTrip trip = trips.get(index);
-			return Math.addExact(offsets[index], trip.realtimeOverlay().arrivalSeconds(trip.scheduledTrip(), stop));
+		boolean cancelled(int block, int localIndex) {
+			return !ordered[block] && blockOverlays[block].cancelled(blockTrips[block].get(localIndex));
 		}
 
-		int departureSeconds(int index, int stop) {
-			DatedScheduledTrip trip = trips.get(index);
-			return Math.addExact(offsets[index], trip.realtimeOverlay().departureSeconds(trip.scheduledTrip(), stop));
+		boolean allowsPickup(int block, int localIndex, int stop) {
+			PatternTripTable table = blockTables[block];
+			return table != null
+				? table.allowsPickup(stop, localIndex)
+				: blockTrips[block].get(localIndex).allowsPickup(stop);
 		}
 
-		/** 순서가 보장된 [start, end)에서 stop 도착이 limit 이하인 마지막 열차. 없으면 start - 1. */
-		int lastArrivingAtOrBefore(int start, int end, int stop, long limit) {
-			int low = start;
-			int high = end;
+		int arrivalSeconds(int block, int localIndex, int stop) {
+			PatternTripTable table = blockTables[block];
+			int raw = table != null
+				? table.arrivalSeconds(stop, localIndex)
+				: blockOverlays[block].arrivalSeconds(blockTrips[block].get(localIndex), stop);
+			return Math.addExact(blockOffsets[block], raw);
+		}
+
+		int departureSeconds(int block, int localIndex, int stop) {
+			PatternTripTable table = blockTables[block];
+			int raw = table != null
+				? table.departureSeconds(stop, localIndex)
+				: blockOverlays[block].departureSeconds(blockTrips[block].get(localIndex), stop);
+			return Math.addExact(blockOffsets[block], raw);
+		}
+
+		DatedScheduledTrip materializeTrip(int block, int localIndex) {
+			return new DatedScheduledTrip(
+				blockDates[block], blockTrips[block].get(localIndex), blockOverlays[block]);
+		}
+
+		/** 순서가 보장된 블록에서 stop 도착이 limit 이하인 마지막 열차 인덱스. 없으면 -1. */
+		int lastArrivingAtOrBefore(int block, int stop, long limit) {
+			PatternTripTable table = blockTables[block];
+			int offset = blockOffsets[block];
+			int low = 0;
+			int high = blockTrips[block].size();
 			while (low < high) {
 				int middle = (low + high) >>> 1;
-				if (arrivalSeconds(middle, stop) <= limit) low = middle + 1;
+				long arr = (long) offset + table.arrivalSeconds(stop, middle);
+				if (arr <= limit) low = middle + 1;
 				else high = middle;
 			}
 			return low - 1;

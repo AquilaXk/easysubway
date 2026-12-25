@@ -1,15 +1,14 @@
 package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
-import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
+import com.easysubway.route.application.service.RaptorActiveServiceDay.PatternTripTable;
 import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimit;
 import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimitException;
 import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.SERVICE_ZONE;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -89,71 +88,128 @@ final class RaptorProfileTripIndex {
 		RaptorRealtimeOverlay realtimeOverlay,
 		int readinessOffsetSeconds
 	) {
-		int arrivalSeconds(int stopIndex) {
-			return Math.addExact(readinessOffsetSeconds,
-				realtimeOverlay.arrivalSeconds(scheduledTrip, stopIndex));
-		}
-
-		int departureSeconds(int stopIndex) {
-			return Math.addExact(readinessOffsetSeconds,
-				realtimeOverlay.departureSeconds(scheduledTrip, stopIndex));
-		}
-
-		boolean allowsPickup(int stopIndex) {
-			return scheduledTrip.allowsPickup(stopIndex);
-		}
-
-		boolean allowsDropOff(int stopIndex) {
-			return scheduledTrip.allowsDropOff(stopIndex);
-		}
-
-		boolean cancelled() {
-			return realtimeOverlay.cancelled(scheduledTrip);
-		}
-
-		List<TransitStopTime> stopTimes() {
-			return scheduledTrip.stopTimes();
-		}
 	}
 
 	/**
-	 * 한 패턴의 날짜별 열차 묶음. {@code blockStarts[i]}부터 다음 묶음 시작 전까지가 i번째 운행일이다.
-	 * {@code ordered[i]}가 참이면 그 묶음은 시각 순서가 보장되어(실시간 변경 없음) 이분 탐색과 조기 종료를 쓸 수 있다.
+	 * 한 패턴의 날짜별 열차 묶음. 블록별 원시 테이블·메타데이터를 공유해 패턴 펼침 시 열차별 래퍼 할당을 없앤다.
+	 * {@code ordered[i]}가 참이면 그 묶음은 시각 순서가 보장되어(실시간 변경 없음) 평탄 테이블 이분 탐색과 조기 종료를 쓴다.
 	 */
 	static final class ProfilePatternTrips {
-		private final List<ProfileDatedTrip> trips;
-		private final int[] blockStarts;
+		private final List<ScheduledTrip>[] blockTrips;
+		private final PatternTripTable[] blockTables;
+		private final LocalDate[] blockDates;
+		private final RaptorRealtimeOverlay[] blockOverlays;
+		private final int[] blockOffsets;
 		private final boolean[] ordered;
+		private final int totalTrips;
 
-		ProfilePatternTrips(List<ProfileDatedTrip> trips, int[] blockStarts, boolean[] ordered) {
-			this.trips = trips;
-			this.blockStarts = blockStarts;
+		ProfilePatternTrips(
+			List<ScheduledTrip>[] blockTrips,
+			PatternTripTable[] blockTables,
+			LocalDate[] blockDates,
+			RaptorRealtimeOverlay[] blockOverlays,
+			int[] blockOffsets,
+			boolean[] ordered,
+			int totalTrips
+		) {
+			this.blockTrips = blockTrips;
+			this.blockTables = blockTables;
+			this.blockDates = blockDates;
+			this.blockOverlays = blockOverlays;
+			this.blockOffsets = blockOffsets;
 			this.ordered = ordered;
+			this.totalTrips = totalTrips;
 		}
 
-		List<ProfileDatedTrip> trips() {
-			return trips;
+		boolean isEmpty() {
+			return totalTrips == 0;
 		}
 
 		int blockCount() {
-			return blockStarts.length;
+			return blockTrips.length;
 		}
 
-		int blockStart(int block) {
-			return blockStarts[block];
-		}
-
-		int blockEnd(int block) {
-			return block + 1 < blockStarts.length ? blockStarts[block + 1] : trips.size();
+		int blockLength(int block) {
+			return blockTrips[block].size();
 		}
 
 		boolean ordered(int block) {
 			return ordered[block];
 		}
+
+		LocalDate nativeServiceDate(int block) {
+			return blockDates[block];
+		}
+
+		int tripIndex(int block, int localIndex) {
+			PatternTripTable table = blockTables[block];
+			return table != null ? table.tripIndex(localIndex) : blockTrips[block].get(localIndex).index();
+		}
+
+		int departureSeconds(int block, int localIndex, int stopIndex) {
+			PatternTripTable table = blockTables[block];
+			int raw = table != null
+				? table.departureSeconds(stopIndex, localIndex)
+				: blockOverlays[block].departureSeconds(blockTrips[block].get(localIndex), stopIndex);
+			return Math.addExact(blockOffsets[block], raw);
+		}
+
+		int arrivalSeconds(int block, int localIndex, int stopIndex) {
+			PatternTripTable table = blockTables[block];
+			int raw = table != null
+				? table.arrivalSeconds(stopIndex, localIndex)
+				: blockOverlays[block].arrivalSeconds(blockTrips[block].get(localIndex), stopIndex);
+			return Math.addExact(blockOffsets[block], raw);
+		}
+
+		boolean allowsPickup(int block, int localIndex, int stopIndex) {
+			PatternTripTable table = blockTables[block];
+			return table != null
+				? table.allowsPickup(stopIndex, localIndex)
+				: blockTrips[block].get(localIndex).allowsPickup(stopIndex);
+		}
+
+		boolean allowsDropOff(int block, int localIndex, int stopIndex) {
+			PatternTripTable table = blockTables[block];
+			return table != null
+				? table.allowsDropOff(stopIndex, localIndex)
+				: blockTrips[block].get(localIndex).allowsDropOff(stopIndex);
+		}
+
+		boolean cancelled(int block, int localIndex) {
+			return !ordered[block] && blockOverlays[block].cancelled(blockTrips[block].get(localIndex));
+		}
+
+		int firstDepartingAtOrAfter(int block, int position, int earliest) {
+			PatternTripTable table = blockTables[block];
+			int offset = blockOffsets[block];
+			int low = 0;
+			int high = blockTrips[block].size();
+			while (low < high) {
+				int middle = (low + high) >>> 1;
+				long dep = (long) offset + table.departureSeconds(position, middle);
+				if (dep < earliest) {
+					low = middle + 1;
+				} else {
+					high = middle;
+				}
+			}
+			return low;
+		}
+
+		ProfileDatedTrip materializeTrip(int block, int localIndex) {
+			return new ProfileDatedTrip(
+				blockDates[block],
+				blockTrips[block].get(localIndex),
+				blockOverlays[block],
+				blockOffsets[block]);
+		}
 	}
 
 	static final class ProfileDatedTripView {
 		private final List<ProfileServiceDateBlock> blocks;
+		private final LocalDate[] blockDates;
+		private final RaptorRealtimeOverlay[] blockOverlays;
 		private final int[] blockOffsets;
 		private final ProfileLimitTracker limits;
 		/** 패턴 번호로 바로 찾는 질의 단위 캐시(#462). 처음 보는 패턴만 펼친다. */
@@ -163,11 +219,17 @@ final class RaptorProfileTripIndex {
 			List<ProfileServiceDateBlock> blocks, LocalDate anchorDate, ProfileLimitTracker limits, int patternCount
 		) {
 			this.blocks = blocks;
-			this.blockOffsets = new int[blocks.size()];
+			int count = blocks.size();
+			this.blockDates = new LocalDate[count];
+			this.blockOverlays = new RaptorRealtimeOverlay[count];
+			this.blockOffsets = new int[count];
 			var anchorStart = anchorDate.atStartOfDay(SERVICE_ZONE);
-			for (int i = 0; i < blocks.size(); i += 1) {
+			for (int i = 0; i < count; i += 1) {
+				ProfileServiceDateBlock block = blocks.get(i);
+				this.blockDates[i] = block.nativeServiceDate();
+				this.blockOverlays[i] = block.realtimeOverlay();
 				this.blockOffsets[i] = Math.toIntExact(Duration.between(
-					anchorStart, blocks.get(i).nativeServiceDate().atStartOfDay(SERVICE_ZONE)).toSeconds());
+					anchorStart, block.nativeServiceDate().atStartOfDay(SERVICE_ZONE)).toSeconds());
 			}
 			this.limits = limits;
 			this.byPattern = new ProfilePatternTrips[patternCount];
@@ -178,55 +240,88 @@ final class RaptorProfileTripIndex {
 		}
 
 		List<RaptorRealtimeOverlay> overlays() {
-			return blocks.stream().map(ProfileServiceDateBlock::realtimeOverlay).toList();
+			return List.of(blockOverlays);
 		}
 
-		/** 탐색이 처음 보는 패턴만 날짜별 열차로 펼친다. 펼친 열차마다 작업량 1이다. */
+		/** 탐색이 처음 보는 패턴만 날짜별 열차 묶음으로 준비한다. 열차마다 작업량 1이다. */
+		@SuppressWarnings("unchecked")
 		ProfilePatternTrips tripsByPattern(int pattern) {
 			ProfilePatternTrips cached = byPattern[pattern];
 			if (cached != null) return cached;
-			List<ProfileDatedTrip> trips = new ArrayList<>();
-			int[] starts = new int[blocks.size()];
-			boolean[] ordered = new boolean[blocks.size()];
-			for (int index = 0; index < blocks.size(); index += 1) {
+			int count = blocks.size();
+			List<ScheduledTrip>[] bTrips = new List[count];
+			PatternTripTable[] bTables = new PatternTripTable[count];
+			boolean[] ordered = new boolean[count];
+			int total = 0;
+			for (int index = 0; index < count; index += 1) {
 				ProfileServiceDateBlock block = blocks.get(index);
-				starts[index] = trips.size();
-				ordered[index] = !block.realtimeOverlay().affectsPattern(pattern);
-				int offset = blockOffsets[index];
-				for (ScheduledTrip trip : block.activeServiceDay().tripsByPattern(pattern)) {
-					limits.consumeWork();
-					trips.add(new ProfileDatedTrip(block.nativeServiceDate(), trip, block.realtimeOverlay(), offset));
+				List<ScheduledTrip> pTrips = block.activeServiceDay().tripsByPattern(pattern);
+				bTrips[index] = pTrips;
+				boolean isOrdered = !block.realtimeOverlay().affectsPattern(pattern);
+				ordered[index] = isOrdered;
+				int size = pTrips.size();
+				if (size > 0) {
+					if (isOrdered) {
+						bTables[index] = block.activeServiceDay().patternTripTable(
+							pattern, pTrips.getFirst().stopTimes().size());
+					}
+					for (int t = 0; t < size; t += 1) {
+						limits.consumeWork();
+					}
+					total += size;
 				}
 			}
-			ProfilePatternTrips value = new ProfilePatternTrips(List.copyOf(trips), starts, ordered);
+			ProfilePatternTrips value = new ProfilePatternTrips(
+				bTrips, bTables, blockDates, blockOverlays, blockOffsets, ordered, total);
 			byPattern[pattern] = value;
 			return value;
 		}
 
-		List<ProfileDepartureEvent> departureEvents(RaptorCompiledTimetable timetable, String originStationId) {
-			List<ProfileDepartureEvent> events = new ArrayList<>();
-			int origin = timetable.stationIndex(originStationId);
-			if (origin < 0) return List.of();
+		/** 출발역의 유효 준비 시각 분기점만 중복 제거해 오름차순으로 모은다(래퍼 객체 할당 없음). */
+		int[] collectUniqueReadyAtBreakpoints(
+			RaptorCompiledTimetable timetable,
+			int origin,
+			int slackSeconds,
+			int earliestReadyAtSeconds,
+			int latestReadyAtSeconds
+		) {
+			int[] raw = new int[16];
+			int rawCount = 0;
+			raw[rawCount++] = latestReadyAtSeconds;
 			for (int packed : timetable.stopOccurrences(origin)) {
 				int pattern = packed >>> 16;
 				int stopIndex = packed & 0xFFFF;
-				for (ProfileDatedTrip trip : tripsByPattern(pattern).trips()) {
-					if (trip.cancelled() || !trip.allowsPickup(stopIndex)) continue;
-					events.add(new ProfileDepartureEvent(trip, stopIndex, trip.departureSeconds(stopIndex)));
+				ProfilePatternTrips patternTrips = tripsByPattern(pattern);
+				if (patternTrips.isEmpty()) {
+					continue;
+				}
+				int blockCount = patternTrips.blockCount();
+				for (int block = 0; block < blockCount; block += 1) {
+					int len = patternTrips.blockLength(block);
+					for (int idx = 0; idx < len; idx += 1) {
+						if (patternTrips.cancelled(block, idx)
+							|| !patternTrips.allowsPickup(block, idx, stopIndex)) {
+							continue;
+						}
+						int readyAt = patternTrips.departureSeconds(block, idx, stopIndex) - slackSeconds;
+						if (readyAt >= earliestReadyAtSeconds && readyAt <= latestReadyAtSeconds) {
+							if (rawCount == raw.length) {
+								raw = Arrays.copyOf(raw, raw.length << 1);
+							}
+							raw[rawCount++] = readyAt;
+						}
+					}
 				}
 			}
-			events.sort(Comparator.comparingInt(ProfileDepartureEvent::effectiveDepartureSeconds).reversed()
-				.thenComparing(event -> event.trip().nativeServiceDate())
-				.thenComparingInt(event -> event.trip().scheduledTrip().index())
-				.thenComparingInt(ProfileDepartureEvent::stopIndex));
-			return List.copyOf(events);
+			Arrays.sort(raw, 0, rawCount);
+			int uniqueCount = 0;
+			for (int i = 0; i < rawCount; i += 1) {
+				int value = raw[i];
+				if (uniqueCount == 0 || raw[uniqueCount - 1] != value) {
+					raw[uniqueCount++] = value;
+				}
+			}
+			return Arrays.copyOf(raw, uniqueCount);
 		}
-	}
-
-	record ProfileDepartureEvent(
-		ProfileDatedTrip trip,
-		int stopIndex,
-		int effectiveDepartureSeconds
-	) {
 	}
 }

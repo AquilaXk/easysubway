@@ -365,18 +365,19 @@ final class RaptorForwardRoundScanner {
 			for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
 				int w = Integer.numberOfTrailingZeros(rem);
 				int earliestDepartureSeconds = workspace.readyEarliestDepartureSeconds[w];
-				int candidateSlot = table.earliestBoardableTripSlot(position, earliestDepartureSeconds);
-				if (candidateSlot < 0) {
-					continue;
-				}
-				int readySlot = workspace.readySlots[w];
-				int accessTransition = workspace.readyAccessTransitions[w];
-				byte warningBits = workspace.readyWarningBits[w];
-
-				if ((workspace.bagActiveMask & (1 << w)) != 0) {
-					int incumbentSlot = workspace.bagTripSlots[w];
+				boolean hasIncumbent = (workspace.bagActiveMask & (1 << w)) != 0;
+				int incumbentSlot = -1;
+				int highBound = -1;
+				if (hasIncumbent) {
+					incumbentSlot = workspace.bagTripSlots[w];
+					int incumbentDep = table.departureSeconds(position, incumbentSlot);
+					if (incumbentDep < earliestDepartureSeconds) {
+						continue;
+					}
+					int readySlot = workspace.readySlots[w];
+					int accessTransition = workspace.readyAccessTransitions[w];
+					byte warningBits = workspace.readyWarningBits[w];
 					if (table.allowsPickup(position, incumbentSlot)
-						&& table.departureSeconds(position, incumbentSlot) >= earliestDepartureSeconds
 						&& compareReadyBoardingKeys(
 							earliestDepartureSeconds, warningBits, readySlot,
 							workspace.bagEarliestDepartureSeconds[w],
@@ -388,6 +389,13 @@ final class RaptorForwardRoundScanner {
 						workspace.bagReadySlots[w] = readySlot;
 						workspace.bagWarningBits[w] = warningBits;
 					}
+					highBound = incumbentSlot;
+				}
+				int candidateSlot = hasIncumbent
+					? table.earliestBoardableTripSlot(position, earliestDepartureSeconds, highBound)
+					: table.earliestBoardableTripSlot(position, earliestDepartureSeconds);
+				if (candidateSlot < 0 || candidateSlot == incumbentSlot) {
+					continue;
 				}
 
 				updateBagWithTableCandidateMasked(workspace, table, w, candidateSlot, position);
@@ -650,6 +658,12 @@ final class RaptorForwardRoundScanner {
 		int lineOffset = round == 0 ? 0 : timetable.stationLineOffset(station);
 		for (int i = 0; i < lineCount; i += 1) {
 			int incomingLine = round == 0 ? workspace.noIncomingLine() : timetable.stationLine(lineOffset + i);
+			int localIndex = round == 0 ? timetable.stationLineCount(station) : i;
+			int readyBaseSlot = workspace.baseSlotForLocalIncomingLine(
+				timetable, round, station, localIndex, incomingLine);
+			if (!workspace.hasReachedAtBase(readyBaseSlot)) {
+				continue;
+			}
 			// #454: 0회차는 출발역 승강장에서 바로 탄다. 진입 간선을 찾지 않는다.
 			int canonicalTransition = round == 0
 				? PLATFORM_BOUNDARY
@@ -660,10 +674,6 @@ final class RaptorForwardRoundScanner {
 			}
 			if (round > 0) {
 				workspace.expandedTransfers += 1;
-			}
-			int readyBaseSlot = workspace.slot(round, station, incomingLine, 0);
-			if (!workspace.hasReachedAtBase(readyBaseSlot)) {
-				continue;
 			}
 			evaluateTransitionIntoReadyAtBase(
 				context, station, readyBaseSlot, canonicalTransition, boardingDeadlineSeconds);
@@ -818,7 +828,6 @@ final class RaptorForwardRoundScanner {
 		}
 	}
 
-	@SuppressWarnings("java:S3776")
 	private static void evaluateFootpathsIntoReady(
 		RoundScanContext context,
 		int station,
@@ -829,16 +838,12 @@ final class RaptorForwardRoundScanner {
 		if (footpaths == null) {
 			return;
 		}
-		for (int fpIndex = 0; fpIndex < footpaths.length; fpIndex += 1) {
-			OutOfStationFootpath footpath = footpaths[fpIndex];
-			boolean footpathDominated = evaluateFootpathTransitions(context, footpath, station, boardingDeadlineSeconds);
-			if (footpathDominated && canPruneRemainingFootpaths(context, footpaths, fpIndex + 1, station)) {
-				break;
-			}
+		for (OutOfStationFootpath footpath : footpaths) {
+			evaluateFootpathTransitions(context, footpath, station, boardingDeadlineSeconds);
 		}
 	}
 
-	private static boolean evaluateFootpathTransitions(
+	private static void evaluateFootpathTransitions(
 		RoundScanContext context,
 		OutOfStationFootpath footpath,
 		int station,
@@ -848,13 +853,11 @@ final class RaptorForwardRoundScanner {
 		RaptorScanWorkspace workspace = context.workspace;
 		ScanInput input = context.input;
 		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
-		boolean footpathDominated = true;
-		int minDepartureForFootpath = Integer.MAX_VALUE;
 		int readyBaseSlot = workspace.slot(context.round, footpath.fromStation(), footpath.fromLine(), 0);
 		if (!workspace.hasReachedAtBase(readyBaseSlot)) {
-			return false;
+			return;
 		}
-		for (int accessTransition : footpath.candidateTransitions()) {
+		for (int accessTransition : footpath.candidateTransitionsDirect()) {
 			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(accessTransition))
 				|| !timetable.isTransitionEligible(
 				accessTransition, context.accessProfileBit, context.ignoreAccessBlocks,
@@ -871,9 +874,6 @@ final class RaptorForwardRoundScanner {
 				int readySlot = readyBaseSlot + warningState;
 				int readySeconds = workspace.arrivalSeconds[readySlot];
 				int earliestDepartureSeconds = readySeconds + walkSeconds + context.slackSeconds;
-				if (earliestDepartureSeconds < minDepartureForFootpath) {
-					minDepartureForFootpath = earliestDepartureSeconds;
-				}
 				if (earliestDepartureSeconds > boardingDeadlineSeconds) {
 					continue;
 				}
@@ -882,69 +882,11 @@ final class RaptorForwardRoundScanner {
 				if (workspace.isDominatedByTarget(station, earliestDepartureSeconds, candidateWarningState)) {
 					continue;
 				}
-				footpathDominated = false;
 				updateReadyBoardingMasked(
 					workspace, candidateWarningState, readySlot, accessTransition,
 					earliestDepartureSeconds, warningBits, boardingDeadlineSeconds != UNREACHED);
 			}
 		}
-		return footpathDominated
-			&& minDepartureForFootpath != Integer.MAX_VALUE
-			&& workspace.isTargetDominatingDeparture(station, minDepartureForFootpath);
-	}
-
-	private static boolean canPruneRemainingFootpaths(
-		RoundScanContext context,
-		OutOfStationFootpath[] footpaths,
-		int startIndex,
-		int station
-	) {
-		for (int nextIdx = startIndex; nextIdx < footpaths.length; nextIdx += 1) {
-			if (!isFootpathCandidateDominated(context, footpaths[nextIdx], station)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static boolean isFootpathCandidateDominated(
-		RoundScanContext context,
-		OutOfStationFootpath nextFp,
-		int station
-	) {
-		RaptorCompiledTimetable timetable = context.timetable;
-		RaptorScanWorkspace workspace = context.workspace;
-		ScanInput input = context.input;
-		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
-		int fromBaseSlot = workspace.slot(context.round, nextFp.fromStation(), nextFp.fromLine(), 0);
-		if (!workspace.hasReachedAtBase(fromBaseSlot)) {
-			return true;
-		}
-		for (int nextCandidate : nextFp.candidateTransitions()) {
-			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(nextCandidate))
-				|| !timetable.isTransitionEligible(
-				nextCandidate, context.accessProfileBit, context.ignoreAccessBlocks,
-				input.requiresVerifiedJourneyDistance(), true)) {
-				continue;
-			}
-			int walkSeconds = journeyTransferSeconds(input,
-				timetable.transitionDurationSeconds(nextCandidate),
-				timetable.transitionDistanceMeters(nextCandidate));
-			byte candidateWarnings = timetable.transitionWarningCodes(
-				nextCandidate, context.accessProfileBit, context.ignoreAccessBlocks);
-			for (int rem = workspace.reachedMaskAtBase(fromBaseSlot); rem != 0; rem &= rem - 1) {
-				int warningState = Integer.numberOfTrailingZeros(rem);
-				int slot = fromBaseSlot + warningState;
-				int ready = workspace.arrivalSeconds[slot];
-				int dep = ready + walkSeconds + context.slackSeconds;
-				byte warningBits = (byte) (workspace.warningBits[slot] | candidateWarnings);
-				int candidateWarningState = Byte.toUnsignedInt(warningBits);
-				if (!workspace.isDominatedByTarget(station, dep, candidateWarningState)) {
-					return false;
-				}
-			}
-		}
-		return true;
 	}
 
 	static ReadyBoarding updateBestReadyBoarding(

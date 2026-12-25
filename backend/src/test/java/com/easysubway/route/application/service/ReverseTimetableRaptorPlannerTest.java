@@ -2206,4 +2206,100 @@ class ReverseTimetableRaptorPlannerTest {
 				stop("second", 2, "station-b", "line-b", 34_800, 0, 0)),
 			new LoadRouteTimetablePort.RouteAccessData(nodes, List.of(transferStairs, transferElevator), rules, evidence));
 	}
+
+	@Test
+	@DisplayName("순환 노선에서 같은 역이 패턴에 두 번 등장해도 역방향 도착·막차·환승 확장이 모두 정상 동작한다")
+	void circularPatternRepeatedStopSupportsReverseArriveByLastConnectionAndTransfer() {
+		var nodes = List.of(
+			new LoadRouteTimetablePort.PathwayNode("t-loop-in", "station-x", "line-loop", "PLATFORM"),
+			new LoadRouteTimetablePort.PathwayNode("t-feed-out", "station-x", "line-feed", "PLATFORM"));
+		var xferEdge = edge("xfer-loop", "t-loop-in", "t-feed-out", 120, "VERIFIED");
+		var xferEvidence = List.of(evidence("xfer-loop-e", "station-x", "line-feed", "xfer-loop", "TRANSFER"));
+		var xferRules = List.of(new LoadRouteTimetablePort.TransferRule(
+			"xfer-loop-r", "station-x", "line-loop", "station-x", "line-feed", "IN_STATION", 120,
+			"xfer-loop", null, "VERIFIED"));
+		var circular = new LoadRouteTimetablePort.RouteTimetable(
+			List.of(new LoadRouteTimetablePort.ServiceCalendar(
+				"daily", true, true, true, true, true, true, true, SERVICE_DATE, SERVICE_DATE.plusDays(1), "Asia/Seoul")),
+			List.of(),
+			List.of(
+				new LoadRouteTimetablePort.TransitRoute("route-loop", "line-loop", "2", "순환", "circle", "Asia/Seoul"),
+				new LoadRouteTimetablePort.TransitRoute("route-feed", "line-feed", "3", "지선", "branch", "Asia/Seoul")),
+			List.of(
+				trip("loop-1", "route-loop"),
+				trip("feed-1", "route-feed")),
+			List.of(
+				// station-x가 패턴의 1번·4번 정차에 두 번 등장하고 station-dst도 2번·5번 정차에 두 번 등장한다.
+				stop("loop-1", 1, "station-x", "line-loop", 30_000, 0, 0),
+				stop("loop-1", 2, "station-dst", "line-loop", 30_300, 0, 0),
+				stop("loop-1", 3, "station-mid", "line-loop", 30_600, 0, 0),
+				stop("loop-1", 4, "station-x", "line-loop", 30_900, 0, 0),
+				stop("loop-1", 5, "station-dst", "line-loop", 31_200, 0, 0),
+				stop("feed-1", 1, "station-x", "line-feed", 31_500, 0, 0),
+				stop("feed-1", 2, "station-end", "line-feed", 32_000, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			new LoadRouteTimetablePort.RouteAccessData(nodes, List.of(xferEdge), xferRules, xferEvidence));
+		var compiled = forward.compile(circular);
+		var arriveBy = planner.arriveBy(query("station-x", "station-dst", 31_500), compiled,
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
+		assertThat(arriveBy.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+
+		var transferArriveBy = planner.arriveBy(query("station-mid", "station-end", 32_500), compiled,
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
+		assertThat(transferArriveBy.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+
+		var lastConnQuery = new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-x", "station-dst", SERVICE_DATE, 1, PROFILE_BIT,
+			SLACK_SECONDS, MobilityPreset.STANDARD, 4_320, false, () -> false);
+		var lastConn = planner.lastConnection(lastConnQuery, compiled,
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
+		assertThat(lastConn.result().outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+	}
+
+	@Test
+	@DisplayName("ReverseRaptorItineraryProjector.destinationFrontier는 동등 벡터의 정규 trace 순서(Access/Ride, 날짜, 열차, 승하차)로 1건만 남긴다")
+	void reverseItineraryProjectorDestinationFrontierCanonicalTraceTieBreak() {
+		var compiled = forward.compile(transferTimetableWithAlternativeTransfer());
+		var trip0 = compiled.scheduledTrip(0);
+		var trip1 = compiled.scheduledTrip(1);
+		var d1 = new ReverseRaptorTripIndex.DatedScheduledTrip(SERVICE_DATE, trip0, RaptorRealtimeOverlay.empty());
+		var d2 = new ReverseRaptorTripIndex.DatedScheduledTrip(SERVICE_DATE.plusDays(1), trip0, RaptorRealtimeOverlay.empty());
+		var d3 = new ReverseRaptorTripIndex.DatedScheduledTrip(SERVICE_DATE, trip1, RaptorRealtimeOverlay.empty());
+		var slack = new com.easysubway.journey.application.JourneyProfileRaptorPort.MinimumTransferSeconds(120);
+
+		var cRideDateLater = new ReverseRaptorItineraryProjector.Candidate(
+			32_000, 34_800, 1, 240, 100, 0, slack,
+			List.of(new ReverseRaptorItineraryProjector.TraceRide(d2, 0, 1)));
+		var cRideTripLater = new ReverseRaptorItineraryProjector.Candidate(
+			32_000, 34_800, 1, 240, 100, 0, slack,
+			List.of(new ReverseRaptorItineraryProjector.TraceRide(d3, 0, 1)));
+		var cRideBoardLater = new ReverseRaptorItineraryProjector.Candidate(
+			32_000, 34_800, 1, 240, 100, 0, slack,
+			List.of(new ReverseRaptorItineraryProjector.TraceRide(d1, 1, 1)));
+		var cRideAlightLater = new ReverseRaptorItineraryProjector.Candidate(
+			32_000, 34_800, 1, 240, 100, 0, slack,
+			List.of(new ReverseRaptorItineraryProjector.TraceRide(d1, 0, 2)));
+		var cRideBase = new ReverseRaptorItineraryProjector.Candidate(
+			32_000, 34_800, 1, 240, 100, 0, slack,
+			List.of(new ReverseRaptorItineraryProjector.TraceRide(d1, 0, 1)));
+		var cAccessHigher = new ReverseRaptorItineraryProjector.Candidate(
+			32_000, 34_800, 1, 240, 100, 0, slack,
+			List.of(new ReverseRaptorItineraryProjector.TraceAccess(2, "a", "b")));
+		var cAccessLower = new ReverseRaptorItineraryProjector.Candidate(
+			32_000, 34_800, 1, 240, 100, 0, slack,
+			List.of(new ReverseRaptorItineraryProjector.TraceAccess(1, "a", "b")));
+
+		var tracker = new ReverseRaptorTripIndex.ReverseLimitTracker(limits(), null);
+		// 역순 투입으로 기존 항목 교체(frontier.remove)와 거절(equalVectorRejected)을 모두 검증한다.
+		var frontier = ReverseRaptorItineraryProjector.destinationFrontier(
+			List.of(cRideDateLater, cRideTripLater, cRideBoardLater, cRideAlightLater, cRideBase,
+				cAccessHigher, cAccessLower, cRideBase),
+			tracker);
+		assertThat(frontier).containsExactly(cAccessLower);
+		assertThat(ReverseRaptorItineraryProjector.compareTrace(cAccessLower, cRideBase)).isLessThan(0);
+		assertThat(ReverseRaptorItineraryProjector.compareTrace(cRideBase, cAccessLower)).isGreaterThan(0);
+		assertThat(ReverseRaptorItineraryProjector.compareTrace(cRideBase, cRideBase)).isZero();
+	}
 }

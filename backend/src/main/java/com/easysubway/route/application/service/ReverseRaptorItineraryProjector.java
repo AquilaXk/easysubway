@@ -84,7 +84,7 @@ final class ReverseRaptorItineraryProjector {
 		TransferMatch bestMatch = null;
 		for (RouteTimetableRaptorPlanner.OutOfStationFootpath fp : footpaths) {
 			if (fp.fromStation() == upstreamStation && fp.fromLine() == upstreamLine) {
-				int fpTransfer = selectTransferTransition(timetable, fp.candidateTransitions(), query, realtimeOverlay);
+				int fpTransfer = selectTransferTransition(timetable, fp.candidateTransitionsDirect(), query, realtimeOverlay);
 				if (verifiedTransition(timetable, fpTransfer)) {
 					boolean fpHasStairs = timetable.transitionIncludesStairs(fpTransfer);
 					if (bestMatch == null) {
@@ -182,26 +182,47 @@ final class ReverseRaptorItineraryProjector {
 	}
 
 	static List<Candidate> destinationFrontier(List<Candidate> candidates, ReverseLimitTracker limits) {
-		List<Candidate> frontier = new ArrayList<>();
-		for (Candidate candidate : candidates) {
-			boolean dominated = candidates.stream().anyMatch(other -> other != candidate && dominates(other, candidate));
+		int candidateCount = candidates.size();
+		List<Candidate> frontier = new ArrayList<>(candidateCount);
+		byte[] digitsA = new byte[12];
+		byte[] digitsB = new byte[12];
+		for (int i = 0; i < candidateCount; i += 1) {
+			Candidate candidate = candidates.get(i);
+			boolean dominated = false;
+			for (int j = 0; j < candidateCount; j += 1) {
+				if (j != i && dominates(candidates.get(j), candidate)) {
+					dominated = true;
+					break;
+				}
+			}
 			if (dominated) {
 				limits.count("REVERSE_DESTINATION_DOMINANCE_V1");
-			} else if (frontier.stream().anyMatch(existing -> sameVector(existing, candidate)
-				&& compareTrace(existing, candidate) <= 0)) {
-				limits.count("REVERSE_DESTINATION_EQUAL_VECTOR_CANONICAL_TRACE_V1");
-			} else {
-				frontier.removeIf(existing -> {
-					if (sameVector(existing, candidate) && compareTrace(candidate, existing) < 0) {
-						limits.count("REVERSE_DESTINATION_EQUAL_VECTOR_CANONICAL_TRACE_V1");
-						return true;
-					}
-					return false;
-				});
-				frontier.add(candidate);
+				continue;
 			}
+			boolean equalVectorRejected = false;
+			for (int f = 0; f < frontier.size(); f += 1) {
+				Candidate existing = frontier.get(f);
+				if (sameVector(existing, candidate)
+					&& compareTrace(existing, candidate, digitsA, digitsB) <= 0) {
+					equalVectorRejected = true;
+					break;
+				}
+			}
+			if (equalVectorRejected) {
+				limits.count("REVERSE_DESTINATION_EQUAL_VECTOR_CANONICAL_TRACE_V1");
+				continue;
+			}
+			for (int f = frontier.size() - 1; f >= 0; f -= 1) {
+				Candidate existing = frontier.get(f);
+				if (sameVector(existing, candidate)
+					&& compareTrace(candidate, existing, digitsA, digitsB) < 0) {
+					limits.count("REVERSE_DESTINATION_EQUAL_VECTOR_CANONICAL_TRACE_V1");
+					frontier.remove(f);
+				}
+			}
+			frontier.add(candidate);
 		}
-		frontier.sort(ReverseRaptorItineraryProjector::compareTrace);
+		frontier.sort((left, right) -> compareTrace(left, right, digitsA, digitsB));
 		return List.copyOf(frontier);
 	}
 
@@ -233,15 +254,41 @@ final class ReverseRaptorItineraryProjector {
 	}
 
 	static int compareTrace(Candidate left, Candidate right) {
-		return traceKey(left).compareTo(traceKey(right));
+		return compareTrace(left, right, new byte[12], new byte[12]);
 	}
 
-	private static String traceKey(Candidate candidate) {
-		return candidate.legs().stream().map(leg -> switch (leg) {
-			case TraceAccess access -> "a:" + access.transition();
-			case TraceRide ride -> "r:" + ride.trip().serviceDate() + ':' + ride.trip().index() + ':'
-				+ ride.boardIndex() + ':' + ride.alightIndex();
-		}).reduce("", (left, right) -> left + '/' + right);
+	private static int compareTrace(Candidate left, Candidate right, byte[] digitsA, byte[] digitsB) {
+		List<TraceLeg> leftLegs = left.legs();
+		List<TraceLeg> rightLegs = right.legs();
+		int leftSize = leftLegs.size();
+		int rightSize = rightLegs.size();
+		int minSize = Math.min(leftSize, rightSize);
+		for (int i = 0; i < minSize; i += 1) {
+			TraceLeg l = leftLegs.get(i);
+			TraceLeg r = rightLegs.get(i);
+			char nextL = (i + 1 < leftSize) ? '/' : '\0';
+			char nextR = (i + 1 < rightSize) ? '/' : '\0';
+			if (l instanceof TraceAccess lAcc && r instanceof TraceAccess rAcc) {
+				int cmp = ReverseRaptorPrimitivePools.compareIntWithNextChar(
+					lAcc.transition(), nextL, rAcc.transition(), nextR, digitsA, digitsB);
+				if (cmp != 0) return cmp;
+			} else if (l instanceof TraceRide lRide && r instanceof TraceRide rRide) {
+				int cmp = RaptorProfileLabelPool.compareIsoDate(lRide.trip().serviceDate(), rRide.trip().serviceDate());
+				if (cmp != 0) return cmp;
+				cmp = ReverseRaptorPrimitivePools.compareIntWithNextChar(
+					lRide.trip().index(), ':', rRide.trip().index(), ':', digitsA, digitsB);
+				if (cmp != 0) return cmp;
+				cmp = ReverseRaptorPrimitivePools.compareIntWithNextChar(
+					lRide.boardIndex(), ':', rRide.boardIndex(), ':', digitsA, digitsB);
+				if (cmp != 0) return cmp;
+				cmp = ReverseRaptorPrimitivePools.compareIntWithNextChar(
+					lRide.alightIndex(), nextL, rRide.alightIndex(), nextR, digitsA, digitsB);
+				if (cmp != 0) return cmp;
+			} else {
+				return l instanceof TraceAccess ? -1 : 1;
+			}
+		}
+		return Integer.compare(leftSize, rightSize);
 	}
 
 	static RouteTimetableRaptorPlanner.JourneyItinerary toItinerary(

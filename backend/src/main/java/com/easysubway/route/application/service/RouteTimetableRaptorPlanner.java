@@ -191,15 +191,6 @@ public final class RouteTimetableRaptorPlanner {
 		return "STEP_FREE".equals(state) ? STAIR_ACCESS_STEP_FREE : STAIR_ACCESS_UNCONFIRMED;
 	}
 
-	static int indexOf(int[] values, int target) {
-		for (int index = 0; index < values.length; index += 1) {
-			if (values[index] == target) {
-				return index;
-			}
-		}
-		return -1;
-	}
-
 	static int journeyTransferSeconds(
 		ScanInput input,
 		int baselineSeconds,
@@ -510,6 +501,10 @@ public final class RouteTimetableRaptorPlanner {
 		@Override
 		public int[] candidateTransitions() {
 			return candidateTransitions.clone();
+		}
+
+		int[] candidateTransitionsDirect() {
+			return candidateTransitions;
 		}
 
 		@Override

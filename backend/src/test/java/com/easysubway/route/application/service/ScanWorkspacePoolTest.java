@@ -228,6 +228,38 @@ class ScanWorkspacePoolTest {
 		assertThat(pool.totalAllocated()).isEqualTo(1);
 	}
 
+	@Test
+	@DisplayName("단일 슬롯 풀의 높은 동시 반납 경합에서도 유휴 상한과 불변식이 유지된다")
+	void handlesHighContentionReleaseOnSingleSlotPool() throws Exception {
+		var pool = new ScanWorkspacePool(1);
+		int threads = 8;
+		int rounds = 500;
+		var startGate = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(threads)) {
+			List<Future<?>> futures = new ArrayList<>(threads);
+			for (int t = 0; t < threads; t += 1) {
+				futures.add(executor.submit(() -> {
+					try {
+						startGate.await();
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+						return;
+					}
+					for (int r = 0; r < rounds; r += 1) {
+						var ws = pool.acquire();
+						pool.release(ws);
+					}
+				}));
+			}
+			startGate.countDown();
+			for (var future : futures) {
+				future.get();
+			}
+		}
+		assertThat(pool.idleCount()).isLessThanOrEqualTo(1);
+		assertThat(pool.totalAllocated()).isPositive();
+	}
+
 	private static RouteTimetable multiLineTimetable() {
 		var calendar = new ServiceCalendar("cal-1", true, true, true, true, true, true, true, SERVICE_DATE, SERVICE_DATE, "Asia/Seoul");
 		var route1 = new TransitRoute("route-1", "line-1", "1", "1호선", "up", "Asia/Seoul");

@@ -48,7 +48,7 @@
           "allocatedBytesPerQuery" : 8286,
           "work" : {
             "expandedRoutes" : 12592,
-            "expandedTransfers" : 73601,
+            "expandedTransfers" : 25988,
             "expandedTrips" : 7814,
             "itineraries" : 183
           }
@@ -146,7 +146,7 @@
           "allocatedBytesPerQuery" : 6693,
           "work" : {
             "expandedRoutes" : 3796,
-            "expandedTransfers" : 10922,
+            "expandedTransfers" : 3706,
             "expandedTrips" : 1834,
             "itineraries" : 110
           }

@@ -1,6 +1,5 @@
 package com.easysubway.route.application.service;
 
-import com.easysubway.journey.application.JourneyProfileRaptorPort;
 import com.easysubway.journey.application.JourneyRaptorPort.ScanMetrics;
 import com.easysubway.journey.application.JourneyRaptorPruningInventoryV1;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDatedTrip;
@@ -19,10 +18,10 @@ import static com.easysubway.route.application.service.RouteTimetableRaptorPlann
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHED;
 import static com.easysubway.route.application.service.RaptorLowerBoundCalculator.computeProfileLowerBounds;
-import static com.easysubway.route.application.service.RaptorLowerBoundCalculator.forwardRemainingBoardings;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.journeyTransferSeconds;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.throwIfCancelled;
 import static com.easysubway.route.application.service.RaptorItineraryProjector.toJourneyItinerary;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -131,11 +130,12 @@ final class RaptorProfileForwardScan {
 		private final ProfileDatedTripView trips;
 		private final RaptorRealtimeOverlay accessOverlay;
 		private final ProfileLimitTracker limits;
-		private final RaptorProfileLabelPool pool = new RaptorProfileLabelPool(1024);
+		private final RaptorProfileLabelPool pool = new RaptorProfileLabelPool(64);
 		private final PrimitiveLongObjectMap<IntArrayList> labelsByState = new PrimitiveLongObjectMap<>(16);
-		private long[] activeBits = new long[16];
+		private final List<IntArrayList> destinationStateLists = new ArrayList<>(4);
+		private long[] activeBits = new long[2];
 		/** 도착 + 하한이 작은 라벨부터 꺼낸다. 대안 창 상한이 빨리 좁혀져 같은 결과를 더 적은 확장으로 얻는다. */
-		private final LongMinHeap pending = new LongMinHeap(256);
+		private final LongMinHeap pending = new LongMinHeap(64);
 		/** 도착역까지 노선 최소 주행 시간 하한. 환승 시간을 빼므로 실제보다 크지 않다. */
 		private final int[] lowerBounds;
 		private final int destination;
@@ -144,7 +144,7 @@ final class RaptorProfileForwardScan {
 		private int bestDestinationArrival = UNREACHED;
 		/** 이 시각보다 늦게 도착하는 여정은 어떤 남은 시점에서도 대안 창 밖이다. */
 		private int arrivalBound = UNREACHED;
-		/** 도착역까지 남은 최소 승차 수({@link #forwardRemainingBoardings}). */
+		/** 도착역까지 남은 최소 승차 수({@link RaptorCompiledTimetable#forwardRemainingBoardings}). */
 		private final int[] remainingBoardings;
 		/**
 		 * 패턴·승차 위치마다 그 뒤 하차로 도착역까지 남는 최소 승차 수(그 노선으로 내린 상태 기준). 패턴 번호로 찾는
@@ -172,8 +172,8 @@ final class RaptorProfileForwardScan {
 			this.destination = destination;
 			this.lowerBounds = computeProfileLowerBounds(timetable, destination, trips.overlays());
 			this.windowSeconds = windowSeconds;
-			this.remainingBoardings = forwardRemainingBoardings(
-				timetable, input, accessOverlay, destination, input.maxTransfers() + 1);
+			this.remainingBoardings = timetable.forwardRemainingBoardings(
+				input, accessOverlay, destination, input.maxTransfers() + 1);
 			this.remainingAfterBoarding = new int[timetable.routePatternCount()][];
 		}
 
@@ -230,11 +230,10 @@ final class RaptorProfileForwardScan {
 		}
 
 		boolean improveOrigin(int origin, int readyAtSeconds) {
-			int label = pool.allocate(
+			return admitCandidate(
 				readyAtSeconds, readyAtSeconds, 0, origin, -1, (byte) 0,
 				0, 0, 0, RaptorProfileLabelPool.NO_TRANSFER_SLACK,
-				-1, -1, -1, -1, -1, null, null);
-			return admit(label);
+				-1, -1, -1, -1, -1, null, null, -1, -1);
 		}
 
 		/** 하한을 더해도 대안 창 끝을 넘으면 도착역에서 창 안으로 들어올 수 없다. */
@@ -264,7 +263,7 @@ final class RaptorProfileForwardScan {
 					int pattern = packed >>> 16;
 					int position = packed & 0xFFFF;
 					ProfilePatternTrips patternTrips = trips.tripsByPattern(pattern);
-					if (patternTrips.trips().isEmpty()) continue;
+					if (patternTrips.isEmpty()) continue;
 					int boardingLine = timetable.patternLine(pattern, position);
 					if (boardingLine < 0) continue;
 					int transition = labelBoardings == 0
@@ -290,7 +289,7 @@ final class RaptorProfileForwardScan {
 			if (footpaths == null) return;
 			for (OutOfStationFootpath footpath : footpaths) {
 				if (footpath.fromLine() != labelIncomingLine) continue;
-				int transition = timetable.selectTransition(footpath.candidateTransitions(), input.accessProfileBit(),
+				int transition = timetable.selectTransition(footpath.candidateTransitionsDirect(), input.accessProfileBit(),
 					false, input.requiresVerifiedJourneyDistance(), accessOverlay);
 				if (transition < 0) {
 					limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
@@ -303,7 +302,7 @@ final class RaptorProfileForwardScan {
 					int pattern = packed >>> 16;
 					int position = packed & 0xFFFF;
 					ProfilePatternTrips patternTrips = trips.tripsByPattern(pattern);
-					if (patternTrips.trips().isEmpty()
+					if (patternTrips.isEmpty()
 						|| timetable.patternLine(pattern, position) != footpath.toLine()) continue;
 					expandedTransfers += 1;
 					boardPattern(label, pattern, position, footpath.toLine(), transition, patternTrips);
@@ -335,17 +334,23 @@ final class RaptorProfileForwardScan {
 				limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
 				return;
 			}
-			List<ProfileDatedTrip> datedTrips = patternTrips.trips();
+			int childStart = pool.startSeconds[label];
+			int childBoardings = labelBoardings + 1;
+			int childAccessSec = Math.addExact(labelAccessSeconds, accessSeconds);
+			int childAccessMeters = Math.addExact(labelAccessMeters, timetable.transitionDistanceMeters(transition));
+			int childStairs = Math.addExact(labelStairs, timetable.transitionIncludesStairs(transition) ? 1 : 0);
+			byte warnings = (byte) (labelWarnings
+				| timetable.transitionWarningCodes(transition, input.accessProfileBit(), false));
+			int stopCount = stops.length;
 			for (int block = 0; block < patternTrips.blockCount(); block += 1) {
-				int end = patternTrips.blockEnd(block);
+				int blockLen = patternTrips.blockLength(block);
+				if (blockLen == 0) continue;
 				boolean ordered = patternTrips.ordered(block);
-				int from = ordered
-					? firstDepartingAtOrAfter(datedTrips, patternTrips.blockStart(block), end, position, earliestDeparture)
-					: patternTrips.blockStart(block);
-				for (int index = from; index < end; index += 1) {
-					ProfileDatedTrip trip = datedTrips.get(index);
+				int from = ordered ? patternTrips.firstDepartingAtOrAfter(block, position, earliestDeparture) : 0;
+				LocalDate nativeDate = patternTrips.nativeServiceDate(block);
+				for (int localIdx = from; localIdx < blockLen; localIdx += 1) {
 					limits.consumeWork();
-					int departure = trip.departureSeconds(position);
+					int departure = patternTrips.departureSeconds(block, localIdx, position);
 					if (departure < earliestDeparture) continue;
 					if (outsideWindow(departure, stops[position])) {
 						limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
@@ -353,63 +358,36 @@ final class RaptorProfileForwardScan {
 						if (ordered) break;
 						continue;
 					}
-					if (!trip.allowsPickup(position) || trip.cancelled()) continue;
+					if (!patternTrips.allowsPickup(block, localIdx, position)
+						|| patternTrips.cancelled(block, localIdx)) continue;
 					expandedTrips += 1;
 					long transferSlack = (long) departure - labelArrivalSeconds - accessSeconds - input.boardingSlackSeconds();
 					if (transferSlack < 0) continue;
 					int childSlack = labelBoardings == 0
 						? RaptorProfileLabelPool.NO_TRANSFER_SLACK
 						: Math.min(labelSlack, (int) Math.min(transferSlack, Integer.MAX_VALUE - 1L));
-					byte warnings = (byte) (labelWarnings
-						| timetable.transitionWarningCodes(transition, input.accessProfileBit(), false));
-					for (int alight = position + 1; alight < trip.stopTimes().size(); alight += 1) {
+					int tripIdx = patternTrips.tripIndex(block, localIdx);
+					for (int alight = position + 1; alight < stopCount; alight += 1) {
 						limits.consumeWork();
-						if (!trip.allowsDropOff(alight)) continue;
-						if (overBudget(labelBoardings + 1, stops[alight], boardingLine)) {
+						if (!patternTrips.allowsDropOff(block, localIdx, alight)) continue;
+						int alightStation = stops[alight];
+						if (overBudget(childBoardings, alightStation, boardingLine)) {
 							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
 							continue;
 						}
-						int arrival = trip.arrivalSeconds(alight);
-						if (outsideWindow(arrival, stops[alight])) {
+						int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
+						if (outsideWindow(arrival, alightStation)) {
 							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
 							continue;
 						}
-						int child = pool.allocate(
-							pool.startSeconds[label],
-							arrival,
-							labelBoardings + 1,
-							stops[alight],
-							boardingLine,
-							warnings,
-							Math.addExact(labelAccessSeconds, accessSeconds),
-							Math.addExact(labelAccessMeters, timetable.transitionDistanceMeters(transition)),
-							Math.addExact(labelStairs, timetable.transitionIncludesStairs(transition) ? 1 : 0),
-							childSlack,
-							label,
-							trip.scheduledTrip().index(),
-							position,
-							alight,
-							transition,
-							trip.nativeServiceDate(),
-							trip);
-						if (!admit(child)) pool.discardLast(child);
+						admitCandidate(
+							childStart, arrival, childBoardings, alightStation, boardingLine, warnings,
+							childAccessSec, childAccessMeters, childStairs, childSlack,
+							label, tripIdx, position, alight, transition, nativeDate,
+							patternTrips, block, localIdx);
 					}
 				}
 			}
-		}
-
-		/** 시각 순서가 보장된 [start, end) 구간에서 position 출발이 earliest 이상인 첫 열차. */
-		private static int firstDepartingAtOrAfter(
-			List<ProfileDatedTrip> trips, int start, int end, int position, int earliest
-		) {
-			int low = start;
-			int high = end;
-			while (low < high) {
-				int middle = (low + high) >>> 1;
-				if (trips.get(middle).departureSeconds(position) < earliest) low = middle + 1;
-				else high = middle;
-			}
-			return low;
 		}
 
 		static long packProfileStateKey(int boardings, int station, int incomingLine) {
@@ -446,80 +424,99 @@ final class RaptorProfileForwardScan {
 			int destination,
 			int accessProfileBit
 		) {
-			List<ProfileDestinationLabel> candidates = new ArrayList<>();
+			IntArrayList candidates = new IntArrayList(8);
 			int earliestArrival = UNREACHED;
-			for (int idx = 0, count = labelsByState.touchedCount(); idx < count; idx += 1) {
-				int slot = labelsByState.touchedSlotAt(idx);
-				long stateKey = labelsByState.keyAt(slot);
-				int stateStation = (int) ((stateKey >>> 28) & 0x0FFF_FFFFL);
-				int stateBoardings = (int) (stateKey >>> 56);
-				// #454: 도착역의 어느 승강장(역-노선)에 내려도 도착이다. 하차 시간·거리를 더하지 않는다.
-				if (stateStation != destination || stateBoardings == 0) continue;
-				IntArrayList list = labelsByState.valueAt(slot);
+			for (int s = 0, sCount = destinationStateLists.size(); s < sCount; s += 1) {
+				IntArrayList list = destinationStateLists.get(s);
 				int labelCount = list.size();
-				for (int i = 0; i < labelCount; i++) {
+				for (int i = 0; i < labelCount; i += 1) {
 					int label = list.get(i);
 					limits.consumeWork();
 					earliestArrival = Math.min(earliestArrival, pool.arrivalSeconds[label]);
-					candidates.add(new ProfileDestinationLabel(label,
-						pool.arrivalSeconds[label],
-						pool.accessSeconds[label],
-						pool.accessDistanceMeters[label],
-						pool.stairBurden[label],
-						pool.warningBits[label]));
+					candidates.add(label);
 				}
 			}
 			// #461: 이 시점의 가장 이른 도착 + 대안 창 안의 여정만 파레토 집합에 넣는다.
 			long windowEnd = (long) earliestArrival + windowSeconds;
-			List<ProfileDestinationLabel> windowed = new ArrayList<>(candidates.size());
-			for (ProfileDestinationLabel candidate : candidates) {
-				if (candidate.arrivalSeconds() <= windowEnd) windowed.add(candidate);
+			int candCount = candidates.size();
+			IntArrayList windowed = new IntArrayList(candCount);
+			for (int i = 0; i < candCount; i += 1) {
+				int label = candidates.get(i);
+				if (pool.arrivalSeconds[label] <= windowEnd) windowed.add(label);
 				else limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
 			}
-			List<ProfileDestinationLabel> frontier = destinationFrontier(windowed);
-			limits.observeDestinationLabels(frontier.size());
-			if (frontier.size() > limits.maxDestinationProfileLabels()) {
+			int[] frontier = destinationFrontier(windowed);
+			limits.observeDestinationLabels(frontier.length);
+			if (frontier.length > limits.maxDestinationProfileLabels()) {
 				limits.count("FAIL_CLOSED_FRONTIER_CAPACITY_V1");
 				throw new ProfilePlanningLimitException(ProfilePlanningLimit.MAX_DESTINATION_PROFILE_LABELS,
-					frontier.size(), limits.maxDestinationProfileLabels());
+					frontier.length, limits.maxDestinationProfileLabels());
 			}
-			return frontier.stream()
-				.map(candidate -> toJourneyItinerary(pointInput, timetable,
-					candidate.toScalarLabel(materialize(candidate.labelIndex()), pointInput.readyAtSeconds())))
-				.sorted(Comparator.comparing(JourneyItinerary::plannedArrivalTime)
-					.thenComparing(JourneyItinerary::plannedDepartureTime))
-				.toList();
+			if (frontier.length == 0) {
+				return List.of();
+			}
+			List<JourneyItinerary> result = new ArrayList<>(frontier.length);
+			int readyAt = pointInput.readyAtSeconds();
+			for (int labelIdx : frontier) {
+				result.add(toJourneyItinerary(pointInput, timetable, toScalarLabel(labelIdx, readyAt)));
+			}
+			result.sort(Comparator.comparing(JourneyItinerary::plannedArrivalTime)
+				.thenComparing(JourneyItinerary::plannedDepartureTime));
+			return List.copyOf(result);
 		}
 
 		ScanMetrics scanMetrics() {
 			return new ScanMetrics(expandedRoutes, expandedTrips, expandedTransfers);
 		}
 
-		private boolean admit(int candidate) {
+		private boolean admitCandidate(
+			int candStart,
+			int candArrival,
+			int candBoardings,
+			int candStation,
+			int candIncomingLine,
+			byte candWarnings,
+			int candAccessSec,
+			int candAccessMeters,
+			int candStairs,
+			int candSlack,
+			int candParent,
+			int candTripIdx,
+			int candFromStop,
+			int candToStop,
+			int candTransition,
+			LocalDate candDate,
+			ProfilePatternTrips patternTrips,
+			int block,
+			int localIdx
+		) {
 			limits.consumeWork();
-			if (outsideWindow(pool.arrivalSeconds[candidate], pool.station[candidate])) {
+			if (outsideWindow(candArrival, candStation)) {
 				limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
 				return false;
 			}
-			if (pool.boardings[candidate] > 0 && pool.station[candidate] == destination
-				&& pool.arrivalSeconds[candidate] < bestDestinationArrival) {
-				bestDestinationArrival = pool.arrivalSeconds[candidate];
+			if (candBoardings > 0 && candStation == destination
+				&& candArrival < bestDestinationArrival) {
+				bestDestinationArrival = candArrival;
 				long bound = (long) bestDestinationArrival + windowSeconds;
-				if (arrivalBound == UNREACHED || bound < arrivalBound) arrivalBound = (int) Math.min(bound, UNREACHED - 1L);
+				if (arrivalBound == UNREACHED || bound < arrivalBound) {
+					arrivalBound = (int) Math.min(bound, UNREACHED - 1L);
+				}
 			}
-			long stateKey = packProfileStateKey(
-				pool.boardings[candidate], pool.station[candidate], pool.incomingLine[candidate]);
+			long stateKey = packProfileStateKey(candBoardings, candStation, candIncomingLine);
 			IntArrayList labels = labelsByState.get(stateKey);
 			if (labels == null) {
 				labels = new IntArrayList(4);
 				labelsByState.put(stateKey, labels);
+				if (candBoardings > 0 && candStation == destination) {
+					destinationStateLists.add(labels);
+				}
 			}
-			// 한 번 훑으며 (1) 상한이 좁혀져 창 밖이 된 라벨을 비우고(창 안 라벨을 지배할 수 없음: 도착이 더 늦음)
-			// (2) 후보를 지배하는 라벨이 있으면 거절하고 (3) 후보가 지배하는 라벨을 뺀다. 파레토 집합 안에서는 후보를
-			// 지배하는 라벨과 후보가 지배하는 라벨이 함께 있을 수 없으므로(추이성) 거절될 후보는 아무것도 빼지 않는다.
+			// 한 번 훑으며 (1) 상한이 좁혀져 창 밖이 된 라벨을 비우고 (2) 지배 판정을 풀 할당 전에 수행한다.
 			int kept = 0;
 			boolean rejected = false;
-			for (int read = 0; read < labels.size(); read++) {
+			int size = labels.size();
+			for (int read = 0; read < size; read += 1) {
 				int existing = labels.get(read);
 				if (outsideWindow(pool.arrivalSeconds[existing], pool.station[existing])) {
 					limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
@@ -527,18 +524,26 @@ final class RaptorProfileForwardScan {
 					continue;
 				}
 				if (!rejected) {
-					if (RaptorProfileLabelPool.dominates(pool, existing, candidate)) {
+					if (RaptorProfileLabelPool.dominatesCandidate(
+						pool, existing, candArrival, candBoardings, candAccessSec, candAccessMeters,
+						candStairs, candSlack, candWarnings)) {
 						limits.count("FORWARD_STATE_DOMINANCE_V1");
 						rejected = true;
-					} else if (RaptorProfileLabelPool.sameVector(pool, existing, candidate)) {
+					} else if (RaptorProfileLabelPool.sameVectorCandidate(
+						pool, existing, candArrival, candBoardings, candAccessSec, candAccessMeters,
+						candStairs, candSlack, candWarnings)) {
 						limits.count("FORWARD_STATE_EQUAL_VECTOR_CANONICAL_TRACE_V1");
-						if (RaptorProfileLabelPool.compareTrace(pool, existing, candidate) <= 0) {
+						if (RaptorProfileLabelPool.compareTraceToCandidate(
+							pool, existing, candParent, candDate, candTripIdx,
+							candFromStop, candToStop, candTransition) <= 0) {
 							rejected = true;
 						} else {
 							clearActive(existing);
 							continue;
 						}
-					} else if (RaptorProfileLabelPool.dominates(pool, candidate, existing)) {
+					} else if (RaptorProfileLabelPool.candidateDominates(
+						pool, candArrival, candBoardings, candAccessSec, candAccessMeters,
+						candStairs, candSlack, candWarnings, existing)) {
 						limits.count("FORWARD_STATE_DOMINANCE_V1");
 						clearActive(existing);
 						continue;
@@ -548,6 +553,11 @@ final class RaptorProfileForwardScan {
 			}
 			labels.truncate(kept);
 			if (rejected) return false;
+			ProfileDatedTrip datedTrip = patternTrips != null ? patternTrips.materializeTrip(block, localIdx) : null;
+			int candidate = pool.allocate(
+				candStart, candArrival, candBoardings, candStation, candIncomingLine, candWarnings,
+				candAccessSec, candAccessMeters, candStairs, candSlack,
+				candParent, candTripIdx, candFromStop, candToStop, candTransition, candDate, datedTrip);
 			labels.add(candidate);
 			markActive(candidate);
 			limits.observeStateLabels(labels.size());
@@ -556,131 +566,95 @@ final class RaptorProfileForwardScan {
 				throw new ProfilePlanningLimitException(ProfilePlanningLimit.MAX_LABELS_PER_STATE,
 					labels.size(), limits.maxLabelsPerState());
 			}
-			long priority = (long) pool.arrivalSeconds[candidate] + lowerBounds[pool.station[candidate]];
+			long priority = (long) candArrival + lowerBounds[candStation];
 			pending.add((priority << 32) | candidate);
 			return true;
 		}
 
-		private List<ProfileDestinationLabel> destinationFrontier(List<ProfileDestinationLabel> labels) {
-			List<ProfileDestinationLabel> frontier = new ArrayList<>();
-			for (ProfileDestinationLabel candidate : labels) {
+		private int[] destinationFrontier(IntArrayList labels) {
+			int count = labels.size();
+			if (count == 0) {
+				return new int[0];
+			}
+			int[] frontier = new int[count];
+			int kept = 0;
+			for (int i = 0; i < count; i += 1) {
+				int candidate = labels.get(i);
 				boolean dominated = false;
-				for (ProfileDestinationLabel other : labels) {
-					if (other != candidate && destinationDominates(other, candidate)) {
+				for (int j = 0; j < count; j += 1) {
+					if (j != i && destinationDominates(labels.get(j), candidate)) {
 						dominated = true;
 						break;
 					}
 				}
-				if (!dominated) frontier.add(candidate);
-				else limits.count("FORWARD_DESTINATION_DOMINANCE_V1");
+				if (!dominated) {
+					frontier[kept++] = candidate;
+				} else {
+					limits.count("FORWARD_DESTINATION_DOMINANCE_V1");
+				}
 			}
-			frontier.sort((a, b) -> RaptorProfileLabelPool.compareTrace(pool, a.labelIndex(), b.labelIndex()));
-			return List.copyOf(frontier);
+			for (int i = 1; i < kept; i += 1) {
+				int key = frontier[i];
+				int j = i - 1;
+				while (j >= 0 && RaptorProfileLabelPool.compareTrace(pool, frontier[j], key) > 0) {
+					frontier[j + 1] = frontier[j];
+					j -= 1;
+				}
+				frontier[j + 1] = key;
+			}
+			return kept == count ? frontier : Arrays.copyOf(frontier, kept);
 		}
 
-		private boolean destinationDominates(ProfileDestinationLabel left, ProfileDestinationLabel right) {
-			int leftLabel = left.labelIndex();
-			int rightLabel = right.labelIndex();
+		private boolean destinationDominates(int leftLabel, int rightLabel) {
+			int leftArrival = pool.arrivalSeconds[leftLabel];
+			int rightArrival = pool.arrivalSeconds[rightLabel];
 			int leftBoardings = pool.boardings[leftLabel];
 			int rightBoardings = pool.boardings[rightLabel];
+			int leftAccessSec = pool.accessSeconds[leftLabel];
+			int rightAccessSec = pool.accessSeconds[rightLabel];
+			int leftAccessMeters = pool.accessDistanceMeters[leftLabel];
+			int rightAccessMeters = pool.accessDistanceMeters[rightLabel];
+			int leftStairs = pool.stairBurden[leftLabel];
+			int rightStairs = pool.stairBurden[rightLabel];
 			int leftSlack = pool.slackSeconds[leftLabel];
 			int rightSlack = pool.slackSeconds[rightLabel];
+			byte leftWarnings = pool.warningBits[leftLabel];
+			byte rightWarnings = pool.warningBits[rightLabel];
 
 			// 한 profile point의 준비 시각은 같다. 이전 iteration의 시작 시각은 state 재사용에만 쓴다.
-			return left.arrivalSeconds() <= right.arrivalSeconds()
+			return leftArrival <= rightArrival
 				&& leftBoardings <= rightBoardings
-				&& left.accessSeconds() <= right.accessSeconds()
-				&& left.accessDistanceMeters() <= right.accessDistanceMeters()
-				&& left.stairBurden() <= right.stairBurden()
+				&& leftAccessSec <= rightAccessSec
+				&& leftAccessMeters <= rightAccessMeters
+				&& leftStairs <= rightStairs
 				&& leftSlack >= rightSlack
-				&& (left.warningBits() & right.warningBits()) == left.warningBits()
-				&& (left.arrivalSeconds() < right.arrivalSeconds()
+				&& (leftWarnings & rightWarnings) == leftWarnings
+				&& (leftArrival < rightArrival
 					|| leftBoardings < rightBoardings
-					|| left.accessSeconds() < right.accessSeconds()
-					|| left.accessDistanceMeters() < right.accessDistanceMeters()
-					|| left.stairBurden() < right.stairBurden()
+					|| leftAccessSec < rightAccessSec
+					|| leftAccessMeters < rightAccessMeters
+					|| leftStairs < rightStairs
 					|| leftSlack > rightSlack
-					|| left.warningBits() != right.warningBits());
+					|| leftWarnings != rightWarnings);
 		}
 
-		private ProfileLabel materialize(int index) {
-			if (index < 0) {
-				return null;
-			}
-			ProfileRideTrace trace = null;
-			int parent = pool.parentIndex[index];
-			if (parent >= 0 && pool.trip[index] != null) {
-				trace = new ProfileRideTrace(
-					materialize(parent),
-					pool.trip[index],
-					pool.fromStopIndex[index],
-					pool.toStopIndex[index],
-					pool.transition[index]
-				);
-			}
-			return new ProfileLabel(
-				pool.startSeconds[index],
-				pool.arrivalSeconds[index],
-				pool.boardings[index],
-				pool.station[index],
-				pool.incomingLine[index],
-				pool.warningBits[index],
-				pool.accessSeconds[index],
-				pool.accessDistanceMeters[index],
-				pool.stairBurden[index],
-				RaptorProfileLabelPool.decodeSlack(pool.slackSeconds[index]),
-				trace
-			);
-		}
-	}
-
-	private record ProfileLabel(
-		int startSeconds,
-		int arrivalSeconds,
-		int boardings,
-		int station,
-		int incomingLine,
-		byte warningBits,
-		long verifiedAccessSeconds,
-		long verifiedAccessDistanceMeters,
-		long stairBurden,
-		JourneyProfileRaptorPort.ConnectionSlack connectionSlack,
-		ProfileRideTrace trace
-	) {
-	}
-
-	private record ProfileRideTrace(
-		ProfileLabel parent,
-		ProfileDatedTrip trip,
-		int boardStop,
-		int alightStop,
-		int accessTransition
-	) {
-	}
-
-	private record ProfileDestinationLabel(
-		int labelIndex,
-		int arrivalSeconds,
-		long accessSeconds,
-		long accessDistanceMeters,
-		long stairBurden,
-		byte warningBits
-	) {
-		private Label toScalarLabel(ProfileLabel label, int readyAtSeconds) {
-			List<RideLeg> reversePath = new ArrayList<>();
-			int[] transitions = new int[label.boardings()];
-			ProfileRideTrace current = label.trace();
-			for (int index = label.boardings() - 1; index >= 0; index -= 1) {
-				if (current == null) throw new IllegalStateException("profile label trace is incomplete");
+		private Label toScalarLabel(int labelIdx, int readyAtSeconds) {
+			int boardingsCount = pool.boardings[labelIdx];
+			List<RideLeg> reversePath = new ArrayList<>(boardingsCount);
+			int[] transitions = new int[boardingsCount];
+			int current = labelIdx;
+			for (int index = boardingsCount - 1; index >= 0; index -= 1) {
+				ProfileDatedTrip datedTrip = pool.trip[current];
+				if (datedTrip == null) throw new IllegalStateException("profile label trace is incomplete");
 				reversePath.add(new RideLeg(
-					current.trip().scheduledTrip(), current.boardStop(), current.alightStop(),
-					current.trip().realtimeOverlay(), current.trip().nativeServiceDate()));
-				transitions[index] = current.accessTransition();
-				current = current.parent().trace();
+					datedTrip.scheduledTrip(), pool.fromStopIndex(current), pool.toStopIndex(current),
+					datedTrip.realtimeOverlay(), datedTrip.nativeServiceDate()));
+				transitions[index] = pool.transition[current];
+				current = pool.parentIndex[current];
 			}
 			java.util.Collections.reverse(reversePath);
-			return new Label("", arrivalSeconds, readyAtSeconds, label.boardings(), List.copyOf(reversePath),
-				transitions, PLATFORM_BOUNDARY, warningBits);
+			return new Label("", pool.arrivalSeconds[labelIdx], readyAtSeconds, boardingsCount,
+				List.copyOf(reversePath), transitions, PLATFORM_BOUNDARY, pool.warningBits[labelIdx]);
 		}
 	}
 }

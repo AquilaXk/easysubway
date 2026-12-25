@@ -122,12 +122,43 @@ final class RaptorTimetableModels {
 	) {
 	}
 
-	record RoutePatternKey(
-		String routeId,
-		List<Integer> stationSequence,
-		List<String> lineSequence,
-		List<Integer> accessSignature
-	) {
+	static final class RoutePatternKey {
+		private final String routeId;
+		private final int[] stationSequence;
+		private final int[] lineSequence;
+		private final int[] accessSignature;
+		private final int hashCode;
+
+		RoutePatternKey(String routeId, int[] stationSequence, int[] lineSequence, int[] accessSignature) {
+			this.routeId = routeId;
+			this.stationSequence = stationSequence;
+			this.lineSequence = lineSequence;
+			this.accessSignature = accessSignature;
+			int h = Objects.hashCode(routeId);
+			h = 31 * h + Arrays.hashCode(stationSequence);
+			h = 31 * h + Arrays.hashCode(lineSequence);
+			h = 31 * h + Arrays.hashCode(accessSignature);
+			this.hashCode = h;
+		}
+
+		int[] stationSequence() {
+			return stationSequence;
+		}
+
+		@Override
+		public boolean equals(Object obj) {
+			if (this == obj) return true;
+			if (!(obj instanceof RoutePatternKey other)) return false;
+			return Objects.equals(routeId, other.routeId)
+				&& Arrays.equals(stationSequence, other.stationSequence)
+				&& Arrays.equals(lineSequence, other.lineSequence)
+				&& Arrays.equals(accessSignature, other.accessSignature);
+		}
+
+		@Override
+		public int hashCode() {
+			return hashCode;
+		}
 	}
 
 	record CompiledRoutePatterns(

@@ -10,26 +10,22 @@ final class RaptorProfileLabelPool {
 	static final int NO_TRANSFER_SLACK = Integer.MAX_VALUE;
 
 	static int encodeSlack(JourneyProfileRaptorPort.ConnectionSlack s) {
-		if (s == null || s instanceof JourneyProfileRaptorPort.NoTransfer) {
+		if (s == null) {
 			return NO_TRANSFER_SLACK;
 		}
-		if (s instanceof JourneyProfileRaptorPort.MinimumTransferSeconds m) {
-			long sec = m.seconds();
-			if (sec >= NO_TRANSFER_SLACK) {
-				throw new IllegalStateException("transfer slack exceeds max representation: " + sec);
+		return switch (s) {
+			case JourneyProfileRaptorPort.NoTransfer ignored -> NO_TRANSFER_SLACK;
+			case JourneyProfileRaptorPort.MinimumTransferSeconds m -> {
+				long sec = m.seconds();
+				if (sec >= NO_TRANSFER_SLACK) {
+					throw new IllegalStateException("transfer slack exceeds max representation: " + sec);
+				}
+				yield (int) sec;
 			}
-			return (int) sec;
-		}
-		throw new IllegalArgumentException("Unknown ConnectionSlack: " + s);
+		};
 	}
 
-	static JourneyProfileRaptorPort.ConnectionSlack decodeSlack(int slack) {
-		if (slack == NO_TRANSFER_SLACK) {
-			return new JourneyProfileRaptorPort.NoTransfer();
-		}
-		return new JourneyProfileRaptorPort.MinimumTransferSeconds(slack);
-	}
-
+	private static final String[] EMPTY_STRINGS = new String[0];
 	private int capacity;
 	private int size;
 
@@ -45,12 +41,11 @@ final class RaptorProfileLabelPool {
 	int[] slackSeconds;
 	int[] parentIndex;
 	int[] tripIndex;
-	int[] fromStopIndex;
-	int[] toStopIndex;
+	int[] stopIndices;
 	int[] transition;
 	LocalDate[] serviceDate;
 	ProfileDatedTrip[] trip;
-	String[] traceKeys;
+	String[] traceKeys = EMPTY_STRINGS;
 
 	RaptorProfileLabelPool(int initialCapacity) {
 		this.capacity = Math.max(1, initialCapacity);
@@ -71,12 +66,10 @@ final class RaptorProfileLabelPool {
 		slackSeconds = new int[cap];
 		parentIndex = new int[cap];
 		tripIndex = new int[cap];
-		fromStopIndex = new int[cap];
-		toStopIndex = new int[cap];
+		stopIndices = new int[cap];
 		transition = new int[cap];
 		serviceDate = new LocalDate[cap];
 		trip = new ProfileDatedTrip[cap];
-		traceKeys = new String[cap];
 	}
 
 	private void ensureCapacity(int minCapacity) {
@@ -96,13 +89,26 @@ final class RaptorProfileLabelPool {
 		slackSeconds = Arrays.copyOf(slackSeconds, newCap);
 		parentIndex = Arrays.copyOf(parentIndex, newCap);
 		tripIndex = Arrays.copyOf(tripIndex, newCap);
-		fromStopIndex = Arrays.copyOf(fromStopIndex, newCap);
-		toStopIndex = Arrays.copyOf(toStopIndex, newCap);
+		stopIndices = Arrays.copyOf(stopIndices, newCap);
 		transition = Arrays.copyOf(transition, newCap);
 		serviceDate = Arrays.copyOf(serviceDate, newCap);
 		trip = Arrays.copyOf(trip, newCap);
-		traceKeys = Arrays.copyOf(traceKeys, newCap);
+		if (traceKeys.length != 0) {
+			traceKeys = Arrays.copyOf(traceKeys, newCap);
+		}
 		capacity = newCap;
+	}
+
+	private static int packStops(int fromStop, int toStop) {
+		return ((fromStop & 0xFFFF) << 16) | (toStop & 0xFFFF);
+	}
+
+	int fromStopIndex(int idx) {
+		return stopIndices[idx] >> 16;
+	}
+
+	int toStopIndex(int idx) {
+		return (short) stopIndices[idx];
 	}
 
 	int allocate(
@@ -139,12 +145,13 @@ final class RaptorProfileLabelPool {
 		slackSeconds[idx] = slackObj != null ? encodeSlack(slackObj) : slack;
 		parentIndex[idx] = parent;
 		tripIndex[idx] = datedTrip != null && datedTrip.scheduledTrip() != null ? datedTrip.scheduledTrip().index() : tripIdx;
-		fromStopIndex[idx] = fromStop;
-		toStopIndex[idx] = toStop;
+		stopIndices[idx] = packStops(fromStop, toStop);
 		transition[idx] = trans;
 		serviceDate[idx] = datedTrip != null && datedTrip.nativeServiceDate() != null ? datedTrip.nativeServiceDate() : date;
 		trip[idx] = datedTrip;
-		traceKeys[idx] = null;
+		if (traceKeys.length != 0) {
+			traceKeys[idx] = null;
+		}
 		return idx;
 	}
 
@@ -171,13 +178,112 @@ final class RaptorProfileLabelPool {
 			accessSec, accessMeters, stairs, slack, parent, tripIdx, fromStop, toStop, trans, date, datedTrip, null);
 	}
 
-	/** 방금 만든 마지막 라벨이 상태에 들어가지 못했으면 자리를 되돌린다(참조가 없음). */
-	void discardLast(int index) {
-		if (index != size - 1) throw new IllegalStateException("only the last allocated label can be discarded");
-		trip[index] = null;
-		serviceDate[index] = null;
-		traceKeys[index] = null;
-		size -= 1;
+	private static boolean dominatesVector(
+		int lArrival,
+		int lBoardings,
+		int lAccessSec,
+		int lAccessMeters,
+		int lStairs,
+		int lSlack,
+		byte lWarnings,
+		int rArrival,
+		int rBoardings,
+		int rAccessSec,
+		int rAccessMeters,
+		int rStairs,
+		int rSlack,
+		byte rWarnings
+	) {
+		return lArrival <= rArrival
+			&& lAccessSec <= rAccessSec
+			&& lAccessMeters <= rAccessMeters
+			&& lStairs <= rStairs
+			&& lSlack >= rSlack
+			&& lBoardings <= rBoardings
+			&& (lWarnings & rWarnings) == lWarnings
+			&& (lArrival < rArrival
+				|| lAccessSec < rAccessSec
+				|| lAccessMeters < rAccessMeters
+				|| lStairs < rStairs
+				|| lSlack > rSlack
+				|| lBoardings < rBoardings
+				|| lWarnings != rWarnings);
+	}
+
+	static boolean dominatesCandidate(
+		RaptorProfileLabelPool pool,
+		int existing,
+		int rArrival,
+		int rBoardings,
+		int rAccessSec,
+		int rAccessMeters,
+		int rStairs,
+		int rSlack,
+		byte rWarnings
+	) {
+		return dominatesVector(
+			pool.arrivalSeconds[existing],
+			pool.boardings[existing],
+			pool.accessSeconds[existing],
+			pool.accessDistanceMeters[existing],
+			pool.stairBurden[existing],
+			pool.slackSeconds[existing],
+			pool.warningBits[existing],
+			rArrival,
+			rBoardings,
+			rAccessSec,
+			rAccessMeters,
+			rStairs,
+			rSlack,
+			rWarnings);
+	}
+
+	static boolean candidateDominates(
+		RaptorProfileLabelPool pool,
+		int lArrival,
+		int lBoardings,
+		int lAccessSec,
+		int lAccessMeters,
+		int lStairs,
+		int lSlack,
+		byte lWarnings,
+		int existing
+	) {
+		return dominatesVector(
+			lArrival,
+			lBoardings,
+			lAccessSec,
+			lAccessMeters,
+			lStairs,
+			lSlack,
+			lWarnings,
+			pool.arrivalSeconds[existing],
+			pool.boardings[existing],
+			pool.accessSeconds[existing],
+			pool.accessDistanceMeters[existing],
+			pool.stairBurden[existing],
+			pool.slackSeconds[existing],
+			pool.warningBits[existing]);
+	}
+
+	static boolean sameVectorCandidate(
+		RaptorProfileLabelPool pool,
+		int existing,
+		int rArrival,
+		int rBoardings,
+		int rAccessSec,
+		int rAccessMeters,
+		int rStairs,
+		int rSlack,
+		byte rWarnings
+	) {
+		return pool.arrivalSeconds[existing] == rArrival
+			&& pool.boardings[existing] == rBoardings
+			&& pool.accessSeconds[existing] == rAccessSec
+			&& pool.accessDistanceMeters[existing] == rAccessMeters
+			&& pool.stairBurden[existing] == rStairs
+			&& pool.slackSeconds[existing] == rSlack
+			&& pool.warningBits[existing] == rWarnings;
 	}
 
 	/**
@@ -188,58 +294,45 @@ final class RaptorProfileLabelPool {
 		if (left == right) {
 			return false;
 		}
-		int lArrival = pool.arrivalSeconds[left];
-		int rArrival = pool.arrivalSeconds[right];
-		int lAccessSec = pool.accessSeconds[left];
-		int rAccessSec = pool.accessSeconds[right];
-		int lAccessMeters = pool.accessDistanceMeters[left];
-		int rAccessMeters = pool.accessDistanceMeters[right];
-		int lStairs = pool.stairBurden[left];
-		int rStairs = pool.stairBurden[right];
-		int lSlack = pool.slackSeconds[left];
-		int rSlack = pool.slackSeconds[right];
-		byte lWarnings = pool.warningBits[left];
-		byte rWarnings = pool.warningBits[right];
-		int lBoardings = pool.boardings[left];
-		int rBoardings = pool.boardings[right];
-
-		boolean noWorse = lArrival <= rArrival
-			&& lAccessSec <= rAccessSec
-			&& lAccessMeters <= rAccessMeters
-			&& lStairs <= rStairs
-			&& lSlack >= rSlack
-			&& lBoardings <= rBoardings
-			&& (lWarnings & rWarnings) == lWarnings;
-
-		if (!noWorse) {
-			return false;
-		}
-
-		return lArrival < rArrival
-			|| lAccessSec < rAccessSec
-			|| lAccessMeters < rAccessMeters
-			|| lStairs < rStairs
-			|| lSlack > rSlack
-			|| lBoardings < rBoardings
-			|| lWarnings != rWarnings;
+		return dominatesVector(
+			pool.arrivalSeconds[left],
+			pool.boardings[left],
+			pool.accessSeconds[left],
+			pool.accessDistanceMeters[left],
+			pool.stairBurden[left],
+			pool.slackSeconds[left],
+			pool.warningBits[left],
+			pool.arrivalSeconds[right],
+			pool.boardings[right],
+			pool.accessSeconds[right],
+			pool.accessDistanceMeters[right],
+			pool.stairBurden[right],
+			pool.slackSeconds[right],
+			pool.warningBits[right]);
 	}
 
 	static boolean sameVector(RaptorProfileLabelPool pool, int left, int right) {
 		if (left == right) {
 			return true;
 		}
-		return pool.arrivalSeconds[left] == pool.arrivalSeconds[right]
-			&& pool.boardings[left] == pool.boardings[right]
-			&& pool.accessSeconds[left] == pool.accessSeconds[right]
-			&& pool.accessDistanceMeters[left] == pool.accessDistanceMeters[right]
-			&& pool.stairBurden[left] == pool.stairBurden[right]
-			&& pool.slackSeconds[left] == pool.slackSeconds[right]
-			&& pool.warningBits[left] == pool.warningBits[right];
+		return sameVectorCandidate(
+			pool,
+			left,
+			pool.arrivalSeconds[right],
+			pool.boardings[right],
+			pool.accessSeconds[right],
+			pool.accessDistanceMeters[right],
+			pool.stairBurden[right],
+			pool.slackSeconds[right],
+			pool.warningBits[right]);
 	}
 
 	static String traceKey(RaptorProfileLabelPool pool, int index) {
 		if (index < 0) {
 			return "";
+		}
+		if (pool.traceKeys.length == 0) {
+			pool.traceKeys = new String[pool.capacity];
 		}
 		if (pool.traceKeys[index] != null) {
 			return pool.traceKeys[index];
@@ -267,8 +360,8 @@ final class RaptorProfileLabelPool {
 			if (hasSegment(pool, node)) {
 				sb.append('/').append(pool.serviceDate[node]).append(':')
 					.append(pool.tripIndex[node]).append(':')
-					.append(pool.fromStopIndex[node]).append(':')
-					.append(pool.toStopIndex[node]).append(':')
+					.append(pool.fromStopIndex(node)).append(':')
+					.append(pool.toStopIndex(node)).append(':')
 					.append(pool.transition[node]);
 			}
 			pool.traceKeys[node] = sb.toString();
@@ -290,8 +383,7 @@ final class RaptorProfileLabelPool {
 
 	private static boolean sameSegment(RaptorProfileLabelPool pool, int l, int r) {
 		return pool.tripIndex[l] == pool.tripIndex[r]
-			&& pool.fromStopIndex[l] == pool.fromStopIndex[r]
-			&& pool.toStopIndex[l] == pool.toStopIndex[r]
+			&& pool.stopIndices[l] == pool.stopIndices[r]
 			&& pool.transition[l] == pool.transition[r]
 			&& Objects.equals(pool.serviceDate[l], pool.serviceDate[r]);
 	}
@@ -316,8 +408,12 @@ final class RaptorProfileLabelPool {
 		return ReverseRaptorPrimitivePools.compareDecimalAscii(a, termA, b, termB, bufA, bufB);
 	}
 
-	private static int compareSegment(RaptorProfileLabelPool pool, int l, int r) {
-		int dateCmp = compareIsoDate(pool.serviceDate[l], pool.serviceDate[r]);
+	private static int compareSegmentValues(
+		RaptorProfileLabelPool pool,
+		LocalDate lDate, int lTrip, int lFrom, int lTo, int lTrans,
+		LocalDate rDate, int rTrip, int rFrom, int rTo, int rTrans
+	) {
+		int dateCmp = compareIsoDate(lDate, rDate);
 		if (dateCmp != 0) {
 			return dateCmp;
 		}
@@ -327,19 +423,26 @@ final class RaptorProfileLabelPool {
 		}
 		byte[] bufA = pool.scratchDigitsA;
 		byte[] bufB = pool.scratchDigitsB;
-		int cmp = compareDecimalAscii(pool.tripIndex[l], pool.tripIndex[r], ':', ':', bufA, bufB);
+		int cmp = compareDecimalAscii(lTrip, rTrip, ':', ':', bufA, bufB);
 		if (cmp != 0) {
 			return cmp;
 		}
-		cmp = compareDecimalAscii(pool.fromStopIndex[l], pool.fromStopIndex[r], ':', ':', bufA, bufB);
+		cmp = compareDecimalAscii(lFrom, rFrom, ':', ':', bufA, bufB);
 		if (cmp != 0) {
 			return cmp;
 		}
-		cmp = compareDecimalAscii(pool.toStopIndex[l], pool.toStopIndex[r], ':', ':', bufA, bufB);
+		cmp = compareDecimalAscii(lTo, rTo, ':', ':', bufA, bufB);
 		if (cmp != 0) {
 			return cmp;
 		}
-		return compareDecimalAscii(pool.transition[l], pool.transition[r], -1, -1, bufA, bufB);
+		return compareDecimalAscii(lTrans, rTrans, -1, -1, bufA, bufB);
+	}
+
+	private static int compareSegment(RaptorProfileLabelPool pool, int l, int r) {
+		return compareSegmentValues(
+			pool,
+			pool.serviceDate[l], pool.tripIndex[l], pool.fromStopIndex(l), pool.toStopIndex(l), pool.transition[l],
+			pool.serviceDate[r], pool.tripIndex[r], pool.fromStopIndex(r), pool.toStopIndex(r), pool.transition[r]);
 	}
 
 	private int collectSegmentsInto(int index, boolean leftSide) {
@@ -376,7 +479,7 @@ final class RaptorProfileLabelPool {
 		if (left == right) {
 			return 0;
 		}
-		if (pool.traceKeys[left] != null && pool.traceKeys[right] != null) {
+		if (pool.traceKeys.length != 0 && pool.traceKeys[left] != null && pool.traceKeys[right] != null) {
 			return pool.traceKeys[left].compareTo(pool.traceKeys[right]);
 		}
 		int leftCount = pool.collectSegmentsInto(left, true);
@@ -391,6 +494,48 @@ final class RaptorProfileLabelPool {
 				continue;
 			}
 			return compareSegment(pool, lNode, rNode);
+		}
+		return Integer.compare(leftCount, rightCount);
+	}
+
+	static int compareTraceToCandidate(
+		RaptorProfileLabelPool pool,
+		int existing,
+		int candParent,
+		LocalDate candDate,
+		int candTripIdx,
+		int candFromStop,
+		int candToStop,
+		int candTransition
+	) {
+		int leftCount = pool.collectSegmentsInto(existing, true);
+		int parentCount = pool.collectSegmentsInto(candParent, false);
+		boolean candHasSegment = candTripIdx >= 0;
+		int rightCount = parentCount + (candHasSegment ? 1 : 0);
+		int[] segsLeft = pool.scratchLeft;
+		int[] segsRight = pool.scratchRight;
+		int minParent = Math.min(leftCount, parentCount);
+		for (int i = 0; i < minParent; i += 1) {
+			int lNode = segsLeft[i];
+			int rNode = segsRight[i];
+			if (sameSegment(pool, lNode, rNode)) {
+				continue;
+			}
+			return compareSegment(pool, lNode, rNode);
+		}
+		if (candHasSegment && leftCount > parentCount) {
+			int lNode = segsLeft[parentCount];
+			int packedCandStops = packStops(candFromStop, candToStop);
+			if (pool.tripIndex[lNode] != candTripIdx
+				|| pool.stopIndices[lNode] != packedCandStops
+				|| pool.transition[lNode] != candTransition
+				|| !Objects.equals(pool.serviceDate[lNode], candDate)) {
+				return compareSegmentValues(
+					pool,
+					pool.serviceDate[lNode], pool.tripIndex[lNode], pool.fromStopIndex(lNode),
+					pool.toStopIndex(lNode), pool.transition[lNode],
+					candDate, candTripIdx, candFromStop, candToStop, candTransition);
+			}
 		}
 		return Integer.compare(leftCount, rightCount);
 	}

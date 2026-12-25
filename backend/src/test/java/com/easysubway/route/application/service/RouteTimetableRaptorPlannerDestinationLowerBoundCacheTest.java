@@ -327,6 +327,131 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 		assertThat(compiled.packedFirstPatternPosByStop(compiled.stationCount())).isEmpty();
 	}
 
+	@Test
+	@DisplayName("forwardRemainingBoardings 캐시는 무차단 키별로 단일 행을 게시하고 차단 오버레이·범위 밖은 직접 계산한다")
+	void forwardRemainingBoardingsCacheMatchesFreshAndHandlesBlockedOverlay() throws Exception {
+		RaptorCompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(7).timetable());
+		int dest = 0;
+		String destId = compiled.stationId(dest);
+		String originId = compiled.stationId(1);
+		Instant readyAt = LocalDate.of(2026, 7, 1).atStartOfDay(ServiceDayResolver.ZONE).plusSeconds(28_800).toInstant();
+		var q1 = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", originId, destId,
+			new JourneyRaptorQuery.DepartAt(readyAt),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false);
+		var input = RouteTimetableRaptorPlanner.scanInput(q1);
+		int[] cached = compiled.forwardRemainingBoardings(input, RaptorRealtimeOverlay.empty(), dest, 3);
+		assertThat(compiled.forwardRemainingBoardings(input, RaptorRealtimeOverlay.empty(), dest, 3))
+			.isSameAs(cached)
+			.containsExactly(RaptorLowerBoundCalculator.forwardRemainingBoardings(
+				compiled, input, RaptorRealtimeOverlay.empty(), dest, 3));
+
+		java.util.BitSet blocked = new java.util.BitSet();
+		blocked.set(1);
+		RaptorRealtimeOverlay blockedOverlay = RaptorRealtimeOverlay.blockedOnly(blocked);
+		int[] withBlocked = compiled.forwardRemainingBoardings(input, blockedOverlay, dest, 3);
+		assertThat(withBlocked)
+			.isNotSameAs(cached)
+			.containsExactly(RaptorLowerBoundCalculator.forwardRemainingBoardings(
+				compiled, input, blockedOverlay, dest, 3));
+
+		assertThat(compiled.forwardRemainingBoardings(input, RaptorRealtimeOverlay.empty(), -1, 3))
+			.containsOnly(RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
+		assertThat(compiled.forwardRemainingBoardings(input, null, dest, 3))
+			.isSameAs(cached);
+		assertThat(compiled.forwardRemainingBoardings(input, RaptorRealtimeOverlay.empty(), compiled.stationCount(), 3))
+			.containsOnly(RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
+
+		int concurrentDest = compiled.stationCount() - 1;
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<int[]>> rows = new ArrayList<>();
+			for (int i = 0; i < 32; i += 1) {
+				rows.add(executor.submit(() -> {
+					start.await();
+					return compiled.forwardRemainingBoardings(input, RaptorRealtimeOverlay.empty(), concurrentDest, 3);
+				}));
+			}
+			start.countDown();
+			int[] winner = rows.getFirst().get();
+			for (Future<int[]> row : rows) {
+				assertThat(row.get()).isSameAs(winner);
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("nextHeadwaySeconds는 순환 노선(종점이 출발역 앞에도 등장)·승하차 제한·이분 탐색·실시간 취소를 정확히 처리한다")
+	void nextHeadwaySecondsHandlesCircularLinePickupDropOffBinarySearchAndRealtime() {
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		// 순환 패턴: s1(0) -> s2(1) -> s3(2) -> s1(3). s2 -> s1은 toStation(s1)이 fromPos(1) 앞(0)에도 존재한다.
+		var timetable = new LoadRouteTimetablePort.RouteTimetable(
+			List.of(new LoadRouteTimetablePort.ServiceCalendar(
+				"svc", true, true, true, true, true, true, true, day, day.plusDays(7), "Asia/Seoul")),
+			List.of(),
+			List.of(new LoadRouteTimetablePort.TransitRoute("r-loop", "line-2", "2", "2호선", "circle", "Asia/Seoul")),
+			List.of(
+				new LoadRouteTimetablePort.TransitTrip("t1", "r-loop", "svc", "s1", "circle", "SUBWAY", "LOCAL", "2001", 0),
+				new LoadRouteTimetablePort.TransitTrip("t2", "r-loop", "svc", "s1", "circle", "SUBWAY", "LOCAL", "2002", 0),
+				new LoadRouteTimetablePort.TransitTrip("t3", "r-loop", "svc", "s1", "circle", "SUBWAY", "LOCAL", "2003", 0),
+				new LoadRouteTimetablePort.TransitTrip("t-nopick", "r-loop", "svc", "s1", "circle", "SUBWAY", "LOCAL", "2004", 0)),
+			List.of(
+				new LoadRouteTimetablePort.TransitStopTime("t1", 1, "s1", "line-2", 28_800, 28_800, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t1", 2, "s2", "line-2", 29_000, 29_000, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t1", 3, "s3", "line-2", 29_200, 29_200, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t1", 4, "s1", "line-2", 29_400, 29_400, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t2", 1, "s1", "line-2", 29_100, 29_100, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t2", 2, "s2", "line-2", 29_300, 29_300, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t2", 3, "s3", "line-2", 29_500, 29_500, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t2", 4, "s1", "line-2", 29_700, 29_700, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t3", 1, "s1", "line-2", 29_500, 29_500, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t3", 2, "s2", "line-2", 29_700, 29_700, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t3", 3, "s3", "line-2", 29_900, 29_900, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t3", 4, "s1", "line-2", 30_100, 30_100, 0, 0),
+				// t-nopick은 s2 승차 금지(pickup=1)라 t1(29000) 직후 29100이어도 후속 배차에서 제외되어야 한다.
+				new LoadRouteTimetablePort.TransitStopTime("t-nopick", 1, "s1", "line-2", 28_900, 28_900, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t-nopick", 2, "s2", "line-2", 29_100, 29_100, 1, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t-nopick", 3, "s3", "line-2", 29_300, 29_300, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t-nopick", 4, "s1", "line-2", 29_500, 29_500, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			LoadRouteTimetablePort.RouteAccessData.empty());
+		RaptorCompiledTimetable compiled = planner.compile(timetable);
+
+		// 정적 이분 탐색 경로: s2(29_000) -> s1의 다음 열차는 t2(29_300)이므로 배차 간격 300초
+		assertThat(compiled.nextHeadwaySeconds(day, "s2", "s1", "line-2", 29_000, RaptorRealtimeOverlay.empty()))
+			.isEqualTo(300);
+		// 막차 t3(29_700) 이후는 null
+		assertThat(compiled.nextHeadwaySeconds(day, "s2", "s1", "line-2", 29_700, RaptorRealtimeOverlay.empty()))
+			.isNull();
+		// 존재하지 않는 역/노선·Integer.MAX_VALUE·미운행일·다른 노선은 null
+		assertThat(compiled.nextHeadwaySeconds(day, "missing", "s1", "line-2", 29_000, RaptorRealtimeOverlay.empty()))
+			.isNull();
+		assertThat(compiled.nextHeadwaySeconds(day, "s2", "missing", "line-2", 29_000, RaptorRealtimeOverlay.empty()))
+			.isNull();
+		assertThat(compiled.nextHeadwaySeconds(day, "s2", "s1", "missing-line", 29_000, RaptorRealtimeOverlay.empty()))
+			.isNull();
+		assertThat(compiled.nextHeadwaySeconds(day, "s2", "s1", "line-2", Integer.MAX_VALUE, RaptorRealtimeOverlay.empty()))
+			.isNull();
+		assertThat(compiled.nextHeadwaySeconds(day.plusDays(30), "s2", "s1", "line-2", 29_000, RaptorRealtimeOverlay.empty()))
+			.isNull();
+
+		// 실시간 오버레이 경로: t2가 취소되면 다음 열차는 t3(29_700)이므로 700초
+		var updates = new com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdates(
+			"snap-1", true,
+			List.of(new com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdate(
+				"t2", 0, 0, true, "snap-1", Instant.parse("2026-07-01T00:00:00Z"))),
+			List.of(), null);
+		RaptorRealtimeOverlay cancelledOverlay = planner.compileRealtimeOverlay(compiled, updates);
+		assertThat(compiled.nextHeadwaySeconds(day, "s2", "s1", "line-2", 29_000, cancelledOverlay))
+			.isEqualTo(700);
+	}
+
 	private static void assertCachedEqualsFresh(RaptorCompiledTimetable compiled, String label) {
 		for (int destination = 0; destination < compiled.stationCount(); destination += 1) {
 			int[] fresh = RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, destination);

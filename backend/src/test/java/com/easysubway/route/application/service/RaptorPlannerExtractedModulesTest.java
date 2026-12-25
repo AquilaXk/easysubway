@@ -694,7 +694,122 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(RaptorProfileLabelPool.compareTrace(pool, prevA, prevB)).isZero();
 		assertThat(RaptorProfileLabelPool.compareTrace(pool, root, root2)).isZero();
 		assertThat(RaptorProfileLabelPool.compareTrace(pool, root, prevA)).isLessThan(0);
-		assertThatThrownBy(() -> pool.discardLast(root)).isInstanceOf(IllegalStateException.class);
+
+		// traceKeys 초기화 후 ensureCapacity 확장 및 compareTraceToCandidate 전 분기
+		RaptorProfileLabelPool.traceKey(pool, prevA);
+		for (int i = 0; i < 40; i += 1) {
+			pool.allocate(100, 200 + i, 1, 1, 0, (byte) 0, 0, 0, 0,
+				RaptorProfileLabelPool.NO_TRANSFER_SLACK,
+				root, i, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
+		}
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, prevA, root, LocalDate.of(2026, 7, 1), 0, 0, 1, -1)).isGreaterThan(0);
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, root, root, LocalDate.of(2026, 7, 1), -1, -1, -1, -1)).isZero();
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, root, root, LocalDate.of(2026, 7, 1), 5, 0, 1, -1)).isLessThan(0);
+		assertThat(pool.fromStopIndex(root)).isEqualTo(-1);
+		assertThat(pool.toStopIndex(root)).isEqualTo(-1);
+		var wsPool = new RouteTimetableRaptorPlanner.ScanWorkspacePool(2);
+		wsPool.release(null);
+		assertThat(wsPool.idleCount()).isZero();
+		int singleSeg = pool.allocate(100, 120, 1, 1, 0, (byte) 0, 0, 0, 0,
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK,
+			root, 5, 0, 2, 1, LocalDate.of(2026, 7, 1), null, null);
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, singleSeg, root, LocalDate.of(2026, 7, 1), 5, 0, 2, 1)).isZero();
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, singleSeg, root, LocalDate.of(2026, 7, 1), 6, 0, 2, 1)).isLessThan(0);
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, singleSeg, root, LocalDate.of(2026, 7, 1), 5, 1, 2, 1)).isLessThan(0);
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, singleSeg, root, LocalDate.of(2026, 7, 1), 5, 0, 2, 2)).isLessThan(0);
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, singleSeg, root, LocalDate.of(2026, 7, 2), 5, 0, 2, 1)).isLessThan(0);
+		int twoSeg = pool.allocate(100, 150, 2, 2, 0, (byte) 0, 0, 0, 0,
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK,
+			singleSeg, 9, 1, 2, -1, LocalDate.of(2026, 7, 1), null, null);
+		int altSingle = pool.allocate(100, 120, 1, 1, 0, (byte) 0, 0, 0, 0,
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK,
+			root, 4, 0, 2, 1, LocalDate.of(2026, 7, 1), null, null);
+		assertThat(RaptorProfileLabelPool.compareTraceToCandidate(
+			pool, twoSeg, altSingle, LocalDate.of(2026, 7, 1), 9, 1, 2, -1)).isGreaterThan(0);
+
+		// RoutePatternKey.equals/hashCode 전 분기
+		var k1 = new RaptorTimetableModels.RoutePatternKey("r1", new int[]{0, 1}, new int[]{0, 0}, new int[]{0, 0});
+		var kSame = new RaptorTimetableModels.RoutePatternKey("r1", new int[]{0, 1}, new int[]{0, 0}, new int[]{0, 0});
+		var kDiffRoute = new RaptorTimetableModels.RoutePatternKey("r2", new int[]{0, 1}, new int[]{0, 0}, new int[]{0, 0});
+		var kDiffStation = new RaptorTimetableModels.RoutePatternKey("r1", new int[]{0, 2}, new int[]{0, 0}, new int[]{0, 0});
+		var kDiffLine = new RaptorTimetableModels.RoutePatternKey("r1", new int[]{0, 1}, new int[]{0, 1}, new int[]{0, 0});
+		var kDiffAccess = new RaptorTimetableModels.RoutePatternKey("r1", new int[]{0, 1}, new int[]{0, 0}, new int[]{0, 1});
+		assertThat(k1.equals(k1)).isTrue();
+		assertThat(k1.equals("not-a-key")).isFalse();
+		assertThat(k1.equals(kSame)).isTrue();
+		assertThat(k1.hashCode()).isEqualTo(kSame.hashCode());
+		assertThat(k1.equals(kDiffRoute)).isFalse();
+		assertThat(k1.equals(kDiffStation)).isFalse();
+		assertThat(k1.equals(kDiffLine)).isFalse();
+		assertThat(k1.equals(kDiffAccess)).isFalse();
+
+		// 비정렬 stopTimes 컴파일 + DEPART_BETWEEN 외 거부·미등록 역 프로필 빈 결과
+		LocalDate profileDay = LocalDate.of(2026, 7, 1);
+		var unsortedTimetable = new RouteTimetable(
+			List.of(new ServiceCalendar(
+				"svc", true, true, true, true, true, true, true, profileDay, profileDay.plusDays(1), "Asia/Seoul")),
+			List.of(),
+			List.of(new TransitRoute("r1", "l1", "1", "1호선", "main", "Asia/Seoul")),
+			List.of(
+				new TransitTrip("t1", "r1", "svc", "s2", "up", "SUBWAY", "LOCAL", "101", 0)),
+			List.of(
+				new TransitStopTime("t1", 2, "s2", "l1", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t1", 1, "s1", "l1", 28_800, 28_800, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty());
+		RaptorCompiledTimetable compiledUnsorted = new RouteTimetableRaptorPlanner().compile(unsortedTimetable);
+		assertThat(compiledUnsorted.stationDepartures("s1")).hasSize(1);
+		assertThat(compiledUnsorted.stationDepartures("s1")).hasSize(1);
+		Instant windowStart = profileDay.atStartOfDay(com.easysubway.journey.application.ServiceDayResolver.ZONE)
+			.plusSeconds(28_500).toInstant();
+		Instant windowEnd = profileDay.atStartOfDay(com.easysubway.journey.application.ServiceDayResolver.ZONE)
+			.plusSeconds(29_000).toInstant();
+		var departAtQuery = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "s1", "s2",
+			new JourneyRaptorQuery.DepartAt(windowStart),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false);
+		var profileLimits = new JourneyProfileResourcePolicy.ProfilePlanningLimits(
+			64, 64, 64, 100_000);
+		assertThatThrownBy(() -> RaptorDepartureProfilePlanner.departureProfile(
+			departAtQuery, compiledUnsorted, d -> RaptorRealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(), profileLimits, null))
+			.isInstanceOf(IllegalArgumentException.class);
+		var missingOriginQuery = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "missing", "s2",
+			new JourneyRaptorQuery.DepartBetween(windowStart, windowEnd),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false);
+		assertThat(RaptorDepartureProfilePlanner.departureProfile(
+			missingOriginQuery, compiledUnsorted, d -> RaptorRealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(), profileLimits, null)).isEmpty();
+		var validBetweenQuery = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "s1", "s2",
+			new JourneyRaptorQuery.DepartBetween(windowStart, windowEnd),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false);
+		assertThat(RaptorDepartureProfilePlanner.departureProfile(
+			validBetweenQuery, compiledUnsorted, d -> RaptorRealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(), profileLimits, null)).isNotEmpty();
 
 		// RaptorRealtimeOverlay 경계: 음수/범위 초과 패턴
 		RaptorRealtimeOverlay emptyOverlay = RaptorRealtimeOverlay.empty();

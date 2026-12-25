@@ -585,7 +585,7 @@ final class JourneyViaChainingPlanner {
 		}
 		for (RouteTimetableRaptorPlanner.OutOfStationFootpath fp : footpaths) {
 			if (fp.fromLine() == fromLine && fp.toLine() == toLine) {
-				int t = timetable.selectTransition(fp.candidateTransitions(), profileBit, false, true, facilityOverlay);
+				int t = timetable.selectTransition(fp.candidateTransitionsDirect(), profileBit, false, true, facilityOverlay);
 				if (t >= 0) {
 					return t;
 				}

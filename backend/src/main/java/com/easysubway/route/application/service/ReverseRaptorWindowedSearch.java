@@ -211,7 +211,7 @@ final class ReverseRaptorWindowedSearch {
 		return before;
 	}
 
-	/** 막차 기준 도착: 그 서비스일에 도착역에 내리는 운행 열차 중 가장 늦은 도착. 도착역 패턴만 본다. */
+	/** 막차 기준 도착: 그 서비스일에 도착역에 내리는 운행 열차 중 가장 늦은 도착. 도착역 정차 색인만 본다. */
 	static Integer terminalDeadline(
 		LastConnectionQuery query,
 		RaptorCompiledTimetable timetable,
@@ -221,25 +221,27 @@ final class ReverseRaptorWindowedSearch {
 		int destination = timetable.stationIndex(query.destinationStationId());
 		if (destination < 0) return null;
 		Integer latest = null;
-		for (int pattern : timetable.patternsByStop(destination)) {
-			limits.consumeWork();
-			if (query.cancelled().getAsBoolean()) return null;
-			ReversePatternTrips patternTrips = trips.pattern(pattern);
-			if (patternTrips.isEmpty()) continue;
-			int[] stops = timetable.patternStops(pattern);
-			for (int alight = 1; alight < stops.length; alight += 1) {
-				if (stops[alight] != destination || !patternTrips.first().allowsDropOff(alight)) continue;
-				for (int block = 0; block < patternTrips.blockCount(); block += 1) {
-					for (int index = patternTrips.blockEnd(block) - 1; index >= patternTrips.blockStart(block); index -= 1) {
-						limits.consumeWork();
-						DatedScheduledTrip trip = patternTrips.trip(index);
-						if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) continue;
-						// #454: 도착역 승강장에 내리는 시각이 도착이다(하차 시간 없음).
-						int arrival = patternTrips.arrivalSeconds(index, alight);
-						if (latest == null || arrival > latest) latest = arrival;
-						// 순서가 보장된 묶음은 마지막 열차의 도착이 가장 늦다.
-						if (patternTrips.ordered(block)) break;
-					}
+		int prevPattern = -1;
+		ReversePatternTrips patternTrips = null;
+		for (int packed : timetable.stopOccurrences(destination)) {
+			int pattern = packed >>> 16;
+			int alight = packed & 0xFFFF;
+			if (pattern != prevPattern) {
+				prevPattern = pattern;
+				limits.consumeWork();
+				if (query.cancelled().getAsBoolean()) return null;
+				patternTrips = trips.pattern(pattern);
+			}
+			if (alight == 0 || patternTrips.isEmpty() || !patternTrips.first().allowsDropOff(alight)) continue;
+			for (int block = 0; block < patternTrips.blockCount(); block += 1) {
+				for (int localIdx = patternTrips.blockLength(block) - 1; localIdx >= 0; localIdx -= 1) {
+					limits.consumeWork();
+					if (patternTrips.cancelled(block, localIdx)) continue;
+					// #454: 도착역 승강장에 내리는 시각이 도착이다(하차 시간 없음).
+					int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
+					if (latest == null || arrival > latest) latest = arrival;
+					// 순서가 보장된 묶음은 마지막 열차의 도착이 가장 늦다.
+					if (patternTrips.ordered(block)) break;
 				}
 			}
 		}
@@ -276,36 +278,39 @@ final class ReverseRaptorWindowedSearch {
 	Result run() {
 		boolean permittedDestinationStopExists = false;
 		boolean arrivalCanMeetDeadline = false;
-		for (int pattern : timetable.patternsByStop(destination)) {
-			if (query.cancelled().getAsBoolean()) return Result.cancelled();
-			limits.consumeWork();
-			ReversePatternTrips patternTrips = trips.pattern(pattern);
-			if (patternTrips.isEmpty()) continue;
-			int[] stops = timetable.patternStops(pattern);
-			for (int alight = 1; alight < stops.length; alight += 1) {
-				if (stops[alight] != destination) continue;
+		int prevPattern = -1;
+		ReversePatternTrips patternTrips = null;
+		for (int packed : timetable.stopOccurrences(destination)) {
+			int pattern = packed >>> 16;
+			int alight = packed & 0xFFFF;
+			if (pattern != prevPattern) {
+				prevPattern = pattern;
+				if (query.cancelled().getAsBoolean()) return Result.cancelled();
 				limits.consumeWork();
-				// 같은 패턴의 열차는 정차역마다 승하차 허용이 같다(패턴 키에 포함).
-				if (!patternTrips.first().allowsDropOff(alight)) continue;
-				permittedDestinationStopExists = true;
-				boolean withinBudget = ridesBeforeAlight(pattern, alight) <= query.maxTransfers();
-				if (!withinBudget) limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
-				for (int block = 0; block < patternTrips.blockCount(); block += 1) {
-					int start = patternTrips.blockStart(block);
-					int end = patternTrips.blockEnd(block);
-					if (patternTrips.ordered(block)) {
-						int last = patternTrips.lastArrivingAtOrBefore(start, end, alight, query.arrivalDeadlineSeconds());
-						if (last >= start) {
-							arrivalCanMeetDeadline = true;
-							if (withinBudget) pushSeed(pattern, alight, block, last, true);
-						}
-					} else {
-						for (int index = start; index < end; index += 1) {
-							limits.consumeWork();
-							if (patternTrips.arrivalSeconds(index, alight) > query.arrivalDeadlineSeconds()) continue;
-							arrivalCanMeetDeadline = true;
-							if (withinBudget) pushSeed(pattern, alight, block, index, false);
-						}
+				patternTrips = trips.pattern(pattern);
+			}
+			if (alight == 0 || patternTrips.isEmpty()) continue;
+			limits.consumeWork();
+			// 같은 패턴의 열차는 정차역마다 승하차 허용이 같다(패턴 키에 포함).
+			if (!patternTrips.first().allowsDropOff(alight)) continue;
+			permittedDestinationStopExists = true;
+			boolean withinBudget = ridesBeforeAlight(pattern, alight) <= query.maxTransfers();
+			if (!withinBudget) limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
+			for (int block = 0; block < patternTrips.blockCount(); block += 1) {
+				int blockLen = patternTrips.blockLength(block);
+				if (blockLen == 0) continue;
+				if (patternTrips.ordered(block)) {
+					int last = patternTrips.lastArrivingAtOrBefore(block, alight, query.arrivalDeadlineSeconds());
+					if (last >= 0) {
+						arrivalCanMeetDeadline = true;
+						if (withinBudget) pushSeed(pattern, alight, block, last, true);
+					}
+				} else {
+					for (int localIdx = 0; localIdx < blockLen; localIdx += 1) {
+						limits.consumeWork();
+						if (patternTrips.arrivalSeconds(block, localIdx, alight) > query.arrivalDeadlineSeconds()) continue;
+						arrivalCanMeetDeadline = true;
+						if (withinBudget) pushSeed(pattern, alight, block, localIdx, false);
 					}
 				}
 			}
@@ -346,12 +351,12 @@ final class ReverseRaptorWindowedSearch {
 	}
 
 	/** 도착역에 내리는 열차 하나. 순서가 보장된 묶음은 한 번에 하나씩, 더 이른 열차를 다음 씨앗으로 넣는다. */
-	private void pushSeed(int pattern, int alight, int block, int index, boolean cursor) {
+	private void pushSeed(int pattern, int alight, int block, int localIdx, boolean cursor) {
 		ReversePatternTrips patternTrips = trips.pattern(pattern);
 		// 이 열차에서 만들 라벨의 준비 시각 상한: 도착 - 출발역에서 도착역까지 최소 주행 - 승차 여유.
-		long potential = (long) patternTrips.arrivalSeconds(index, alight)
+		long potential = (long) patternTrips.arrivalSeconds(block, localIdx, alight)
 			- fromOrigin[destination] - query.boardingSlackSeconds();
-		int seedId = seedPool.allocate(pattern, alight, block, index, cursor);
+		int seedId = seedPool.allocate(pattern, alight, block, localIdx, cursor);
 		queue.add(potential, sequence++, ~seedId);
 	}
 
@@ -360,23 +365,22 @@ final class ReverseRaptorWindowedSearch {
 		int pattern = seedPool.pattern[seedId];
 		int alight = seedPool.alight[seedId];
 		int block = seedPool.block[seedId];
-		int index = seedPool.index[seedId];
+		int localIdx = seedPool.index[seedId];
 		boolean cursor = seedPool.cursor[seedId];
 		ReversePatternTrips patternTrips = trips.pattern(pattern);
-		if (cursor && index - 1 >= patternTrips.blockStart(block)) {
-			pushSeed(pattern, alight, block, index - 1, true);
+		if (cursor && localIdx - 1 >= 0) {
+			pushSeed(pattern, alight, block, localIdx - 1, true);
 		}
-		DatedScheduledTrip trip = patternTrips.trip(index);
-		if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) return;
+		if (patternTrips.cancelled(block, localIdx)) return;
 		// #454: 도착역 승강장에 내리는 시각이 도착이다. 하차 간선·시간을 쓰지 않는다.
-		int arrival = patternTrips.arrivalSeconds(index, alight);
+		int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
 		int[] stops = timetable.patternStops(pattern);
 		offerScratch.setOriginAndAccess(arrival, 0L, 0L, 0L, NO_TRANSFER_SLACK);
 		offerScratch.setTransferLink(-1, null, null, -1);
 		for (int board = 0; board < alight; board += 1) {
 			limits.consumeWork();
-			if (!trip.allowsPickup(board)) continue;
-			offer(0, pattern, patternTrips, stops, index, board, alight);
+			if (!patternTrips.allowsPickup(block, localIdx, board)) continue;
+			offer(0, pattern, patternTrips, stops, block, localIdx, board, alight);
 		}
 	}
 
@@ -425,63 +429,67 @@ final class ReverseRaptorWindowedSearch {
 		int labelLine = labelPool.line(label);
 		int labelDeparture = labelPool.departure[label];
 		RaptorRealtimeOverlay labelOverlay = labelPool.trip[label].realtimeOverlay();
-		for (int pattern : timetable.patternsByStop(upstreamStation)) {
-			limits.consumeWork();
-			ReversePatternTrips patternTrips = trips.pattern(pattern);
-			if (patternTrips.isEmpty()) continue;
-			int[] stops = timetable.patternStops(pattern);
-			for (int alight = 1; alight < stops.length; alight += 1) {
-				if (stops[alight] != upstreamStation) continue;
+		int prevPattern = -1;
+		ReversePatternTrips patternTrips = null;
+		int[] stops = null;
+		for (int packed : timetable.stopOccurrences(upstreamStation)) {
+			int pattern = packed >>> 16;
+			int alight = packed & 0xFFFF;
+			if (pattern != prevPattern) {
+				prevPattern = pattern;
 				limits.consumeWork();
-				if (!patternTrips.first().allowsDropOff(alight)) continue;
-				if ((long) labelTransfersUsed + 1 + ridesBeforeAlight(pattern, alight) > query.maxTransfers()) {
-					limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
+				patternTrips = trips.pattern(pattern);
+				stops = patternTrips.isEmpty() ? null : timetable.patternStops(pattern);
+			}
+			if (alight == 0 || stops == null) continue;
+			limits.consumeWork();
+			if (!patternTrips.first().allowsDropOff(alight)) continue;
+			if ((long) labelTransfersUsed + 1 + ridesBeforeAlight(pattern, alight) > query.maxTransfers()) {
+				limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
+				continue;
+			}
+			int upstreamLine = timetable.patternLine(pattern, alight);
+			for (int block = 0; block < patternTrips.blockCount(); block += 1) {
+				int blockLen = patternTrips.blockLength(block);
+				if (blockLen == 0) continue;
+				TransferEvaluation evaluation = ReverseRaptorItineraryProjector.evaluateTransfer(
+					timetable, query, station, stationId, labelLine,
+					upstreamStation, upstreamStationId, upstreamLine, footpaths,
+					RaptorRealtimeOverlay.combine(
+						patternTrips.overlay(block), labelOverlay));
+				if (evaluation.match() == null) {
+					if (evaluation.hasOpportunity()) limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
 					continue;
 				}
-				int upstreamLine = timetable.patternLine(pattern, alight);
-				for (int block = 0; block < patternTrips.blockCount(); block += 1) {
-					int start = patternTrips.blockStart(block);
-					int end = patternTrips.blockEnd(block);
-					if (start == end) continue;
-					TransferEvaluation evaluation = ReverseRaptorItineraryProjector.evaluateTransfer(
-						timetable, query, station, stationId, labelLine,
-						upstreamStation, upstreamStationId, upstreamLine, footpaths,
-						RaptorRealtimeOverlay.combine(
-							patternTrips.overlay(block), labelOverlay));
-					if (evaluation.match() == null) {
-						if (evaluation.hasOpportunity()) limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
-						continue;
+				TransferMatch match = evaluation.match();
+				int seconds = ReverseRaptorItineraryProjector.transferSeconds(query, timetable, match.transition());
+				long latestArrival = (long) labelDeparture - seconds - query.boardingSlackSeconds();
+				int transition = match.transition();
+				String fromStationId = match.fromStationId();
+				if (patternTrips.ordered(block)) {
+					int last = patternTrips.lastArrivingAtOrBefore(block, alight, latestArrival);
+					for (int localIdx = last; localIdx >= 0; localIdx -= 1) {
+						limits.consumeWork();
+						int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
+						if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
+							// 순서가 보장된 묶음에서는 더 이른 열차도 모두 창 밖이다.
+							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+							break;
+						}
+						boardUpstream(label, pattern, patternTrips, stops, block, localIdx, alight, arrival,
+							transition, seconds, fromStationId, stationId);
 					}
-					TransferMatch match = evaluation.match();
-					int seconds = ReverseRaptorItineraryProjector.transferSeconds(query, timetable, match.transition());
-					long latestArrival = (long) labelDeparture - seconds - query.boardingSlackSeconds();
-					int transition = match.transition();
-					String fromStationId = match.fromStationId();
-					if (patternTrips.ordered(block)) {
-						int last = patternTrips.lastArrivingAtOrBefore(start, end, alight, latestArrival);
-						for (int index = last; index >= start; index -= 1) {
-							limits.consumeWork();
-							int arrival = patternTrips.arrivalSeconds(index, alight);
-							if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
-								// 순서가 보장된 묶음에서는 더 이른 열차도 모두 창 밖이다.
-								limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
-								break;
-							}
-							boardUpstream(label, pattern, patternTrips, stops, index, alight, arrival,
-								transition, seconds, fromStationId, stationId);
+				} else {
+					for (int localIdx = 0; localIdx < blockLen; localIdx += 1) {
+						limits.consumeWork();
+						int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
+						if (arrival > latestArrival) continue;
+						if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
+							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+							continue;
 						}
-					} else {
-						for (int index = start; index < end; index += 1) {
-							limits.consumeWork();
-							int arrival = patternTrips.arrivalSeconds(index, alight);
-							if (arrival > latestArrival) continue;
-							if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
-								limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
-								continue;
-							}
-							boardUpstream(label, pattern, patternTrips, stops, index, alight, arrival,
-								transition, seconds, fromStationId, stationId);
-						}
+						boardUpstream(label, pattern, patternTrips, stops, block, localIdx, alight, arrival,
+							transition, seconds, fromStationId, stationId);
 					}
 				}
 			}
@@ -493,7 +501,8 @@ final class ReverseRaptorWindowedSearch {
 		int pattern,
 		ReversePatternTrips patternTrips,
 		int[] stops,
-		int index,
+		int block,
+		int localIdx,
 		int alight,
 		int arrival,
 		int transferTransition,
@@ -501,8 +510,7 @@ final class ReverseRaptorWindowedSearch {
 		String transferFromStationId,
 		String transferToStationId
 	) {
-		DatedScheduledTrip trip = patternTrips.trip(index);
-		if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) return;
+		if (patternTrips.cancelled(block, localIdx)) return;
 		long transferSlack = (long) labelPool.departure[label] - arrival - transferSeconds - query.boardingSlackSeconds();
 		long labelSlack = labelPool.slack[label];
 		long slack = labelSlack == NO_TRANSFER_SLACK ? transferSlack : Math.min(labelSlack, transferSlack);
@@ -518,8 +526,8 @@ final class ReverseRaptorWindowedSearch {
 			transferTransition, transferFromStationId, transferToStationId, label);
 		for (int board = 0; board < alight; board += 1) {
 			limits.consumeWork();
-			if (!trip.allowsPickup(board)) continue;
-			offer(nextTransfersUsed, pattern, patternTrips, stops, index, board, alight);
+			if (!patternTrips.allowsPickup(block, localIdx, board)) continue;
+			offer(nextTransfersUsed, pattern, patternTrips, stops, block, localIdx, board, alight);
 		}
 	}
 
@@ -528,18 +536,19 @@ final class ReverseRaptorWindowedSearch {
 		int pattern,
 		ReversePatternTrips patternTrips,
 		int[] stops,
-		int index,
+		int block,
+		int localIdx,
 		int board,
 		int alight
 	) {
-		int departure = patternTrips.departureSeconds(index, board);
+		int departure = patternTrips.departureSeconds(block, localIdx, board);
 		int station = stops[board];
-		DatedScheduledTrip datedTrip = patternTrips.trip(index);
 		ReverseOffer candidate = offerScratch;
 		if (station == origin) {
 			// #454: 출발역 승강장에서 바로 탄다. 준비 시각 = 출발 - 승차 여유(진입 간선·시간 없음).
 			int readyAt = departure - query.boardingSlackSeconds();
 			if (readyAt < query.earliestReadyAtSeconds()) return;
+			DatedScheduledTrip datedTrip = patternTrips.materializeTrip(block, localIdx);
 			List<TraceLeg> legs = new ArrayList<>();
 			legs.add(new TraceRide(datedTrip, board, alight));
 			if (candidate.accessTransition >= 0) {
@@ -585,9 +594,12 @@ final class ReverseRaptorWindowedSearch {
 			limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
 			return;
 		}
+		RaptorRealtimeOverlay overlay = patternTrips.overlay(block);
 		long stateKey = ReverseRaptorPrimitivePools.packReverseStateKey(
-			transfersUsed, station, line, trips.blockedGroup(datedTrip.realtimeOverlay()));
-		candidate.setCandidateState(stateKey, datedTrip, board, alight, departure, potential);
+			transfersUsed, station, line, trips.blockedGroup(overlay));
+		candidate.setCandidateState(
+			stateKey, patternTrips.serviceDate(block), patternTrips.scheduledTrip(block, localIdx),
+			overlay, board, alight, departure, potential);
 		admitAndEnqueue(candidate);
 	}
 
@@ -694,10 +706,10 @@ final class ReverseRaptorWindowedSearch {
 	}
 
 	private int compareTraceLegWithCandidate(int labelA, ReverseOffer candB) {
-		int cmp = labelPool.trip[labelA].serviceDate().compareTo(candB.datedTrip.serviceDate());
+		int cmp = labelPool.trip[labelA].serviceDate().compareTo(candB.serviceDate);
 		if (cmp != 0) return cmp;
 		cmp = ReverseRaptorPrimitivePools.compareIntWithNextChar(
-			labelPool.trip[labelA].index(), ':', candB.datedTrip.index(), ':', traceDigitsA, traceDigitsB);
+			labelPool.trip[labelA].index(), ':', candB.scheduledTrip.index(), ':', traceDigitsA, traceDigitsB);
 		if (cmp != 0) return cmp;
 		cmp = ReverseRaptorPrimitivePools.compareIntWithNextChar(
 			labelPool.boardIndex(labelA), ':', candB.board, ':', traceDigitsA, traceDigitsB);

@@ -41,14 +41,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 final class RaptorTimetableCompiler {
 
@@ -314,14 +317,24 @@ final class RaptorTimetableCompiler {
 	}
 
 	static Map<String, List<TransitStopTime>> stopTimesByTrip(RouteTimetable timetable) {
-		Map<String, List<TransitStopTime>> stopTimes = new HashMap<>();
+		Map<String, List<TransitStopTime>> stopTimes = HashMap.newHashMap(timetable.transitTrips().size());
 		for (TransitStopTime stopTime : timetable.transitStopTimes()) {
 			stopTimes.computeIfAbsent(stopTime.tripId(), ignored -> new ArrayList<>()).add(stopTime);
 		}
+		Comparator<TransitStopTime> bySequence = Comparator.comparingInt(TransitStopTime::stopSequence);
 		for (Map.Entry<String, List<TransitStopTime>> entry : stopTimes.entrySet()) {
-			entry.setValue(entry.getValue().stream()
-				.sorted(Comparator.comparingInt(TransitStopTime::stopSequence))
-				.toList());
+			List<TransitStopTime> list = entry.getValue();
+			boolean sorted = true;
+			for (int i = 1, size = list.size(); i < size; i += 1) {
+				if (list.get(i).stopSequence() < list.get(i - 1).stopSequence()) {
+					sorted = false;
+					break;
+				}
+			}
+			if (!sorted) {
+				list.sort(bySequence);
+			}
+			entry.setValue(List.copyOf(list));
 		}
 		return stopTimes;
 	}
@@ -416,40 +429,49 @@ final class RaptorTimetableCompiler {
 		};
 	}
 
-	static Map<String, Integer> denseIndex(List<String> ids) {
-		Map<String, Integer> index = new HashMap<>();
-		ids.stream().distinct().sorted().forEach(id -> index.put(id, index.size()));
+	static Map<String, Integer> denseIndexFromSet(Set<String> uniqueIds) {
+		if (uniqueIds.isEmpty()) {
+			return Map.of();
+		}
+		String[] sorted = uniqueIds.toArray(String[]::new);
+		Arrays.sort(sorted);
+		Map<String, Integer> index = HashMap.newHashMap(sorted.length);
+		for (int i = 0; i < sorted.length; i += 1) {
+			index.put(sorted[i], i);
+		}
 		return Map.copyOf(index);
 	}
 
 	static CompiledRoutePatterns compileRoutePatterns(
 		List<ScheduledTrip> scheduledTrips,
-		Map<String, Integer> stationIndex
+		Map<String, Integer> stationIndex,
+		Map<String, Integer> lineIndex
 	) {
 		Map<RoutePatternKey, List<ScheduledTrip>> groupedTrips = new LinkedHashMap<>();
 		List<int[]> stopsByPattern = new ArrayList<>();
 		List<List<ScheduledTrip>> tripsByPattern = new ArrayList<>();
 		for (ScheduledTrip trip : scheduledTrips) {
-			if (trip.stopTimes().isEmpty()) {
-				continue;
+			List<TransitStopTime> stopTimes = trip.stopTimes();
+			int stopCount = stopTimes.size();
+			int[] stationSequence = new int[stopCount];
+			int[] lineSequence = new int[stopCount];
+			int[] accessSignature = new int[stopCount];
+			for (int i = 0; i < stopCount; i += 1) {
+				TransitStopTime stopTime = stopTimes.get(i);
+				stationSequence[i] = stationIndex.get(stopTime.stationId());
+				lineSequence[i] = lineIndex.getOrDefault(stopTime.lineId(), -1);
+				accessSignature[i] = (stopTime.pickupType() << 16) | (stopTime.dropOffType() & 0xffff);
 			}
-			List<Integer> stationSequence = trip.stopTimes().stream()
-				.map(stopTime -> stationIndex.get(stopTime.stationId()))
-				.toList();
-			List<Integer> accessSignature = trip.stopTimes().stream()
-				.map(stopTime -> (stopTime.pickupType() << 16) | (stopTime.dropOffType() & 0xffff))
-				.toList();
-			List<String> lineSequence = trip.stopTimes().stream().map(TransitStopTime::lineId).toList();
 			RoutePatternKey key = new RoutePatternKey(
 				trip.trip().routeId(), stationSequence, lineSequence, accessSignature);
 			groupedTrips.computeIfAbsent(key, ignored -> new ArrayList<>()).add(trip);
 		}
+		Comparator<ScheduledTrip> tripOrder = Comparator.comparingInt((ScheduledTrip trip) -> trip.departureSeconds(0))
+			.thenComparingInt(ScheduledTrip::index);
 		for (Map.Entry<RoutePatternKey, List<ScheduledTrip>> entry : groupedTrips.entrySet()) {
 			List<List<ScheduledTrip>> nonOvertakingGroups = new ArrayList<>();
-			List<ScheduledTrip> orderedTrips = entry.getValue().stream()
-				.sorted(Comparator.comparingInt((ScheduledTrip trip) -> trip.departureSeconds(0))
-					.thenComparingInt(ScheduledTrip::index))
-				.toList();
+			List<ScheduledTrip> orderedTrips = entry.getValue();
+			orderedTrips.sort(tripOrder);
 			for (ScheduledTrip trip : orderedTrips) {
 				List<ScheduledTrip> selectedGroup = null;
 				for (List<ScheduledTrip> group : nonOvertakingGroups) {
@@ -464,9 +486,10 @@ final class RaptorTimetableCompiler {
 				}
 				selectedGroup.add(trip);
 			}
-			for (List<ScheduledTrip> group : nonOvertakingGroups) {
-				stopsByPattern.add(entry.getKey().stationSequence().stream().mapToInt(Integer::intValue).toArray());
-				tripsByPattern.add(List.copyOf(group));
+			int[] patternStops = entry.getKey().stationSequence();
+			for (int g = 0; g < nonOvertakingGroups.size(); g += 1) {
+				stopsByPattern.add(g == 0 ? patternStops : patternStops.clone());
+				tripsByPattern.add(List.copyOf(nonOvertakingGroups.get(g)));
 			}
 		}
 		return new CompiledRoutePatterns(List.copyOf(stopsByPattern), List.copyOf(tripsByPattern));

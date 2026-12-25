@@ -77,7 +77,9 @@ final class ReverseRaptorPrimitivePools {
 
 	static final class ReverseOffer {
 		long stateKey;
-		ReverseRaptorTripIndex.DatedScheduledTrip datedTrip;
+		java.time.LocalDate serviceDate;
+		RaptorTimetableModels.ScheduledTrip scheduledTrip;
+		RaptorRealtimeOverlay realtimeOverlay;
 		int board;
 		int alight;
 		int departure;
@@ -115,14 +117,18 @@ final class ReverseRaptorPrimitivePools {
 
 		void setCandidateState(
 			long stateKey,
-			ReverseRaptorTripIndex.DatedScheduledTrip datedTrip,
+			java.time.LocalDate serviceDate,
+			RaptorTimetableModels.ScheduledTrip scheduledTrip,
+			RaptorRealtimeOverlay realtimeOverlay,
 			int board,
 			int alight,
 			int departure,
 			long potential
 		) {
 			this.stateKey = stateKey;
-			this.datedTrip = datedTrip;
+			this.serviceDate = serviceDate;
+			this.scheduledTrip = scheduledTrip;
+			this.realtimeOverlay = realtimeOverlay;
 			this.board = board;
 			this.alight = alight;
 			this.departure = departure;
@@ -319,7 +325,8 @@ final class ReverseRaptorPrimitivePools {
 			stairs[id] = offer.stairs;
 			slack[id] = offer.slack;
 			potential[id] = offer.potential;
-			trip[id] = offer.datedTrip;
+			trip[id] = new ReverseRaptorTripIndex.DatedScheduledTrip(
+				offer.serviceDate, offer.scheduledTrip, offer.realtimeOverlay);
 			boardAndAlight[id] = (offer.board << 16) | (offer.alight & 0xFFFF);
 			accessTransition[id] = offer.accessTransition;
 			accessFromStationId[id] = offer.accessFromStationId;

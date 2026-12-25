@@ -8,7 +8,6 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort;
 import com.easysubway.route.application.service.RaptorProfileForwardScan.ProfileMultiLabelForwardScan;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDatedTripOccurrences;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDatedTripView;
-import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDepartureEvent;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileLimitTracker;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileServiceDateBlock;
 import com.easysubway.route.application.service.RaptorTimetableModels.JourneyDepartureProfilePoint;
@@ -20,7 +19,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -136,24 +134,9 @@ final class RaptorDepartureProfilePlanner {
 		int slackSeconds = profileInput.boardingSlackSeconds();
 		int accessProfileBit = profileInput.accessProfileBit();
 		// 시간대 이후 첫 열차를 기다릴 수 있으므로 마지막 준비시각에서도 탐색을 시작한다.
-		List<ProfileDepartureEvent> departureEvents = trips.departureEvents(timetable, profileInput.originStationId());
-		int[] rawBreakpoints = new int[departureEvents.size() + 1];
-		int rawCount = 0;
-		rawBreakpoints[rawCount++] = latestReadyAtSeconds;
-		for (int i = 0; i < departureEvents.size(); i += 1) {
-			int readyAt = readyAtBreakpointOrAbsent(timetable, slackSeconds, departureEvents.get(i));
-			if (readyAt >= earliestReadyAtSeconds && readyAt <= latestReadyAtSeconds) {
-				rawBreakpoints[rawCount++] = readyAt;
-			}
-		}
-		Arrays.sort(rawBreakpoints, 0, rawCount);
-		int uniqueCount = 0;
-		for (int i = 0; i < rawCount; i += 1) {
-			int value = rawBreakpoints[i];
-			if (uniqueCount == 0 || rawBreakpoints[uniqueCount - 1] != value) {
-				rawBreakpoints[uniqueCount++] = value;
-			}
-		}
+		int[] uniqueBreakpoints = trips.collectUniqueReadyAtBreakpoints(
+			timetable, origin, slackSeconds, earliestReadyAtSeconds, latestReadyAtSeconds);
+		int uniqueCount = uniqueBreakpoints.length;
 
 		limits.reserveBreakpoints(uniqueCount);
 		ProfileMultiLabelForwardScan scan = new ProfileMultiLabelForwardScan(
@@ -161,7 +144,7 @@ final class RaptorDepartureProfilePlanner {
 			JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW_SECONDS);
 		List<JourneyDepartureProfilePoint> profile = new ArrayList<>(uniqueCount);
 		for (int i = uniqueCount - 1; i >= 0; i -= 1) {
-			int readyAtSeconds = rawBreakpoints[i];
+			int readyAtSeconds = uniqueBreakpoints[i];
 			ScanInput input = RouteTimetableRaptorPlanner.scanInput(query, new ServiceDay(serviceDay.date(), readyAtSeconds));
 			if (!scan.improveOrigin(origin, readyAtSeconds)) continue;
 			scan.propagate();
@@ -191,18 +174,5 @@ final class RaptorDepartureProfilePlanner {
 			serviceDate.plusDays(1).atTime(LocalTime.parse(ServiceDayResolver.CUTOFF_LOCAL_TIME))
 				.atZone(RouteTimetableRaptorPlanner.SERVICE_ZONE)
 		).toSeconds());
-	}
-
-	private static int readyAtBreakpointOrAbsent(
-		RaptorCompiledTimetable timetable,
-		int slackSeconds,
-		ProfileDepartureEvent event
-	) {
-		int boardingLine = timetable.lineIndex(event.trip().scheduledTrip().lineId(event.stopIndex()));
-		if (boardingLine < 0) {
-			return Integer.MIN_VALUE;
-		}
-		// #454: 출발역 승강장에서 바로 타므로 준비 시각은 출발 - 승차 여유다(진입 시간 없음).
-		return event.effectiveDepartureSeconds() - slackSeconds;
 	}
 }

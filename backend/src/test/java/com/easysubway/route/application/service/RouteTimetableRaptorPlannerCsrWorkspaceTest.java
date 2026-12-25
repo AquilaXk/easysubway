@@ -118,13 +118,15 @@ class RouteTimetableRaptorPlannerCsrWorkspaceTest {
 			.as("Untouched canary slot must NOT be wiped when touchedSlotCount > 0 triggers selective reset")
 			.isEqualTo(12345);
 
-		// Subsequent prepare with touchedSlotCount == 0 triggers fallback full wipe, clearing the canary
+		// Subsequent prepare with touchedSlotCount == 0 must stay O(1) without wiping clean buffers
 		workspace.prepare(compiled);
 		int epoch3 = workspace.epoch();
 		assertThat(epoch3).isEqualTo(epoch2 + 1);
+		assertThat(workspace.touchedSlotCount()).isZero();
 		assertThat(workspace.arrivalSeconds[canarySlot])
-			.as("Canary slot must be wiped when touchedSlotCount == 0 triggers full array wipe")
-			.isEqualTo(RouteTimetableRaptorPlanner.UNREACHED);
+			.as("Canary slot must remain untouched when touchedSlotCount == 0 avoids full array wipe")
+			.isEqualTo(12345);
+		assertThat(workspace.arrivalSeconds[slotOrigin]).isEqualTo(RouteTimetableRaptorPlanner.UNREACHED);
 	}
 
 	@Test
@@ -323,6 +325,42 @@ class RouteTimetableRaptorPlannerCsrWorkspaceTest {
 			List.of(transferRule),
 			evidence
 		);
+	}
+
+	@Test
+	@DisplayName("미존재 역 등 0-슬롯 질의 직후에도 워크스페이스 재준비가 불필요한 전체 초기화를 수행하지 않는다")
+	void zeroTouchQueryDoesNotTriggerFullWorkspaceWipeOnReuse() {
+		var pool = new RouteTimetableRaptorPlanner.ScanWorkspacePool(1);
+		var planner = new RouteTimetableRaptorPlanner(pool);
+		var compiled = planner.compile(smallTimetable());
+
+		RaptorScanWorkspace ws = pool.acquire();
+		ws.prepare(compiled);
+		int canarySlot = ws.slot(0, compiled.stationIndex("sta-transfer"), ws.noIncomingLine(), 0);
+		ws.arrivalSeconds[canarySlot] = 54321;
+		pool.release(ws);
+
+		var missingOriginQuery = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+			"unknown-station",
+			"sta-transfer",
+			new JourneyRaptorQuery.DepartAt(SERVICE_DATE.atStartOfDay(RouteTimetableRaptorPlanner.SERVICE_ZONE).plusSeconds(28800).toInstant()),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 2, () -> false
+		);
+		assertThat(planner.journeyItineraries(missingOriginQuery, compiled).itineraries()).isEmpty();
+
+		RaptorScanWorkspace reused = pool.acquire();
+		try {
+			assertThat(reused.touchedSlotCount()).isZero();
+			assertThat(reused.arrivalSeconds[canarySlot]).isEqualTo(54321);
+		} finally {
+			reused.arrivalSeconds[canarySlot] = RouteTimetableRaptorPlanner.UNREACHED;
+			pool.release(reused);
+		}
 	}
 
 	private static RouteTimetable smallTimetable() {

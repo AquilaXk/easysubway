@@ -145,7 +145,7 @@ final class RaptorAccessTransitions {
 			}
 		}
 		for (OutOfStationFootpath footpath : outOfStationFootpaths) {
-			int[] group = footpath.candidateTransitions();
+			int[] group = footpath.candidateTransitionsDirect();
 			for (int transition : group) {
 				transitionGroups[transition] = group;
 			}
