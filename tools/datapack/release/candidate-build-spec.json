@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261224-seq234",
-  "publishedAt": "2026-12-24T22:33:54.416Z",
-  "releaseSequence": 234,
-  "builderGitSha": "4a84c943c74535e8531d410d8315197d964bea70",
+  "candidateId": "nationwide-candidate-20261225-seq235",
+  "publishedAt": "2026-12-25T00:33:03.882Z",
+  "releaseSequence": 235,
+  "builderGitSha": "bc1426447a52a8048598684f74e6bc3a5d8974ac",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "ac30bef203b8df15426b33ffbb1a49b6c36e25f20d22061cc6a12a29a7c3b8d5",
+  "fixtureSha256": "7a53c3814698decc5cf5bedf79006a1464fd168351c828a35337a99005e5df3d",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -43,14 +43,10 @@
     "molit-railway-transfer-movement-20260811",
     "seoul-metro-transfer-distance-duration-20261115T024033480Z",
     "incheon-transit-accessibility-20261201T185908174Z",
-    "kric-subway-timetable-station-lines-20261222",
     "korail-metropolitan-timetable-file-548964e9e2a3beb7f7da9947138469fd15ac4d727344a7e62f990ed964fff906",
     "korail-metropolitan-planned-timetable-dee4b8562ff500f85dcde8d1650f5e1ec231ace100ffc81e32a5153e98bb0af2",
     "gwangju-transportation-route-topology-81875abbc979bdbcf2ccbe4f9ed068c93a3e77e6c2e4829e579885e7136d3702",
     "gwangju-transportation-accessibility-50824405e7e0d7ab841dcefe5f63c9a7b6979f21b1ef05c38e4452f8e8a3c035-20261223",
-    "busan-transportation-route-topology-b6aa0aa06891874223b0d3b27b4203d4aca207b20a744e05770f7840ae596601",
-    "busan-transportation-accessibility-1ad5cd17d8ba1709e61955845a18dfa477c678a72b3d955a389d1cee337c0613-20261223",
-    "busan-transportation-timetable-20261223",
     "daejeon-station-distance-fare-9274c7144b3b43ee40745597ee72b1680b7b31184c42c47dd6f6951ddacaf5b6",
     "daejeon-transportation-accessibility-c0a75a9223e4c80a7a26fdfdbb000fdaad678aed0cb9c62635b3be90136183bd-20261223",
     "daejeon-train-timetable-20261223",
@@ -61,14 +57,18 @@
     "daegu-line3-route-topology-a272d2931cc663e0e1b72ecadd10f8c3550c3fab78fdb57f53bccf895b4b8a59",
     "daegu-line3-train-timetable-b955a0f07fb8273a917e60d6d4174a2761284778e4e0ef19240b04547dffb585",
     "daegu-transportation-accessibility-79cf3d9dff0c774cc56f2490aaef520c5ee82b87b3c2a728066626fb1008de21-20261223",
-    "seoulmetro-station-line-info-revalidated-20261222",
-    "kric-subway-timetable-line4-pilot-20261222",
     "seoul-metro-route-map-positions-current-20261222T214743014Z",
     "molit-urban-rail-full-route-current-20261222T214743014Z",
     "capital-route-topology-20261223",
     "seoul-metro-accessibility-20261224T090906914Z",
     "kric-nationwide-timetable-file-f48a1d64e202ac010e22bcec934e1c0ffba619fb3ec8af21ef381487d4b0f127",
-    "kric-station-convenience-standard-20261224T195810624Z"
+    "kric-station-convenience-standard-20261224T195810624Z",
+    "kric-subway-timetable-station-lines-20261224",
+    "busan-transportation-route-topology-d974f2117eed1bd5be7dd6c572412b1637f7d27ea7c6747cbaefb77c8549e5e7",
+    "busan-transportation-accessibility-4a67c4d527a37b9be6835b22bb80c812c138b5c18be4c4453110011acbff488f-20261225",
+    "busan-transportation-timetable-20261225",
+    "seoulmetro-station-line-info-revalidated-20261224",
+    "kric-subway-timetable-line4-pilot-20261224"
   ],
   "sourceSnapshots": [
     {
@@ -124,23 +124,6 @@
       "governancePolicyVersion": "2026-08-29",
       "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
       "adminReviewRecordHash": "3c705c2f2d65bd171d2cd4125266c63d0c3dee506cd76405e727573955f580f4"
-    },
-    {
-      "snapshotId": "kric-subway-timetable-station-lines-20261222",
-      "sourceId": "kric-subway-timetable-station-lines",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261222/c7f4f48808117d319ab06c83aa1a4284cc8367aa4e6c0980d1af49d2c3bfcabd.json",
-      "rawSha256": "c7f4f48808117d319ab06c83aa1a4284cc8367aa4e6c0980d1af49d2c3bfcabd",
-      "redactedRequestFingerprint": "179102b9709df8b0506e98b6ff1580f0bc4403aeea0b342a9dd40f417afb60f4",
-      "schemaFingerprint": "44585c58909db0d14ed103ecf357291e4f337fc432e9e8938043a39097d904ff",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-21T21:37:38.594Z",
-      "rawRetentionExpiresAt": "2027-03-22T21:37:38.594Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "adminReviewRecordHash": "da17800ea0a5957348ba08dca927b7759f15ad7cc53def517ca29a09a690b215"
     },
     {
       "snapshotId": "korail-metropolitan-timetable-file-548964e9e2a3beb7f7da9947138469fd15ac4d727344a7e62f990ed964fff906",
@@ -227,72 +210,6 @@
         {
           "kind": "accessibilityAdmissionEvidence",
           "sha256": "7876e8955f50abc60c0ed5cf22381a0f316cea4e41ad71f651f5b96a3ef3d647"
-        }
-      ]
-    },
-    {
-      "snapshotId": "busan-transportation-route-topology-b6aa0aa06891874223b0d3b27b4203d4aca207b20a744e05770f7840ae596601",
-      "sourceId": "busan-transportation-route-topology",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261222/b6aa0aa06891874223b0d3b27b4203d4aca207b20a744e05770f7840ae596601.json",
-      "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-      "redactedRequestFingerprint": "6ed655a9cd081229ad5f43cc51e3fefe1911ec24fac4d991eeca4592780bcd2e",
-      "schemaFingerprint": "10659615d440037a9121f371b426ae664c75d67f320198c57e587b5c1c2ec49d",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-29T21:38:25.940Z",
-      "rawRetentionExpiresAt": "2027-03-22T21:38:25.940Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "c8cfd6c912b999941caabf9da116725d410feb33a7812f461ed042857349105d"
-        }
-      ]
-    },
-    {
-      "snapshotId": "busan-transportation-accessibility-1ad5cd17d8ba1709e61955845a18dfa477c678a72b3d955a389d1cee337c0613-20261223",
-      "sourceId": "busan-transportation-accessibility",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261223/4b35c79d231a10c6292030fc3d426d86dd12decec3cea2eeaa8f958b8a07f6aa.json",
-      "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
-      "redactedRequestFingerprint": "fd97e9a95ebe9e5338f3d4c089f0397997136812f62f45f7726c1f78193f1f6f",
-      "schemaFingerprint": "05e53229003663d98be4cc24813a376cd34bb9ddde004ffad08591086be5660f",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-03-22T21:39:43.055Z",
-      "rawRetentionExpiresAt": "2027-03-22T21:39:43.055Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "accessibilityAdmissionEvidence",
-          "sha256": "9b652ec3f249b234209213b465308f186ceecc4c4f82c16ca92e4b630b80349e"
-        }
-      ]
-    },
-    {
-      "snapshotId": "busan-transportation-timetable-20261223",
-      "sourceId": "busan-transportation-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261223/b4c641057b3f07f3e7c12894f30fa97ff6606e70c10ea69759d8f2d1f544c9d2.json",
-      "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-      "redactedRequestFingerprint": "c884becfcefc0b39c5e607b657f770e0085ff4e1489183cd92df896e3142eab7",
-      "schemaFingerprint": "10b23935c461efb4fe3ac83c20bf5767592d75cb25ac5c6afbf5c76f97b6c3a4",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-21T21:40:52.079Z",
-      "rawRetentionExpiresAt": "2027-03-22T21:40:52.079Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "bcefbcdaaea860562c236ccde95e5a451cf6b180eacd9dad8ec03e33ed6b6f16"
         }
       ]
     },
@@ -517,40 +434,6 @@
       ]
     },
     {
-      "snapshotId": "seoulmetro-station-line-info-revalidated-20261222",
-      "sourceId": "seoulmetro-station-line-info",
-      "rawObjectUri": "oci://easysubway-datapacks/source-raw/seoulmetro-station-line-info/20260813/6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b.json",
-      "rawSha256": "6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b",
-      "redactedRequestFingerprint": "232d34ee0f51ecac89240fcbc00d81e89622e800188ed7cb8d9eb7561cfecf8d",
-      "schemaFingerprint": "8826ff26d7eb0edc39e2232e144917777a8829edf6574cb2c07292915f1fa1a7",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-21T21:45:56.499Z",
-      "rawRetentionExpiresAt": "2027-03-22T21:45:56.499Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "adminReviewRecordHash": "c64feb8bd9bf6db8be936f11d7fe3e8d5a867b16be6e037f13bf55da01e2be4d"
-    },
-    {
-      "snapshotId": "kric-subway-timetable-line4-pilot-20261222",
-      "sourceId": "kric-subway-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable/20261222/dbf86d4de6da3fe5fbed634f104a415c7aa2a3e5b41c075b21572a1cfee53563.json",
-      "rawSha256": "dbf86d4de6da3fe5fbed634f104a415c7aa2a3e5b41c075b21572a1cfee53563",
-      "redactedRequestFingerprint": "13075a19fee94a30295e6a4c258cb1b53e28a20485c3fb08d19090eab6a373aa",
-      "schemaFingerprint": "60cb682c2ea9773d183ccbb7a1a333cdeb8681cc11e3d2c6cd4869f5b3ecdf9a",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-21T21:47:18.938Z",
-      "rawRetentionExpiresAt": "2027-03-22T21:47:18.938Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed"
-    },
-    {
       "snapshotId": "seoul-metro-route-map-positions-current-20261222T214743014Z",
       "sourceId": "seoul-metro-route-map-positions",
       "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261222/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json",
@@ -661,10 +544,127 @@
       "governancePolicyVersion": "2026-08-29",
       "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
       "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407"
+    },
+    {
+      "snapshotId": "kric-subway-timetable-station-lines-20261224",
+      "sourceId": "kric-subway-timetable-station-lines",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261224/f488951a0d1390fe46a6c49290a0334d9965226b4ee0c5c423eb06ad7aff2be3.json",
+      "rawSha256": "f488951a0d1390fe46a6c49290a0334d9965226b4ee0c5c423eb06ad7aff2be3",
+      "redactedRequestFingerprint": "179102b9709df8b0506e98b6ff1580f0bc4403aeea0b342a9dd40f417afb60f4",
+      "schemaFingerprint": "44585c58909db0d14ed103ecf357291e4f337fc432e9e8938043a39097d904ff",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-23T23:09:20.196Z",
+      "rawRetentionExpiresAt": "2027-03-24T23:09:20.196Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "adminReviewRecordHash": "da17800ea0a5957348ba08dca927b7759f15ad7cc53def517ca29a09a690b215"
+    },
+    {
+      "snapshotId": "busan-transportation-route-topology-d974f2117eed1bd5be7dd6c572412b1637f7d27ea7c6747cbaefb77c8549e5e7",
+      "sourceId": "busan-transportation-route-topology",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261224/d974f2117eed1bd5be7dd6c572412b1637f7d27ea7c6747cbaefb77c8549e5e7.json",
+      "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+      "redactedRequestFingerprint": "6ed655a9cd081229ad5f43cc51e3fefe1911ec24fac4d991eeca4592780bcd2e",
+      "schemaFingerprint": "10659615d440037a9121f371b426ae664c75d67f320198c57e587b5c1c2ec49d",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-31T23:10:52.334Z",
+      "rawRetentionExpiresAt": "2027-03-24T23:10:52.334Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "bb611b59c80ffd86e3c6ca15c3820aa2ac8716b7c38b8c32ab8afe7abc230b39"
+        }
+      ]
+    },
+    {
+      "snapshotId": "busan-transportation-accessibility-4a67c4d527a37b9be6835b22bb80c812c138b5c18be4c4453110011acbff488f-20261225",
+      "sourceId": "busan-transportation-accessibility",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261225/2db3d290d173260c57cfc8a72d47fa13a355048da4b7fbe87f53f1f7f2b944e0.json",
+      "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
+      "redactedRequestFingerprint": "fd97e9a95ebe9e5338f3d4c089f0397997136812f62f45f7726c1f78193f1f6f",
+      "schemaFingerprint": "05e53229003663d98be4cc24813a376cd34bb9ddde004ffad08591086be5660f",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-03-24T23:12:01.193Z",
+      "rawRetentionExpiresAt": "2027-03-24T23:12:01.193Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "accessibilityAdmissionEvidence",
+          "sha256": "dee7bd29122f33887819b3ca0a2d3471cc6ca212c2aceb62a20853abf783b3c0"
+        }
+      ]
+    },
+    {
+      "snapshotId": "busan-transportation-timetable-20261225",
+      "sourceId": "busan-transportation-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261225/573197ff666d9f440930bfda324b51e4f5bfc827824e5cd6cf45ee0334a6f64f.json",
+      "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
+      "redactedRequestFingerprint": "c884becfcefc0b39c5e607b657f770e0085ff4e1489183cd92df896e3142eab7",
+      "schemaFingerprint": "10b23935c461efb4fe3ac83c20bf5767592d75cb25ac5c6afbf5c76f97b6c3a4",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-23T23:13:11.096Z",
+      "rawRetentionExpiresAt": "2027-03-24T23:13:11.096Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "fce6cee4610288480d0673413f67b4a6ef62c33a070048bd495064823c7f6817"
+        }
+      ]
+    },
+    {
+      "snapshotId": "seoulmetro-station-line-info-revalidated-20261224",
+      "sourceId": "seoulmetro-station-line-info",
+      "rawObjectUri": "oci://easysubway-datapacks/source-raw/seoulmetro-station-line-info/20260813/6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b.json",
+      "rawSha256": "6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b",
+      "redactedRequestFingerprint": "232d34ee0f51ecac89240fcbc00d81e89622e800188ed7cb8d9eb7561cfecf8d",
+      "schemaFingerprint": "8826ff26d7eb0edc39e2232e144917777a8829edf6574cb2c07292915f1fa1a7",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-23T23:18:03.044Z",
+      "rawRetentionExpiresAt": "2027-03-24T23:18:03.044Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "adminReviewRecordHash": "c64feb8bd9bf6db8be936f11d7fe3e8d5a867b16be6e037f13bf55da01e2be4d"
+    },
+    {
+      "snapshotId": "kric-subway-timetable-line4-pilot-20261224",
+      "sourceId": "kric-subway-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable/20261224/335876572ba9e450b9252dbf8675cd52496b4c233debb7fda7676561b4adc7b7.json",
+      "rawSha256": "335876572ba9e450b9252dbf8675cd52496b4c233debb7fda7676561b4adc7b7",
+      "redactedRequestFingerprint": "13075a19fee94a30295e6a4c258cb1b53e28a20485c3fb08d19090eab6a373aa",
+      "schemaFingerprint": "60cb682c2ea9773d183ccbb7a1a333cdeb8681cc11e3d2c6cd4869f5b3ecdf9a",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-23T23:19:22.598Z",
+      "rawRetentionExpiresAt": "2027-03-24T23:19:22.598Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed"
     }
   ],
-  "sourceSnapshotSetHash": "220cb2de5c03240ffb12ca144cf2312ae70af002fa0abbf4e959d2af16b010f0",
-  "sourceInventorySha256": "a36354626556174d30d1e91993fa05fb9e9327e2c1873dfb1994c103a7b8f200",
+  "sourceSnapshotSetHash": "d144667463d879336c6016a2235f11dfe36bc2652740c4556cc170fa33c3b8a7",
+  "sourceInventorySha256": "bd2926b83ddac33121304550c4afdaf50a84b3f409baf8d045ecd161bb48ef1a",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "a5b194c58a1adb4ec32cccff045acba2de21ad9c240daafb652f01f8cc4476ba"
+      "sha256": "2bfe1f26fcf68391d483ece8979d0f0c50df26d75c26d74a624b77b13bfb62f5"
     }
   },
   "officialOdFareEvidence": {
