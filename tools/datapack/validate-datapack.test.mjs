@@ -407,6 +407,31 @@ test("validateTransitSchedule semantic mode catches 0s hops, >130 km/h speed vio
       db.close();
     }
   }
+
+  // Long enclosing interval t1[21600..23000] spanning past contained t2[21700..21800] still catches t1 vs t3[22000..22100]
+  {
+    const db = createScheduleDb();
+    try {
+      db.exec(`
+        INSERT INTO transit_trips VALUES
+          ('t1', 'r1', 'wd', '2002', 'SUBWAY'),
+          ('t2', 'r1', 'wd', '2002', 'SUBWAY'),
+          ('t3', 'r1', 'wd', '2002', 'SUBWAY');
+        INSERT INTO transit_stop_times VALUES
+          ('t1', 1, 's1', 'l1', 21600, 21620), ('t1', 2, 's2', 'l1', 22980, 23000),
+          ('t2', 1, 's1', 'l1', 21700, 21720), ('t2', 2, 's2', 'l1', 21780, 21800),
+          ('t3', 1, 's2', 'l1', 22000, 22020), ('t3', 2, 's3', 'l1', 22080, 22100);
+      `);
+      const warnings = [];
+      validateTransitSchedule(db, pack, null, { mode: "warn", warnings });
+      const overlapWarnings = warnings.filter((w) => w.code === "TRANSIT_TRAIN_INTERVAL_OVERLAP");
+      assert.equal(overlapWarnings.length, 2);
+      assert.match(overlapWarnings[0].detail, /t1\[21600\.\.23000\] overlaps t2\[21700\.\.21800\]/);
+      assert.match(overlapWarnings[1].detail, /t1\[21600\.\.23000\] overlaps t3\[22000\.\.22100\]/);
+    } finally {
+      db.close();
+    }
+  }
 });
 
 test("validateStationPathwayReachability verifies intra-station pathway BFS connectivity", () => {

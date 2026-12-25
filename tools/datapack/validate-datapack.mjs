@@ -709,15 +709,18 @@ function validateTransitSchedule(
     for (const [trainKey, intervals] of trainIntervalsByKey) {
       if (intervals.length < 2) continue;
       intervals.sort((a, b) => a.start - b.start || a.end - b.end || codepointCompare(a.tripId, b.tripId));
+      let active = intervals[0];
       for (let i = 1; i < intervals.length; i += 1) {
-        const prev = intervals[i - 1];
         const curr = intervals[i];
-        if (curr.start < prev.end) {
+        if (curr.start < active.end) {
           const [serviceId, lineId, trainNo] = trainKey.split("\0");
           semanticIssues.push({
             code: "TRANSIT_TRAIN_INTERVAL_OVERLAP",
-            detail: `${pack.id}@${pack.version} overlapping train_no interval (${serviceId}/${lineId}/${trainNo}): ${prev.tripId}[${prev.start}..${prev.end}] overlaps ${curr.tripId}[${curr.start}..${curr.end}]`,
+            detail: `${pack.id}@${pack.version} overlapping train_no interval (${serviceId}/${lineId}/${trainNo}): ${active.tripId}[${active.start}..${active.end}] overlaps ${curr.tripId}[${curr.start}..${curr.end}]`,
           });
+        }
+        if (curr.end > active.end) {
+          active = curr;
         }
       }
     }
