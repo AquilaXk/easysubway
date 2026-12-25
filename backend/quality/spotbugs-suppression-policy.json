@@ -15,7 +15,7 @@
     "spotbugsGradlePlugin": {
       "id": "com.github.spotbugs",
       "requestedVersion": "6.2.2",
-      "buildScriptSha256": "e4b3f896dca5908a01e80d3568b9afd9dd3da0eb70cd05697974c95fe5175b5f",
+      "buildScriptSha256": "3bc56cfdc83288bcf4c47ac15ff135bc23a1f7ddf90996151b636a34bde84fb1",
       "implementationClass": "com.github.spotbugs.snom.SpotBugsPlugin",
       "implementationJarSha256": "f37166fbbcde9258058f5f46827b527aed663f9cd8faea68138a153b1ceb4add"
     },

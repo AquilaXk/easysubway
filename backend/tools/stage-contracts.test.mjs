@@ -139,6 +139,34 @@ test("stage-contracts는 symlink output parent를 거부하고 외부 sentinel�
   }
 });
 
+test("Gradle stageContracts는 환경변수 미설정 시 모노레포 고정 번들을 sha256 검증 뒤 우선 사용한다", () => {
+  const trackedLockPath = join(repositoryRoot, "backend/contracts.lock.json");
+  const trackedLock = JSON.parse(readFileSync(trackedLockPath, "utf8"));
+  assert.match(trackedLock.bundleVersion, /^\d+\.\d+\.\d+$/);
+  const trackedBundlePath = join(repositoryRoot, `contracts/bundles/backend-contracts-v${trackedLock.bundleVersion}.json`);
+  const trackedBundleBytes = readFileSync(trackedBundlePath);
+  assert.equal(createHash("sha256").update(trackedBundleBytes).digest("hex"), trackedLock.sha256);
+
+  const buildGradle = readFileSync(join(repositoryRoot, "backend/build.gradle"), "utf8");
+  assert.match(buildGradle, /def repoBundle = \(bundleVersion instanceof String && bundleVersion ==~ \/\\d\+\\\.\\d\+\\\.\\d\+\/\)/);
+  assert.match(buildGradle, /file\("\.\.\/contracts\/bundles\/backend-contracts-v\$\{bundleVersion\}\.json"\)/);
+  assert.match(buildGradle, /java\.nio\.file\.Files\.isRegularFile\(candidate\.toPath\(\), java\.nio\.file\.LinkOption\.NOFOLLOW_LINKS\)/);
+  assert.match(buildGradle, /java\.nio\.file\.Files\.isSymbolicLink\(targetFile\.toPath\(\)\)/);
+  const localCheckIndex = buildGradle.indexOf("contracts/bundles/backend-contracts-v${bundleVersion}.json");
+  const remoteFetchIndex = buildGradle.indexOf("new URL(lock.artifactUrl as String)");
+  assert.ok(localCheckIndex > 0 && remoteFetchIndex > localCheckIndex, "모노레포 로컬 번들 검증이 외부 URL 다운로드보다 먼저 실행되어야 한다");
+
+  const output = join(outputRoot, `tracked-bundle-${process.pid}`);
+  rmSync(output, { recursive: true, force: true });
+  try {
+    execFileSync(process.execPath, [script, "--lock", trackedLockPath, "--input", trackedBundlePath, "--output", output], { encoding: "utf8", stdio: "pipe" });
+    assert.equal(existsSync(join(output, "datapack/source-governance-policy.json")), true);
+    assert.equal(existsSync(join(output, "datapack/datapack-freshness-sla.json")), true);
+  } finally {
+    rmSync(output, { recursive: true, force: true });
+  }
+});
+
 function createFixture(options = {}) {
   const directory = mkdtempSync(join(tmpdir(), "stage-contracts-"));
   const output = join(outputRoot, directory.split("/").at(-1));

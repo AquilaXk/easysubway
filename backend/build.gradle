@@ -521,7 +521,28 @@ def stageContracts = tasks.register('stageContracts', Exec) {
 			def lock = new groovy.json.JsonSlurper().parse(file('contracts.lock.json'))
 			def targetFile = layout.buildDirectory.file('downloaded-contracts-bundle.json').get().asFile
 			targetFile.parentFile.mkdirs()
-			if (!targetFile.exists() || java.security.MessageDigest.getInstance('SHA-256').digest(targetFile.bytes).encodeHex().toString() != lock.sha256) {
+			if (java.nio.file.Files.isSymbolicLink(targetFile.toPath())) {
+				throw new GradleException('EASYSUBWAY_CONTRACTS_BUNDLE is required')
+			}
+			def sha256Hex = { byte[] bytes ->
+				java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
+			}
+			def isReady = { File candidate ->
+				java.nio.file.Files.isRegularFile(candidate.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) && sha256Hex(candidate.bytes) == lock.sha256
+			}
+			if (!isReady(targetFile)) {
+				def bundleVersion = lock?.bundleVersion
+				def repoBundle = (bundleVersion instanceof String && bundleVersion ==~ /\d+\.\d+\.\d+/)
+					? file("../contracts/bundles/backend-contracts-v${bundleVersion}.json")
+					: null
+				if (repoBundle != null && java.nio.file.Files.isRegularFile(repoBundle.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+					def repoBytes = repoBundle.bytes
+					if (sha256Hex(repoBytes) == lock.sha256) {
+						targetFile.bytes = repoBytes
+					}
+				}
+			}
+			if (!isReady(targetFile)) {
 				try {
 					new URL(lock.artifactUrl as String).withInputStream { input ->
 						targetFile.withOutputStream { output -> output << input }
@@ -530,8 +551,7 @@ def stageContracts = tasks.register('stageContracts', Exec) {
 					throw new GradleException('EASYSUBWAY_CONTRACTS_BUNDLE is required')
 				}
 			}
-			def digest = java.security.MessageDigest.getInstance('SHA-256').digest(targetFile.bytes).encodeHex().toString()
-			if (digest != lock.sha256) {
+			if (!isReady(targetFile)) {
 				throw new GradleException('EASYSUBWAY_CONTRACTS_BUNDLE is required')
 			}
 		}
