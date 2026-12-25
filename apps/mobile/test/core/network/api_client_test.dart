@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:easysubway_mobile/core/network/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -651,6 +652,333 @@ void main() {
       );
     },
   );
+
+  test(
+    'GET 요청은 503·429 일시 오류와 Retry-After(초·HTTP-Date·상한·무효)를 준수하며 최대 2회 재시도한다',
+    () async {
+      final sleeps = <Duration>[];
+      var attempt = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        attempt++;
+        if (request.uri.path == '/retry-backoff') {
+          if (attempt <= 2) {
+            request.response
+              ..statusCode = HttpStatus.serviceUnavailable
+              ..headers.contentType = ContentType.json
+              ..write('{"error":"busy"}');
+            await request.response.close();
+            return;
+          }
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write('{"ok":true}');
+          await request.response.close();
+          return;
+        }
+        if (request.uri.path == '/retry-after-seconds') {
+          if (attempt == 1) {
+            request.response
+              ..statusCode = HttpStatus.tooManyRequests
+              ..headers.set(HttpHeaders.retryAfterHeader, '2');
+            await request.response.close();
+            return;
+          }
+          if (attempt == 2) {
+            request.response
+              ..statusCode = HttpStatus.tooManyRequests
+              ..headers.set(HttpHeaders.retryAfterHeader, '999');
+            await request.response.close();
+            return;
+          }
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write('{"ok":true}');
+          await request.response.close();
+          return;
+        }
+        if (request.uri.path == '/retry-after-date') {
+          if (attempt == 1) {
+            request.response
+              ..statusCode = HttpStatus.serviceUnavailable
+              ..headers.set(
+                HttpHeaders.retryAfterHeader,
+                HttpDate.format(DateTime.utc(2026, 7, 10, 10, 0, 3)),
+              );
+            await request.response.close();
+            return;
+          }
+          if (attempt == 2) {
+            request.response
+              ..statusCode = HttpStatus.badGateway
+              ..headers.set(HttpHeaders.retryAfterHeader, 'not-a-date');
+            await request.response.close();
+            return;
+          }
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write('{"ok":true}');
+          await request.response.close();
+          return;
+        }
+        if (request.uri.path == '/retry-after-none') {
+          request.response.statusCode = HttpStatus.gatewayTimeout;
+          await request.response.close();
+          return;
+        }
+        request.response
+          ..statusCode = HttpStatus.gatewayTimeout
+          ..headers.set(HttpHeaders.retryAfterHeader, '0');
+        await request.response.close();
+      });
+
+      final client = ApiClient(
+        baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+        retrySleep: (delay) async => sleeps.add(delay),
+        jitterRandom: math.Random(42),
+        now: () => DateTime.utc(2026, 7, 10, 10, 0, 0),
+      );
+      addTearDown(() => client.close(force: true));
+
+      final backoffResp = await client.getJson('/retry-backoff');
+      expect(backoffResp.isOk, isTrue);
+      expect(attempt, 3);
+      expect(sleeps, hasLength(2));
+      expect(sleeps[0].inMilliseconds, inInclusiveRange(250, 313));
+      expect(sleeps[1].inMilliseconds, inInclusiveRange(750, 938));
+
+      attempt = 0;
+      sleeps.clear();
+      final secondsResp = await client.getJson('/retry-after-seconds');
+      expect(secondsResp.isOk, isTrue);
+      expect(sleeps, [const Duration(seconds: 2), const Duration(seconds: 5)]);
+
+      attempt = 0;
+      sleeps.clear();
+      final dateResp = await client.getJson('/retry-after-date');
+      expect(dateResp.isOk, isTrue);
+      expect(sleeps[0], const Duration(seconds: 3));
+      expect(sleeps[1].inMilliseconds, inInclusiveRange(750, 938));
+
+      // 재시도 상한 소진 시 마지막 504 응답을 반환한다.
+      attempt = 0;
+      sleeps.clear();
+      final exhausted = await client.getJson('/always-504');
+      expect(exhausted.statusCode, HttpStatus.gatewayTimeout);
+      expect(attempt, 3);
+      expect(sleeps, [Duration.zero, Duration.zero]);
+
+      // 기본 지연 표 길이보다 많은 재시도(3회)를 허용하면 마지막 기본 지연(750ms+jitter)으로 고정된다.
+      attempt = 0;
+      sleeps.clear();
+      final extendedClient = ApiClient(
+        baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+        maxGetRetries: 3,
+        retrySleep: (delay) async => sleeps.add(delay),
+        jitterRandom: math.Random(1),
+      );
+      addTearDown(() => extendedClient.close(force: true));
+      final extendedResp = await extendedClient.getJson('/retry-after-none');
+      expect(extendedResp.statusCode, HttpStatus.gatewayTimeout);
+      expect(sleeps, hasLength(3));
+      expect(sleeps[2].inMilliseconds, inInclusiveRange(750, 938));
+    },
+  );
+
+  test(
+    'GET 요청은 일시 전송 오류(SocketException·HttpException·TimeoutException)에서 재시도하고 POST/PUT/DELETE는 절대 재시도하지 않는다',
+    () async {
+      final sleeps = <Duration>[];
+      var getHits = 0;
+      var nonGetHits = 0;
+      final fakeClient = _RetryScenarioHttpClient(
+        onRequest: (method, uri) {
+          if (method == 'GET') {
+            getHits++;
+            if (uri.path == '/socket-recover' && getHits == 1) {
+              throw const SocketException('tunnel drop');
+            }
+            if (uri.path == '/http-recover' && getHits == 1) {
+              throw const HttpException('connection reset');
+            }
+            if (uri.path == '/http-fail') {
+              throw const HttpException('persistent reset');
+            }
+            if (uri.path == '/socket-fail') {
+              throw const SocketException('offline');
+            }
+            return _OkJsonHttpClientRequest('{"ok":true}');
+          }
+          nonGetHits++;
+          if (uri.path == '/post-503') {
+            return _StatusHttpClientRequest(HttpStatus.serviceUnavailable);
+          }
+          throw const SocketException('non-get drop');
+        },
+      );
+      final client = ApiClient(
+        baseUri: Uri.parse('https://api.easysubway.example'),
+        httpClient: fakeClient,
+        retrySleep: (delay) async => sleeps.add(delay),
+        jitterRandom: math.Random(7),
+      );
+
+      final socketRecovered = await client.getJson('/socket-recover');
+      expect(socketRecovered.isOk, isTrue);
+      expect(getHits, 2);
+
+      getHits = 0;
+      final httpRecovered = await client.getJson('/http-recover');
+      expect(httpRecovered.isOk, isTrue);
+      expect(getHits, 2);
+
+      getHits = 0;
+      await expectLater(
+        client.getJson('/http-fail'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(getHits, 3);
+
+      getHits = 0;
+      await expectLater(
+        client.getJson('/socket-fail'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(getHits, 3);
+
+      // 비-GET(POST/PUT/DELETE)는 503·전송 오류에도 정확히 1회만 호출한다.
+      nonGetHits = 0;
+      final post503 = await client.postJson('/post-503', body: const {'a': 1});
+      expect(post503.statusCode, HttpStatus.serviceUnavailable);
+      expect(nonGetHits, 1);
+
+      nonGetHits = 0;
+      await expectLater(
+        client.putJson('/put-drop', body: const {'a': 1}),
+        throwsA(isA<ApiException>()),
+      );
+      expect(nonGetHits, 1);
+
+      nonGetHits = 0;
+      await expectLater(
+        client.deleteJson('/delete-drop'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(nonGetHits, 1);
+    },
+  );
+}
+
+class _RetryScenarioHttpClient implements HttpClient {
+  _RetryScenarioHttpClient({required this.onRequest});
+
+  final HttpClientRequest Function(String method, Uri uri) onRequest;
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => onRequest('GET', url);
+
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async => onRequest('POST', url);
+
+  @override
+  Future<HttpClientRequest> putUrl(Uri url) async => onRequest('PUT', url);
+
+  @override
+  Future<HttpClientRequest> deleteUrl(Uri url) async =>
+      onRequest('DELETE', url);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _OkJsonHttpClientRequest implements HttpClientRequest {
+  _OkJsonHttpClientRequest(this._body);
+
+  final String _body;
+  final _FakeApiHeaders _headers = _FakeApiHeaders();
+
+  @override
+  bool followRedirects = true;
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  void write(Object? object) {}
+
+  @override
+  Future<HttpClientResponse> close() async => _StaticHttpClientResponse(
+    statusCode: HttpStatus.ok,
+    bodyBytes: utf8.encode(_body),
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StatusHttpClientRequest implements HttpClientRequest {
+  _StatusHttpClientRequest(this._statusCode);
+
+  final int _statusCode;
+  final _FakeApiHeaders _headers = _FakeApiHeaders();
+
+  @override
+  bool followRedirects = true;
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  void write(Object? object) {}
+
+  @override
+  Future<HttpClientResponse> close() async => _StaticHttpClientResponse(
+    statusCode: _statusCode,
+    bodyBytes: const <int>[],
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StaticHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  _StaticHttpClientResponse({
+    required this.statusCode,
+    required this.bodyBytes,
+  });
+
+  @override
+  final int statusCode;
+  final List<int> bodyBytes;
+  final _FakeApiHeaders _headers = _FakeApiHeaders();
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return Stream<List<int>>.fromIterable([
+      if (bodyBytes.isNotEmpty) bodyBytes,
+    ]).listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _PostCancelEventHttpClient implements HttpClient {
@@ -680,6 +1008,9 @@ class _PostCancelEventHttpClientRequest implements HttpClientRequest {
 }
 
 class _FakeApiHeaders implements HttpHeaders {
+  @override
+  ContentType? contentType;
+
   @override
   void set(String name, Object value, {bool preserveHeaderCase = false}) {}
 

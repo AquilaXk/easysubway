@@ -17,7 +17,11 @@ import 'emergency_override_repository.dart';
 import 'network_condition_source.dart';
 
 const _dataPackDownloadTimeout = Duration(seconds: 20);
+// Heuristic idle stall guard: aborts stalled subway-tunnel streams so Range resume can recover.
+const _dataPackStreamIdleTimeout = Duration(seconds: 15);
+const _defaultMaxDownloadResumeAttempts = 2;
 const _maxDataPackDownloadBytes = 250 * 1024 * 1024;
+final _contentRangePattern = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$');
 
 class DataPackUpdater {
   DataPackUpdater({
@@ -31,6 +35,9 @@ class DataPackUpdater {
     this.policy = DataPackUpdatePolicyDefaults.policy,
     this.bundledPackExpiresAt,
     this.isReleaseMode = kReleaseMode,
+    this.downloadTimeout = _dataPackDownloadTimeout,
+    this.streamIdleTimeout = _dataPackStreamIdleTimeout,
+    this.maxDownloadResumeAttempts = _defaultMaxDownloadResumeAttempts,
     HttpClient? httpClient,
     DateTime Function()? now,
   }) : _httpClient = httpClient ?? HttpClient(),
@@ -45,6 +52,9 @@ class DataPackUpdater {
   final DataPackUpdatePolicy policy;
   final DateTime? bundledPackExpiresAt;
   final bool isReleaseMode;
+  final Duration downloadTimeout;
+  final Duration streamIdleTimeout;
+  final int maxDownloadResumeAttempts;
   final HttpClient _httpClient;
   final bool _ownsHttpClient;
   final DateTime Function() _now;
@@ -463,52 +473,190 @@ class DataPackUpdater {
     if (!isAllowedDataPackTransportUri(uri, isReleaseMode: isReleaseMode)) {
       throw const DataPackClientException('안전하지 않은 다운로드 주소입니다.');
     }
-    final request = await _httpClient
-        .getUrl(uri)
-        .timeout(_dataPackDownloadTimeout);
-    request.followRedirects = false;
-    final response = await request.close().timeout(_dataPackDownloadTimeout);
-    if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>().timeout(_dataPackDownloadTimeout);
-      throw const DataPackClientException('이동 정보를 내려받지 못했어요.');
-    }
     final expectedSizeBytes = pack.sizeBytes;
-    final contentLength = response.contentLength;
     final maxBytes = expectedSizeBytes ?? _maxDataPackDownloadBytes;
-    if (contentLength > maxBytes || contentLength > _maxDataPackDownloadBytes) {
-      await response.drain<void>().timeout(_dataPackDownloadTimeout);
-      throw const DataPackClientException('이동 정보 파일이 너무 큽니다.');
-    }
     final directory = await installer.catalogDirectory.create(recursive: true);
-    final temporary = File(
-      '${directory.path}/${pack.id}-v${pack.version}.${uniqueTempToken()}.sqlite.gz.downloading',
+    final shaPrefix = pack.compressedSha256.substring(0, 12);
+    final partFile = File(
+      '${directory.path}/${pack.id}-v${pack.version}.$shaPrefix.sqlite.gz.part',
     );
-    final sink = temporary.openWrite();
-    var received = 0;
-    try {
-      await for (final chunk in response.timeout(_dataPackDownloadTimeout)) {
-        received += chunk.length;
-        if (received > maxBytes || received > _maxDataPackDownloadBytes) {
+    final metaFile = File('${partFile.path}.meta');
+
+    for (var attempt = 0; ; attempt++) {
+      var existingBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
+      var storedValidator = _readResumeValidator(metaFile);
+      if (existingBytes > maxBytes ||
+          (existingBytes > 0 && storedValidator == null)) {
+        await _deleteIfExists(partFile);
+        await _deleteIfExists(metaFile);
+        existingBytes = 0;
+        storedValidator = null;
+      }
+
+      final request = await _httpClient.getUrl(uri).timeout(downloadTimeout);
+      request.followRedirects = false;
+      final resuming = existingBytes > 0 && storedValidator != null;
+      if (resuming) {
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$existingBytes-');
+        request.headers.set(HttpHeaders.ifRangeHeader, storedValidator);
+      }
+
+      final response = await request.close().timeout(downloadTimeout);
+      if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
+        await response.drain<void>().timeout(downloadTimeout);
+        await _deleteIfExists(partFile);
+        await _deleteIfExists(metaFile);
+        if (attempt < maxDownloadResumeAttempts) {
+          continue;
+        }
+        throw const DataPackClientException('이동 정보를 내려받지 못했어요.');
+      }
+
+      final FileMode fileMode;
+      var received = 0;
+      if (response.statusCode == HttpStatus.partialContent) {
+        final range = _parseContentRange(
+          response.headers.value(HttpHeaders.contentRangeHeader),
+        );
+        if (!resuming || range == null || range.start != existingBytes) {
+          await response.drain<void>().timeout(downloadTimeout);
+          await _deleteIfExists(partFile);
+          await _deleteIfExists(metaFile);
+          throw const DataPackClientException('이동 정보를 내려받지 못했어요.');
+        }
+        if (range.total > maxBytes || range.total > _maxDataPackDownloadBytes) {
+          await response.drain<void>().timeout(downloadTimeout);
+          await _deleteIfExists(partFile);
+          await _deleteIfExists(metaFile);
           throw const DataPackClientException('이동 정보 파일이 너무 큽니다.');
         }
-        sink.add(chunk);
+        fileMode = FileMode.append;
+        received = existingBytes;
+      } else if (response.statusCode == HttpStatus.ok) {
+        final contentLength = response.contentLength;
+        if (contentLength > maxBytes ||
+            contentLength > _maxDataPackDownloadBytes) {
+          await response.drain<void>().timeout(downloadTimeout);
+          await _deleteIfExists(partFile);
+          await _deleteIfExists(metaFile);
+          throw const DataPackClientException('이동 정보 파일이 너무 큽니다.');
+        }
+        final validator = _extractResumeValidator(response.headers);
+        if (validator != null) {
+          await metaFile.writeAsString(validator);
+        } else {
+          await _deleteIfExists(metaFile);
+        }
+        fileMode = FileMode.write;
+      } else {
+        await response.drain<void>().timeout(downloadTimeout);
+        throw const DataPackClientException('이동 정보를 내려받지 못했어요.');
       }
-      await sink.flush();
-      await sink.close();
-      return temporary;
-    } catch (primaryError) {
+
+      final sink = partFile.openWrite(mode: fileMode);
+      var exceededLimit = false;
       try {
+        await for (final chunk in response.timeout(streamIdleTimeout)) {
+          received += chunk.length;
+          if (received > maxBytes || received > _maxDataPackDownloadBytes) {
+            exceededLimit = true;
+            throw const DataPackClientException('이동 정보 파일이 너무 큽니다.');
+          }
+          sink.add(chunk);
+        }
+        await sink.flush();
         await sink.close();
-      } catch (_) {}
-      try {
-        await _deleteIfExists(temporary);
-      } catch (_) {}
-      rethrow;
+      } on Object catch (primaryError) {
+        await _closeSinkQuietly(sink);
+        final canPreservePartial =
+            !exceededLimit &&
+            _isResumableStreamError(primaryError) &&
+            partFile.existsSync() &&
+            partFile.lengthSync() > 0 &&
+            _readResumeValidator(metaFile) != null;
+        if (canPreservePartial) {
+          if (attempt < maxDownloadResumeAttempts) {
+            continue;
+          }
+          rethrow;
+        }
+        await _deleteIfExists(partFile);
+        await _deleteIfExists(metaFile);
+        rethrow;
+      }
+
+      if (expectedSizeBytes != null &&
+          received < expectedSizeBytes &&
+          attempt < maxDownloadResumeAttempts &&
+          received > 0 &&
+          _readResumeValidator(metaFile) != null) {
+        continue;
+      }
+
+      final temporary = File(
+        '${directory.path}/${pack.id}-v${pack.version}.${uniqueTempToken()}.sqlite.gz.downloading',
+      );
+      await partFile.rename(temporary.path);
+      await _deleteIfExists(metaFile);
+      return temporary;
     }
   }
 }
 
 enum UpdateTrigger { appStart, foregroundResume, userConsent }
+
+Future<void> _closeSinkQuietly(IOSink sink) async {
+  try {
+    await sink.flush();
+  } catch (_) {}
+  try {
+    await sink.close();
+  } catch (_) {}
+}
+
+String? _extractResumeValidator(HttpHeaders headers) {
+  final etag = headers.value(HttpHeaders.etagHeader)?.trim();
+  if (etag != null && etag.isNotEmpty) {
+    return etag;
+  }
+  final lastModified = headers.value(HttpHeaders.lastModifiedHeader)?.trim();
+  if (lastModified != null && lastModified.isNotEmpty) {
+    return lastModified;
+  }
+  return null;
+}
+
+String? _readResumeValidator(File metaFile) {
+  if (!metaFile.existsSync()) {
+    return null;
+  }
+  final value = metaFile.readAsStringSync().trim();
+  return value.isEmpty ? null : value;
+}
+
+({int start, int end, int total})? _parseContentRange(String? rawValue) {
+  final trimmed = rawValue?.trim();
+  if (trimmed == null) {
+    return null;
+  }
+  final match = _contentRangePattern.firstMatch(trimmed);
+  if (match == null) {
+    return null;
+  }
+  final start = int.parse(match.group(1)!);
+  final end = int.parse(match.group(2)!);
+  final total = int.parse(match.group(3)!);
+  if (end < start || end >= total) {
+    return null;
+  }
+  return (start: start, end: end, total: total);
+}
+
+bool _isResumableStreamError(Object error) {
+  return error is TimeoutException ||
+      error is SocketException ||
+      error is HttpException;
+}
 
 Future<void> _deleteIfExists(File file) async {
   if (file.existsSync()) {

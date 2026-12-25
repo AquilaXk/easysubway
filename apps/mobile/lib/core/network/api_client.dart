@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
@@ -11,6 +12,20 @@ export 'api_error.dart';
 
 const defaultApiTimeout = Duration(seconds: 8);
 const defaultMaxApiResponseBytes = 8 * 1024 * 1024;
+// Heuristic bound: 1-2 bounded retries cover brief subway tunnel drops without stalling UX.
+const defaultMaxGetRetries = 2;
+const _defaultGetRetryBaseDelays = <Duration>[
+  Duration(milliseconds: 250),
+  Duration(milliseconds: 750),
+];
+// Safety bound: caps server-provided Retry-After so a large header cannot stall a request.
+const _maxRetryAfterDelay = Duration(seconds: 5);
+const _retryableGetStatusCodes = <int>{
+  HttpStatus.tooManyRequests,
+  HttpStatus.badGateway,
+  HttpStatus.serviceUnavailable,
+  HttpStatus.gatewayTimeout,
+};
 
 class ApiClient {
   ApiClient({
@@ -19,8 +34,15 @@ class ApiClient {
     this.timeout = defaultApiTimeout,
     this.maxResponseBytes = defaultMaxApiResponseBytes,
     this.isReleaseMode = kReleaseMode,
+    this.maxGetRetries = defaultMaxGetRetries,
+    Future<void> Function(Duration delay)? retrySleep,
+    math.Random? jitterRandom,
+    DateTime Function()? now,
   }) : _httpClient = httpClient ?? HttpClient(),
-       _ownsHttpClient = httpClient == null {
+       _ownsHttpClient = httpClient == null,
+       _retrySleep = retrySleep ?? Future<void>.delayed,
+       _jitterRandom = jitterRandom ?? math.Random(),
+       _now = now ?? DateTime.now {
     _validateTransportUri(baseUri, isReleaseMode: isReleaseMode);
   }
 
@@ -28,8 +50,12 @@ class ApiClient {
   final Duration timeout;
   final int maxResponseBytes;
   final bool isReleaseMode;
+  final int maxGetRetries;
   final HttpClient _httpClient;
   final bool _ownsHttpClient;
+  final Future<void> Function(Duration delay) _retrySleep;
+  final math.Random _jitterRandom;
+  final DateTime Function() _now;
 
   void close({bool force = false}) {
     if (_ownsHttpClient) {
@@ -135,74 +161,162 @@ class ApiClient {
     Map<String, Object?>? requestBody,
   }) async {
     final uri = _resolveSameOriginUri(path);
-    try {
-      final request = await _open(method, uri).timeout(timeout);
-      request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
-      headers.forEach(request.headers.set);
-      if (requestBody != null) {
-        request.headers.contentType = ContentType.json;
-        request.write(jsonEncode(requestBody));
-      }
-
-      final response = await request.close().timeout(timeout);
-      if (_isRedirectStatus(response.statusCode)) {
-        await response.drain<void>().timeout(timeout);
+    final allowRetry = method == HttpMethod.get && maxGetRetries > 0;
+    final maxAttempts = allowRetry ? maxGetRetries + 1 : 1;
+    for (var attempt = 0; ; attempt++) {
+      final hasMoreAttempts = allowRetry && attempt + 1 < maxAttempts;
+      try {
+        final outcome = await _sendSingleJsonRequest(
+          method,
+          uri,
+          headers: headers,
+          requestBody: requestBody,
+        );
+        if (hasMoreAttempts &&
+            _retryableGetStatusCodes.contains(outcome.response.statusCode)) {
+          await _retrySleep(_computeRetryDelay(attempt, outcome.retryAfter));
+          continue;
+        }
+        return outcome.response;
+      } on ApiException {
+        rethrow;
+      } on TimeoutException catch (error, stackTrace) {
+        if (hasMoreAttempts) {
+          await _retrySleep(_computeRetryDelay(attempt, null));
+          continue;
+        }
         throw ApiException(
-          '리다이렉트 응답은 허용되지 않습니다.',
-          statusCode: response.statusCode,
+          '연결 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
           path: uri.path,
+          cause: error,
+          causeStackTrace: stackTrace,
+        );
+      } on SocketException catch (error, stackTrace) {
+        if (hasMoreAttempts) {
+          await _retrySleep(_computeRetryDelay(attempt, null));
+          continue;
+        }
+        throw ApiException(
+          '인터넷 연결을 확인하지 못했어요. 연결 상태를 확인해 주세요.',
+          path: uri.path,
+          cause: error,
+          causeStackTrace: stackTrace,
+        );
+      } on HttpException catch (error, stackTrace) {
+        if (hasMoreAttempts) {
+          await _retrySleep(_computeRetryDelay(attempt, null));
+          continue;
+        }
+        throw ApiException(
+          '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.',
+          path: uri.path,
+          cause: error,
+          causeStackTrace: stackTrace,
+        );
+      } catch (error, stackTrace) {
+        throw ApiException(
+          '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.',
+          path: uri.path,
+          cause: error,
+          causeStackTrace: stackTrace,
         );
       }
-      final etag = response.headers.value(HttpHeaders.etagHeader);
-      final responseBody = await _readResponseBody(response, uri);
-      if (!_isSuccessStatus(response.statusCode)) {
-        return ApiResponse(
+    }
+  }
+
+  Future<({ApiResponse response, Duration? retryAfter})> _sendSingleJsonRequest(
+    HttpMethod method,
+    Uri uri, {
+    required Map<String, String> headers,
+    Map<String, Object?>? requestBody,
+  }) async {
+    final request = await _open(method, uri).timeout(timeout);
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    headers.forEach(request.headers.set);
+    if (requestBody != null) {
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(requestBody));
+    }
+
+    final response = await request.close().timeout(timeout);
+    if (_isRedirectStatus(response.statusCode)) {
+      await response.drain<void>().timeout(timeout);
+      throw ApiException(
+        '리다이렉트 응답은 허용되지 않습니다.',
+        statusCode: response.statusCode,
+        path: uri.path,
+      );
+    }
+    final etag = response.headers.value(HttpHeaders.etagHeader);
+    final retryAfter = _parseRetryAfter(
+      response.headers.value(HttpHeaders.retryAfterHeader),
+    );
+    final responseBody = await _readResponseBody(response, uri);
+    if (!_isSuccessStatus(response.statusCode)) {
+      return (
+        response: ApiResponse(
           statusCode: response.statusCode,
           jsonBody: _tryDecodeJson(responseBody),
           etag: etag,
-        );
-      }
-      if (response.statusCode == HttpStatus.noContent) {
-        return ApiResponse(
+        ),
+        retryAfter: retryAfter,
+      );
+    }
+    if (response.statusCode == HttpStatus.noContent) {
+      return (
+        response: ApiResponse(
           statusCode: response.statusCode,
           jsonBody: null,
           etag: etag,
-        );
-      }
-      final decoded = _decodeJson(
-        responseBody,
-        statusCode: response.statusCode,
-        uri: uri,
+        ),
+        retryAfter: retryAfter,
       );
-      return ApiResponse(
+    }
+    final decoded = _decodeJson(
+      responseBody,
+      statusCode: response.statusCode,
+      uri: uri,
+    );
+    return (
+      response: ApiResponse(
         statusCode: response.statusCode,
         jsonBody: decoded,
         etag: etag,
-      );
-    } on ApiException {
-      rethrow;
-    } on TimeoutException catch (error, stackTrace) {
-      throw ApiException(
-        '연결 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
-        path: uri.path,
-        cause: error,
-        causeStackTrace: stackTrace,
-      );
-    } on SocketException catch (error, stackTrace) {
-      throw ApiException(
-        '인터넷 연결을 확인하지 못했어요. 연결 상태를 확인해 주세요.',
-        path: uri.path,
-        cause: error,
-        causeStackTrace: stackTrace,
-      );
-    } catch (error, stackTrace) {
-      throw ApiException(
-        '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.',
-        path: uri.path,
-        cause: error,
-        causeStackTrace: stackTrace,
-      );
+      ),
+      retryAfter: retryAfter,
+    );
+  }
+
+  Duration? _parseRetryAfter(String? rawValue) {
+    final trimmed = rawValue?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return null;
     }
+    final seconds = int.tryParse(trimmed);
+    if (seconds != null) {
+      return seconds <= 0 ? Duration.zero : Duration(seconds: seconds);
+    }
+    try {
+      final retryAt = HttpDate.parse(trimmed).toUtc();
+      final delta = retryAt.difference(_now().toUtc());
+      return delta.isNegative ? Duration.zero : delta;
+    } on HttpException {
+      return null;
+    }
+  }
+
+  Duration _computeRetryDelay(int attempt, Duration? retryAfter) {
+    if (retryAfter != null) {
+      return retryAfter > _maxRetryAfterDelay
+          ? _maxRetryAfterDelay
+          : retryAfter;
+    }
+    final base = attempt < _defaultGetRetryBaseDelays.length
+        ? _defaultGetRetryBaseDelays[attempt]
+        : _defaultGetRetryBaseDelays.last;
+    final jitterMs = (base.inMilliseconds * 0.25 * _jitterRandom.nextDouble())
+        .round();
+    return Duration(milliseconds: base.inMilliseconds + jitterMs);
   }
 
   Future<String> _readResponseBody(HttpClientResponse response, Uri uri) async {
