@@ -15,6 +15,7 @@ import {
 import { canonicalRideEdgeSetSha256 } from "./evaluate-route-accessibility-edges.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { hasCurrentItxPromotionIdentity, isCurrentItxPromotionMode, verifyCurrentItxPromotion } from "./lib/itx-promotion-authority.mjs";
+import { loadItxFreshnessGracePolicy, resolveEffectiveItxFreshUntil } from "./lib/itx-freshness-grace.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import {
   applyTopology,
@@ -97,7 +98,7 @@ async function admittedSource(contractPath, {
     sha256(completenessBytes),
     mode === IMMUTABLE_INTEGRITY_VERIFICATION_MODE
       ? { verificationMode: mode }
-      : { verificationMode: mode, buildNow, currentAdmission, requireFresh },
+      : { verificationMode: mode, buildNow, currentAdmission, requireFresh, repositoryRoot },
   );
   return { contract, reference, source, sourceBytes, currentAdmission, currentProjection };
 }
@@ -229,10 +230,23 @@ export function validateAdmittedSourceDocuments(
   }
   const requireFresh = options.requireFresh ?? true;
   const freshUntilMillis = Date.parse(reference.freshUntil);
+  const gracePolicy = options.gracePolicy !== undefined
+    ? options.gracePolicy
+    : loadItxFreshnessGracePolicy(options.repositoryRoot ?? root);
+  const effectiveFreshUntilMillis = mode === CURRENT_VERIFICATION_MODE && requireFresh && buildNow instanceof Date && !Number.isNaN(buildNow.getTime())
+    ? Date.parse(resolveEffectiveItxFreshUntil({
+        artifactId: reference.artifactId,
+        artifactSha256: sourceSha256,
+        sourceFreshUntil: reference.freshUntil,
+        now: buildNow,
+        policy: gracePolicy,
+      }).effectiveFreshUntil)
+    : freshUntilMillis;
   if (!Number.isFinite(freshUntilMillis)
+    || !Number.isFinite(effectiveFreshUntilMillis)
     || (mode === CURRENT_VERIFICATION_MODE && requireFresh
       && (!(buildNow instanceof Date) || Number.isNaN(buildNow.getTime())
-        || (currentAdmission == null && freshUntilMillis <= buildNow.getTime())))) {
+        || (currentAdmission == null && effectiveFreshUntilMillis <= buildNow.getTime())))) {
     throw new Error("ITX topology source artifact is expired");
   }
   const admission = contract?.officialEvidence?.korailCompletenessAdmission;

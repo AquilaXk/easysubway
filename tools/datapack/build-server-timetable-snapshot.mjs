@@ -13,6 +13,7 @@ import { resolveMobileFixtureOrLegacyRelPath } from "./lib/mobile-fixture-root.m
 import { buildBackendTimetableSeed } from "./build-backend-timetable-seed.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { isCurrentItxPromotionMode, verifyCurrentItxPromotion } from "./lib/itx-promotion-authority.mjs";
+import { loadItxFreshnessGracePolicy, resolveEffectiveItxFreshUntil } from "./lib/itx-freshness-grace.mjs";
 import {
   canonicalAccessibilitySql,
   insertedIds,
@@ -593,7 +594,14 @@ function validateAdmission({
     || completenessEvidenceHash !== sha256(Buffer.from(JSON.stringify(completenessWithoutEvidenceHash)))) {
     throw new Error("completeness evidence schema or lineage mismatch");
   }
-  const freshUntil = Date.parse(source.freshUntil);
+  const { effectiveFreshUntil } = resolveEffectiveItxFreshUntil({
+    artifactId: source.artifactId,
+    artifactSha256: reference.sha256,
+    sourceFreshUntil: source.freshUntil,
+    now: buildNow,
+    policy: loadItxFreshnessGracePolicy(repositoryRoot),
+  });
+  const freshUntil = Date.parse(effectiveFreshUntil);
   if (!Number.isFinite(freshUntil) || freshUntil <= buildNow.getTime()) {
     throw new Error("source artifact is stale");
   }

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "itx-freshness-grace-policy",
+  "policyId": "itx-freshness-grace-v1",
+  "activeIsolation": {
+    "incidentId": "itx-tago-major-stop-omission-20261226",
+    "decisionRef": "QA C1 approval 2026-12-26 09:59 KST",
+    "reason": "Isolate polluted ITX snapshots (20261220184248623, 20261225181612172) on the clean pre-pollution baseline 20261217193012194 without synthesizing timetable timestamps or promoting polluted artifacts, preventing a manifest expiry cascade until the 2026-12-27 09:00 KST TAGO recovery re-check.",
+    "isolatedArtifactId": "itx-cheongchun-source-timetable-20261217193012194",
+    "isolatedArtifactSha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
+    "isolatedSourceFreshUntil": "2026-12-21T00:00:00+09:00",
+    "effectiveFrom": "2026-12-26T00:00:00+09:00",
+    "graceUntil": "2026-12-28T00:00:00+09:00",
+    "quarantinedArtifactIds": [
+      "itx-cheongchun-source-timetable-20261220184248623",
+      "itx-cheongchun-source-timetable-20261225181612172"
+    ],
+    "recheckScheduledAt": "2026-12-27T09:00:00+09:00",
+    "autoDeactivationRule": "Automatically deactivates as soon as a newly promoted ITX source replaces isolatedArtifactId/isolatedArtifactSha256, and fails closed at graceUntil (2026-12-28T00:00:00+09:00).",
+    "manualCleanupProcedure": "After 2026-12-27 09:00 KST TAGO re-check confirms recovery and itx-current-promotion.yml promotes a clean replacement source (auto-gate if delta=0, or QA /approve-itx-current if a clean winter timetable revision passes MAJOR_STOP_INTEGRITY), run refresh-nationwide-candidate and then set activeIsolation to null in tools/datapack/itx-freshness-grace-policy.json in a follow-up commit."
+  }
+}
