@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "219ffa9a3625240934f84ee53eab2c8f39bda2ab",
+  "builderGitSha": "458491fc447cab8f070a94ad5f8b4a67d7f1a602",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,7 +12,7 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "b6c2a2b7f1edb184de6d1aba04b08d2812af8f7e27f6f0142eba31ccbfef9718",
+      "value": "010ef16269edfd91f1765621d81333a0acbadfe3e07404974e8e5b643d876252",
       "exporterKind": "facility-evidence",
       "rowCount": 2529,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "e3e1ed5477e04a18f7ae3b89cb078fa327904a835f593e69551e01e80a2a7b5d"
+    "value": "41ceabb2624430633d9f7ecb7840535f24c90d00a08b7b858b73e7cd6210f9e9"
   },
   "sourceInventorySha256": {
-    "value": "25af81820b2761497c1da9e9969c6082ba8a18b000da719f7f0cce5d4763aca4"
+    "value": "5502d655012d093ea769f32b085583eff8c802c49fa09b41961bcfedf2e7e9a5"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "c4a3cc7bebfbebbd5cca11dc5d24e3e45eaa4bdc1fbeb67efa339a650b2b6d02"
+    "sha256": "b3b79275815d45d222c3025cf9616e894b63eee88a554bc7687818cf4d79adaa"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261226-seq248"
+      "value": "nationwide-candidate-20261226-seq249"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261226-seq248"
+      "value": "release-request-nationwide-candidate-20261226-seq249"
     }
   },
   "perSourceEvidence": [
@@ -70,7 +70,7 @@
       "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
       "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
       "adminReviewRecordHash": "f1636fbd2b36b2687fc8d728290158ca934461276936036606bc03a3156d594e",
-      "perSourceSnapshotSetHash": "142a11485b036944f63e5a0ea606c737bc2e15afcea44314beb7145e3c20b36e"
+      "perSourceSnapshotSetHash": "88cac30af4d714f386f17f02da35ea25b20ad721e10eb643b4d5c92d2782f18c"
     },
     {
       "sourceId": "incheon-transit-accessibility",
@@ -135,18 +135,6 @@
       "rawSha256": "335876572ba9e450b9252dbf8675cd52496b4c233debb7fda7676561b4adc7b7",
       "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed",
       "perSourceSnapshotSetHash": "1ef89218d6edb7066f12e8e071415f2fbbed785deaaa02bbe4b8fc951a567a52"
-    },
-    {
-      "sourceId": "capital-route-topology",
-      "snapshotId": "capital-route-topology-20261225",
-      "rawSha256": "ea7f0ab7b713ea79f9ba261ecd9084dde98ddb98b5ed7ec5a215c3d8d2ef2712",
-      "admissionRecordSha256s": [
-        {
-          "kind": "capitalTopologyAdmissionEvidence",
-          "sha256": "0c96245bf5fc119d95e38ea43eec144d735409c63d63e6db933543b08d864981"
-        }
-      ],
-      "perSourceSnapshotSetHash": "16c4addcb8c0537ab80a3c72b203047c0736ac52ae0d40be7408bdf1d894bc57"
     },
     {
       "sourceId": "korail-metropolitan-timetable-file",
@@ -355,6 +343,18 @@
         }
       ],
       "perSourceSnapshotSetHash": "c6d0e7cbed3f7569411817e8241bd28a7a8f7019f71278c43d881c5ffe50137f"
+    },
+    {
+      "sourceId": "capital-route-topology",
+      "snapshotId": "capital-route-topology-20261226",
+      "rawSha256": "d37d94952e92bfd1000d26483ec741d06572b87d38cfeffc829e48bae52b5f99",
+      "admissionRecordSha256s": [
+        {
+          "kind": "capitalTopologyAdmissionEvidence",
+          "sha256": "336500881879f51ebc9d2f4bcef0452427f255cfba17f85eaf4fc012a5cfe749"
+        }
+      ],
+      "perSourceSnapshotSetHash": "7ef1ee0d1924288f9a04c55b992e2657d37ffdc399ed342b04ea763f9fedd893"
     }
   ],
   "officialOdFareEvidence": {
