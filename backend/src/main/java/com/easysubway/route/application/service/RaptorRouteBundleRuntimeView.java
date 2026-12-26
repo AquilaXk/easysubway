@@ -28,6 +28,7 @@ public final class RaptorRouteBundleRuntimeView
 	private final RaptorCompiledTimetable compiledTimetable;
 	private final List<Facility> smrtElevatorFacilities;
 	private final BitPackedOdFareStore officialFareQuotes;
+	private final Map<String, OfficialFareQuote> itxFareQuotes;
 	private final SubwayFareTable subwayFareTable;
 	private final SubwayDistanceTable subwayDistances;
 	private final FareCatalog fareCatalog;
@@ -48,6 +49,7 @@ public final class RaptorRouteBundleRuntimeView
 		RouteTimetable pendingTimetableForStationIndex,
 		List<Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> officialFareQuotes,
+		Map<String, OfficialFareQuote> itxFareQuotes,
 		SubwayFareTable subwayFareTable,
 		SubwayDistanceTable subwayDistances,
 		Set<StationLine> canonicalStationLines,
@@ -63,6 +65,7 @@ public final class RaptorRouteBundleRuntimeView
 			pendingTimetableForStationIndex,
 			smrtElevatorFacilities,
 			officialFareQuotes,
+			itxFareQuotes,
 			subwayFareTable,
 			subwayDistances,
 			canonicalStationLines,
@@ -81,6 +84,7 @@ public final class RaptorRouteBundleRuntimeView
 		RouteTimetable pendingTimetableForStationIndex,
 		List<Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> officialFareQuotes,
+		Map<String, OfficialFareQuote> itxFareQuotes,
 		SubwayFareTable subwayFareTable,
 		SubwayDistanceTable subwayDistances,
 		Set<StationLine> canonicalStationLines,
@@ -106,6 +110,17 @@ public final class RaptorRouteBundleRuntimeView
 				}
 			}
 		}
+		Objects.requireNonNull(itxFareQuotes, "itxFareQuotes");
+		for (var entry : itxFareQuotes.entrySet()) {
+			Objects.requireNonNull(entry.getValue(), "itxFareQuote");
+			String expectedKey = OfficialFareQuote.fareKey(entry.getValue().originStationId(), entry.getValue().destinationStationId());
+			if (!expectedKey.equals(entry.getKey())) {
+				throw new IllegalArgumentException("itxFareQuotes key mismatch: expected " + expectedKey + " but got " + entry.getKey());
+			}
+			if (!entry.getValue().isItxCheongchun()) {
+				throw new IllegalArgumentException("itxFareQuotes source mismatch: " + entry.getValue().sourceId());
+			}
+		}
 		this.canonicalStationIds = Collections.unmodifiableSet(
 			new LinkedHashSet<>(Objects.requireNonNull(canonicalStationIds, "canonicalStationIds")));
 		this.canonicalStationLines = Set.copyOf(Objects.requireNonNull(canonicalStationLines, "canonicalStationLines"));
@@ -115,9 +130,14 @@ public final class RaptorRouteBundleRuntimeView
 		this.officialFareQuotes = officialFareQuotes instanceof BitPackedOdFareStore store
 			? store
 			: BitPackedOdFareStore.from(this.canonicalStationIds, officialFareQuotes);
+		this.itxFareQuotes = itxFareQuotes.isEmpty() ? Map.of() : Map.copyOf(itxFareQuotes);
 		this.subwayFareTable = Objects.requireNonNull(subwayFareTable, "subwayFareTable");
 		this.subwayDistances = Objects.requireNonNull(subwayDistances, "subwayDistances");
-		this.fareCatalog = new FareCatalog(this.officialFareQuotes, this.subwayFareTable, this.subwayDistances);
+		this.fareCatalog = new FareCatalog(
+			this.officialFareQuotes,
+			this.itxFareQuotes.isEmpty() ? null : this.itxFareQuotes,
+			this.subwayFareTable,
+			this.subwayDistances);
 		this.bundleFacilities = List.copyOf(Objects.requireNonNull(bundleFacilities, "bundleFacilities"));
 		this.elevatorFacilityIdsByStation = indexElevatorFacilitiesByStation(this.bundleFacilities);
 		this.bundleStationExits = List.copyOf(Objects.requireNonNull(bundleStationExits, "bundleStationExits"));
@@ -241,6 +261,39 @@ public final class RaptorRouteBundleRuntimeView
 		SubwayFareTable subwayFareTable,
 		SubwayDistanceTable subwayDistances
 	) {
+		return compileWithFareTables(
+			routeBundleSha256,
+			generation,
+			timetable,
+			smrtElevatorFacilities,
+			officialFareQuotes,
+			Map.of(),
+			canonicalStationLines,
+			candidateFacilityEdgeIds,
+			canonicalStationIds,
+			bundleFacilities,
+			bundleStationExits,
+			subwayFareTable,
+			subwayDistances
+		);
+	}
+
+	/** 번들 fare 구성요소의 지하철·ITX 공식 O-D 인용을 분리 보존하고 거리비례 규칙·거리 색인을 함께 싣는다. */
+	public static RaptorRouteBundleRuntimeView compileWithFareTables(
+		String routeBundleSha256,
+		long generation,
+		RouteTimetable timetable,
+		List<Facility> smrtElevatorFacilities,
+		Map<String, OfficialFareQuote> officialFareQuotes,
+		Map<String, OfficialFareQuote> itxFareQuotes,
+		Set<StationLine> canonicalStationLines,
+		Map<String, Set<String>> candidateFacilityEdgeIds,
+		Set<String> canonicalStationIds,
+		List<BundleFacility> bundleFacilities,
+		List<BundleStationExit> bundleStationExits,
+		SubwayFareTable subwayFareTable,
+		SubwayDistanceTable subwayDistances
+	) {
 		RouteTimetable requiredTimetable = Objects.requireNonNull(timetable, "timetable");
 		return new RaptorRouteBundleRuntimeView(
 			routeBundleSha256,
@@ -249,6 +302,7 @@ public final class RaptorRouteBundleRuntimeView
 			requiredTimetable,
 			Objects.requireNonNull(smrtElevatorFacilities, "smrtElevatorFacilities"),
 			officialFareQuotes,
+			itxFareQuotes,
 			subwayFareTable,
 			subwayDistances,
 			canonicalStationLines,
@@ -284,6 +338,7 @@ public final class RaptorRouteBundleRuntimeView
 			pendingTimetableForStationIndex,
 			smrtElevatorFacilities,
 			officialFareQuotes,
+			itxFareQuotes,
 			subwayFareTable,
 			subwayDistances,
 			canonicalStationLines,

@@ -29,7 +29,10 @@ class JourneyFareSourceSeparationTest {
 	private static final String HONGDAE = "station-0f50a307ac33";
 	private static final String SEOUL = "station-2af75c3d707b";
 	private static final String YONGSAN = "station-8aa315864466";
+	private static final String CHEONGNYANGNI = "station-479f8b2ce0e0";
 	private static final String CHUNCHEON = "station-dd14cfb89cbc";
+	private static final String LINE_GYEONGUI = "line-6e39be0cb6e2";
+	private static final String SEOUL_METRO_SNAPSHOT = "seoul-metro-official-od-fares-20260712";
 
 	@Test
 	@DisplayName("용산→춘천 ITX 직행은 공식 ITX OD 운임 9,800원을 반환한다")
@@ -138,6 +141,69 @@ class JourneyFareSourceSeparationTest {
 			.isEqualTo(JourneyCandidate.Fare.unavailable());
 	}
 
+	@Test
+	@DisplayName("용산→청량리 공유 구간에서 SUBWAY는 ITX OD 운임(3,000원)을 쓰지 않고 지하철 거리비례(1,550원)를 계산하고 ITX는 ITX OD 운임을 쓴다")
+	void sharedStationPairSeparatesSubwayFareFromItxOdFareQuote() {
+		var subwayYongsanCheongnyangni = itinerary(List.of(
+			ride(LINE_GYEONGUI, YONGSAN, CHEONGNYANGNI, List.of(YONGSAN, CHEONGNYANGNI), "LOCAL", "SUBWAY")));
+		var itxYongsanCheongnyangni = itinerary(List.of(
+			ride("line-54a7b980b7c3", YONGSAN, CHEONGNYANGNI, List.of(YONGSAN, CHEONGNYANGNI),
+				"EXPRESS", "ITX_CHEONGCHUN")));
+		var itxOnSubwayOnlyQuote = itinerary(List.of(
+			ride("line-54a7b980b7c3", GANGNAM, SEOUL, List.of(GANGNAM, SEOUL),
+				"EXPRESS", "ITX_CHEONGCHUN")));
+
+		// SUBWAY 구간은 official_od_fare_quotes의 itx-cheongchun-official-od-fares(3,000원)를 매칭하지 않고 거리비례(9.8km -> 1,550/1,650원)를 적용한다.
+		assertThat(JourneyRaptorAdapter.calculateFare(subwayYongsanCheongnyangni, catalog()))
+			.isEqualTo(JourneyCandidate.Fare.available(
+				1550, 1650, 900, 1650, 550, 550, List.of(SUBWAY_SNAPSHOT)));
+		// ITX_CHEONGCHUN 구간은 공식 ITX OD 운임 3,000원을 적용한다.
+		assertThat(JourneyRaptorAdapter.calculateFare(itxYongsanCheongnyangni, catalog()))
+			.isEqualTo(JourneyCandidate.Fare.available(
+				3000, 3000, 3000, 3000, 1500, 1500, List.of(ITX_SNAPSHOT)));
+		// 서울교통공사 SUBWAY OD 인용만 있는 구간에서 ITX_CHEONGCHUN은 지하철 인용을 오용하지 않고 fail-closed(UNAVAILABLE)이다.
+		assertThat(JourneyRaptorAdapter.calculateFare(itxOnSubwayOnlyQuote, catalog()))
+			.isEqualTo(JourneyCandidate.Fare.unavailable());
+
+		// 분리 저장된 FareCatalog 조회 경계(null, 비-ITX 오염 방어, quote/itxQuotes)와 runtime 검증
+		var itxQuote = new OfficialFareQuote(YONGSAN, CHEONGNYANGNI, OfficialFareQuote.ITX_CHEONGCHUN_SOURCE_ID,
+			ITX_SNAPSHOT, "a".repeat(64), 3000, 3000, 3000, 3000, 1500, 1500);
+		var subwayQuote = new OfficialFareQuote(YONGSAN, CHEONGNYANGNI, "seoul-metro-official-od-fares",
+			SEOUL_METRO_SNAPSHOT, "b".repeat(64), 1550, 1650, 900, 1650, 550, 550);
+		var dualCatalog = new FareCatalog(
+			Map.of(OfficialFareQuote.fareKey(YONGSAN, CHEONGNYANGNI), subwayQuote),
+			Map.of(OfficialFareQuote.fareKey(YONGSAN, CHEONGNYANGNI), itxQuote),
+			SubwayFareTable.empty(), SubwayDistanceTable.empty());
+		assertThat(dualCatalog.quote(YONGSAN, CHEONGNYANGNI)).isEqualTo(subwayQuote);
+		assertThat(dualCatalog.quote(null, CHEONGNYANGNI)).isNull();
+		assertThat(dualCatalog.quote(YONGSAN, null)).isNull();
+		assertThat(dualCatalog.itxQuotes()).containsEntry(OfficialFareQuote.fareKey(YONGSAN, CHEONGNYANGNI), itxQuote);
+		assertThat(catalog().itxQuotes()).isEmpty();
+		assertThat(dualCatalog.itxQuote(YONGSAN, CHUNCHEON)).isNull();
+		var pollutedItxMap = new FareCatalog(
+			Map.of(), Map.of(OfficialFareQuote.fareKey(YONGSAN, CHEONGNYANGNI), subwayQuote),
+			SubwayFareTable.empty(), SubwayDistanceTable.empty());
+		assertThat(pollutedItxMap.itxQuote(YONGSAN, CHEONGNYANGNI)).isNull();
+
+		var emptyTimetable = new LoadRouteTimetablePort.RouteTimetable(
+			List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null,
+			LoadRouteTimetablePort.RouteAccessData.empty());
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> RaptorRouteBundleRuntimeView.compileWithFareTables(
+			"a".repeat(64), 1, emptyTimetable, List.of(), Map.of(),
+			Map.of(OfficialFareQuote.fareKey(CHEONGNYANGNI, YONGSAN), itxQuote),
+			java.util.Set.of(), Map.of(), java.util.Set.of(), List.of(), List.of(),
+			SubwayFareTable.empty(), SubwayDistanceTable.empty()))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("itxFareQuotes key mismatch");
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> RaptorRouteBundleRuntimeView.compileWithFareTables(
+			"a".repeat(64), 1, emptyTimetable, List.of(), Map.of(),
+			Map.of(OfficialFareQuote.fareKey(YONGSAN, CHEONGNYANGNI), subwayQuote),
+			java.util.Set.of(), Map.of(), java.util.Set.of(), List.of(), List.of(),
+			SubwayFareTable.empty(), SubwayDistanceTable.empty()))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("itxFareQuotes source mismatch");
+	}
+
 	private static FareCatalog catalog() {
 		var rules = SubwayFareTable.of(
 			List.of(new SubwayFareTable.Zone("capital-integrated", SUBWAY_SNAPSHOT)),
@@ -149,6 +215,8 @@ class JourneyFareSourceSeparationTest {
 			stationZones(
 				SEOUL, "line-472a81add377",
 				YONGSAN, "line-472a81add377",
+				YONGSAN, LINE_GYEONGUI,
+				CHEONGNYANGNI, LINE_GYEONGUI,
 				GANGNAM, "seoul-2",
 				HONGDAE, "seoul-2",
 				"station-7dfc6ea6a83c", "seoul-2",
@@ -188,14 +256,22 @@ class JourneyFareSourceSeparationTest {
 			new TestEdge("station-6b1b2ec1af31", HONGDAE, 2000));
 		var distanceBuilder = SubwayDistanceTable.builder()
 			.add("line-472a81add377", SEOUL, YONGSAN, 2600)
-			.add("line-472a81add377", YONGSAN, SEOUL, 2600);
+			.add("line-472a81add377", YONGSAN, SEOUL, 2600)
+			.add(LINE_GYEONGUI, YONGSAN, CHEONGNYANGNI, 9800)
+			.add(LINE_GYEONGUI, CHEONGNYANGNI, YONGSAN, 9800);
 		for (var edge : gangnamToHongdae) {
 			distanceBuilder.add("seoul-2", edge.from(), edge.to(), edge.distanceMeters());
 		}
 		var quotes = Map.of(
 			OfficialFareQuote.fareKey(YONGSAN, CHUNCHEON),
 			new OfficialFareQuote(YONGSAN, CHUNCHEON, "itx-cheongchun-official-od-fares",
-				ITX_SNAPSHOT, "a".repeat(64), 9800, 9800, 9800, 9800, 4900, 4900));
+				ITX_SNAPSHOT, "a".repeat(64), 9800, 9800, 9800, 9800, 4900, 4900),
+			OfficialFareQuote.fareKey(YONGSAN, CHEONGNYANGNI),
+			new OfficialFareQuote(YONGSAN, CHEONGNYANGNI, "itx-cheongchun-official-od-fares",
+				ITX_SNAPSHOT, "a".repeat(64), 3000, 3000, 3000, 3000, 1500, 1500),
+			OfficialFareQuote.fareKey(GANGNAM, SEOUL),
+			new OfficialFareQuote(GANGNAM, SEOUL, "seoul-metro-official-od-fares",
+				SEOUL_METRO_SNAPSHOT, "b".repeat(64), 1550, 1650, 900, 1650, 550, 550));
 		return new FareCatalog(quotes, rules, distanceBuilder.build());
 	}
 

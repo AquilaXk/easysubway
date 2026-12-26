@@ -393,6 +393,68 @@ class RouteBundleSqliteRuntimeCompilerTest {
 	}
 
 	@Test
+	void retainsBothSubwayAndItxOfficialOdFareQuotesForSharedStationPair() throws Exception {
+		var compiler = new RouteBundleSqliteRuntimeCompiler();
+		var fare = sqlite("fare-shared-subway-and-itx", connection -> {
+			common(connection, identitySql());
+			execute(connection, """
+				CREATE TABLE official_od_fare_quotes (origin_station_id TEXT NOT NULL,
+				 destination_station_id TEXT NOT NULL, source_id TEXT NOT NULL, snapshot_id TEXT NOT NULL,
+				 mapping_ledger_hash TEXT NOT NULL, gnrl_card_fare INTEGER NOT NULL,
+				 gnrl_cash_fare INTEGER NOT NULL, yung_card_fare INTEGER NOT NULL,
+				 yung_cash_fare INTEGER NOT NULL, child_card_fare INTEGER NOT NULL,
+				 child_cash_fare INTEGER NOT NULL)
+				""");
+			insert(connection, "INSERT INTO official_od_fare_quotes VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+				"station-a", "station-b", "seoul-metro-official-od-fares", "subway-snap", "f".repeat(64),
+				1550, 1650, 900, 1650, 550, 550);
+			insert(connection, "INSERT INTO official_od_fare_quotes VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+				"station-a", "station-b", "itx-cheongchun-official-od-fares", "itx-snap", "e".repeat(64),
+				3000, 3000, 3000, 3000, 1500, 1500);
+		});
+		var payloads = payloads();
+		payloads.put(RouteBundleSqliteRuntimeCompiler.FARE_PATH, com.github.luben.zstd.Zstd.compress(fare, 10));
+
+		var runtime = compiler.compile(input(payloads));
+		var catalog = runtime.fareCatalog();
+
+		assertThat(catalog.subwayQuote("station-a", "station-b")).isNotNull()
+			.extracting(
+				com.easysubway.route.application.service.OfficialFareQuote::sourceId,
+				com.easysubway.route.application.service.OfficialFareQuote::gnrlCardFare)
+			.containsExactly("seoul-metro-official-od-fares", 1550);
+		assertThat(catalog.itxQuote("station-a", "station-b")).isNotNull()
+			.extracting(
+				com.easysubway.route.application.service.OfficialFareQuote::sourceId,
+				com.easysubway.route.application.service.OfficialFareQuote::gnrlCardFare)
+			.containsExactly("itx-cheongchun-official-od-fares", 3000);
+
+		// ITX 동일 OD 중복 행은 계속 fail-closed로 거절한다.
+		var duplicateItx = sqlite("fare-duplicate-itx", connection -> {
+			common(connection, identitySql());
+			execute(connection, """
+				CREATE TABLE official_od_fare_quotes (origin_station_id TEXT NOT NULL,
+				 destination_station_id TEXT NOT NULL, source_id TEXT NOT NULL, snapshot_id TEXT NOT NULL,
+				 mapping_ledger_hash TEXT NOT NULL, gnrl_card_fare INTEGER NOT NULL,
+				 gnrl_cash_fare INTEGER NOT NULL, yung_card_fare INTEGER NOT NULL,
+				 yung_cash_fare INTEGER NOT NULL, child_card_fare INTEGER NOT NULL,
+				 child_cash_fare INTEGER NOT NULL)
+				""");
+			insert(connection, "INSERT INTO official_od_fare_quotes VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+				"station-a", "station-b", "itx-cheongchun-official-od-fares", "itx-1", "e".repeat(64),
+				3000, 3000, 3000, 3000, 1500, 1500);
+			insert(connection, "INSERT INTO official_od_fare_quotes VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+				"station-a", "station-b", "itx-cheongchun-official-od-fares", "itx-2", "e".repeat(64),
+				3000, 3000, 3000, 3000, 1500, 1500);
+		});
+		var dupPayloads = payloads();
+		dupPayloads.put(RouteBundleSqliteRuntimeCompiler.FARE_PATH, com.github.luben.zstd.Zstd.compress(duplicateItx, 10));
+		assertThatThrownBy(() -> compiler.compile(input(dupPayloads)))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("duplicate official_od_fare_quotes key");
+	}
+
+	@Test
 	void loadsTheSixRealOfficialOdFareRowsFromTheFareComponent() throws Exception {
 		JsonNode realRows;
 		try (var input = RouteBundleSqliteRuntimeCompilerTest.class.getResourceAsStream(

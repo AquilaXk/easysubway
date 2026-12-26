@@ -28,6 +28,12 @@ public record OfficialFareQuote(
 		}
 	}
 
+	public static final String ITX_CHEONGCHUN_SOURCE_ID = "itx-cheongchun-official-od-fares";
+
+	public boolean isItxCheongchun() {
+		return ITX_CHEONGCHUN_SOURCE_ID.equals(sourceId);
+	}
+
 	public static String fareKey(String origin, String destination) {
 		if (origin == null || origin.isBlank()) throw new IllegalArgumentException("origin must not be blank");
 		if (destination == null || destination.isBlank()) throw new IllegalArgumentException("destination must not be blank");

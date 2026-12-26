@@ -297,7 +297,7 @@ final class JourneyCandidateMapper {
 		if (rides.isEmpty()) return true;
 		if ("ITX_CHEONGCHUN".equals(system)) {
 			for (RouteTimetableRaptorPlanner.JourneyRideProjection ride : rides) {
-				OfficialFareQuote quote = fareCatalog.quote(ride.fromStationId(), ride.toStationId());
+				OfficialFareQuote quote = fareCatalog.itxQuote(ride.fromStationId(), ride.toStationId());
 				if (quote == null) return false;
 				totals.add(quote);
 			}
@@ -305,7 +305,7 @@ final class JourneyCandidateMapper {
 		}
 		RouteTimetableRaptorPlanner.JourneyRideProjection firstRide = rides.getFirst();
 		RouteTimetableRaptorPlanner.JourneyRideProjection lastRide = rides.getLast();
-		OfficialFareQuote wholeQuote = fareCatalog.quote(firstRide.fromStationId(), lastRide.toStationId());
+		OfficialFareQuote wholeQuote = fareCatalog.subwayQuote(firstRide.fromStationId(), lastRide.toStationId());
 		if (wholeQuote != null) {
 			totals.add(wholeQuote);
 			return true;

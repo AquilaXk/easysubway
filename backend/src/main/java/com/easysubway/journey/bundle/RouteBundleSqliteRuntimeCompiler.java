@@ -113,7 +113,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		CompiledPayloads compiled = read(input);
 		return RaptorRouteBundleRuntimeView.compileWithFareTables(
 			input.routeBundleSha256(), input.generation(), compiled.timetable(), compiled.smrtElevatorFacilities(),
-			compiled.fareQuotes(), compiled.canonicalStationLines(), compiled.facilityEdgeIds(),
+			compiled.fareQuotes(), compiled.itxFareQuotes(), compiled.canonicalStationLines(), compiled.facilityEdgeIds(),
 			compiled.canonicalStationIds(), compiled.bundleFacilities(), compiled.bundleStationExits(),
 			compiled.subwayFareTable(), compiled.subwayDistances());
 	}
@@ -162,14 +162,15 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			var references = components.getFirst().references();
 			var canonicalStationIds = canonicalStationIds(references);
 			var fareConnection = byPath.get(FARE_PATH).connection();
-			Map<String, OfficialFareQuote> fareQuotes = loadFare(fareConnection, canonicalStationIds);
+			LoadedFares loadedFares = loadFare(fareConnection, canonicalStationIds);
 			SubwayFareTable subwayFareTable = loadSubwayFareTable(fareConnection);
 			SubwayDistanceTable subwayDistances = loadSubwayDistances(topology);
 			var loadedFacilities = RouteBundleSqliteAccessibilityLoader.loadFacilities(accessibilityConn);
 			var bundleStationExits = RouteBundleSqliteAccessibilityLoader.loadStationExits(accessibilityConn);
 			return new CompiledPayloads(loadTimetable(
 				byPath.get(TIMETABLE_PATH).connection(), references, topology, evaluations, carDoorHints, platformGaps),
-				loadedFacilities.smrtElevatorFacilities(), fareQuotes, subwayFareTable, subwayDistances,
+				loadedFacilities.smrtElevatorFacilities(), loadedFares.subwayQuotes(), loadedFares.itxQuotes(),
+				subwayFareTable, subwayDistances,
 				canonicalStationLines(references),
 				RouteBundleSqliteAccessibilityLoader.indexFacilityEdgeIds(topology), canonicalStationIds,
 				loadedFacilities.bundleFacilities(), bundleStationExits);
@@ -277,13 +278,14 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		return Set.copyOf(stationLines);
 	}
 
-	private static Map<String, OfficialFareQuote> loadFare(
+	private static LoadedFares loadFare(
 		Connection connection,
 		Set<String> canonicalStationIds
 	) throws SQLException {
 		RouteBundleSqliteSchemaReader.requireColumns(
 			connection, "official_od_fare_quotes", OFFICIAL_OD_FARE_QUOTES_COLUMNS);
 		var fareStore = BitPackedOdFareStore.builder(canonicalStationIds);
+		Map<String, OfficialFareQuote> itxQuotes = new HashMap<>();
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
 			SELECT origin_station_id, destination_station_id, source_id, snapshot_id, mapping_ledger_hash,
 			 gnrl_card_fare, gnrl_cash_fare, yung_card_fare, yung_cash_fare, child_card_fare, child_cash_fare
@@ -304,13 +306,24 @@ public final class RouteBundleSqliteRuntimeCompiler {
 						throw new IllegalArgumentException("fare value is invalid");
 					}
 				}
-				fareStore.add(
-					origin, destination, sourceId, snapshotId, mappingLedgerHash,
-					rows.getInt(6), rows.getInt(7), rows.getInt(8),
-					rows.getInt(9), rows.getInt(10), rows.getInt(11));
+				if (OfficialFareQuote.ITX_CHEONGCHUN_SOURCE_ID.equals(sourceId)) {
+					String key = OfficialFareQuote.fareKey(origin, destination);
+					var quote = new OfficialFareQuote(
+						origin, destination, sourceId, snapshotId, mappingLedgerHash,
+						rows.getInt(6), rows.getInt(7), rows.getInt(8),
+						rows.getInt(9), rows.getInt(10), rows.getInt(11));
+					if (itxQuotes.putIfAbsent(key, quote) != null) {
+						throw new IllegalArgumentException("duplicate official_od_fare_quotes key: " + key);
+					}
+				} else {
+					fareStore.add(
+						origin, destination, sourceId, snapshotId, mappingLedgerHash,
+						rows.getInt(6), rows.getInt(7), rows.getInt(8),
+						rows.getInt(9), rows.getInt(10), rows.getInt(11));
+				}
 			}
 		}
-		return fareStore.build();
+		return new LoadedFares(fareStore.build(), itxQuotes.isEmpty() ? Map.of() : Map.copyOf(itxQuotes));
 	}
 
 	private static SubwayFareTable loadSubwayFareTable(Connection connection) throws SQLException {
@@ -631,10 +644,16 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	private record References(List<String> stations, List<String> lines, List<StationLineRef> stationLines) {
 	}
 
+	private record LoadedFares(
+		Map<String, OfficialFareQuote> subwayQuotes,
+		Map<String, OfficialFareQuote> itxQuotes) {
+	}
+
 	private record CompiledPayloads(
 		RouteTimetable timetable,
 		List<RouteBundleFacilityCatalog.Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> fareQuotes,
+		Map<String, OfficialFareQuote> itxFareQuotes,
 		SubwayFareTable subwayFareTable,
 		SubwayDistanceTable subwayDistances,
 		Set<StationLine> canonicalStationLines,
