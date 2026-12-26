@@ -360990,5 +360990,49 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "sourceId": "gwangju-transportation-route-topology",
+    "snapshotId": "gwangju-transportation-route-topology-f4ba22740392c500f925760f926e63a17c3de5cbb922ea8b31c9f02ac13c0828",
+    "previousSnapshotId": "gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce",
+    "capturedAt": "2026-12-26T17:45:49.095Z",
+    "retrievedAt": "2026-12-26T17:45:49.095Z",
+    "sourceUpdatedAt": null,
+    "provider": "광주교통공사",
+    "rowCount": 38,
+    "coverageCount": 20,
+    "rawSha256": "6759e59ee4b980081cf3345b7164a52c02a990918a1211f0eed173c3faf97e9c",
+    "contentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/gwangju-transportation-route-topology/f4ba22740392c500f925760f926e63a17c3de5cbb922ea8b31c9f02ac13c0828.json",
+    "rawObjectSha256": "f4ba22740392c500f925760f926e63a17c3de5cbb922ea8b31c9f02ac13c0828",
+    "rawReceiptSha256": "34496fa964ae757b4d152b173acceae86d64b01b78862ad01cd5ac6b2de1a2b9",
+    "byteSize": 94606,
+    "freshUntil": "2027-01-02T17:45:49.095Z",
+    "freshnessExpiresAt": "2027-01-02T17:45:49.095Z",
+    "rawRetentionExpiresAt": "2027-03-26T17:45:49.095Z",
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "schemaFingerprint": "2b68a1daba7ac307a95ee5189f8c72b0baf88dd4ae72b3b0874cf607469d81eb",
+    "redactedRequestFingerprint": "fdf4c467a50e9c34aa905ebaf8c0288e5906101876a1e3750d31597eeef41a3f",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "admissionEvidence": {
+      "licenseEvidenceHash": "a0daff78b1cdab2497fed25c22f158320137e70ef19c6f0a66ae8d5cfffc2c0c"
+    },
+    "diffSummary": {
+      "status": "NO_CHANGE",
+      "rawHashChanged": false,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": false,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
