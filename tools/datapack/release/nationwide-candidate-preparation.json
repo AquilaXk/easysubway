@@ -7852,27 +7852,27 @@
     ]
   },
   "releaseIdentity": {
-    "candidateId": "nationwide-candidate-20261226-seq249",
-    "publishedAt": "2026-12-26T09:41:05.831Z",
-    "releaseSequence": 249
+    "candidateId": "nationwide-candidate-20261226-seq250",
+    "publishedAt": "2026-12-26T17:10:13.807Z",
+    "releaseSequence": 250
   },
   "builderIdentity": {
-    "gitSha": "458491fc447cab8f070a94ad5f8b4a67d7f1a602",
+    "gitSha": "c4dbef8dfe82b4e3ac0e716841bf844daf6361f2",
     "version": "build-datapack.mjs@26"
   },
   "authority": {
-    "candidateId": "nationwide-candidate-20261226-seq249",
+    "candidateId": "nationwide-candidate-20261226-seq250",
     "scopeId": "nationwide_routing_android_v1",
-    "approvalId": "release-request-nationwide-candidate-20261226-seq249",
+    "approvalId": "release-request-nationwide-candidate-20261226-seq250",
     "requestedBy": "data-operator-lead",
     "approvedBy": "data-release-authority"
   },
   "routeEdgeInput": {
     "path": "tools/datapack/release/nationwide-route-edge-input.json",
-    "sha256": "890be055c55616424eca524bdf424055268c0ea9a48763a90635c8623671d8aa"
+    "sha256": "c54e742a91c467bab352d117ccbe228b425946f6ae9080d8542cb964f3ce3767"
   },
   "stationLineInput": {
     "path": "tools/datapack/release/nationwide-station-line-input.json",
-    "sha256": "698dd5dbbb5562eae52bce7973f5b3fbfbec9ee0cc27feb2ca22e0aff366d8e0"
+    "sha256": "7a2c7305bb0ab885240a18458aeb700d8e8e49d7bfee649fe88aa0f6229d3070"
   }
 }
