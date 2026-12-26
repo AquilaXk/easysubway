@@ -160,6 +160,7 @@ jobs:
           printf '%s\n' '{"schemaVersion":1,"lane":"android-native","status":"PENDING"}' > "${RUNNER_TEMP}/mobile-native-android/receipt.json"
           : > "${RUNNER_TEMP}/mobile-native-android/adb-crash.log"
           : > "${RUNNER_TEMP}/mobile-native-android/adb-logcat.log"
+          : > "${RUNNER_TEMP}/mobile-native-android/guest-memory.log"
       - name: Enable KVM
         shell: bash
         run: |
@@ -174,6 +175,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          ram-size: 3072M
           emulator-port: 5554
           disable-animations: true
           emulator-boot-timeout: 600
@@ -199,6 +201,7 @@ jobs:
             ${{ runner.temp }}/mobile-native-android/results-scale-*.json
             ${{ runner.temp }}/mobile-native-android/adb-crash.log
             ${{ runner.temp }}/mobile-native-android/adb-logcat.log
+            ${{ runner.temp }}/mobile-native-android/guest-memory.log
             ${{ runner.temp }}/mobile-native-android/failure-screen.png
           if-no-files-found: error
           retention-days: 5

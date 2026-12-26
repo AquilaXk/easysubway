@@ -62,6 +62,7 @@ test("native workflow runs bounded Android API matrix and iOS primary+legacy sim
   assert.match(workflow, /^          api-level: \$\{\{ matrix\.api-level \}\}$/m);
   assert.match(workflow, /^          target: google_apis$/m);
   assert.match(workflow, /^          arch: x86_64$/m);
+  assert.match(workflow, /^          ram-size: 3072M$/m);
   assert.match(workflow, /^          emulator-port: 5554$/m);
   assert.match(workflow, /^          disable-animations: true$/m);
   assert.match(workflow, /^          emulator-boot-timeout: 600$/m);
@@ -69,6 +70,7 @@ test("native workflow runs bounded Android API matrix and iOS primary+legacy sim
     workflow,
     /^          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim$/m,
   );
+  assert.doesNotMatch(workflow, /swangle_indirect/u);
   assert.ok(
     workflow.indexOf("      - name: Prepare Android native evidence") <
       workflow.indexOf("      - name: Enable KVM"),
@@ -84,6 +86,7 @@ test("native workflow runs bounded Android API matrix and iOS primary+legacy sim
   );
   assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/adb-crash\.log$/m);
   assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/adb-logcat\.log$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/guest-memory\.log$/m);
   assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/failure-screen\.png$/m);
 
   assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n(?:    # .+\n)*    timeout-minutes: 50\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
@@ -235,15 +238,50 @@ function runDriveScript({
         [
           `echo "adb $*" >> "${root}/calls"`,
           `[ "$3" = wait-for-device ] && ${waitFails ? "exit 1" : "exit 0"}`,
+          `if [ "$3" = root ]; then if [ "\${VM_ROOT_ALLOW_ADB_ROOT:-1}" = "1" ]; then echo 0 > "${root}/uid"; exit 0; fi; exit 1; fi`,
           `[ "$3" = logcat ] && [ "$5" = -b ] && [ "$6" = crash ] && { echo "ANDROID CRASH LOG"; exit 0; }`,
           `[ "$3" = logcat ] && { echo "ANDROID LOGCAT TAIL"; exit 0; }`,
           `[ "$3" = exec-out ] && [ "$4" = screencap ] && { printf 'PNGDATA'; exit 0; }`,
           `[ "$3" = shell ] && [ "$4" = settings ] && { n=$(grep -c '^font_scale ' "${root}/calls"); echo "font_scale $8" >> "${root}/calls"; if [ "$n" -lt "$FONT_SCALE_FAILS" ]; then echo "$FONT_SCALE_FAIL_LOG" >&2; exit 1; fi; exit 0; }`,
-          '[ "$3" = shell ] && [ "$4" = getprop ] || exit 0',
-          `n=$(grep -c '^getprop$' "${root}/calls" 2>/dev/null)`,
-          `echo getprop >> "${root}/calls"`,
-          `n=$((n + 1)); line=$(sed -n "\${n}p" "${root}/boot"); [ -n "$line" ] || line=$(tail -n 1 "${root}/boot")`,
-          'echo "$line"',
+          `if [ "$3" = shell ] && [ "$4" = getprop ] && [ "$5" = ro.build.version.sdk ]; then echo "\${ANDROID_API_LEVEL:-35}"; exit 0; fi`,
+          `if [ "$3" = shell ] && [ "$4" = getprop ] && [ "$5" = sys.boot_completed ]; then`,
+          `  n=$(grep -c '^getprop$' "${root}/calls" 2>/dev/null)`,
+          `  echo getprop >> "${root}/calls"`,
+          `  n=$((n + 1)); line=$(sed -n "\${n}p" "${root}/boot"); [ -n "$line" ] || line=$(tail -n 1 "${root}/boot")`,
+          `  echo "$line"; exit 0`,
+          `fi`,
+          `if [ "$3" = shell ] && [ "$4" = uname ] && [ "$5" = -r ]; then echo "\${GUEST_KERNEL_RELEASE:-6.6.30-android15-8}"; exit 0; fi`,
+          `if [ "$3" = shell ] && [ "$4" = cat ] && [ "$5" = /proc/buddyinfo ]; then echo "Node 0, zone Normal 10 20 30 40 50 251"; exit 0; fi`,
+          `if [ "$3" = shell ] && [ "$4" = cat ] && [ "$5" = /proc/meminfo ]; then echo "MemTotal: 3145728 kB"; exit 0; fi`,
+          `if [ "$3" = shell ]; then`,
+          `  cmd="$4"`,
+          `  if [ "$cmd" = "id -u" ]; then cat "${root}/uid" 2>/dev/null || echo "\${GUEST_INITIAL_UID:-2000}"; exit 0; fi`,
+          `  if [ "$cmd" = "su 0 id -u" ]; then if [ "\${VM_SU_AVAILABLE:-1}" = "1" ]; then echo 0; exit 0; fi; exit 1; fi`,
+          `  inner="$cmd"`,
+          `  su_prefix="su 0 sh -c '"`,
+          `  su_suffix="'"`,
+          `  case "$cmd" in "$su_prefix"*"$su_suffix") inner="\${cmd#"$su_prefix"}"; inner="\${inner%"$su_suffix"}" ;; esac`,
+          `  case "$inner" in`,
+          `    *"[ -e /proc/sys/vm/compaction_proactiveness ]"*)`,
+          `      if [ "\${VM_COMPACTION_SUPPORTED:-1}" = "1" ]; then echo supported; else echo unsupported; fi; exit 0 ;;`,
+          `    *"compaction_proactiveness"*"> /proc/sys/vm/compact_memory"*)`,
+          `      if [ "\${VM_WRITE_FAILS:-0}" = "1" ]; then exit 1; fi`,
+          `      echo vm_tune >> "${root}/calls"; echo vm_compact >> "${root}/calls"`,
+          `      echo 100 > "${root}/vm-compaction"; echo 131072 > "${root}/vm-min-free"; exit 0 ;;`,
+          `    "echo 1 > /proc/sys/vm/compact_memory")`,
+          `      if [ "\${VM_COMPACT_FAILS:-0}" = "1" ]; then exit 1; fi`,
+          `      echo vm_compact >> "${root}/calls"; exit 0 ;;`,
+          `    "cat /proc/sys/vm/compaction_proactiveness /proc/sys/vm/min_free_kbytes")`,
+          `      rb=$(grep -c '^vm_readback$' "${root}/calls" 2>/dev/null || true)`,
+          `      echo vm_readback >> "${root}/calls"`,
+          `      if [ "$rb" -eq 0 ] && [ -n "\${VM_READBACK_OVERRIDE:-}" ]; then printf '%s\\n' "\${VM_READBACK_OVERRIDE}" | tr ' ' '\\n'; exit 0; fi`,
+          `      if [ "$rb" -ge 1 ] && [ -n "\${VM_POST_READBACK_OVERRIDE:-}" ]; then printf '%s\\n' "\${VM_POST_READBACK_OVERRIDE}" | tr ' ' '\\n'; exit 0; fi`,
+          `      cat "${root}/vm-compaction" "${root}/vm-min-free" 2>/dev/null; exit 0 ;;`,
+          `    "cat /proc/buddyinfo")`,
+          `      echo "Node 0, zone Normal 10 20 30 40 50 251"; exit 0 ;;`,
+          `  esac`,
+          `fi`,
+          `exit 0`,
         ].join("\n"),
       ),
     // xcrun simctl <하위 명령> <기기> ... 형태로 호출된다. content_size는 설정값을 state 파일에 저장해 되읽기를 흉내 낸다.
@@ -322,6 +360,9 @@ function runDriveScript({
     outputsDirs: calls.filter((line) => line.startsWith("outputs-dir ")).map((line) => line.slice("outputs-dir ".length)),
     timeouts: calls.filter((line) => line.startsWith("drive-timeout ")).map((line) => line.slice("drive-timeout ".length)),
     reconnects: calls.filter((line) => line === "adb reconnect offline").length,
+    vmTunes: calls.filter((line) => line === "vm_tune").length,
+    vmCompacts: calls.filter((line) => line === "vm_compact").length,
+    vmReadbacks: calls.filter((line) => line === "vm_readback").length,
     contentSizes: calls.filter((line) => line.startsWith("content_size ")).map((line) => line.slice("content_size ".length)),
     shutdowns: calls.filter((line) => line === "shutdown").length,
     bootstatuses: calls.filter((line) => line === "bootstatus").length,
@@ -1382,19 +1423,100 @@ test("apply-flutter-patch cannot be told to ignore a failure", () => {
   assert.doesNotMatch(applyPatchScript, /\|\| true|continue-on-error|2>\s*\/dev\/null \|\|/u);
 });
 
-test("Android failure collects device-scoped crash log, logcat tail, and screenshot; clean run leaves no failure screenshot", () => {
+test("Android failure collects device-scoped crash log, logcat tail, guest memory snapshot, and screenshot after wait-for-device; clean run leaves no failure screenshot", () => {
   const failed = runDriveScript({ drives: [{ log: fixture("assertion-failure.txt") }] });
   assert.equal(failed.status, 1);
   assert.equal(failed.read("adb-crash.log"), "ANDROID CRASH LOG\n");
   assert.equal(failed.read("adb-logcat.log"), "ANDROID LOGCAT TAIL\n");
   assert.equal(failed.read("failure-screen.png"), "PNGDATA");
-  assert.ok(failed.calls.includes("adb -s emulator-5554 logcat -d -b crash"));
+  assert.match(failed.read("guest-memory.log"), /=== post-boot /u);
+  assert.match(failed.read("guest-memory.log"), /=== failure /u);
+  assert.match(failed.read("guest-memory.log"), /6\.6\.30-android15-8/u);
+  assert.match(failed.read("guest-memory.log"), /Node 0, zone Normal/u);
+  assert.match(failed.read("guest-memory.log"), /MemTotal: 3145728 kB/u);
+  const crashIndex = failed.calls.indexOf("adb -s emulator-5554 logcat -d -b crash");
+  const lastWaitBeforeCrash = failed.calls.lastIndexOf("adb -s emulator-5554 wait-for-device", crashIndex);
+  assert.ok(lastWaitBeforeCrash > failed.calls.indexOf("drive") && lastWaitBeforeCrash < crashIndex);
   assert.ok(failed.calls.includes("adb -s emulator-5554 logcat -d -t 500"));
   assert.ok(failed.calls.includes("adb -s emulator-5554 exec-out screencap -p"));
 
   const passed = runDriveScript({ drives: [passDrive()] });
   assert.equal(passed.status, 0);
   assert.equal(passed.exists("failure-screen.png"), false);
+  assert.match(passed.read("guest-memory.log"), /=== post-boot /u);
+});
+
+test("Android API 35 tunes guest VM before first drive, compacts before scale switch, and verifies read-back after drives", () => {
+  const run = runDriveScript({
+    targets: "native_test core_screen_a11y_smoke_test:2.0",
+    drives: [passDrive(), passA11y("2.0")],
+  });
+  assert.equal(run.status, 0);
+  assert.deepEqual(run.receipt, passedReceipt({ native_test: "PASS", "core_screen_a11y_smoke_test:2.0": "PASS" }));
+  assert.equal(run.vmTunes, 1);
+  assert.equal(run.vmCompacts, 2);
+  assert.equal(run.vmReadbacks, 2);
+  assert.ok(run.calls.indexOf("vm_tune") < run.calls.indexOf("drive"));
+  assert.equal(run.calls.includes("adb -s emulator-5554 root"), false);
+
+  const fallback = runDriveScript({
+    drives: [passDrive()],
+    env: { VM_SU_AVAILABLE: "0", VM_ROOT_ALLOW_ADB_ROOT: "1" },
+  });
+  assert.equal(fallback.status, 0);
+  assert.ok(fallback.calls.includes("adb -s emulator-5554 root"));
+  assert.equal(fallback.vmTunes, 1);
+  assert.equal(fallback.vmReadbacks, 2);
+});
+
+test("Android guest VM tuning read-back mismatch fails closed before drive and after drive", () => {
+  const preMismatch = runDriveScript({
+    drives: [passDrive()],
+    env: { VM_READBACK_OVERRIDE: "20 65536" },
+  });
+  assert.equal(preMismatch.status, 1);
+  assert.deepEqual(
+    preMismatch.receipt,
+    failedReceipt({ target: "native_test", step: "boot", reason: "guest_vm_tuning_failed" }, { native_test: "NOT_RUN" }),
+  );
+  assert.equal(preMismatch.driveCalls, 0);
+
+  const postMismatch = runDriveScript({
+    drives: [passDrive()],
+    env: { VM_POST_READBACK_OVERRIDE: "20 131072" },
+  });
+  assert.equal(postMismatch.status, 1);
+  assert.deepEqual(
+    postMismatch.receipt,
+    failedReceipt({ target: "native_test", step: "drive", reason: "guest_vm_tuning_failed" }, { native_test: "PASS" }),
+  );
+});
+
+test("Android API 28 skips guest VM tuning without requiring root and still captures guest-memory.log", () => {
+  const run = runDriveScript({
+    drives: [passDrive()],
+    env: { ANDROID_API_LEVEL: "28", VM_SU_AVAILABLE: "0", VM_ROOT_ALLOW_ADB_ROOT: "0", GUEST_KERNEL_RELEASE: "4.14.175" },
+  });
+  assert.equal(run.status, 0);
+  assert.deepEqual(run.receipt, passedReceipt());
+  assert.equal(run.vmTunes, 0);
+  assert.equal(run.vmCompacts, 0);
+  assert.equal(run.vmReadbacks, 0);
+  assert.equal(run.calls.includes("adb -s emulator-5554 root"), false);
+  assert.match(run.read("guest-memory.log"), /4\.14\.175/u);
+});
+
+test("Android platform_recover reconnects offline adb and re-compacts guest memory before retrying drive", () => {
+  const run = runDriveScript({
+    drives: [{ log: fixture("offline-before-tests.txt") }, passDrive()],
+  });
+  assert.equal(run.status, 0);
+  assert.deepEqual(run.receipt, passedReceipt({ native_test: "PASS" }, { retried: ["drive:adb_offline"] }));
+  assert.equal(run.vmCompacts, 2);
+  const reconnectAt = run.calls.indexOf("adb reconnect offline");
+  const secondDriveAt = run.calls.lastIndexOf("drive");
+  const recoverCompactAt = run.calls.indexOf("vm_compact", reconnectAt);
+  assert.ok(reconnectAt > 0 && recoverCompactAt > reconnectAt && recoverCompactAt < secondDriveAt);
 });
 
 test("REUSE_APP_BINARY=1 uses full-suite timeout for default scale, keeps short timeout for large-text subset, and fails closed when missing", () => {

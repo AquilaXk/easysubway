@@ -34,7 +34,11 @@
 #                                             host driver는 ${driver}, 산출물 재사용 인자는 ${drive_reuse_args[@]}.
 #   platform_collect_failure_log              FAIL 영수증 직전에 기기 쪽 크래시·시스템 로그를 증거 디렉터리에 남긴다.
 #   platform_infra_reason <로그>              인프라 오류의 긍정 증거가 있으면 사유 하나를 출력한다.
-# 어댑터가 필요하면 덮어쓸 함수(기본은 아무것도 안 함): platform_recover.
+# 어댑터가 필요하면 덮어쓸 함수(기본은 아무것도 안 함):
+#   platform_prepare_device                   초기 기기 준비 직후(첫 drive 전) 1회 기기 튜닝·진단 기록.
+#   platform_before_scale_drive <배율> <대상> 다음 배율 drive 진입 전 준비 작업.
+#   platform_verify_after_drives              모든 drive 종료 후 사후 검증.
+#   platform_recover                          인프라 오류 재시도 전 기기 복구.
 # shellcheck disable=SC2154 # lane·evidence·app_binary 등 어댑터가 정하는 변수를 참조한다.
 set -uo pipefail
 
@@ -91,6 +95,9 @@ verdicts=()
 for _spec in "${specs[@]}"; do verdicts+=(NOT_RUN); done
 unset _spec
 
+platform_prepare_device() { :; }
+platform_before_scale_drive() { :; }
+platform_verify_after_drives() { :; }
 platform_recover() { :; }
 
 retried_json() {
@@ -310,13 +317,16 @@ drive_timeout_for_scale() {
 }
 
 drive_scale() {
-  local scale="$1" label log results exit_code reason
+  local scale="$1" scale_index="${2:-0}" label log results exit_code reason
   label="$(specs_at_scale "${scale}")"
   log="$(scale_log "${scale}")"
   results="$(scale_results "${scale}")"
   # shellcheck disable=SC2034 # 어댑터의 platform_drive가 쓴다.
   drive_timeout_seconds="$(drive_timeout_for_scale "${scale}")"
   ensure_device "${label}"
+  if [ "${scale_index}" -gt 0 ]; then
+    platform_before_scale_drive "${scale}" "${label}"
+  fi
   run_drive "${scale}" "${log}"
   exit_code=$?
   if [ "${exit_code}" -ne 0 ]; then
@@ -355,6 +365,7 @@ run_native_drive() {
   while IFS= read -r scale; do scales+=("${scale}"); done < <(distinct_scales)
 
   ensure_device "${NATIVE_TARGETS}"
+  platform_prepare_device
   dart format --output=none --set-exit-if-changed "${sources[@]}" || fail "${NATIVE_TARGETS}" format
   flutter analyze "${sources[@]}" || fail "${NATIVE_TARGETS}" analyze
 
@@ -366,13 +377,14 @@ run_native_drive() {
   fi
   for index in "${!scales[@]}"; do
     started="${SECONDS}"
-    drive_scale "${scales[index]}"
+    drive_scale "${scales[index]}" "${index}"
     echo "::notice::글꼴 배율 ${scales[index]} drive($(specs_at_scale "${scales[index]}")) ${SECONDS}s 시점 종료, 소요 $((SECONDS - started))초"
     if [ "${#drive_reuse_args[@]}" -eq 0 ] && [ "$((index + 1))" -lt "${#scales[@]}" ]; then
       reuse_built_app "$(specs_at_scale "${scales[index]}")"
     fi
   done
 
+  platform_verify_after_drives
   assert_all_passed
   report_verdicts
   write_receipt PASS
