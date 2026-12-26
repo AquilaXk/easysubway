@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "bc2662302c496eb8e62f2bd0d6389325e37b1485",
+  "builderGitSha": "219ffa9a3625240934f84ee53eab2c8f39bda2ab",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "b870db02b83192f96d8c2723e969e477f6d3aab0ad995b0828efcfb190c8da70"
+    "value": "e3e1ed5477e04a18f7ae3b89cb078fa327904a835f593e69551e01e80a2a7b5d"
   },
   "sourceInventorySha256": {
-    "value": "786e9dd1a20d6b46f1ebdc76fe26be9ef5315bca6f920b49a7c6ebf862153453"
+    "value": "25af81820b2761497c1da9e9969c6082ba8a18b000da719f7f0cce5d4763aca4"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "9bce59ccac09e24be1405d05f617126044ecc7da33e51072d10ceea0e7e8af6e"
+    "sha256": "c4a3cc7bebfbebbd5cca11dc5d24e3e45eaa4bdc1fbeb67efa339a650b2b6d02"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261226-seq247"
+      "value": "nationwide-candidate-20261226-seq248"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261226-seq247"
+      "value": "release-request-nationwide-candidate-20261226-seq248"
     }
   },
   "perSourceEvidence": [
@@ -70,7 +70,7 @@
       "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
       "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
       "adminReviewRecordHash": "f1636fbd2b36b2687fc8d728290158ca934461276936036606bc03a3156d594e",
-      "perSourceSnapshotSetHash": "10bb0e30113c42d8756ffc8e87104b13a9023591fdb0e5858f3f924ae3f5679f"
+      "perSourceSnapshotSetHash": "142a11485b036944f63e5a0ea606c737bc2e15afcea44314beb7145e3c20b36e"
     },
     {
       "sourceId": "incheon-transit-accessibility",

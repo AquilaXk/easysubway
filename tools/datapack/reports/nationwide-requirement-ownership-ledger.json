@@ -19,7 +19,7 @@
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "f273bfa02cc7485b47cbe63fa43890ed66e898d5325279300045f9758bff2501"
+        "sha256": "1d1e7acf242fb4e41b28350a3d403a6da7146c10f0c16563ec59d2579cb442fd"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -27,14 +27,14 @@
       },
       "sourceSnapshots": {
         "path": "tools/datapack/release/source-snapshots.json",
-        "sha256": "9d9a0b6289639a0a6a8a79aa7a4f40a88d096b8591aae839a5c3a8e4f654d788"
+        "sha256": "aa5ad878ba33c8627eb0f6aef0405dfd9837435ba8f6e4019e65ea759952d934"
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "2c2b21c9d93440d386a70022dff9b88581ce8c9c6e56b39bd231d78ac710bcb5",
-        "fanInSha256": "525efdc6850047cbd99cf20ae71fee146492ef2cc7277200996af4a30bf804e3",
+        "sha256": "451884cffc4e6b66f67f2c8c548a1b096f2ebf61433522c26c83a20debbb0308",
+        "fanInSha256": "47eb9bef297123b527a1723f5ac1a85e2b18dbb4d8a3b881688542883107508d",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
-        "sourceSetSha256": "7206c484f1c6ec13440fd02852e8692ae5ced7f17cc4956136d2198ccf74694b",
+        "sourceSetSha256": "98e3c1435863aa73851f33df6d7388d2620d09e0190b269e480cad67fce0d3b6",
         "regionalMatrixSha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421"
       }
     }
@@ -5861,27 +5861,12 @@
           ]
         },
         "freshnessLineage": {
-          "state": "EVIDENCED",
-          "refs": [
-            {
-              "sourceId": "incheon-line2-train-timetable",
-              "observedDataUpdatedAt": "2025-06-30",
-              "retrievedAt": "2026-12-25",
-              "admissionEvidence": [
-                {
-                  "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-25T07:05:31.596Z",
-                  "freshUntil": "2026-12-26T07:05:31.596Z"
-                },
-                {
-                  "kind": "admissionEvidence",
-                  "capturedAt": null,
-                  "freshUntil": null
-                }
-              ],
-              "currentHead": null
-            }
-          ]
+          "state": "PENDING",
+          "reason": "CURRENT_SOURCE_SNAPSHOT_HEAD_REQUIRED",
+          "owner": {
+            "issue": 459,
+            "issueUrl": "https://github.com/AquilaXk/easysubway-data/issues/459"
+          }
         },
         "admissionLineage": {
           "state": "PENDING",
@@ -6587,27 +6572,12 @@
           ]
         },
         "freshnessLineage": {
-          "state": "EVIDENCED",
-          "refs": [
-            {
-              "sourceId": "incheon-line1-train-timetable",
-              "observedDataUpdatedAt": "2025-04-12",
-              "retrievedAt": "2026-12-25",
-              "admissionEvidence": [
-                {
-                  "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-25T07:05:31.596Z",
-                  "freshUntil": "2026-12-26T07:05:31.596Z"
-                },
-                {
-                  "kind": "admissionEvidence",
-                  "capturedAt": null,
-                  "freshUntil": null
-                }
-              ],
-              "currentHead": null
-            }
-          ]
+          "state": "PENDING",
+          "reason": "CURRENT_SOURCE_SNAPSHOT_HEAD_REQUIRED",
+          "owner": {
+            "issue": 459,
+            "issueUrl": "https://github.com/AquilaXk/easysubway-data/issues/459"
+          }
         },
         "admissionLineage": {
           "state": "PENDING",
