@@ -1,22 +1,21 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-release-request",
-  "candidateId": "nationwide-candidate-20261226-seq250",
+  "candidateId": "nationwide-candidate-20261226-seq251",
   "scopeId": "nationwide_routing_android_v1",
-  "buildSpecSha256": "7bfdbc665e56cab2f697ef20bee1d1fe4549fedaf33efb21639893567f0fc67f",
-  "sourceSnapshotSetHash": "2c430493bd5b4ada763701034e39846cbe9e6b49f4bd632a7d025e7f70b61ec5",
+  "buildSpecSha256": "4c455e9812909ca6485242f0c6b131214f7a4979baaca5f9d5ac6fe989edb70a",
+  "sourceSnapshotSetHash": "ff55c1a1aa1a721a93af1edd1b0d9a86f04fe9f44d08cd1cac5bbf09b8af7191",
   "approvedLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
-  "requestedBy": "data-operator-lead",
-  "approvedBy": "data-release-authority",
-  "approvalId": "release-request-nationwide-candidate-20261226-seq250",
+  "requestedBy": "datapack-scheduled-refresh",
+  "approvedBy": "datapack-release-gates",
+  "approvalId": "release-request-nationwide-candidate-20261226-seq251",
   "targetChannel": "production",
   "gateRun": {
     "repository": "AquilaXk/easysubway",
     "workflowPath": ".github/workflows/nationwide-candidate-refresh.yml",
-    "runId": 51980328982,
+    "runId": 52016893649,
     "runAttempt": 1,
-    "event": "workflow_dispatch",
-    "headSha": "c4dbef8dfe82b4e3ac0e716841bf844daf6361f2",
-    "actor": "AquilaXk"
+    "event": "schedule",
+    "headSha": "44bb498bcee46cff2460c6643a384e409bdcd312"
   }
 }
