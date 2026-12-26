@@ -493,6 +493,69 @@ test("materialized SQLite와 provenance가 인천 schedule_timetable 2건을 SUP
   assert.equal(report.summary.launchRequired.completionReady, false);
 });
 
+test("validateProductionIncheonTimetableFixture는 공식 2026·2027 지평을 엄격히 검증하고 미검증·혼합 지평은 Fail-Closed 거부한다", async () => {
+  const values = await inputs();
+  const admission = admittedIncheonTimetableEvidence({
+    inventory: values.inventory,
+    topologySnapshot: values.topologySnapshot,
+    timetableSnapshots: values.timetableSnapshots,
+    now: values.timetableNow,
+  });
+
+  const fixture2027 = materializeIncheonTimetable({
+    baseFixture: values.accessibilityFixture,
+    topologySnapshot: values.topologySnapshot,
+    timetableSnapshots: values.timetableSnapshots,
+    inventory: values.inventory,
+    now: values.timetableNow,
+  });
+  const calendars2027 = fixture2027.packs[0].serviceCalendars
+    .filter(({ serviceId }) => serviceId.startsWith("incheon-line"));
+  assert.ok(calendars2027.every(({ endDate }) => endDate === "20271231"));
+  assert.doesNotThrow(() => validateProductionIncheonTimetableFixture(fixture2027.packs, admission));
+
+  const fixture2026 = materializeIncheonTimetable({
+    baseFixture: values.accessibilityFixture,
+    topologySnapshot: values.topologySnapshot,
+    timetableSnapshots: values.timetableSnapshots,
+    inventory: values.inventory,
+    now: values.timetableNow,
+    calendarEndDate: "20261231",
+  });
+  const calendars2026 = fixture2026.packs[0].serviceCalendars
+    .filter(({ serviceId }) => serviceId.startsWith("incheon-line"));
+  assert.ok(calendars2026.every(({ endDate }) => endDate === "20261231"));
+  assert.doesNotThrow(() => validateProductionIncheonTimetableFixture(fixture2026.packs, admission));
+
+  const mixedHorizon = structuredClone(fixture2027.packs);
+  mixedHorizon[0].serviceCalendars.find(({ serviceId }) => serviceId === "incheon-line1-weekday-2026").endDate = "20261231";
+  assert.throws(
+    () => validateProductionIncheonTimetableFixture(mixedHorizon, admission),
+    /production Incheon timetable fixture does not match pinned admission/,
+  );
+
+  const unsupportedHorizon = structuredClone(fixture2027.packs);
+  for (const row of unsupportedHorizon[0].serviceCalendars.filter(({ serviceId }) => serviceId.startsWith("incheon-line"))) {
+    row.endDate = "20281231";
+  }
+  assert.throws(
+    () => validateProductionIncheonTimetableFixture(unsupportedHorizon, admission),
+    /production Incheon timetable fixture does not match pinned admission/,
+  );
+
+  assert.throws(
+    () => materializeIncheonTimetable({
+      baseFixture: values.accessibilityFixture,
+      topologySnapshot: values.topologySnapshot,
+      timetableSnapshots: values.timetableSnapshots,
+      inventory: values.inventory,
+      now: values.timetableNow,
+      calendarEndDate: "20281231",
+    }),
+    /unsupported Incheon timetable calendarEndDate/,
+  );
+});
+
 async function readJson(relativePath) {
   return JSON.parse(await readFile(path.join(root, relativePath), "utf8"));
 }

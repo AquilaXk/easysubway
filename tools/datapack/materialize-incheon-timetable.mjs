@@ -44,6 +44,12 @@ export const HOLIDAYS_2027 = Object.freeze([
   "20271011", "20271225", "20271227",
 ]);
 export const HOLIDAYS_2026_2027 = Object.freeze([...HOLIDAYS_2026, ...HOLIDAYS_2027]);
+// 공식 KASI 공휴일 스냅샷으로 검증된 인천 시간표 캘린더 지평만 허용한다(그 외 연도는 Fail-Closed).
+const INCHEON_CALENDAR_HORIZONS = Object.freeze({
+  "20261231": HOLIDAYS_2026,
+  "20271231": HOLIDAYS_2026_2027,
+});
+const DEFAULT_CALENDAR_END_DATE = "20271231";
 
 function serviceIdFor(lineNumber, dayCode) {
   return `incheon-line${lineNumber}-${DAY_LABEL[dayCode]}-2026`;
@@ -55,7 +61,11 @@ export function materializeIncheonTimetable({
   timetableSnapshots,
   inventory,
   now = new Date(),
+  calendarEndDate = DEFAULT_CALENDAR_END_DATE,
 } = {}) {
+  if (!Object.hasOwn(INCHEON_CALENDAR_HORIZONS, calendarEndDate)) {
+    throw new Error(`unsupported Incheon timetable calendarEndDate: ${calendarEndDate}`);
+  }
   validateIncheonStationInfoSnapshot(topologySnapshot);
   const activeTopologyId = activeTopologySnapshotId(topologySnapshot);
   if (topologySnapshot.sourceId !== TOPOLOGY_SOURCE_ID) {
@@ -92,7 +102,7 @@ export function materializeIncheonTimetable({
   const stationIdByLineCode = canonicalStations(pack, topologySnapshot);
   for (const line of lines) {
     pack.sourceInventory.push(packSource(line.source, line.timetable.capturedAt));
-    addCalendars(pack, line);
+    addCalendars(pack, line, calendarEndDate);
     addRoutesAndTrips(pack, line, stationIdByLineCode);
   }
 
@@ -178,12 +188,23 @@ export function validateProductionIncheonTimetableFixture(packs, admission) {
       replayStation.normalizedName = station.stationName.normalize("NFKC");
     }
   }
+  const actualCalendars = packs.flatMap((item) => item.serviceCalendars ?? [])
+    .filter((row) => sourceIds.has(row.sourceId));
+  const observedEndDates = new Set(actualCalendars.map(({ endDate }) => endDate));
+  if (actualCalendars.length !== EXPECTED.calendars || observedEndDates.size !== 1) {
+    throw new Error("production Incheon timetable fixture does not match pinned admission");
+  }
+  const [calendarEndDate] = observedEndDates;
+  if (!Object.hasOwn(INCHEON_CALENDAR_HORIZONS, calendarEndDate)) {
+    throw new Error("production Incheon timetable fixture does not match pinned admission");
+  }
   const replayed = materializeIncheonTimetable({
     baseFixture: fixture,
     topologySnapshot: admission.topologySnapshot,
     timetableSnapshots: Object.fromEntries(admission.lines.map(({ config, snapshot }) => [config.lineNumber, snapshot])),
     inventory: admission.inventory,
     now: new Date(Math.max(...admission.lines.map(({ snapshot }) => Date.parse(snapshot.capturedAt))) + 1),
+    calendarEndDate,
   }).packs[0];
   for (const property of ["sourceInventory", "serviceCalendars", "serviceCalendarDates", "transitRoutes", "transitTrips", "transitStopTimes"]) {
     const actual = packs.flatMap((item) => item[property] ?? []).filter((row) =>
@@ -350,7 +371,8 @@ function canonicalStations(pack, topologySnapshot) {
   return stations;
 }
 
-function addCalendars(pack, line) {
+function addCalendars(pack, line, calendarEndDate = DEFAULT_CALENDAR_END_DATE) {
+  const holidays = INCHEON_CALENDAR_HORIZONS[calendarEndDate];
   const provenance = scheduleProvenance(line);
   const number = line.config.lineNumber;
   // WEEK = 월~금. HOLI = 토·일(+공휴일). 토요일 전용 FILE이 없어 HOLI 시각표를 재사용한다.
@@ -358,15 +380,15 @@ function addCalendars(pack, line) {
     withProvenance({
       serviceId: serviceIdFor(number, "WEEK"),
       monday: true, tuesday: true, wednesday: true, thursday: true, friday: true,
-      saturday: false, sunday: false, startDate: "20260101", endDate: "20271231",
+      saturday: false, sunday: false, startDate: "20260101", endDate: calendarEndDate,
     }, provenance),
     withProvenance({
       serviceId: serviceIdFor(number, "HOLI"),
       monday: false, tuesday: false, wednesday: false, thursday: false, friday: false,
-      saturday: true, sunday: true, startDate: "20260101", endDate: "20271231",
+      saturday: true, sunday: true, startDate: "20260101", endDate: calendarEndDate,
     }, provenance),
   );
-  for (const date of HOLIDAYS_2026_2027) {
+  for (const date of holidays) {
     const weekday = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T00:00:00Z`).getUTCDay();
     pack.serviceCalendarDates.push(
       withProvenance({ serviceId: serviceIdFor(number, "HOLI"), date, exceptionType: 1 }, provenance, "GENERATED"),
