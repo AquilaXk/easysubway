@@ -27,6 +27,7 @@ import com.easysubway.common.domain.Sha256Hex;
 public final class StationTimetableSearchService {
 
 	public static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
+	private static final String ITX_CHEONGCHUN_SERVICE_CLASS = "ITX_CHEONGCHUN";
 	private final StationTimetableSnapshotPort snapshotPort;
 	private final Clock clock;
 
@@ -114,7 +115,8 @@ public final class StationTimetableSearchService {
 			TransitTrip trip = index.trip(stop.tripId());
 			if (trip == null) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			TransitRoute route = index.route(trip.routeId());
-			if (route == null || !lineId.equals(route.lineId()) || !SERVICE_ZONE.getId().equals(route.timezone())) {
+			if (route == null || !SERVICE_ZONE.getId().equals(route.timezone())
+				|| (!lineId.equals(route.lineId()) && !isCrossLineItxStop(trip, route))) {
 				throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			}
 			// 방향은 이 역 다음에 서는 역(다음 정차역)으로 묶는다. 종착역(headsign)으로 묶으면 2호선처럼 양방향이 같은
@@ -167,6 +169,12 @@ public final class StationTimetableSearchService {
 			}
 		}
 		return result;
+	}
+
+	// 용산·옥수·왕십리 등 경의중앙선 공용 구간에 정차하는 ITX-청춘 열차는 stop.lineId(공용 노선)와
+	// route.lineId(경춘선)가 다르므로 ITX_CHEONGCHUN에 한해 비공백 route.lineId를 허용한다.
+	private static boolean isCrossLineItxStop(TransitTrip trip, TransitRoute route) {
+		return ITX_CHEONGCHUN_SERVICE_CLASS.equals(trip.serviceClass()) && text(route.lineId());
 	}
 
 	private static int nextFrequencyBase(int base, int headwaySeconds) {
@@ -374,17 +382,20 @@ public final class StationTimetableSearchService {
 			.toList();
 	}
 
-	// #476 설계 근거(F6): 원천 방면 이름은 그룹의 모든 출발이 같은 이름을 가질 때만 싣고, 모두 없으면 null이다.
-	// 같은 다음 정차역 그룹에 이름 있는 열차와 없는 열차가 섞이거나 서로 다른 이름이 붙으면, 어느 쪽을 골라도 일부 열차의
-	// 원천 값을 숨기거나 덮게 되므로 고르지 않고 원천 불일치로 실패한다(일관성 우선, 추정 금지).
+	// 같은 다음 정차역 그룹에서 일부 원천(예: KRIC SUBWAY)의 방면 이름이 비어 있고 다른 원천(예: ITX-청춘)이
+	// 단일 비공백 방면 이름을 제공하면 그 유일한 이름을 채택한다. 서로 다른 비공백 이름이 충돌하면 원천 불일치로 실패한다.
 	private static String groupDirectionName(List<Departure> departures) {
-		Set<String> names = new HashSet<>();
-		boolean missing = false;
+		String resolved = null;
 		for (Departure departure : departures) {
-			if (departure.directionName() == null) missing = true; else names.add(departure.directionName());
+			String name = departure.directionName();
+			if (name == null) continue;
+			if (resolved == null) {
+				resolved = name;
+			} else if (!resolved.equals(name)) {
+				throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
+			}
 		}
-		if (names.size() > 1 || missing && !names.isEmpty()) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
-		return names.isEmpty() ? null : names.iterator().next();
+		return resolved;
 	}
 
 	// #476 설계 근거(F6): 중복 출발 키는 (다음 정차역, 서비스일, 출발 초, 운행 유형, 운행 등급, 종착역)이다.

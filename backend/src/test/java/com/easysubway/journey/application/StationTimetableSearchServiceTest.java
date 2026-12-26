@@ -1032,10 +1032,11 @@ class StationTimetableSearchServiceTest {
 			LocalDate.parse("2026-08-24")))).directionGroups()).singleElement()
 			.satisfies(group -> assertThat(group.directionName()).isEqualTo("direction"));
 
-		// #476 F6: 같은 다음 정차역 그룹에 이름 있는 열차와 없는 열차가 섞이면 이름을 숨기지 않고 원천 불일치로 실패한다.
+		// 같은 다음 정차역 그룹에서 일부 원천의 방면 이름이 비어 있고 다른 원천이 단일 비공백 방면 이름을 제공하면 그 유일한 이름을 채택한다.
 		RouteTimetable partial = withSecondRoute(named, "");
-		assertFailure(service(snapshot(partial, NOW.plusSeconds(60))), request(new Selector.ServiceDateSelector(
-			LocalDate.parse("2026-08-24"))), Failure.TIMETABLE_IDENTITY_MISMATCH);
+		assertThat(service(snapshot(partial, NOW.plusSeconds(60))).search(request(new Selector.ServiceDateSelector(
+			LocalDate.parse("2026-08-24")))).directionGroups()).singleElement()
+			.satisfies(group -> assertThat(group.directionName()).isEqualTo("direction"));
 
 		RouteTimetable unnamed = withSecondRoute(new RouteTimetable(named.serviceCalendars(), named.serviceCalendarDates(),
 			List.of(new TransitRoute("route", "line", "L", "line", "", "Asia/Seoul")), named.transitTrips(), named.transitStopTimes(),
@@ -1047,6 +1048,140 @@ class StationTimetableSearchServiceTest {
 		RouteTimetable conflicting = withSecondRoute(named, "other direction");
 		assertFailure(service(snapshot(conflicting, NOW.plusSeconds(60))), request(new Selector.ServiceDateSelector(
 			LocalDate.parse("2026-08-24"))), Failure.TIMETABLE_IDENTITY_MISMATCH);
+	}
+
+	@Test
+	void crossLineItxStopsAtGyeonguiJungangSharedStationsServeWhileNonItxLineMismatchStillFailsClosed() {
+		String yongsan = "station-8aa315864466";
+		String oksu = "station-oksu";
+		String ichon = "station-ichon";
+		String chuncheon = "station-dd14cfb89cbc";
+		String gyeonguiLine = "line-6e39be0cb6e2";
+		String gyeongchunLine = "line-54a7b980b7c3";
+		RouteTimetable sharedLineTimetable = new RouteTimetable(
+			List.of(calendar()),
+			List.of(),
+			List.of(
+				new TransitRoute("route-gyeongui", gyeonguiLine, "K", "경의중앙선", "", "Asia/Seoul"),
+				new TransitRoute("route-line-54a7b980b7c3-down", gyeongchunLine, "ITX-청춘", "ITX-청춘", "춘천", "Asia/Seoul")
+			),
+			List.of(
+				new TransitTrip("subway-trip", "route-gyeongui", "weekday", "청량리", "0", "SUBWAY", "LOCAL", "K101", 0),
+				new TransitTrip("itx-trip", "route-line-54a7b980b7c3-down", "weekday", "춘천", "0", "ITX_CHEONGCHUN", "EXPRESS", "2007", 0)
+			),
+			List.of(
+				new TransitStopTime("subway-trip", 1, yongsan, gyeonguiLine, 32_400, 32_400, 0, 0),
+				new TransitStopTime("subway-trip", 2, ichon, gyeonguiLine, 32_640, 32_640, 0, 0),
+				new TransitStopTime("itx-trip", 1, yongsan, gyeonguiLine, 32_700, 32_700, 0, 0),
+				new TransitStopTime("itx-trip", 2, oksu, gyeonguiLine, 33_120, 33_120, 0, 0),
+				new TransitStopTime("itx-trip", 3, chuncheon, gyeongchunLine, 37_200, 37_200, 0, 0)
+			),
+			List.of(), List.of(), null, RouteAccessData.empty()
+		);
+
+		var result = service(snapshot(sharedLineTimetable, NOW.plusSeconds(60), Set.of(new StationLine(yongsan, gyeonguiLine))))
+			.search(new SearchRequest(yongsan, gyeonguiLine, new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))));
+
+		assertThat(result.directionGroups()).hasSize(2);
+		assertThat(result.directionGroups())
+			.anySatisfy(group -> {
+				assertThat(group.nextStationId()).isEqualTo(ichon);
+				assertThat(group.directionName()).isNull();
+				assertThat(group.departures()).singleElement()
+					.extracting(StationTimetableSearchService.Departure::serviceClass).isEqualTo("SUBWAY");
+			})
+			.anySatisfy(group -> {
+				assertThat(group.nextStationId()).isEqualTo(oksu);
+				assertThat(group.directionName()).isEqualTo("춘천");
+				assertThat(group.departures()).singleElement()
+					.extracting(StationTimetableSearchService.Departure::serviceClass).isEqualTo("ITX_CHEONGCHUN");
+			});
+
+		// 비-ITX(SUBWAY) 열차의 stop.lineId와 route.lineId 불일치는 계속 fail-closed로 거절한다.
+		RouteTimetable corruptSubwayCrossLine = new RouteTimetable(
+			List.of(calendar()),
+			List.of(),
+			List.of(new TransitRoute("route-corrupt", gyeongchunLine, "G", "경춘선", "", "Asia/Seoul")),
+			List.of(new TransitTrip("corrupt-subway", "route-corrupt", "weekday", "춘천", "0", "SUBWAY", "LOCAL", "G101", 0)),
+			List.of(
+				new TransitStopTime("corrupt-subway", 1, yongsan, gyeonguiLine, 32_400, 32_400, 0, 0),
+				new TransitStopTime("corrupt-subway", 2, oksu, gyeonguiLine, 32_700, 32_700, 0, 0)
+			),
+			List.of(), List.of(), null, RouteAccessData.empty()
+		);
+		assertFailure(
+			service(snapshot(corruptSubwayCrossLine, NOW.plusSeconds(60), Set.of(new StationLine(yongsan, gyeonguiLine)))),
+			new SearchRequest(yongsan, gyeonguiLine, new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))),
+			Failure.TIMETABLE_IDENTITY_MISMATCH);
+
+		// ITX 열차라도 route.lineId가 비어 있으면 fail-closed로 거절한다.
+		RouteTimetable blankItxRouteLine = new RouteTimetable(
+			List.of(calendar()),
+			List.of(),
+			List.of(new TransitRoute("route-blank-itx", " ", "ITX-청춘", "ITX-청춘", "춘천", "Asia/Seoul")),
+			List.of(new TransitTrip("blank-itx", "route-blank-itx", "weekday", "춘천", "0", "ITX_CHEONGCHUN", "EXPRESS", "2007", 0)),
+			List.of(
+				new TransitStopTime("blank-itx", 1, yongsan, gyeonguiLine, 32_400, 32_400, 0, 0),
+				new TransitStopTime("blank-itx", 2, oksu, gyeonguiLine, 32_700, 32_700, 0, 0)
+			),
+			List.of(), List.of(), null, RouteAccessData.empty()
+		);
+		assertFailure(
+			service(snapshot(blankItxRouteLine, NOW.plusSeconds(60), Set.of(new StationLine(yongsan, gyeonguiLine)))),
+			new SearchRequest(yongsan, gyeonguiLine, new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))),
+			Failure.TIMETABLE_IDENTITY_MISMATCH);
+	}
+
+	@Test
+	void mixedBlankSubwayAndNamedItxDirectionOnSameNextStationResolvesToSingleNonBlankNameAndRejectsConflict() {
+		String toegyewon = "station-toegyewon";
+		String sareung = "station-sareung";
+		String chuncheon = "station-dd14cfb89cbc";
+		String gyeongchunLine = "line-54a7b980b7c3";
+		RouteTimetable mixed = new RouteTimetable(
+			List.of(calendar()),
+			List.of(),
+			List.of(
+				new TransitRoute("route-kric-korail-i41k2", gyeongchunLine, "경춘선", "경춘선", "", "Asia/Seoul"),
+				new TransitRoute("route-line-54a7b980b7c3-down", gyeongchunLine, "ITX-청춘", "ITX-청춘", "춘천", "Asia/Seoul")
+			),
+			List.of(
+				new TransitTrip("subway-1", "route-kric-korail-i41k2", "weekday", "춘천", "0", "SUBWAY", "LOCAL", "G201", 0),
+				new TransitTrip("itx-1", "route-line-54a7b980b7c3-down", "weekday", "춘천", "0", "ITX_CHEONGCHUN", "EXPRESS", "2007", 0)
+			),
+			List.of(
+				new TransitStopTime("subway-1", 1, toegyewon, gyeongchunLine, 32_400, 32_400, 0, 0),
+				new TransitStopTime("subway-1", 2, sareung, gyeongchunLine, 32_640, 32_640, 0, 0),
+				new TransitStopTime("subway-1", 3, chuncheon, gyeongchunLine, 36_000, 36_000, 0, 0),
+				new TransitStopTime("itx-1", 1, toegyewon, gyeongchunLine, 33_000, 33_000, 0, 0),
+				new TransitStopTime("itx-1", 2, sareung, gyeongchunLine, 33_180, 33_180, 0, 0),
+				new TransitStopTime("itx-1", 3, chuncheon, gyeongchunLine, 35_400, 35_400, 0, 0)
+			),
+			List.of(), List.of(), null, RouteAccessData.empty()
+		);
+
+		var result = service(snapshot(mixed, NOW.plusSeconds(60), Set.of(new StationLine(toegyewon, gyeongchunLine))))
+			.search(new SearchRequest(toegyewon, gyeongchunLine, new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))));
+		assertThat(result.directionGroups()).singleElement().satisfies(group -> {
+			assertThat(group.nextStationId()).isEqualTo(sareung);
+			assertThat(group.directionName()).isEqualTo("춘천");
+			assertThat(group.departures()).hasSize(2);
+		});
+
+		RouteTimetable conflicting = new RouteTimetable(
+			mixed.serviceCalendars(),
+			mixed.serviceCalendarDates(),
+			List.of(
+				new TransitRoute("route-kric-korail-i41k2", gyeongchunLine, "경춘선", "경춘선", "평내호평", "Asia/Seoul"),
+				new TransitRoute("route-line-54a7b980b7c3-down", gyeongchunLine, "ITX-청춘", "ITX-청춘", "춘천", "Asia/Seoul")
+			),
+			mixed.transitTrips(), mixed.transitStopTimes(),
+			List.of(), List.of(), null, RouteAccessData.empty()
+		);
+		assertFailure(
+			service(snapshot(conflicting, NOW.plusSeconds(60), Set.of(new StationLine(toegyewon, gyeongchunLine)))),
+			new SearchRequest(toegyewon, gyeongchunLine, new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))),
+			Failure.TIMETABLE_IDENTITY_MISMATCH);
 	}
 
 	private static RouteTimetable withSecondRoute(RouteTimetable base, String directionName) {
