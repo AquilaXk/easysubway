@@ -19,6 +19,11 @@ import { sha256 } from "../lib/hash.mjs";
 
 export const ITX_PROMOTION_GATE_POLICY_ID = "itx-promotion-gate-v1";
 export const ITX_ANOMALY_POLICY_VERSION = "itx-snapshot-anomaly-v1";
+export const ITX_MAJOR_STOP_GUARD_POLICY_VERSION = "itx-major-stop-guard-v1";
+// 주요역 누락·치환 구조 가드 도입 시점(2026-12-26). 이 시점 이전에 발급된 불변 이력 영수증만
+// majorStopGuardPolicyVersion 및 MAJOR_STOP_INTEGRITY 기록 부재를 허용하되, 재검증 시 후보 자체의
+// MAJOR_STOP_INTEGRITY 재계산 PASS는 이력·신규 구분 없이 항상 강제한다.
+export const ITX_MAJOR_STOP_GUARD_RECEIPT_CUTOVER_AT = "2026-12-26T00:00:00.000Z";
 const POLICY_KEYS = ["anomalyPolicyVersion", "artifactKind", "dayCds", "limits", "measuredBasis", "policyId", "schemaVersion"];
 const LIMIT_KEYS = [
   "firstDepartureShiftSeconds",
@@ -308,11 +313,11 @@ export function evaluateItxMajorStopGuard({ policy, candidate }) {
 }
 
 /**
- * 커밋된 파일만으로 다시 계산할 수 있는 결속·수집 오류·구조 가드 check(후보, 완전성 증거).
+ * 커밋된 파일만으로 다시 계산할 수 있는 결속·수집 오류 check(후보, 완전성 증거).
  * raw provider capture·오프라인 replay는 저장소에 남지 않아 다시 계산할 수 없다. 그 check(SOURCE_BINDING·FETCH_ERRORS)는
- * 승격 시점에 한 번 계산한 결과만 영수증에 남는다. CI의 재검증(verifyItxGatePromotion)은 이 함수의 결과를 영수증과 대조한다.
+ * 승격 시점에 한 번 계산한 결과만 영수증에 남는다.
  */
-export function evaluateItxPromotionCommittedChecks({ policy, candidate, candidateSha256, completeness, completenessSha256 }) {
+export function evaluateItxPromotionCommittedBindingAndFetchChecks({ policy, candidate, candidateSha256, completeness, completenessSha256 }) {
   const binding = [];
   if (candidate?.artifactKind !== "itx-cheongchun-source-timetable" || candidate.validationStatus !== "SUPPORTED") binding.push("CANDIDATE_IDENTITY");
   if (!SHA256.test(candidateSha256 ?? "")) binding.push("CANDIDATE_SHA256");
@@ -344,6 +349,16 @@ export function evaluateItxPromotionCommittedChecks({ policy, candidate, candida
   return [
     check("COMMITTED_BINDING", null, binding.length > 0, { failures: binding }, {}),
     check("COMMITTED_FETCH", null, fetch.length > 0, { failures: fetch }, {}),
+  ];
+}
+
+/**
+ * 커밋된 파일만으로 다시 계산할 수 있는 결속·수집 오류·구조 가드 check 전체.
+ * CI의 재검증(verifyItxGatePromotion)은 결속·수집 오류 check와 구조 가드(MAJOR_STOP_INTEGRITY)를 모두 재계산해 PASS를 강제한다.
+ */
+export function evaluateItxPromotionCommittedChecks({ policy, candidate, candidateSha256, completeness, completenessSha256 }) {
+  return [
+    ...evaluateItxPromotionCommittedBindingAndFetchChecks({ policy, candidate, candidateSha256, completeness, completenessSha256 }),
     ...evaluateItxMajorStopGuard({ policy, candidate }),
   ];
 }
@@ -463,6 +478,7 @@ export function evaluateItxPromotionGate({
     artifactKind: "itx-promotion-gate-receipt",
     policyId: policy.policyId,
     anomalyPolicyVersion: policy.anomalyPolicyVersion,
+    majorStopGuardPolicyVersion: ITX_MAJOR_STOP_GUARD_POLICY_VERSION,
     status: blockedCheckIds.length === 0 ? "PASS" : "BLOCK",
     candidate: {
       artifactId: candidate?.artifactId ?? null,

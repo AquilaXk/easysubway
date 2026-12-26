@@ -7,7 +7,16 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
-import { ITX_PROMOTION_GATE_POLICY_ID, evaluateItxPromotionCommittedChecks, evaluateItxPromotionMetricChecks, parseItxPromotionGatePolicy } from "../itx-promotion-gate.mjs";
+import {
+  ITX_MAJOR_STOP_GUARD_CHECK_ID,
+  ITX_MAJOR_STOP_GUARD_POLICY_VERSION,
+  ITX_MAJOR_STOP_GUARD_RECEIPT_CUTOVER_AT,
+  ITX_PROMOTION_GATE_POLICY_ID,
+  evaluateItxMajorStopGuard,
+  evaluateItxPromotionCommittedBindingAndFetchChecks,
+  evaluateItxPromotionMetricChecks,
+  parseItxPromotionGatePolicy,
+} from "../itx-promotion-gate.mjs";
 import { buildSnapshotDiff, requiredCredentialFreeObjectUri, validateLineage } from "../source-snapshot-policy.mjs";
 
 export const ITX_SOURCE_ID = "itx-cheongchun-source-timetable";
@@ -463,7 +472,7 @@ export function verifyItxGatePromotion({ reference, repositoryRoot }) {
   }
   const candidate = JSON.parse(candidateBytes);
   const previous = JSON.parse(previousBytes);
-  const recomputed = [
+  const recomputedCore = [
     ...evaluateItxPromotionMetricChecks({
       policy,
       candidate,
@@ -472,14 +481,40 @@ export function verifyItxGatePromotion({ reference, repositoryRoot }) {
       baseline: baselineArtifactSha256 === previousArtifactSha256 ? previous : JSON.parse(baselineBytes),
       baselineSha256: baselineArtifactSha256,
     }),
-    ...evaluateItxPromotionCommittedChecks({
+    ...evaluateItxPromotionCommittedBindingAndFetchChecks({
       policy, candidate, candidateSha256: reference.sha256, completeness: JSON.parse(completenessBytes), completenessSha256: reference.completenessEvidenceSha256,
     }),
   ];
-  const recordedIds = new Set(recomputed.map(({ id }) => id));
-  const recorded = receipt.checks.filter(({ id }) => recordedIds.has(id));
-  if (canonicalJson(recorded) !== canonicalJson(recomputed) || recomputed.some(({ status }) => status !== "PASS")) {
+  const recordedCoreIds = new Set(recomputedCore.map(({ id }) => id));
+  const recordedCore = receipt.checks.filter(({ id }) => recordedCoreIds.has(id));
+  if (canonicalJson(recordedCore) !== canonicalJson(recomputedCore) || recomputedCore.some(({ status }) => status !== "PASS")) {
     throw new Error("ITX_PROMOTION_RECEIPT_METRICS_MISMATCH");
+  }
+  // 주요역 누락·치환 구조 가드는 이력·신규 영수증 구분 없이 후보 자체에서 항상 재계산해 PASS를 강제한다.
+  const recomputedMajorStop = evaluateItxMajorStopGuard({ policy, candidate });
+  if (recomputedMajorStop.some(({ status }) => status !== "PASS")) {
+    throw new Error("ITX_PROMOTION_RECEIPT_METRICS_MISMATCH");
+  }
+  const recordedMajorStop = receipt.checks.filter(({ id }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID);
+  const hasMajorStopPolicyVersion = Object.hasOwn(receipt, "majorStopGuardPolicyVersion");
+  const observedAtMs = parseIsoInstantMs(receipt.candidate?.observedAt);
+  const majorStopCutoverMs = parseIsoInstantMs(ITX_MAJOR_STOP_GUARD_RECEIPT_CUTOVER_AT);
+  if (hasMajorStopPolicyVersion) {
+    if (receipt.majorStopGuardPolicyVersion !== ITX_MAJOR_STOP_GUARD_POLICY_VERSION) {
+      throw new Error("ITX_PROMOTION_RECEIPT_IDENTITY_INVALID");
+    }
+    if (canonicalJson(recordedMajorStop) !== canonicalJson(recomputedMajorStop)) {
+      throw new Error("ITX_PROMOTION_RECEIPT_METRICS_MISMATCH");
+    }
+  } else {
+    // 컷오버(2026-12-26T00:00:00.000Z) 이전 불변 이력 영수증에만 majorStopGuardPolicyVersion·기록 부재를 허용한다.
+    // 컷오버 이후 영수증이나 부분 기록이 섞인 영수증은 fail-closed로 거부한다.
+    if (!Number.isFinite(observedAtMs) || observedAtMs >= majorStopCutoverMs) {
+      throw new Error("ITX_PROMOTION_RECEIPT_IDENTITY_INVALID");
+    }
+    if (recordedMajorStop.length !== 0) {
+      throw new Error("ITX_PROMOTION_RECEIPT_METRICS_MISMATCH");
+    }
   }
   for (const id of ["SOURCE_BINDING", "FETCH_ERRORS"]) {
     const raw = receipt.checks.filter((item) => item?.id === id);
