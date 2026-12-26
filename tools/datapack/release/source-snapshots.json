@@ -361034,5 +361034,49 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "sourceId": "gwangju-transportation-accessibility",
+    "snapshotId": "gwangju-transportation-accessibility-5d80edd546927fc1f25c74b4716b2df43a61975c87e84b2ea13068e4a0310514-20261227",
+    "previousSnapshotId": "gwangju-transportation-accessibility-d61b6ddac56f28ea49b8f4228a60f7d966533be0d7b146da893fcc94fdb8e241-20261226",
+    "capturedAt": "2026-12-26T17:46:07.510Z",
+    "retrievedAt": "2026-12-26T17:46:07.510Z",
+    "sourceUpdatedAt": null,
+    "provider": "광주교통공사",
+    "rowCount": 20,
+    "coverageCount": 20,
+    "rawSha256": "7a5dbde8c1599b0a54b3d1aab2bdfa6dfe7b4f9446807a40fc38b2a1fb4cae9c",
+    "contentSha256": "282cafd4a88f30f40a1973242c46c0273252eabf3db6494a706f3da24def47ae",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/gwangju-transportation-accessibility/20261227/ff3bce9726236bf331e161e6b4ea8c4a814f5841f34f7604409bc67d4207afe7.json",
+    "rawObjectSha256": "ff3bce9726236bf331e161e6b4ea8c4a814f5841f34f7604409bc67d4207afe7",
+    "rawReceiptSha256": "b778f94110f6da114dfe5c80a9a481ba7463b87be854f0055eff5a0118b0792b",
+    "byteSize": 27544,
+    "freshUntil": "2026-12-27T17:46:07.510Z",
+    "freshnessExpiresAt": "2027-03-26T17:46:07.510Z",
+    "rawRetentionExpiresAt": "2027-03-26T17:46:07.510Z",
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "schemaFingerprint": "b8957b47d46353adc79c2448121cf77a14334dcb882504723b956fa15755650d",
+    "redactedRequestFingerprint": "178fab4f3006c91562d42e287eb30b3c0a9689400a970e659f34488d35230eed",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "admissionEvidence": {
+      "licenseEvidenceHash": "0532458dc81590ad020987ddb34ef301ab96a86d1475325f94c8c956066f8b84"
+    },
+    "diffSummary": {
+      "status": "NO_CHANGE",
+      "rawHashChanged": false,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": false,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
