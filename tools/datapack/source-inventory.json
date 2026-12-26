@@ -1146,34 +1146,34 @@
         "issue": 2467,
         "materializer": "tools/datapack/materialize-daegu-accessibility.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-accessibility.test.mjs",
-        "snapshotId": "daegu-transportation-accessibility-f72dd02d15956189f390a8bb5f472f449dd8b2ede4ed2ce5beef327a05fca9f0-20261226",
-        "snapshotPath": "tools/datapack/sources/daegu-transportation-accessibility-f72dd02d15956189f390a8bb5f472f449dd8b2ede4ed2ce5beef327a05fca9f0-20261226.json",
-        "capturedAt": "2026-12-25T15:52:47.848Z",
-        "freshUntil": "2026-12-26T15:52:47.848Z",
+        "snapshotId": "daegu-transportation-accessibility-9da07aea6b52b4afa5bf109b1b53f5b61cc84987860f03ca340f8eb1adf4009b-20261227",
+        "snapshotPath": "tools/datapack/sources/daegu-transportation-accessibility-9da07aea6b52b4afa5bf109b1b53f5b61cc84987860f03ca340f8eb1adf4009b-20261227.json",
+        "capturedAt": "2026-12-26T17:47:51.459Z",
+        "freshUntil": "2026-12-27T17:47:51.459Z",
         "stationCount": 94,
         "rowCount": 94,
         "facilityCount": 282,
         "rawSha256": "c49fdbe199b9aae0ef52a4fa977be0d5d464b892abd1339d5a890c738bf3659e",
         "rowsSha256": "9025ecf2fb191d19358b9300dbfae92a0deb6a6924673d427d511d19a553e8db",
         "topologySourceId": "daegu-transportation-accessibility-topology-lineage",
-        "topologySnapshotId": "daegu-transportation-accessibility-topology-lineage-50bc18f3e05fa02daba1fadda7daebd994c79d50e5671fce2736b15cc6cec463",
-        "topologyContentSha256": "50bc18f3e05fa02daba1fadda7daebd994c79d50e5671fce2736b15cc6cec463",
+        "topologySnapshotId": "daegu-transportation-accessibility-topology-lineage-a393ae88755346999e4e032a9c2ec31b967fba94614cd4703f7b4f5db3b6a49e",
+        "topologyContentSha256": "a393ae88755346999e4e032a9c2ec31b967fba94614cd4703f7b4f5db3b6a49e",
         "topologyLineages": [
           {
             "sourceId": "daegu-line1-route-topology",
-            "snapshotId": "daegu-line1-route-topology-ee49b0656ab217892f499280c7ce46b1f1b524bdda1ae7a7f8d5d70ea7d36736",
+            "snapshotId": "daegu-line1-route-topology-40323de816c7618e11546e70924a7103b5d34eb191f29aaaaed9bad45450b7b9",
             "contentSha256": "6db720b38a9bcaa5aa3493059c33c2201cdfc885d4910d4ba96e43cd3ec2546f",
             "lineId": "line-5b8d9b05e7e6"
           },
           {
             "sourceId": "daegu-line2-route-topology",
-            "snapshotId": "daegu-line2-route-topology-99b89e0c1bb587d397b474f125b76a19601c8065b3f7f083a3bbccec36e50fcc",
+            "snapshotId": "daegu-line2-route-topology-147f616903d20f5e9a613061aa4f1e3cdb3ee7960fe8d6cd56137daeaf1866ea",
             "contentSha256": "4d6b85ad5069a7d80c19ad0c2c8ac1243539ae1f0d0dda54e821e38daafadf00",
             "lineId": "line-e2938a4cc492"
           },
           {
             "sourceId": "daegu-line3-route-topology",
-            "snapshotId": "daegu-line3-route-topology-3db7888a517de5c97e30da4b41883b41a8c58d5a5ddd53287bc0a177994233ba",
+            "snapshotId": "daegu-line3-route-topology-f62aeab6bc72a943f7ffc0f62a3037e31d2be88ed686728778ef911c232fb88a",
             "contentSha256": "0079b0af16ba42921c012557f45b8b7dfccadf69fdcad73590d4bddc013ca653",
             "lineId": "line-0ffaa95b1b5d"
           }
