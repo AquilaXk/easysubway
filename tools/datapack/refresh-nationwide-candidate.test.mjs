@@ -22,6 +22,11 @@ import {
   runNationwideCandidateRefreshStep,
   runNodeScript,
 } from "./refresh-nationwide-candidate.mjs";
+import {
+  ITX_FRESHNESS_GRACE_POLICY_RELATIVE_PATH,
+  loadItxFreshnessGracePolicy,
+  resolveEffectiveItxFreshUntil,
+} from "./lib/itx-freshness-grace.mjs";
 import { SCHEDULER_APP_LOGIN, SCHEDULED_RELEASE_ROLES } from "./lib/scheduled-release-authority.mjs";
 import { buildApplicability } from "./build-current-capital-transfer-topology-applicability.mjs";
 import { rebindCurrentSeoulTransferSourceAdmission } from "./rebind-current-seoul-transfer-source-admission.mjs";
@@ -335,6 +340,7 @@ async function copiedRepository(t) {
     "tools/datapack/release/source-snapshots.json",
     "tools/datapack/fixtures/admin-review-overrides.json",
     ITX_CONTRACT,
+    ITX_FRESHNESS_GRACE_POLICY_RELATIVE_PATH,
     itxReference.artifactPath,
     itxReference.completenessEvidencePath,
     ...gate,
@@ -572,8 +578,17 @@ async function withWallClock(t, instant) {
 }
 
 async function itxFreshUntilMillis() {
-  const reference = JSON.parse(await readFile(path.join(await candidateWorkspace.root(), ITX_CONTRACT), "utf8")).sourceTimetableArtifact;
-  const freshUntil = Date.parse(reference.freshUntil);
+  const pinnedRoot = await candidateWorkspace.root();
+  const reference = JSON.parse(await readFile(path.join(pinnedRoot, ITX_CONTRACT), "utf8")).sourceTimetableArtifact;
+  const fanIn = JSON.parse(await readFile(path.join(pinnedRoot, "tools/datapack/release/current-five-region-source-fan-in.json"), "utf8"));
+  const { effectiveFreshUntil } = resolveEffectiveItxFreshUntil({
+    artifactId: reference.artifactId,
+    artifactSha256: reference.sha256,
+    sourceFreshUntil: reference.freshUntil,
+    now: new Date(fanIn.evaluatedAt),
+    policy: loadItxFreshnessGracePolicy(pinnedRoot),
+  });
+  const freshUntil = Date.parse(effectiveFreshUntil);
   assert.ok(Number.isFinite(freshUntil), "ITX freshUntil must be an instant");
   return freshUntil;
 }

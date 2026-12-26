@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { expandExternalStopTimes } from "./lib/external-stop-times.mjs";
+import { loadItxFreshnessGracePolicy, resolveEffectiveItxFreshUntil } from "./lib/itx-freshness-grace.mjs";
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
 import { candidatePinnedWorkspace } from "./test-fixtures/candidate-pinned-inputs.mjs";
 import { bindBuildSpecToCurrentItx } from "./test-fixtures/current-itx-bound-build-spec.mjs";
@@ -326,7 +327,14 @@ test("candidate build spec release identity는 wall clock과 workflow run number
     .sort((left, right) => Date.parse(left.freshnessExpiresAt) - Date.parse(right.freshnessExpiresAt))[0];
   const itxContract = JSON.parse(await readFile(path.join(candidateRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
   const itxSource = JSON.parse(await readFile(path.join(candidateRoot, itxContract.sourceTimetableArtifact.artifactPath), "utf8"));
-  const itxFreshUntil = new Date(itxSource.freshUntil).toISOString();
+  const { effectiveFreshUntil: effectiveItxFreshUntil } = resolveEffectiveItxFreshUntil({
+    artifactId: itxSource.artifactId,
+    artifactSha256: itxContract.sourceTimetableArtifact.sha256,
+    sourceFreshUntil: itxSource.freshUntil,
+    now: new Date(firstBuildNow),
+    policy: loadItxFreshnessGracePolicy(candidateRoot),
+  });
+  const itxFreshUntil = new Date(effectiveItxFreshUntil).toISOString();
   const freshnessPolicy = JSON.parse(await readFile(path.join(candidateRoot, "release/product-gates/datapack-freshness-sla.json"), "utf8"));
   const classIdOf = new Map(freshnessPolicy.sourceClasses.flatMap(({ id, sourceIds }) => (sourceIds ?? []).map((sourceId) => [sourceId, id])));
   assert.equal(artifactFreshness.citedSourceFreshUntil, earliestCited.freshnessExpiresAt);
