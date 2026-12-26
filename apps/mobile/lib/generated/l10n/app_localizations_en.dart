@@ -1541,6 +1541,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get journeyExpressBadge => 'Express';
 
   @override
+  String get serviceClassItxCheongchun => 'ITX-Cheongchun';
+
+  @override
   String get journeyCarDoorPrefixTransfer => 'Quick transfer';
 
   @override

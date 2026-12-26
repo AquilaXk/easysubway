@@ -1499,6 +1499,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyExpressBadge => '急行';
 
   @override
+  String get serviceClassItxCheongchun => 'ITX-青春';
+
+  @override
   String get journeyCarDoorPrefixTransfer => '快速换乘';
 
   @override

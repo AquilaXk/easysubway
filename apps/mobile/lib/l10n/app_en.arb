@@ -416,6 +416,7 @@
   "journeyTimelineDepartureTitle": "{station} departure",
   "journeyTimelineArrivalTitle": "{station} arrival",
   "journeyExpressBadge": "Express",
+  "serviceClassItxCheongchun": "ITX-Cheongchun",
   "journeyCarDoorPrefixTransfer": "Quick transfer",
   "journeyCarDoorPrefixElevator": "Door near elevator",
   "journeyCarDoorPrefixEscalator": "Door near escalator",

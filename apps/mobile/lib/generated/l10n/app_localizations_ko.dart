@@ -1511,6 +1511,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journeyExpressBadge => '급행';
 
   @override
+  String get serviceClassItxCheongchun => 'ITX-청춘';
+
+  @override
   String get journeyCarDoorPrefixTransfer => '빠른 환승';
 
   @override

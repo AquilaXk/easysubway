@@ -416,6 +416,7 @@
   "journeyTimelineDepartureTitle": "{station} 出发",
   "journeyTimelineArrivalTitle": "{station} 到达",
   "journeyExpressBadge": "急行",
+  "serviceClassItxCheongchun": "ITX-青春",
   "journeyCarDoorPrefixTransfer": "快速换乘",
   "journeyCarDoorPrefixElevator": "靠近电梯的车门",
   "journeyCarDoorPrefixEscalator": "靠近扶梯的车门",

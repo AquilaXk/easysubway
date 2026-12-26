@@ -349,6 +349,22 @@ void main() {
     expect(ride.isItxCheongchun, isTrue);
     expect(ride.lineName, '경춘선');
     expect(ride.semanticsLabel, '경춘선 ITX-청춘 동작역 방면 탑승, 08:50 출발, 2개 역 이동, 78분');
+
+    for (final (locale, expected) in const <(Locale, String)>[
+      (Locale('en'), 'ITX-Cheongchun'),
+      (Locale('ja'), 'ITX-青春'),
+      (Locale('zh'), 'ITX-青春'),
+    ]) {
+      final localizedRide =
+          JourneyResultViewModel.fromJourney(
+                journey,
+                stationName: _name,
+                l10n: lookupAppLocalizations(locale),
+              ).timeline[1]
+              as JourneyRideNode;
+      expect(localizedRide.semanticsLabel, contains(expected));
+      expect(localizedRide.semanticsLabel, isNot(contains('ITX-청춘')));
+    }
   });
 
   test('(3) 환승 1회: 타임라인 노드 순서가 출발·탑승·환승·탑승·도착이다', () {

@@ -99,10 +99,13 @@ test("현행 Journey V3 타임라인과 테스트가 E9 ITX-청춘 배지 근거
     /isItxCheongchun/,
     /_itxCheongchunBadge\(/,
     /Key\(\s*'servicePatternItxCheongchunBadge'/,
-    /'ITX-청춘'/,
+    /serviceClassItxCheongchun/,
   ]) {
     assert.equal(marker.test(stepSource), true, `${stepFile}: ${marker.source}`);
   }
+
+  const koArb = JSON.parse(read("apps/mobile/lib/l10n/app_ko.arb"));
+  assert.equal(koArb.serviceClassItxCheongchun, "ITX-청춘");
 
   assert.equal(
     new RegExp(`\\btest(Widgets)?\\(\\s*'${escapeRegExp(testName)}'`).test(stripDartComments(read(testFile))),

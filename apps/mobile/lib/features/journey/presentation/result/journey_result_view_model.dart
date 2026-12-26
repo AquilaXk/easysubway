@@ -478,7 +478,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
     [
       lineName,
       if (isItxCheongchun)
-        'ITX-청춘'
+        l10n.serviceClassItxCheongchun
       else if (isExpress)
         l10n.journeyExpressBadge,
       ?directionLabel,

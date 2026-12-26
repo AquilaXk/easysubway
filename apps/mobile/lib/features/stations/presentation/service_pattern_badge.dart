@@ -57,7 +57,7 @@ class ServicePatternBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = _forcedItx
-        ? 'ITX-청춘'
+        ? context.l10n.serviceClassItxCheongchun
         : (_forcedExpress || (departure?.isExpress ?? false))
         ? context.l10n.stationTimetableFilterExpress
         : null;

@@ -556,7 +556,7 @@ class JourneyTimeline extends StatelessWidget {
         ),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: Text(
-          'ITX-청춘',
+          context.l10n.serviceClassItxCheongchun,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
             fontWeight: EasySubwayFontWeight.emphasis,
             color: colors.secondaryText,

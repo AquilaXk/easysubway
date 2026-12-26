@@ -2617,6 +2617,12 @@ abstract class AppLocalizations {
   /// **'급행'**
   String get journeyExpressBadge;
 
+  /// No description provided for @serviceClassItxCheongchun.
+  ///
+  /// In ko, this message translates to:
+  /// **'ITX-청춘'**
+  String get serviceClassItxCheongchun;
+
   /// No description provided for @journeyCarDoorPrefixTransfer.
   ///
   /// In ko, this message translates to:
