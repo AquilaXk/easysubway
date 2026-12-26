@@ -66,6 +66,7 @@ import {
   validateItxCurrentTopologyAdmission,
   validateTrackedItxTopologyEvidence,
 } from "./datapack-itx-admission.mjs";
+import { bindBuildSpecToCurrentItx } from "../test-fixtures/current-itx-bound-build-spec.mjs";
 import {
   admittedKricEscalatorAccessibilityEvidence,
   admittedRegisteredIncheonAccessibilityEvidence,
@@ -943,7 +944,10 @@ test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반�
 });
 
 test("datapack-itx-admission: ITX 서버 시간표 행은 namespaced 달력·공휴일 예외·정차 노선을 보존해 정렬한다", async () => {
-  const buildSpec = JSON.parse(await readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8"));
+  const buildSpec = await bindBuildSpecToCurrentItx(
+    JSON.parse(await readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8")),
+    root,
+  );
   const admitted = await admittedItxTimetableSource({
     buildSpec,
     repositoryRoot: root,

@@ -303,8 +303,17 @@ function evaluateItxTopologyGolden({ changedSet, baseReader, headReader, hasBase
     const baseContractParsed = parseJsonOrViolation(baseReader.readText(ITX_CONTRACT_PATH), ITX_CONTRACT_PATH, MAX_JSON_BYTES);
     const baseArtifact = baseContractParsed.error ? null : extractItxArtifactFields(baseContractParsed.value);
     if (baseArtifact && !sameItxArtifact(baseArtifact, headArtifact)) {
+      const headEvidenceText = headReader.readText(ITX_TOPOLOGY_EVIDENCE_PATH);
+      const baseVersionedText = baseReader.readText(versionedEvidencePath);
+      const headVersionedText = headReader.readText(versionedEvidencePath);
+      const reusedImmutableVersionedEvidence =
+        baseVersionedText !== null && baseVersionedText !== undefined &&
+        headVersionedText !== null && headVersionedText !== undefined &&
+        baseVersionedText === headVersionedText &&
+        headEvidenceText === headVersionedText;
       const requiredGoldens = [ITX_TOPOLOGY_EVIDENCE_PATH, versionedEvidencePath, ...ITX_ALIGNMENT_FIXTURE_PATHS];
       for (const goldenPath of requiredGoldens) {
+        if (goldenPath === versionedEvidencePath && reusedImmutableVersionedEvidence) continue;
         if (!changedSet.has(goldenPath)) {
           missingCoUpdates.add(goldenPath);
           violations.push({

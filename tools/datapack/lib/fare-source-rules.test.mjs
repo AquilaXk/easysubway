@@ -16,6 +16,7 @@ import {
   validateRegionalSubwayFareRules,
 } from "./fare-source-rules.mjs";
 import { admittedItxTimetableSource } from "./datapack-itx-admission.mjs";
+import { bindBuildSpecToCurrentItx } from "../test-fixtures/current-itx-bound-build-spec.mjs";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 
@@ -79,15 +80,26 @@ test("capital subway fare rows는 수도권 역-노선만 구역에 결속하고
 });
 
 test("ITX fare quotes는 admitted completeness evidence의 OD 성인 운임과 어린이 50%를 만든다", async () => {
-  const buildSpec = JSON.parse(await readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8"));
+  const buildSpec = await bindBuildSpecToCurrentItx(
+    JSON.parse(await readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8")),
+    root,
+  );
   const admitted = await admittedItxTimetableSource({
     buildSpec,
     repositoryRoot: root,
     now: new Date(buildSpec.publishedAt),
   });
   assert.equal(admitted.completeness.serviceId, "ITX_CHEONGCHUN");
+  const expectedOdPairs = new Set();
+  for (const day of admitted.completeness.serviceDays ?? []) {
+    for (const itinerary of day?.roster?.itineraries ?? []) {
+      if (itinerary?.departureStationId && itinerary?.arrivalStationId) {
+        expectedOdPairs.add(`${itinerary.departureStationId}\0${itinerary.arrivalStationId}`);
+      }
+    }
+  }
   const { quotes } = buildItxFareQuotes(admitted.completeness, { artifactId: admitted.artifactId });
-  assert.equal(quotes.length, 178);
+  assert.ok(quotes.length > 0 && quotes.length === expectedOdPairs.size, `expected ${expectedOdPairs.size} ITX fare quotes, got ${quotes.length}`);
   const yongsanChuncheon = quotes.find((quote) => (
     quote.originStationId === "station-8aa315864466" && quote.destinationStationId === "station-dd14cfb89cbc"
   ));
@@ -99,7 +111,7 @@ test("ITX fare quotes는 admitted completeness evidence의 OD 성인 운임과 �
     childCardFare: yongsanChuncheon.childCardFare,
   }, {
     sourceId: ITX_FARE_SOURCE_ID,
-    snapshotId: "itx-cheongchun-source-timetable-20261220184248623",
+    snapshotId: admitted.artifactId,
     gnrlCardFare: 9800,
     gnrlCashFare: 9800,
     childCardFare: 4900,
@@ -114,8 +126,8 @@ test("ITX fare quotes는 admitted completeness evidence의 OD 성인 운임과 �
     const insertStation = source.prepare("INSERT INTO stations VALUES (?, '수도권')");
     for (const stationId of stationIds) insertStation.run(stationId);
     const result = insertItxFareQuotes(target, source, admitted);
-    assert.equal(result.fareQuoteCount, 178);
-    assert.equal(target.prepare("SELECT count(*) AS count FROM official_od_fare_quotes WHERE source_id = ?").get(ITX_FARE_SOURCE_ID).count, 178);
+    assert.equal(result.fareQuoteCount, quotes.length);
+    assert.equal(target.prepare("SELECT count(*) AS count FROM official_od_fare_quotes WHERE source_id = ?").get(ITX_FARE_SOURCE_ID).count, quotes.length);
     assert.throws(() => insertItxFareQuotes(target, source, admitted), /ITX fare quote is duplicated/);
   } finally {
     source.close();

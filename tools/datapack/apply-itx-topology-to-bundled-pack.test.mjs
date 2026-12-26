@@ -15,6 +15,7 @@ import {
   admittedTopologySource,
   applyTopology,
   assertItxPackRuntime,
+  readAdmittedItxRideEdgeSetSha256,
   readImmutableItxRideEdgeSetSha256,
   assertStoredTopology,
   bindItxTopologyEdgeProvenance,
@@ -1472,4 +1473,20 @@ test("reversed down direction, missing U/D, incomplete stops, disconnected compo
   for (const [name, mutate, expected] of cases) {
     await context.test(name, async (childContext) => assertRejectedMutatedTopology(childContext, mutate, expected));
   }
+});
+
+test("C1 격리 기준선(20261217193012194)은 한시 유예 창 안에서 current 검증을 통과하고 유예 종료 시각에는 fail-closed로 만료된다", async () => {
+  const immutableDigest = await readImmutableItxRideEdgeSetSha256(root);
+  const duringGrace = await readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-26T01:30:00.000Z") });
+  const atRecheck = await readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-27T00:00:00.000Z") });
+  assert.equal(duringGrace, immutableDigest);
+  assert.equal(atRecheck, immutableDigest);
+  await assert.rejects(
+    readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-27T15:00:00.000Z") }),
+    /ITX topology source artifact is expired/u,
+  );
+  await assert.rejects(
+    readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
+    /ITX topology source artifact is expired/u,
+  );
 });

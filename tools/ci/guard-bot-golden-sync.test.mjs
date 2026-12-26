@@ -367,6 +367,57 @@ test("ITX topology evidence fails with GOLDEN_MISSING_COUPDATE when contract cha
   }
 });
 
+test("ITX topology evidence rollback to an already-committed immutable versioned evidence file passes when evidence and alignment fixtures co-update", () => {
+  const base = makeFixtureState();
+  const priorStamp = "20261213110952305";
+  const priorArtifactId = `itx-cheongchun-source-timetable-${priorStamp}`;
+  const priorSha = "c".repeat(64);
+  const priorCompletenessSha = "d".repeat(64);
+  const priorFreshUntil = "2026-12-20T00:00:00+09:00";
+  const priorVersionedPath = `tools/datapack/itx-cheongchun-topology-evidence-${priorStamp}.json`;
+
+  const priorEvidence = structuredClone(base.itxEvidence);
+  priorEvidence.sourceArtifact.id = priorArtifactId;
+  priorEvidence.sourceArtifact.sha256 = priorSha;
+  priorEvidence.sourceArtifact.completenessEvidenceSha256 = priorCompletenessSha;
+  priorEvidence.sourceArtifact.freshUntil = priorFreshUntil;
+  const priorEvidenceText = `${JSON.stringify(priorEvidence, null, 2)}\n`;
+  base.files.set(priorVersionedPath, priorEvidenceText);
+
+  const headFiles = new Map(base.files);
+  const rolledBackContract = structuredClone(base.itxContract);
+  rolledBackContract.sourceTimetableArtifact.artifactId = priorArtifactId;
+  rolledBackContract.sourceTimetableArtifact.sha256 = priorSha;
+  rolledBackContract.sourceTimetableArtifact.completenessEvidenceSha256 = priorCompletenessSha;
+  rolledBackContract.sourceTimetableArtifact.freshUntil = priorFreshUntil;
+  headFiles.set(ITX_CONTRACT_PATH, `${JSON.stringify(rolledBackContract, null, 2)}\n`);
+  headFiles.set(ITX_TOPOLOGY_EVIDENCE_PATH, priorEvidenceText);
+
+  const changedPaths = [
+    ITX_CONTRACT_PATH,
+    ITX_TOPOLOGY_EVIDENCE_PATH,
+    ...ITX_ALIGNMENT_FIXTURE_PATHS,
+  ];
+  const violations = evaluateGoldenSync({
+    changedPaths,
+    baseReader: makeReader(base.files),
+    headReader: makeReader(headFiles),
+    hasBase: true,
+    isBotCommit: false,
+  });
+  assert.deepEqual(violations, []);
+
+  // Even on rollback, omitting ITX_TOPOLOGY_EVIDENCE_PATH still fails fail-closed.
+  const withoutEvidence = evaluateGoldenSync({
+    changedPaths: [ITX_CONTRACT_PATH, ...ITX_ALIGNMENT_FIXTURE_PATHS],
+    baseReader: makeReader(base.files),
+    headReader: makeReader(headFiles),
+    hasBase: true,
+    isBotCommit: false,
+  });
+  assert.ok(withoutEvidence.some((v) => v.code === "GOLDEN_MISSING_COUPDATE" && v.goldenPath === ITX_TOPOLOGY_EVIDENCE_PATH));
+});
+
 test("mobile consumer snapshots golden fails when a fixture changes without updating consumer-snapshots.sha256", () => {
   const base = makeFixtureState();
   const headFiles = new Map(base.files);

@@ -5,10 +5,19 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  ITX_MAJOR_STOP_GUARD_CHECK_ID,
+  ITX_MAJOR_STOP_GUARD_POLICY_VERSION,
   evaluateItxPromotionGate,
   itxPromotionGateReceiptBytes,
   parseItxPromotionGatePolicy,
 } from "../itx-promotion-gate.mjs";
+import {
+  ITX_FRESHNESS_GRACE_POLICY_RELATIVE_PATH,
+  loadItxFreshnessGracePolicy,
+  parseItxFreshnessGracePolicy,
+  resolveEffectiveItxFreshUntil,
+} from "./itx-freshness-grace.mjs";
+import { decideItxCurrentPromotion } from "../../ci/decide-itx-current-promotion.mjs";
 import { verifyOwnerApproval } from "../collect-korail-itx-cheongchun-timetable.mjs";
 import {
   createProviderResponseRecorder,
@@ -1030,4 +1039,306 @@ test("주요역 가드 위반 후보를 PASS 영수증으로 위조해도 verify
   } finally {
     await rm(fixture.dir, { recursive: true, force: true });
   }
+});
+
+test("리스크3: 컷오버 이전 이력 영수증(MAJOR_STOP_INTEGRITY 미기록)은 후보 재계산 PASS 시 호환하고, 오염 후보·컷오버 이후 누락·버전 불일치·부분 기록은 거부한다", async () => {
+  // 1. 실제 커밋된 이력 영수증(20261217193012194)이 재검증을 통과한다.
+  const contract = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
+  assert.equal(contract.sourceTimetableArtifact.artifactId, "itx-cheongchun-source-timetable-20261217193012194");
+  const realReceipt = verifyItxGatePromotion({ reference: contract.sourceTimetableArtifact, repositoryRoot });
+  assert.equal(realReceipt.status, "PASS");
+  assert.equal(Object.hasOwn(realReceipt, "majorStopGuardPolicyVersion"), false);
+  assert.equal(realReceipt.checks.some(({ id }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID), false);
+
+  // 2. 컷오버 이전 이력 영수증 형식이라도 후보가 주요역 가드를 위반하면(델타 0 오염) 재계산으로 거부한다.
+  const pollutedLegacy = await committedPromotion();
+  try {
+    const pollutedPrevious = structuredClone(pollutedLegacy.previous);
+    const pollutedCandidate = structuredClone(pollutedLegacy.candidate);
+    for (const target of [pollutedPrevious, pollutedCandidate]) {
+      target.normalizedSnapshotSets[0].sets.stopSequenceSet[0] = [
+        "8", "2001", "up", ["station-8aa315864466", "station-4f6045ff9103", "station-add5012df314", "station-dd14cfb89cbc"],
+      ];
+    }
+    const previousBytes = Buffer.from(`${JSON.stringify(pollutedPrevious, null, 2)}\n`);
+    const candidateBytes = Buffer.from(`${JSON.stringify(pollutedCandidate, null, 2)}\n`);
+    await writeFile(path.join(pollutedLegacy.sourceDir, `${PREVIOUS_ID}.json`), previousBytes);
+    await writeFile(path.join(pollutedLegacy.sourceDir, `${ARTIFACT_ID}.json`), candidateBytes);
+    pollutedLegacy.reference.sha256 = sha256(candidateBytes);
+    pollutedLegacy.reference.promotion.gatedArtifactSha256 = pollutedLegacy.reference.sha256;
+    pollutedLegacy.reference.promotion.previousArtifactSha256 = sha256(previousBytes);
+    pollutedLegacy.reference.promotion.baselineArtifactSha256 = sha256(previousBytes);
+    await rebindReceipt(pollutedLegacy, (receipt) => {
+      delete receipt.majorStopGuardPolicyVersion;
+      receipt.checks = receipt.checks.filter(({ id }) => id !== ITX_MAJOR_STOP_GUARD_CHECK_ID);
+      receipt.candidate.sha256 = pollutedLegacy.reference.sha256;
+      receipt.previous.sha256 = pollutedLegacy.reference.promotion.previousArtifactSha256;
+      receipt.baseline.sha256 = pollutedLegacy.reference.promotion.baselineArtifactSha256;
+    });
+    assert.throws(
+      () => verifyItxGatePromotion({ reference: pollutedLegacy.reference, repositoryRoot: pollutedLegacy.dir }),
+      /ITX_PROMOTION_RECEIPT_METRICS_MISMATCH/u,
+    );
+  } finally {
+    await rm(pollutedLegacy.dir, { recursive: true, force: true });
+  }
+
+  // 3. 컷오버 이전 이력 영수증에서 MAJOR_STOP_INTEGRITY가 일부만 섞여 있으면 거부한다.
+  const partialLegacy = await committedPromotion();
+  try {
+    await rebindReceipt(partialLegacy, (receipt) => {
+      delete receipt.majorStopGuardPolicyVersion;
+      receipt.checks = receipt.checks.filter(({ id, dayCd }) => !(id === ITX_MAJOR_STOP_GUARD_CHECK_ID && dayCd !== "8"));
+    });
+    assert.throws(
+      () => verifyItxGatePromotion({ reference: partialLegacy.reference, repositoryRoot: partialLegacy.dir }),
+      /ITX_PROMOTION_RECEIPT_METRICS_MISMATCH/u,
+    );
+  } finally {
+    await rm(partialLegacy.dir, { recursive: true, force: true });
+  }
+
+  // 4. 잘못된 majorStopGuardPolicyVersion은 거부한다.
+  const wrongVersion = await committedPromotion();
+  try {
+    await rebindReceipt(wrongVersion, (receipt) => {
+      receipt.majorStopGuardPolicyVersion = "itx-major-stop-guard-v0";
+    });
+    assert.throws(
+      () => verifyItxGatePromotion({ reference: wrongVersion.reference, repositoryRoot: wrongVersion.dir }),
+      /ITX_PROMOTION_RECEIPT_IDENTITY_INVALID/u,
+    );
+  } finally {
+    await rm(wrongVersion.dir, { recursive: true, force: true });
+  }
+
+  // 5. 컷오버(2026-12-26T00:00:00.000Z) 이후 영수증이 majorStopGuardPolicyVersion을 누락하면 거부한다.
+  const postCutover = await committedPromotion();
+  try {
+    const postObservedAt = "2026-12-26T01:00:00.000Z";
+    const postFreshUntil = "2027-01-02T00:00:00+09:00";
+    const cand = structuredClone(postCutover.candidate);
+    cand.observedAt = postObservedAt;
+    cand.freshUntil = postFreshUntil;
+    const compPath = path.join(postCutover.dir, postCutover.reference.completenessEvidencePath);
+    const comp = JSON.parse(await readFile(compPath, "utf8"));
+    comp.observedAt = postObservedAt;
+    const compBytes = Buffer.from(`${JSON.stringify(comp, null, 2)}\n`);
+    cand.completenessEvidenceSha256 = sha256(compBytes);
+    const candBytes = Buffer.from(`${JSON.stringify(cand, null, 2)}\n`);
+    await writeFile(compPath, compBytes);
+    await writeFile(path.join(postCutover.sourceDir, `${ARTIFACT_ID}.json`), candBytes);
+    postCutover.reference.sha256 = sha256(candBytes);
+    postCutover.reference.promotion.gatedArtifactSha256 = postCutover.reference.sha256;
+    postCutover.reference.completenessEvidenceSha256 = sha256(compBytes);
+    postCutover.reference.freshUntil = postFreshUntil;
+    await rebindReceipt(postCutover, (receipt) => {
+      delete receipt.majorStopGuardPolicyVersion;
+      receipt.checks = receipt.checks.filter(({ id }) => id !== ITX_MAJOR_STOP_GUARD_CHECK_ID);
+      receipt.candidate.observedAt = postObservedAt;
+      receipt.candidate.freshUntil = postFreshUntil;
+      receipt.candidate.sha256 = postCutover.reference.sha256;
+    });
+    assert.throws(
+      () => verifyItxGatePromotion({ reference: postCutover.reference, repositoryRoot: postCutover.dir }),
+      /ITX_PROMOTION_RECEIPT_IDENTITY_INVALID/u,
+    );
+  } finally {
+    await rm(postCutover.dir, { recursive: true, force: true });
+  }
+});
+
+test("리스크2: 정상 기준선(20261217193012194)의 무변동 다음 주 승격은 신규 게이트·원장 결속·재검증을 모두 통과한다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "itx-unchanged-rebind-gate-"));
+  try {
+    const contract = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
+    const prevRef = contract.sourceTimetableArtifact;
+    assert.equal(prevRef.artifactId, "itx-cheongchun-source-timetable-20261217193012194");
+
+    const sourceDir = path.join(dir, "tools/datapack/sources");
+    await mkdir(sourceDir, { recursive: true });
+    await mkdir(path.join(dir, "tools/datapack/release"), { recursive: true });
+    await writeFile(path.join(dir, "tools/datapack/itx-promotion-gate-policy.json"), await readFile(path.join(repositoryRoot, "tools/datapack/itx-promotion-gate-policy.json")));
+
+    const prevBytes = await readFile(path.join(repositoryRoot, prevRef.artifactPath));
+    const baselineBytes = await readFile(path.join(repositoryRoot, prevRef.promotion.baselineArtifactPath));
+    const prevCompBytes = await readFile(path.join(repositoryRoot, prevRef.completenessEvidencePath));
+    await writeFile(path.join(dir, prevRef.artifactPath), prevBytes);
+    await writeFile(path.join(dir, prevRef.promotion.baselineArtifactPath), baselineBytes);
+
+    const prevSource = JSON.parse(prevBytes);
+    const baselineSource = JSON.parse(baselineBytes);
+    const nextObservedAt = "2026-12-27T00:15:00.000Z";
+    const nextArtifactId = "itx-cheongchun-source-timetable-20261227001500000";
+    const nextFreshUntil = "2027-01-03T00:00:00+09:00";
+    const nextServiceDates = { "7": "20270102", "8": "20261228", "9": "20261227" };
+
+    const nextComp = JSON.parse(prevCompBytes);
+    nextComp.observedAt = nextObservedAt;
+    nextComp.selectedServiceDates = nextServiceDates;
+    nextComp.sourceTimetableArtifact.artifactId = nextArtifactId;
+    nextComp.sourceTimetableArtifact.freshUntil = nextFreshUntil;
+    delete nextComp.evidenceHash;
+    nextComp.evidenceHash = sha256(JSON.stringify(nextComp));
+    const nextCompBytes = Buffer.from(`${JSON.stringify(nextComp, null, 2)}\n`);
+
+    const nextCandidate = structuredClone(prevSource);
+    nextCandidate.artifactId = nextArtifactId;
+    nextCandidate.observedAt = nextObservedAt;
+    nextCandidate.freshUntil = nextFreshUntil;
+    nextCandidate.selectedServiceDates = nextServiceDates;
+    nextCandidate.completenessEvidenceSha256 = sha256(nextCompBytes);
+    delete nextCandidate.evidenceHash;
+    nextCandidate.evidenceHash = sha256(JSON.stringify(nextCandidate));
+    const nextCandidateBytes = Buffer.from(`${JSON.stringify(nextCandidate, null, 2)}\n`);
+
+    const capture = {
+      artifactKind: "provider-response-capture",
+      observedAt: nextObservedAt,
+      selectedServiceDates: nextServiceDates,
+      contentSha256: sha256("capture-20261227"),
+      records: [{ index: 0, outcome: { kind: "RESPONSE", response: { status: 200 } } }],
+    };
+    const replay = { ...nextComp, validationMode: "REPLAY", evidenceHash: sha256("replay-20261227") };
+
+    const receipt = evaluateItxPromotionGate({
+      policy: POLICY,
+      candidate: nextCandidate,
+      candidateSha256: sha256(nextCandidateBytes),
+      completeness: nextComp,
+      completenessSha256: sha256(nextCompBytes),
+      previous: prevSource,
+      previousSha256: prevRef.sha256,
+      baseline: baselineSource,
+      baselineSha256: prevRef.promotion.baselineArtifactSha256,
+      capture,
+      captureSha256: sha256("raw-20261227"),
+      replay,
+    });
+    assert.equal(receipt.status, "PASS");
+    assert.equal(receipt.majorStopGuardPolicyVersion, ITX_MAJOR_STOP_GUARD_POLICY_VERSION);
+    assert.deepEqual(receipt.blockedCheckIds, []);
+    assert.equal(receipt.checks.filter(({ id, status }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID && status === "PASS").length, 3);
+
+    const receiptBytes = itxPromotionGateReceiptBytes(receipt);
+    await writeFile(path.join(sourceDir, `${nextArtifactId}.json`), nextCandidateBytes);
+    await writeFile(path.join(sourceDir, `${nextArtifactId}-completeness-evidence.json`), nextCompBytes);
+    await writeFile(path.join(dir, itxPromotionReceiptPath(nextArtifactId)), receiptBytes);
+
+    const fullLedger = JSON.parse(await readFile(path.join(repositoryRoot, ITX_SNAPSHOT_LEDGER_RELATIVE_PATH), "utf8"));
+    const itxRows = fullLedger.filter(({ sourceId }) => sourceId === "itx-cheongchun-source-timetable");
+    const nextLedger = appendItxPromotionLedgerRow({
+      snapshots: itxRows,
+      candidate: nextCandidate,
+      candidateSha256: sha256(nextCandidateBytes),
+      receipt,
+      rawByteSize: 1024,
+      storedAt: nextObservedAt,
+      previousSource: prevSource,
+      repositoryRoot: dir,
+    });
+    assert.equal(nextLedger.at(-1).previousSnapshotId, prevRef.artifactId);
+    await writeFile(path.join(dir, ITX_SNAPSHOT_LEDGER_RELATIVE_PATH), `${JSON.stringify(nextLedger, null, 2)}\n`);
+
+    const nextReference = {
+      status: "ADMITTED",
+      admissionEligible: true,
+      artifactId: nextArtifactId,
+      artifactPath: `tools/datapack/sources/${nextArtifactId}.json`,
+      sha256: sha256(nextCandidateBytes),
+      completenessEvidencePath: `tools/datapack/sources/${nextArtifactId}-completeness-evidence.json`,
+      completenessEvidenceSha256: sha256(nextCompBytes),
+      schemaVersion: 1,
+      freshUntil: nextFreshUntil,
+      policyVersion: "itx-snapshot-anomaly-v1",
+      promotion: {
+        mode: ITX_PROMOTION_MODE_GATE_PASSED,
+        previousArtifactPath: prevRef.artifactPath,
+        previousArtifactSha256: prevRef.sha256,
+        baselineArtifactPath: prevRef.promotion.baselineArtifactPath,
+        baselineArtifactSha256: prevRef.promotion.baselineArtifactSha256,
+        gatedArtifactSha256: sha256(nextCandidateBytes),
+        gate: {
+          policyId: POLICY.policyId,
+          receiptPath: itxPromotionReceiptPath(nextArtifactId),
+          receiptSha256: sha256(receiptBytes),
+        },
+      },
+    };
+    const verified = verifyItxGatePromotion({ reference: nextReference, repositoryRoot: dir });
+    assert.equal(verified.status, "PASS");
+    assert.equal(verified.majorStopGuardPolicyVersion, ITX_MAJOR_STOP_GUARD_POLICY_VERSION);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("C1 한시 신선도 유예·격리 정책: 격리 기준선·유예 창에서만 적용되고 만료·승격 교체·오염 원천은 fail-closed로 거부한다", async () => {
+  const policy = loadItxFreshnessGracePolicy(repositoryRoot);
+  assert.ok(policy !== null, `${ITX_FRESHNESS_GRACE_POLICY_RELATIVE_PATH} 정책 파일이 있어야 한다`);
+  const isolation = policy.activeIsolation;
+  assert.equal(isolation.isolatedArtifactId, "itx-cheongchun-source-timetable-20261217193012194");
+  assert.equal(isolation.effectiveFrom, "2026-12-26T00:00:00+09:00");
+  assert.equal(isolation.graceUntil, "2026-12-28T00:00:00+09:00");
+
+  // 1. 유예 창 안(2026-12-26 10:00 KST, 2026-12-27 09:00 KST)에서는 격리 기준선에 유예 만료 시각을 적용한다.
+  for (const instant of ["2026-12-26T00:00:00+09:00", "2026-12-26T10:00:00+09:00", "2026-12-27T09:00:00+09:00", "2026-12-27T23:59:59+09:00"]) {
+    const resolved = resolveEffectiveItxFreshUntil({
+      artifactId: isolation.isolatedArtifactId,
+      artifactSha256: isolation.isolatedArtifactSha256,
+      sourceFreshUntil: isolation.isolatedSourceFreshUntil,
+      now: new Date(instant),
+      policy,
+    });
+    assert.equal(resolved.graceApplied, true, instant);
+    assert.equal(resolved.effectiveFreshUntil, "2026-12-28T00:00:00+09:00", instant);
+  }
+
+  // 2. 유예 창 이전(자연 만료 시점 2026-12-21) 및 유예 종료 시각(2026-12-28 00:00 KST) 이후는 fail-closed로 원천 freshUntil을 유지한다.
+  for (const instant of ["2026-12-21T00:00:00+09:00", "2026-12-25T23:59:59+09:00", "2026-12-28T00:00:00+09:00", "2026-12-28T09:00:00+09:00"]) {
+    const resolved = resolveEffectiveItxFreshUntil({
+      artifactId: isolation.isolatedArtifactId,
+      artifactSha256: isolation.isolatedArtifactSha256,
+      sourceFreshUntil: isolation.isolatedSourceFreshUntil,
+      now: new Date(instant),
+      policy,
+    });
+    assert.equal(resolved.graceApplied, false, instant);
+    assert.equal(resolved.effectiveFreshUntil, isolation.isolatedSourceFreshUntil, instant);
+  }
+
+  // 3. 새 정상 원천 승격(자동 해제)·해시 불일치·오염 원천(20261220184248623, 20261225181612172)에는 유예가 적용되지 않는다.
+  for (const [label, input] of [
+    ["12-27 새 정상 승격 자동 해제", { artifactId: "itx-cheongchun-source-timetable-20261227090000000", artifactSha256: "1".repeat(64), sourceFreshUntil: "2027-01-03T00:00:00+09:00" }],
+    ["sha256 불일치", { artifactId: isolation.isolatedArtifactId, artifactSha256: "0".repeat(64), sourceFreshUntil: isolation.isolatedSourceFreshUntil }],
+    ["오염 원천 20261220184248623", { artifactId: "itx-cheongchun-source-timetable-20261220184248623", artifactSha256: "d481bbba35080316daf12e2fada97d513943b0a8aa08292cdd3c353cc3ed7a2b", sourceFreshUntil: "2026-12-28T00:00:00+09:00" }],
+    ["오염 원천 20261225181612172", { artifactId: "itx-cheongchun-source-timetable-20261225181612172", artifactSha256: "2".repeat(64), sourceFreshUntil: "2027-01-01T00:00:00+09:00" }],
+  ]) {
+    const resolved = resolveEffectiveItxFreshUntil({ ...input, now: new Date("2026-12-26T10:00:00+09:00"), policy });
+    assert.equal(resolved.graceApplied, false, label);
+    assert.equal(resolved.effectiveFreshUntil, input.sourceFreshUntil, label);
+  }
+
+  // 4. 스키마 상한 검증: 72시간 초과 창·격리 대상이 오염 목록과 겹치는 정책은 거부하고 activeIsolation=null은 허용한다.
+  assert.doesNotThrow(() => parseItxFreshnessGracePolicy({ ...structuredClone(policy), activeIsolation: null }));
+  const tooLong = structuredClone(policy);
+  tooLong.activeIsolation.graceUntil = "2026-12-29T00:00:01+09:00";
+  assert.throws(() => parseItxFreshnessGracePolicy(tooLong), /ITX_FRESHNESS_GRACE_POLICY_INVALID/u);
+  const selfQuarantined = structuredClone(policy);
+  selfQuarantined.activeIsolation.quarantinedArtifactIds.push(isolation.isolatedArtifactId);
+  assert.throws(() => parseItxFreshnessGracePolicy(selfQuarantined), /ITX_FRESHNESS_GRACE_POLICY_INVALID/u);
+
+  // 5. 2026-12-27 09:00 KST 재확인 시점에도 decideItxCurrentPromotion은 자연 만료 기준으로 COLLECT를 반환해 재수집을 막지 않는다.
+  const contract = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
+  const decision = decideItxCurrentPromotion({
+    now: new Date("2026-12-27T09:00:00+09:00"),
+    contract,
+    pullRequests: [],
+    branches: [],
+    repository: "AquilaXk/easysubway",
+    limits: { pullRequests: 100 },
+  });
+  assert.equal(decision.state, "COLLECT");
+  assert.equal(decision.reason, "EXPIRED");
+  assert.equal(decision.lapsed, true);
 });

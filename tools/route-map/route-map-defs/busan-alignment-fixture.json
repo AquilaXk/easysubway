@@ -5,7 +5,7 @@
     "geometry": "tools/route-map/route-map-defs/easy-subway-busan-v3-geometry.json",
     "geometrySha256": "10424e2c8460c69f19dfc818f478460fa49d3d2812f1fc808bed38f6e8330e4c",
     "pack": "apps/mobile/assets/datapacks/capital.sqlite.gz",
-    "packSha256": "65e6e94b5440839d95a9e448fed998312ed66074b7eafac51c81c0026a993e31"
+    "packSha256": "f6cbde0580ea15687e48f53afe563fda7e131dfdf7bb3775991ff39e94dc8d3f"
   },
   "stationCount": 158,
   "unmatchedCount": 0,
