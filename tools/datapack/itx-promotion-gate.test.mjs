@@ -523,11 +523,18 @@ test("정책 한도를 넓히면 같은 입력이 통과한다 (한도가 판정
 // ---------------------------------------------------------------------------
 // 이력 재생: 실제 승인 원천 10개를 순서대로 비교한다. 정책 한도의 측정 근거다.
 // ---------------------------------------------------------------------------
-async function allSources() {
+async function allSourceEntries() {
   const names = (await readdir(SOURCES)).filter((name) => /^itx-cheongchun-source-timetable-\d{17}\.json$/u.test(name)).sort();
-  const sources = [];
-  for (const name of names) sources.push(JSON.parse(await readFile(new URL(name, SOURCES), "utf8")));
-  return sources.sort((left, right) => left.observedAt.localeCompare(right.observedAt));
+  const entries = [];
+  for (const name of names) {
+    const bytes = await readFile(new URL(name, SOURCES));
+    entries.push({ name, artifactPath: `tools/datapack/sources/${name}`, bytes, source: JSON.parse(bytes) });
+  }
+  return entries.sort((left, right) => left.source.observedAt.localeCompare(right.source.observedAt));
+}
+
+async function allSources() {
+  return (await allSourceEntries()).map(({ source }) => source);
 }
 
 // 정책 한도는 승인된 이력 앞쪽 snapshot(measuredBasis.snapshots개)에서 잰 값이다. 이후 자동 승격이 snapshot을 더해도 이 측정 근거는 바뀌지 않는다(#979).
@@ -716,21 +723,30 @@ test("CLI는 직전 원천 sha가 contract와 다르거나 인자가 잘못되�
 // ---------------------------------------------------------------------------
 const execFileAsync = promisify(execFile);
 
-async function executableFixture({ mutate, sourceArtifactPathOverride = null }) {
+async function executableFixture({ mutate, sourceEntryOverride = null }) {
   const dir = await mkdtemp(path.join(tmpdir(), "itx-gate-exec-"));
   const contractUrl = new URL("./itx-cheongchun-coverage-contract.json", import.meta.url);
   const contract = JSON.parse(await readFile(contractUrl, "utf8"));
   let reference = contract.sourceTimetableArtifact;
   let contractPath = contractUrl.pathname;
-  let current = JSON.parse(await readFile(new URL(`../../${reference.artifactPath}`, import.meta.url), "utf8"));
-  const targetArtifactPath = sourceArtifactPathOverride
-    ?? (evaluateItxMajorStopGuard({ policy: POLICY, candidate: current }).some(({ status }) => status === "BLOCK")
+  let targetEntry = sourceEntryOverride;
+  let current;
+  if (targetEntry === null) {
+    current = JSON.parse(await readFile(new URL(`../../${reference.artifactPath}`, import.meta.url), "utf8"));
+    if (
+      evaluateItxMajorStopGuard({ policy: POLICY, candidate: current }).some(({ status }) => status === "BLOCK")
       && typeof reference.promotion?.previousArtifactPath === "string"
-      ? reference.promotion.previousArtifactPath
-      : null);
-  if (targetArtifactPath !== null) {
-    const targetBytes = await readFile(new URL(`../../${targetArtifactPath}`, import.meta.url));
-    const targetSource = JSON.parse(targetBytes);
+    ) {
+      const targetBytes = await readFile(new URL(`../../${reference.promotion.previousArtifactPath}`, import.meta.url));
+      targetEntry = {
+        artifactPath: reference.promotion.previousArtifactPath,
+        bytes: targetBytes,
+        source: JSON.parse(targetBytes),
+      };
+    }
+  }
+  if (targetEntry !== null) {
+    const { artifactPath: targetArtifactPath, bytes: targetBytes, source: targetSource } = targetEntry;
     reference = {
       ...reference,
       artifactId: targetSource.artifactId,
@@ -1065,8 +1081,9 @@ test("주요역 가드 (e): 주말 15편성 오염 패턴(up 10편성 -남춘천
 });
 
 test("주요역 가드 (e-실물): 오염된 현 승격본(20261220184248623)은 델타 0이어도 게이트와 실행 파일 모두 BLOCK(종료 코드 3)한다", async () => {
-  const polluted = JSON.parse(await readFile(new URL("./sources/itx-cheongchun-source-timetable-20261220184248623.json", import.meta.url), "utf8"));
-  const checks = evaluateItxMajorStopGuard({ policy: POLICY, candidate: polluted });
+  const pollutedEntry = (await allSourceEntries()).find(({ source }) => source.artifactId === "itx-cheongchun-source-timetable-20261220184248623");
+  assert.ok(pollutedEntry, "오염된 실물 원천(itx-cheongchun-source-timetable-20261220184248623)이 sources 디렉터리에 있어야 한다");
+  const checks = evaluateItxMajorStopGuard({ policy: POLICY, candidate: pollutedEntry.source });
   assert.equal(checks.find(({ dayCd }) => dayCd === "8").status, "PASS");
   for (const dayCd of ["7", "9"]) {
     const dayCheck = checks.find(({ dayCd: day }) => day === dayCd);
@@ -1079,7 +1096,7 @@ test("주요역 가드 (e-실물): 오염된 현 승격본(20261220184248623)은
   }
   const pollutedExec = await executableFixture({
     mutate: () => {},
-    sourceArtifactPathOverride: "tools/datapack/sources/itx-cheongchun-source-timetable-20261220184248623.json",
+    sourceEntryOverride: pollutedEntry,
   });
   try {
     const result = await runExecutable(pollutedExec.argv);
