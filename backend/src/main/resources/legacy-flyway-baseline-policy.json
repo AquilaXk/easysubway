@@ -18,7 +18,7 @@
   "migrationInventorySha256": "3804403286ce87c65a79643c1022e5d1fa69b46093c4950e64987d04bd26bd74",
   "migrationDdlPolicySha256": "c464a6fb4c77a0832f8b9509dea1295db1034892fbbcf4205d563abe514600ee",
   "productionConfigSha256": "3d4a0474475db9440077a1fbf77b52ad1ce4365356dda5ed640cf47f471ab9e1",
-  "advisoryLockKey": 4960703508659600000,
+  "advisoryLockKey": 4960703508659600721,
   "resultReasons": [
     "BASELINED",
     "INVALID_ARGUMENTS",
