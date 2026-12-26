@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { evaluateItxPromotionGate, itxPromotionGateReceiptBytes, parseItxPromotionGatePolicy } from "../itx-promotion-gate.mjs";
+import { evaluateItxMajorStopGuard, evaluateItxPromotionGate, itxPromotionGateReceiptBytes, parseItxPromotionGatePolicy } from "../itx-promotion-gate.mjs";
 import { ITX_SNAPSHOT_LEDGER_RELATIVE_PATH, appendItxPromotionLedgerRow, itxPromotionReceiptPath } from "../lib/itx-promotion-authority.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
@@ -20,15 +20,34 @@ export async function createGatedPromotionRoot({ policyOverride = null } = {}) {
     await writeFile(path.join(dir, relativePath), bytes);
     return bytes;
   };
-  let sourceBytes = await copy(reference.artifactPath);
-  let completenessBytes = await copy(reference.completenessEvidencePath);
   const policyBytes = await copy("tools/datapack/itx-promotion-gate-policy.json");
   const policy = parseItxPromotionGatePolicy(JSON.parse(policyBytes));
-  const source = JSON.parse(sourceBytes);
+  let sourceBytes = await readFile(path.join(repositoryRoot, reference.artifactPath));
+  let source = JSON.parse(sourceBytes);
+  // 현재 소유자 승인 원천이 구조적 주요역 가드에 막혀 있으면(오염 기준선 보정 전 과도기) 직전 정상 게이트 원천으로 격리 픽스처를 구성한다.
+  if (evaluateItxMajorStopGuard({ policy, candidate: source }).some(({ status }) => status === "BLOCK")
+    && typeof reference.promotion?.previousArtifactPath === "string") {
+    const previousArtifactPath = reference.promotion.previousArtifactPath;
+    const previousSourceBytes = await readFile(path.join(repositoryRoot, previousArtifactPath));
+    const previousSource = JSON.parse(previousSourceBytes);
+    const previousCompletenessPath = `tools/datapack/sources/${previousSource.artifactId}-completeness-evidence.json`;
+    const previousCompletenessBytes = await readFile(path.join(repositoryRoot, previousCompletenessPath));
+    reference.artifactId = previousSource.artifactId;
+    reference.artifactPath = previousArtifactPath;
+    reference.sha256 = sha256(previousSourceBytes);
+    reference.completenessEvidencePath = previousCompletenessPath;
+    reference.completenessEvidenceSha256 = sha256(previousCompletenessBytes);
+    reference.freshUntil = previousSource.freshUntil;
+    contract.freshness.nextReviewAt = previousSource.freshUntil;
+    sourceBytes = previousSourceBytes;
+    source = previousSource;
+  }
+  await copy(reference.artifactPath);
+  let completenessBytes = await copy(reference.completenessEvidencePath);
   const completeness = JSON.parse(completenessBytes);
   const stamp = reference.artifactId.slice("itx-cheongchun-source-timetable-".length);
   const versionedTopologyPath = `tools/datapack/itx-cheongchun-topology-evidence-${stamp}.json`;
-  const topologyBytes = await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-topology-evidence.json"));
+  const topologyBytes = await readFile(path.join(repositoryRoot, versionedTopologyPath));
   const topologyEvidence = JSON.parse(topologyBytes);
 
   // 현재 승인 원천이 소유자 승인 개정(CHANGE_REVIEW_REQUIRED)이면, 후보=직전=기준선 무변동 게이트 픽스처를 만들기 위해 임시 사본만 SUPPORTED로 정규화한다.

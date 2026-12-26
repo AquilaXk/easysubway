@@ -998,3 +998,36 @@ test("다중 소유자 승인 계보 다리는 중간 파일 artifactId 불일�
     await rm(scenario.dir, { recursive: true, force: true });
   }
 });
+
+test("주요역 가드 위반 후보를 PASS 영수증으로 위조해도 verifyItxGatePromotion 재검증이 거부한다", async () => {
+  const fixture = await committedPromotion();
+  try {
+    const pollutedPrevious = structuredClone(fixture.previous);
+    const pollutedCandidate = structuredClone(fixture.candidate);
+    // 기준선·후보 모두 동일하게 오염(델타 0: 용산→춘천 백양리 정차 + 남춘천 누락)해 지표 델타는 0으로 맞춘다.
+    for (const target of [pollutedPrevious, pollutedCandidate]) {
+      target.normalizedSnapshotSets[0].sets.stopSequenceSet[0] = [
+        "8", "2001", "up", ["station-8aa315864466", "station-4f6045ff9103", "station-add5012df314", "station-dd14cfb89cbc"],
+      ];
+    }
+    const previousBytes = Buffer.from(`${JSON.stringify(pollutedPrevious, null, 2)}\n`);
+    const candidateBytes = Buffer.from(`${JSON.stringify(pollutedCandidate, null, 2)}\n`);
+    await writeFile(path.join(fixture.sourceDir, `${PREVIOUS_ID}.json`), previousBytes);
+    await writeFile(path.join(fixture.sourceDir, `${ARTIFACT_ID}.json`), candidateBytes);
+    fixture.reference.sha256 = sha256(candidateBytes);
+    fixture.reference.promotion.gatedArtifactSha256 = fixture.reference.sha256;
+    fixture.reference.promotion.previousArtifactSha256 = sha256(previousBytes);
+    fixture.reference.promotion.baselineArtifactSha256 = sha256(previousBytes);
+    await rebindReceipt(fixture, (receipt) => {
+      receipt.candidate.sha256 = fixture.reference.sha256;
+      receipt.previous.sha256 = fixture.reference.promotion.previousArtifactSha256;
+      receipt.baseline.sha256 = fixture.reference.promotion.baselineArtifactSha256;
+    });
+    assert.throws(
+      () => verifyItxGatePromotion({ reference: fixture.reference, repositoryRoot: fixture.dir }),
+      /ITX_PROMOTION_RECEIPT_METRICS_MISMATCH/u,
+    );
+  } finally {
+    await rm(fixture.dir, { recursive: true, force: true });
+  }
+});

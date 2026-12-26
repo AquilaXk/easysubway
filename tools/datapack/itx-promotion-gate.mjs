@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { parseProviderResponseCapture } from "./provider-response-capture.mjs";
+import { ITX_CORRIDOR } from "./lib/korail-itx-common.mjs";
 import { isObject } from "../lib/is-object.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -32,6 +33,42 @@ const LIMIT_KEYS = [
   "tripMembershipDeltaPermille",
 ].sort(codepointCompare);
 const SHA256 = /^[0-9a-f]{64}$/u;
+export const ITX_MAJOR_STOP_GUARD_CHECK_ID = "MAJOR_STOP_INTEGRITY";
+const CORRIDOR_STATION_BY_NAME = new Map(ITX_CORRIDOR.map((station) => [station.nameKo, station]));
+const BAEKYANGRI_STATION = CORRIDOR_STATION_BY_NAME.get("백양리");
+const NAMCHUNCHEON_STATION = CORRIDOR_STATION_BY_NAME.get("남춘천");
+const GAPYEONG_STATION = CORRIDOR_STATION_BY_NAME.get("가평");
+if (!BAEKYANGRI_STATION || !NAMCHUNCHEON_STATION || !GAPYEONG_STATION
+  || !(GAPYEONG_STATION.corridorSequence < BAEKYANGRI_STATION.corridorSequence
+    && BAEKYANGRI_STATION.corridorSequence < NAMCHUNCHEON_STATION.corridorSequence)) {
+  throw new Error("ITX_MAJOR_STOP_GUARD_CORRIDOR_INVALID");
+}
+export const ITX_MAJOR_STOP_GUARD_REASON_CODES = Object.freeze({
+  missingNamchuncheonAfterBaekyangri: "ITX_MAJOR_STOP_MISSING_NAMCHUNCHEON_AFTER_BAEKYANGRI",
+  missingGapyeongAfterBaekyangri: "ITX_MAJOR_STOP_MISSING_GAPYEONG_AFTER_BAEKYANGRI",
+  unknownDirectionAtBaekyangri: "ITX_MAJOR_STOP_UNKNOWN_DIRECTION_AT_BAEKYANGRI",
+  sequenceMissing: "ITX_MAJOR_STOP_SEQUENCE_MISSING",
+  sequenceInvalid: "ITX_MAJOR_STOP_SEQUENCE_INVALID",
+});
+export const ITX_MAJOR_STOP_GUARD_RULES = Object.freeze([
+  Object.freeze({
+    // 용산→춘천(corridorSequence 증가): 백양리(23) 정차 편성은 진행방향 직후 주요역 남춘천(26)에도 정차해야 한다.
+    directionId: "up",
+    triggerStationId: BAEKYANGRI_STATION.canonicalStationId,
+    requiredStationId: NAMCHUNCHEON_STATION.canonicalStationId,
+    reasonCode: ITX_MAJOR_STOP_GUARD_REASON_CODES.missingNamchuncheonAfterBaekyangri,
+  }),
+  Object.freeze({
+    // 춘천→용산(corridorSequence 감소): 백양리(23) 정차 편성은 진행방향 직후 주요역 가평(21)에도 정차해야 한다.
+    directionId: "down",
+    triggerStationId: BAEKYANGRI_STATION.canonicalStationId,
+    requiredStationId: GAPYEONG_STATION.canonicalStationId,
+    reasonCode: ITX_MAJOR_STOP_GUARD_REASON_CODES.missingGapyeongAfterBaekyangri,
+  }),
+]);
+const ITX_MAJOR_STOP_GUARD_RULE_BY_DIRECTION = new Map(
+  ITX_MAJOR_STOP_GUARD_RULES.map((rule) => [rule.directionId, rule]),
+);
 
 function policyInvalid(detail) {
   throw new Error(`ITX_PROMOTION_GATE_POLICY_INVALID: ${detail}`);
@@ -197,7 +234,81 @@ function hasCompletenessFetchFailureCode(completeness) {
 }
 
 /**
- * 커밋된 파일만으로 다시 계산할 수 있는 결속·수집 오류 check(후보, 완전성 증거).
+ * 후보 자체의 구조적 주요역 정차 정합성을 검증한다(직전 기준선이 이미 오염돼 델타가 0이어도 차단한다).
+ * 방향 판정은 기존 수집기 관례(directionId: 용산→춘천 "up", 춘천→용산 "down"; corridorSequence 단조 순서)를 따른다.
+ */
+export function evaluateItxMajorStopGuard({ policy, candidate }) {
+  const currentByDay = daySetsOf(candidate);
+  const checks = [];
+  for (const dayCd of policy.dayCds) {
+    const current = currentByDay.get(dayCd);
+    const violations = [];
+    if (!Array.isArray(current?.stopSequenceSet)) {
+      violations.push({
+        trainNumber: null,
+        directionId: null,
+        triggerStationId: null,
+        requiredStationId: null,
+        reasonCode: ITX_MAJOR_STOP_GUARD_REASON_CODES.sequenceMissing,
+      });
+    } else {
+      for (const entry of current.stopSequenceSet) {
+        if (!Array.isArray(entry) || entry.length !== 4
+          || typeof entry[1] !== "string" || typeof entry[2] !== "string" || !Array.isArray(entry[3])) {
+          violations.push({
+            trainNumber: typeof entry?.[1] === "string" ? entry[1] : null,
+            directionId: typeof entry?.[2] === "string" ? entry[2] : null,
+            triggerStationId: null,
+            requiredStationId: null,
+            reasonCode: ITX_MAJOR_STOP_GUARD_REASON_CODES.sequenceInvalid,
+          });
+          continue;
+        }
+        const [, trainNumber, directionId, stationIds] = entry;
+        const triggerIndex = stationIds.indexOf(BAEKYANGRI_STATION.canonicalStationId);
+        if (triggerIndex === -1) continue;
+        const rule = ITX_MAJOR_STOP_GUARD_RULE_BY_DIRECTION.get(directionId);
+        if (!rule) {
+          violations.push({
+            trainNumber,
+            directionId,
+            triggerStationId: BAEKYANGRI_STATION.canonicalStationId,
+            requiredStationId: null,
+            reasonCode: ITX_MAJOR_STOP_GUARD_REASON_CODES.unknownDirectionAtBaekyangri,
+          });
+          continue;
+        }
+        const requiredIndex = stationIds.indexOf(rule.requiredStationId);
+        if (requiredIndex <= triggerIndex) {
+          violations.push({
+            trainNumber,
+            directionId,
+            triggerStationId: rule.triggerStationId,
+            requiredStationId: rule.requiredStationId,
+            reasonCode: rule.reasonCode,
+          });
+        }
+      }
+    }
+    violations.sort((left, right) => (
+      codepointCompare(left.trainNumber ?? "", right.trainNumber ?? "")
+      || codepointCompare(left.directionId ?? "", right.directionId ?? "")
+      || codepointCompare(left.reasonCode, right.reasonCode)
+    ));
+    const reasonCodes = [...new Set(violations.map(({ reasonCode }) => reasonCode))].sort(codepointCompare);
+    checks.push(check(
+      ITX_MAJOR_STOP_GUARD_CHECK_ID,
+      dayCd,
+      violations.length > 0,
+      { violationCount: violations.length, reasonCodes, violations },
+      { violationCount: 0 },
+    ));
+  }
+  return checks;
+}
+
+/**
+ * 커밋된 파일만으로 다시 계산할 수 있는 결속·수집 오류·구조 가드 check(후보, 완전성 증거).
  * raw provider capture·오프라인 replay는 저장소에 남지 않아 다시 계산할 수 없다. 그 check(SOURCE_BINDING·FETCH_ERRORS)는
  * 승격 시점에 한 번 계산한 결과만 영수증에 남는다. CI의 재검증(verifyItxGatePromotion)은 이 함수의 결과를 영수증과 대조한다.
  */
@@ -233,6 +344,7 @@ export function evaluateItxPromotionCommittedChecks({ policy, candidate, candida
   return [
     check("COMMITTED_BINDING", null, binding.length > 0, { failures: binding }, {}),
     check("COMMITTED_FETCH", null, fetch.length > 0, { failures: fetch }, {}),
+    ...evaluateItxMajorStopGuard({ policy, candidate }),
   ];
 }
 

@@ -7,12 +7,16 @@ import test from "node:test";
 import { promisify } from "node:util";
 
 import {
+  ITX_MAJOR_STOP_GUARD_CHECK_ID,
+  ITX_MAJOR_STOP_GUARD_REASON_CODES,
   ITX_PROMOTION_GATE_POLICY_ID,
+  evaluateItxMajorStopGuard,
   evaluateItxPromotionGate,
   evaluateItxPromotionMetrics,
   parseItxPromotionGatePolicy,
   runItxPromotionGateCli,
 } from "./itx-promotion-gate.mjs";
+import { ITX_CORRIDOR } from "./lib/korail-itx-common.mjs";
 import {
   ITX_PROMOTION_MODE_OWNER_APPROVED,
   hasCurrentItxPromotionIdentity,
@@ -712,11 +716,34 @@ test("CLI는 직전 원천 sha가 contract와 다르거나 인자가 잘못되�
 // ---------------------------------------------------------------------------
 const execFileAsync = promisify(execFile);
 
-async function executableFixture({ mutate }) {
+async function executableFixture({ mutate, sourceArtifactPathOverride = null }) {
   const dir = await mkdtemp(path.join(tmpdir(), "itx-gate-exec-"));
-  const contract = JSON.parse(await readFile(new URL("./itx-cheongchun-coverage-contract.json", import.meta.url), "utf8"));
-  const reference = contract.sourceTimetableArtifact;
-  const current = JSON.parse(await readFile(new URL(`../../${reference.artifactPath}`, import.meta.url), "utf8"));
+  const contractUrl = new URL("./itx-cheongchun-coverage-contract.json", import.meta.url);
+  const contract = JSON.parse(await readFile(contractUrl, "utf8"));
+  let reference = contract.sourceTimetableArtifact;
+  let contractPath = contractUrl.pathname;
+  let current = JSON.parse(await readFile(new URL(`../../${reference.artifactPath}`, import.meta.url), "utf8"));
+  const targetArtifactPath = sourceArtifactPathOverride
+    ?? (evaluateItxMajorStopGuard({ policy: POLICY, candidate: current }).some(({ status }) => status === "BLOCK")
+      && typeof reference.promotion?.previousArtifactPath === "string"
+      ? reference.promotion.previousArtifactPath
+      : null);
+  if (targetArtifactPath !== null) {
+    const targetBytes = await readFile(new URL(`../../${targetArtifactPath}`, import.meta.url));
+    const targetSource = JSON.parse(targetBytes);
+    reference = {
+      ...reference,
+      artifactId: targetSource.artifactId,
+      artifactPath: targetArtifactPath,
+      sha256: sha256(targetBytes),
+      completenessEvidencePath: `tools/datapack/sources/${targetSource.artifactId}-completeness-evidence.json`,
+      completenessEvidenceSha256: targetSource.completenessEvidenceSha256,
+      freshUntil: targetSource.freshUntil,
+    };
+    current = targetSource;
+    contractPath = path.join(dir, "coverage-contract.json");
+    await writeFile(contractPath, JSON.stringify({ ...contract, sourceTimetableArtifact: reference }, null, 2));
+  }
   const completeness = JSON.parse(await readFile(new URL(`../../${reference.completenessEvidencePath}`, import.meta.url), "utf8"));
   // 현재 승인 원천이 소유자 승인(CHANGE_REVIEW_REQUIRED)이어도 직전 원천과 동일한 다음 수집은 무변동(SUPPORTED)이다.
   delete completeness.failureStage;
@@ -742,7 +769,7 @@ async function executableFixture({ mutate }) {
     completeness: path.join(dir, "completeness.json"),
     capture: path.join(dir, "capture.json"),
     replay: path.join(dir, "replay.json"),
-    "coverage-contract": new URL("./itx-cheongchun-coverage-contract.json", import.meta.url).pathname,
+    "coverage-contract": contractPath,
     policy: new URL("./itx-promotion-gate-policy.json", import.meta.url).pathname,
     output: path.join(dir, "receipt.json"),
   };
@@ -901,5 +928,204 @@ test("ZERO_TOLERANCE SNAPSHOT_DIFF 표지는 수집 오류(COMMITTED_FETCH·FETC
     assert.equal(receipt.status, "BLOCK", label);
     assert.ok(receipt.blockedCheckIds.includes("COMMITTED_FETCH"), label);
     assert.ok(receipt.blockedCheckIds.includes("FETCH_ERRORS"), label);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 주요역 누락·치환 구조 가드 (백양리 임시정차 편성의 진행방향 직후 주요역 필수 정차)
+// ---------------------------------------------------------------------------
+const CORRIDOR_BY_NAME = new Map(ITX_CORRIDOR.map((station) => [station.nameKo, station.canonicalStationId]));
+const YONGSAN = CORRIDOR_BY_NAME.get("용산");
+const CHEONGRYANGNI = CORRIDOR_BY_NAME.get("청량리");
+const PYEONGNAE = CORRIDOR_BY_NAME.get("평내호평");
+const GAPYEONG = CORRIDOR_BY_NAME.get("가평");
+const BAEKYANGRI = CORRIDOR_BY_NAME.get("백양리");
+const GANGCHON = CORRIDOR_BY_NAME.get("강촌");
+const NAMCHUNCHEON = CORRIDOR_BY_NAME.get("남춘천");
+const CHUNCHEON = CORRIDOR_BY_NAME.get("춘천");
+
+function gateInputWithSameBaseline(mutate) {
+  // 기준선(previous)과 후보(candidate)를 동일하게 변형해 델타 0(이미 오염된 기준선) 상황을 만든다.
+  const input = gateInput({ mutate }, { mutate });
+  return input;
+}
+
+test("주요역 가드 (a): 용산→춘천(up) 백양리 정차 + 남춘천 누락은 기준선 델타 0이어도 차단된다", () => {
+  const mutate = ({ sets }) => {
+    sets["8"].stopSequenceSet[0] = ["8", "2001", "up", [YONGSAN, CHEONGRYANGNI, GAPYEONG, BAEKYANGRI, GANGCHON, CHUNCHEON]];
+  };
+  const receipt = evaluateItxPromotionGate(gateInputWithSameBaseline(mutate));
+  assert.equal(receipt.status, "BLOCK");
+  assert.deepEqual(receipt.blockedCheckIds, [`${ITX_MAJOR_STOP_GUARD_CHECK_ID}:8`]);
+  const guardCheck = receipt.checks.find(({ id, dayCd }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID && dayCd === "8");
+  assert.equal(guardCheck.status, "BLOCK");
+  assert.equal(guardCheck.observed.violationCount, 1);
+  assert.deepEqual(guardCheck.observed.reasonCodes, [ITX_MAJOR_STOP_GUARD_REASON_CODES.missingNamchuncheonAfterBaekyangri]);
+  assert.deepEqual(guardCheck.observed.violations, [{
+    trainNumber: "2001",
+    directionId: "up",
+    triggerStationId: BAEKYANGRI,
+    requiredStationId: NAMCHUNCHEON,
+    reasonCode: ITX_MAJOR_STOP_GUARD_REASON_CODES.missingNamchuncheonAfterBaekyangri,
+  }]);
+});
+
+test("주요역 가드 (b): 춘천→용산(down) 백양리 정차 + 가평 누락은 기준선 델타 0이어도 차단된다", () => {
+  const mutate = ({ sets }) => {
+    sets["7"].stopSequenceSet[0] = ["7", "2066", "down", [CHUNCHEON, NAMCHUNCHEON, GANGCHON, BAEKYANGRI, PYEONGNAE, CHEONGRYANGNI, YONGSAN]];
+  };
+  const receipt = evaluateItxPromotionGate(gateInputWithSameBaseline(mutate));
+  assert.equal(receipt.status, "BLOCK");
+  assert.deepEqual(receipt.blockedCheckIds, [`${ITX_MAJOR_STOP_GUARD_CHECK_ID}:7`]);
+  const guardCheck = receipt.checks.find(({ id, dayCd }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID && dayCd === "7");
+  assert.equal(guardCheck.status, "BLOCK");
+  assert.equal(guardCheck.observed.violationCount, 1);
+  assert.deepEqual(guardCheck.observed.reasonCodes, [ITX_MAJOR_STOP_GUARD_REASON_CODES.missingGapyeongAfterBaekyangri]);
+  assert.deepEqual(guardCheck.observed.violations, [{
+    trainNumber: "2066",
+    directionId: "down",
+    triggerStationId: BAEKYANGRI,
+    requiredStationId: GAPYEONG,
+    reasonCode: ITX_MAJOR_STOP_GUARD_REASON_CODES.missingGapyeongAfterBaekyangri,
+  }]);
+});
+
+test("주요역 가드 (c): 백양리·남춘천·가평에 모두 정차하면 양방향(up/down) 모두 통과한다", () => {
+  const mutate = ({ sets }) => {
+    sets["7"].stopSequenceSet[0] = ["7", "2057", "up", [YONGSAN, CHEONGRYANGNI, GAPYEONG, BAEKYANGRI, GANGCHON, NAMCHUNCHEON, CHUNCHEON]];
+    sets["7"].stopSequenceSet[1] = ["7", "2066", "down", [CHUNCHEON, NAMCHUNCHEON, GANGCHON, BAEKYANGRI, GAPYEONG, CHEONGRYANGNI, YONGSAN]];
+    sets["9"].stopSequenceSet[0] = ["9", "2057", "up", [YONGSAN, CHEONGRYANGNI, GAPYEONG, BAEKYANGRI, NAMCHUNCHEON, CHUNCHEON]];
+    sets["9"].stopSequenceSet[1] = ["9", "2066", "down", [CHUNCHEON, NAMCHUNCHEON, BAEKYANGRI, GAPYEONG, CHEONGRYANGNI, YONGSAN]];
+  };
+  const receipt = evaluateItxPromotionGate(gateInputWithSameBaseline(mutate));
+  assert.equal(receipt.status, "PASS");
+  assert.deepEqual(receipt.blockedCheckIds, []);
+  for (const dayCd of ["8", "7", "9"]) {
+    const guardCheck = receipt.checks.find(({ id, dayCd: day }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID && day === dayCd);
+    assert.equal(guardCheck.status, "PASS");
+    assert.equal(guardCheck.observed.violationCount, 0);
+    assert.deepEqual(guardCheck.observed.reasonCodes, []);
+    assert.deepEqual(guardCheck.observed.violations, []);
+  }
+});
+
+test("주요역 가드 (d): 백양리 무정차 편성은 남춘천·가평 정차 여부와 무관하게 이 가드로 차단되지 않는다", () => {
+  const mutate = ({ sets }) => {
+    sets["8"].stopSequenceSet[0] = ["8", "2001", "up", [YONGSAN, CHEONGRYANGNI, PYEONGNAE, GANGCHON, CHUNCHEON]];
+    sets["8"].stopSequenceSet[1] = ["8", "2002", "down", [CHUNCHEON, NAMCHUNCHEON, PYEONGNAE, CHEONGRYANGNI, YONGSAN]];
+    sets["8"].stopSequenceSet[2] = ["8", "2003", "up", [YONGSAN, CHEONGRYANGNI, GAPYEONG, NAMCHUNCHEON, CHUNCHEON]];
+    sets["8"].stopSequenceSet[3] = ["8", "2004", "down", [CHUNCHEON, NAMCHUNCHEON, GAPYEONG, CHEONGRYANGNI, YONGSAN]];
+  };
+  const receipt = evaluateItxPromotionGate(gateInputWithSameBaseline(mutate));
+  assert.equal(receipt.status, "PASS");
+  assert.deepEqual(receipt.blockedCheckIds, []);
+  const guardCheck = receipt.checks.find(({ id, dayCd }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID && dayCd === "8");
+  assert.equal(guardCheck.status, "PASS");
+  assert.equal(guardCheck.observed.violationCount, 0);
+});
+
+test("주요역 가드 (e): 주말 15편성 오염 패턴(up 10편성 -남춘천/+백양리, down 5편성 -가평/+백양리)을 델타 0 픽스처로 재현하면 차단된다", () => {
+  const upTrains = ["2057", "2061", "2063", "2067", "2071", "2073", "2077", "2079", "2081", "2083"];
+  const downTrains = ["2066", "2072", "2080", "2084", "2086"];
+  const mutate = ({ sets }) => {
+    for (const dayCd of ["7", "9"]) {
+      upTrains.forEach((train, index) => {
+        sets[dayCd].stopSequenceSet[index] = [
+          dayCd, train, "up", [YONGSAN, CHEONGRYANGNI, PYEONGNAE, GAPYEONG, BAEKYANGRI, GANGCHON, CHUNCHEON],
+        ];
+      });
+      downTrains.forEach((train, index) => {
+        sets[dayCd].stopSequenceSet[upTrains.length + index] = [
+          dayCd, train, "down", [CHUNCHEON, NAMCHUNCHEON, GANGCHON, BAEKYANGRI, PYEONGNAE, CHEONGRYANGNI, YONGSAN],
+        ];
+      });
+    }
+  };
+  const receipt = evaluateItxPromotionGate(gateInputWithSameBaseline(mutate));
+  assert.equal(receipt.status, "BLOCK");
+  assert.deepEqual(receipt.blockedCheckIds, [`${ITX_MAJOR_STOP_GUARD_CHECK_ID}:7`, `${ITX_MAJOR_STOP_GUARD_CHECK_ID}:9`]);
+  assert.equal(receipt.checks.find(({ id, dayCd }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID && dayCd === "8").status, "PASS");
+  for (const dayCd of ["7", "9"]) {
+    const guardCheck = receipt.checks.find(({ id, dayCd: day }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID && day === dayCd);
+    assert.equal(guardCheck.status, "BLOCK");
+    assert.equal(guardCheck.observed.violationCount, 15);
+    assert.deepEqual(guardCheck.observed.reasonCodes, [
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.missingGapyeongAfterBaekyangri,
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.missingNamchuncheonAfterBaekyangri,
+    ]);
+    assert.equal(
+      guardCheck.observed.violations.filter((v) => v.reasonCode === ITX_MAJOR_STOP_GUARD_REASON_CODES.missingNamchuncheonAfterBaekyangri).length,
+      10,
+    );
+    assert.equal(
+      guardCheck.observed.violations.filter((v) => v.reasonCode === ITX_MAJOR_STOP_GUARD_REASON_CODES.missingGapyeongAfterBaekyangri).length,
+      5,
+    );
+  }
+});
+
+test("주요역 가드 (e-실물): 오염된 현 승격본(20261220184248623)은 델타 0이어도 게이트와 실행 파일 모두 BLOCK(종료 코드 3)한다", async () => {
+  const polluted = JSON.parse(await readFile(new URL("./sources/itx-cheongchun-source-timetable-20261220184248623.json", import.meta.url), "utf8"));
+  const checks = evaluateItxMajorStopGuard({ policy: POLICY, candidate: polluted });
+  assert.equal(checks.find(({ dayCd }) => dayCd === "8").status, "PASS");
+  for (const dayCd of ["7", "9"]) {
+    const dayCheck = checks.find(({ dayCd: day }) => day === dayCd);
+    assert.equal(dayCheck.status, "BLOCK");
+    assert.equal(dayCheck.observed.violationCount, 15);
+    assert.deepEqual(dayCheck.observed.reasonCodes, [
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.missingGapyeongAfterBaekyangri,
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.missingNamchuncheonAfterBaekyangri,
+    ]);
+  }
+  const pollutedExec = await executableFixture({
+    mutate: () => {},
+    sourceArtifactPathOverride: "tools/datapack/sources/itx-cheongchun-source-timetable-20261220184248623.json",
+  });
+  try {
+    const result = await runExecutable(pollutedExec.argv);
+    assert.equal(result.code, 3, result.stderr);
+    assert.match(result.stderr, /ITX promotion gate BLOCK: .*blocked=MAJOR_STOP_INTEGRITY:7,MAJOR_STOP_INTEGRITY:9/u);
+    const receipt = JSON.parse(await readFile(pollutedExec.files.output, "utf8"));
+    assert.equal(receipt.status, "BLOCK");
+    assert.deepEqual(receipt.blockedCheckIds, ["MAJOR_STOP_INTEGRITY:7", "MAJOR_STOP_INTEGRITY:9"]);
+  } finally {
+    await rm(pollutedExec.dir, { recursive: true, force: true });
+  }
+});
+
+test("주요역 가드: 알 수 없는 방향·역순 정차·stopSequenceSet 누락/손상은 fail-closed로 차단한다", () => {
+  const cases = [
+    [
+      "unknown direction",
+      ({ sets }) => { sets["8"].stopSequenceSet[0] = ["8", "2001", "sideways", [YONGSAN, BAEKYANGRI, NAMCHUNCHEON]]; },
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.unknownDirectionAtBaekyangri,
+    ],
+    [
+      "up reversed order (남춘천 before 백양리)",
+      ({ sets }) => { sets["8"].stopSequenceSet[0] = ["8", "2001", "up", [YONGSAN, NAMCHUNCHEON, BAEKYANGRI, CHUNCHEON]]; },
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.missingNamchuncheonAfterBaekyangri,
+    ],
+    [
+      "down reversed order (가평 before 백양리)",
+      ({ sets }) => { sets["8"].stopSequenceSet[0] = ["8", "2002", "down", [CHUNCHEON, GAPYEONG, BAEKYANGRI, YONGSAN]]; },
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.missingGapyeongAfterBaekyangri,
+    ],
+    [
+      "malformed stopSequenceSet entry",
+      ({ sets }) => { sets["8"].stopSequenceSet[0] = ["8", "2001", "up"]; },
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.sequenceInvalid,
+    ],
+    [
+      "missing stopSequenceSet",
+      ({ sets }) => { delete sets["8"].stopSequenceSet; },
+      ITX_MAJOR_STOP_GUARD_REASON_CODES.sequenceMissing,
+    ],
+  ];
+  for (const [label, mutate, expectedReason] of cases) {
+    const candidate = snapshot("candidate", { mutate });
+    const checks = evaluateItxMajorStopGuard({ policy: POLICY, candidate });
+    const day8 = checks.find(({ dayCd }) => dayCd === "8");
+    assert.equal(day8.status, "BLOCK", label);
+    assert.ok(day8.observed.reasonCodes.includes(expectedReason), label);
   }
 });
