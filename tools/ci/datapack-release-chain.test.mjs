@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,8 +12,12 @@ import {
   ChainError,
   DEFAULT_PROMOTION_ISSUE_REF,
   PROMOTION_ISSUE_REF,
+  CANDIDATE_BOUND_PATHS,
+  CANDIDATE_BOUND_PATHSPECS,
+  CANDIDATE_BOUND_PREFIXES,
   buildContext,
   deployStage,
+  isCandidateBoundPath,
   hubGatesStage,
   parseChainCliArgs,
   publishStage,
@@ -80,6 +87,16 @@ class World {
     this.nextId = 9000;
     this.calls = [];
     this.cancelled = [];
+    this.trees = new Map();
+  }
+
+  setTree(sha, entries = [], { truncated = false } = {}) {
+    const normalized = Array.isArray(entries)
+      ? entries.map((value) => (typeof value === "string"
+        ? { path: value, type: "blob", sha: createHash("sha1").update(value).digest("hex") }
+        : value))
+      : Object.entries(entries).map(([value, digest]) => ({ path: value, type: "blob", sha: digest }));
+    this.trees.set(sha, { tree: normalized, truncated });
   }
 
   now() { return this.clock; }
@@ -105,6 +122,9 @@ class World {
     }
     if ((match = /^repos\/([^/]+\/[^/]+)\/actions\/workflows\/([^/]+)\/runs$/u.exec(pathPart))) {
       return { workflow_runs: [...(this.runs.get(`${match[1]}|${match[2]}`) ?? [])] };
+    }
+    if ((match = /^repos\/([^/]+\/[^/]+)\/git\/trees\/([a-f0-9]+)$/u.exec(pathPart))) {
+      return this.trees.get(match[2]) ?? { tree: [], truncated: false };
     }
     if ((match = /^repos\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/artifacts$/u.exec(pathPart))) {
       const name = new URLSearchParams(endpoint.split("?")[1] ?? "").get("name");
@@ -364,16 +384,67 @@ test("발행: main이 RC 커밋 그대로일 때 저장소 파일 기반 modeArg
   assert.deepEqual(state.publish.finalArtifact, { id: state.publish.runId * 10, name: `easysubway-datapacks-${RC_SHA}`, digest: digest("f"), sha256: "f".repeat(64) });
 });
 
-test("발행: data main이 RC 이후 움직였으면 dispatch 없이 CHAIN_MAIN_MOVED로 실패한다", async () => {
+test("발행: data main이 RC 이후 후보 결속 파일을 바꾸면 dispatch 없이 CHAIN_MAIN_MOVED로 실패한다", async () => {
   const { world, publishContext } = publishWorld();
   const movedSha = "9".repeat(40);
   world.refs[DATA] = movedSha;
+  world.setTree(RC_SHA, []);
+  world.setTree(movedSha, ["tools/datapack/release/candidate-build-spec.json"]);
   await assert.rejects(publishStage(publishContext(), afterHub()), (error) => {
     assert.ok(error instanceof ChainError);
     assert.equal(error.code, "CHAIN_MAIN_MOVED");
     assert.match(error.detail, new RegExp(`main=${movedSha}`, "u"));
+    assert.match(error.detail, /candidate files changed/u);
     return true;
   });
+  assert.equal(world.dispatches.length, 0);
+});
+
+test("발행: data main이 RC 이후 움직여도 후보 결속 파일이 그대로면 같은 후보 artifact를 발행한다", async () => {
+  const { world, publishContext } = publishWorld();
+  const movedSha = "9".repeat(40);
+  world.refs[DATA] = movedSha;
+  world.setTree(RC_SHA, []);
+  world.setTree(movedSha, ["apps/server/src/index.ts", "docs/notes.md"]);
+  const state = await publishStage(publishContext(), afterHub());
+  assert.equal(state.publish.sha, movedSha);
+  assert.equal(world.dispatches.length, 1);
+  assert.ok(world.calls.some((call) => call.endpoint.startsWith(`repos/${DATA}/git/trees/${RC_SHA}?recursive=1`)));
+  assert.ok(world.calls.some((call) => call.endpoint.startsWith(`repos/${DATA}/git/trees/${movedSha}?recursive=1`)));
+  assert.equal(world.calls.some((call) => call.endpoint.includes("/compare/")), false);
+});
+
+test("발행: 후보 결속 경로의 rename·다른 blob·추가/누락은 main 이동으로 거부하고, 트리 절단은 fail-closed다", async () => {
+  const movedSha = "9".repeat(40);
+  for (const [label, from, to] of [
+    ["rename out of bound paths", ["tools/datapack/release/hash-evidence.json"], ["tools/datapack/release/hash-evidence-renamed.json"]],
+    ["rename into bound path", ["docs/notes.md"], ["tools/datapack/release/nationwide-candidate-preparation.json"]],
+    ["bound path blob changed", { "tools/datapack/source-inventory.json": "1".repeat(40) }, { "tools/datapack/source-inventory.json": "2".repeat(40) }],
+    ["bound path added", [], ["release/product-gates/route-edge-evaluation-policy.json"]],
+  ]) {
+    const { world, publishContext } = publishWorld();
+    world.refs[DATA] = movedSha;
+    world.setTree(RC_SHA, from);
+    world.setTree(movedSha, to);
+    await rejectsWith(publishStage(publishContext(), afterHub()), "CHAIN_MAIN_MOVED");
+    assert.equal(world.dispatches.length, 0, label);
+  }
+  const truncated = publishWorld();
+  truncated.world.refs[DATA] = movedSha;
+  truncated.world.setTree(RC_SHA, []);
+  truncated.world.setTree(movedSha, ["apps/server/src/index.ts"], { truncated: true });
+  await rejectsWith(publishStage(truncated.publishContext(), afterHub()), "GITHUB_RESPONSE_INVALID");
+  assert.equal(truncated.world.dispatches.length, 0);
+});
+
+test("발행: modeArgs 사용자 지정 build spec·release request 경로도 후보 결속 비교에 포함한다", async () => {
+  const movedSha = "9".repeat(40);
+  const { world, publishContext } = publishWorld();
+  world.refs[DATA] = movedSha;
+  world.setTree(RC_SHA, []);
+  world.setTree(movedSha, ["tools/datapack/release/custom-build-spec.json"]);
+  const custom = modeArgsFor({ buildSpecPath: "tools/datapack/release/custom-build-spec.json" });
+  await rejectsWith(publishStage(publishContext({ readModeArgs: custom }), afterHub()), "CHAIN_MAIN_MOVED");
   assert.equal(world.dispatches.length, 0);
 });
 
@@ -390,11 +461,21 @@ test("발행: 발행 run 실패·FINAL artifact 없음·공개 manifest 불일�
   publish = publishWorld({ manifest: { releaseSequence: 130, expiresAt: "2026-10-09T12:30:00.000Z" } });
   await rejectsWith(publishStage(publish.publishContext(), afterHub()), "PUBLISH_MANIFEST_EXPIRING");
 
-  // 검증한 RC 커밋이 아닌 main으로 시작된 발행 run은 취소하고 실패한다.
+  // 검증한 RC 커밋이 아닌 main으로 시작됐고 그 사이 후보 결속 파일이 바뀐 발행 run은 취소하고 실패한다.
   publish = publishWorld({ behavior: () => ({ head_sha: "9".repeat(40) }) });
+  publish.world.setTree(RC_SHA, []);
+  publish.world.setTree("9".repeat(40), ["build/contracts/datapack/candidate-input-manifest.json"]);
   await rejectsWith(publishStage(publish.publishContext(), afterHub()), "CHAIN_MAIN_MOVED");
   assert.equal(publish.world.cancelled.length, 1);
   assert.equal(publish.world.cancelled[0].repo, DATA);
+
+  // 검증한 RC 커밋이 아닌 main으로 시작됐어도 후보 결속 파일이 그대로면 같은 후보 artifact를 발행한다.
+  publish = publishWorld({ behavior: () => ({ head_sha: "9".repeat(40) }) });
+  publish.world.setTree(RC_SHA, []);
+  publish.world.setTree("9".repeat(40), ["apps/server/src/index.ts"]);
+  const movedState = await publishStage(publish.publishContext(), afterHub());
+  assert.equal(movedState.publish.sha, "9".repeat(40));
+  assert.equal(publish.world.cancelled.length, 0);
 
   const missingPromotion = publishWorld();
   await rejectsWith(publishStage(missingPromotion.publishContext(), { ...afterHub(), hub: undefined }), "CHAIN_STATE_INVALID");
@@ -409,7 +490,7 @@ const SERVER_ROUTE_BASE = "https://objects.example.invalid/n/ns/b/bucket/o";
 const afterPublish = () => ({
   ...afterHub(),
   publish: {
-    runId: 7100, releaseSequence: 130,
+    runId: 7100, sha: RC_SHA, releaseSequence: 130,
     finalArtifact: { id: 71001, name: `easysubway-datapacks-${RC_SHA}`, digest: digest("f"), sha256: "f".repeat(64) },
   },
 });
@@ -424,7 +505,7 @@ const deployContext = (world, extra = {}) => world.context({
   serverRoutePublicBaseUrl: SERVER_ROUTE_BASE, readPublishedDescriptorSha: async () => DESCRIPTOR_SHA, ...extra,
 });
 
-test("배포: 방금 발행한 디스크립터 URL만 입력으로 홈서버 배포를 dispatch하고 성공을 확인한다", async () => {
+test("배포: 방금 발행한 디스크립터 URL과 후보 커밋 backend 이미지를 입력으로 홈서버 배포를 dispatch하고 성공을 확인한다", async () => {
   const world = deployWorld();
   const state = await deployStage(deployContext(world), afterPublish());
   assert.equal(world.dispatches.length, 1);
@@ -434,6 +515,7 @@ test("배포: 방금 발행한 디스크립터 URL만 입력으로 홈서버 배
   assert.equal(dispatched.ref, "main");
   assert.equal(dispatched.token, "data-token");
   assert.deepEqual(dispatched.inputs, {
+    image_ref: `sha-${RC_SHA}`,
     route_bundle_descriptor_url: `${SERVER_ROUTE_BASE}/server-route-bundle-publication-descriptors/v2/${DESCRIPTOR_SHA}.json`,
   });
   assert.equal(state.deploy.deployed, true);
@@ -442,13 +524,13 @@ test("배포: 방금 발행한 디스크립터 URL만 입력으로 홈서버 배
   assert.ok(Number.isSafeInteger(state.deploy.runId));
 });
 
-test("배포: NO_CHANGE_VALID 발행은 디스크립터 URL 없이 배포해 홈서버 활성 디스크립터를 재사용한다", async () => {
+test("배포: NO_CHANGE_VALID 발행은 디스크립터 URL 없이 후보 커밋 backend 이미지만 고정해 홈서버 활성 디스크립터를 재사용한다", async () => {
   const world = deployWorld();
   const state = await deployStage(deployContext(world, { readPublishedDescriptorSha: async () => null }), afterPublish());
   assert.equal(world.dispatches.length, 1);
   const [dispatched] = world.dispatches;
   assert.equal(dispatched.workflow, "homeserver-deploy.yml");
-  assert.deepEqual(dispatched.inputs, {});
+  assert.deepEqual(dispatched.inputs, { image_ref: `sha-${RC_SHA}` });
   assert.equal(state.deploy.deployed, true);
   assert.equal(state.deploy.descriptorSha256, null);
   assert.equal(state.deploy.descriptorUrl, null);
@@ -559,11 +641,26 @@ test("발행: modeArgs가 후보 run id 또는 승격 run id 중 하나라도 �
   }
 });
 
-async function planOnce(env, { mainSha = RC_SHA } = {}) {
+async function planOnce(env, { mainSha = RC_SHA, trees = {} } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "chain-plan-"));
   const statePath = path.join(dir, "state.json");
   const requested = [];
-  const gh = { api: async (endpoint) => { requested.push(endpoint); return { object: { sha: mainSha } }; }, dispatch: async () => { throw new Error("plan must not dispatch"); }, cancel: async () => {} };
+  const gh = {
+    api: async (endpoint) => {
+      requested.push(endpoint);
+      const treeMatch = /\/git\/trees\/([a-f0-9]+)\?recursive=1$/u.exec(endpoint);
+      if (treeMatch) {
+        return {
+          tree: (trees[treeMatch[1]] ?? []).map((value) => (typeof value === "string"
+            ? { path: value, type: "blob", sha: createHash("sha1").update(value).digest("hex") }
+            : value)),
+          truncated: false,
+        };
+      }
+      return { object: { sha: mainSha } };
+    },
+    dispatch: async () => { throw new Error("plan must not dispatch"); }, cancel: async () => {},
+  };
   const base = { RC_RUN_ID: "7001", RC_RUN_SHA: RC_SHA, GITHUB_SHA: RC_SHA, GH_TOKEN: "t", CHAIN_API_BASE_URL: "https://api.example.invalid", CHAIN_DATAPACK_BASE_URL: "https://packs.example.invalid", CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: "https://objects.example.invalid/n/ns/b/bucket/o" };
   return { statePath, requested, run: () => runChainStage({ stage: "plan", statePath, env: { ...base, ...env }, repositoryRoot: process.cwd(), gh }) };
 }
@@ -584,8 +681,8 @@ test("계획: 배포·검증에 필요한 공개 URL이 없거나 형식이 틀�
 
 test("계획: main 이동(CHAIN_MAIN_MOVED)으로 실패하면 publish 없는 anomaly 상태와 실제 불일치 SHA를 기록해 보고·자동 재큐잉이 구분할 수 있다", async () => {
   for (const [label, env, options, expectedActual] of [
-    ["remote main moved", {}, { mainSha: "9".repeat(40) }, `main=${"9".repeat(40)}`],
-    ["checkout GITHUB_SHA moved", { GITHUB_SHA: "8".repeat(40) }, { mainSha: RC_SHA }, `checkout=${"8".repeat(40)}`],
+    ["remote main moved", {}, { mainSha: "9".repeat(40), trees: { [RC_SHA]: [], ["9".repeat(40)]: ["tools/datapack/release/candidate-build-spec.json"] } }, `main=${"9".repeat(40)}`],
+    ["checkout GITHUB_SHA moved", { GITHUB_SHA: "8".repeat(40) }, { mainSha: RC_SHA, trees: { [RC_SHA]: [], ["8".repeat(40)]: ["build/contracts/datapack/example.json"] } }, `checkout=${"8".repeat(40)}`],
   ]) {
     const planned = await planOnce(env, options);
     await rejectsWith(planned.run(), "CHAIN_MAIN_MOVED");
@@ -597,6 +694,73 @@ test("계획: main 이동(CHAIN_MAIN_MOVED)으로 실패하면 publish 없는 an
     assert.equal(saved.anomaly.code, "CHAIN_MAIN_MOVED", label);
     assert.match(saved.anomaly.detail, new RegExp(RC_SHA, "u"), label);
     assert.ok(saved.anomaly.detail.includes(expectedActual), label);
+  }
+});
+
+test("계획: main이 움직여도 후보 결속 파일이 그대로면 같은 RC를 발행하고, 후보 결속 파일이 바뀌었을 때만 CHAIN_MAIN_MOVED로 실패한다", async () => {
+  const movedSha = "9".repeat(40);
+  const allowed = await planOnce({}, { mainSha: movedSha, trees: { [RC_SHA]: [], [movedSha]: ["apps/server/src/index.ts"] } });
+  const state = await allowed.run();
+  assert.deepEqual(state.rc, { runId: "7001", sha: RC_SHA });
+  assert.ok(allowed.requested.some((endpoint) => endpoint.startsWith(`repos/${DATA}/git/trees/${RC_SHA}?recursive=1`)));
+  assert.equal(allowed.requested.some((endpoint) => endpoint.includes("/compare/")), false);
+
+  const blocked = await planOnce({}, { mainSha: movedSha, trees: { [RC_SHA]: [], [movedSha]: ["tools/datapack/release/candidate-build-spec.json"] } });
+  await rejectsWith(blocked.run(), "CHAIN_MAIN_MOVED");
+});
+
+test("후보 결속 경로 목록은 리뷰가 지적한 후보 입력을 모두 포함하고 build/contracts/datapack prefix를 포함한다", () => {
+  for (const pathName of [
+    "tools/datapack/release/hash-evidence.json",
+    "tools/datapack/release/nationwide-candidate-preparation.json",
+    "tools/datapack/release/nationwide-station-line-input.json",
+    "tools/datapack/release/nationwide-route-edge-input.json",
+    "tools/datapack/release/source-snapshots.json",
+    "tools/datapack/release/nationwide-public-api-coverage-search-plan-20260725.json",
+    "tools/datapack/release/nationwide-public-api-coverage-resolutions-20260725.json",
+    "release/product-gates/route-edge-evaluation-policy.json",
+    "tools/datapack/source-inventory.json",
+    "tools/datapack/source-governance-policy.json",
+  ]) assert.ok(CANDIDATE_BOUND_PATHS.includes(pathName), pathName);
+  assert.equal(isCandidateBoundPath("build/contracts/datapack/candidate-input-manifest.json"), true);
+  assert.equal(isCandidateBoundPath("build/contracts/datapack"), true);
+  assert.equal(isCandidateBoundPath("build/contracts/datapack-other/x.json"), false);
+});
+
+test("후보 결속 목록은 입력 매니페스트 전수와 prefix pathspec을 CLI·JS·git diff에서 일치시킨다", async () => {
+  const manifest = JSON.parse(readFileSync(
+    path.resolve("tools/datapack/release/nationwide-candidate-input-manifest.json"), "utf8",
+  ));
+  assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0);
+  for (const entry of manifest.files) {
+    assert.ok(CANDIDATE_BOUND_PATHS.includes(entry.path), entry.path);
+    assert.equal(isCandidateBoundPath(entry.path), true, entry.path);
+  }
+  assert.equal(new Set(CANDIDATE_BOUND_PATHS).size, CANDIDATE_BOUND_PATHS.length);
+  const cli = spawnSync(process.execPath, [path.resolve("tools/datapack/candidate-bound-paths.mjs")], { encoding: "utf8" });
+  assert.equal(cli.status, 0, cli.stderr);
+  const pathspecs = cli.stdout.trimEnd().split("\n");
+  assert.deepEqual(pathspecs, [...CANDIDATE_BOUND_PATHSPECS]);
+  for (const prefix of CANDIDATE_BOUND_PREFIXES) assert.ok(pathspecs.includes(`${prefix}/`), prefix);
+
+  const dir = await mkdtemp(path.join(tmpdir(), "candidate-bound-pathspec-"));
+  try {
+    const git = (...args) => spawnSync("/usr/bin/git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(git("init", "-q", "-b", "main").status, 0);
+    assert.equal(git("config", "user.name", "test").status, 0);
+    assert.equal(git("config", "user.email", "test@example.invalid").status, 0);
+    await mkdir(path.join(dir, "build/contracts/datapack"), { recursive: true });
+    await mkdir(path.join(dir, "build/contracts/datapack-other"), { recursive: true });
+    await writeFile(path.join(dir, "build/contracts/datapack/example.json"), "{}\n");
+    await writeFile(path.join(dir, "build/contracts/datapack-other/other.json"), "{}\n");
+    assert.equal(git("add", ".").status, 0);
+    assert.equal(git("commit", "-q", "-m", "base").status, 0);
+    await writeFile(path.join(dir, "build/contracts/datapack-other/other.json"), "{\"changed\":true}\n");
+    assert.equal(git("diff", "--quiet", "HEAD", "--", ...pathspecs).status, 0);
+    await writeFile(path.join(dir, "build/contracts/datapack/example.json"), "{\"changed\":true}\n");
+    assert.equal(git("diff", "--quiet", "HEAD", "--", ...pathspecs).status, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

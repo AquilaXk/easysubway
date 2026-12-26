@@ -573,11 +573,35 @@ test("production-publish는 current-head server route OCI·GO FINAL·v2 descript
     return value;
   };
   const candidate = step("Data Pack Release / Validate production candidate and promotion runs");
+  const verifyManifest = step("Data Pack Release / Verify candidate artifact digest manifest");
+  const checkoutCandidate = step("Data Pack Release / Checkout verified candidate commit");
   const publish = step("Data Pack Release / Publish current server route bundle and descriptor");
   const production = step("Data Pack Release / Publish staged data packs to object storage");
   const standaloneValidation = step("Data Pack Release / Validate release evidence bundle");
-  assert.ok(yml.indexOf("Data Pack Release / Validate production candidate and promotion runs") < yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor"));
-  assert.match(candidate, /\[\[ "\$\{candidate_head_sha\}" == "\$\{GITHUB_SHA\}" \]\]/);
+  assert.ok(yml.indexOf("Data Pack Release / Validate production candidate and promotion runs") < yml.indexOf("Data Pack Release / Verify candidate artifact digest manifest"));
+  assert.ok(yml.indexOf("Data Pack Release / Verify candidate artifact digest manifest") < yml.indexOf("Data Pack Release / Checkout verified candidate commit"));
+  assert.ok(yml.indexOf("Data Pack Release / Checkout verified candidate commit") < yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor"));
+  assert.match(candidate, /echo "CANDIDATE_HEAD_SHA=\$\{candidate_head_sha\}" >> "\$\{GITHUB_ENV\}"/);
+  assert.doesNotMatch(candidate, /\[\[ "\$\{candidate_head_sha\}" == "\$\{GITHUB_SHA\}" \]\]/);
+  assert.match(verifyManifest, /tools\/datapack\/candidate-artifact-manifest\.mjs verify/);
+  assert.match(verifyManifest, /--root "\$\{RUNNER_TEMP\}\/downloaded-candidate"/);
+  assert.match(verifyManifest, /--build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}"/);
+  assert.match(verifyManifest, /--candidate-commit-sha "\$\{CANDIDATE_HEAD_SHA\}"/);
+  assert.match(verifyManifest, /--github-env "\$\{GITHUB_ENV\}"/);
+  // GITHUB_ENV는 step 종료 후 적용되므로 verify CLI와 checkout은 별도 step이어야 한다.
+  assert.doesNotMatch(verifyManifest, /git (?:checkout|fetch|cat-file)/u);
+  assert.match(checkoutCandidate, /candidate_commit_sha="\$\{EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA:-\}"/u);
+  assert.match(checkoutCandidate, /\[\[ "\$\{candidate_commit_sha\}" =~ \^\[a-f0-9\]\{40\}\$ \]\]/u);
+  assert.match(checkoutCandidate, /\[\[ "\$\{candidate_commit_sha\}" == "\$\{CANDIDATE_HEAD_SHA\}" \]\]/u);
+  assert.match(checkoutCandidate, /git checkout --detach "\$\{candidate_commit_sha\}"/u);
+  // 후보 커밋은 RC run head(GITHUB_SHA)로 고정하고 last-touch git log 추정을 쓰지 않는다.
+  const resolveCandidate = step("Data Pack Release / Resolve candidate commit");
+  assert.match(resolveCandidate, /head_sha="\$\(git rev-parse HEAD\)"/u);
+  assert.match(resolveCandidate, /\[\[ "\$\{head_sha\}" == "\$\{GITHUB_SHA\}" \]\]/u);
+  assert.match(resolveCandidate, /EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA=\$\{GITHUB_SHA\}/u);
+  assert.doesNotMatch(resolveCandidate, /git log -1|git checkout --detach/u);
+  assert.match(yml, /--candidate-commit-sha "\$\{CANDIDATE_HEAD_SHA\}"/u);
+  assert.ok(yml.indexOf("Data Pack Release / Verify candidate artifact digest manifest") < yml.indexOf("Data Pack Release / Verify attested promotion and candidate bytes"));
   assert.ok(yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor") < yml.indexOf("Data Pack Release / Publish staged data packs to object storage"));
   assert.ok(yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor") < yml.indexOf("Data Pack Release / Finalize production decision"));
   assert.match(publish, /steps\.release-mode\.outputs\.mode == 'production-publish'/);
@@ -589,10 +613,9 @@ test("production-publish는 current-head server route OCI·GO FINAL·v2 descript
   assert.match(standaloneValidation, /steps\.release-mode\.outputs\.mode != 'production-publish'/);
   assert.match(production, /validate-release-evidence-bundle\.mjs/);
   assert.match(production, /--require-pass/);
-  assert.match(publish, /CANDIDATE_HEAD_SHA.*GITHUB_SHA/);
-  assert.match(publish, /\[\[ "\$\{CANDIDATE_HEAD_SHA\}" == "\$\{GITHUB_SHA\}" \]\]/);
-  assert.match(publish, /git checkout --detach "\$\{GITHUB_SHA\}"/);
-  assert.ok(publish.indexOf('git checkout --detach "${GITHUB_SHA}"') < publish.indexOf("publish-server-route-bundle.mjs"));
+  assert.doesNotMatch(publish, /CANDIDATE_HEAD_SHA.*GITHUB_SHA/);
+  assert.match(publish, /git checkout --detach "\$\{EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA\}"/);
+  assert.ok(publish.indexOf('git checkout --detach "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}"') < publish.indexOf("publish-server-route-bundle.mjs"));
   for (const name of ["EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM", "EASYSUBWAY_DATAPACK_SIGNING_KEY_ID"]) assert.match(publish, new RegExp(name));
   for (const name of ["OCI_SERVER_ROUTE_NAMESPACE", "OCI_SERVER_ROUTE_BUCKET", "OCI_SERVER_ROUTE_REGION", "OCI_SERVER_ROUTE_COMPAT_ENDPOINT", "OCI_SERVER_ROUTE_PUBLIC_BASE_URL", "OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY", "OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY"]) assert.match(publish, new RegExp(name));
   assert.match(publish, /publish-server-route-bundle\.mjs/);
@@ -1922,4 +1945,19 @@ test("production-publish 원격 발행 env 검증 강도는 exploratory 처리 �
   ]);
   assert.notEqual(conflictingFlags.status, 0);
   assert.match(conflictingFlags.stderr, /--disable-remote-publish cannot be combined/);
+});
+
+
+test("후보 결속 경로는 단일 상수에서 workflow git diff로 공급되고 manifest/커밋/image_ref가 같은 커밋을 가리킨다", () => {
+  const candidateChain = readFileSync(path.join(root, ".github/workflows/datapack-release-candidate-chain.yml"), "utf8");
+  const crossRepoChain = readFileSync(path.join(root, ".github/workflows/datapack-release-cross-repo-chain.yml"), "utf8");
+  for (const source of [candidateChain, crossRepoChain]) {
+    assert.match(source, /while IFS= read -r bound_path; do candidate_bound_paths\+=\("\$\{bound_path\}"\); done < <\(node tools\/datapack\/candidate-bound-paths\.mjs\)/u);
+    assert.match(source, /git diff --quiet [^\n]+ -- "\$\{candidate_bound_paths\[@\]\}"/u);
+    assert.doesNotMatch(source, /tools\/datapack\/release\/candidate-build-spec\.json tools\/datapack\/release\/release-request\.json/u);
+  }
+  assert.match(yml, /--candidate-commit-sha "\$\{EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA\}"/u);
+  // 배포 image_ref는 체인 state의 rc.sha(=RC run head=manifest candidateCommitSha)를 쓴다.
+  const chainSource = readFileSync(path.join(root, "tools/ci/datapack-release-chain.mjs"), "utf8");
+  assert.match(chainSource, /image_ref: `sha-\$\{state\.rc\.sha\}`/u);
 });

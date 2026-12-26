@@ -66,6 +66,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Data Pack Release / Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -107,6 +108,7 @@ jobs:
             echo "EASYSUBWAY_DATAPACK_ROLLBACK_APPROVAL=${{ runner.temp }}/easysubway-rollback-approval.json"
             echo "EASYSUBWAY_DATAPACK_ROLLBACK_EVIDENCE=${{ runner.temp }}/easysubway-datapack-rollback-rescue.json"
             echo "EASYSUBWAY_DATAPACK_ROLLBACK_MANIFEST=${{ runner.temp }}/easysubway-datapack-rollback-rescue-manifest.json"
+            echo "EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA=${GITHUB_SHA}"
           } >> "${GITHUB_ENV}"
 
       - name: Data Pack Release / Parse modeArgs
@@ -310,6 +312,18 @@ jobs:
               echo "is-pointer-only=false"
             fi
           } >> "${GITHUB_OUTPUT}"
+
+      # 후보 커밋은 이 run의 head_sha(GITHUB_SHA)로 고정한다. 체인은 후보 결속 파일이 그대로일 때만
+      # 새 main에서 RC를 재큐하므로, RC head와 후보 트리가 다르면 추정하지 않고 fail-closed한다.
+      - name: Data Pack Release / Resolve candidate commit
+        if: ${{ steps.release-mode.outputs.mode == 'release-candidate' || steps.release-mode.outputs.mode == 'candidate-create' }}
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_SHA}" =~ ^[a-f0-9]{40}$ ]] || { echo "GITHUB_SHA is invalid" >&2; exit 1; }
+          head_sha="$(git rev-parse HEAD)"
+          [[ "${head_sha}" == "${GITHUB_SHA}" ]] || { echo "candidate commit ${head_sha} is not GITHUB_SHA ${GITHUB_SHA}" >&2; exit 1; }
+          echo "EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA=${GITHUB_SHA}" >> "${GITHUB_ENV}"
+          echo "Data Pack Release candidate commit ${GITHUB_SHA} (run head pinned)."
 
       - name: Data Pack Release / Stage product contracts
         if: ${{ steps.release-mode.outputs.is-pointer-only != 'true' }}
@@ -559,7 +573,6 @@ jobs:
           IFS=$'\t' read -r candidate_id candidate_conclusion candidate_repository candidate_head_repository candidate_event candidate_head_sha candidate_path_raw <<< "${candidate_metadata}"
           candidate_path="${candidate_path_raw%@*}"
           [[ "${candidate_id}" == "${CANDIDATE_RUN_ID}" && "${candidate_conclusion}" == "success" && "${candidate_repository}" == "${GITHUB_REPOSITORY}" && "${candidate_head_repository}" == "${GITHUB_REPOSITORY}" && "${candidate_event}" == "workflow_dispatch" && "${candidate_head_sha}" =~ ^[a-f0-9]{40}$ && "${candidate_path}" == ".github/workflows/datapack-release.yml" ]]
-          [[ "${candidate_head_sha}" == "${GITHUB_SHA}" ]]
           promotion_metadata="$(gh api "repos/${EASYSUBWAY_HUB_REPOSITORY}/actions/runs/${PROMOTION_RUN_ID}" --jq '[.id, .conclusion, .repository.full_name, .head_repository.full_name, .event, .head_branch, .head_sha, .path] | @tsv')"
           IFS=$'\t' read -r promotion_id promotion_conclusion promotion_repository promotion_head_repository promotion_event promotion_ref promotion_head_sha promotion_path_raw <<< "${promotion_metadata}"
           promotion_path="${promotion_path_raw%@*}"
@@ -609,6 +622,33 @@ jobs:
           run-id: ${{ steps.release-mode.outputs.promotion_run_id }}
           github-token: ${{ github.token }}
 
+      - name: Data Pack Release / Verify candidate artifact digest manifest
+        if: ${{ steps.release-mode.outputs.mode == 'production-publish' }}
+        run: |
+          set -euo pipefail
+          release_request_path="${EASYSUBWAY_DATAPACK_RELEASE_REQUEST_PATH:-tools/datapack/release/release-request.json}"
+          node tools/datapack/candidate-artifact-manifest.mjs verify \
+            --root "${RUNNER_TEMP}/downloaded-candidate" \
+            --build-spec "${EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH}" \
+            --release-request "${release_request_path}" \
+            --input-manifest tools/datapack/release/nationwide-candidate-input-manifest.json \
+            --candidate-commit-sha "${CANDIDATE_HEAD_SHA}" \
+            --github-env "${GITHUB_ENV}"
+
+      - name: Data Pack Release / Checkout verified candidate commit
+        if: ${{ steps.release-mode.outputs.mode == 'production-publish' }}
+        run: |
+          set -euo pipefail
+          # CLI가 GITHUB_ENV에 기록한 후보 커밋은 이전 step이 끝난 뒤에만 이 step 환경에 적용된다.
+          candidate_commit_sha="${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA:-}"
+          [[ "${candidate_commit_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo "verified candidate commit sha is invalid" >&2; exit 1; }
+          [[ "${candidate_commit_sha}" == "${CANDIDATE_HEAD_SHA}" ]] || { echo "verified candidate commit ${candidate_commit_sha} does not match promoted candidate head ${CANDIDATE_HEAD_SHA}" >&2; exit 1; }
+          if ! git cat-file -e "${candidate_commit_sha}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "${candidate_commit_sha}"
+          fi
+          # 검증한 후보 커밋 트리로 고정한다. 이후 발행 단계는 mutable main이 아니라 이 트리에서 돈다.
+          git checkout --detach "${candidate_commit_sha}"
+
       - name: Data Pack Release / Verify attested promotion and candidate bytes
         if: ${{ steps.release-mode.outputs.mode == 'production-publish' }}
         run: |
@@ -638,7 +678,7 @@ jobs:
           mv "${component_manifest}" "${original_component_manifest}"
           mv "${artifact_inventory}" "${original_artifact_inventory}"
           candidate_issue_ref="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).issueRef)' "${original_component_manifest}")"
-          node tools/datapack/build-data-component-manifest.mjs --root "${validation_root}" --manifest "${validation_root}/catalog/current.json" --provenance "${validation_root}/current.provenance.json" --repository "${GITHUB_REPOSITORY}" --git-sha "${CANDIDATE_HEAD_SHA}" --workflow-run-id "${EASYSUBWAY_DATAPACK_CANDIDATE_RUN_ID}" --contract-version "datapack-contract-v3" --issue-ref "${candidate_issue_ref}" --inventory-output "${artifact_inventory}" --output "${component_manifest}"
+          node tools/datapack/build-data-component-manifest.mjs --root "${validation_root}" --manifest "${validation_root}/catalog/current.json" --provenance "${validation_root}/current.provenance.json" --repository "${GITHUB_REPOSITORY}" --git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" --workflow-run-id "${EASYSUBWAY_DATAPACK_CANDIDATE_RUN_ID}" --contract-version "datapack-contract-v3" --issue-ref "${candidate_issue_ref}" --inventory-output "${artifact_inventory}" --output "${component_manifest}"
           cmp -s "${component_manifest}" "${original_component_manifest}"
           cmp -s "${artifact_inventory}" "${original_artifact_inventory}"
           node tools/release/validate-promotion-request.mjs --request "${promotion_root}/promotion-request.json" --component "${candidate_root}/data-component-manifest.json" --inventory "${candidate_root}/data-artifact-inventory.json" --compatibility-evidence "${promotion_root}/compatibility-evidence.json" --approval-evidence "${promotion_root}/promotion-approvals.json" --candidate-execution-evidence-root "${execution_root}" --workflow-run-id "${EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID}"
@@ -815,7 +855,7 @@ jobs:
             --station-line-input "${EASYSUBWAY_DATAPACK_STATION_LINE_INPUT}" \
             --route-edge-input "${EASYSUBWAY_DATAPACK_ROUTE_EDGE_INPUT}" \
             --candidate-preparation tools/datapack/release/nationwide-candidate-preparation.json \
-            --repository-git-sha "${GITHUB_SHA}" \
+            --repository-git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" \
             --key-id "${EASYSUBWAY_DATAPACK_SIGNING_KEY_ID}" \
             --output "${EASYSUBWAY_DATAPACK_STAGE}"
 
@@ -1144,7 +1184,7 @@ jobs:
             --manifest "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json" \
             --provenance "${EASYSUBWAY_DATAPACK_STAGE}/current.provenance.json" \
             --repository "${GITHUB_REPOSITORY}" \
-            --git-sha "${GITHUB_SHA}" \
+            --git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" \
             --workflow-run-id "${GITHUB_RUN_ID}" \
             --contract-version "datapack-contract-v3" \
             --issue-ref "AquilaXk/easysubway#2705" \
@@ -1156,6 +1196,18 @@ jobs:
             --candidate-server-route-root "${EASYSUBWAY_DATAPACK_STAGE}" \
             --candidate-artifact-inventory "${EASYSUBWAY_DATAPACK_STAGE}/data-artifact-inventory.json" \
             --candidate-component-manifest "${EASYSUBWAY_DATAPACK_STAGE}/data-component-manifest.json"
+
+      - name: Data Pack Release / Write candidate artifact digest manifest
+        if: ${{ steps.release-mode.outputs.mode == 'release-candidate' }}
+        run: |
+          set -euo pipefail
+          release_request_path="${EASYSUBWAY_DATAPACK_RELEASE_REQUEST_PATH:-tools/datapack/release/release-request.json}"
+          node tools/datapack/candidate-artifact-manifest.mjs write \
+            --root "${EASYSUBWAY_DATAPACK_STAGE}" \
+            --build-spec "${EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH}" \
+            --release-request "${release_request_path}" \
+            --input-manifest tools/datapack/release/nationwide-candidate-input-manifest.json \
+            --candidate-commit-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}"
 
       - name: Data Pack Release / Upload candidate promotion artifact
         if: ${{ steps.release-mode.outputs.mode == 'release-candidate' && steps.release-mode.outputs.mode != 'candidate-create' }}
@@ -1191,9 +1243,11 @@ jobs:
           OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY: ${{ secrets.HOME_MINIO_SECRET_KEY }}
         run: |
           set -euo pipefail
-          [[ "${CANDIDATE_HEAD_SHA}" == "${GITHUB_SHA}" ]]
           export OCI_SERVER_ROUTE_COMPAT_ENDPOINT="${HOME_MINIO_RELAY_ENDPOINT}"
-          git checkout --detach "${GITHUB_SHA}"
+          if ! git cat-file -e "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}"
+          fi
+          git checkout --detach "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}"
           route_root="${EASYSUBWAY_DATAPACK_STAGE}/server-route-bundle"
           route_inputs="${EASYSUBWAY_DATAPACK_STAGE}/server-route-bundle-inputs"
           route_evidence="${EASYSUBWAY_DATAPACK_STAGE}/server-route-bundle-evidence"
@@ -1208,13 +1262,13 @@ jobs:
             --artifact-root "${route_root}" \
             --final "${route_evidence}/server-route-bundle-final.json" \
             --receipt "${publication_receipt}" \
-            --repository-git-sha "${GITHUB_SHA}" \
+            --repository-git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" \
             --public-base-url "${OCI_SERVER_ROUTE_PUBLIC_BASE_URL}"
           node tools/datapack/build-server-route-bundle-final.mjs \
             --artifact-root "${route_root}" \
             --station-line-input "${route_inputs}/station-line-input.json" \
             --route-edge-input "${route_inputs}/route-edge-input.json" \
-            --repository-git-sha "${GITHUB_SHA}" \
+            --repository-git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" \
             --evaluation-at "${evaluation_at}" \
             --eligibility-report "${route_evidence}/route-accessibility-eligibility.json" \
             --approval-evidence "${promotion_root}/promotion-approvals.json" \
@@ -1231,11 +1285,11 @@ jobs:
             --final "${release_final}" \
             --publication-receipt "${publication_receipt}" \
             --promotion-request "${promotion_root}/promotion-request.json" \
-            --repository-git-sha "${GITHUB_SHA}" \
+            --repository-git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" \
             --output "${descriptor}"
           node tools/datapack/publish-server-route-bundle-publication-descriptor.mjs \
             --descriptor "${descriptor}" \
-            --repository-git-sha "${GITHUB_SHA}"
+            --repository-git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}"
           staged_descriptor="${EASYSUBWAY_DATAPACK_STAGE}/server-route-bundle-publication-descriptor.json"
           cp -- "${descriptor}" "${staged_descriptor}"
           cmp -s -- "${descriptor}" "${staged_descriptor}"
@@ -1539,8 +1593,8 @@ jobs:
           component="${EASYSUBWAY_DATAPACK_STAGE}/data-component-manifest.json"
           descriptor="${RUNNER_TEMP}/datapack-candidate-oci-descriptor.json"
           node tools/datapack/build-datapack-candidate-tuple.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --repo-root "${GITHUB_WORKSPACE}" --build-spec "${EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH}" --manifest "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json" --provenance "${EASYSUBWAY_DATAPACK_STAGE}/current.provenance.json" --output "${tuple}" --now "$(node -p 'new Date().toISOString()')"
-          node tools/datapack/build-data-component-manifest.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --manifest "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json" --provenance "${EASYSUBWAY_DATAPACK_STAGE}/current.provenance.json" --repository "${GITHUB_REPOSITORY}" --git-sha "${GITHUB_SHA}" --workflow-run-id "${GITHUB_RUN_ID}" --contract-version "datapack-contract-v3" --issue-ref "AquilaXk/easysubway-data#529" --inventory-output "${inventory}" --output "${component}"
-          node tools/datapack/build-candidate-oci-artifact-descriptor.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --tuple "${tuple}" --inventory "${inventory}" --component "${component}" --repository "${GITHUB_REPOSITORY}" --workflow-run-id "${GITHUB_RUN_ID}" --head-sha "${GITHUB_SHA}" --namespace "${EASYSUBWAY_CANDIDATE_OCI_NAMESPACE}" --bucket "${EASYSUBWAY_CANDIDATE_OCI_BUCKET}" --created-at "$(node -p 'new Date().toISOString()')" --output "${descriptor}"
+          node tools/datapack/build-data-component-manifest.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --manifest "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json" --provenance "${EASYSUBWAY_DATAPACK_STAGE}/current.provenance.json" --repository "${GITHUB_REPOSITORY}" --git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" --workflow-run-id "${GITHUB_RUN_ID}" --contract-version "datapack-contract-v3" --issue-ref "AquilaXk/easysubway-data#529" --inventory-output "${inventory}" --output "${component}"
+          node tools/datapack/build-candidate-oci-artifact-descriptor.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --tuple "${tuple}" --inventory "${inventory}" --component "${component}" --repository "${GITHUB_REPOSITORY}" --workflow-run-id "${GITHUB_RUN_ID}" --head-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" --namespace "${EASYSUBWAY_CANDIDATE_OCI_NAMESPACE}" --bucket "${EASYSUBWAY_CANDIDATE_OCI_BUCKET}" --created-at "$(node -p 'new Date().toISOString()')" --output "${descriptor}"
           node tools/datapack/publish-candidate-oci-artifact.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --descriptor "${descriptor}"
 
       - name: Data Pack Release / Write release decision summary

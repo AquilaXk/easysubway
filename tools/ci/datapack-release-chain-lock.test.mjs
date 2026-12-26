@@ -6,6 +6,19 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+const CANDIDATE_BOUND_PATH_FILES = [
+  "tools/datapack/candidate-bound-paths.mjs",
+  "tools/datapack/lib/candidate-bound-paths.mjs",
+  "tools/datapack/release/nationwide-candidate-input-manifest.json",
+];
+
+async function installCandidateBoundPaths(root) {
+  for (const relative of CANDIDATE_BOUND_PATH_FILES) {
+    await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
+    await writeFile(path.join(root, relative), readFileSync(relative));
+  }
+}
+
 // data#1084: 발행 체인 진행 중에는 data main이 움직이지 않아야 한다(production-publish는 candidate head_sha == main을 요구한다).
 // 잠금은 변수·라벨이 아니라 "체인 workflow의 진행 중 run"이다. 체인이 죽어도 run이 끝나면 자동으로 풀린다.
 const read = (file) => readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
@@ -177,6 +190,7 @@ test("RC chain은 RC 성공 뒤 main이 움직였으면 후보 파일이 그대�
     git(origin, "config", "user.name", "test");
     git(origin, "config", "user.email", "test@example.invalid");
     await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await installCandidateBoundPaths(origin);
     await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), "{\"candidateId\":\"seq1\"}\n");
     await writeFile(path.join(origin, "tools/datapack/release/release-request.json"), "{\"candidateId\":\"seq1\"}\n");
     git(origin, "add", ".");
@@ -184,9 +198,8 @@ test("RC chain은 RC 성공 뒤 main이 움직였으면 후보 파일이 그대�
     const rcSha = git(origin, "rev-parse", "HEAD");
     git(base, "clone", "-q", origin, clone);
     // unrelated push after RC: candidate files stay identical.
-    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
-    await writeFile(path.join(origin, "tools/datapack/release/hash-evidence.json"), "{}\n");
-    git(origin, "add", "tools/datapack/release/hash-evidence.json");
+    await writeFile(path.join(origin, "unrelated.txt"), "unrelated move\n");
+    git(origin, "add", "unrelated.txt");
     git(origin, "commit", "-q", "-m", "unrelated main move");
     const unrelatedSha = git(origin, "rev-parse", "HEAD");
 
@@ -274,6 +287,7 @@ test("RC chain은 RC dispatch 단계에서 main 이동으로 실패하면 후보
     git(origin, "config", "user.name", "test");
     git(origin, "config", "user.email", "test@example.invalid");
     await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await installCandidateBoundPaths(origin);
     await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), "{\"candidateId\":\"seq246\"}\n");
     await writeFile(path.join(origin, "tools/datapack/release/release-request.json"), "{\"candidateId\":\"seq246\"}\n");
     git(origin, "add", ".");

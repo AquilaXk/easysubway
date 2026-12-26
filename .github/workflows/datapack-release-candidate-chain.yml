@@ -1,19 +1,84 @@
 name: Data Pack Release Candidate Chain
 
-# 후보 spec 또는 release request가 main에 들어오면 release-candidate(RC)를 실행한다(#927, #870).
+# 후보 결속 파일이 main에서 바뀌면 release-candidate(RC)를 실행한다(#927, #870).
 # hub promotion은 후보 run의 event가 workflow_dispatch여야 받으므로 push에서 직접 RC를 돌리지 않고 dispatch한다.
 # modeArgs는 저장소 파일에서만 만든다. release request가 spec에 결속되지 않으면 dispatch하지 않고 실패한다.
 # RC가 끝날 때까지 이 job을 유지한다(data#1084). 이 job이 진행 중인 동안 automerge-queue가 병합을 미루므로, RC부터 발행 체인까지
-# data main이 RC 커밋에서 움직이지 않는다(발행은 candidate head_sha == main을 요구한다).
+# data main이 움직여도 후보 결속 파일이 그대로면 같은 후보 커밋 artifact를 발행한다(발행은 후보 파일 변경만 막는다).
 # RC는 GITHUB_TOKEN으로 dispatch하므로 끝나도 workflow_run 이벤트가 만들어지지 않는다(workflow_dispatch·repository_dispatch만 예외, data#1158,
 # https://docs.github.com/en/actions/using-workflows/triggering-a-workflow). 그래서 RC가 끝나면 이 job이 발행 체인(datapack-release-cross-repo-chain.yml)을
 # 직접 dispatch하고 그 run이 생긴 것을 확인한 뒤 끝난다. 이 job이 끝나는 시점에는 체인 run이 이미 진행 중이라 병합 잠금이 끊기지 않는다.
 on:
   push:
     branches: [main]
+    # 후보 결속 목록(tools/datapack/lib/candidate-bound-paths.mjs)과 정확히 일치해야 한다.
+    # 데이터-only push로 결속 입력이 바뀌어도 체인이 조용히 고립되지 않도록 전체 결속 경로에서 트리거한다.
     paths:
+      - release/product-gates/datapack-freshness-sla.json
+      - release/product-gates/production-datapack-scope.json
+      - release/product-gates/route-edge-evaluation-policy.json
+      - tools/datapack/fixtures/admin-review-overrides.json
+      - tools/datapack/itx-cheongchun-coverage-contract.json
+      - tools/datapack/itx-cheongchun-topology-evidence-20261217193012194.json
+      - tools/datapack/nationwide-coverage-targets.json
+      - tools/datapack/official-od-fare-admission.json
+      - tools/datapack/release/android-evidence-summary.json
       - tools/datapack/release/candidate-build-spec.json
+      - tools/datapack/release/capital-production-canonical-pack.json
+      - tools/datapack/release/capital-topology-reverification-20261226.json
+      - tools/datapack/release/current-busan-transfer-metrics.json
+      - tools/datapack/release/current-five-region-source-fan-in.json
+      - tools/datapack/release/current-seoul-measured-transfer-metrics.json
+      - tools/datapack/release/current-transfer-topology-metrics.json
+      - tools/datapack/release/hash-evidence.json
+      - tools/datapack/release/nationwide-candidate-input-manifest.json
+      - tools/datapack/release/nationwide-candidate-preparation.json
+      - tools/datapack/release/nationwide-public-api-coverage-resolutions-20260725.json
+      - tools/datapack/release/nationwide-public-api-coverage-search-plan-20260725.json
+      - tools/datapack/release/nationwide-requirement-ownership.json
+      - tools/datapack/release/nationwide-route-edge-input.json
+      - tools/datapack/release/nationwide-station-line-input.json
       - tools/datapack/release/release-request.json
+      - tools/datapack/release/source-snapshots.json
+      - tools/datapack/release/strict-route-regression-report.json
+      - tools/datapack/reports/nationwide-coverage-tally.json
+      - tools/datapack/source-governance-policy.json
+      - tools/datapack/source-inventory.json
+      - tools/datapack/sources/busan-transportation-accessibility-4a67c4d527a37b9be6835b22bb80c812c138b5c18be4c4453110011acbff488f-20261225.json
+      - tools/datapack/sources/busan-transportation-route-topology-d974f2117eed1bd5be7dd6c572412b1637f7d27ea7c6747cbaefb77c8549e5e7.json
+      - tools/datapack/sources/busan-transportation-timetable-20261225.json
+      - tools/datapack/sources/capital-route-topology-20260724.json
+      - tools/datapack/sources/capital-route-topology-20261226.json
+      - tools/datapack/sources/daegu-line1-train-timetable-889ead185d931e82f8c205eb87a9569e211b153dfeca29e02296d7a894ea53a1.json
+      - tools/datapack/sources/daegu-line2-train-timetable-bea3092e2d1acb2efab26256dce3aaa7cc5cbc16980bbdd7fb43b1f4b6eba045.json
+      - tools/datapack/sources/daegu-line3-train-timetable-3e6b9feef7a4399eb9aeebc3c7f063b98fac915b6af121d5edc3454929e27597.json
+      - tools/datapack/sources/daegu-transportation-accessibility-f72dd02d15956189f390a8bb5f472f449dd8b2ede4ed2ce5beef327a05fca9f0-20261226.json
+      - tools/datapack/sources/daegu-transportation-route-map-positions-63adc58b16ea42bfbcf098e79004c553515189c9ce3d482b84a3e1735a096354.json
+      - tools/datapack/sources/daejeon-transportation-accessibility-211a2455df84b363e7d0c4d9dc498b2e6c1a9124c2c347297487fd8a11574942-20261226.json
+      - tools/datapack/sources/gwangju-transportation-accessibility-d61b6ddac56f28ea49b8f4228a60f7d966533be0d7b146da893fcc94fdb8e241-20261226.json
+      - tools/datapack/sources/gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce.json
+      - tools/datapack/sources/incheon-line1-train-timetable-20261226.json
+      - tools/datapack/sources/incheon-line2-train-timetable-20261226.json
+      - tools/datapack/sources/incheon-transit-station-info-20261226.json
+      - tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json
+      - tools/datapack/sources/korail-metropolitan-planned-timetable-7b66cdc44899f3dd0613d184bc851e702cf53dd786464d5c6e936040f161f10b.json
+      - tools/datapack/sources/kric-nationwide-platform-toilet-20261218.json
+      - tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json
+      - tools/datapack/sources/kric-nationwide-timetable-file-capital-dec3ef2fdb5318efd9cff47c6b012e88c80c34f7b4866106eabbed6e1e7bdd00.json
+      - tools/datapack/sources/kric-nationwide-timetable-file-daejeon-61fa71a41c4b2cda66698ebbed23e091406936fa4057ec016cbe4ab01b3b5b26.json
+      - tools/datapack/sources/kric-nationwide-timetable-file-gwangju-4214a4e85af4c633108070e5e55ec39d6c71eda8af9d908b2165aac8d593e306.json
+      - tools/datapack/sources/kric-nationwide-timetable-file-korail-c186585ec0750b5b2bdbcc27fc38a4a2fa293034c43010b88386e0377c8242de.json
+      - tools/datapack/sources/kric-station-convenience-standard-20261225T195227803Z.json
+      - tools/datapack/sources/kric-station-escalator-detailed-20261225T134015061Z.json
+      - tools/datapack/sources/kric-station-i18n-names-20261222.json
+      - tools/datapack/sources/kric-subway-timetable-station-lines-20261224.json
+      - tools/datapack/sources/molit-railway-transfer-movement-20260811.csv.gz
+      - tools/datapack/sources/molit-railway-transfer-movement-20260811.csv.gz.json
+      - tools/datapack/sources/regional-official-svg-route-map-coordinates-20260624.csv
+      - tools/datapack/sources/seoul-metro-transfer-car-door-duration-296daef16e19656b8b9271131b19540f672e804da5588f2c564552704608b32d.json
+      - tools/datapack/sources/seoul-metro-transfer-car-door-duration-296daef16e19656b8b9271131b19540f672e804da5588f2c564552704608b32d.receipt.json
+      - tools/datapack/sources/seoul-station-code-membership-20260909T041501Z.json
+      - build/contracts/datapack/**
   workflow_dispatch: {}
 
 permissions:
@@ -48,58 +113,66 @@ jobs:
           # RC는 dispatch 시점의 main에서 돈다. 그 사이 후보가 다시 바뀌었으면 새 push가 자기 RC를 dispatch한다.
           # git diff --quiet: 0 같음, 1 다름. 그 밖의 종료 코드(잘못된 ref 등)는 건너뛰지 않고 실패한다.
           set +e
-          git diff --quiet "${GITHUB_SHA}" origin/main -- tools/datapack/release/candidate-build-spec.json tools/datapack/release/release-request.json
+          candidate_bound_paths=()
+          while IFS= read -r bound_path; do candidate_bound_paths+=("${bound_path}"); done < <(node tools/datapack/candidate-bound-paths.mjs)
+          git diff --quiet "${GITHUB_SHA}" origin/main -- "${candidate_bound_paths[@]}"
           diff_status=$?
           set -e
           case "${diff_status}" in
             0)
-              skip_reason="$(node --input-type=module -e '
-                import { execFileSync } from "node:child_process";
-                const before = process.env.BEFORE_SHA ?? "";
-                const current = process.env.GITHUB_SHA ?? "";
-                const repo = process.env.GITHUB_REPOSITORY ?? "";
-                if (!/^[0-9a-f]{40}$/u.test(before) || /^0{40}$/u.test(before)) process.exit(0);
-                try {
-                  execFileSync("git", ["cat-file", "-e", before + "^{commit}"], { stdio: "ignore" });
-                } catch {
-                  process.exit(0);
-                }
-                const readBytes = (rev, file) => {
-                  try {
-                    return execFileSync("git", ["show", rev + ":" + file]);
-                  } catch {
-                    return null;
-                  }
-                };
-                const bs = "tools/datapack/release/candidate-build-spec.json";
-                const rr = "tools/datapack/release/release-request.json";
-                const prevSpec = readBytes(before, bs);
-                const currSpec = readBytes(current, bs);
-                const prevReq = readBytes(before, rr);
-                const currReq = readBytes(current, rr);
-                // candidateId·approvalId가 그대로여도 spec 내용과 fixture·ledger 해시가 바뀔 수 있다.
-                // 두 파일 바이트가 모두 같을 때만 RC를 건너뛴다.
-                const unchangedSpec = prevSpec !== null && currSpec !== null && prevSpec.equals(currSpec);
-                const unchangedReq = prevReq !== null && currReq !== null && prevReq.equals(currReq);
-                if (unchangedSpec && unchangedReq) {
-                  process.stdout.write("unchanged");
-                  process.exit(0);
-                }
-                const currReqJson = currReq === null ? null : (() => {
-                  try { return JSON.parse(currReq.toString("utf8")); } catch { return null; }
-                })();
-                const gateRepo = typeof currReqJson?.gateRun?.repository === "string" ? currReqJson.gateRun.repository : "";
-                let hasPrevWorkflow = false;
-                try {
-                  execFileSync("git", ["cat-file", "-e", before + ":.github/workflows/datapack-release-candidate-chain.yml"], { stdio: "ignore" });
-                  hasPrevWorkflow = true;
-                } catch {}
-                if (prevReq === null && !hasPrevWorkflow && gateRepo.length > 0 && repo.length > 0 && gateRepo !== repo) {
-                  process.stdout.write("pre-monorepo-import");
-                }
-              ')"
+              before_sha="${BEFORE_SHA:-}"
+              before_valid=false
+              if [[ "${before_sha}" =~ ^[0-9a-f]{40}$ && "${before_sha}" != "0000000000000000000000000000000000000000" ]] \
+                && git cat-file -e "${before_sha}^{commit}" 2>/dev/null; then
+                before_valid=true
+              fi
+              skip_reason=""
+              if [[ "${before_valid}" == "true" ]]; then
+                set +e
+                git diff --quiet "${before_sha}" "${GITHUB_SHA}" -- "${candidate_bound_paths[@]}"
+                before_diff_status=$?
+                set -e
+                case "${before_diff_status}" in
+                  0) skip_reason="unchanged" ;;
+                  1) ;;
+                  *)
+                    echo "candidate supersede check failed (before..current git diff exit ${before_diff_status})" >&2
+                    exit "${before_diff_status}"
+                    ;;
+                esac
+                if [[ -z "${skip_reason}" ]]; then
+                  skip_reason="$(node --input-type=module -e '
+                    import { execFileSync } from "node:child_process";
+                    const before = process.env.BEFORE_SHA ?? "";
+                    const current = process.env.GITHUB_SHA ?? "";
+                    const repo = process.env.GITHUB_REPOSITORY ?? "";
+                    const readBytes = (rev, file) => {
+                      try {
+                        return execFileSync("git", ["show", rev + ":" + file]);
+                      } catch {
+                        return null;
+                      }
+                    };
+                    const rr = "tools/datapack/release/release-request.json";
+                    const prevReq = readBytes(before, rr);
+                    const currReq = readBytes(current, rr);
+                    const currReqJson = currReq === null ? null : (() => {
+                      try { return JSON.parse(currReq.toString("utf8")); } catch { return null; }
+                    })();
+                    const gateRepo = typeof currReqJson?.gateRun?.repository === "string" ? currReqJson.gateRun.repository : "";
+                    let hasPrevWorkflow = false;
+                    try {
+                      execFileSync("git", ["cat-file", "-e", before + ":.github/workflows/datapack-release-candidate-chain.yml"], { stdio: "ignore" });
+                      hasPrevWorkflow = true;
+                    } catch {}
+                    if (prevReq === null && !hasPrevWorkflow && gateRepo.length > 0 && repo.length > 0 && gateRepo !== repo) {
+                      process.stdout.write("pre-monorepo-import");
+                    }
+                  ')"
+                fi
+              fi
               if [[ "${skip_reason}" == "unchanged" ]]; then
-                echo "::notice title=Release candidate chain::후보 파일(candidate-build-spec·release-request)이 ${BEFORE_SHA}..${GITHUB_SHA} 사이에서 바뀌지 않아 RC dispatch를 건너뛴다."
+                echo "::notice title=Release candidate chain::후보 결속 파일이 ${before_sha}..${GITHUB_SHA} 사이에서 바뀌지 않아 RC dispatch를 건너뛴다."
                 echo "current=false" >> "${GITHUB_OUTPUT}"
               elif [[ "${skip_reason}" == "pre-monorepo-import" ]]; then
                 echo "::notice title=Release candidate chain::초기 모노레포 이관 push(${BEFORE_SHA}..${GITHUB_SHA})에 포함된 이관 전 저장소 gateRun 후보는 RC dispatch를 건너뛴다."
@@ -223,7 +296,9 @@ jobs:
           fi
           git fetch --no-tags origin main
           set +e
-          git diff --quiet "${GITHUB_SHA}" origin/main -- tools/datapack/release/candidate-build-spec.json tools/datapack/release/release-request.json
+          candidate_bound_paths=()
+          while IFS= read -r bound_path; do candidate_bound_paths+=("${bound_path}"); done < <(node tools/datapack/candidate-bound-paths.mjs)
+          git diff --quiet "${GITHUB_SHA}" origin/main -- "${candidate_bound_paths[@]}"
           diff_status=$?
           set -e
           case "${diff_status}" in
@@ -285,7 +360,9 @@ jobs:
             git fetch --no-tags --depth=1 origin "${main_sha}"
           fi
           set +e
-          git diff --quiet "${GITHUB_SHA}" "${main_sha}" -- tools/datapack/release/candidate-build-spec.json tools/datapack/release/release-request.json
+          candidate_bound_paths=()
+          while IFS= read -r bound_path; do candidate_bound_paths+=("${bound_path}"); done < <(node tools/datapack/candidate-bound-paths.mjs)
+          git diff --quiet "${GITHUB_SHA}" "${main_sha}" -- "${candidate_bound_paths[@]}"
           diff_status=$?
           set -e
           case "${diff_status}" in

@@ -7,10 +7,19 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { readProductionPublishModeArgs } from "./plan-datapack-release-chain.mjs";
 import { readResponseJsonWithLimit } from "../lib/bounded-http.mjs";
+import {
+  CANDIDATE_BOUND_PATHS,
+  CANDIDATE_BOUND_PATHSPECS,
+  CANDIDATE_BOUND_PREFIXES,
+  isCandidateBoundPath,
+} from "../datapack/lib/candidate-bound-paths.mjs";
+
+export { CANDIDATE_BOUND_PATHS, CANDIDATE_BOUND_PATHSPECS, CANDIDATE_BOUND_PREFIXES, isCandidateBoundPath };
 
 export const REPOSITORIES = Object.freeze({
   hub: "AquilaXk/easysubway",
@@ -152,6 +161,44 @@ function clockOf(ctx) {
   return { now: ctx.now, sleep: ctx.sleep };
 }
 
+const TREE_ENTRY_TYPES = new Set(["blob", "tree", "commit"]);
+
+function normalizeExtraPaths(extraPaths) {
+  if (extraPaths === undefined) return [];
+  if (!Array.isArray(extraPaths)) fail("CHAIN_ARGUMENTS", "candidate bound extra paths must be an array");
+  return extraPaths.map((value) => {
+    if (typeof value !== "string" || value.length === 0 || path.isAbsolute(value) || value.includes("\\")
+      || path.posix.normalize(value) !== value || value.split("/").includes("..")) {
+      fail("CHAIN_ARGUMENTS", `invalid candidate bound path ${String(value)}`);
+    }
+    return value;
+  });
+}
+
+// compare API의 files(최대 300개·rename·three-dot merge-base)에 의존하지 않고 두 커밋 트리의 결속 경로 blob을 직접 비교한다.
+// 트리가 잘렸으면(truncated) 추정하지 않고 실패한다.
+async function candidateBoundTree(ctx, sha, isBound) {
+  const tree = await ctx.gh.api(`repos/${REPOSITORIES.data}/git/trees/${sha}?recursive=1`, { token: ctx.tokens.data });
+  if (!Array.isArray(tree?.tree) || tree.truncated !== false) fail("GITHUB_RESPONSE_INVALID", `tree ${sha}`);
+  const entries = [];
+  for (const entry of tree.tree) {
+    if (!entry || typeof entry.path !== "string" || !SHA.test(entry.sha ?? "") || !TREE_ENTRY_TYPES.has(entry.type)) {
+      fail("GITHUB_RESPONSE_INVALID", `tree ${sha}`);
+    }
+    if (isBound(entry.path)) entries.push(`${entry.path}\0${entry.type}\0${entry.sha}`);
+  }
+  return entries.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+export async function candidateFilesUnchanged(ctx, { from, to, extraPaths } = {}) {
+  if (!SHA.test(from ?? "") || !SHA.test(to ?? "")) fail("CHAIN_STATE_INVALID", "candidate compare shas are invalid");
+  if (from === to) return true;
+  const extras = new Set(normalizeExtraPaths(extraPaths));
+  const isBound = (filename) => isCandidateBoundPath(filename) || extras.has(filename);
+  const [left, right] = await Promise.all([candidateBoundTree(ctx, from, isBound), candidateBoundTree(ctx, to, isBound)]);
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
+}
+
 // 같은 workflow의 기존 run id를 기준선으로 잡고, dispatch 뒤에 새로 생긴 run 중 조건에 맞는 것이 정확히 하나일 때만 그 run으로 본다.
 async function dispatchAndFind(ctx, { repo, workflow, inputs, token, match }) {
   const listPath = `repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=main&per_page=50`;
@@ -249,23 +296,27 @@ export async function publishStage(ctx, state) {
   const token = ctx.tokens.data;
   const candidateRunId = requirePositive(state.rc.runId, "rc.runId");
   const promotionRunId = requirePositive(state.hub.promotionRunId, "hub.promotionRunId");
-  const currentMainSha = await mainSha(ctx, REPOSITORIES.data, token);
-  if (currentMainSha !== state.rc.sha) {
-    fail("CHAIN_MAIN_MOVED", `data main is no longer the release candidate commit ${state.rc.sha} (main=${currentMainSha})`);
-  }
   const modeArgs = await ctx.readModeArgs({ candidateRunId, promotionRunId });
   if (modeArgs?.candidateRunId !== candidateRunId || modeArgs?.promotionRunId !== promotionRunId) {
     fail("CHAIN_STATE_INVALID", "modeArgs do not carry the candidate and promotion run ids");
+  }
+  const extraPaths = [modeArgs.buildSpecPath, modeArgs.releaseRequestPath, modeArgs.androidEvidencePath, modeArgs.strictRouteRegressionPath]
+    .filter((value) => typeof value === "string" && value.length > 0);
+  const currentMainSha = await mainSha(ctx, REPOSITORIES.data, token);
+  if (currentMainSha !== state.rc.sha
+    && !(await candidateFilesUnchanged(ctx, { from: state.rc.sha, to: currentMainSha, extraPaths }))) {
+    fail("CHAIN_MAIN_MOVED", `data main is no longer the release candidate commit ${state.rc.sha} and candidate files changed (main=${currentMainSha})`);
   }
   const publishRun = await dispatchAndFind(ctx, {
     repo: REPOSITORIES.data, workflow: "datapack-release.yml", token,
     inputs: { mode: "production-publish", targetChannel: "production", modeArgs: JSON.stringify(modeArgs) },
     match: (run) => run.display_title === PUBLISH_RUN_NAME && dispatchedByChain(run),
   });
-  if (publishRun.head_sha !== state.rc.sha) {
-    // 검증한 커밋이 아닌 main으로 발행되려는 run은 즉시 취소한다(RC chain과 같은 규칙).
+  if (publishRun.head_sha !== state.rc.sha
+    && !(await candidateFilesUnchanged(ctx, { from: state.rc.sha, to: publishRun.head_sha, extraPaths }))) {
+    // 후보 파일이 바뀐 main으로 발행되려는 run은 즉시 취소한다.
     await ctx.gh.cancel({ repo: REPOSITORIES.data, runId: publishRun.id, token });
-    fail("CHAIN_MAIN_MOVED", `publish run ${publishRun.id} built ${publishRun.head_sha}, not the verified ${state.rc.sha}; the run was cancelled`);
+    fail("CHAIN_MAIN_MOVED", `publish run ${publishRun.id} built ${publishRun.head_sha}, not the verified ${state.rc.sha} and candidate files changed; the run was cancelled`);
   }
   const done = await waitForRun(ctx, { repo: REPOSITORIES.data, runId: publishRun.id, token, timeoutMs: ctx.timeouts.publish });
   if (done.conclusion !== "success") fail("PUBLISH_FAILED", `production-publish run ${done.id} concluded ${String(done.conclusion)}`);
@@ -308,15 +359,17 @@ const DESCRIPTOR_SHA256 = /^[0-9a-f]{64}$/u;
 // 생산자 run에서 digest로 해석한다(비어 있으면 fail-closed). 실패하면 배포 스크립트가 직전 리비전으로 되돌린다.
 // NO_CHANGE_VALID 발행은 새 디스크립터를 만들지 않으므로, 이때는 디스크립터 URL 없이 배포해 홈서버의 활성 디스크립터를 재사용한다.
 export async function deployStage(ctx, state) {
-  requireState(state, "publish.runId", "publish.releaseSequence");
+  requireState(state, "rc.sha", "publish.runId", "publish.releaseSequence");
+  if (!SHA.test(state.rc.sha)) fail("CHAIN_STATE_INVALID", "release candidate sha is invalid");
   const descriptorSha256 = await ctx.readPublishedDescriptorSha();
   const noChange = descriptorSha256 === null;
   let descriptorUrl = null;
-  let inputs = {};
+  // 배포 backend 이미지도 발행한 후보 커밋으로 고정한다. main이 발행 뒤 움직여도 다른 커밋의 이미지를 배포하지 않는다.
+  const inputs = { image_ref: `sha-${state.rc.sha}` };
   if (!noChange) {
     if (!DESCRIPTOR_SHA256.test(descriptorSha256 ?? "")) fail("CHAIN_STATE_INVALID", "published descriptor sha256 is invalid");
     descriptorUrl = `${ctx.serverRoutePublicBaseUrl}/server-route-bundle-publication-descriptors/v2/${descriptorSha256}.json`;
-    inputs = { route_bundle_descriptor_url: descriptorUrl };
+    inputs.route_bundle_descriptor_url = descriptorUrl;
   }
   const token = ctx.tokens.data;
   const run = await dispatchAndFind(ctx, {
@@ -493,22 +546,25 @@ export async function runChainStage({ stage, statePath, issueRef, env = process.
     const runId = requiredEnv(env, "RC_RUN_ID", DECIMAL);
     const sha = requiredEnv(env, "RC_RUN_SHA", SHA);
     const context = await buildContext(env, { repositoryRoot, gh, issueRef });
-    // 체크아웃(= workflow_run·workflow_dispatch 시점의 기본 브랜치)과 원격 main이 모두 RC 커밋이어야 한다. 도구와 입력 파일이 RC와 같은 커밋에서 온다.
+    // 체크아웃과 원격 main은 RC 커밋이거나, RC 커밋과 후보 결속 파일이 같아야 한다.
+    // main이 원천 커밋으로 움직여도 후보 파일이 그대로면 같은 artifact를 발행한다.
     const checkoutSha = requiredEnv(env, "GITHUB_SHA", SHA);
-    let remoteMainSha = null;
-    if (checkoutSha === sha) {
-      try {
-        remoteMainSha = await mainSha(context, REPOSITORIES.data, context.tokens.data);
-      } catch (error) {
-        if (error instanceof ChainError) {
-          await persistPlanAnomaly(statePath, env, { runId, sha, code: error.code, detail: error.detail });
-        }
-        throw error;
+    let remoteMainSha;
+    try {
+      remoteMainSha = await mainSha(context, REPOSITORIES.data, context.tokens.data);
+    } catch (error) {
+      if (error instanceof ChainError) {
+        await persistPlanAnomaly(statePath, env, { runId, sha, code: error.code, detail: error.detail });
       }
+      throw error;
     }
-    if (checkoutSha !== sha || remoteMainSha !== sha) {
+    const checkoutUnchanged = checkoutSha === sha
+      || await candidateFilesUnchanged(context, { from: sha, to: checkoutSha });
+    const remoteUnchanged = remoteMainSha === sha
+      || await candidateFilesUnchanged(context, { from: sha, to: remoteMainSha });
+    if (!checkoutUnchanged || !remoteUnchanged) {
       const actual = checkoutSha !== sha ? `checkout=${checkoutSha}` : `main=${remoteMainSha}`;
-      const detail = `data main is not the release candidate commit ${sha} (${actual})`;
+      const detail = `data main is not the release candidate commit ${sha} and candidate files changed (${actual})`;
       await persistPlanAnomaly(statePath, env, { runId, sha, code: "CHAIN_MAIN_MOVED", detail });
       fail("CHAIN_MAIN_MOVED", detail);
     }

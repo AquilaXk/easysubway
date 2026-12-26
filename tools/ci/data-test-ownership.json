@@ -684,6 +684,8 @@
     {"path":"tools/datapack/lib/xml-decode.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":50},
     {"path":"tools/datapack/lib/zip-xlsx.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":50},
     {"path":"tools/datapack/lib/candidate-input-bundle.test.mjs","semanticOwner":"data942","classes":["required-pr"],"durationMs":100},
+    {"path":"tools/datapack/lib/candidate-artifact-manifest.test.mjs","semanticOwner":"data942","classes":["required-pr"],"durationMs":120},
+    {"path":"tools/ci/candidate-artifact-manifest-integration.test.mjs","semanticOwner":"data942","classes":["required-pr"],"durationMs":700},
     {"path":"tools/datapack/lib/capital-route-topology-snapshot-id.test.mjs","semanticOwner":"data862","classes":["required-pr"],"durationMs":2},
     {"path":"tools/datapack/lib/datapack-manifest-schema.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":16},
     {"path":"tools/datapack/lib/kric-station-row-timetable-trips.test.mjs","semanticOwner":"data903","classes":["required-pr"],"durationMs":40},

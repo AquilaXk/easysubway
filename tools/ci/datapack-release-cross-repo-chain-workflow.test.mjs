@@ -6,6 +6,19 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+const CANDIDATE_BOUND_PATH_FILES = [
+  "tools/datapack/candidate-bound-paths.mjs",
+  "tools/datapack/lib/candidate-bound-paths.mjs",
+  "tools/datapack/release/nationwide-candidate-input-manifest.json",
+];
+
+async function installCandidateBoundPaths(root) {
+  for (const relative of CANDIDATE_BOUND_PATH_FILES) {
+    await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
+    await writeFile(path.join(root, relative), readFileSync(relative));
+  }
+}
+
 const yml = readFileSync(new URL("../../.github/workflows/datapack-release-cross-repo-chain.yml", import.meta.url), "utf8");
 
 // F3: 기본은 꺼짐이다. 메인 세션이 설정 변경을 적용한 뒤 저장소 변수를 'true'로 켤 때만 job이 실행된다.
@@ -392,6 +405,7 @@ test("CHAIN_MAIN_MOVED pre-publish failure requeues candidate chain only when ca
     git(origin, "config", "user.name", "test");
     git(origin, "config", "user.email", "test@example.invalid");
     await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await installCandidateBoundPaths(origin);
     await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), '{"candidateId":"seq245"}\n');
     await writeFile(path.join(origin, "tools/datapack/release/release-request.json"), '{"candidateId":"seq245"}\n');
     git(origin, "add", ".");

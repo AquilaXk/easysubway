@@ -58,6 +58,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
         run: |
           set -euo pipefail
           decision_root="${RUNNER_TEMP}/nationwide-candidate-refresh-decision/${GITHUB_RUN_ID}"
@@ -66,13 +67,30 @@ jobs:
           : > "${decision_root}/automation-branches.txt"
           printf '[]\n' > "${decision_root}/prs.json"
           printf 'CANDIDATE_BASE_SHA=%s\n' "$(git rev-parse HEAD)" >> "${GITHUB_ENV}"
-          node tools/ci/decide-nationwide-candidate-refresh.mjs --event "${EVENT_NAME}" --actor "${ACTOR}" --triggering-actor "${TRIGGERING_ACTOR}" --repository "${GITHUB_REPOSITORY}" --prs "${decision_root}/prs.json" --branches "${decision_root}/branches.txt" --automation-branches "${decision_root}/automation-branches.txt" --github-output "${GITHUB_OUTPUT}"
+          active_runs_file="${decision_root}/active-release-runs.json"
+          for status in in_progress queued waiting pending requested; do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?branch=main&status=${status}&per_page=100" \
+              --jq '[.workflow_runs[] | select(.name == "Data Pack Release" or .name == "Data Pack Release Candidate Chain" or .name == "Data Pack Release Cross-Repository Chain") | {id, name, status, created_at}]'
+          done | jq -s 'add // []' > "${active_runs_file}"
+          node tools/ci/decide-nationwide-candidate-refresh.mjs --event "${EVENT_NAME}" --actor "${ACTOR}" --triggering-actor "${TRIGGERING_ACTOR}" --sender-type "${SENDER_TYPE}" --repository "${GITHUB_REPOSITORY}" --prs "${decision_root}/prs.json" --branches "${decision_root}/branches.txt" --automation-branches "${decision_root}/automation-branches.txt" --active-release-runs "${active_runs_file}" --github-output "${GITHUB_OUTPUT}"
       - name: Note candidate refresh waiting on capital topology registration
         if: ${{ steps.decision.outputs.state == 'BLOCKED_BY_PENDING_REGISTRATION' }}
         env:
           REGISTRATION_SNAPSHOT: ${{ steps.decision.outputs.registration_snapshot }}
         run: |
           echo "::notice title=Nationwide candidate refresh::capital topology admission ${REGISTRATION_SNAPSHOT} is not registered in the ledger yet; a candidate built before registration fails the candidate build tests, so the candidate is refreshed after registration completes."
+      - name: Note candidate refresh deferred while a release is in progress
+        if: ${{ steps.decision.outputs.state == 'DEFERRED_RELEASE_IN_PROGRESS' }}
+        env:
+          STALE_PATHS: ${{ steps.decision.outputs.stale_paths }}
+        run: |
+          echo "::notice title=Nationwide candidate refresh::a data pack release is in progress; candidate refresh for ${STALE_PATHS} is deferred to the next run (single-flight)."
+      - name: Note ignored stale release runs
+        if: ${{ steps.decision.outputs.ignored_stale_release_runs != '' }}
+        env:
+          IGNORED_STALE_RELEASE_RUNS: ${{ steps.decision.outputs.ignored_stale_release_runs }}
+        run: |
+          echo "::warning title=Nationwide candidate refresh::ignoring release runs older than 6h for single-flight: ${IGNORED_STALE_RELEASE_RUNS}"
       - name: Validate candidate refresh inputs
         id: plan
         if: ${{ steps.decision.outputs.state == 'STALE' || steps.decision.outputs.state == 'FORCED' }}

@@ -14,6 +14,10 @@ import {
   runPlanDatapackReleaseChain,
 } from "./plan-datapack-release-chain.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import {
+  CANDIDATE_BOUND_PATHS,
+  CANDIDATE_BOUND_TRIGGER_PATTERNS,
+} from "../datapack/lib/candidate-bound-paths.mjs";
 
 const committedSpec = { productionScopeId: "nationwide_routing_android_v1", releaseSequence: 126 };
 const now = new Date("2026-10-04T04:31:38.280Z");
@@ -56,6 +60,19 @@ async function gitRepository() {
   git(root, "config", "user.name", "test");
   git(root, "config", "user.email", "test@example.invalid");
   return root;
+}
+
+const CANDIDATE_BOUND_PATH_FILES = [
+  "tools/datapack/candidate-bound-paths.mjs",
+  "tools/datapack/lib/candidate-bound-paths.mjs",
+  "tools/datapack/release/nationwide-candidate-input-manifest.json",
+];
+
+async function installCandidateBoundPaths(root) {
+  for (const relative of CANDIDATE_BOUND_PATH_FILES) {
+    await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
+    await writeFile(path.join(root, relative), readFileSync(relative));
+  }
 }
 
 async function releaseRepository(mutate = (files) => files, { candidateId = "nationwide-candidate-20261004-seq127", releaseSequence = 127 } = {}) {
@@ -316,12 +333,18 @@ test("nationwide candidate refresh workflow runs in CI on main and pushes direct
 
 test("release candidate chain dispatches RC as workflow_dispatch when a candidate lands on main", () => {
   const yml = workflowText("datapack-release-candidate-chain.yml");
-  assert.match(yml, /^on:\n  push:\n    branches: \[main\]\n    paths:\n      - tools\/datapack\/release\/candidate-build-spec\.json\n      - tools\/datapack\/release\/release-request\.json\n  workflow_dispatch: \{\}\n/mu);
+  assert.match(yml, /^on:\n  push:\n    branches: \[main\]\n    # [^\n]*\n    # [^\n]*\n    paths:\n/mu);
+  const triggerBlock = yml.match(/^on:\n  push:\n    branches: \[main\]\n(?:    # [^\n]*\n)+    paths:\n((?:      - [^\n]+\n)+)/mu)?.[1];
+  assert.ok(triggerBlock, "on.push.paths block was not found");
+  const triggerPaths = triggerBlock.trimEnd().split("\n").map((line) => line.replace(/^      - /u, ""));
+  assert.deepEqual(triggerPaths, [...CANDIDATE_BOUND_TRIGGER_PATTERNS]);
+  for (const boundPath of CANDIDATE_BOUND_PATHS) assert.ok(triggerPaths.includes(boundPath), boundPath);
   assert.doesNotMatch(yml, /\n  (schedule|pull_request|workflow_run):/u);
   assert.match(yml, /\npermissions:\n  actions: write\n  contents: read\n/u);
   assert.match(yml, /if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/u);
   const supersede = stepBody(yml, "Skip a candidate superseded on main");
-  assert.match(supersede, /git diff --quiet "\$\{GITHUB_SHA\}" origin\/main -- tools\/datapack\/release\/candidate-build-spec\.json tools\/datapack\/release\/release-request\.json/u);
+  assert.match(supersede, /while IFS= read -r bound_path; do candidate_bound_paths\+=\("\$\{bound_path\}"\); done < <\(node tools\/datapack\/candidate-bound-paths\.mjs\)/u);
+  assert.match(supersede, /git diff --quiet "\$\{GITHUB_SHA\}" origin\/main -- "\$\{candidate_bound_paths\[@\]\}"/u);
   const plan = stepBody(yml, "Build release-candidate modeArgs from repository files");
   assert.match(plan, /args=\(release-candidate-mode-args --output "\$\{RUNNER_TEMP\}\/release-candidate-mode-args\.json"\)/u);
   assert.match(plan, /node tools\/ci\/plan-datapack-release-chain\.mjs "\$\{args\[@\]\}"/u);
@@ -338,9 +361,10 @@ test("candidate chain treats only git diff exit 1 as superseded and fails on any
   const clone = path.join(origin, "clone");
   try {
     await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await installCandidateBoundPaths(origin);
     await writeFile(path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath), "{\"seq\":1}\n");
     await writeFile(path.join(origin, RELEASE_CANDIDATE_PATHS.releaseRequestPath), "{}\n");
-    git(origin, "add", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath);
+    git(origin, "add", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath, ...CANDIDATE_BOUND_PATH_FILES);
     git(origin, "commit", "-q", "-m", "candidate");
     const pushed = git(origin, "rev-parse", "HEAD");
     git(path.dirname(clone), "clone", "-q", origin, clone);
@@ -375,6 +399,7 @@ test("candidate chain skips RC only for byte-identical candidate files and rerun
   const clone = path.join(origin, "clone");
   try {
     await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await installCandidateBoundPaths(origin);
     await writeFile(
       path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
       JSON.stringify({ candidateId: "nationwide-candidate-20261109-seq181", productionScopeSha256: "old" }) + "\n",
@@ -387,7 +412,7 @@ test("candidate chain skips RC only for byte-identical candidate files and rerun
         buildSpecSha256: "old",
       }) + "\n",
     );
-    git(origin, "add", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath);
+    git(origin, "add", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath, ...CANDIDATE_BOUND_PATH_FILES);
     git(origin, "commit", "-q", "-m", "seq181 initial");
     const commit1 = git(origin, "rev-parse", "HEAD");
 
@@ -428,14 +453,24 @@ test("candidate chain skips RC only for byte-identical candidate files and rerun
     assert.equal(rebound.status, 0, rebound.stderr);
     assert.equal(rebound.output, "current=true\n");
 
-    // 후보 파일 바이트가 전혀 바뀌지 않은 push에서만 건너뛴다.
-    await writeFile(path.join(origin, "tools/datapack/release/hash-evidence.json"), "{}\n");
-    git(origin, "add", "tools/datapack/release/hash-evidence.json");
+    // 후보 결속 파일이 전혀 바뀌지 않은 push에서만 건너뛴다.
+    await mkdir(path.join(origin, "apps/server/src"), { recursive: true });
+    await writeFile(path.join(origin, "apps/server/src/index.ts"), "// unrelated\n");
+    git(origin, "add", "apps/server/src/index.ts");
     git(origin, "commit", "-q", "-m", "unrelated push after candidate");
     const commit3 = git(origin, "rev-parse", "HEAD");
     const unchanged = await runWithBefore(commit3, commit2);
     assert.equal(unchanged.status, 0, unchanged.stderr);
     assert.equal(unchanged.output, "current=false\n");
+
+    // 데이터-only push라도 결속 입력이 바뀌면 새 push의 실행이 RC를 다시 돌려야 한다.
+    await writeFile(path.join(origin, "tools/datapack/release/source-snapshots.json"), "{}\n");
+    git(origin, "add", "tools/datapack/release/source-snapshots.json");
+    git(origin, "commit", "-q", "-m", "data-only bound input change");
+    const commit3b = git(origin, "rev-parse", "HEAD");
+    const dataOnly = await runWithBefore(commit3b, commit3);
+    assert.equal(dataOnly.status, 0, dataOnly.stderr);
+    assert.equal(dataOnly.output, "current=true\n");
 
     await writeFile(
       path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
@@ -452,7 +487,7 @@ test("candidate chain skips RC only for byte-identical candidate files and rerun
     git(origin, "commit", "-q", "-am", "seq182");
     const commit4 = git(origin, "rev-parse", "HEAD");
 
-    const advanced = await runWithBefore(commit4, commit3);
+    const advanced = await runWithBefore(commit4, commit3b);
     assert.equal(advanced.status, 0, advanced.stderr);
     assert.equal(advanced.output, "current=true\n");
 
@@ -471,6 +506,7 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
   try {
     // Real pre-monorepo hub (0be30bb9d) had a legacy candidate-build-spec.json, but neither release-request.json nor this workflow.
     await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await installCandidateBoundPaths(origin);
     await writeFile(
       path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
       `${JSON.stringify({ candidateId: "capital-pilot-candidate-20260712" })}\n`,
@@ -493,7 +529,7 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
         gateRun: { repository: "AquilaXk/easysubway-data", runId: 46810647483 },
       })}\n`,
     );
-    git(origin, "add", ".github/workflows/datapack-release-candidate-chain.yml", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath);
+    git(origin, "add", ".github/workflows/datapack-release-candidate-chain.yml", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath, ...CANDIDATE_BOUND_PATH_FILES);
     git(origin, "commit", "-q", "-m", "monorepo initial import");
     const importSha = git(origin, "rev-parse", "HEAD");
 

@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { CANDIDATE_INPUT_MANIFEST_PATH, buildCandidateInputManifest } from "../datapack/lib/candidate-input-bundle.mjs";
-import { CANDIDATE_REFRESH_CLAIM_PREFIX, REGISTRATION_WAIT_LIMIT, REGISTRATION_WAIT_LIMIT_MS, decideNationwideCandidateRefresh, main, parseCandidateRefreshBranches } from "./decide-nationwide-candidate-refresh.mjs";
+import { CANDIDATE_REFRESH_CLAIM_PREFIX, REGISTRATION_WAIT_LIMIT, REGISTRATION_WAIT_LIMIT_MS, RELEASE_ACTIVE_MAX_AGE_MS, decideNationwideCandidateRefresh, main, parseCandidateRefreshBranches, summarizeActiveReleaseRuns } from "./decide-nationwide-candidate-refresh.mjs";
 
 // #969 P5: 전국 후보 갱신은 입력이 바뀌었을 때만 한다. 후보가 읽은 입력 매니페스트가 지금 작업 트리와 같으면 CURRENT다.
 // 매일 무조건 sequence를 올려 후보 PR을 만들던 정기 실행을 변경 판정(STALE)·열린 PR(OPEN_PR)·원장 쓰기 PR 대기로 바꾼다.
@@ -25,7 +25,7 @@ const pr = (state, runId, overrides = {}) => ({
 });
 const ledgerWriter = (number, prefix = "automation/639-seoul-accessibility-refresh-") => pr("OPEN", 9, { number, headRefName: `${prefix}9` });
 const run = async (overrides = {}) => decideNationwideCandidateRefresh({
-  manifest: manifest(), readLocal: reader(FILES), pullRequests: [], branches: [], automationBranches: [], repository: REPOSITORY, event: "schedule", ...overrides,
+  manifest: manifest(), readLocal: reader(FILES), pullRequests: [], branches: [], automationBranches: [], repository: REPOSITORY, event: "schedule", senderType: "User", ...overrides,
 });
 
 test("후보가 읽은 입력이 모두 작업 트리와 같으면 CURRENT이고 아무것도 하지 않는다", async () => {
@@ -59,6 +59,51 @@ test("스케줄러 App의 dispatch는 정기 실행과 같이 판정한다: CURR
   ]) {
     await assert.rejects(run({ event: "workflow_dispatch", ...pair }), /CANDIDATE_REFRESH_ACTOR_MISMATCH/u, JSON.stringify(pair));
   }
+});
+
+// single-flight: 릴리즈 체인이 진행 중이면 정기 후보 갱신은 새 후보를 만들지 않고 다음 tick으로 미룬다.
+test("릴리즈 체인이 진행 중이면 정기 실행·스케줄러 dispatch는 STALE이어도 후보를 만들지 않고 미루며 사람 dispatch만 진행한다", async () => {
+  const stale = { readLocal: reader({ ...FILES, "a.json": "A2" }) };
+  assert.deepEqual(await run({ ...stale, releaseActive: true }), { state: "DEFERRED_RELEASE_IN_PROGRESS", stalePaths: ["a.json"], cleanupBranches: [] });
+  assert.deepEqual(await run({ releaseActive: true }), { state: "CURRENT", cleanupBranches: [] });
+  const app = { event: "workflow_dispatch", actor: "easysubway-release-chain[bot]", triggeringActor: "easysubway-release-chain[bot]", senderType: "Bot" };
+  assert.equal((await run({ ...stale, ...app, releaseActive: true })).state, "DEFERRED_RELEASE_IN_PROGRESS");
+  assert.equal((await run({ ...stale, event: "workflow_dispatch", actor: "AquilaXk", senderType: "User", releaseActive: true })).state, "STALE");
+  // 봇 sender는 사람 dispatch로 취급하지 않는다.
+  assert.equal((await run({ ...stale, event: "workflow_dispatch", actor: "AquilaXk", senderType: "Bot", releaseActive: true })).state, "DEFERRED_RELEASE_IN_PROGRESS");
+  assert.equal((await run({ event: "workflow_dispatch", actor: "AquilaXk", senderType: "Bot" })).state, "CURRENT");
+  // 미루는 판정은 열린 후보 PR 정리 대상을 그대로 알린다.
+  const orphan = `${CANDIDATE_REFRESH_CLAIM_PREFIX}7`;
+  assert.deepEqual(await run({ ...stale, branches: [orphan], releaseActive: true }), { state: "DEFERRED_RELEASE_IN_PROGRESS", stalePaths: ["a.json"], cleanupBranches: [orphan] });
+});
+
+test("진행 중 릴리즈 run은 waiting/pending/requested를 포함하고, 최대 나이를 넘긴 run은 무시하되 보고한다", async () => {
+  const now = new Date("2026-12-26T12:00:00.000Z");
+  const runAt = (status, ageMs, name = "Data Pack Release") => ({ id: 1, name, status, created_at: new Date(now.getTime() - ageMs).toISOString() });
+  for (const status of ["in_progress", "queued", "waiting", "pending", "requested"]) {
+    assert.equal(summarizeActiveReleaseRuns([runAt(status, 60_000)], { now }).active.length, 1, status);
+  }
+  const stale = runAt("queued", RELEASE_ACTIVE_MAX_AGE_MS + 1);
+  const fresh = runAt("waiting", 60_000, "Data Pack Release Candidate Chain");
+  assert.deepEqual(summarizeActiveReleaseRuns([stale, fresh], { now }), { active: [fresh], stale: [stale] });
+  // 오래된 run만 있으면 정기 갱신을 막지 않고 ignoredStaleReleaseRuns로 보고한다.
+  const result = await run({
+    readLocal: reader({ ...FILES, "a.json": "A2" }), now,
+    releaseRuns: [stale],
+  });
+  assert.deepEqual(result, { state: "STALE", stalePaths: ["a.json"], cleanupBranches: [], ignoredStaleReleaseRuns: [stale] });
+  // 최근 run이 있으면 DEFERRED이고 오래된 run도 함께 보고한다.
+  const deferred = await run({
+    readLocal: reader({ ...FILES, "a.json": "A2" }), now,
+    releaseRuns: [stale, fresh],
+  });
+  assert.equal(deferred.state, "DEFERRED_RELEASE_IN_PROGRESS");
+  assert.deepEqual(deferred.ignoredStaleReleaseRuns, [stale]);
+  // 목록에 없는 workflow·비활성 상태·잘못된 created_at은 fail-closed다.
+  assert.throws(() => summarizeActiveReleaseRuns([{ id: 1, name: "Other", status: "queued", created_at: now.toISOString() }], { now }), /CANDIDATE_REFRESH_INPUT_INVALID/u);
+  assert.throws(() => summarizeActiveReleaseRuns([runAt("completed", 1000)], { now }), /CANDIDATE_REFRESH_INPUT_INVALID/u);
+  assert.throws(() => summarizeActiveReleaseRuns([{ id: 1, name: "Data Pack Release", status: "queued", created_at: "bad" }], { now }), /CANDIDATE_REFRESH_INPUT_INVALID/u);
+  assert.throws(() => summarizeActiveReleaseRuns("not-array", { now }), /CANDIDATE_REFRESH_INPUT_INVALID/u);
 });
 
 test("이 workflow의 열린 PR이 있으면 CURRENT·STALE과 무관하게 OPEN_PR이고 dispatch도 새로 만들지 않는다", async () => {

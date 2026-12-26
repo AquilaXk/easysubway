@@ -22,6 +22,7 @@ import {
 } from "./lib/manifest-validation.mjs";
 import { validateServerRouteBundleFinal } from "./lib/server-route-bundle-final.mjs";
 import { isCandidatePreparationScope } from "./report-coverage-gaps.mjs";
+import { CANDIDATE_ARTIFACT_MANIFEST_PATH } from "./lib/candidate-artifact-manifest.mjs";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const STATUSES = new Set(["PASS", "FAIL", "BLOCKED_EXTERNAL"]);
@@ -637,7 +638,7 @@ async function candidateInventory(target) {
 }
 
 async function validateCandidateInventoryFiles(root, inventory) {
-  const excluded = new Set(["data-artifact-inventory.json", "data-component-manifest.json"]);
+  const excluded = new Set(["data-artifact-inventory.json", "data-component-manifest.json", CANDIDATE_ARTIFACT_MANIFEST_PATH]);
   const actualPaths = (await exactRegularTree(root, "candidate stage"))
     .filter((relative) => !excluded.has(relative));
   const inventoryPaths = inventory.entries.map((entry) => entry.path);

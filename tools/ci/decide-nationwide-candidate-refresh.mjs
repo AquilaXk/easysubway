@@ -21,6 +21,7 @@
 //                           않았다(#1032). 등록 전에 후보를 만들면 후보의 capitalTopologyAdmission(옛 reverification)이 inventory admission과 어긋나 PR CI의
 //                           후보 build 테스트가 실패하고, 그 후보 PR이 열려 있는 동안 후보 갱신이 막힌다. 등록 workflow가 끝나면 다음 판정이 진행한다.
 //                           등록이 멈추면 등록 workflow의 실패 보고와 admission 만료 경보가 사람에게 알린다.
+//   DEFERRED_RELEASE_IN_PROGRESS   STALE이지만 릴리즈 체인이 진행 중이다(single-flight). 새 후보를 만들지 않고 다음 tick이 다시 판정한다.
 //
 // PR 없이 남았거나 닫힌 PR의 후보 브랜치는 이상이 아니라 정리 대상이다(cleanupBranches). 판정 불가 상태(중복 열린 PR, 브랜치 없는 열린 PR,
 // 잘못된 매니페스트)는 CANDIDATE_REFRESH_* 이상으로 실패한다.
@@ -43,6 +44,16 @@ export const CANDIDATE_REFRESH_WORKFLOW = "nationwide-candidate-refresh.yml";
 export const CANDIDATE_REFRESH_CLAIM_PREFIX = REFRESH_CLAIM_PREFIXES[CANDIDATE_REFRESH_WORKFLOW];
 export const REGISTRATION_WAIT_LIMIT = LEDGER_WRITER_WAIT_LIMIT;
 export const REGISTRATION_WAIT_LIMIT_MS = isoDurationMs(REGISTRATION_WAIT_LIMIT);
+export const RELEASE_WORKFLOW_NAMES = Object.freeze([
+  "Data Pack Release",
+  "Data Pack Release Candidate Chain",
+  "Data Pack Release Cross-Repository Chain",
+]);
+// 환경 승인 대기(waiting)·동시성/러너 대기(queued·pending·requested)까지 진행 중 릴리즈로 본다.
+export const RELEASE_ACTIVE_STATUSES = Object.freeze(["in_progress", "queued", "waiting", "pending", "requested"]);
+// data-pack-release job 기본 timeout(360분)을 넘긴 run은 멈춘 것으로 보고 정기 갱신을 영구히 막지 않는다.
+export const RELEASE_ACTIVE_MAX_AGE_MS = 6 * 60 * 60_000;
+export const RELEASE_ACTIVE_MAX_AGE_LABEL = "6h";
 const EVENTS = Object.freeze(["schedule", "workflow_dispatch"]);
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SOURCE_INVENTORY_PATH = "tools/datapack/source-inventory.json";
@@ -57,12 +68,41 @@ export function parseCandidateRefreshBranches(text) {
   return parsePrefixedBranches(text, CANDIDATE_REFRESH_CLAIM_PREFIX, (detail) => fail("CANDIDATE_REFRESH_BRANCH_INVALID", detail));
 }
 
-export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration } = {}) {
+/** 진행 중 릴리즈 run 목록을 활성/오래된(stuck)으로 나눈다. 오래된 run은 무시하되 보고 대상으로 남긴다. */
+export function summarizeActiveReleaseRuns(runs, { now = new Date(), maxAgeMs = RELEASE_ACTIVE_MAX_AGE_MS } = {}) {
+  if (!Array.isArray(runs)) fail("CANDIDATE_REFRESH_INPUT_INVALID", "active release runs must be an array");
+  const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
+  if (!Number.isFinite(nowMs)) fail("CANDIDATE_REFRESH_INPUT_INVALID", "now is invalid");
+  const active = [];
+  const stale = [];
+  for (const run of runs) {
+    if (!run || typeof run !== "object" || Array.isArray(run)
+      || !RELEASE_WORKFLOW_NAMES.includes(run.name) || !RELEASE_ACTIVE_STATUSES.includes(run.status)) {
+      fail("CANDIDATE_REFRESH_INPUT_INVALID", "active release run is invalid");
+    }
+    const createdAt = Date.parse(run.created_at ?? "");
+    if (!Number.isFinite(createdAt)) fail("CANDIDATE_REFRESH_INPUT_INVALID", "active release run created_at is invalid");
+    const item = { id: run.id, name: run.name, status: run.status, created_at: run.created_at };
+    if (nowMs - createdAt > maxAgeMs) stale.push(item);
+    else active.push(item);
+  }
+  return { active, stale };
+}
+
+export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration, releaseActive = false, releaseRuns, now, releaseMaxAgeMs, senderType } = {}) {
   if (!Array.isArray(pullRequests) || !Array.isArray(branches) || !Array.isArray(automationBranches) || typeof readLocal !== "function"
     || !validRepository(repository) || !EVENTS.includes(event)) fail("CANDIDATE_REFRESH_INPUT_INVALID");
   if (event === "workflow_dispatch" && triggeringActor !== undefined && triggeringActor !== "" && actor !== triggeringActor) {
     fail("CANDIDATE_REFRESH_ACTOR_MISMATCH", `actor=${String(actor)} triggering_actor=${String(triggeringActor)}`);
   }
+  let activeRelease = releaseActive === true;
+  let ignoredStaleReleaseRuns = [];
+  if (releaseRuns !== undefined) {
+    const summary = summarizeActiveReleaseRuns(releaseRuns, { now: now ?? new Date(), maxAgeMs: releaseMaxAgeMs ?? RELEASE_ACTIVE_MAX_AGE_MS });
+    activeRelease = summary.active.length > 0;
+    ignoredStaleReleaseRuns = summary.stale;
+  }
+  const finish = (result) => (ignoredStaleReleaseRuns.length > 0 ? { ...result, ignoredStaleReleaseRuns } : result);
 
   const own = ownPullRequestsByBranch(pullRequests, CANDIDATE_REFRESH_CLAIM_PREFIX, repository, (branch) => fail("CANDIDATE_REFRESH_PR_DUPLICATE", branch));
   const open = [...own.values()].filter(({ state }) => state === "OPEN");
@@ -73,7 +113,7 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
   if (open.length === 1) {
     const [pullRequest] = open;
     if (!branches.includes(pullRequest.headRefName)) fail("CANDIDATE_REFRESH_BRANCH_MISSING", `#${pullRequest.number} has no remote branch`);
-    return { state: "OPEN_PR", branch: pullRequest.headRefName, cleanupBranches };
+    return finish({ state: "OPEN_PR", branch: pullRequest.headRefName, cleanupBranches });
   }
 
   let stalePaths = [];
@@ -84,9 +124,14 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
     if (!stale) fail("CANDIDATE_REFRESH_MANIFEST_INVALID", String(error?.message ?? error));
     stalePaths = stale[1].split(", ");
   }
-  // 사람 dispatch만 명시 요청이다. 스케줄러 App의 dispatch는 2시간마다 깨우는 정기 실행이라 입력이 같으면 후보를 만들지 않는다.
-  const explicitRequest = event === "workflow_dispatch" && actor !== SCHEDULER_APP_LOGIN;
-  if (stalePaths.length === 0) return explicitRequest ? { state: "FORCED", cleanupBranches } : { state: "CURRENT", cleanupBranches };
+  // 사람(sender.type == User) dispatch만 명시 요청이다. 스케줄러 App·봇 dispatch는 정기 실행이라 입력이 같으면 후보를 만들지 않는다.
+  const explicitRequest = event === "workflow_dispatch" && senderType === "User" && actor !== SCHEDULER_APP_LOGIN;
+  if (stalePaths.length === 0) return finish(explicitRequest ? { state: "FORCED", cleanupBranches } : { state: "CURRENT", cleanupBranches });
+  // 릴리즈 체인이 진행 중이면 정기 갱신은 새 후보를 만들지 않고 다음 tick으로 미룬다(single-flight).
+  // 사람 명시 요청만 예외로 진행한다.
+  if (activeRelease && !explicitRequest) {
+    return finish({ state: "DEFERRED_RELEASE_IN_PROGRESS", stalePaths, cleanupBranches });
+  }
   // 열린 PR뿐 아니라 PR 전의 claim 브랜치도 원장을 쓰는 중이다(#974 리뷰 F2).
   const pending = pendingLedgerWriters({ pullRequests, automationBranches, repository, ...(ledgerWriterWait ?? {}) });
   const blockedBy = [...pending.pullRequests, ...pending.branches];
@@ -105,11 +150,11 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
       decision = { state: "BLOCKED_BY_PENDING_REGISTRATION", stalePaths, registrationSnapshotId: snapshotId, cleanupBranches };
     }
   }
-  return pending.expired?.length > 0 ? { ...decision, expiredBlockers: pending.expired } : decision;
+  return finish(pending.expired?.length > 0 ? { ...decision, expiredBlockers: pending.expired } : decision);
 }
 
 function parseArgs(argv) {
-  const keys = new Map([["--event", "event"], ["--actor", "actor"], ["--triggering-actor", "triggeringActor"], ["--repository", "repository"], ["--prs", "prs"], ["--branches", "branches"], ["--automation-branches", "automationBranches"], ["--manifest", "manifest"], ["--github-output", "githubOutput"]]);
+  const keys = new Map([["--event", "event"], ["--actor", "actor"], ["--triggering-actor", "triggeringActor"], ["--sender-type", "senderType"], ["--repository", "repository"], ["--prs", "prs"], ["--branches", "branches"], ["--automation-branches", "automationBranches"], ["--manifest", "manifest"], ["--release-active", "releaseActive"], ["--active-release-runs", "activeReleaseRuns"], ["--github-output", "githubOutput"]]);
   const values = {};
   for (let index = 0; index < argv.length; index += 2) {
     const key = keys.get(argv[index]);
@@ -138,17 +183,33 @@ export async function main(argv, { repositoryRoot = ROOT, log = console.log, run
   // 보호 admission의 topology가 원장에 등록됐는지 보려고 inventory와 원장을 읽는다(#1032). 읽지 못하거나 이상하면 판정하지 않고 실패한다.
   const readJson = async (relative) => JSON.parse(await readFile(path.resolve(repositoryRoot, relative), "utf8"));
   const registration = { inventory: await readJson(SOURCE_INVENTORY_PATH), ledger: await readJson(SOURCE_SNAPSHOTS_PATH) };
+  if (values.releaseActive !== undefined && values.releaseActive !== "true" && values.releaseActive !== "false") {
+    fail("CANDIDATE_REFRESH_INPUT_INVALID", "--release-active must be true or false");
+  }
+  let releaseRuns;
+  if (values.activeReleaseRuns !== undefined) {
+    try {
+      releaseRuns = JSON.parse(await readFile(values.activeReleaseRuns, "utf8"));
+    } catch (error) {
+      fail("CANDIDATE_REFRESH_INPUT_INVALID", `--active-release-runs: ${String(error?.message ?? error)}`);
+    }
+  }
   const result = await decideNationwideCandidateRefresh({
     manifest, readLocal: (relative) => readFile(path.resolve(repositoryRoot, relative)),
     pullRequests, branches: parseCandidateRefreshBranches(await readFile(values.branches, "utf8")), automationBranches,
-    repository: values.repository, event: values.event, actor: values.actor, triggeringActor: values.triggeringActor, ledgerWriterWait, registration,
+    repository: values.repository, event: values.event, actor: values.actor, triggeringActor: values.triggeringActor, senderType: values.senderType,
+    ledgerWriterWait, registration, releaseActive: values.releaseActive === "true", releaseRuns, now: now(),
   });
   log(JSON.stringify(result));
   if (values.githubOutput) {
-    await appendFile(values.githubOutput, [
+    const lines = [
       `state=${result.state}`, `branch=${result.branch ?? ""}`, `stale_paths=${(result.stalePaths ?? []).join(",")}`, `cleanup_branches=${(result.cleanupBranches ?? []).join(",")}`, `blocked_by=${(result.blockedBy ?? []).join(",")}`,
-      `expired_blockers=${(result.expiredBlockers ?? []).map(({ blocker }) => blocker).join(",")}`, `registration_snapshot=${result.registrationSnapshotId ?? ""}`, "",
-    ].join("\n"));
+      `expired_blockers=${(result.expiredBlockers ?? []).map(({ blocker }) => blocker).join(",")}`, `registration_snapshot=${result.registrationSnapshotId ?? ""}`,
+    ];
+    if ((result.ignoredStaleReleaseRuns ?? []).length > 0) {
+      lines.push(`ignored_stale_release_runs=${result.ignoredStaleReleaseRuns.map((run) => `${run.id}:${run.name}:${run.status}:${run.created_at}`).join(",")}`);
+    }
+    await appendFile(values.githubOutput, [...lines, ""].join("\n"));
   }
   return result;
 }

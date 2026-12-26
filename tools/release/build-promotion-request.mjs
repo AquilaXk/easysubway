@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { selectEffectiveDataPack, stagedPackPath, validateManifest } from "../datapack/lib/manifest-validation.mjs";
+import { CANDIDATE_ARTIFACT_MANIFEST_PATH } from "../datapack/lib/candidate-artifact-manifest.mjs";
 
 import {
   hash,
@@ -123,6 +124,12 @@ export async function verifyPromotionCandidateRoot(root, label, expectedWorkflow
   return { component, inventoryBytes };
 }
 
+const ROOT_METADATA_FILES = Object.freeze(new Set([
+  "data-component-manifest.json",
+  "data-artifact-inventory.json",
+  CANDIDATE_ARTIFACT_MANIFEST_PATH,
+]));
+
 async function actualInventory(root, relative = "") {
   const entries = [];
   for (const entry of await readdir(path.join(root, relative), { withFileTypes: true })) {
@@ -132,7 +139,7 @@ async function actualInventory(root, relative = "") {
     if (stats.isSymbolicLink()) throw new Error("candidate inventory contains symlink");
     if (stats.isDirectory()) entries.push(...await actualInventory(root, child));
     else if (stats.isFile()) {
-      if (relative === "" && (entry.name === "data-component-manifest.json" || entry.name === "data-artifact-inventory.json")) continue;
+      if (relative === "" && ROOT_METADATA_FILES.has(entry.name)) continue;
       const bytes = await regularBytes(diskPath, "candidate inventory entry");
       entries.push({ path: child, sizeBytes: bytes.length, sha256: hash(bytes) });
     } else throw new Error("candidate inventory contains non-file");

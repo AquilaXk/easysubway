@@ -254,7 +254,9 @@ jobs:
             git fetch --no-tags --depth=1 origin "${main_sha}"
           fi
           set +e
-          git diff --quiet "${RC_RUN_SHA}" "${main_sha}" -- tools/datapack/release/candidate-build-spec.json tools/datapack/release/release-request.json
+          candidate_bound_paths=()
+          while IFS= read -r bound_path; do candidate_bound_paths+=("${bound_path}"); done < <(node tools/datapack/candidate-bound-paths.mjs)
+          git diff --quiet "${RC_RUN_SHA}" "${main_sha}" -- "${candidate_bound_paths[@]}"
           diff_status=$?
           set -e
           case "${diff_status}" in

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { selectEffectiveDataPack, stagedPackPath, validateManifest } from "./lib/manifest-validation.mjs";
+import { CANDIDATE_ARTIFACT_MANIFEST_PATH } from "./lib/candidate-artifact-manifest.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const requiredArguments = new Set([
@@ -44,7 +45,7 @@ export async function buildDataComponentManifest(input) {
   const inventory = {
     schemaVersion: 1,
     artifactKind: "datapack-candidate-inventory",
-    entries: await inventoryEntries(root, new Set([inventoryOutput, output])),
+    entries: await inventoryEntries(root, new Set([inventoryOutput, output, path.join(root, CANDIDATE_ARTIFACT_MANIFEST_PATH)])),
   };
   const declaredPackPaths = new Set(manifest.packs.map(stagedPackPath));
   const inventoryPackPaths = new Set(

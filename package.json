@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test tools/ci/*.test.mjs tools/ci/lib/*.test.mjs tools/lib/*.test.mjs tools/ops/*.test.mjs tools/qa/*.test.mjs tools/release/*.test.mjs tools/repo/*.test.mjs tools/security/*.test.mjs",
-    "test:ci": "node --test tools/ci/*.test.mjs tools/ci/lib/*.test.mjs",
+    "test:ci": "node --test tools/ci/*.test.mjs tools/ci/lib/*.test.mjs tools/datapack/lib/candidate-artifact-manifest.test.mjs",
     "test:repo": "node --test tools/repo/*.test.mjs",
     "test:backend": "node --test backend/tools/*.test.mjs tools/routes/*.test.mjs tools/realtime/*.test.mjs",
     "test:datapack": "node --test tools/datapack/*.test.mjs tools/datapack/lib/*.test.mjs",

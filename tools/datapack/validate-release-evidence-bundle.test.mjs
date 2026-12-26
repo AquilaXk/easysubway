@@ -220,6 +220,9 @@ test("candidate server route evidence는 stage·inventory·component digest를 �
   ], { cwd: root });
   await writeBound();
   await command();
+  // S1: RC가 stage 루트에 candidate-artifact-manifest.json을 추가해도 validator는 이를 inventory 밖 메타데이터로 제외한다.
+  await writeFile(path.join(candidateRoot, "candidate-artifact-manifest.json"), "{\"schemaVersion\":1}\n");
+  await command();
 
   for (const field of ["candidateId", "sourceSnapshotSetHash", "buildSpecSha256", "manifestSha256"]) {
     const previous = bundle.candidateServerRouteEvidence[field];

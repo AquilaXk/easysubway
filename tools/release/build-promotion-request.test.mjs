@@ -45,6 +45,33 @@ test("단일 data 후보의 raw inventory와 component identity를 v2 request에
   }
 });
 
+test("RC 산출물 루트의 candidate-artifact-manifest.json은 promotion 후보 검증에서 root metadata로 제외된다", () => {
+  const fixture = createFixture();
+  try {
+    file(fixture.root, "candidate-artifact-manifest.json", JSON.stringify({
+      schemaVersion: 1,
+      artifactKind: "datapack-candidate-artifact-manifest",
+      candidateId: "candidate-1",
+      releaseSequence: 1,
+      candidateCommitSha: fixture.candidateHeadSha,
+      candidateBuildSpecSha256: "1".repeat(64),
+      releaseRequestSha256: "2".repeat(64),
+      candidateInputManifestSha256: "3".repeat(64),
+      files: [{ path: "artifact.bin", sha256: "4".repeat(64), byteSize: 1 }],
+    }));
+    const built = run(fixture);
+    assert.equal(built.status, 0, built.stderr);
+    const approvedSpec = file(path.dirname(fixture.root), "approved-build-spec.json", JSON.stringify({
+      sourceSnapshotSetHash: fixture.component.provenance.sourceSnapshotSetHash,
+      builderGitSha: fixture.component.gitSha,
+    }));
+    const verified = runCandidateVerifier(fixture, approvedSpec);
+    assert.equal(verified.status, 0, verified.stderr);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 const RELEASE_CHAIN_APP = "easysubway-release-chain[bot]";
 
 // Break caught: removing the environment reviewer must not turn "no approval" into an open door.
