@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "1a284d9ed73ee755103f463d1391545cdf4fb9a1",
+  "builderGitSha": "bc2662302c496eb8e62f2bd0d6389325e37b1485",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -18,9 +18,9 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "routeEvidenceLedgerHash": {
-      "value": "bdf0c82069a5a8993ce958fd4ee03259c10886f19286f2e2a5f8e2107ce2c7c4",
+      "value": "cfe6e6513493770f7095f5e47ccbe6dc3d9f80ac3254d0aedd28ad2ec746e0ec",
       "exporterKind": "route-evidence",
-      "rowCount": 2186,
+      "rowCount": 2182,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "approvedOverrideSetHash": {
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "235f1db8270f80f815cf77113a2c130a41b27d3ea765f70a88c4bdc7f538ca5f"
+    "value": "b870db02b83192f96d8c2723e969e477f6d3aab0ad995b0828efcfb190c8da70"
   },
   "sourceInventorySha256": {
-    "value": "658bc4042d420be48b0893a89fb46780c1cef7ca1af85620c71464668563c585"
+    "value": "786e9dd1a20d6b46f1ebdc76fe26be9ef5315bca6f920b49a7c6ebf862153453"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "a564197c8c6b98ecf53ab750e5e6d0f14cbb66a7b33c3a6ce8db1de80faa605c"
+    "sha256": "9bce59ccac09e24be1405d05f617126044ecc7da33e51072d10ceea0e7e8af6e"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261225-seq246"
+      "value": "nationwide-candidate-20261226-seq247"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261225-seq246"
+      "value": "release-request-nationwide-candidate-20261226-seq247"
     }
   },
   "perSourceEvidence": [
@@ -78,18 +78,6 @@
       "rawSha256": "2e2f0cd3ab20e347d807e848e90cf46eda8196bd5aee839d8baf15ca19c3c16f",
       "adminReviewRecordHash": "3c705c2f2d65bd171d2cd4125266c63d0c3dee506cd76405e727573955f580f4",
       "perSourceSnapshotSetHash": "9b6888976e49e2e7eea372a74246a652ca4b124e1745ca1a360f6236d0c3048d"
-    },
-    {
-      "sourceId": "kric-nationwide-timetable-file",
-      "snapshotId": "kric-nationwide-timetable-file-f48a1d64e202ac010e22bcec934e1c0ffba619fb3ec8af21ef381487d4b0f127",
-      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "retainedScheduleAdmissionEvidence",
-          "sha256": "2c7c3682aa9edf988e8049af45edcdcbe68fd7810ac14762f156f2f7a1600a31"
-        }
-      ],
-      "perSourceSnapshotSetHash": "3df2934650d8398631d8c07cd0ee5e3f24e01e4813d90e9739e0810693a9b6f3"
     },
     {
       "sourceId": "kric-subway-timetable-station-lines",
@@ -355,6 +343,18 @@
       "rawSha256": "dc7adb0a64e8d81407bddc906b5b1a20fc29633d051292468d74bc6e6520fb3b",
       "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
       "perSourceSnapshotSetHash": "90fe6e1a61c528b9f65855399ca1fed76704f6f9b278cd94be3a23ab20a0cdcb"
+    },
+    {
+      "sourceId": "kric-nationwide-timetable-file",
+      "snapshotId": "kric-nationwide-timetable-file-69a88775179bef257a1d1e715a46b6b92535983578558b40a3ab898a7bc410cb",
+      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "retainedScheduleAdmissionEvidence",
+          "sha256": "d340d227b5f9c6fd1e8f150ae5ab628de3b6a9edab409d44ce3d4b3e399b6a6b"
+        }
+      ],
+      "perSourceSnapshotSetHash": "c6d0e7cbed3f7569411817e8241bd28a7a8f7019f71278c43d881c5ffe50137f"
     }
   ],
   "officialOdFareEvidence": {

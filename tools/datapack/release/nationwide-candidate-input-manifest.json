@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261225-seq246",
-  "candidateBuildSpecSha256": "8f0c26c4ba9e408f6181a0ee6e6d2868ef2a96981489f309419f25c7b7c56cac",
-  "preparationSha256": "3148e8ee6198d5734b8a88f1f4fdfa744401b9a8fa5fb36d1a56c1d41011c261",
-  "fanInSha256": "605320b91219864af0f69cfa4bbf5474cab81289c715997de5918e3c19533f51",
+  "candidateId": "nationwide-candidate-20261226-seq247",
+  "candidateBuildSpecSha256": "8b6803cdbe07eb07eebc79d9f5c79b409802029b3243c91425c8551ae4579c00",
+  "preparationSha256": "8ec1725ad2c0c77331d2401fcea4cfdcd8473dfc1b99e9e4f4143aa2b4eccfdd",
+  "fanInSha256": "2c2b21c9d93440d386a70022dff9b88581ce8c9c6e56b39bd231d78ac710bcb5",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -19,12 +19,12 @@
     },
     {
       "path": "tools/datapack/itx-cheongchun-coverage-contract.json",
-      "sha256": "d51371e75e5b81e1a6175f4eb81f656d9c86ba63a333659ab9a75b1fbd4cc0c2",
-      "byteSize": 14469
+      "sha256": "9eb66fc21047128a151018a0ddc8345cc3dd5367cff8d1bf23e879e00a09d672",
+      "byteSize": 14856
     },
     {
-      "path": "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json",
-      "sha256": "8c57aa23bb6635cdc72bbfcba30bf664489c244e311694c831888a1d5cda8113",
+      "path": "tools/datapack/itx-cheongchun-topology-evidence-20261217193012194.json",
+      "sha256": "88e24c8a8ffc3341294d6ecea04a479f3874e8538de1c02aed51e2a5a0adbd84",
       "byteSize": 2200
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "605320b91219864af0f69cfa4bbf5474cab81289c715997de5918e3c19533f51",
+      "sha256": "2c2b21c9d93440d386a70022dff9b88581ce8c9c6e56b39bd231d78ac710bcb5",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "d9f54b51f140c44fb07c0a6ef4ff9ea06f9d270d08fa4934835cf092871543dc",
-      "byteSize": 12234250
+      "sha256": "9d9a0b6289639a0a6a8a79aa7a4f40a88d096b8591aae839a5c3a8e4f654d788",
+      "byteSize": 12244853
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "e1e641ba02e695cd4cb69743214adb0fc27266bc540158a9ba6867d6266b0675",
+      "sha256": "f273bfa02cc7485b47cbe63fa43890ed66e898d5325279300045f9758bff2501",
       "byteSize": 435711
     },
     {
@@ -173,9 +173,9 @@
       "byteSize": 65913
     },
     {
-      "path": "tools/datapack/sources/itx-cheongchun-source-timetable-20261220184248623.json",
-      "sha256": "d481bbba35080316daf12e2fada97d513943b0a8aa08292cdd3c353cc3ed7a2b",
-      "byteSize": 1045375
+      "path": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json",
+      "sha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
+      "byteSize": 1009665
     },
     {
       "path": "tools/datapack/sources/korail-metropolitan-planned-timetable-7b66cdc44899f3dd0613d184bc851e702cf53dd786464d5c6e936040f161f10b.json",
@@ -198,13 +198,13 @@
       "byteSize": 16241401
     },
     {
-      "path": "tools/datapack/sources/kric-nationwide-timetable-file-daejeon-b9a7c79ef23570e5296edf2bfaa424246293d4304172bed61565cff5ca46cdcf.json",
-      "sha256": "aee00054fcf39a8e0cad2031629efb69d15f6ab625ef471bcd15d804d7dac44c",
+      "path": "tools/datapack/sources/kric-nationwide-timetable-file-daejeon-61fa71a41c4b2cda66698ebbed23e091406936fa4057ec016cbe4ab01b3b5b26.json",
+      "sha256": "2fcfbc37bcfe6e0900d03f609811779d2b2ef257306b56ff28dc1e3b843357da",
       "byteSize": 515948
     },
     {
-      "path": "tools/datapack/sources/kric-nationwide-timetable-file-gwangju-989db9ca4b0a4e8708ed6648b726e3c80eb6e78eb8c71de4209878ab210d7a22.json",
-      "sha256": "c051b4623f5471a47419e64119adf6d8ee4cf23bc4875a927297a58e58c14ab9",
+      "path": "tools/datapack/sources/kric-nationwide-timetable-file-gwangju-4214a4e85af4c633108070e5e55ec39d6c71eda8af9d908b2165aac8d593e306.json",
+      "sha256": "404de88a191334ddf109cb91ff06f340f23d851c788b4692b2599eac1397fb4c",
       "byteSize": 10060125
     },
     {
