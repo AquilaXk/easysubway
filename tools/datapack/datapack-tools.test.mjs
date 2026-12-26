@@ -5391,20 +5391,187 @@ test("합성 ITX 입력 헬퍼: 만료 전 관측을 주입하면 당기지 않�
   }
 });
 
+test("합성 ITX 시계: 기준선 freshUntil이 고정 build 이하로 과거면 관측·운행일 정렬을 켜고 1ms 뒤면 그대로 둔다(경계)", () => {
+  const expiry = Date.parse("2026-10-10T07:22:23.648Z");
+  const pinnedCapture = expiry - 24 * 3_600_000;
+  const pinnedBuild = pinnedCapture + ITX_SYNTHETIC_CLOCK_STEP_MS;
+  const staleObserved = pinnedBuild - 8 * 86_400_000;
+
+  const atBoundary = deriveItxSyntheticClock({
+    observedAtMillis: staleObserved,
+    freshUntilMillis: pinnedBuild,
+    pinnedBuildMillis: pinnedBuild,
+    pinnedTimetableExpiryMillis: expiry,
+  });
+  assert.equal(atBoundary.rewound, false);
+  assert.equal(atBoundary.advanced, true);
+  assert.equal(atBoundary.alignServiceDates, true);
+  assert.equal(atBoundary.observedAtMillis, pinnedBuild - ITX_SYNTHETIC_CLOCK_STEP_MS);
+  assert.equal(atBoundary.buildMillis, pinnedBuild);
+  assert.ok(atBoundary.buildMillis < expiry);
+
+  const justFresh = deriveItxSyntheticClock({
+    observedAtMillis: staleObserved,
+    freshUntilMillis: pinnedBuild + 1,
+    pinnedBuildMillis: pinnedBuild,
+    pinnedTimetableExpiryMillis: expiry,
+  });
+  assert.equal(justFresh.rewound, false);
+  assert.equal(justFresh.advanced, false);
+  assert.equal(justFresh.alignServiceDates, false);
+  assert.equal(justFresh.observedAtMillis, staleObserved);
+  assert.equal(justFresh.buildMillis, pinnedBuild);
+
+  const weeksOld = deriveItxSyntheticClock({
+    observedAtMillis: pinnedBuild - 14 * 86_400_000,
+    freshUntilMillis: pinnedBuild - 10 * 86_400_000,
+    pinnedBuildMillis: pinnedBuild,
+    pinnedTimetableExpiryMillis: expiry,
+  });
+  assert.equal(weeksOld.rewound, false);
+  assert.equal(weeksOld.advanced, true);
+  assert.equal(weeksOld.alignServiceDates, true);
+  assert.equal(weeksOld.observedAtMillis, pinnedBuild - ITX_SYNTHETIC_CLOCK_STEP_MS);
+  assert.ok(weeksOld.buildMillis >= pinnedBuild && weeksOld.buildMillis < expiry);
+
+  // 관측 시각은 이미 고정 build 창 안에 있는데 운행일 freshUntil만 과거면 관측 시각은 유지하고 운행일만 정렬한다.
+  const currentObservedStaleDates = deriveItxSyntheticClock({
+    observedAtMillis: pinnedBuild + 60_000,
+    freshUntilMillis: pinnedBuild - 4 * 86_400_000,
+    pinnedBuildMillis: pinnedBuild,
+    pinnedTimetableExpiryMillis: expiry,
+  });
+  assert.equal(currentObservedStaleDates.rewound, false);
+  assert.equal(currentObservedStaleDates.advanced, false);
+  assert.equal(currentObservedStaleDates.alignServiceDates, true);
+  assert.equal(currentObservedStaleDates.observedAtMillis, pinnedBuild + 60_000);
+  assert.equal(currentObservedStaleDates.buildMillis, pinnedBuild + 60_000 + ITX_SYNTHETIC_CLOCK_STEP_MS);
+
+  assert.throws(
+    () => deriveItxSyntheticClock({
+      observedAtMillis: staleObserved,
+      freshUntilMillis: Number.NaN,
+      pinnedBuildMillis: pinnedBuild,
+      pinnedTimetableExpiryMillis: expiry,
+    }),
+    /freshness clock input is invalid/u,
+  );
+});
+
+test("합성 ITX 운행일 정렬: 과거 기준선 운행일을 현재 관측 주의 KST 0~13일 창으로 앞당기며 요일과 신선도를 유지한다", () => {
+  const baselineDates = { "8": "20261218", "7": "20261219", "9": "20261220" }; // Fri, Sat, Sun
+  for (const [label, observedIso, expectedDates] of [
+    ["1주 뒤 금요일", "2026-12-25T07:05:31.596Z", { "8": "20261225", "7": "20261226", "9": "20261227" }],
+    ["1주+1일 뒤 토요일", "2026-12-26T07:05:31.596Z", { "8": "20270101", "7": "20270102", "9": "20270103" }],
+    ["2주 뒤 화요일", "2026-12-29T07:05:31.596Z", { "8": "20270101", "7": "20270102", "9": "20270103" }],
+  ]) {
+    const observedAtMillis = Date.parse(observedIso);
+    const aligned = alignItxSyntheticServiceDates({ selectedServiceDates: baselineDates, observedAtMillis });
+    assert.equal(aligned.shifted, true, label);
+    assert.deepEqual(aligned.selectedServiceDates, expectedDates, label);
+    const kstDayMillis = Math.floor((observedAtMillis + 9 * 3_600_000) / 86_400_000) * 86_400_000;
+    for (const [dayCd, dateText] of Object.entries(aligned.selectedServiceDates)) {
+      const dateMillis = parseRunDateMillis(dateText);
+      const offsetDays = Math.round((dateMillis - kstDayMillis) / 86_400_000);
+      assert.ok(offsetDays >= 0 && offsetDays < 14, `${label} dayCd ${dayCd} offset=${offsetDays}`);
+      const weekday = new Date(dateMillis).getUTCDay();
+      if (dayCd === "8") assert.ok(weekday >= 1 && weekday <= 5, `${label} weekday`);
+      else if (dayCd === "7") assert.equal(weekday, 6, `${label} saturday`);
+      else assert.equal(weekday, 0, `${label} sunday`);
+    }
+    assert.ok(
+      Date.parse(aligned.freshUntil) > observedAtMillis + ITX_SYNTHETIC_CLOCK_STEP_MS,
+      `${label} freshUntil must exceed synthetic build clock`,
+    );
+  }
+});
+
+test("합성 ITX 입력 헬퍼: 과거 기준선(freshUntil <= pinned build)을 주입하면 관측·운행일·current admission이 모두 신선 구간으로 정렬돼 빌드를 통과한다", async () => {
+  const { latestCapture, expiry } = await pinnedIncheonTimetableWindows();
+  const staleObservedMillis = latestCapture - 14 * 86_400_000;
+  const staleObservedIso = new Date(staleObservedMillis).toISOString();
+  const staleKstDayMillis = Math.floor((staleObservedMillis + 9 * 3_600_000) / 86_400_000) * 86_400_000;
+  const pastDates = {};
+  for (let offset = 0; offset < 7; offset += 1) {
+    const candidateMillis = staleKstDayMillis + offset * 86_400_000;
+    const weekday = new Date(candidateMillis).getUTCDay();
+    if (weekday >= 1 && weekday <= 5 && pastDates["8"] === undefined) pastDates["8"] = formatRunDateMillis(candidateMillis);
+    if (weekday === 6 && pastDates["7"] === undefined) pastDates["7"] = formatRunDateMillis(candidateMillis);
+    if (weekday === 0 && pastDates["9"] === undefined) pastDates["9"] = formatRunDateMillis(candidateMillis);
+  }
+  const staleFreshUntil = nextKstMidnight(Object.values(pastDates).sort((left, right) => codepointCompare(left, right)).at(-1));
+  assert.ok(Date.parse(staleFreshUntil) <= latestCapture, "injected past baseline must be stale at pinned capture");
+
+  const workspace = await mkdtemp(path.join(tmpdir(), "itx-synthetic-clock-stale-baseline-"));
+  try {
+    const inputs = await writeCurrentItxReleaseInputs(workspace, {
+      observedAtOverride: staleObservedIso,
+      selectedServiceDatesOverride: pastDates,
+    });
+    const fixtureDirectory = path.join(inputs.repositoryRoot, "tools/datapack/fixtures/current-itx");
+    const source = JSON.parse(await readFile(path.join(fixtureDirectory, "itx-source.json"), "utf8"));
+    const completeness = JSON.parse(await readFile(path.join(fixtureDirectory, "itx-completeness.json"), "utf8"));
+    const currentAdmission = JSON.parse(await readFile(path.join(workspace, "itx-current-admission.json"), "utf8"));
+    const buildNow = Date.parse(inputs.env.EASYSUBWAY_DATAPACK_BUILD_NOW);
+    assert.notEqual(source.observedAt, staleObservedIso, "stale baseline observation must advance into pinned window");
+    assert.equal(completeness.observedAt, source.observedAt);
+    assert.equal(currentAdmission.observedAt, source.observedAt);
+    assert.deepEqual(completeness.selectedServiceDates, source.selectedServiceDates);
+    assert.notDeepEqual(source.selectedServiceDates, pastDates);
+    assert.ok(Date.parse(source.observedAt) >= latestCapture && Date.parse(source.observedAt) < expiry);
+    assert.ok(buildNow > Date.parse(source.observedAt) && buildNow < expiry);
+    assert.ok(Date.parse(source.freshUntil) > buildNow, "aligned source.freshUntil must be fresh at buildNow");
+    assert.equal(currentAdmission.freshUntil, source.freshUntil);
+    await runCurrentItxCandidateBuild({ ...inputs, output: path.join(workspace, "output") });
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
 // 합성 ITX 시계의 한 걸음: 관측은 직전 시각(고정 원천 수집, 관측)보다 이 간격만큼 뒤에 일어난 것으로 본다. 도출 함수와 그 테스트가 같은 값을 쓴다.
 const ITX_SYNTHETIC_CLOCK_STEP_MS = 1_000;
 
 // 합성 ITX 후보의 관측 시각과 build 시각을 정한다(#1132, #1134). 이 함수와 테스트는 합성 fixture의 위생만 지킨다(생산 동작은 검증하지 않는다).
-// 관측 시각 + 한 걸음이 고정된 P1D 증거의 만료 이상이면 관측을 고정 원천 수집 직후(pinnedBuildMillis의 한 걸음 앞)로 당기고, 아니면 그대로 둔다.
-// 어느 쪽이든 관측 시각, build 시각이 모두 그 만료 전이어야 하고 만들 수 없으면 실패한다.
-function deriveItxSyntheticClock({ observedAtMillis, pinnedBuildMillis, pinnedTimetableExpiryMillis }) {
+// - 관측 시각 + 한 걸음이 고정된 P1D 증거의 만료 이상이면 관측을 고정 원천 수집 직후(pinnedBuildMillis의 한 걸음 앞)로 당긴다(rewound).
+// - 기준선 freshUntil이 build 시각 이하로 과거(stale)이고 관측 시각이 고정 원천 수집 앞이면,
+//   관측을 고정 원천 수집 직후로 앞당기고(advanced) 운행일·신선도 창을 build 시계에 맞춘다.
+// - 어느 쪽이든 관측 시각, build 시각이 모두 고정 원천 만료 전이어야 하고 만들 수 없으면 실패한다.
+function deriveItxSyntheticClock({
+  observedAtMillis,
+  freshUntilMillis = null,
+  pinnedBuildMillis,
+  pinnedTimetableExpiryMillis,
+}) {
+  if (freshUntilMillis !== null && !Number.isFinite(freshUntilMillis)) {
+    throw new Error("fixture ITX freshness clock input is invalid");
+  }
   const rewound = observedAtMillis + ITX_SYNTHETIC_CLOCK_STEP_MS >= pinnedTimetableExpiryMillis;
-  const derivedObservedAtMillis = rewound ? pinnedBuildMillis - ITX_SYNTHETIC_CLOCK_STEP_MS : observedAtMillis;
+  const preliminaryObservedAtMillis = rewound ? pinnedBuildMillis - ITX_SYNTHETIC_CLOCK_STEP_MS : observedAtMillis;
+  const preliminaryBuildMillis = Math.max(
+    pinnedBuildMillis,
+    preliminaryObservedAtMillis + ITX_SYNTHETIC_CLOCK_STEP_MS,
+  );
+  if (preliminaryBuildMillis >= pinnedTimetableExpiryMillis) {
+    throw new Error("fixture current build clock is not inside the pinned timetable freshness interval");
+  }
+  const staleForBuild = freshUntilMillis !== null && freshUntilMillis <= preliminaryBuildMillis;
+  const advanced = !rewound
+    && staleForBuild
+    && preliminaryObservedAtMillis < pinnedBuildMillis - ITX_SYNTHETIC_CLOCK_STEP_MS;
+  const derivedObservedAtMillis = advanced
+    ? pinnedBuildMillis - ITX_SYNTHETIC_CLOCK_STEP_MS
+    : preliminaryObservedAtMillis;
   const buildMillis = Math.max(pinnedBuildMillis, derivedObservedAtMillis + ITX_SYNTHETIC_CLOCK_STEP_MS);
   if (buildMillis >= pinnedTimetableExpiryMillis) {
     throw new Error("fixture current build clock is not inside the pinned timetable freshness interval");
   }
-  return { rewound, observedAtMillis: derivedObservedAtMillis, buildMillis };
+  return {
+    rewound,
+    advanced,
+    alignServiceDates: rewound || staleForBuild,
+    observedAtMillis: derivedObservedAtMillis,
+    buildMillis,
+  };
 }
 
 function parseRunDateMillis(serviceDate) {
@@ -5686,12 +5853,15 @@ async function writeCurrentItxReleaseInputs(
   }));
   const syntheticClock = deriveItxSyntheticClock({
     observedAtMillis: clockMillis(sourceObservedAt),
+    freshUntilMillis: clockMillis(sourceFreshUntil),
     pinnedBuildMillis,
     pinnedTimetableExpiryMillis,
   });
-  if (syntheticClock.rewound) {
+  if (syntheticClock.rewound || syntheticClock.advanced) {
     sourceObservedAt = new Date(syntheticClock.observedAtMillis).toISOString();
     completeness.observedAt = sourceObservedAt;
+  }
+  if (syntheticClock.alignServiceDates) {
     const syntheticDates = alignItxSyntheticServiceDates({
       selectedServiceDates: source.selectedServiceDates,
       observedAtMillis: syntheticClock.observedAtMillis,
