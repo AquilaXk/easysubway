@@ -5382,10 +5382,49 @@ test("합성 ITX 입력 헬퍼: 만료 전 관측을 주입하면 당기지 않�
   const workspace = await mkdtemp(path.join(tmpdir(), "itx-synthetic-clock-kept-"));
   try {
     const inputs = await writeCurrentItxReleaseInputs(workspace, { observedAtOverride: injected });
-    const source = JSON.parse(await readFile(path.join(inputs.repositoryRoot, "tools/datapack/fixtures/current-itx/itx-source.json"), "utf8"));
+    const fixtureDirectory = path.join(inputs.repositoryRoot, "tools/datapack/fixtures/current-itx");
+    const source = JSON.parse(await readFile(path.join(fixtureDirectory, "itx-source.json"), "utf8"));
+    const completeness = JSON.parse(await readFile(path.join(fixtureDirectory, "itx-completeness.json"), "utf8"));
     assert.equal(source.observedAt, injected);
+    assert.equal(completeness.observedAt, source.observedAt, "completeness.observedAt must match source.observedAt when kept");
     const buildNow = Date.parse(inputs.env.EASYSUBWAY_DATAPACK_BUILD_NOW);
     assert.ok(buildNow > Date.parse(injected) && buildNow < expiry);
+    await runCurrentItxCandidateBuild({ ...inputs, output: path.join(workspace, "output") });
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("합성 ITX 입력 헬퍼: 만료 전 다음 KST 날짜로 관측을 주입해도 freshUntil이 여유 있는 운행일이 관측일 앞이면 정렬해 빌드를 통과한다", async () => {
+  const { latestCapture, expiry } = await pinnedIncheonTimetableWindows();
+  const captureKstDayMillis = Math.floor((latestCapture + 9 * 3_600_000) / 86_400_000) * 86_400_000;
+  const nextKstMidnightUtc = captureKstDayMillis + 86_400_000 - 9 * 3_600_000;
+  const injectedMillis = Math.min(nextKstMidnightUtc + 60_000, expiry - 60_000);
+  assert.ok(injectedMillis >= latestCapture && injectedMillis + ITX_SYNTHETIC_CLOCK_STEP_MS < expiry);
+  const injectedKstDayMillis = Math.floor((injectedMillis + 9 * 3_600_000) / 86_400_000) * 86_400_000;
+  assert.ok(injectedKstDayMillis > captureKstDayMillis, "injected observation must sit on the next KST day within expiry");
+  const priorDayDates = {};
+  for (let offset = 0; offset < 7; offset += 1) {
+    const candidateMillis = captureKstDayMillis + offset * 86_400_000;
+    const weekday = new Date(candidateMillis).getUTCDay();
+    if (weekday >= 1 && weekday <= 5 && priorDayDates["8"] === undefined) priorDayDates["8"] = formatRunDateMillis(candidateMillis);
+    if (weekday === 6 && priorDayDates["7"] === undefined) priorDayDates["7"] = formatRunDateMillis(candidateMillis);
+    if (weekday === 0 && priorDayDates["9"] === undefined) priorDayDates["9"] = formatRunDateMillis(candidateMillis);
+  }
+  const latestPriorDate = Object.values(priorDayDates).sort((left, right) => codepointCompare(left, right)).at(-1);
+  assert.ok(Date.parse(nextKstMidnight(latestPriorDate)) > expiry, "prior-day dates must still have freshUntil > expiry");
+  const workspace = await mkdtemp(path.join(tmpdir(), "itx-synthetic-clock-next-kst-day-"));
+  try {
+    const inputs = await writeCurrentItxReleaseInputs(workspace, {
+      observedAtOverride: new Date(injectedMillis).toISOString(),
+      selectedServiceDatesOverride: priorDayDates,
+    });
+    const fixtureDirectory = path.join(inputs.repositoryRoot, "tools/datapack/fixtures/current-itx");
+    const source = JSON.parse(await readFile(path.join(fixtureDirectory, "itx-source.json"), "utf8"));
+    const completeness = JSON.parse(await readFile(path.join(fixtureDirectory, "itx-completeness.json"), "utf8"));
+    assert.equal(source.observedAt, new Date(injectedMillis).toISOString());
+    assert.equal(completeness.observedAt, source.observedAt);
+    await runCurrentItxCandidateBuild({ ...inputs, output: path.join(workspace, "output") });
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
@@ -5447,15 +5486,18 @@ test("합성 ITX 시계: 기준선 freshUntil이 고정 build 이하로 과거�
   assert.equal(currentObservedStaleDates.observedAtMillis, pinnedBuild + 60_000);
   assert.equal(currentObservedStaleDates.buildMillis, pinnedBuild + 60_000 + ITX_SYNTHETIC_CLOCK_STEP_MS);
 
-  assert.throws(
-    () => deriveItxSyntheticClock({
-      observedAtMillis: staleObserved,
-      freshUntilMillis: Number.NaN,
-      pinnedBuildMillis: pinnedBuild,
-      pinnedTimetableExpiryMillis: expiry,
-    }),
-    /freshness clock input is invalid/u,
-  );
+  for (const invalidInput of [
+    { observedAtMillis: staleObserved, freshUntilMillis: Number.NaN, pinnedBuildMillis: pinnedBuild, pinnedTimetableExpiryMillis: expiry },
+    { observedAtMillis: Number.NaN, freshUntilMillis: pinnedBuild, pinnedBuildMillis: pinnedBuild, pinnedTimetableExpiryMillis: expiry },
+    { observedAtMillis: staleObserved, freshUntilMillis: pinnedBuild, pinnedBuildMillis: Number.NaN, pinnedTimetableExpiryMillis: expiry },
+    { observedAtMillis: staleObserved, freshUntilMillis: pinnedBuild, pinnedBuildMillis: pinnedBuild, pinnedTimetableExpiryMillis: Number.NaN },
+    { observedAtMillis: Number.POSITIVE_INFINITY, freshUntilMillis: pinnedBuild, pinnedBuildMillis: pinnedBuild, pinnedTimetableExpiryMillis: expiry },
+  ]) {
+    assert.throws(
+      () => deriveItxSyntheticClock(invalidInput),
+      /clock input is invalid/u,
+    );
+  }
 });
 
 test("합성 ITX 운행일 정렬: 과거 기준선 운행일을 현재 관측 주의 KST 0~13일 창으로 앞당기며 요일과 신선도를 유지한다", () => {
@@ -5469,6 +5511,31 @@ test("합성 ITX 운행일 정렬: 과거 기준선 운행일을 현재 관측 �
     const aligned = alignItxSyntheticServiceDates({ selectedServiceDates: baselineDates, observedAtMillis });
     assert.equal(aligned.shifted, true, label);
     assert.deepEqual(aligned.selectedServiceDates, expectedDates, label);
+    const kstDayMillis = Math.floor((observedAtMillis + 9 * 3_600_000) / 86_400_000) * 86_400_000;
+    for (const [dayCd, dateText] of Object.entries(aligned.selectedServiceDates)) {
+      const dateMillis = parseRunDateMillis(dateText);
+      const offsetDays = Math.round((dateMillis - kstDayMillis) / 86_400_000);
+      assert.ok(offsetDays >= 0 && offsetDays < 14, `${label} dayCd ${dayCd} offset=${offsetDays}`);
+      const weekday = new Date(dateMillis).getUTCDay();
+      if (dayCd === "8") assert.ok(weekday >= 1 && weekday <= 5, `${label} weekday`);
+      else if (dayCd === "7") assert.equal(weekday, 6, `${label} saturday`);
+      else assert.equal(weekday, 0, `${label} sunday`);
+    }
+    assert.ok(
+      Date.parse(aligned.freshUntil) > observedAtMillis + ITX_SYNTHETIC_CLOCK_STEP_MS,
+      `${label} freshUntil must exceed synthetic build clock`,
+    );
+  }
+
+  // KST 자정 직전(23:59:59.500 KST) 관측 → 자정 직후(00:00:00.500 KST) build 경계와,
+  // validateItxServiceDates가 허용하는 넓은 운행일 스팬(8~13일)도 KST 0~13일 창과 요일을 유지해야 한다.
+  for (const [label, dates, observedIso] of [
+    ["KST 자정 경계 금→토", baselineDates, "2026-12-25T14:59:59.500Z"],
+    ["KST 자정 경계 일→월", baselineDates, "2026-12-27T14:59:59.500Z"],
+    ["9일 스팬 과거 운행일 → 토요일", { "8": "20261218", "7": "20261226", "9": "20261227" }, "2026-12-26T07:05:31.596Z"],
+  ]) {
+    const observedAtMillis = Date.parse(observedIso);
+    const aligned = alignItxSyntheticServiceDates({ selectedServiceDates: dates, observedAtMillis });
     const kstDayMillis = Math.floor((observedAtMillis + 9 * 3_600_000) / 86_400_000) * 86_400_000;
     for (const [dayCd, dateText] of Object.entries(aligned.selectedServiceDates)) {
       const dateMillis = parseRunDateMillis(dateText);
@@ -5542,6 +5609,11 @@ function deriveItxSyntheticClock({
   pinnedBuildMillis,
   pinnedTimetableExpiryMillis,
 }) {
+  if (!Number.isFinite(observedAtMillis)
+    || !Number.isFinite(pinnedBuildMillis)
+    || !Number.isFinite(pinnedTimetableExpiryMillis)) {
+    throw new Error("fixture ITX synthetic clock input is invalid");
+  }
   if (freshUntilMillis !== null && !Number.isFinite(freshUntilMillis)) {
     throw new Error("fixture ITX freshness clock input is invalid");
   }
@@ -5591,6 +5663,9 @@ function formatRunDateMillis(millis) {
 }
 
 function alignItxSyntheticServiceDates({ selectedServiceDates, observedAtMillis }) {
+  if (!Number.isFinite(observedAtMillis)) {
+    throw new Error("fixture ITX synthetic clock input is invalid");
+  }
   const dayMillis = 86_400_000;
   const weekMillis = 7 * dayMillis;
   const kstDayMillis = Math.floor((observedAtMillis + 9 * 3_600_000) / dayMillis) * dayMillis;
@@ -5609,11 +5684,14 @@ function alignItxSyntheticServiceDates({ selectedServiceDates, observedAtMillis 
       freshUntil: nextKstMidnight(latest),
     };
   }
-  const shiftWeeks = Math.floor((minDateMillis - kstDayMillis) / weekMillis);
-  const shiftedDates = Object.fromEntries(entries.map(([dayCd, millis]) => [
-    dayCd,
-    formatRunDateMillis(millis - shiftWeeks * weekMillis),
-  ]));
+  const uniformShiftWeeks = Math.floor((minDateMillis - kstDayMillis) / weekMillis);
+  const uniformShiftedMax = maxDateMillis - uniformShiftWeeks * weekMillis;
+  const shiftedDates = Object.fromEntries(entries.map(([dayCd, millis]) => {
+    const shiftWeeks = uniformShiftedMax <= kstDayMillis + 13 * dayMillis
+      ? uniformShiftWeeks
+      : Math.floor((millis - kstDayMillis) / weekMillis);
+    return [dayCd, formatRunDateMillis(millis - shiftWeeks * weekMillis)];
+  }));
   const latest = Object.values(shiftedDates).sort((left, right) => codepointCompare(left, right)).at(-1);
   return {
     shifted: true,
@@ -5777,7 +5855,9 @@ async function writeCurrentItxReleaseInputs(
   if (selectedServiceDatesOverride !== undefined) {
     source.selectedServiceDates = structuredClone(selectedServiceDatesOverride);
     completeness.selectedServiceDates = structuredClone(selectedServiceDatesOverride);
-    source.freshUntil = nextKstMidnight(Object.values(selectedServiceDatesOverride).sort().at(-1));
+    source.freshUntil = nextKstMidnight(
+      Object.values(selectedServiceDatesOverride).sort((left, right) => codepointCompare(left, right)).at(-1),
+    );
   }
   let sourceFreshUntil = source.freshUntil;
   const incheonSources = currentInventory.sources.filter(({ id }) => id === "incheon-transit-station-info");
@@ -5860,8 +5940,10 @@ async function writeCurrentItxReleaseInputs(
   if (syntheticClock.rewound || syntheticClock.advanced) {
     sourceObservedAt = new Date(syntheticClock.observedAtMillis).toISOString();
     completeness.observedAt = sourceObservedAt;
+  } else if (observedAtOverride !== undefined) {
+    completeness.observedAt = sourceObservedAt;
   }
-  if (syntheticClock.alignServiceDates) {
+  if (syntheticClock.alignServiceDates || observedAtOverride !== undefined) {
     const syntheticDates = alignItxSyntheticServiceDates({
       selectedServiceDates: source.selectedServiceDates,
       observedAtMillis: syntheticClock.observedAtMillis,
