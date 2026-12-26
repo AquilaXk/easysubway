@@ -99,6 +99,30 @@
           "Congestion display checks and locale quality review are still in progress, and this release does not include Play Store upload or testing rollout."
         ]
       }
+    },
+    "1.1.0": {
+      "ko": {
+        "summary": "쉬운 지하철 1.1.0 업데이트에서는 경로·노선도·역 시간표 화면과 접근성 기능을 넓히고 ITX-청춘 안내와 백엔드 경로 탐색·홈서버 운영 안정성을 고도화했습니다.",
+        "changes": [
+          "경로 검색에 도착 기준 시각 선택과 원탭 이동 프로필 선택 바를 추가하고, 출발·도착역 엘리베이터 고장 안내와 시간 범위 경로의 실시간 도착 반영을 지원합니다.",
+          "역 상세 화면의 시설 드릴다운과 검증된 출구 배지를 복원하고, 노선도 확대·축소 버튼, 관성 스크롤, 키보드 접근성, 라이트 고대비 팔레트, 설정 내 수동 테마 선택(시스템·라이트·다크)을 추가했습니다.",
+          "Android 홈 위젯 수동 새로고침과 경로 딥링크(easysubway://journey), 노선도 급행 배지, 역 실시간 도착 1초 카운트다운, 역 시간표의 ITX-청춘 4개 언어 배지 및 TalkBack 안내를 추가했습니다.",
+          "ITX-청춘과 일반 지하철 운임을 엄격히 분리하고, 경의중앙선·경춘선 공유 구간의 역 시간표 조회 오류와 실시간 출발 기준 경로 탐색 오류를 바로잡았습니다.",
+          "2027년 공식 공휴일 캘린더와 부산·대전 공식 운임 규칙을 데이터팩에 반영하고, 서버 경로 탐색 메모리·조회 성능과 홈서버 백업 복구 리허설·모니터링 경보를 보강했습니다.",
+          "이번 릴리즈에는 Play 스토어 업로드와 테스트 배포가 포함되지 않으며, 실기기 TalkBack·위젯·딥링크 수동 확인은 계속 진행합니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.1.0 expands route, route-map, station timetable, and accessibility features while refining ITX-Cheongchun guidance, routing performance, and home server operations.",
+        "changes": [
+          "Adds arrive-by time selection and a one-tap mobility profile bar in route search, origin/destination elevator outage advisories, and live arrival overlays for time-window profile queries.",
+          "Restores station facility drill-down and verified exit badges, and adds route-map zoom controls, scroll inertia, keyboard accessibility, a light high-contrast palette, and a manual theme selector (system, light, dark) in settings.",
+          "Adds manual refresh and journey deep-link support (easysubway://journey) for the Android home widget, express train badges on the map, a 1-second fresh arrival countdown, and localized ITX-Cheongchun badges with TalkBack labels in station timetables.",
+          "Separates ITX-Cheongchun and regular subway official fare lookups, fixes station timetable errors on shared Gyeongui-Jungang and Gyeongchun stations, and resolves real-time-required first-ride failures for ITX routes.",
+          "Adds official 2027 public holiday calendars and verified Busan and Daejeon subway fare rules, optimizes server routing and mobile station search performance, and strengthens home server backup restore rehearsals and alerting.",
+          "This release does not include Play Store upload or testing rollout, and physical-device TalkBack, home widget, and deep-link checks remain ongoing."
+        ]
+      }
     }
   }
 }
