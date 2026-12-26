@@ -35,7 +35,7 @@ void main() {
     }
   });
 
-  testWidgets('ServicePatternBadge는 일반 출발을 숨기고 급행 출발만 급행 배지로 표시한다', (
+  testWidgets('ServicePatternBadge는 일반 출발을 숨기고 급행과 ITX-청춘 출발을 구분해 표시한다', (
     tester,
   ) async {
     const localDep = StationTimetableDeparture(
@@ -49,6 +49,13 @@ void main() {
       destination: '청량리',
       servicePattern: 'EXPRESS',
     );
+    const itxDep = StationTimetableDeparture(
+      directionName: '춘천 방면',
+      seconds: 37200,
+      destination: '춘천',
+      servicePattern: 'EXPRESS',
+      serviceClass: 'ITX_CHEONGCHUN',
+    );
 
     await tester.pumpWidget(
       const MaterialApp(
@@ -57,6 +64,7 @@ void main() {
             children: [
               ServicePatternBadge(departure: localDep),
               ServicePatternBadge(departure: expressDep),
+              ServicePatternBadge(departure: itxDep),
             ],
           ),
         ),
@@ -67,9 +75,10 @@ void main() {
     expect(find.byKey(const Key('servicePatternExpressBadge')), findsOneWidget);
     expect(
       find.byKey(const Key('servicePatternItxCheongchunBadge')),
-      findsNothing,
+      findsOneWidget,
     );
     expect(find.text('급행'), findsOneWidget);
+    expect(find.text('ITX-청춘'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

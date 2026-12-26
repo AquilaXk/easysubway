@@ -332,7 +332,9 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                           vertical: 2,
                         ),
                       ),
-                    if (departure.isExpress)
+                    if (departure.isItxCheongchun)
+                      const ServicePatternBadge.itxCheongchun()
+                    else if (departure.isExpress)
                       ServicePatternBadge(departure: departure),
                   ],
                 ),

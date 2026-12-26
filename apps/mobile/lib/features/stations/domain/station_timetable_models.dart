@@ -89,11 +89,15 @@ class StationTimetableDeparture {
   /// 운행종별(예: `LOCAL`·`EXPRESS`). 선택 컨트롤이 아니라 실제 운행 정보다.
   final String servicePattern;
 
-  /// 운행 클래스(예: `SUBWAY`).
+  /// 운행 클래스(예: `SUBWAY`·`ITX_CHEONGCHUN`).
   final String serviceClass;
 
   /// 지하철 급행 운행 여부. 이 값이 참일 때만 `급행` 배지를 노출한다.
   bool get isExpress => serviceClass == 'SUBWAY' && servicePattern == 'EXPRESS';
+
+  /// ITX-청춘 운행 여부. 별도 운임의 좌석 지정 서비스이므로 일반·급행 전동차와
+  /// 구분해 배지와 스크린리더 라벨을 노출한다.
+  bool get isItxCheongchun => serviceClass == 'ITX_CHEONGCHUN';
 
   String get timeLabel {
     return _clockLabel(seconds);
@@ -133,7 +137,10 @@ class StationTimetableDeparture {
     return [
       localizedDirectionNameOf(l10n),
       if (dest.isNotEmpty) dest,
-      if (isExpress) l10n.stationTimetableFilterExpress,
+      if (isItxCheongchun)
+        l10n.serviceClassItxCheongchun
+      else if (isExpress)
+        l10n.stationTimetableFilterExpress,
       time,
     ].join(', ');
   }

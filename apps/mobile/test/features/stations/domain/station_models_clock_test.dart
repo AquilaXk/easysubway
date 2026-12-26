@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
@@ -127,14 +128,39 @@ void main() {
       );
 
       expect(localDep.isExpress, isFalse);
+      expect(localDep.isItxCheongchun, isFalse);
       expect(localDep.timeLabel, '05:30');
       expect(localDep.destinationLabel, '사당행');
       expect(localDep.semanticLabel, '상행, 사당행, 05시 30분 출발');
 
       expect(expressDep.isExpress, isTrue);
+      expect(expressDep.isItxCheongchun, isFalse);
       expect(expressDep.timeLabel, '01:05');
       expect(expressDep.destinationLabel, '진접행');
       expect(expressDep.semanticLabel, '하행, 진접행, 급행, 01시 05분 출발');
+
+      const itxDep = StationTimetableDeparture(
+        directionName: '춘천 방면',
+        seconds: 8 * 3600 + 50 * 60,
+        destination: '춘천',
+        servicePattern: 'EXPRESS',
+        serviceClass: 'ITX_CHEONGCHUN',
+      );
+      expect(itxDep.isExpress, isFalse);
+      expect(itxDep.isItxCheongchun, isTrue);
+      expect(itxDep.semanticLabel, '춘천 방면, 춘천행, ITX-청춘, 08시 50분 출발');
+      expect(
+        itxDep.semanticLabelOf(lookupAppLocalizations(const Locale('en'))),
+        'To 춘천, To 춘천, ITX-Cheongchun, 08:50 departure',
+      );
+      expect(
+        itxDep.semanticLabelOf(lookupAppLocalizations(const Locale('ja'))),
+        '춘천方面, 춘천行き, ITX-青春, 08時50分発',
+      );
+      expect(
+        itxDep.semanticLabelOf(lookupAppLocalizations(const Locale('zh'))),
+        '开往춘천方向, 开往춘천, ITX-青春, 08:50发车',
+      );
 
       expect(emptyDestDep.destinationLabel, '');
       expect(emptyDestDep.semanticLabel, '내선, 09시 00분 출발');
