@@ -197,7 +197,7 @@ final class RaptorCompiledTimetable {
 				}
 			}
 			patternHasItx[pattern] = anyItx;
-			patternAllItx[pattern] = anyItx && allItx;
+			patternAllItx[pattern] = allItx;
 		}
 		// 역마다 (패턴, 위치) 쌍을 패턴 번호·위치 순으로 2패스 단일 할당으로 미리 둔다(16비트 패킹).
 		if (stopsByPattern.length > 65_535) {
