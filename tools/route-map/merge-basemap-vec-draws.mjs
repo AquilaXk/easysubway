@@ -608,6 +608,15 @@ function emitDoc(source, groups, sourceCache) {
 }
 
 /**
+ * @param {bigint} mask
+ * @param {bigint} bit
+ * @returns {boolean}
+ */
+function hasLayerBit(mask, bit) {
+  return (mask & bit) !== 0n;
+}
+
+/**
  * 바탕 [base]와 노선 강조 레이어 [layers]({ name, doc }[])의 그리기 명령을 합친다.
  * 반환은 { base, layers: { name, doc }[] }이고 레이어는 바탕의 부분 수열로 남는다.
  * [mergeDraws]가 false이면 그리기를 합치지 않고 넓이 없는 채우기만 뺀다. 이은 다중 윤곽선
@@ -619,8 +628,12 @@ export function mergeBasemapDraws(
   { maxExtent = MAX_GROUP_EXTENT, mergeDraws = true, counters = null } = {},
 ) {
   const baseCache = createDocKeyCache(base, counters);
+  /** @type {bigint[]} */
   const layerMasks = new Array(base.commands.length).fill(0n);
+  /** @type {Map<string, bigint>} */
   const bitByLayerName = new Map();
+  /** @type {Array<{ name: string, bit: bigint }>} */
+  const layerBits = [];
   let nextLayerBit = 1n;
   const baseKeys = base.commands.map((command) => commandKey(base, command, baseCache));
   for (const { name, doc } of layers) {
@@ -630,6 +643,7 @@ export function mergeBasemapDraws(
       bitByLayerName.set(name, bit);
       nextLayerBit <<= 1n;
     }
+    layerBits.push({ name, bit });
     for (const position of embedLayer(baseKeys, doc, name, counters)) layerMasks[position] |= bit;
   }
   const classes = classifyCommands(base, baseCache);
@@ -643,16 +657,13 @@ export function mergeBasemapDraws(
     : singleDrawUnits(draws).map(standaloneGroup);
   return {
     base: emitDoc(base, groups, baseCache),
-    layers: layers.map(({ name }) => {
-      const bit = bitByLayerName.get(name);
-      return {
-        name,
-        doc: emitDoc(
-          base,
-          groups.filter((group) => (group.layerMask & bit) !== 0n),
-          baseCache,
-        ),
-      };
-    }),
+    layers: layerBits.map(({ name, bit }) => ({
+      name,
+      doc: emitDoc(
+        base,
+        groups.filter((group) => hasLayerBit(group.layerMask, bit)),
+        baseCache,
+      ),
+    })),
   };
 }
