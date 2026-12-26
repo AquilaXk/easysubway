@@ -3,6 +3,7 @@ package com.easysubway.route.application.service;
 import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyProfileRaptorPort;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.AlightingCarDoor;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessKind;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
@@ -142,8 +143,12 @@ final class RaptorItineraryProjector {
 			RealtimeEvidence evidence = ride.realtimeOverlay().evidence(ride.scheduledTrip());
 			boolean nextIsTransfer = (index + 1 < path.size());
 			boolean stepFree = stepFreeAlightingCarDoors(input.mobilityPreset(), input.constraintMode());
-			List<AlightingCarDoor> alightingCarDoors = timetable.selectAlightingCarDoors(
+			String boardingStopLineId = ride.scheduledTrip().lineId(ride.fromIndex());
+			String alightingStopLineId = ride.scheduledTrip().lineId(ride.toIndex());
+			List<AlightingCarDoor> alightingCarDoors = selectAlightingCarDoors(
+				timetable,
 				ride.toStationId(),
+				alightingStopLineId,
 				ride.lineId(),
 				ride.scheduledTrip().trip().directionId(),
 				nextIsTransfer,
@@ -180,8 +185,12 @@ final class RaptorItineraryProjector {
 				evidence == null ? null : ride.realtimeArrivalTime(input.serviceDay()),
 				List.copyOf(stops),
 				alightingCarDoors,
-				timetable.platformGaps(ride.fromStationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
-				timetable.platformGaps(ride.toStationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
+				selectPlatformGaps(
+					timetable, ride.fromStationId(), boardingStopLineId, ride.lineId(),
+					ride.scheduledTrip().trip().directionId()),
+				selectPlatformGaps(
+					timetable, ride.toStationId(), alightingStopLineId, ride.lineId(),
+					ride.scheduledTrip().trip().directionId()),
 				ride.trip().serviceClass()
 			));
 		}
@@ -273,6 +282,37 @@ final class RaptorItineraryProjector {
 	static boolean stepFreeAlightingCarDoors(MobilityPreset mobilityPreset, int accessProfileBit) {
 		return (accessProfileBit & STRICT_PROFILE_MASK) != 0
 			|| mobilityPreset == MobilityPreset.STEP_FREE;
+	}
+
+	static List<AlightingCarDoor> selectAlightingCarDoors(
+		RaptorCompiledTimetable timetable,
+		String stationId,
+		String stopLineId,
+		String routeLineId,
+		String directionId,
+		boolean nextIsTransfer,
+		boolean stepFree
+	) {
+		List<AlightingCarDoor> byStopLine = timetable.selectAlightingCarDoors(
+			stationId, stopLineId, directionId, nextIsTransfer, stepFree);
+		if (!byStopLine.isEmpty() || Objects.equals(stopLineId, routeLineId)) {
+			return byStopLine;
+		}
+		return timetable.selectAlightingCarDoors(stationId, routeLineId, directionId, nextIsTransfer, stepFree);
+	}
+
+	static List<PlatformGap> selectPlatformGaps(
+		RaptorCompiledTimetable timetable,
+		String stationId,
+		String stopLineId,
+		String routeLineId,
+		String directionId
+	) {
+		List<PlatformGap> byStopLine = timetable.platformGaps(stationId, stopLineId, directionId);
+		if (!byStopLine.isEmpty() || Objects.equals(stopLineId, routeLineId)) {
+			return byStopLine;
+		}
+		return timetable.platformGaps(stationId, routeLineId, directionId);
 	}
 
 	static List<AlightingCarDoor> fastTransferCarDoorsOnly(List<AlightingCarDoor> alightingCarDoors) {

@@ -460,13 +460,19 @@ final class ReverseRaptorItineraryProjector {
 				boolean nextIsTransfer = index + 1 < legs.size();
 				boolean stepFree = RaptorItineraryProjector.stepFreeAlightingCarDoors(
 					query.mobilityPreset(), query.accessProfileBit());
-				List<RouteTimetableRaptorPlanner.AlightingCarDoor> alightingCarDoors = timetable.selectAlightingCarDoors(
-					ride.trip().stationId(ride.alightIndex()),
-					ride.trip().scheduledTrip().route().lineId(),
-					ride.trip().scheduledTrip().trip().directionId(),
-					nextIsTransfer,
-					stepFree
-				);
+				String routeLineId = ride.trip().scheduledTrip().route().lineId();
+				String boardingStopLineId = ride.trip().scheduledTrip().lineId(ride.boardIndex());
+				String alightingStopLineId = ride.trip().scheduledTrip().lineId(ride.alightIndex());
+				List<RouteTimetableRaptorPlanner.AlightingCarDoor> alightingCarDoors =
+					RaptorItineraryProjector.selectAlightingCarDoors(
+						timetable,
+						ride.trip().stationId(ride.alightIndex()),
+						alightingStopLineId,
+						routeLineId,
+						ride.trip().scheduledTrip().trip().directionId(),
+						nextIsTransfer,
+						stepFree
+					);
 				List<RouteTimetableRaptorPlanner.JourneyStopProjection> stops = new ArrayList<>();
 				for (int i = ride.boardIndex(); i <= ride.alightIndex(); i++) {
 					if (i == ride.boardIndex() || i == ride.alightIndex()
@@ -500,13 +506,17 @@ final class ReverseRaptorItineraryProjector {
 						rideOverlay.arrivalSeconds(ride.trip().scheduledTrip(), ride.alightIndex())),
 					List.copyOf(stops),
 					alightingCarDoors,
-					timetable.platformGaps(
+					RaptorItineraryProjector.selectPlatformGaps(
+						timetable,
 						ride.trip().stationId(ride.boardIndex()),
-						ride.trip().scheduledTrip().route().lineId(),
+						boardingStopLineId,
+						routeLineId,
 						ride.trip().scheduledTrip().trip().directionId()),
-					timetable.platformGaps(
+					RaptorItineraryProjector.selectPlatformGaps(
+						timetable,
 						ride.trip().stationId(ride.alightIndex()),
-						ride.trip().scheduledTrip().route().lineId(),
+						alightingStopLineId,
+						routeLineId,
 						ride.trip().scheduledTrip().trip().directionId()),
 					ride.trip().scheduledTrip().trip().serviceClass()
 				));

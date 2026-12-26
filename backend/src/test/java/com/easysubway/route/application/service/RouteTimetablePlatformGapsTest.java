@@ -184,6 +184,100 @@ class RouteTimetablePlatformGapsTest {
 			.isEmpty();
 	}
 
+	@Test
+	@DisplayName("P1-1: 용산·왕십리 등 타 노선 정차 ITX 구간은 stop.lineId로 하차 칸·연단 간격을 찾고 없으면 route.lineId로 폴백한다")
+	void crossLineItxStopUsesStopLineIdForAlightingCarDoorsAndPlatformGapsWithRouteLineFallback() {
+		String yongsan = "station-8aa315864466";
+		String wangsimni = "station-wangsimni";
+		String chuncheon = "station-dd14cfb89cbc";
+		String gyeonguiLine = "line-6e39be0cb6e2";
+		String gyeongchunLine = "line-54a7b980b7c3";
+		var calendar = new ServiceCalendar("weekday", true, true, true, true, true, false, false,
+			DATE.minusDays(1), DATE.plusDays(30), "Asia/Seoul");
+		var route = new TransitRoute("route-line-54a7b980b7c3-down", gyeongchunLine, "ITX-청춘", "ITX-청춘", "춘천", "Asia/Seoul");
+		var trip = new TransitTrip("itx-1", "route-line-54a7b980b7c3-down", "weekday", "춘천", "down",
+			"ITX_CHEONGCHUN", "EXPRESS", "2007", 0);
+		var stopTimes = List.of(
+			new TransitStopTime("itx-1", 1, yongsan, gyeonguiLine, 36120, 36120, 0, 0),
+			new TransitStopTime("itx-1", 2, wangsimni, gyeonguiLine, 36720, 36720, 0, 0),
+			new TransitStopTime("itx-1", 3, chuncheon, gyeongchunLine, 40320, 40320, 0, 0));
+		var yongsanBoardingGap = List.of(
+			new PlatformGap("경의중앙 2-1", 2, 1, GapGrade.WIDE, HeightDiffGrade.HIGH, true));
+		var wangsimniAlightingGap = List.of(
+			new PlatformGap("경의중앙 4-2", 4, 2, GapGrade.NORMAL, HeightDiffGrade.LOW, false));
+		var chuncheonRouteFallbackGap = List.of(
+			new PlatformGap("경춘 1-1", 1, 1, GapGrade.NARROW, HeightDiffGrade.LOW, false));
+		var gaps = Map.of(
+			new PlatformGapKey(yongsan, gyeonguiLine, "DOWN"), yongsanBoardingGap,
+			new PlatformGapKey(wangsimni, gyeonguiLine, "DOWN"), wangsimniAlightingGap,
+			new PlatformGapKey(chuncheon, gyeongchunLine, "DOWN"), chuncheonRouteFallbackGap);
+		var carDoorHints = List.of(
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.CarDoorHint(
+				wangsimni, gyeonguiLine, "DOWN", "ELEVATOR", 3, 2),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.CarDoorHint(
+				chuncheon, gyeongchunLine, "DOWN", "ELEVATOR", 5, 1));
+		var timetable = new RouteTimetable(
+			List.of(calendar), List.of(), List.of(route), List.of(trip), stopTimes,
+			List.of(), List.of(), DATE.plusDays(30),
+			new RouteAccessData(List.of(), List.of(), List.of(), List.of(), carDoorHints, gaps));
+
+		// 용산 -> 왕십리: 승차(용산)·하차(왕십리) 모두 stop.lineId(경의중앙선) 기준으로 조회된다.
+		var query = query(yongsan, wangsimni, OffsetDateTime.of(2026, 9, 1, 10, 0, 0, 0, KST));
+		var itineraries = planner.journeyItineraries(query, timetable).itineraries();
+		assertThat(itineraries).isNotEmpty();
+		JourneyRideProjection ride = findFirstRide(itineraries.getFirst());
+		assertThat(ride.boardingPlatformGaps()).containsExactlyElementsOf(yongsanBoardingGap);
+		assertThat(ride.alightingPlatformGaps()).containsExactlyElementsOf(wangsimniAlightingGap);
+		assertThat(ride.alightingCarDoors()).containsExactly(
+			new RouteTimetableRaptorPlanner.AlightingCarDoor(3, 2, "ELEVATOR"));
+
+		// stop.lineId에 힌트가 없고 route.lineId에만 있을 때는 route.lineId로 폴백한다.
+		var routeOnlyGaps = Map.of(
+			new PlatformGapKey(yongsan, gyeongchunLine, "DOWN"), yongsanBoardingGap,
+			new PlatformGapKey(wangsimni, gyeongchunLine, "DOWN"), wangsimniAlightingGap);
+		var routeOnlyHints = List.of(
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.CarDoorHint(
+				wangsimni, gyeongchunLine, "DOWN", "ELEVATOR", 4, 3));
+		var fallbackTimetable = new RouteTimetable(
+			List.of(calendar), List.of(), List.of(route), List.of(trip), stopTimes,
+			List.of(), List.of(), DATE.plusDays(30),
+			new RouteAccessData(List.of(), List.of(), List.of(), List.of(), routeOnlyHints, routeOnlyGaps));
+		var fallbackItineraries = planner.journeyItineraries(query, fallbackTimetable).itineraries();
+		assertThat(fallbackItineraries).isNotEmpty();
+		JourneyRideProjection fallbackRide = findFirstRide(fallbackItineraries.getFirst());
+		assertThat(fallbackRide.boardingPlatformGaps()).containsExactlyElementsOf(yongsanBoardingGap);
+		assertThat(fallbackRide.alightingPlatformGaps()).containsExactlyElementsOf(wangsimniAlightingGap);
+		assertThat(fallbackRide.alightingCarDoors()).containsExactly(
+			new RouteTimetableRaptorPlanner.AlightingCarDoor(4, 3, "ELEVATOR"));
+
+		// 역방향(ArriveBy) 투영에서도 동일하게 stop.lineId 우선 조회가 동작한다.
+		var compiled = planner.compile(timetable);
+		var reverseResult = new ReverseTimetableRaptorPlanner().arriveBy(
+			new ReverseTimetableRaptorPlanner.Query(
+				yongsan, wangsimni, DATE, 35_700, 37_800, 0,
+				RouteTimetableRaptorPlanner.profileBit(
+					MobilityType.WHEELCHAIR, com.easysubway.route.domain.ConstraintMode.ALLOW_WITH_WARNINGS),
+				BoardingSlackPolicy.secondsFor(MobilityType.WHEELCHAIR),
+				ProfileWalkTimeCalculator.MobilityPreset.SLOW, 3_600, false, () -> false),
+			compiled, compiled.activeServiceDay(DATE), RaptorRealtimeOverlay.empty(),
+			new JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 32, 32));
+		assertThat(reverseResult.itineraries()).isNotEmpty();
+		JourneyRideProjection reverseRide = findFirstRide(reverseResult.itineraries().getFirst());
+		assertThat(reverseRide.boardingPlatformGaps()).containsExactlyElementsOf(yongsanBoardingGap);
+		assertThat(reverseRide.alightingPlatformGaps()).containsExactlyElementsOf(wangsimniAlightingGap);
+		assertThat(reverseRide.alightingCarDoors()).containsExactly(
+			new RouteTimetableRaptorPlanner.AlightingCarDoor(3, 2, "ELEVATOR"));
+
+		// 용산 -> 춘천: 춘천은 stop.lineId == route.lineId(경춘선)이며 정상 조회된다.
+		var toChuncheon = planner.journeyItineraries(
+			query(yongsan, chuncheon, OffsetDateTime.of(2026, 9, 1, 10, 0, 0, 0, KST)), timetable).itineraries();
+		JourneyRideProjection toChuncheonRide = findFirstRide(toChuncheon.getFirst());
+		assertThat(toChuncheonRide.boardingPlatformGaps()).containsExactlyElementsOf(yongsanBoardingGap);
+		assertThat(toChuncheonRide.alightingPlatformGaps()).containsExactlyElementsOf(chuncheonRouteFallbackGap);
+		assertThat(toChuncheonRide.alightingCarDoors()).containsExactly(
+			new RouteTimetableRaptorPlanner.AlightingCarDoor(5, 1, "ELEVATOR"));
+	}
+
 	private JourneyRideProjection firstRide(String directionId, Map<PlatformGapKey, List<PlatformGap>> gaps) {
 		var query = query(STATION_A, STATION_B, OffsetDateTime.of(2026, 9, 1, 10, 0, 0, 0, KST));
 		var itineraries = planner.journeyItineraries(query, createTimetable(directionId, gaps)).itineraries();
