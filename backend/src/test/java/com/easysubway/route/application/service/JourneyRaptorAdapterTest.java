@@ -3265,4 +3265,152 @@ class JourneyRaptorAdapterTest {
 				assertThat(ride.tripId()).isEqualTo("t-out-fast-from-direct"));
 		});
 	}
+
+	@Test
+	void realtimeRequiredFromYongsanOrCheongnyangniToChuncheonSkipsUnobservedItxAtOriginInsteadOfFailing() {
+		String yongsan = "station-8aa315864466";
+		String cheongnyangni = "station-479f8b2ce0e0";
+		String chuncheon = "station-dd14cfb89cbc";
+		String gyeonguiLine = "line-6e39be0cb6e2";
+		String gyeongchunLine = "line-54a7b980b7c3";
+		var calendar = new ServiceCalendar(
+			"daily", true, true, true, true, true, true, true,
+			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
+		var routes = List.of(
+			new TransitRoute("route-gyeongui", gyeonguiLine, "K", "경의중앙선", "", "Asia/Seoul"),
+			new TransitRoute("route-gyeongchun-subway", gyeongchunLine, "경춘선", "경춘선", "", "Asia/Seoul"),
+			new TransitRoute("route-line-54a7b980b7c3-down", gyeongchunLine, "ITX-청춘", "ITX-청춘", "춘천", "Asia/Seoul"));
+		var trips = List.of(
+			new TransitTrip("subway-gyeongui", "route-gyeongui", "daily", "청량리", "down", "SUBWAY", "LOCAL", "K101", 0),
+			new TransitTrip("subway-gyeongchun", "route-gyeongchun-subway", "daily", "춘천", "down", "SUBWAY", "LOCAL", "G201", 0),
+			new TransitTrip("itx-fast", "route-line-54a7b980b7c3-down", "daily", "춘천", "down", "ITX_CHEONGCHUN", "EXPRESS", "2007", 0),
+			new TransitTrip("itx-later", "route-line-54a7b980b7c3-down", "daily", "춘천", "down", "ITX_CHEONGCHUN", "EXPRESS", "2009", 0));
+		var stopTimes = List.of(
+			// 경의중앙선 SUBWAY: 용산 09:00 -> 청량리 09:15 (observed realtime +60s)
+			new TransitStopTime("subway-gyeongui", 1, yongsan, gyeonguiLine, 32_400, 32_400, 0, 0),
+			new TransitStopTime("subway-gyeongui", 2, cheongnyangni, gyeonguiLine, 33_300, 33_300, 0, 0),
+			// 경춘선 SUBWAY: 청량리 09:20 -> 춘천 10:50
+			new TransitStopTime("subway-gyeongchun", 1, cheongnyangni, gyeongchunLine, 33_600, 33_600, 0, 0),
+			new TransitStopTime("subway-gyeongchun", 2, chuncheon, gyeongchunLine, 39_000, 39_000, 0, 0),
+			// ITX-청춘 직행 (faster static, no realtime): 용산 09:00 -> 청량리 09:10 -> 춘천 10:15
+			new TransitStopTime("itx-fast", 1, yongsan, gyeonguiLine, 32_400, 32_400, 0, 0),
+			new TransitStopTime("itx-fast", 2, cheongnyangni, gyeongchunLine, 33_000, 33_000, 0, 0),
+			new TransitStopTime("itx-fast", 3, chuncheon, gyeongchunLine, 36_900, 36_900, 0, 0),
+			// ITX-청춘 후속편 (청량리 09:22 -> 춘천 10:25, downstream transfer target!)
+			new TransitStopTime("itx-later", 1, yongsan, gyeonguiLine, 33_000, 33_000, 0, 0),
+			new TransitStopTime("itx-later", 2, cheongnyangni, gyeongchunLine, 33_720, 33_720, 0, 0),
+			new TransitStopTime("itx-later", 3, chuncheon, gyeongchunLine, 37_500, 37_500, 0, 0));
+		var nodes = List.of(
+			new PathwayNode("p-c-gyeongui", cheongnyangni, gyeonguiLine, "PLATFORM"),
+			new PathwayNode("p-c-gyeongchun", cheongnyangni, gyeongchunLine, "PLATFORM"));
+		var edges = List.of(
+			new PathwayEdge("tr-c", "p-c-gyeongui", "p-c-gyeongchun", 120, 100, false, false, 100,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"));
+		var rules = List.of(
+			new TransferRule("rule-c", cheongnyangni, gyeonguiLine, cheongnyangni, gyeongchunLine,
+				"IN_STATION", 120, "tr-c", "tr-c", "VERIFIED"));
+		var evidence = List.of(
+			new RouteEdgeEvidence("ev-c", cheongnyangni, gyeongchunLine, "tr-c", "TRANSFER",
+				"OFFICIAL_SOURCE", "VERIFIED", true, null));
+		var runtime = RaptorRouteBundleRuntimeView.compile(ROUTE_BUNDLE_SHA, GENERATION, new RouteTimetable(
+			List.of(calendar), List.of(), routes, trips, stopTimes, List.of(), List.of(), null,
+			new LoadRouteTimetablePort.RouteAccessData(nodes, edges, rules, evidence)));
+
+		LocalDate serviceDate = LocalDate.of(2026, 7, 1);
+		// 용산 출발 실시간: 경의중앙선 SUBWAY만 관측됨, ITX-청춘은 실시간 피드 없음
+		var yongsanUpdates = new JourneyTimetableRealtimeResolver.Updates(
+			"realtime-1", true,
+			List.of(new JourneyTimetableRealtimeResolver.Update(
+				new JourneyTimetableRealtimeResolver.Departure(
+					yongsan, gyeonguiLine, "subway-gyeongui", "K101", "LOCAL", serviceDate, 1,
+					serviceInstant(serviceDate, 32_400), serviceInstant(serviceDate, 32_400)),
+				60, 60, false, "realtime-1", EFFECTIVE)),
+			null);
+		var yongsanRtRuntime = RaptorRealtimeRuntimeView.compile("realtime-1", runtime, yongsanUpdates);
+		var yongsanObs = new JourneyRealtimePort.RealtimeObservation(
+			"realtime-1", ROUTE_BUNDLE_SHA, yongsanRtRuntime, VALID_UNTIL, true);
+		var yongsanRtRequest = new JourneyRequest(
+			REQUEST_ID, yongsan, chuncheon, new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 3, () -> false);
+
+		var yongsanResult = new JourneyRaptorAdapter().plan(
+			yongsanRtRequest, snapshot(runtime), EFFECTIVE, yongsanObs, measurement());
+		assertThat(yongsanResult.candidates()).isNotEmpty();
+		var bestYongsan = yongsanResult.candidates().getFirst();
+		assertThat(bestYongsan.timeSource()).isEqualTo(JourneyCandidate.TimeSource.REALTIME);
+		var yongsanRides = bestYongsan.legs().stream()
+			.filter(JourneyCandidate.Ride.class::isInstance)
+			.map(JourneyCandidate.Ride.class::cast)
+			.toList();
+		assertThat(yongsanRides).hasSize(2);
+		assertThat(yongsanRides.get(0).tripId()).isEqualTo("subway-gyeongui");
+		assertThat(yongsanRides.get(0).realtimeDepartureTime()).isEqualTo(serviceInstant(serviceDate, 32_460));
+		assertThat(yongsanRides.get(1).tripId()).isEqualTo("itx-later");
+		assertThat(yongsanRides.get(1).realtimeDepartureTime()).isNull();
+
+		// 청량리 출발 실시간: 경춘선 SUBWAY만 관측됨, 더 빠른 ITX-청춘은 첫 승차에서 건너뛰고 실시간 경춘선 SUBWAY로 성공한다.
+		Instant cheongnyangniEffective = serviceInstant(serviceDate, 33_480);
+		var cheongnyangniUpdates = new JourneyTimetableRealtimeResolver.Updates(
+			"realtime-2", true,
+			List.of(new JourneyTimetableRealtimeResolver.Update(
+				new JourneyTimetableRealtimeResolver.Departure(
+					cheongnyangni, gyeongchunLine, "subway-gyeongchun", "G201", "LOCAL", serviceDate, 1,
+					serviceInstant(serviceDate, 33_600), serviceInstant(serviceDate, 33_600)),
+				30, 30, false, "realtime-2", cheongnyangniEffective)),
+			null);
+		var cheongnyangniRtRuntime = RaptorRealtimeRuntimeView.compile("realtime-2", runtime, cheongnyangniUpdates);
+		var cheongnyangniObs = new JourneyRealtimePort.RealtimeObservation(
+			"realtime-2", ROUTE_BUNDLE_SHA, cheongnyangniRtRuntime, VALID_UNTIL, true);
+		var cheongnyangniRtRequest = new JourneyRequest(
+			REQUEST_ID, cheongnyangni, chuncheon, new JourneyRequest.Departure.Scheduled(cheongnyangniEffective),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 1, () -> false);
+
+		var cheongnyangniResult = new JourneyRaptorAdapter().plan(
+			cheongnyangniRtRequest, snapshot(runtime), cheongnyangniEffective, cheongnyangniObs, measurement());
+		assertThat(cheongnyangniResult.candidates()).singleElement().satisfies(candidate -> {
+			assertThat(candidate.timeSource()).isEqualTo(JourneyCandidate.TimeSource.REALTIME);
+			assertThat(candidate.legs()).filteredOn(JourneyCandidate.Ride.class::isInstance).singleElement()
+				.isInstanceOfSatisfying(JourneyCandidate.Ride.class, ride -> {
+					assertThat(ride.tripId()).isEqualTo("subway-gyeongchun");
+					assertThat(ride.realtimeDepartureTime()).isEqualTo(serviceInstant(serviceDate, 33_630));
+				});
+		});
+
+		// TIMETABLE_REQUIRED에서는 여전히 더 빠른 용산->춘천 ITX 직행이 선택된다.
+		var timetableRequest = new JourneyRequest(
+			REQUEST_ID, yongsan, chuncheon, new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 1, () -> false);
+		var timetableResult = new JourneyRaptorAdapter().plan(
+			timetableRequest, snapshot(runtime), EFFECTIVE, null, measurement());
+		assertThat(timetableResult.candidates()).singleElement().satisfies(candidate ->
+			assertThat(candidate.legs()).filteredOn(JourneyCandidate.Ride.class::isInstance).singleElement()
+				.isInstanceOfSatisfying(JourneyCandidate.Ride.class, ride ->
+					assertThat(ride.tripId()).isEqualTo("itx-fast")));
+
+		// 실시간 관측이 ITX 열차에 직접 실린 경우(예: 후속 ITX 실시간 연계), 관측 없는 ITX는 건너뛰고 관측된 ITX는 첫 승차로 허용한다.
+		var observedLaterItxUpdates = new JourneyTimetableRealtimeResolver.Updates(
+			"realtime-itx", true,
+			List.of(new JourneyTimetableRealtimeResolver.Update(
+				new JourneyTimetableRealtimeResolver.Departure(
+					yongsan, gyeonguiLine, "itx-later", "2009", "EXPRESS", serviceDate, 1,
+					serviceInstant(serviceDate, 33_000), serviceInstant(serviceDate, 33_000)),
+				0, 0, false, "realtime-itx", EFFECTIVE)),
+			null);
+		var observedItxRtRuntime = RaptorRealtimeRuntimeView.compile("realtime-itx", runtime, observedLaterItxUpdates);
+		var observedItxObs = new JourneyRealtimePort.RealtimeObservation(
+			"realtime-itx", ROUTE_BUNDLE_SHA, observedItxRtRuntime, VALID_UNTIL, true);
+		var observedItxResult = new JourneyRaptorAdapter().plan(
+			yongsanRtRequest, snapshot(runtime), EFFECTIVE, observedItxObs, measurement());
+		assertThat(observedItxResult.candidates()).isNotEmpty();
+		assertThat(observedItxResult.candidates().getFirst().legs())
+			.filteredOn(JourneyCandidate.Ride.class::isInstance)
+			.singleElement()
+			.isInstanceOfSatisfying(JourneyCandidate.Ride.class, ride -> {
+				assertThat(ride.tripId()).isEqualTo("itx-later");
+				assertThat(ride.realtimeDepartureTime()).isEqualTo(serviceInstant(serviceDate, 33_000));
+			});
+	}
 }

@@ -183,9 +183,17 @@ final class JourneyViaChainingPlanner {
 					RaptorRealtimeOverlay realtimeOverlay2 =
 						JourneyCandidateMapper.requireRealtimeOverlay(
 							leg2Request, requiredSnapshot, routeRuntime, realtimeOrNull, leg2Query, facilityOverlay);
+					// leg2는 경유역 이후 후속 승차 구간(rideCount > 1)이므로 실시간 피드가 없는 ITX-청춘 환승을 허용한다.
+					JourneyRaptorQuery leg2ScanQuery = leg2Request.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED
+						? new JourneyRaptorQuery(
+							leg2Query.requestId(), leg2Query.originStationId(), leg2Query.destinationStationId(),
+							leg2Query.temporalQuery(), JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+							leg2Query.walkingPace(), leg2Query.mobilityProfile(), leg2Query.constraintMode(),
+							leg2Query.maxTransfers(), leg2Query.alternativeCount(), leg2Query.cancellationSignal())
+						: leg2Query;
 
 					RouteTimetableRaptorPlanner.JourneyPlan planned2 = planner.journeyItineraries(
-						leg2Query,
+						leg2ScanQuery,
 						timetable,
 						realtimeOverlay2,
 						requiredMeasurement,

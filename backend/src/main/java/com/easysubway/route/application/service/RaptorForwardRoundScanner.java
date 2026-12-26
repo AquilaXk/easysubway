@@ -329,8 +329,13 @@ final class RaptorForwardRoundScanner {
 		int round = context.round;
 		ScanInput input = context.input;
 		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		boolean skipUnobservedItxAtOrigin = round == 0 && input.realtimeRequired() && realtimeOverlay.available();
+		if (skipUnobservedItxAtOrigin && timetable.patternAllItx(pattern) && !realtimeOverlay.affectsPattern(pattern)) {
+			return;
+		}
 		workspace.expandedRoutes += 1;
-		if (realtimeOverlay.affectsPattern(pattern)) {
+		if (realtimeOverlay.affectsPattern(pattern)
+			|| (skipUnobservedItxAtOrigin && timetable.patternHasItx(pattern))) {
 			List<ScheduledTrip> trips = activeServiceDay.tripsByPattern(pattern);
 			if (trips.isEmpty()) {
 				return;
@@ -429,9 +434,15 @@ final class RaptorForwardRoundScanner {
 		ScanInput input = context.input;
 		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		int[] stops = timetable.patternStops(pattern);
+		boolean skipUnobservedItxAtOrigin = round == 0 && input.realtimeRequired() && realtimeOverlay.available();
 		for (ScheduledTrip trip : trips) {
 			throwIfCancelled(input);
 			if (realtimeOverlay.cancelled(trip)) {
+				continue;
+			}
+			if (skipUnobservedItxAtOrigin
+				&& "ITX_CHEONGCHUN".equals(trip.trip().serviceClass())
+				&& realtimeOverlay.evidence(trip) == null) {
 				continue;
 			}
 			workspace.clearRealtimeBag();

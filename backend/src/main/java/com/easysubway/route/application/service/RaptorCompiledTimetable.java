@@ -66,6 +66,8 @@ final class RaptorCompiledTimetable {
 	private final int[][] minPatternRunningTimes;
 	private final int[][] lineByPatternPosition;
 	private final boolean[] singleLineByPattern;
+	private final boolean[] patternHasItx;
+	private final boolean[] patternAllItx;
 	private final int[][] stopOccurrences;
 	private final int[][] packedFirstPatternPosByStop;
 	private final int[][] slotOfStopInPattern;
@@ -167,8 +169,11 @@ final class RaptorCompiledTimetable {
 		// 색인을 찾지 않도록 (패턴, 위치)별 노선 색인을 미리 둔다(#462).
 		lineByPatternPosition = new int[stopsByPattern.length][];
 		singleLineByPattern = new boolean[stopsByPattern.length];
+		patternHasItx = new boolean[stopsByPattern.length];
+		patternAllItx = new boolean[stopsByPattern.length];
 		for (int pattern = 0; pattern < stopsByPattern.length; pattern += 1) {
-			ScheduledTrip representative = tripsByPattern.get(pattern).getFirst();
+			List<ScheduledTrip> patternTrips = tripsByPattern.get(pattern);
+			ScheduledTrip representative = patternTrips.getFirst();
 			int[] lines = new int[stopsByPattern[pattern].length];
 			for (int position = 0; position < lines.length; position += 1) {
 				lines[position] = lineIndex.getOrDefault(representative.lineId(position), -1);
@@ -182,6 +187,17 @@ final class RaptorCompiledTimetable {
 				}
 			}
 			singleLineByPattern[pattern] = single;
+			boolean anyItx = false;
+			boolean allItx = true;
+			for (ScheduledTrip patternTrip : patternTrips) {
+				if ("ITX_CHEONGCHUN".equals(patternTrip.trip().serviceClass())) {
+					anyItx = true;
+				} else {
+					allItx = false;
+				}
+			}
+			patternHasItx[pattern] = anyItx;
+			patternAllItx[pattern] = anyItx && allItx;
 		}
 		// 역마다 (패턴, 위치) 쌍을 패턴 번호·위치 순으로 2패스 단일 할당으로 미리 둔다(16비트 패킹).
 		if (stopsByPattern.length > 65_535) {
@@ -791,6 +807,14 @@ final class RaptorCompiledTimetable {
 
 	int unsupportedTransferCount() {
 		return accessTransitions.unsupportedTransferCount();
+	}
+
+	boolean patternHasItx(int pattern) {
+		return patternHasItx[pattern];
+	}
+
+	boolean patternAllItx(int pattern) {
+		return patternAllItx[pattern];
 	}
 
 	List<AlightingCarDoor> selectAlightingCarDoors(
