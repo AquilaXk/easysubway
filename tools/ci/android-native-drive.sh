@@ -68,13 +68,11 @@ fallback_adb_root() {
 # 게스트 root 실행 경로를 정한다. adbd 재시작을 피하기 위해 현재 uid=0 → su 0 → adb root 순으로 확인한다.
 resolve_guest_root() {
   local uid
-  uid="$(adb -s "${device}" shell 'id -u' 2>/dev/null | tr -d '\r')"
-  if [ "${uid}" = "0" ]; then
+  if uid="$(adb -s "${device}" shell 'id -u' 2>/dev/null | tr -d '\r')" && [ "${uid}" = "0" ]; then
     guest_root_mode="direct"
     return 0
   fi
-  uid="$(adb -s "${device}" shell 'su 0 id -u' 2>/dev/null | tr -d '\r')"
-  if [ "${uid}" = "0" ]; then
+  if uid="$(adb -s "${device}" shell "su 0 sh -c 'id -u'" 2>/dev/null | tr -d '\r')" && [ "${uid}" = "0" ]; then
     guest_root_mode="su0"
     return 0
   fi
@@ -83,6 +81,12 @@ resolve_guest_root() {
   fi
   guest_root_mode=""
   return 1
+}
+
+probe_guest_vm_compaction_support() {
+  local out
+  out="$(guest_root_shell 'if [ -e /proc/sys/vm/compaction_proactiveness ]; then echo supported; else echo unsupported; fi' 2>/dev/null)" || return 1
+  printf '%s\n' "${out}" | tr -d '\r'
 }
 
 apply_guest_vm_tuning_values() {
@@ -146,7 +150,12 @@ platform_prepare_device() {
     echo "Android API ${sdk} 게스트에서 root 권한(su 0 / adb root)을 확보하지 못했습니다." >&2
     fail "${NATIVE_TARGETS}" boot "${reason_guest_vm_tuning_failed}"
   fi
-  probe="$(guest_root_shell 'if [ -e /proc/sys/vm/compaction_proactiveness ]; then echo supported; else echo unsupported; fi' 2>/dev/null | tr -d '\r')"
+  probe="$(probe_guest_vm_compaction_support)" || probe=""
+  if [ "${probe}" != "supported" ] && [ "${guest_root_mode}" = "su0" ]; then
+    if fallback_adb_root; then
+      probe="$(probe_guest_vm_compaction_support)" || probe=""
+    fi
+  fi
   if [ "${probe}" = "unsupported" ] && [ "${sdk}" -lt "${vm_tuning_required_sdk}" ]; then
     echo "::notice::Android API ${sdk} 게스트에 /proc/sys/vm/compaction_proactiveness가 없어 VM 튜닝을 건너뜁니다."
     guest_vm_tuning_enabled=0

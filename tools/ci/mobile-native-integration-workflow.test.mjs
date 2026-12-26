@@ -213,9 +213,18 @@ function runDriveScript({
   const evidence = env.EVIDENCE_DIR ?? path.join(root, `mobile-native-${platform}`);
   const appBinary = path.join(root, "app-binary");
   const diagnosticDir = path.join(root, "diagnostic-reports");
+  const procSysVm = path.join(root, "proc", "sys", "vm");
   mkdirSync(bin);
   mkdirSync(evidence, { recursive: true });
   mkdirSync(diagnosticDir, { recursive: true });
+  if (platform === "android") {
+    mkdirSync(procSysVm, { recursive: true });
+    if ((env.VM_COMPACTION_SUPPORTED ?? "1") === "1") {
+      writeFileSync(path.join(procSysVm, "compaction_proactiveness"), "20\n");
+    }
+    writeFileSync(path.join(procSysVm, "min_free_kbytes"), "65536\n");
+    writeFileSync(path.join(procSysVm, "compact_memory"), "");
+  }
   for (const [name, content] of Object.entries(diagnosticReports)) {
     writeFileSync(path.join(diagnosticDir, name), content);
   }
@@ -255,31 +264,62 @@ function runDriveScript({
           `if [ "$3" = shell ] && [ "$4" = cat ] && [ "$5" = /proc/meminfo ]; then echo "MemTotal: 3145728 kB"; exit 0; fi`,
           `if [ "$3" = shell ]; then`,
           `  cmd="$4"`,
-          `  if [ "$cmd" = "id -u" ]; then cat "${root}/uid" 2>/dev/null || echo "\${GUEST_INITIAL_UID:-2000}"; exit 0; fi`,
-          `  if [ "$cmd" = "su 0 id -u" ]; then if [ "\${VM_SU_AVAILABLE:-1}" = "1" ]; then echo 0; exit 0; fi; exit 1; fi`,
+          `  exec_mode="direct"`,
+          `  effective_uid="$(cat "${root}/uid" 2>/dev/null || echo "\${GUEST_INITIAL_UID:-2000}")"`,
           `  inner="$cmd"`,
           `  su_prefix="su 0 sh -c '"`,
           `  su_suffix="'"`,
-          `  case "$cmd" in "$su_prefix"*"$su_suffix") inner="\${cmd#"$su_prefix"}"; inner="\${inner%"$su_suffix"}" ;; esac`,
-          `  case "$inner" in`,
-          `    *"[ -e /proc/sys/vm/compaction_proactiveness ]"*)`,
-          `      if [ "\${VM_COMPACTION_SUPPORTED:-1}" = "1" ]; then echo supported; else echo unsupported; fi; exit 0 ;;`,
-          `    *"compaction_proactiveness"*"> /proc/sys/vm/compact_memory"*)`,
-          `      if [ "\${VM_WRITE_FAILS:-0}" = "1" ]; then exit 1; fi`,
-          `      echo vm_tune >> "${root}/calls"; echo vm_compact >> "${root}/calls"`,
-          `      echo 100 > "${root}/vm-compaction"; echo 131072 > "${root}/vm-min-free"; exit 0 ;;`,
-          `    "echo 1 > /proc/sys/vm/compact_memory")`,
-          `      if [ "\${VM_COMPACT_FAILS:-0}" = "1" ]; then exit 1; fi`,
-          `      echo vm_compact >> "${root}/calls"; exit 0 ;;`,
-          `    "cat /proc/sys/vm/compaction_proactiveness /proc/sys/vm/min_free_kbytes")`,
-          `      rb=$(grep -c '^vm_readback$' "${root}/calls" 2>/dev/null || true)`,
-          `      echo vm_readback >> "${root}/calls"`,
-          `      if [ "$rb" -eq 0 ] && [ -n "\${VM_READBACK_OVERRIDE:-}" ]; then printf '%s\\n' "\${VM_READBACK_OVERRIDE}" | tr ' ' '\\n'; exit 0; fi`,
-          `      if [ "$rb" -ge 1 ] && [ -n "\${VM_POST_READBACK_OVERRIDE:-}" ]; then printf '%s\\n' "\${VM_POST_READBACK_OVERRIDE}" | tr ' ' '\\n'; exit 0; fi`,
-          `      cat "${root}/vm-compaction" "${root}/vm-min-free" 2>/dev/null; exit 0 ;;`,
-          `    "cat /proc/buddyinfo")`,
-          `      echo "Node 0, zone Normal 10 20 30 40 50 251"; exit 0 ;;`,
-          `  esac`,
+          `  if [[ "$cmd" == "\${su_prefix}"*"\${su_suffix}" ]]; then`,
+          `    if [ "\${VM_SU_AVAILABLE:-1}" != "1" ]; then echo "su: permission denied" >&2; exit 1; fi`,
+          `    exec_mode="su0"`,
+          `    effective_uid="0"`,
+          `    inner="\${cmd#"$su_prefix"}"`,
+          `    inner="\${inner%"$su_suffix"}"`,
+          `  elif [[ "$cmd" == "su 0 "* ]]; then`,
+          `    echo "su: expected sh -c wrapper: $cmd" >&2`,
+          `    exit 1`,
+          `  fi`,
+          `  if [ "$inner" = "id -u" ]; then echo "$effective_uid"; exit 0; fi`,
+          `  if [ "$inner" = "cat /proc/buddyinfo" ]; then echo "Node 0, zone Normal 10 20 30 40 50 251"; exit 0; fi`,
+          `  if [[ "$inner" == *"/proc/sys/vm/"* ]]; then`,
+          `    if [ "$effective_uid" != "0" ]; then`,
+          `      echo "Permission denied: /proc/sys/vm requires uid 0 (got \${effective_uid})" >&2`,
+          `      exit 1`,
+          `    fi`,
+          `    rewritten="\${inner//\\/proc\\/sys\\/vm\\//${procSysVm}/}"`,
+          `    case "$inner" in`,
+          `      *"[ -e /proc/sys/vm/"*)`,
+          `        if [ "$exec_mode" = "su0" ]; then`,
+          `          if [ "\${VM_SU_PROBE_FAILS:-0}" = "unsupported" ]; then echo unsupported; exit 0; fi`,
+          `          if [ "\${VM_SU_PROBE_FAILS:-0}" = "error" ]; then exit 1; fi`,
+          `        fi`,
+          `        sh -c "$rewritten"`,
+          `        exit $? ;;`,
+          `      *"cat /proc/sys/vm/"*)`,
+          `        rb=$(grep -c '^vm_readback$' "${root}/calls" 2>/dev/null || true)`,
+          `        echo vm_readback >> "${root}/calls"`,
+          `        if [ "$rb" -eq 0 ] && [ -n "\${VM_READBACK_OVERRIDE:-}" ]; then printf '%s\\n' "\${VM_READBACK_OVERRIDE}" | tr ' ' '\\n'; exit 0; fi`,
+          `        if [ "$rb" -ge 1 ] && [ -n "\${VM_POST_READBACK_OVERRIDE:-}" ]; then printf '%s\\n' "\${VM_POST_READBACK_OVERRIDE}" | tr ' ' '\\n'; exit 0; fi`,
+          `        sh -c "$rewritten"`,
+          `        exit $? ;;`,
+          `      *"> /proc/sys/vm/"*|*">/proc/sys/vm/"*)`,
+          `        is_tune=0`,
+          `        case "$inner" in *"/proc/sys/vm/compaction_proactiveness"*|*"/proc/sys/vm/min_free_kbytes"*) is_tune=1 ;; esac`,
+          `        if [ "$is_tune" -eq 1 ]; then`,
+          `          if [ "\${VM_WRITE_FAILS:-0}" = "1" ] || { [ "\${VM_WRITE_FAILS:-0}" = "su0" ] && [ "$exec_mode" = "su0" ]; }; then exit 1; fi`,
+          `        else`,
+          `          if [ "\${VM_COMPACT_FAILS:-0}" = "1" ]; then exit 1; fi`,
+          `        fi`,
+          `        : > "${procSysVm}/compact_memory"`,
+          `        sh -c "$rewritten" || exit $?`,
+          `        if [ "$is_tune" -eq 1 ]; then echo vm_tune >> "${root}/calls"; fi`,
+          `        if [ "$(cat "${procSysVm}/compact_memory" 2>/dev/null)" = "1" ]; then echo vm_compact >> "${root}/calls"; fi`,
+          `        exit 0 ;;`,
+          `      *)`,
+          `        sh -c "$rewritten"`,
+          `        exit $? ;;`,
+          `    esac`,
+          `  fi`,
           `fi`,
           `exit 0`,
         ].join("\n"),
@@ -363,6 +403,16 @@ function runDriveScript({
     vmTunes: calls.filter((line) => line === "vm_tune").length,
     vmCompacts: calls.filter((line) => line === "vm_compact").length,
     vmReadbacks: calls.filter((line) => line === "vm_readback").length,
+    vmValues:
+      platform === "android"
+        ? {
+            compactionProactiveness: existsSync(path.join(procSysVm, "compaction_proactiveness"))
+              ? readFileSync(path.join(procSysVm, "compaction_proactiveness"), "utf8").trim()
+              : null,
+            minFreeKbytes: readFileSync(path.join(procSysVm, "min_free_kbytes"), "utf8").trim(),
+          }
+        : null,
+    adbBin: platform === "android" ? path.join(bin, "adb") : null,
     contentSizes: calls.filter((line) => line.startsWith("content_size ")).map((line) => line.slice("content_size ".length)),
     shutdowns: calls.filter((line) => line === "shutdown").length,
     bootstatuses: calls.filter((line) => line === "bootstatus").length,
@@ -1456,7 +1506,16 @@ test("Android API 35 tunes guest VM before first drive, compacts before scale sw
   assert.equal(run.vmTunes, 1);
   assert.equal(run.vmCompacts, 2);
   assert.equal(run.vmReadbacks, 2);
-  assert.ok(run.calls.indexOf("vm_tune") < run.calls.indexOf("drive"));
+  assert.deepEqual(run.vmValues, { compactionProactiveness: "100", minFreeKbytes: "131072" });
+  assert.ok(run.calls.includes("adb -s emulator-5554 shell su 0 sh -c 'id -u'"));
+  assert.equal(run.calls.includes("adb -s emulator-5554 shell su 0 id -u"), false);
+  const firstDriveAt = run.calls.indexOf("drive");
+  const secondDriveAt = run.calls.lastIndexOf("drive");
+  const firstCompactAt = run.calls.indexOf("vm_compact");
+  const secondCompactAt = run.calls.indexOf("vm_compact", firstDriveAt);
+  assert.ok(run.calls.indexOf("vm_tune") < firstDriveAt);
+  assert.ok(firstCompactAt > 0 && firstCompactAt < firstDriveAt);
+  assert.ok(secondCompactAt > firstDriveAt && secondCompactAt < secondDriveAt);
   assert.equal(run.calls.includes("adb -s emulator-5554 root"), false);
 
   const fallback = runDriveScript({
@@ -1467,6 +1526,150 @@ test("Android API 35 tunes guest VM before first drive, compacts before scale sw
   assert.ok(fallback.calls.includes("adb -s emulator-5554 root"));
   assert.equal(fallback.vmTunes, 1);
   assert.equal(fallback.vmReadbacks, 2);
+  assert.deepEqual(fallback.vmValues, { compactionProactiveness: "100", minFreeKbytes: "131072" });
+});
+
+test("Android API 35 uses direct root when adbd already runs as uid 0 without calling su 0 or adb root", () => {
+  const run = runDriveScript({
+    drives: [passDrive()],
+    env: { GUEST_INITIAL_UID: "0", VM_SU_AVAILABLE: "0", VM_ROOT_ALLOW_ADB_ROOT: "0" },
+  });
+  assert.equal(run.status, 0);
+  assert.deepEqual(run.receipt, passedReceipt());
+  assert.equal(run.vmTunes, 1);
+  assert.equal(run.vmCompacts, 1);
+  assert.equal(run.vmReadbacks, 2);
+  assert.deepEqual(run.vmValues, { compactionProactiveness: "100", minFreeKbytes: "131072" });
+  assert.equal(run.calls.includes("adb -s emulator-5554 root"), false);
+  assert.equal(run.calls.some((line) => line.includes("su 0")), false);
+  assert.match(run.stdout, /게스트 VM 튜닝 적용 완료 \(direct\)/u);
+});
+
+test("Android API 35 falls back from su 0 to adb root on probe or write failure and stays fail-closed if fallback fails", () => {
+  for (const probeFailure of ["unsupported", "error"]) {
+    const recovered = runDriveScript({
+      drives: [passDrive()],
+      env: { VM_SU_PROBE_FAILS: probeFailure, VM_ROOT_ALLOW_ADB_ROOT: "1" },
+    });
+    assert.equal(recovered.status, 0, probeFailure);
+    assert.deepEqual(recovered.receipt, passedReceipt(), probeFailure);
+    assert.ok(recovered.calls.includes("adb -s emulator-5554 root"), probeFailure);
+    assert.equal(recovered.vmTunes, 1, probeFailure);
+    assert.equal(recovered.vmReadbacks, 2, probeFailure);
+    assert.deepEqual(recovered.vmValues, { compactionProactiveness: "100", minFreeKbytes: "131072" }, probeFailure);
+    assert.match(recovered.stdout, /게스트 VM 튜닝 적용 완료 \(direct\)/u, probeFailure);
+  }
+
+  const probeFallbackFailed = runDriveScript({
+    drives: [passDrive()],
+    env: { VM_SU_PROBE_FAILS: "error", VM_ROOT_ALLOW_ADB_ROOT: "0" },
+  });
+  assert.equal(probeFallbackFailed.status, 1);
+  assert.deepEqual(
+    probeFallbackFailed.receipt,
+    failedReceipt({ target: "native_test", step: "boot", reason: "guest_vm_tuning_failed" }, { native_test: "NOT_RUN" }),
+  );
+  assert.equal(probeFallbackFailed.driveCalls, 0);
+  assert.equal(probeFallbackFailed.vmTunes, 0);
+
+  const writeRecovered = runDriveScript({
+    drives: [passDrive()],
+    env: { VM_WRITE_FAILS: "su0", VM_ROOT_ALLOW_ADB_ROOT: "1" },
+  });
+  assert.equal(writeRecovered.status, 0);
+  assert.deepEqual(writeRecovered.receipt, passedReceipt());
+  assert.ok(writeRecovered.calls.includes("adb -s emulator-5554 root"));
+  assert.equal(writeRecovered.vmTunes, 1);
+  assert.equal(writeRecovered.vmReadbacks, 2);
+  assert.deepEqual(writeRecovered.vmValues, { compactionProactiveness: "100", minFreeKbytes: "131072" });
+  assert.match(writeRecovered.stdout, /게스트 VM 튜닝 적용 완료 \(direct\)/u);
+
+  const writeStillFailed = runDriveScript({
+    drives: [passDrive()],
+    env: { VM_WRITE_FAILS: "1", VM_ROOT_ALLOW_ADB_ROOT: "1" },
+  });
+  assert.equal(writeStillFailed.status, 1);
+  assert.ok(writeStillFailed.calls.includes("adb -s emulator-5554 root"));
+  assert.deepEqual(
+    writeStillFailed.receipt,
+    failedReceipt({ target: "native_test", step: "boot", reason: "guest_vm_tuning_failed" }, { native_test: "NOT_RUN" }),
+  );
+  assert.equal(writeStillFailed.driveCalls, 0);
+  assert.equal(writeStillFailed.vmTunes, 0);
+});
+
+test("Android API 35 fails closed when neither su 0 nor adb root can obtain root", () => {
+  const run = runDriveScript({
+    drives: [passDrive()],
+    env: { VM_SU_AVAILABLE: "0", VM_ROOT_ALLOW_ADB_ROOT: "0" },
+  });
+  assert.equal(run.status, 1);
+  assert.deepEqual(
+    run.receipt,
+    failedReceipt({ target: "native_test", step: "boot", reason: "guest_vm_tuning_failed" }, { native_test: "NOT_RUN" }),
+  );
+  assert.equal(run.driveCalls, 0);
+  assert.equal(run.vmTunes, 0);
+  assert.equal(run.vmCompacts, 0);
+  assert.deepEqual(run.vmValues, { compactionProactiveness: "20", minFreeKbytes: "65536" });
+});
+
+test("Android compaction_proactiveness absence fails closed on API 35 after adb root re-probe but skips on API 34", () => {
+  const api35Missing = runDriveScript({
+    drives: [passDrive()],
+    env: { ANDROID_API_LEVEL: "35", VM_COMPACTION_SUPPORTED: "0", VM_ROOT_ALLOW_ADB_ROOT: "1" },
+  });
+  assert.equal(api35Missing.status, 1);
+  assert.ok(api35Missing.calls.includes("adb -s emulator-5554 root"));
+  assert.deepEqual(
+    api35Missing.receipt,
+    failedReceipt({ target: "native_test", step: "boot", reason: "guest_vm_tuning_failed" }, { native_test: "NOT_RUN" }),
+  );
+  assert.equal(api35Missing.driveCalls, 0);
+  assert.equal(api35Missing.vmTunes, 0);
+
+  const api34Missing = runDriveScript({
+    drives: [passDrive()],
+    env: { ANDROID_API_LEVEL: "34", VM_COMPACTION_SUPPORTED: "0", VM_ROOT_ALLOW_ADB_ROOT: "1" },
+  });
+  assert.equal(api34Missing.status, 0);
+  assert.deepEqual(api34Missing.receipt, passedReceipt());
+  assert.ok(api34Missing.calls.includes("adb -s emulator-5554 root"));
+  assert.equal(api34Missing.vmTunes, 0);
+  assert.equal(api34Missing.vmCompacts, 0);
+  assert.equal(api34Missing.vmReadbacks, 0);
+  assert.deepEqual(api34Missing.vmValues, { compactionProactiveness: null, minFreeKbytes: "65536" });
+  assert.match(api34Missing.stdout, /::notice::Android API 34 게스트에 \/proc\/sys\/vm\/compaction_proactiveness가 없어/u);
+
+  const api34ProbeError = runDriveScript({
+    drives: [passDrive()],
+    env: { ANDROID_API_LEVEL: "34", VM_SU_PROBE_FAILS: "error", VM_ROOT_ALLOW_ADB_ROOT: "0" },
+  });
+  assert.equal(api34ProbeError.status, 1);
+  assert.deepEqual(
+    api34ProbeError.receipt,
+    failedReceipt({ target: "native_test", step: "boot", reason: "guest_vm_tuning_failed" }, { native_test: "NOT_RUN" }),
+  );
+  assert.equal(api34ProbeError.driveCalls, 0);
+});
+
+test("Android scale-switch compaction failure fails closed before the second scale drive", () => {
+  const run = runDriveScript({
+    targets: "native_test core_screen_a11y_smoke_test:2.0",
+    drives: [passDrive(), passA11y("2.0")],
+    env: { VM_COMPACT_FAILS: "1" },
+  });
+  assert.equal(run.status, 1);
+  assert.deepEqual(
+    run.receipt,
+    failedReceipt(
+      { target: "core_screen_a11y_smoke_test:2.0", step: "boot", reason: "guest_vm_tuning_failed" },
+      { native_test: "PASS", "core_screen_a11y_smoke_test:2.0": "NOT_RUN" },
+    ),
+  );
+  assert.equal(run.driveCalls, 1);
+  assert.equal(run.vmTunes, 1);
+  assert.equal(run.vmCompacts, 1);
 });
 
 test("Android guest VM tuning read-back mismatch fails closed before drive and after drive", () => {
@@ -1502,11 +1705,12 @@ test("Android API 28 skips guest VM tuning without requiring root and still capt
   assert.equal(run.vmTunes, 0);
   assert.equal(run.vmCompacts, 0);
   assert.equal(run.vmReadbacks, 0);
+  assert.deepEqual(run.vmValues, { compactionProactiveness: "20", minFreeKbytes: "65536" });
   assert.equal(run.calls.includes("adb -s emulator-5554 root"), false);
   assert.match(run.read("guest-memory.log"), /4\.14\.175/u);
 });
 
-test("Android platform_recover reconnects offline adb and re-compacts guest memory before retrying drive", () => {
+test("Android platform_recover reconnects offline adb, waits for device, and re-compacts guest memory before retrying drive", () => {
   const run = runDriveScript({
     drives: [{ log: fixture("offline-before-tests.txt") }, passDrive()],
   });
@@ -1514,9 +1718,45 @@ test("Android platform_recover reconnects offline adb and re-compacts guest memo
   assert.deepEqual(run.receipt, passedReceipt({ native_test: "PASS" }, { retried: ["drive:adb_offline"] }));
   assert.equal(run.vmCompacts, 2);
   const reconnectAt = run.calls.indexOf("adb reconnect offline");
+  const recoverWaitAt = run.calls.indexOf("adb -s emulator-5554 wait-for-device", reconnectAt);
   const secondDriveAt = run.calls.lastIndexOf("drive");
   const recoverCompactAt = run.calls.indexOf("vm_compact", reconnectAt);
-  assert.ok(reconnectAt > 0 && recoverCompactAt > reconnectAt && recoverCompactAt < secondDriveAt);
+  assert.ok(
+    reconnectAt > 0 &&
+      recoverWaitAt > reconnectAt &&
+      recoverCompactAt > recoverWaitAt &&
+      recoverCompactAt < secondDriveAt,
+  );
+});
+
+test("Android adb stub enforces uid=0 and persists actual written VM sysctl values for read-back", () => {
+  const base = runDriveScript({
+    drives: [passDrive()],
+    env: { ANDROID_API_LEVEL: "28", VM_SU_AVAILABLE: "1", VM_ROOT_ALLOW_ADB_ROOT: "0" },
+  });
+  const callAdb = (shellCmd) =>
+    spawnSync(base.adbBin, ["-s", "emulator-5554", "shell", shellCmd], {
+      env: { PATH: process.env.PATH, VM_SU_AVAILABLE: "1" },
+      encoding: "utf8",
+    });
+
+  const unprivileged = callAdb("echo 77 > /proc/sys/vm/compaction_proactiveness");
+  assert.notEqual(unprivileged.status, 0);
+  assert.match(unprivileged.stderr, /Permission denied/u);
+
+  const legacySu = callAdb("su 0 id -u");
+  assert.notEqual(legacySu.status, 0);
+
+  const rootWrite = callAdb(
+    "su 0 sh -c 'echo 77 > /proc/sys/vm/compaction_proactiveness && echo 98304 > /proc/sys/vm/min_free_kbytes'",
+  );
+  assert.equal(rootWrite.status, 0, rootWrite.stderr);
+
+  const rootRead = callAdb(
+    "su 0 sh -c 'cat /proc/sys/vm/compaction_proactiveness /proc/sys/vm/min_free_kbytes'",
+  );
+  assert.equal(rootRead.status, 0, rootRead.stderr);
+  assert.equal(rootRead.stdout.trim(), "77\n98304");
 });
 
 test("REUSE_APP_BINARY=1 uses full-suite timeout for default scale, keeps short timeout for large-text subset, and fails closed when missing", () => {
