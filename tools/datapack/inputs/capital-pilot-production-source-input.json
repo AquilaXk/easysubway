@@ -626,10 +626,10 @@
   "representativeRouteRegressions": [],
   "scheduleProvenance": {
     "sourceId": "kric-subway-timetable",
-    "sourceSnapshotId": "kric-subway-timetable-line4-pilot-20261224",
-    "providerRecordHash": "335876572ba9e450b9252dbf8675cd52496b4c233debb7fda7676561b4adc7b7",
+    "sourceSnapshotId": "kric-subway-timetable-line4-pilot-20261226",
+    "providerRecordHash": "aa8a524c29bfec91f0f80f5824327c55d09b9bab2c9969ad1e061b1f0f6e3cc7",
     "evidenceHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed",
-    "retrievedAt": "2026-12-24T23:19:22.598Z"
+    "retrievedAt": "2026-12-26T11:20:02.585Z"
   },
   "serviceCalendars": [
     {
