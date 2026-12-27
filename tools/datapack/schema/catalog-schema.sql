@@ -18,6 +18,8 @@ CREATE TABLE lines (
   operator_id TEXT NOT NULL,
   name_ko TEXT NOT NULL,
   name_en TEXT NOT NULL DEFAULT '',
+  name_ja TEXT NOT NULL DEFAULT '',
+  name_zh_hans TEXT NOT NULL DEFAULT '',
   color TEXT NOT NULL DEFAULT '',
   FOREIGN KEY (operator_id) REFERENCES operators(id)
 );

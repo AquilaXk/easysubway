@@ -4,6 +4,7 @@ import { codepointCompare } from "../../lib/codepoint-compare.mjs";
 import { insertCongestionTables } from "./datapack-congestion-loader.mjs";
 import { insertAccessibilityAndPathwayTables } from "./datapack-sqlite-accessibility-writer.mjs";
 import { insertRows } from "./datapack-sqlite-insert.mjs";
+import { resolveLineI18nNames } from "./line-i18n-names.mjs";
 import { networkEdgeStairColumns } from "./network-edge-stair-columns.mjs";
 import { officialOdFareQuoteSetHash } from "./official-od-fare-evidence.mjs";
 import { serviceDayStopTimes } from "./service-day-seconds.mjs";
@@ -35,13 +36,31 @@ function insertCoreCatalogAndGuideTables(database, pack) {
     requiredString(row.nameKo, "operators.nameKo"),
     row.nameEn ?? "",
   ]);
-  insertRows(database, "lines", ["id", "operator_id", "name_ko", "name_en", "color"], pack.lines, (row) => [
-    requiredString(row.id, "lines.id"),
-    requiredString(row.operatorId, "lines.operatorId"),
-    requiredString(row.nameKo, "lines.nameKo"),
-    row.nameEn ?? "",
-    row.color ?? "",
-  ]);
+  insertRows(
+    database,
+    "lines",
+    ["id", "operator_id", "name_ko", "name_en", "name_ja", "name_zh_hans", "color"],
+    pack.lines,
+    (row) => {
+      const id = requiredString(row.id, "lines.id");
+      const i18n = resolveLineI18nNames(id);
+      const nameJa = typeof row.nameJa === "string" && row.nameJa.trim() !== ""
+        ? row.nameJa
+        : (i18n?.nameJa ?? "");
+      const nameZhHans = typeof row.nameZhHans === "string" && row.nameZhHans.trim() !== ""
+        ? row.nameZhHans
+        : (i18n?.nameZhHans ?? "");
+      return [
+        id,
+        requiredString(row.operatorId, "lines.operatorId"),
+        requiredString(row.nameKo, "lines.nameKo"),
+        row.nameEn ?? "",
+        nameJa,
+        nameZhHans,
+        row.color ?? "",
+      ];
+    },
+  );
   insertRows(
     database,
     "stations",

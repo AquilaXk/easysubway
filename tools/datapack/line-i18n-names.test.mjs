@@ -6,6 +6,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 
+import { buildSqlitePack } from "./lib/datapack-sqlite-writer.mjs";
 import {
   LINE_ENGLISH_NAME_SOURCES,
   LINE_I18N_CATALOG_METADATA_KEY,
@@ -186,4 +187,42 @@ test("applyLineI18nNamesToPack은 빈 다국어 필드만 보강하고 기존 �
   assert.equal(pack.lines[0].nameZhHans, "GTX-A线");
   assert.equal(pack.lines[1].nameJa, "既存日本語名");
   assert.equal(pack.lines[1].nameZhHans, "已有中文名");
+});
+
+test("buildSqlitePack은 catalog-schema.sql의 lines.name_ja·name_zh_hans 열을 공식 사전·명시값으로 채운다", async () => {
+  const schema = await readFile(path.join(root, "tools/datapack/schema/catalog-schema.sql"), "utf8");
+  const directory = await mkdtemp(path.join(os.tmpdir(), "line-i18n-sqlite-writer-test-"));
+  const sqlitePath = path.join(directory, "pack.sqlite");
+  try {
+    const pack = {
+      schemaVersion: "19",
+      artifactKind: "fixture",
+      operators: [{ id: "op-seoul", nameKo: "서울교통공사", nameEn: "Seoul Metro" }],
+      lines: [
+        { id: "seoul-2", operatorId: "op-seoul", nameKo: "수도권 2호선", nameEn: "Seoul Subway Line 2", color: "#00A84D" },
+        { id: "line-8604048b6430", operatorId: "op-seoul", nameKo: "수도권 GTX-A", nameEn: "GTX-A", nameJa: "GTX-A線(明示)", nameZhHans: "GTX-A线(明示)", color: "#9A6292" },
+        { id: "line-custom", operatorId: "op-seoul", nameKo: "임시선", nameEn: "", color: "#000000" },
+      ],
+      stations: [],
+      stationLines: [],
+    };
+    buildSqlitePack(sqlitePath, schema, pack, new Map());
+    const database = new DatabaseSync(sqlitePath, { readOnly: true });
+    try {
+      const rows = database
+        .prepare("SELECT id, name_en AS nameEn, name_ja AS nameJa, name_zh_hans AS nameZhHans FROM lines ORDER BY id")
+        .all();
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      assert.equal(byId.get("seoul-2").nameJa, "ソウル地下鉄2号線");
+      assert.equal(byId.get("seoul-2").nameZhHans, "首尔地铁2号线");
+      assert.equal(byId.get("line-8604048b6430").nameJa, "GTX-A線(明示)");
+      assert.equal(byId.get("line-8604048b6430").nameZhHans, "GTX-A线(明示)");
+      assert.equal(byId.get("line-custom").nameJa, "");
+      assert.equal(byId.get("line-custom").nameZhHans, "");
+    } finally {
+      database.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

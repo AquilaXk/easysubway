@@ -105,8 +105,8 @@ export const LINE_ENGLISH_NAME_SOURCES = Object.freeze(SOURCE_ENTRIES);
 const SOURCE_BY_LINE_ID = new Map(SOURCE_ENTRIES.map((entry) => [entry.lineId, entry]));
 
 // 공식 일본어·중국어(간체) 노선명 사전.
-// SQLite `lines` 테이블 DDL(user_version 19, 앱 Drift 스키마 정합)을 깨지 않고
-// 파이프라인·카탈로그 메타데이터에서 전국 36개 활성 노선과 ITX-청춘의 다국어 표기를 제공한다.
+// SQLite `lines` 테이블(`name_ja`, `name_zh_hans`)과 카탈로그 메타데이터에서
+// 전국 36개 활성 노선과 ITX-청춘의 다국어 표기를 제공한다.
 const LINE_JA_ZH_HANS_BY_ID = Object.freeze({
   "line-472a81add377": Object.freeze({ nameJa: "首都圏電鉄1号線", nameZhHans: "首都圈电铁1号线" }),
   "seoul-2": Object.freeze({ nameJa: "ソウル地下鉄2号線", nameZhHans: "首尔地铁2号线" }),
