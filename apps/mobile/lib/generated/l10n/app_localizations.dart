@@ -796,7 +796,7 @@ abstract class AppLocalizations {
   /// 검색 결과 {count}개
   ///
   /// In ko, this message translates to:
-  /// **'검색 결과 {count}개'**
+  /// **'{count, plural, other{검색 결과 {count}개}}'**
   String searchResultCount(int count);
 
   /// {name}, 선택
@@ -1155,7 +1155,7 @@ abstract class AppLocalizations {
   /// No description provided for @journeyFoundCount.
   ///
   /// In ko, this message translates to:
-  /// **'경로 {count}개를 찾았어요.'**
+  /// **'{count, plural, other{경로 {count}개를 찾았어요.}}'**
   String journeyFoundCount(int count);
 
   /// No description provided for @journeySameOriginTitle.
@@ -1317,7 +1317,7 @@ abstract class AppLocalizations {
   /// No description provided for @journeyTransferCount.
   ///
   /// In ko, this message translates to:
-  /// **'환승 {count}회'**
+  /// **'{count, plural, other{환승 {count}회}}'**
   String journeyTransferCount(int count);
 
   /// No description provided for @journeyFareCard.
@@ -1556,13 +1556,13 @@ abstract class AppLocalizations {
   /// No description provided for @journeyStopCount.
   ///
   /// In ko, this message translates to:
-  /// **'{count}개 역 이동'**
+  /// **'{count, plural, other{{count}개 역 이동}}'**
   String journeyStopCount(int count);
 
   /// No description provided for @journeyStopCountWithMinutes.
   ///
   /// In ko, this message translates to:
-  /// **'{count}개 역 이동 · {minutes}분'**
+  /// **'{count, plural, other{{count}개 역 이동 · {minutes}분}}'**
   String journeyStopCountWithMinutes(int count, int minutes);
 
   /// No description provided for @journeyRideMinutes.
@@ -2334,13 +2334,13 @@ abstract class AppLocalizations {
   /// No description provided for @stationVerifiedDaysAgo.
   ///
   /// In ko, this message translates to:
-  /// **'{days}일 전'**
+  /// **'{days, plural, other{{days}일 전}}'**
   String stationVerifiedDaysAgo(int days);
 
   /// No description provided for @stationVerifiedWeeksAgo.
   ///
   /// In ko, this message translates to:
-  /// **'{weeks}주 전'**
+  /// **'{weeks, plural, other{{weeks}주 전}}'**
   String stationVerifiedWeeksAgo(int weeks);
 
   /// No description provided for @stationExitStairPresent.
@@ -4377,7 +4377,7 @@ abstract class AppLocalizations {
   /// No description provided for @trainSearchArrivalDaysLater.
   ///
   /// In ko, this message translates to:
-  /// **'{days}일 후 {time}'**
+  /// **'{days, plural, other{{days}일 후 {time}}}'**
   String trainSearchArrivalDaysLater(int days, String time);
 
   /// No description provided for @trainSearchFareWon.
@@ -4407,7 +4407,7 @@ abstract class AppLocalizations {
   /// No description provided for @trainSearchTrainCount.
   ///
   /// In ko, this message translates to:
-  /// **'{count}편'**
+  /// **'{count, plural, other{{count}편}}'**
   String trainSearchTrainCount(int count);
 
   /// No description provided for @trainSearchSectionAllSemantics.

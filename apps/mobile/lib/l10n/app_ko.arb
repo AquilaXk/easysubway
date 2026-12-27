@@ -288,7 +288,7 @@
     }
   },
   "searchSearching": "역 검색 중",
-  "searchResultCount": "검색 결과 {count}개",
+  "searchResultCount": "{count, plural, other{검색 결과 {count}개}}",
   "@searchResultCount": {
     "description": "검색 결과 {count}개",
     "placeholders": {
@@ -432,7 +432,7 @@
   "journeySaved": "경로를 저장했어요.",
   "journeySaveFailed": "경로를 저장하지 못했어요.",
   "journeySearching": "경로를 찾고 있어요.",
-  "journeyFoundCount": "경로 {count}개를 찾았어요.",
+  "journeyFoundCount": "{count, plural, other{경로 {count}개를 찾았어요.}}",
   "@journeyFoundCount": {
     "placeholders": {
       "count": {
@@ -480,7 +480,7 @@
   "journeyCriterionFewestTransfers": "최소환승",
   "journeyCriterionStairFree": "계단 없는 경로",
   "journeyTransferNone": "환승없음",
-  "journeyTransferCount": "환승 {count}회",
+  "journeyTransferCount": "{count, plural, other{환승 {count}회}}",
   "@journeyTransferCount": {
     "placeholders": {
       "count": {
@@ -701,7 +701,7 @@
       }
     }
   },
-  "journeyStopCount": "{count}개 역 이동",
+  "journeyStopCount": "{count, plural, other{{count}개 역 이동}}",
   "@journeyStopCount": {
     "placeholders": {
       "count": {
@@ -709,7 +709,7 @@
       }
     }
   },
-  "journeyStopCountWithMinutes": "{count}개 역 이동 · {minutes}분",
+  "journeyStopCountWithMinutes": "{count, plural, other{{count}개 역 이동 · {minutes}분}}",
   "@journeyStopCountWithMinutes": {
     "placeholders": {
       "count": {
@@ -1115,7 +1115,7 @@
   "stationLineNoInfo": "노선 정보 없음",
   "stationVerifiedToday": "오늘",
   "stationVerifiedYesterday": "어제",
-  "stationVerifiedDaysAgo": "{days}일 전",
+  "stationVerifiedDaysAgo": "{days, plural, other{{days}일 전}}",
   "@stationVerifiedDaysAgo": {
     "placeholders": {
       "days": {
@@ -1123,7 +1123,7 @@
       }
     }
   },
-  "stationVerifiedWeeksAgo": "{weeks}주 전",
+  "stationVerifiedWeeksAgo": "{weeks, plural, other{{weeks}주 전}}",
   "@stationVerifiedWeeksAgo": {
     "placeholders": {
       "weeks": {
@@ -2063,7 +2063,7 @@
       }
     }
   },
-  "trainSearchArrivalDaysLater": "{days}일 후 {time}",
+  "trainSearchArrivalDaysLater": "{days, plural, other{{days}일 후 {time}}}",
   "@trainSearchArrivalDaysLater": {
     "placeholders": {
       "days": {
@@ -2109,7 +2109,7 @@
       }
     }
   },
-  "trainSearchTrainCount": "{count}편",
+  "trainSearchTrainCount": "{count, plural, other{{count}편}}",
   "@trainSearchTrainCount": {
     "placeholders": {
       "count": {

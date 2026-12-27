@@ -397,7 +397,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String searchResultCount(int count) {
-    return '$count个搜索结果';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count个搜索结果',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -599,7 +604,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String journeyFoundCount(int count) {
-    return '找到$count条路线。';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '找到$count条路线。',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -686,7 +696,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String journeyTransferCount(int count) {
-    return '换乘$count次';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '换乘$count次',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -854,12 +869,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String journeyStopCount(int count) {
-    return '经过$count站';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '经过$count站',
+    );
+    return '$_temp0';
   }
 
   @override
   String journeyStopCountWithMinutes(int count, int minutes) {
-    return '经过$count站 · $minutes分钟';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '经过$count站 · $minutes分钟',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1317,12 +1342,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String stationVerifiedDaysAgo(int days) {
-    return '$days天前';
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days天前',
+    );
+    return '$_temp0';
   }
 
   @override
   String stationVerifiedWeeksAgo(int weeks) {
-    return '$weeks周前';
+    String _temp0 = intl.Intl.pluralLogic(
+      weeks,
+      locale: localeName,
+      other: '$weeks周前',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2491,7 +2526,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String trainSearchArrivalDaysLater(int days, String time) {
-    return '$days天后 $time';
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days天后 $time',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2516,7 +2556,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String trainSearchTrainCount(int count) {
-    return '$count趟';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count趟',
+    );
+    return '$_temp0';
   }
 
   @override
