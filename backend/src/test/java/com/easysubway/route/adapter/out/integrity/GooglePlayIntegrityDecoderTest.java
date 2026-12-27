@@ -22,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 @DisplayName("Google Play Integrity decode adapter")
@@ -124,5 +125,34 @@ class GooglePlayIntegrityDecoderTest {
 		assertThatThrownBy(() -> decoder.decode("integrity-token"))
 			.isInstanceOf(PlayIntegrityProviderUnavailableException.class);
 		server.verify();
+	}
+
+	@Test
+	@DisplayName("네트워크 전송 예외(RestClientException)도 provider unavailable로 감싼다")
+	void reportsProviderUnavailabilityOnTransportException() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		server.expect(requestTo("https://playintegrity.googleapis.com/v1/com.easysubway.app:decodeIntegrityToken"))
+			.andRespond(request -> {
+				throw new ResourceAccessException("connection timed out");
+			});
+		var decoder = new GooglePlayIntegrityDecoder(builder.build(), new ObjectMapper(), () -> "google-access-token");
+
+		assertThatThrownBy(() -> decoder.decode("integrity-token"))
+			.isInstanceOf(PlayIntegrityProviderUnavailableException.class);
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("잘못된 자격증명 base64는 ReentrantLock을 안전하게 해제하고 provider unavailable로 실패한다")
+	void failsClosedWhenConfiguredCredentialsCannotBeDecoded() {
+		var decoder = new GooglePlayIntegrityDecoder(
+			RestClient.builder(),
+			new ObjectMapper(),
+			"!!!not-valid-base64!!!"
+		);
+
+		assertThatThrownBy(() -> decoder.decode("integrity-token"))
+			.isInstanceOf(PlayIntegrityProviderUnavailableException.class);
 	}
 }

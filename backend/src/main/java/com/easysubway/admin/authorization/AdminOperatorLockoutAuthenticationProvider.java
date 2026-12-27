@@ -242,11 +242,11 @@ public class AdminOperatorLockoutAuthenticationProvider implements Authenticatio
 			return "CREDENTIAL_ROTATION_REQUIRED";
 		}
 		return switch (identity.status()) {
-			case DISABLED -> "DISABLED";
 			case PASSWORD_EXPIRED -> "PASSWORD_EXPIRED";
 			case CREDENTIAL_ROTATION_REQUIRED -> "CREDENTIAL_ROTATION_REQUIRED";
-			case LOCKED -> "LOCKED";
 			case ACTIVE -> identity.credentialsExpiredAt(now) ? "PASSWORD_EXPIRED" : "DISABLED";
+			// LOCKED is already handled by identity.lockedAt(now) above.
+			case DISABLED, LOCKED -> "DISABLED";
 		};
 	}
 

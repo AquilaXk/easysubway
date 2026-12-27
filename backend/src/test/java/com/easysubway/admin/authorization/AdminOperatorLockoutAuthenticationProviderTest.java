@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -202,6 +203,38 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 			.isInstanceOf(DisabledException.class);
 		assertThat(repository.audits()).hasSize(1);
 		assertThat(repository.audits().getFirst().outcome()).isEqualTo("CREDENTIAL_ROTATION_REQUIRED");
+	}
+
+	@Test
+	@DisplayName("PASSWORD_EXPIRED 상태 계정은 인증을 차단하고 PASSWORD_EXPIRED 감사를 남긴다")
+	void passwordExpiredStatusBlocksAuthenticationAndWritesAudit() {
+		var clock = new MutableClock(Instant.parse("2026-06-22T00:00:00Z"));
+		var repository = new InMemoryAdminIdentityRepository();
+		var provider = provider(clock, repository, 2, Duration.ofMinutes(5));
+		var current = repository.findByLoginId("admin-user").orElseThrow();
+		repository.save(new AdminIdentity(
+			current.loginId(),
+			current.displayName(),
+			current.email(),
+			current.passwordHash(),
+			current.authMethod(),
+			current.role(),
+			AdminIdentityStatus.PASSWORD_EXPIRED,
+			current.failedLoginCount(),
+			current.lockedUntil(),
+			current.passwordChangedAt(),
+			current.passwordExpiresAt(),
+			false,
+			current.breakGlassReason(),
+			current.bootstrapManaged(),
+			current.createdAt(),
+			LocalDateTime.now(clock)
+		));
+
+		assertThatThrownBy(() -> provider.authenticate(token("admin-user", "admin-password")))
+			.isInstanceOf(CredentialsExpiredException.class);
+		assertThat(repository.audits()).hasSize(1);
+		assertThat(repository.audits().getFirst().outcome()).isEqualTo("PASSWORD_EXPIRED");
 	}
 
 	@Test
