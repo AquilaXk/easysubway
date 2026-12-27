@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../auth_headers.dart';
 import '../core/database/catalog/catalog_database.dart';
+import '../core/database/catalog/catalog_database_handle.dart';
 import '../core/database/user/user_database.dart';
 import '../core/l10n/app_locale_resolver.dart';
 import '../core/network/api_client.dart';
@@ -106,6 +107,7 @@ class AppDependencies {
     JourneyV3IntegrityAttestor? journeyAttestor,
     StationTimetableRepository? stationTimetableRepository,
     CatalogDatabase? catalogDatabase,
+    CatalogDatabaseHandle? catalogDatabaseHandle,
     UserDatabase? userDatabase,
     Directory? userDatabaseDirectory,
     Uri? Function() apiBaseUri = defaultOptionalStationApiBaseUri,
@@ -174,9 +176,17 @@ class AppDependencies {
         ? notificationPermissionProvider
         : null;
 
-    final catalogRepository = catalogDatabase == null
+    final hasCatalogDatabase =
+        catalogDatabaseHandle != null || catalogDatabase != null;
+    final catalogRepository = !hasCatalogDatabase
         ? null
-        : DriftStationRepository(database: catalogDatabase);
+        : DriftStationRepository(
+            database: catalogDatabaseHandle == null ? catalogDatabase : null,
+            databaseHandle: catalogDatabaseHandle,
+          );
+    if (catalogRepository != null && catalogDatabaseHandle != null) {
+      ownedClosers.add(({bool force = false}) => catalogRepository.dispose());
+    }
     final StationSearchRepository resolvedStationRepository =
         repository ??
         catalogRepository ??
@@ -232,11 +242,14 @@ class AppDependencies {
         );
     final resolvedStationTimetableRepository =
         stationTimetableRepository ??
-        (catalogDatabase != null
+        (hasCatalogDatabase
             ? CompositeStationTimetableRepository(
                 serverRepository: resolvedServerStationTimetableRepository,
                 localRepository: DriftStationTimetableRepository(
-                  database: catalogDatabase,
+                  database: catalogDatabaseHandle == null
+                      ? catalogDatabase
+                      : null,
+                  databaseHandle: catalogDatabaseHandle,
                 ),
               )
             : resolvedServerStationTimetableRepository);
@@ -265,30 +278,42 @@ class AppDependencies {
       journeyAttestor: resolvedJourneyAttestor,
       journeySessionProvider: resolvedJourneySessionProvider,
       stationTimetableRepository: resolvedStationTimetableRepository,
-      transferGuideRepository: catalogDatabase == null
+      transferGuideRepository: !hasCatalogDatabase
           ? null
-          : DriftTransferGuideRepository(database: catalogDatabase),
+          : DriftTransferGuideRepository(
+              database: catalogDatabaseHandle == null ? catalogDatabase : null,
+              databaseHandle: catalogDatabaseHandle,
+            ),
       favoriteRepository:
           favoriteRepository ??
-          (catalogDatabase != null && userDatabase != null
+          (hasCatalogDatabase && userDatabase != null
               ? DriftFavoriteStationRepository(
-                  catalogDatabase: catalogDatabase,
+                  catalogDatabase: catalogDatabaseHandle == null
+                      ? catalogDatabase
+                      : null,
+                  catalogDatabaseHandle: catalogDatabaseHandle,
                   userDatabase: userDatabase,
                 )
               : null),
       favoriteFacilityRepository:
           favoriteFacilityRepository ??
-          (catalogDatabase != null && userDatabase != null
+          (hasCatalogDatabase && userDatabase != null
               ? DriftFavoriteFacilityRepository(
-                  catalogDatabase: catalogDatabase,
+                  catalogDatabase: catalogDatabaseHandle == null
+                      ? catalogDatabase
+                      : null,
+                  catalogDatabaseHandle: catalogDatabaseHandle,
                   userDatabase: userDatabase,
                 )
               : null),
       favoriteRouteRepository:
           favoriteRouteRepository ??
-          (catalogDatabase != null && userDatabase != null
+          (hasCatalogDatabase && userDatabase != null
               ? DriftFavoriteRouteRepository(
-                  catalogDatabase: catalogDatabase,
+                  catalogDatabase: catalogDatabaseHandle == null
+                      ? catalogDatabase
+                      : null,
+                  catalogDatabaseHandle: catalogDatabaseHandle,
                   userDatabase: userDatabase,
                 )
               : null),
@@ -298,7 +323,10 @@ class AppDependencies {
               ? null
               : DriftSearchHistoryRepository(
                   userDatabase: userDatabase,
-                  catalogDatabase: catalogDatabase,
+                  catalogDatabase: catalogDatabaseHandle == null
+                      ? catalogDatabase
+                      : null,
+                  catalogDatabaseHandle: catalogDatabaseHandle,
                 )),
       networkMapRepository: resolvedNetworkMapRepository,
       networkMapViewportRepository:

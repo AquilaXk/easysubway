@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/catalog/catalog_database.dart';
+import '../../../core/database/catalog/catalog_database_handle.dart';
 import '../../../core/format/date_time_labels.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
@@ -8,12 +9,19 @@ import 'server_station_timetable_repository.dart';
 
 /// Local Drift/SQLite timetable repository querying packaged [CatalogDatabase].
 class DriftStationTimetableRepository implements StationTimetableRepository {
-  const DriftStationTimetableRepository({required this.database});
+  const DriftStationTimetableRepository({
+    CatalogDatabase? database,
+    CatalogDatabaseHandle? databaseHandle,
+  }) : assert(database != null || databaseHandle != null),
+       _database = database,
+       _databaseHandle = databaseHandle;
 
   static const int _maxHorizonDays = 8;
   static const int _maxWeekdayHolidayProbes = 7;
 
-  final CatalogDatabase database;
+  final CatalogDatabase? _database;
+  final CatalogDatabaseHandle? _databaseHandle;
+  CatalogDatabase get database => _databaseHandle?.database ?? _database!;
 
   static String _formatDateKey(DateTime seoulDate) {
     return '${seoulDate.year.toString().padLeft(4, '0')}'

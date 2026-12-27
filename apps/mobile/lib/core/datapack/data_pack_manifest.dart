@@ -35,6 +35,7 @@ class DataPackManifest {
     this.signature,
     this.manifestHash,
     this.rollout,
+    this.deltas = const <DataPackDeltaEntry>[],
   });
 
   factory DataPackManifest.fromJson(
@@ -109,6 +110,7 @@ class DataPackManifest {
           ? sha256.convert(utf8.encode(signedCanonicalManifest!)).toString()
           : null,
       rollout: manifestVersion == 2 ? _parseRollout(json['rollout']) : null,
+      deltas: _parseDeltas(json['deltas']),
     );
   }
 
@@ -125,6 +127,7 @@ class DataPackManifest {
   final DataPackSignature? signature;
   final String? manifestHash;
   final RolloutManifest? rollout;
+  final List<DataPackDeltaEntry> deltas;
 
   bool get hasReplayProtection => manifestVersion == 2;
 

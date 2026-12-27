@@ -136,7 +136,10 @@ Future<void> main() async {
         : null,
   );
   final nextTrainWidgetRepository = NextTrainWidgetRepository(
-    catalogDatabase: bootstrap.catalogDatabase,
+    catalogDatabase: bootstrap.catalogDatabaseHandle == null
+        ? bootstrap.catalogDatabase
+        : null,
+    catalogDatabaseHandle: bootstrap.catalogDatabaseHandle,
     userDatabase: bootstrap.userDatabase,
     timetableRepository: bootstrap.dependencies.stationTimetableRepository,
   );

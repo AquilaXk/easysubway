@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../../core/database/catalog/canonical_station_id.dart';
 import '../../../core/database/catalog/catalog_database.dart';
+import '../../../core/database/catalog/catalog_database_handle.dart';
 import '../../../core/database/user/user_database.dart' as user_db;
 import '../favorite_facility.dart';
 import '../../stations/domain/station_models.dart';
@@ -17,11 +18,17 @@ const _sqliteInClauseChunkSize = 500;
 
 class DriftFavoriteStationRepository implements FavoriteStationRepository {
   DriftFavoriteStationRepository({
-    required this.catalogDatabase,
+    CatalogDatabase? catalogDatabase,
+    CatalogDatabaseHandle? catalogDatabaseHandle,
     required this.userDatabase,
-  });
+  }) : assert(catalogDatabase != null || catalogDatabaseHandle != null),
+       _catalogDatabase = catalogDatabase,
+       _catalogDatabaseHandle = catalogDatabaseHandle;
 
-  final CatalogDatabase catalogDatabase;
+  final CatalogDatabase? _catalogDatabase;
+  final CatalogDatabaseHandle? _catalogDatabaseHandle;
+  CatalogDatabase get catalogDatabase =>
+      _catalogDatabaseHandle?.database ?? _catalogDatabase!;
   final user_db.UserDatabase userDatabase;
 
   @override
@@ -455,11 +462,17 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
 
 class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
   DriftFavoriteFacilityRepository({
-    required this.catalogDatabase,
+    CatalogDatabase? catalogDatabase,
+    CatalogDatabaseHandle? catalogDatabaseHandle,
     required this.userDatabase,
-  });
+  }) : assert(catalogDatabase != null || catalogDatabaseHandle != null),
+       _catalogDatabase = catalogDatabase,
+       _catalogDatabaseHandle = catalogDatabaseHandle;
 
-  final CatalogDatabase catalogDatabase;
+  final CatalogDatabase? _catalogDatabase;
+  final CatalogDatabaseHandle? _catalogDatabaseHandle;
+  CatalogDatabase get catalogDatabase =>
+      _catalogDatabaseHandle?.database ?? _catalogDatabase!;
   final user_db.UserDatabase userDatabase;
 
   @override
@@ -660,11 +673,17 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
 
 class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
   DriftFavoriteRouteRepository({
-    required this.catalogDatabase,
+    CatalogDatabase? catalogDatabase,
+    CatalogDatabaseHandle? catalogDatabaseHandle,
     required this.userDatabase,
-  });
+  }) : assert(catalogDatabase != null || catalogDatabaseHandle != null),
+       _catalogDatabase = catalogDatabase,
+       _catalogDatabaseHandle = catalogDatabaseHandle;
 
-  final CatalogDatabase catalogDatabase;
+  final CatalogDatabase? _catalogDatabase;
+  final CatalogDatabaseHandle? _catalogDatabaseHandle;
+  CatalogDatabase get catalogDatabase =>
+      _catalogDatabaseHandle?.database ?? _catalogDatabase!;
   final user_db.UserDatabase userDatabase;
 
   @override

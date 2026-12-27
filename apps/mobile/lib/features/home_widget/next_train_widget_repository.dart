@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/database/catalog/canonical_station_id.dart';
 import '../../core/database/catalog/catalog_database.dart';
+import '../../core/database/catalog/catalog_database_handle.dart';
 import '../../core/database/user/user_database.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/l10n/station_name_l10n.dart';
@@ -85,11 +86,18 @@ class NextTrainWidgetData {
 
 class NextTrainWidgetRepository {
   const NextTrainWidgetRepository({
-    required this.catalogDatabase,
+    CatalogDatabase? catalogDatabase,
+    CatalogDatabaseHandle? catalogDatabaseHandle,
     required this.userDatabase,
     required this.timetableRepository,
-  });
-  final CatalogDatabase catalogDatabase;
+  }) : assert(catalogDatabase != null || catalogDatabaseHandle != null),
+       _catalogDatabase = catalogDatabase,
+       _catalogDatabaseHandle = catalogDatabaseHandle;
+
+  final CatalogDatabase? _catalogDatabase;
+  final CatalogDatabaseHandle? _catalogDatabaseHandle;
+  CatalogDatabase get catalogDatabase =>
+      _catalogDatabaseHandle?.database ?? _catalogDatabase!;
   final UserDatabase userDatabase;
   final StationTimetableRepository timetableRepository;
 

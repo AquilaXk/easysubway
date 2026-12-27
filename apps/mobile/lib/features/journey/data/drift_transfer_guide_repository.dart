@@ -1,14 +1,22 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/catalog/catalog_database.dart';
+import '../../../core/database/catalog/catalog_database_handle.dart';
 import '../domain/transfer_guide.dart';
 
 /// 설치된 데이터팩의 `transfer_guide_steps`·`transfer_guide_sources`를 읽는다.
 /// 이 표가 생기기 전의 데이터팩에는 표가 없으며, 그때는 행 없음으로 본다.
 class DriftTransferGuideRepository implements TransferGuideRepository {
-  const DriftTransferGuideRepository({required this.database});
+  const DriftTransferGuideRepository({
+    CatalogDatabase? database,
+    CatalogDatabaseHandle? databaseHandle,
+  }) : assert(database != null || databaseHandle != null),
+       _database = database,
+       _databaseHandle = databaseHandle;
 
-  final CatalogDatabase database;
+  final CatalogDatabase? _database;
+  final CatalogDatabaseHandle? _databaseHandle;
+  CatalogDatabase get database => _databaseHandle?.database ?? _database!;
 
   @override
   Future<List<String>> loadSteps(TransferGuideKey key) async {

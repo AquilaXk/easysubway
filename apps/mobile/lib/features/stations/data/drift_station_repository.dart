@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 
 import '../../../core/database/catalog/canonical_station_id.dart';
 import '../../../core/database/catalog/catalog_database.dart';
+import '../../../core/database/catalog/catalog_database_handle.dart';
 import '../../../core/perf/easy_subway_perf.dart';
 import '../../network_map/domain/network_map_edge_topology.dart';
 import '../../network_map/domain/network_map_models.dart';
@@ -26,17 +27,30 @@ class DriftStationRepository
         StationSearchCache,
         StationLineFilterRepository,
         NetworkMapRepository {
-  DriftStationRepository({required this.database});
+  DriftStationRepository({
+    CatalogDatabase? database,
+    CatalogDatabaseHandle? databaseHandle,
+  }) : assert(database != null || databaseHandle != null),
+       _database = database,
+       _databaseHandle = databaseHandle {
+    _databaseHandle?.addSwapListener(invalidateStationSummaryCache);
+  }
 
   /// 짧은 검색어가 전 역을 펼치면 목록·배지 빌드가 메인 스레드를 막는다.
   static const _maxSearchResults = 40;
 
-  final CatalogDatabase database;
+  final CatalogDatabase? _database;
+  final CatalogDatabaseHandle? _databaseHandle;
+  CatalogDatabase get database => _databaseHandle?.database ?? _database!;
   Future<List<_LocalStationSummary>>? _stationSummaryCache;
   Future<_PreparedStationSearchIndex>? _searchIndexFuture;
   Map<String, _LocalStationSummary>? _stationByIdCache;
   final Map<String, bool> _tableExistsCache = <String, bool>{};
   Set<String>? _stationColumnsCache;
+
+  void dispose() {
+    _databaseHandle?.removeSwapListener(invalidateStationSummaryCache);
+  }
 
   void invalidateStationSummaryCache() {
     _stationSummaryCache = null;

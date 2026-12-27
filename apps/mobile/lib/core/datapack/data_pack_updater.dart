@@ -9,6 +9,7 @@ import 'package:meta/meta.dart';
 
 import 'atomic_file_replace.dart';
 import 'data_pack_client.dart';
+import 'data_pack_delta_applier.dart';
 import 'data_pack_installer.dart';
 import 'data_pack_manifest.dart';
 import 'data_pack_update_policy.dart';
@@ -38,9 +39,13 @@ class DataPackUpdater {
     this.downloadTimeout = _dataPackDownloadTimeout,
     this.streamIdleTimeout = _dataPackStreamIdleTimeout,
     this.maxDownloadResumeAttempts = _defaultMaxDownloadResumeAttempts,
+    this.maxDeltaPatchBytes = defaultMaxDeltaPatchBytes,
+    DataPackDeltaApplier? deltaApplier,
+    this.onCurrentPointerActivated,
     HttpClient? httpClient,
     DateTime Function()? now,
-  }) : _httpClient = httpClient ?? HttpClient(),
+  }) : _deltaApplier = deltaApplier ?? ZstdFfiDataPackDeltaApplier(),
+       _httpClient = httpClient ?? HttpClient(),
        _ownsHttpClient = httpClient == null,
        _now = now ?? DateTime.now;
 
@@ -55,6 +60,10 @@ class DataPackUpdater {
   final Duration downloadTimeout;
   final Duration streamIdleTimeout;
   final int maxDownloadResumeAttempts;
+  final int maxDeltaPatchBytes;
+  final DataPackDeltaApplier _deltaApplier;
+  final Future<void> Function(InstalledDataPackPointer pointer)?
+  onCurrentPointerActivated;
   final HttpClient _httpClient;
   final bool _ownsHttpClient;
   final DateTime Function() _now;
@@ -166,14 +175,26 @@ class DataPackUpdater {
     final results = <DataPackInstallResult>[];
     try {
       for (final pack in packs) {
+        final protectedVersions =
+            protectedVersionsByPackId[pack.id] ?? const <String>{};
+        final deltaResult = await _tryInstallWithDelta(
+          manifest: manifest,
+          pack: pack,
+          packBaseUri: packBaseUri,
+          currentPointer: preUpdateCurrentPointer,
+          protectedVersions: protectedVersions,
+        );
+        if (deltaResult != null) {
+          results.add(deltaResult);
+          continue;
+        }
         final uri = packBaseUri.resolve(pack.url.toString());
         final compressedFile = await _downloadToTemporaryFile(uri, pack);
         results.add(
           await installer.installFromCompressedFile(
             pack: pack,
             compressedFile: compressedFile,
-            protectedVersions:
-                protectedVersionsByPackId[pack.id] ?? const <String>{},
+            protectedVersions: protectedVersions,
             activateCurrent: false,
           ),
         );
@@ -196,12 +217,15 @@ class DataPackUpdater {
         rolloutApplies: isRolloutApplied,
       );
       if (currentPointer != null) {
-        await installer.activateCurrentPointer(currentPointer);
+        final activated = await installer.activateCurrentPointer(
+          currentPointer,
+        );
         _protectVersion(
           protectedVersionsByPackId,
-          id: currentPointer.id,
-          version: currentPointer.version,
+          id: activated.id,
+          version: activated.version,
         );
+        await onCurrentPointerActivated?.call(activated);
       }
       for (final result in results) {
         final pointer = result.pointer;
@@ -599,6 +623,160 @@ class DataPackUpdater {
       await partFile.rename(temporary.path);
       await _deleteIfExists(metaFile);
       return temporary;
+    }
+  }
+
+  /// Selects a matching delta entry for [pack] against [currentPointer],
+  /// downloads and applies the delta patch, and installs the reconstructed
+  /// SQLite file. Any mismatch, bound violation, decompression error, or
+  /// network error returns `null` so the caller fails closed to full download.
+  Future<DataPackInstallResult?> _tryInstallWithDelta({
+    required DataPackManifest manifest,
+    required DataPackManifestEntry pack,
+    required Uri packBaseUri,
+    required InstalledDataPackPointer? currentPointer,
+    required Set<String> protectedVersions,
+  }) async {
+    if (manifest.deltas.isEmpty ||
+        currentPointer == null ||
+        currentPointer.id != pack.id) {
+      return null;
+    }
+    final baseSha256 = currentPointer.sha256;
+    if (baseSha256 == null || baseSha256.isEmpty) {
+      return null;
+    }
+    final baseFile = File(currentPointer.path);
+    if (!baseFile.existsSync()) {
+      return null;
+    }
+    final delta = _selectMatchingDelta(
+      deltas: manifest.deltas,
+      fromPackSha256: baseSha256,
+      targetPackSha256: pack.sqliteSha256,
+      fullPackSizeBytes: pack.sizeBytes,
+    );
+    if (delta == null) {
+      return null;
+    }
+    final directory = await installer.catalogDirectory.create(recursive: true);
+    final patchFile = File(
+      '${directory.path}/${pack.id}-v${pack.version}.${uniqueTempToken()}.delta.tmp',
+    );
+    final patchedSqliteFile = File(
+      '${directory.path}/${pack.id}-v${pack.version}.${uniqueTempToken()}.sqlite.tmp',
+    );
+    try {
+      final deltaUri = packBaseUri.resolve(delta.patchPath.toString());
+      final downloaded = await _downloadDeltaPatchToFile(
+        uri: deltaUri,
+        delta: delta,
+        destination: patchFile,
+      );
+      if (!downloaded) {
+        return null;
+      }
+      final applied = await _deltaApplier.applyDelta(
+        basePackFile: baseFile,
+        patchFile: patchFile,
+        outputFile: patchedSqliteFile,
+        delta: delta,
+      );
+      switch (applied) {
+        case DataPackDeltaApplyFailure(:final reason, :final message):
+          developer.log(
+            'deltaFallback=${reason.name} pack=${pack.id}-v${pack.version} msg=$message',
+            name: 'DataPackUpdater',
+          );
+          return null;
+        case DataPackDeltaApplySuccess(:final targetFile):
+          final installResult = await installer.installFromSqliteFile(
+            pack: pack,
+            sqliteFile: targetFile,
+            protectedVersions: protectedVersions,
+            activateCurrent: false,
+          );
+          if (installResult.status != DataPackInstallStatus.installed) {
+            developer.log(
+              'deltaFallback=installRejected(${installResult.reason?.name}) pack=${pack.id}-v${pack.version}',
+              name: 'DataPackUpdater',
+            );
+            return null;
+          }
+          return installResult;
+      }
+    } on Object catch (error) {
+      developer.log(
+        'deltaFallback=exception pack=${pack.id}-v${pack.version} error=$error',
+        name: 'DataPackUpdater',
+      );
+      return null;
+    } finally {
+      await _deleteIfExists(patchFile);
+      await _deleteIfExists(patchedSqliteFile);
+    }
+  }
+
+  DataPackDeltaEntry? _selectMatchingDelta({
+    required List<DataPackDeltaEntry> deltas,
+    required String fromPackSha256,
+    required String targetPackSha256,
+    required int? fullPackSizeBytes,
+  }) {
+    for (final delta in deltas) {
+      if (delta.fromPackSha256 != fromPackSha256 ||
+          delta.targetPackSha256 != targetPackSha256) {
+        continue;
+      }
+      if (delta.patchSizeBytes > maxDeltaPatchBytes) {
+        continue;
+      }
+      if (fullPackSizeBytes != null &&
+          delta.patchSizeBytes >= fullPackSizeBytes) {
+        continue;
+      }
+      return delta;
+    }
+    return null;
+  }
+
+  Future<bool> _downloadDeltaPatchToFile({
+    required Uri uri,
+    required DataPackDeltaEntry delta,
+    required File destination,
+  }) async {
+    if (!isAllowedDataPackTransportUri(uri, isReleaseMode: isReleaseMode)) {
+      return false;
+    }
+    final maxBytes = delta.patchSizeBytes;
+    final request = await _httpClient.getUrl(uri).timeout(downloadTimeout);
+    request.followRedirects = false;
+    final response = await request.close().timeout(downloadTimeout);
+    if (response.statusCode != HttpStatus.ok) {
+      await response.drain<void>().timeout(downloadTimeout);
+      return false;
+    }
+    if (response.contentLength > maxBytes) {
+      await response.drain<void>().timeout(downloadTimeout);
+      return false;
+    }
+    final sink = destination.openWrite(mode: FileMode.write);
+    var received = 0;
+    try {
+      await for (final chunk in response.timeout(streamIdleTimeout)) {
+        received += chunk.length;
+        if (received > maxBytes) {
+          await _closeSinkQuietly(sink);
+          return false;
+        }
+        sink.add(chunk);
+      }
+      await sink.flush();
+      await sink.close();
+      return received == delta.patchSizeBytes;
+    } on Object {
+      await _closeSinkQuietly(sink);
+      return false;
     }
   }
 }

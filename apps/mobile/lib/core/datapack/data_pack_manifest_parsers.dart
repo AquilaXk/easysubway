@@ -158,6 +158,32 @@ String _requiredString(Map<String, Object?> json, String key) {
   return _readRequiredString(json[key]);
 }
 
+String _requiredSha256(Map<String, Object?> json, String key) {
+  final value = _requiredString(json, key);
+  if (!_sha256Pattern.hasMatch(value)) {
+    throw const FormatException('Invalid data pack SHA-256 digest.');
+  }
+  return value;
+}
+
+List<DataPackDeltaEntry> _parseDeltas(Object? rawDeltas) {
+  if (rawDeltas == null) {
+    return const <DataPackDeltaEntry>[];
+  }
+  if (rawDeltas is! List<Object?> ||
+      rawDeltas.length > maxManifestDeltaEntries) {
+    throw const FormatException('Invalid data pack deltas.');
+  }
+  return rawDeltas
+      .map((entry) {
+        if (entry is! Map<String, Object?>) {
+          throw const FormatException('Invalid data pack delta entry.');
+        }
+        return DataPackDeltaEntry.fromJson(entry);
+      })
+      .toList(growable: false);
+}
+
 Uri _parsePackUrl(String rawUrl) {
   if (rawUrl.contains(r'\') ||
       rawUrl.contains('?') ||

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/catalog/catalog_database.dart';
+import '../../../core/database/catalog/catalog_database_handle.dart';
 import '../../../core/database/user/user_database.dart' as user_db;
 import '../../stations/domain/station_models.dart';
 import '../../stations/domain/station_line.dart';
@@ -9,12 +10,17 @@ import '../../stations/domain/station_repositories.dart';
 class DriftSearchHistoryRepository implements SearchHistoryRepository {
   DriftSearchHistoryRepository({
     required this.userDatabase,
-    this.catalogDatabase,
+    CatalogDatabase? catalogDatabase,
+    CatalogDatabaseHandle? catalogDatabaseHandle,
     this.maxEntries = 10,
-  });
+  }) : _catalogDatabase = catalogDatabase,
+       _catalogDatabaseHandle = catalogDatabaseHandle;
 
   final user_db.UserDatabase userDatabase;
-  final CatalogDatabase? catalogDatabase;
+  final CatalogDatabase? _catalogDatabase;
+  final CatalogDatabaseHandle? _catalogDatabaseHandle;
+  CatalogDatabase? get catalogDatabase =>
+      _catalogDatabaseHandle?.database ?? _catalogDatabase;
   final int maxEntries;
 
   @override

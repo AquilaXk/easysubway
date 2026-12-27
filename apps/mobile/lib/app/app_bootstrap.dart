@@ -21,6 +21,7 @@ import '../core/datapack/network_condition_source.dart';
 import '../features/facility_report/domain/facility_report_repository.dart';
 import '../features/account/user_data_deletion.dart';
 import '../core/database/catalog/catalog_database.dart';
+import '../core/database/catalog/catalog_database_handle.dart';
 import '../core/database/catalog/catalog_database_opener.dart';
 import '../core/database/user/user_database.dart';
 import '../core/database/user/user_database_opener.dart';
@@ -39,7 +40,8 @@ typedef DataPackUpdateRunner =
 class AppBootstrap {
   const AppBootstrap({
     required this.dependencies,
-    required this.catalogDatabase,
+    CatalogDatabase? catalogDatabase,
+    this.catalogDatabaseHandle,
     required this.userDatabase,
     required this.dataPackUpdate,
     required this.resumeDataPackUpdate,
@@ -49,10 +51,14 @@ class AppBootstrap {
     this.closeDataPackUpdater,
     this.localePreferenceStore,
     this.initialLocaleMode = AppLocaleMode.system,
-  });
+  }) : assert(catalogDatabase != null || catalogDatabaseHandle != null),
+       _catalogDatabase = catalogDatabase;
 
   final AppDependencies dependencies;
-  final CatalogDatabase catalogDatabase;
+  final CatalogDatabase? _catalogDatabase;
+  final CatalogDatabaseHandle? catalogDatabaseHandle;
+  CatalogDatabase get catalogDatabase =>
+      catalogDatabaseHandle?.database ?? _catalogDatabase!;
   final UserDatabase userDatabase;
   final Future<void> dataPackUpdate;
   final Future<void> Function() resumeDataPackUpdate;
@@ -101,6 +107,11 @@ class AppBootstrap {
         emergencyOverrideRepository: emergencyOverrideRepository,
       );
       final catalogDatabase = await catalogDatabaseOpener.open();
+      final catalogDatabaseHandle = CatalogDatabaseHandle(
+        catalogDatabase,
+        generation: catalogDatabaseOpener.openedGeneration ?? 0,
+        artifactIdentity: catalogDatabaseOpener.openedArtifactIdentity,
+      );
       final bundledDataPackFreshness =
           catalogDatabaseOpener.openedBundledDataPack
           ? await BundledDataPackFreshness.read(supportDirectory)
@@ -116,7 +127,7 @@ class AppBootstrap {
         notificationPermissionProvider: notificationPermissionProvider,
         locationProvider: locationProvider,
         userDataDeletionRepository: userDataDeletionRepository,
-        catalogDatabase: catalogDatabase,
+        catalogDatabaseHandle: catalogDatabaseHandle,
         userDatabase: userDatabase,
         userDatabaseDirectory: userDatabaseDirectory,
         enablePushNotifications: enablePushNotifications,
@@ -135,6 +146,14 @@ class AppBootstrap {
               bundledPackExpiresAt: catalogDatabaseOpener.openedBundledDataPack
                   ? bundledDataPackFreshness?.freshnessExpiresAt
                   : null,
+              onCurrentPointerActivated: (pointer) =>
+                  hotSwapCatalogDatabaseHandle(
+                    handle: catalogDatabaseHandle,
+                    supportDirectory: supportDirectory,
+                    assetBundle: assetBundle ?? rootBundle,
+                    emergencyOverrideRepository: emergencyOverrideRepository,
+                    pointer: pointer,
+                  ),
             );
             if (updater == null) {
               return;
@@ -155,8 +174,8 @@ class AppBootstrap {
         return tracked;
       }
 
-      // 설치 pointer는 갱신하되, 세션의 catalog 의존성은 다음 bootstrap까지
-      // 함께 열린 동일 DB를 유지해 기능별로 서로 다른 데이터팩을 노출하지 않는다.
+      // 설치 pointer가 갱신되면 onCurrentPointerActivated를 통해 CatalogDatabaseHandle을
+      // 원자 교체해 재시작 없이 새 데이터팩을 즉시 활성화한다.
       dataPackUpdate = trackDataPackUpdate(UpdateTrigger.appStart);
 
       final localePreferenceStore = DriftAppLocalePreferenceStore(
@@ -175,7 +194,7 @@ class AppBootstrap {
 
       return AppBootstrap(
         dependencies: dependencies,
-        catalogDatabase: catalogDatabase,
+        catalogDatabaseHandle: catalogDatabaseHandle,
         userDatabase: userDatabase,
         dataPackUpdate: dataPackUpdate,
         resumeDataPackUpdate: () =>
@@ -219,7 +238,9 @@ class AppBootstrap {
       await closeResource(closeUpdater);
     }
     await closeResource(() async => dependencies.close());
-    await closeResource(catalogDatabase.close);
+    await closeResource(
+      () => catalogDatabaseHandle?.close() ?? catalogDatabase.close(),
+    );
     await closeResource(userDatabase.close);
     if (firstError != null) {
       Error.throwWithStackTrace(firstError!, firstStackTrace!);
@@ -290,6 +311,8 @@ DataPackUpdater? _createDefaultDataPackUpdater({
   required UserDatabase userDatabase,
   AppEndpoints? endpoints,
   DateTime? bundledPackExpiresAt,
+  Future<void> Function(InstalledDataPackPointer pointer)?
+  onCurrentPointerActivated,
 }) {
   final resolvedEndpoints = endpoints ?? AppEndpoints.fromEnvironment();
   // production 빌드에 서명 공개키가 없으면 봉투 서명이 자기해시 대조로 강등돼 발신자
@@ -333,6 +356,32 @@ DataPackUpdater? _createDefaultDataPackUpdater({
     ),
     bundledPackExpiresAt: bundledPackExpiresAt,
     networkConditionSource: ConnectivityNetworkConditionSource(),
+    onCurrentPointerActivated: onCurrentPointerActivated,
+  );
+}
+
+/// Re-opens the newly activated catalog pack and atomically swaps it into
+/// [handle] so live queries and caches reflect the update without app restart.
+Future<void> hotSwapCatalogDatabaseHandle({
+  required CatalogDatabaseHandle handle,
+  required Directory supportDirectory,
+  required AssetBundle assetBundle,
+  required EmergencyOverrideRepository emergencyOverrideRepository,
+  required InstalledDataPackPointer pointer,
+}) async {
+  if (handle.isClosed) {
+    return;
+  }
+  final opener = CatalogDatabaseOpener(
+    databaseDirectory: supportDirectory,
+    assetBundle: assetBundle,
+    emergencyOverrideRepository: emergencyOverrideRepository,
+  );
+  final reopened = await opener.open();
+  await handle.swap(
+    reopened,
+    generation: pointer.generation ?? opener.openedGeneration,
+    artifactIdentity: opener.openedArtifactIdentity,
   );
 }
 

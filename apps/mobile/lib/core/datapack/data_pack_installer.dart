@@ -98,6 +98,7 @@ class DataPackInstaller {
       if (name.endsWith('.tmp') ||
           name.endsWith('.downloading') ||
           name.endsWith('.gz.tmp') ||
+          name.endsWith('.delta.tmp') ||
           name.endsWith('.sqlite.tmp')) {
         await _safeDelete(entity);
       }
@@ -150,6 +151,33 @@ class DataPackInstaller {
     );
   }
 
+  /// Validates and atomically installs a pre-reconstructed SQLite file (e.g.,
+  /// produced by a verified delta patch). Always consumes/deletes [sqliteFile]
+  /// on rejection or after replacement.
+  Future<DataPackInstallResult> installFromSqliteFile({
+    required DataPackManifestEntry pack,
+    required File sqliteFile,
+    Set<String> protectedVersions = const {},
+    bool activateCurrent = true,
+  }) {
+    return _synchronizedMutation((transactionId) async {
+      await catalogDirectory.create(recursive: true);
+      try {
+        final sqliteHash = await sha256OfFile(sqliteFile);
+        return await _validateAndCommitSqliteFileLocked(
+          pack: pack,
+          temporarySqliteFile: sqliteFile,
+          sqliteHash: sqliteHash,
+          protectedVersions: protectedVersions,
+          activateCurrent: activateCurrent,
+          transactionId: transactionId,
+        );
+      } finally {
+        await _safeDelete(sqliteFile);
+      }
+    });
+  }
+
   Future<DataPackInstallResult> _installFromCompressedFileLocked({
     required DataPackManifestEntry pack,
     required File compressedFile,
@@ -197,67 +225,85 @@ class DataPackInstaller {
         );
       }
 
-      if (sqliteHash != pack.sqliteSha256) {
-        await _deleteIfExists(temporary);
-        return const DataPackInstallResult(
-          status: DataPackInstallStatus.rejected,
-          reason: DataPackInstallRejectionReason.sqliteSha256Mismatch,
-        );
-      }
-
-      final target = File(
-        p.join(catalogDirectory.path, '${pack.id}-v${pack.version}.sqlite'),
-      );
-      final rejection = await _validateSqlite(temporary, pack);
-      if (rejection != null) {
-        await _deleteIfExists(temporary);
-        return DataPackInstallResult(
-          status: DataPackInstallStatus.rejected,
-          reason: rejection,
-        );
-      }
-
-      await _replaceFile(temporary, target);
-      // 재활성화 대조의 기준선(#2532). 매니페스트가 선언하고 방금 실제 파일과 대조한 값이다.
-      await writeInstalledPackBaseline(target, pack.sqliteSha256);
-      final pointer = InstalledDataPackPointer(
-        id: pack.id,
-        version: pack.version,
-        path: target.path,
-        sha256: pack.sqliteSha256,
-        installedAt: _now().toUtc(),
-      );
-      var resolvedPointer = pointer;
-      if (activateCurrent) {
-        resolvedPointer = await _writeCurrentPointer(
-          pointer,
-          transactionId: transactionId,
-        );
-        await _pruneObsoletePacks(
-          pack.id,
-          keepVersionCount: 2,
-          protectedVersions: protectedVersions,
-        );
-      }
-      await userDatabase
-          .into(userDatabase.installedDataPacks)
-          .insertOnConflictUpdate(
-            user_db.InstalledDataPacksCompanion.insert(
-              packId: pack.id,
-              version: pack.version,
-              sha256: pack.sqliteSha256,
-              installedAt: resolvedPointer.installedAt!,
-            ),
-          );
-
-      return DataPackInstallResult(
-        status: DataPackInstallStatus.installed,
-        pointer: resolvedPointer,
+      return await _validateAndCommitSqliteFileLocked(
+        pack: pack,
+        temporarySqliteFile: temporary,
+        sqliteHash: sqliteHash,
+        protectedVersions: protectedVersions,
+        activateCurrent: activateCurrent,
+        transactionId: transactionId,
       );
     } finally {
       await _safeDelete(temporary);
       await _safeDelete(compressedFile);
     }
+  }
+
+  Future<DataPackInstallResult> _validateAndCommitSqliteFileLocked({
+    required DataPackManifestEntry pack,
+    required File temporarySqliteFile,
+    required String sqliteHash,
+    required int transactionId,
+    Set<String> protectedVersions = const {},
+    bool activateCurrent = true,
+  }) async {
+    if (sqliteHash != pack.sqliteSha256) {
+      await _deleteIfExists(temporarySqliteFile);
+      return const DataPackInstallResult(
+        status: DataPackInstallStatus.rejected,
+        reason: DataPackInstallRejectionReason.sqliteSha256Mismatch,
+      );
+    }
+
+    final target = File(
+      p.join(catalogDirectory.path, '${pack.id}-v${pack.version}.sqlite'),
+    );
+    final rejection = await _validateSqlite(temporarySqliteFile, pack);
+    if (rejection != null) {
+      await _deleteIfExists(temporarySqliteFile);
+      return DataPackInstallResult(
+        status: DataPackInstallStatus.rejected,
+        reason: rejection,
+      );
+    }
+
+    await _replaceFile(temporarySqliteFile, target);
+    // 재활성화 대조의 기준선(#2532). 매니페스트가 선언하고 방금 실제 파일과 대조한 값이다.
+    await writeInstalledPackBaseline(target, pack.sqliteSha256);
+    final pointer = InstalledDataPackPointer(
+      id: pack.id,
+      version: pack.version,
+      path: target.path,
+      sha256: pack.sqliteSha256,
+      installedAt: _now().toUtc(),
+    );
+    var resolvedPointer = pointer;
+    if (activateCurrent) {
+      resolvedPointer = await _writeCurrentPointer(
+        pointer,
+        transactionId: transactionId,
+      );
+      await _pruneObsoletePacks(
+        pack.id,
+        keepVersionCount: 2,
+        protectedVersions: protectedVersions,
+      );
+    }
+    await userDatabase
+        .into(userDatabase.installedDataPacks)
+        .insertOnConflictUpdate(
+          user_db.InstalledDataPacksCompanion.insert(
+            packId: pack.id,
+            version: pack.version,
+            sha256: pack.sqliteSha256,
+            installedAt: resolvedPointer.installedAt!,
+          ),
+        );
+
+    return DataPackInstallResult(
+      status: DataPackInstallStatus.installed,
+      pointer: resolvedPointer,
+    );
   }
 
   Future<InstalledDataPackPointer?> readCurrentPointer() async {
