@@ -16,6 +16,7 @@ groups:
           title_ko: "공개 접속 점검 실패"
           impact_ko: "외부에서 API readiness를 확인하는 관측 신호가 멈췄습니다."
           action_ko: "public-edge-probe 파드 상태와 외부 HTTPS readiness 응답을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#AquilaPublicEdgeProbeScrapeDown"
 
       - alert: AquilaBackendAppMetricsScrapeDown
         expr: min(up{job="backend_app_metrics"}) < 1
@@ -29,6 +30,7 @@ groups:
           title_ko: "백엔드 앱 메트릭 수집 실패"
           impact_ko: "운행표 snapshot 잔여시간 게이지가 사라져 만료 24/6시간 전 경보가 조용히 멈춥니다."
           action_ko: "k3s backend 파드 상태와 backend:8080/actuator/prometheus 응답·NetworkPolicy를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#AquilaBackendAppMetricsScrapeDown"
 
       - alert: AquilaBackendReadinessProbeFailed
         expr: min(probe_success{job="easysubway-backend"}) < 1
@@ -42,6 +44,7 @@ groups:
           title_ko: "백엔드 readiness 점검 실패"
           impact_ko: "k3s backend가 준비되지 않았거나 관측 경로가 막혀 backend 상태를 확인할 수 없습니다."
           action_ko: "k3s backend 파드 상태와 /actuator/health/readiness 응답을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#AquilaBackendReadinessProbeFailed"
 
       - alert: TimetableSnapshotFreshnessExpiringT24h
         expr: min(easysubway_timetable_snapshot_remaining_seconds) <= 86400 and min(easysubway_timetable_snapshot_remaining_seconds) > 21600
@@ -55,6 +58,7 @@ groups:
           title_ko: "운행표 snapshot 만료 24시간 전"
           impact_ko: "활성 서버 경로 번들의 시간표 신선도가 만료되면 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
           action_ko: "만료 전에 새 서버 경로 번들을 발행하고 k3s 운영 환경에 활성화하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#TimetableSnapshotFreshnessExpiringT24h"
 
       - alert: TimetableSnapshotFreshnessExpiringT6h
         expr: min(easysubway_timetable_snapshot_remaining_seconds) <= 21600
@@ -68,6 +72,7 @@ groups:
           title_ko: "운행표 snapshot 만료 6시간 전"
           impact_ko: "활성 서버 경로 번들의 시간표 신선도 만료가 임박했거나 이미 만료되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
           action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_remaining_seconds가 양수로 회복되는지 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#TimetableSnapshotFreshnessExpiringT6h"
 
       - alert: TimetableSnapshotNotFresh
         expr: min(easysubway_timetable_snapshot_fresh) < 1
@@ -81,6 +86,7 @@ groups:
           title_ko: "운행표 snapshot 비신선·미적재 상태"
           impact_ko: "활성 서버 경로 번들이 만료되었거나 degraded 기동으로 미적재되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
           action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_fresh가 1로 회복되는지 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#TimetableSnapshotNotFresh"
 
       - alert: AlertmanagerFailedReload
         expr: max_over_time(alertmanager_config_last_reload_successful{job="alertmanager_metrics"}[5m]) == 0
@@ -94,6 +100,7 @@ groups:
           title_ko: "Alertmanager 설정 리로드 실패"
           impact_ko: "경보 라우팅 설정이 반영되지 않아 장애 알림이 누락될 수 있습니다."
           action_ko: "k3s alertmanager 로그와 alertmanager-config ConfigMap 구문을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#AlertmanagerFailedReload"
 
       - alert: AlertmanagerFailedToSendAlerts
         expr: |
@@ -112,6 +119,7 @@ groups:
           title_ko: "Alertmanager 알림 전송 실패"
           impact_ko: "발화한 Prometheus 경보가 외부 수신 채널로 전달되지 않고 있습니다."
           action_ko: "alertmanager 로그와 SMTP·웹훅 자격 증명 및 네트워크 egress를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#AlertmanagerFailedToSendAlerts"
 
       - alert: Backend5xxBurnRateCritical
         expr: |
@@ -138,6 +146,7 @@ groups:
           title_ko: "백엔드 5xx 버짓 소진 긴급"
           impact_ko: "짧은 시간에 오류 예산이 빠르게 소진되고 있어 사용자 요청 실패가 급증했을 수 있습니다."
           action_ko: "Grafana 대시보드와 /admin/api/errors에서 동일 구간 오류를 대조 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#Backend5xxBurnRateCritical"
 
       - alert: Backend5xxBurnRateWarning
         expr: |
@@ -164,6 +173,7 @@ groups:
           title_ko: "백엔드 5xx 버짓 소진 주의"
           impact_ko: "중기 창에서 오류 예산 소진이 계속되면 SLO(99.9%) 위반으로 이어질 수 있습니다."
           action_ko: "Grafana 대시보드와 /admin/api/errors에서 동일 구간 오류를 대조 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#Backend5xxBurnRateWarning"
 
       - alert: Backend5xxBurnRateTicket
         expr: |
@@ -190,6 +200,7 @@ groups:
           title_ko: "백엔드 5xx 버짓 소진 티켓"
           impact_ko: "장기 창에서 오류 예산이 소진되고 있어 추적·개선 작업이 필요합니다."
           action_ko: "Grafana 대시보드와 /admin/api/errors에서 동일 구간 오류를 대조 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#Backend5xxBurnRateTicket"
 
       - alert: ElevatorFeedStale
         expr: max by (feed) (easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}) > 300
@@ -203,6 +214,7 @@ groups:
           title_ko: "엘리베이터 가동 상태 수집 지연"
           impact_ko: "교통약자 무단차 경로 탐색에서 실시간 엘리베이터 고장 반영이 중단되거나 Fail-Closed로 거부될 수 있습니다."
           action_ko: "백엔드 로그와 서울교통공사 getFcElvtr 응답·인증키·네트워크 egress를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#ElevatorFeedStale"
 
       - alert: HikariPoolPending
         expr: max by (pool) (hikaricp_connections_pending{job="backend_app_metrics"}) > 0
@@ -216,6 +228,7 @@ groups:
           title_ko: "DB 커넥션 풀 대기 스레드 발생"
           impact_ko: "API 요청 지연이 커지거나 타임아웃으로 이어질 수 있습니다."
           action_ko: "PostgreSQL 활성 쿼리·락 경합과 백엔드 커넥션 풀 사용량을 점검하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HikariPoolPending"
 
       - alert: HikariPoolExhaustion
         expr: |
@@ -234,6 +247,7 @@ groups:
           title_ko: "DB 커넥션 풀 포화 임박 (90% 이상)"
           impact_ko: "커넥션 고갈로 주요 API와 관리자 요청이 연쇄 실패할 수 있습니다."
           action_ko: "장기 실행 트랜잭션과 PostgreSQL 부하를 즉시 확인하고 원인 쿼리를 차단하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HikariPoolExhaustion"
 
       - alert: BackendJvmHeapHigh
         expr: |
@@ -252,6 +266,7 @@ groups:
           title_ko: "백엔드 JVM 힙 사용률 85% 이상 지속"
           impact_ko: "GC 정지가 늘어나 응답 지연 또는 OOMKilled 재시작이 발생할 수 있습니다."
           action_ko: "Grafana JVM 메모리·GC 추이와 최근 캐시·번들 적재 이력을 점검하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#BackendJvmHeapHigh"
 
       - alert: RealtimeProviderCircuitOpen
         expr: max by (provider) (easysubway_realtime_provider_circuit_open{job="backend_app_metrics"}) >= 1
@@ -265,6 +280,7 @@ groups:
           title_ko: "실시간 원천 서킷 브레이커 개방"
           impact_ko: "실시간 도착·열차 위치·혼잡도 응답이 UNAVAILABLE로 폴백됩니다."
           action_ko: "해당 원천의 429 한도 초과·타임아웃·5xx 장애 여부를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#RealtimeProviderCircuitOpen"
 
   - name: easysubway-journey-latency-slo
     rules:
@@ -354,6 +370,7 @@ groups:
           title_ko: "경로 검색 지연 버짓 소진 긴급"
           impact_ko: "짧은 시간에 지연 SLO(99%) 오류 예산이 빠르게 소진되고 있습니다."
           action_ko: "Grafana에서 해당 모드의 지연 분포와 최근 backend 배포·번들 활성화를 점검하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#BackendJourneyLatencyBurnRateCritical"
 
       - alert: BackendJourneyLatencyBurnRateWarning
         expr: |
@@ -372,6 +389,7 @@ groups:
           title_ko: "경로 검색 지연 버짓 소진 주의"
           impact_ko: "중기 창에서 지연 오류 예산 소진이 계속되면 지연 SLO(99%) 위반으로 이어질 수 있습니다."
           action_ko: "Grafana에서 해당 모드의 지연 분포와 엔진 자원 포화 여부를 점검하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#BackendJourneyLatencyBurnRateWarning"
 
       - alert: BackendJourneyLatencyBurnRateTicket
         expr: |
@@ -390,6 +408,7 @@ groups:
           title_ko: "경로 검색 지연 버짓 소진 티켓"
           impact_ko: "장기 창에서 지연 오류 예산이 소진되고 있어 추적·개선 작업이 필요합니다."
           action_ko: "Grafana에서 해당 모드의 지연 분포와 요청량을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#BackendJourneyLatencyBurnRateTicket"
 
       - alert: BackendJourneyLatencySliMissing
         expr: |
@@ -438,6 +457,7 @@ groups:
           title_ko: "경로 검색 지연 지표 누락"
           impact_ko: "지연 SLO를 계산할 시계열이나 임계 버킷 경계가 없어 경로 검색 지연 경보가 평가되지 않습니다."
           action_ko: "backend가 /actuator/prometheus에 easysubway_journey_search_duration_seconds 히스토그램을 노출하는지 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#BackendJourneyLatencySliMissing"
 
   - name: easysubway-home-object-storage
     rules:
@@ -455,6 +475,7 @@ groups:
           title_ko: "MinIO 메트릭 수집 실패"
           impact_ko: "디스크·버킷 사용량과 S3 5xx 경보가 조용히 멈춥니다."
           action_ko: "object-storage 파드 상태와 NetworkPolicy(monitoring -> object-storage:9000), /minio/v2/metrics/cluster 응답을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#MinioMetricsScrapeDown"
 
       - alert: MinioDriveUsageWarning
         expr: |
@@ -479,6 +500,7 @@ groups:
           title_ko: "MinIO 디스크 사용률 75% 이상"
           impact_ko: "MinIO 데이터 볼륨 여유가 줄어 데이터팩 발행과 업로드가 실패할 위험이 커집니다."
           action_ko: "객체 사용량과 노드 루트 디스크 점유를 확인하고 불필요한 임시 파일을 정리하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#MinioDriveUsageWarning"
 
       - alert: MinioDriveUsageCritical
         expr: |
@@ -497,6 +519,7 @@ groups:
           title_ko: "MinIO 디스크 사용률 85% 이상 긴급"
           impact_ko: "디스크 포화로 MinIO 쓰기와 데이터팩 발행이 중단될 수 있습니다."
           action_ko: "즉시 디스크 여유를 확보하고 PVC 40Gi 이관·정리 절차를 점검하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#MinioDriveUsageCritical"
 
       - alert: MinioDatapackBucketUsageWarning
         expr: |
@@ -521,6 +544,7 @@ groups:
           title_ko: "데이터팩 버킷 사용량 40Gi 계획의 80% 이상"
           impact_ko: "데이터팩 버킷이 40Gi 계획 용량에 근접해 이관·발행 여유가 줄어듭니다."
           action_ko: "버킷 사용량과 오래된 비공개 객체 정리·용량 계획을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#MinioDatapackBucketUsageWarning"
 
       - alert: MinioDatapackBucketUsageCritical
         expr: |
@@ -539,6 +563,7 @@ groups:
           title_ko: "데이터팩 버킷 사용량 40Gi 계획의 90% 이상 긴급"
           impact_ko: "PVC와 노드 디스크 여유가 소진되어 데이터팩 발행·이관이 실패할 수 있습니다."
           action_ko: "버킷 정리 또는 용량 증설 방법을 즉시 검토하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#MinioDatapackBucketUsageCritical"
 
       - alert: MinioS3FiveXxErrors
         expr: sum(rate(minio_s3_requests_5xx_errors_total{job="minio_cluster_metrics"}[5m])) > 0
@@ -552,6 +577,7 @@ groups:
           title_ko: "MinIO S3 5xx 오류 발생"
           impact_ko: "데이터팩 공개 읽기와 발행 API 요청이 실패할 수 있습니다."
           action_ko: "object-storage 파드·디스크 상태와 MinIO 로그를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#MinioS3FiveXxErrors"
 
       - alert: CloudflaredMetricsScrapeDown
         expr: min(up{job="cloudflared_metrics"}) < 1
@@ -565,6 +591,7 @@ groups:
           title_ko: "cloudflared 메트릭 수집 실패"
           impact_ko: "터널 연결·오류 경보가 조용히 멈춥니다."
           action_ko: "cloudflared 파드 상태와 metrics:2000 응답을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#CloudflaredMetricsScrapeDown"
 
       - alert: CloudflaredTunnelNoHealthyConnections
         expr: min(cloudflared_tunnel_ha_connections{job="cloudflared_metrics"}) < 1
@@ -578,6 +605,7 @@ groups:
           title_ko: "Cloudflare Tunnel 연결 없음"
           impact_ko: "easysubway-api와 datapack 공개 호스트가 응답하지 않을 수 있습니다."
           action_ko: "cloudflared 로그와 Cloudflare Zero Trust 터널 상태를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#CloudflaredTunnelNoHealthyConnections"
 
       - alert: CloudflaredTunnelRequestErrors
         expr: sum(rate(cloudflared_tunnel_request_errors{job="cloudflared_metrics"}[5m])) > 0
@@ -591,6 +619,7 @@ groups:
           title_ko: "Cloudflare Tunnel origin 프록시 오류"
           impact_ko: "터널을 통한 공개 요청이 502/530으로 실패할 수 있습니다."
           action_ko: "caddy·backend·object-storage 상태와 NetworkPolicy를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#CloudflaredTunnelRequestErrors"
 
       - alert: CloudflaredTunnelFiveXxResponses
         expr: sum(rate(cloudflared_tunnel_response_by_code{job="cloudflared_metrics",status_code=~"5.."}[5m])) > 0
@@ -604,6 +633,7 @@ groups:
           title_ko: "Cloudflare Tunnel 5xx 응답 발생"
           impact_ko: "공개 API·데이터팩 읽기 요청이 실패할 수 있습니다."
           action_ko: "caddy 에지 로그와 상위 백엔드·object-storage 상태를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#CloudflaredTunnelFiveXxResponses"
 
   - name: easysubway-homeserver-backup
     rules:
@@ -619,6 +649,7 @@ groups:
           title_ko: "홈서버 백업 메트릭 수집 실패"
           impact_ko: "백업 완료 하트비트 메트릭 수집이 멈춰 백업 지연 경보가 정상 평가되지 않습니다."
           action_ko: "k3s alloy 파드 상태와 backup-metrics PVC 마운트·prometheus 스크래프 대상을 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverBackupMetricsScrapeDown"
 
       # 일일 RPO 24시간 + 여유 12시간(129600초, 36시간 임의 휴리스틱) 동안 성공 백업 하트비트가 갱신되지 않거나
       # 백업 하트비트 시계열 자체가 부재하면 Dead-Man's-Switch 경보를 울린다.
@@ -637,6 +668,7 @@ groups:
           title_ko: "홈서버 PostgreSQL 백업 누락·지연(36시간 초과)"
           impact_ko: "정기 DB 백업이 실패하거나 미실행 상태여서 RPO 24시간을 초과할 위험이 있습니다."
           action_ko: "k3s postgres-backup CronJob 로그와 postgres-backups·backup-metrics PVC 상태를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverPostgresBackupStale"
 
       - alert: HomeserverObjectStorageBackupStale
         expr: |
@@ -653,6 +685,7 @@ groups:
           title_ko: "홈서버 오브젝트 스토리지 백업 누락·지연(36시간 초과)"
           impact_ko: "데이터팩·제보 사진 증분 미러 백업이 중단되었거나 미실행 상태입니다."
           action_ko: "k3s object-storage-backup CronJob 로그와 백업 대상 볼륨·backup-metrics PVC 상태를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverObjectStorageBackupStale"
 
       - alert: HomeserverReportPhotoBackupStale
         expr: (time() - max(easysubway_backup_last_success_timestamp_seconds{job="homeserver_backup_metrics",target="report-photos"})) > 129600
@@ -666,3 +699,4 @@ groups:
           title_ko: "홈서버 제보 사진 백업 지연(36시간 초과)"
           impact_ko: "사용자 시설 제보 사진 버킷 백업이 최신 상태가 아닙니다."
           action_ko: "object-storage-backup CronJob의 EASYSUBWAY_REPORT_UPLOAD_BUCKET 설정과 로그를 확인하세요."
+          runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverReportPhotoBackupStale"

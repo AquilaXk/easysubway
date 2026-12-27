@@ -197,6 +197,27 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /cloudflared_tunnel_ha_connections/);
   assert.doesNotMatch(k3sAlerts, /origin_certificate_probe/);
 
+  // 34개 모든 k3s 알람은 alert-runbooks.json 항목과 1:1 매칭되는 runbook_url 주석을 가져야 한다.
+  const runbooks = JSON.parse(read(`${K8S}/alert-runbooks.json`));
+  assert.equal(runbooks.schemaVersion, "HOMESERVER_K3S_ALERT_RUNBOOKS_V1");
+  assert.ok(runbooks.alertmanagerReceiverSetup?.options?.some((opt) => opt.secretName === "alertmanager-receiver-config"));
+  const alertBlocks = k3sAlerts.split(/\n(?= {6}- alert:\s*)/u).slice(1);
+  assert.equal(alertBlocks.length, 34);
+  const seenAlerts = [];
+  for (const block of alertBlocks) {
+    const alertName = block.match(/^ {6}- alert:\s*([A-Za-z0-9_]+)/u)?.[1];
+    assert.ok(alertName, `alert name missing in block: ${block.slice(0, 60)}`);
+    seenAlerts.push(alertName);
+    const expectedUrl = `${runbooks.runbookBaseUrl}#${alertName}`;
+    assert.ok(
+      block.includes(`runbook_url: "${expectedUrl}"`),
+      `${alertName} must declare runbook_url pointing to ${expectedUrl}`,
+    );
+    const entry = runbooks.alerts[alertName];
+    assert.ok(entry && Array.isArray(entry.triage) && entry.triage.length > 0 && typeof entry.remediation === "string", `missing runbook entry for ${alertName}`);
+  }
+  assert.deepEqual(Object.keys(runbooks.alerts).sort(), [...seenAlerts].sort());
+
   const obsManifest = read(`${K8S}/70-observability.yaml`);
   assert.match(obsManifest, /--config\.file=\/etc\/alertmanager\/config\/alertmanager\.yml/);
   assert.match(obsManifest, /name: config, mountPath: \/etc\/alertmanager\/config, readOnly: true/);

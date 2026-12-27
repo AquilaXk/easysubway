@@ -26,6 +26,7 @@ tests:
               title_ko: "운행표 snapshot 만료 24시간 전"
               impact_ko: "활성 서버 경로 번들의 시간표 신선도가 만료되면 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
               action_ko: "만료 전에 새 서버 경로 번들을 발행하고 k3s 운영 환경에 활성화하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#TimetableSnapshotFreshnessExpiringT24h"
       - eval_time: 6m
         alertname: TimetableSnapshotFreshnessExpiringT6h
         exp_alerts: []
@@ -53,6 +54,7 @@ tests:
               title_ko: "운행표 snapshot 만료 6시간 전"
               impact_ko: "활성 서버 경로 번들의 시간표 신선도 만료가 임박했거나 이미 만료되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
               action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_remaining_seconds가 양수로 회복되는지 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#TimetableSnapshotFreshnessExpiringT6h"
       - eval_time: 6m
         alertname: TimetableSnapshotFreshnessExpiringT24h
         exp_alerts: []
@@ -80,6 +82,7 @@ tests:
               title_ko: "운행표 snapshot 비신선·미적재 상태"
               impact_ko: "활성 서버 경로 번들이 만료되었거나 degraded 기동으로 미적재되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
               action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_fresh가 1로 회복되는지 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#TimetableSnapshotNotFresh"
       - eval_time: 6m
         alertname: TimetableSnapshotFreshnessExpiringT6h
         exp_alerts: []
@@ -107,6 +110,7 @@ tests:
               title_ko: "Alertmanager 설정 리로드 실패"
               impact_ko: "경보 라우팅 설정이 반영되지 않아 장애 알림이 누락될 수 있습니다."
               action_ko: "k3s alertmanager 로그와 alertmanager-config ConfigMap 구문을 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#AlertmanagerFailedReload"
 
   - interval: 1m
     name: AlertmanagerFailedReload stays silent when reload succeeds
@@ -139,6 +143,7 @@ tests:
               title_ko: "Alertmanager 알림 전송 실패"
               impact_ko: "발화한 Prometheus 경보가 외부 수신 채널로 전달되지 않고 있습니다."
               action_ko: "alertmanager 로그와 SMTP·웹훅 자격 증명 및 네트워크 egress를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#AlertmanagerFailedToSendAlerts"
 
   - interval: 1m
     name: AlertmanagerFailedToSendAlerts stays silent with zero failed deliveries
@@ -174,6 +179,7 @@ tests:
               title_ko: "홈서버 PostgreSQL 백업 누락·지연(36시간 초과)"
               impact_ko: "정기 DB 백업이 실패하거나 미실행 상태여서 RPO 24시간을 초과할 위험이 있습니다."
               action_ko: "k3s postgres-backup CronJob 로그와 postgres-backups·backup-metrics PVC 상태를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverPostgresBackupStale"
       - eval_time: 37h
         alertname: HomeserverObjectStorageBackupStale
         exp_alerts:
@@ -186,6 +192,7 @@ tests:
               title_ko: "홈서버 오브젝트 스토리지 백업 누락·지연(36시간 초과)"
               impact_ko: "데이터팩·제보 사진 증분 미러 백업이 중단되었거나 미실행 상태입니다."
               action_ko: "k3s object-storage-backup CronJob 로그와 백업 대상 볼륨·backup-metrics PVC 상태를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverObjectStorageBackupStale"
       - eval_time: 37h
         alertname: HomeserverReportPhotoBackupStale
         exp_alerts:
@@ -198,6 +205,7 @@ tests:
               title_ko: "홈서버 제보 사진 백업 지연(36시간 초과)"
               impact_ko: "사용자 시설 제보 사진 버킷 백업이 최신 상태가 아닙니다."
               action_ko: "object-storage-backup CronJob의 EASYSUBWAY_REPORT_UPLOAD_BUCKET 설정과 로그를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverReportPhotoBackupStale"
 
   - interval: 5m
     name: Homeserver backup staleness alerts fire when heartbeat series is absent (Dead-Man's-Switch)
@@ -217,6 +225,7 @@ tests:
               title_ko: "홈서버 PostgreSQL 백업 누락·지연(36시간 초과)"
               impact_ko: "정기 DB 백업이 실패하거나 미실행 상태여서 RPO 24시간을 초과할 위험이 있습니다."
               action_ko: "k3s postgres-backup CronJob 로그와 postgres-backups·backup-metrics PVC 상태를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverPostgresBackupStale"
       - eval_time: 20m
         alertname: HomeserverObjectStorageBackupStale
         exp_alerts:
@@ -231,6 +240,7 @@ tests:
               title_ko: "홈서버 오브젝트 스토리지 백업 누락·지연(36시간 초과)"
               impact_ko: "데이터팩·제보 사진 증분 미러 백업이 중단되었거나 미실행 상태입니다."
               action_ko: "k3s object-storage-backup CronJob 로그와 백업 대상 볼륨·backup-metrics PVC 상태를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverObjectStorageBackupStale"
       - eval_time: 20m
         alertname: HomeserverReportPhotoBackupStale
         exp_alerts: []
@@ -253,6 +263,7 @@ tests:
               title_ko: "홈서버 백업 메트릭 수집 실패"
               impact_ko: "백업 완료 하트비트 메트릭 수집이 멈춰 백업 지연 경보가 정상 평가되지 않습니다."
               action_ko: "k3s alloy 파드 상태와 backup-metrics PVC 마운트·prometheus 스크래프 대상을 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#HomeserverBackupMetricsScrapeDown"
 
   - interval: 5m
     name: Homeserver backup staleness alerts stay silent when heartbeat is fresh

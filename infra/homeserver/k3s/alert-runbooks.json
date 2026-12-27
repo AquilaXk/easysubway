@@ -1,0 +1,326 @@
+{
+  "schemaVersion": "HOMESERVER_K3S_ALERT_RUNBOOKS_V1",
+  "runtime": "homeserver-k3s",
+  "namespace": "easysubway",
+  "runbookBaseUrl": "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json",
+  "alertmanagerReceiverSetup": {
+    "summary": "Configure a real external notification receiver (webhook, Slack, Discord, Telegram, or SMTP email) and enforce EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER=true so Prometheus alerts are never silently dropped.",
+    "options": [
+      {
+        "method": "k8s-secret",
+        "secretName": "alertmanager-receiver-config",
+        "envOverride": "EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET",
+        "key": "alertmanager.yml",
+        "command": "k3s kubectl -n easysubway create secret generic alertmanager-receiver-config --from-file=alertmanager.yml=/path/to/alertmanager.yml --dry-run=client -o yaml | k3s kubectl apply -f -"
+      },
+      {
+        "method": "host-override",
+        "path": "${HOME_APP_DIR}/alertmanager.yml",
+        "note": "Takes precedence over the default secret when present on the homeserver host."
+      }
+    ],
+    "enforceEnvVar": "EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER=true",
+    "verificationCommand": "python3 tools/deploy/lib/inspect-alertmanager-receiver.py /path/to/alertmanager.yml"
+  },
+  "alerts": {
+    "AquilaPublicEdgeProbeScrapeDown": {
+      "severity": "warning",
+      "service": "aquila-public-edge-probe",
+      "triage": [
+        "k3s kubectl -n easysubway get pods -l app.kubernetes.io/name=public-edge-probe",
+        "k3s kubectl -n easysubway logs deploy/public-edge-probe --tail=100",
+        "curl -fsS https://easysubway-api.aquilaxk.site/actuator/health/readiness"
+      ],
+      "remediation": "Verify public-edge-probe pod health, allow-monitoring NetworkPolicy egress:443, and Cloudflare Tunnel connectivity."
+    },
+    "AquilaBackendAppMetricsScrapeDown": {
+      "severity": "critical",
+      "service": "aquila-backend-app-metrics",
+      "triage": [
+        "k3s kubectl -n easysubway get pods -l app.kubernetes.io/name=backend -o wide",
+        "k3s kubectl -n easysubway logs deploy/backend --tail=100"
+      ],
+      "remediation": "Restore backend pod health and confirm allow-backend NetworkPolicy permits monitoring -> backend:8080/actuator/prometheus."
+    },
+    "AquilaBackendReadinessProbeFailed": {
+      "severity": "critical",
+      "service": "aquila-backend-readiness",
+      "triage": [
+        "k3s kubectl -n easysubway describe deploy/backend",
+        "k3s kubectl -n easysubway logs deploy/backend --tail=150"
+      ],
+      "remediation": "Inspect backend readiness failure cause (DB, MinIO, or route bundle), fix root cause, or roll back via DEPLOY_ACTION=rollback."
+    },
+    "TimetableSnapshotFreshnessExpiringT24h": {
+      "severity": "warning",
+      "service": "aquila-timetable-snapshot",
+      "triage": [
+        "Check latest Data Pack Release / Candidate Chain workflow status on main",
+        "Verify easysubway_timetable_snapshot_remaining_seconds in Grafana"
+      ],
+      "remediation": "Trigger datapack-release and homeserver activation before the 24h freshUntil deadline."
+    },
+    "TimetableSnapshotFreshnessExpiringT6h": {
+      "severity": "critical",
+      "service": "aquila-timetable-snapshot",
+      "triage": [
+        "Check failed datapack-release or homeserver-deploy runs immediately",
+        "k3s kubectl -n easysubway logs deploy/backend --tail=100"
+      ],
+      "remediation": "Publish and activate a fresh server route bundle immediately to prevent HTTP 503 fail-closed responses."
+    },
+    "TimetableSnapshotNotFresh": {
+      "severity": "critical",
+      "service": "aquila-timetable-snapshot",
+      "triage": [
+        "Verify active route bundle descriptor in ${HOME_APP_DIR}/shared/route-bundle-descriptor.json",
+        "k3s kubectl -n easysubway logs deploy/backend --tail=150"
+      ],
+      "remediation": "Publish and activate a valid unexpired server route bundle and verify easysubway_timetable_snapshot_fresh returns to 1."
+    },
+    "AlertmanagerFailedReload": {
+      "severity": "critical",
+      "service": "aquila-alertmanager",
+      "triage": [
+        "k3s kubectl -n easysubway logs deploy/alertmanager --tail=100",
+        "k3s kubectl -n easysubway get cm alertmanager-config -o yaml"
+      ],
+      "remediation": "Validate alertmanager.yml syntax with amtool check-config and redeploy via Observability Config Deploy."
+    },
+    "AlertmanagerFailedToSendAlerts": {
+      "severity": "warning",
+      "service": "aquila-alertmanager",
+      "triage": [
+        "k3s kubectl -n easysubway logs deploy/alertmanager --tail=150",
+        "Verify allow-monitoring NetworkPolicy egress:443 and receiver webhook/SMTP credentials"
+      ],
+      "remediation": "Rotate expired webhook/SMTP credentials in alertmanager-receiver-config Secret and redeploy observability config."
+    },
+    "Backend5xxBurnRateCritical": {
+      "severity": "critical",
+      "service": "aquila-backend-5xx",
+      "triage": [
+        "Open Grafana dashboard easysubway-error-ops and inspect Backend ERROR logs",
+        "Compare errors with /admin/api/errors and recent backend deployment SHA"
+      ],
+      "remediation": "Mitigate failing upstream dependency or roll back backend via DEPLOY_ACTION=rollback."
+    },
+    "Backend5xxBurnRateWarning": {
+      "severity": "warning",
+      "service": "aquila-backend-5xx",
+      "triage": [
+        "Open Grafana dashboard easysubway-error-ops",
+        "Group 5xx endpoints and correlationId traces in Loki"
+      ],
+      "remediation": "Identify and patch recurring 5xx error path before error budget is exhausted."
+    },
+    "Backend5xxBurnRateTicket": {
+      "severity": "info",
+      "service": "aquila-backend-5xx",
+      "triage": [
+        "Review 3d/6h 5xx burn trend in Grafana dashboard easysubway-error-ops"
+      ],
+      "remediation": "Record recurring slow-burn error root cause in TODO.md and schedule fix."
+    },
+    "ElevatorFeedStale": {
+      "severity": "warning",
+      "service": "aquila-facility-status",
+      "triage": [
+        "k3s kubectl -n easysubway logs deploy/backend --tail=150",
+        "Check Seoul Metro getFcElvtr API key validity and upstream reachability"
+      ],
+      "remediation": "Restore facility feed credentials or upstream connectivity; step-free routing remains fail-closed until fresh."
+    },
+    "HikariPoolPending": {
+      "severity": "warning",
+      "service": "aquila-backend-db-pool",
+      "triage": [
+        "Open Grafana dashboard easysubway-homeserver-ops (HikariCP panel)",
+        "k3s kubectl -n easysubway exec statefulset/postgres -- psql -U easysubway -c \"SELECT pid, state, wait_event, now()-query_start AS age, left(query,80) FROM pg_stat_activity WHERE state <> 'idle';\""
+      ],
+      "remediation": "Identify long-running queries or lock contention in PostgreSQL."
+    },
+    "HikariPoolExhaustion": {
+      "severity": "critical",
+      "service": "aquila-backend-db-pool",
+      "triage": [
+        "Check pg_stat_activity for blocked or runaway transactions",
+        "k3s kubectl -n easysubway logs deploy/backend --tail=150"
+      ],
+      "remediation": "Terminate stuck DB sessions causing pool saturation and inspect recent backend query changes."
+    },
+    "BackendJvmHeapHigh": {
+      "severity": "warning",
+      "service": "aquila-backend-jvm",
+      "triage": [
+        "Open Grafana dashboard easysubway-homeserver-ops (JVM Heap panel)",
+        "Check recent route bundle activation or cache growth in backend logs"
+      ],
+      "remediation": "Inspect memory allocation spikes or heap leaks before OOMKilled restarts occur."
+    },
+    "RealtimeProviderCircuitOpen": {
+      "severity": "warning",
+      "service": "aquila-realtime-provider",
+      "triage": [
+        "Check which provider label has circuit_open >= 1",
+        "Inspect backend logs for HTTP 429 quota exhaustion or upstream 5xx/timeouts"
+      ],
+      "remediation": "Verify upstream provider status and quota; realtime overlays fail closed to UNAVAILABLE while open."
+    },
+    "BackendJourneyLatencyBurnRateCritical": {
+      "severity": "critical",
+      "service": "aquila-journey-latency",
+      "triage": [
+        "Open Grafana dashboard easysubway-journey-latency-slo",
+        "Check CPU/memory saturation and recent route bundle or backend changes"
+      ],
+      "remediation": "Roll back regressed backend image or route bundle if latency SLO burn exceeds 14.4x."
+    },
+    "BackendJourneyLatencyBurnRateWarning": {
+      "severity": "warning",
+      "service": "aquila-journey-latency",
+      "triage": [
+        "Open Grafana dashboard easysubway-journey-latency-slo",
+        "Check per-mode p95/p99 latency and Hikari/JVM resource usage"
+      ],
+      "remediation": "Investigate elevated mode latency and optimize hot path or resource limits."
+    },
+    "BackendJourneyLatencyBurnRateTicket": {
+      "severity": "info",
+      "service": "aquila-journey-latency",
+      "triage": [
+        "Inspect 3d/6h latency SLI trend in Grafana dashboard easysubway-journey-latency-slo"
+      ],
+      "remediation": "Track slow-burn latency regression for next performance optimization batch."
+    },
+    "BackendJourneyLatencySliMissing": {
+      "severity": "warning",
+      "service": "aquila-journey-latency",
+      "triage": [
+        "Check backend /actuator/prometheus for easysubway_journey_search_duration_seconds_bucket series"
+      ],
+      "remediation": "Restore missing Micrometer histogram buckets or outcome/mode metric initialization in backend."
+    },
+    "MinioMetricsScrapeDown": {
+      "severity": "critical",
+      "service": "aquila-object-storage",
+      "triage": [
+        "k3s kubectl -n easysubway get pods -l app.kubernetes.io/name=object-storage",
+        "k3s kubectl -n easysubway logs deploy/object-storage --tail=100"
+      ],
+      "remediation": "Restore object-storage pod health and confirm allow-object-storage NetworkPolicy permits monitoring -> 9000."
+    },
+    "MinioDriveUsageWarning": {
+      "severity": "warning",
+      "service": "aquila-object-storage",
+      "triage": [
+        "Open Grafana dashboard easysubway-homeserver-ops (MinIO panel)",
+        "Check homeserver disk usage (df -h) and MinIO bucket sizes"
+      ],
+      "remediation": "Prune stale temporary/expired objects before drive usage reaches 85%."
+    },
+    "MinioDriveUsageCritical": {
+      "severity": "critical",
+      "service": "aquila-object-storage",
+      "triage": [
+        "Check df -h on homeserver node and MinIO /data volume immediately"
+      ],
+      "remediation": "Free disk space or expand storage immediately to prevent datapack publish and write outages."
+    },
+    "MinioDatapackBucketUsageWarning": {
+      "severity": "warning",
+      "service": "aquila-object-storage",
+      "triage": [
+        "Inspect easysubway-datapacks object count and historical seq retention"
+      ],
+      "remediation": "Review retention policy and prune obsolete unpublished candidates."
+    },
+    "MinioDatapackBucketUsageCritical": {
+      "severity": "critical",
+      "service": "aquila-object-storage",
+      "triage": [
+        "Check easysubway-datapacks usage against the 40Gi PVC plan immediately"
+      ],
+      "remediation": "Clean up expired non-active objects or expand the object-storage-data PVC."
+    },
+    "MinioS3FiveXxErrors": {
+      "severity": "critical",
+      "service": "aquila-object-storage",
+      "triage": [
+        "k3s kubectl -n easysubway logs deploy/object-storage --tail=150",
+        "Check host filesystem health (dmesg/SMART) and disk free space"
+      ],
+      "remediation": "Resolve underlying disk I/O or MinIO process error and verify S3 200 responses."
+    },
+    "CloudflaredMetricsScrapeDown": {
+      "severity": "critical",
+      "service": "aquila-cloudflared",
+      "triage": [
+        "k3s kubectl -n easysubway get pods -l app.kubernetes.io/name=cloudflared",
+        "k3s kubectl -n easysubway logs deploy/cloudflared --tail=100"
+      ],
+      "remediation": "Verify cloudflared pod health and metrics:2000 NetworkPolicy allow-cloudflared ingress."
+    },
+    "CloudflaredTunnelNoHealthyConnections": {
+      "severity": "critical",
+      "service": "aquila-cloudflared",
+      "triage": [
+        "k3s kubectl -n easysubway logs deploy/cloudflared --tail=150",
+        "Check homeserver outbound internet/DNS and Cloudflare Zero Trust Tunnel status"
+      ],
+      "remediation": "Restore outbound connectivity or rotate tunnel token in edge-secrets if revoked."
+    },
+    "CloudflaredTunnelRequestErrors": {
+      "severity": "warning",
+      "service": "aquila-cloudflared",
+      "triage": [
+        "k3s kubectl -n easysubway logs deploy/cloudflared --tail=100",
+        "k3s kubectl -n easysubway logs deploy/caddy --tail=100"
+      ],
+      "remediation": "Verify caddy, backend, and object-storage pods and NetworkPolicy paths."
+    },
+    "CloudflaredTunnelFiveXxResponses": {
+      "severity": "warning",
+      "service": "aquila-cloudflared",
+      "triage": [
+        "Inspect caddy JSON access logs in Loki and Grafana dashboard easysubway-homeserver-ops"
+      ],
+      "remediation": "Trace failing upstream (backend or object-storage) returning 5xx behind caddy."
+    },
+    "HomeserverBackupMetricsScrapeDown": {
+      "severity": "critical",
+      "service": "aquila-homeserver-backup",
+      "triage": [
+        "k3s kubectl -n easysubway get pods -l app.kubernetes.io/name=alloy",
+        "k3s kubectl -n easysubway logs deploy/alloy --tail=100"
+      ],
+      "remediation": "Verify alloy pod health, backup-metrics PVC mount, and Prometheus homeserver_backup_metrics target."
+    },
+    "HomeserverPostgresBackupStale": {
+      "severity": "critical",
+      "service": "aquila-homeserver-backup",
+      "triage": [
+        "k3s kubectl -n easysubway get jobs -l app.kubernetes.io/name=postgres-backup --sort-by=.metadata.creationTimestamp",
+        "k3s kubectl -n easysubway logs job/<latest-postgres-backup-job>"
+      ],
+      "remediation": "Fix postgres-backup failure (DB reachability, PVC space, or secondary backup target) and trigger a manual Job from cronjob/postgres-backup."
+    },
+    "HomeserverObjectStorageBackupStale": {
+      "severity": "critical",
+      "service": "aquila-homeserver-backup",
+      "triage": [
+        "k3s kubectl -n easysubway get jobs -l app.kubernetes.io/name=object-storage-backup --sort-by=.metadata.creationTimestamp",
+        "k3s kubectl -n easysubway logs job/<latest-object-storage-backup-job>"
+      ],
+      "remediation": "Fix object-storage-backup failure (MinIO credentials, disk space, or secondary target) and trigger a manual Job from cronjob/object-storage-backup."
+    },
+    "HomeserverReportPhotoBackupStale": {
+      "severity": "warning",
+      "service": "aquila-homeserver-backup",
+      "triage": [
+        "Check EASYSUBWAY_REPORT_UPLOAD_BUCKET configMap and object-storage-backup CronJob logs"
+      ],
+      "remediation": "Fix report photo bucket mirror error and re-run object-storage-backup."
+    }
+  }
+}
