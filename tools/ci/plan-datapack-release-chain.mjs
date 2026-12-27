@@ -7,7 +7,6 @@
 // - gate-run: 후보를 만드는 이 run의 기록(release request gateRun)을 Actions 기본 환경 변수로 만든다.
 // - release-candidate-mode-args: main에 들어온 후보로 RC를 dispatch할 modeArgs를 만든다.
 //   release request가 build spec에 결속되지 않았거나 RC 증거 파일이 없으면 dispatch 전에 실패한다.
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { access, appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -15,8 +14,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   NATIONWIDE_CANDIDATE_INPUT_PATHS,
+  readProductionSourceSet,
   validateNationwideCandidateSourceSet,
 } from "../datapack/validate-candidate-source-set.mjs";
+import {
+  CANDIDATE_INPUT_MANIFEST_PATH,
+  parseCandidateInputManifest,
+} from "../datapack/lib/candidate-input-bundle.mjs";
+import { validateLineage } from "../datapack/source-snapshot-policy.mjs";
 import { releaseRequestBindingViolations } from "../datapack/verify-release-request-binding.mjs";
 import {
   PERSON_ROLE_EVENT,
@@ -27,6 +32,8 @@ import {
   gateRunRecordViolations,
   releaseRoleEventViolations,
 } from "../datapack/lib/scheduled-release-authority.mjs";
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
+import { sha256 } from "../lib/hash.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const NATIONWIDE_SCOPE_ID = "nationwide_routing_android_v1";
@@ -41,6 +48,21 @@ export const RELEASE_CANDIDATE_PATHS = Object.freeze({
   productionScopePath: "release/product-gates/production-datapack-scope.json",
 });
 
+export const CANDIDATE_SOURCE_BINDING_STATES = Object.freeze({
+  BOUND: "BOUND",
+  AWAITING_CANDIDATE_REFRESH: "AWAITING_CANDIDATE_REFRESH",
+  MISMATCH: "MISMATCH",
+});
+
+const CANDIDATE_PREPARATION_PATH = "tools/datapack/release/nationwide-candidate-preparation.json";
+const UPSTREAM_SOURCE_BINDING_INPUT_KEYS = Object.freeze([
+  "targets",
+  "tally",
+  "ownership",
+  "inventory",
+  "sourceSnapshots",
+]);
+
 function fail(code, detail = "") {
   throw new Error(detail ? `${code}: ${detail}` : code);
 }
@@ -50,30 +72,124 @@ function hasSourceBindingInputs(root) {
     && Object.values(NATIONWIDE_CANDIDATE_INPUT_PATHS).every((relative) => existsSync(path.join(root, relative)));
 }
 
+function isPlainJsonObject(bytes) {
+  const parsed = JSON.parse(bytes.toString("utf8"));
+  return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
+}
+
+/**
+ * 라이브 원천 결속 실패가 "상위 원천 선행 갱신 + 후보 재생성 대기"인지 아니면
+ * 후보·매니페스트·원천 자체의 손상/변조인지를 fail-closed로 가른다.
+ * 후보 산출물(build spec·release request·preparation·fan-in·production scope·ownership ledger)의
+ * 매니페스트 무결성과 갱신된 라이브 원천(inventory·ledger lineage)의 구조 유효성이 모두 참이고,
+ * 상위 입력 중 하나 이상이 매니페스트 pin과 실제로 달라졌을 때만 대기 상태로 분류한다.
+ */
+async function classifyAwaitingCandidateRefresh({ root, candidate, buildSpecBytes, inputBytes }) {
+  try {
+    const manifestBytes = await readFile(path.join(root, CANDIDATE_INPUT_MANIFEST_PATH));
+    const manifest = parseCandidateInputManifest(manifestBytes);
+    const buildSpecSha256 = sha256(buildSpecBytes);
+    if (manifest.candidateId !== candidate?.candidateId || manifest.candidateBuildSpecSha256 !== buildSpecSha256) {
+      return null;
+    }
+    const preparationBytes = await readFile(path.join(root, CANDIDATE_PREPARATION_PATH));
+    if (manifest.preparationSha256 !== sha256(preparationBytes)) return null;
+    const fanInSha256 = sha256(inputBytes.fanIn);
+    if (manifest.fanInSha256 !== fanInSha256) return null;
+    if (candidate?.productionScope?.path !== RELEASE_CANDIDATE_PATHS.productionScopePath
+      || candidate.productionScope.sha256 !== sha256(inputBytes.productionScope)) {
+      return null;
+    }
+    const fanIn = JSON.parse(inputBytes.fanIn.toString("utf8"));
+    const ownershipLedger = JSON.parse(inputBytes.ownershipLedger.toString("utf8"));
+    if (ownershipLedger?.provenance?.inputs?.fanIn?.sha256 !== manifest.fanInSha256
+      || ownershipLedger?.provenance?.inputs?.fanIn?.fanInSha256 !== fanIn?.fanInSha256) {
+      return null;
+    }
+    const releaseRequest = JSON.parse(await readFile(path.join(root, RELEASE_CANDIDATE_PATHS.releaseRequestPath), "utf8"));
+    const requestViolations = releaseRequestBindingViolations({
+      buildSpec: candidate,
+      buildSpecSha256,
+      releaseRequest,
+      expectedApprovalId: `release-request-${candidate.candidateId}`,
+    });
+    if (requestViolations.length > 0) return null;
+
+    // 선행 갱신된 라이브 원천 자체도 유효한 스키마·필수 집합·원장 lineage를 유지해야 한다.
+    readProductionSourceSet({
+      productionScopeBytes: inputBytes.productionScope,
+      sourceInventoryBytes: inputBytes.inventory,
+    });
+    validateLineage(JSON.parse(inputBytes.sourceSnapshots.toString("utf8")));
+    for (const key of ["targets", "tally", "ownership"]) {
+      if (!isPlainJsonObject(inputBytes[key])) return null;
+    }
+
+    const pinnedByPath = new Map(manifest.files.map((entry) => [entry.path, entry]));
+    const pinnedFanIn = pinnedByPath.get(NATIONWIDE_CANDIDATE_INPUT_PATHS.fanIn);
+    if (!pinnedFanIn || pinnedFanIn.sha256 !== manifest.fanInSha256) return null;
+
+    const stalePaths = [];
+    for (const key of UPSTREAM_SOURCE_BINDING_INPUT_KEYS) {
+      const relative = NATIONWIDE_CANDIDATE_INPUT_PATHS[key];
+      const entry = pinnedByPath.get(relative);
+      if (!entry) return null;
+      const localBytes = inputBytes[key];
+      if (localBytes.length !== entry.byteSize || sha256(localBytes) !== entry.sha256) {
+        stalePaths.push(relative);
+      }
+    }
+    if (stalePaths.length === 0) return null;
+    stalePaths.sort(codepointCompare);
+    return stalePaths;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 후보 build spec이 현재 저장소의 source-inventory.json(semantic·raw 해시),
  * source-snapshots.json(active ledger head), 5권역 fan-in, 소유권 원장과 일치하는지
  * RC dispatch·발행 전에 판정한다.
+ * - BOUND: 후보가 현재 저장소 원천과 완전히 결속됨(ok: true)
+ * - AWAITING_CANDIDATE_REFRESH: 후보 산출물과 매니페스트·라이브 원천이 모두 유효하나 상위 원천이 선행 갱신되어 재생성 대기 중(ok: false)
+ * - MISMATCH: 후보·매니페스트·원천 손상 또는 설명되지 않는 결속 불일치(ok: false)
  */
 export async function assessCandidateSourceBinding({ repositoryRoot = ROOT } = {}) {
   const root = path.resolve(repositoryRoot);
+  let buildSpecBytes;
+  let candidate;
+  let inputBytes;
   try {
-    const buildSpecBytes = await readFile(path.join(root, RELEASE_CANDIDATE_PATHS.buildSpecPath));
-    const candidate = JSON.parse(buildSpecBytes.toString("utf8"));
+    buildSpecBytes = await readFile(path.join(root, RELEASE_CANDIDATE_PATHS.buildSpecPath));
+    candidate = JSON.parse(buildSpecBytes.toString("utf8"));
     const inputEntries = await Promise.all(
       Object.entries(NATIONWIDE_CANDIDATE_INPUT_PATHS).map(async ([name, relative]) => [
         name,
         await readFile(path.join(root, relative)),
       ]),
     );
-    const inputBytes = Object.fromEntries(inputEntries);
+    inputBytes = Object.fromEntries(inputEntries);
     inputBytes.productionScope = await readFile(path.join(root, RELEASE_CANDIDATE_PATHS.productionScopePath));
     const proof = validateNationwideCandidateSourceSet({ candidate, inputBytes });
-    return { ok: true, proof };
+    return { ok: true, state: CANDIDATE_SOURCE_BINDING_STATES.BOUND, proof };
   } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (buildSpecBytes && candidate && inputBytes) {
+      const stalePaths = await classifyAwaitingCandidateRefresh({ root, candidate, buildSpecBytes, inputBytes });
+      if (stalePaths !== null) {
+        return {
+          ok: false,
+          state: CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH,
+          reason,
+          stalePaths,
+        };
+      }
+    }
     return {
       ok: false,
-      reason: error instanceof Error ? error.message : String(error),
+      state: CANDIDATE_SOURCE_BINDING_STATES.MISMATCH,
+      reason,
     };
   }
 }
@@ -123,7 +239,7 @@ export async function readReleaseCandidateModeArgs({
   requireNationwide(buildSpec, "RELEASE_CANDIDATE_SCOPE");
   const violations = releaseRequestBindingViolations({
     buildSpec,
-    buildSpecSha256: createHash("sha256").update(buildSpecBytes).digest("hex"),
+    buildSpecSha256: sha256(buildSpecBytes),
     releaseRequest,
     expectedApprovalId: `release-request-${buildSpec.candidateId}`,
   });
@@ -229,10 +345,14 @@ export async function runPlanDatapackReleaseChain({ argv = process.argv.slice(2)
     return gateRun;
   }
   if (command === "check-source-binding") {
-    if (rest.length !== 0) fail("PLAN_RELEASE_CHAIN_ARGUMENTS");
+    const allowAwaitingRefresh = rest.length === 1 && rest[0] === "--allow-awaiting-refresh";
+    if (rest.length > 0 && !allowAwaitingRefresh) fail("PLAN_RELEASE_CHAIN_ARGUMENTS");
     const binding = await assessCandidateSourceBinding({ repositoryRoot });
-    if (!binding.ok) fail("RELEASE_CANDIDATE_SOURCE_BINDING", binding.reason);
-    return binding.proof;
+    if (binding.ok) return binding;
+    if (allowAwaitingRefresh && binding.state === CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH) {
+      return binding;
+    }
+    fail("RELEASE_CANDIDATE_SOURCE_BINDING", binding.reason);
   }
   if (command === "release-candidate-mode-args") {
     const verifySourceBindingFlag = rest.includes("--verify-source-binding");

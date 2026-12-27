@@ -136,7 +136,7 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
-        args: ["tools/ci/plan-datapack-release-chain.mjs", "check-source-binding"],
+        args: ["tools/ci/plan-datapack-release-chain.mjs", "check-source-binding", "--allow-awaiting-refresh"],
         cwd: repositoryRoot,
       },
       {

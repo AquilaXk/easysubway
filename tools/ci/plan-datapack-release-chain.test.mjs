@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  CANDIDATE_SOURCE_BINDING_STATES,
   RELEASE_CANDIDATE_PATHS,
   assessCandidateSourceBinding,
   planNationwideCandidateRefresh,
@@ -15,6 +16,7 @@ import {
   runPlanDatapackReleaseChain,
 } from "./plan-datapack-release-chain.mjs";
 import { syncCandidateChainTriggerPaths } from "./sync-candidate-chain-trigger-paths.mjs";
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import {
   CANDIDATE_BOUND_PATHS,
@@ -24,6 +26,13 @@ import {
   matchesTriggerPattern,
   validateCandidateBoundTriggerCoverage,
 } from "../datapack/lib/candidate-bound-paths.mjs";
+import {
+  CANDIDATE_INPUT_MANIFEST_PATH,
+  buildCandidateInputManifest,
+  serializeCandidateInputManifest,
+} from "../datapack/lib/candidate-input-bundle.mjs";
+import { NATIONWIDE_CANDIDATE_INPUT_PATHS } from "../datapack/validate-candidate-source-set.mjs";
+import { fiveRegionCandidateSourceSetInput, fixtureBytes } from "../datapack/test-fixtures/five-region-source-input.mjs";
 
 const committedSpec = { productionScopeId: "nationwide_routing_android_v1", releaseSequence: 126 };
 const now = new Date("2026-10-04T04:31:38.280Z");
@@ -79,6 +88,113 @@ async function installCandidateBoundPaths(root) {
     await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
     await writeFile(path.join(root, relative), readFileSync(relative));
   }
+}
+
+function collectLocalModuleGraph(entryRelative) {
+  const seen = new Set();
+  const stack = [entryRelative];
+  while (stack.length > 0) {
+    const relative = stack.pop();
+    if (seen.has(relative)) continue;
+    seen.add(relative);
+    const source = readFileSync(relative, "utf8");
+    for (const match of source.matchAll(/from\s+"(\.[^"]+)"/gu)) {
+      const next = path.posix.normalize(path.posix.join(path.posix.dirname(relative), match[1]));
+      if (!seen.has(next)) stack.push(next);
+    }
+  }
+  return [...seen].sort(codepointCompare);
+}
+
+async function installReleaseChainPlannerModules(root) {
+  const modules = collectLocalModuleGraph("tools/ci/plan-datapack-release-chain.mjs");
+  for (const relative of modules) {
+    await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
+    await writeFile(path.join(root, relative), readFileSync(relative));
+  }
+  return modules;
+}
+
+async function boundCandidateRepository({
+  candidateId = "nationwide-candidate-20400102-seq301",
+  releaseSequence = 301,
+  gateRun,
+  root: providedRoot,
+} = {}) {
+  const root = providedRoot ?? await mkdtemp(path.join(os.tmpdir(), "bound-candidate-repo-"));
+  const fixture = fiveRegionCandidateSourceSetInput({ runtimeEvidence: true });
+  const productionScope = {
+    ...fixture.productionScope,
+    routingLaunchScope: { ...fixture.productionScope.routingLaunchScope, id: "nationwide_routing_android_v1" },
+  };
+  const productionScopeBytes = fixtureBytes(productionScope);
+  const spec = {
+    ...fixture.candidate,
+    candidateId,
+    releaseSequence,
+    builderGitSha: "a".repeat(40),
+    approvedAliasLedgerHash: "b".repeat(64),
+    productionScope: { path: RELEASE_CANDIDATE_PATHS.productionScopePath, sha256: sha256(productionScopeBytes) },
+    productionScopeId: "nationwide_routing_android_v1",
+  };
+  const specBytes = fixtureBytes(spec);
+  const preparationBytes = fixtureBytes({
+    schemaVersion: 1,
+    releaseIdentity: { candidateId, releaseSequence },
+  });
+  const request = {
+    schemaVersion: 1,
+    artifactKind: "datapack-release-request",
+    candidateId,
+    scopeId: spec.productionScopeId,
+    buildSpecSha256: sha256(specBytes),
+    sourceSnapshotSetHash: spec.sourceSnapshotSetHash,
+    approvedLedgerHash: spec.approvedAliasLedgerHash,
+    requestedBy: gateRun ? "datapack-scheduled-refresh" : "data-operator-lead",
+    approvedBy: gateRun ? "datapack-release-gates" : "data-release-authority",
+    approvalId: `release-request-${candidateId}`,
+    targetChannel: "production",
+    ...(gateRun ? { gateRun } : {}),
+  };
+  const manifestInputEntries = [
+    ["targets", NATIONWIDE_CANDIDATE_INPUT_PATHS.targets],
+    ["tally", NATIONWIDE_CANDIDATE_INPUT_PATHS.tally],
+    ["ownership", NATIONWIDE_CANDIDATE_INPUT_PATHS.ownership],
+    ["inventory", NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory],
+    ["sourceSnapshots", NATIONWIDE_CANDIDATE_INPUT_PATHS.sourceSnapshots],
+    ["fanIn", NATIONWIDE_CANDIDATE_INPUT_PATHS.fanIn],
+  ].map(([key, relative]) => {
+    const bytes = fixture.inputBytes[key];
+    return { path: relative, sha256: sha256(bytes), byteSize: bytes.length };
+  });
+  const manifestBytes = Buffer.from(serializeCandidateInputManifest(buildCandidateInputManifest({
+    candidateId,
+    candidateBuildSpecSha256: sha256(specBytes),
+    preparationSha256: sha256(preparationBytes),
+    fanInSha256: sha256(fixture.inputBytes.fanIn),
+    entries: manifestInputEntries,
+  })));
+  const files = {
+    [RELEASE_CANDIDATE_PATHS.buildSpecPath]: specBytes,
+    [RELEASE_CANDIDATE_PATHS.releaseRequestPath]: fixtureBytes(request),
+    [RELEASE_CANDIDATE_PATHS.androidEvidencePath]: Buffer.from("{}\n"),
+    [RELEASE_CANDIDATE_PATHS.strictRouteRegressionPath]: Buffer.from("{}\n"),
+    [RELEASE_CANDIDATE_PATHS.productionScopePath]: productionScopeBytes,
+    "tools/datapack/release/nationwide-candidate-preparation.json": preparationBytes,
+    [CANDIDATE_INPUT_MANIFEST_PATH]: manifestBytes,
+    [NATIONWIDE_CANDIDATE_INPUT_PATHS.targets]: fixture.inputBytes.targets,
+    [NATIONWIDE_CANDIDATE_INPUT_PATHS.tally]: fixture.inputBytes.tally,
+    [NATIONWIDE_CANDIDATE_INPUT_PATHS.ownership]: fixture.inputBytes.ownership,
+    [NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory]: fixture.inputBytes.inventory,
+    [NATIONWIDE_CANDIDATE_INPUT_PATHS.sourceSnapshots]: fixture.inputBytes.sourceSnapshots,
+    [NATIONWIDE_CANDIDATE_INPUT_PATHS.fanIn]: fixture.inputBytes.fanIn,
+    [NATIONWIDE_CANDIDATE_INPUT_PATHS.ownershipLedger]: fixture.inputBytes.ownershipLedger,
+  };
+  for (const [relative, bytes] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
+    await writeFile(path.join(root, relative), bytes);
+  }
+  return { root, spec, request, fixture, filePaths: Object.keys(files) };
 }
 
 async function releaseRepository(mutate = (files) => files, { candidateId = "nationwide-candidate-20261004-seq127", releaseSequence = 127 } = {}) {
@@ -280,11 +396,40 @@ test("committed release candidate files produce the fixed RC modeArgs with a nat
   const gateRunRecord = gateRun === undefined ? undefined : gateRunRecordFor(gateRun, {
     startedAt: new Date(Date.parse(publishedAt) - 60_000).toISOString(), updatedAt: new Date(Date.parse(publishedAt) + 60_000).toISOString(),
   });
-  if (gateRunRecord !== undefined) {
-    await assert.rejects(readReleaseCandidateModeArgs({ repositoryRoot }), /RELEASE_CANDIDATE_GATE_RUN[\s\S]*record is required/u, "gateRun이 결속된 후보는 기록 없이 시작하지 않는다");
-    await assertShiftedGateRunRecordsRejected({ repositoryRoot, gateRun, valid: gateRunRecord });
+
+  // 상위 원천이 선행 갱신되어 후보 재생성 대기(AWAITING_CANDIDATE_REFRESH) 상태여도 손상(MISMATCH)은 즉시 실패해야 한다.
+  // 대기 상태에서는 기본 RC 계획(라이브 원천 결속 활성화)이 fail-closed로 거부됨을 증명하고,
+  // gateRun·고정 modeArgs 계약 검증은 커밋된 후보 자체 경계(verifySourceBinding: false)에서 수행한다.
+  const liveBinding = await assessCandidateSourceBinding({ repositoryRoot });
+  assert.notEqual(
+    liveBinding.state,
+    CANDIDATE_SOURCE_BINDING_STATES.MISMATCH,
+    `committed candidate source binding is corrupted: ${liveBinding.reason ?? "unknown"}`,
+  );
+  const awaitingRefresh = liveBinding.state === CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH;
+  if (awaitingRefresh) {
+    assert.equal(liveBinding.ok, false);
+    assert.ok(Array.isArray(liveBinding.stalePaths) && liveBinding.stalePaths.length > 0);
+    await assert.rejects(
+      readReleaseCandidateModeArgs({ repositoryRoot, ...(gateRunRecord === undefined ? {} : { gateRunRecord }) }),
+      /RELEASE_CANDIDATE_SOURCE_BINDING/u,
+      "재생성 대기 상태에서는 라이브 원천 결속 검사가 fail-closed로 RC 계획을 거부해야 한다",
+    );
   }
-  const { releaseRequestId, ...fixed } = await readReleaseCandidateModeArgs({ repositoryRoot, ...(gateRunRecord === undefined ? {} : { gateRunRecord }) });
+  const sourceBindingOption = awaitingRefresh ? { verifySourceBinding: false } : {};
+  if (gateRunRecord !== undefined) {
+    await assert.rejects(
+      readReleaseCandidateModeArgs({ repositoryRoot, ...sourceBindingOption }),
+      /RELEASE_CANDIDATE_GATE_RUN[\s\S]*record is required/u,
+      "gateRun이 결속된 후보는 기록 없이 시작하지 않는다",
+    );
+    await assertShiftedGateRunRecordsRejected({ repositoryRoot, gateRun, valid: gateRunRecord, ...sourceBindingOption });
+  }
+  const { releaseRequestId, ...fixed } = await readReleaseCandidateModeArgs({
+    repositoryRoot,
+    ...(gateRunRecord === undefined ? {} : { gateRunRecord }),
+    ...sourceBindingOption,
+  });
   assert.match(releaseRequestId, /^release-request-nationwide-candidate-\d{8}-seq[1-9]\d*$/u);
   const { releaseRequestId: _manual, ...manualFixed } = JSON.parse(RUN_37109648483_MODE_ARGS);
   assert.deepEqual(fixed, manualFixed);
@@ -358,7 +503,8 @@ test("release candidate chain dispatches RC as workflow_dispatch when a candidat
   const supersede = stepBody(yml, "Skip a candidate superseded on main");
   assert.match(supersede, /while IFS= read -r bound_path; do candidate_bound_paths\+=\("\$\{bound_path\}"\); done < <\(node tools\/datapack\/candidate-bound-paths\.mjs\)/u);
   assert.match(supersede, /git diff --quiet "\$\{GITHUB_SHA\}" origin\/main -- "\$\{candidate_bound_paths\[@\]\}"/u);
-  assert.match(supersede, /check-source-binding/u);
+  assert.match(supersede, /check-source-binding --allow-awaiting-refresh/u);
+  assert.match(supersede, /AWAITING_CANDIDATE_REFRESH/u);
   const plan = stepBody(yml, "Build release-candidate modeArgs from repository files");
   assert.match(plan, /args=\(release-candidate-mode-args --output "\$\{RUNNER_TEMP\}\/release-candidate-mode-args\.json" --verify-source-binding\)/u);
   assert.match(plan, /node tools\/ci\/plan-datapack-release-chain\.mjs "\$\{args\[@\]\}"/u);
@@ -405,55 +551,72 @@ test("candidate trigger path derivation stays stable across snapshot rotations a
   }
 });
 
-test("pre-dispatch source binding guard catches semantic hash mismatch and skips source-only pushes awaiting refresh", async () => {
+test("pre-dispatch source binding guard distinguishes awaiting-refresh from corruption and always fails closed on promotion", async () => {
   const repositoryRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
   const live = await assessCandidateSourceBinding({ repositoryRoot });
-  assert.equal(live.ok, true, live.reason);
+  assert.ok(
+    live.state === CANDIDATE_SOURCE_BINDING_STATES.BOUND
+      || live.state === CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH,
+    `live repository source binding must be BOUND or AWAITING_CANDIDATE_REFRESH, got ${live.state}: ${live.reason ?? ""}`,
+  );
+  if (live.state === CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH) {
+    assert.equal(live.ok, false);
+    assert.ok(Array.isArray(live.stalePaths) && live.stalePaths.length > 0);
+  }
 
-  // Semantic hash mismatch (e.g., source-inventory.json rotated ahead of candidate-build-spec.json) must fail closed.
-  const tempDir = await mkdtemp(path.join(os.tmpdir(), "candidate-source-binding-"));
+  // 1. Clean BOUND fixture succeeds across assessment, CLI, RC modeArgs, and production-publish modeArgs.
+  const bound = await boundCandidateRepository();
   try {
-    const filesToCopy = [
-      RELEASE_CANDIDATE_PATHS.buildSpecPath,
-      RELEASE_CANDIDATE_PATHS.releaseRequestPath,
-      RELEASE_CANDIDATE_PATHS.androidEvidencePath,
-      RELEASE_CANDIDATE_PATHS.strictRouteRegressionPath,
-      RELEASE_CANDIDATE_PATHS.productionScopePath,
-      "tools/datapack/nationwide-coverage-targets.json",
-      "tools/datapack/reports/nationwide-coverage-tally.json",
-      "tools/datapack/release/nationwide-requirement-ownership.json",
-      "tools/datapack/source-inventory.json",
-      "tools/datapack/release/source-snapshots.json",
-      "tools/datapack/release/current-five-region-source-fan-in.json",
-      "tools/datapack/reports/nationwide-requirement-ownership-ledger.json",
-    ];
-    for (const rel of filesToCopy) {
-      await mkdir(path.dirname(path.join(tempDir, rel)), { recursive: true });
-      await writeFile(path.join(tempDir, rel), readFileSync(path.join(repositoryRoot, rel)));
-    }
-    const inventoryPath = path.join(tempDir, "tools/datapack/source-inventory.json");
+    const clean = await assessCandidateSourceBinding({ repositoryRoot: bound.root });
+    assert.equal(clean.ok, true, clean.reason);
+    assert.equal(clean.state, CANDIDATE_SOURCE_BINDING_STATES.BOUND);
+    const cliStrict = await runPlanDatapackReleaseChain({ argv: ["check-source-binding"], repositoryRoot: bound.root });
+    assert.equal(cliStrict.state, CANDIDATE_SOURCE_BINDING_STATES.BOUND);
+    const cliAllow = await runPlanDatapackReleaseChain({ argv: ["check-source-binding", "--allow-awaiting-refresh"], repositoryRoot: bound.root });
+    assert.equal(cliAllow.state, CANDIDATE_SOURCE_BINDING_STATES.BOUND);
+    assert.equal((await readReleaseCandidateModeArgs({ repositoryRoot: bound.root, verifySourceBinding: true })).allowGaps, "false");
+    assert.equal((await readProductionPublishModeArgs({
+      repositoryRoot: bound.root, candidateRunId: "12345", promotionRunId: "67890", verifySourceBinding: true,
+    })).candidateRunId, "12345");
+  } finally {
+    await rm(bound.root, { recursive: true, force: true });
+  }
+
+  // 2. Source-inventory advanced ahead of candidate (reproducing source activation commit ahead of refresh):
+  //    classified as AWAITING_CANDIDATE_REFRESH, allowed only with --allow-awaiting-refresh,
+  //    while strict check-source-binding, RC modeArgs, and production-publish modeArgs ALL fail closed.
+  const invAhead = await boundCandidateRepository();
+  try {
+    const inventoryPath = path.join(invAhead.root, NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
     const inventory = JSON.parse(await readFile(inventoryPath, "utf8"));
-    inventory.sources[0].retrievedAt = "2099-01-01";
+    inventory.sources[0].retrievedAt = "2040-01-02T00:00:00.000Z";
     await writeFile(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
 
-    const drifted = await assessCandidateSourceBinding({ repositoryRoot: tempDir });
+    const drifted = await assessCandidateSourceBinding({ repositoryRoot: invAhead.root });
     assert.equal(drifted.ok, false);
+    assert.equal(drifted.state, CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH);
     assert.match(drifted.reason, /candidate source inventory semantic hash mismatch/u);
+    assert.deepEqual(drifted.stalePaths, [NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory]);
 
-    const request = JSON.parse(await readFile(path.join(tempDir, RELEASE_CANDIDATE_PATHS.releaseRequestPath), "utf8"));
-    const { publishedAt } = JSON.parse(await readFile(path.join(tempDir, RELEASE_CANDIDATE_PATHS.buildSpecPath), "utf8"));
-    const gateRunRecord = request.gateRun === undefined ? undefined : gateRunRecordFor(request.gateRun, {
-      startedAt: new Date(Date.parse(publishedAt) - 60_000).toISOString(),
-      updatedAt: new Date(Date.parse(publishedAt) + 60_000).toISOString(),
-    });
     await assert.rejects(
-      readReleaseCandidateModeArgs({ repositoryRoot: tempDir, gateRunRecord, verifySourceBinding: true }),
+      runPlanDatapackReleaseChain({ argv: ["check-source-binding"], repositoryRoot: invAhead.root }),
+      /RELEASE_CANDIDATE_SOURCE_BINDING[\s\S]*candidate source inventory semantic hash mismatch/u,
+    );
+    const allowed = await runPlanDatapackReleaseChain({
+      argv: ["check-source-binding", "--allow-awaiting-refresh"],
+      repositoryRoot: invAhead.root,
+    });
+    assert.equal(allowed.ok, false);
+    assert.equal(allowed.state, CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH);
+    assert.deepEqual(allowed.stalePaths, [NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory]);
+
+    await assert.rejects(
+      readReleaseCandidateModeArgs({ repositoryRoot: invAhead.root, verifySourceBinding: true }),
       /RELEASE_CANDIDATE_SOURCE_BINDING[\s\S]*candidate source inventory semantic hash mismatch/u,
     );
     await assert.rejects(
       readProductionPublishModeArgs({
-        repositoryRoot: tempDir,
-        gateRunRecord,
+        repositoryRoot: invAhead.root,
         candidateRunId: "12345",
         promotionRunId: "67890",
         verifySourceBinding: true,
@@ -461,7 +624,176 @@ test("pre-dispatch source binding guard catches semantic hash mismatch and skips
       /RELEASE_CANDIDATE_SOURCE_BINDING[\s\S]*candidate source inventory semantic hash mismatch/u,
     );
   } finally {
-    await rm(tempDir, { recursive: true, force: true });
+    await rm(invAhead.root, { recursive: true, force: true });
+  }
+
+  // 3. Source-snapshots ledger head advanced ahead of candidate (reproducing derivative rebinding commit ahead of refresh):
+  //    classified as AWAITING_CANDIDATE_REFRESH while promotion paths still fail closed.
+  const ledgerAhead = await boundCandidateRepository();
+  try {
+    const ledgerPath = path.join(ledgerAhead.root, NATIONWIDE_CANDIDATE_INPUT_PATHS.sourceSnapshots);
+    const ledger = JSON.parse(await readFile(ledgerPath, "utf8"));
+    const prev = ledger[0];
+    ledger.push({
+      ...prev,
+      snapshotId: `${prev.sourceId}-snapshot-next`,
+      retrievedAt: "2040-01-02T01:00:00.000Z",
+      previousSnapshotId: prev.snapshotId,
+      diffSummary: {
+        status: "NO_CHANGE",
+        rawHashChanged: false,
+        schemaHashChanged: false,
+        requestHashChanged: false,
+        sourceUpdatedAtChanged: false,
+        rowDelta: 0,
+        coverageDelta: 0,
+      },
+    });
+    await writeFile(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+
+    const drifted = await assessCandidateSourceBinding({ repositoryRoot: ledgerAhead.root });
+    assert.equal(drifted.ok, false);
+    assert.equal(drifted.state, CANDIDATE_SOURCE_BINDING_STATES.AWAITING_CANDIDATE_REFRESH);
+    assert.match(drifted.reason, /candidate source (is not the active ledger head|snapshot set hash mismatch)/u);
+    assert.deepEqual(drifted.stalePaths, [NATIONWIDE_CANDIDATE_INPUT_PATHS.sourceSnapshots]);
+
+    await assert.rejects(
+      readReleaseCandidateModeArgs({ repositoryRoot: ledgerAhead.root }),
+      /RELEASE_CANDIDATE_SOURCE_BINDING/u,
+    );
+    await assert.rejects(
+      readProductionPublishModeArgs({ repositoryRoot: ledgerAhead.root, candidateRunId: "12345", promotionRunId: "67890" }),
+      /RELEASE_CANDIDATE_SOURCE_BINDING/u,
+    );
+  } finally {
+    await rm(ledgerAhead.root, { recursive: true, force: true });
+  }
+
+  // 4. Tampering or corruption MUST NEVER be misclassified as AWAITING_CANDIDATE_REFRESH;
+  //    both strict and --allow-awaiting-refresh must fail closed with MISMATCH.
+  const corruptionCases = [
+    ["tampered candidate-build-spec alongside rotated inventory", async (root) => {
+      const invPath = path.join(root, NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
+      const inv = JSON.parse(await readFile(invPath, "utf8"));
+      inv.sources[0].retrievedAt = "2040-01-02T00:00:00.000Z";
+      await writeFile(invPath, `${JSON.stringify(inv, null, 2)}\n`);
+      const specPath = path.join(root, RELEASE_CANDIDATE_PATHS.buildSpecPath);
+      const spec = JSON.parse(await readFile(specPath, "utf8"));
+      spec.sourceSnapshotSetHash = "0".repeat(64);
+      await writeFile(specPath, `${JSON.stringify(spec, null, 2)}\n`);
+    }],
+    ["tampered release-request alongside rotated inventory", async (root) => {
+      const invPath = path.join(root, NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
+      const inv = JSON.parse(await readFile(invPath, "utf8"));
+      inv.sources[0].retrievedAt = "2040-01-02T00:00:00.000Z";
+      await writeFile(invPath, `${JSON.stringify(inv, null, 2)}\n`);
+      const reqPath = path.join(root, RELEASE_CANDIDATE_PATHS.releaseRequestPath);
+      const req = JSON.parse(await readFile(reqPath, "utf8"));
+      req.buildSpecSha256 = "f".repeat(64);
+      await writeFile(reqPath, `${JSON.stringify(req, null, 2)}\n`);
+    }],
+    ["tampered production-datapack-scope", async (root) => {
+      const scopePath = path.join(root, RELEASE_CANDIDATE_PATHS.productionScopePath);
+      const scope = JSON.parse(await readFile(scopePath, "utf8"));
+      scope.productionSourceSet.requiredSourceIds = [];
+      await writeFile(scopePath, `${JSON.stringify(scope, null, 2)}\n`);
+    }],
+    ["tampered ownership ledger", async (root) => {
+      const ledgerPath = path.join(root, NATIONWIDE_CANDIDATE_INPUT_PATHS.ownershipLedger);
+      const ledger = JSON.parse(await readFile(ledgerPath, "utf8"));
+      ledger.provenance.inputs.fanIn.sha256 = "0".repeat(64);
+      await writeFile(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    }],
+    ["corrupted source-inventory missing required source", async (root) => {
+      const invPath = path.join(root, NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
+      const inv = JSON.parse(await readFile(invPath, "utf8"));
+      inv.sources[0].requiredForProductionPack = false;
+      await writeFile(invPath, `${JSON.stringify(inv, null, 2)}\n`);
+    }],
+    ["corrupted source-snapshots with broken lineage", async (root) => {
+      const ledgerPath = path.join(root, NATIONWIDE_CANDIDATE_INPUT_PATHS.sourceSnapshots);
+      const ledger = JSON.parse(await readFile(ledgerPath, "utf8"));
+      ledger.push({ ...ledger[0], snapshotId: "orphan-head", previousSnapshotId: "does-not-exist" });
+      await writeFile(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    }],
+    ["missing candidate input manifest", async (root) => {
+      await rm(path.join(root, CANDIDATE_INPUT_MANIFEST_PATH));
+      const invPath = path.join(root, NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
+      const inv = JSON.parse(await readFile(invPath, "utf8"));
+      inv.sources[0].retrievedAt = "2040-01-02T00:00:00.000Z";
+      await writeFile(invPath, `${JSON.stringify(inv, null, 2)}\n`);
+    }],
+  ];
+  for (const [label, corrupt] of corruptionCases) {
+    const repo = await boundCandidateRepository();
+    try {
+      await corrupt(repo.root);
+      const assessment = await assessCandidateSourceBinding({ repositoryRoot: repo.root });
+      assert.equal(assessment.ok, false, label);
+      assert.equal(assessment.state, CANDIDATE_SOURCE_BINDING_STATES.MISMATCH, label);
+      await assert.rejects(
+        runPlanDatapackReleaseChain({ argv: ["check-source-binding", "--allow-awaiting-refresh"], repositoryRoot: repo.root }),
+        /RELEASE_CANDIDATE_SOURCE_BINDING/u,
+        label,
+      );
+    } finally {
+      await rm(repo.root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("candidate chain workflow step skips RC on awaiting-candidate-refresh but fails closed on source corruption", async () => {
+  const yml = workflowText("datapack-release-candidate-chain.yml");
+  const origin = await gitRepository();
+  const clone = path.join(origin, "clone");
+  try {
+    const plannerFiles = await installReleaseChainPlannerModules(origin);
+    await installCandidateBoundPaths(origin);
+    const { filePaths } = await boundCandidateRepository({ root: origin });
+    git(origin, "add", ...plannerFiles, ...CANDIDATE_BOUND_PATH_FILES, ...filePaths);
+    git(origin, "commit", "-q", "-m", "bound candidate");
+    const boundSha = git(origin, "rev-parse", "HEAD");
+
+    // Source-only push rotating source-inventory.json ahead of candidate refresh -> awaiting-candidate-refresh skip.
+    const inventoryPath = path.join(origin, NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
+    const inventory = JSON.parse(await readFile(inventoryPath, "utf8"));
+    inventory.sources[0].retrievedAt = "2040-01-02T00:00:00.000Z";
+    await writeFile(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+    git(origin, "add", NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
+    git(origin, "commit", "-q", "-m", "source-only inventory refresh");
+    const awaitingSha = git(origin, "rev-parse", "HEAD");
+
+    git(path.dirname(clone), "clone", "-q", origin, clone);
+    const runSupersede = async (sha, beforeSha) => {
+      git(clone, "fetch", "-q", "--no-tags", "origin", "main");
+      git(clone, "checkout", "-q", sha);
+      const output = path.join(clone, `github-output-${Math.random()}`);
+      await writeFile(output, "");
+      const result = runStep(yml, "Skip a candidate superseded on main", {
+        cwd: clone,
+        env: { GITHUB_SHA: sha, BEFORE_SHA: beforeSha, GITHUB_OUTPUT: output },
+      });
+      return { ...result, output: await readFile(output, "utf8") };
+    };
+
+    const skipped = await runSupersede(awaitingSha, boundSha);
+    assert.equal(skipped.status, 0, skipped.stderr);
+    assert.equal(skipped.output, "current=false\n");
+    assert.match(skipped.stdout, /후보 재생성\(Nationwide Candidate Refresh\) 대기 상태다/u);
+
+    // Corrupted source push (breaking required source set) must FAIL CLOSED instead of silently skipping.
+    inventory.sources[0].requiredForProductionPack = false;
+    await writeFile(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+    git(origin, "add", NATIONWIDE_CANDIDATE_INPUT_PATHS.inventory);
+    git(origin, "commit", "-q", "-m", "corrupted source inventory");
+    const corruptedSha = git(origin, "rev-parse", "HEAD");
+
+    const corrupted = await runSupersede(corruptedSha, awaitingSha);
+    assert.notEqual(corrupted.status, 0);
+    assert.equal(corrupted.output, "");
+    assert.match(corrupted.stderr, /RELEASE_CANDIDATE_SOURCE_BINDING/u);
+  } finally {
+    await rm(origin, { recursive: true, force: true });
   }
 });
 
@@ -820,7 +1152,7 @@ function gateRunRecordFor(gateRun, { startedAt = "2026-10-04T22:23:10Z", updated
 
 // 유효한 기록에서 필드 하나만 어긋나게 한 기록은 모두 거부돼야 한다. 기대값이 gateRun에서 유도한 기록과 같은 근거에서 나오지 않도록, 어긋남은 독립적으로 만든다
 // (다른 head_sha, 다른 run id, 후보 시계를 덮지 않는 run 창, dispatch run이면 다른 행위자).
-async function assertShiftedGateRunRecordsRejected({ repositoryRoot, gateRun, valid }) {
+async function assertShiftedGateRunRecordsRejected({ repositoryRoot, gateRun, valid, verifySourceBinding }) {
   const minute = 60_000;
   const shift = (iso, milliseconds) => new Date(Date.parse(iso) + milliseconds).toISOString();
   const cases = [
@@ -834,7 +1166,15 @@ async function assertShiftedGateRunRecordsRejected({ repositoryRoot, gateRun, va
     ] : []),
   ];
   for (const [label, override, expected] of cases) {
-    await assert.rejects(readReleaseCandidateModeArgs({ repositoryRoot, gateRunRecord: { ...valid, ...override } }), new RegExp(`RELEASE_CANDIDATE_GATE_RUN[\\s\\S]*${expected.source}`, "u"), label);
+    await assert.rejects(
+      readReleaseCandidateModeArgs({
+        repositoryRoot,
+        gateRunRecord: { ...valid, ...override },
+        ...(verifySourceBinding === undefined ? {} : { verifySourceBinding }),
+      }),
+      new RegExp(`RELEASE_CANDIDATE_GATE_RUN[\\s\\S]*${expected.source}`, "u"),
+      label,
+    );
   }
 }
 

@@ -770,7 +770,7 @@ export function createChecks({
     nodeCommandCheck({
       name: "candidate-source-binding",
       script: "tools/ci/plan-datapack-release-chain.mjs",
-      args: ["check-source-binding"],
+      args: ["check-source-binding", "--allow-awaiting-refresh"],
       pathPrefixes: [
         "tools/datapack/release/candidate-build-spec.json",
         "tools/datapack/release/release-request.json",

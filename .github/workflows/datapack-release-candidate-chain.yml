@@ -125,13 +125,14 @@ jobs:
                   candidate_meta_diff=$?
                   set -e
                   if [[ "${candidate_meta_diff}" -eq 0 && -f tools/datapack/source-inventory.json && -f tools/ci/plan-datapack-release-chain.mjs ]]; then
-                    set +e
-                    source_binding_err="$(node tools/ci/plan-datapack-release-chain.mjs check-source-binding 2>&1 >/dev/null)"
-                    source_binding_status=$?
-                    set -e
-                    if [[ "${source_binding_status}" -ne 0 ]]; then
+                    source_binding_json="$(node tools/ci/plan-datapack-release-chain.mjs check-source-binding --allow-awaiting-refresh)"
+                    source_binding_state="$(printf '%s' "${source_binding_json}" | node --input-type=module -e 'import { readFileSync } from "node:fs"; const r = JSON.parse(readFileSync(0, "utf8")); process.stdout.write(String(r.state ?? ""));')"
+                    if [[ "${source_binding_state}" == "AWAITING_CANDIDATE_REFRESH" ]]; then
                       skip_reason="awaiting-candidate-refresh"
-                      source_binding_reason="${source_binding_err}"
+                      source_binding_reason="$(printf '%s' "${source_binding_json}" | node --input-type=module -e 'import { readFileSync } from "node:fs"; const r = JSON.parse(readFileSync(0, "utf8")); process.stdout.write(String(r.reason ?? "").replace(/\s+/gu, " ").trim());')"
+                    elif [[ "${source_binding_state}" != "BOUND" ]]; then
+                      echo "unexpected source binding state: ${source_binding_state}" >&2
+                      exit 1
                     fi
                   elif [[ "${candidate_meta_diff}" -ne 0 && "${candidate_meta_diff}" -ne 1 ]]; then
                     echo "candidate metadata diff check failed (git diff exit ${candidate_meta_diff})" >&2
