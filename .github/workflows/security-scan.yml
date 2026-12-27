@@ -32,8 +32,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Terraform IaC 정적 분석은 platform-ci.yml의 pinned TFLint·Checkov가 단독 소유하므로
-      # infra/terraform은 skip-dirs로 제외해 정책 충돌과 중복 스캔을 막는다.
       # aquasecurity/trivy-action은 CVE-2026-33634 이후 클린 릴리스(v0.36.0) 커밋 SHA와 Trivy v0.77.0으로 고정한다.
       - name: Scan repository with Trivy
         id: trivy_fs
@@ -47,7 +45,7 @@ jobs:
           limit-severities-for-sarif: true
           ignore-unfixed: true
           trivyignores: .trivyignore.yaml
-          skip-dirs: infra/terraform,tools/datapack/sources,tools/datapack/release,tools/route-map/vendor,backend/build
+          skip-dirs: tools/datapack/sources,tools/datapack/release,tools/route-map/vendor,backend/build
           format: sarif
           output: ${{ runner.temp }}/trivy-fs.sarif
           exit-code: "1"

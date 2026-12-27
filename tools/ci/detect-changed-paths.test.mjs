@@ -280,7 +280,7 @@ test("tools/platform 분류는 저장소 계약 검사와 Platform CI 계약 테
     "tools/platform/no-mutable-contract-source.test.mjs",
     "tools/platform/prepare-deployment-env.test.mjs",
     "tools/platform/deploy-observability-config.test.mjs",
-    "tools/platform/terraform-static-analysis.test.mjs",
+    "tools/platform/homeserver-k3s.test.mjs",
   ]) {
     assert.ok(platformTestStep.includes(testFile), testFile);
   }

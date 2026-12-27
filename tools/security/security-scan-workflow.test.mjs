@@ -66,7 +66,7 @@ test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uplo
   assert.doesNotMatch(workflow, /continue-on-error/u);
   assert.doesNotMatch(workflow, /SEMGREP_APP_TOKEN/u);
 
-  // Trivy: CVE-2026-33634 이후 SHA 고정 v0.36.0 + v0.77.0, Terraform 제외(Checkov 단독 소유)
+  // Trivy: CVE-2026-33634 이후 SHA 고정 v0.36.0 + v0.77.0
   assert.match(workflow, /name: Security Scan \/ Trivy/);
   assert.match(workflow, /uses: aquasecurity\/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0\.36\.0/);
   assert.match(workflow, /version: v0\.77\.0/);
@@ -75,7 +75,7 @@ test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uplo
   assert.match(workflow, /limit-severities-for-sarif: true/);
   assert.match(workflow, /ignore-unfixed: true/);
   assert.match(workflow, /trivyignores: \.trivyignore\.yaml/);
-  assert.match(workflow, /skip-dirs: [^\n]*infra\/terraform/);
+  assert.match(workflow, /skip-dirs: tools\/datapack\/sources,tools\/datapack\/release,tools\/route-map\/vendor,backend\/build/);
   assert.match(workflow, /exit-code: "1"/);
   assert.match(workflow, /category: trivy-fs/);
 

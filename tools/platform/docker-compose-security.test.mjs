@@ -222,7 +222,7 @@ test("compose and CI container image references pin immutable sha256 digests", (
 
   const ciWorkflow = readFileSync(new URL(".github/workflows/platform-ci.yml", root), "utf8");
   const ciImages = [
-    ...ciWorkflow.matchAll(/\b(?:prom\/prometheus|prom\/blackbox-exporter|nginx|rhysd\/actionlint|ghcr\.io\/terraform-linters\/tflint|bridgecrew\/checkov)[:@][^\s\\"']+/g),
+    ...ciWorkflow.matchAll(/\b(?:prom\/prometheus|prom\/blackbox-exporter|grafana\/alloy|nginx|rhysd\/actionlint)[:@][^\s\\"']+/g),
   ].map((match) => match[0]);
   assert.ok(ciImages.length >= 6);
   for (const imageRef of ciImages) {
