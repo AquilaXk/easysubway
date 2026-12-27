@@ -1004,3 +1004,182 @@ test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 pvc·hostp
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-receiver-config K8s Secret without leaking the webhook URL and fails closed on malformed/non-HTTPS URLs", () => {
+  const workflow = read(".github/workflows/homeserver-deploy.yml");
+  assert.match(workflow, /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/);
+  assert.match(workflow, /SLACK_SECURITY_WEBHOOK_URL: \$\{\{ secrets\.SLACK_SECURITY_WEBHOOK_URL \}\}/);
+  assert.match(workflow, /alertmanager-slack-webhook\.url/);
+  assert.match(workflow, /EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="\$\{AM_SLACK_WEBHOOK_FILE\}"/);
+
+  const inspectorPath = fileURLToPath(new URL("tools/deploy/lib/inspect-alertmanager-receiver.py", root));
+  const dir = mkdtempSync(join(tmpdir(), "homeserver-am-slack-"));
+  try {
+    const secretToken = "T00000000/B00000000/SUPERSECRETWEBHOOKTOKEN12345";
+    const webhookUrl = `https://hooks.slack.com/services/${secretToken}`;
+    const webhookFile = join(dir, "webhook.url");
+    const amOut = join(dir, "alertmanager.yml");
+    const secretOut = join(dir, "alertmanager-secret.json");
+    writeFileSync(webhookFile, `${webhookUrl}\n`, { mode: 0o600 });
+
+    const synth = spawnSync(
+      "python3",
+      [
+        inspectorPath,
+        "--render-slack-secret",
+        "--webhook-file",
+        webhookFile,
+        "--alertmanager-out",
+        amOut,
+        "--secret-out",
+        secretOut,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(synth.status, 0, synth.stderr);
+    assert.equal(synth.stdout.trim(), "configured");
+    assert.doesNotMatch(`${synth.stdout}\n${synth.stderr}`, /SUPERSECRETWEBHOOKTOKEN12345|hooks\.slack\.com/);
+
+    const inspectRun = spawnSync("python3", [inspectorPath, amOut], { encoding: "utf8" });
+    assert.equal(inspectRun.status, 0, inspectRun.stderr);
+    assert.equal(inspectRun.stdout.trim(), "configured");
+
+    const renderedYaml = readFileSync(amOut, "utf8");
+    assert.match(renderedYaml, /receiver: operations-slack/);
+    assert.match(renderedYaml, /severity = critical/);
+    assert.match(renderedYaml, /send_resolved: true/);
+    assert.match(renderedYaml, /slack_configs:/);
+
+    const k8sSecret = JSON.parse(readFileSync(secretOut, "utf8"));
+    assert.equal(k8sSecret.kind, "Secret");
+    assert.equal(k8sSecret.metadata.name, "alertmanager-receiver-config");
+    assert.equal(k8sSecret.metadata.namespace, "easysubway");
+    assert.equal(k8sSecret.type, "Opaque");
+    assert.equal(k8sSecret.stringData["alertmanager.yml"], renderedYaml);
+
+    // Fail-Closed rejection of malformed, non-HTTPS, IP-literal, userinfo, control-char, and symlink inputs
+    const badCases = [
+      ["http scheme", "http://hooks.slack.com/services/T0/B0/SECRET"],
+      ["no path", "https://hooks.slack.com/"],
+      ["ip literal", "https://169.254.169.254/latest/meta-data"],
+      ["loopback ip", "https://127.0.0.1/services/T0/B0/SECRET"],
+      ["localhost", "https://localhost/services/T0/B0/SECRET"],
+      ["local domain", "https://hooks.local/services/T0/B0/SECRET"],
+      ["userinfo", "https://user:pass@hooks.slack.com/services/T0/B0/SECRET"],
+      ["non-443 port", "https://hooks.slack.com:8443/services/T0/B0/SECRET"],
+      ["multiline injection", "https://hooks.slack.com/services/A\ninjected: true"],
+      ["quote injection", 'https://hooks.slack.com/services/"bad'],
+      ["empty", "\n"],
+    ];
+    for (const [label, badUrl] of badCases) {
+      const badFile = join(dir, `bad-${label.replace(/[^a-z0-9]/gi, "-")}.url`);
+      writeFileSync(badFile, `${badUrl}\n`, { mode: 0o600 });
+      const res = spawnSync(
+        "python3",
+        [
+          inspectorPath,
+          "--render-slack-secret",
+          "--webhook-file",
+          badFile,
+          "--alertmanager-out",
+          join(dir, "should-not-exist.yml"),
+          "--secret-out",
+          join(dir, "should-not-exist.json"),
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(res.status, 2, `expected exit 2 for ${label}`);
+      assert.match(res.stderr, /E_ALERTMANAGER_WEBHOOK_/, label);
+      assert.doesNotMatch(`${res.stdout}\n${res.stderr}`, /SECRET|pass@/, `must not echo bad webhook for ${label}`);
+    }
+
+    const symWebhook = join(dir, "sym-webhook.url");
+    symlinkSync(webhookFile, symWebhook);
+    const symRes = spawnSync(
+      "python3",
+      [
+        inspectorPath,
+        "--render-slack-secret",
+        "--webhook-file",
+        symWebhook,
+        "--alertmanager-out",
+        join(dir, "sym-out.yml"),
+        "--secret-out",
+        join(dir, "sym-out.json"),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(symRes.status, 2);
+    assert.match(symRes.stderr, /E_ALERTMANAGER_WEBHOOK_FILE/);
+
+    // Execute the Alertmanager Slack provisioning + strict enforcement block from homeserver-k8s-deploy.sh directly
+    const deployScript = read("tools/deploy/homeserver-k8s-deploy.sh");
+    const blockMatch = deployScript.match(
+      /ALERTMANAGER_SLACK_PROVISIONED="false"[\s\S]*?ERROR: EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER=true blocks deploying a null-only Alertmanager config\\n' >&2\n\t\t\texit 1\n\t\tfi\n\tfi/,
+    );
+    assert.ok(blockMatch, "Alertmanager Slack provisioning block missing in homeserver-k8s-deploy.sh");
+
+    const runProvisionBlock = (extraEnv = {}, kcBody = "exit 0") => {
+      const workdir = mkdtempSync(join(dir, "work-"));
+      const kcLog = join(workdir, "kc.log");
+      const appliedSecretCopy = join(workdir, "applied-secret.json");
+      const harness = [
+        "set -Eeuo pipefail",
+        `WORKDIR=${JSON.stringify(workdir)}`,
+        `REPO_DIR=${JSON.stringify(rootDir)}`,
+        `HOME_APP_DIR=${JSON.stringify(join(workdir, "app"))}`,
+        `ALERTMANAGER_INSPECTOR_PY=${JSON.stringify(inspectorPath)}`,
+        'NS="easysubway"',
+        "kc() {",
+        `  printf '%s\\n' "$*" >> ${JSON.stringify(kcLog)}`,
+        '  if [[ "$1" == "apply" && "$*" == *"alertmanager-receiver-secret.json"* ]]; then',
+        `    cp "\${WORKDIR}/alertmanager-receiver-secret.json" ${JSON.stringify(appliedSecretCopy)}`,
+        "    return 0",
+        "  fi",
+        `  ${kcBody}`,
+        "}",
+        blockMatch[0],
+        'printf "ORIGIN=%s|STATUS=%s|REQ=%s\\n" "${ALERTMANAGER_CONFIG_ORIGIN}" "${ALERTMANAGER_RECEIVER_STATUS}" "${REQUIRE_ALERTMANAGER_RECEIVER}"',
+      ].join("\n");
+      const result = spawnSync("bash", ["-c", harness], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, ...extraEnv },
+      });
+      return { result, kcLog, appliedSecretCopy, workdir };
+    };
+
+    // 1. Slack webhook provided -> applies alertmanager-receiver-config Secret, enforces REQUIRE=true, zero secret leak
+    const withWebhook = runProvisionBlock({ EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE: webhookFile });
+    assert.equal(withWebhook.result.status, 0, withWebhook.result.stderr);
+    assert.equal(
+      withWebhook.result.stdout.trim(),
+      "ORIGIN=k8s-secret:alertmanager-receiver-config|STATUS=configured|REQ=true",
+    );
+    assert.doesNotMatch(`${withWebhook.result.stdout}\n${withWebhook.result.stderr}`, /SUPERSECRETWEBHOOKTOKEN12345|hooks\.slack\.com/);
+    assert.match(readFileSync(withWebhook.kcLog, "utf8"), /apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f .*alertmanager-receiver-secret\.json/);
+    const appliedSecret = JSON.parse(readFileSync(withWebhook.appliedSecretCopy, "utf8"));
+    assert.equal(appliedSecret.metadata.name, "alertmanager-receiver-config");
+    assert.match(appliedSecret.stringData["alertmanager.yml"], /send_resolved: true/);
+    assert.equal(existsSync(join(withWebhook.workdir, "alertmanager-receiver-secret.json")), false, "temp secret manifest must be deleted immediately after apply");
+
+    // 2. Neither host file nor secret -> dry-run default passes with null_only warning unless REQUIRE=true
+    const dryRun = runProvisionBlock();
+    assert.equal(dryRun.result.status, 0, dryRun.result.stderr);
+    assert.equal(dryRun.result.stdout.trim(), "ORIGIN=repo-local-default|STATUS=null_only|REQ=false");
+    assert.match(dryRun.result.stderr, /WARNING: alertmanager config/);
+
+    // 3. Existing null-only K8s Secret automatically sets REQUIRE=true and fails closed
+    const nullOnlyB64 = Buffer.from("route:\n  receiver: operations-null\nreceivers:\n  - name: operations-null\n", "utf8").toString("base64");
+    const nullSecret = runProvisionBlock({}, `if [[ "$1" == "get" && "$2" == "secret" ]]; then printf '%s' ${JSON.stringify(nullOnlyB64)}; fi; return 0`);
+    assert.equal(nullSecret.result.status, 1);
+    assert.match(nullSecret.result.stderr, /EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER=true blocks deploying a null-only Alertmanager config/);
+
+    // 4. Malformed webhook URL fails closed with exit 2 and never leaks value
+    const badEnv = runProvisionBlock({ EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_URL: "http://hooks.slack.com/services/T0/B0/LEAKME" });
+    assert.equal(badEnv.result.status, 2);
+    assert.match(badEnv.result.stderr, /E_ALERTMANAGER_WEBHOOK_INVALID/);
+    assert.doesNotMatch(`${badEnv.result.stdout}\n${badEnv.result.stderr}`, /LEAKME/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

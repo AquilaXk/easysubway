@@ -259,6 +259,8 @@ jobs:
           HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
           HOME_GHCR_USERNAME: ${{ secrets.HOME_GHCR_USERNAME }}
           HOME_GHCR_TOKEN: ${{ secrets.HOME_GHCR_TOKEN }}
+          SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
+          SLACK_SECURITY_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
           BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
           DEPLOY_ACTION: ${{ steps.resolve.outputs.deploy_action }}
           STAGED_SHA256: ${{ steps.validate.outputs.staged_sha256 }}
@@ -276,11 +278,12 @@ jobs:
           )
           LOCAL_ENV="${RUNNER_TEMP}/home-server.env"
           LOCAL_GHCR_TOKEN="${RUNNER_TEMP}/ghcr.token"
+          LOCAL_AM_WEBHOOK="${RUNNER_TEMP}/alertmanager-slack-webhook.url"
           umask 077
 
           REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "umask 077 && mktemp -d /tmp/easysubway-deploy.XXXXXX")"
           cleanup_remote() {
-            rm -f "${LOCAL_ENV}" "${LOCAL_GHCR_TOKEN}"
+            rm -f "${LOCAL_ENV}" "${LOCAL_GHCR_TOKEN}" "${LOCAL_AM_WEBHOOK}"
             if [[ -n "${REMOTE_TMP_DIR:-}" ]]; then
               ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "rm -rf -- '${REMOTE_TMP_DIR}'" >/dev/null 2>&1 || true
             fi
@@ -302,6 +305,13 @@ jobs:
               chmod 600 "${LOCAL_GHCR_TOKEN}"
               scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_GHCR_TOKEN}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/ghcr.token"
               rm -f "${LOCAL_GHCR_TOKEN}"
+            fi
+            ALERTMANAGER_SLACK_WEBHOOK_URL="${SLACK_RELEASE_WEBHOOK_URL:-${SLACK_SECURITY_WEBHOOK_URL:-}}"
+            if [[ -n "${ALERTMANAGER_SLACK_WEBHOOK_URL}" ]]; then
+              printf '%s\n' "${ALERTMANAGER_SLACK_WEBHOOK_URL}" > "${LOCAL_AM_WEBHOOK}"
+              chmod 600 "${LOCAL_AM_WEBHOOK}"
+              scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_AM_WEBHOOK}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
+              rm -f "${LOCAL_AM_WEBHOOK}"
             fi
           fi
 
@@ -356,6 +366,11 @@ jobs:
             chmod 600 "${REMOTE_TMP_DIR}/ghcr.token"
             GHCR_TOKEN_FILE="${REMOTE_TMP_DIR}/ghcr.token"
           fi
+          AM_SLACK_WEBHOOK_FILE=""
+          if [[ -f "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" && ! -L "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" ]]; then
+            chmod 600 "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
+            AM_SLACK_WEBHOOK_FILE="${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
+          fi
 
           HOME_APP_DIR="${HOME_APP_DIR}" \
           REPO_DIR="${HOME_APP_DIR}/repo" \
@@ -368,6 +383,7 @@ jobs:
           GHCR_TOKEN_FILE="${GHCR_TOKEN_FILE}" \
           EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL="${ROUTE_BUNDLE_DESCRIPTOR_URL}" \
           EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="${OBSERVABILITY_ENABLED}" \
+          EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="${AM_SLACK_WEBHOOK_FILE}" \
           bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
           REMOTE
 
@@ -421,6 +437,7 @@ jobs:
           rm -rf -- \
             "${RUNNER_TEMP}/ssh" \
             "${RUNNER_TEMP}/ghcr.token" \
+            "${RUNNER_TEMP}/alertmanager-slack-webhook.url" \
             "${RUNNER_TEMP}/home-server.env" \
             "${RUNNER_TEMP}/backend-release.zip" \
             "${RUNNER_TEMP}/release-metadata.txt" \

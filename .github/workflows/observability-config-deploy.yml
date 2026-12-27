@@ -220,6 +220,8 @@ jobs:
           HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
           HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
           HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+          SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
+          SLACK_SECURITY_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
         run: |
           set -euo pipefail
           PORT="${HOME_SSH_PORT:-22}"
@@ -230,6 +232,25 @@ jobs:
             -o StrictHostKeyChecking=yes
             -o ConnectTimeout=15
           )
+          LOCAL_AM_WEBHOOK="${RUNNER_TEMP}/alertmanager-slack-webhook.url"
+          umask 077
+          REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "umask 077 && mktemp -d /tmp/easysubway-obs-secrets.XXXXXX")"
+          cleanup_remote() {
+            rm -f "${LOCAL_AM_WEBHOOK}"
+            if [[ -n "${REMOTE_TMP_DIR:-}" ]]; then
+              ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "rm -rf -- '${REMOTE_TMP_DIR}'" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup_remote EXIT
+
+          ALERTMANAGER_SLACK_WEBHOOK_URL="${SLACK_RELEASE_WEBHOOK_URL:-${SLACK_SECURITY_WEBHOOK_URL:-}}"
+          if [[ -n "${ALERTMANAGER_SLACK_WEBHOOK_URL}" ]]; then
+            printf '%s\n' "${ALERTMANAGER_SLACK_WEBHOOK_URL}" > "${LOCAL_AM_WEBHOOK}"
+            chmod 600 "${LOCAL_AM_WEBHOOK}"
+            scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_AM_WEBHOOK}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
+            rm -f "${LOCAL_AM_WEBHOOK}"
+          fi
+
           sh_quote() {
             local val="$1" out="'"
             while [[ "${val}" == *"'"* ]]; do
@@ -242,11 +263,13 @@ jobs:
             "$(sh_quote "${HOME_APP_DIR}")" \
             "$(sh_quote "${OBSERVABILITY_COMMIT}")" \
             "$(sh_quote "${GITHUB_SHA}")" \
+            "$(sh_quote "${REMOTE_TMP_DIR}")" \
             > "${RUNNER_TEMP}/observability-result.json" <<'REMOTE'
           set -euo pipefail
           HOME_APP_DIR="$1"
           DEPLOY_SHA="$2"
           TOOL_SHA="$3"
+          REMOTE_TMP_DIR="${4:-}"
           mkdir -p "${HOME_APP_DIR}"
           if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
             git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo" >&2
@@ -263,9 +286,15 @@ jobs:
           mkdir -p "${OBS_STAGE}/tools/deploy/lib"
           git -C "${HOME_APP_DIR}/repo" show "${TOOL_SHA}:tools/deploy/lib/inspect-alertmanager-receiver.py" > "${OBS_STAGE}/tools/deploy/lib/inspect-alertmanager-receiver.py"
           git -C "${HOME_APP_DIR}/repo" show "${TOOL_SHA}:tools/deploy/homeserver-k8s-observability-deploy.sh" > "${OBS_STAGE}/homeserver-k8s-observability-deploy.sh"
+          AM_SLACK_WEBHOOK_FILE=""
+          if [[ -n "${REMOTE_TMP_DIR}" && -f "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" && ! -L "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url" ]]; then
+            chmod 600 "${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
+            AM_SLACK_WEBHOOK_FILE="${REMOTE_TMP_DIR}/alertmanager-slack-webhook.url"
+          fi
           HOME_APP_DIR="${HOME_APP_DIR}" \
           REPO_DIR="${OBS_STAGE}" \
           DEPLOY_SHA="${DEPLOY_SHA}" \
+          EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="${AM_SLACK_WEBHOOK_FILE}" \
           bash "${OBS_STAGE}/homeserver-k8s-observability-deploy.sh"
           REMOTE
 

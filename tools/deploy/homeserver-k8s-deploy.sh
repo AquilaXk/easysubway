@@ -557,8 +557,40 @@ sed \
 kc apply -f "${WORKDIR}/60-backup-cronjobs.yaml" >/dev/null
 
 if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
+	ALERTMANAGER_SLACK_PROVISIONED="false"
+	AM_WEBHOOK_SRC=""
+	if [[ -n "${EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE:-}" ]]; then
+		if [[ ! -f "${EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE}" || -L "${EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE}" ]]; then
+			printf 'ERROR: EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE must be a regular file\n' >&2
+			exit 2
+		fi
+		AM_WEBHOOK_SRC="${EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE}"
+	elif [[ -n "${EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_URL:-}" ]]; then
+		(
+			umask 077
+			printf '%s\n' "${EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_URL}" > "${WORKDIR}/alertmanager-slack-webhook.url"
+		)
+		chmod 600 "${WORKDIR}/alertmanager-slack-webhook.url"
+		unset EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_URL
+		AM_WEBHOOK_SRC="${WORKDIR}/alertmanager-slack-webhook.url"
+	fi
+	if [[ -n "${AM_WEBHOOK_SRC}" ]]; then
+		python3 "${ALERTMANAGER_INSPECTOR_PY}" \
+			--render-slack-secret \
+			--webhook-file "${AM_WEBHOOK_SRC}" \
+			--alertmanager-out "${WORKDIR}/alertmanager-slack.yml" \
+			--secret-out "${WORKDIR}/alertmanager-receiver-secret.json" \
+			--secret-name alertmanager-receiver-config \
+			--namespace "${NS}" >/dev/null
+		chmod 600 "${WORKDIR}/alertmanager-slack.yml" "${WORKDIR}/alertmanager-receiver-secret.json"
+		kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "${WORKDIR}/alertmanager-receiver-secret.json" >/dev/null
+		rm -f "${WORKDIR}/alertmanager-receiver-secret.json" "${WORKDIR}/alertmanager-slack-webhook.url"
+		ALERTMANAGER_SLACK_PROVISIONED="true"
+	fi
+
 	ALERTMANAGER_CONFIG_SRC="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml"
 	ALERTMANAGER_CONFIG_ORIGIN="repo-local-default"
+	REQUIRE_ALERTMANAGER_RECEIVER="${EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER:-false}"
 	if [[ -n "${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET:-}" ]]; then
 		if [[ ! "${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
 			printf 'invalid EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET name\n' >&2
@@ -573,9 +605,14 @@ if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 		chmod 600 "${WORKDIR}/alertmanager-secret.yml"
 		ALERTMANAGER_CONFIG_SRC="${WORKDIR}/alertmanager-secret.yml"
 		ALERTMANAGER_CONFIG_ORIGIN="k8s-secret:${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET}"
+		REQUIRE_ALERTMANAGER_RECEIVER="true"
 	elif [[ -f "${HOME_APP_DIR}/alertmanager.yml" ]]; then
 		ALERTMANAGER_CONFIG_SRC="${HOME_APP_DIR}/alertmanager.yml"
 		ALERTMANAGER_CONFIG_ORIGIN="host-override"
+	elif [[ "${ALERTMANAGER_SLACK_PROVISIONED}" == "true" ]]; then
+		ALERTMANAGER_CONFIG_SRC="${WORKDIR}/alertmanager-slack.yml"
+		ALERTMANAGER_CONFIG_ORIGIN="k8s-secret:alertmanager-receiver-config"
+		REQUIRE_ALERTMANAGER_RECEIVER="true"
 	else
 		default_am_secret_b64="$(kc get secret alertmanager-receiver-config -o 'jsonpath={.data.alertmanager\.yml}' 2>/dev/null || true)"
 		if [[ -n "${default_am_secret_b64}" ]]; then
@@ -583,13 +620,14 @@ if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 			chmod 600 "${WORKDIR}/alertmanager-secret.yml"
 			ALERTMANAGER_CONFIG_SRC="${WORKDIR}/alertmanager-secret.yml"
 			ALERTMANAGER_CONFIG_ORIGIN="k8s-secret:alertmanager-receiver-config"
+			REQUIRE_ALERTMANAGER_RECEIVER="true"
 		fi
 	fi
 	ALERTMANAGER_RECEIVER_STATUS="$(python3 "${ALERTMANAGER_INSPECTOR_PY}" "${ALERTMANAGER_CONFIG_SRC}")"
 	if [[ "${ALERTMANAGER_RECEIVER_STATUS}" != "configured" ]]; then
 		printf 'WARNING: alertmanager config (%s) has no external notification receiver (%s); Prometheus alerts will be dropped\n' \
 			"${ALERTMANAGER_CONFIG_ORIGIN}" "${ALERTMANAGER_RECEIVER_STATUS}" >&2
-		if [[ "${EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER:-false}" == "true" ]]; then
+		if [[ "${REQUIRE_ALERTMANAGER_RECEIVER}" == "true" ]]; then
 			printf 'ERROR: EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER=true blocks deploying a null-only Alertmanager config\n' >&2
 			exit 1
 		fi

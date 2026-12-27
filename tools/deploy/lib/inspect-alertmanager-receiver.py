@@ -1,20 +1,39 @@
 #!/usr/bin/env python3
-"""Inspect an Alertmanager YAML file and classify its root receiver status.
+"""Inspect an Alertmanager YAML file and synthesize Slack receiver Secrets.
 
-Prints "configured" when the top-level route.receiver maps to a receiver with at
-least one non-empty external notification integration block, or "null_only"
-otherwise. Uses only Python stdlib so it runs cleanly on the homeserver host
-without third-party YAML packages.
+Default mode prints "configured" when the top-level route.receiver maps to a
+receiver with at least one non-empty external notification integration block,
+or "null_only" otherwise.
+
+With `--render-slack-secret`, validates an HTTPS Slack webhook URL from a
+mode-0600 regular file (never echoing the secret), synthesizes a severity-routed
+Alertmanager YAML config (`send_resolved: true`) and an Opaque Kubernetes Secret
+JSON manifest (`alertmanager-receiver-config`), and verifies the synthesized
+config evaluates to "configured". Uses only Python stdlib so it runs cleanly on
+the homeserver host without third-party YAML packages.
 """
 
+import argparse
+import ipaddress
+import json
+import os
 from pathlib import Path
 import re
 import sys
+from urllib.parse import urlsplit
 
 INTEGRATION_RE = re.compile(
     r"^(?:email|webhook|slack|pagerduty|opsgenie|wechat|victorops|pushover|"
     r"sns|telegram|discord|webex|msteams|msteamsv2|jira|rocketchat)_configs\s*:(.*)$"
 )
+# Safety limit: incoming webhook URLs are short (<512B); cap file read to fail closed.
+MAX_WEBHOOK_FILE_BYTES = 4096
+HOSTNAME_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+K8S_SECRET_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
+K8S_NAMESPACE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+FORBIDDEN_URL_CHARS_RE = re.compile(r'[\s\x00-\x1f\x7f"\'\\<>`]')
 
 
 def strip_comment(line: str) -> str:
@@ -158,7 +177,182 @@ def inspect_alertmanager_receiver(config_path: Path) -> str:
     return "configured" if configured else "null_only"
 
 
+def validate_slack_webhook_url(raw_value: str) -> str:
+    """Validate an HTTPS Slack webhook URL fail-closed without echoing it."""
+    url = raw_value.rstrip("\r\n")
+    if not url:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL is empty")
+    if len(url) > MAX_WEBHOOK_FILE_BYTES:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL exceeds size limit")
+    if FORBIDDEN_URL_CHARS_RE.search(url):
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL contains whitespace, control, or quote characters")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https":
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL must use https scheme")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL must not embed userinfo credentials")
+    if parsed.fragment:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL must not contain a fragment")
+    hostname = (parsed.hostname or "").lower()
+    if not hostname or not HOSTNAME_RE.match(hostname):
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL hostname must be a public multi-label DNS name")
+    try:
+        ipaddress.ip_address(hostname)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL must not target an IP literal")
+    if hostname.endswith((".local", ".internal", ".localhost")):
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL must not target a local/internal domain")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL port is invalid") from exc
+    if port is not None and port != 443:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL port must be 443 when specified")
+    if not parsed.path or parsed.path == "/" or ".." in parsed.path.split("/"):
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_INVALID: webhook URL must include a non-root path without traversal")
+    return url
+
+
+def read_regular_webhook_file(webhook_path: Path) -> str:
+    if webhook_path.is_symlink() or not webhook_path.is_file():
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_FILE: webhook file must be a regular non-symlink file")
+    st = webhook_path.lstat()
+    if st.st_size == 0 or st.st_size > MAX_WEBHOOK_FILE_BYTES:
+        raise ValueError("E_ALERTMANAGER_WEBHOOK_FILE: webhook file is empty or exceeds size limit")
+    raw = webhook_path.read_text(encoding="utf-8")
+    return validate_slack_webhook_url(raw)
+
+
+def render_slack_alertmanager_yaml(webhook_url: str) -> str:
+    valid_url = validate_slack_webhook_url(webhook_url)
+    quoted_url = json.dumps(valid_url)
+    return (
+        "templates:\n"
+        "  - /etc/alertmanager/templates/*.tmpl\n"
+        "\n"
+        "route:\n"
+        "  receiver: operations-slack\n"
+        '  group_by: ["alertname", "service", "job"]\n'
+        "  group_wait: 30s\n"
+        "  group_interval: 5m\n"
+        "  repeat_interval: 3h\n"
+        "  routes:\n"
+        "    - receiver: operations-slack-critical\n"
+        "      matchers:\n"
+        "        - severity = critical\n"
+        "      group_wait: 10s\n"
+        "      group_interval: 2m\n"
+        "      repeat_interval: 1h\n"
+        "    - receiver: operations-slack\n"
+        "      matchers:\n"
+        "        - severity = warning\n"
+        "      group_wait: 30s\n"
+        "      group_interval: 5m\n"
+        "      repeat_interval: 3h\n"
+        "\n"
+        "inhibit_rules:\n"
+        "  - source_matchers:\n"
+        "      - severity = critical\n"
+        "    target_matchers:\n"
+        "      - severity = warning\n"
+        '    equal: ["alertname", "service", "job"]\n'
+        "\n"
+        "receivers:\n"
+        "  - name: operations-slack\n"
+        "    slack_configs:\n"
+        f"      - api_url: {quoted_url}\n"
+        "        send_resolved: true\n"
+        "        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity | default \"warning\" }})'\n"
+        "        text: |-\n"
+        "          {{ range .Alerts }}*{{ .Labels.alertname }}* [{{ .Labels.severity | default \"warning\" }}]\n"
+        "          {{ .Annotations.summary }}{{ if .Annotations.description }}\n"
+        "          {{ .Annotations.description }}{{ end }}{{ if .Annotations.runbook_url }}\n"
+        "          Runbook: {{ .Annotations.runbook_url }}{{ end }}\n"
+        "          {{ end }}\n"
+        "  - name: operations-slack-critical\n"
+        "    slack_configs:\n"
+        f"      - api_url: {quoted_url}\n"
+        "        send_resolved: true\n"
+        "        title: '[CRITICAL {{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'\n"
+        "        text: |-\n"
+        "          {{ range .Alerts }}*{{ .Labels.alertname }}* [critical]\n"
+        "          {{ .Annotations.summary }}{{ if .Annotations.description }}\n"
+        "          {{ .Annotations.description }}{{ end }}{{ if .Annotations.runbook_url }}\n"
+        "          Runbook: {{ .Annotations.runbook_url }}{{ end }}\n"
+        "          {{ end }}\n"
+    )
+
+
+def write_private_text(path: Path, content: str) -> None:
+    if path.is_symlink():
+        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: refusing to write through symlink: {path.name}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(str(path), flags, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        handle = os.fdopen(fd, "w", encoding="utf-8")
+    except Exception:
+        os.close(fd)
+        raise
+    with handle:
+        handle.write(content)
+
+
+def handle_render_slack_secret(args: argparse.Namespace) -> int:
+    if not K8S_SECRET_NAME_RE.match(args.secret_name):
+        sys.stderr.write("E_ALERTMANAGER_SECRET_NAME: invalid Kubernetes Secret name\n")
+        return 2
+    if not K8S_NAMESPACE_RE.match(args.namespace):
+        sys.stderr.write("E_ALERTMANAGER_NAMESPACE: invalid Kubernetes namespace\n")
+        return 2
+    try:
+        webhook_url = read_regular_webhook_file(Path(args.webhook_file))
+        am_yaml = render_slack_alertmanager_yaml(webhook_url)
+        am_out = Path(args.alertmanager_out)
+        write_private_text(am_out, am_yaml)
+        status = inspect_alertmanager_receiver(am_out)
+        if status != "configured":
+            sys.stderr.write(f"E_ALERTMANAGER_SYNTHESIS_INVALID: expected configured, got {status}\n")
+            return 1
+        secret_obj = {
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": {
+                "name": args.secret_name,
+                "namespace": args.namespace,
+                "labels": {
+                    "app.kubernetes.io/name": "alertmanager",
+                    "app.kubernetes.io/component": "monitoring",
+                    "app.kubernetes.io/part-of": "easysubway",
+                },
+            },
+            "type": "Opaque",
+            "stringData": {
+                "alertmanager.yml": am_yaml,
+            },
+        }
+        write_private_text(Path(args.secret_out), json.dumps(secret_obj, indent=2) + "\n")
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
+    print("configured")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) >= 2 and argv[1] == "--render-slack-secret":
+        parser = argparse.ArgumentParser(prog="inspect-alertmanager-receiver.py --render-slack-secret")
+        parser.add_argument("--webhook-file", required=True)
+        parser.add_argument("--alertmanager-out", required=True)
+        parser.add_argument("--secret-out", required=True)
+        parser.add_argument("--secret-name", default="alertmanager-receiver-config")
+        parser.add_argument("--namespace", default="easysubway")
+        parsed = parser.parse_args(argv[2:])
+        return handle_render_slack_secret(parsed)
     if len(argv) != 2:
         sys.stderr.write("usage: inspect-alertmanager-receiver.py <alertmanager.yml>\n")
         return 2

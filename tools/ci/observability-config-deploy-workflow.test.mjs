@@ -172,3 +172,16 @@ test("Platform CI가 새 계약 테스트와 k3s 관측 스크립트 구문 검�
     "node --test tools/ci/observability-config-deploy-workflow.test.mjs",
   ]) assert.ok(ci.includes(command), command);
 });
+
+test("homeserver-k3s DEPLOY 단계는 Slack webhook 시크릿을 mode-0600 임시 파일로만 전달하고 종료 시 원격/로컬 파일을 정리한다", () => {
+  const deployStep = k3sJob.slice(k3sJob.indexOf("- name: Deploy k3s observability config over Tailscale SSH"));
+  assert.match(deployStep, /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/u);
+  assert.match(deployStep, /SLACK_SECURITY_WEBHOOK_URL: \$\{\{ secrets\.SLACK_SECURITY_WEBHOOK_URL \}\}/u);
+  assert.match(deployStep, /umask 077/u);
+  assert.match(deployStep, /chmod 600 "\$\{LOCAL_AM_WEBHOOK\}"/u);
+  assert.match(deployStep, /trap cleanup_remote EXIT/u);
+  assert.match(deployStep, /EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="\$\{AM_SLACK_WEBHOOK_FILE\}"/u);
+  // Slack webhook 값은 SSH 위치 인자나 echo로 전달하지 않는다.
+  assert.doesNotMatch(deployStep, /sh_quote "\$\{ALERTMANAGER_SLACK_WEBHOOK_URL\}"/u);
+  assert.doesNotMatch(deployStep, /echo[^\n]*SLACK_.*WEBHOOK_URL/u);
+});
