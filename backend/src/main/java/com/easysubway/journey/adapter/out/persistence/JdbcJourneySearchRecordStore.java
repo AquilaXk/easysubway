@@ -20,6 +20,25 @@ public class JdbcJourneySearchRecordStore implements JourneySearchRecordStore {
 
 	static final int DELETE_BATCH_SIZE = 1_000;
 	private static final int MAX_DELETE_BATCHES = 100;
+	private static final String POSTGRESQL_PURGE_RECORDED_BEFORE_SQL = """
+		DELETE FROM journey_v3_search_records
+		WHERE record_id IN (
+			SELECT record_id
+			FROM journey_v3_search_records
+			WHERE recorded_on < ?
+			LIMIT ?
+			FOR UPDATE SKIP LOCKED
+		)
+		""";
+	private static final String H2_PURGE_RECORDED_BEFORE_SQL = """
+		DELETE FROM journey_v3_search_records
+		WHERE record_id IN (
+			SELECT record_id
+			FROM journey_v3_search_records
+			WHERE recorded_on < ?
+			LIMIT ?
+		)
+		""";
 
 	private final JdbcTemplate jdbcTemplate;
 
@@ -68,17 +87,10 @@ public class JdbcJourneySearchRecordStore implements JourneySearchRecordStore {
 	}
 
 	int purgeRecordedBefore(LocalDate cutoff, int batchSize, int maxBatches) {
-		return JdbcDatabaseDialect.deleteInBatches(
+		return JdbcDatabaseDialect.deleteInBatchesForDialect(
 			jdbcTemplate,
-			"""
-				DELETE FROM journey_v3_search_records
-				WHERE record_id IN (
-					SELECT record_id
-					FROM journey_v3_search_records
-					WHERE recorded_on < ?
-					LIMIT ?
-				)
-				""",
+			POSTGRESQL_PURGE_RECORDED_BEFORE_SQL,
+			H2_PURGE_RECORDED_BEFORE_SQL,
 			batchSize,
 			maxBatches,
 			cutoff

@@ -575,6 +575,73 @@ class JdbcFacilityReportRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("개인정보 파기는 지정된 배치 크기로 여러 번 나누어 상한까지 처리한다")
+	void purgePersonalDataCreatedBeforeProcessesMultipleBatches() {
+		repository.saveReport(submittedReport("report-batch-1", "anonymous-user-1", 6));
+		repository.saveReport(submittedReport("report-batch-2", "anonymous-user-2", 7));
+		repository.saveReport(submittedReport("report-batch-3", "anonymous-user-3", 8));
+		repository.saveReport(submittedReport("report-batch-keep", "anonymous-user-4", 10));
+
+		int purged = JdbcFacilityReportPrivacyPurger.purgePersonalDataCreatedBefore(
+			jdbcTemplate,
+			objectKey -> { },
+			LocalDateTime.of(2026, 6, 17, 9, 0),
+			2,
+			10
+		);
+
+		assertThat(purged).isEqualTo(3);
+		assertThat(repository.loadReport("report-batch-1").orElseThrow().userId())
+			.isEqualTo(FacilityReport.ANONYMIZED_USER_ID);
+		assertThat(repository.loadReport("report-batch-2").orElseThrow().userId())
+			.isEqualTo(FacilityReport.ANONYMIZED_USER_ID);
+		assertThat(repository.loadReport("report-batch-3").orElseThrow().userId())
+			.isEqualTo(FacilityReport.ANONYMIZED_USER_ID);
+		assertThat(repository.loadReport("report-batch-keep").orElseThrow().userId())
+			.isEqualTo("anonymous-user-4");
+	}
+
+	@Test
+	@DisplayName("개인정보 파기는 썸네일 객체만 있는 신고도 삭제하고 사진 없는 신고는 빈 키를 건너뛴다")
+	void purgePersonalDataCreatedBeforeDeletesThumbnailPhotoAndSkipsBlankObjectKeys() {
+		var deletedKeys = new ArrayList<String>();
+		repository = new JdbcFacilityReportRepository(jdbcTemplate, deletedKeys::add);
+		var reportWithThumbOnly = new FacilityReport(
+			"report-thumb-only",
+			"PUBTHUMB1",
+			"anonymous-user-thumb",
+			"station-sangnoksu",
+			"facility-elevator-1",
+			FacilityReportType.BROKEN,
+			"엘리베이터 멈춤",
+			"elevator.jpg",
+			"image/jpeg",
+			null,
+			"facility-reports/report-thumb-only/thumb.jpg",
+			null,
+			null,
+			new BigDecimal("37.3123450"),
+			new BigDecimal("126.9876540"),
+			null,
+			FacilityReportStatus.SUBMITTED,
+			LocalDateTime.of(2026, 6, 17, 7, 0),
+			null,
+			null,
+			null,
+			null
+		);
+		repository.saveReport(reportWithThumbOnly);
+
+		int firstPurged = repository.purgePersonalDataCreatedBefore(LocalDateTime.of(2026, 6, 17, 9, 0));
+		int secondPurged = repository.purgePersonalDataCreatedBefore(LocalDateTime.of(2026, 6, 17, 9, 0));
+
+		assertThat(firstPurged).isEqualTo(1);
+		assertThat(secondPurged).isZero();
+		assertThat(deletedKeys).containsExactly("facility-reports/report-thumb-only/thumb.jpg");
+		assertThat(repository.loadReport("report-thumb-only").orElseThrow().photoThumbnailObjectKey()).isNull();
+	}
+
+	@Test
 	@DisplayName("과거 익명 신고도 보관 상한이 지나면 남아 있는 개인정보를 파기한다")
 	void purgePersonalDataCreatedBeforeClearsLegacyAnonymizedReportPersonalData() {
 		var legacyReport = submittedReport("report-legacy", "legacy-guest", 8);

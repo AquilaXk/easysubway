@@ -77,6 +77,24 @@ public enum JdbcDatabaseDialect {
 	}
 
 	/**
+	 * Selects PostgreSQL or H2 SQL for the current connection dialect and runs batched updates/deletes
+	 * in independent per-batch transactions ({@code REQUIRES_NEW}).
+	 */
+	public static int deleteInBatchesForDialect(
+		JdbcTemplate jdbcTemplate,
+		String postgresqlSql,
+		String h2Sql,
+		int batchSize,
+		int maxBatches,
+		Object... prefixArgs
+	) {
+		JdbcDatabaseDialect dialect = detect(jdbcTemplate);
+		String sql = dialect == POSTGRESQL ? postgresqlSql : h2Sql;
+		TransactionTemplate batchTx = perBatchTransactionTemplate(jdbcTemplate);
+		return deleteInBatchTransactions(jdbcTemplate, batchTx, sql, batchSize, maxBatches, prefixArgs);
+	}
+
+	/**
 	 * 각 삭제 배치를 독립 트랜잭션({@code REQUIRES_NEW} 또는 제공된 {@link TransactionTemplate})으로 커밋해
 	 * 대량 보관 기한 정리 중 긴 락 보유와 MVCC 팽창을 피한다.
 	 */

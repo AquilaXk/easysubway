@@ -22,6 +22,25 @@ public class JdbcErrorEventRepository implements ErrorEventRepository {
 
 	static final int DELETE_BATCH_SIZE = 1_000;
 	private static final int MAX_DELETE_BATCHES = 100;
+	private static final String POSTGRESQL_DELETE_OLDER_THAN_SQL = """
+		DELETE FROM error_events
+		WHERE id IN (
+			SELECT id
+			FROM error_events
+			WHERE last_occurred_at < ?
+			LIMIT ?
+			FOR UPDATE SKIP LOCKED
+		)
+		""";
+	private static final String H2_DELETE_OLDER_THAN_SQL = """
+		DELETE FROM error_events
+		WHERE id IN (
+			SELECT id
+			FROM error_events
+			WHERE last_occurred_at < ?
+			LIMIT ?
+		)
+		""";
 
 	private final JdbcTemplate jdbcTemplate;
 	private volatile JdbcDatabaseDialect databaseDialect;
@@ -174,17 +193,10 @@ public class JdbcErrorEventRepository implements ErrorEventRepository {
 	}
 
 	int deleteOlderThan(Instant cutoffExclusive, int batchSize, int maxBatches) {
-		return JdbcDatabaseDialect.deleteInBatches(
+		return JdbcDatabaseDialect.deleteInBatchesForDialect(
 			jdbcTemplate,
-			"""
-				DELETE FROM error_events
-				WHERE id IN (
-					SELECT id
-					FROM error_events
-					WHERE last_occurred_at < ?
-					LIMIT ?
-				)
-				""",
+			POSTGRESQL_DELETE_OLDER_THAN_SQL,
+			H2_DELETE_OLDER_THAN_SQL,
 			batchSize,
 			maxBatches,
 			timestamp(cutoffExclusive)

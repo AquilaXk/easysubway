@@ -131,6 +131,10 @@
     {
       "file": "V95__performance_operational_indexes.sql",
       "sha256": "74c31f047c30e28af6f9d68f9a6da70c77b004052883b6d8251923dac7e84b5c"
+    },
+    {
+      "file": "V96__facility_reports_privacy_purge_index.sql",
+      "sha256": "266aaa0f317772629a1d5eb083793d3e6bfee96dcda1554e0de46d1e7b8d4c2a"
     }
   ],
   "allowlist": [
@@ -224,6 +228,13 @@
       "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
       "expiresAt": "2030-01-01T00:00:00.000Z",
       "sha256": "74c31f047c30e28af6f9d68f9a6da70c77b004052883b6d8251923dac7e84b5c"
+    },
+    {
+      "file": "V96__facility_reports_privacy_purge_index.sql",
+      "reason": "facility_reports 개인정보 배치 정리(created_at < ? WHERE user_id <> 'deleted-user')를 위한 순수 additive 부분 인덱스를 CONCURRENTLY로 생성한다. WHERE 부분 인덱스 구문은 DDL 게이트 분류기가 지원하지 않지만 테이블·데이터·기존 인덱스를 변경하지 않는다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "266aaa0f317772629a1d5eb083793d3e6bfee96dcda1554e0de46d1e7b8d4c2a"
     }
   ]
 }

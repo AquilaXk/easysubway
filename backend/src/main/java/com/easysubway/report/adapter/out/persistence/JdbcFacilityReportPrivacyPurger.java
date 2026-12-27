@@ -1,5 +1,6 @@
 package com.easysubway.report.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.report.application.port.out.DeleteFacilityReportPhotoPort;
 import com.easysubway.report.domain.FacilityReport;
 import java.sql.ResultSet;
@@ -14,6 +15,44 @@ final class JdbcFacilityReportPrivacyPurger {
 
 	private static final Logger log = LoggerFactory.getLogger(JdbcFacilityReportPrivacyPurger.class);
 	private static final int PHOTO_DELETION_RETRY_BATCH_SIZE = 100;
+	// 휴리스틱 상수: 일배치 PII 정리 시 단일 트랜잭션 락 보유와 MVCC 팽창을 막는 배치 크기·상한.
+	static final int PII_PURGE_BATCH_SIZE = 500;
+	private static final int PII_PURGE_MAX_BATCHES = 100;
+
+	private static final String PURGE_PII_SQL_PREFIX = """
+		UPDATE facility_reports
+		SET user_id = ?,
+			description = ?,
+			photo_file_name = NULL,
+			photo_content_type = NULL,
+			photo_sha256 = NULL,
+			photo_size_bytes = NULL,
+			latitude = NULL,
+			longitude = NULL,
+			client_submission_id = NULL,
+			receipt_token_hash = NULL
+		WHERE report_id IN (
+			SELECT report_id
+			FROM facility_reports
+			WHERE created_at < ?
+				AND (
+					user_id <> ?
+					OR description IS NULL
+					OR description <> ?
+					OR photo_file_name IS NOT NULL
+					OR photo_content_type IS NOT NULL
+					OR photo_sha256 IS NOT NULL
+					OR photo_size_bytes IS NOT NULL
+					OR latitude IS NOT NULL
+					OR longitude IS NOT NULL
+					OR client_submission_id IS NOT NULL
+					OR receipt_token_hash IS NOT NULL
+				)
+			ORDER BY created_at ASC, report_id ASC
+			LIMIT ?
+		""";
+	private static final String POSTGRESQL_PURGE_PII_SQL = PURGE_PII_SQL_PREFIX + "\tFOR UPDATE SKIP LOCKED\n)\n";
+	private static final String H2_PURGE_PII_SQL = PURGE_PII_SQL_PREFIX + ")\n";
 
 	private JdbcFacilityReportPrivacyPurger() {
 	}
@@ -52,34 +91,28 @@ final class JdbcFacilityReportPrivacyPurger {
 		DeleteFacilityReportPhotoPort deleteFacilityReportPhotoPort,
 		LocalDateTime cutoff
 	) {
-		int purgedCount = jdbcTemplate.update(
-			"""
-				UPDATE facility_reports
-				SET user_id = ?,
-					description = ?,
-					photo_file_name = NULL,
-					photo_content_type = NULL,
-					photo_sha256 = NULL,
-					photo_size_bytes = NULL,
-					latitude = NULL,
-					longitude = NULL,
-					client_submission_id = NULL,
-					receipt_token_hash = NULL
-				WHERE created_at < ?
-					AND (
-						user_id <> ?
-						OR description IS NULL
-						OR description <> ?
-						OR photo_file_name IS NOT NULL
-						OR photo_content_type IS NOT NULL
-						OR photo_sha256 IS NOT NULL
-						OR photo_size_bytes IS NOT NULL
-						OR latitude IS NOT NULL
-						OR longitude IS NOT NULL
-						OR client_submission_id IS NOT NULL
-						OR receipt_token_hash IS NOT NULL
-					)
-				""",
+		return purgePersonalDataCreatedBefore(
+			jdbcTemplate,
+			deleteFacilityReportPhotoPort,
+			cutoff,
+			PII_PURGE_BATCH_SIZE,
+			PII_PURGE_MAX_BATCHES
+		);
+	}
+
+	static int purgePersonalDataCreatedBefore(
+		JdbcTemplate jdbcTemplate,
+		DeleteFacilityReportPhotoPort deleteFacilityReportPhotoPort,
+		LocalDateTime cutoff,
+		int batchSize,
+		int maxBatches
+	) {
+		int purgedCount = JdbcDatabaseDialect.deleteInBatchesForDialect(
+			jdbcTemplate,
+			POSTGRESQL_PURGE_PII_SQL,
+			H2_PURGE_PII_SQL,
+			batchSize,
+			maxBatches,
 			FacilityReport.ANONYMIZED_USER_ID,
 			JdbcFacilityReportSqlSupport.DELETED_DESCRIPTION,
 			cutoff,
