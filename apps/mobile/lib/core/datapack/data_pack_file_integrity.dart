@@ -200,9 +200,6 @@ File packVerificationStampFile(File packFile) {
 Future<PackVerificationStamp?> readPackVerificationStamp(File packFile) async {
   final stampFile = packVerificationStampFile(packFile);
   await restoreReplacedTarget(stampFile);
-  if (!stampFile.existsSync()) {
-    return null;
-  }
   try {
     return PackVerificationStamp.tryParse(await stampFile.readAsString());
   } on FileSystemException {

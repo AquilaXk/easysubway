@@ -127,6 +127,7 @@ void main() {
       startupOrder.add('workManager:start');
       await workManagerGate.future;
       startupOrder.add('workManager:done');
+      throw StateError('test workmanager error');
     };
     app.debugMainAlarmRestorer = (_) async {
       startupOrder.add('alarmRestore');
@@ -169,10 +170,14 @@ void main() {
       startupOrder,
       containsAllInOrder(['runApp', 'workManager:done', 'widgetStartup']),
     );
-    expect(reportedErrors, hasLength(1));
-    expect(reportedErrors.single.exception, same(startupError));
+    expect(reportedErrors, hasLength(2));
     expect(
-      reportedErrors.single.context?.toDescription(),
+      reportedErrors.first.context?.toDescription(),
+      '백그라운드 작업 관리자 초기화 중 예외가 발생했습니다.',
+    );
+    expect(reportedErrors.last.exception, same(startupError));
+    expect(
+      reportedErrors.last.context?.toDescription(),
       '홈 위젯 초기화 중 예외가 발생했습니다.',
     );
     final lifecycle = root as AppBootstrapLifecycle;

@@ -685,13 +685,16 @@ void main() {
       );
       addTearDown(localAssets.resetForTest);
 
-      Widget themedView(Brightness brightness) => Theme(
+      Widget themedView(
+        Brightness brightness, {
+        String? attribution = '출처 표기',
+      }) => Theme(
         data: ThemeData(brightness: brightness),
         child: _view(
           localAssets,
           region: '광주',
           camera: _smallCamera,
-          attributionText: '출처 표기',
+          attributionText: attribution,
         ),
       );
 
@@ -733,6 +736,7 @@ void main() {
         ),
         findsNothing,
       );
+      await tester.pumpWidget(themedView(Brightness.dark, attribution: null));
       await pumpUntilQuiet(tester, localAssets);
     },
   );

@@ -192,13 +192,32 @@ void main() {
       expect(installedPackBaselineFile(file).existsSync(), isFalse);
     });
 
-    test('스탬프 파일이 디렉터리면 FileSystemException을 흡수하고 null을 반환한다', () async {
+    test('스탬프 경로가 디렉터리면 읽기 실패와 쓰기 실패 임시파일 정리를 안전하게 처리한다', () async {
       final dir = await Directory.systemTemp.createTemp('easysubway-stamp-fs-');
       addTearDown(() => dir.delete(recursive: true));
       final file = File(p.join(dir.path, 'pack.sqlite'));
-      await Directory(packVerificationStampFile(file).path).create();
+      await file.writeAsBytes(const [1, 2, 3], flush: true);
+      final stampDir = Directory(packVerificationStampFile(file).path);
+      await stampDir.create();
 
       expect(await readPackVerificationStamp(file), isNull);
+      await expectLater(
+        writePackVerificationStamp(
+          file,
+          const PackVerificationStamp(
+            sizeBytes: 3,
+            mtimeMs: 1,
+            sha256: '',
+            schemaVersion: catalogDatabaseSchemaVersion,
+          ),
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      final leftovers = dir
+          .listSync()
+          .where((entity) => entity.path.endsWith('.installing'))
+          .toList();
+      expect(leftovers, isEmpty);
     });
   });
 
@@ -285,10 +304,19 @@ void main() {
         p.join(dir.path, 'datapacks', 'nationwide.sqlite'),
       );
       final originalStat = targetFile.statSync();
-      // 파일 크기와 mtime을 원본과 동일하게 맞춘 채 SQLite 헤더를 손상시킨다.
-      final corrupted = Uint8List(originalStat.size);
-      await targetFile.writeAsBytes(corrupted, flush: true);
-      await targetFile.setLastModified(originalStat.modified);
+      final sqliteSha = sha256.convert(sqliteBytes).toString();
+      // 파일 내용을 손상시킨 뒤 동일 stat으로 스탬프를 맞춰 fast-open 내부 열기 오류 폴백을 검증한다.
+      await targetFile.writeAsBytes(Uint8List(originalStat.size), flush: true);
+      final corruptStat = targetFile.statSync();
+      await writePackVerificationStamp(
+        targetFile,
+        PackVerificationStamp(
+          sizeBytes: corruptStat.size,
+          mtimeMs: corruptStat.modified.millisecondsSinceEpoch,
+          sha256: sqliteSha,
+          schemaVersion: catalogDatabaseSchemaVersion,
+        ),
+      );
 
       final recoveryOpener = CatalogDatabaseOpener(
         databaseDirectory: dir,
@@ -304,6 +332,27 @@ void main() {
       expect(recoveryOpener.openedWithFastOpenStamp, isFalse);
       expect(recoveryOpener.debugSha256Count, 1);
       expect(bundle.assetLoadCount, 2);
+    });
+
+    test('스탬프 기록 중 FileSystemException이 나도 열기를 막지 않는다', () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'easysubway-bundled-stamp-fail-',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      final sqliteBytes = await _createValidCatalogSqliteBytes();
+      final bundle = _buildFakeBundle(sqliteBytes);
+      final datapackDir = Directory(p.join(dir.path, 'datapacks'));
+      await datapackDir.create(recursive: true);
+      final targetFile = File(p.join(datapackDir.path, 'nationwide.sqlite'));
+      await Directory(packVerificationStampFile(targetFile).path).create();
+
+      final opener = CatalogDatabaseOpener(
+        databaseDirectory: dir,
+        assetBundle: bundle,
+      );
+      final db = await opener.open();
+      await db.close();
+      expect(opener.openedBundledDataPack, isTrue);
     });
 
     test('번들 DB가 구제 DDL로 수정되면 기존 스탬프를 폐기한다', () async {
@@ -460,7 +509,17 @@ void main() {
         Uint8List(originalStat.size),
         flush: true,
       );
-      await installed.packFile.setLastModified(originalStat.modified);
+      final corruptStat = installed.packFile.statSync();
+      await writePackVerificationStamp(
+        installed.packFile,
+        PackVerificationStamp(
+          sizeBytes: corruptStat.size,
+          mtimeMs: corruptStat.modified.millisecondsSinceEpoch,
+          sha256: installed.digest,
+          schemaVersion: catalogDatabaseSchemaVersion,
+          generation: 5,
+        ),
+      );
 
       final fallbackOpener = CatalogDatabaseOpener(
         databaseDirectory: dir,

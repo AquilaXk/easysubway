@@ -71,21 +71,12 @@ class JourneyMethodChannelIntegrityAttestor
   final int maxAttempts;
 
   JourneyIntegrityPlatform _resolvePlatform() {
-    final target = _platformOverride;
-    if (target != null) {
-      return switch (target) {
-        TargetPlatform.android => JourneyIntegrityPlatform.androidPlayIntegrity,
-        TargetPlatform.iOS => JourneyIntegrityPlatform.iosAppAttest,
-        TargetPlatform.fuchsia ||
-        TargetPlatform.linux ||
-        TargetPlatform.macOS ||
-        TargetPlatform.windows => JourneyIntegrityPlatform.unsupported,
-      };
-    }
-    if (_explicitAndroidChannel) {
-      return JourneyIntegrityPlatform.androidPlayIntegrity;
-    }
-    return switch (defaultTargetPlatform) {
+    final target =
+        _platformOverride ??
+        (_explicitAndroidChannel
+            ? TargetPlatform.android
+            : defaultTargetPlatform);
+    return switch (target) {
       TargetPlatform.android => JourneyIntegrityPlatform.androidPlayIntegrity,
       TargetPlatform.iOS => JourneyIntegrityPlatform.iosAppAttest,
       TargetPlatform.fuchsia ||
