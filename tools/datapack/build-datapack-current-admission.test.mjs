@@ -280,10 +280,12 @@ test("candidate build spec release identity는 wall clock과 workflow run number
     const manifest = await readFile(path.join(output, "current.json"));
     const activePack = JSON.parse(manifest).packs.find((pack) => pack.id === activePackId) ?? JSON.parse(manifest).packs[0];
     const packRelativePath = stagedPackPath(activePack);
+    const sqlitePath = path.join(output, packRelativePath.replace(/\.gz$/, ""));
     return {
       manifest,
       provenance: await readFile(path.join(output, "current.provenance.json")),
-      sqlite: await readFile(path.join(output, packRelativePath.replace(/\.gz$/, ""))),
+      sqlitePath,
+      sqlite: await readFile(sqlitePath),
       gzip: await readFile(path.join(output, packRelativePath)),
     };
   }
@@ -427,7 +429,7 @@ test("candidate build spec release identity는 wall clock과 workflow run number
   for (const key of ["manifest", "provenance", "sqlite", "gzip"]) {
     assert.deepEqual(first[key], second[key], `${key} bytes drifted`);
   }
-  const database = new DatabaseSync(path.join(directory, `first/catalog/${activePackId}-v1.sqlite`), {
+  const database = new DatabaseSync(first.sqlitePath, {
     readOnly: true,
   });
   try {
