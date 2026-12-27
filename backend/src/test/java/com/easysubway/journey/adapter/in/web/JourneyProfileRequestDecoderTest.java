@@ -78,6 +78,8 @@ class JourneyProfileRequestDecoderTest {
 		assertInvalid(temporal("{\"kind\":\"LAST_CONNECTION\",\"serviceDate\":\"2026-09-01\"}")
 			.replace("\"mobilityProfile\":\"STEP_FREE\"", "\"mobilityProfile\":\"NO_STAIRS\"")
 			.replace("\"constraintMode\":\"REQUIRE_STEP_FREE\"", "\"constraintMode\":\"NONE\""));
+		assertInvalid(temporal("null"));
+		assertInvalid(temporal("{\"kind\":123}"));
 	}
 
 	private static JourneyRaptorQuery decode(String json) {

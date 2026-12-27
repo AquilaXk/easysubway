@@ -265,6 +265,28 @@ class RouteSearchDomainCoverageTest {
 		assertThat(new RouteNotFoundException().getMessage()).isEqualTo("연결 가능한 경로를 찾을 수 없습니다.");
 	}
 
+	@Test
+	@DisplayName("RouteStep은 공백·null 메타데이터와 음수·양수 도보 초를 정규화한다")
+	void routeStepNormalizesBlankDefaultsAndWalkSeconds() {
+		var blankDefaults = new RouteStep(
+			1, "transfer", "환승", "환승 이동", "line-1", "1호선", "origin", "destination",
+			3, 120, false, " ", false, " ", " ", " ", null,
+			null, null, null, null, -5, null, null, null, null, null, null
+		);
+		assertThat(blankDefaults.timeSource()).isEqualTo("UNKNOWN");
+		assertThat(blankDefaults.distanceSource()).isEqualTo("UNKNOWN");
+		assertThat(blankDefaults.confidenceLabel()).isEqualTo("확인 필요");
+		assertThat(blankDefaults.reasonCodes()).isEmpty();
+		assertThat(blankDefaults.walkSeconds()).isNull();
+
+		var positiveWalk = new RouteStep(
+			2, "transfer", "환승", "환승 이동", "line-1", "1호선", "origin", "destination",
+			3, 120, false, "STEP_FREE", false, "TIMETABLE", "MEASURED", "높음", List.of("ELEVATOR"),
+			null, null, null, null, 90, null, null, null, null, null, null
+		);
+		assertThat(positiveWalk.walkSeconds()).isEqualTo(90);
+	}
+
 	private static List<String> reasonsFor(MobilityType mobilityType) {
 		return result(mobilityType, RouteSearchStatus.FOUND, List.of()).recommendationReasons();
 	}

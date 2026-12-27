@@ -1,5 +1,10 @@
 package com.easysubway.common.domain;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Objects;
+
 /**
  * 제로-정규식 고정 길이 16진 해시 문자열 검증 유틸리티.
  *
@@ -37,6 +42,16 @@ public final class Sha256Hex {
 	/** 소문자 40자리 Git 커밋 SHA({@code [0-9a-f]{40}}) 여부를 판별한다. */
 	public static boolean isLowercaseHex40(String value) {
 		return value != null && value.length() == GIT_SHA_HEX_LENGTH && isLowercaseHexRange(value, 0, GIT_SHA_HEX_LENGTH);
+	}
+
+	/** 바이트 배열의 소문자 64자리 SHA-256 16진 다이제스트를 계산한다. */
+	public static String digestHex(byte[] bytes) {
+		Objects.requireNonNull(bytes, "bytes");
+		try {
+			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+		} catch (NoSuchAlgorithmException exception) {
+			throw new IllegalStateException("SHA-256 is unavailable", exception);
+		}
 	}
 
 	private static boolean isLowercaseHexRange(String value, int startInclusive, int endExclusive) {

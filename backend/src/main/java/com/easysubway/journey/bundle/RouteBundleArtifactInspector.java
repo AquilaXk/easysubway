@@ -1,5 +1,6 @@
 package com.easysubway.journey.bundle;
 
+import com.easysubway.common.domain.Sha256Hex;
 import com.easysubway.common.json.SharedObjectMappers;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -7,8 +8,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -134,11 +133,7 @@ final class RouteBundleArtifactInspector {
 	}
 
 	private static String sha256(byte[] bytes) {
-		try {
-			return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-		} catch (NoSuchAlgorithmException exception) {
-			throw new IllegalStateException("SHA-256 is unavailable", exception);
-		}
+		return Sha256Hex.digestHex(bytes);
 	}
 
 	private static RouteBundleInspectionException failure(RouteBundleInspectionException.Reason reason) {

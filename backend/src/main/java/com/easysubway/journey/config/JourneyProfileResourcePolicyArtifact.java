@@ -5,11 +5,8 @@ import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.Set;
 
 /** Reads one closed, digest-bound Journey profile resource-policy artifact. */
@@ -104,11 +101,7 @@ public final class JourneyProfileResourcePolicyArtifact {
 	}
 
 	private static String sha256(byte[] bytes) {
-		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-		} catch (NoSuchAlgorithmException exception) {
-			throw new IllegalStateException(exception);
-		}
+		return Sha256Hex.digestHex(bytes);
 	}
 
 	private static IllegalArgumentException invalidArtifact() {

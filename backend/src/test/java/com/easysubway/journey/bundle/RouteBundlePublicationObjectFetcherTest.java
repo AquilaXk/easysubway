@@ -294,6 +294,15 @@ class RouteBundlePublicationObjectFetcherTest {
 		assertTrue(a.toString().contains("bytes=bytes[2]"));
 	}
 
+	@Test
+	void rejectsNonPositiveTimeoutAndMaxTotalBytes() {
+		var client = new StubHttpClient(request -> response(request, 200, request.uri(), Map.of(), new byte[0]));
+		assertThrows(IllegalArgumentException.class, () ->
+			new RouteBundlePublicationObjectFetcher(client, Duration.ZERO, 1024));
+		assertThrows(IllegalArgumentException.class, () ->
+			new RouteBundlePublicationObjectFetcher(client, Duration.ofSeconds(1), 0));
+	}
+
 	private static RouteBundleCurrentKeyVerifier.VerifiedPublicationDescriptorSignature verifiedDescriptor(
 		List<Long> sizes) {
 		var descriptor = mock(RouteBundlePublicationDescriptor.class);

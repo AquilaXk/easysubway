@@ -183,6 +183,23 @@ class JourneyBenchmarkObservationControllerTest {
 			.andExpect(jsonPath("$.reason").value("UNOBSERVABLE"));
 	}
 
+	@Test
+	void rejectsInvalidDepartureModesWithBadRequest() throws Exception {
+		for (String departureJson : List.of(
+			"{\"mode\":\"NOW\",\"extra\":true}",
+			"{\"mode\":\"FUTURE\"}"
+		)) {
+			String body = validRequest().replace(
+				"\"departure\":{\"mode\":\"SCHEDULED\",\n\"requestedAt\":\"2026-08-12T00:01:00Z\"}",
+				"\"departure\":" + departureJson
+			);
+			mockMvc.perform(post(JourneyBenchmarkObservationController.PATH)
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(body))
+				.andExpect(status().isBadRequest());
+		}
+	}
+
 	private static String validRequest() {
 		return """
 			{"requestId":"01K1Y000000000000000000000","originStationId":"station-origin",

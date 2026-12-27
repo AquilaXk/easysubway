@@ -85,7 +85,7 @@ public final class JourneyCandidateCanaryCommandParser {
 				constraintMode,
 				maxTransfers,
 				alternativeCount,
-				() -> false);
+				Boolean.FALSE::booleanValue);
 			return new Command(
 				SCHEMA_VERSION,
 				ARTIFACT_KIND,
