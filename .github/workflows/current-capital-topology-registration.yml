@@ -16,7 +16,7 @@ on:
       - tools/datapack/sources/incheon-line2-train-timetable-*.json
       - tools/datapack/release/capital-topology-reverification-*.json
   schedule:
-    - cron: "5 */2 * * *"
+    - cron: "5 */6 * * *"
   workflow_dispatch:
     inputs:
       recovery_run_id:

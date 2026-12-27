@@ -2,7 +2,7 @@ name: KRIC Current Facility Refresh
 
 on:
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions: {}

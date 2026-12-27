@@ -2,7 +2,7 @@ name: Seoul Current Accessibility Refresh
 
 on:
   schedule:
-    - cron: "31 */2 * * *"
+    - cron: "31 */6 * * *"
   workflow_dispatch:
 
 permissions: {}

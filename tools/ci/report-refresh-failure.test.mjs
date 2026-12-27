@@ -195,7 +195,7 @@ test("every scheduled source refresh workflow reports its own failure summary wi
 
 test("retained Gwangju timetable refresh can be dispatched once for the #860 verification run", () => {
   const yml = workflowText("retained-gwangju-timetable-refresh.yml");
-  assert.match(yml, /^on:\n  schedule:\n    - cron: "43 \*\/2 \* \* \*"\n  workflow_dispatch:\n/mu);
+  assert.match(yml, /^on:\n  schedule:\n    - cron: "43 \*\/6 \* \* \*"\n  workflow_dispatch:\n/mu);
   assert.doesNotMatch(yml, /workflow_dispatch:\n    inputs:/u);
 });
 

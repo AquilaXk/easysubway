@@ -24,7 +24,7 @@ test("트리거: 수도권 topology 활성화 산출 경로와 인천 원천 sna
       "tools/datapack/release/capital-topology-reverification-*.json",
     ],
   });
-  assert.deepEqual(workflow.on.schedule, [{ cron: "5 */2 * * *" }]);
+  assert.deepEqual(workflow.on.schedule, [{ cron: "5 */6 * * *" }]);
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ["recovery_run_id"]);
 });
 

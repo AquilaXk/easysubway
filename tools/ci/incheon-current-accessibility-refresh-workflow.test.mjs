@@ -9,7 +9,7 @@ const workflowPath = path.join(root, ".github/workflows/incheon-current-accessib
 
 test("Incheon current accessibility refresh workflow는 최소 권한·2단계 collect/publish·허용 3경로 커밋·실패 요약을 강제한다", () => {
   const yml = readFileSync(workflowPath, "utf8");
-  assert.match(yml, /\n  schedule:\n    - cron: "37 \*\/2 \* \* \*"\n/u);
+  assert.match(yml, /\n  schedule:\n    - cron: "37 \*\/6 \* \* \*"\n/u);
   assert.match(yml, /\n  workflow_dispatch:\n/u);
   assert.match(yml, /\npermissions: \{\}\n/u);
   assert.match(yml, /\n    if: \$\{\{ github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\) \}\}\n/u);

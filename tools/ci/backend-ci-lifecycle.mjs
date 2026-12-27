@@ -44,11 +44,11 @@ export function validateCiExecutionControl(policy, workflow) {
     policyFail('root identity mismatch');
   }
   exactKeys(policy.events, ['pull_request', 'push', 'workflow_dispatch'], 'events');
-  const prGroup = "${{ github.workflow }}-${{ github.event.repository.full_name }}-pr-${{ github.event.pull_request.number }}";
+  const refGroup = "${{ github.workflow }}-${{ github.ref }}";
   for (const [event, expected] of Object.entries({
-    pull_request: { group: prGroup, cancelInProgress: true },
-    push: { branch: 'main', group: "${{ github.workflow }}-push-${{ github.run_id }}", cancelInProgress: false },
-    workflow_dispatch: { group: "${{ github.workflow }}-workflow_dispatch-${{ github.run_id }}", cancelInProgress: false, operatorOnly: true },
+    pull_request: { group: refGroup, cancelInProgress: true },
+    push: { branch: 'main', group: refGroup, cancelInProgress: true },
+    workflow_dispatch: { group: refGroup, cancelInProgress: true, operatorOnly: true },
   })) {
     exactKeys(policy.events[event], Object.keys(expected), `events.${event}`);
     for (const [key, value] of Object.entries(expected)) {
@@ -79,7 +79,7 @@ export function validateCiExecutionControl(policy, workflow) {
   }
   const pins = { scanner: '9a96bc4d2b09685b6142bcfe25a3dc17cb2d7347', checkout: '3d3c42e5aac5ba805825da76410c181273ba90b1', artifact: 'cf430e030ddbb5b0abf93d22962f4752f3646cd9', sarif: '9b3254085494b55a0f7c4c2b3d2d52cc712ce370' };
   if (policy.osv.disposition !== 'REPLACE_WITH_LOCAL_BOUNDED_EXECUTION' || Object.entries(pins).some(([key, value]) => policy.osv[key] !== value)) policyFail('OSV disposition mismatch');
-  const expectedConcurrency = "concurrency:\n  group: ${{ github.event_name == 'pull_request' && format('{0}-{1}-pr-{2}', github.workflow, github.event.repository.full_name, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.run_id) }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}";
+  const expectedConcurrency = "concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true";
   requireText(workflow, expectedConcurrency);
   requireText(workflow, 'name: Dependency Vulnerability Scan / osv-scan');
   if ((workflow.match(/name: Dependency Vulnerability Scan \/ osv-scan/g) || []).length !== 1) policyFail('required OSV job names mismatch');

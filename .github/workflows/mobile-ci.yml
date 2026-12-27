@@ -6,14 +6,24 @@ on:
     branches: [main]
   push:
     branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "contracts/**"
+      - "tools/ci/**"
+      - "tools/mobile/**"
+      - "tools/release/**"
+      - "tools/lib/**"
+      - ".github/actions/**"
+      - ".github/workflows/mobile-ci.yml"
+      - ".fvmrc"
+      - ".nvmrc"
 
 permissions: {}
 
-# 같은 PR에 새 head가 올라오면 이전 head 검증은 쓸모가 없으므로 PR 실행만 취소한다.
-# main push와 dispatch는 run마다 고유 그룹이라 서로 취소하지 않는다(병합 후 전체 검증 보존).
+# 같은 ref(PR 또는 main)에 새 커밋이 올라오면 이전 검증을 취소해 러너 경합을 줄인다.
 concurrency:
-  group: mobile-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # 무거운 lane(host tests·Android 빌드) 실행 여부를 trusted base의 판정기로 정한다.

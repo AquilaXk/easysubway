@@ -9,7 +9,7 @@ name: Nationwide Candidate Refresh
 # - 보호 admission의 수도권 topology snapshot이 아직 원장에 등록되지 않았으면 기다린다(BLOCKED_BY_PENDING_REGISTRATION).
 on:
   schedule:
-    - cron: "29 */2 * * *"
+    - cron: "29 */6 * * *"
   workflow_dispatch:
     inputs:
       releaseSequence:

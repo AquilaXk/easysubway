@@ -29,7 +29,7 @@ function collectReferencedSecrets(stepList) {
 
 test("트리거: 2시간마다 정기 폴링과 사람 dispatch(2인 역할 입력 유지), push 트리거는 없다", () => {
   assert.deepEqual(Object.keys(workflow.on), ["schedule", "workflow_dispatch"]);
-  assert.deepEqual(workflow.on.schedule, [{ cron: "29 */2 * * *" }]);
+  assert.deepEqual(workflow.on.schedule, [{ cron: "29 */6 * * *" }]);
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ["releaseSequence", "requestedBy", "approvedBy"]);
 });
 

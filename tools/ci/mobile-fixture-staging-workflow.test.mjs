@@ -390,11 +390,11 @@ test("CI는 browser-dependent required tests 전에 pinned Chrome runtime을 제
   assert.equal([...contracts.matchAll(/== "success" \]\]/gu)].length, contractJobIds.length);
 });
 
-test("CI는 PR 실행만 새 head에서 취소하고 main push·dispatch는 취소하지 않는다", () => {
+test("CI는 ref 단위 concurrency 그룹으로 이전 중복 실행을 취소한다", () => {
   const ci = readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8");
   assert.match(
     ci,
-    /^concurrency:\n  group: data-ci-\$\{\{ github\.event_name == 'pull_request' && format\('pr-\{0\}', github\.event\.pull_request\.number\) \|\| github\.run_id \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m,
+    /^concurrency:\n  group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true$/m,
   );
 });
 

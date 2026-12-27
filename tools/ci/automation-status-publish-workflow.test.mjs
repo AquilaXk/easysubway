@@ -22,7 +22,7 @@ function stepBody(name) {
 }
 
 test("게시는 매시 정기 실행과 발행·RC 체인 완료, 사람 dispatch에서만 시작한다(봇 dispatch는 변수를 거친다)", () => {
-  assert.match(yml, /^on:\n  schedule:\n    - cron: "7 \* \* \* \*"\n  workflow_run:\n    workflows: \["Data Pack Release Cross-Repository Chain", "Data Pack Release Candidate Chain"\]\n    types: \[completed\]\n  workflow_dispatch:\n/mu);
+  assert.match(yml, /^on:\n  schedule:\n    - cron: "7 \*\/4 \* \* \*"\n  workflow_run:\n    workflows: \["Data Pack Release Cross-Repository Chain", "Data Pack Release Candidate Chain"\]\n    types: \[completed\]\n  workflow_dispatch:\n/mu);
   assert.doesNotMatch(yml, /\n  (push|pull_request|pull_request_target):/u);
   assert.match(yml, /\npermissions: \{\}\n/u);
   assert.equal(jobGuards().length, 1);

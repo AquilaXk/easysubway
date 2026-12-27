@@ -5,17 +5,17 @@
   "requiredContext": "Dependency Vulnerability Scan / osv-scan",
   "events": {
     "pull_request": {
-      "group": "${{ github.workflow }}-${{ github.event.repository.full_name }}-pr-${{ github.event.pull_request.number }}",
+      "group": "${{ github.workflow }}-${{ github.ref }}",
       "cancelInProgress": true
     },
     "push": {
       "branch": "main",
-      "group": "${{ github.workflow }}-push-${{ github.run_id }}",
-      "cancelInProgress": false
+      "group": "${{ github.workflow }}-${{ github.ref }}",
+      "cancelInProgress": true
     },
     "workflow_dispatch": {
-      "group": "${{ github.workflow }}-workflow_dispatch-${{ github.run_id }}",
-      "cancelInProgress": false,
+      "group": "${{ github.workflow }}-${{ github.ref }}",
+      "cancelInProgress": true,
       "operatorOnly": true
     }
   },

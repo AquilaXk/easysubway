@@ -8,13 +8,24 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "backend/**"
+      - "contracts/**"
+      - "tools/ci/**"
+      - "tools/routes/**"
+      - "tools/realtime/**"
+      - "tools/lib/**"
+      - "tools/qa/package-lock.json"
+      - ".github/actions/**"
+      - ".github/workflows/backend-ci.yml"
+      - ".nvmrc"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('{0}-{1}-pr-{2}', github.workflow, github.event.repository.full_name, github.event.pull_request.number) || format('{0}-{1}-{2}', github.workflow, github.event_name, github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   dependency-vulnerability-scan:

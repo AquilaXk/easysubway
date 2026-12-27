@@ -7,13 +7,27 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "infra/**"
+      - "contracts/**"
+      - "tools/ci/**"
+      - "tools/platform/**"
+      - "tools/deploy/**"
+      - "tools/ops/**"
+      - "tools/repo/**"
+      - "tools/lib/**"
+      - ".github/actions/**"
+      - ".github/workflows/**"
+      - ".env.example"
+      - "docker-compose.dev.yml"
+      - ".nvmrc"
 
 permissions:
   contents: read
 
 concurrency:
-  group: platform-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   platform:

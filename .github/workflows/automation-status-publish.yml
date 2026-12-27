@@ -10,7 +10,7 @@ name: Automation Status Publish
 #   backend(backend#507)가 선택 필드로 받아 배포되기 전에 보내면 게시가 400으로 실패하므로, 변수는 QA 보고 뒤 backend 배포를 확인하고 별도 설정 변경으로만 켠다.
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7 */4 * * *"
   workflow_run:
     workflows: ["Data Pack Release Cross-Repository Chain", "Data Pack Release Candidate Chain"]
     types: [completed]

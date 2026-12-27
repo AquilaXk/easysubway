@@ -10,7 +10,7 @@ name: Source Reverification
 #   main 이동에 막히면 REVERIFICATION_REPLAY_BLOCKED로 실패해 같은 replay_run_id로 다시 dispatch할 수 있게 한다.
 on:
   schedule:
-    - cron: "23 */2 * * *"
+    - cron: "23 */6 * * *"
   workflow_dispatch:
     inputs:
       replay_run_id:

@@ -240,7 +240,7 @@ test("production-uptime-probe.yml aligns off-minute schedule, kill switches, min
   const uptimeWorkflow = readRepo(".github/workflows/production-uptime-probe.yml");
   const deployWorkflow = readRepo(".github/workflows/homeserver-deploy.yml");
 
-  assert.match(uptimeWorkflow, /cron:\s*"17,47 \* \* \* \*"/);
+  assert.match(uptimeWorkflow, /cron:\s*"17 \*\/2 \* \* \*"/);
   assert.match(uptimeWorkflow, /workflow_dispatch:/);
   assert.match(uptimeWorkflow, /^permissions: \{\}$/m);
   assert.match(uptimeWorkflow, /group: production-uptime-probe\n  cancel-in-progress: false/);

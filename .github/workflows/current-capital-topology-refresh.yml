@@ -2,7 +2,7 @@ name: Current Capital Topology Refresh
 
 on:
   schedule:
-    - cron: "47 */2 * * *"
+    - cron: "47 */6 * * *"
   workflow_dispatch:
 
 permissions: {}

@@ -2,7 +2,7 @@ name: Incheon Current Accessibility Refresh
 
 on:
   schedule:
-    - cron: "37 */2 * * *"
+    - cron: "37 */6 * * *"
   workflow_dispatch:
 
 permissions: {}

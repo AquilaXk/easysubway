@@ -30,7 +30,7 @@ test("KRIC refresh workflow has one scheduled, fail-closed, direct-to-main solo 
   assert.ok(existsSync(workflowPath));
   assert.deepEqual(workflow.permissions, {});
   assert.deepEqual(workflow.on, {
-    schedule: [{ cron: "17 */2 * * *" }],
+    schedule: [{ cron: "17 */6 * * *" }],
     workflow_dispatch: {},
   });
   assert.equal(workflow.concurrency["cancel-in-progress"], false);

@@ -119,15 +119,14 @@ test("workflow 이름과 required check 이름을 유지하고 집계 job이 그
   assert.match(jobBlock("android"), /^ {4}name: Android CI$/mu);
 });
 
-test("PR 실행만 PR 번호 그룹으로 취소하고 main push·dispatch는 run마다 고유 그룹이다", () => {
+test("ref 단위 concurrency 그룹으로 최신 커밋만 검증하고 중복 실행을 취소한다", () => {
   const concurrency = [
     "concurrency:",
-    "  group: mobile-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}",
-    "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+    "  group: ${{ github.workflow }}-${{ github.ref }}",
+    "  cancel-in-progress: true",
   ].join("\n");
   assert.equal(workflow.includes(`\n${concurrency}\n`), true);
   assert.equal(workflow.match(/^concurrency:/gmu)?.length, 1);
-  assert.doesNotMatch(workflow, /cancel-in-progress: true/u);
 });
 
 test("검증 단계는 분할 뒤에도 각각 정확히 한 lane에서 한 번 실행된다", () => {

@@ -40,7 +40,7 @@ function pushedOutputs(bundle) {
 
 test("트리거: 2시간마다 정기 실행과 사람 dispatch뿐이고 push·workflow_run 트리거는 없다", () => {
   assert.deepEqual(Object.keys(workflow.on), ["schedule", "workflow_dispatch"]);
-  assert.deepEqual(workflow.on.schedule, [{ cron: "23 */2 * * *" }]);
+  assert.deepEqual(workflow.on.schedule, [{ cron: "23 */6 * * *" }]);
 });
 
 test("권한은 job에만 주고(actions: read, contents: write), 변수가 true일 때만 정기 실행이 돌며, 시간 상한이 있다", () => {

@@ -15,7 +15,7 @@ name: ITX Current Promotion
 #   공급자를 부르지 않고 같은 오프라인 replay -> 게이트 -> 승격 -> main push 단계를 거친다.
 on:
   schedule:
-    - cron: "13 */3 * * *"
+    - cron: "13 */6 * * *"
   workflow_dispatch:
     inputs:
       force_collect:

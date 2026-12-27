@@ -65,7 +65,7 @@ test("재실행·경합으로 main이 이동하면 실패 대신 superseded로 �
 
 test("topology refresh workflow is a pinned, main-only, direct-to-main solo automation", () => {
   assert.match(yml, /permissions:\s*\{\}/);
-  assert.match(yml, /cron: "47 \*\/2 \* \* \*"/);
+  assert.match(yml, /cron: "47 \*\/6 \* \* \*"/);
   assert.match(yml, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\)/);
   assert.match(yml, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
   assert.match(yml, /actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1/);

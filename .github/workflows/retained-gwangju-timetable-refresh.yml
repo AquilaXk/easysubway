@@ -2,7 +2,7 @@ name: Retained Gwangju Timetable Refresh
 
 on:
   schedule:
-    - cron: "43 */2 * * *"
+    - cron: "43 */6 * * *"
   workflow_dispatch:
 
 permissions: {}

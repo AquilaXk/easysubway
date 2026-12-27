@@ -43,11 +43,10 @@ on:
       - ".env.example"
       - "package.json"
 
-# 같은 PR에 새 head가 올라오면 이전 head의 검증은 쓸모가 없으므로 PR 실행만 취소한다.
-# main push와 dispatch는 실행마다 고유 그룹이라 서로 취소하지 않는다(병합 후 전체 검증 보존).
+# 같은 ref(PR 또는 main)에 새 커밋이 올라오면 이전 검증을 취소해 러너 경합을 줄인다.
 concurrency:
-  group: data-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # 소유 required-pr 테스트는 갈래를 나눠 동시에 돈다. mobile-v19 profile과 기본 profile 4 shard다.
