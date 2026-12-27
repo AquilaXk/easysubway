@@ -123,6 +123,30 @@
           "This release does not include Play Store upload or testing rollout, and physical-device TalkBack, home widget, and deep-link checks remain ongoing."
         ]
       }
+    },
+    "1.2.0": {
+      "ko": {
+        "summary": "쉬운 지하철 1.2.0 업데이트에서는 실시간 지연 반영 경로 탐색, 더 빠른 오프라인 데이터팩 갱신, 일본어·중국어 노선명 다국어 지원, 서버 안정성과 운영 모니터링을 강화했습니다.",
+        "changes": [
+          "실시간 열차 도착 정보를 경로 탐색에 반영해 지연 상황에 맞는 역별 도착·환승 시각을 더 정확히 안내하고, 경로 탐색 속도와 기동 성능을 개선했습니다.",
+          "모바일 오프라인 데이터팩 업데이트에 증분 패치와 무중단 데이터베이스 교체를 적용해 갱신 용량과 대기 시간을 줄였습니다.",
+          "전국 36개 활성 노선과 ITX-청춘의 일본어·중국어(간체) 공식 노선명을 카탈로그와 화면 전반에 반영하고, ITX-청춘 열차 구분 표기를 구조화했습니다.",
+          "공공표준 프레임워크 기반 백엔드 공통 런타임·관리 기능과 공유 네트워크 연결·정기 데이터 보관 정리 성능을 확장했습니다.",
+          "홈서버 운영 알림 연동, 모니터링 대시보드, 백업 안정성 및 데이터 원천 중복 절감 도구를 보강했습니다.",
+          "이번 릴리즈에는 Play 스토어 업로드와 테스트 배포가 포함되지 않으며, iOS 실기기 보안 검증과 TalkBack·위젯 수동 점검은 계속 진행합니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.2.0 adds real-time delay-aware route guidance, faster incremental offline data updates, official Japanese and Simplified Chinese line names, and stronger server and operations reliability.",
+        "changes": [
+          "Applies live train arrival delays directly to route calculations for more accurate stop and transfer timing while speeding up route index startup.",
+          "Adds incremental offline data updates and seamless catalog database swapping on mobile to reduce download size and update interruptions.",
+          "Adds official Japanese and Simplified Chinese line names for all 36 active nationwide lines and ITX-Cheongchun across the catalog and UI, with structured ITX-Cheongchun ride classification.",
+          "Expands standard-framework backend runtime, administrative exports, shared upstream connections, and batched maintenance cleanup.",
+          "Strengthens home server alert routing, monitoring dashboards, backup reliability, and source snapshot deduplication tooling.",
+          "This release does not include Play Store upload or testing rollout, and iOS physical-device attestation plus TalkBack and home widget checks remain ongoing."
+        ]
+      }
     }
   }
 }
