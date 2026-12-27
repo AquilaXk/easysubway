@@ -7,11 +7,24 @@ on:
     paths:
       - ".github/workflows/backend-release-artifacts.yml"
       - ".trivyignore.yaml"
+      - ".nvmrc"
       - "backend/**"
       - "contracts/api/**"
+      - "tools/ci/fetch-pinned-jdk.sh"
+      - "tools/ci/gradle/backend-ci.init.gradle"
   push:
     branches:
       - main
+    # backend-ci.yml의 push.paths 부분집합으로 고정한다. 데이터 전용 push에서는 실행하지 않아
+    # 불필요한 이미지 발행과 backend-ci 미생성으로 인한 promote 300초 타임아웃을 막는다.
+    paths:
+      - ".github/workflows/backend-release-artifacts.yml"
+      - ".trivyignore.yaml"
+      - ".nvmrc"
+      - "backend/**"
+      - "contracts/api/**"
+      - "tools/ci/fetch-pinned-jdk.sh"
+      - "tools/ci/gradle/backend-ci.init.gradle"
   workflow_dispatch:
     inputs:
       promote_main:

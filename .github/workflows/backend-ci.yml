@@ -18,6 +18,8 @@ on:
       - "tools/qa/package-lock.json"
       - ".github/actions/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/backend-release-artifacts.yml"
+      - ".trivyignore.yaml"
       - ".nvmrc"
 
 permissions:

@@ -118,17 +118,23 @@ test('image preflight는 source-free non-root read-only runtime isolation을 실
   );
 });
 
-test('image preflight pull_request paths cover backend and contract inputs without filtering main push', async () => {
+test('image preflight pull_request and push paths cover all backend image and contract inputs while keeping workflow_dispatch unfiltered', async () => {
   const workflow = await readFile(workflowUrl, 'utf8');
   const onSection = workflow.slice(0, workflow.indexOf('\njobs:'));
   const pullRequest = onSection.slice(onSection.indexOf('  pull_request:\n'), onSection.indexOf('  push:\n'));
-  for (const pathFilter of [
+  const push = onSection.slice(onSection.indexOf('  push:\n'), onSection.indexOf('  workflow_dispatch:\n'));
+  const expectedPaths = [
     '.github/workflows/backend-release-artifacts.yml',
     '.trivyignore.yaml',
+    '.nvmrc',
     'backend/**',
     'contracts/api/**',
-  ]) {
-    assert.ok(pullRequest.includes(`      - "${pathFilter}"\n`), pathFilter);
+    'tools/ci/fetch-pinned-jdk.sh',
+    'tools/ci/gradle/backend-ci.init.gradle',
+  ];
+  for (const pathFilter of expectedPaths) {
+    assert.ok(pullRequest.includes(`      - "${pathFilter}"\n`), `pull_request missing ${pathFilter}`);
+    assert.ok(push.includes(`      - "${pathFilter}"\n`), `push missing ${pathFilter}`);
   }
-  assert.match(onSection, /^  push:\n    branches:\n      - main\n  workflow_dispatch:$/m);
+  assert.match(onSection, /^  workflow_dispatch:\n    inputs:\n      promote_main:\n/m);
 });

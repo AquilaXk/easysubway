@@ -1128,3 +1128,143 @@ test("활성 유예 구간에서 superseded 이동·실제 실패·일시 API �
   assert.equal(graceApiTimeout.outputs.active_grace_granted, "true");
   assert.equal(graceApiTimeout.outputs.security_scan_run_id, "1232");
 });
+
+function extractOnPushConfig(workflow, label) {
+  const onMatch = workflow.match(/^on:\n([\s\S]*?)(?=^[a-zA-Z0-9_-]+:)/mu);
+  assert.ok(onMatch, `missing on: section in ${label}`);
+  const onLines = onMatch[1].split("\n").filter((line) => !/^\s*#/u.test(line));
+  const pushStart = onLines.findIndex((line) => /^  push:\s*$/u.test(line));
+  assert.notEqual(pushStart, -1, `missing on.push in ${label}`);
+
+  const pushLines = [];
+  for (const line of onLines.slice(pushStart + 1)) {
+    if (/^  [a-zA-Z0-9_-]+:/u.test(line)) break;
+    pushLines.push(line);
+  }
+
+  const readList = (key) => {
+    const idx = pushLines.findIndex((line) => new RegExp(`^    ${key}:\\s*$`, "u").test(line));
+    if (idx === -1) return null;
+    const items = [];
+    for (const line of pushLines.slice(idx + 1)) {
+      if (/^    [a-zA-Z0-9_-]+:/u.test(line)) break;
+      const item = line.match(/^      -\s+["']?([^"'\n]+?)["']?\s*$/u);
+      if (item) items.push(item[1]);
+    }
+    return items;
+  };
+
+  return {
+    branches: readList("branches") ?? [],
+    paths: readList("paths"),
+    pathsIgnore: readList("paths-ignore"),
+  };
+}
+
+function globToRegExp(pattern) {
+  const regexBody = pattern.replace(
+    /\*\*\/|\/\*\*|\*\*|\*|[.+^${}()|[\]\\]/gu,
+    (token) => {
+      if (token === "**/") return "(?:.*/)?";
+      if (token === "/**") return "(?:/.*)?";
+      if (token === "**") return ".*";
+      if (token === "*") return "[^/]*";
+      return `\\${token}`;
+    },
+  );
+  return new RegExp(`^${regexBody}$`, "u");
+}
+
+function matchesPushPaths(pushConfig, changedPath) {
+  if (pushConfig.paths === null) return true;
+  return pushConfig.paths.some((pattern) => globToRegExp(pattern).test(changedPath));
+}
+
+function patternCoveredBy(producerPattern, requiredPatterns) {
+  if (requiredPatterns === null) return true;
+  return requiredPatterns.some((requiredPattern) => {
+    if (requiredPattern === producerPattern) return true;
+    if (requiredPattern.endsWith("/**")) {
+      const prefix = requiredPattern.slice(0, -2); // includes trailing '/'
+      return producerPattern.startsWith(prefix);
+    }
+    return false;
+  });
+}
+
+test("backend-release-artifacts push.paths는 backend-ci·security-scan 트리거의 부분집합이며 데이터 전용 push에서 건너뛴다", () => {
+  const producerPush = extractOnPushConfig(releaseWorkflow, "backend-release-artifacts.yml");
+  const backendCiPush = extractOnPushConfig(backendCiWorkflow, "backend-ci.yml");
+  const securityScanPush = extractOnPushConfig(securityScanWorkflow, "security-scan.yml");
+
+  assert.deepEqual(producerPush.branches, ["main"]);
+  assert.deepEqual(backendCiPush.branches, ["main"]);
+  assert.deepEqual(securityScanPush.branches, ["main"]);
+
+  assert.ok(Array.isArray(producerPush.paths) && producerPush.paths.length > 0, "producer push must declare paths");
+  assert.equal(producerPush.pathsIgnore, null, "producer push must not mix paths and paths-ignore");
+  assert.equal(backendCiPush.pathsIgnore, null, "backend-ci push must not use paths-ignore");
+  assert.equal(securityScanPush.pathsIgnore, null, "security-scan push must not use paths-ignore");
+
+  for (const pattern of producerPush.paths) {
+    assert.ok(!pattern.startsWith("!"), `producer push path must not negate: ${pattern}`);
+    assert.ok(
+      patternCoveredBy(pattern, backendCiPush.paths),
+      `producer push path ${pattern} must also trigger backend-ci.yml on main push to prevent promote 300s missing_run_timeout`,
+    );
+    assert.ok(
+      patternCoveredBy(pattern, securityScanPush.paths),
+      `producer push path ${pattern} must also trigger security-scan.yml on main push`,
+    );
+  }
+  if (backendCiPush.paths !== null) {
+    for (const pattern of backendCiPush.paths) {
+      assert.ok(!pattern.startsWith("!"), `backend-ci push path must not negate: ${pattern}`);
+    }
+  }
+
+  const dataAndNonBackendPaths = [
+    "tools/datapack/release/source-snapshots.json",
+    "tools/datapack/source-inventory.json",
+    "tools/datapack/sources/seoul-metro-accessibility-20261227T181352684Z.json",
+    "tools/datapack/release/capital-pilot-production-source-input.json",
+    "tools/datapack/testdata/official-source-coverage.sha256",
+    "apps/mobile/assets/datapacks/index.json",
+    "apps/mobile/lib/main.dart",
+    "README.md",
+  ];
+  for (const filePath of dataAndNonBackendPaths) {
+    assert.equal(
+      matchesPushPaths(producerPush, filePath),
+      false,
+      `non-backend path ${filePath} must not trigger backend-release-artifacts.yml on push`,
+    );
+  }
+
+  const backendProducerInputs = [
+    "backend/src/main/java/com/easysubway/Application.java",
+    "backend/Dockerfile",
+    "backend/gradle.lockfile",
+    "backend/tools/build-journey-contract-bundle.mjs",
+    "contracts/api/journey-v3.openapi.yaml",
+    ".trivyignore.yaml",
+    ".nvmrc",
+    "tools/ci/fetch-pinned-jdk.sh",
+    "tools/ci/gradle/backend-ci.init.gradle",
+    ".github/workflows/backend-release-artifacts.yml",
+  ];
+  for (const filePath of backendProducerInputs) {
+    assert.equal(matchesPushPaths(producerPush, filePath), true, `producer push must trigger on ${filePath}`);
+    assert.equal(matchesPushPaths(backendCiPush, filePath), true, `backend-ci push must trigger on ${filePath}`);
+    assert.equal(matchesPushPaths(securityScanPush, filePath), true, `security-scan push must trigger on ${filePath}`);
+  }
+
+  assert.match(
+    releaseWorkflow,
+    /^  workflow_dispatch:\n    inputs:\n      promote_main:\n[\s\S]*?        default: true\n        type: boolean$/mu,
+  );
+  assert.match(
+    jobBlock(releaseWorkflow, "backend-release"),
+    /github\.event_name == 'workflow_dispatch'.*github\.ref == 'refs\/heads\/main'/u,
+  );
+});
