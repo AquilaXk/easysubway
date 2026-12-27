@@ -1,4 +1,4 @@
-package com.easysubway.common.security;
+package com.easysubway.admin.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,6 +10,7 @@ import com.easysubway.admin.identity.domain.AdminIdentity;
 import com.easysubway.admin.identity.domain.AdminIdentityAuthMethod;
 import com.easysubway.admin.identity.domain.AdminIdentityRole;
 import com.easysubway.admin.identity.domain.AdminIdentityStatus;
+import com.easysubway.common.security.ConcurrentUserDetailsManager;
 import com.easysubway.common.web.TrustedClientIpResolver;
 import java.time.Clock;
 import java.time.Duration;

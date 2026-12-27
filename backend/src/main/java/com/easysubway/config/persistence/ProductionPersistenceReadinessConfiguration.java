@@ -1,5 +1,6 @@
-package com.easysubway.common.persistence;
+package com.easysubway.config.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.notification.adapter.out.persistence.JdbcPushNotificationOutboxRepository;
 import com.easysubway.transit.application.port.out.LoadTransitMasterPort;
 import com.easysubway.transit.application.port.out.MasterDataCapabilityPort;

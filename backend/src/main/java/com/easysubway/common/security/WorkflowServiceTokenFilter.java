@@ -1,4 +1,4 @@
-package com.easysubway.datapack.adapter.in.web;
+package com.easysubway.common.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

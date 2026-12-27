@@ -1,9 +1,8 @@
-package com.easysubway.common.security;
+package com.easysubway.admin.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easysubway.admin.audit.adapter.out.persistence.InMemoryAdminAuditEventRepository;
-import com.easysubway.admin.authorization.AdminPermission;
 import com.easysubway.admin.authorization.adapter.out.persistence.InMemoryAdminRbacAuthorityRepository;
 import com.easysubway.admin.identity.adapter.out.persistence.InMemoryAdminIdentityRepository;
 import com.easysubway.admin.identity.domain.AdminIdentity;

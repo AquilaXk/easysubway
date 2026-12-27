@@ -1,4 +1,4 @@
-package com.easysubway.common.security;
+package com.easysubway.admin.authorization;
 
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;

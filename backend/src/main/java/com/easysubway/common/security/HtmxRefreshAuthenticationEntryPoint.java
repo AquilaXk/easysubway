@@ -6,7 +6,7 @@ import java.io.IOException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
-final class HtmxRefreshAuthenticationEntryPoint implements AuthenticationEntryPoint {
+public final class HtmxRefreshAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
 	private static final String HX_REQUEST = "HX-Request";
 	private static final String HX_REFRESH = "HX-Refresh";
@@ -21,7 +21,7 @@ final class HtmxRefreshAuthenticationEntryPoint implements AuthenticationEntryPo
 		response.setStatus(HttpServletResponse.SC_NO_CONTENT);
 	}
 
-	static boolean matches(HttpServletRequest request) {
+	public static boolean matches(HttpServletRequest request) {
 		return "true".equalsIgnoreCase(request.getHeader(HX_REQUEST));
 	}
 }

@@ -1,4 +1,4 @@
-package com.easysubway.common.persistence;
+package com.easysubway.config.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

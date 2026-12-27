@@ -1,4 +1,4 @@
-package com.easysubway.common.security;
+package com.easysubway.admin.authorization;
 
 import com.easysubway.admin.identity.application.port.out.AdminIdentityRepository;
 import com.easysubway.admin.identity.domain.AdminIdentity;

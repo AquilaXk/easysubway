@@ -1,11 +1,11 @@
 package com.easysubway.common.web;
 
-import com.easysubway.admin.errors.application.service.ErrorEventRecorder;
 import com.easysubway.common.error.ConflictException;
 import com.easysubway.common.error.CorrelationId;
 import com.easysubway.common.error.ErrorCode;
 import com.easysubway.common.error.InvalidRequestException;
 import com.easysubway.common.error.ResourceNotFoundException;
+import com.easysubway.common.error.ServerErrorRecorder;
 import com.easysubway.common.error.TransitDataAccessException;
 import org.springframework.dao.DataAccessException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,14 +41,14 @@ class CommonExceptionHandler {
 	private static final Logger log = LoggerFactory.getLogger(CommonExceptionHandler.class);
 
 	private final WebMessageResolver messages;
-	private final ErrorEventRecorder errorEventRecorder;
+	private final ServerErrorRecorder errorEventRecorder;
 
 	CommonExceptionHandler(WebMessageResolver messages) {
 		this(messages, null);
 	}
 
 	@Autowired
-	CommonExceptionHandler(WebMessageResolver messages, ErrorEventRecorder errorEventRecorder) {
+	CommonExceptionHandler(WebMessageResolver messages, ServerErrorRecorder errorEventRecorder) {
 		this.messages = messages;
 		this.errorEventRecorder = errorEventRecorder;
 	}

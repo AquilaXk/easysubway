@@ -1,7 +1,6 @@
-package com.easysubway.common.security;
+package com.easysubway.admin.authorization;
 
-import com.easysubway.admin.authorization.AdminPermission;
-import com.easysubway.admin.authorization.AdminRbacRole;
+import com.easysubway.admin.audit.adapter.in.web.AdminOperatorAuditFilter;
 import com.easysubway.admin.audit.application.port.out.AdminAuditEventRepository;
 import com.easysubway.admin.authorization.application.port.out.AdminRbacAuthorityRepository;
 import com.easysubway.admin.identity.application.port.out.AdminIdentityRepository;
@@ -11,6 +10,11 @@ import com.easysubway.admin.identity.domain.AdminIdentityAuthMethod;
 import com.easysubway.admin.identity.domain.AdminIdentityRole;
 import com.easysubway.admin.identity.domain.AdminIdentityStatus;
 import com.easysubway.admin.web.AdminHtmlAccessDeniedHandler;
+import com.easysubway.common.security.AdminLoginRateLimitFilter;
+import com.easysubway.common.security.ConcurrentUserDetailsManager;
+import com.easysubway.common.security.HtmxRefreshAuthenticationEntryPoint;
+import com.easysubway.common.security.LoginNoticeFlash;
+import com.easysubway.common.security.WorkflowServiceTokenFilter;
 import com.easysubway.common.time.BusinessTime;
 import com.easysubway.common.web.TrustedClientIpResolver;
 import jakarta.servlet.DispatcherType;
@@ -270,7 +274,7 @@ public class SecurityConfig {
 				.anyRequest().denyAll()
 			)
 			.addFilterBefore(
-				new com.easysubway.datapack.adapter.in.web.WorkflowServiceTokenFilter(
+				new WorkflowServiceTokenFilter(
 					workflowToken,
 					automationStatusToken
 				),

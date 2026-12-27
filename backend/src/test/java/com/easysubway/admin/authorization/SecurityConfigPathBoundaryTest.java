@@ -1,8 +1,7 @@
-package com.easysubway.common.security;
+package com.easysubway.admin.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.easysubway.admin.authorization.AdminPermission;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;

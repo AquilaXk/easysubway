@@ -3,6 +3,7 @@ package com.easysubway.admin.errors.application.service;
 import com.easysubway.admin.errors.domain.ErrorEvent;
 import com.easysubway.common.error.ErrorCategory;
 import com.easysubway.common.error.ErrorCode;
+import com.easysubway.common.error.ServerErrorRecorder;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Instant;
@@ -17,7 +18,7 @@ import org.springframework.web.servlet.HandlerMapping;
  * 기록 실패는 WARN만 남기고 사용자 응답 경로에 영향을 주지 않는다.
  */
 @Service
-public class ErrorEventRecorder {
+public class ErrorEventRecorder implements ServerErrorRecorder {
 
 	private static final Logger log = LoggerFactory.getLogger(ErrorEventRecorder.class);
 	private static final String UNKNOWN_PATH_PATTERN = "UNKNOWN";
@@ -38,6 +39,7 @@ public class ErrorEventRecorder {
 	/**
 	 * 요청 스레드에서 민감하지 않은 필드만 추출한 뒤 비동기 저장을 예약한다.
 	 */
+	@Override
 	public void recordIfNeeded(
 		HttpServletRequest request,
 		ErrorCode errorCode,

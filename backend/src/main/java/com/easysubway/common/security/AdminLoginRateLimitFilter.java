@@ -18,7 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
 
-final class AdminLoginRateLimitFilter extends OncePerRequestFilter {
+public final class AdminLoginRateLimitFilter extends OncePerRequestFilter {
 
 	private static final String ADMIN_LOGIN_PATH = "/admin/login";
 	private static final String OPERATOR_LOGIN_PATH = "/operator/login";
@@ -33,7 +33,7 @@ final class AdminLoginRateLimitFilter extends OncePerRequestFilter {
 	private final WindowBucketStore loginBuckets = new WindowBucketStore();
 	private final WindowBucketStore basicFailureBuckets = new WindowBucketStore();
 
-	AdminLoginRateLimitFilter(
+	public AdminLoginRateLimitFilter(
 		TrustedClientIpResolver clientIpResolver,
 		int maxRequestsPerMinute,
 		Clock clock

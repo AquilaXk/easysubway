@@ -1,4 +1,4 @@
-package com.easysubway.common.security;
+package com.easysubway.admin.audit.adapter.in.web;
 
 import com.easysubway.admin.audit.application.port.out.AdminAuditEventRepository;
 import com.easysubway.admin.audit.domain.AdminAuditEvent;
@@ -24,7 +24,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
 
-class AdminOperatorAuditFilter extends OncePerRequestFilter {
+public class AdminOperatorAuditFilter extends OncePerRequestFilter {
 
 	private static final Logger log = LoggerFactory.getLogger(AdminOperatorAuditFilter.class);
 	private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
@@ -40,7 +40,7 @@ class AdminOperatorAuditFilter extends OncePerRequestFilter {
 		this(auditEventRepository, clock, TrustedClientIpResolver.directOnly());
 	}
 
-	AdminOperatorAuditFilter(
+	public AdminOperatorAuditFilter(
 		AdminAuditEventRepository auditEventRepository,
 		Clock clock,
 		TrustedClientIpResolver clientIpResolver
