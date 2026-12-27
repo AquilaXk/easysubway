@@ -1247,10 +1247,13 @@ class _MemorySearchHistoryRepository implements SearchHistoryRepository {
       RecentRouteSearchEntry(
         originStationId: entry.originStationId,
         originStationName: entry.originStationName,
+        originLines: entry.originLines,
         waypointStationId: entry.waypointStationId,
         waypointStationName: entry.waypointStationName,
+        waypointLines: entry.waypointLines,
         destinationStationId: entry.destinationStationId,
         destinationStationName: entry.destinationStationName,
+        destinationLines: entry.destinationLines,
         region: entry.region,
         searchedAt: _tick(),
       ),
