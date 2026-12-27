@@ -1,6 +1,7 @@
 package com.easysubway.train.adapter.out.http;
 
 import com.easysubway.common.http.BoundedResponseBody;
+import com.easysubway.common.http.SharedHttpClients;
 import com.easysubway.train.application.TrainSearchProvider;
 import com.easysubway.train.application.TrainSearchProvider.Catalog;
 import com.easysubway.train.application.TrainSearchProvider.ProviderFailure;
@@ -85,7 +86,7 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 		this(
 			serviceKey,
 			objectMapper,
-			HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build(),
+			SharedHttpClients.forConnectTimeout(REQUEST_TIMEOUT),
 			Clock.systemUTC(),
 			DEFAULT_BASE_URI,
 			RETRY_DELAY

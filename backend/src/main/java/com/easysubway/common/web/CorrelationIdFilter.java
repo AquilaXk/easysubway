@@ -1,6 +1,7 @@
 package com.easysubway.common.web;
 
 import com.easysubway.common.error.CorrelationId;
+import com.easysubway.common.error.TraceContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,9 +24,12 @@ class CorrelationIdFilter extends OncePerRequestFilter {
 	) throws ServletException, IOException {
 		CorrelationId.bind(request, response);
 		CorrelationId.putMdc(CorrelationId.currentOrCreate(request));
+		TraceContext.SpanContext spanContext = TraceContext.bind(request, response);
+		TraceContext.putMdc(spanContext);
 		try {
 			filterChain.doFilter(request, response);
 		} finally {
+			TraceContext.clearMdc();
 			CorrelationId.clearMdc();
 		}
 	}

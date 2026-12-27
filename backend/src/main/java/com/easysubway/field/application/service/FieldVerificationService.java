@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,7 @@ public class FieldVerificationService implements FieldVerificationUseCase {
 	private final FieldVerificationChangeHistoryRepository historyRepository;
 
 	private final Clock clock;
+	private final ReentrantLock verificationLock = new ReentrantLock();
 
 	@Autowired
 	public FieldVerificationService(
@@ -83,48 +85,68 @@ public class FieldVerificationService implements FieldVerificationUseCase {
 	}
 
 	@Override
-	public synchronized List<FieldVerificationSession> listStationVerifications() {
-		return sessionRepository.listAll();
+	public List<FieldVerificationSession> listStationVerifications() {
+		verificationLock.lock();
+		try {
+			return sessionRepository.listAll();
+		} finally {
+			verificationLock.unlock();
+		}
 	}
 
 	@Override
-	public synchronized FieldVerificationSession getStationVerification(String stationId) {
-		return findSession(stationId);
+	public FieldVerificationSession getStationVerification(String stationId) {
+		verificationLock.lock();
+		try {
+			return findSession(stationId);
+		} finally {
+			verificationLock.unlock();
+		}
 	}
 
 	@Override
 	@Transactional
-	public synchronized FieldVerificationSession updateItemStatus(UpdateFieldVerificationItemStatusCommand command) {
-		FieldVerificationSession session = findSession(command.stationId());
-		FieldVerificationItem previousItem = session.items().stream()
-			.filter(item -> item.id().equals(command.itemId()))
-			.findFirst()
-			.orElse(null);
-		if (previousItem == null) {
-			throw new ResourceNotFoundException("현장 확인 항목을 찾을 수 없습니다.");
+	public FieldVerificationSession updateItemStatus(UpdateFieldVerificationItemStatusCommand command) {
+		verificationLock.lock();
+		try {
+			FieldVerificationSession session = findSession(command.stationId());
+			FieldVerificationItem previousItem = session.items().stream()
+				.filter(item -> item.id().equals(command.itemId()))
+				.findFirst()
+				.orElse(null);
+			if (previousItem == null) {
+				throw new ResourceNotFoundException("현장 확인 항목을 찾을 수 없습니다.");
+			}
+			List<FieldVerificationItem> items = session.items().stream()
+				.map(item -> updateItem(command, item))
+				.toList();
+			FieldVerificationSession updated = new FieldVerificationSession(
+				session.id(),
+				session.stationId(),
+				session.stationName(),
+				session.verifiedAt(),
+				session.verifiedBy(),
+				sessionStatus(items),
+				session.note(),
+				items
+			);
+			sessionRepository.save(updated);
+			addHistory(session, previousItem, command);
+			return updated;
+		} finally {
+			verificationLock.unlock();
 		}
-		List<FieldVerificationItem> items = session.items().stream()
-			.map(item -> updateItem(command, item))
-			.toList();
-		FieldVerificationSession updated = new FieldVerificationSession(
-			session.id(),
-			session.stationId(),
-			session.stationName(),
-			session.verifiedAt(),
-			session.verifiedBy(),
-			sessionStatus(items),
-			session.note(),
-			items
-		);
-		sessionRepository.save(updated);
-		addHistory(session, previousItem, command);
-		return updated;
 	}
 
 	@Override
-	public synchronized List<FieldVerificationChangeHistory> listStationChangeHistory(String stationId) {
-		findSession(stationId);
-		return historyRepository.listByStationId(stationId);
+	public List<FieldVerificationChangeHistory> listStationChangeHistory(String stationId) {
+		verificationLock.lock();
+		try {
+			findSession(stationId);
+			return historyRepository.listByStationId(stationId);
+		} finally {
+			verificationLock.unlock();
+		}
 	}
 
 	private FieldVerificationSession findSession(String stationId) {

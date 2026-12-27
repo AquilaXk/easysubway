@@ -1,6 +1,7 @@
 package com.easysubway.realtime.application;
 
 import com.easysubway.common.http.BoundedResponseBody;
+import com.easysubway.common.http.SharedHttpClients;
 import com.easysubway.realtime.domain.RealtimeArrival;
 import com.easysubway.realtime.domain.RealtimeTrainPosition;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -60,7 +61,7 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 		this(
 			serviceKey,
 			objectMapper,
-			HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build()
+			SharedHttpClients.forConnectTimeout(REQUEST_TIMEOUT)
 		);
 	}
 

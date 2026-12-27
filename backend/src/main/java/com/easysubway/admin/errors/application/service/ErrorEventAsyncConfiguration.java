@@ -1,5 +1,6 @@
 package com.easysubway.admin.errors.application.service;
 
+import com.easysubway.common.error.MdcContextPropagator;
 import java.util.concurrent.Executor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +20,7 @@ class ErrorEventAsyncConfiguration {
 		executor.setCorePoolSize(1);
 		executor.setMaxPoolSize(2);
 		executor.setQueueCapacity(500);
+		executor.setTaskDecorator(MdcContextPropagator.taskDecorator());
 		executor.setWaitForTasksToCompleteOnShutdown(true);
 		executor.setAwaitTerminationSeconds(30);
 		executor.initialize();

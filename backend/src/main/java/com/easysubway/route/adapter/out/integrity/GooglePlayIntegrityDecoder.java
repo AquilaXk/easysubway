@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -140,6 +141,7 @@ public class GooglePlayIntegrityDecoder implements PlayIntegrityDecoder {
 	private static final class GoogleAccessTokenProvider implements AccessTokenProvider {
 
 		private final String credentialsBase64;
+		private final ReentrantLock tokenLock = new ReentrantLock();
 		private GoogleCredentials credentials;
 
 		private GoogleAccessTokenProvider(String credentialsBase64) {
@@ -147,7 +149,8 @@ public class GooglePlayIntegrityDecoder implements PlayIntegrityDecoder {
 		}
 
 		@Override
-		public synchronized String accessToken() {
+		public String accessToken() {
+			tokenLock.lock();
 			try {
 				if (credentials == null) {
 					credentials = loadCredentials().createScoped(PLAY_INTEGRITY_SCOPE);
@@ -160,6 +163,8 @@ public class GooglePlayIntegrityDecoder implements PlayIntegrityDecoder {
 				return token.getTokenValue();
 			} catch (IOException | RuntimeException exception) {
 				throw new PlayIntegrityProviderUnavailableException(exception);
+			} finally {
+				tokenLock.unlock();
 			}
 		}
 

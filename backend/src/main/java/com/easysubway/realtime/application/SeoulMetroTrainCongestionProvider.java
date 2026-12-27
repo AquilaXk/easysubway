@@ -1,6 +1,8 @@
 package com.easysubway.realtime.application;
 
+import com.easysubway.common.error.MdcContextPropagator;
 import com.easysubway.common.http.BoundedResponseBody;
+import com.easysubway.common.http.SharedHttpClients;
 import com.easysubway.realtime.domain.TrainCarCongestion;
 import com.easysubway.realtime.domain.TrainCongestionLine;
 import com.easysubway.realtime.domain.TrainCongestionTrain;
@@ -78,7 +80,7 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 			serviceKey,
 			DEFAULT_BASE_URI,
 			objectMapper,
-			HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build(),
+			SharedHttpClients.forConnectTimeout(REQUEST_TIMEOUT),
 			Clock.systemUTC(),
 			OVERALL_FETCH_DEADLINE
 		);
@@ -185,7 +187,7 @@ final class SeoulMetroTrainCongestionProvider implements TrainCongestionProvider
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			for (int pageNo = 2; pageNo <= totalPages; pageNo++) {
 				int targetPage = pageNo;
-				futures.add(executor.submit(() -> fetchPage(line, targetPage, deadline)));
+				futures.add(executor.submit(MdcContextPropagator.wrap(() -> fetchPage(line, targetPage, deadline))));
 			}
 			List<Page> pages = new ArrayList<>(futures.size());
 			for (Future<Page> future : futures) {

@@ -66,6 +66,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -85,6 +86,7 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 	private final SaveRouteEdgePort saveRouteEdgePort;
 	private final FacilityStatusAlertUseCase facilityStatusAlertUseCase;
 	private final Clock clock;
+	private final ReentrantLock layoutStatusLock = new ReentrantLock();
 
 	@Autowired
 	public TransitMasterService(
@@ -449,22 +451,27 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 	}
 
 	@Override
-	public synchronized SimplifiedStationLayout updateSimplifiedStationLayoutStatus(UpdateSimplifiedStationLayoutStatusCommand command) {
-		requireLayoutStatus(command);
-		requireReviewer(command);
+	public SimplifiedStationLayout updateSimplifiedStationLayoutStatus(UpdateSimplifiedStationLayoutStatusCommand command) {
+		layoutStatusLock.lock();
+		try {
+			requireLayoutStatus(command);
+			requireReviewer(command);
 
-		SimplifiedStationLayout layout = loadSimplifiedStationLayout(command.layoutId());
-		requireExpectedLayoutVersion(command, layout);
-		LocalDate updatedAt = BusinessTime.today(clock);
-		// 확인 상태는 앱 렌더링 데이터가 아니라 운영자가 배포 가능성을 판단하는 메타데이터만 갱신한다.
-		requireWritableMasterData();
-		saveSimplifiedStationLayoutStatusPort.saveSimplifiedStationLayoutStatus(
-			layout.id(),
-			command.status(),
-			command.reviewedBy(),
-			updatedAt
-		);
-		return withLayoutStatus(layout, command.status(), command.reviewedBy(), updatedAt);
+			SimplifiedStationLayout layout = loadSimplifiedStationLayout(command.layoutId());
+			requireExpectedLayoutVersion(command, layout);
+			LocalDate updatedAt = BusinessTime.today(clock);
+			// 확인 상태는 앱 렌더링 데이터가 아니라 운영자가 배포 가능성을 판단하는 메타데이터만 갱신한다.
+			requireWritableMasterData();
+			saveSimplifiedStationLayoutStatusPort.saveSimplifiedStationLayoutStatus(
+				layout.id(),
+				command.status(),
+				command.reviewedBy(),
+				updatedAt
+			);
+			return withLayoutStatus(layout, command.status(), command.reviewedBy(), updatedAt);
+		} finally {
+			layoutStatusLock.unlock();
+		}
 	}
 
 	@Override

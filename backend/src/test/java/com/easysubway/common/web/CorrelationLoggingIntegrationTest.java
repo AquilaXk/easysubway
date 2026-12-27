@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.easysubway.common.error.CorrelationId;
+import com.easysubway.common.error.TraceContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
@@ -79,6 +80,10 @@ class CorrelationLoggingIntegrationTest {
 		String json = renderJson(errorEvent);
 		JsonNode node = new ObjectMapper().readTree(json);
 		assertThat(node.path("correlationId").asText()).isEqualTo(correlationId);
+		assertThat(node.path("traceId").asText()).matches("[0-9a-f]{32}");
+		assertThat(node.path("spanId").asText()).matches("[0-9a-f]{16}");
+		assertThat(result.getResponse().getHeader(TraceContext.HEADER))
+			.isEqualTo("00-" + node.path("traceId").asText() + "-" + node.path("spanId").asText() + "-01");
 		assertThat(node.path("level").asText()).isEqualTo("ERROR");
 		assertThat(node.path("stack_trace").asText()).contains("RuntimeException");
 		assertThat(node.has("@timestamp") || node.has("timestamp")).isTrue();

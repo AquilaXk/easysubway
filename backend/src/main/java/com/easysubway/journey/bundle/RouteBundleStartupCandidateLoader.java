@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +23,7 @@ public final class RouteBundleStartupCandidateLoader {
 	private final RouteBundleCandidateAssembler assembler;
 	private final RouteBundleActivationRegistry registry;
 	private final Clock clock;
-	private final Object bootstrapMonitor = new Object();
+	private final ReentrantLock bootstrapLock = new ReentrantLock();
 	private final AtomicBoolean bootstrapCompleted = new AtomicBoolean(false);
 	private final AtomicReference<String> lastDegradedReason = new AtomicReference<>();
 
@@ -66,7 +67,8 @@ public final class RouteBundleStartupCandidateLoader {
 	 * {@code /admin/**}, {@code /api/v1/reports}, and {@code /api/v1/realtime/**} remain reachable.
 	 */
 	public void bootstrapOnStartup() {
-		synchronized (bootstrapMonitor) {
+		bootstrapLock.lock();
+		try {
 			if (bootstrapCompleted.get()) {
 				return;
 			}
@@ -122,6 +124,8 @@ public final class RouteBundleStartupCandidateLoader {
 						reasonKey);
 				}
 			}
+		} finally {
+			bootstrapLock.unlock();
 		}
 	}
 

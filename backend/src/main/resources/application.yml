@@ -1,6 +1,9 @@
 spring:
   application:
     name: easysubway-backend
+  threads:
+    virtual:
+      enabled: true
   messages:
     fallback-to-system-locale: false
   profiles:

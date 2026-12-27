@@ -22,6 +22,14 @@
     "$resolver": "mdc",
     "key": "correlationId"
   },
+  "traceId": {
+    "$resolver": "mdc",
+    "key": "traceId"
+  },
+  "spanId": {
+    "$resolver": "mdc",
+    "key": "spanId"
+  },
   "stack_trace": {
     "$resolver": "exception",
     "field": "stackTrace",

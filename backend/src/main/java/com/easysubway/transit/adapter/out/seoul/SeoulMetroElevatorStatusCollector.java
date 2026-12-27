@@ -1,6 +1,7 @@
 package com.easysubway.transit.adapter.out.seoul;
 
 import com.easysubway.common.http.BoundedResponseBody;
+import com.easysubway.common.http.SharedHttpClients;
 import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
 import com.easysubway.notification.application.port.in.FacilityStatusChangedAlertCommand;
 import com.easysubway.transit.adapter.out.seoul.SeoulMetroElevatorFeed.Classification;
@@ -106,7 +107,7 @@ public final class SeoulMetroElevatorStatusCollector {
 			store,
 			objectMapper,
 			meterRegistry,
-			HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build(),
+			SharedHttpClients.forConnectTimeout(REQUEST_TIMEOUT),
 			Clock.systemUTC(),
 			DEFAULT_PAGE_SIZE,
 			DEFAULT_MAX_RESPONSE_BYTES,

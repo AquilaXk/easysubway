@@ -1,6 +1,7 @@
 package com.easysubway.datapack.adapter.out.catalog;
 
 import com.easysubway.common.http.BoundedResponseBody;
+import com.easysubway.common.http.SharedHttpClients;
 import com.easysubway.datapack.application.port.out.DatapackReleaseCatalogPort;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -69,7 +70,7 @@ public final class HttpDatapackReleaseCatalogAdapter implements DatapackReleaseC
 		@Value("${easysubway.datapack.next-signing-public-key-pem:}") String nextPublicKeyPem,
 		@Value("${easysubway.datapack.next-signing-key-id:}") String nextKeyId) {
 		this(
-			HttpClient.newBuilder().connectTimeout(DEFAULT_TIMEOUT).build(),
+			SharedHttpClients.forConnectTimeout(DEFAULT_TIMEOUT),
 			baseUrl,
 			configuredTrustedKeys(publicKeyPem, keyId, nextPublicKeyPem, nextKeyId),
 			DEFAULT_TIMEOUT);

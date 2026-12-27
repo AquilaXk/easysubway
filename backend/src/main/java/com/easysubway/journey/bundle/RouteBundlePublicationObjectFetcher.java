@@ -1,5 +1,6 @@
 package com.easysubway.journey.bundle;
 
+import com.easysubway.common.http.SharedHttpClients;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,10 +46,7 @@ public final class RouteBundlePublicationObjectFetcher {
 
 	public RouteBundlePublicationObjectFetcher(String trustedRawDescriptorBaseUrl) {
 		this(
-			HttpClient.newBuilder()
-				.connectTimeout(CONNECT_TIMEOUT)
-				.followRedirects(HttpClient.Redirect.NEVER)
-				.build(),
+			SharedHttpClients.forConnectTimeout(CONNECT_TIMEOUT, HttpClient.Redirect.NEVER),
 			REQUEST_TIMEOUT,
 			MAX_TOTAL_BYTES,
 			trustedRawDescriptorBaseUrl);

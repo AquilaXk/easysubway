@@ -13,6 +13,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -36,6 +37,7 @@ class ReleaseCatalogObservationReader {
 		thread.setDaemon(true);
 		return thread;
 	});
+	private final ReentrantLock cacheLock = new ReentrantLock();
 	private Cached cached;
 
 	private record Cached(Optional<CatalogIdentity> catalog, Instant at) {
@@ -58,17 +60,27 @@ class ReleaseCatalogObservationReader {
 		this.clock = clock;
 	}
 
-	synchronized Optional<CatalogIdentity> readProduction() {
-		Instant now = clock.instant();
-		if (cached != null && now.isBefore(cached.at().plus(ttl))) {
+	Optional<CatalogIdentity> readProduction() {
+		cacheLock.lock();
+		try {
+			Instant now = clock.instant();
+			if (cached != null && now.isBefore(cached.at().plus(ttl))) {
+				return cached.catalog();
+			}
+			cached = new Cached(fetch(), now);
 			return cached.catalog();
+		} finally {
+			cacheLock.unlock();
 		}
-		cached = new Cached(fetch(), now);
-		return cached.catalog();
 	}
 
-	synchronized void clear() {
-		cached = null;
+	void clear() {
+		cacheLock.lock();
+		try {
+			cached = null;
+		} finally {
+			cacheLock.unlock();
+		}
 	}
 
 	@PreDestroy

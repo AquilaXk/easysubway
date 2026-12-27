@@ -1,6 +1,7 @@
 package com.easysubway.report.adapter.out.storage;
 
 import com.easysubway.common.http.BoundedResponseBody;
+import com.easysubway.common.http.SharedHttpClients;
 import com.easysubway.report.application.port.out.DeleteFacilityReportPhotoPort;
 import com.easysubway.report.application.port.out.LoadFacilityReportPhotoPort;
 import com.easysubway.report.application.port.out.LoadFacilityReportPhotoPort.LoadedFacilityReportPhoto;
@@ -79,7 +80,7 @@ public final class ObjectStorageFacilityReportPhotoStorage implements
 			accessKey,
 			secretKey,
 			region,
-			HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build(),
+			SharedHttpClients.forConnectTimeout(CONNECT_TIMEOUT),
 			Clock.systemUTC(),
 			REQUEST_TIMEOUT
 		);
