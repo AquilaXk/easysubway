@@ -6,6 +6,7 @@ import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { fetchBytesWithSourceRetry, HUMETRO_REQUEST_INTERVAL_MS, isTransientDataGoKrResultCode, transportFailureWithCode, withRequestInterval } from "./lib/source-collection-retry.mjs";
 import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
+import { writeSnapshotWithDedup } from "./lib/source-snapshot-dedup.mjs";
 
 const ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_process.tnn"; // NOSONAR -- provider contract is HTTP-only
 const SOURCE_ID = "busan-transportation-timetable";
@@ -262,13 +263,27 @@ function compareText(left, right) { return left.localeCompare(right, "en"); }
 function sleep(milliseconds) { return new Promise((resolve) => setTimeout(resolve, milliseconds)); }
 
 export async function main(args = process.argv.slice(2), { env = process.env, fetchImpl, sleepImpl, randomImpl } = {}) {
-  const expected = ["--scope-snapshot", "--output"];
-  if (args.length !== 4 || args.filter((_, index) => index % 2 === 0).some((name, index) => name !== expected[index])) {
-    throw new Error("usage: collect-busan-timetable.mjs --scope-snapshot <json> --output <absolute.json>");
+  let scopeSnapshotPath;
+  let output;
+  let dedupDir = null;
+  if (args.length === 4 && args[0] === "--scope-snapshot" && args[2] === "--output") {
+    scopeSnapshotPath = args[1];
+    output = args[3];
+  } else if (
+    args.length === 6
+    && args[0] === "--scope-snapshot"
+    && args[2] === "--output"
+    && args[4] === "--dedup-dir"
+  ) {
+    scopeSnapshotPath = args[1];
+    output = args[3];
+    dedupDir = args[5];
+    if (!path.isAbsolute(dedupDir)) throw new Error("dedup-dir must be absolute");
+  } else {
+    throw new Error("usage: collect-busan-timetable.mjs --scope-snapshot <json> --output <absolute.json> [--dedup-dir <absolute-dir>]");
   }
-  const output = args[3];
   if (!path.isAbsolute(output)) throw new Error("output must be absolute");
-  const topology = JSON.parse(await readFile(args[1], "utf8"));
+  const topology = JSON.parse(await readFile(scopeSnapshotPath, "utf8"));
   const snapshot = await collectBusanTimetable({
     serviceKey: env.DATA_GO_KR_SERVICE_KEY,
     stationScopes: topology.scope,
@@ -277,6 +292,22 @@ export async function main(args = process.argv.slice(2), { env = process.env, fe
     randomImpl,
     requestIntervalMs: HUMETRO_REQUEST_INTERVAL_MS,
   });
+  if (dedupDir !== null) {
+    const result = await writeSnapshotWithDedup({
+      snapshot,
+      outputPath: output,
+      familyDir: dedupDir,
+      familyPrefix: `${SOURCE_ID}-`,
+      mode: 0o600,
+      allowOverwriteTarget: true,
+    });
+    console.log(
+      result.deduplicated
+        ? `sanitized Busan timetable snapshot deduplicated in place: ${path.basename(result.snapshotPath)} rows=${snapshot.rowCount}`
+        : `sanitized Busan timetable snapshot ready: rows=${snapshot.rowCount}`,
+    );
+    return result;
+  }
   await writeFile(output, `${JSON.stringify(snapshot)}\n`, { mode: 0o600 });
   console.log(`sanitized Busan timetable snapshot ready: rows=${snapshot.rowCount}`);
 }

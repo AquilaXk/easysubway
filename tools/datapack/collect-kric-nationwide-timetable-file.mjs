@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { withSourceCollectionRetry } from "./lib/source-collection-retry.mjs";
+import { findIdenticalBinarySnapshot } from "./lib/source-snapshot-dedup.mjs";
 import { isTransientTransportError, unwrapTransientRetryFailure } from "./lib/transient-retry.mjs";
 import { decodeXmlEntities } from "./lib/xml-decode.mjs";
 import { unzipXlsx } from "./lib/zip-xlsx.mjs";
@@ -95,23 +96,25 @@ function parseStationLineRows(bytes, { maximumInflatedBytes }, projectRow) {
 export async function collectKricNationwideTimetableFile({
   outputFile, fetchImpl = fetch, maximumBytes = DEFAULT_MAXIMUM_BYTES, now = new Date(), beforePublish = async () => {},
   headerTimeoutMs = HEADER_TIMEOUT_MS, bodyTimeoutMs = BODY_TIMEOUT_MS, sleepImpl, retryBudget, randomImpl,
+  dedupFamilyDir = null,
 } = {}) {
   return collectKricFile({
-    profile: TIMETABLE_PROFILE, outputFile, fetchImpl, maximumBytes, now, beforePublish, headerTimeoutMs, bodyTimeoutMs, sleepImpl, retryBudget, randomImpl,
+    profile: TIMETABLE_PROFILE, outputFile, fetchImpl, maximumBytes, now, beforePublish, headerTimeoutMs, bodyTimeoutMs, sleepImpl, retryBudget, randomImpl, dedupFamilyDir,
   });
 }
 
 export async function collectKricCurrentStationLineFile({
   outputFile, fetchImpl = fetch, maximumBytes = DEFAULT_MAXIMUM_BYTES, now = new Date(), beforePublish = async () => {},
   headerTimeoutMs = HEADER_TIMEOUT_MS, bodyTimeoutMs = BODY_TIMEOUT_MS, sleepImpl, retryBudget, randomImpl,
+  dedupFamilyDir = null,
 } = {}) {
   return collectKricFile({
-    profile: CURRENT_STATION_LINE_PROFILE, outputFile, fetchImpl, maximumBytes, now, beforePublish, headerTimeoutMs, bodyTimeoutMs, sleepImpl, retryBudget, randomImpl,
+    profile: CURRENT_STATION_LINE_PROFILE, outputFile, fetchImpl, maximumBytes, now, beforePublish, headerTimeoutMs, bodyTimeoutMs, sleepImpl, retryBudget, randomImpl, dedupFamilyDir,
   });
 }
 
 async function collectKricFile({
-  profile, outputFile, fetchImpl, maximumBytes, now, beforePublish, headerTimeoutMs, bodyTimeoutMs, sleepImpl, retryBudget, randomImpl,
+  profile, outputFile, fetchImpl, maximumBytes, now, beforePublish, headerTimeoutMs, bodyTimeoutMs, sleepImpl, retryBudget, randomImpl, dedupFamilyDir = null,
 }) {
   const maximum = positiveSafeInteger(maximumBytes, "maximumBytes");
   const headerTimeout = positiveSafeInteger(headerTimeoutMs, "headerTimeoutMs");
@@ -125,6 +128,30 @@ async function collectKricFile({
     fetchImpl, profile, maximum, headerTimeout, bodyTimeout, sleepImpl, retryBudget, randomImpl,
   });
   validateXlsxBytes(bytes, declaredLength);
+
+  if (dedupFamilyDir != null) {
+    const dedup = await findIdenticalBinarySnapshot({
+      bytes,
+      familyDir: dedupFamilyDir,
+      familyPrefix: profile.outputPrefix,
+      extension: ".xlsx",
+      excludePath: output,
+    });
+    if (dedup.matched) {
+      return Object.freeze({
+        schemaVersion: 1,
+        artifactKind: profile.receiptArtifactKind,
+        sourceId: profile.sourceId,
+        capturedAt: canonicalInstant(now),
+        rawFile: path.basename(dedup.existingPath),
+        byteLength: bytes.length,
+        sha256: dedup.sha256,
+        credentialRedacted: true,
+        deduplicated: true,
+        reusedFile: path.basename(dedup.existingPath),
+      });
+    }
+  }
 
   const receipt = Object.freeze({
     schemaVersion: 1,

@@ -17,7 +17,9 @@ import {
   I210_SEOHAE_GU_OFFICE_RENAME,
   validateIncheonStationInfoSnapshot,
 } from "./collect-incheon-station-info.mjs";
+import { parseCliArgs } from "../lib/cli-args.mjs";
 import { downloadDataGoFile, isCanonicalDataGoDownloadUrl } from "./lib/data-go-file-download.mjs";
+import { writeSnapshotWithDedup } from "./lib/source-snapshot-dedup.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const TOPOLOGY_SOURCE_ID = "incheon-transit-station-info";
@@ -436,24 +438,37 @@ function compactSeoulDate(value) {
   return `${parts.year}${parts.month}${parts.day}`;
 }
 
+const INCHEON_CLI_OPTIONS = Object.freeze({
+  download: { type: "boolean" },
+  "dedup-on-write": { type: "boolean" },
+  "dedup-dir": { type: "string" },
+  "input-dir": { type: "string" },
+  "topology-snapshot": { type: "string" },
+  "output-dir": { type: "string" },
+  "captured-at": { type: "string" },
+  "date-stamp": { type: "string" },
+  line: { type: "string" },
+});
+
 function parseArgs(argv) {
-  const args = { download: false };
-  const seen = new Set();
-  for (let index = 0; index < argv.length; index += 1) {
-    const flag = argv[index];
-    if (seen.has(flag)) throw new Error(`duplicate argument: ${flag}`);
-    seen.add(flag);
-    if (flag === "--download") {
-      args.download = true;
-      continue;
+  let values;
+  try {
+    ({ values } = parseCliArgs(argv, { options: INCHEON_CLI_OPTIONS }));
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("duplicate argument:")) {
+      throw error;
     }
-    if (!["--input-dir", "--topology-snapshot", "--output-dir", "--captured-at", "--date-stamp", "--line"].includes(flag)) {
-      throw new Error(usage());
-    }
-    const value = argv[index + 1];
-    if (!value || value.startsWith("--")) throw new Error(usage());
-    args[flag.slice(2)] = value;
-    index += 1;
+    throw new Error(usage());
+  }
+  const args = {
+    download: values.download === true,
+    "dedup-on-write": values["dedup-on-write"] === true,
+    ...values,
+  };
+  args.download = values.download === true;
+  args["dedup-on-write"] = values["dedup-on-write"] === true;
+  if (args["dedup-dir"] && !path.isAbsolute(args["dedup-dir"])) {
+    throw new Error(usage());
   }
   if (Boolean(args["input-dir"]) === args.download || !args["topology-snapshot"]
     || !args["output-dir"] || !path.isAbsolute(args["output-dir"])
@@ -466,7 +481,7 @@ function parseArgs(argv) {
 
 function usage() {
   return "usage: collect-incheon-timetable.mjs (--input-dir <dir> | --download) --topology-snapshot <json> "
-    + "--output-dir <abs-dir> [--captured-at <iso> --date-stamp YYYYMMDD] [--line 1|2]";
+    + "--output-dir <abs-dir> [--captured-at <iso> --date-stamp YYYYMMDD] [--line 1|2] [--dedup-on-write] [--dedup-dir <abs-dir>]";
 }
 
 export async function runIncheonTimetableCollector(argv, { fetchImpl = fetch, now = () => new Date(), sleepImpl, randomImpl } = {}) {
@@ -523,16 +538,38 @@ export async function runIncheonTimetableCollector(argv, { fetchImpl = fetch, no
     const outputPath = path.join(args["output-dir"], `${config.sourceId}-${stamp ?? derivedStamp}.json`);
     return { config, snapshot, outputPath };
   });
-  for (const { outputPath } of prepared) {
-    try {
-      await access(outputPath);
-      throw new Error(`refusing to overwrite existing output: ${outputPath}`);
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
+  const useDedup = args["dedup-on-write"] || Boolean(args["dedup-dir"]);
+  const dedupDir = args["dedup-dir"] ?? args["output-dir"];
+  if (!useDedup) {
+    for (const { outputPath } of prepared) {
+      try {
+        await access(outputPath);
+        throw new Error(`refusing to overwrite existing output: ${outputPath}`);
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
     }
   }
   const outputs = [];
   for (const { config, snapshot, outputPath } of prepared) {
+    if (useDedup) {
+      const result = await writeSnapshotWithDedup({
+        snapshot,
+        outputPath,
+        familyDir: dedupDir,
+        familyPrefix: `${config.sourceId}-`,
+        mode: 0o644,
+        allowOverwriteTarget: false,
+      });
+      outputs.push(result.snapshotPath);
+      console.log(
+        result.deduplicated
+          ? `Incheon line ${config.lineNumber}: deduplicated in place -> ${path.basename(result.snapshotPath)}`
+          : `Incheon line ${config.lineNumber}: ${snapshot.tripCount} trips, `
+            + `${snapshot.stopTimeCount} stop times, rollover=${snapshot.rolloverTripCount}`,
+      );
+      continue;
+    }
     await writeFile(outputPath, `${JSON.stringify(snapshot)}\n`, { flag: "wx" });
     outputs.push(outputPath);
     console.log(
