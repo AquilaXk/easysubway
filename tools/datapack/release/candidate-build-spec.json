@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261226-seq251",
-  "publishedAt": "2026-12-26T22:18:15.641Z",
-  "releaseSequence": 251,
-  "builderGitSha": "44bb498bcee46cff2460c6643a384e409bdcd312",
+  "candidateId": "nationwide-candidate-20261227-seq252",
+  "publishedAt": "2026-12-27T01:48:29.797Z",
+  "releaseSequence": 252,
+  "builderGitSha": "8c106c1ff875e1594b585672fb7a257b76fb9cd7",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "2b820bb03da9afac41091960d788959d5a09a181095a19ca21139d86fec1ffbb",
+  "fixtureSha256": "c1cdccdb54046038a2a7c0be94f4566c908430cbef951511bf0234ac86a256c2",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -664,7 +664,7 @@
     }
   ],
   "sourceSnapshotSetHash": "ff55c1a1aa1a721a93af1edd1b0d9a86f04fe9f44d08cd1cac5bbf09b8af7191",
-  "sourceInventorySha256": "e77e288c65d7058adabf2fc2805e9bfed13406deefb4a2bf00b8e7603daba2ab",
+  "sourceInventorySha256": "1cf3fd771b88ef7107b5c4719d548fe7267394a8928659d845a323395778f022",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "10eda2add2b3c7d34d99f2b8a1313965d133e0b8a7f409bcb98a8bbd91ecfa9c"
+      "sha256": "bf4e3b16756ff2020aaba1b63a4a438cc1df59a9e16dfd34a2153478debd72db"
     }
   },
   "officialOdFareEvidence": {
@@ -760,7 +760,7 @@
   "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261217193012194.json",
   "itxTopologyEvidenceSha256": "88e24c8a8ffc3341294d6ecea04a479f3874e8538de1c02aed51e2a5a0adbd84",
   "approvedAliasLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
-  "facilityEvidenceLedgerHash": "83a1748545fcbe5182d7c94b4b5aead327a126bf6f00f839b18c6e7f2a6d60eb",
+  "facilityEvidenceLedgerHash": "92e093d17d71729b1badfcceda0c448607d086eaf67d684f15e86e3f0883ee1e",
   "routeEvidenceLedgerHash": "cfe6e6513493770f7095f5e47ccbe6dc3d9f80ac3254d0aedd28ad2ec746e0ec",
   "approvedOverrideSetHash": "ee5364319442d0bb4590d83e149631635c65ab59f1f3254fdbf196e04ec0f3cd"
 }
