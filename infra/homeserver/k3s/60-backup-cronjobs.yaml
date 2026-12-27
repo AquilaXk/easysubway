@@ -63,6 +63,7 @@ spec:
               image: imresamu/postgis:18-3.6@sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4
               envFrom:
                 - secretRef: {name: data-credentials}
+                - secretRef: {name: homeserver-secondary-backup-target, optional: true}
               env:
                 - {name: PGHOST, value: postgres}
                 - {name: PGPORT, value: "5432"}
@@ -93,24 +94,167 @@ spec:
                     printf 'postgres (%s:%s) not ready after 12 attempts: %s\n' "${PGHOST}" "${PGPORT}" "${last_status}" >&2
                     exit 1
                   }
+                  validate_bucket_name() {
+                    b="$1"
+                    label="$2"
+                    case "${b}" in
+                      ""|?|??|*[!a-z0-9.-]*|-*|*-|.*|*.|*..*)
+                        printf 'invalid %s bucket name: %s\n' "${label}" "${b}" >&2
+                        exit 1
+                        ;;
+                    esac
+                    if [ "${#b}" -gt 63 ]; then
+                      printf 'invalid %s bucket name length: %s\n' "${label}" "${b}" >&2
+                      exit 1
+                    fi
+                  }
+                  s3_sigv4_request() {
+                    method="$1"
+                    obj_key="$2"
+                    payload_sha="$3"
+                    local_file="$4"
+                    out_file="$5"
+                    ep="${sec_endpoint%/}"
+                    host="${ep#*://}"
+                    host="${host%%/*}"
+                    amz_date="$(date -u +%Y%m%dT%H%M%SZ)"
+                    date_stamp="$(printf '%s' "${amz_date}" | cut -c1-8)"
+                    canonical_uri="/${sec_bucket}/${obj_key}"
+                    signed_headers="host;x-amz-content-sha256;x-amz-date"
+                    canonical_req="$(printf '%s\n%s\n\nhost:%s\nx-amz-content-sha256:%s\nx-amz-date:%s\n\n%s\n%s' \
+                      "${method}" "${canonical_uri}" "${host}" "${payload_sha}" "${amz_date}" "${signed_headers}" "${payload_sha}")"
+                    req_hash="$(printf '%s' "${canonical_req}" | sha256sum | awk '{print $1}')"
+                    scope="${date_stamp}/${sec_region}/s3/aws4_request"
+                    string_to_sign="$(printf 'AWS4-HMAC-SHA256\n%s\n%s\n%s' "${amz_date}" "${scope}" "${req_hash}")"
+                    k_date="$(printf '%s' "${date_stamp}" | openssl dgst -sha256 -mac HMAC -macopt "key:AWS4${sec_secret}" -binary | od -An -tx1 | tr -d ' \n')"
+                    k_region="$(printf '%s' "${sec_region}" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${k_date}" -binary | od -An -tx1 | tr -d ' \n')"
+                    k_service="$(printf 's3' | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${k_region}" -binary | od -An -tx1 | tr -d ' \n')"
+                    k_signing="$(printf 'aws4_request' | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${k_service}" -binary | od -An -tx1 | tr -d ' \n')"
+                    signature="$(printf '%s' "${string_to_sign}" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${k_signing}" -binary | od -An -tx1 | tr -d ' \n')"
+                    auth_header="AWS4-HMAC-SHA256 Credential=${sec_access}/${scope}, SignedHeaders=${signed_headers}, Signature=${signature}"
+                    if [ "${method}" = "PUT" ]; then
+                      curl --fail --silent --show-error --connect-timeout 15 --max-time 300 \
+                        -X PUT \
+                        -H "Host: ${host}" \
+                        -H "x-amz-date: ${amz_date}" \
+                        -H "x-amz-content-sha256: ${payload_sha}" \
+                        -H "Authorization: ${auth_header}" \
+                        --data-binary "@${local_file}" \
+                        "${ep}${canonical_uri}" >/dev/null
+                    else
+                      curl --fail --silent --show-error --connect-timeout 15 --max-time 300 \
+                        -X GET \
+                        -H "Host: ${host}" \
+                        -H "x-amz-date: ${amz_date}" \
+                        -H "x-amz-content-sha256: ${payload_sha}" \
+                        -H "Authorization: ${auth_header}" \
+                        --output "${out_file}" \
+                        "${ep}${canonical_uri}"
+                    fi
+                  }
                   ts="$(date -u +%Y%m%dT%H%M%SZ)"
                   tmp="/backups/easysubway-postgres-${ts}.dump.tmp"
                   out="/backups/easysubway-postgres-${ts}.dump"
                   hb_tmp="/backup-metrics/postgres-backup.prom.tmp.$$"
-                  trap 'rm -f "${tmp}" "${hb_tmp}"' EXIT
+                  verify_tmp="/tmp/postgres-secondary-verify.$$"
+                  trap 'rm -f "${tmp}" "${hb_tmp}" "${verify_tmp}"' EXIT
                   pg_dump --format=custom --no-owner --no-privileges -U "${POSTGRES_USER}" "${POSTGRES_DB}" > "${tmp}"
                   test -s "${tmp}"
                   pg_restore --list "${tmp}" >/dev/null
                   mv "${tmp}" "${out}"
                   sha256sum "${out}" > "${out}.sha256"
                   chmod 600 "${out}" "${out}.sha256"
+                  out_sha="$(awk '{print $1}' "${out}.sha256")"
+                  out_base="$(basename "${out}")"
                   find /backups -maxdepth 1 -type f \( -name 'easysubway-postgres-*.dump' -o -name 'easysubway-postgres-*.dump.sha256' \) -mtime +30 -delete
+
+                  # 선택적 홈서버 보조 백업 훅(외장 USB/NAS 하위 디렉터리 dir 또는 홈 NAS/보조 S3 s3, 클라우드 의존성 없음).
+                  # object-storage-backup과 동일한 homeserver-secondary-backup-target Secret을 공유하며 활성화 시 검증 실패는 Fail-Closed로 중단한다.
+                  secondary_mode="${EASYSUBWAY_SECONDARY_BACKUP_MODE:-disabled}"
+                  secondary_mirrored=0
+                  secondary_status="disabled"
+                  case "${secondary_mode}" in
+                    ""|disabled)
+                      secondary_status="disabled"
+                      ;;
+                    dir)
+                      sec_subdir="${EASYSUBWAY_SECONDARY_BACKUP_SUBDIR:-}"
+                      case "${sec_subdir}" in
+                        ""|*[!a-z0-9._-]*|.*|*..*)
+                          echo "invalid EASYSUBWAY_SECONDARY_BACKUP_SUBDIR for postgres secondary dir backup" >&2
+                          exit 1
+                          ;;
+                      esac
+                      sec_root="/backups/${sec_subdir}"
+                      if [ -L "${sec_root}" ] || [ ! -d "${sec_root}" ]; then
+                        printf 'postgres secondary backup directory missing or symlink: %s\n' "${sec_root}" >&2
+                        exit 1
+                      fi
+                      sec_pg_dir="${sec_root}/postgres"
+                      mkdir -p "${sec_pg_dir}"
+                      sec_tmp="${sec_pg_dir}/${out_base}.tmp.$$"
+                      cp "${out}" "${sec_tmp}"
+                      mv "${sec_tmp}" "${sec_pg_dir}/${out_base}"
+                      sec_sha="$(sha256sum "${sec_pg_dir}/${out_base}" | awk '{print $1}')"
+                      if [ -z "${out_sha}" ] || [ "${sec_sha}" != "${out_sha}" ]; then
+                        rm -f "${sec_pg_dir}/${out_base}"
+                        echo "postgres secondary dir backup SHA-256 verification failed" >&2
+                        exit 1
+                      fi
+                      printf '%s  %s\n' "${sec_sha}" "${out_base}" > "${sec_pg_dir}/${out_base}.sha256"
+                      chmod 600 "${sec_pg_dir}/${out_base}" "${sec_pg_dir}/${out_base}.sha256"
+                      find "${sec_pg_dir}" -maxdepth 1 -type f \( -name 'easysubway-postgres-*.dump' -o -name 'easysubway-postgres-*.dump.sha256' \) -mtime +30 -delete
+                      secondary_mirrored=1
+                      secondary_status="dir:${sec_subdir}"
+                      ;;
+                    s3)
+                      sec_endpoint="${EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT:-}"
+                      sec_bucket="${EASYSUBWAY_SECONDARY_BACKUP_BUCKET:-}"
+                      sec_access="${EASYSUBWAY_SECONDARY_BACKUP_ACCESS_KEY:-}"
+                      sec_secret="${EASYSUBWAY_SECONDARY_BACKUP_SECRET_KEY:-}"
+                      sec_region="${EASYSUBWAY_SECONDARY_BACKUP_REGION:-us-east-1}"
+                      case "${sec_endpoint}" in
+                        http://*|https://*) ;;
+                        *) echo "EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT must start with http:// or https://" >&2; exit 1 ;;
+                      esac
+                      validate_bucket_name "${sec_bucket}" "EASYSUBWAY_SECONDARY_BACKUP_BUCKET"
+                      test -n "${sec_access}" && test -n "${sec_secret}" || {
+                        echo "postgres secondary s3 backup target credentials missing" >&2
+                        exit 1
+                      }
+                      empty_sha="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                      s3_sigv4_request PUT "postgres/${out_base}" "${out_sha}" "${out}" ""
+                      sha_file_sha="$(sha256sum "${out}.sha256" | awk '{print $1}')"
+                      s3_sigv4_request PUT "postgres/${out_base}.sha256" "${sha_file_sha}" "${out}.sha256" ""
+                      s3_sigv4_request GET "postgres/${out_base}" "${empty_sha}" "" "${verify_tmp}"
+                      remote_sha="$(sha256sum "${verify_tmp}" | awk '{print $1}')"
+                      rm -f "${verify_tmp}"
+                      if [ -z "${out_sha}" ] || [ "${remote_sha}" != "${out_sha}" ]; then
+                        echo "postgres secondary s3 backup SHA-256 verification failed" >&2
+                        exit 1
+                      fi
+                      secondary_mirrored=1
+                      secondary_status="s3:${sec_bucket}"
+                      ;;
+                    *)
+                      printf 'invalid EASYSUBWAY_SECONDARY_BACKUP_MODE: %s (expected disabled|dir|s3)\n' "${secondary_mode}" >&2
+                      exit 1
+                      ;;
+                  esac
+
                   backup_epoch="$(date +%s)"
-                  printf '# HELP easysubway_backup_last_success_timestamp_seconds Unix timestamp of the last verified homeserver backup completion.\n# TYPE easysubway_backup_last_success_timestamp_seconds gauge\neasysubway_backup_last_success_timestamp_seconds{target="postgres"} %s\n' "${backup_epoch}" > "${hb_tmp}"
+                  {
+                    printf '# HELP easysubway_backup_last_success_timestamp_seconds Unix timestamp of the last verified homeserver backup completion.\n'
+                    printf '# TYPE easysubway_backup_last_success_timestamp_seconds gauge\n'
+                    printf 'easysubway_backup_last_success_timestamp_seconds{target="postgres"} %s\n' "${backup_epoch}"
+                    if [ "${secondary_mirrored}" -eq 1 ]; then
+                      printf 'easysubway_backup_last_success_timestamp_seconds{target="postgres-secondary"} %s\n' "${backup_epoch}"
+                    fi
+                  } > "${hb_tmp}"
                   chmod 644 "${hb_tmp}"
                   mv -f "${hb_tmp}" "/backup-metrics/postgres-backup.prom"
                   trap - EXIT
-                  printf 'k3s postgres backup complete: %s (epoch=%s)\n' "${out}" "${backup_epoch}"
+                  printf 'k3s postgres backup complete: %s (secondary=%s epoch=%s)\n' "${out}" "${secondary_status}" "${backup_epoch}"
               resources:
                 requests: {cpu: 100m, memory: 256Mi}
                 limits: {memory: 1Gi, ephemeral-storage: 1Gi}

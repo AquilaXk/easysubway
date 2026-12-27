@@ -396,9 +396,9 @@ test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용�
   assert.match(objectStoragePolicy, /matchLabels: \{app\.kubernetes\.io\/component: monitoring\}/);
   const monitoringPolicy = netpol.slice(netpol.indexOf("name: allow-monitoring"), netpol.indexOf("name: allow-alloy-k8s-api"));
   assert.match(monitoringPolicy, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
-  // object-storage-backup 보조 S3 이그레스는 홈 LAN/Tailnet 사설 대역 443/9000만 허용하고 공개 인터넷·메타데이터·postgres 백업은 열지 않는다.
+  // object-storage-backup 및 postgres-backup 보조 S3 이그레스는 홈 LAN/Tailnet 사설 대역 443/9000만 허용하고 공개 인터넷·메타데이터는 차단한다.
   const secondaryBackupPolicy = netpol
-    .slice(netpol.indexOf("name: allow-object-storage-backup-secondary-egress"), netpol.indexOf("name: allow-monitoring"))
+    .slice(netpol.indexOf("name: allow-object-storage-backup-secondary-egress"), netpol.indexOf("name: allow-postgres-backup-secondary-egress"))
     .replace(/^\s*#.*$/gm, "");
   assert.match(secondaryBackupPolicy, /matchLabels: \{app\.kubernetes\.io\/name: object-storage-backup\}/);
   assert.match(secondaryBackupPolicy, /cidr: 10\.0\.0\.0\/8/);
@@ -408,6 +408,17 @@ test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용�
   assert.match(secondaryBackupPolicy, /port: 443/);
   assert.match(secondaryBackupPolicy, /port: 9000/);
   assert.doesNotMatch(secondaryBackupPolicy, /0\.0\.0\.0\/0|169\.254\.0\.0\/16|postgres/);
+  const pgSecondaryBackupPolicy = netpol
+    .slice(netpol.indexOf("name: allow-postgres-backup-secondary-egress"), netpol.indexOf("name: allow-monitoring"))
+    .replace(/^\s*#.*$/gm, "");
+  assert.match(pgSecondaryBackupPolicy, /matchLabels: \{app\.kubernetes\.io\/name: postgres-backup\}/);
+  assert.match(pgSecondaryBackupPolicy, /cidr: 10\.0\.0\.0\/8/);
+  assert.match(pgSecondaryBackupPolicy, /cidr: 100\.64\.0\.0\/10/);
+  assert.match(pgSecondaryBackupPolicy, /cidr: 172\.16\.0\.0\/12/);
+  assert.match(pgSecondaryBackupPolicy, /cidr: 192\.168\.0\.0\/16/);
+  assert.match(pgSecondaryBackupPolicy, /port: 443/);
+  assert.match(pgSecondaryBackupPolicy, /port: 9000/);
+  assert.doesNotMatch(pgSecondaryBackupPolicy, /0\.0\.0\.0\/0|169\.254\.0\.0\/16|object-storage/);
   const baseBackupPolicy = netpol
     .slice(netpol.indexOf("name: allow-backup-egress"), netpol.indexOf("name: allow-object-storage-backup-secondary-egress"))
     .replace(/^\s*#.*$/gm, "");
@@ -2191,6 +2202,172 @@ test("object-storage-backup CronJob은 제보 사진 버킷 미러·선택적 �
     assert.match(diffFail.stderr, /report photo bucket backup checksum diff/);
     assert.equal(existsSync(hbPath), false);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("postgres-backup CronJob은 선택적 홈서버 보조 백업 훅(dir/s3)·SHA-256 검증·postgres-secondary 하트비트를 Fail-Closed로 수행한다", async () => {
+  const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
+  const jobBlock = backupManifest.match(/kind: CronJob\nmetadata:\n  name: postgres-backup\n[\s\S]*?(?=\n---\n)/);
+  assert.ok(jobBlock, "postgres-backup block missing");
+  assert.match(jobBlock[0], /secretRef: \{name: homeserver-secondary-backup-target, optional: true\}/);
+
+  const scriptMatch = jobBlock[0].match(/- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/);
+  assert.ok(scriptMatch, "postgres-backup inline script missing");
+  const script = scriptMatch[1].replace(/^ {18}/gm, "");
+  assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0);
+
+  const dir = mkdtempSync(join(tmpdir(), "k3s-pg-secondary-"));
+  const { createServer } = await import("node:http");
+  const { createHash } = await import("node:crypto");
+  const { spawn } = await import("node:child_process");
+  const store = new Map();
+  let corruptGet = false;
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      const auth = String(req.headers.authorization || "");
+      if (!auth.startsWith("AWS4-HMAC-SHA256 Credential=sec-pg-key/")) {
+        res.statusCode = 403;
+        res.end("forbidden");
+        return;
+      }
+      if (req.method === "PUT") {
+        const body = Buffer.concat(chunks);
+        const expected = String(req.headers["x-amz-content-sha256"] || "");
+        const actual = createHash("sha256").update(body).digest("hex");
+        if (expected !== actual) {
+          res.statusCode = 400;
+          res.end("sha256-mismatch");
+          return;
+        }
+        store.set(req.url, body);
+        res.statusCode = 200;
+        res.end("ok");
+        return;
+      }
+      if (req.method === "GET") {
+        const body = store.get(req.url);
+        if (!body) {
+          res.statusCode = 404;
+          res.end("not-found");
+          return;
+        }
+        res.statusCode = 200;
+        res.end(corruptGet ? Buffer.from("corrupted-bytes") : body);
+        return;
+      }
+      res.statusCode = 405;
+      res.end("method-not-allowed");
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+
+  try {
+    const binDir = join(dir, "bin");
+    const backupsDir = join(dir, "backups");
+    const metricsDir = join(dir, "backup-metrics");
+    const tmpDir = join(dir, "tmp");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(join(backupsDir, "usb-offsite"), { recursive: true });
+    mkdirSync(metricsDir, { recursive: true });
+    mkdirSync(tmpDir, { recursive: true });
+
+    writeFileSync(join(binDir, "pg_isready"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(binDir, "pg_dump"), "#!/bin/sh\nprintf 'PGDMP-secondary-payload\\n'\n", { mode: 0o755 });
+    writeFileSync(join(binDir, "pg_restore"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(
+      join(binDir, "sha256sum"),
+      '#!/bin/sh\nif [ "$#" -eq 0 ]; then shasum -a 256; else shasum -a 256 "$@"; fi\n',
+      { mode: 0o755 },
+    );
+
+    const localized = script
+      .replaceAll("/backups", backupsDir)
+      .replaceAll("/backup-metrics", metricsDir)
+      .replaceAll("/tmp/postgres-secondary-verify", join(tmpDir, "postgres-secondary-verify"));
+    const hbPath = join(metricsDir, "postgres-backup.prom");
+    const runBackup = (env = {}) =>
+      new Promise((resolve) => {
+        rmSync(hbPath, { force: true });
+        const child = spawn("sh", ["-euo", "pipefail", "-c", localized], {
+          env: {
+            PATH: `${binDir}:/usr/bin:/bin`,
+            PGHOST: "postgres",
+            PGPORT: "5432",
+            POSTGRES_USER: "easysubway",
+            POSTGRES_DB: "easysubway",
+            POSTGRES_PASSWORD: "pg-unit-secret-password",
+            ...env,
+          },
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (d) => {
+          stdout += d.toString("utf8");
+        });
+        child.stderr.on("data", (d) => {
+          stderr += d.toString("utf8");
+        });
+        child.on("close", (status) => resolve({ status, stdout, stderr }));
+      });
+
+    // 1. dir 모드: 보조 디렉터리 복제 + SHA-256 검증 + postgres-secondary 하트비트 기록
+    const dirMode = await runBackup({
+      EASYSUBWAY_SECONDARY_BACKUP_MODE: "dir",
+      EASYSUBWAY_SECONDARY_BACKUP_SUBDIR: "usb-offsite",
+    });
+    assert.equal(dirMode.status, 0, dirMode.stderr);
+    assert.match(dirMode.stdout, /secondary=dir:usb-offsite/);
+    const hbDir = readFileSync(hbPath, "utf8");
+    assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="postgres"\} \d+/);
+    assert.match(hbDir, /easysubway_backup_last_success_timestamp_seconds\{target="postgres-secondary"\} \d+/);
+
+    // 2. s3 모드: 실제 SigV4 PUT + GET SHA-256 라운드트립 검증 및 비밀 마스킹
+    const s3Mode = await runBackup({
+      EASYSUBWAY_SECONDARY_BACKUP_MODE: "s3",
+      EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT: `http://127.0.0.1:${port}`,
+      EASYSUBWAY_SECONDARY_BACKUP_BUCKET: "homeserver-offsite",
+      EASYSUBWAY_SECONDARY_BACKUP_ACCESS_KEY: "sec-pg-key",
+      EASYSUBWAY_SECONDARY_BACKUP_SECRET_KEY: "sec-pg-super-secret",
+    });
+    assert.equal(s3Mode.status, 0, s3Mode.stderr);
+    assert.match(s3Mode.stdout, /secondary=s3:homeserver-offsite/);
+    assert.doesNotMatch(`${s3Mode.stdout}\n${s3Mode.stderr}`, /sec-pg-super-secret|pg-unit-secret-password/);
+    const hbS3 = readFileSync(hbPath, "utf8");
+    assert.match(hbS3, /easysubway_backup_last_success_timestamp_seconds\{target="postgres-secondary"\} \d+/);
+    assert.ok([...store.keys()].some((k) => k.startsWith("/homeserver-offsite/postgres/easysubway-postgres-") && k.endsWith(".dump")));
+    assert.ok([...store.keys()].some((k) => k.endsWith(".dump.sha256")));
+
+    // 3. s3 모드에서 원격 파일 손상 시 Fail-Closed 실패 및 하트비트 미기록
+    corruptGet = true;
+    const corrupted = await runBackup({
+      EASYSUBWAY_SECONDARY_BACKUP_MODE: "s3",
+      EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT: `http://127.0.0.1:${port}`,
+      EASYSUBWAY_SECONDARY_BACKUP_BUCKET: "homeserver-offsite",
+      EASYSUBWAY_SECONDARY_BACKUP_ACCESS_KEY: "sec-pg-key",
+      EASYSUBWAY_SECONDARY_BACKUP_SECRET_KEY: "sec-pg-super-secret",
+    });
+    corruptGet = false;
+    assert.notEqual(corrupted.status, 0);
+    assert.match(corrupted.stderr, /SHA-256 verification failed/);
+    assert.equal(existsSync(hbPath), false);
+
+    // 4. 잘못된 모드·누락 디렉터리·누락 자격증명은 Fail-Closed 종료
+    assert.notEqual((await runBackup({ EASYSUBWAY_SECONDARY_BACKUP_MODE: "oci" })).status, 0);
+    assert.notEqual((await runBackup({ EASYSUBWAY_SECONDARY_BACKUP_MODE: "dir", EASYSUBWAY_SECONDARY_BACKUP_SUBDIR: "missing-usb" })).status, 0);
+    assert.notEqual(
+      (await runBackup({
+        EASYSUBWAY_SECONDARY_BACKUP_MODE: "s3",
+        EASYSUBWAY_SECONDARY_BACKUP_ENDPOINT: `http://127.0.0.1:${port}`,
+        EASYSUBWAY_SECONDARY_BACKUP_BUCKET: "homeserver-offsite",
+      })).status,
+      0,
+    );
+  } finally {
+    server.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
