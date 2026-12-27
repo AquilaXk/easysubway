@@ -38,8 +38,7 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 		if (queries == null || queries.isEmpty()) {
 			return unavailable();
 		}
-		String expectedStationId = null;
-		Set<String> seenLineIds = new HashSet<>(queries.size());
+		Set<StationLineKey> seenStationLines = new HashSet<>(queries.size());
 		List<ValidatedQuery> validatedQueries = new ArrayList<>(queries.size());
 		for (Query query : queries) {
 			if (query == null
@@ -47,12 +46,7 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 				|| query.lineId() == null || query.lineId().isBlank()) {
 				return unavailable();
 			}
-			if (expectedStationId == null) {
-				expectedStationId = query.stationId();
-			} else if (!expectedStationId.equals(query.stationId())) {
-				return unavailable();
-			}
-			if (!seenLineIds.add(query.lineId())) {
+			if (!seenStationLines.add(new StationLineKey(query.stationId(), query.lineId()))) {
 				return unavailable();
 			}
 			Map<String, List<Departure>> plannedByTrainNo = exactPlannedDepartures(query);
@@ -62,7 +56,8 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 			validatedQueries.add(new ValidatedQuery(query, plannedByTrainNo));
 		}
 
-		Map<String, Update> updatesByTripId = new HashMap<>();
+		Map<TripStopKey, Update> updatesByTripStop = new HashMap<>();
+		Map<TripDateKey, Boolean> cancelledByTripDate = new HashMap<>();
 		for (ValidatedQuery validated : validatedQueries) {
 			Query query = validated.query();
 			RealtimeArrivalResolver.Resolution resolution;
@@ -80,7 +75,8 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 			}
 			boolean mergedCleanly;
 			try {
-				mergedCleanly = projectInto(query, validated.plannedByTrainNo(), resolution, updatesByTripId);
+				mergedCleanly = projectInto(
+					query, validated.plannedByTrainNo(), resolution, updatesByTripStop, cancelledByTripDate);
 			} catch (RuntimeException exception) {
 				return unavailable();
 			}
@@ -89,11 +85,13 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 			}
 		}
 
-		if (updatesByTripId.isEmpty()) {
+		if (updatesByTripStop.isEmpty()) {
 			return unavailable();
 		}
-		List<Update> updates = new ArrayList<>(updatesByTripId.values());
-		updates.sort(Comparator.comparing(update -> update.departure().tripId()));
+		List<Update> updates = new ArrayList<>(updatesByTripStop.values());
+		updates.sort(Comparator.comparing((Update update) -> update.departure().tripId())
+			.thenComparing(update -> update.departure().serviceDate())
+			.thenComparingInt(update -> update.departure().stopSequence()));
 		Set<String> snapshotIds = new TreeSet<>();
 		for (Update update : updates) {
 			snapshotIds.add(update.providerSnapshotId());
@@ -105,13 +103,14 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 		Query query,
 		Map<String, List<Departure>> plannedByTrainNo,
 		RealtimeArrivalResolver.Resolution resolution,
-		Map<String, Update> updatesByTripId
+		Map<TripStopKey, Update> updatesByTripStop,
+		Map<TripDateKey, Boolean> cancelledByTripDate
 	) {
 		String snapshotId = resolution.providerSnapshotId();
 		Set<String> cancelledTrainNos = new TreeSet<>(resolution.cancelledTrainNos());
 		for (String trainNo : cancelledTrainNos) {
 			Departure planned = selectCancelledDeparture(plannedByTrainNo.get(trainNo), query.readyAt());
-			if (planned != null && !merge(updatesByTripId, new Update(
+			if (planned != null && !merge(updatesByTripStop, cancelledByTripDate, new Update(
 				planned, 0, 0, true, snapshotId, resolution.providerReceivedAt()))) {
 				return false;
 			}
@@ -144,7 +143,7 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 			if (deltaSeconds < Integer.MIN_VALUE || deltaSeconds > Integer.MAX_VALUE) {
 				return false;
 			}
-			if (!merge(updatesByTripId, new Update(
+			if (!merge(updatesByTripStop, cancelledByTripDate, new Update(
 				planned,
 				(int) deltaSeconds,
 				(int) deltaSeconds,
@@ -260,10 +259,18 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 	}
 
 	private static boolean merge(
-		Map<String, Update> updatesByTripId,
+		Map<TripStopKey, Update> updatesByTripStop,
+		Map<TripDateKey, Boolean> cancelledByTripDate,
 		Update update
 	) {
-		Update previous = updatesByTripId.get(update.departure().tripId());
+		TripDateKey tripDateKey = new TripDateKey(update.departure().tripId(), update.departure().serviceDate());
+		Boolean previousCancelled = cancelledByTripDate.putIfAbsent(tripDateKey, update.cancelled());
+		if (previousCancelled != null && previousCancelled != update.cancelled()) {
+			return false;
+		}
+		TripStopKey key = new TripStopKey(
+			update.departure().tripId(), update.departure().serviceDate(), update.departure().stopSequence());
+		Update previous = updatesByTripStop.get(key);
 		if (previous != null && (previous.cancelled() != update.cancelled()
 			|| !previous.departure().equals(update.departure())
 			|| previous.arrivalDeltaSeconds() != update.arrivalDeltaSeconds()
@@ -272,7 +279,7 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 			return false;
 		}
 		if (previous == null || previous.providerObservedAt().isBefore(update.providerObservedAt())) {
-			updatesByTripId.put(update.departure().tripId(), update);
+			updatesByTripStop.put(key, update);
 		}
 		return true;
 	}
@@ -283,6 +290,15 @@ final class JourneyTimetableRealtimeArrivalResolver implements JourneyTimetableR
 
 	private static Updates unavailable() {
 		return Updates.unavailable(UNAVAILABLE);
+	}
+
+	private record StationLineKey(String stationId, String lineId) {
+	}
+
+	private record TripDateKey(String tripId, LocalDate serviceDate) {
+	}
+
+	private record TripStopKey(String tripId, LocalDate serviceDate, int stopSequence) {
 	}
 
 	private record ValidatedQuery(Query query, Map<String, List<Departure>> plannedByTrainNo) {

@@ -149,8 +149,8 @@ class JourneyTimetableRealtimeArrivalResolverTest {
 		assertUnavailable(resolver.resolve(List.of(new Query("station-a", "line-4", null, List.of()))));
 		assertUnavailable(resolver.resolve(List.of(
 			valid,
-			new Query("station-b", "line-2", READY_AT, List.of(
-				new Departure("station-b", "line-2", "trip-b", "T9", "LOCAL", LocalDate.of(2026, 8, 12), 1,
+			new Query("station-a", "line-4", READY_AT, List.of(
+				new Departure("station-a", "line-4", "trip-b", "T9", "LOCAL", LocalDate.of(2026, 8, 12), 1,
 					READY_AT, READY_AT))))));
 		assertUnavailable(resolver.resolve(List.of(new Query("station-a", "line-4", READY_AT, List.of(
 			new Departure("station-a", "line-x", "trip", "T1", "LOCAL", LocalDate.of(2026, 8, 12), 1, READY_AT, READY_AT))))));
@@ -358,6 +358,70 @@ class JourneyTimetableRealtimeArrivalResolverTest {
 		assertThat(partial.available()).isTrue();
 		assertThat(partial.version()).isEqualTo("snap-2");
 		assertThat(partial.updates()).hasSize(1);
+	}
+
+	@Test
+	void resolvesMultiStationOriginAndTransferHubDeparturesWithPerStopPropagation() {
+		Query originQuery = new Query("station-a", "line-1", READY_AT, List.of(
+			new Departure("station-a", "line-1", "trip-leg1", "1001", "LOCAL", LocalDate.of(2026, 8, 12), 1,
+				Instant.parse("2026-08-12T10:02:00Z"), Instant.parse("2026-08-12T10:03:00Z"))));
+		Query transferHubSameTrip = new Query("station-hub", "line-1", READY_AT, List.of(
+			new Departure("station-hub", "line-1", "trip-leg1", "1001", "LOCAL", LocalDate.of(2026, 8, 12), 4,
+				Instant.parse("2026-08-12T10:10:00Z"), Instant.parse("2026-08-12T10:11:00Z"))));
+		Query transferHubLeg2 = new Query("station-hub", "line-2", READY_AT, List.of(
+			new Departure("station-hub", "line-2", "trip-leg2", "2001", "LOCAL", LocalDate.of(2026, 8, 12), 3,
+				Instant.parse("2026-08-12T10:15:00Z"), Instant.parse("2026-08-12T10:16:00Z"))));
+
+		RealtimeArrivalResolver multiStationGateway = q -> switch (q.stationId() + ":" + q.lineId()) {
+			case "station-a:line-1" -> new RealtimeArrivalResolver.Resolution(
+				ArrivalFreshness.FRESH_REALTIME, null, "snap-origin", SNAPSHOT_RECEIVED_AT,
+				List.of(new ArrivalCandidate(
+					"1001", "line-1", "", "", 0,
+					Instant.parse("2026-08-12T10:03:00Z"), SNAPSHOT_RECEIVED_AT,
+					ArrivalFreshness.FRESH_REALTIME, EtaConfidence.HIGH)),
+				List.of());
+			case "station-hub:line-1" -> new RealtimeArrivalResolver.Resolution(
+				ArrivalFreshness.FRESH_REALTIME, null, "snap-hub-1", SNAPSHOT_RECEIVED_AT,
+				List.of(new ArrivalCandidate(
+					"1001", "line-1", "", "", 0,
+					Instant.parse("2026-08-12T10:13:00Z"), SNAPSHOT_RECEIVED_AT,
+					ArrivalFreshness.FRESH_REALTIME, EtaConfidence.HIGH)),
+				List.of());
+			case "station-hub:line-2" -> new RealtimeArrivalResolver.Resolution(
+				ArrivalFreshness.FRESH_REALTIME, null, "snap-hub-2", SNAPSHOT_RECEIVED_AT,
+				List.of(new ArrivalCandidate(
+					"2001", "line-2", "", "", 0,
+					Instant.parse("2026-08-12T10:17:00Z"), SNAPSHOT_RECEIVED_AT,
+					ArrivalFreshness.FRESH_REALTIME, EtaConfidence.HIGH)),
+				List.of());
+			default -> throw new AssertionError("unexpected query: " + q);
+		};
+
+		Updates updates = new JourneyTimetableRealtimeArrivalResolver(multiStationGateway)
+			.resolve(List.of(originQuery, transferHubSameTrip, transferHubLeg2));
+
+		assertThat(updates.available()).isTrue();
+		assertThat(updates.version()).isEqualTo("snap-hub-1|snap-hub-2|snap-origin");
+		assertThat(updates.updates())
+			.extracting(u -> u.departure().tripId(), u -> u.departure().stopSequence(), Update::arrivalDeltaSeconds)
+			.containsExactly(
+				org.assertj.core.groups.Tuple.tuple("trip-leg1", 1, 60),
+				org.assertj.core.groups.Tuple.tuple("trip-leg1", 4, 180),
+				org.assertj.core.groups.Tuple.tuple("trip-leg2", 3, 120));
+
+		// Conflicting cancelled vs running across stops of the same trip fails closed
+		RealtimeArrivalResolver conflictCancelAcrossStops = q -> "station-a".equals(q.stationId())
+			? new RealtimeArrivalResolver.Resolution(
+				ArrivalFreshness.FRESH_REALTIME, null, "snap-1", SNAPSHOT_RECEIVED_AT, List.of(), List.of("1001"))
+			: new RealtimeArrivalResolver.Resolution(
+				ArrivalFreshness.FRESH_REALTIME, null, "snap-1", SNAPSHOT_RECEIVED_AT,
+				List.of(new ArrivalCandidate(
+					"1001", "line-1", "", "", 0,
+					Instant.parse("2026-08-12T10:13:00Z"), SNAPSHOT_RECEIVED_AT,
+					ArrivalFreshness.FRESH_REALTIME, EtaConfidence.HIGH)),
+				List.of());
+		assertUnavailable(new JourneyTimetableRealtimeArrivalResolver(conflictCancelAcrossStops)
+			.resolve(List.of(originQuery, transferHubSameTrip)));
 	}
 
 	private static void assertProviderUnavailable(

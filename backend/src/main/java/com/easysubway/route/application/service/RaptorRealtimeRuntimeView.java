@@ -160,7 +160,8 @@ public final class RaptorRealtimeRuntimeView implements JourneyRaptorRealtimeVie
 			}
 			projected.add(new TimetableRealtimeUpdate(
 				update.departure().tripId(), update.arrivalDeltaSeconds(), update.departureDeltaSeconds(),
-				update.cancelled(), update.providerSnapshotId(), update.providerObservedAt()));
+				update.cancelled(), update.providerSnapshotId(), update.providerObservedAt(),
+				update.departure().stopSequence()));
 		}
 		return new TimetableRealtimeUpdates(version, true, projected, null);
 	}

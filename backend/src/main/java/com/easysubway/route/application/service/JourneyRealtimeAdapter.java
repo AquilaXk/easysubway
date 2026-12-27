@@ -17,13 +17,22 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 public final class JourneyRealtimeAdapter implements JourneyRealtimePort {
+
+	// 임의(휴리스틱) 값: 스냅샷 재사용 주기(신선도 TTL 이하로 클램프).
+	static final Duration DEFAULT_SNAPSHOT_REFRESH_INTERVAL = Duration.ofSeconds(10);
+	// 임의(휴리스틱) 상한: 환승 가능 요청 시 출발역 외 함께 관측하는 인접 환승역 최대 수.
+	static final int MAX_TRANSFER_REALTIME_STATIONS = 16;
 
 	private final JourneyTimetableRealtimeResolver resolver;
 	private final Clock clock;
 	private final Duration freshnessTtl;
+	private final Duration snapshotRefreshInterval;
 	private final RouteTimetableRaptorPlanner planner;
+	private final NetworkRealtimeSnapshotStore snapshotStore;
 
 	public JourneyRealtimeAdapter(
 		JourneyTimetableRealtimeResolver resolver,
@@ -39,10 +48,31 @@ public final class JourneyRealtimeAdapter implements JourneyRealtimePort {
 		Duration freshnessTtl,
 		ScanWorkspacePool workspacePool
 	) {
+		this(resolver, clock, freshnessTtl, DEFAULT_SNAPSHOT_REFRESH_INTERVAL, workspacePool,
+			new NetworkRealtimeSnapshotStore());
+	}
+
+	JourneyRealtimeAdapter(
+		JourneyTimetableRealtimeResolver resolver,
+		Clock clock,
+		Duration freshnessTtl,
+		Duration snapshotRefreshInterval,
+		ScanWorkspacePool workspacePool,
+		NetworkRealtimeSnapshotStore snapshotStore
+	) {
 		this.resolver = Objects.requireNonNull(resolver, "resolver");
 		this.clock = Objects.requireNonNull(clock, "clock");
 		this.freshnessTtl = requirePositive(freshnessTtl);
+		Duration requestedRefresh = requirePositive(snapshotRefreshInterval);
+		this.snapshotRefreshInterval = requestedRefresh.compareTo(this.freshnessTtl) > 0
+			? this.freshnessTtl
+			: requestedRefresh;
 		this.planner = new RouteTimetableRaptorPlanner(Objects.requireNonNull(workspacePool, "workspacePool"));
+		this.snapshotStore = Objects.requireNonNull(snapshotStore, "snapshotStore");
+	}
+
+	public NetworkRealtimeSnapshotStore snapshotStore() {
+		return snapshotStore;
 	}
 
 	@Override
@@ -61,26 +91,65 @@ public final class JourneyRealtimeAdapter implements JourneyRealtimePort {
 
 		RaptorRouteBundleRuntimeView routeRuntime = requireRouteRuntime(requiredSnapshot);
 		JourneyRaptorQuery raptorQuery = JourneyRaptorQuery.from(requiredRequest, requiredEffectiveInstant);
-		List<JourneyTimetableRealtimeResolver.Query> queries =
-			planner.realtimeQueries(raptorQuery, routeRuntime.compiledTimetable());
+		List<String> stationScope = resolveStationScope(requiredRequest, routeRuntime.compiledTimetable());
+		List<JourneyTimetableRealtimeResolver.Query> queries = stationScope.size() == 1
+			? planner.realtimeQueries(raptorQuery, routeRuntime.compiledTimetable())
+			: planner.realtimeQueriesForStations(stationScope, raptorQuery, routeRuntime.compiledTimetable());
 		if (queries.isEmpty()) {
 			throw new IllegalArgumentException("Journey realtime requires at least one origin query");
 		}
 		Set<LocalDate> coveredServiceDates = Set.copyOf(planner.realtimeQueryServiceDates(raptorQuery));
 		requireNotCancelled(requiredRequest);
 
-		JourneyTimetableRealtimeResolver.Updates updates = resolver.resolve(List.copyOf(queries));
-		requireNotCancelled(requiredRequest);
-		ValidatedObservation validated = validateUpdates(updates, clock.instant(), requiredEffectiveInstant);
-		RaptorRealtimeRuntimeView realtimeRuntime = RaptorRealtimeRuntimeView.compile(
-			validated.identity(), routeRuntime, updates, coveredServiceDates);
-		requireNotCancelled(requiredRequest);
-		return new RealtimeObservation(
-			validated.identity(),
+		NetworkRealtimeSnapshotStore.SnapshotKey key = new NetworkRealtimeSnapshotStore.SnapshotKey(
 			requiredSnapshot.routeBundleSha256(),
-			realtimeRuntime,
-			validated.validUntil(),
-			true
+			requiredSnapshot.generation(),
+			Set.copyOf(stationScope),
+			coveredServiceDates
+		);
+		Instant now = clock.instant();
+		NetworkRealtimeSnapshotStore.NetworkRealtimeSnapshot loaded = snapshotStore.getOrRefresh(
+			key,
+			now,
+			requiredEffectiveInstant,
+			() -> compileSnapshot(
+				key, queries, routeRuntime, coveredServiceDates, requiredEffectiveInstant, requiredRequest::isCancelled)
+		);
+		requireNotCancelled(requiredRequest);
+		return loaded.observation();
+	}
+
+	/**
+	 * 지정한 역 집합(예: 네트워크 전체 환승 거점)에 대해 불변 실시간 스냅샷을 비동기 갱신해 원자 게시한다.
+	 */
+	public CompletableFuture<NetworkRealtimeSnapshotStore.NetworkRealtimeSnapshot> refreshNetworkSnapshotAsync(
+		ActiveJourneySnapshot snapshot,
+		List<String> stationIds,
+		Instant referenceInstant,
+		List<LocalDate> serviceDates,
+		Executor executor
+	) {
+		ActiveJourneySnapshot requiredSnapshot = Objects.requireNonNull(snapshot, "snapshot");
+		List<String> requiredStations = List.copyOf(Objects.requireNonNull(stationIds, "stationIds"));
+		Instant requiredReference = Objects.requireNonNull(referenceInstant, "referenceInstant");
+		List<LocalDate> requiredDates = List.copyOf(Objects.requireNonNull(serviceDates, "serviceDates"));
+		RaptorRouteBundleRuntimeView routeRuntime = requireRouteRuntime(requiredSnapshot);
+		List<JourneyTimetableRealtimeResolver.Query> queries = RaptorTimetableCompiler.realtimeQueriesForStations(
+			requiredStations, requiredReference, requiredDates, routeRuntime.compiledTimetable(), null, null);
+		if (queries.isEmpty()) {
+			throw new IllegalArgumentException("Journey realtime requires at least one origin query");
+		}
+		Set<LocalDate> dateSet = Set.copyOf(requiredDates);
+		NetworkRealtimeSnapshotStore.SnapshotKey key = new NetworkRealtimeSnapshotStore.SnapshotKey(
+			requiredSnapshot.routeBundleSha256(),
+			requiredSnapshot.generation(),
+			Set.copyOf(requiredStations),
+			dateSet
+		);
+		return snapshotStore.refreshNetworkAsync(
+			key,
+			executor,
+			() -> compileSnapshot(key, queries, routeRuntime, dateSet, requiredReference, () -> false)
 		);
 	}
 
@@ -106,19 +175,83 @@ public final class JourneyRealtimeAdapter implements JourneyRealtimePort {
 		if (queries.isEmpty()) {
 			throw new IllegalArgumentException("Journey realtime requires at least one origin query");
 		}
-		JourneyTimetableRealtimeResolver.Updates updates = resolver.resolve(List.copyOf(queries));
+		Set<LocalDate> dateSet = Set.copyOf(coveredDates);
+		NetworkRealtimeSnapshotStore.SnapshotKey key = new NetworkRealtimeSnapshotStore.SnapshotKey(
+			requiredSnapshot.routeBundleSha256(),
+			requiredSnapshot.generation(),
+			Set.of(requiredQuery.originStationId()),
+			dateSet
+		);
+		NetworkRealtimeSnapshotStore.NetworkRealtimeSnapshot loaded = snapshotStore.getOrRefresh(
+			key,
+			clock.instant(),
+			requiredReferenceInstant,
+			() -> compileSnapshot(
+				key, queries, routeRuntime, dateSet, requiredReferenceInstant, requiredQuery::isCancelled)
+		);
 		if (requiredQuery.isCancelled()) {
 			throw new IllegalStateException("Journey realtime resolution was cancelled");
 		}
-		ValidatedObservation validated = validateUpdates(updates, clock.instant(), requiredReferenceInstant);
+		return loaded.observation();
+	}
+
+	private List<String> resolveStationScope(JourneyRequest request, RaptorCompiledTimetable timetable) {
+		if (request.maxTransfers() <= 0) {
+			return List.of(request.originStationId());
+		}
+		List<String> transferHubs = planner.reachableTransferStations(
+			request.originStationId(), timetable, MAX_TRANSFER_REALTIME_STATIONS);
+		if (transferHubs.isEmpty()) {
+			return List.of(request.originStationId());
+		}
+		List<String> stations = new ArrayList<>(1 + transferHubs.size());
+		stations.add(request.originStationId());
+		stations.addAll(transferHubs);
+		return List.copyOf(stations);
+	}
+
+	private NetworkRealtimeSnapshotStore.NetworkRealtimeSnapshot compileSnapshot(
+		NetworkRealtimeSnapshotStore.SnapshotKey key,
+		List<JourneyTimetableRealtimeResolver.Query> queries,
+		RaptorRouteBundleRuntimeView routeRuntime,
+		Set<LocalDate> coveredServiceDates,
+		Instant effectiveInstant,
+		java.util.function.BooleanSupplier cancellationSignal
+	) {
+		JourneyTimetableRealtimeResolver.Updates updates = resolver.resolve(List.copyOf(queries));
+		if (cancellationSignal.getAsBoolean()) {
+			throw new IllegalStateException("Journey realtime resolution was cancelled");
+		}
+		Instant capturedNow = clock.instant();
+		ValidatedObservation validated = validateUpdates(updates, capturedNow, effectiveInstant);
 		RaptorRealtimeRuntimeView realtimeRuntime = RaptorRealtimeRuntimeView.compile(
-			validated.identity(), routeRuntime, updates, Set.copyOf(coveredDates));
-		return new RealtimeObservation(
+			validated.identity(), routeRuntime, updates, coveredServiceDates);
+		if (cancellationSignal.getAsBoolean()) {
+			throw new IllegalStateException("Journey realtime resolution was cancelled");
+		}
+		RealtimeObservation observation = new RealtimeObservation(
 			validated.identity(),
-			requiredSnapshot.routeBundleSha256(),
+			routeRuntime.routeBundleSha256(),
 			realtimeRuntime,
 			validated.validUntil(),
 			true
+		);
+		Set<String> observedStations = new LinkedHashSet<>();
+		for (JourneyTimetableRealtimeResolver.Update update : updates.updates()) {
+			observedStations.add(update.departure().stationId());
+		}
+		int queriedStationCount = key.stationScope().size();
+		int observedStationCount = Math.min(queriedStationCount, observedStations.size());
+		Instant refreshAfter = NetworkRealtimeSnapshotStore.NetworkRealtimeSnapshot.computeRefreshAfter(
+			capturedNow, validated.validUntil(), snapshotRefreshInterval);
+		return new NetworkRealtimeSnapshotStore.NetworkRealtimeSnapshot(
+			key,
+			observation,
+			capturedNow,
+			refreshAfter,
+			queriedStationCount,
+			observedStationCount,
+			observedStationCount < queriedStationCount
 		);
 	}
 

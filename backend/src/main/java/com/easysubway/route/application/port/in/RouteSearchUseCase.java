@@ -81,12 +81,27 @@ public interface RouteSearchUseCase {
 		int departureDeltaSeconds,
 		boolean cancelled,
 		String providerSnapshotId,
-		Instant providerObservedAt
+		Instant providerObservedAt,
+		int observedStopSequence
 	) {
 		public TimetableRealtimeUpdate {
 			requireText(tripId, "tripId");
 			requireText(providerSnapshotId, "providerSnapshotId");
 			Objects.requireNonNull(providerObservedAt, "providerObservedAt must not be null");
+			if (observedStopSequence < 0) {
+				throw new IllegalArgumentException("observedStopSequence must not be negative");
+			}
+		}
+
+		public TimetableRealtimeUpdate(
+			String tripId,
+			int arrivalDeltaSeconds,
+			int departureDeltaSeconds,
+			boolean cancelled,
+			String providerSnapshotId,
+			Instant providerObservedAt
+		) {
+			this(tripId, arrivalDeltaSeconds, departureDeltaSeconds, cancelled, providerSnapshotId, providerObservedAt, 0);
 		}
 	}
 

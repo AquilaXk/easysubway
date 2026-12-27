@@ -10,12 +10,15 @@ final class RaptorRealtimeOverlay {
 
 	private static final long[] EMPTY_BITS = new long[0];
 	private static final RaptorRealtimeOverlay EMPTY = new RaptorRealtimeOverlay(
-		null, false, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], EMPTY_BITS);
+		null, false, new int[0], new int[0], new int[0], null, null, new boolean[0], new RealtimeEvidence[0],
+		new int[0], EMPTY_BITS);
 	private final String version;
 	private final boolean available;
 	final int[] tripIndexes;
 	final int[] arrivalDeltas;
 	final int[] departureDeltas;
+	final int[][] stopArrivalDeltas;
+	final int[][] stopDepartureDeltas;
 	final boolean[] cancelled;
 	private final RealtimeEvidence[] evidence;
 	private final int[] affectedPatterns;
@@ -40,6 +43,36 @@ final class RaptorRealtimeOverlay {
 			tripIndexes,
 			arrivalDeltas,
 			departureDeltas,
+			null,
+			null,
+			cancelled,
+			evidence,
+			affectedPatterns,
+			toBits(Objects.requireNonNull(blockedTransitions, "blockedTransitions"))
+		);
+	}
+
+	RaptorRealtimeOverlay(
+		String version,
+		boolean available,
+		int[] tripIndexes,
+		int[] arrivalDeltas,
+		int[] departureDeltas,
+		int[][] stopArrivalDeltas,
+		int[][] stopDepartureDeltas,
+		boolean[] cancelled,
+		RealtimeEvidence[] evidence,
+		int[] affectedPatterns,
+		BitSet blockedTransitions
+	) {
+		this(
+			version,
+			available,
+			tripIndexes,
+			arrivalDeltas,
+			departureDeltas,
+			stopArrivalDeltas,
+			stopDepartureDeltas,
 			cancelled,
 			evidence,
 			affectedPatterns,
@@ -53,6 +86,8 @@ final class RaptorRealtimeOverlay {
 		int[] tripIndexes,
 		int[] arrivalDeltas,
 		int[] departureDeltas,
+		int[][] stopArrivalDeltas,
+		int[][] stopDepartureDeltas,
 		boolean[] cancelled,
 		RealtimeEvidence[] evidence,
 		int[] affectedPatterns,
@@ -63,19 +98,42 @@ final class RaptorRealtimeOverlay {
 		this.tripIndexes = tripIndexes;
 		this.arrivalDeltas = arrivalDeltas;
 		this.departureDeltas = departureDeltas;
+		this.stopArrivalDeltas = stopArrivalDeltas;
+		this.stopDepartureDeltas = stopDepartureDeltas;
 		this.cancelled = cancelled;
 		this.evidence = evidence;
 		this.affectedPatterns = affectedPatterns;
 		this.affectedPatternBits = buildPatternBits(affectedPatterns);
 		this.blockedTransitionBits = blockedTransitionBits;
-		boolean negativeDuration = false;
-		for (int i = 0; i < tripIndexes.length; i += 1) {
-			if (!cancelled[i] && arrivalDeltas[i] < departureDeltas[i]) {
-				negativeDuration = true;
-				break;
+		this.hasNegativeDurationDelta = detectNegativeDurationDelta(
+			tripIndexes.length, arrivalDeltas, departureDeltas, stopArrivalDeltas, stopDepartureDeltas, cancelled);
+	}
+
+	private static boolean detectNegativeDurationDelta(
+		int count,
+		int[] arrivalDeltas,
+		int[] departureDeltas,
+		int[][] stopArrivalDeltas,
+		int[][] stopDepartureDeltas,
+		boolean[] cancelled
+	) {
+		for (int i = 0; i < count; i += 1) {
+			if (cancelled[i]) {
+				continue;
+			}
+			int[] stopArr = stopArrivalDeltas == null ? null : stopArrivalDeltas[i];
+			int[] stopDep = stopDepartureDeltas == null ? null : stopDepartureDeltas[i];
+			if (stopArr != null && stopDep != null) {
+				for (int s = 0; s < stopArr.length; s += 1) {
+					if (stopArr[s] < stopDep[s] || (s + 1 < stopArr.length && stopArr[s + 1] < stopDep[s])) {
+						return true;
+					}
+				}
+			} else if (arrivalDeltas[i] < departureDeltas[i]) {
+				return true;
 			}
 		}
-		this.hasNegativeDurationDelta = negativeDuration;
+		return false;
 	}
 
 	private static long[] toBits(BitSet bitSet) {
@@ -129,7 +187,8 @@ final class RaptorRealtimeOverlay {
 			throw new IllegalArgumentException("realtime overlay version must not be blank");
 		}
 		return new RaptorRealtimeOverlay(
-			version, true, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], EMPTY_BITS);
+			version, true, new int[0], new int[0], new int[0], null, null, new boolean[0], new RealtimeEvidence[0],
+			new int[0], EMPTY_BITS);
 	}
 
 	static RaptorRealtimeOverlay blockedOnly(BitSet blockedTransitions) {
@@ -137,8 +196,8 @@ final class RaptorRealtimeOverlay {
 			return EMPTY;
 		}
 		return new RaptorRealtimeOverlay(
-			null, false, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0],
-			toBits(blockedTransitions));
+			null, false, new int[0], new int[0], new int[0], null, null, new boolean[0], new RealtimeEvidence[0],
+			new int[0], toBits(blockedTransitions));
 	}
 
 	static RaptorRealtimeOverlay combine(RaptorRealtimeOverlay a, RaptorRealtimeOverlay b) {
@@ -160,10 +219,13 @@ final class RaptorRealtimeOverlay {
 		int[] mergedPatterns = a.affectedPatterns.length > 0 ? a.affectedPatterns : b.affectedPatterns;
 
 		String version = a.version != null ? a.version : b.version;
-		int[] tripIndexes = a.tripIndexes.length > 0 ? a.tripIndexes : b.tripIndexes;
-		int[] arrivalDeltas = a.tripIndexes.length > 0 ? a.arrivalDeltas : b.arrivalDeltas;
-		int[] departureDeltas = a.tripIndexes.length > 0 ? a.departureDeltas : b.departureDeltas;
-		boolean[] cancelled = a.tripIndexes.length > 0 ? a.cancelled : b.cancelled;
+		boolean fromA = a.tripIndexes.length > 0;
+		int[] tripIndexes = fromA ? a.tripIndexes : b.tripIndexes;
+		int[] arrivalDeltas = fromA ? a.arrivalDeltas : b.arrivalDeltas;
+		int[] departureDeltas = fromA ? a.departureDeltas : b.departureDeltas;
+		int[][] stopArrivalDeltas = fromA ? a.stopArrivalDeltas : b.stopArrivalDeltas;
+		int[][] stopDepartureDeltas = fromA ? a.stopDepartureDeltas : b.stopDepartureDeltas;
+		boolean[] cancelled = fromA ? a.cancelled : b.cancelled;
 		RealtimeEvidence[] evidence = a.evidence.length > 0 ? a.evidence : b.evidence;
 
 		return new RaptorRealtimeOverlay(
@@ -172,6 +234,8 @@ final class RaptorRealtimeOverlay {
 			tripIndexes,
 			arrivalDeltas,
 			departureDeltas,
+			stopArrivalDeltas,
+			stopDepartureDeltas,
 			cancelled,
 			evidence,
 			mergedPatterns,
@@ -221,14 +285,27 @@ final class RaptorRealtimeOverlay {
 
 	int arrivalSeconds(ScheduledTrip trip, int stopIndex) {
 		int entry = entry(trip.index());
-		return entry < 0 ? trip.arrivalSeconds(stopIndex)
-			: Math.addExact(trip.arrivalSeconds(stopIndex), arrivalDeltas[entry]);
+		if (entry < 0) {
+			return trip.arrivalSeconds(stopIndex);
+		}
+		int[] perStop = stopArrivalDeltas == null ? null : stopArrivalDeltas[entry];
+		int delta = perStop != null ? perStop[stopIndex] : arrivalDeltas[entry];
+		return Math.addExact(trip.arrivalSeconds(stopIndex), delta);
 	}
 
 	int departureSeconds(ScheduledTrip trip, int stopIndex) {
 		int entry = entry(trip.index());
-		return entry < 0 ? trip.departureSeconds(stopIndex)
-			: Math.addExact(trip.departureSeconds(stopIndex), departureDeltas[entry]);
+		if (entry < 0) {
+			return trip.departureSeconds(stopIndex);
+		}
+		int[] perStop = stopDepartureDeltas == null ? null : stopDepartureDeltas[entry];
+		int delta = perStop != null ? perStop[stopIndex] : departureDeltas[entry];
+		return Math.addExact(trip.departureSeconds(stopIndex), delta);
+	}
+
+	boolean hasPerStopDeltas(ScheduledTrip trip) {
+		int entry = entry(trip.index());
+		return entry >= 0 && stopArrivalDeltas != null && stopArrivalDeltas[entry] != null;
 	}
 
 	boolean cancelled(ScheduledTrip trip) {

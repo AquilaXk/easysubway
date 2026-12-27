@@ -458,6 +458,27 @@ public final class RouteTimetableRaptorPlanner {
 		return RaptorTimetableCompiler.realtimeQueries(scanInput(query), timetable);
 	}
 
+	List<JourneyTimetableRealtimeResolver.Query> realtimeQueriesForStations(
+		List<String> stationIds,
+		JourneyRaptorQuery query,
+		RaptorCompiledTimetable timetable
+	) {
+		ScanInput input = scanInput(query);
+		LocalDate primaryDate = input.serviceDay().date();
+		Instant readyAt = RaptorItineraryProjector.serviceInstant(input.serviceDay(), input.readyAtSeconds());
+		List<LocalDate> queryDates = RaptorTimetableCompiler.realtimeQueryServiceDates(primaryDate, input.readyAtSeconds());
+		return RaptorTimetableCompiler.realtimeQueriesForStations(
+			stationIds, readyAt, queryDates, timetable, primaryDate, readyAt.minusSeconds(3600));
+	}
+
+	List<String> reachableTransferStations(
+		String originStationId,
+		RaptorCompiledTimetable timetable,
+		int maxExtraStations
+	) {
+		return RaptorTimetableCompiler.reachableTransferStations(originStationId, timetable, maxExtraStations);
+	}
+
 	List<JourneyTimetableRealtimeResolver.Query> realtimeQueriesForDates(
 		String originStationId,
 		Instant readyAt,

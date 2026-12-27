@@ -232,29 +232,112 @@ final class RaptorTimetableCompiler {
 		List<LocalDate> queryDates,
 		RaptorCompiledTimetable timetable
 	) {
-		List<RaptorCompiledTimetable.StationDepartureOccurrence> occurrences =
-			timetable.stationDepartures(originStationId);
-		Map<String, List<JourneyTimetableRealtimeResolver.Departure>> departuresByLine = new LinkedHashMap<>();
-		for (LocalDate serviceDate : queryDates) {
-			RaptorActiveServiceDay activeDay = timetable.activeServiceDay(serviceDate);
-			ServiceDay occurrenceDay = new ServiceDay(serviceDate, 0);
-			for (RaptorCompiledTimetable.StationDepartureOccurrence occ : occurrences) {
-				if (!activeDay.hasTrip(occ.tripIndex())) {
+		return realtimeQueriesForStations(List.of(originStationId), readyAt, queryDates, timetable, null, null);
+	}
+
+	/**
+	 * 출발역에서 환승 가능한 인접 환승역 집합을 결정론적 순서로 수집한다.
+	 * 임의(휴리스틱) 상한 {@code maxExtraStations}로 단일 요청의 업스트림 팬아웃을 제한한다.
+	 */
+	static List<String> reachableTransferStations(
+		String originStationId,
+		RaptorCompiledTimetable timetable,
+		int maxExtraStations
+	) {
+		if (originStationId == null || maxExtraStations <= 0) {
+			return List.of();
+		}
+		int originIdx = timetable.stationIndex(originStationId);
+		if (originIdx < 0) {
+			return List.of();
+		}
+		Set<String> hubs = new java.util.TreeSet<>();
+		for (int pattern : timetable.patternsByStop(originIdx)) {
+			int[] stops = timetable.patternStops(pattern);
+			int firstOriginPos = -1;
+			for (int pos = 0; pos < stops.length; pos += 1) {
+				if (stops[pos] == originIdx) {
+					firstOriginPos = pos;
+					break;
+				}
+			}
+			if (firstOriginPos < 0) {
+				continue;
+			}
+			for (int pos = firstOriginPos + 1; pos < stops.length; pos += 1) {
+				int station = stops[pos];
+				if (station == originIdx) {
 					continue;
 				}
-				ScheduledTrip trip = timetable.scheduledTrip(occ.tripIndex());
-				Instant arrivalAt = serviceInstant(occurrenceDay, trip.arrivalSeconds(occ.stopIndex()));
-				Instant departureAt = serviceInstant(occurrenceDay, trip.departureSeconds(occ.stopIndex()));
-				departuresByLine.computeIfAbsent(occ.lineId(), ignored -> new ArrayList<>())
-					.add(new JourneyTimetableRealtimeResolver.Departure(
-						originStationId, occ.lineId(), trip.trip().id(), occ.trainNo(), occ.servicePattern(),
-						serviceDate, occ.stopSequence(), arrivalAt, departureAt));
+				if (timetable.stationLineCount(station) >= 2 || timetable.footpathsFromStation(station) != null) {
+					String id = timetable.stationId(station);
+					if (id != null) {
+						hubs.add(id);
+					}
+				}
 			}
 		}
-		return departuresByLine.entrySet().stream()
-			.map(entry -> new JourneyTimetableRealtimeResolver.Query(
-				originStationId, entry.getKey(), readyAt, entry.getValue()))
-			.toList();
+		if (hubs.isEmpty()) {
+			return List.of();
+		}
+		List<String> bounded = new ArrayList<>(Math.min(hubs.size(), maxExtraStations));
+		for (String hub : hubs) {
+			if (bounded.size() >= maxExtraStations) {
+				break;
+			}
+			bounded.add(hub);
+		}
+		return List.copyOf(bounded);
+	}
+
+	static List<JourneyTimetableRealtimeResolver.Query> realtimeQueriesForStations(
+		List<String> stationIds,
+		Instant readyAt,
+		List<LocalDate> queryDates,
+		RaptorCompiledTimetable timetable,
+		LocalDate primaryDateOrNull,
+		Instant previousDayFloorOrNull
+	) {
+		List<JourneyTimetableRealtimeResolver.Query> queries = new ArrayList<>();
+		Set<String> seenStations = new HashSet<>(stationIds.size());
+		for (String stationId : stationIds) {
+			if (stationId == null || !seenStations.add(stationId)) {
+				continue;
+			}
+			List<RaptorCompiledTimetable.StationDepartureOccurrence> occurrences =
+				timetable.stationDepartures(stationId);
+			if (occurrences.isEmpty()) {
+				continue;
+			}
+			Map<String, List<JourneyTimetableRealtimeResolver.Departure>> departuresByLine = new LinkedHashMap<>();
+			for (LocalDate serviceDate : queryDates) {
+				RaptorActiveServiceDay activeDay = timetable.activeServiceDay(serviceDate);
+				ServiceDay occurrenceDay = new ServiceDay(serviceDate, 0);
+				boolean previousBoundaryDay = primaryDateOrNull != null
+					&& previousDayFloorOrNull != null
+					&& serviceDate.isBefore(primaryDateOrNull);
+				for (RaptorCompiledTimetable.StationDepartureOccurrence occ : occurrences) {
+					if (!activeDay.hasTrip(occ.tripIndex())) {
+						continue;
+					}
+					ScheduledTrip trip = timetable.scheduledTrip(occ.tripIndex());
+					Instant arrivalAt = serviceInstant(occurrenceDay, trip.arrivalSeconds(occ.stopIndex()));
+					Instant departureAt = serviceInstant(occurrenceDay, trip.departureSeconds(occ.stopIndex()));
+					if (previousBoundaryDay && departureAt.isBefore(previousDayFloorOrNull)) {
+						continue;
+					}
+					departuresByLine.computeIfAbsent(occ.lineId(), ignored -> new ArrayList<>())
+						.add(new JourneyTimetableRealtimeResolver.Departure(
+							stationId, occ.lineId(), trip.trip().id(), occ.trainNo(), occ.servicePattern(),
+							serviceDate, occ.stopSequence(), arrivalAt, departureAt));
+				}
+			}
+			for (Map.Entry<String, List<JourneyTimetableRealtimeResolver.Departure>> entry : departuresByLine.entrySet()) {
+				queries.add(new JourneyTimetableRealtimeResolver.Query(
+					stationId, entry.getKey(), readyAt, entry.getValue()));
+			}
+		}
+		return List.copyOf(queries);
 	}
 
 	static RaptorRealtimeOverlay compileRealtimeOverlay(
@@ -274,43 +357,58 @@ final class RaptorTimetableCompiler {
 				}
 			}
 		}
-		List<IndexedRealtimeUpdate> indexed = new ArrayList<>();
-		BitSet seen = new BitSet();
-		BitSet affectedPatternBits = new BitSet();
+		Map<Integer, List<TimetableRealtimeUpdate>> updatesByTrip = new LinkedHashMap<>();
 		List<TimetableRealtimeUpdate> updatesList = realtimeUpdates.updates();
 		if (updatesList != null) {
 			for (TimetableRealtimeUpdate update : updatesList) {
 				int scheduledTripIndex = timetable.uniqueScheduledTripIndex(update.tripId());
-				if (scheduledTripIndex < 0
-					|| !validRealtimeUpdate(timetable.scheduledTrip(scheduledTripIndex), update)) {
+				if (scheduledTripIndex < 0) {
 					continue;
 				}
-				if (seen.get(scheduledTripIndex)) {
-					return RaptorRealtimeOverlay.empty();
-				}
-				seen.set(scheduledTripIndex);
-				indexed.add(new IndexedRealtimeUpdate(scheduledTripIndex, update));
+				updatesByTrip.computeIfAbsent(scheduledTripIndex, ignored -> new ArrayList<>()).add(update);
+			}
+		}
+		List<CompiledTripUpdate> compiled = new ArrayList<>(updatesByTrip.size());
+		BitSet affectedPatternBits = new BitSet();
+		for (Map.Entry<Integer, List<TimetableRealtimeUpdate>> entry : updatesByTrip.entrySet()) {
+			int scheduledTripIndex = entry.getKey();
+			ScheduledTrip trip = timetable.scheduledTrip(scheduledTripIndex);
+			CompiledTripUpdate compiledTrip = compileTripUpdates(scheduledTripIndex, trip, entry.getValue());
+			if (compiledTrip == DUPLICATE_OR_CONFLICT_SENTINEL) {
+				return RaptorRealtimeOverlay.empty();
+			}
+			if (compiledTrip != null) {
+				compiled.add(compiledTrip);
 				affectedPatternBits.set(timetable.patternOfScheduledTrip(scheduledTripIndex));
 			}
 		}
-		if (indexed.isEmpty() && blockedTransitions.isEmpty()) {
+		if (compiled.isEmpty() && blockedTransitions.isEmpty()) {
 			return RaptorRealtimeOverlay.empty();
 		}
-		indexed.sort(Comparator.comparingInt(IndexedRealtimeUpdate::scheduledTripIndex));
-		int[] tripIndexes = new int[indexed.size()];
-		int[] arrivalDeltas = new int[indexed.size()];
-		int[] departureDeltas = new int[indexed.size()];
-		boolean[] cancelled = new boolean[indexed.size()];
-		RealtimeEvidence[] evidence = new RealtimeEvidence[indexed.size()];
-		for (int index = 0; index < indexed.size(); index += 1) {
-			IndexedRealtimeUpdate value = indexed.get(index);
-			TimetableRealtimeUpdate update = value.update();
+		compiled.sort(Comparator.comparingInt(CompiledTripUpdate::scheduledTripIndex));
+		int count = compiled.size();
+		int[] tripIndexes = new int[count];
+		int[] arrivalDeltas = new int[count];
+		int[] departureDeltas = new int[count];
+		int[][] stopArrivalDeltas = null;
+		int[][] stopDepartureDeltas = null;
+		boolean[] cancelled = new boolean[count];
+		RealtimeEvidence[] evidence = new RealtimeEvidence[count];
+		for (int index = 0; index < count; index += 1) {
+			CompiledTripUpdate value = compiled.get(index);
 			tripIndexes[index] = value.scheduledTripIndex();
-			arrivalDeltas[index] = update.arrivalDeltaSeconds();
-			departureDeltas[index] = update.departureDeltaSeconds();
-			cancelled[index] = update.cancelled();
-			evidence[index] = new RealtimeEvidence(
-				update.providerSnapshotId(), update.providerObservedAt());
+			arrivalDeltas[index] = value.arrivalDeltaSeconds();
+			departureDeltas[index] = value.departureDeltaSeconds();
+			if (value.stopArrivalDeltas() != null) {
+				if (stopArrivalDeltas == null) {
+					stopArrivalDeltas = new int[count][];
+					stopDepartureDeltas = new int[count][];
+				}
+				stopArrivalDeltas[index] = value.stopArrivalDeltas();
+				stopDepartureDeltas[index] = value.stopDepartureDeltas();
+			}
+			cancelled[index] = value.cancelled();
+			evidence[index] = value.evidence();
 		}
 		int[] affectedPatterns = new int[affectedPatternBits.cardinality()];
 		int cursor = 0;
@@ -318,9 +416,176 @@ final class RaptorTimetableCompiler {
 			affectedPatterns[cursor++] = p;
 		}
 		return new RaptorRealtimeOverlay(
-			realtimeUpdates.version(), true, tripIndexes, arrivalDeltas, departureDeltas, cancelled, evidence,
+			realtimeUpdates.version(), true, tripIndexes, arrivalDeltas, departureDeltas,
+			stopArrivalDeltas, stopDepartureDeltas, cancelled, evidence,
 			affectedPatterns,
 			blockedTransitions);
+	}
+
+	private static final CompiledTripUpdate DUPLICATE_OR_CONFLICT_SENTINEL =
+		new CompiledTripUpdate(-1, 0, 0, null, null, false, null);
+
+	private record CompiledTripUpdate(
+		int scheduledTripIndex,
+		int arrivalDeltaSeconds,
+		int departureDeltaSeconds,
+		int[] stopArrivalDeltas,
+		int[] stopDepartureDeltas,
+		boolean cancelled,
+		RealtimeEvidence evidence
+	) {}
+
+	private static CompiledTripUpdate compileTripUpdates(
+		int scheduledTripIndex,
+		ScheduledTrip trip,
+		List<TimetableRealtimeUpdate> tripUpdates
+	) {
+		if (tripUpdates.size() == 1) {
+			TimetableRealtimeUpdate single = tripUpdates.getFirst();
+			if (single.cancelled()) {
+				return new CompiledTripUpdate(
+					scheduledTripIndex, 0, 0, null, null, true,
+					new RealtimeEvidence(single.providerSnapshotId(), single.providerObservedAt()));
+			}
+			if (single.observedStopSequence() == 0) {
+				if (!validRealtimeUpdate(trip, single)) {
+					return null;
+				}
+				return new CompiledTripUpdate(
+					scheduledTripIndex, single.arrivalDeltaSeconds(), single.departureDeltaSeconds(),
+					null, null, false,
+					new RealtimeEvidence(single.providerSnapshotId(), single.providerObservedAt()));
+			}
+		}
+		boolean anyCancelled = false;
+		boolean anyActive = false;
+		boolean anyScalar = false;
+		boolean anyStopScoped = false;
+		Set<Integer> seenStopSequences = new HashSet<>(tripUpdates.size());
+		for (TimetableRealtimeUpdate u : tripUpdates) {
+			if (!seenStopSequences.add(u.observedStopSequence())) {
+				return DUPLICATE_OR_CONFLICT_SENTINEL;
+			}
+			if (u.cancelled()) {
+				anyCancelled = true;
+			} else {
+				anyActive = true;
+			}
+			if (u.observedStopSequence() == 0) {
+				anyScalar = true;
+			} else {
+				anyStopScoped = true;
+			}
+		}
+		if ((anyCancelled && anyActive) || (anyScalar && anyStopScoped)) {
+			return DUPLICATE_OR_CONFLICT_SENTINEL;
+		}
+		if (anyCancelled) {
+			TimetableRealtimeUpdate latest = latestObservation(tripUpdates);
+			return new CompiledTripUpdate(
+				scheduledTripIndex, 0, 0, null, null, true,
+				new RealtimeEvidence(latest.providerSnapshotId(), latest.providerObservedAt()));
+		}
+		return propagatePerStopDeltas(scheduledTripIndex, trip, tripUpdates);
+	}
+
+	/**
+	 * GTFS-RT StopTimeUpdate 방식의 정류장별 지연 전파: 관측된 정류장 이전 구간은 0 지연(미관측 상류 추정 금지),
+	 * 각 관측 정류장부터 다음 관측 정류장 직전까지 실측 델타를 하류 정류장으로 전파한다.
+	 */
+	private static CompiledTripUpdate propagatePerStopDeltas(
+		int scheduledTripIndex,
+		ScheduledTrip trip,
+		List<TimetableRealtimeUpdate> stopUpdates
+	) {
+		int stopCount = trip.stopCount();
+		int[] observedStopIndices = new int[stopUpdates.size()];
+		TimetableRealtimeUpdate[] ordered = new TimetableRealtimeUpdate[stopUpdates.size()];
+		int validCount = 0;
+		for (TimetableRealtimeUpdate u : stopUpdates) {
+			int stopIndex = findStopIndexBySequence(trip, u.observedStopSequence());
+			if (stopIndex < 0) {
+				continue;
+			}
+			observedStopIndices[validCount] = stopIndex;
+			ordered[validCount] = u;
+			validCount += 1;
+		}
+		if (validCount == 0) {
+			return null;
+		}
+		// 삽입 정렬로 stopIndex 오름차순 고정(보통 1~4건이라 할당 없이 O(k^2) < 16 연산).
+		for (int i = 1; i < validCount; i += 1) {
+			int idx = observedStopIndices[i];
+			TimetableRealtimeUpdate val = ordered[i];
+			int j = i - 1;
+			while (j >= 0 && observedStopIndices[j] > idx) {
+				observedStopIndices[j + 1] = observedStopIndices[j];
+				ordered[j + 1] = ordered[j];
+				j -= 1;
+			}
+			observedStopIndices[j + 1] = idx;
+			ordered[j + 1] = val;
+		}
+		int[] stopArrDeltas = new int[stopCount];
+		int[] stopDepDeltas = new int[stopCount];
+		int currentArrDelta = 0;
+		int currentDepDelta = 0;
+		int obsCursor = 0;
+		int previousDeparture = -1;
+		try {
+			for (int stopIndex = 0; stopIndex < stopCount; stopIndex += 1) {
+				if (obsCursor < validCount && observedStopIndices[obsCursor] == stopIndex) {
+					currentArrDelta = ordered[obsCursor].arrivalDeltaSeconds();
+					currentDepDelta = ordered[obsCursor].departureDeltaSeconds();
+					obsCursor += 1;
+				}
+				stopArrDeltas[stopIndex] = currentArrDelta;
+				stopDepDeltas[stopIndex] = currentDepDelta;
+				int arrival = Math.addExact(trip.arrivalSeconds(stopIndex), currentArrDelta);
+				int departure = Math.addExact(trip.departureSeconds(stopIndex), currentDepDelta);
+				if (arrival < 0 || departure < arrival
+					|| departure >= LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE
+					|| previousDeparture > arrival) {
+					return null;
+				}
+				previousDeparture = departure;
+			}
+		} catch (ArithmeticException exception) {
+			return null;
+		}
+		TimetableRealtimeUpdate latest = latestObservation(Arrays.asList(ordered).subList(0, validCount));
+		// 첫 정류장(stopIndex == 0) 단일 관측이면 전 구간 동일 스칼라 델타로 축약해 메모리와 조회 비용을 줄인다.
+		if (validCount == 1 && observedStopIndices[0] == 0) {
+			return new CompiledTripUpdate(
+				scheduledTripIndex, stopArrDeltas[0], stopDepDeltas[0], null, null, false,
+				new RealtimeEvidence(latest.providerSnapshotId(), latest.providerObservedAt()));
+		}
+		return new CompiledTripUpdate(
+			scheduledTripIndex, stopArrDeltas[stopCount - 1], stopDepDeltas[stopCount - 1],
+			stopArrDeltas, stopDepDeltas, false,
+			new RealtimeEvidence(latest.providerSnapshotId(), latest.providerObservedAt()));
+	}
+
+	private static int findStopIndexBySequence(ScheduledTrip trip, int stopSequence) {
+		int stopCount = trip.stopCount();
+		for (int i = 0; i < stopCount; i += 1) {
+			if (trip.stopSequence(i) == stopSequence) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static TimetableRealtimeUpdate latestObservation(List<TimetableRealtimeUpdate> updates) {
+		TimetableRealtimeUpdate latest = updates.getFirst();
+		for (int i = 1; i < updates.size(); i += 1) {
+			TimetableRealtimeUpdate candidate = updates.get(i);
+			if (candidate.providerObservedAt().isAfter(latest.providerObservedAt())) {
+				latest = candidate;
+			}
+		}
+		return latest;
 	}
 
 	private static boolean validRealtimeUpdate(ScheduledTrip trip, TimetableRealtimeUpdate update) {
