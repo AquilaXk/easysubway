@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { constants, zstdCompressSync } from "node:zlib";
 
+import { parseCliArgs } from "../lib/cli-args.mjs";
 import { utf8ByteCompare } from "../lib/codepoint-compare.mjs";
 import { deriveBundleEdgeProvenance } from "./lib/bundle-edge-provenance.mjs";
 import { admittedItxTimetableSource, buildItxTimetableRows } from "./lib/datapack-itx-admission.mjs";
@@ -1067,7 +1068,22 @@ async function regular(value, label) { const target = path.resolve(required(valu
 async function exists(target) { try { await lstat(target); return true; } catch (error) { if (error.code === "ENOENT") return false; throw error; } }
 async function readJson(target) { return parseJson(await readFile(target), target); }
 async function json(target, value) { await writeFile(target, Buffer.from(canonicalJson(value))); }
-function parse(argv) { if (argv.length !== CLI_ARGS.size * 2) throw new Error("exactly the required arguments are required"); const values = {}; for (let index = 0; index < argv.length; index += 2) { const key = argv[index]; const value = argv[index + 1]; if (!key?.startsWith("--") || value === undefined || value.startsWith("--") || !CLI_ARGS.has(key.slice(2)) || Object.hasOwn(values, key.slice(2))) throw new Error("invalid arguments"); values[key.slice(2)] = value; } return values; }
+const CLI_OPTIONS = Object.freeze(
+  Object.fromEntries([...CLI_ARGS].map((name) => [name, { type: "string" }])),
+);
+function parse(argv) {
+  if (argv.length !== CLI_ARGS.size * 2) throw new Error("exactly the required arguments are required");
+  let values;
+  try {
+    ({ values } = parseCliArgs(argv, { options: CLI_OPTIONS }));
+  } catch {
+    throw new Error("invalid arguments");
+  }
+  for (const name of CLI_ARGS) {
+    if (typeof values[name] !== "string" || values[name].length === 0) throw new Error("invalid arguments");
+  }
+  return values;
+}
 async function main(argv) {
   const values = Object.fromEntries(Object.entries(parse(argv)).map(([key, value]) => [key.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
   const [stationLinePath, routeEdgePath] = await Promise.all([

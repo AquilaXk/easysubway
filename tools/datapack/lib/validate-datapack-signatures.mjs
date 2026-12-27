@@ -1,3 +1,7 @@
+import {
+  optionalPositiveIntCliArg,
+  parseCliArgs,
+} from "../../lib/cli-args.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 import {
   canonicalCurrentReleaseCandidateAccessibilityAuthorityJson,
@@ -268,25 +272,23 @@ export function assertServerRouteCoverageConsumed(value) {
   }
 }
 
+const VALIDATE_DATAPACK_CLI_OPTIONS = Object.freeze({
+  manifest: { type: "string" },
+  root: { type: "string" },
+  "require-production": { type: "boolean" },
+  "releases-target": { type: "boolean" },
+  "server-route-coverage-evidence": { type: "string" },
+  "server-route-coverage-provenance": { type: "string" },
+  "max-public-catalog-user-version": { type: "string" },
+  "calendar-horizon-as-of": { type: "string" },
+  "calendar-horizon-days": { type: "string" },
+  "calendar-horizon-mode": { type: "string" },
+  "semantic-mode": { type: "string" },
+});
+
 export function parseArgs(argv) {
-  const args = {};
-  for (let index = 0; index < argv.length; index += 1) {
-    const key = argv[index];
-    if (key === "--require-production") {
-      args["require-production"] = true;
-      continue;
-    }
-    if (key === "--releases-target") {
-      args["releases-target"] = true;
-      continue;
-    }
-    const value = argv[index + 1];
-    if (!key?.startsWith("--") || value === undefined) {
-      throw new Error(`invalid argument: ${key ?? ""}`);
-    }
-    args[key.slice(2)] = value;
-    index += 1;
-  }
+  const { values } = parseCliArgs(argv, { options: VALIDATE_DATAPACK_CLI_OPTIONS });
+  const args = { ...values };
   const evidence = args["server-route-coverage-evidence"];
   const provenance = args["server-route-coverage-provenance"];
   if ((evidence || provenance) && (!evidence || !provenance || args["require-production"] !== true)) {
@@ -303,12 +305,5 @@ export function requireArg(args, name) {
 }
 
 export function optionalPositiveIntegerArgument(value, label) {
-  if (value === undefined) {
-    return null;
-  }
-  const number = Number(value);
-  if (!Number.isInteger(number) || number <= 0) {
-    throw new Error(`${label} must be a positive integer`);
-  }
-  return number;
+  return optionalPositiveIntCliArg(value, label);
 }

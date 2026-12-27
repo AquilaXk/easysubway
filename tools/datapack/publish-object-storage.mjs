@@ -5,6 +5,7 @@ import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseFlagMap, requireCliArg } from "../lib/cli-args.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { HOME_MINIO_BUCKET, isAllowedHomeMinioEndpoint } from "./lib/home-minio-endpoint.mjs";
@@ -978,33 +979,14 @@ function errorBodySuffix(body) {
 }
 
 function parseArgs(argv) {
-  const args = new Map();
-  for (let index = 0; index < argv.length; index += 1) {
-    const key = argv[index];
-    if (key === "--dry-run" || key === "--verify-only") {
-      args.set(key.slice(2), "true");
-      continue;
-    }
-    const value = argv[index + 1];
-    if (!key?.startsWith("--") || value === undefined || value.startsWith("--")) {
-      throw new Error(`invalid argument near ${key ?? "<end>"}`);
-    }
-    const normalizedKey = key.slice(2);
-    if (args.has(normalizedKey)) {
-      throw new Error(`duplicate argument: ${key}`);
-    }
-    args.set(normalizedKey, value);
-    index += 1;
-  }
-  return args;
+  return parseFlagMap(argv, {
+    valueFlags: ["plan", "root"],
+    booleanFlags: ["dry-run", "verify-only"],
+  });
 }
 
 function requireArg(args, name) {
-  const value = args.get(name);
-  if (!value) {
-    throw new Error(`missing required argument: --${name}`);
-  }
-  return value;
+  return requireCliArg(args, name);
 }
 
 function requireEnv(env, name) {

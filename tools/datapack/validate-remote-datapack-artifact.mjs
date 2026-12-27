@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseCliArgs, requireCliArg } from "../lib/cli-args.mjs";
 import { gunzipWithLimit, readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { stagedPackPath } from "./lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -83,34 +84,27 @@ async function main(argv) {
   }
 }
 
+const REMOTE_ARTIFACT_CLI_OPTIONS = Object.freeze({
+  "manifest-url": { type: "string" },
+  output: { type: "string" },
+  "require-production": { type: "boolean" },
+  "expected-manifest": { type: "string" },
+  "server-route-coverage-evidence": { type: "string" },
+  "server-route-coverage-provenance": { type: "string" },
+});
+
 export function parseRemoteDatapackArtifactArgs(values) {
-  const parsed = {};
-  for (let index = 0; index < values.length; index += 1) {
-    const value = values[index];
-    if (!value.startsWith("--")) {
-      throw new Error(`invalid argument: ${value}`);
-    }
-    const key = value.slice(2);
-    if (key === "require-production") {
-      parsed[key] = true;
-      continue;
-    }
-    parsed[key] = values[++index];
-  }
+  const { values: parsed } = parseCliArgs(values, { options: REMOTE_ARTIFACT_CLI_OPTIONS });
   const evidence = parsed["server-route-coverage-evidence"];
   const provenance = parsed["server-route-coverage-provenance"];
   if ((evidence || provenance) && (!evidence || !provenance || parsed["require-production"] !== true)) {
     throw new Error("server route coverage evidence and provenance require --require-production");
   }
-  return parsed;
+  return { ...parsed };
 }
 
 function requireArg(parsed, name) {
-  const value = parsed[name];
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`missing required argument: --${name}`);
-  }
-  return value;
+  return requireCliArg(parsed, name);
 }
 
 function summarizeDownloadedPack({ pack, packUrl, packBytes }) {

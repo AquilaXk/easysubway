@@ -10,6 +10,7 @@ import {
   verifyRsaSha256Signature,
   withoutSignature,
 } from "./lib/manifest-validation.mjs";
+import { parseFlagMap, requireCliArg } from "../lib/cli-args.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 async function main() {
@@ -196,29 +197,21 @@ function validateReleaseRequestBinding(binding, manifest, manifestBytes) {
   }
 }
 
+const CREATE_PUBLISH_PLAN_VALUE_FLAGS = Object.freeze([
+  "manifest",
+  "root",
+  "output",
+  "only",
+  "release-request-binding",
+  "current-manifest",
+]);
+
 function parseArgs(argv) {
-  const args = new Map();
-  for (let index = 0; index < argv.length; index += 2) {
-    const key = argv[index];
-    const value = argv[index + 1];
-    if (!key?.startsWith("--") || value === undefined || value.startsWith("--")) {
-      throw new Error(`invalid argument near ${key ?? "<end>"}`);
-    }
-    const normalizedKey = key.slice(2);
-    if (args.has(normalizedKey)) {
-      throw new Error(`duplicate argument: ${key}`);
-    }
-    args.set(normalizedKey, value);
-  }
-  return args;
+  return parseFlagMap(argv, { valueFlags: CREATE_PUBLISH_PLAN_VALUE_FLAGS });
 }
 
 function requireArg(args, name) {
-  const value = args.get(name);
-  if (!value) {
-    throw new Error(`missing required argument: --${name}`);
-  }
-  return value;
+  return requireCliArg(args, name);
 }
 
 function validateManifestShape(manifest) {
