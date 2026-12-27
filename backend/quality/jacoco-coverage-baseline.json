@@ -21,11 +21,11 @@
     "testTask": "test",
     "reportTask": "jacocoTestReport",
     "policySha256": "78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b",
-    "sourceInventorySha256": "1a832d6152b7b25e745a29dcf3939956015a27e077bb08546b1b30d7a75dc4e3"
+    "sourceInventorySha256": "99f2b119d4ee4c19313d0123b2b7144c0287ced532cc1a1df8e9a7e2ff8d14cb"
   },
   "scope": {
-    "criticalSourceCount": 541,
-    "reportedSourceCount": 541,
+    "criticalSourceCount": 537,
+    "reportedSourceCount": 537,
     "missingSourceCount": 0,
     "excludedSourceCount": 1
   },
@@ -444,14 +444,11 @@
     {"path":"backend/src/main/java/com/easysubway/route/application/service/ReverseRaptorWindowedSearch.java","sha256":"1225ebbc79b957dd12745bba78ad6bf2448ad687fda0ebbb59d8e13cdb52695c","packageName":"com.easysubway.route.application.service","sourceFileName":"ReverseRaptorWindowedSearch.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":21,"covered":466,"total":487,"basisPoints":9568},"branch":{"missed":53,"covered":333,"total":386,"basisPoints":8626}},
     {"path":"backend/src/main/java/com/easysubway/route/application/service/ReverseTimetableRaptorPlanner.java","sha256":"fbc90bf7bca8608d6998003b394d67e7da7de35c7913fe403b5894b8eb5e8b9a","packageName":"com.easysubway.route.application.service","sourceFileName":"ReverseTimetableRaptorPlanner.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":5,"covered":180,"total":185,"basisPoints":9729},"branch":{"missed":16,"covered":102,"total":118,"basisPoints":8644}},
     {"path":"backend/src/main/java/com/easysubway/route/application/service/RouteFeedbackDashboardService.java","sha256":"457137bf2380253e0d08d18c535cd35007cf6571cdc570524e07ddf35586daf4","packageName":"com.easysubway.route.application.service","sourceFileName":"RouteFeedbackDashboardService.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":4,"total":4,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
-    {"path":"backend/src/main/java/com/easysubway/route/application/service/RouteSearchAccessibilityAndStepBuilder.java","sha256":"fbedd838ed46b30ad0cefa1b5ccfd1df6e4df72a410760938606f225408be07b","packageName":"com.easysubway.route.application.service","sourceFileName":"RouteSearchAccessibilityAndStepBuilder.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":370,"total":370,"basisPoints":10000},"branch":{"missed":2,"covered":96,"total":98,"basisPoints":9795}},
     {"path":"backend/src/main/java/com/easysubway/route/application/service/RouteSearchDashboardService.java","sha256":"c837acb63c631c0ec8b9ca0e98adc497ad2954de7db03d59832d130e1843e116","packageName":"com.easysubway.route.application.service","sourceFileName":"RouteSearchDashboardService.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":3,"covered":144,"total":147,"basisPoints":9795},"branch":{"missed":12,"covered":50,"total":62,"basisPoints":8064}},
-    {"path":"backend/src/main/java/com/easysubway/route/application/service/RouteSearchRealtimeOverlaySupport.java","sha256":"bdc1fc63974f23a785ac1f83ca65d07a8d8f784e557feca99d0b2d8d7f7232fd","packageName":"com.easysubway.route.application.service","sourceFileName":"RouteSearchRealtimeOverlaySupport.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":1,"covered":200,"total":201,"basisPoints":9950},"branch":{"missed":13,"covered":105,"total":118,"basisPoints":8898}},
     {"path":"backend/src/main/java/com/easysubway/route/application/service/RouteTimetableRaptorPlanner.java","sha256":"ef96004ba8ff6fc617997b92e03ac3c1c6b5da0e8ce7e18e39c802bfa72e1e6a","packageName":"com.easysubway.route.application.service","sourceFileName":"RouteTimetableRaptorPlanner.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":2,"covered":290,"total":292,"basisPoints":9931},"branch":{"missed":6,"covered":153,"total":159,"basisPoints":9622}},
     {"path":"backend/src/main/java/com/easysubway/route/application/service/SubwayDistanceTable.java","sha256":"f09ae8e7ae7cbed1876611314b2d8b6579e456afaf1d67a561b434530c7e96f2","packageName":"com.easysubway.route.application.service","sourceFileName":"SubwayDistanceTable.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":2,"covered":32,"total":34,"basisPoints":9411},"branch":{"missed":12,"covered":18,"total":30,"basisPoints":6000}},
     {"path":"backend/src/main/java/com/easysubway/route/application/service/SubwayFareTable.java","sha256":"9edf1fefe8f4a2e8a79f0b12a1046613a5cad4a7061bc30a94fb18e6a39623f5","packageName":"com.easysubway.route.application.service","sourceFileName":"SubwayFareTable.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":13,"covered":103,"total":116,"basisPoints":8879},"branch":{"missed":60,"covered":74,"total":134,"basisPoints":5522}},
     {"path":"backend/src/main/java/com/easysubway/route/application/service/TransferRoute.java","sha256":"c6736da12a6ddc36f194275326edbd08b3783b4ff4a859cf9c4b5bc6e2dd3f1c","packageName":"com.easysubway.route.application.service","sourceFileName":"TransferRoute.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":4,"total":4,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
-    {"path":"backend/src/main/java/com/easysubway/route/application/service/TransferRouteGraph.java","sha256":"dbbeffd40b83c3a92f9ea8ff86e1895fa507d733f402a86f5ec8a85ec8c9e670","packageName":"com.easysubway.route.application.service","sourceFileName":"TransferRouteGraph.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":62,"total":62,"basisPoints":10000},"branch":{"missed":0,"covered":22,"total":22,"basisPoints":10000}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/ArrivalCandidate.java","sha256":"4c6c5086bf324d116d5f0af872ff61b63bb3bb77d436f8dfd12ba013a08c09e1","packageName":"com.easysubway.route.domain","sourceFileName":"ArrivalCandidate.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":4,"covered":8,"total":12,"basisPoints":6666},"branch":{"missed":4,"covered":4,"total":8,"basisPoints":5000}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/ArrivalFreshness.java","sha256":"d30bfe387957a01af4a75e1b5334e19996143941e68c9fd5e1972a0047158ecf","packageName":"com.easysubway.route.domain","sourceFileName":"ArrivalFreshness.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":6,"total":6,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/BlockedStationRanking.java","sha256":"5c64d814d2ed9374160ff731e67a7bb001bd06414d51fb6fedd86e7837eb45ff","packageName":"com.easysubway.route.domain","sourceFileName":"BlockedStationRanking.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":2,"covered":6,"total":8,"basisPoints":7500},"branch":{"missed":5,"covered":5,"total":10,"basisPoints":5000}},
@@ -474,7 +471,6 @@
     {"path":"backend/src/main/java/com/easysubway/route/domain/RouteRefreshResult.java","sha256":"f0031f16705a6c151ab5fbf6caab79fe682b42cbf7fd508fcab328c517314cfb","packageName":"com.easysubway.route.domain","sourceFileName":"RouteRefreshResult.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":18,"total":18,"basisPoints":10000},"branch":{"missed":0,"covered":20,"total":20,"basisPoints":10000}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/RouteRefreshStatus.java","sha256":"a758762fd24c1a78d63e8e786d3bba6a7420c2f1147333e92c62000c848d0e05","packageName":"com.easysubway.route.domain","sourceFileName":"RouteRefreshStatus.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":5,"total":5,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/RouteSearchDashboardSummary.java","sha256":"c963b79e89d4d1150ae7655a1313bff10b6802d408ed0798ede30ca952436373","packageName":"com.easysubway.route.domain","sourceFileName":"RouteSearchDashboardSummary.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":26,"covered":45,"total":71,"basisPoints":6338},"branch":{"missed":22,"covered":22,"total":44,"basisPoints":5000}},
-    {"path":"backend/src/main/java/com/easysubway/route/domain/RouteSearchNotFoundException.java","sha256":"b4e3c447634f0507c898d8f42c7703d8fb9f1f571ed0a723ea82464a63f1ea91","packageName":"com.easysubway.route.domain","sourceFileName":"RouteSearchNotFoundException.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":2,"total":2,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/RouteSearchResult.java","sha256":"86098a0cb5ca4d26d1a1f5f83202fefad9e268ebebe48bd1504b8fd575c78839","packageName":"com.easysubway.route.domain","sourceFileName":"RouteSearchResult.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":92,"total":92,"basisPoints":10000},"branch":{"missed":2,"covered":67,"total":69,"basisPoints":9710}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/RouteSearchStatus.java","sha256":"172043016d2716841f39057805f0426d6162d925973db822f3e81cc613e789d3","packageName":"com.easysubway.route.domain","sourceFileName":"RouteSearchStatus.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":3,"total":3,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/route/domain/RouteStep.java","sha256":"6aea465ca7aa7b28a8427b6afc3b7964b6892f1180fc450bcffb676a6a15c09b","packageName":"com.easysubway.route.domain","sourceFileName":"RouteStep.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":23,"total":23,"basisPoints":10000},"branch":{"missed":4,"covered":20,"total":24,"basisPoints":8333}},
@@ -584,20 +580,20 @@
   "boundaries": [
     {
       "id": "JOURNEY_ROUTE",
-      "sourceCount": 311,
-      "reportedSourceCount": 311,
+      "sourceCount": 307,
+      "reportedSourceCount": 307,
       "missingSourceCount": 0,
       "line": {
-        "missed": 719,
-        "covered": 19031,
-        "total": 19750,
-        "basisPoints": 9635
+        "missed": 718,
+        "covered": 18397,
+        "total": 19115,
+        "basisPoints": 9624
       },
       "branch": {
-        "missed": 1461,
-        "covered": 8847,
-        "total": 10308,
-        "basisPoints": 8582
+        "missed": 1446,
+        "covered": 8624,
+        "total": 10070,
+        "basisPoints": 8564
       }
     },
     {

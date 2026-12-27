@@ -263,7 +263,6 @@ class RouteSearchDomainCoverageTest {
 		);
 		assertThat(new InvalidRouteFeedbackException("피드백 오류").getMessage()).isEqualTo("피드백 오류");
 		assertThat(new RouteNotFoundException().getMessage()).isEqualTo("연결 가능한 경로를 찾을 수 없습니다.");
-		assertThat(new RouteSearchNotFoundException().getMessage()).isEqualTo("경로 검색 결과를 찾을 수 없습니다.");
 	}
 
 	private static List<String> reasonsFor(MobilityType mobilityType) {
