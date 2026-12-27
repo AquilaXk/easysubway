@@ -226926,5 +226926,52 @@
         "sha256": "5cd8db65825d6384293a945dab7415e3aa191abb4e076850d6a0a064b3c2fa9b"
       }
     ]
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "snapshotId": "kric-station-convenience-standard-20261227T180819090Z",
+    "sourceId": "kric-station-convenience-standard",
+    "provider": "국가철도공단",
+    "retrievedAt": "2026-12-27T18:08:19.090Z",
+    "sourceUpdatedAt": "2026-12-27T18:08:19.090Z",
+    "rowCount": 2431,
+    "coverageCount": 255,
+    "rawSha256": "5b9fcf1a8e513fcfa3c5f24819d6683e0806bed9aa835a6a07645dba81293c6e",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-station-convenience-standard/20261227/5b9fcf1a8e513fcfa3c5f24819d6683e0806bed9aa835a6a07645dba81293c6e.json",
+    "rawReceipt": {
+      "sourceId": "kric-station-convenience-standard",
+      "snapshotId": "kric-station-convenience-standard-20261227T180819090Z",
+      "snapshotRawSha256": "80ed50473f5d60660f61d91a2d209b5d725d3c4238018fdf0df27dcd444a3716",
+      "capturedAt": "2026-12-27T18:08:19.090Z",
+      "snapshotFileSha256": "de5bf1ff5b7c21f72afcd2a917d6fb6860177601ff8f5328f915749f337f3633",
+      "rawObjectSha256": "5b9fcf1a8e513fcfa3c5f24819d6683e0806bed9aa835a6a07645dba81293c6e",
+      "byteSize": 799696,
+      "storedAt": "2026-12-27T18:10:47.508Z"
+    },
+    "contentSha256": "a1bc79b920dd88a87cbe722fbcaba60736e06dace31569eb3aa3e230d4adc489",
+    "redactedRequestFingerprint": "6c1009987c22a0b3d3224ea79ce08dc89e0dc5120c90f993d24de218152b23a3",
+    "schemaFingerprint": "6cf45df8488510187063c4b7396ca9628295d6961becdcf1de87f2ae521e8591",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "previousSnapshotId": "kric-station-convenience-standard-20261226T185107032Z",
+    "freshnessExpiresAt": "2027-03-27T18:08:19.090Z",
+    "rawRetentionExpiresAt": "2027-03-27T18:08:19.090Z",
+    "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "governancePolicyVersion": "2026-08-29",
+    "diffSummary": {
+      "status": "CHANGED",
+      "rawHashChanged": true,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": true,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
