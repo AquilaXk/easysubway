@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:vector_graphics/vector_graphics.dart';
 
+import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
 
 import '../domain/map_camera.dart';
@@ -69,7 +70,7 @@ const TextStyle _attributionStyle = TextStyle(
 );
 
 const TextStyle _darkAttributionStyle = TextStyle(
-  color: Color(0xFFD2E4E6),
+  color: EasySubwayDarkColors.contentSecondary,
   fontSize: 10,
 );
 
@@ -148,7 +149,7 @@ final Paint _basemapAttributionBackdropPaint = Paint()
   ..color = const Color(0xCCFFFFFF);
 
 final Paint _darkBasemapAttributionBackdropPaint = Paint()
-  ..color = const Color(0xCC141B1E);
+  ..color = EasySubwayDarkColors.surfaceDefault.withValues(alpha: 0.8);
 
 /// 화면 왼쪽 아래에 고정한 출처 표기.
 void _paintAttribution(
