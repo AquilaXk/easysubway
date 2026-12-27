@@ -260,7 +260,8 @@ class JourneyV3ContractTest {
 			Set.of("requestId", "originStationId", "destinationStationId", "departure", "timePolicy",
 				"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount"),
 			Set.of("requestId", "originStationId", "destinationStationId", "viaStationId", "departure", "timePolicy",
-				"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount"));
+				"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount",
+				"excludeLines", "excludeExpress", "farePreference", "avoidCrowded"));
 		assertThat(property(document, "JourneySearchRequest", "requestId").get("pattern"))
 			.isEqualTo("^[0-7][0-9A-HJKMNP-TV-Z]{25}$");
 		assertThat(property(document, "JourneySearchSuccess", "requestId").get("pattern"))
@@ -275,6 +276,7 @@ class JourneyV3ContractTest {
 		assertEnum(schema(document, "WalkingPace"), "SLOW", "STANDARD", "FAST");
 		assertEnum(schema(document, "MobilityProfile"), "STANDARD", "SLOW", "NO_STAIRS", "STEP_FREE");
 		assertEnum(schema(document, "ConstraintMode"), "NONE", "REQUIRE_STEP_FREE");
+		assertEnum(schema(document, "FarePreference"), "BALANCED", "LOWEST_FARE");
 
 		assertThat(references(schema(document, "JourneyDeparture").get("oneOf"))).containsExactly(
 			"#/components/schemas/JourneyDepartureNow",

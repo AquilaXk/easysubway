@@ -9,6 +9,7 @@ import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRealtimePort.RealtimeObservation;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
+import com.easysubway.route.application.port.out.RouteCongestionPort;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspacePool;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,13 +22,16 @@ public final class JourneyRaptorAdapter implements JourneyRaptorPort {
 
 	private final RouteTimetableRaptorPlanner planner;
 	private final JourneyFacilityBlockOverlay facilityBlocks;
+	private final RouteCongestionPort congestionPort;
 
 	public JourneyRaptorAdapter() {
-		this(ScanWorkspacePool.shared(), FacilityAvailabilityPort.unavailable(), false, Clock.systemUTC());
+		this(ScanWorkspacePool.shared(), FacilityAvailabilityPort.unavailable(), false, Clock.systemUTC(),
+			RouteCongestionPort.unavailable());
 	}
 
 	public JourneyRaptorAdapter(ScanWorkspacePool workspacePool) {
-		this(workspacePool, FacilityAvailabilityPort.unavailable(), false, Clock.systemUTC());
+		this(workspacePool, FacilityAvailabilityPort.unavailable(), false, Clock.systemUTC(),
+			RouteCongestionPort.unavailable());
 	}
 
 	public JourneyRaptorAdapter(
@@ -36,12 +40,24 @@ public final class JourneyRaptorAdapter implements JourneyRaptorPort {
 		boolean facilityStatusRequired,
 		Clock clock
 	) {
+		this(workspacePool, facilityAvailabilityPort, facilityStatusRequired, clock, RouteCongestionPort.unavailable());
+	}
+
+	public JourneyRaptorAdapter(
+		ScanWorkspacePool workspacePool,
+		FacilityAvailabilityPort facilityAvailabilityPort,
+		boolean facilityStatusRequired,
+		Clock clock,
+		RouteCongestionPort congestionPort
+	) {
 		this.planner = new RouteTimetableRaptorPlanner(Objects.requireNonNull(workspacePool, "workspacePool"));
 		this.facilityBlocks = new JourneyFacilityBlockOverlay(facilityAvailabilityPort, facilityStatusRequired, clock);
+		this.congestionPort = Objects.requireNonNull(congestionPort, "congestionPort");
 	}
 
 	public JourneyRaptorAdapter(FacilityAvailabilityPort facilityAvailabilityPort, boolean facilityStatusRequired, Clock clock) {
-		this(ScanWorkspacePool.shared(), facilityAvailabilityPort, facilityStatusRequired, clock);
+		this(ScanWorkspacePool.shared(), facilityAvailabilityPort, facilityStatusRequired, clock,
+			RouteCongestionPort.unavailable());
 	}
 
 	@Override
@@ -85,7 +101,9 @@ public final class JourneyRaptorAdapter implements JourneyRaptorPort {
 			requiredMeasurement,
 			requiredRequest.requestId(),
 			requiredSnapshot.routeBundleSha256(),
-			requiredSnapshot.generation()
+			requiredSnapshot.generation(),
+			routeRuntime.fareCatalog(),
+			congestionPort
 		);
 		List<RouteTimetableRaptorPlanner.JourneyItinerary> itineraries = planned.itineraries();
 		if (requiredRequest.isCancelled()) throw new IllegalStateException("Journey planning was cancelled");

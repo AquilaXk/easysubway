@@ -2,6 +2,7 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyProfileRaptorPort;
+import com.easysubway.route.application.port.out.RouteCongestionPort;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
 import com.easysubway.route.application.service.RaptorTimetableModels.Label;
 import com.easysubway.route.application.service.RaptorTimetableModels.RideLeg;
@@ -41,11 +42,31 @@ final class RaptorDestinationComposition {
 		ScanInput input,
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
+		return destinationLabels(destinationStationId, timetable, workspace, destination, startSeconds,
+			input, realtimeOverlay, null, null);
+	}
+
+	static List<Label> destinationLabels(
+		String destinationStationId,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
+		int destination,
+		int startSeconds,
+		ScanInput input,
+		RaptorRealtimeOverlay realtimeOverlay,
+		FareCatalog fareCatalog,
+		RouteCongestionPort congestionPort
+	) {
 		// #2534·#469: 스캔은 경고를 Pareto 차원으로 유지하는데(RaptorScanWorkspace.relax의 경고 부분집합 지배),
 		// 추출이 환승 수마다 라벨 1개만 남기면 그 차원이 버려져 "느리지만 무단차"인 대안이 소실된다.
 		// 엄격 무단차가 아니면(무단차 선호·표준·느린 걸음) 경고 상태별 최선 후보를 함께 담고
 		// 지배 판정은 paretoFront가 일괄 처리한다. 결과 수와 순서는 composeAlternatives가 정한다.
 		boolean preserveWarningAlternatives = input.preservesStairAlternatives();
+		if (input.usesGeneralizedCost()) {
+			return generalizedDestinationLabels(
+				destinationStationId, timetable, workspace, startSeconds, input, realtimeOverlay,
+				fareCatalog, congestionPort, preserveWarningAlternatives);
+		}
 		List<Label> labels = new ArrayList<>(PARETO_LIMIT * timetable.lineCount());
 		Label[] bestByWarningState = preserveWarningAlternatives
 			? new Label[WARNING_STATE_COUNT]
@@ -65,42 +86,8 @@ final class RaptorDestinationComposition {
 				for (int rem = workspace.reachedMaskAtBase(baseSlot); rem != 0; rem &= rem - 1) {
 					int warningState = Integer.numberOfTrailingZeros(rem);
 					int slot = baseSlot + warningState;
-					List<RideLeg> path = new ArrayList<>(boardings);
-					int[] accessTransitions = new int[boardings];
-					int currentSlot = slot;
-					int currentBoardings = boardings;
-					while (currentBoardings > 0) {
-						ScheduledTrip trip = timetable.scheduledTrip(workspace.parentTrip(currentSlot));
-						int boardingPosition = workspace.parentBoardStop(currentSlot);
-						int alightingPosition = workspace.parentAlightStop(currentSlot);
-						path.add(new RideLeg(trip, boardingPosition, alightingPosition, realtimeOverlay));
-						accessTransitions[currentBoardings - 1] = workspace.parentAccessTransition(currentSlot);
-						currentSlot = workspace.parentLabelSlot(currentSlot);
-						currentBoardings -= 1;
-					}
-					java.util.Collections.reverse(path);
-					int penaltySeconds = 0;
-					for (int i = 1; i < path.size(); i += 1) {
-						int transition = accessTransitions[i];
-						if (timetable.isOutOfStationTransition(transition)) {
-							RideLeg prevLeg = path.get(i - 1);
-							RideLeg nextLeg = path.get(i);
-							int elapsed = nextLeg.departureSeconds() - prevLeg.arrivalSeconds();
-							int limit = getTransferLimitSeconds(prevLeg.arrivalSeconds(), nextLeg.departureSeconds());
-							penaltySeconds += calculateJourneyPenalty(elapsed, limit);
-						}
-					}
-					Label candidate = new Label(
-						destinationStationId,
-						workspace.arrivalSeconds[slot],
-						startSeconds,
-						boardings,
-						List.copyOf(path),
-						accessTransitions,
-						PLATFORM_BOUNDARY,
-						workspace.warningBits[slot],
-						penaltySeconds
-					);
+					Label candidate = reconstructSlotLabel(
+						destinationStationId, timetable, workspace, slot, boardings, startSeconds, realtimeOverlay);
 					if (bestForBoardings == null || compareDestinationLabels(candidate, bestForBoardings) < 0) {
 						bestForBoardings = candidate;
 					}
@@ -125,17 +112,149 @@ final class RaptorDestinationComposition {
 				}
 			}
 		}
-		return paretoFront(labels, preserveWarningAlternatives);
+		return paretoFront(labels, preserveWarningAlternatives, false);
 	}
 
-	private static List<Label> paretoFront(List<Label> labels, boolean warningDimension) {
+	private static List<Label> generalizedDestinationLabels(
+		String destinationStationId,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
+		int startSeconds,
+		ScanInput input,
+		RaptorRealtimeOverlay realtimeOverlay,
+		FareCatalog fareCatalog,
+		RouteCongestionPort congestionPort,
+		boolean preserveWarningAlternatives
+	) {
+		List<Label> scored = new ArrayList<>(workspace.generalizedTargetCandidates.size());
+		java.util.Set<String> seenSignatures = new java.util.HashSet<>();
+		for (RaptorScanWorkspace.TargetCandidate tc : workspace.generalizedTargetCandidates) {
+			Label base = reconstructTargetCandidateLabel(
+				destinationStationId, timetable, workspace, tc, startSeconds, realtimeOverlay);
+			String sig = pathSignature(base);
+			if (!seenSignatures.add(sig)) {
+				continue;
+			}
+			int costC1 = RaptorGeneralizedCost.computeLabelCostC1(input, timetable, base, fareCatalog, congestionPort);
+			scored.add(base.withGeneralizedCostC1(costC1));
+		}
+		scored.sort(RaptorDestinationComposition::compareLabelsByGeneralizedCost);
+		return paretoFront(scored, preserveWarningAlternatives, true);
+	}
+
+	private static String pathSignature(Label label) {
+		StringBuilder sb = new StringBuilder();
+		for (RideLeg leg : label.path()) {
+			sb.append(leg.scheduledTrip().index()).append(':')
+				.append(leg.fromIndex()).append('-')
+				.append(leg.toIndex()).append(';');
+		}
+		return sb.append('|').append(label.warningBits()).toString();
+	}
+
+	private static Label reconstructSlotLabel(
+		String destinationStationId,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
+		int slot,
+		int boardings,
+		int startSeconds,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+		List<RideLeg> path = new ArrayList<>(boardings);
+		int[] accessTransitions = new int[boardings];
+		int currentSlot = slot;
+		int currentBoardings = boardings;
+		while (currentBoardings > 0) {
+			ScheduledTrip trip = timetable.scheduledTrip(workspace.parentTrip(currentSlot));
+			int boardingPosition = workspace.parentBoardStop(currentSlot);
+			int alightingPosition = workspace.parentAlightStop(currentSlot);
+			path.add(new RideLeg(trip, boardingPosition, alightingPosition, realtimeOverlay));
+			accessTransitions[currentBoardings - 1] = workspace.parentAccessTransition(currentSlot);
+			currentSlot = workspace.parentLabelSlot(currentSlot);
+			currentBoardings -= 1;
+		}
+		java.util.Collections.reverse(path);
+		int penaltySeconds = computeOutOfStationPenaltySeconds(timetable, path, accessTransitions);
+		return new Label(
+			destinationStationId,
+			workspace.arrivalSeconds[slot],
+			startSeconds,
+			boardings,
+			List.copyOf(path),
+			accessTransitions,
+			PLATFORM_BOUNDARY,
+			workspace.warningBits[slot],
+			penaltySeconds
+		);
+	}
+
+	private static Label reconstructTargetCandidateLabel(
+		String destinationStationId,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
+		RaptorScanWorkspace.TargetCandidate tc,
+		int startSeconds,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+		int boardings = tc.boardings();
+		List<RideLeg> path = new ArrayList<>(boardings);
+		int[] accessTransitions = new int[boardings];
+		path.add(new RideLeg(timetable.scheduledTrip(tc.trip()), tc.boardStop(), tc.alightStop(), realtimeOverlay));
+		accessTransitions[boardings - 1] = tc.accessTransition();
+		int currentSlot = tc.previousLabelSlot();
+		int currentBoardings = boardings - 1;
+		while (currentBoardings > 0) {
+			ScheduledTrip trip = timetable.scheduledTrip(workspace.parentTrip(currentSlot));
+			int boardingPosition = workspace.parentBoardStop(currentSlot);
+			int alightingPosition = workspace.parentAlightStop(currentSlot);
+			path.add(new RideLeg(trip, boardingPosition, alightingPosition, realtimeOverlay));
+			accessTransitions[currentBoardings - 1] = workspace.parentAccessTransition(currentSlot);
+			currentSlot = workspace.parentLabelSlot(currentSlot);
+			currentBoardings -= 1;
+		}
+		java.util.Collections.reverse(path);
+		int penaltySeconds = computeOutOfStationPenaltySeconds(timetable, path, accessTransitions);
+		return new Label(
+			destinationStationId,
+			tc.arrivalSeconds(),
+			startSeconds,
+			boardings,
+			List.copyOf(path),
+			accessTransitions,
+			PLATFORM_BOUNDARY,
+			tc.warningBits(),
+			penaltySeconds
+		);
+	}
+
+	private static int computeOutOfStationPenaltySeconds(
+		RaptorCompiledTimetable timetable,
+		List<RideLeg> path,
+		int[] accessTransitions
+	) {
+		int penaltySeconds = 0;
+		for (int i = 1; i < path.size(); i += 1) {
+			int transition = accessTransitions[i];
+			if (timetable.isOutOfStationTransition(transition)) {
+				RideLeg prevLeg = path.get(i - 1);
+				RideLeg nextLeg = path.get(i);
+				int elapsed = nextLeg.departureSeconds() - prevLeg.arrivalSeconds();
+				int limit = getTransferLimitSeconds(prevLeg.arrivalSeconds(), nextLeg.departureSeconds());
+				penaltySeconds += calculateJourneyPenalty(elapsed, limit);
+			}
+		}
+		return penaltySeconds;
+	}
+
+	private static List<Label> paretoFront(List<Label> labels, boolean warningDimension, boolean generalizedCostDimension) {
 		List<Label> front = new ArrayList<>(labels.size());
 		for (int index = 0; index < labels.size(); index += 1) {
 			Label candidate = labels.get(index);
 			boolean dominated = false;
 			for (int other = 0; other < labels.size() && !dominated; other += 1) {
 				dominated = other != index
-					&& dominates(labels.get(other), candidate, warningDimension, other < index);
+					&& dominates(labels.get(other), candidate, warningDimension, generalizedCostDimension, other < index);
 			}
 			if (!dominated) {
 				front.add(candidate);
@@ -145,11 +264,28 @@ final class RaptorDestinationComposition {
 	}
 
 	static boolean dominates(Label other, Label candidate, boolean warningDimension, boolean earlier) {
+		return dominates(other, candidate, warningDimension, false, earlier);
+	}
+
+	static boolean dominates(
+		Label other,
+		Label candidate,
+		boolean warningDimension,
+		boolean generalizedCostDimension,
+		boolean earlier
+	) {
 		if (other.boardings() > candidate.boardings() || other.virtualCostSeconds() > candidate.virtualCostSeconds()) {
 			return false;
 		}
+		if (generalizedCostDimension && other.generalizedCostC1() > candidate.generalizedCostC1()) {
+			return false;
+		}
 		if (!warningDimension) {
-			return true;
+			return !generalizedCostDimension
+				|| other.boardings() < candidate.boardings()
+				|| other.virtualCostSeconds() < candidate.virtualCostSeconds()
+				|| other.generalizedCostC1() < candidate.generalizedCostC1()
+				|| earlier;
 		}
 		if ((other.warningBits() & candidate.warningBits()) != other.warningBits()) {
 			return false;
@@ -158,6 +294,7 @@ final class RaptorDestinationComposition {
 		// 사이에는 boardings가 다르다). earlier는 향후 중복 라벨이 생길 때의 상호 소거 방어다.
 		return other.boardings() < candidate.boardings()
 			|| other.virtualCostSeconds() < candidate.virtualCostSeconds()
+			|| (generalizedCostDimension && other.generalizedCostC1() < candidate.generalizedCostC1())
 			|| other.warningBits() != candidate.warningBits()
 			|| earlier;
 	}
@@ -166,8 +303,11 @@ final class RaptorDestinationComposition {
 	 * #469: point 결과 구성. 도착역 파레토 집합에서 최대 {@code alternativeCount}개를 고른다.
 	 */
 	static JourneyAlternatives.Selection<Label> composeAlternatives(List<Label> front, ScanInput input) {
+		Comparator<Label> ordering = input.usesGeneralizedCost()
+			? RaptorDestinationComposition::compareLabelsByGeneralizedCost
+			: RaptorDestinationComposition::compareLabels;
 		return JourneyAlternatives.compose(front, input.alternativeCount(), input.prefersStepFree(),
-			RaptorDestinationComposition::compareLabels, Label::boardings, label -> !hasStairWarning(label));
+			ordering, Label::boardings, label -> !hasStairWarning(label));
 	}
 
 	/**
@@ -332,6 +472,14 @@ final class RaptorDestinationComposition {
 
 	private static int compareLabels(Label left, Label right) {
 		return Comparator.comparingInt(Label::virtualCostSeconds)
+			.thenComparingInt(Label::boardings)
+			.thenComparingInt(label -> label.path().size())
+			.compare(left, right);
+	}
+
+	private static int compareLabelsByGeneralizedCost(Label left, Label right) {
+		return Comparator.comparingInt(Label::generalizedCostC1)
+			.thenComparingInt(Label::virtualCostSeconds)
 			.thenComparingInt(Label::boardings)
 			.thenComparingInt(label -> label.path().size())
 			.compare(left, right);

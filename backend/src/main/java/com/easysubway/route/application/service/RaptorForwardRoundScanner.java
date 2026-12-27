@@ -10,6 +10,7 @@ import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyRaptorPort.ScanMetrics;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
+import com.easysubway.route.application.port.out.RouteCongestionPort;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
 import com.easysubway.route.application.service.RaptorTimetableModels.Label;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
@@ -51,6 +52,8 @@ final class RaptorForwardRoundScanner {
 		final ScanInput input;
 		final boolean ignoreAccessBlocks;
 		final RaptorRealtimeOverlay realtimeOverlay;
+		final boolean[] excludedLineFlags;
+		final RouteCongestionPort congestionPort;
 
 		RoundScanContext(
 			RaptorCompiledTimetable timetable,
@@ -67,7 +70,9 @@ final class RaptorForwardRoundScanner {
 				input,
 				ignoreAccessBlocks,
 				realtimeOverlay,
-				new RoundOverrides(input.boardingSlackSeconds(), input.accessProfileBit())
+				new RoundOverrides(input.boardingSlackSeconds(), input.accessProfileBit()),
+				null,
+				null
 			);
 		}
 
@@ -80,6 +85,20 @@ final class RaptorForwardRoundScanner {
 			RaptorRealtimeOverlay realtimeOverlay,
 			RoundOverrides overrides
 		) {
+			this(timetable, workspace, round, input, ignoreAccessBlocks, realtimeOverlay, overrides, null, null);
+		}
+
+		RoundScanContext(
+			RaptorCompiledTimetable timetable,
+			RaptorScanWorkspace workspace,
+			int round,
+			ScanInput input,
+			boolean ignoreAccessBlocks,
+			RaptorRealtimeOverlay realtimeOverlay,
+			RoundOverrides overrides,
+			boolean[] excludedLineFlags,
+			RouteCongestionPort congestionPort
+		) {
 			this.timetable = timetable;
 			this.workspace = workspace;
 			this.round = round;
@@ -88,6 +107,8 @@ final class RaptorForwardRoundScanner {
 			this.input = input;
 			this.ignoreAccessBlocks = ignoreAccessBlocks;
 			this.realtimeOverlay = realtimeOverlay;
+			this.excludedLineFlags = excludedLineFlags;
+			this.congestionPort = congestionPort;
 		}
 	}
 
@@ -192,6 +213,18 @@ final class RaptorForwardRoundScanner {
 		boolean ignoreAccessBlocks,
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
+		return scanDestinationLabels(workspacePool, input, timetable, ignoreAccessBlocks, realtimeOverlay, null, null);
+	}
+
+	static ScanResult scanDestinationLabels(
+		ScanWorkspacePool workspacePool,
+		ScanInput input,
+		RaptorCompiledTimetable timetable,
+		boolean ignoreAccessBlocks,
+		RaptorRealtimeOverlay realtimeOverlay,
+		FareCatalog fareCatalog,
+		RouteCongestionPort congestionPort
+	) {
 		RaptorActiveServiceDay activeServiceDay = timetable.activeServiceDay(input.serviceDay().date());
 		RaptorScanWorkspace workspace = workspacePool.acquire();
 		try {
@@ -204,12 +237,17 @@ final class RaptorForwardRoundScanner {
 			if (origin < 0 || destination < 0) {
 				return new ScanResult(input.serviceDay(), JourneyAlternatives.Selection.empty(), scanMetrics(workspace));
 			}
+			if (input.usesGeneralizedCost()) {
+				workspace.enableGeneralizedCost(input.readyAtSeconds());
+			}
 			int[] lowerBounds = targetLowerBounds(timetable, destination, realtimeOverlay);
 			workspace.setTargetStation(destination, lowerBounds);
 			workspace.improveOrigin(origin, input.readyAtSeconds());
 
-			scanMarkedRounds(input, timetable, activeServiceDay, workspace, ignoreAccessBlocks, realtimeOverlay, 0);
-			return destinationScanResult(input, timetable, workspace, destination, realtimeOverlay);
+			scanMarkedRounds(input, timetable, activeServiceDay, workspace, ignoreAccessBlocks, realtimeOverlay, 0,
+				congestionPort);
+			return destinationScanResult(
+				input, timetable, workspace, destination, realtimeOverlay, fareCatalog, congestionPort);
 		} finally {
 			workspacePool.release(workspace);
 		}
@@ -236,10 +274,26 @@ final class RaptorForwardRoundScanner {
 		RaptorRealtimeOverlay realtimeOverlay,
 		int startRound
 	) {
+		scanMarkedRounds(input, timetable, activeServiceDay, workspace, ignoreAccessBlocks, realtimeOverlay, startRound, null);
+	}
+
+	private static void scanMarkedRounds(
+		ScanInput input,
+		RaptorCompiledTimetable timetable,
+		RaptorActiveServiceDay activeServiceDay,
+		RaptorScanWorkspace workspace,
+		boolean ignoreAccessBlocks,
+		RaptorRealtimeOverlay realtimeOverlay,
+		int startRound,
+		RouteCongestionPort congestionPort
+	) {
+		boolean[] excludedLineFlags = excludedLineFlags(input, timetable);
+		RoundOverrides defaultOverrides = new RoundOverrides(input.boardingSlackSeconds(), input.accessProfileBit());
 		for (int round = startRound; round <= input.maxTransfers() && workspace.markedStopCount > 0; round += 1) {
 			throwIfCancelled(input);
 			RoundScanContext context = new RoundScanContext(
-				timetable, workspace, round, input, ignoreAccessBlocks, realtimeOverlay);
+				timetable, workspace, round, input, ignoreAccessBlocks, realtimeOverlay, defaultOverrides,
+				excludedLineFlags, congestionPort);
 			collectMarkedPatterns(timetable, workspace);
 			for (int wordIndex = 0; wordIndex < workspace.patternWordCount; wordIndex += 1) {
 				long word = workspace.markedPatternWords[wordIndex];
@@ -259,6 +313,22 @@ final class RaptorForwardRoundScanner {
 			relaxFootpaths(timetable, workspace, round + 1);
 			workspace.finishRound();
 		}
+	}
+
+	private static boolean[] excludedLineFlags(ScanInput input, RaptorCompiledTimetable timetable) {
+		if (!input.hasLineExclusions()) {
+			return null;
+		}
+		boolean[] flags = new boolean[timetable.lineCount()];
+		boolean anyMatched = false;
+		for (String lineId : input.excludeLines()) {
+			int idx = timetable.lineIndex(lineId);
+			if (idx >= 0) {
+				flags[idx] = true;
+				anyMatched = true;
+			}
+		}
+		return anyMatched ? flags : null;
 	}
 
 	static void relaxFootpaths(
@@ -289,10 +359,22 @@ final class RaptorForwardRoundScanner {
 		int destination,
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
+		return destinationScanResult(input, timetable, workspace, destination, realtimeOverlay, null, null);
+	}
+
+	private static ScanResult destinationScanResult(
+		ScanInput input,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
+		int destination,
+		RaptorRealtimeOverlay realtimeOverlay,
+		FareCatalog fareCatalog,
+		RouteCongestionPort congestionPort
+	) {
 		JourneyAlternatives.Selection<Label> selected = composeAlternatives(
 			destinationLabels(
 				input.destinationStationId(), timetable, workspace, destination, input.readyAtSeconds(),
-				input, realtimeOverlay),
+				input, realtimeOverlay, fareCatalog, congestionPort),
 			input);
 		return new ScanResult(input.serviceDay(), selected, scanMetrics(workspace));
 	}
@@ -333,9 +415,21 @@ final class RaptorForwardRoundScanner {
 		if (skipUnobservedItxAtOrigin && timetable.patternAllItx(pattern) && !realtimeOverlay.affectsPattern(pattern)) {
 			return;
 		}
+		if (input.excludeExpress() && timetable.patternAllExpress(pattern)) {
+			return;
+		}
+		if (context.excludedLineFlags != null && timetable.isSingleLinePattern(pattern)) {
+			int singleLine = timetable.patternLine(pattern, 0);
+			if (singleLine >= 0 && context.excludedLineFlags[singleLine]) {
+				return;
+			}
+		}
 		workspace.expandedRoutes += 1;
 		if (realtimeOverlay.affectsPattern(pattern)
-			|| (skipUnobservedItxAtOrigin && timetable.patternHasItx(pattern))) {
+			|| (skipUnobservedItxAtOrigin && timetable.patternHasItx(pattern))
+			|| (input.excludeExpress() && timetable.patternHasExpress(pattern))
+			|| context.excludedLineFlags != null
+			|| input.usesGeneralizedCost()) {
 			List<ScheduledTrip> trips = activeServiceDay.tripsByPattern(pattern);
 			if (trips.isEmpty()) {
 				return;
@@ -435,9 +529,14 @@ final class RaptorForwardRoundScanner {
 		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		int[] stops = timetable.patternStops(pattern);
 		boolean skipUnobservedItxAtOrigin = round == 0 && input.realtimeRequired() && realtimeOverlay.available();
+		boolean[] excludedLineFlags = context.excludedLineFlags;
+		boolean useGeneralizedCost = input.usesGeneralizedCost();
 		for (ScheduledTrip trip : trips) {
 			throwIfCancelled(input);
 			if (realtimeOverlay.cancelled(trip)) {
+				continue;
+			}
+			if (input.excludeExpress() && "EXPRESS".equals(trip.trip().servicePattern())) {
 				continue;
 			}
 			if (skipUnobservedItxAtOrigin
@@ -450,19 +549,39 @@ final class RaptorForwardRoundScanner {
 				throwIfCancelled(input);
 				int station = stops[position];
 				int boardingLine = timetable.patternLine(pattern, position);
-				if (boardingLine < 0) {
+				if (boardingLine < 0 || (excludedLineFlags != null && excludedLineFlags[boardingLine])) {
 					continue;
 				}
 				if (workspace.rtActiveMask != 0 && trip.allowsDropOff(position)) {
 					int stationSlot = timetable.slotOfStopInPattern(pattern, position);
+					int alightArrivalSeconds = realtimeOverlay.arrivalSeconds(trip, position);
 					for (int rem = workspace.rtActiveMask; rem != 0; rem &= rem - 1) {
 						int w = Integer.numberOfTrailingZeros(rem);
-						if (position > workspace.rtBoardingPositions[w]) {
-							workspace.relaxAtStationSlot(
-								station, stationSlot, round + 1,
-								realtimeOverlay.arrivalSeconds(trip, position), trip.index(),
-								workspace.rtBoardingPositions[w], position, workspace.rtAccessTransitions[w],
-								workspace.rtReadySlots[w], workspace.rtWarningBits[w]);
+						int boardPos = workspace.rtBoardingPositions[w];
+						if (position > boardPos) {
+							if (useGeneralizedCost) {
+								int boardDep = realtimeOverlay.departureSeconds(trip, boardPos);
+								int readySlot = workspace.rtReadySlots[w];
+								int parentCostC1 = workspace.slotCostC1(readySlot);
+								int parentArr = workspace.arrivalSeconds[readySlot];
+								int penalty = RaptorGeneralizedCost.incrementalPenaltySeconds(
+									input, trip, boardDep, alightArrivalSeconds, context.congestionPort);
+								int transferCost = round > 0 ? RaptorGeneralizedCost.TRANSFER_COST_SECONDS : 0;
+								long costLong = (long) parentCostC1 + Math.max(0, alightArrivalSeconds - parentArr)
+									+ transferCost + penalty;
+								int candidateCostC1 = (int) Math.min(Integer.MAX_VALUE / 2, costLong);
+								workspace.relaxAtStationSlotWithCost(
+									station, stationSlot, round + 1,
+									alightArrivalSeconds, candidateCostC1, trip.index(),
+									boardPos, position, workspace.rtAccessTransitions[w],
+									readySlot, workspace.rtWarningBits[w]);
+							} else {
+								workspace.relaxAtStationSlot(
+									station, stationSlot, round + 1,
+									alightArrivalSeconds, trip.index(),
+									boardPos, position, workspace.rtAccessTransitions[w],
+									workspace.rtReadySlots[w], workspace.rtWarningBits[w]);
+							}
 						}
 					}
 				}

@@ -68,6 +68,8 @@ final class RaptorCompiledTimetable {
 	private final boolean[] singleLineByPattern;
 	private final boolean[] patternHasItx;
 	private final boolean[] patternAllItx;
+	private final boolean[] patternHasExpress;
+	private final boolean[] patternAllExpress;
 	private final int[][] stopOccurrences;
 	private final int[][] packedFirstPatternPosByStop;
 	private final int[][] slotOfStopInPattern;
@@ -171,6 +173,8 @@ final class RaptorCompiledTimetable {
 		singleLineByPattern = new boolean[stopsByPattern.length];
 		patternHasItx = new boolean[stopsByPattern.length];
 		patternAllItx = new boolean[stopsByPattern.length];
+		patternHasExpress = new boolean[stopsByPattern.length];
+		patternAllExpress = new boolean[stopsByPattern.length];
 		for (int pattern = 0; pattern < stopsByPattern.length; pattern += 1) {
 			List<ScheduledTrip> patternTrips = tripsByPattern.get(pattern);
 			ScheduledTrip representative = patternTrips.getFirst();
@@ -189,15 +193,24 @@ final class RaptorCompiledTimetable {
 			singleLineByPattern[pattern] = single;
 			boolean anyItx = false;
 			boolean allItx = true;
+			boolean anyExpress = false;
+			boolean allExpress = true;
 			for (ScheduledTrip patternTrip : patternTrips) {
 				if ("ITX_CHEONGCHUN".equals(patternTrip.trip().serviceClass())) {
 					anyItx = true;
 				} else {
 					allItx = false;
 				}
+				if ("EXPRESS".equals(patternTrip.trip().servicePattern())) {
+					anyExpress = true;
+				} else {
+					allExpress = false;
+				}
 			}
 			patternHasItx[pattern] = anyItx;
 			patternAllItx[pattern] = allItx;
+			patternHasExpress[pattern] = anyExpress;
+			patternAllExpress[pattern] = allExpress;
 		}
 		// 역마다 (패턴, 위치) 쌍을 패턴 번호·위치 순으로 2패스 단일 할당으로 미리 둔다(16비트 패킹).
 		if (stopsByPattern.length > 65_535) {
@@ -815,6 +828,14 @@ final class RaptorCompiledTimetable {
 
 	boolean patternAllItx(int pattern) {
 		return patternAllItx[pattern];
+	}
+
+	boolean patternHasExpress(int pattern) {
+		return patternHasExpress[pattern];
+	}
+
+	boolean patternAllExpress(int pattern) {
+		return patternAllExpress[pattern];
 	}
 
 	List<AlightingCarDoor> selectAlightingCarDoors(

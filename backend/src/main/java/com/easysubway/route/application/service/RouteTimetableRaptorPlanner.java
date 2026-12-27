@@ -16,6 +16,7 @@ import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.journey.application.ServiceDayResolver;
 import com.easysubway.profile.domain.MobilityType;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdates;
+import com.easysubway.route.application.port.out.RouteCongestionPort;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayEdge;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteTimetable;
@@ -147,7 +148,22 @@ public final class RouteTimetableRaptorPlanner {
 		long generation
 	) {
 		return journeyItineraries(scanInput(query), timetable, realtimeOverlay,
-			requestMeasurement, requestId, routeBundleSha256, generation);
+			requestMeasurement, requestId, routeBundleSha256, generation, null, null);
+	}
+
+	JourneyPlan journeyItineraries(
+		JourneyRaptorQuery query,
+		RaptorCompiledTimetable timetable,
+		RaptorRealtimeOverlay realtimeOverlay,
+		JourneyRequestMeasurement requestMeasurement,
+		String requestId,
+		String routeBundleSha256,
+		long generation,
+		FareCatalog fareCatalog,
+		RouteCongestionPort congestionPort
+	) {
+		return journeyItineraries(scanInput(query), timetable, realtimeOverlay,
+			requestMeasurement, requestId, routeBundleSha256, generation, fareCatalog, congestionPort);
 	}
 
 	JourneyPlan sameTripPassThroughItineraries(
@@ -175,10 +191,12 @@ public final class RouteTimetableRaptorPlanner {
 		JourneyRequestMeasurement requestMeasurement,
 		String requestId,
 		String routeBundleSha256,
-		long generation
+		long generation,
+		FareCatalog fareCatalog,
+		RouteCongestionPort congestionPort
 	) {
 		ScanResult scanResult = RaptorForwardRoundScanner.scanDestinationLabels(
-			workspacePool, input, timetable, false, realtimeOverlay);
+			workspacePool, input, timetable, false, realtimeOverlay, fareCatalog, congestionPort);
 		return RaptorItineraryProjector.buildJourneyPlan(
 			input, timetable, realtimeOverlay, scanResult, requestMeasurement, requestId, routeBundleSha256, generation);
 	}
@@ -317,7 +335,11 @@ public final class RouteTimetableRaptorPlanner {
 			requiredQuery.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED,
 			requiredQuery.maxTransfers(),
 			requiredQuery.alternativeCount(),
-			requiredQuery.cancellationSignal()
+			requiredQuery.cancellationSignal(),
+			requiredQuery.excludeLines(),
+			requiredQuery.excludeExpress(),
+			requiredQuery.farePreference(),
+			requiredQuery.avoidCrowded()
 		);
 	}
 

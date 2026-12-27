@@ -6,11 +6,26 @@ import static com.easysubway.route.application.service.RouteTimetableRaptorPlann
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHED;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.WARNING_STATE_COUNT;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 final class RaptorScanWorkspace {
 
 	private static final int LABEL_SLOT_COUNT = PARETO_LIMIT + 1;
+	// 임의(휴리스틱) 값: 일반화 비용 c1 모드에서 도착역 후보를 보존하는 최대 상한(메모리·정렬 bounded).
+	private static final int MAX_GENERALIZED_TARGET_CANDIDATES = 64;
+
+	record TargetCandidate(
+		int arrivalSeconds,
+		int boardings,
+		int trip,
+		int boardStop,
+		int alightStop,
+		int accessTransition,
+		int previousLabelSlot,
+		byte warningBits
+	) {}
 
 	private int lineStateCount;
 	private int[] stationLineOffsets = new int[0];
@@ -39,6 +54,11 @@ final class RaptorScanWorkspace {
 	final int[] bestTargetArrivalSeconds = new int[WARNING_STATE_COUNT];
 	private int targetStation = -1;
 	int[] lowerBounds = null;
+	private boolean generalizedCostEnabled;
+	private int generalizedCostStartSeconds;
+	private int targetPruningSlackSeconds;
+	private int[] slotCostC1 = new int[0];
+	final List<TargetCandidate> generalizedTargetCandidates = new ArrayList<>();
 
 	final int[] bagTripSlots = filledBagTripSlots();
 	int bagActiveMask;
@@ -227,6 +247,10 @@ final class RaptorScanWorkspace {
 		epoch += 1;
 		targetStation = -1;
 		lowerBounds = null;
+		generalizedCostEnabled = false;
+		generalizedCostStartSeconds = 0;
+		targetPruningSlackSeconds = 0;
+		generalizedTargetCandidates.clear();
 		Arrays.fill(bestTargetArrivalSeconds, 0, WARNING_STATE_COUNT, UNREACHED);
 
 		if (bufferReallocated) {
@@ -276,6 +300,9 @@ final class RaptorScanWorkspace {
 
 	private void pruneSlot(int slot) {
 		arrivalSeconds[slot] = UNREACHED;
+		if (generalizedCostEnabled) {
+			slotCostC1[slot] = UNREACHED;
+		}
 		reachedMaskByBase[slot >>> 3] &= (byte) ~(1 << (slot & 7));
 		parentTripAndStops[slot] = -1L;
 		parentLink[slot] = -1L;
@@ -337,13 +364,31 @@ final class RaptorScanWorkspace {
 		lowerBounds = bounds;
 	}
 
+	void enableGeneralizedCost(int startSeconds) {
+		generalizedCostEnabled = true;
+		generalizedCostStartSeconds = startSeconds;
+		targetPruningSlackSeconds = 0;
+		generalizedTargetCandidates.clear();
+		if (slotCostC1.length < arrivalSeconds.length) {
+			slotCostC1 = new int[arrivalSeconds.length];
+		}
+		Arrays.fill(slotCostC1, 0, arrivalSeconds.length, UNREACHED);
+	}
+
+	int slotCostC1(int slot) {
+		return generalizedCostEnabled ? slotCostC1[slot] : arrivalSeconds[slot];
+	}
+
 	boolean isDominatedByTarget(int station, int candidateArrivalSeconds, int candidateWarningState) {
 		int lb = (lowerBounds != null && station >= 0 && station < lowerBounds.length) ? lowerBounds[station] : 0;
 		long estimatedArrival = (long) candidateArrivalSeconds + lb;
+		int slack = targetPruningSlackSeconds;
 		int warningState = candidateWarningState;
 		while (true) {
 			int best = bestTargetArrivalSeconds[warningState];
-			if (best != UNREACHED && (station == targetStation ? best < candidateArrivalSeconds : best <= estimatedArrival)) {
+			if (best != UNREACHED && (station == targetStation
+				? (long) best + slack < candidateArrivalSeconds
+				: (long) best + slack <= estimatedArrival)) {
 				return true;
 			}
 			if (warningState == 0) {
@@ -468,6 +513,9 @@ final class RaptorScanWorkspace {
 			recordTouchedSlot(slot);
 		}
 		arrivalSeconds[slot] = readyAtSeconds;
+		if (generalizedCostEnabled) {
+			slotCostC1[slot] = readyAtSeconds;
+		}
 		reachedMaskByBase[slot >>> 3] |= (byte) (1 << (slot & 7));
 		mark(origin);
 		return true;
@@ -578,6 +626,67 @@ final class RaptorScanWorkspace {
 			recordTouchedSlot(candidateSlot);
 		}
 		arrivalSeconds[candidateSlot] = candidateArrivalSeconds;
+		reachedMaskByBase[candidateSlot >>> 3] |= (byte) (1 << (candidateSlot & 7));
+		parentTripAndStops[candidateSlot] = packTripAndStops(trip, boardStop, alightStop);
+		parentLink[candidateSlot] = packParentLink(accessTransition, previousLabelSlot);
+		warningBits[candidateSlot] = accumulatedWarnings;
+		enforceStationFrontierCapacityAtBase(candidateBase, PARETO_LIMIT);
+		markNext(station);
+	}
+
+	void relaxAtStationSlotWithCost(
+		int station,
+		int stationSlot,
+		int boardings,
+		int candidateArrivalSeconds,
+		int candidateCostC1,
+		int trip,
+		int boardStop,
+		int alightStop,
+		int accessTransition,
+		int previousLabelSlot,
+		byte accumulatedWarnings
+	) {
+		int candidateWarningState = Byte.toUnsignedInt(accumulatedWarnings);
+		if (isDominatedByTarget(station, candidateArrivalSeconds, candidateWarningState)) {
+			return;
+		}
+		if (station == targetStation) {
+			if (candidateArrivalSeconds < bestTargetArrivalSeconds[candidateWarningState]) {
+				bestTargetArrivalSeconds[candidateWarningState] = candidateArrivalSeconds;
+				targetPruningSlackSeconds = RaptorGeneralizedCost.targetPruningSlackSeconds(
+					candidateArrivalSeconds, generalizedCostStartSeconds);
+			}
+			for (int rem = PROPER_SUPERMASK_MASK[candidateWarningState]; rem != 0; rem &= rem - 1) {
+				int w = Integer.numberOfTrailingZeros(rem);
+				if (candidateArrivalSeconds < bestTargetArrivalSeconds[w]) {
+					bestTargetArrivalSeconds[w] = candidateArrivalSeconds;
+				}
+			}
+			if (generalizedTargetCandidates.size() < MAX_GENERALIZED_TARGET_CANDIDATES) {
+				generalizedTargetCandidates.add(new TargetCandidate(
+					candidateArrivalSeconds, boardings, trip, boardStop, alightStop,
+					accessTransition, previousLabelSlot, accumulatedWarnings));
+			}
+		}
+		if (stationSlot < 0) {
+			return;
+		}
+		int candidateBase = (stationSlot * LABEL_SLOT_COUNT + boardings) * WARNING_STATE_COUNT;
+		int candidateSlot = candidateBase + candidateWarningState;
+		if (candidateSlot >= totalSlots()) {
+			return;
+		}
+		int existingCostC1 = slotCostC1[candidateSlot];
+		if (existingCostC1 < candidateCostC1
+			|| (existingCostC1 == candidateCostC1 && arrivalSeconds[candidateSlot] <= candidateArrivalSeconds)) {
+			return;
+		}
+		if (arrivalSeconds[candidateSlot] == UNREACHED) {
+			recordTouchedSlot(candidateSlot);
+		}
+		arrivalSeconds[candidateSlot] = candidateArrivalSeconds;
+		slotCostC1[candidateSlot] = candidateCostC1;
 		reachedMaskByBase[candidateSlot >>> 3] |= (byte) (1 << (candidateSlot & 7));
 		parentTripAndStops[candidateSlot] = packTripAndStops(trip, boardStop, alightStop);
 		parentLink[candidateSlot] = packParentLink(accessTransition, previousLabelSlot);

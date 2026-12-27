@@ -39,13 +39,14 @@ final class JourneySearchController {
 
 	private static final Pattern SESSION_TOKEN = Pattern.compile("^[A-Za-z0-9_-]+$");
 	private static final BooleanSupplier NOT_CANCELLED = () -> false;
-	private static final Set<String> REQUIRED_FIELDS = Set.of(
+	static final Set<String> REQUIRED_FIELDS = Set.of(
 		"requestId", "originStationId", "destinationStationId", "departure", "timePolicy",
 		"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount"
 	);
-	private static final Set<String> ALLOWED_FIELDS = Set.of(
+	static final Set<String> ALLOWED_FIELDS = Set.of(
 		"requestId", "originStationId", "destinationStationId", "viaStationId", "departure", "timePolicy",
-		"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount"
+		"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount",
+		"excludeLines", "excludeExpress", "farePreference", "avoidCrowded"
 	);
 
 	public static final int DEFAULT_MAX_REQUEST_BYTES = 65_536;
@@ -177,8 +178,7 @@ final class JourneySearchController {
 	private static JourneyRequest decodeRequest(byte[] requestBytes) {
 		try {
 			JsonNode request = SharedObjectMappers.readStrictTree(requestBytes);
-			Set<String> expectedFields = request.has("viaStationId") ? ALLOWED_FIELDS : REQUIRED_FIELDS;
-			if (!hasExactFields(request, expectedFields)
+			if (!hasRequiredAndOnlyAllowedFields(request, REQUIRED_FIELDS, ALLOWED_FIELDS)
 				|| !request.path("requestId").isTextual()
 				|| !request.path("originStationId").isTextual()
 				|| !request.path("destinationStationId").isTextual()
@@ -203,6 +203,10 @@ final class JourneySearchController {
 					throw invalidRequest();
 				}
 			}
+			Set<String> excludeLines = decodeExcludeLines(request);
+			boolean excludeExpress = decodeOptionalBoolean(request, "excludeExpress");
+			JourneyRequest.FarePreference farePreference = decodeFarePreference(request);
+			boolean avoidCrowded = decodeOptionalBoolean(request, "avoidCrowded");
 			return new JourneyRequest(
 				request.path("requestId").textValue(),
 				origin,
@@ -215,13 +219,56 @@ final class JourneySearchController {
 				JourneyRequest.ConstraintMode.valueOf(request.path("constraintMode").textValue()),
 				request.path("maxTransfers").intValue(),
 				request.path("alternativeCount").intValue(),
-				NOT_CANCELLED
+				NOT_CANCELLED,
+				excludeLines,
+				excludeExpress,
+				farePreference,
+				avoidCrowded
 			);
 		} catch (JourneySearchWebException exception) {
 			throw exception;
 		} catch (IOException | RuntimeException exception) {
 			throw invalidRequest();
 		}
+	}
+
+	private static Set<String> decodeExcludeLines(JsonNode request) {
+		if (!request.has("excludeLines")) {
+			return Set.of();
+		}
+		JsonNode node = request.path("excludeLines");
+		if (!node.isArray() || node.size() > JourneyRequest.MAX_EXCLUDE_LINES) {
+			throw invalidRequest();
+		}
+		var lines = new java.util.HashSet<String>(node.size());
+		for (JsonNode element : node) {
+			if (!element.isTextual() || element.textValue().isBlank() || !lines.add(element.textValue())) {
+				throw invalidRequest();
+			}
+		}
+		return Set.copyOf(lines);
+	}
+
+	private static boolean decodeOptionalBoolean(JsonNode request, String field) {
+		if (!request.has(field)) {
+			return false;
+		}
+		JsonNode node = request.path(field);
+		if (!node.isBoolean()) {
+			throw invalidRequest();
+		}
+		return node.booleanValue();
+	}
+
+	private static JourneyRequest.FarePreference decodeFarePreference(JsonNode request) {
+		if (!request.has("farePreference")) {
+			return JourneyRequest.FarePreference.BALANCED;
+		}
+		JsonNode node = request.path("farePreference");
+		if (!node.isTextual()) {
+			throw invalidRequest();
+		}
+		return JourneyRequest.FarePreference.valueOf(node.textValue());
 	}
 
 	private static JourneyRequest.Departure decodeDeparture(JsonNode departure) {
@@ -251,6 +298,13 @@ final class JourneySearchController {
 		var actual = new java.util.HashSet<String>();
 		value.fieldNames().forEachRemaining(actual::add);
 		return actual.equals(expected);
+	}
+
+	private static boolean hasRequiredAndOnlyAllowedFields(JsonNode value, Set<String> required, Set<String> allowed) {
+		if (value == null || !value.isObject()) return false;
+		var actual = new java.util.HashSet<String>();
+		value.fieldNames().forEachRemaining(actual::add);
+		return actual.containsAll(required) && allowed.containsAll(actual);
 	}
 
 	private static JourneySearchWebException publicFailure(String requestId, JourneyExecutionFailure failure) {

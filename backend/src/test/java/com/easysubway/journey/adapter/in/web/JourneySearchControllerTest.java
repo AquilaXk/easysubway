@@ -791,6 +791,79 @@ class JourneySearchControllerTest {
 			.allSatisfy(timer -> assertThat(timer.count()).isZero());
 	}
 
+	@Test
+	@DisplayName("선택적 필터(excludeLines, excludeExpress, farePreference, avoidCrowded)를 정확히 디코딩하고 잘못된 입력을 400으로 거부한다")
+	void decodesAndValidatesOptionalRoutingFilters() throws Exception {
+		allowSession();
+		when(deadlineExecutor.execute(any())).thenReturn(new Completed(success()));
+
+		String validWithFilters = """
+			{
+			  "requestId": "%s",
+			  "originStationId": "station-origin",
+			  "destinationStationId": "station-destination",
+			  "departure": {"mode":"NOW"},
+			  "timePolicy": "TIMETABLE_REQUIRED",
+			  "walkingPace": "STANDARD",
+			  "mobilityProfile": "STEP_FREE",
+			  "constraintMode": "REQUIRE_STEP_FREE",
+			  "maxTransfers": 2,
+			  "alternativeCount": 1,
+			  "excludeLines": ["line-1", "line-9"],
+			  "excludeExpress": true,
+			  "farePreference": "LOWEST_FARE",
+			  "avoidCrowded": true
+			}
+			""".formatted(REQUEST_ID);
+		perform(validWithFilters).andExpect(status().isOk());
+
+		var captor = ArgumentCaptor.forClass(JourneyRequest.class);
+		verify(deadlineExecutor).execute(captor.capture());
+		assertThat(captor.getValue().excludeLines()).containsExactlyInAnyOrder("line-1", "line-9");
+		assertThat(captor.getValue().excludeExpress()).isTrue();
+		assertThat(captor.getValue().farePreference()).isEqualTo(JourneyRequest.FarePreference.LOWEST_FARE);
+		assertThat(captor.getValue().avoidCrowded()).isTrue();
+
+		String basePrefix = """
+			{
+			  "requestId": "%s",
+			  "originStationId": "station-origin",
+			  "destinationStationId": "station-destination",
+			  "departure": {"mode":"NOW"},
+			  "timePolicy": "TIMETABLE_REQUIRED",
+			  "walkingPace": "STANDARD",
+			  "mobilityProfile": "STEP_FREE",
+			  "constraintMode": "REQUIRE_STEP_FREE",
+			  "maxTransfers": 2,
+			  "alternativeCount": 1,
+			""".formatted(REQUEST_ID);
+
+		StringBuilder oversizedLines = new StringBuilder("[");
+		for (int i = 0; i <= JourneyRequest.MAX_EXCLUDE_LINES; i += 1) {
+			if (i > 0) oversizedLines.append(',');
+			oversizedLines.append("\"line-").append(i).append('"');
+		}
+		oversizedLines.append(']');
+
+		for (String badExtra : List.of(
+			"\"excludeLines\": \"line-1\"",
+			"\"excludeLines\": [123]",
+			"\"excludeLines\": [\"  \"]",
+			"\"excludeLines\": [\"line-1\", \"line-1\"]",
+			"\"excludeLines\": " + oversizedLines,
+			"\"excludeExpress\": \"true\"",
+			"\"avoidCrowded\": 1",
+			"\"farePreference\": 123",
+			"\"farePreference\": \"CHEAPEST\"",
+			"\"unknownField\": true"
+		)) {
+			assertError(post("/api/v3/journeys/search")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer session-token")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(basePrefix + badExtra + "}"), 400, "INVALID_JOURNEY_REQUEST", false);
+		}
+	}
+
 	private long searchTimerCount(String mode, String outcome) {
 		return meters.get(JourneySearchLatencyMetrics.METER).tag("mode", mode).tag("outcome", outcome).timer().count();
 	}

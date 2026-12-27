@@ -3,6 +3,7 @@ package com.easysubway.journey.application;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
@@ -25,7 +26,11 @@ public record JourneyRaptorQuery(
 	JourneyRequest.ConstraintMode constraintMode,
 	int maxTransfers,
 	int alternativeCount,
-	BooleanSupplier cancellationSignal
+	BooleanSupplier cancellationSignal,
+	Set<String> excludeLines,
+	boolean excludeExpress,
+	JourneyRequest.FarePreference farePreference,
+	boolean avoidCrowded
 ) {
 	private static final Pattern ULID = Pattern.compile("^[0-7][0-9A-HJKMNP-TV-Z]{25}$");
 
@@ -42,7 +47,28 @@ public record JourneyRaptorQuery(
 		int alternativeCount,
 		BooleanSupplier cancellationSignal
 	) {
-		this(requestId, originStationId, destinationStationId, null, temporalQuery, timePolicy, walkingPace, mobilityProfile, constraintMode, maxTransfers, alternativeCount, cancellationSignal);
+		this(requestId, originStationId, destinationStationId, null, temporalQuery, timePolicy, walkingPace,
+			mobilityProfile, constraintMode, maxTransfers, alternativeCount, cancellationSignal,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+	}
+
+	public JourneyRaptorQuery(
+		String requestId,
+		String originStationId,
+		String destinationStationId,
+		String viaStationId,
+		TemporalQuery temporalQuery,
+		JourneyRequest.TimePolicy timePolicy,
+		JourneyRequest.WalkingPace walkingPace,
+		JourneyRequest.MobilityProfile mobilityProfile,
+		JourneyRequest.ConstraintMode constraintMode,
+		int maxTransfers,
+		int alternativeCount,
+		BooleanSupplier cancellationSignal
+	) {
+		this(requestId, originStationId, destinationStationId, viaStationId, temporalQuery, timePolicy, walkingPace,
+			mobilityProfile, constraintMode, maxTransfers, alternativeCount, cancellationSignal,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
 	}
 
 	public JourneyRaptorQuery {
@@ -71,6 +97,8 @@ public record JourneyRaptorQuery(
 			throw new IllegalArgumentException("NO_STAIRS requires REQUIRE_STEP_FREE");
 		}
 		cancellationSignal = Objects.requireNonNull(cancellationSignal, "cancellationSignal");
+		excludeLines = excludeLines == null || excludeLines.isEmpty() ? Set.of() : Set.copyOf(excludeLines);
+		farePreference = farePreference == null ? JourneyRequest.FarePreference.BALANCED : farePreference;
 	}
 
 	public static JourneyRaptorQuery from(JourneyRequest request, Instant effectiveInstant) {
@@ -87,7 +115,11 @@ public record JourneyRaptorQuery(
 			request.constraintMode(),
 			request.maxTransfers(),
 			request.alternativeCount(),
-			request.cancellationSignal()
+			request.cancellationSignal(),
+			request.excludeLines(),
+			request.excludeExpress(),
+			request.farePreference(),
+			request.avoidCrowded()
 		);
 	}
 

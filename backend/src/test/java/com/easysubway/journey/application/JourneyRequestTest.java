@@ -143,4 +143,54 @@ class JourneyRequestTest {
 		assertThatThrownBy(() -> new JourneyRequest.Departure.Scheduled(null))
 			.isInstanceOf(NullPointerException.class);
 	}
+
+	@Test
+	void validatesOptionalRoutingFiltersAndDefaults() {
+		var defaults = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b", null, new JourneyRequest.Departure.Now(),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 2, () -> false,
+			null, false, null, false);
+		assertThat(defaults.excludeLines()).isEmpty();
+		assertThat(defaults.excludeExpress()).isFalse();
+		assertThat(defaults.farePreference()).isEqualTo(JourneyRequest.FarePreference.BALANCED);
+		assertThat(defaults.avoidCrowded()).isFalse();
+
+		var filtered = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b", null, new JourneyRequest.Departure.Now(),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 2, () -> false,
+			java.util.Set.of("line-1", "line-9"), true, JourneyRequest.FarePreference.LOWEST_FARE, true);
+		assertThat(filtered.excludeLines()).containsExactlyInAnyOrder("line-1", "line-9");
+		assertThat(filtered.excludeExpress()).isTrue();
+		assertThat(filtered.farePreference()).isEqualTo(JourneyRequest.FarePreference.LOWEST_FARE);
+		assertThat(filtered.avoidCrowded()).isTrue();
+
+		var raptorQuery = JourneyRaptorQuery.from(filtered, NOW);
+		assertThat(raptorQuery.excludeLines()).containsExactlyInAnyOrder("line-1", "line-9");
+		assertThat(raptorQuery.excludeExpress()).isTrue();
+		assertThat(raptorQuery.farePreference()).isEqualTo(JourneyRequest.FarePreference.LOWEST_FARE);
+		assertThat(raptorQuery.avoidCrowded()).isTrue();
+
+		var blankSet = java.util.Set.of("  ");
+		assertThatThrownBy(() -> new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b", null, new JourneyRequest.Departure.Now(),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 2, () -> false,
+			blankSet, false, JourneyRequest.FarePreference.BALANCED, false))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("excludeLines element");
+
+		var tooMany = new java.util.HashSet<String>();
+		for (int i = 0; i <= JourneyRequest.MAX_EXCLUDE_LINES; i += 1) {
+			tooMany.add("line-" + i);
+		}
+		assertThatThrownBy(() -> new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b", null, new JourneyRequest.Departure.Now(),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 2, () -> false,
+			tooMany, false, JourneyRequest.FarePreference.BALANCED, false))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("excludeLines must not exceed");
+	}
 }

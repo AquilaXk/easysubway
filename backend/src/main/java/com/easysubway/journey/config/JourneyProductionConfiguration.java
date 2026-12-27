@@ -28,6 +28,7 @@ import com.easysubway.journey.canary.JourneyCandidateCanaryCommandParser;
 import com.easysubway.journey.canary.JourneyCandidateCanaryService;
 import com.easysubway.journey.readiness.JourneyReadinessProperties;
 import com.easysubway.journey.readiness.JourneyReadinessService;
+import com.easysubway.route.application.port.out.RouteCongestionPort;
 import com.easysubway.route.application.service.JourneyRaptorAdapter;
 import com.easysubway.route.application.service.JourneyProfileRaptorAdapter;
 import com.easysubway.route.application.service.JourneyRealtimeAdapter;
@@ -269,9 +270,15 @@ public class JourneyProductionConfiguration {
 	JourneyRaptorPort journeyRaptorPort(
 		ScanWorkspacePool workspacePool,
 		com.easysubway.journey.application.FacilityAvailabilityPort facilityAvailabilityPort,
+		ObjectProvider<RouteCongestionPort> congestionPortProvider,
 		@Value("${easysubway.journey.facility-status.required:false}") boolean facilityStatusRequired
 	) {
-		return new JourneyRaptorAdapter(workspacePool, facilityAvailabilityPort, facilityStatusRequired, CLOCK);
+		return new JourneyRaptorAdapter(
+			workspacePool,
+			facilityAvailabilityPort,
+			facilityStatusRequired,
+			CLOCK,
+			congestionPortProvider.getIfAvailable(RouteCongestionPort::unavailable));
 	}
 
 	@Bean

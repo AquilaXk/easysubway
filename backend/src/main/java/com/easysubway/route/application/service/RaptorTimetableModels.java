@@ -2,6 +2,7 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyRaptorPort.ScanMetrics;
+import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdate;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitRoute;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
@@ -15,6 +16,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 final class RaptorTimetableModels {
@@ -39,8 +41,34 @@ final class RaptorTimetableModels {
 		boolean realtimeRequired,
 		int maxTransfers,
 		int alternativeCount,
-		BooleanSupplier cancellationSignal
+		BooleanSupplier cancellationSignal,
+		Set<String> excludeLines,
+		boolean excludeExpress,
+		JourneyRequest.FarePreference farePreference,
+		boolean avoidCrowded
 	) {
+		ScanInput(
+			String originStationId,
+			String destinationStationId,
+			ServiceDay serviceDay,
+			int readyAtSeconds,
+			int accessProfileBit,
+			MobilityPreset mobilityPreset,
+			ConstraintMode constraintMode,
+			int walkingSpeedMetersPerHour,
+			int boardingSlackSeconds,
+			boolean requiresVerifiedJourneyDistance,
+			boolean realtimeRequired,
+			int maxTransfers,
+			int alternativeCount,
+			BooleanSupplier cancellationSignal
+		) {
+			this(originStationId, destinationStationId, serviceDay, readyAtSeconds, accessProfileBit, mobilityPreset,
+				constraintMode, walkingSpeedMetersPerHour, boardingSlackSeconds, requiresVerifiedJourneyDistance,
+				realtimeRequired, maxTransfers, alternativeCount, cancellationSignal,
+				Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		}
+
 		ScanInput {
 			Objects.requireNonNull(originStationId, "originStationId");
 			Objects.requireNonNull(destinationStationId, "destinationStationId");
@@ -48,6 +76,8 @@ final class RaptorTimetableModels {
 			Objects.requireNonNull(mobilityPreset, "mobilityPreset");
 			Objects.requireNonNull(constraintMode, "constraintMode");
 			Objects.requireNonNull(cancellationSignal, "cancellationSignal");
+			excludeLines = excludeLines == null || excludeLines.isEmpty() ? Set.of() : Set.copyOf(excludeLines);
+			farePreference = farePreference == null ? JourneyRequest.FarePreference.BALANCED : farePreference;
 		}
 
 		boolean prefersStepFree() {
@@ -57,6 +87,14 @@ final class RaptorTimetableModels {
 		/** #469: 엄격 무단차가 아니면 계단 경고를 결과를 가르는 차원으로 보존한다. */
 		boolean preservesStairAlternatives() {
 			return constraintMode != ConstraintMode.STRICT_STEP_FREE;
+		}
+
+		boolean hasLineExclusions() {
+			return !excludeLines.isEmpty();
+		}
+
+		boolean usesGeneralizedCost() {
+			return farePreference == JourneyRequest.FarePreference.LOWEST_FARE || avoidCrowded;
 		}
 	}
 
@@ -176,7 +214,8 @@ final class RaptorTimetableModels {
 		int[] accessTransitions,
 		int exitTransition,
 		byte warningBits,
-		int penaltySeconds
+		int penaltySeconds,
+		int generalizedCostC1
 	) {
 		Label {
 			accessTransitions = accessTransitions == null ? new int[0] : accessTransitions.clone();
@@ -192,7 +231,28 @@ final class RaptorTimetableModels {
 			int exitTransition,
 			byte warningBits
 		) {
-			this(stationId, timeSeconds, startSeconds, boardings, path, accessTransitions, exitTransition, warningBits, 0);
+			this(stationId, timeSeconds, startSeconds, boardings, path, accessTransitions, exitTransition, warningBits, 0,
+				timeSeconds);
+		}
+
+		Label(
+			String stationId,
+			int timeSeconds,
+			int startSeconds,
+			int boardings,
+			List<RideLeg> path,
+			int[] accessTransitions,
+			int exitTransition,
+			byte warningBits,
+			int penaltySeconds
+		) {
+			this(stationId, timeSeconds, startSeconds, boardings, path, accessTransitions, exitTransition, warningBits,
+				penaltySeconds, timeSeconds + penaltySeconds);
+		}
+
+		Label withGeneralizedCostC1(int costC1) {
+			return new Label(stationId, timeSeconds, startSeconds, boardings, path, accessTransitions, exitTransition,
+				warningBits, penaltySeconds, costC1);
 		}
 
 		int virtualCostSeconds() {
@@ -214,6 +274,7 @@ final class RaptorTimetableModels {
 				&& exitTransition == other.exitTransition
 				&& warningBits == other.warningBits
 				&& penaltySeconds == other.penaltySeconds
+				&& generalizedCostC1 == other.generalizedCostC1
 				&& Objects.equals(stationId, other.stationId)
 				&& Objects.equals(path, other.path)
 				&& Arrays.equals(accessTransitions, other.accessTransitions);
@@ -222,7 +283,8 @@ final class RaptorTimetableModels {
 		@Override
 		public int hashCode() {
 			int result = Objects.hash(
-				stationId, timeSeconds, startSeconds, boardings, path, exitTransition, warningBits, penaltySeconds);
+				stationId, timeSeconds, startSeconds, boardings, path, exitTransition, warningBits, penaltySeconds,
+				generalizedCostC1);
 			result = 31 * result + Arrays.hashCode(accessTransitions);
 			return result;
 		}
@@ -237,7 +299,8 @@ final class RaptorTimetableModels {
 				+ ", accessTransitions=" + Arrays.toString(accessTransitions)
 				+ ", exitTransition=" + exitTransition
 				+ ", warningBits=" + warningBits
-				+ ", penaltySeconds=" + penaltySeconds + "]";
+				+ ", penaltySeconds=" + penaltySeconds
+				+ ", generalizedCostC1=" + generalizedCostC1 + "]";
 		}
 	}
 
