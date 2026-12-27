@@ -396,12 +396,14 @@ class JourneyV3ContractTest {
 			"toStationId", "servicePattern", "plannedDepartureTime", "plannedArrivalTime", "realtimeDepartureTime",
 			"realtimeArrivalTime", "stops");
 		Set<String> rideProperties = new LinkedHashSet<>(rideRequired);
+		rideProperties.add("serviceClass");
 		rideProperties.add("alightingCarDoors");
 		rideProperties.add("boardingPlatformGaps");
 		rideProperties.add("alightingPlatformGaps");
 		assertClosedSchema(document, "JourneyRideLeg", rideRequired, rideProperties);
 		assertEnum(property(document, "JourneyRideLeg", "type"), "RIDE");
 		assertEnum(property(document, "JourneyRideLeg", "servicePattern"), "LOCAL", "EXPRESS");
+		assertEnum(property(document, "JourneyRideLeg", "serviceClass"), "SUBWAY", "ITX_CHEONGCHUN");
 		assertThat(property(document, "JourneyRideLeg", "realtimeDepartureTime").get("nullable")).isEqualTo(true);
 		assertThat(property(document, "JourneyRideLeg", "realtimeArrivalTime").get("nullable")).isEqualTo(true);
 		assertThat(map(property(document, "JourneyRideLeg", "alightingCarDoors").get("items")).get("$ref"))

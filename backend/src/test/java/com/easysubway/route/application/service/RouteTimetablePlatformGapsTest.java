@@ -168,7 +168,7 @@ class RouteTimetablePlatformGapsTest {
 			List.of(
 				new JourneyCandidate.Stop(STATION_A, null, DATE.atTime(10, 0).toInstant(KST), null, null),
 				new JourneyCandidate.Stop(STATION_B, DATE.atTime(10, 10).toInstant(KST), null, null, null)),
-			null, null, null);
+			null, null, null, "SUBWAY");
 		assertThat(ride.boardingPlatformGaps()).isEmpty();
 		assertThat(ride.alightingPlatformGaps()).isEmpty();
 

@@ -42,7 +42,7 @@ public final class TestRides {
 			List.of(
 				new JourneyCandidate.Stop(fromStationId, null, plannedDeparture, null, realtimeDeparture),
 				new JourneyCandidate.Stop(toStationId, plannedArrival, null, realtimeArrival, null)),
-			alightingCarDoors, boardingGaps, alightingGaps);
+			alightingCarDoors, boardingGaps, alightingGaps, "SUBWAY");
 	}
 
 	public static JourneyProfileRaptorPort.RideLeg profileRide(
@@ -54,6 +54,6 @@ public final class TestRides {
 			List.of(
 				new JourneyCandidate.Stop(fromStationId, null, plannedDeparture, null, realtimeDeparture),
 				new JourneyCandidate.Stop(toStationId, plannedArrival, null, realtimeArrival, null)),
-			List.of(), List.of(), List.of());
+			List.of(), List.of(), List.of(), "SUBWAY");
 	}
 }

@@ -222,7 +222,8 @@ final class JourneyProfileResponseMapper {
 						ride.lineId(), ride.tripId(), ride.directionStationId(), ride.fromStationId(),
 						ride.toStationId(), ride.servicePattern(), ride.plannedDepartureTime(), ride.plannedArrivalTime(),
 						ride.realtimeDepartureTime(), ride.realtimeArrivalTime(), ride.stops(),
-						ride.alightingCarDoors(), ride.boardingPlatformGaps(), ride.alightingPlatformGaps()));
+						ride.alightingCarDoors(), ride.boardingPlatformGaps(), ride.alightingPlatformGaps(),
+						ride.serviceClass()));
 				stage = 2;
 				last = ride.toStationId();
 				rideSeen = true;

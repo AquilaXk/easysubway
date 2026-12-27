@@ -1749,6 +1749,12 @@ components:
         servicePattern:
           type: string
           enum: [LOCAL, EXPRESS]
+        serviceClass:
+          type: string
+          description: >-
+            Explicit rail service class for the ride leg (SUBWAY for metropolitan subway,
+            ITX_CHEONGCHUN for ITX-Cheongchun), replacing client-side line-ID inference.
+          enum: [SUBWAY, ITX_CHEONGCHUN]
         plannedDepartureTime:
           type: string
           format: date-time

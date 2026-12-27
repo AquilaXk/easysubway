@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 public record JourneyCandidate(
 	String journeyId,
@@ -291,8 +292,11 @@ public record JourneyCandidate(
 		List<Stop> stops,
 		List<AlightingCarDoor> alightingCarDoors,
 		List<PlatformGap> boardingPlatformGaps,
-		List<PlatformGap> alightingPlatformGaps
+		List<PlatformGap> alightingPlatformGaps,
+		String serviceClass
 	) implements Leg {
+		public static final Set<String> ALLOWED_SERVICE_CLASSES = Set.of("SUBWAY", "ITX_CHEONGCHUN");
+
 		public Ride {
 			lineId = requireText(lineId, "lineId");
 			tripId = requireText(tripId, "tripId");
@@ -302,6 +306,10 @@ public record JourneyCandidate(
 			servicePattern = requireText(servicePattern, "servicePattern");
 			if (!"LOCAL".equals(servicePattern) && !"EXPRESS".equals(servicePattern)) {
 				throw new IllegalStateException("servicePattern must be LOCAL or EXPRESS, got: " + servicePattern);
+			}
+			serviceClass = requireText(serviceClass, "serviceClass");
+			if (!ALLOWED_SERVICE_CLASSES.contains(serviceClass)) {
+				throw new IllegalStateException("serviceClass must be SUBWAY or ITX_CHEONGCHUN, got: " + serviceClass);
 			}
 			plannedDepartureTime = Objects.requireNonNull(plannedDepartureTime, "plannedDepartureTime");
 			plannedArrivalTime = Objects.requireNonNull(plannedArrivalTime, "plannedArrivalTime");

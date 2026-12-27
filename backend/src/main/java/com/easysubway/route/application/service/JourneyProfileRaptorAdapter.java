@@ -281,7 +281,8 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 						.map(d -> new JourneyCandidate.AlightingCarDoor(d.carNumber(), d.doorNumber(), d.targetFacilityType()))
 						.toList(),
 					ride.boardingPlatformGaps(),
-					ride.alightingPlatformGaps()));
+					ride.alightingPlatformGaps(),
+					ride.serviceClass() == null ? "SUBWAY" : ride.serviceClass()));
 			}
 		}
 		return new JourneyProfileRaptorPort.Itinerary(

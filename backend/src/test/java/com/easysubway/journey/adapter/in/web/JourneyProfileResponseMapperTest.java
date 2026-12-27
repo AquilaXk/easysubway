@@ -76,7 +76,8 @@ class JourneyProfileResponseMapperTest {
 			java.util.List.of(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap(
 				"4-2", 4, 2,
 				com.easysubway.route.application.port.out.LoadRouteTimetablePort.GapGrade.NORMAL,
-				com.easysubway.route.application.port.out.LoadRouteTimetablePort.HeightDiffGrade.LOW, false))));
+				com.easysubway.route.application.port.out.LoadRouteTimetablePort.HeightDiffGrade.LOW, false)),
+			"SUBWAY"));
 		var express = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(600),
 			null, null, original.metrics(), original.fare(), legs);
 		var plan = new JourneyProfileRaptorPort.DepartureWindowPlan(

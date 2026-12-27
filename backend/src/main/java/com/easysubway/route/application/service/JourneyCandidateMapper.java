@@ -187,7 +187,8 @@ final class JourneyCandidateMapper {
 					.map(d -> new JourneyCandidate.AlightingCarDoor(d.carNumber(), d.doorNumber(), d.targetFacilityType()))
 					.toList(),
 				ride.boardingPlatformGaps(),
-				ride.alightingPlatformGaps()
+				ride.alightingPlatformGaps(),
+				ride.serviceClass() == null ? "SUBWAY" : ride.serviceClass()
 			));
 		}
 		if (rideCount == 0 || transferCount != rideCount - 1) {

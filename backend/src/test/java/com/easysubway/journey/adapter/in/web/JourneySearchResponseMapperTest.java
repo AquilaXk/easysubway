@@ -139,6 +139,7 @@ class JourneySearchResponseMapperTest {
 			          "fromStationId":"station-origin",
 			          "toStationId":"station-transfer-a",
 			          "servicePattern":"LOCAL",
+			          "serviceClass":"SUBWAY",
 			          "plannedDepartureTime":"2026-08-12T00:01:00Z",
 			          "plannedArrivalTime":"2026-08-12T00:04:30Z",
 			          "realtimeDepartureTime":null,
@@ -178,6 +179,7 @@ class JourneySearchResponseMapperTest {
 			        "fromStationId":"station-origin",
 			        "toStationId":"station-destination",
 			        "servicePattern":"LOCAL",
+			        "serviceClass":"SUBWAY",
 			        "plannedDepartureTime":"2026-08-12T00:02:00Z",
 			        "plannedArrivalTime":"2026-08-12T00:07:00Z",
 			        "realtimeDepartureTime":null,
@@ -305,7 +307,8 @@ class JourneySearchResponseMapperTest {
 				),
 				List.of(new JourneyCandidate.AlightingCarDoor(3, 2, "TRANSFER")),
 				List.of(),
-				List.of()
+				List.of(),
+				"SUBWAY"
 			))
 		);
 		JsonNode actual = JSON.valueToTree(JourneySearchResponseMapper.map(success(
@@ -355,7 +358,7 @@ class JourneySearchResponseMapperTest {
 					List.of(
 						new JourneyCandidate.Stop("station-origin", null, PLANNED_DEPARTURE, null, null),
 						new JourneyCandidate.Stop("station-destination", PLANNED_ARRIVAL, null, null, null)),
-					List.of(), boarding, alighting),
+					List.of(), boarding, alighting, "SUBWAY"),
 				new JourneyCandidate.Exit("station-destination", 20)
 			)
 		);

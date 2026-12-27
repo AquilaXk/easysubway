@@ -391,7 +391,8 @@ public interface JourneyProfileRaptorPort {
 		List<JourneyCandidate.Stop> stops,
 		List<JourneyCandidate.AlightingCarDoor> alightingCarDoors,
 		List<PlatformGap> boardingPlatformGaps,
-		List<PlatformGap> alightingPlatformGaps
+		List<PlatformGap> alightingPlatformGaps,
+		String serviceClass
 	) implements Leg {
 		public RideLeg {
 			lineId = requireText(lineId, "lineId");
@@ -400,6 +401,7 @@ public interface JourneyProfileRaptorPort {
 			fromStationId = requireText(fromStationId, "fromStationId");
 			toStationId = requireText(toStationId, "toStationId");
 			servicePattern = requireText(servicePattern, "servicePattern");
+			serviceClass = requireText(serviceClass, "serviceClass");
 			stops = List.copyOf(Objects.requireNonNull(stops, "stops"));
 			alightingCarDoors = List.copyOf(Objects.requireNonNull(alightingCarDoors, "alightingCarDoors"));
 			boardingPlatformGaps = List.copyOf(Objects.requireNonNull(boardingPlatformGaps, "boardingPlatformGaps"));
