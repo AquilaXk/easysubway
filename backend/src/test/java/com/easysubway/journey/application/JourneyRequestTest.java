@@ -172,6 +172,14 @@ class JourneyRequestTest {
 		assertThat(raptorQuery.farePreference()).isEqualTo(JourneyRequest.FarePreference.LOWEST_FARE);
 		assertThat(raptorQuery.avoidCrowded()).isTrue();
 
+		var nullOptionalsQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-b", null, new JourneyRaptorQuery.DepartAt(NOW),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 2, 2, () -> false,
+			null, false, null, false);
+		assertThat(nullOptionalsQuery.excludeLines()).isEmpty();
+		assertThat(nullOptionalsQuery.farePreference()).isEqualTo(JourneyRequest.FarePreference.BALANCED);
+
 		var blankSet = java.util.Set.of("  ");
 		assertThatThrownBy(() -> new JourneyRequest(
 			REQUEST_ID, "station-a", "station-b", null, new JourneyRequest.Departure.Now(),

@@ -862,6 +862,10 @@ class JourneySearchControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(basePrefix + badExtra + "}"), 400, "INVALID_JOURNEY_REQUEST", false);
 		}
+		assertError(post("/api/v3/journeys/search")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer session-token")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("[]"), 400, "INVALID_JOURNEY_REQUEST", false);
 	}
 
 	private long searchTimerCount(String mode, String outcome) {

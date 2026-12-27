@@ -161,23 +161,49 @@ class RouteBundleSqliteRuntimeCompilerTest {
 		corrupted[0] ^= 0xFF;
 		var fallbackFromCorrupt = compiler.compileWithOptionalBinaryIndex(compilerInput, corrupted, encoded.sha256Hex());
 		var fallbackFromNull = compiler.compileWithOptionalBinaryIndex(compilerInput, null, null);
+		var fallbackFromEmpty = compiler.compileWithOptionalBinaryIndex(compilerInput, new byte[0], encoded.sha256Hex());
+		var fallbackFromNullSha = compiler.compileWithOptionalBinaryIndex(compilerInput, encoded.zstdBytes(), null);
 		assertThat(fallbackFromCorrupt.routeBundleSha256()).isEqualTo(SHA);
 		assertThat(fallbackFromNull.routeBundleSha256()).isEqualTo(SHA);
+		assertThat(fallbackFromEmpty.routeBundleSha256()).isEqualTo(SHA);
+		assertThat(fallbackFromNullSha.routeBundleSha256()).isEqualTo(SHA);
 
-		// Binary cache directory: cold write + warm read + corrupt cache recovery
+		// Binary cache directory: null dir, cold write, warm read, missing sha, unreadable bin, unwritable cache dir
+		assertThat(compiler.compileWithBinaryCache(compilerInput, null).routeBundleSha256()).isEqualTo(SHA);
+
 		Path cacheDir = temp.resolve("raptor-cache");
 		var firstCached = compiler.compileWithBinaryCache(compilerInput, cacheDir);
-		assertThat(Files.isRegularFile(cacheDir.resolve(
-			com.easysubway.route.application.service.RaptorBinaryIndexCodec.INDEX_FILE_NAME))).isTrue();
-		assertThat(Files.isRegularFile(cacheDir.resolve(
-			com.easysubway.route.application.service.RaptorBinaryIndexCodec.SHA256_FILE_NAME))).isTrue();
+		Path binFile = cacheDir.resolve(com.easysubway.route.application.service.RaptorBinaryIndexCodec.INDEX_FILE_NAME);
+		Path shaFile = cacheDir.resolve(com.easysubway.route.application.service.RaptorBinaryIndexCodec.SHA256_FILE_NAME);
+		assertThat(Files.isRegularFile(binFile)).isTrue();
+		assertThat(Files.isRegularFile(shaFile)).isTrue();
 		var secondCached = compiler.compileWithBinaryCache(compilerInput, cacheDir);
 		assertThat(secondCached.routeBundleSha256()).isEqualTo(firstCached.routeBundleSha256());
 
-		Files.writeString(cacheDir.resolve(
-			com.easysubway.route.application.service.RaptorBinaryIndexCodec.INDEX_FILE_NAME), "corrupt");
-		var recovered = compiler.compileWithBinaryCache(compilerInput, cacheDir);
-		assertThat(recovered.routeBundleSha256()).isEqualTo(SHA);
+		Files.delete(shaFile);
+		assertThat(compiler.compileWithBinaryCache(compilerInput, cacheDir).routeBundleSha256()).isEqualTo(SHA);
+
+		Files.writeString(binFile, "corrupt");
+		assertThat(compiler.compileWithBinaryCache(compilerInput, cacheDir).routeBundleSha256()).isEqualTo(SHA);
+
+		// Unreadable sha file (directory where file expected? make bin unreadable via chmod on non-root or read IOException)
+		Path badReadCache = temp.resolve("bad-read-cache");
+		Files.createDirectories(badReadCache);
+		Path badBin = badReadCache.resolve(com.easysubway.route.application.service.RaptorBinaryIndexCodec.INDEX_FILE_NAME);
+		Path badSha = badReadCache.resolve(com.easysubway.route.application.service.RaptorBinaryIndexCodec.SHA256_FILE_NAME);
+		Files.write(badBin, encoded.zstdBytes());
+		Files.writeString(badSha, encoded.sha256Hex());
+		badSha.toFile().setReadable(false);
+		try {
+			assertThat(compiler.compileWithBinaryCache(compilerInput, badReadCache).routeBundleSha256()).isEqualTo(SHA);
+		} finally {
+			badSha.toFile().setReadable(true);
+		}
+
+		// Cache path is an existing regular file -> write IOException handled gracefully with SQLite fallback
+		Path fileAsCacheDir = temp.resolve("not-a-directory");
+		Files.writeString(fileAsCacheDir, "file");
+		assertThat(compiler.compileWithBinaryCache(compilerInput, fileAsCacheDir).routeBundleSha256()).isEqualTo(SHA);
 	}
 
 	@Test

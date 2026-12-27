@@ -90,6 +90,25 @@ class RaptorBinaryIndexCodecTest {
 		assertThat(richFromDir.selectAlightingCarDoors("st-a", "line-1", "up", true, true))
 			.isEqualTo(richOriginal.selectAlightingCarDoors("st-a", "line-1", "up", true, true));
 		assertThat(RaptorBinaryIndexCodec.readFromDirectoryIfValid(tempDir, BUNDLE_SHA, 999L)).isNull();
+
+		// Invalid generation in BinaryState fails closed
+		var badGenState = richOriginal.toBinaryState();
+		var zeroGenState = new RaptorCompiledTimetable.BinaryState(
+			badGenState.routeBundleSha256(), 0L, badGenState.stationIds(), badGenState.lineIds(),
+			badGenState.routeIds(), badGenState.routeLineIds(), badGenState.tripIds(), badGenState.tripDirections(),
+			badGenState.platformGapsByKey(), badGenState.carDoorHintsByStationLine(), badGenState.scheduledTrips(),
+			badGenState.stopsByPattern(), badGenState.patternsByStop(), badGenState.tripIndicesByPattern(),
+			badGenState.patternByScheduledTrip(), badGenState.serviceCount(), badGenState.serviceIndexByScheduledTrip(),
+			badGenState.serviceIndicesByPattern(), badGenState.calendarsByDayIndex(), badGenState.exceptionsByDateIndex(),
+			badGenState.accessTransitions(), badGenState.minPatternRunningTimes(), badGenState.lineByPatternPosition(),
+			badGenState.singleLineByPattern(), badGenState.patternHasItx(), badGenState.patternAllItx(),
+			badGenState.patternHasExpress(), badGenState.patternAllExpress(), badGenState.stopOccurrences(),
+			badGenState.packedFirstPatternPosByStop(), badGenState.slotOfStopInPattern(),
+			badGenState.stationLineOffsets(), badGenState.stationLines(), badGenState.stationSlotOffsets(),
+			badGenState.totalStationSlots());
+		assertThatThrownBy(() -> RaptorCompiledTimetable.fromBinaryState(zeroGenState))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("generation");
 	}
 
 	@Test
@@ -264,20 +283,29 @@ class RaptorBinaryIndexCodecTest {
 		ServiceCalendar cal = new ServiceCalendar("wk", true, true, true, true, true, false, false,
 			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
 		ServiceCalendarDate exc = new ServiceCalendarDate("wk", LocalDate.of(2026, 9, 5), 1);
+		ServiceCalendarDate unusedExc = new ServiceCalendarDate("unused-service", LocalDate.of(2026, 9, 6), 1);
 		PathwayNode nA1 = new PathwayNode("st-a:line-1", "st-a", "line-1", "PLATFORM");
 		PathwayNode nB2 = new PathwayNode("st-b:line-2", "st-b", "line-2", "PLATFORM");
+		PathwayNode nC1 = new PathwayNode("st-c:line-1", "st-c", "line-1", "PLATFORM");
 		PathwayEdge fpEdge = new PathwayEdge(
 			"edge-fp", "st-a:line-1", "st-b:line-2", 180, 120,
 			true, false, 95, "AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED", "edge-fp", "STEP_FREE");
+		PathwayEdge fpEdge2 = new PathwayEdge(
+			"edge-fp-2", "st-c:line-1", "st-b:line-2", 240, 160,
+			true, false, 95, "AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED", "edge-fp-2", "STEP_FREE");
 		TransferRule fpRule = new TransferRule(
 			"rule-fp", "st-a", "line-1", "st-b", "line-2", "OUT_OF_STATION", 180, "edge-fp", "edge-fp", "VERIFIED");
+		TransferRule fpRule2 = new TransferRule(
+			"rule-fp-2", "st-c", "line-1", "st-b", "line-2", "OUT_OF_STATION", 240, "edge-fp-2", "edge-fp-2", "VERIFIED");
 		RouteEdgeEvidence fpEvidence = new RouteEdgeEvidence(
 			"ev-fp", "st-b", "line-2", "edge-fp", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null);
+		RouteEdgeEvidence fpEvidence2 = new RouteEdgeEvidence(
+			"ev-fp-2", "st-b", "line-2", "edge-fp-2", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null);
 		CarDoorHint hint = new CarDoorHint("st-a", "line-1", "UP", "TRANSFER", 3, 2);
 		PlatformGap gap = new PlatformGap("1-1", 1, 1, GapGrade.WIDE, HeightDiffGrade.HIGH, true);
 		return new RouteTimetable(
 			List.of(cal),
-			List.of(exc),
+			List.of(exc, unusedExc),
 			List.of(
 				new TransitRoute("r-1", "line-1", "1", "Line 1", "up", "Asia/Seoul"),
 				new TransitRoute("r-2", "line-2", "2", "Line 2", "up", "Asia/Seoul")
@@ -289,17 +317,19 @@ class RaptorBinaryIndexCodecTest {
 			List.of(
 				new TransitStopTime("t-1", 1, "st-a", "line-1", 28_800, 28_800, 0, 0),
 				new TransitStopTime("t-1", 2, "st-b", "line-1", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-1", 3, "st-c", "line-1", 29_400, 29_400, 0, 0),
 				new TransitStopTime("t-2", 1, "st-b", "line-2", 29_400, 29_400, 0, 0),
 				new TransitStopTime("t-2", 2, "st-c", "line-2", 29_800, 29_800, 0, 0)
 			),
-			List.of(),
+			List.of(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitFrequency(
+				"t-1", 28_800, 30_000, 600, true)),
 			List.of(),
 			null,
 			new RouteAccessData(
-				List.of(nA1, nB2),
-				List.of(fpEdge),
-				List.of(fpRule),
-				List.of(fpEvidence),
+				List.of(nA1, nB2, nC1),
+				List.of(fpEdge, fpEdge2),
+				List.of(fpRule, fpRule2),
+				List.of(fpEvidence, fpEvidence2),
 				List.of(hint),
 				Map.of(new PlatformGapKey("st-a", "line-1", "UP"), List.of(gap))
 			)

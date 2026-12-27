@@ -9,6 +9,7 @@ import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRealtimePort.RealtimeObservation;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
+import com.easysubway.route.application.port.in.RouteSearchUseCase;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdate;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdates;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort;
@@ -26,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -350,5 +352,220 @@ class NetworkRealtimeSnapshotTest {
 			new TransitStopTime("trip-3stop", 3, "station-c", "line-1", 33_000, 33_000, 0, 0));
 		return new RouteTimetable(List.of(calendar), List.of(), List.of(route), List.of(trip), stopTimes,
 			List.of(), List.of(), null, LoadRouteTimetablePort.RouteAccessData.empty());
+	}
+
+	@Test
+	void coversRealtimeCompilerOverlayAndAdapterEdgeBranches() {
+		// 1. RaptorTimetableCompiler.reachableTransferStations edge branches (null, <=0, unknown, no-hub, footpath, cap)
+		RaptorCompiledTimetable threeStop = new RouteTimetableRaptorPlanner().compile(threeStopTimetable());
+		assertThat(RaptorTimetableCompiler.reachableTransferStations(null, threeStop, 4)).isEmpty();
+		assertThat(RaptorTimetableCompiler.reachableTransferStations("station-a", threeStop, 0)).isEmpty();
+		assertThat(RaptorTimetableCompiler.reachableTransferStations("station-unknown", threeStop, 4)).isEmpty();
+		assertThat(RaptorTimetableCompiler.reachableTransferStations("station-a", threeStop, 4)).isEmpty();
+
+		RaptorCompiledTimetable metro = new RouteTimetableRaptorPlanner().compile(
+			JourneyEngineBenchmarkBundle.build(JourneyEngineBenchmarkBundle.DISTRICT));
+		assertThat(RaptorTimetableCompiler.reachableTransferStations(
+			JourneyEngineBenchmarkBundle.station(0, 0), metro, 2)).hasSize(2);
+
+		// 2. RaptorTimetableCompiler.realtimeQueriesForStations: null/duplicate station, inactive date, midnight boundary
+		LocalDate serviceDate = LocalDate.of(2026, 9, 2);
+		Instant midnightCutoff = ZonedDateTime.of(2026, 9, 2, 3, 20, 0, 0, RouteTimetableRaptorPlanner.SERVICE_ZONE)
+			.toInstant();
+		List<String> stationsWithDup = new java.util.ArrayList<>();
+		stationsWithDup.add(null);
+		stationsWithDup.add("station-a");
+		stationsWithDup.add("station-a");
+		stationsWithDup.add("station-nonexistent");
+		var boundaryQueries = RaptorTimetableCompiler.realtimeQueriesForStations(
+			stationsWithDup, midnightCutoff, List.of(serviceDate.minusDays(1), serviceDate, LocalDate.of(2025, 1, 1)),
+			threeStop, serviceDate, midnightCutoff.minusSeconds(3_600));
+		assertThat(boundaryQueries).hasSize(1);
+
+		// 3. compileRealtimeOverlay & RaptorRealtimeOverlay: per-stop negative duration, mixed scalar/stop conflict,
+		//    cancelled/active conflict, out-of-bounds arrival/departure, ArithmeticException overflow, hasPerStopDeltas
+		var planner = new RouteTimetableRaptorPlanner();
+		var trip = threeStop.scheduledTrip(threeStop.uniqueScheduledTripIndex("trip-3stop"));
+		var stopScopedNegative = new TimetableRealtimeUpdates(
+			"snap-neg", true, List.of(
+				new TimetableRealtimeUpdate("trip-3stop", -30, -30, false, "snap-neg", NOW, 2)
+			), null);
+		RaptorRealtimeOverlay negOverlay = planner.compileRealtimeOverlay(threeStop, stopScopedNegative);
+		assertThat(negOverlay.hasPerStopDeltas(trip)).isTrue();
+		assertThat(negOverlay.hasNegativeDurationDelta()).isTrue();
+		assertThat(RaptorRealtimeOverlay.empty().hasPerStopDeltas(trip)).isFalse();
+
+		var scalarValid = new TimetableRealtimeUpdates(
+			"snap-scalar", true, List.of(
+				new TimetableRealtimeUpdate("trip-3stop", 60, 60, false, "snap-scalar", NOW)
+			), null);
+		RaptorRealtimeOverlay scalarOverlay = planner.compileRealtimeOverlay(threeStop, scalarValid);
+		assertThat(scalarOverlay.hasPerStopDeltas(trip)).isFalse();
+
+		// Mixed scalar + per-stop -> Fail-Closed rejected
+		var mixedScalarStop = new TimetableRealtimeUpdates(
+			"snap-mix", true, List.of(
+				new TimetableRealtimeUpdate("trip-3stop", 60, 60, false, "snap-mix", NOW, 0),
+				new TimetableRealtimeUpdate("trip-3stop", 60, 60, false, "snap-mix", NOW, 2)
+			), null);
+		assertThat(planner.compileRealtimeOverlay(threeStop, mixedScalarStop).available()).isFalse();
+
+		// Mixed cancelled + active -> Fail-Closed rejected
+		var mixedCancelActive = new TimetableRealtimeUpdates(
+			"snap-ca", true, List.of(
+				new TimetableRealtimeUpdate("trip-3stop", 0, 0, true, "snap-ca", NOW, 1),
+				new TimetableRealtimeUpdate("trip-3stop", 60, 60, false, "snap-ca", NOW, 2)
+			), null);
+		assertThat(planner.compileRealtimeOverlay(threeStop, mixedCancelActive).available()).isFalse();
+
+		// Stop-scoped & scalar out-of-range (negative arrival, departure < arrival, overflow) -> Fail-Closed
+		for (var badUpdate : List.of(
+			new TimetableRealtimeUpdate("trip-3stop", -40_000, -40_000, false, "snap-b1", NOW, 2),
+			new TimetableRealtimeUpdate("trip-3stop", 120, 60, false, "snap-b2", NOW, 2),
+			new TimetableRealtimeUpdate("trip-3stop", 90_000, 90_000, false, "snap-b3", NOW, 2),
+			new TimetableRealtimeUpdate("trip-3stop", Integer.MAX_VALUE, Integer.MAX_VALUE, false, "snap-b4", NOW, 2),
+			new TimetableRealtimeUpdate("trip-3stop", Integer.MAX_VALUE, Integer.MAX_VALUE, false, "snap-b5", NOW, 0),
+			new TimetableRealtimeUpdate("trip-3stop", -40_000, -40_000, false, "snap-b6", NOW, 0),
+			new TimetableRealtimeUpdate("trip-3stop", 120, 60, false, "snap-b7", NOW, 0),
+			new TimetableRealtimeUpdate("trip-3stop", 90_000, 90_000, false, "snap-b8", NOW, 0)
+		)) {
+			var bad = new TimetableRealtimeUpdates("snap-bad", true, List.of(badUpdate), null);
+			assertThat(planner.compileRealtimeOverlay(threeStop, bad).available()).isFalse();
+		}
+
+		// Cancelled update via scalar path
+		var cancelledUpdate = new TimetableRealtimeUpdates(
+			"snap-can", true, List.of(
+				new TimetableRealtimeUpdate("trip-3stop", 0, 0, true, "snap-can", NOW, 0)
+			), null);
+		assertThat(planner.compileRealtimeOverlay(threeStop, cancelledUpdate).cancelled(trip)).isTrue();
+
+		// 4. JourneyRealtimeAdapter edge branches: refreshInterval > freshnessTtl, maxTransfers==0, no hubs, cancelled, empty async refresh
+		RaptorRouteBundleRuntimeView threeStopRuntime = RaptorRouteBundleRuntimeView.compile(
+			ROUTE_BUNDLE_SHA, 1L, threeStopTimetable());
+		JourneyTimetableRealtimeResolver resolver = queries -> buildTransferUpdates(queries, "snap-e", NOW, 30, 30);
+		JourneyRealtimeAdapter clampedAdapter = new JourneyRealtimeAdapter(
+			resolver,
+			Clock.fixed(NOW, ZoneOffset.UTC),
+			Duration.ofSeconds(30),
+			Duration.ofSeconds(120),
+			new RouteTimetableRaptorPlanner.ScanWorkspacePool(2),
+			new NetworkRealtimeSnapshotStore());
+		var directReq = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0, 1, () -> false);
+		assertThat(clampedAdapter.requireFresh(directReq, snapshot(threeStopRuntime), EFFECTIVE)).isNotNull();
+
+		var noHubTransferReq = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 1, () -> false);
+		assertThat(clampedAdapter.requireFresh(noHubTransferReq, snapshot(threeStopRuntime), EFFECTIVE)).isNotNull();
+
+		var cancelledReq = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 1, () -> true);
+		assertThatThrownBy(() -> clampedAdapter.requireFresh(cancelledReq, snapshot(threeStopRuntime), EFFECTIVE))
+			.isInstanceOf(IllegalStateException.class);
+
+		var cancelledProfileQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRaptorQuery.DepartBetween(EFFECTIVE, EFFECTIVE.plusSeconds(300)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 1, () -> true);
+		assertThatThrownBy(() -> clampedAdapter.requireFreshProfile(cancelledProfileQuery, snapshot(threeStopRuntime), EFFECTIVE))
+			.isInstanceOf(IllegalStateException.class);
+
+		var stopScopedArrEarlierThanDep = new TimetableRealtimeUpdates(
+			"snap-neg-dwell", true, List.of(
+				new TimetableRealtimeUpdate("trip-3stop", 30, 60, false, "snap-neg-dwell", NOW, 2)
+			), null);
+		RaptorRealtimeOverlay negDwellOverlay = planner.compileRealtimeOverlay(threeStop, stopScopedArrEarlierThanDep);
+		assertThat(negDwellOverlay.hasPerStopDeltas(trip)).isTrue();
+		assertThat(negDwellOverlay.hasNegativeDurationDelta()).isTrue();
+
+		// Overlay containing both a per-stop trip and a scalar trip covers mixed stopArrivalDeltas[entry] null/non-null
+		RaptorCompiledTimetable transferCompiled = planner.compile(transferNetworkTimetable());
+		var transferTrip1 = transferCompiled.scheduledTrip(transferCompiled.uniqueScheduledTripIndex("trip-leg1"));
+		var transferTrip2 = transferCompiled.scheduledTrip(transferCompiled.uniqueScheduledTripIndex("trip-leg2"));
+		var mixedTripOverlay = planner.compileRealtimeOverlay(transferCompiled, new TimetableRealtimeUpdates(
+			"snap-mixed-trips", true, List.of(
+				new TimetableRealtimeUpdate("trip-leg1", 30, 30, false, "snap-mixed-trips", NOW, 0),
+				new TimetableRealtimeUpdate("trip-leg2", 30, 30, false, "snap-mixed-trips", NOW, 2)
+			), null));
+		assertThat(mixedTripOverlay.hasPerStopDeltas(transferTrip1)).isFalse();
+		assertThat(mixedTripOverlay.hasPerStopDeltas(transferTrip2)).isTrue();
+
+		// Async refresh with station having no departures rejects Fail-Closed
+		assertThatThrownBy(() -> clampedAdapter.refreshNetworkSnapshotAsync(
+			snapshot(threeStopRuntime), List.of("station-nonexistent"), EFFECTIVE,
+			List.of(LocalDate.of(2026, 7, 1)), Runnable::run))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		// Partial observation (queried 2 stations, observed 1) marks snapshot partial
+		JourneyTimetableRealtimeResolver firstOnlyResolver = queries -> buildTransferUpdates(
+			List.of(queries.getFirst()), "snap-partial", NOW, 30, 30);
+		JourneyRealtimeAdapter partialAdapter = new JourneyRealtimeAdapter(
+			firstOnlyResolver, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofSeconds(120), Duration.ofSeconds(30),
+			new RouteTimetableRaptorPlanner.ScanWorkspacePool(2), new NetworkRealtimeSnapshotStore());
+		var partialSnap = partialAdapter.refreshNetworkSnapshotAsync(
+			snapshot(threeStopRuntime), List.of("station-a", "station-b"), EFFECTIVE,
+			List.of(LocalDate.of(2026, 7, 1)), Runnable::run).join();
+		assertThat(partialSnap.partialStationCoverage()).isTrue();
+
+		// Cancellation after runtime compile inside compileSnapshot and after getOrRefresh in requireFreshProfile
+		var compileCancelChecks = new AtomicInteger();
+		JourneyRealtimeAdapter freshCancelAdapter = new JourneyRealtimeAdapter(
+			resolver, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofSeconds(120), Duration.ofSeconds(30),
+			new RouteTimetableRaptorPlanner.ScanWorkspacePool(2), new NetworkRealtimeSnapshotStore());
+		var cancelAfterCompileReq = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0, 1, () -> compileCancelChecks.incrementAndGet() >= 3);
+		assertThatThrownBy(() -> freshCancelAdapter.requireFresh(cancelAfterCompileReq, snapshot(threeStopRuntime), EFFECTIVE))
+			.isInstanceOf(IllegalStateException.class);
+
+		var profileWarmQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRaptorQuery.DepartBetween(EFFECTIVE, EFFECTIVE.plusSeconds(300)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0, 1, () -> false);
+		assertThat(clampedAdapter.requireFreshProfile(profileWarmQuery, snapshot(threeStopRuntime), EFFECTIVE)).isNotNull();
+		var profilePostLoadChecks = new AtomicInteger();
+		var cancelAfterProfileLoadQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRaptorQuery.DepartBetween(EFFECTIVE, EFFECTIVE.plusSeconds(300)),
+			JourneyRequest.TimePolicy.REALTIME_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0, 1, () -> profilePostLoadChecks.incrementAndGet() >= 2);
+		assertThatThrownBy(() -> clampedAdapter.requireFreshProfile(
+			cancelAfterProfileLoadQuery, snapshot(threeStopRuntime), EFFECTIVE))
+			.isInstanceOf(IllegalStateException.class);
 	}
 }
