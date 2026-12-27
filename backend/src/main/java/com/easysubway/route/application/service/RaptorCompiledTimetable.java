@@ -98,6 +98,187 @@ final class RaptorCompiledTimetable {
 		this(source, RouteTimetableRaptorPlanner.computeTimetableDigest(source), 1L);
 	}
 
+	record BinaryState(
+		String routeBundleSha256,
+		long generation,
+		String[] stationIds,
+		String[] lineIds,
+		String[] routeIds,
+		Set<String> routeLineIds,
+		String[] tripIds,
+		String[] tripDirections,
+		Map<PlatformGapKey, List<PlatformGap>> platformGapsByKey,
+		Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine,
+		List<ScheduledTrip> scheduledTrips,
+		int[][] stopsByPattern,
+		int[][] patternsByStop,
+		int[][] tripIndicesByPattern,
+		int[] patternByScheduledTrip,
+		int serviceCount,
+		int[] serviceIndexByScheduledTrip,
+		int[][] serviceIndicesByPattern,
+		DayCalendarEntry[][] calendarsByDayIndex,
+		Map<LocalDate, DateExceptionEntry[]> exceptionsByDateIndex,
+		RaptorAccessTransitions accessTransitions,
+		int[][] minPatternRunningTimes,
+		int[][] lineByPatternPosition,
+		boolean[] singleLineByPattern,
+		boolean[] patternHasItx,
+		boolean[] patternAllItx,
+		boolean[] patternHasExpress,
+		boolean[] patternAllExpress,
+		int[][] stopOccurrences,
+		int[][] packedFirstPatternPosByStop,
+		int[][] slotOfStopInPattern,
+		int[] stationLineOffsets,
+		int[] stationLines,
+		int[] stationSlotOffsets,
+		int totalStationSlots
+	) {}
+
+	BinaryState toBinaryState() {
+		String[] lineIds = invertDenseIndex(lineIndex);
+		String[] routeIds = invertDenseIndex(routeIndex);
+		String[] tripIds = invertDenseIndex(tripIndex);
+		int[][] tripIndicesByPattern = new int[tripsByPattern.size()][];
+		for (int p = 0; p < tripsByPattern.size(); p += 1) {
+			List<ScheduledTrip> pTrips = tripsByPattern.get(p);
+			int[] indices = new int[pTrips.size()];
+			for (int i = 0; i < pTrips.size(); i += 1) {
+				indices[i] = pTrips.get(i).index();
+			}
+			tripIndicesByPattern[p] = indices;
+		}
+		return new BinaryState(
+			routeBundleSha256, generation, stationIds, lineIds, routeIds, routeLineIds, tripIds, tripDirections,
+			platformGapsByKey, carDoorHintsByStationLine, scheduledTrips, stopsByPattern, patternsByStop,
+			tripIndicesByPattern, patternByScheduledTrip, serviceCount, serviceIndexByScheduledTrip,
+			serviceIndicesByPattern, calendarsByDayIndex, exceptionsByDateIndex, accessTransitions,
+			minPatternRunningTimes, lineByPatternPosition, singleLineByPattern, patternHasItx, patternAllItx,
+			patternHasExpress, patternAllExpress, stopOccurrences, packedFirstPatternPosByStop, slotOfStopInPattern,
+			stationLineOffsets, stationLines, stationSlotOffsets, totalStationSlots);
+	}
+
+	static RaptorCompiledTimetable fromBinaryState(BinaryState state) {
+		return new RaptorCompiledTimetable(state);
+	}
+
+	private static String[] invertDenseIndex(Map<String, Integer> map) {
+		String[] inverted = new String[map.size()];
+		for (Map.Entry<String, Integer> entry : map.entrySet()) {
+			inverted[entry.getValue()] = entry.getKey();
+		}
+		return inverted;
+	}
+
+	private static Map<String, Integer> denseIndexFromArray(String[] values) {
+		Map<String, Integer> index = HashMap.newHashMap(values.length);
+		for (int i = 0; i < values.length; i += 1) {
+			index.put(values[i], i);
+		}
+		return Map.copyOf(index);
+	}
+
+	private RaptorCompiledTimetable(BinaryState state) {
+		this.routeBundleSha256 = requireSha256(state.routeBundleSha256());
+		if (state.generation() < 1) {
+			throw new IllegalArgumentException("generation must be positive");
+		}
+		this.generation = state.generation();
+		this.stationIds = state.stationIds();
+		this.stationIndex = denseIndexFromArray(state.stationIds());
+		this.lineIndex = denseIndexFromArray(state.lineIds());
+		this.routeIndex = denseIndexFromArray(state.routeIds());
+		this.routeLineIds = Set.copyOf(state.routeLineIds());
+		this.tripIndex = denseIndexFromArray(state.tripIds());
+		this.tripDirections = state.tripDirections();
+		this.platformGapsByKey = state.platformGapsByKey().isEmpty() ? Map.of() : Map.copyOf(state.platformGapsByKey());
+		this.carDoorHintsByStationLine = state.carDoorHintsByStationLine().isEmpty()
+			? Map.of() : Map.copyOf(state.carDoorHintsByStationLine());
+		this.scheduledTrips = List.copyOf(state.scheduledTrips());
+		this.stopsByPattern = state.stopsByPattern();
+		this.patternsByStop = state.patternsByStop();
+		int[][] tripIndicesByPattern = state.tripIndicesByPattern();
+		List<List<ScheduledTrip>> rebuiltTripsByPattern = new ArrayList<>(tripIndicesByPattern.length);
+		for (int[] tripIndices : tripIndicesByPattern) {
+			List<ScheduledTrip> patternTrips = new ArrayList<>(tripIndices.length);
+			for (int idx : tripIndices) {
+				patternTrips.add(this.scheduledTrips.get(idx));
+			}
+			rebuiltTripsByPattern.add(List.copyOf(patternTrips));
+		}
+		this.tripsByPattern = List.copyOf(rebuiltTripsByPattern);
+		this.patternByScheduledTrip = state.patternByScheduledTrip();
+		this.serviceCount = state.serviceCount();
+		this.serviceIndexByScheduledTrip = state.serviceIndexByScheduledTrip();
+		this.serviceIndicesByPattern = state.serviceIndicesByPattern();
+		this.calendarsByDayIndex = state.calendarsByDayIndex();
+		this.exceptionsByDateIndex = state.exceptionsByDateIndex().isEmpty()
+			? Map.of() : Map.copyOf(state.exceptionsByDateIndex());
+		this.accessTransitions = state.accessTransitions();
+		int numStations = this.stationIds.length;
+		int numLines = this.lineIndex.size();
+		List<List<OutOfStationFootpath>> fromList = new ArrayList<>(numStations);
+		List<List<OutOfStationFootpath>> toStationList = new ArrayList<>(numStations);
+		for (int i = 0; i < numStations; i += 1) {
+			fromList.add(new ArrayList<>());
+			toStationList.add(new ArrayList<>());
+		}
+		List<List<OutOfStationFootpath>> toList = new ArrayList<>(numStations * numLines);
+		for (int i = 0; i < numStations * numLines; i += 1) {
+			toList.add(new ArrayList<>());
+		}
+		for (OutOfStationFootpath footpath : this.accessTransitions.outOfStationFootpaths()) {
+			fromList.get(footpath.fromStation()).add(footpath);
+			toList.get(footpath.toStation() * numLines + footpath.toLine()).add(footpath);
+			toStationList.get(footpath.toStation()).add(footpath);
+		}
+		this.footpathsByFromStation = new OutOfStationFootpath[numStations][];
+		this.footpathsByToStation = new OutOfStationFootpath[numStations][];
+		for (int i = 0; i < numStations; i += 1) {
+			List<OutOfStationFootpath> from = fromList.get(i);
+			this.footpathsByFromStation[i] = from.isEmpty() ? null : from.toArray(OutOfStationFootpath[]::new);
+			List<OutOfStationFootpath> toSt = toStationList.get(i);
+			this.footpathsByToStation[i] = toSt.isEmpty() ? null : toSt.toArray(OutOfStationFootpath[]::new);
+		}
+		this.footpathsByToStationLine = new OutOfStationFootpath[numStations * numLines][];
+		for (int i = 0; i < numStations * numLines; i += 1) {
+			List<OutOfStationFootpath> list = toList.get(i);
+			if (!list.isEmpty()) {
+				list.sort(Comparator.comparingInt((OutOfStationFootpath fp) ->
+					this.accessTransitions.durationSeconds(fp.candidateTransitionsDirect()[0]))
+					.thenComparingInt(OutOfStationFootpath::fromStation)
+					.thenComparingInt(OutOfStationFootpath::fromLine));
+			}
+			this.footpathsByToStationLine[i] = list.isEmpty() ? null : list.toArray(OutOfStationFootpath[]::new);
+		}
+		this.minPatternRunningTimes = state.minPatternRunningTimes();
+		this.lineByPatternPosition = state.lineByPatternPosition();
+		this.singleLineByPattern = state.singleLineByPattern();
+		this.patternHasItx = state.patternHasItx();
+		this.patternAllItx = state.patternAllItx();
+		this.patternHasExpress = state.patternHasExpress();
+		this.patternAllExpress = state.patternAllExpress();
+		this.stopOccurrences = state.stopOccurrences();
+		this.packedFirstPatternPosByStop = state.packedFirstPatternPosByStop();
+		this.slotOfStopInPattern = state.slotOfStopInPattern();
+		this.stationLineOffsets = state.stationLineOffsets();
+		this.stationLines = state.stationLines();
+		this.stationSlotOffsets = state.stationSlotOffsets();
+		this.totalStationSlots = state.totalStationSlots();
+		this.destinationLowerBounds = new AtomicReferenceArray<>(numStations);
+		this.staticProfileLowerBoundsToward = new AtomicReferenceArray<>(numStations);
+		this.staticProfileLowerBoundsFrom = new AtomicReferenceArray<>(numStations);
+		Map<String, Integer> tripMap = HashMap.newHashMap(this.scheduledTrips.size());
+		for (ScheduledTrip trip : this.scheduledTrips) {
+			String id = trip.trip().id();
+			if (tripMap.putIfAbsent(id, trip.index()) != null) {
+				tripMap.put(id, -2);
+			}
+		}
+		this.tripIndexById = Map.copyOf(tripMap);
+	}
+
 	RaptorCompiledTimetable(RouteTimetable source, String routeBundleSha256, long generation) {
 		Objects.requireNonNull(source, "timetable must not be null");
 		this.routeBundleSha256 = requireSha256(routeBundleSha256);
@@ -1155,6 +1336,6 @@ final class RaptorCompiledTimetable {
 	record DayCalendarEntry(int serviceIndex, LocalDate startDate, LocalDate endDate) {
 	}
 
-	private record DateExceptionEntry(int serviceIndex, int exceptionType) {
+	record DateExceptionEntry(int serviceIndex, int exceptionType) {
 	}
 }

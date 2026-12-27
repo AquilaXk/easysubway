@@ -73,6 +73,121 @@ final class RaptorAccessTransitions {
 		long[] transferKeys,
 		long[] explicitTransferKeys,
 		int[][] transferTransitions,
+		int[] durationSeconds,
+		int[] distanceMeters,
+		int[] blockedProfiles,
+		int[] warningProfiles,
+		int[] transitionFlags,
+		String[] edgeIds,
+		String[] verificationStatuses,
+		List<OutOfStationFootpath> outOfStationFootpaths,
+		int unsupportedTransferCount
+	) {
+		this.stationCount = stationCount;
+		this.lineCount = lineCount;
+		this.transferKeys = transferKeys;
+		this.explicitTransferKeys = explicitTransferKeys;
+		this.transferRangeStart = buildTransferRangeStart(stationCount, lineCount, transferKeys);
+		this.transferTransitions = transferTransitions;
+		this.durationSeconds = durationSeconds;
+		this.distanceMeters = distanceMeters;
+		this.blockedProfiles = blockedProfiles;
+		this.warningProfiles = warningProfiles;
+		this.transitionFlags = transitionFlags;
+		this.edgeIds = edgeIds;
+		this.verificationStatuses = verificationStatuses;
+		this.outOfStationFootpaths = List.copyOf(outOfStationFootpaths);
+		this.unsupportedTransferCount = unsupportedTransferCount;
+		this.edgeTransitions = buildEdgeTransitions(edgeIds);
+		this.transitionGroups = buildTransitionGroups(durationSeconds.length, transferTransitions, this.outOfStationFootpaths);
+	}
+
+	private static int[] buildTransferRangeStart(int stationCount, int lineCount, long[] transferKeys) {
+		int[] rangeStart = new int[stationCount * lineCount + 1];
+		for (long key : transferKeys) {
+			rangeStart[(int) (key / lineCount) + 1] += 1;
+		}
+		for (int prefix = 0; prefix < stationCount * lineCount; prefix += 1) {
+			rangeStart[prefix + 1] += rangeStart[prefix];
+		}
+		return rangeStart;
+	}
+
+	private static Map<String, int[]> buildEdgeTransitions(String[] edgeIds) {
+		Map<String, List<Integer>> edgeMap = new HashMap<>();
+		for (int index = 0; index < edgeIds.length; index += 1) {
+			String edgeId = edgeIds[index];
+			if (edgeId != null) {
+				edgeMap.computeIfAbsent(edgeId, ignored -> new ArrayList<>()).add(index);
+			}
+		}
+		Map<String, int[]> compiled = HashMap.newHashMap(edgeMap.size());
+		for (Map.Entry<String, List<Integer>> entry : edgeMap.entrySet()) {
+			compiled.put(entry.getKey(), entry.getValue().stream().mapToInt(Integer::intValue).toArray());
+		}
+		return Map.copyOf(compiled);
+	}
+
+	private static int[][] buildTransitionGroups(
+		int transitionCount,
+		int[][] transferTransitions,
+		List<OutOfStationFootpath> outOfStationFootpaths
+	) {
+		int[][] groups = new int[transitionCount][];
+		Arrays.fill(groups, NO_TRANSITIONS);
+		for (int[] group : transferTransitions) {
+			for (int transition : group) {
+				groups[transition] = group;
+			}
+		}
+		for (OutOfStationFootpath footpath : outOfStationFootpaths) {
+			int[] group = footpath.candidateTransitionsDirect();
+			for (int transition : group) {
+				groups[transition] = group;
+			}
+		}
+		return groups;
+	}
+
+	record BinaryState(
+		int stationCount,
+		int lineCount,
+		long[] transferKeys,
+		long[] explicitTransferKeys,
+		int[][] transferTransitions,
+		int[] durationSeconds,
+		int[] distanceMeters,
+		int[] blockedProfiles,
+		int[] warningProfiles,
+		int[] transitionFlags,
+		String[] edgeIds,
+		String[] verificationStatuses,
+		List<OutOfStationFootpath> outOfStationFootpaths,
+		int unsupportedTransferCount
+	) {}
+
+	BinaryState toBinaryState() {
+		return new BinaryState(
+			stationCount, lineCount, transferKeys, explicitTransferKeys, transferTransitions,
+			durationSeconds, distanceMeters, blockedProfiles, warningProfiles, transitionFlags,
+			edgeIds, verificationStatuses, outOfStationFootpaths, unsupportedTransferCount);
+	}
+
+	static RaptorAccessTransitions fromBinaryState(BinaryState state) {
+		return new RaptorAccessTransitions(
+			state.stationCount(), state.lineCount(), state.transferKeys(), state.explicitTransferKeys(),
+			state.transferTransitions(), state.durationSeconds(), state.distanceMeters(),
+			state.blockedProfiles(), state.warningProfiles(), state.transitionFlags(),
+			state.edgeIds(), state.verificationStatuses(), state.outOfStationFootpaths(),
+			state.unsupportedTransferCount());
+	}
+
+	private RaptorAccessTransitions(
+		int stationCount,
+		int lineCount,
+		long[] transferKeys,
+		long[] explicitTransferKeys,
+		int[][] transferTransitions,
 		List<Candidate> candidates,
 		boolean[] outOfStation,
 		List<OutOfStationFootpath> outOfStationFootpaths,

@@ -115,6 +115,72 @@ class RouteBundleSqliteRuntimeCompilerTest {
 	}
 
 	@Test
+	void compilesFromBinaryIndexWithTransparentSqliteFallbackOnAbsentOrCorruptedPayload() throws Exception {
+		var compiler = new RouteBundleSqliteRuntimeCompiler();
+		var compilerInput = input(payloads());
+		var sqliteRuntime = compiler.compile(compilerInput);
+		var encoded = com.easysubway.route.application.service.RaptorBinaryIndexCodec.encode(sqliteRuntime);
+
+		var binaryRuntime = compiler.compileWithOptionalBinaryIndex(
+			compilerInput, encoded.zstdBytes(), encoded.sha256Hex());
+
+		var request = new JourneyRequest(
+			"01HZY3Q4J5K6M7N8P9Q0R1S2T3",
+			"station-a",
+			"station-b",
+			new JourneyRequest.Departure.Scheduled(DEPARTURE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0,
+			1,
+			() -> false);
+		var sqliteSnapshot = new ActiveJourneySnapshot(
+			"active:7", BUNDLE_ID, SHA, "timetable", "accessibility", 7, sqliteRuntime,
+			DEPARTURE.plusSeconds(3600), true,
+			com.easysubway.journey.application.ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			com.easysubway.journey.application.ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0));
+		var binarySnapshot = new ActiveJourneySnapshot(
+			"active:7", BUNDLE_ID, SHA, "timetable", "accessibility", 7, binaryRuntime,
+			DEPARTURE.plusSeconds(3600), true,
+			com.easysubway.journey.application.ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			com.easysubway.journey.application.ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0));
+
+		var adapter = new JourneyRaptorAdapter();
+		var expectedPlan = adapter.plan(
+			request, sqliteSnapshot, DEPARTURE, null, new JourneyRequestMeasurement(request.requestId()));
+		var binaryPlan = adapter.plan(
+			request, binarySnapshot, DEPARTURE, null, new JourneyRequestMeasurement(request.requestId()));
+		assertThat(binaryPlan.candidates()).isEqualTo(expectedPlan.candidates());
+		assertThat(binaryRuntime.stationTimetableIndex().timetable().transitStopTimes())
+			.extracting(stop -> stop.stationId()).containsExactly("station-a", "station-b");
+
+		// Corrupted bytes -> Fail-Closed rejection of binary index + transparent fallback to SQLite
+		byte[] corrupted = encoded.zstdBytes();
+		corrupted[0] ^= 0xFF;
+		var fallbackFromCorrupt = compiler.compileWithOptionalBinaryIndex(compilerInput, corrupted, encoded.sha256Hex());
+		var fallbackFromNull = compiler.compileWithOptionalBinaryIndex(compilerInput, null, null);
+		assertThat(fallbackFromCorrupt.routeBundleSha256()).isEqualTo(SHA);
+		assertThat(fallbackFromNull.routeBundleSha256()).isEqualTo(SHA);
+
+		// Binary cache directory: cold write + warm read + corrupt cache recovery
+		Path cacheDir = temp.resolve("raptor-cache");
+		var firstCached = compiler.compileWithBinaryCache(compilerInput, cacheDir);
+		assertThat(Files.isRegularFile(cacheDir.resolve(
+			com.easysubway.route.application.service.RaptorBinaryIndexCodec.INDEX_FILE_NAME))).isTrue();
+		assertThat(Files.isRegularFile(cacheDir.resolve(
+			com.easysubway.route.application.service.RaptorBinaryIndexCodec.SHA256_FILE_NAME))).isTrue();
+		var secondCached = compiler.compileWithBinaryCache(compilerInput, cacheDir);
+		assertThat(secondCached.routeBundleSha256()).isEqualTo(firstCached.routeBundleSha256());
+
+		Files.writeString(cacheDir.resolve(
+			com.easysubway.route.application.service.RaptorBinaryIndexCodec.INDEX_FILE_NAME), "corrupt");
+		var recovered = compiler.compileWithBinaryCache(compilerInput, cacheDir);
+		assertThat(recovered.routeBundleSha256()).isEqualTo(SHA);
+	}
+
+	@Test
 	void readsStationCarDoorHintsFromAccessibilityBundleWhenPresent() throws Exception {
 		var payloads = payloads();
 		var accessibility = sqlite("accessibility-with-hints", connection -> {

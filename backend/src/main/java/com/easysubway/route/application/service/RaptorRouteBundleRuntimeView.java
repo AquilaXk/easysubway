@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import com.easysubway.common.domain.Sha256Hex;
 
 public final class RaptorRouteBundleRuntimeView
@@ -41,6 +42,7 @@ public final class RaptorRouteBundleRuntimeView
 	private final Object stationTimetableIndexLock = new Object();
 	private final AtomicReference<StationTimetableIndex> stationTimetableIndex = new AtomicReference<>();
 	private volatile RouteTimetable pendingTimetableForStationIndex; // NOSONAR java:S3077 -- cleared once StationTimetableIndex materializes
+	private volatile Supplier<RouteTimetable> lazyTimetableSupplierForStationIndex; // NOSONAR java:S3077 -- cleared once StationTimetableIndex materializes
 
 	private RaptorRouteBundleRuntimeView(
 		String routeBundleSha256,
@@ -313,6 +315,47 @@ public final class RaptorRouteBundleRuntimeView
 		);
 	}
 
+	/** 사전 컴파일된 바이너리 RAPTOR 인덱스({@code raptor-index.bin.zst} + SHA-256)에서 런타임을 직접 복원한다. */
+	public static RaptorRouteBundleRuntimeView fromBinaryIndex(
+		String routeBundleSha256,
+		long generation,
+		byte[] binaryIndexBytes,
+		String expectedBinaryIndexSha256,
+		Supplier<RouteTimetable> lazyStationTimetableSupplier,
+		List<Facility> smrtElevatorFacilities,
+		Map<String, OfficialFareQuote> officialFareQuotes,
+		Map<String, OfficialFareQuote> itxFareQuotes,
+		Set<StationLine> canonicalStationLines,
+		Map<String, Set<String>> candidateFacilityEdgeIds,
+		Set<String> canonicalStationIds,
+		List<BundleFacility> bundleFacilities,
+		List<BundleStationExit> bundleStationExits,
+		SubwayFareTable subwayFareTable,
+		SubwayDistanceTable subwayDistances
+	) {
+		RaptorCompiledTimetable decoded = RaptorBinaryIndexCodec.decode(
+			binaryIndexBytes, expectedBinaryIndexSha256, routeBundleSha256, generation);
+		RaptorRouteBundleRuntimeView view = new RaptorRouteBundleRuntimeView(
+			routeBundleSha256,
+			generation,
+			decoded,
+			null,
+			Objects.requireNonNull(smrtElevatorFacilities, "smrtElevatorFacilities"),
+			officialFareQuotes,
+			itxFareQuotes,
+			subwayFareTable,
+			subwayDistances,
+			canonicalStationLines,
+			candidateFacilityEdgeIds,
+			canonicalStationIds,
+			bundleFacilities,
+			bundleStationExits
+		);
+		view.lazyTimetableSupplierForStationIndex = Objects.requireNonNull(
+			lazyStationTimetableSupplier, "lazyStationTimetableSupplier");
+		return view;
+	}
+
 	@Override
 	public String routeBundleSha256() {
 		return routeBundleSha256;
@@ -352,6 +395,8 @@ public final class RaptorRouteBundleRuntimeView
 		if (cached != null) {
 			copy.stationTimetableIndex.set(cached);
 			copy.pendingTimetableForStationIndex = null;
+		} else {
+			copy.lazyTimetableSupplierForStationIndex = this.lazyTimetableSupplierForStationIndex;
 		}
 		return copy;
 	}
@@ -465,9 +510,18 @@ public final class RaptorRouteBundleRuntimeView
 		synchronized (stationTimetableIndexLock) {
 			cached = stationTimetableIndex.get();
 			if (cached == null) {
-				cached = StationTimetableIndex.of(pendingTimetableForStationIndex);
+				RouteTimetable sourceTimetable = pendingTimetableForStationIndex;
+				if (sourceTimetable == null) {
+					Supplier<RouteTimetable> supplier = lazyTimetableSupplierForStationIndex;
+					if (supplier == null) {
+						throw new IllegalStateException("station timetable source is unavailable");
+					}
+					sourceTimetable = Objects.requireNonNull(supplier.get(), "timetable");
+				}
+				cached = StationTimetableIndex.of(sourceTimetable);
 				stationTimetableIndex.set(cached);
 				pendingTimetableForStationIndex = null;
+				lazyTimetableSupplierForStationIndex = null;
 			}
 			return cached;
 		}

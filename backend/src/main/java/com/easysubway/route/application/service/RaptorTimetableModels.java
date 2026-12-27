@@ -362,6 +362,18 @@ final class RaptorTimetableModels {
 			return dropOffTypes;
 		}
 
+		String[] stationIdsDirect() {
+			return stationIds;
+		}
+
+		String[] lineIdsDirect() {
+			return lineIds;
+		}
+
+		int[] stopSequencesDirect() {
+			return stopSequences;
+		}
+
 		String stationId(int stopIndex) {
 			return stationIds[stopIndex];
 		}

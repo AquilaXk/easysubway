@@ -228,7 +228,7 @@ final class RaptorActiveServiceDay {
 			this.dropOffTypes = dropOffTypes;
 		}
 
-		private PrimitiveTripTimes(
+		PrimitiveTripTimes(
 			int[] arrivalSeconds,
 			int[] departureSeconds,
 			byte[] pickupTypes,

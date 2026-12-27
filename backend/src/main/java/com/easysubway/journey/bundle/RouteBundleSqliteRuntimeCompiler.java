@@ -15,6 +15,7 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitS
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
 import com.easysubway.route.application.service.BitPackedOdFareStore;
 import com.easysubway.route.application.service.OfficialFareQuote;
+import com.easysubway.route.application.service.RaptorBinaryIndexCodec;
 import com.easysubway.route.application.service.RaptorRouteBundleRuntimeView;
 import com.easysubway.route.application.service.SubwayDistanceTable;
 import com.easysubway.route.application.service.SubwayFareTable;
@@ -25,6 +26,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.sql.Connection;
@@ -42,9 +44,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Compiles already-admitted Data component bytes into one Journey RAPTOR runtime. */
 public final class RouteBundleSqliteRuntimeCompiler {
+
+	private static final Logger log = LoggerFactory.getLogger(RouteBundleSqliteRuntimeCompiler.class);
 
 	static final String TOPOLOGY_PATH = "payload/topology.sqlite.zst";
 	static final String TIMETABLE_PATH = "payload/timetable.sqlite.zst";
@@ -110,7 +116,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	}
 
 	public RaptorRouteBundleRuntimeView compile(Input input) {
-		CompiledPayloads compiled = read(input);
+		CompiledPayloads compiled = read(input, true);
 		return RaptorRouteBundleRuntimeView.compileWithFareTables(
 			input.routeBundleSha256(), input.generation(), compiled.timetable(), compiled.smrtElevatorFacilities(),
 			compiled.fareQuotes(), compiled.itxFareQuotes(), compiled.canonicalStationLines(), compiled.facilityEdgeIds(),
@@ -118,12 +124,81 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			compiled.subwayFareTable(), compiled.subwayDistances());
 	}
 
+	/**
+	 * 사전 컴파일된 바이너리 RAPTOR 인덱스({@code raptor-index.bin.zst} + SHA-256)가 유효하면
+	 * SQLite 시간표 컴파일을 건너뛰어 바로 적재하고, 없거나 손상·불일치하면 SQLite 컴파일로 자동 폴백한다.
+	 */
+	public RaptorRouteBundleRuntimeView compileWithOptionalBinaryIndex(
+		Input input,
+		byte[] binaryIndexBytes,
+		String expectedBinaryIndexSha256
+	) {
+		Objects.requireNonNull(input, "input");
+		if (binaryIndexBytes != null && binaryIndexBytes.length > 0 && expectedBinaryIndexSha256 != null) {
+			try {
+				CompiledPayloads nonTimetable = read(input, false);
+				return RaptorRouteBundleRuntimeView.fromBinaryIndex(
+					input.routeBundleSha256(),
+					input.generation(),
+					binaryIndexBytes,
+					expectedBinaryIndexSha256,
+					() -> readTimetable(input),
+					nonTimetable.smrtElevatorFacilities(),
+					nonTimetable.fareQuotes(),
+					nonTimetable.itxFareQuotes(),
+					nonTimetable.canonicalStationLines(),
+					nonTimetable.facilityEdgeIds(),
+					nonTimetable.canonicalStationIds(),
+					nonTimetable.bundleFacilities(),
+					nonTimetable.bundleStationExits(),
+					nonTimetable.subwayFareTable(),
+					nonTimetable.subwayDistances()
+				);
+			} catch (RuntimeException exception) {
+				log.warn("Binary RAPTOR index rejected for bundle {} gen {}; falling back to SQLite compilation: {}",
+					input.bundleId(), input.generation(), exception.getMessage());
+			}
+		}
+		return compile(input);
+	}
+
+	/**
+	 * 캐시 디렉터리의 {@code raptor-index.bin.zst} + {@code .sha256}를 우선 적재하고,
+	 * 미스·손상·세대 불일치 시 SQLite로 컴파일한 뒤 다음 기동을 위해 원자적으로 기록한다.
+	 */
+	public RaptorRouteBundleRuntimeView compileWithBinaryCache(Input input, Path cacheDirectory) {
+		Objects.requireNonNull(input, "input");
+		if (cacheDirectory != null) {
+			Path binPath = cacheDirectory.resolve(RaptorBinaryIndexCodec.INDEX_FILE_NAME);
+			Path shaPath = cacheDirectory.resolve(RaptorBinaryIndexCodec.SHA256_FILE_NAME);
+			if (Files.isRegularFile(binPath) && Files.isRegularFile(shaPath)) {
+				try {
+					String sha = Files.readString(shaPath, StandardCharsets.UTF_8).strip();
+					byte[] bytes = Files.readAllBytes(binPath);
+					return compileWithOptionalBinaryIndex(input, bytes, sha);
+				} catch (IOException exception) {
+					log.warn("Failed reading cached binary RAPTOR index from {}; falling back to SQLite: {}",
+						cacheDirectory, exception.getMessage());
+				}
+			}
+		}
+		RaptorRouteBundleRuntimeView compiled = compile(input);
+		if (cacheDirectory != null) {
+			try {
+				RaptorBinaryIndexCodec.writeToDirectory(cacheDirectory, compiled);
+			} catch (IOException | RuntimeException exception) {
+				log.warn("Failed writing binary RAPTOR index cache to {}: {}", cacheDirectory, exception.getMessage());
+			}
+		}
+		return compiled;
+	}
+
 	RouteTimetable readTimetable(Input input) {
-		return read(input).timetable();
+		return read(input, true).timetable();
 	}
 
 	// 검증·해제 수명은 여기서 끝내고 탐색용 인덱스 생성과 분리한다.
-	private CompiledPayloads read(Input input) {
+	private CompiledPayloads read(Input input, boolean loadTimetablePayload) {
 		Objects.requireNonNull(input, "input");
 		Map<String, byte[]> payloads = input.compressedPayloads();
 		if (!payloads.keySet().equals(PAYLOAD_PATHS)) {
@@ -167,8 +242,10 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			SubwayDistanceTable subwayDistances = loadSubwayDistances(topology);
 			var loadedFacilities = RouteBundleSqliteAccessibilityLoader.loadFacilities(accessibilityConn);
 			var bundleStationExits = RouteBundleSqliteAccessibilityLoader.loadStationExits(accessibilityConn);
-			return new CompiledPayloads(loadTimetable(
-				byPath.get(TIMETABLE_PATH).connection(), references, topology, evaluations, carDoorHints, platformGaps),
+			RouteTimetable loadedTimetable = loadTimetablePayload
+				? loadTimetable(byPath.get(TIMETABLE_PATH).connection(), references, topology, evaluations, carDoorHints, platformGaps)
+				: null;
+			return new CompiledPayloads(loadedTimetable,
 				loadedFacilities.smrtElevatorFacilities(), loadedFares.subwayQuotes(), loadedFares.itxQuotes(),
 				subwayFareTable, subwayDistances,
 				canonicalStationLines(references),
