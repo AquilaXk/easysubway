@@ -74,7 +74,7 @@ class RouteMapBasemapTileRange {
   }
 }
 
-/// 같은 바탕을 같은 배율·화면 밀도로 그리는 내용. 이것이 바뀌면 타일을 모두 버린다.
+/// 같은 바탕을 같은 배율·화면 밀도·색 필터로 그리는 내용. 이것이 바뀌면 타일을 모두 버린다.
 @immutable
 class RouteMapBasemapTileContent {
   const RouteMapBasemapTileContent({
@@ -83,6 +83,7 @@ class RouteMapBasemapTileContent {
     required this.overlay,
     required this.scale,
     required this.devicePixelRatio,
+    this.colorFilter,
   });
 
   final ui.Picture basemap;
@@ -95,6 +96,9 @@ class RouteMapBasemapTileContent {
   final double scale;
   final double devicePixelRatio;
 
+  /// 다크 모드 색 변환 필터. null이면 라이트 모드 원본 그대로 굽는다.
+  final ColorFilter? colorFilter;
+
   double get pixelScale => scale * devicePixelRatio;
 
   bool isSameAs(RouteMapBasemapTileContent other) =>
@@ -102,7 +106,8 @@ class RouteMapBasemapTileContent {
       other.basemapSize == basemapSize &&
       identical(other.overlay, overlay) &&
       other.scale == scale &&
-      other.devicePixelRatio == devicePixelRatio;
+      other.devicePixelRatio == devicePixelRatio &&
+      other.colorFilter == colorFilter;
 }
 
 /// [content]를 [kRouteMapBasemapTileSize] 픽셀 칸으로 나눈 격자.
@@ -178,18 +183,23 @@ class RouteMapBasemapTileGrid {
   }
 
   /// 타일을 화면 픽셀 1개가 이미지 픽셀 1개가 되게 굽는다. 흐림은 [Opacity] 위젯과
-  /// 같은 엔진 불투명도 레이어(같은 정수 알파)로 만든다.
+  /// 같은 엔진 불투명도 레이어(같은 정수 알파)로 만들고, 다크 모드 색 변환은 타일
+  /// 래스터화 시점에 1회만 구워 프레임마다 전체 화면 saveLayer를 피한다.
   ui.Image rasterize(RouteMapBasemapTileKey key) {
     final pixels = tilePixels(key);
     final pixelScale = content.pixelScale;
-    final builder = ui.SceneBuilder()
-      ..pushTransform(
-        (Matrix4.translationValues(
-          phase.dx - pixels.left,
-          phase.dy - pixels.top,
-          0,
-        )..scaleByDouble(pixelScale, pixelScale, 1, 1)).storage,
-      );
+    final colorFilter = content.colorFilter;
+    final builder = ui.SceneBuilder();
+    if (colorFilter != null) {
+      builder.pushColorFilter(colorFilter);
+    }
+    builder.pushTransform(
+      (Matrix4.translationValues(
+        phase.dx - pixels.left,
+        phase.dy - pixels.top,
+        0,
+      )..scaleByDouble(pixelScale, pixelScale, 1, 1)).storage,
+    );
     final highlight = content.overlay;
     if (highlight == null) {
       builder.addPicture(Offset.zero, content.basemap);
@@ -200,7 +210,11 @@ class RouteMapBasemapTileGrid {
         ..pop()
         ..addPicture(Offset.zero, highlight);
     }
-    final scene = (builder..pop()).build();
+    builder.pop();
+    if (colorFilter != null) {
+      builder.pop();
+    }
+    final scene = builder.build();
     try {
       return scene.toImageSync(pixels.width.toInt(), pixels.height.toInt());
     } finally {

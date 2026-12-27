@@ -59,8 +59,17 @@ const List<double> kRouteMapDarkBasemapColorMatrix = <double>[
   0,
 ];
 
+const ColorFilter kRouteMapDarkBasemapColorFilter = ColorFilter.matrix(
+  kRouteMapDarkBasemapColorMatrix,
+);
+
 const TextStyle _attributionStyle = TextStyle(
   color: Color(0xFF466467),
+  fontSize: 10,
+);
+
+const TextStyle _darkAttributionStyle = TextStyle(
+  color: Color(0xFFD2E4E6),
   fontSize: 10,
 );
 
@@ -74,6 +83,7 @@ class RouteMapBasemapPainter extends CustomPainter {
     this.sourceOrigin = Offset.zero,
     this.attributionText,
     this.attributionPainter,
+    this.darkAttributionBackdrop = false,
   });
 
   /// 디코드된 바탕 Picture. 로드 완료 전에는 null이라 바탕을 그리지 않는다.
@@ -86,6 +96,7 @@ class RouteMapBasemapPainter extends CustomPainter {
 
   final String? attributionText;
   final TextPainter? attributionPainter;
+  final bool darkAttributionBackdrop;
 
   /// viewBox 점 P를 카메라 재생 후 화면(viewport) 좌표로 변환한다. paint()의
   /// 재생 변환과 동일한 단일 수식이며, `camera.sourceToViewportPoint(P −
@@ -107,7 +118,13 @@ class RouteMapBasemapPainter extends CustomPainter {
       canvas.drawPicture(basemap);
       canvas.restore();
     }
-    _paintAttribution(canvas, size, attributionText, attributionPainter);
+    _paintAttribution(
+      canvas,
+      size,
+      attributionText,
+      attributionPainter,
+      darkBackdrop: darkAttributionBackdrop,
+    );
   }
 
   @override
@@ -116,7 +133,8 @@ class RouteMapBasemapPainter extends CustomPainter {
         !identical(oldDelegate.picture, picture) ||
         oldDelegate.sourceOrigin != sourceOrigin ||
         oldDelegate.attributionText != attributionText ||
-        !identical(oldDelegate.attributionPainter, attributionPainter);
+        !identical(oldDelegate.attributionPainter, attributionPainter) ||
+        oldDelegate.darkAttributionBackdrop != darkAttributionBackdrop;
   }
 }
 
@@ -129,13 +147,17 @@ Offset _viewBoxOriginInViewport(MapCameraState camera, Offset sourceOrigin) =>
 final Paint _basemapAttributionBackdropPaint = Paint()
   ..color = const Color(0xCCFFFFFF);
 
+final Paint _darkBasemapAttributionBackdropPaint = Paint()
+  ..color = const Color(0xCC141B1E);
+
 /// 화면 왼쪽 아래에 고정한 출처 표기.
 void _paintAttribution(
   Canvas canvas,
   Size size,
   String? text,
-  TextPainter? painter,
-) {
+  TextPainter? painter, {
+  required bool darkBackdrop,
+}) {
   // painter는 State가 소유·재사용하는 캐시라 여기서 dispose하지 않는다(#1973).
   if (text == null || text.isEmpty || painter == null) {
     return;
@@ -153,7 +175,9 @@ void _paintAttribution(
   );
   canvas.drawRRect(
     RRect.fromRectAndRadius(background, const Radius.circular(3)),
-    _basemapAttributionBackdropPaint,
+    darkBackdrop
+        ? _darkBasemapAttributionBackdropPaint
+        : _basemapAttributionBackdropPaint,
   );
   painter.paint(canvas, origin);
 }
@@ -275,6 +299,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
   String? _overlayAsset;
   TextPainter? _attributionPainter;
   String? _attributionPainterText;
+  bool _attributionPainterDark = false;
   // 지금 바탕 타일 격자와 구운 타일, 배율이 머물기를 기다리는 다음 내용(#517).
   RouteMapBasemapTileGrid? _tileGrid;
   final RouteMapBasemapTileCache _tiles = RouteMapBasemapTileCache();
@@ -461,25 +486,32 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
 
   PictureInfo? _pictureOf(String? asset) => _pictureForAsset(asset);
 
-  void _ensureAttributionPainter() {
+  void _ensureAttributionPainter({required bool isDarkMode}) {
     final text = widget.attributionText;
     if (text == null || text.isEmpty) {
       if (_attributionPainter != null) {
         _attributionPainter!.dispose();
         _attributionPainter = null;
         _attributionPainterText = null;
+        _attributionPainterDark = false;
       }
       return;
     }
-    if (_attributionPainterText == text && _attributionPainter != null) {
+    if (_attributionPainterText == text &&
+        _attributionPainter != null &&
+        _attributionPainterDark == isDarkMode) {
       return;
     }
     _attributionPainter?.dispose();
     _attributionPainter = TextPainter(
-      text: TextSpan(text: text, style: _attributionStyle),
+      text: TextSpan(
+        text: text,
+        style: isDarkMode ? _darkAttributionStyle : _attributionStyle,
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     _attributionPainterText = text;
+    _attributionPainterDark = isDarkMode;
   }
 
   /// [content]를 그리는 타일 격자. 내용이 바뀌면 타일을 모두 버리고, 새 내용이
@@ -638,7 +670,9 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
     if (widget.camera.viewportSize.isEmpty) {
       return const SizedBox.shrink();
     }
-    _ensureAttributionPainter();
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final darkColorFilter = isDarkMode ? kRouteMapDarkBasemapColorFilter : null;
+    _ensureAttributionPainter(isDarkMode: isDarkMode);
     final basemapInfo = _pictureOf(_baseAsset);
     final highlight = basemapInfo == null
         ? null
@@ -652,6 +686,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
               overlay: highlight,
               scale: widget.camera.scale,
               devicePixelRatio: View.of(context).devicePixelRatio,
+              colorFilter: darkColorFilter,
             ),
     );
     // RepaintBoundary로 바탕 레이어를 형제 오버레이 rebuild와 분리한다.
@@ -669,48 +704,64 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
         ? l10n.routeMapBasemapLoadFailed
         : (overlayFailed ? l10n.routeMapLineHighlightLoadFailed : null);
     _scheduleFailureNotification(failureMessage);
-    final Widget layers;
     if (grid == null) {
-      layers = RepaintBoundary(
-        child: _vectorLayers(basemapInfo?.picture, highlight, attributed: true),
+      final vector = _vectorLayers(
+        basemapInfo?.picture,
+        highlight,
+        attributed: !isDarkMode,
       );
-    } else {
-      final frame = _tileFrame(grid);
-      final gaps = frame.gaps;
-      layers = RepaintBoundary(
+      if (darkColorFilter == null) {
+        return RepaintBoundary(child: vector);
+      }
+      return RepaintBoundary(
         child: Stack(
           children: [
-            // 아직 굽지 않은 타일 자리만 벡터로 그린다.
-            if (gaps != null)
-              ClipPath(
-                clipper: _TileGapClipper(gaps),
-                clipBehavior: Clip.hardEdge,
-                child: _vectorLayers(
-                  basemapInfo!.picture,
-                  highlight,
-                  attributed: false,
-                ),
-              ),
-            CustomPaint(
-              size: widget.camera.viewportSize,
-              painter: RouteMapBasemapTilePainter(
-                tiles: frame.tiles,
-                gridOrigin: frame.gridOrigin,
-                devicePixelRatio: grid.content.devicePixelRatio,
-              ),
-            ),
+            ColorFiltered(colorFilter: darkColorFilter, child: vector),
             if (_attributionPainter != null)
-              _layerPaint(null, attributed: true),
+              _layerPaint(null, attributed: true, isDarkMode: true),
           ],
         ),
       );
     }
-    if (Theme.of(context).brightness != Brightness.dark) {
-      return layers;
-    }
-    return ColorFiltered(
-      colorFilter: const ColorFilter.matrix(kRouteMapDarkBasemapColorMatrix),
-      child: layers,
+    final frame = _tileFrame(grid);
+    final gaps = frame.gaps;
+    // 다크 모드 색 변환은 타일 래스터화 시점에 1회만 구워졌으므로 구운 타일에는
+    // 전체 화면 ColorFiltered saveLayer를 씌우지 않는다.
+    return RepaintBoundary(
+      child: Stack(
+        children: [
+          // 아직 굽지 않은 타일 자리만 벡터로 그린다.
+          if (gaps != null)
+            ClipPath(
+              clipper: _TileGapClipper(gaps),
+              clipBehavior: Clip.hardEdge,
+              child: darkColorFilter == null
+                  ? _vectorLayers(
+                      basemapInfo!.picture,
+                      highlight,
+                      attributed: false,
+                    )
+                  : ColorFiltered(
+                      colorFilter: darkColorFilter,
+                      child: _vectorLayers(
+                        basemapInfo!.picture,
+                        highlight,
+                        attributed: false,
+                      ),
+                    ),
+            ),
+          CustomPaint(
+            size: widget.camera.viewportSize,
+            painter: RouteMapBasemapTilePainter(
+              tiles: frame.tiles,
+              gridOrigin: frame.gridOrigin,
+              devicePixelRatio: grid.content.devicePixelRatio,
+            ),
+          ),
+          if (_attributionPainter != null)
+            _layerPaint(null, attributed: true, isDarkMode: isDarkMode),
+        ],
+      ),
     );
   }
 
@@ -770,7 +821,11 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
   // isComplex·willChange는 엔진 래스터 캐시 힌트라 Skia에서만 쓰인다. Impeller
   // Vulkan 표면은 래스터 캐시를 끈다(shell/gpu/gpu_surface_vulkan_impeller.cc
   // EnableRasterCache). 같은 배율의 팬은 위 바탕 타일이 대신 맡는다(#517).
-  CustomPaint _layerPaint(ui.Picture? picture, {required bool attributed}) {
+  CustomPaint _layerPaint(
+    ui.Picture? picture, {
+    required bool attributed,
+    bool isDarkMode = false,
+  }) {
     return CustomPaint(
       size: widget.camera.viewportSize,
       isComplex: true,
@@ -781,6 +836,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
         sourceOrigin: widget.sourceOrigin,
         attributionText: attributed ? widget.attributionText : null,
         attributionPainter: attributed ? _attributionPainter : null,
+        darkAttributionBackdrop: attributed && isDarkMode,
       ),
     );
   }

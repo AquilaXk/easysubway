@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_tiles.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_view.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -117,6 +118,78 @@ void main() {
 
       expect((image.width, image.height), (44, 100));
       image.dispose();
+    });
+
+    test('colorFilter가 달라지면 content 동일성 판정이 무효화되고 다크 타일을 굽는다', () async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 16, 16),
+        Paint()..color = const Color(0xFFFFFFFF),
+      );
+      final picture = recorder.endRecording();
+      addTearDown(picture.dispose);
+
+      final lightContent = RouteMapBasemapTileContent(
+        basemap: picture,
+        basemapSize: const Size(16, 16),
+        overlay: null,
+        scale: 1,
+        devicePixelRatio: 1,
+      );
+      final darkContent = RouteMapBasemapTileContent(
+        basemap: picture,
+        basemapSize: const Size(16, 16),
+        overlay: null,
+        scale: 1,
+        devicePixelRatio: 1,
+        colorFilter: kRouteMapDarkBasemapColorFilter,
+      );
+
+      expect(lightContent.isSameAs(darkContent), isFalse);
+      expect(
+        darkContent.isSameAs(
+          RouteMapBasemapTileContent(
+            basemap: picture,
+            basemapSize: const Size(16, 16),
+            overlay: null,
+            scale: 1,
+            devicePixelRatio: 1,
+            colorFilter: kRouteMapDarkBasemapColorFilter,
+          ),
+        ),
+        isTrue,
+      );
+
+      final lightImage = RouteMapBasemapTileGrid(
+        content: lightContent,
+        phase: Offset.zero,
+      ).rasterize((column: 0, row: 0));
+      final darkImage = RouteMapBasemapTileGrid(
+        content: darkContent,
+        phase: Offset.zero,
+      ).rasterize((column: 0, row: 0));
+      addTearDown(lightImage.dispose);
+      addTearDown(darkImage.dispose);
+
+      final lightBytes = (await lightImage.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      final darkBytes = (await darkImage.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+
+      // 라이트 모드는 흰 바탕 그대로(255, 255, 255, 255) 유지한다.
+      expect(lightBytes.getUint8(0), 255);
+      expect(lightBytes.getUint8(1), 255);
+      expect(lightBytes.getUint8(2), 255);
+      expect(lightBytes.getUint8(3), 255);
+
+      // 다크 모드는 행렬이 타일 이미지에 1회 구워져 어두운 배경 픽셀이 된다.
+      expect(darkBytes.getUint8(0), lessThan(40));
+      expect(darkBytes.getUint8(1), lessThan(40));
+      expect(darkBytes.getUint8(2), lessThan(60));
+      expect(darkBytes.getUint8(3), 255);
     });
   });
 

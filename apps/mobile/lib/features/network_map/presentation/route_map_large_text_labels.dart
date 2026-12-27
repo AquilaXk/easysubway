@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../domain/flatbush_spatial_index.dart';
 import '../domain/map_camera.dart';
 import '../domain/route_map_design_space.dart';
 import '../domain/route_map_owner_labels.dart';
@@ -405,10 +407,19 @@ class RouteMapLargeTextLabelsOverlay extends StatefulWidget {
       _RouteMapLargeTextLabelsOverlayState();
 }
 
+class _CompiledLargeTextLabel {
+  const _CompiledLargeTextLabel({required this.bounds, required this.lines});
+
+  final Rect bounds;
+  final List<({TextPainter painter, Offset offset})> lines;
+}
+
 class _RouteMapLargeTextLabelsOverlayState
     extends State<RouteMapLargeTextLabelsOverlay> {
   RouteMapLargeTextLabelLayout? _layout;
-  List<({TextPainter painter, Rect rect, Rect bounds})>? _painters;
+  List<_CompiledLargeTextLabel>? _compiledLabels;
+  FlatbushSpatialIndex _spatialIndex = FlatbushSpatialIndex.empty;
+  Uint64List _visibleBitset = Uint64List(0);
 
   @override
   void initState() {
@@ -445,10 +456,17 @@ class _RouteMapLargeTextLabelsOverlayState
     return true;
   }
 
-  void _rebuild() {
-    for (final item in _painters ?? const []) {
-      item.painter.dispose();
+  void _disposeCompiledLabels() {
+    for (final label in _compiledLabels ?? const <_CompiledLargeTextLabel>[]) {
+      for (final line in label.lines) {
+        line.painter.dispose();
+      }
     }
+    _compiledLabels = null;
+  }
+
+  void _rebuild() {
+    _disposeCompiledLabels();
     final entries = [
       for (final list in widget.labelsByStationName.values) ...list,
     ];
@@ -461,40 +479,47 @@ class _RouteMapLargeTextLabelsOverlayState
       measureLabel: _measureLargeTextLabel,
       localizedLabelByStationName: widget.localizedLabelByStationName,
     );
-    final painters = <({TextPainter painter, Rect rect, Rect bounds})>[];
+    final compiled = <_CompiledLargeTextLabel>[];
+    final spatialIndex = FlatbushSpatialIndex(layout.labels.length);
     for (final label in layout.labels) {
-      for (final line in label.lines) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: line.text,
-            style: routeMapLabelStyleFor(
-              bold: line.bold,
-              fontSizePx: line.fontSizePx,
-              colors: widget.colors,
-            ),
+      final lines = <({TextPainter painter, Offset offset})>[
+        for (final line in label.lines)
+          (
+            painter: TextPainter(
+              text: TextSpan(
+                text: line.text,
+                style: routeMapLabelStyleFor(
+                  bold: line.bold,
+                  fontSizePx: line.fontSizePx,
+                  colors: widget.colors,
+                ),
+              ),
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+            )..layout(),
+            offset: line.rect.topLeft,
           ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-        painters.add((painter: painter, rect: line.rect, bounds: label.bounds));
-      }
+      ];
+      compiled.add(_CompiledLargeTextLabel(bounds: label.bounds, lines: lines));
+      final bounds = label.bounds;
+      spatialIndex.add(bounds.left, bounds.top, bounds.right, bounds.bottom);
     }
+    spatialIndex.finish();
     _layout = layout;
-    _painters = painters;
+    _compiledLabels = compiled;
+    _spatialIndex = spatialIndex;
+    _visibleBitset = Uint64List((compiled.length + 63) >> 6);
   }
 
   @override
   void dispose() {
-    for (final item in _painters ?? const []) {
-      item.painter.dispose();
-    }
-    _painters = null;
+    _disposeCompiledLabels();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_layout == null || _painters == null) {
+    if (_layout == null || _compiledLabels == null) {
       return const SizedBox.shrink();
     }
     return IgnorePointer(
@@ -502,7 +527,9 @@ class _RouteMapLargeTextLabelsOverlayState
         child: CustomPaint(
           size: widget.camera.viewportSize,
           painter: _RouteMapLargeTextLabelsPainter(
-            items: _painters!,
+            labels: _compiledLabels!,
+            spatialIndex: _spatialIndex,
+            visibleBitset: _visibleBitset,
             camera: widget.camera,
             designScale: widget.design.designScale,
             sourceOrigin: widget.sourceOrigin,
@@ -518,7 +545,9 @@ class _RouteMapLargeTextLabelsOverlayState
 
 class _RouteMapLargeTextLabelsPainter extends CustomPainter {
   _RouteMapLargeTextLabelsPainter({
-    required this.items,
+    required this.labels,
+    required this.spatialIndex,
+    required this.visibleBitset,
     required this.camera,
     required this.designScale,
     required this.sourceOrigin,
@@ -527,13 +556,21 @@ class _RouteMapLargeTextLabelsPainter extends CustomPainter {
     required this.avoidZoomControls,
   });
 
-  final List<({TextPainter painter, Rect rect, Rect bounds})> items;
+  final List<_CompiledLargeTextLabel> labels;
+  final FlatbushSpatialIndex spatialIndex;
+  final Uint64List visibleBitset;
   final MapCameraState camera;
   final double designScale;
   final Offset sourceOrigin;
   final double topInset;
   final double bottomInset;
   final bool avoidZoomControls;
+
+  @visibleForTesting
+  int debugLastQueriedCandidateCount = 0;
+
+  @visibleForTesting
+  int debugLastPaintedLabelCount = 0;
 
   bool _fitsVisibleViewport(Rect designBounds) {
     final vc = camera.viewportSize.center(Offset.zero);
@@ -579,32 +616,58 @@ class _RouteMapLargeTextLabelsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    debugLastQueriedCandidateCount = 0;
+    debugLastPaintedLabelCount = 0;
+    if (labels.isEmpty || camera.scale <= 0) {
+      return;
+    }
+    final width = camera.viewportSize.width;
+    final height = camera.viewportSize.height;
+    final visibleHeight = height - topInset - bottomInset;
+    if (width <= 0 || visibleHeight <= 0) {
+      return;
+    }
     final vc = camera.viewportSize.center(Offset.zero);
+    final centerX = camera.center.dx + sourceOrigin.dx;
+    final centerY = camera.center.dy + sourceOrigin.dy;
+    final invScale = designScale / camera.scale;
+    final minX = centerX * designScale - vc.dx * invScale;
+    final maxX = centerX * designScale + (width - vc.dx) * invScale;
+    final minY = centerY * designScale + (topInset - vc.dy) * invScale;
+    final maxY =
+        centerY * designScale + (height - bottomInset - vc.dy) * invScale;
+
+    visibleBitset.fillRange(0, visibleBitset.length, 0);
+    spatialIndex.searchWithBitset(minX, minY, maxX, maxY, visibleBitset);
+
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.translate(
-      vc.dx - (camera.center.dx + sourceOrigin.dx) * camera.scale,
-      vc.dy - (camera.center.dy + sourceOrigin.dy) * camera.scale,
+      vc.dx - centerX * camera.scale,
+      vc.dy - centerY * camera.scale,
     );
     canvas.scale(camera.scale / designScale);
-    Rect? lastLabelBounds;
-    var labelVisible = false;
-    for (final item in items) {
-      if (lastLabelBounds != item.bounds) {
-        lastLabelBounds = item.bounds;
-        labelVisible = _fitsVisibleViewport(item.bounds);
+    var queried = 0;
+    var painted = 0;
+    FlatbushSpatialIndex.scanBits(visibleBitset, (index) {
+      queried += 1;
+      final label = labels[index];
+      if (!_fitsVisibleViewport(label.bounds)) {
+        return;
       }
-      if (!labelVisible) {
-        continue;
+      painted += 1;
+      for (final line in label.lines) {
+        line.painter.paint(canvas, line.offset);
       }
-      item.painter.paint(canvas, item.rect.topLeft);
-    }
+    });
     canvas.restore();
+    debugLastQueriedCandidateCount = queried;
+    debugLastPaintedLabelCount = painted;
   }
 
   @override
   bool shouldRepaint(covariant _RouteMapLargeTextLabelsPainter oldDelegate) {
-    return !identical(oldDelegate.items, items) ||
+    return !identical(oldDelegate.labels, labels) ||
         oldDelegate.designScale != designScale ||
         oldDelegate.sourceOrigin != sourceOrigin ||
         oldDelegate.camera.center != camera.center ||

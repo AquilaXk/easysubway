@@ -460,6 +460,99 @@ void main() {
       }
     }
   });
+
+  testWidgets('동적 라벨 페인터는 Flatbush 공간 인덱스로 뷰포트 밖 라벨을 컬링한다', (tester) async {
+    const viewport = Size(400, 400);
+    const design = RouteMapDesignSpace(designScale: 1);
+    final spreadEntries = <RouteMapOwnerLabelEntry>[
+      for (var row = 0; row < 10; row++)
+        for (var col = 0; col < 12; col++)
+          _entry('역$row-$col', x: 100.0 + col * 600.0, y: 100.0 + row * 600.0),
+    ];
+    final labelsByStation = <String, List<RouteMapOwnerLabelEntry>>{
+      for (final entry in spreadEntries) entry.station: [entry],
+    };
+
+    Widget buildOverlay(MapCameraState cameraState, {double topInset = 0}) =>
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: viewport.width,
+              height: viewport.height,
+              child: RouteMapLargeTextLabelsOverlay(
+                labelsByStationName: labelsByStation,
+                map: _map(),
+                design: design,
+                camera: cameraState,
+                sourceOrigin: Offset.zero,
+                labelScale: 1.5,
+                logoObstacleRectsSource: const [],
+                topInset: topInset,
+              ),
+            ),
+          ),
+        );
+
+    const focusedCamera = MapCameraState(
+      sourceBounds: Rect.fromLTWH(0, 0, 8000, 8000),
+      viewportSize: viewport,
+      center: Offset(720, 700),
+      scale: 1,
+      minScale: 0.5,
+      maxScale: 4,
+      revision: 0,
+    );
+
+    await tester.pumpWidget(buildOverlay(focusedCamera));
+    expect(tester.takeException(), isNull);
+    final customPaint = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(RouteMapLargeTextLabelsOverlay),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .first;
+    final dynamic painter = customPaint.painter!;
+    // 전체 120개 라벨 중 뷰포트 AABB 교차 후보만 조회하고 보이는 1개만 그린다.
+    expect(painter.debugLastQueriedCandidateCount as int, lessThanOrEqualTo(4));
+    expect(painter.debugLastPaintedLabelCount as int, 1);
+
+    // 다른 좌표로 팬하면 해당 영역 라벨만 다시 컬링해 그린다.
+    await tester.pumpWidget(
+      buildOverlay(
+        focusedCamera.copyWith(center: const Offset(3720, 3700), revision: 1),
+      ),
+    );
+    final dynamic pannedPainter = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(RouteMapLargeTextLabelsOverlay),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .first
+        .painter!;
+    expect(
+      pannedPainter.debugLastQueriedCandidateCount as int,
+      lessThanOrEqualTo(4),
+    );
+    expect(pannedPainter.debugLastPaintedLabelCount as int, 1);
+
+    // 가시 높이가 0 이하이면 즉시 반환해 0건 조회·0건 페인트한다.
+    await tester.pumpWidget(buildOverlay(focusedCamera, topInset: 400));
+    final dynamic collapsedPainter = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(RouteMapLargeTextLabelsOverlay),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .first
+        .painter!;
+    expect(collapsedPainter.debugLastQueriedCandidateCount as int, 0);
+    expect(collapsedPainter.debugLastPaintedLabelCount as int, 0);
+  });
 }
 
 RouteMapLargeTextLabelLayout _bruteForceSolveLargeTextLabelLayout({

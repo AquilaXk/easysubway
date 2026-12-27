@@ -676,4 +676,64 @@ void main() {
     expect(errors, isEmpty);
     expect(paintedBasemapPictures(tester), isNotEmpty);
   });
+
+  testWidgets(
+    '다크 모드에서는 타일에 색 변환을 구워 매 프레임 ColorFiltered saveLayer를 제거하고 테마 전환 시 캐시를 무효화한다',
+    (tester) async {
+      final localAssets = RouteMapBasemapAssets(
+        variant: RouteMapBasemapVariant.text,
+      );
+      addTearDown(localAssets.resetForTest);
+
+      Widget themedView(Brightness brightness) => Theme(
+        data: ThemeData(brightness: brightness),
+        child: _view(
+          localAssets,
+          region: '광주',
+          camera: _smallCamera,
+          attributionText: '출처 표기',
+        ),
+      );
+
+      await tester.pumpWidget(themedView(Brightness.light));
+      await pumpUntilBasemapPainted(tester);
+      await tester.pump(kRouteMapBasemapRasterSettleDelay);
+      await bakeAllBasemapTiles(tester);
+      final lightTiles = bakedBasemapTiles(tester);
+      expect(lightTiles, isNotEmpty);
+      expect(
+        find.descendant(
+          of: find.byType(RouteMapBasemapView),
+          matching: find.byType(ColorFiltered),
+        ),
+        findsNothing,
+      );
+
+      // 다크 모드로 전환하면 라이트 타일을 폐기하고, 굽는 중에는 벡터/갭만 필터링한다.
+      await tester.pumpWidget(themedView(Brightness.dark));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(RouteMapBasemapView),
+          matching: find.byType(ColorFiltered),
+        ),
+        findsOneWidget,
+      );
+
+      // 타일 굽기가 완료되면 ColorFiltered 위젯(전체 화면 saveLayer)이 0개여야 한다.
+      await tester.pump(kRouteMapBasemapRasterSettleDelay);
+      await bakeAllBasemapTiles(tester);
+      final darkTiles = bakedBasemapTiles(tester);
+      expect(darkTiles, isNotEmpty);
+      expect(darkTiles.first, isNot(same(lightTiles.first)));
+      expect(
+        find.descendant(
+          of: find.byType(RouteMapBasemapView),
+          matching: find.byType(ColorFiltered),
+        ),
+        findsNothing,
+      );
+      await pumpUntilQuiet(tester, localAssets);
+    },
+  );
 }
