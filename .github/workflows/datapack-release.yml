@@ -805,6 +805,20 @@ jobs:
             --governance-policy tools/datapack/source-governance-policy.json \
             --freshness-policy "${EASYSUBWAY_DATAPACK_FRESHNESS_POLICY}"
 
+      - name: Data Pack Release / Emit optional pack delta patches
+        if: ${{ steps.release-mode.outputs.is-pointer-only != 'true' && steps.release-mode.outputs.mode != 'production-publish' && steps.release-mode.outputs.mode != 'candidate-create' && steps.remote-publish-env.outputs.enabled == 'true' }}
+        run: |
+          set -euo pipefail
+          delta_args=(
+            --manifest "${EASYSUBWAY_DATAPACK_OUTPUT}/current.json"
+            --root "${EASYSUBWAY_DATAPACK_OUTPUT}"
+            --provenance "${EASYSUBWAY_DATAPACK_OUTPUT}/current.provenance.json"
+            --previous-base-url "${EASYSUBWAY_DATA_PACK_BASE_URL%/}"
+            --resign-manifest
+            --optional-previous
+          )
+          node tools/datapack/emit-pack-deltas.mjs "${delta_args[@]}"
+
       - name: Data Pack Release / Stage candidate provenance
         if: ${{ steps.release-mode.outputs.is-pointer-only != 'true' && steps.release-mode.outputs.mode != 'production-publish' }}
         run: |
@@ -937,6 +951,10 @@ jobs:
         run: |
           set -euo pipefail
           cp "${EASYSUBWAY_DATAPACK_OUTPUT}/current.json" "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json"
+          if [[ -d "${EASYSUBWAY_DATAPACK_OUTPUT}/catalog/deltas" ]]; then
+            mkdir -p "${EASYSUBWAY_DATAPACK_STAGE}/catalog/deltas"
+            cp -R "${EASYSUBWAY_DATAPACK_OUTPUT}/catalog/deltas/." "${EASYSUBWAY_DATAPACK_STAGE}/catalog/deltas/"
+          fi
           validation_args=(
             tools/datapack/validate-datapack.mjs
             --manifest "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json"

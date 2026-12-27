@@ -43,6 +43,8 @@ async function main() {
   const client = dryRun ? null : objectStorageClient();
   const putPackKeys = new Set();
   const verifiedPackKeys = new Set();
+  const putDeltaKeys = new Set();
+  const verifiedDeltaKeys = new Set();
 
   for (const step of plan.steps) {
     if (step.type === "put-pack-object") {
@@ -77,9 +79,42 @@ async function main() {
       continue;
     }
 
+    if (step.type === "put-delta-object") {
+      const bytes = await readAndVerifySource(root, step);
+      putDeltaKeys.add(step.objectKey);
+      if (!dryRun && !verifyOnly) {
+        const created = await client.putObjectIfAbsent(step.objectKey, bytes, step);
+        if (!created) {
+          const existing = await client.readObject(step.objectKey, { maxResponseBytes: step.sizeBytes });
+          if (!existing.exists
+            || existing.body.length !== step.sizeBytes
+            || sha256(existing.body) !== step.sha256) {
+            throw new Error(`${step.objectKey} immutable violation`);
+          }
+        }
+      }
+      continue;
+    }
+
+    if (step.type === "verify-delta-object") {
+      if (!verifyOnly && !putDeltaKeys.has(step.objectKey)) {
+        throw new Error(`${step.objectKey} must be uploaded before verification`);
+      }
+      if (!dryRun) {
+        await client.verifyObject(step.objectKey, step);
+      }
+      verifiedDeltaKeys.add(step.objectKey);
+      continue;
+    }
+
     if (step.type === "put-manifest-object") {
       for (const key of putPackKeys) {
         if (!verifiedPackKeys.has(key)) {
+          throw new Error(`catalog/current.json cannot be published before ${key} verification`);
+        }
+      }
+      for (const key of putDeltaKeys) {
+        if (!verifiedDeltaKeys.has(key)) {
           throw new Error(`catalog/current.json cannot be published before ${key} verification`);
         }
       }

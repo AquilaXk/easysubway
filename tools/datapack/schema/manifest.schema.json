@@ -122,6 +122,10 @@
         "reasonCode": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" }
       }
     },
+    "deltas": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/packDelta" }
+    },
     "packs": {
       "type": "array",
       "minItems": 1,
@@ -282,6 +286,27 @@
     "sha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
+    },
+    "packDelta": {
+      "type": "object",
+      "required": [
+        "fromReleaseSequence",
+        "fromPackSha256",
+        "patchPath",
+        "patchSha256",
+        "patchSizeBytes",
+        "targetPackSha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "fromReleaseSequence": { "type": "integer", "minimum": 1 },
+        "fromPackSha256": { "$ref": "#/$defs/sha256" },
+        "patchPath": { "type": "string", "minLength": 1 },
+        "patchSha256": { "$ref": "#/$defs/sha256" },
+        "patchSizeBytes": { "type": "integer", "minimum": 1 },
+        "targetPackSha256": { "$ref": "#/$defs/sha256" },
+        "codec": { "enum": ["zstd-dictionary-v1", "zstd-patch-from-cli-v1"] }
+      }
     },
     "representativeRouteRegression": {
       "type": "object",

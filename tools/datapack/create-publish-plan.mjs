@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   PACK_URL_CONTENT_HASH_LENGTH,
   canonicalJson,
+  isContentAddressedDeltaKey,
   isContentAddressedPackKey,
   signingPublicKeyForKeyId,
   stagedPackPath as manifestStagedPackPath,
@@ -74,6 +75,31 @@ async function main() {
     });
   }
 
+  const deltaPlans = [];
+  if (Array.isArray(manifest.deltas)) {
+    for (const delta of manifest.deltas) {
+      const patchPath = safeRelativeObjectPath(requiredString(delta.patchPath, "delta.patchPath"), "delta.patchPath");
+      const patchBytes = await readFile(path.join(root, patchPath));
+      if (patchBytes.length !== delta.patchSizeBytes) {
+        throw new Error(`delta ${patchPath} sizeBytes mismatch: ${patchBytes.length}`);
+      }
+      const patchChecksum = sha256(patchBytes);
+      if (patchChecksum !== delta.patchSha256) {
+        throw new Error(`delta ${patchPath} checksum mismatch: ${patchChecksum}`);
+      }
+      deltaPlans.push({
+        fromReleaseSequence: delta.fromReleaseSequence,
+        fromPackSha256: delta.fromPackSha256,
+        targetPackSha256: delta.targetPackSha256,
+        sourcePath: patchPath,
+        objectKey: patchPath,
+        sha256: delta.patchSha256,
+        sizeBytes: delta.patchSizeBytes,
+        immutable: isContentAddressedDeltaKey(patchPath) || true,
+      });
+    }
+  }
+
   const currentManifestPath = args.has("current-manifest")
     ? path.resolve(args.get("current-manifest"))
     : manifestPath;
@@ -119,6 +145,17 @@ async function main() {
         sha256: packPlan.sha256,
         sizeBytes: packPlan.sizeBytes,
         ...(packPlan.immutable ? { immutable: true } : {}),
+      })),
+      ...deltaPlans.map((deltaPlan) => ({ type: "put-delta-object", ...deltaPlan })),
+      ...deltaPlans.map((deltaPlan) => ({
+        type: "verify-delta-object",
+        fromReleaseSequence: deltaPlan.fromReleaseSequence,
+        fromPackSha256: deltaPlan.fromPackSha256,
+        targetPackSha256: deltaPlan.targetPackSha256,
+        objectKey: deltaPlan.objectKey,
+        sha256: deltaPlan.sha256,
+        sizeBytes: deltaPlan.sizeBytes,
+        immutable: true,
       })),
       ...releaseSteps,
       {

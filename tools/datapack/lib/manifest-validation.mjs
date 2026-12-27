@@ -412,9 +412,38 @@ export function isAbsoluteHttpsWithHost(value) {
 export const PACK_URL_CONTENT_HASH_LENGTH = 16;
 const CONTENT_ADDRESSED_PACK_KEY_PATTERN = /^catalog\/([A-Za-z][A-Za-z0-9_-]*)-v([0-9]+)-([a-f0-9]{16})(?:[a-f0-9]{48})?\.sqlite\.gz$/u;
 const MUTABLE_PACK_KEY_PATTERN = /^catalog\/([A-Za-z][A-Za-z0-9_-]*)-v([0-9]+)\.sqlite\.gz$/u;
+const CONTENT_ADDRESSED_DELTA_KEY_PATTERN = /^catalog\/deltas\/([A-Za-z][A-Za-z0-9_-]*)-from-([1-9][0-9]*)-([a-f0-9]{16})-to-([a-f0-9]{16})\.sqlite\.zst\.delta$/u;
+const ALLOWED_DELTA_FIELDS = new Set([
+  "fromReleaseSequence",
+  "fromPackSha256",
+  "patchPath",
+  "patchSha256",
+  "patchSizeBytes",
+  "targetPackSha256",
+  "codec",
+]);
+const ALLOWED_DELTA_CODECS = new Set([
+  "zstd-dictionary-v1",
+  "zstd-patch-from-cli-v1",
+]);
 
 export function isContentAddressedPackKey(key) {
   return typeof key === "string" && CONTENT_ADDRESSED_PACK_KEY_PATTERN.test(key);
+}
+
+export function isContentAddressedDeltaKey(key) {
+  return typeof key === "string" && CONTENT_ADDRESSED_DELTA_KEY_PATTERN.test(key);
+}
+
+export function contentAddressedDeltaPath(packId, fromReleaseSequence, fromPackSha256, targetPackSha256) {
+  const id = requiredString(packId, "packId");
+  if (!/^[A-Za-z][A-Za-z0-9_-]*$/u.test(id)) {
+    throw new Error("contentAddressedDeltaPath packId is invalid");
+  }
+  const seq = requiredPositiveInteger(fromReleaseSequence, "fromReleaseSequence");
+  const fromHash = requiredSha256(fromPackSha256, "fromPackSha256");
+  const targetHash = requiredSha256(targetPackSha256, "targetPackSha256");
+  return `catalog/deltas/${id}-from-${seq}-${fromHash.slice(0, PACK_URL_CONTENT_HASH_LENGTH)}-to-${targetHash.slice(0, PACK_URL_CONTENT_HASH_LENGTH)}.sqlite.zst.delta`;
 }
 
 export function isMutablePackKey(key) {
@@ -897,6 +926,55 @@ function requiredMatchingString(value, label, pattern) {
   return text;
 }
 
+export function validateManifestDeltas(deltas, manifest) {
+  if (!Array.isArray(deltas)) {
+    throw new Error("manifest.deltas must be an array");
+  }
+  const targetSqliteHashes = new Set(
+    (manifest?.packs ?? []).map((pack) => pack?.sqliteSha256).filter((hash) => typeof hash === "string"),
+  );
+  const seenPairs = new Set();
+  for (let index = 0; index < deltas.length; index += 1) {
+    const entry = deltas[index];
+    const label = `manifest.deltas[${index}]`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error(`${label} must be an object`);
+    }
+    for (const key of Object.keys(entry)) {
+      if (!ALLOWED_DELTA_FIELDS.has(key)) {
+        throw new Error(`${label} additional field is unsupported: ${key}`);
+      }
+    }
+    const fromReleaseSequence = requiredPositiveInteger(entry.fromReleaseSequence, `${label}.fromReleaseSequence`);
+    if (Number.isInteger(manifest?.releaseSequence) && fromReleaseSequence >= manifest.releaseSequence) {
+      throw new Error(`${label}.fromReleaseSequence (${fromReleaseSequence}) must be less than manifest.releaseSequence (${manifest.releaseSequence})`);
+    }
+    const fromPackSha256 = requiredSha256(entry.fromPackSha256, `${label}.fromPackSha256`);
+    const targetPackSha256 = requiredSha256(entry.targetPackSha256, `${label}.targetPackSha256`);
+    if (fromPackSha256 === targetPackSha256) {
+      throw new Error(`${label} fromPackSha256 must differ from targetPackSha256`);
+    }
+    if (targetSqliteHashes.size > 0 && !targetSqliteHashes.has(targetPackSha256)) {
+      throw new Error(`${label}.targetPackSha256 does not match any pack sqliteSha256 in manifest`);
+    }
+    const patchPath = requiredString(entry.patchPath, `${label}.patchPath`);
+    validatePackUrl(patchPath, `${label}.patchPath`);
+    if (/^https:\/\//u.test(patchPath)) {
+      throw new Error(`${label}.patchPath must be a relative catalog path`);
+    }
+    requiredSha256(entry.patchSha256, `${label}.patchSha256`);
+    requiredPositiveInteger(entry.patchSizeBytes, `${label}.patchSizeBytes`);
+    if (entry.codec !== undefined && (typeof entry.codec !== "string" || !ALLOWED_DELTA_CODECS.has(entry.codec))) {
+      throw new Error(`${label}.codec is unsupported`);
+    }
+    const pairKey = `${fromPackSha256}:${targetPackSha256}`;
+    if (seenPairs.has(pairKey)) {
+      throw new Error(`${label} duplicate delta entry for ${pairKey}`);
+    }
+    seenPairs.add(pairKey);
+  }
+}
+
 export function validateManifestSignature(manifest) {
   const canonical = canonicalJson(withoutSignature(manifest));
   const hasProductionPack = manifest.packs.some((pack) => pack.artifactKind === "production");
@@ -1012,6 +1090,9 @@ export function validateManifest(manifest, { requireProduction = false, releases
       validateTableName(tableName);
     }
     validateMinimumTableRows(pack, artifactKind, `${pack.id}@${pack.version}`);
+  }
+  if (manifest.deltas !== undefined) {
+    validateManifestDeltas(manifest.deltas, manifest);
   }
   if (manifestVersion === 2) {
     validateManifestSignature(manifest);

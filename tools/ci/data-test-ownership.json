@@ -663,6 +663,7 @@
     {"path":"tools/datapack/publish-object-storage.datapack-tools.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":350},
     {"path":"tools/datapack/decide-datapack-release.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":137},
     {"path":"tools/datapack/emit-artifact-components.test.mjs","semanticOwner":"data8","classes":["required-pr"],"durationMs":29961},
+    {"path":"tools/datapack/emit-pack-deltas.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":1400},
     {"path":"tools/datapack/emit-station-catalog-pack.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":836},
     {"path":"tools/datapack/evaluate-artifact-semantic-drift.test.mjs","semanticOwner":"data87","classes":["required-pr"],"durationMs":40},
     {"path":"tools/datapack/evaluate-current-molit-transfer-freshness.test.mjs","semanticOwner":"data27","classes":["required-pr"],"durationMs":25},
