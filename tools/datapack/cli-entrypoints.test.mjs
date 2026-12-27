@@ -35,6 +35,7 @@ const CLI_ENTRYPOINTS = [
   { script: "collect-kric-line4-timetables", args: REJECTED_POSITIONAL, stderr: /unexpected argument: bogus/ },
   { script: "collect-kric-station-timetables", args: REJECTED_FLAG, stderr: /usage: collect-kric-station-timetables\.mjs --output/ },
   { script: "compact-source-snapshots-ledger", args: REJECTED_FLAG, stderr: /unknown flag: --bogus-arg/ },
+  { script: "emit-pack-deltas", args: REJECTED_FLAG, stderr: /emit-pack-deltas: Unknown option '--bogus-arg'/ },
   { script: "fetch-kasi-public-holiday-calendar", args: REJECTED_FLAG, stderr: /usage: --year YYYY --months M,M --output-directory/ },
   { script: "import-car-door-hints", args: REJECTED_FLAG, stderr: /--roster is required/ },
   { script: "import-transfer-baseline", args: REJECTED_FLAG, stderr: /--roster is required/ },
