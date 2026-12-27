@@ -34,6 +34,7 @@ import 'station_realtime_summary.dart';
 part 'station_detail_chrome_and_layout.dart';
 part 'station_detail_contact_and_bottom_bar.dart';
 part 'station_detail_facility_info.dart';
+part 'station_detail_facility_sheet.dart';
 
 const _stationInfoInsideGateKeywords = [
   '개찰구 안',

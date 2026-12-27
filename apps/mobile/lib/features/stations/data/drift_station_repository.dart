@@ -17,6 +17,7 @@ import 'station_search_index.dart';
 
 part 'drift_station_details.dart';
 part 'drift_station_search.dart';
+part 'drift_station_search_matching.dart';
 
 class DriftStationRepository
     implements
