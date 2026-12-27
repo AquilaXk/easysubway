@@ -88,10 +88,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
           _showNearbyLookupMessage(l10n.searchNearbyLoadFailed);
           return;
         }
-        targetMap = await _loadMapForRegion(
-          matchingRegions.single.name,
-          loadStoredViewport: false,
-        );
+        targetMap = await _loadMapForRegion(matchingRegions.single.name);
         if (!isCurrentRequest()) {
           return;
         }
@@ -186,10 +183,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
         if (matchingRegions.length != 1) {
           return;
         }
-        targetMap = await _loadMapForRegion(
-          matchingRegions.single.name,
-          loadStoredViewport: false,
-        );
+        targetMap = await _loadMapForRegion(matchingRegions.single.name);
         regionChanged = true;
       }
       if (!mounted ||

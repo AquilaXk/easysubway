@@ -589,6 +589,29 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
     }
   }
 
+  /// 검색 모드일 때만 세션을 만든다. 세션이 검색 상태를 소유하므로 모드 진입
+  /// 시 mount·모드 이탈 시 unmount되며, 세션의 initState가 최근 검색어 로드와
+  /// 디바운스 구독을 처리한다.
+  Widget? _buildSearchBody() {
+    if (!_searchMode) {
+      return null;
+    }
+    final searchRepository = _effectiveStationSearchRepository;
+    if (searchRepository == null) {
+      return null;
+    }
+    return NetworkMapSearchSession(
+      key: _searchSessionKey,
+      onResultFocus: _focusStationFromSearch,
+      searchQueryController: _searchQueryController,
+      stationSearchRepository: searchRepository,
+      searchHistoryRepository: widget.searchHistoryRepository,
+      favoriteRepository: widget.favoriteRepository,
+      routeDraftController: widget.routeDraftController,
+      regionLabel: routeMapDisplayRegionName(_selectedRegion ?? '수도권'),
+    );
+  }
+
   Widget _buildNetworkMapChrome({
     required List<NetworkMapRegion> regions,
     required String selectedRegion,

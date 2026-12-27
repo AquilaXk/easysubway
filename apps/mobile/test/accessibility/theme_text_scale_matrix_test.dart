@@ -61,7 +61,7 @@ Widget _matrixHost({
 class _MatrixStationRepository implements StationSearchRepository {
   @override
   Future<StationDetail> getStationDetail(String stationId) async {
-    return StationDetail(
+    return const StationDetail(
       id: 'station-gangnam',
       nameKo: '강남',
       nameEn: 'Gangnam',
@@ -450,7 +450,7 @@ void main() {
 
               final l10n = AppLocalizations.of(
                 tester.element(find.byType(StationPopoverMenu)),
-              )!;
+              );
               final originTile = find.text(
                 l10n.networkMapRoleClearLabel(l10n.networkMapRouteSlotOrigin),
               );

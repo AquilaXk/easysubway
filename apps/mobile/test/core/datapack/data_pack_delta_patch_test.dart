@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:easysubway_mobile/app/app_bootstrap.dart';
+import 'package:easysubway_mobile/app/app_endpoints.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
@@ -15,6 +16,8 @@ import 'package:easysubway_mobile/core/datapack/data_pack_installer.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_manifest.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_update_state.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_updater.dart';
+import 'package:easysubway_mobile/mobile_error_reporter.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -212,10 +215,11 @@ Map<String, Object?> _signedV2Manifest({
   required int releaseSequence,
   required List<Map<String, Object?>> packs,
   List<Map<String, Object?>>? deltas,
+  String channel = 'production',
 }) {
   final body = <String, Object?>{
     'manifestVersion': 2,
-    'channel': 'production',
+    'channel': channel,
     'releaseSequence': releaseSequence,
     'publishedAt': '2026-12-27T00:00:00.000Z',
     'expiresAt': '2027-01-27T00:00:00.000Z',
@@ -1344,6 +1348,112 @@ void main() {
         await expectLater(
           updater.checkForUpdates(),
           throwsA(isA<DataPackClientException>()),
+        );
+      },
+    );
+
+    test(
+      'AppBootstrap default updater hot-swaps CatalogDatabaseHandle on pointer activation',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final supportDir = Directory.systemTemp.createTempSync(
+          'easysubway_bootstrap_hotswap_',
+        );
+        addTearDown(() {
+          if (supportDir.existsSync()) {
+            supportDir.deleteSync(recursive: true);
+          }
+        });
+        final v2Sqlite = _createValidCatalogSqliteBytes(
+          supportDir,
+          'boot-v2',
+          extraStations: const [('station-hotswap-v2', '핫스왑역')],
+        );
+        final v2Gz = Uint8List.fromList(gzip.encode(v2Sqlite));
+
+        final manifestJson = jsonEncode(
+          _signedV2Manifest(
+            releaseSequence: 999999,
+            channel: 'dev',
+            packs: [
+              _fixturePackEntry(
+                id: 'nationwide',
+                version: '999999',
+                url: 'catalog/nationwide-v999999.sqlite.gz',
+                compressedBytes: v2Gz,
+                sqliteBytes: v2Sqlite,
+              ),
+            ],
+          ),
+        );
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
+        server.listen((request) async {
+          if (request.uri.path == '/catalog/current.json') {
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..write(manifestJson);
+          } else if (request.uri.path ==
+              '/catalog/nationwide-v999999.sqlite.gz') {
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..add(v2Gz);
+          } else {
+            request.response.statusCode = HttpStatus.notFound;
+          }
+          await request.response.close();
+        });
+
+        final previousOverrides = HttpOverrides.current;
+        HttpOverrides.global = null;
+        addTearDown(() => HttpOverrides.global = previousOverrides);
+        const connectivityChannel = MethodChannel(
+          'dev.fluttercommunity.plus/connectivity',
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              connectivityChannel,
+              (_) async => const <String>['wifi'],
+            );
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(connectivityChannel, null),
+        );
+
+        final reportedErrors = <Object>[];
+        await runWithMobileErrorReporter(
+          (details) => reportedErrors.add(details.exception),
+          () async {
+            final bootstrap = await AppBootstrap.initialize(
+              databaseDirectory: supportDir,
+              endpoints: AppEndpoints(
+                dataPackBaseUrl: 'http://${server.address.host}:${server.port}',
+                dataPackSigningPublicKeyModulus: '',
+                dataPackSigningPublicKeyExponent: '',
+                dataPackChannel: 'dev',
+              ),
+              enablePushNotifications: false,
+            );
+            addTearDown(() async {
+              await bootstrap.closeDataPackUpdater?.call();
+              bootstrap.dependencies.close();
+              await bootstrap.catalogDatabaseHandle?.close();
+              await bootstrap.userDatabase.close();
+            });
+
+            final initialDb = bootstrap.catalogDatabase;
+            await bootstrap.dataPackUpdate;
+
+            expect(
+              reportedErrors,
+              isEmpty,
+              reason: 'Unexpected update errors: $reportedErrors',
+            );
+            expect(bootstrap.catalogDatabaseHandle!.generation, greaterThan(0));
+            expect(identical(bootstrap.catalogDatabase, initialDb), isFalse);
+          },
         );
       },
     );

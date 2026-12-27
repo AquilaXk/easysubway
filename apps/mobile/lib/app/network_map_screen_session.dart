@@ -25,10 +25,9 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
 
   void _exitSearchMode() {
     _searchQueryController.clear();
+    _searchMode = false;
     if (mounted) {
-      _updateState(() => _searchMode = false);
-    } else {
-      _searchMode = false;
+      _updateState(() {});
     }
     widget.onStationSearchClosed?.call();
   }
@@ -140,29 +139,6 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
     _openNearbyStationPanel(match, preferredLine: preferredLine);
   }
 
-  /// 검색 모드일 때만 세션을 만든다. 세션이 검색 상태를 소유하므로 모드 진입
-  /// 시 mount·모드 이탈 시 unmount되며, 세션의 initState가 최근 검색어 로드와
-  /// 디바운스 구독을 처리한다.
-  Widget? _buildSearchBody() {
-    if (!_searchMode) {
-      return null;
-    }
-    final searchRepository = _effectiveStationSearchRepository;
-    if (searchRepository == null) {
-      return null;
-    }
-    return NetworkMapSearchSession(
-      key: _searchSessionKey,
-      onResultFocus: _focusStationFromSearch,
-      searchQueryController: _searchQueryController,
-      stationSearchRepository: searchRepository,
-      searchHistoryRepository: widget.searchHistoryRepository,
-      favoriteRepository: widget.favoriteRepository,
-      routeDraftController: widget.routeDraftController,
-      regionLabel: routeMapDisplayRegionName(_selectedRegion ?? '수도권'),
-    );
-  }
-
   Future<NetworkMapLoadResult> _loadMap(int generation) async {
     var requestedRegion = _selectedRegion;
     var restoringSavedRegion = false;
@@ -230,16 +206,10 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
     return NetworkMapLoadResult(data: data, initialViewport: viewport);
   }
 
-  Future<NetworkMapLoadResult> _loadMapForRegion(
-    String region, {
-    bool loadStoredViewport = true,
-  }) async {
+  Future<NetworkMapLoadResult> _loadMapForRegion(String region) async {
     final data = await widget.repository.getNetworkMap(region: region);
     _cacheAvailableRegionLabels(data.regions);
-    final viewport = loadStoredViewport
-        ? await _loadSavedViewport(data.selectedRegion)
-        : null;
-    return NetworkMapLoadResult(data: data, initialViewport: viewport);
+    return NetworkMapLoadResult(data: data, initialViewport: null);
   }
 
   void _handleEscapeShortcut() {

@@ -1,11 +1,15 @@
 import 'package:easysubway_mobile/app/app_dependencies.dart';
 import 'package:easysubway_mobile/app/app_dependencies_scope.dart';
 import 'package:easysubway_mobile/app/home_screen.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/navigation/app_deep_link.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
+import 'package:easysubway_mobile/features/favorites/presentation/favorite_home_screen.dart';
 import 'package:easysubway_mobile/features/home_widget/home_widget_link_handler.dart';
+import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
+import 'package:easysubway_mobile/features/support/support_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,9 +41,47 @@ class _StubStationRepo implements StationSearchRepository {
   }) async => const [];
 }
 
+class _NoopSupportAccessLauncher implements SupportAccessLauncher {
+  const _NoopSupportAccessLauncher();
+
+  @override
+  Future<bool> open(Uri uri) async => false;
+}
+
+class _StubFavoriteStationRepo implements FavoriteStationRepository {
+  @override
+  Future<List<FavoriteStation>> listFavoriteStations() async => const [];
+
+  @override
+  Future<FavoriteStation> saveFavoriteStation(
+    String stationId, {
+    String? lineId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> removeFavoriteStation(String stationId, {String? lineId}) =>
+      throw UnimplementedError();
+}
+
+class _StubNetworkMapRepo implements NetworkMapRepository {
+  @override
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
+    return const NetworkMapData(
+      regions: [NetworkMapRegion(name: '수도권')],
+      selectedRegion: '수도권',
+      lines: [],
+      stations: [],
+      edges: [],
+      positionSources: [],
+    );
+  }
+}
+
 AppDependencies _makeDeps() => AppDependencies.resolve(
   repository: _StubStationRepo(),
   reportRepository: const UnavailableFacilityReportRepository(),
+  favoriteRepository: _StubFavoriteStationRepo(),
+  networkMapRepository: _StubNetworkMapRepo(),
   enablePushNotifications: false,
 );
 
@@ -193,5 +235,45 @@ void main() {
       HomeTab.saved,
       HomeTab.more,
     ]);
+  });
+
+  testWidgets('PopScope returns from HomeTab.saved back to map tab', (
+    tester,
+  ) async {
+    final deps = _makeDeps();
+    addTearDown(deps.close);
+
+    await tester.pumpWidget(
+      AppDependenciesScope(
+        dependencies: deps,
+        child: MaterialApp(
+          locale: const Locale('ko'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: HomeScreen(
+            supportAccessInfo: const SupportAccessInfo.fromEnvironment(),
+            supportAccessLauncher: const _NoopSupportAccessLauncher(),
+            onUserDataDeleted: null,
+            onMobilityProfileChanged: null,
+            onViewPreferencesChanged: (_) async {},
+            recentRoutesFuture: Future.value(const []),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('networkMapMenuButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('networkMapMenuSavedButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FavoriteHomeScreen), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FavoriteHomeScreen), findsNothing);
+    expect(find.byKey(const Key('networkMapScreen')), findsOneWidget);
   });
 }

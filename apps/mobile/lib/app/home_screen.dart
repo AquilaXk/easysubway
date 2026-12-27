@@ -360,11 +360,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     void openPreviousTabOrHome() {
       final previous = _previousTab;
       setState(() {
-        if (previous != null && previous != _selectedTab) {
-          _selectedTab = previous;
-        } else {
-          _selectedTab = HomeTab.map;
-        }
+        _selectedTab = (previous != null && previous != _selectedTab)
+            ? previous
+            : HomeTab.map;
       });
     }
 
