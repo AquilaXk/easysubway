@@ -6,6 +6,7 @@ import com.easysubway.ads.application.service.AdService;
 import com.easysubway.ads.domain.AdCreative;
 import com.easysubway.ads.domain.AdEventType;
 import com.easysubway.common.error.InvalidRequestException;
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -18,7 +19,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,18 +29,9 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("PostgreSQL 광고 소재 저장소")
 class JdbcAdRepositoryContainerTest {
-
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
 
 	@Test
 	@DisplayName("V47 schema에서 소재 upsert·활성 전환·기간 겹침 조회가 동작한다")
@@ -377,16 +368,7 @@ class JdbcAdRepositoryContainerTest {
 	}
 
 	private DriverManagerDataSource migratedDataSource() {
-		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword());
-		Flyway.configure()
-			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
+		var dataSource = SharedPostgresTestContainer.migratedDataSource();
 		var jdbcTemplate = new JdbcTemplate(dataSource);
 		jdbcTemplate.update("DELETE FROM ad_event_daily");
 		jdbcTemplate.update("DELETE FROM ad_creatives");

@@ -3,39 +3,23 @@ package com.easysubway.collection.adapter.out.idgnr;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easysubway.collection.application.port.out.GenerateCollectionRunIdPort;
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-@Testcontainers
 @DisplayName("PostgreSQL 수집 run ID control-plane 발번")
 class CollectionControlPlaneEgovPostgresTest {
-
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
 
 	@Test
 	@DisplayName("fdl-idgnr는 운영 migration의 ids 행에서 연속 run ID를 발급한다")
 	void issuesIncrementingIdsFromMigratedPostgresqlTable() {
-		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+		var dataSource = SharedPostgresTestContainer.migratedDataSource();
+		new JdbcTemplate(dataSource).update(
+			"UPDATE ids SET next_id = 1 WHERE table_name = 'DATA_COLLECTION_RUN'"
 		);
-		Flyway.configure()
-			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
 
 		try (var context = new AnnotationConfigApplicationContext()) {
 			context.registerBean(DataSource.class, () -> dataSource);

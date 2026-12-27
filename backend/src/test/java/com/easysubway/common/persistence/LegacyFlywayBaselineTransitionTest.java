@@ -31,11 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("reviewed legacy V1 one-shot baseline")
 class LegacyFlywayBaselineTransitionTest {
 
@@ -43,10 +39,15 @@ class LegacyFlywayBaselineTransitionTest {
 	private static final String SOURCE_SHA = "d8988d6508aebb0df334e8cbc34adc8adb90712b";
 	private static final String ACTOR_SHA = "a".repeat(64);
 	private static final String BACKUP_SHA = "b".repeat(64);
+	private static final String DATABASE_NAME = "legacy_flyway_baseline_test";
 
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
+	private static PostgreSQLContainer<?> postgres() {
+		return SharedPostgresTestContainer.container();
+	}
+
+	private static String jdbcUrl() {
+		return SharedPostgresTestContainer.isolatedDatabaseUrl(DATABASE_NAME);
+	}
 
 	@BeforeEach
 	void resetPublicSchema() throws SQLException {
@@ -89,10 +90,10 @@ class LegacyFlywayBaselineTransitionTest {
 		assertThat(evidence)
 			.contains("\"status\":\"SUCCESS\"", "\"reason\":\"BASELINED\"", "\"credentialRedacted\":true")
 			.doesNotContain(
-				POSTGRES.getJdbcUrl(),
-				POSTGRES.getUsername(),
-				POSTGRES.getPassword(),
-				POSTGRES.getDatabaseName(),
+				jdbcUrl(),
+				postgres().getUsername(),
+				postgres().getPassword(),
+				DATABASE_NAME,
 				"favorite_stations",
 				"Exception",
 				" at "
@@ -108,8 +109,8 @@ class LegacyFlywayBaselineTransitionTest {
 		try {
 			var credentials = new LegacyFlywayBaselineTransition.DatabaseCredentials(
 				driver.url(),
-				POSTGRES.getUsername(),
-				POSTGRES.getPassword()
+				postgres().getUsername(),
+				postgres().getPassword()
 			);
 			var policy = policy();
 			var result = LegacyFlywayBaselineTransition.execute(
@@ -327,7 +328,7 @@ class LegacyFlywayBaselineTransitionTest {
 		assertThat(successEvidence.lines()).hasSize(1);
 		assertThat(successEvidence)
 			.contains("\"status\":\"SUCCESS\"", "\"reason\":\"BASELINED\"")
-			.doesNotContain(POSTGRES.getJdbcUrl(), POSTGRES.getPassword(), "Flyway", "Exception", " at ");
+			.doesNotContain(jdbcUrl(), postgres().getPassword(), "Flyway", "Exception", " at ");
 	}
 
 	@Test
@@ -407,9 +408,9 @@ class LegacyFlywayBaselineTransitionTest {
 
 	private LegacyFlywayBaselineTransition.DatabaseCredentials credentials() {
 		return new LegacyFlywayBaselineTransition.DatabaseCredentials(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+			jdbcUrl(),
+			postgres().getUsername(),
+			postgres().getPassword()
 		);
 	}
 
@@ -429,9 +430,9 @@ class LegacyFlywayBaselineTransitionTest {
 
 	private Map<String, String> commandEnvironment(String targetIdentity) {
 		var environment = new LinkedHashMap<String, String>();
-		environment.put("EASYSUBWAY_DATASOURCE_URL", POSTGRES.getJdbcUrl());
-		environment.put("EASYSUBWAY_DATASOURCE_USERNAME", POSTGRES.getUsername());
-		environment.put("EASYSUBWAY_DATASOURCE_PASSWORD", POSTGRES.getPassword());
+		environment.put("EASYSUBWAY_DATASOURCE_URL", jdbcUrl());
+		environment.put("EASYSUBWAY_DATASOURCE_USERNAME", postgres().getUsername());
+		environment.put("EASYSUBWAY_DATASOURCE_PASSWORD", postgres().getPassword());
 		environment.put("EASYSUBWAY_BASELINE_ENVIRONMENT", "prod");
 		environment.put("EASYSUBWAY_BASELINE_ACTION", "BASELINE_REVIEWED_LEGACY_V1");
 		environment.put("EASYSUBWAY_BASELINE_OPERATION_ID", "018f6d8e-7b6c-4f5a-9d8c-7a6b5c4d3e2f");
@@ -497,7 +498,7 @@ class LegacyFlywayBaselineTransitionTest {
 
 	private void migrateV1() {
 		Flyway.configure()
-			.dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+			.dataSource(jdbcUrl(), postgres().getUsername(), postgres().getPassword())
 			.schemas("public")
 			.defaultSchema("public")
 			.createSchemas(false)
@@ -540,7 +541,7 @@ class LegacyFlywayBaselineTransitionTest {
 	}
 
 	private Connection connection() throws SQLException {
-		return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+		return DriverManager.getConnection(jdbcUrl(), postgres().getUsername(), postgres().getPassword());
 	}
 
 	private static final class SingleUseDriver implements Driver {
@@ -560,7 +561,7 @@ class LegacyFlywayBaselineTransitionTest {
 		public Connection connect(String url, Properties info) throws SQLException {
 			if (!acceptsURL(url)) return null;
 			if (connectionCount.incrementAndGet() != 1) throw new SQLException("second target connection rejected");
-			return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			return DriverManager.getConnection(jdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		}
 
 		@Override

@@ -38,25 +38,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("운영 스키마 Flyway migration")
 class DatabaseMigrationContainerTest {
 
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
+	private static PostgreSQLContainer<?> postgres() {
+		return SharedPostgresTestContainer.container();
+	}
 
 	@Test
 	@DisplayName("운영 migration은 history가 없는 non-empty schema를 자동 baseline하지 않는다")
 	void releaseProfilesRejectNonEmptySchemaWithoutHistory() {
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+			postgres().getJdbcUrl(),
+			postgres().getUsername(),
+			postgres().getPassword()
 		);
 		String schema = "flyway_no_implicit_baseline_" + System.nanoTime();
 		var jdbcTemplate = new JdbcTemplate(dataSource);
@@ -85,9 +81,9 @@ class DatabaseMigrationContainerTest {
 	@DisplayName("깨끗한 PostgreSQL DB는 versioned migration만으로 핵심 운영 테이블과 제약을 만든다")
 	void flywayMigratesCleanPostgresqlSchema() {
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+			SharedPostgresTestContainer.isolatedDatabaseUrl("database_migration_clean_test"),
+			postgres().getUsername(),
+			postgres().getPassword()
 		);
 		var flyway = flyway(dataSource, "classpath:db/migration/postgresql", null).load();
 
@@ -135,17 +131,21 @@ class DatabaseMigrationContainerTest {
 				"facility_operational_status",
 				"facility_status_feed_heartbeat"
 			);
-		assertThat(successfulMigrationVersions(jdbcTemplate)).contains("1", "14", "16", "17", "18", "19", "20", "21", "22", "23", "25", "26", "48", "51", "52", "53", "54", "55", "56", "57", "59", "60", "61", "65", "70", "75", "76", "77", "78");
+		assertThat(successfulMigrationVersions(jdbcTemplate)).contains("1", "14", "16", "17", "18", "19", "20", "21", "22", "23", "25", "26", "48", "51", "52", "53", "54", "55", "56", "57", "59", "60", "61", "65", "70", "75", "76", "77", "78", "96");
 		assertThat(jdbcTemplate.queryForObject("""
 			SELECT COUNT(*)
 			FROM pg_index i
 			JOIN pg_class c ON c.oid = i.indexrelid
 			JOIN pg_namespace n ON n.oid = c.relnamespace
-			WHERE c.relname IN ('uq_data_source_snapshots_previous_child', 'uq_data_source_snapshots_source_root')
+			WHERE c.relname IN (
+					'uq_data_source_snapshots_previous_child',
+					'uq_data_source_snapshots_source_root',
+					'idx_facility_reports_privacy_purge'
+				)
 				AND n.nspname = 'public'
 				AND i.indisvalid = TRUE
 				AND i.indisready = TRUE
-			""", Integer.class)).isEqualTo(2);
+			""", Integer.class)).isEqualTo(3);
 		assertAdPlacementsSeeded(jdbcTemplate);
 		assertThat(foreignKeyNames(jdbcTemplate))
 			.contains(
@@ -240,7 +240,7 @@ class DatabaseMigrationContainerTest {
 	void postgresqlKeywordSearchTrigramAndNormalizedMappingSchema() {
 		String schema = "query_trgm_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		flyway(dataSource, "classpath:db/migration/postgresql", schema)
 			.target(MigrationVersion.fromVersion("85"))
 			.load()
@@ -258,9 +258,9 @@ class DatabaseMigrationContainerTest {
 		assertPostgresqlNormalizedMappingColumns(jdbcTemplate, schema);
 
 		try (var scoped = new HikariDataSource()) {
-			scoped.setJdbcUrl(POSTGRES.getJdbcUrl());
-			scoped.setUsername(POSTGRES.getUsername());
-			scoped.setPassword(POSTGRES.getPassword());
+			scoped.setJdbcUrl(postgres().getJdbcUrl());
+			scoped.setUsername(postgres().getUsername());
+			scoped.setPassword(postgres().getPassword());
 			scoped.setSchema(schema);
 			var scopedJdbc = new JdbcTemplate(scoped);
 			seedNormalizedMappingRows(scopedJdbc);
@@ -376,7 +376,7 @@ class DatabaseMigrationContainerTest {
 	void postgresqlV91CreatesFailedPushOutboxPartialIndex() {
 		String schema = "push_outbox_failed_index_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		flyway(dataSource, "classpath:db/migration/postgresql", schema)
 			.target(MigrationVersion.fromVersion("90"))
 			.load()
@@ -412,7 +412,7 @@ class DatabaseMigrationContainerTest {
 	void postgresqlV92DropsWrongUserActivityIndex() {
 		String schema = "user_activity_wrong_index_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		flyway(dataSource, "classpath:db/migration/postgresql", schema)
 			.target(MigrationVersion.fromVersion("91"))
 			.load()
@@ -453,7 +453,7 @@ class DatabaseMigrationContainerTest {
 	void postgresqlV93ReplacesServiceNoticeIndexWithPartialIndex() {
 		String schema = "service_notice_partial_index_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		flyway(dataSource, "classpath:db/migration/postgresql", schema)
 			.target(MigrationVersion.fromVersion("91"))
 			.load()
@@ -504,7 +504,7 @@ class DatabaseMigrationContainerTest {
 	void postgresqlV94AndV95AddExpiresAtAndPerformanceIndexes() {
 		String schema = "perf_operational_indexes_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		flyway(dataSource, "classpath:db/migration/postgresql", schema)
 			.target(MigrationVersion.fromVersion("93"))
 			.load()
@@ -575,12 +575,12 @@ class DatabaseMigrationContainerTest {
 	void postgresqlCallbackReplayIsIdempotentInsideTransaction() {
 		String schema = "datapack_callback_replay_" + System.nanoTime();
 		var migrationDataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		migrate(migrationDataSource, "classpath:db/migration/postgresql", schema);
 		try (var dataSource = new HikariDataSource()) {
-			dataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
-			dataSource.setUsername(POSTGRES.getUsername());
-			dataSource.setPassword(POSTGRES.getPassword());
+			dataSource.setJdbcUrl(postgres().getJdbcUrl());
+			dataSource.setUsername(postgres().getUsername());
+			dataSource.setPassword(postgres().getPassword());
 			dataSource.setSchema(schema);
 			var jdbcTemplate = new JdbcTemplate(dataSource);
 			var repository = new JdbcDatapackReleaseDeliveryRepository(jdbcTemplate);
@@ -604,12 +604,12 @@ class DatabaseMigrationContainerTest {
 	void postgresqlTrainSearchCacheCoordinatesLeaseAndQuota() throws Exception {
 		String schema = "train_search_cache_" + System.nanoTime();
 		var migrationDataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		migrate(migrationDataSource, "classpath:db/migration/postgresql", schema);
 		try (var dataSource = new HikariDataSource()) {
-			dataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
-			dataSource.setUsername(POSTGRES.getUsername());
-			dataSource.setPassword(POSTGRES.getPassword());
+			dataSource.setJdbcUrl(postgres().getJdbcUrl());
+			dataSource.setUsername(postgres().getUsername());
+			dataSource.setPassword(postgres().getPassword());
 			dataSource.setSchema(schema);
 			var target = new JdbcTrainSearchCache(dataSource);
 			var factory = new ProxyFactory(target);
@@ -673,7 +673,7 @@ class DatabaseMigrationContainerTest {
 	void postgresqlV64ReplacesRetryArtifactAndGuardsRunningSource() {
 		String schema = "batch_run_v64_retry_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
 		flyway(dataSource, "classpath:db/migration/postgresql", schema)
 			.target(MigrationVersion.fromVersion("63"))
 			.load()
@@ -700,9 +700,9 @@ class DatabaseMigrationContainerTest {
 		)).isInstanceOf(DataAccessException.class);
 
 		try (var scopedDataSource = new HikariDataSource()) {
-			scopedDataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
-			scopedDataSource.setUsername(POSTGRES.getUsername());
-			scopedDataSource.setPassword(POSTGRES.getPassword());
+			scopedDataSource.setJdbcUrl(postgres().getJdbcUrl());
+			scopedDataSource.setUsername(postgres().getUsername());
+			scopedDataSource.setPassword(postgres().getPassword());
 			scopedDataSource.setSchema(schema);
 			var scopedJdbc = new JdbcTemplate(scopedDataSource);
 			var repository = new JdbcDataCollectionRunRepository(scopedDataSource);
@@ -791,9 +791,9 @@ class DatabaseMigrationContainerTest {
 	void postgresqlAdPlacementSeedPreservesExistingRow() {
 		String schema = "ad_seed_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+			postgres().getJdbcUrl(),
+			postgres().getUsername(),
+			postgres().getPassword()
 		);
 		migrateToV47(dataSource, "classpath:db/migration/postgresql", schema);
 		var jdbcTemplate = new JdbcTemplate(dataSource);
@@ -825,9 +825,9 @@ class DatabaseMigrationContainerTest {
 	void postgresqlV51PurgesOnlyUnreferencedRouteSearchResults() {
 		String schema = "route_purge_" + System.nanoTime();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+			postgres().getJdbcUrl(),
+			postgres().getUsername(),
+			postgres().getPassword()
 		);
 		migrateToV50(dataSource, "classpath:db/migration/postgresql", schema);
 		var jdbcTemplate = new JdbcTemplate(dataSource);

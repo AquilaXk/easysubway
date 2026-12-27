@@ -3,6 +3,7 @@ package com.easysubway.transit.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.AdminVerifiedResult;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedApplyResult;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedObservation;
@@ -36,11 +37,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @Execution(ExecutionMode.SAME_THREAD)
 @DisplayName("PostgreSQL 시설 운영 상태 저장소(V76)")
 class JdbcFacilityOperationalStatusRepositoryContainerTest {
@@ -54,14 +51,14 @@ class JdbcFacilityOperationalStatusRepositoryContainerTest {
 	private static final Instant FEED_BEFORE_ADMIN_AT = Instant.parse("2026-09-30T01:00:10Z");
 	private static final Duration WAIT = Duration.ofSeconds(10);
 
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
+	private static PostgreSQLContainer<?> postgres() {
+		return SharedPostgresTestContainer.container();
+	}
 
 	@BeforeAll
 	static void createSchemaOnce() {
 		var adminDataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword()
 		);
 		new JdbcTemplate(adminDataSource).execute("CREATE SCHEMA IF NOT EXISTS " + SCHEMA);
 		try (var dataSource = dataSource()) {
@@ -281,9 +278,9 @@ class JdbcFacilityOperationalStatusRepositoryContainerTest {
 
 	private static HikariDataSource dataSource() {
 		var dataSource = new HikariDataSource();
-		dataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
-		dataSource.setUsername(POSTGRES.getUsername());
-		dataSource.setPassword(POSTGRES.getPassword());
+		dataSource.setJdbcUrl(postgres().getJdbcUrl());
+		dataSource.setUsername(postgres().getUsername());
+		dataSource.setPassword(postgres().getPassword());
 		dataSource.setSchema(SCHEMA);
 		return dataSource;
 	}

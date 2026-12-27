@@ -3,6 +3,7 @@ package com.easysubway.transit.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import com.easysubway.transit.domain.AccessibilityFacility;
 import com.easysubway.transit.domain.AccessibilityFacilityStatus;
 import com.easysubway.transit.domain.AccessibilityFacilityType;
@@ -35,25 +36,21 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @Execution(ExecutionMode.SAME_THREAD)
 @DisplayName("PostgreSQL 도시철도 마스터 override 저장소")
 class JdbcTransitMasterOverrideRepositoryContainerTest {
 
 	private static final String SCHEMA = "transit_override_container";
 
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
+	private static PostgreSQLContainer<?> postgres() {
+		return SharedPostgresTestContainer.container();
+	}
 
 	@BeforeAll
 	static void createOverrideSchemaOnce() {
 		var adminDataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword()
 		);
 		new JdbcTemplate(adminDataSource).execute("CREATE SCHEMA IF NOT EXISTS " + SCHEMA);
 		try (var dataSource = dataSource(SCHEMA)) {
@@ -341,9 +338,9 @@ class JdbcTransitMasterOverrideRepositoryContainerTest {
 
 	private static HikariDataSource dataSource(String schema) {
 		var dataSource = new HikariDataSource();
-		dataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
-		dataSource.setUsername(POSTGRES.getUsername());
-		dataSource.setPassword(POSTGRES.getPassword());
+		dataSource.setJdbcUrl(postgres().getJdbcUrl());
+		dataSource.setUsername(postgres().getUsername());
+		dataSource.setPassword(postgres().getPassword());
 		dataSource.setSchema(schema);
 		dataSource.addDataSourceProperty("options", "-c lock_timeout=5000 -c statement_timeout=8000");
 		return dataSource;

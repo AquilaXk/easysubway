@@ -2,6 +2,7 @@ package com.easysubway.notification.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import com.easysubway.notification.domain.DevicePlatform;
 import com.easysubway.notification.domain.PushNotification;
 import com.easysubway.notification.domain.PushNotificationStatus;
@@ -17,7 +18,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,34 +28,15 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("PostgreSQL 푸시 알림 outbox 저장소")
 class JdbcPushNotificationOutboxRepositoryContainerTest {
-
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
 
 	private static DriverManagerDataSource sharedDataSource;
 
 	@BeforeAll
 	static void migrateOnce() {
-		sharedDataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
-		);
-		Flyway.configure()
-			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(sharedDataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
+		sharedDataSource = SharedPostgresTestContainer.migratedDataSource();
 	}
 
 	@BeforeEach
@@ -93,10 +74,11 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 	@Test
 	@DisplayName("PostgreSQL reWriteBatchedInserts=true 환경에서 배치 저장은 unnest CTE 단일 왕복으로 처리해 불필요한 IN 재조회를 없앤다")
 	void savePendingPushNotificationsIfAbsentUsesSingleRoundTripUnnestUnderReWriteBatchedInserts() {
+		var container = SharedPostgresTestContainer.container();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+			container.getJdbcUrl(),
+			container.getUsername(),
+			container.getPassword()
 		);
 		var properties = new Properties();
 		properties.setProperty("reWriteBatchedInserts", "true");

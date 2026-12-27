@@ -47,44 +47,22 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("Wave 2B PostgreSQL ON CONFLICT 트랜잭션 안전성 및 대시보드 JSONB 투영")
 class Wave2bPostgresOnConflictContainerTest {
-
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
 
 	private static DataSource dataSource;
 
 	@BeforeAll
 	static void migrateSchema() {
-		dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
-		);
-		Flyway.configure()
-			.configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
+		dataSource = SharedPostgresTestContainer.migratedDataSource();
 	}
 
 	@Test

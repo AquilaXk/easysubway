@@ -2,42 +2,26 @@ package com.easysubway.datapack.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import com.easysubway.datapack.domain.DataSourceSnapshot;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("PostgreSQL 데이터팩 source snapshot 저장소")
 class JdbcDataSourceSnapshotRepositoryContainerTest {
-
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
 
 	@Test
 	@DisplayName("후속 snapshot의 structured diff를 JSONB로 저장하고 재생한다")
 	void savesStructuredDiffAsPostgresqlJsonb() {
-		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+		var dataSource = SharedPostgresTestContainer.migratedDataSource();
+		new JdbcTemplate(dataSource).update(
+			"DELETE FROM data_source_snapshots WHERE snapshot_id IN ('snapshot-a-2', 'snapshot-a-1')"
 		);
-		Flyway.configure()
-			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
 		var repository = new JdbcDataSourceSnapshotRepository(dataSource);
 		var root = snapshot("snapshot-a-1", null, null, null, 1);
 		var child = snapshot(
@@ -58,17 +42,10 @@ class JdbcDataSourceSnapshotRepositoryContainerTest {
 	@Test
 	@DisplayName("트랜잭션 내부 automation status와 snapshot 반복 저장이 PostgreSQL 25P02 없이 동작한다")
 	void updatesAutomationStatusAndSnapshotInsideSinglePostgresTransaction() {
-		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
-		);
-		Flyway.configure()
-			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(dataSource)
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
+		var dataSource = SharedPostgresTestContainer.migratedDataSource();
+		var jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("DELETE FROM data_source_snapshots WHERE snapshot_id = 'snapshot-tx-1'");
+		jdbc.update("DELETE FROM datapack_automation_status");
 		var snapshotRepository = new JdbcDataSourceSnapshotRepository(dataSource);
 		var statusRepository = new JdbcAutomationStatusRepository(dataSource);
 		var txTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));

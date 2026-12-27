@@ -13,17 +13,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("reviewed legacy V1 schema fingerprint")
 class LegacySchemaFingerprintTest {
 
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
+	private static final String DATABASE_NAME = "legacy_schema_fingerprint_test";
+
+	private static PostgreSQLContainer<?> postgres() {
+		return SharedPostgresTestContainer.container();
+	}
+
+	private static String jdbcUrl() {
+		return SharedPostgresTestContainer.isolatedDatabaseUrl(DATABASE_NAME);
+	}
 
 	@BeforeEach
 	void resetPublicSchema() throws SQLException {
@@ -114,13 +116,13 @@ class LegacySchemaFingerprintTest {
 			var identity = LegacySchemaFingerprint.databaseIdentity(connection, "public");
 			assertThat(identity.postgresMajor()).isEqualTo(16);
 			assertThat(identity.sha256()).matches("[a-f0-9]{64}");
-			assertThat(identity.sha256()).doesNotContain(POSTGRES.getDatabaseName(), POSTGRES.getUsername());
+			assertThat(identity.sha256()).doesNotContain(DATABASE_NAME, postgres().getUsername());
 		}
 	}
 
 	private void migrateV1() {
 		Flyway.configure()
-			.dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+			.dataSource(jdbcUrl(), postgres().getUsername(), postgres().getPassword())
 			.schemas("public")
 			.defaultSchema("public")
 			.createSchemas(false)
@@ -131,6 +133,6 @@ class LegacySchemaFingerprintTest {
 	}
 
 	private Connection connection() throws SQLException {
-		return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+		return DriverManager.getConnection(jdbcUrl(), postgres().getUsername(), postgres().getPassword());
 	}
 }

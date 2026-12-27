@@ -10,6 +10,7 @@ import com.easysubway.admin.audit.application.service.AdminAuditWriter;
 import com.easysubway.admin.audit.domain.AdminAuditEvent;
 import com.easysubway.admin.audit.domain.AdminAuditEventType;
 import com.easysubway.admin.audit.domain.AdminAuditOutcome;
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import com.easysubway.transit.adapter.in.web.FacilityOperationalStatusAdminPageController.VerificationForm;
 import com.easysubway.transit.adapter.out.persistence.JdbcFacilityOperationalStatusRepository;
 import com.easysubway.transit.application.port.out.LoadBundleElevatorFacilitiesPort.BundleElevatorFacility;
@@ -21,7 +22,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -29,7 +29,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +41,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -53,16 +51,12 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 /**
  * 관리자 확인 기록의 트랜잭션 경로(컨트롤러 {@code @Transactional} → 상태 저장소 → JDBC 감사 기록)를 PostgreSQL에서 그대로
  * 돌린다(#442). H2는 중복 키 오류 뒤에도 트랜잭션을 계속 쓸 수 있어, 첫 기록이 겹칠 때 PostgreSQL에서만 드러나는
  * 문제(트랜잭션 중단 후 감사 기록 실패)를 H2 테스트로는 볼 수 없다.
  */
-@Testcontainers
 @Execution(ExecutionMode.SAME_THREAD)
 @DisplayName("PostgreSQL 관리자 엘리베이터 가동 상태 확인 기록 트랜잭션")
 class FacilityOperationalStatusAdminPageControllerContainerTest {
@@ -71,21 +65,16 @@ class FacilityOperationalStatusAdminPageControllerContainerTest {
 	private static final String VIEW = "admin/reports/elevator-status";
 	private static final Duration WAIT = Duration.ofSeconds(10);
 
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
+	private static PostgreSQLContainer<?> postgres() {
+		return SharedPostgresTestContainer.container();
+	}
 
 	private AnnotationConfigApplicationContext context;
 	private JdbcTemplate jdbcTemplate;
 
 	@BeforeAll
 	static void migrate() {
-		Flyway.configure()
-			.configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
-			.dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-			.locations("classpath:db/migration/postgresql")
-			.load()
-			.migrate();
+		SharedPostgresTestContainer.ensureDefaultSchemaMigrated();
 	}
 
 	@BeforeEach
@@ -190,9 +179,9 @@ class FacilityOperationalStatusAdminPageControllerContainerTest {
 		@Bean(destroyMethod = "close")
 		HikariDataSource dataSource() {
 			var dataSource = new HikariDataSource();
-			dataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
-			dataSource.setUsername(POSTGRES.getUsername());
-			dataSource.setPassword(POSTGRES.getPassword());
+			dataSource.setJdbcUrl(postgres().getJdbcUrl());
+			dataSource.setUsername(postgres().getUsername());
+			dataSource.setPassword(postgres().getPassword());
 			dataSource.setMaximumPoolSize(4);
 			return dataSource;
 		}

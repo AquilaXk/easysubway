@@ -2,6 +2,7 @@ package com.easysubway.realtime.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.easysubway.common.persistence.SharedPostgresTestContainer;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -9,27 +10,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-@Testcontainers
 @DisplayName("실시간 provider mapping seed PostgreSQL 컨테이너 회귀")
 class RealtimeMappingSeedPostgresContainerTest {
-
-	@Container
-	private static final PostgreSQLContainer<?> POSTGRES =
-		new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
 
 	private static JdbcTemplate jdbcTemplate;
 
 	@BeforeAll
 	static void migrateSchema() {
+		var container = SharedPostgresTestContainer.container();
 		var dataSource = new DriverManagerDataSource(
-			POSTGRES.getJdbcUrl(),
-			POSTGRES.getUsername(),
-			POSTGRES.getPassword()
+			SharedPostgresTestContainer.isolatedDatabaseUrl("realtime_mapping_seed_test"),
+			container.getUsername(),
+			container.getPassword()
 		);
 		Flyway.configure()
 			.configuration(Map.of("flyway.postgresql.transactional.lock", "false"))
