@@ -123,12 +123,18 @@ jobs:
           ALERTMANAGER_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/alertmanager.local.yml" "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
           LOKI_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/loki/loki.yml" | awk '{print $1}')"
           GRAFANA_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/prometheus.yml" "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/loki.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          GRAFANA_DASHBOARDS_SHA="$(sha256sum \
+            "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/dashboards/dashboards-k3s.yml" \
+            "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/dashboards/json/error-ops.json" \
+            "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/dashboards/json/homeserver-ops.json" \
+            "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/dashboards/json/journey-latency-slo.json" \
+            | awk '{print $1}' | sha256sum | awk '{print $1}')"
           ALLOY_SHA="$(sha256sum "${K8S_SRC}/alloy.river" | awk '{print $1}')"
           echo "OBSERVABILITY_COMMIT=${OBSERVABILITY_COMMIT}" >> "${GITHUB_ENV}"
           if [[ "${MODE}" == "PREVIEW" ]]; then
-            python3 - "${OBSERVABILITY_COMMIT}" "${PROMETHEUS_SHA}" "${ALERTMANAGER_SHA}" "${LOKI_SHA}" "${GRAFANA_SHA}" "${ALLOY_SHA}" > "${RUNNER_TEMP}/observability-result.json" <<'PY'
+            python3 - "${OBSERVABILITY_COMMIT}" "${PROMETHEUS_SHA}" "${ALERTMANAGER_SHA}" "${LOKI_SHA}" "${GRAFANA_SHA}" "${GRAFANA_DASHBOARDS_SHA}" "${ALLOY_SHA}" > "${RUNNER_TEMP}/observability-result.json" <<'PY'
           import json, sys
-          commit, prom, am, loki, grafana, alloy = sys.argv[1:7]
+          commit, prom, am, loki, grafana, grafana_dashboards, alloy = sys.argv[1:8]
           print(json.dumps({
               "schemaVersion": "HOMESERVER_K3S_OBSERVABILITY_PREVIEW_RECEIPT_V1",
               "runtime": "homeserver-k3s",
@@ -140,6 +146,7 @@ jobs:
                   "alertmanagerConfigSha256": am,
                   "lokiConfigSha256": loki,
                   "grafanaDatasourcesSha256": grafana,
+                  "grafanaDashboardsSha256": grafana_dashboards,
                   "alloyConfigSha256": alloy,
               },
           }, indent=2))
@@ -253,6 +260,8 @@ jobs:
             infra/alertmanager \
             infra/loki \
             infra/grafana | tar -x -C "${OBS_STAGE}"
+          mkdir -p "${OBS_STAGE}/tools/deploy/lib"
+          git -C "${HOME_APP_DIR}/repo" show "${TOOL_SHA}:tools/deploy/lib/inspect-alertmanager-receiver.py" > "${OBS_STAGE}/tools/deploy/lib/inspect-alertmanager-receiver.py"
           git -C "${HOME_APP_DIR}/repo" show "${TOOL_SHA}:tools/deploy/homeserver-k8s-observability-deploy.sh" > "${OBS_STAGE}/homeserver-k8s-observability-deploy.sh"
           HOME_APP_DIR="${HOME_APP_DIR}" \
           REPO_DIR="${OBS_STAGE}" \

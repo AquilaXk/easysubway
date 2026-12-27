@@ -1,0 +1,209 @@
+{
+  "uid": "easysubway-homeserver-ops",
+  "title": "Homeserver Operations",
+  "tags": ["easysubway", "homeserver", "k3s", "ops"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Backup Freshness Age (hours since last verified success)",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 24 },
+              { "color": "red", "value": 36 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(time() - max by (target) (easysubway_backup_last_success_timestamp_seconds{job=\"homeserver_backup_metrics\"})) / 3600",
+          "legendFormat": "{{target}}",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Cloudflared Tunnel HA Connections",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "green", "value": 2 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(cloudflared_tunnel_ha_connections{job=\"cloudflared_metrics\"})",
+          "legendFormat": "ha_connections",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "MinIO Drive & Datapack Bucket Usage",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(minio_node_drive_used_bytes{job=\"minio_cluster_metrics\"} / (minio_node_drive_total_bytes{job=\"minio_cluster_metrics\"} > 0))",
+          "legendFormat": "drive usage ratio",
+          "editorMode": "code",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(minio_bucket_usage_total_bytes{job=\"minio_bucket_metrics\",bucket=\"easysubway-datapacks\"}) / (40 * 1024 * 1024 * 1024)",
+          "legendFormat": "datapacks vs 40GiB plan",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Cloudflared & MinIO Error Rates",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(cloudflared_tunnel_request_errors{job=\"cloudflared_metrics\"}[5m]))",
+          "legendFormat": "cloudflared proxy errors/s",
+          "editorMode": "code",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(cloudflared_tunnel_response_by_code{job=\"cloudflared_metrics\",status_code=~\"5..\"}[5m]))",
+          "legendFormat": "cloudflared 5xx/s",
+          "editorMode": "code",
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rate(minio_s3_requests_5xx_errors_total{job=\"minio_cluster_metrics\"}[5m]))",
+          "legendFormat": "minio s3 5xx/s",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Backend JVM Heap Utilization",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(jvm_memory_used_bytes{job=\"backend_app_metrics\",area=\"heap\"}) / (sum(jvm_memory_max_bytes{job=\"backend_app_metrics\",area=\"heap\"}) > 0)",
+          "legendFormat": "heap ratio",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Backend HikariCP Connection Pool",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (pool) (hikaricp_connections_active{job=\"backend_app_metrics\"})",
+          "legendFormat": "{{pool}} active",
+          "editorMode": "code",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (pool) (hikaricp_connections_pending{job=\"backend_app_metrics\"})",
+          "legendFormat": "{{pool}} pending",
+          "editorMode": "code",
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (pool) (hikaricp_connections_max{job=\"backend_app_metrics\"})",
+          "legendFormat": "{{pool}} max",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
+    }
+  ]
+}

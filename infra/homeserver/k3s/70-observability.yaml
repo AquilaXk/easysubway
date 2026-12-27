@@ -317,6 +317,7 @@ spec:
       labels: {app.kubernetes.io/name: grafana, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
       annotations:
         easysubway.io/grafana-datasources-sha256: "__GRAFANA_DATASOURCES_SHA256__"
+        easysubway.io/grafana-dashboards-sha256: "__GRAFANA_DASHBOARDS_SHA256__"
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -353,11 +354,18 @@ spec:
             capabilities: {drop: ["ALL"]}
           volumeMounts:
             - {name: datasources, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
+            # dashboards provider와 JSON 디렉터리를 형제 경로로 마운트해 readOnly ConfigMap 중첩 마운트(EROFS)를 방지한다.
+            - {name: dashboards-provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
+            - {name: dashboards-json, mountPath: /etc/grafana/dashboards-json, readOnly: true}
             - {name: data, mountPath: /var/lib/grafana}
             - {name: tmp, mountPath: /tmp}
       volumes:
         - name: datasources
           configMap: {name: grafana-datasources}
+        - name: dashboards-provider
+          configMap: {name: grafana-dashboards-provider}
+        - name: dashboards-json
+          configMap: {name: grafana-dashboards-json}
         - name: data
           persistentVolumeClaim: {claimName: grafana-data}
         - name: tmp

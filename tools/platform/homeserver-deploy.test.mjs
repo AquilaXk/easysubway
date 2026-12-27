@@ -529,6 +529,10 @@ test("tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256 and --check-st
       "contracts/api/journey-v3.openapi.yaml",
       "infra/alertmanager/alertmanager.local.yml",
       "infra/alertmanager/templates/email.tmpl",
+      "infra/grafana/provisioning/dashboards/dashboards-k3s.yml",
+      "infra/grafana/provisioning/dashboards/json/error-ops.json",
+      "infra/grafana/provisioning/dashboards/json/homeserver-ops.json",
+      "infra/grafana/provisioning/dashboards/json/journey-latency-slo.json",
       "infra/grafana/provisioning/datasources/loki.yml",
       "infra/grafana/provisioning/datasources/prometheus.yml",
       "infra/homeserver/journey-profile-resource-policy.json",
@@ -548,6 +552,7 @@ test("tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256 and --check-st
       "tools/deploy/compose-server-env.allowlist",
       "tools/deploy/homeserver-journey-helper.py",
       "tools/deploy/homeserver-k8s-deploy.sh",
+      "tools/deploy/lib/inspect-alertmanager-receiver.py",
       "tools/deploy/prepare-deployment-env.sh",
       "tools/deploy/rotate-homeserver-deployer-token.sh",
     ]) {

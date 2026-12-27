@@ -203,4 +203,4 @@ jobs:
 
       - name: Check Python syntax
         run: |
-          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/pycache" python3 -m py_compile tools/platform/read-staged-journey-release-tuple.py tools/platform/secure-publish-journey-release-tuple.py tools/deploy/homeserver-journey-helper.py
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/pycache" python3 -m py_compile tools/platform/read-staged-journey-release-tuple.py tools/platform/secure-publish-journey-release-tuple.py tools/deploy/homeserver-journey-helper.py tools/deploy/lib/inspect-alertmanager-receiver.py

@@ -19,6 +19,10 @@ STAGED_MANIFEST_RELPATHS=(
 	"contracts/api/journey-v3.openapi.yaml"
 	"infra/alertmanager/alertmanager.local.yml"
 	"infra/alertmanager/templates/email.tmpl"
+	"infra/grafana/provisioning/dashboards/dashboards-k3s.yml"
+	"infra/grafana/provisioning/dashboards/json/error-ops.json"
+	"infra/grafana/provisioning/dashboards/json/homeserver-ops.json"
+	"infra/grafana/provisioning/dashboards/json/journey-latency-slo.json"
 	"infra/grafana/provisioning/datasources/loki.yml"
 	"infra/grafana/provisioning/datasources/prometheus.yml"
 	"infra/homeserver/journey-profile-resource-policy.json"
@@ -38,6 +42,7 @@ STAGED_MANIFEST_RELPATHS=(
 	"tools/deploy/compose-server-env.allowlist"
 	"tools/deploy/homeserver-journey-helper.py"
 	"tools/deploy/homeserver-k8s-deploy.sh"
+	"tools/deploy/lib/inspect-alertmanager-receiver.py"
 	"tools/deploy/prepare-deployment-env.sh"
 	"tools/deploy/rotate-homeserver-deployer-token.sh"
 )
@@ -182,9 +187,10 @@ fi
 [[ -f "${KUBECONFIG}" ]] || { printf 'deployer kubeconfig missing: %s (run tools/platform/bootstrap-homeserver-k3s.sh once as root)\n' "${KUBECONFIG}" >&2; exit 2; }
 
 HELPER_PY="${REPO_DIR}/tools/deploy/homeserver-journey-helper.py"
+ALERTMANAGER_INSPECTOR_PY="${REPO_DIR}/tools/deploy/lib/inspect-alertmanager-receiver.py"
 CONTRACTS_API_DIR="${REPO_DIR}/contracts/api"
 K8S_DIR="${REPO_DIR}/infra/homeserver/k3s"
-for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/60-backup-cronjobs.yaml" "${K8S_DIR}/70-observability.yaml" "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" "${K8S_DIR}/alloy.river" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json" "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" "${REPO_DIR}/infra/loki/loki.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml"; do
+for req in "${HELPER_PY}" "${ALERTMANAGER_INSPECTOR_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/60-backup-cronjobs.yaml" "${K8S_DIR}/70-observability.yaml" "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" "${K8S_DIR}/alloy.river" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json" "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" "${REPO_DIR}/infra/loki/loki.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" "${REPO_DIR}/infra/grafana/provisioning/dashboards/dashboards-k3s.yml" "${REPO_DIR}/infra/grafana/provisioning/dashboards/json/error-ops.json" "${REPO_DIR}/infra/grafana/provisioning/dashboards/json/homeserver-ops.json" "${REPO_DIR}/infra/grafana/provisioning/dashboards/json/journey-latency-slo.json"; do
 	[[ -f "${req}" ]] || { printf 'required deploy file not found: %s\n' "${req}" >&2; exit 2; }
 done
 [[ -d "${CONTRACTS_API_DIR}" ]] || { printf 'required contracts directory not found: %s\n' "${CONTRACTS_API_DIR}" >&2; exit 2; }
@@ -553,145 +559,33 @@ kc apply -f "${WORKDIR}/60-backup-cronjobs.yaml" >/dev/null
 if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 	ALERTMANAGER_CONFIG_SRC="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml"
 	ALERTMANAGER_CONFIG_ORIGIN="repo-local-default"
-	if [[ -f "${HOME_APP_DIR}/alertmanager.yml" ]]; then
+	if [[ -n "${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET:-}" ]]; then
+		if [[ ! "${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+			printf 'invalid EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET name\n' >&2
+			exit 2
+		fi
+		am_secret_b64="$(kc get secret "${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET}" -o 'jsonpath={.data.alertmanager\.yml}' 2>/dev/null || true)"
+		if [[ -z "${am_secret_b64}" ]]; then
+			printf 'ERROR: EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET=%s missing key alertmanager.yml\n' "${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET}" >&2
+			exit 1
+		fi
+		printf '%s' "${am_secret_b64}" | base64 -d > "${WORKDIR}/alertmanager-secret.yml"
+		chmod 600 "${WORKDIR}/alertmanager-secret.yml"
+		ALERTMANAGER_CONFIG_SRC="${WORKDIR}/alertmanager-secret.yml"
+		ALERTMANAGER_CONFIG_ORIGIN="k8s-secret:${EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET}"
+	elif [[ -f "${HOME_APP_DIR}/alertmanager.yml" ]]; then
 		ALERTMANAGER_CONFIG_SRC="${HOME_APP_DIR}/alertmanager.yml"
 		ALERTMANAGER_CONFIG_ORIGIN="host-override"
+	else
+		default_am_secret_b64="$(kc get secret alertmanager-receiver-config -o 'jsonpath={.data.alertmanager\.yml}' 2>/dev/null || true)"
+		if [[ -n "${default_am_secret_b64}" ]]; then
+			printf '%s' "${default_am_secret_b64}" | base64 -d > "${WORKDIR}/alertmanager-secret.yml"
+			chmod 600 "${WORKDIR}/alertmanager-secret.yml"
+			ALERTMANAGER_CONFIG_SRC="${WORKDIR}/alertmanager-secret.yml"
+			ALERTMANAGER_CONFIG_ORIGIN="k8s-secret:alertmanager-receiver-config"
+		fi
 	fi
-	inspect_alertmanager_receiver_status() {
-		python3 -c '
-import re, sys
-from pathlib import Path
-
-def strip_comment(line):
-    quote = None
-    escaped = False
-    for i, ch in enumerate(line):
-        if quote == "\"":
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == "\"":
-                quote = None
-        elif quote == "\x27":
-            if ch == "\x27":
-                quote = None
-        else:
-            if ch in ("\x27", "\""):
-                quote = ch
-            elif ch == "#" and (i == 0 or line[i - 1].isspace()):
-                return line[:i].rstrip()
-    return line.rstrip()
-
-def unquote(val):
-    val = val.strip()
-    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("\x27", "\""):
-        return val[1:-1]
-    return val
-
-def non_empty_flow_list(rest):
-    val = rest.strip()
-    if not val or val in ("[]", "null", "~"):
-        return False
-    if val.startswith("[") and val.endswith("]"):
-        return bool(re.sub(r"[\s,{}\[\]]+", "", val[1:-1]))
-    return True
-
-raw = Path(sys.argv[1]).read_text(encoding="utf-8")
-lines = []
-for raw_line in raw.splitlines():
-    cleaned = strip_comment(raw_line)
-    if cleaned.strip():
-        lines.append((len(cleaned) - len(cleaned.lstrip(" ")), cleaned.strip()))
-
-integration_re = re.compile(
-    r"^(?:email|webhook|slack|pagerduty|opsgenie|wechat|victorops|pushover|sns|telegram|discord|webex|msteams|msteamsv2|jira|rocketchat)_configs\s*:(.*)$"
-)
-section = None
-route_child_indent = None
-route_skip_indent = None
-root_receiver = ""
-recv_list_indent = None
-receivers = {}
-item_name = None
-item_has_cfg = False
-item_field_indent = None
-
-def flush_item():
-    global item_name, item_has_cfg, item_field_indent
-    if item_name is not None:
-        receivers[item_name] = receivers.get(item_name, False) or item_has_cfg
-    item_name = None
-    item_has_cfg = False
-    item_field_indent = None
-
-def handle_receiver_kv(kv_text, kv_indent, idx):
-    global item_name, item_has_cfg, item_field_indent
-    if item_field_indent is None:
-        item_field_indent = kv_indent
-    elif kv_indent != item_field_indent:
-        return
-    m_name = re.match(r"^name\s*:\s*(.+)$", kv_text)
-    if m_name:
-        item_name = unquote(m_name.group(1))
-        return
-    m_cfg = integration_re.match(kv_text)
-    if not m_cfg:
-        return
-    rest = m_cfg.group(1).strip()
-    if rest:
-        if non_empty_flow_list(rest):
-            item_has_cfg = True
-    elif idx + 1 < len(lines):
-        next_indent, next_text = lines[idx + 1]
-        is_top_level = next_indent == 0 and not next_text.startswith("-")
-        is_next_recv = recv_list_indent is not None and next_indent == recv_list_indent and bool(re.match(r"^-(?:\s|$)", next_text))
-        if not is_top_level and not is_next_recv and next_indent >= kv_indent and re.match(r"^-(?:\s|$)", next_text):
-            if next_text[1:].strip() != "{}":
-                item_has_cfg = True
-
-for idx, (indent, text) in enumerate(lines):
-    if indent == 0 and not (section == "receivers" and re.match(r"^-(?:\s|$)", text)):
-        flush_item()
-        route_child_indent = None
-        route_skip_indent = None
-        recv_list_indent = None
-        if re.match(r"^route\s*:$", text):
-            section = "route"
-        elif re.match(r"^receivers\s*:$", text):
-            section = "receivers"
-        else:
-            section = None
-        continue
-    if section == "route":
-        if route_child_indent is None:
-            route_child_indent = indent
-        if route_skip_indent is not None:
-            if indent > route_skip_indent or (indent == route_skip_indent and re.match(r"^-(?:\s|$)", text)):
-                continue
-            route_skip_indent = None
-        if indent == route_child_indent:
-            if re.match(r"^routes\s*:", text):
-                route_skip_indent = indent
-            elif re.match(r"^receiver\s*:", text):
-                root_receiver = unquote(text.split(":", 1)[1])
-    elif section == "receivers":
-        if (recv_list_indent is None or indent == recv_list_indent) and re.match(r"^-(?:\s|$)", text):
-            flush_item()
-            recv_list_indent = indent
-            after_dash = text[1:].lstrip(" ")
-            if after_dash:
-                kv_indent = indent + (len(text) - len(after_dash))
-                handle_receiver_kv(after_dash, kv_indent, idx)
-        elif recv_list_indent is not None and indent > recv_list_indent:
-            handle_receiver_kv(text, indent, idx)
-
-flush_item()
-configured = bool(root_receiver) and receivers.get(root_receiver, False)
-print("configured" if configured else "null_only")
-' "$1"
-	}
-	ALERTMANAGER_RECEIVER_STATUS="$(inspect_alertmanager_receiver_status "${ALERTMANAGER_CONFIG_SRC}")"
+	ALERTMANAGER_RECEIVER_STATUS="$(python3 "${ALERTMANAGER_INSPECTOR_PY}" "${ALERTMANAGER_CONFIG_SRC}")"
 	if [[ "${ALERTMANAGER_RECEIVER_STATUS}" != "configured" ]]; then
 		printf 'WARNING: alertmanager config (%s) has no external notification receiver (%s); Prometheus alerts will be dropped\n' \
 			"${ALERTMANAGER_CONFIG_ORIGIN}" "${ALERTMANAGER_RECEIVER_STATUS}" >&2
@@ -720,16 +614,31 @@ print("configured" if configured else "null_only")
 		--from-file=prometheus.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" \
 		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc create configmap grafana-dashboards-provider \
+		--from-file=dashboards.yml="${REPO_DIR}/infra/grafana/provisioning/dashboards/dashboards-k3s.yml" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc create configmap grafana-dashboards-json \
+		--from-file=error-ops.json="${REPO_DIR}/infra/grafana/provisioning/dashboards/json/error-ops.json" \
+		--from-file=homeserver-ops.json="${REPO_DIR}/infra/grafana/provisioning/dashboards/json/homeserver-ops.json" \
+		--from-file=journey-latency-slo.json="${REPO_DIR}/infra/grafana/provisioning/dashboards/json/journey-latency-slo.json" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	PROMETHEUS_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 	ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${ALERTMANAGER_CONFIG_SRC}" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 	LOKI_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/loki/loki.yml" | awk '{print $1}')"
 	GRAFANA_DATASOURCES_SHA256="$(sha256sum "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+	GRAFANA_DASHBOARDS_SHA256="$(sha256sum \
+		"${REPO_DIR}/infra/grafana/provisioning/dashboards/dashboards-k3s.yml" \
+		"${REPO_DIR}/infra/grafana/provisioning/dashboards/json/error-ops.json" \
+		"${REPO_DIR}/infra/grafana/provisioning/dashboards/json/homeserver-ops.json" \
+		"${REPO_DIR}/infra/grafana/provisioning/dashboards/json/journey-latency-slo.json" \
+		| awk '{print $1}' | sha256sum | awk '{print $1}')"
 	ALLOY_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/alloy.river" | awk '{print $1}')"
 	sed \
 		-e "s#__PROMETHEUS_CONFIG_SHA256__#${PROMETHEUS_CONFIG_SHA256}#g" \
 		-e "s#__ALERTMANAGER_CONFIG_SHA256__#${ALERTMANAGER_CONFIG_SHA256}#g" \
 		-e "s#__LOKI_CONFIG_SHA256__#${LOKI_CONFIG_SHA256}#g" \
 		-e "s#__GRAFANA_DATASOURCES_SHA256__#${GRAFANA_DATASOURCES_SHA256}#g" \
+		-e "s#__GRAFANA_DASHBOARDS_SHA256__#${GRAFANA_DASHBOARDS_SHA256}#g" \
 		-e "s#__ALLOY_CONFIG_SHA256__#${ALLOY_CONFIG_SHA256}#g" \
 		"${K8S_DIR}/70-observability.yaml" > "${WORKDIR}/70-observability.yaml"
 	kc apply -f "${WORKDIR}/70-observability.yaml" >/dev/null

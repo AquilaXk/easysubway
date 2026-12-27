@@ -65,6 +65,7 @@ test("homeserver-k3s는 ubuntu-latest에서 promtool/alloy 검증 후 DEPLOY 시
   assert.match(k3sJob, /validate \/etc\/alloy\/config\.alloy/u);
   assert.match(k3sJob, /tailscale\/github-action@[0-9a-f]{40}/u);
   assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" archive "\$\{DEPLOY_SHA\}"/u);
+  assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" show "\$\{TOOL_SHA\}:tools\/deploy\/lib\/inspect-alertmanager-receiver\.py"/u);
   assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" show "\$\{TOOL_SHA\}:tools\/deploy\/homeserver-k8s-observability-deploy\.sh"/u);
   assert.match(k3sJob, /bash "\$\{OBS_STAGE\}\/homeserver-k8s-observability-deploy\.sh"/u);
   assert.doesNotMatch(k3sJob, /checkout --force/u);

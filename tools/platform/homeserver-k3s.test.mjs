@@ -224,6 +224,10 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(obsManifest, /name: templates, mountPath: \/etc\/alertmanager\/templates, readOnly: true/);
   assert.match(obsManifest, /alertmanager-templates/);
   assert.match(obsManifest, /grafana-datasources/);
+  assert.match(obsManifest, /grafana-dashboards-provider/);
+  assert.match(obsManifest, /grafana-dashboards-json/);
+  assert.match(obsManifest, /mountPath: \/etc\/grafana\/provisioning\/dashboards, readOnly: true/);
+  assert.match(obsManifest, /mountPath: \/etc\/grafana\/dashboards-json, readOnly: true/);
   assert.match(obsManifest, /name: GF_LOG_MODE, value: "console"/);
   assert.match(obsManifest, /name: GF_PATHS_LOGS, value: "\/tmp\/grafana-logs"/);
   assert.match(obsManifest, /httpGet: \{path: \/api\/health, port: http\}\n\s+initialDelaySeconds: 30\n\s+periodSeconds: 20/);
@@ -232,9 +236,42 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
     'easysubway.io/prometheus-config-sha256: "__PROMETHEUS_CONFIG_SHA256__"',
     'easysubway.io/loki-config-sha256: "__LOKI_CONFIG_SHA256__"',
     'easysubway.io/grafana-datasources-sha256: "__GRAFANA_DATASOURCES_SHA256__"',
+    'easysubway.io/grafana-dashboards-sha256: "__GRAFANA_DASHBOARDS_SHA256__"',
     'easysubway.io/alloy-config-sha256: "__ALLOY_CONFIG_SHA256__"',
   ]) {
     assert.ok(obsManifest.includes(annotation), `missing observability config hash annotation: ${annotation}`);
+  }
+  // Grafana Dashboards-as-Code: k3s provider와 3종 JSON 대시보드가 유효하고 중복 UID가 없어야 한다.
+  const k3sDashProvider = read("infra/grafana/provisioning/dashboards/dashboards-k3s.yml");
+  assert.match(k3sDashProvider, /path:\s*\/etc\/grafana\/dashboards-json/u);
+  const validDatasourceUids = new Set(["easysubway-prometheus", "easysubway-loki"]);
+  const dashboardUids = new Set();
+  for (const dashPath of [
+    "infra/grafana/provisioning/dashboards/json/error-ops.json",
+    "infra/grafana/provisioning/dashboards/json/homeserver-ops.json",
+    "infra/grafana/provisioning/dashboards/json/journey-latency-slo.json",
+  ]) {
+    const dash = JSON.parse(read(dashPath));
+    assert.equal(typeof dash.uid, "string");
+    assert.equal(dashboardUids.has(dash.uid), false, `duplicate Grafana dashboard uid: ${dash.uid}`);
+    dashboardUids.add(dash.uid);
+    assert.ok(Array.isArray(dash.panels) && dash.panels.length >= 3, `${dashPath} must have panels`);
+    for (const panel of dash.panels) {
+      if (panel.datasource?.uid) {
+        assert.equal(validDatasourceUids.has(panel.datasource.uid), true, `${dashPath} unexpected datasource uid ${panel.datasource.uid}`);
+      }
+    }
+  }
+  const homeOpsDash = read("infra/grafana/provisioning/dashboards/json/homeserver-ops.json");
+  for (const metric of [
+    "easysubway_backup_last_success_timestamp_seconds",
+    "minio_node_drive_used_bytes",
+    "minio_bucket_usage_total_bytes",
+    "cloudflared_tunnel_ha_connections",
+    "jvm_memory_used_bytes",
+    "hikaricp_connections_active",
+  ]) {
+    assert.ok(homeOpsDash.includes(metric), `homeserver-ops.json missing ${metric}`);
   }
   assert.match(obsManifest, /name: alloy\b/);
   assert.match(obsManifest, /serviceAccountName: alloy-log-collector/);
@@ -592,6 +629,11 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
     "infra/loki/loki.yml",
     "infra/grafana/provisioning/datasources/prometheus.yml",
     "infra/grafana/provisioning/datasources/loki.yml",
+    "infra/grafana/provisioning/dashboards/dashboards-k3s.yml",
+    "infra/grafana/provisioning/dashboards/json/error-ops.json",
+    "infra/grafana/provisioning/dashboards/json/homeserver-ops.json",
+    "infra/grafana/provisioning/dashboards/json/journey-latency-slo.json",
+    "tools/deploy/lib/inspect-alertmanager-receiver.py",
   ]) {
     assert.equal(existsSync(fileURLToPath(new URL(relPath, root))), true, `missing deploy asset: ${relPath}`);
   }
@@ -705,6 +747,7 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
         ALERTMANAGER_CONFIG_SHA256: "2".repeat(64),
         LOKI_CONFIG_SHA256: "3".repeat(64),
         GRAFANA_DATASOURCES_SHA256: "4".repeat(64),
+        GRAFANA_DASHBOARDS_SHA256: "6".repeat(64),
         ALLOY_CONFIG_SHA256: "5".repeat(64),
       },
     });
@@ -715,6 +758,7 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
     assert.match(renderedObs, new RegExp(`easysubway\\.io/alertmanager-config-sha256: "${"2".repeat(64)}"`));
     assert.match(renderedObs, new RegExp(`easysubway\\.io/loki-config-sha256: "${"3".repeat(64)}"`));
     assert.match(renderedObs, new RegExp(`easysubway\\.io/grafana-datasources-sha256: "${"4".repeat(64)}"`));
+    assert.match(renderedObs, new RegExp(`easysubway\\.io/grafana-dashboards-sha256: "${"6".repeat(64)}"`));
     assert.match(renderedObs, new RegExp(`easysubway\\.io/alloy-config-sha256: "${"5".repeat(64)}"`));
   } finally {
     rmSync(obsDir, { recursive: true, force: true });
@@ -1510,29 +1554,28 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
   assert.equal(badDir.status, 2);
   assert.match(badDir.stderr, /invalid HOME_APP_DIR/);
 
-  // Alertmanager 수신자 검사 함수가 null-only·주석·빈 리스트·키 순서·0들여쓰기·인용 #·실제 외부 수신자 구성을 정확히 구분한다.
+  // Alertmanager 수신자 검사는 단일 공유 헬퍼(tools/deploy/lib/inspect-alertmanager-receiver.py)로 중복 제거되어 있어야 하며
+  // 두 배포 스크립트 모두 K8s Secret(EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET / alertmanager-receiver-config)·호스트 오버라이드·강제 옵션을 지원한다.
   const deployScript = read("tools/deploy/homeserver-k8s-deploy.sh");
-  const amFnMatch = script.match(/inspect_alertmanager_receiver_status\(\) \{[\s\S]*?\n\}/);
-  const deployAmFnMatch = deployScript.match(/inspect_alertmanager_receiver_status\(\) \{[\s\S]*?\n\t\}/);
-  assert.ok(amFnMatch, "inspect_alertmanager_receiver_status function missing in observability script");
-  assert.ok(deployAmFnMatch, "inspect_alertmanager_receiver_status function missing in deploy script");
-  assert.match(script, /HOME_APP_DIR\}\/alertmanager\.yml/);
-  assert.match(script, /EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER/);
-  assert.match(deployScript, /HOME_APP_DIR\}\/alertmanager\.yml/);
-  assert.match(deployScript, /EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER/);
+  const inspectorPyPath = fileURLToPath(new URL("tools/deploy/lib/inspect-alertmanager-receiver.py", root));
+  assert.equal(existsSync(inspectorPyPath), true, "shared inspect-alertmanager-receiver.py helper must exist");
+  for (const [label, text] of [["observability", script], ["deploy", deployScript]]) {
+    assert.match(text, /tools\/deploy\/lib\/inspect-alertmanager-receiver\.py/, `${label} must invoke shared inspector helper`);
+    assert.doesNotMatch(text, /def non_empty_flow_list/, `${label} must not duplicate inline Alertmanager YAML parser`);
+    assert.match(text, /HOME_APP_DIR\}\/alertmanager\.yml/, label);
+    assert.match(text, /EASYSUBWAY_ALERTMANAGER_RECEIVER_SECRET/, label);
+    assert.match(text, /alertmanager-receiver-config/, label);
+    assert.match(text, /EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER/, label);
+    assert.match(text, /grafana-dashboards-provider/, label);
+    assert.match(text, /grafana-dashboards-json/, label);
+  }
 
   const amDir = mkdtempSync(join(tmpdir(), "k3s-am-check-"));
   try {
-    const runAmInspect = (fnBody, cfgPath) =>
-      spawnSync("bash", ["-euo", "pipefail", "-c", `${fnBody}\ninspect_alertmanager_receiver_status "$1"`, "_", cfgPath], {
-        encoding: "utf8",
-      });
     const assertBoth = (cfgPath, expected, label) => {
-      for (const [scriptLabel, fnBody] of [["observability", amFnMatch[0]], ["deploy", deployAmFnMatch[0]]]) {
-        const res = runAmInspect(fnBody, cfgPath);
-        assert.equal(res.status, 0, `${scriptLabel}:${label}: ${res.stderr}`);
-        assert.equal(res.stdout.trim(), expected, `${scriptLabel}:${label}`);
-      }
+      const res = spawnSync("python3", [inspectorPyPath, cfgPath], { encoding: "utf8" });
+      assert.equal(res.status, 0, `${label}: ${res.stderr}`);
+      assert.equal(res.stdout.trim(), expected, label);
     };
 
     // 저장소 기본 alertmanager.local.yml은 operations-null 단독이라 null_only로 분류된다.
@@ -1641,13 +1684,14 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
       status: "success",
       data: { groups: [{ name: "easysubway-observability", rules: [{ name: "AquilaBackendReadinessProbeFailed", health: "ok" }] }] },
     }));
-    const commonArgs = ["-c", pyMatch[1], "b".repeat(40), "1".repeat(64), "2".repeat(64), "3".repeat(64), "4".repeat(64), "5".repeat(64), configPath, rulesPath, "host-override", "configured"];
+    const commonArgs = ["-c", pyMatch[1], "b".repeat(40), "1".repeat(64), "2".repeat(64), "3".repeat(64), "4".repeat(64), "5".repeat(64), configPath, rulesPath, "host-override", "configured", "6".repeat(64)];
     const okRun = spawnSync("python3", commonArgs, { encoding: "utf8" });
     assert.equal(okRun.status, 0, okRun.stderr);
     const receipt = JSON.parse(okRun.stdout);
     assert.equal(receipt.schemaVersion, "HOMESERVER_K3S_OBSERVABILITY_DEPLOY_RECEIPT_V1");
     assert.equal(receipt.prometheusVerification.ready, true);
     assert.equal(receipt.prometheusVerification.verifiedJobs.length, 9);
+    assert.equal(receipt.digests.grafanaDashboardsSha256, "6".repeat(64));
     assert.deepEqual(receipt.alertmanagerVerification, { configOrigin: "host-override", receiverStatus: "configured" });
 
     // job 누락 시 실패
