@@ -198,6 +198,7 @@ jobs:
           bash -n tools/ops/facility-report-photo-backup.sh
           bash -n tools/ops/postgres-backup.sh
           bash -n tools/ops/postgres-restore-rehearsal.sh
+          bash -n tools/ops/sync-actions-env-secret.sh
           bash -n tools/ops/verify-production-timetable-snapshot.sh
           bash -n tools/repo/pre-commit-check.sh
 
