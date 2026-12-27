@@ -1,5 +1,6 @@
 package com.easysubway.notice.application.service;
 
+import com.easysubway.common.egov.EgovStandardServiceSupport;
 import com.easysubway.common.error.ConflictException;
 import com.easysubway.common.error.ResourceNotFoundException;
 import com.easysubway.notice.application.port.out.ServiceNoticeRepository;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Service;
  * disruption 우선·최신 게시순으로 정렬한다.
  */
 @Service
-public class ServiceNoticeService {
+public class ServiceNoticeService extends EgovStandardServiceSupport {
 
 	private static final Comparator<ServiceNotice> DISPLAY_ORDER =
 		Comparator.comparing((ServiceNotice notice) -> notice.severity() == ServiceNoticeSeverity.DISRUPTION ? 0 : 1)
@@ -58,6 +59,7 @@ public class ServiceNoticeService {
 			publishedBy
 		);
 		repository.save(notice);
+		recordTrace("egov.trace.notice.published", notice.id(), notice.scope().name(), notice.severity().name());
 		return notice;
 	}
 
@@ -74,5 +76,6 @@ public class ServiceNoticeService {
 		if (!repository.unpublish(id, LocalDateTime.now(clock), unpublishedBy)) {
 			throw new ConflictException("이미 게시 중단된 공지입니다: " + id);
 		}
+		recordTrace("egov.trace.notice.unpublished", id, unpublishedBy);
 	}
 }

@@ -8,6 +8,7 @@ import org.egovframe.rte.fdl.idgnr.EgovIdGnrService;
 import org.egovframe.rte.fdl.idgnr.impl.EgovTableIdGnrServiceImpl;
 import org.egovframe.rte.fdl.property.EgovPropertyService;
 import org.egovframe.rte.fdl.property.impl.EgovPropertyServiceImpl;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
@@ -52,8 +53,8 @@ class CollectionControlPlaneEgovConfig {
 
 	@Bean
 	GenerateCollectionRunIdPort collectionRunIdGenerator(
-		EgovPropertyService collectionControlPlanePropertyService,
-		EgovIdGnrService collectionRunIdGnrService
+		@Qualifier("collectionControlPlanePropertyService") EgovPropertyService collectionControlPlanePropertyService,
+		@Qualifier("collectionRunIdGnrService") EgovIdGnrService collectionRunIdGnrService
 	) {
 		String prefix = collectionControlPlanePropertyService.getString(RUN_ID_PREFIX_PROPERTY);
 		return () -> {

@@ -4,6 +4,7 @@ import com.easysubway.admin.audit.application.port.out.AdminAuditEventRepository
 import com.easysubway.admin.audit.domain.AdminAuditEvent;
 import com.easysubway.admin.audit.domain.AdminAuditEventType;
 import com.easysubway.admin.audit.domain.AdminAuditOutcome;
+import com.easysubway.common.egov.EgovStandardServiceSupport;
 import com.easysubway.common.error.CorrelationId;
 import com.easysubway.common.web.TrustedClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,7 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
-public class AdminAuditWriter {
+public class AdminAuditWriter extends EgovStandardServiceSupport {
 
 	private final AdminAuditEventRepository auditEventRepository;
 	private final Clock clock;
@@ -237,6 +238,7 @@ public class AdminAuditWriter {
 			reason,
 			LocalDateTime.now(clock)
 		));
+		recordTrace("egov.trace.audit.recorded", eventType.name(), targetType, action, outcome.name());
 	}
 
 	public String sha256TargetId(String value) {

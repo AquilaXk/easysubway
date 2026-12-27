@@ -8,6 +8,7 @@ import com.easysubway.collection.domain.DataCollectionRun;
 import com.easysubway.collection.domain.DataCollectionSource;
 import com.easysubway.collection.domain.DataCollectionStatus;
 import com.easysubway.collection.domain.InvalidDataCollectionException;
+import com.easysubway.common.egov.EgovStandardServiceSupport;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -20,7 +21,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 @Service
-public class AdminBatchOperationService {
+public class AdminBatchOperationService extends EgovStandardServiceSupport {
 
 	private final LoadDataCollectionRunPort loadDataCollectionRunPort;
 	private final DataCollectionUseCase dataCollectionUseCase;
@@ -134,7 +135,9 @@ public class AdminBatchOperationService {
 			|| !failedRun.retryable()) {
 			throw new InvalidDataCollectionException("재처리할 수 없는 배치 실행입니다.");
 		}
-		return dataCollectionUseCase.runCollection(new RunDataCollectionCommand(job.source(), requestedBy));
+		DataCollectionRun retried = dataCollectionUseCase.runCollection(new RunDataCollectionCommand(job.source(), requestedBy));
+		recordTrace("egov.trace.batch.retried", jobId, runId, retried.runId());
+		return retried;
 	}
 
 	public DataCollectionRun run(String jobId, String requestedBy) {
@@ -142,6 +145,8 @@ public class AdminBatchOperationService {
 		if (loadDataCollectionRunPort.loadRunningRun(job.source()).isPresent()) {
 			throw new InvalidDataCollectionException("같은 수집 대상이 이미 실행 중입니다.");
 		}
-		return dataCollectionUseCase.runCollection(new RunDataCollectionCommand(job.source(), requestedBy));
+		DataCollectionRun started = dataCollectionUseCase.runCollection(new RunDataCollectionCommand(job.source(), requestedBy));
+		recordTrace("egov.trace.batch.triggered", jobId, started.runId(), requestedBy);
+		return started;
 	}
 }

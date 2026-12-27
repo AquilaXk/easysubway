@@ -9,6 +9,7 @@ import com.easysubway.collection.domain.DataCollectionRun;
 import com.easysubway.collection.domain.DataCollectionSource;
 import com.easysubway.collection.domain.DataCollectionStatus;
 import com.easysubway.collection.domain.InvalidDataCollectionException;
+import com.easysubway.common.egov.EgovStandardServiceSupport;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -26,7 +27,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 @Service
-public class DataCollectionService implements DataCollectionUseCase {
+public class DataCollectionService extends EgovStandardServiceSupport implements DataCollectionUseCase {
 	private static final Duration ORPHANED_RUN_AFTER = Duration.ofHours(24);
 	private static final String ORPHANED_RUN_FAILURE =
 		"배치 실행 소유권이 만료되어 고아 실행으로 정리되었습니다.";
@@ -107,6 +108,7 @@ public class DataCollectionService implements DataCollectionUseCase {
 			ORPHANED_RUN_ACTION
 		);
 		String runId = generateCollectionRunIdPort.nextCollectionRunId();
+		recordTrace("egov.trace.collection.started", runId, DataCollectionSource.TRANSIT_MASTER.name(), requestedBy);
 		DataCollectionRun claimedRun = saveDataCollectionRunPort.saveRun(new DataCollectionRun(
 			runId,
 			DataCollectionSource.TRANSIT_MASTER,

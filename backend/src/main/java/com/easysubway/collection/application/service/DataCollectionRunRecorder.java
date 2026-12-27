@@ -8,6 +8,7 @@ import com.easysubway.collection.domain.DataCollectionRunStep;
 import com.easysubway.collection.domain.DataCollectionSource;
 import com.easysubway.collection.domain.DataCollectionStepStatus;
 import com.easysubway.collection.domain.DataCollectionStatus;
+import com.easysubway.common.egov.EgovStandardServiceSupport;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -17,7 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
-public class DataCollectionRunRecorder {
+public class DataCollectionRunRecorder extends EgovStandardServiceSupport {
 
 	private final FetchTransitMasterCollectionSourcePort fetchTransitMasterCollectionSourcePort;
 	private final SaveDataCollectionRunPort saveDataCollectionRunPort;
@@ -70,7 +71,14 @@ public class DataCollectionRunRecorder {
 				COMPLETED_OPERATOR_ACTION,
 				steps
 			);
-			return saveDataCollectionRunPort.saveRun(run);
+			DataCollectionRun saved = saveDataCollectionRunPort.saveRun(run);
+			recordTrace(
+				"egov.trace.collection.completed",
+				runId,
+				DataCollectionSource.TRANSIT_MASTER.name(),
+				Integer.toString(snapshot.recordCount())
+			);
+			return saved;
 		} catch (RuntimeException exception) {
 			try {
 				saveFailedRun(runId, requestedBy, startedAt, exception, steps);
@@ -106,6 +114,12 @@ public class DataCollectionRunRecorder {
 			FAILED_OPERATOR_ACTION,
 			steps
 		));
+		recordTrace(
+			"egov.trace.collection.failed",
+			runId,
+			DataCollectionSource.TRANSIT_MASTER.name(),
+			failureMessageOf(exception)
+		);
 	}
 
 	private String failureMessageOf(RuntimeException exception) {
