@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Generates Alertmanager template and fallback null-receiver ConfigMaps from canonical repo files.
+# Production notification receivers with webhook URLs must be supplied via encrypted Secret
+# (alertmanager-receiver-config) rather than plaintext ConfigMaps.
+configMapGenerator:
+  - name: alertmanager-config
+    namespace: easysubway
+    files:
+      - alertmanager.yml=alertmanager.local.yml
+  - name: alertmanager-templates
+    namespace: easysubway
+    files:
+      - email.tmpl=templates/email.tmpl

@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# StorageClass abstraction: swaps single-node local-path StorageClass for a replicated
+# multi-node CSI StorageClass across all stateful PVCs and StatefulSet volumeClaimTemplates.
+# Prerequisite: provision the target StorageClass (reclaimPolicy: Retain) on the cluster first.
+patches:
+  - target:
+      version: v1
+      kind: PersistentVolumeClaim
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/storageClassName
+        value: easysubway-replicated-retain
+  - target:
+      group: apps
+      version: v1
+      kind: StatefulSet
+      name: postgres
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: easysubway-replicated-retain

@@ -1,0 +1,25 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: easysubway-workloads
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: easysubway
+spec:
+  interval: 5m
+  retryInterval: 2m
+  timeout: 10m
+  dependsOn:
+    - name: easysubway-secrets
+  sourceRef:
+    kind: GitRepository
+    name: easysubway
+  # Switch path to ./infra/gitops/overlays/multi-node only after completing
+  # all multi-node prerequisites recorded in infra/gitops/policy.json.
+  path: ./infra/gitops/overlays/single-node
+  targetNamespace: easysubway
+  serviceAccountName: easysubway-reconciler
+  # StatefulSet/postgres and all data PVCs carry kustomize.toolkit.fluxcd.io/prune: disabled.
+  prune: true
+  wait: true
+  force: false

@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Composes canonical infra/homeserver/k3s manifests with content-hashed ConfigMaps
+# generated directly from canonical repo config files (zero file duplication).
+resources:
+  - k3s
+
+configMapGenerator:
+  - name: journey-profile-resource-policy
+    namespace: easysubway
+    files:
+      - journey-profile-resource-policy.json=journey-profile-resource-policy.json
+  - name: caddy-config
+    namespace: easysubway
+    files:
+      - Caddyfile=k3s/Caddyfile
+  - name: prometheus-config
+    namespace: easysubway
+    files:
+      - prometheus.yml=k3s/prometheus.yml
+      - alerts.yml=k3s/alerts.yml
+  - name: alloy-config
+    namespace: easysubway
+    files:
+      - config.alloy=k3s/alloy.river

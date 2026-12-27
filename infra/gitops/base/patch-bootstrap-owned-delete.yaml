@@ -1,0 +1,55 @@
+# Remove cluster-scoped and root-bootstrap-owned RBAC objects from the namespace-scoped
+# GitOps reconciliation bundle. These resources are applied once by bootstrap-homeserver-k3s.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: easysubway
+$patch: delete
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: easysubway-local-retain
+$patch: delete
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: homeserver-deployer
+  namespace: easysubway
+$patch: delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: homeserver-deployer
+  namespace: easysubway
+$patch: delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: homeserver-deployer
+  namespace: easysubway
+$patch: delete
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alloy-log-collector
+  namespace: easysubway
+$patch: delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: alloy-log-collector
+  namespace: easysubway
+$patch: delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: alloy-log-collector
+  namespace: easysubway
+$patch: delete

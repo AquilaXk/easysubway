@@ -1,0 +1,7 @@
+# Creation rules for age-encrypted Kubernetes Secret manifests.
+# Only Secret data/stringData values are encrypted; metadata and key names stay readable for diff/CI checks.
+# Replace the recipient public key below with the operator's real age public key (age1...) before encrypting secrets.
+creation_rules:
+  - path_regex: ^infra/gitops/secrets/.*\.sops\.ya?ml$
+    encrypted_regex: ^(data|stringData)$
+    age: age1replacewithoperatorpublickeybeforeencryptingrealclustersecrets00

@@ -1,0 +1,27 @@
+# Dedicated least-privilege ServiceAccount in flux-system bound strictly to the
+# existing namespace-scoped Role/homeserver-deployer inside easysubway (no ClusterRole).
+# Keeps the age decryption key Secret isolated in flux-system away from application workloads.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: easysubway-reconciler
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: easysubway
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: easysubway-gitops-reconciler
+  namespace: easysubway
+  labels:
+    app.kubernetes.io/part-of: easysubway
+subjects:
+  - kind: ServiceAccount
+    name: easysubway-reconciler
+    namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: homeserver-deployer

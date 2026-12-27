@@ -1,0 +1,16 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-caddy-from-ingress-controller
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: caddy, app.kubernetes.io/part-of: easysubway}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: caddy}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {easysubway.io/ingress-controller: "true"}
+      ports:
+        - {protocol: TCP, port: 8080}

@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Generates Grafana provisioning ConfigMaps directly from canonical repo files.
+configMapGenerator:
+  - name: grafana-datasources
+    namespace: easysubway
+    files:
+      - prometheus.yml=provisioning/datasources/prometheus.yml
+      - loki.yml=provisioning/datasources/loki.yml
+  - name: grafana-dashboards-provider
+    namespace: easysubway
+    files:
+      - dashboards.yml=provisioning/dashboards/dashboards-k3s.yml
+  - name: grafana-dashboards-json
+    namespace: easysubway
+    files:
+      - error-ops.json=provisioning/dashboards/json/error-ops.json
+      - homeserver-ops.json=provisioning/dashboards/json/homeserver-ops.json
+      - journey-latency-slo.json=provisioning/dashboards/json/journey-latency-slo.json

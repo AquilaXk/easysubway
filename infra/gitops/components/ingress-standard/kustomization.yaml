@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Standard Kubernetes Ingress abstraction for clusters running an in-cluster Ingress controller
+# behind a load balancer or reverse proxy. Override ingressClassName in the target overlay.
+resources:
+  - ingress.yaml
+  - network-policy-ingress.yaml

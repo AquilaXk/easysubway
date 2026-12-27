@@ -1,0 +1,137 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Declarative GitOps base composing the canonical infra/homeserver/k3s manifests with
+# content-hashed ConfigMaps and immutable image digest pinning (zero sed placeholders).
+# Cluster-scoped resources and RBAC (00-namespace-rbac.yaml, 01-storage-class-retain.yaml)
+# remain owned by root bootstrap so the namespace-scoped reconciler never needs ClusterRole.
+resources:
+  - ../../homeserver
+
+components:
+  - ../../loki
+  - ../../grafana
+  - ../../alertmanager
+
+# Immutable backend release digest (upgrade by bumping digest; roll back via git revert).
+images:
+  - name: __BACKEND_IMAGE__
+    newName: ghcr.io/aquilaxk/easysubway-backend
+    digest: sha256:478b9c6812ea4735b376b943862018adee1cd9c8f3de0294ed49f2ef9c1c0034
+
+patches:
+  - path: patch-bootstrap-owned-delete.yaml
+  - path: patch-prune-protect-stateful.yaml
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: backend
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations
+      - op: replace
+        path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
+        value: backend-env
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: caddy
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: cloudflared
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations
+  - target:
+      group: batch
+      version: v1
+      kind: CronJob
+      name: object-storage-backup
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/suspend
+        value: false
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/2/value
+        value: object-storage-backups
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/volumes/0
+        value:
+          name: backups
+          persistentVolumeClaim:
+            claimName: object-storage-backups
+  - target:
+      group: batch
+      version: v1
+      kind: CronJob
+      name: object-storage-restore-rehearsal
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/suspend
+        value: false
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/2/value
+        value: object-storage-backups
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/volumes/0
+        value:
+          name: backups
+          persistentVolumeClaim:
+            claimName: object-storage-backups
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: alertmanager
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: prometheus
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: loki
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: grafana
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: alloy
+      namespace: easysubway
+    patch: |-
+      - op: remove
+        path: /spec/template/metadata/annotations

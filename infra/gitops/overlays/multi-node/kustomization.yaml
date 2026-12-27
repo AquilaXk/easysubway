@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Multi-node scale-out and scale-up overlay (>= 2 nodes, metrics-server enabled,
+# replicated Retain CSI StorageClass provisioned, Ingress controller installed).
+# Validated continuously in CI so scale-out readiness never drifts.
+resources:
+  - ../../base
+
+components:
+  - ../../components/scale-up-medium
+  - ../../components/scale-out-ha
+  - ../../components/storage-class-replicated
+  - ../../components/ingress-standard
+
+labels:
+  - pairs:
+      easysubway.io/topology-profile: multi-node
+    includeSelectors: false

@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  renderKustomize,
+  scanGitopsTreeHygiene,
+  validateAllGitopsTargets,
+  validateRenderedOverlay,
+} from "./validate-gitops-manifests.mjs";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+test("all declarative GitOps overlays, cluster sync manifests, and policy pass validation cleanly", () => {
+  const result = validateAllGitopsTargets({ repoRoot });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.ok, true);
+  assert.ok(result.counts.singleNode >= 50);
+  assert.ok(result.counts.multiNode > result.counts.singleNode);
+  assert.ok(result.counts.clusterSync >= 8);
+});
+
+test("single-node and multi-node rendered overlays fail closed on plaintext secrets, unpinned images, placeholders, and single-node hazards", () => {
+  const validSingle = renderKustomize("infra/gitops/overlays/single-node", { repoRoot });
+  assert.deepEqual(validateRenderedOverlay(validSingle, { overlayName: "fixture", mode: "single-node" }), []);
+
+  // 1. Plaintext Secret without sops metadata must fail closed.
+  const withPlaintextSecret = `${validSingle}\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: leaked\n  namespace: easysubway\nstringData:\n  foo: bar\n`;
+  const secretErrors = validateRenderedOverlay(withPlaintextSecret, { overlayName: "fixture", mode: "single-node" });
+  assert.ok(secretErrors.some((e) => /plaintext Secret/.test(e)));
+
+  // 2. Mutable image tag must fail closed.
+  const withMutableTag = validSingle.replace(/@sha256:[a-f0-9]{64}/, ":latest");
+  const imageErrors = validateRenderedOverlay(withMutableTag, { overlayName: "fixture", mode: "single-node" });
+  assert.ok(imageErrors.some((e) => /unpinned container image/.test(e)));
+
+  // 3. Unresolved runtime placeholder must fail closed.
+  const withPlaceholder = `${validSingle}\n# __BACKEND_IMAGE__\n`;
+  const phErrors = validateRenderedOverlay(withPlaceholder, { overlayName: "fixture", mode: "single-node" });
+  assert.ok(phErrors.some((e) => /unresolved runtime placeholder/.test(e)));
+
+  // 4. Unsatisfiable required anti-affinity or HPA on single-node must fail closed.
+  const withHardAntiAffinity = `${validSingle}\n# requiredDuringSchedulingIgnoredDuringExecution\n`;
+  const affinityErrors = validateRenderedOverlay(withHardAntiAffinity, { overlayName: "fixture", mode: "single-node" });
+  assert.ok(affinityErrors.some((e) => /required anti-affinity/.test(e)));
+
+  // 5. Cluster-scoped ClusterRole leaking into workload overlay must fail closed.
+  const withClusterRole = `${validSingle}\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: excessive\n`;
+  const rbacErrors = validateRenderedOverlay(withClusterRole, { overlayName: "fixture", mode: "single-node" });
+  assert.ok(rbacErrors.some((e) => /cluster-scoped resource/.test(e)));
+});
+
+test("scanGitopsTreeHygiene rejects unencrypted tracked Secret YAML, remote kustomization URLs, and tracked Markdown", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gitops-hygiene-"));
+  try {
+    mkdirSync(path.join(dir, "secrets"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "secrets", "bad.yaml"),
+      "apiVersion: v1\nkind: Secret\nmetadata:\n  name: bad\nstringData:\n  token: abc\n",
+      "utf8",
+    );
+    writeFileSync(
+      path.join(dir, "kustomization.yaml"),
+      "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - https://example.invalid/remote.yaml\n",
+      "utf8",
+    );
+    writeFileSync(path.join(dir, "notes.md"), "# forbidden\n", "utf8");
+    const errors = scanGitopsTreeHygiene(dir);
+    assert.ok(errors.some((e) => /unencrypted Secret manifest/.test(e)));
+    assert.ok(errors.some((e) => /remote HTTP\/HTTPS resource forbidden/.test(e)));
+    assert.ok(errors.some((e) => /tracked Markdown file is forbidden/.test(e)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Platform CI and justfile wire the GitOps manifest validation guard", () => {
+  const platformCi = readFileSync(path.join(repoRoot, ".github/workflows/platform-ci.yml"), "utf8");
+  assert.match(platformCi, /node --test tools\/platform\/gitops-manifests\.test\.mjs/);
+  assert.match(platformCi, /node tools\/platform\/validate-gitops-manifests\.mjs/);
+
+  const justfile = readFileSync(path.join(repoRoot, "justfile"), "utf8");
+  assert.match(justfile, /node tools\/platform\/validate-gitops-manifests\.mjs/);
+});

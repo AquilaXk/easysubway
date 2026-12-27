@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "HOMESERVER_K3S_GITOPS_POLICY_V1",
+  "reconcilerArchitecture": {
+    "mode": "pull-based-kustomize-reconciler",
+    "controllerSubset": [
+      "source-controller",
+      "kustomize-controller"
+    ],
+    "controllerNamespace": "flux-system",
+    "targetNamespace": "easysubway",
+    "serviceAccountImpersonation": "flux-system/easysubway-reconciler -> easysubway Role/homeserver-deployer",
+    "clusterRoleRequiredForAppSync": false,
+    "bootstrapOwnedManifests": [
+      "infra/homeserver/k3s/00-namespace-rbac.yaml",
+      "infra/homeserver/k3s/01-storage-class-retain.yaml"
+    ]
+  },
+  "imagePinningAndRollback": {
+    "policy": "immutable-sha256-digest-only",
+    "pinFile": "infra/gitops/base/kustomization.yaml",
+    "upgradeProcedure": [
+      "Obtain verified multi-arch @sha256 digest from backend-release-artifacts.yml release-metadata.txt.",
+      "Update images[0].digest in infra/gitops/base/kustomization.yaml.",
+      "Pass Platform CI Kustomize render and contract verification before merging to main."
+    ],
+    "rollbackProcedures": {
+      "declarativeGitRollback": [
+        "Run git revert <bad-commit-sha> (or restore previous sha256 digest in infra/gitops/base/kustomization.yaml) and push to main.",
+        "Wait for GitRepository poll (<=2m) and Kustomization reconcile to roll backend back to the prior digest.",
+        "Verify /actuator/health/readiness HTTP 200 UP and /internal/v1/journey/readiness/active servingReady=true."
+      ],
+      "emergencyImmediateRollback": [
+        "Suspend automated reconciliation first so the controller does not re-apply the bad commit: kubectl -n flux-system patch kustomization easysubway-workloads --type=merge -p '{\"spec\":{\"suspend\":true}}'.",
+        "Execute kubectl -n easysubway rollout undo deployment/backend and verify rollout status + readiness.",
+        "Commit the git revert on main, then resume reconciliation by setting spec.suspend=false."
+      ]
+    }
+  },
+  "secretManagement": {
+    "policy": "age-encrypted-manifests-only-no-plaintext-in-git",
+    "creationRules": "infra/gitops/.sops.yaml",
+    "templatesDir": "infra/gitops/secrets/templates",
+    "clusterDecryptionKeySecret": {
+      "namespace": "flux-system",
+      "name": "sops-age",
+      "key": "age.agekey",
+      "isolation": "Never place decryption private keys inside the easysubway application namespace."
+    },
+    "disasterRecovery": [
+      "Store the offline age private key in an encrypted offline key store outside the cluster.",
+      "On fresh node rebuild, inject the single sops-age Secret into flux-system once to decrypt all committed *.sops.yaml manifests automatically."
+    ]
+  },
+  "scalabilityPhases": [
+    {
+      "phase": "phase-0-single-node",
+      "overlay": "infra/gitops/overlays/single-node",
+      "status": "active-target",
+      "guarantees": [
+        "replicas=1 across workloads",
+        "no HPA (metrics-server stays disabled on single-node k3s)",
+        "no PodDisruptionBudget blocking single-replica drain",
+        "no unsatisfiable required anti-affinity",
+        "stateful PVCs and StatefulSet/postgres protected with kustomize.toolkit.fluxcd.io/prune: disabled"
+      ]
+    },
+    {
+      "phase": "phase-1-scale-up",
+      "component": "infra/gitops/components/scale-up-medium",
+      "prerequisites": [
+        "Upgrade host CPU/RAM (recommended >= 8 vCPU / 32 GiB RAM)."
+      ],
+      "activation": "Add ../../components/scale-up-medium to overlays/single-node/kustomization.yaml."
+    },
+    {
+      "phase": "phase-2-scale-out-multi-node",
+      "overlay": "infra/gitops/overlays/multi-node",
+      "prerequisites": [
+        "Join >= 2 worker nodes to the k3s cluster.",
+        "Enable metrics-server in k3s config.yaml for HorizontalPodAutoscaler.",
+        "Provision a multi-node replicated CSI StorageClass named easysubway-replicated-retain (reclaimPolicy: Retain) and migrate stateful PVC data before switching storageClassName.",
+        "Extend Role/homeserver-deployer in 00-namespace-rbac.yaml with autoscaling/horizontalpodautoscalers, policy/poddisruptionbudgets, and networking.k8s.io/ingresses.",
+        "If replacing or fronting tunnel edge with standard Ingress, install an Ingress controller in a namespace labeled easysubway.io/ingress-controller=true and match ingressClassName."
+      ],
+      "activation": "Update ks-workloads.yaml spec.path to ./infra/gitops/overlays/multi-node."
+    }
+  ],
+  "cutoverSafety": {
+    "legacyDeployPathPreserved": "tools/deploy/homeserver-k8s-deploy.sh and .github/workflows/homeserver-deploy.yml remain untouched until operator approves production cutover.",
+    "requiredPreCutoverChecks": [
+      "Verify existing live PVC storageClassName matches declarative manifest before first apply to avoid immutable field rejection.",
+      "Ensure existing Secrets (data-credentials, object-storage-credentials, edge-secrets, backend-env) exist or are committed in age-encrypted form before enabling ks-workloads.",
+      "Verify Journey V3 auto-activation on startup with current valid bundle descriptor before disabling push-based activation script."
+    ]
+  }
+}

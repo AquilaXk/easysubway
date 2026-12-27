@@ -37,10 +37,12 @@ k3s-validate:
     python3 -m py_compile tools/deploy/homeserver-journey-helper.py tools/deploy/lib/inspect-alertmanager-receiver.py
     node --test tools/platform/homeserver-deploy.test.mjs tools/platform/homeserver-k3s.test.mjs tools/platform/homeserver-token-rotate.test.mjs
 
-# Validate homeserver k3s Kustomize resource index and manifest rendering
+# Validate homeserver k3s Kustomize resource index and GitOps manifest rendering
 k3s-kustomize-check:
     kubectl kustomize infra/homeserver/k3s >/dev/null
+    node tools/platform/validate-gitops-manifests.mjs
     node --test tools/platform/homeserver-k3s.test.mjs --test-name-pattern "kustomization"
+    node --test tools/platform/gitops-manifests.test.mjs
 
 # Run release governance, ops, and security test suites
 release-test:

@@ -1,0 +1,32 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: backend, app.kubernetes.io/part-of: easysubway}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: backend}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: caddy
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: caddy, app.kubernetes.io/part-of: easysubway}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: caddy}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudflared
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: cloudflared, app.kubernetes.io/part-of: easysubway}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: cloudflared}

@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Production single-node homeserver k3s overlay.
+# Preserves single-node safety: replicas=1, local Retain StorageClass, tunnel edge,
+# no HPA (metrics-server disabled in k3s config.yaml), no PDB on single replica,
+# and no unsatisfiable Required anti-affinity rules.
+resources:
+  - ../../base
+
+labels:
+  - pairs:
+      easysubway.io/topology-profile: single-node
+    includeSelectors: false

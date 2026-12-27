@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# In-cluster declarative GitOps synchronization definitions for the homeserver k3s cluster.
+# Applied only after operator approval and minimal 2-controller bootstrap (source + kustomize).
+resources:
+  - reconciler-rbac.yaml
+  - git-repository.yaml
+  - ks-secrets.yaml
+  - ks-workloads.yaml
+  - network-policy.yaml

@@ -1,0 +1,17 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: easysubway
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: easysubway
+spec:
+  interval: 2m
+  timeout: 60s
+  url: https://github.com/AquilaXk/easysubway.git
+  ref:
+    branch: main
+  # Exclude non-infrastructure trees to minimize source-controller disk and memory usage on single-node k3s.
+  ignore: |
+    /*
+    !/infra/

@@ -102,6 +102,7 @@ jobs:
           node --test tools/platform/docker-compose-security.test.mjs
           node --test tools/platform/homeserver-deploy.test.mjs
           node --test tools/platform/homeserver-k3s.test.mjs
+          node --test tools/platform/gitops-manifests.test.mjs
           node --test tools/platform/homeserver-token-rotate.test.mjs
           bash -n tools/deploy/homeserver-k8s-deploy.sh
           bash -n tools/deploy/homeserver-k8s-observability-deploy.sh
@@ -164,6 +165,10 @@ jobs:
         run: |
           docker compose -f infra/docker-compose.yml config --quiet
           docker compose -f infra/docker-compose.local-deps.yml config --quiet
+
+      - name: Validate k3s GitOps Kustomize manifests
+        run: |
+          node tools/platform/validate-gitops-manifests.mjs
 
       - name: Validate Prometheus alert rules
         run: |

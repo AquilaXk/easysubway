@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: easysubway-edge
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: caddy, app.kubernetes.io/part-of: easysubway}
+spec:
+  # Override ingressClassName in cluster overlay to match the installed Ingress controller.
+  ingressClassName: easysubway-edge
+  rules:
+    - host: easysubway-api.aquilaxk.site
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: caddy
+                port:
+                  name: http
+    - host: datapack.aquilaxk.site
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: caddy
+                port:
+                  name: http

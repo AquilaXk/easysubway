@@ -1,0 +1,90 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Vertical scale-up resource profile (for higher-spec host upgrades: e.g. 8+ vCPU / 32 GiB RAM).
+# Safe to enable on a single node after upgrading host CPU/memory without changing base manifests.
+# Uses JSON 6902 patches so partial Deployment stubs never exist as standalone YAML manifests.
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: backend
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 1000m
+            memory: 2Gi
+          limits:
+            memory: 6Gi
+            ephemeral-storage: 4Gi
+  - target:
+      group: apps
+      version: v1
+      kind: StatefulSet
+      name: postgres
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 500m
+            memory: 2Gi
+          limits:
+            memory: 6Gi
+            ephemeral-storage: 4Gi
+      - op: replace
+        path: /spec/template/spec/volumes/0/emptyDir/sizeLimit
+        value: 512Mi
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: object-storage
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
+            ephemeral-storage: 2Gi
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: prometheus
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
+            ephemeral-storage: 1Gi
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: loki
+      namespace: easysubway
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
+            ephemeral-storage: 1Gi
