@@ -367,7 +367,7 @@ extension _DriftStationSearch on DriftStationRepository {
 
   Future<List<SubwayLineOption>> _listLines() async {
     final rows = await database.customSelect('''
-          SELECT id, name_ko, name_en, color
+          SELECT id, name_ko, name_en, name_ja, name_zh_hans, color
           FROM lines
           ORDER BY name_ko
           ''').get();
@@ -378,6 +378,8 @@ extension _DriftStationSearch on DriftStationRepository {
             id: row.read<String>('id'),
             name: row.read<String>('name_ko'),
             nameEn: row.read<String?>('name_en') ?? '',
+            nameJa: row.read<String?>('name_ja') ?? '',
+            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
             color: row.read<String>('color'),
             region: _lineRegion(row.read<String>('name_ko')),
             lineCode: _lineCode(row.read<String>('name_ko')),

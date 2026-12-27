@@ -12,6 +12,8 @@ class RouteMapLineChoice {
     required this.lineId,
     required this.name,
     this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
     required this.markLabel,
     required this.color,
   });
@@ -23,6 +25,8 @@ class RouteMapLineChoice {
       lineId: line.id,
       name: name,
       nameEn: line.nameEn,
+      nameJa: line.nameJa,
+      nameZhHans: line.nameZhHans,
       markLabel: number?.toString() ?? String.fromCharCode(name.runes.first),
       color: stationLineColor(line.color),
     );
@@ -36,8 +40,20 @@ class RouteMapLineChoice {
   /// 데이터팩 `lines.name_en`. 비어 있으면 한국어 [name]으로 폴백한다.
   final String nameEn;
 
-  String displayNameOf(AppLocalizations l10n) =>
-      localizedLineName(l10n, name, nameEn: nameEn);
+  /// 데이터팩 `lines.name_ja`. 비어 있으면 공식 사전으로 폴백한다.
+  final String nameJa;
+
+  /// 데이터팩 `lines.name_zh_hans`. 비어 있으면 공식 사전으로 폴백한다.
+  final String nameZhHans;
+
+  String displayNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    name,
+    lineId: lineId,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+  );
 
   /// 원형 마크 안 글자. 번호 노선은 번호, 이름 노선은 이름의 첫 글자다.
   final String markLabel;

@@ -59,6 +59,8 @@ class StationSearchLine {
     required this.id,
     required this.name,
     this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
     required this.color,
     required this.stationCode,
     this.platformInfo = const StationPlatformInfo(),
@@ -69,6 +71,8 @@ class StationSearchLine {
       id: _requiredString(json, 'id'),
       name: _requiredString(json, 'name'),
       nameEn: _stringOrEmpty(json, 'nameEn'),
+      nameJa: _stringOrEmpty(json, 'nameJa'),
+      nameZhHans: _stringOrEmpty(json, 'nameZhHans'),
       color: _requiredString(json, 'color'),
       stationCode: _requiredString(json, 'stationCode'),
       platformInfo: StationPlatformInfo.fromRaw(json['platformInfo']),
@@ -78,12 +82,20 @@ class StationSearchLine {
   final String id;
   final String name;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
   final String color;
   final String stationCode;
   final StationPlatformInfo platformInfo;
 
-  String displayNameOf(AppLocalizations l10n) =>
-      localizedLineName(l10n, name, nameEn: nameEn);
+  String displayNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    name,
+    lineId: id,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+  );
 
   String get badgeText => stationLineBadgeText(name);
 

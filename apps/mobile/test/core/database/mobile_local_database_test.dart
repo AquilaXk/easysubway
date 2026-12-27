@@ -207,7 +207,7 @@ void main() {
           .customSelect('SELECT id FROM station_car_door_hints')
           .getSingle();
 
-      expect(catalogDatabaseSchemaVersion, 19);
+      expect(catalogDatabaseSchemaVersion, 20);
       expect(fareCount.read<int>('count'), 0);
       expect(hint.read<String>('id'), 'kept-hint');
     },
@@ -239,7 +239,7 @@ void main() {
           .customSelect('SELECT value FROM preserved_rows')
           .getSingle();
 
-      expect(catalogDatabaseSchemaVersion, 19);
+      expect(catalogDatabaseSchemaVersion, 20);
       expect(fareCount.read<int>('count'), 0);
       expect(hintCount.read<int>('count'), 0);
       expect(preserved.read<String>('value'), 'kept');
@@ -284,7 +284,7 @@ void main() {
           )
           .getSingle();
 
-      expect(catalogDatabaseSchemaVersion, 19);
+      expect(catalogDatabaseSchemaVersion, 20);
       expect(trip.read<String>('service_class'), 'SUBWAY');
       expect(edge.read<String>('service_class'), 'SUBWAY');
       expect(evidenceCount.read<int>('count'), 0);
@@ -350,7 +350,7 @@ void main() {
         )
         .get();
 
-    expect(catalogDatabaseSchemaVersion, 19);
+    expect(catalogDatabaseSchemaVersion, 20);
     expect(stationLine.read<String>('platform_info'), '');
     expect(trip.read<String?>('train_no'), null);
     expect(indexes.map((row) => row.read<String>('name')).toSet(), {
@@ -360,6 +360,46 @@ void main() {
       'idx_service_calendar_dates_date',
     });
   });
+
+  test(
+    'catalog DB migration은 v19 lines 행을 보존하고 v20 다국어 노선명 열을 멱등하게 추가한다',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'easysubway-catalog-v19-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/catalog.sqlite');
+      final legacy = sqlite.sqlite3.open(file.path);
+      legacy.execute('''
+      CREATE TABLE lines (
+        id TEXT NOT NULL PRIMARY KEY,
+        operator_id TEXT NOT NULL,
+        name_ko TEXT NOT NULL,
+        name_en TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+      legacy.execute(
+        "INSERT INTO lines VALUES ('seoul-2', 'op-seoul', '수도권 2호선', 'Seoul Subway Line 2', '#00A84D')",
+      );
+      legacy.execute('PRAGMA user_version = 19');
+      legacy.close();
+
+      final database = CatalogDatabase.file(file);
+      addTearDown(database.close);
+      final line = await database
+          .customSelect(
+            "SELECT id, name_ko, name_en, name_ja, name_zh_hans FROM lines WHERE id = 'seoul-2'",
+          )
+          .getSingle();
+
+      expect(catalogDatabaseSchemaVersion, 20);
+      expect(line.read<String>('name_ko'), '수도권 2호선');
+      expect(line.read<String>('name_en'), 'Seoul Subway Line 2');
+      expect(line.read<String>('name_ja'), '');
+      expect(line.read<String>('name_zh_hans'), '');
+    },
+  );
 
   test('내장 baseline 데이터팩은 schemaVersion과 상록수/사당 기본 데이터를 제공한다', () async {
     final directory = await Directory.systemTemp.createTemp(

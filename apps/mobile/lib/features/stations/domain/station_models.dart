@@ -273,6 +273,8 @@ class StationContact {
     required this.lineId,
     this.lineName = '',
     this.lineNameEn = '',
+    this.lineNameJa = '',
+    this.lineNameZhHans = '',
     required this.phone,
   });
 
@@ -281,6 +283,8 @@ class StationContact {
       lineId: _requiredString(json, 'lineId'),
       lineName: _stringOrEmpty(json, 'lineName'),
       lineNameEn: _stringOrEmpty(json, 'lineNameEn'),
+      lineNameJa: _stringOrEmpty(json, 'lineNameJa'),
+      lineNameZhHans: _stringOrEmpty(json, 'lineNameZhHans'),
       phone: _requiredString(json, 'phone'),
     );
   }
@@ -291,10 +295,18 @@ class StationContact {
   final String lineId;
   final String lineName;
   final String lineNameEn;
+  final String lineNameJa;
+  final String lineNameZhHans;
   final String phone;
 
-  String lineDisplayNameOf(AppLocalizations l10n) =>
-      localizedLineName(l10n, lineName, nameEn: lineNameEn);
+  String lineDisplayNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    lineName,
+    lineId: lineId,
+    nameEn: lineNameEn,
+    nameJa: lineNameJa,
+    nameZhHans: lineNameZhHans,
+  );
 
   String get spokenPhone => phone
       .trim()
@@ -464,6 +476,8 @@ class SubwayLineOption {
     required this.id,
     required this.name,
     this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
     required this.color,
     required this.region,
     required this.lineCode,
@@ -475,6 +489,8 @@ class SubwayLineOption {
       id: _requiredString(json, 'id'),
       name: _requiredString(json, 'name'),
       nameEn: _stringOrEmpty(json, 'nameEn'),
+      nameJa: _stringOrEmpty(json, 'nameJa'),
+      nameZhHans: _stringOrEmpty(json, 'nameZhHans'),
       color: _requiredString(json, 'color'),
       region: _requiredString(json, 'region'),
       lineCode: _stringOrEmpty(json, 'lineCode'),
@@ -485,13 +501,21 @@ class SubwayLineOption {
   final String id;
   final String name;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
   final String color;
   final String region;
   final String lineCode;
   final bool active;
 
-  String displayNameOf(AppLocalizations l10n) =>
-      localizedLineName(l10n, name, nameEn: nameEn);
+  String displayNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    name,
+    lineId: id,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+  );
 
   String get semanticLabel => name;
 
@@ -511,6 +535,8 @@ class SubwayLineOption {
     id: id,
     name: name,
     nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
     color: color,
     stationCode: lineCode,
   );

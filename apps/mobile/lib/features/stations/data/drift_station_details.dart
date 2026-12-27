@@ -268,6 +268,8 @@ extension _DriftStationDetails on DriftStationRepository {
             sc.line_id,
             COALESCE(l.name_ko, '') AS line_name,
             COALESCE(l.name_en, '') AS line_name_en,
+            COALESCE(l.name_ja, '') AS line_name_ja,
+            COALESCE(l.name_zh_hans, '') AS line_name_zh_hans,
             sc.phone
           FROM station_contacts sc
           LEFT JOIN lines l ON l.id = sc.line_id
@@ -287,6 +289,8 @@ extension _DriftStationDetails on DriftStationRepository {
           lineId: row.read<String>('line_id').trim(),
           lineName: row.read<String>('line_name').trim(),
           lineNameEn: row.read<String?>('line_name_en')?.trim() ?? '',
+          lineNameJa: row.read<String?>('line_name_ja')?.trim() ?? '',
+          lineNameZhHans: row.read<String?>('line_name_zh_hans')?.trim() ?? '',
           phone: row.read<String>('phone').trim(),
         ),
       ),

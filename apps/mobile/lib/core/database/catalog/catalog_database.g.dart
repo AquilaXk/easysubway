@@ -568,6 +568,28 @@ class $LinesTable extends Lines with TableInfo<$LinesTable, Line> {
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _nameJaMeta = const VerificationMeta('nameJa');
+  @override
+  late final GeneratedColumn<String> nameJa = GeneratedColumn<String>(
+    'name_ja',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _nameZhHansMeta = const VerificationMeta(
+    'nameZhHans',
+  );
+  @override
+  late final GeneratedColumn<String> nameZhHans = GeneratedColumn<String>(
+    'name_zh_hans',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _colorMeta = const VerificationMeta('color');
   @override
   late final GeneratedColumn<String> color = GeneratedColumn<String>(
@@ -579,7 +601,15 @@ class $LinesTable extends Lines with TableInfo<$LinesTable, Line> {
     defaultValue: const Constant(''),
   );
   @override
-  List<GeneratedColumn> get $columns => [id, operatorId, nameKo, nameEn, color];
+  List<GeneratedColumn> get $columns => [
+    id,
+    operatorId,
+    nameKo,
+    nameEn,
+    nameJa,
+    nameZhHans,
+    color,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -619,6 +649,21 @@ class $LinesTable extends Lines with TableInfo<$LinesTable, Line> {
         nameEn.isAcceptableOrUnknown(data['name_en']!, _nameEnMeta),
       );
     }
+    if (data.containsKey('name_ja')) {
+      context.handle(
+        _nameJaMeta,
+        nameJa.isAcceptableOrUnknown(data['name_ja']!, _nameJaMeta),
+      );
+    }
+    if (data.containsKey('name_zh_hans')) {
+      context.handle(
+        _nameZhHansMeta,
+        nameZhHans.isAcceptableOrUnknown(
+          data['name_zh_hans']!,
+          _nameZhHansMeta,
+        ),
+      );
+    }
     if (data.containsKey('color')) {
       context.handle(
         _colorMeta,
@@ -650,6 +695,14 @@ class $LinesTable extends Lines with TableInfo<$LinesTable, Line> {
         DriftSqlType.string,
         data['${effectivePrefix}name_en'],
       )!,
+      nameJa: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_ja'],
+      )!,
+      nameZhHans: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_zh_hans'],
+      )!,
       color: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}color'],
@@ -668,12 +721,16 @@ class Line extends DataClass implements Insertable<Line> {
   final String operatorId;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
   final String color;
   const Line({
     required this.id,
     required this.operatorId,
     required this.nameKo,
     required this.nameEn,
+    required this.nameJa,
+    required this.nameZhHans,
     required this.color,
   });
   @override
@@ -683,6 +740,8 @@ class Line extends DataClass implements Insertable<Line> {
     map['operator_id'] = Variable<String>(operatorId);
     map['name_ko'] = Variable<String>(nameKo);
     map['name_en'] = Variable<String>(nameEn);
+    map['name_ja'] = Variable<String>(nameJa);
+    map['name_zh_hans'] = Variable<String>(nameZhHans);
     map['color'] = Variable<String>(color);
     return map;
   }
@@ -693,6 +752,8 @@ class Line extends DataClass implements Insertable<Line> {
       operatorId: Value(operatorId),
       nameKo: Value(nameKo),
       nameEn: Value(nameEn),
+      nameJa: Value(nameJa),
+      nameZhHans: Value(nameZhHans),
       color: Value(color),
     );
   }
@@ -707,6 +768,8 @@ class Line extends DataClass implements Insertable<Line> {
       operatorId: serializer.fromJson<String>(json['operatorId']),
       nameKo: serializer.fromJson<String>(json['nameKo']),
       nameEn: serializer.fromJson<String>(json['nameEn']),
+      nameJa: serializer.fromJson<String>(json['nameJa']),
+      nameZhHans: serializer.fromJson<String>(json['nameZhHans']),
       color: serializer.fromJson<String>(json['color']),
     );
   }
@@ -718,6 +781,8 @@ class Line extends DataClass implements Insertable<Line> {
       'operatorId': serializer.toJson<String>(operatorId),
       'nameKo': serializer.toJson<String>(nameKo),
       'nameEn': serializer.toJson<String>(nameEn),
+      'nameJa': serializer.toJson<String>(nameJa),
+      'nameZhHans': serializer.toJson<String>(nameZhHans),
       'color': serializer.toJson<String>(color),
     };
   }
@@ -727,12 +792,16 @@ class Line extends DataClass implements Insertable<Line> {
     String? operatorId,
     String? nameKo,
     String? nameEn,
+    String? nameJa,
+    String? nameZhHans,
     String? color,
   }) => Line(
     id: id ?? this.id,
     operatorId: operatorId ?? this.operatorId,
     nameKo: nameKo ?? this.nameKo,
     nameEn: nameEn ?? this.nameEn,
+    nameJa: nameJa ?? this.nameJa,
+    nameZhHans: nameZhHans ?? this.nameZhHans,
     color: color ?? this.color,
   );
   Line copyWithCompanion(LinesCompanion data) {
@@ -743,6 +812,10 @@ class Line extends DataClass implements Insertable<Line> {
           : this.operatorId,
       nameKo: data.nameKo.present ? data.nameKo.value : this.nameKo,
       nameEn: data.nameEn.present ? data.nameEn.value : this.nameEn,
+      nameJa: data.nameJa.present ? data.nameJa.value : this.nameJa,
+      nameZhHans: data.nameZhHans.present
+          ? data.nameZhHans.value
+          : this.nameZhHans,
       color: data.color.present ? data.color.value : this.color,
     );
   }
@@ -754,13 +827,16 @@ class Line extends DataClass implements Insertable<Line> {
           ..write('operatorId: $operatorId, ')
           ..write('nameKo: $nameKo, ')
           ..write('nameEn: $nameEn, ')
+          ..write('nameJa: $nameJa, ')
+          ..write('nameZhHans: $nameZhHans, ')
           ..write('color: $color')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, operatorId, nameKo, nameEn, color);
+  int get hashCode =>
+      Object.hash(id, operatorId, nameKo, nameEn, nameJa, nameZhHans, color);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -769,6 +845,8 @@ class Line extends DataClass implements Insertable<Line> {
           other.operatorId == this.operatorId &&
           other.nameKo == this.nameKo &&
           other.nameEn == this.nameEn &&
+          other.nameJa == this.nameJa &&
+          other.nameZhHans == this.nameZhHans &&
           other.color == this.color);
 }
 
@@ -777,6 +855,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
   final Value<String> operatorId;
   final Value<String> nameKo;
   final Value<String> nameEn;
+  final Value<String> nameJa;
+  final Value<String> nameZhHans;
   final Value<String> color;
   final Value<int> rowid;
   const LinesCompanion({
@@ -784,6 +864,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
     this.operatorId = const Value.absent(),
     this.nameKo = const Value.absent(),
     this.nameEn = const Value.absent(),
+    this.nameJa = const Value.absent(),
+    this.nameZhHans = const Value.absent(),
     this.color = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -792,6 +874,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
     required String operatorId,
     required String nameKo,
     this.nameEn = const Value.absent(),
+    this.nameJa = const Value.absent(),
+    this.nameZhHans = const Value.absent(),
     this.color = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -802,6 +886,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
     Expression<String>? operatorId,
     Expression<String>? nameKo,
     Expression<String>? nameEn,
+    Expression<String>? nameJa,
+    Expression<String>? nameZhHans,
     Expression<String>? color,
     Expression<int>? rowid,
   }) {
@@ -810,6 +896,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
       if (operatorId != null) 'operator_id': operatorId,
       if (nameKo != null) 'name_ko': nameKo,
       if (nameEn != null) 'name_en': nameEn,
+      if (nameJa != null) 'name_ja': nameJa,
+      if (nameZhHans != null) 'name_zh_hans': nameZhHans,
       if (color != null) 'color': color,
       if (rowid != null) 'rowid': rowid,
     });
@@ -820,6 +908,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
     Value<String>? operatorId,
     Value<String>? nameKo,
     Value<String>? nameEn,
+    Value<String>? nameJa,
+    Value<String>? nameZhHans,
     Value<String>? color,
     Value<int>? rowid,
   }) {
@@ -828,6 +918,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
       operatorId: operatorId ?? this.operatorId,
       nameKo: nameKo ?? this.nameKo,
       nameEn: nameEn ?? this.nameEn,
+      nameJa: nameJa ?? this.nameJa,
+      nameZhHans: nameZhHans ?? this.nameZhHans,
       color: color ?? this.color,
       rowid: rowid ?? this.rowid,
     );
@@ -848,6 +940,12 @@ class LinesCompanion extends UpdateCompanion<Line> {
     if (nameEn.present) {
       map['name_en'] = Variable<String>(nameEn.value);
     }
+    if (nameJa.present) {
+      map['name_ja'] = Variable<String>(nameJa.value);
+    }
+    if (nameZhHans.present) {
+      map['name_zh_hans'] = Variable<String>(nameZhHans.value);
+    }
     if (color.present) {
       map['color'] = Variable<String>(color.value);
     }
@@ -864,6 +962,8 @@ class LinesCompanion extends UpdateCompanion<Line> {
           ..write('operatorId: $operatorId, ')
           ..write('nameKo: $nameKo, ')
           ..write('nameEn: $nameEn, ')
+          ..write('nameJa: $nameJa, ')
+          ..write('nameZhHans: $nameZhHans, ')
           ..write('color: $color, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -20530,6 +20630,8 @@ typedef $$LinesTableCreateCompanionBuilder =
       required String operatorId,
       required String nameKo,
       Value<String> nameEn,
+      Value<String> nameJa,
+      Value<String> nameZhHans,
       Value<String> color,
       Value<int> rowid,
     });
@@ -20539,6 +20641,8 @@ typedef $$LinesTableUpdateCompanionBuilder =
       Value<String> operatorId,
       Value<String> nameKo,
       Value<String> nameEn,
+      Value<String> nameJa,
+      Value<String> nameZhHans,
       Value<String> color,
       Value<int> rowid,
     });
@@ -20569,6 +20673,16 @@ class $$LinesTableFilterComposer
 
   ColumnFilters<String> get nameEn => $composableBuilder(
     column: $table.nameEn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameJa => $composableBuilder(
+    column: $table.nameJa,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameZhHans => $composableBuilder(
+    column: $table.nameZhHans,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -20607,6 +20721,16 @@ class $$LinesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get nameJa => $composableBuilder(
+    column: $table.nameJa,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameZhHans => $composableBuilder(
+    column: $table.nameZhHans,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get color => $composableBuilder(
     column: $table.color,
     builder: (column) => ColumnOrderings(column),
@@ -20635,6 +20759,14 @@ class $$LinesTableAnnotationComposer
 
   GeneratedColumn<String> get nameEn =>
       $composableBuilder(column: $table.nameEn, builder: (column) => column);
+
+  GeneratedColumn<String> get nameJa =>
+      $composableBuilder(column: $table.nameJa, builder: (column) => column);
+
+  GeneratedColumn<String> get nameZhHans => $composableBuilder(
+    column: $table.nameZhHans,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get color =>
       $composableBuilder(column: $table.color, builder: (column) => column);
@@ -20672,6 +20804,8 @@ class $$LinesTableTableManager
                 Value<String> operatorId = const Value.absent(),
                 Value<String> nameKo = const Value.absent(),
                 Value<String> nameEn = const Value.absent(),
+                Value<String> nameJa = const Value.absent(),
+                Value<String> nameZhHans = const Value.absent(),
                 Value<String> color = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LinesCompanion(
@@ -20679,6 +20813,8 @@ class $$LinesTableTableManager
                 operatorId: operatorId,
                 nameKo: nameKo,
                 nameEn: nameEn,
+                nameJa: nameJa,
+                nameZhHans: nameZhHans,
                 color: color,
                 rowid: rowid,
               ),
@@ -20688,6 +20824,8 @@ class $$LinesTableTableManager
                 required String operatorId,
                 required String nameKo,
                 Value<String> nameEn = const Value.absent(),
+                Value<String> nameJa = const Value.absent(),
+                Value<String> nameZhHans = const Value.absent(),
                 Value<String> color = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LinesCompanion.insert(
@@ -20695,6 +20833,8 @@ class $$LinesTableTableManager
                 operatorId: operatorId,
                 nameKo: nameKo,
                 nameEn: nameEn,
+                nameJa: nameJa,
+                nameZhHans: nameZhHans,
                 color: color,
                 rowid: rowid,
               ),

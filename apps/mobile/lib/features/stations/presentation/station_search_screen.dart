@@ -603,6 +603,8 @@ RouteDraftStation _routeDraftStationFromSearch(
     lineId: resolved?.id ?? '',
     lineName: resolved?.name ?? '',
     lineNameEn: resolved?.nameEn ?? '',
+    lineNameJa: resolved?.nameJa ?? '',
+    lineNameZhHans: resolved?.nameZhHans ?? '',
     lineColor: resolved?.color ?? '',
     stationCode: resolved?.stationCode ?? '',
   );
@@ -628,6 +630,8 @@ RouteDraftStation _routeDraftStationFromRecent({
     lineId: resolved?.id ?? '',
     lineName: resolved?.name ?? '',
     lineNameEn: resolved?.nameEn ?? '',
+    lineNameJa: resolved?.nameJa ?? '',
+    lineNameZhHans: resolved?.nameZhHans ?? '',
     lineColor: resolved?.color ?? '',
     stationCode: resolved?.stationCode ?? '',
   );

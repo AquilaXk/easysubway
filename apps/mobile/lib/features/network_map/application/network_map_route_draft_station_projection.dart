@@ -25,6 +25,8 @@ RouteDraftStation networkMapRouteDraftStation(
     lineId: lineId,
     lineName: line?.name ?? '',
     lineNameEn: line?.nameEn ?? '',
+    lineNameJa: line?.nameJa ?? '',
+    lineNameZhHans: line?.nameZhHans ?? '',
     lineColor: line?.color ?? '',
     stationCode: station.stationCode,
   );

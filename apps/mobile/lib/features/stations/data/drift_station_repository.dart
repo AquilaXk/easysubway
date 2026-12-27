@@ -167,7 +167,7 @@ class DriftStationRepository
     final lineRows = await database
         .customSelect(
           '''
-          SELECT DISTINCT l.id, l.name_ko, l.name_en, l.color, COALESCE(rmp.region, s.region, '') AS region
+          SELECT DISTINCT l.id, l.name_ko, l.name_en, l.name_ja, l.name_zh_hans, l.color, COALESCE(rmp.region, s.region, '') AS region
           FROM route_map_positions rmp
           JOIN station_lines sl
             ON sl.station_id = rmp.station_id
@@ -186,6 +186,8 @@ class DriftStationRepository
             id: row.read<String>('id'),
             name: row.read<String>('name_ko'),
             nameEn: row.read<String?>('name_en') ?? '',
+            nameJa: row.read<String?>('name_ja') ?? '',
+            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
             color: row.read<String>('color'),
             region: row.read<String>('region'),
           ),
@@ -597,6 +599,8 @@ class DriftStationRepository
             l.id AS line_id,
             l.name_ko AS line_name,
             l.name_en AS line_name_en,
+            l.name_ja AS line_name_ja,
+            l.name_zh_hans AS line_name_zh_hans,
             l.color AS line_color,
             sl.station_code,
             sl.platform_info
@@ -645,6 +649,8 @@ class DriftStationRepository
             id: lineId,
             name: row.read<String>('line_name'),
             nameEn: row.read<String?>('line_name_en') ?? '',
+            nameJa: row.read<String?>('line_name_ja') ?? '',
+            nameZhHans: row.read<String?>('line_name_zh_hans') ?? '',
             color: row.read<String>('line_color'),
             stationCode: row.read<String>('station_code'),
             platformInfo: StationPlatformInfo.fromRaw(

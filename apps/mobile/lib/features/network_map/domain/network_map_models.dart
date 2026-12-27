@@ -191,6 +191,8 @@ class NetworkMapLine {
     required this.id,
     required this.name,
     this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
     required this.color,
     required this.region,
   });
@@ -198,11 +200,19 @@ class NetworkMapLine {
   final String id;
   final String name;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
   final String color;
   final String region;
 
-  String displayNameOf(AppLocalizations l10n) =>
-      localizedLineName(l10n, name, nameEn: nameEn);
+  String displayNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    name,
+    lineId: id,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+  );
 
   factory NetworkMapLine.fromJson(Map<String, Object?> json) {
     final id = _optionalTrimmedString(json, 'id');
@@ -219,10 +229,14 @@ class NetworkMapLine {
       );
     }
     final nameEn = _optionalTrimmedString(json, 'nameEn');
+    final nameJa = _optionalTrimmedString(json, 'nameJa');
+    final nameZhHans = _optionalTrimmedString(json, 'nameZhHans');
     return NetworkMapLine(
       id: id,
       name: name,
       nameEn: nameEn,
+      nameJa: nameJa,
+      nameZhHans: nameZhHans,
       color: color,
       region: region,
     );

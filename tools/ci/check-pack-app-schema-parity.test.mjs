@@ -175,5 +175,6 @@ test("checkPackAppSchemaParity passes on the current repository state", async ()
   assert.equal(report.ok, true);
   assert.equal(report.results.length, 1);
   assert.equal(report.results[0].packUserVersion, 19);
-  assert.equal(report.results[0].appSchemaVersion, 19);
+  assert.equal(report.results[0].appSchemaVersion, 20);
+  assert.equal(report.results[0].migrationMayRun, true);
 });

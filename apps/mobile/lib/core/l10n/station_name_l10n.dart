@@ -1,5 +1,6 @@
 import '../format/station_name_format.dart';
 import 'l10n.dart';
+import 'line_name_l10n.dart';
 
 /// 앱 표시 언어에 맞는 데이터팩 역명을 고른다.
 ///
@@ -92,16 +93,24 @@ bool _containsHangul(String value) =>
 
 /// 노선명을 현재 언어로 고른다.
 ///
-/// 데이터팩 `lines`에는 `name_en`만 있고 일본어·중국어 열은 없다. 값이 비어
-/// 있으면 한국어 노선명을 유지한다.
+/// 데이터팩 `lines`의 언어별 열(`name_en`, `name_ja`, `name_zh_hans`)을 우선
+/// 사용하고, 일본어·중국어(간체) 열이 비어 있는 구버전 팩은 [lineId] 공식
+/// 사전으로 폴백한다. 한국어와 미매핑 노선은 [nameKo]를 유지한다.
 String localizedLineName(
   AppLocalizations l10n,
   String nameKo, {
+  String lineId = '',
   String nameEn = '',
-}) {
-  final localized = l10n.localeName == 'en' ? nameEn.trim() : '';
-  return localized.isNotEmpty ? localized : nameKo.trim();
-}
+  String nameJa = '',
+  String nameZhHans = '',
+}) => resolveLocalizedLineName(
+  l10n,
+  nameKo,
+  lineId: lineId,
+  nameEn: nameEn,
+  nameJa: nameJa,
+  nameZhHans: nameZhHans,
+);
 
 /// 시간표 방면명을 현재 언어로 고른다.
 String localizedStationTimetableDirectionName(

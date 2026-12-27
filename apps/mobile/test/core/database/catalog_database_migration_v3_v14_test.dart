@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
-/// Creates a realistic legacy catalog database at [version] (3..14) with
+/// Creates a realistic legacy catalog database at [version] (3..19) with
 /// representative rows so upgrading through every step to
-/// [catalogDatabaseSchemaVersion] (19) can be validated end-to-end.
+/// [catalogDatabaseSchemaVersion] (20) can be validated end-to-end.
 void _seedLegacyCatalogAtVersion(File file, int version) {
-  assert(version >= 3 && version <= 14);
+  assert(version >= 3 && version <= 19);
   final db = sqlite.sqlite3.open(file.path);
   try {
     db.execute('''
@@ -71,8 +71,9 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
         station_id TEXT NOT NULL,
         line_id TEXT NOT NULL,
         station_code TEXT NOT NULL DEFAULT '',
-        line_sequence INTEGER NOT NULL,
-        PRIMARY KEY (station_id, line_id)
+        line_sequence INTEGER NOT NULL
+        ${version >= 19 ? ", platform_info TEXT NOT NULL DEFAULT ''" : ''}
+        , PRIMARY KEY (station_id, line_id)
       )
     ''');
     db.execute(
@@ -85,6 +86,7 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
         station_id TEXT NOT NULL,
         exit_number TEXT NOT NULL DEFAULT '1',
         landmark_summary TEXT NOT NULL DEFAULT ''
+        ${version >= 15 ? ", latitude REAL, longitude REAL, has_elevator_connection INTEGER NOT NULL DEFAULT 0, source_id TEXT NOT NULL DEFAULT '', source_snapshot_id TEXT NOT NULL DEFAULT '', data_source_type TEXT NOT NULL DEFAULT 'OFFICIAL_FILE', last_verified_at INTEGER" : ''}
       )
     ''');
     db.execute(
@@ -105,6 +107,7 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
         edge_type TEXT NOT NULL DEFAULT 'RIDE'
         ${version >= 6 ? ", source_id TEXT NOT NULL DEFAULT '', provenance_kind TEXT NOT NULL DEFAULT 'UNKNOWN', verification_status TEXT NOT NULL DEFAULT 'UNKNOWN', evidence_hash TEXT NOT NULL DEFAULT ''" : ''}
         ${version >= 7 ? ", source_snapshot_id TEXT NOT NULL DEFAULT '', provider_record_hash TEXT NOT NULL DEFAULT ''" : ''}
+        ${version >= 18 ? ", service_class TEXT NOT NULL DEFAULT 'SUBWAY'" : ''}
       )
     ''');
     db.execute(
@@ -118,6 +121,7 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
         name TEXT NOT NULL DEFAULT '1번 출구 엘리베이터'
         ${version >= 6 ? ", source_id TEXT NOT NULL DEFAULT '', provider_facility_ref TEXT NOT NULL DEFAULT '', provenance_kind TEXT NOT NULL DEFAULT 'UNKNOWN', verified_at INTEGER NOT NULL DEFAULT 0, retrieved_at INTEGER NOT NULL DEFAULT 0, evidence_hash TEXT NOT NULL DEFAULT '', status_meaning TEXT NOT NULL DEFAULT '', operational_status TEXT NOT NULL DEFAULT '', installation_status TEXT NOT NULL DEFAULT '', confidence INTEGER NOT NULL DEFAULT 0" : ''}
         ${version >= 7 ? ", source_snapshot_id TEXT NOT NULL DEFAULT '', provider_record_hash TEXT NOT NULL DEFAULT ''" : ''}
+        ${version >= 18 ? ", service_class TEXT NOT NULL DEFAULT 'SUBWAY'" : ''}
       )
     ''');
     db.execute(
@@ -130,6 +134,7 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
         to_node_id TEXT NOT NULL
         ${version >= 6 ? ", source_id TEXT NOT NULL DEFAULT '', provenance_kind TEXT NOT NULL DEFAULT 'UNKNOWN', verification_status TEXT NOT NULL DEFAULT 'UNKNOWN', facility_id TEXT, last_verified_at INTEGER NOT NULL DEFAULT 0, evidence_hash TEXT NOT NULL DEFAULT ''" : ''}
         ${version >= 7 ? ", source_snapshot_id TEXT NOT NULL DEFAULT '', provider_record_hash TEXT NOT NULL DEFAULT ''" : ''}
+        ${version >= 18 ? ", service_class TEXT NOT NULL DEFAULT 'SUBWAY'" : ''}
       )
     ''');
     db.execute(
@@ -174,7 +179,11 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
         'CREATE TABLE service_calendar_dates (service_id TEXT NOT NULL, date TEXT NOT NULL, exception_type INTEGER NOT NULL)',
       );
       db.execute('CREATE TABLE transit_routes (id TEXT NOT NULL PRIMARY KEY)');
-      db.execute('CREATE TABLE transit_trips (id TEXT NOT NULL PRIMARY KEY)');
+      db.execute(
+        'CREATE TABLE transit_trips (id TEXT NOT NULL PRIMARY KEY'
+        "${version >= 18 ? ", service_class TEXT NOT NULL DEFAULT 'SUBWAY'" : ''}"
+        "${version >= 19 ? ', train_no TEXT' : ''})",
+      );
       db.execute(
         'CREATE TABLE transit_stop_times (trip_id TEXT NOT NULL, stop_sequence INTEGER NOT NULL, station_id TEXT NOT NULL, line_id TEXT NOT NULL, departure_seconds INTEGER NOT NULL)',
       );
@@ -226,6 +235,21 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
         'CREATE TABLE station_fare_zones (station_id TEXT NOT NULL PRIMARY KEY)',
       );
     }
+    if (version >= 16) {
+      db.execute(
+        'CREATE TABLE station_car_door_hints (id TEXT NOT NULL PRIMARY KEY, station_id TEXT NOT NULL, line_id TEXT NOT NULL)',
+      );
+    }
+    if (version >= 17) {
+      db.execute(
+        'CREATE TABLE official_od_fare_quotes (origin_station_id TEXT NOT NULL, destination_station_id TEXT NOT NULL, PRIMARY KEY (origin_station_id, destination_station_id))',
+      );
+    }
+    if (version >= 18) {
+      db.execute(
+        'CREATE TABLE route_service_artifact_evidence (service_class TEXT NOT NULL PRIMARY KEY)',
+      );
+    }
     db.execute('PRAGMA user_version = $version');
   } finally {
     db.close();
@@ -233,8 +257,8 @@ void _seedLegacyCatalogAtVersion(File file, int version) {
 }
 
 void main() {
-  group('CatalogDatabase intermediate schema upgrades v3..v14 -> v19', () {
-    for (var fromVersion = 3; fromVersion <= 14; fromVersion++) {
+  group('CatalogDatabase intermediate schema upgrades v3..v19 -> v20', () {
+    for (var fromVersion = 3; fromVersion <= 19; fromVersion++) {
       test(
         'schema v$fromVersion을 v$catalogDatabaseSchemaVersion로 데이터 손실 없이 업그레이드한다',
         () async {
@@ -302,6 +326,15 @@ void main() {
               )
               .getSingle();
           expect(stationLine.read<String>('platform_info'), '');
+
+          final line = await database
+              .customSelect(
+                "SELECT name_ko, name_ja, name_zh_hans FROM lines WHERE id = 'seoul-2'",
+              )
+              .getSingle();
+          expect(line.read<String>('name_ko'), '2호선');
+          expect(line.read<String>('name_ja'), '');
+          expect(line.read<String>('name_zh_hans'), '');
 
           // 중간 버전에서 생성되는 모든 테이블이 존재하는지 확인한다.
           final tableRows = await database

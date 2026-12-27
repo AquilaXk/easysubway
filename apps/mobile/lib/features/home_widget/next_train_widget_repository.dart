@@ -23,6 +23,8 @@ class WidgetStationSelection {
     this.stationNameZhHant = '',
     required this.lineName,
     this.lineNameEn = '',
+    this.lineNameJa = '',
+    this.lineNameZhHans = '',
   });
   final String stationId;
   final String lineId;
@@ -33,6 +35,8 @@ class WidgetStationSelection {
   final String stationNameZhHant;
   final String lineName;
   final String lineNameEn;
+  final String lineNameJa;
+  final String lineNameZhHans;
 
   String stationDisplayNameOf(AppLocalizations l10n) => localizedStationName(
     l10n,
@@ -43,8 +47,14 @@ class WidgetStationSelection {
     nameZhHant: stationNameZhHant,
   );
 
-  String lineDisplayNameOf(AppLocalizations l10n) =>
-      localizedLineName(l10n, lineName, nameEn: lineNameEn);
+  String lineDisplayNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    lineName,
+    lineId: lineId,
+    nameEn: lineNameEn,
+    nameJa: lineNameJa,
+    nameZhHans: lineNameZhHans,
+  );
 }
 
 class NextTrainDirection {
@@ -121,7 +131,9 @@ class NextTrainWidgetRepository {
         s.name_zh_hans AS station_name_zh_hans,
         s.name_zh_hant AS station_name_zh_hant,
         l.name_ko AS line_name,
-        l.name_en AS line_name_en
+        l.name_en AS line_name_en,
+        l.name_ja AS line_name_ja,
+        l.name_zh_hans AS line_name_zh_hans
       FROM stations s JOIN station_lines sl ON sl.station_id = s.id JOIN lines l ON l.id = sl.line_id
       WHERE s.id IN ($placeholders) ORDER BY s.name_ko, l.name_ko
     ''', variables: stationIds.map(Variable.withString).toList()).get();
@@ -137,6 +149,8 @@ class NextTrainWidgetRepository {
           stationNameZhHant: row.read<String?>('station_name_zh_hant') ?? '',
           lineName: row.read<String>('line_name'),
           lineNameEn: row.read<String?>('line_name_en') ?? '',
+          lineNameJa: row.read<String?>('line_name_ja') ?? '',
+          lineNameZhHans: row.read<String?>('line_name_zh_hans') ?? '',
         ),
       ),
     );
@@ -167,6 +181,8 @@ class NextTrainWidgetRepository {
               stationNameZhHant: selection.stationNameZhHant,
               lineName: selection.lineName,
               lineNameEn: selection.lineNameEn,
+              lineNameJa: selection.lineNameJa,
+              lineNameZhHans: selection.lineNameZhHans,
             );
       final timetable = await timetableRepository.loadNextStationTimetable(
         stationId: canonicalSelection.stationId,

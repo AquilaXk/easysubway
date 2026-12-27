@@ -34,6 +34,10 @@ class Lines extends Table {
   TextColumn get nameKo => text().named('name_ko')();
   TextColumn get nameEn =>
       text().named('name_en').withDefault(const Constant(''))();
+  TextColumn get nameJa =>
+      text().named('name_ja').withDefault(const Constant(''))();
+  TextColumn get nameZhHans =>
+      text().named('name_zh_hans').withDefault(const Constant(''))();
   TextColumn get color => text().withDefault(const Constant(''))();
 
   @override

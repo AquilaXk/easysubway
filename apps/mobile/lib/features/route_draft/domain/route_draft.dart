@@ -31,6 +31,8 @@ class RouteDraftStation {
     this.lineId = '',
     this.lineName = '',
     this.lineNameEn = '',
+    this.lineNameJa = '',
+    this.lineNameZhHans = '',
     this.lineColor = '',
     this.stationCode = '',
   });
@@ -44,6 +46,8 @@ class RouteDraftStation {
   final String lineId;
   final String lineName;
   final String lineNameEn;
+  final String lineNameJa;
+  final String lineNameZhHans;
   final String lineColor;
   final String stationCode;
 
@@ -58,8 +62,14 @@ class RouteDraftStation {
     nameZhHant: nameZhHant,
   );
 
-  String lineDisplayNameOf(AppLocalizations l10n) =>
-      localizedLineName(l10n, lineName, nameEn: lineNameEn);
+  String lineDisplayNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    lineName,
+    lineId: lineId,
+    nameEn: lineNameEn,
+    nameJa: lineNameJa,
+    nameZhHans: lineNameZhHans,
+  );
 
   bool get hasLine => lineId.trim().isNotEmpty;
 }

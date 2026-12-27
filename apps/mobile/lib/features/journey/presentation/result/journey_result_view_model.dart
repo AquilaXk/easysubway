@@ -2,6 +2,7 @@ import '../../../../generated/journey_v3/journey_v3_contract.dart';
 import '../../../stations/domain/station_line.dart';
 import '../../../../core/format/date_time_labels.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../../core/l10n/line_name_l10n.dart';
 import '../../../../core/l10n/station_name_l10n.dart';
 import '../../domain/journey_line_options.dart';
 
@@ -841,6 +842,10 @@ final _lineIdPrefixPattern = RegExp(r'^line-|^seoul-|^korail-');
 String journeyLineName(String lineId, {AppLocalizations? l10n}) {
   final trimmed = lineId.trim();
   if (trimmed.isEmpty) return '';
+  final t = l10n ?? _koL10n;
+  if (localizedOfficialLineNameForId(t, trimmed) case final localized?) {
+    return localized;
+  }
   final clean = trimmed.replaceAll(_lineIdPrefixPattern, '');
   const knownLines = <String, String>{
     'gyeongui-jungang': '경의중앙선',
@@ -857,7 +862,6 @@ String journeyLineName(String lineId, {AppLocalizations? l10n}) {
     'gimpo-gold': '김포골드라인',
   };
   if (knownLines[clean] case final name?) return name;
-  final t = l10n ?? _koL10n;
   if (int.tryParse(clean) != null) return t.journeyLineNumber(clean);
   if (journeyLineCanonicalKey(trimmed) case final key?) {
     if (journeyLineLabelForKey(key) case final label?) return label;

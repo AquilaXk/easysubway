@@ -10,7 +10,7 @@ part 'catalog_database.g.dart';
 part 'catalog_database_rescue.dart';
 part 'catalog_database_seed.dart';
 
-const catalogDatabaseSchemaVersion = 19;
+const catalogDatabaseSchemaVersion = 20;
 
 /// `transit_feed_info.feed_end_date`의 `YYYYMMDD` 형식 판정.
 ///
@@ -298,6 +298,18 @@ class CatalogDatabase extends _$CatalogDatabase {
             'service_calendar_dates',
             'CREATE INDEX IF NOT EXISTS idx_service_calendar_dates_date '
                 'ON service_calendar_dates(date)',
+          );
+        }
+        if (from < 20) {
+          await _addColumnIfTableExists(
+            'lines',
+            'name_ja',
+            "TEXT NOT NULL DEFAULT ''",
+          );
+          await _addColumnIfTableExists(
+            'lines',
+            'name_zh_hans',
+            "TEXT NOT NULL DEFAULT ''",
           );
         }
       },
