@@ -22,17 +22,20 @@ import es.antonborri.home_widget.HomeWidgetProvider
 
 class NextTrainWidgetProvider : HomeWidgetProvider() {
     companion object {
-        private const val REFRESH_REQUEST_CODE_OFFSET = 100_000
         internal const val EXTRA_MANUAL_REFRESH =
-            "com.easysubway.easysubway_mobile.EXTRA_MANUAL_REFRESH"
+            NextTrainWidgetIntentFactory.EXTRA_MANUAL_REFRESH
         internal const val MANUAL_REFRESH_UNIQUE_WORK_NAME =
-            "next-train-widget-manual-refresh"
-        internal const val REFRESH_DART_TASK_NAME = "nextTrainWidgetRefresh"
+            NextTrainWidgetIntentFactory.MANUAL_REFRESH_UNIQUE_WORK_NAME
+        internal const val REFRESH_DART_TASK_NAME =
+            NextTrainWidgetIntentFactory.REFRESH_DART_TASK_NAME
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE &&
-            intent.getBooleanExtra(EXTRA_MANUAL_REFRESH, false)
+        if (NextTrainWidgetIntentFactory.isManualRefreshBroadcast(
+                action = intent.action,
+                expectedAction = AppWidgetManager.ACTION_APPWIDGET_UPDATE,
+                manualRefreshExtra = intent.getBooleanExtra(EXTRA_MANUAL_REFRESH, false),
+            )
         ) {
             enqueueManualRefresh(context)
         }
@@ -60,19 +63,15 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         val widgetData = HomeWidgetPlugin.getData(context)
-        val editor = widgetData.edit()
-        var changed = false
-        for (widgetId in appWidgetIds) {
-            val prefix = "widget_${widgetId}_"
-            for (key in widgetData.all.keys) {
-                if (key.startsWith(prefix)) {
-                    editor.remove(key)
-                    editor.remove("home_widget.double.$key")
-                    changed = true
-                }
+        val keysToDelete = NextTrainWidgetIntentFactory.preferenceKeysToDelete(
+            existingKeys = widgetData.all.keys,
+            deletedWidgetIds = appWidgetIds,
+        )
+        if (keysToDelete.isNotEmpty()) {
+            val editor = widgetData.edit()
+            for (key in keysToDelete) {
+                editor.remove(key)
             }
-        }
-        if (changed) {
             editor.apply()
         }
     }
@@ -80,7 +79,7 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         val workManager = WorkManager.getInstance(context)
-        workManager.cancelUniqueWork("next-train-widget-refresh")
+        workManager.cancelUniqueWork(NextTrainWidgetIntentFactory.PERIODIC_REFRESH_UNIQUE_WORK_NAME)
         workManager.cancelUniqueWork(MANUAL_REFRESH_UNIQUE_WORK_NAME)
     }
 
@@ -101,25 +100,23 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
             val lineName = widgetData.getString("${prefix}line_name", "").orEmpty()
             val status = widgetData.getString("${prefix}status", "timetableUnavailable").orEmpty()
             val configured = stationId.isNotBlank() && lineId.isNotBlank()
-            val pendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT or
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    PendingIntent.FLAG_IMMUTABLE
-                } else {
-                    0
-                }
+            val pendingIntentFlags = NextTrainWidgetIntentFactory.pendingIntentFlags(
+                sdkInt = Build.VERSION.SDK_INT,
+                flagUpdateCurrent = PendingIntent.FLAG_UPDATE_CURRENT,
+                flagImmutable = PendingIntent.FLAG_IMMUTABLE,
+            )
             val clickIntent = if (configured) {
-                val detailUri = Uri.parse("easysubway://station/detail").buildUpon()
-                    .appendQueryParameter("stationId", stationId)
-                    .appendQueryParameter("lineId", lineId)
-                    .build()
+                val detailUri = Uri.parse(
+                    NextTrainWidgetIntentFactory.buildStationDetailUriString(stationId, lineId),
+                )
                 HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, detailUri)
             } else {
                 val configIntent = Intent(context, WidgetConfigurationActivity::class.java).apply {
                     action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                    data = Uri.parse("easysubway://widget/configure").buildUpon()
-                        .appendQueryParameter("widgetId", widgetId.toString())
-                        .build()
+                    data = Uri.parse(
+                        NextTrainWidgetIntentFactory.buildConfigureUriString(widgetId),
+                    )
                 }
                 PendingIntent.getActivity(context, widgetId, configIntent, pendingIntentFlags)
             }
@@ -130,7 +127,7 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
             }
             val refreshPendingIntent = PendingIntent.getBroadcast(
                 context,
-                REFRESH_REQUEST_CODE_OFFSET + widgetId,
+                NextTrainWidgetIntentFactory.refreshRequestCode(widgetId),
                 refreshIntent,
                 pendingIntentFlags,
             )

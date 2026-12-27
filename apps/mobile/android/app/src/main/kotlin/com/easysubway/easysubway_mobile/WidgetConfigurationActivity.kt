@@ -47,17 +47,9 @@ class WidgetConfigurationActivity : FlutterActivity() {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             return false
         }
-        val uri = targetIntent?.data
-        if (uri != null) {
-            val uriWidgetId = uri.getQueryParameter("widgetId")?.toIntOrNull()
-            if (!uri.isHierarchical ||
-                uri.scheme != "easysubway" ||
-                uri.host != "widget" ||
-                uri.path != "/configure" ||
-                uriWidgetId != appWidgetId
-            ) {
-                return false
-            }
+        val uri = DeepLinkValidator.fromAndroidUri(targetIntent?.data)
+        if (!DeepLinkValidator.isValidWidgetConfigureUri(uri, appWidgetId)) {
+            return false
         }
         val info = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId) ?: return false
         return info.provider == ComponentName(this, NextTrainWidgetProvider::class.java)

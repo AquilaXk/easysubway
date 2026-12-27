@@ -28,9 +28,6 @@ class MainActivity : FlutterActivity() {
     private val locationPermissionRequestCode = 2401
     private val notificationPermissionRequestCode = 2402
     private val locationTimeoutMillis = 10_000L
-    private val nearbyLocationMaxAgeMillis = 5 * 60 * 1000L
-    private val nearbyLocationMaxAccuracyMeters = 500f
-    private val homeWidgetIdentifierPattern = Regex("^[A-Za-z0-9._:-]{1,64}$")
 
     private var pendingLocationResult: MethodChannel.Result? = null
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
@@ -84,57 +81,11 @@ class MainActivity : FlutterActivity() {
         return targetIntent
     }
 
-    private fun isValidJourneyDeepLinkUri(uri: Uri?): Boolean {
-        if (uri == null ||
-            !uri.isHierarchical ||
-            uri.scheme != "easysubway" ||
-            uri.host != "journey" ||
-            (!uri.path.isNullOrEmpty() && uri.path != "/") ||
-            uri.userInfo != null ||
-            uri.port != -1 ||
-            uri.encodedFragment != null
-        ) {
-            return false
-        }
-        if (!uri.queryParameterNames.all { it == "origin" || it == "dest" }) {
-            return false
-        }
-        val origin = uri.getQueryParameter("origin")?.trim().orEmpty()
-        val dest = uri.getQueryParameter("dest")?.trim().orEmpty()
-        if (!homeWidgetIdentifierPattern.matches(origin) ||
-            !homeWidgetIdentifierPattern.matches(dest) ||
-            origin == dest
-        ) {
-            return false
-        }
-        return true
-    }
+    private fun isValidJourneyDeepLinkUri(uri: Uri?): Boolean =
+        DeepLinkValidator.isValidJourneyDeepLink(DeepLinkValidator.fromAndroidUri(uri))
 
-    private fun isValidStationDetailUri(uri: Uri?): Boolean {
-        if (uri == null ||
-            !uri.isHierarchical ||
-            uri.scheme != "easysubway" ||
-            uri.host != "station" ||
-            uri.path != "/detail" ||
-            uri.userInfo != null ||
-            uri.port != -1 ||
-            uri.encodedFragment != null
-        ) {
-            return false
-        }
-        if (!uri.queryParameterNames.all { it == "stationId" || it == "lineId" }) {
-            return false
-        }
-        val stationId = uri.getQueryParameter("stationId")?.trim().orEmpty()
-        if (!homeWidgetIdentifierPattern.matches(stationId)) {
-            return false
-        }
-        val lineId = uri.getQueryParameter("lineId")?.trim().orEmpty()
-        if (lineId.isNotEmpty() && !homeWidgetIdentifierPattern.matches(lineId)) {
-            return false
-        }
-        return true
-    }
+    private fun isValidStationDetailUri(uri: Uri?): Boolean =
+        DeepLinkValidator.isValidStationDetailDeepLink(DeepLinkValidator.fromAndroidUri(uri))
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -271,22 +222,14 @@ class MainActivity : FlutterActivity() {
         requestSingleLocation(locationManager, activeProviders, result)
     }
 
-    private fun usableProviders(enabledProviders: List<String>): List<String> {
-        val preferredProviders = if (hasFineLocationPermission()) {
-            listOf(
-                LocationManager.GPS_PROVIDER,
-                LocationManager.NETWORK_PROVIDER,
-                LocationManager.PASSIVE_PROVIDER,
-            )
-        } else {
-            listOf(
-                LocationManager.NETWORK_PROVIDER,
-                LocationManager.PASSIVE_PROVIDER,
-            )
-        }
-
-        return preferredProviders.filter { provider -> enabledProviders.contains(provider) }
-    }
+    private fun usableProviders(enabledProviders: List<String>): List<String> =
+        NearbyLocationFilter.selectUsableProviders(
+            enabledProviders = enabledProviders,
+            hasFinePermission = hasFineLocationPermission(),
+            gpsProvider = LocationManager.GPS_PROVIDER,
+            networkProvider = LocationManager.NETWORK_PROVIDER,
+            passiveProvider = LocationManager.PASSIVE_PROVIDER,
+        )
 
     private fun requestSingleLocation(
         locationManager: LocationManager,
@@ -558,11 +501,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun Location.canUseCachedForNearbySearch(): Boolean {
-        val ageMillis = System.currentTimeMillis() - time
-        return ageMillis in 0..nearbyLocationMaxAgeMillis &&
-            !isMockLocation() &&
-            hasAccuracy() &&
-            accuracy <= nearbyLocationMaxAccuracyMeters
-    }
+    private fun Location.canUseCachedForNearbySearch(): Boolean =
+        NearbyLocationFilter.canUseCachedForNearbySearch(
+            candidate = CachedLocationCandidate(
+                measuredAtMillis = time,
+                isMocked = isMockLocation(),
+                hasAccuracy = hasAccuracy(),
+                accuracyMeters = accuracy,
+            ),
+            nowMillis = System.currentTimeMillis(),
+        )
 }
