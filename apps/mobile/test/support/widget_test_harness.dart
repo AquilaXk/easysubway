@@ -108,22 +108,25 @@ Future<void> _openFavoriteList(
 }) async {
   final homeContext = tester.element(find.byType(HomeScreen));
   final home = tester.widget<HomeScreen>(find.byType(HomeScreen));
+  final dependencies = AppDependenciesScope.of(homeContext);
   final draftController = routeDraftController ?? RouteDraftController();
   unawaited(
     Navigator.of(homeContext).push(
       MaterialPageRoute<void>(
         builder: (favoriteContext) => FavoriteHomeScreen(
-          favoriteRepository: home.favoriteRepository,
-          favoriteFacilityRepository: home.favoriteFacilityRepository,
-          favoriteRouteRepository: home.favoriteRouteRepository,
+          favoriteRepository: dependencies.favoriteRepository,
+          favoriteFacilityRepository: dependencies.favoriteFacilityRepository,
+          favoriteRouteRepository: dependencies.favoriteRouteRepository,
           onOpenStationDetail: (favorite) async {
             await showStationDetailSheet<void>(
               context: favoriteContext,
-              repository: home.repository,
-              reportRepository: home.reportRepository,
-              favoriteRepository: home.favoriteRepository,
-              bottomAdBuilder: _stationDetailBottomAdBuilder(home.adRepository),
-              realtimeRepository: home.realtimeRepository,
+              repository: dependencies.repository,
+              reportRepository: dependencies.reportRepository,
+              favoriteRepository: dependencies.favoriteRepository,
+              bottomAdBuilder: _stationDetailBottomAdBuilder(
+                dependencies.adRepository,
+              ),
+              realtimeRepository: dependencies.realtimeRepository,
               stationId: favorite.stationId,
               facilityReportDraftTargetStore:
                   home.facilityReportDraftTargetStore,
@@ -135,7 +138,7 @@ Future<void> _openFavoriteList(
             await Navigator.of(favoriteContext).push(
               MaterialPageRoute<void>(
                 builder: (_) => FacilityReportScreen(
-                  repository: home.reportRepository,
+                  repository: dependencies.reportRepository,
                   draftTargetStore: home.facilityReportDraftTargetStore,
                   target: target,
                 ),

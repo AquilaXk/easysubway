@@ -13,6 +13,9 @@ extension _EasySubwayOnboardingState on _EasySubwayHomeState {
   }
 
   Future<void> _handleUserDataDeleted(UserDataDeletionResult result) async {
+    final alarmController = AppDependenciesScope.of(
+      context,
+    ).getOffAlarmController;
     await _runDeletionCleanup(
       widget.legacyCredentialCleaner.clear,
       context: '정보 삭제 후 기존 익명 인증 저장값을 정리하는 중 예외가 발생했습니다.',
@@ -31,7 +34,6 @@ extension _EasySubwayOnboardingState on _EasySubwayHomeState {
         context: '정보 삭제 후 시설 제보 대상 저장값을 정리하는 중 예외가 발생했습니다.',
       );
     }
-    final alarmController = widget.getOffAlarmController;
     if (alarmController != null) {
       await _runDeletionCleanup(
         alarmController.disable,

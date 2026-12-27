@@ -1,25 +1,25 @@
 part of 'home_screen.dart';
 
 extension _HomeScreenActions on _HomeScreenState {
-  void _selectTab(int index) {
-    if (index == _selectedTabIndex) {
+  void _selectTab(HomeTab tab) {
+    if (tab == _selectedTab) {
       return;
     }
-    _previousTabIndex = _selectedTabIndex;
-    _selectedTabIndex = index;
+    _previousTab = _selectedTab;
+    _selectedTab = tab;
   }
 
   Future<List<FavoriteFacility>>? _loadNotificationFacilities() {
-    if (widget.notificationRepository == null) {
+    if (_dependencies.notificationRepository == null) {
       return null;
     }
-    return widget.favoriteFacilityRepository?.listFavoriteFacilities();
+    return _dependencies.favoriteFacilityRepository?.listFavoriteFacilities();
   }
 
   Future<bool> _loadHasNotificationItems(
     Future<List<FavoriteFacility>>? facilitiesFuture,
   ) async {
-    if (widget.notificationRepository == null) {
+    if (_dependencies.notificationRepository == null) {
       return false;
     }
 
@@ -39,7 +39,7 @@ extension _HomeScreenActions on _HomeScreenState {
     }
 
     try {
-      final reports = await widget.reportRepository.listMyReports();
+      final reports = await _dependencies.reportRepository.listMyReports();
       return reports.isNotEmpty;
     } catch (error, stackTrace) {
       reportMobileError(
@@ -138,10 +138,10 @@ extension _HomeScreenActions on _HomeScreenState {
     final StationDetail origin;
     final StationDetail destination;
     try {
-      origin = await widget.repository.getStationDetail(
+      origin = await _dependencies.repository.getStationDetail(
         request.originStationId,
       );
-      destination = await widget.repository.getStationDetail(
+      destination = await _dependencies.repository.getStationDetail(
         request.destinationStationId,
       );
     } catch (_) {
@@ -181,7 +181,7 @@ extension _HomeScreenActions on _HomeScreenState {
     _updateHomeState(() {
       _routeTabMobilityType = _mobilityType;
       _routeTabTransportScope = RouteTransportScope.subway;
-      _selectTab(2);
+      _selectTab(HomeTab.route);
     });
   }
 }

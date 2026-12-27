@@ -86,7 +86,8 @@ extension _HomeScreenNavigation on _HomeScreenState {
                 Navigator.of(serviceInfoContext).push(
                   MaterialPageRoute<void>(
                     builder: (_) => DataSourceAttributionScreen(
-                      transferGuideRepository: widget.transferGuideRepository,
+                      transferGuideRepository:
+                          _dependencies.transferGuideRepository,
                     ),
                   ),
                 ),
@@ -99,7 +100,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
   }
 
   void _openSupportAccess() {
-    final userDataDeletionRepository = widget.userDataDeletionRepository;
+    final userDataDeletionRepository = _dependencies.userDataDeletionRepository;
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -124,8 +125,9 @@ extension _HomeScreenNavigation on _HomeScreenState {
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              MyFacilityReportListScreen(repository: widget.reportRepository),
+          builder: (_) => MyFacilityReportListScreen(
+            repository: _dependencies.reportRepository,
+          ),
         ),
       ),
     );
@@ -136,11 +138,12 @@ extension _HomeScreenNavigation on _HomeScreenState {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => NotificationInboxScreen(
-            favoriteFacilityRepository: widget.favoriteFacilityRepository,
-            reportRepository: widget.reportRepository,
-            notificationRepository: widget.notificationRepository,
+            favoriteFacilityRepository:
+                _dependencies.favoriteFacilityRepository,
+            reportRepository: _dependencies.reportRepository,
+            notificationRepository: _dependencies.notificationRepository,
             notificationPermissionProvider:
-                widget.notificationPermissionProvider,
+                _dependencies.notificationPermissionProvider,
             onOpenReport: (FacilityReportResult report) {
               unawaited(
                 Navigator.of(context).push(
@@ -155,16 +158,17 @@ extension _HomeScreenNavigation on _HomeScreenState {
               unawaited(
                 showStationDetailSheet<void>(
                   context: context,
-                  repository: widget.repository,
-                  reportRepository: widget.reportRepository,
-                  favoriteRepository: widget.favoriteRepository,
-                  favoriteFacilityRepository: widget.favoriteFacilityRepository,
+                  repository: _dependencies.repository,
+                  reportRepository: _dependencies.reportRepository,
+                  favoriteRepository: _dependencies.favoriteRepository,
+                  favoriteFacilityRepository:
+                      _dependencies.favoriteFacilityRepository,
                   bottomAdBuilder: _stationDetailBottomAdBuilder(
-                    widget.adRepository,
+                    _dependencies.adRepository,
                   ),
-                  realtimeRepository: widget.realtimeRepository,
-                  networkMapRepository: widget.networkMapRepository,
-                  timetableRepository: widget.timetableRepository,
+                  realtimeRepository: _dependencies.realtimeRepository,
+                  networkMapRepository: _dependencies.networkMapRepository,
+                  timetableRepository: _dependencies.stationTimetableRepository,
                   stationId: facility.stationId,
                   facilityReportDraftTargetStore:
                       widget.facilityReportDraftTargetStore,
@@ -192,7 +196,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
     final lookupFailureMessage = l10n.homeStationLookupFailed;
     final StationDetail detail;
     try {
-      detail = await widget.repository.getStationDetail(stationId);
+      detail = await _dependencies.repository.getStationDetail(stationId);
     } on StationSearchException catch (error) {
       _showStationLookupFailure(error.messageOf(l10n));
       return;
@@ -220,7 +224,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
           stationNameZhHans: detail.nameZhHans,
           stationNameZhHant: detail.nameZhHant,
           lines: detail.lines,
-          repository: widget.timetableRepository,
+          repository: _dependencies.stationTimetableRepository,
         ),
       ),
     );
@@ -230,7 +234,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FacilityReportScreen(
-          repository: widget.reportRepository,
+          repository: _dependencies.reportRepository,
           draftTargetStore: widget.facilityReportDraftTargetStore,
           target: target,
         ),
@@ -256,8 +260,9 @@ extension _HomeScreenNavigation on _HomeScreenState {
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              TrainSearchScreen(repository: widget.trainSearchRepository),
+          builder: (_) => TrainSearchScreen(
+            repository: _dependencies.trainSearchRepository,
+          ),
         ),
       ),
     );

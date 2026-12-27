@@ -14,7 +14,10 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
     CatalogDatabaseHandle? catalogDatabaseHandle,
     this.maxEntries = 10,
   }) : _catalogDatabase = catalogDatabase,
-       _catalogDatabaseHandle = catalogDatabaseHandle;
+       _catalogDatabaseHandle = catalogDatabaseHandle {
+    // Explicit named public parameters bind private backing fields while
+    // keeping external API names unchanged.
+  }
 
   final user_db.UserDatabase userDatabase;
   final CatalogDatabase? _catalogDatabase;

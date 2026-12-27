@@ -10,7 +10,6 @@ import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database_handle.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
-import 'package:easysubway_mobile/core/datapack/data_pack_installer.dart';
 import 'package:easysubway_mobile/core/datapack/emergency_override_repository.dart';
 import 'package:easysubway_mobile/features/favorites/data/drift_favorite_repositories.dart';
 import 'package:easysubway_mobile/features/home_widget/next_train_widget_repository.dart';

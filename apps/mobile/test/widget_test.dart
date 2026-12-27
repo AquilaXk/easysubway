@@ -9,6 +9,7 @@ import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/core/ui/route_role_dot.dart';
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/app/app_dependencies.dart';
+import 'package:easysubway_mobile/app/app_dependencies_scope.dart';
 import 'package:easysubway_mobile/features/facility_report/presentation/facility_report_screen.dart';
 import 'package:easysubway_mobile/features/facility_report/data/image_picker_facility_report_photo_picker.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_exception.dart';

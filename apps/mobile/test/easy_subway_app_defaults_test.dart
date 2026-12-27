@@ -17,11 +17,11 @@ void main() {
       reportRepository: _UnusedFacilityReportRepository(),
     );
 
-    expect(app.favoriteRepository, isNull);
-    expect(app.favoriteFacilityRepository, isNull);
-    expect(app.favoriteRouteRepository, isNull);
-    expect(app.notificationRepository, isNull);
-    expect(app.notificationPermissionProvider, isNull);
+    expect(app.dependencies.favoriteRepository, isNull);
+    expect(app.dependencies.favoriteFacilityRepository, isNull);
+    expect(app.dependencies.favoriteRouteRepository, isNull);
+    expect(app.dependencies.notificationRepository, isNull);
+    expect(app.dependencies.notificationPermissionProvider, isNull);
   });
 
   test('푸시 알림을 명시적으로 켜도 인증 없는 원격 저장소는 만들지 않는다', () {
@@ -31,9 +31,9 @@ void main() {
       enablePushNotifications: true,
     );
 
-    expect(app.favoriteRouteRepository, isNull);
-    expect(app.notificationRepository, isNull);
-    expect(app.notificationPermissionProvider, isNull);
+    expect(app.dependencies.favoriteRouteRepository, isNull);
+    expect(app.dependencies.notificationRepository, isNull);
+    expect(app.dependencies.notificationPermissionProvider, isNull);
   });
 
   testWidgets('인증 저장소가 없으면 홈 즐겨찾기를 노출하지 않는다', (tester) async {

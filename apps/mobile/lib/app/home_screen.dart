@@ -8,7 +8,6 @@ import '../features/account/presentation/user_data_deletion_screen.dart';
 import '../features/ads/active_ad_banner.dart';
 import '../features/ads/ad_repository.dart';
 import '../features/attribution/presentation/data_source_attribution_screen.dart';
-import '../features/facility_report/domain/facility_report_repository.dart';
 import '../features/facility_report/domain/facility_report_result.dart';
 import '../features/facility_report/domain/facility_report_target.dart';
 import '../features/facility_report/presentation/facility_report_screen.dart';
@@ -16,27 +15,18 @@ import '../features/facility_report/presentation/my_facility_reports_screens.dar
 import '../features/favorites/domain/favorite_route.dart';
 import '../features/favorites/favorite_facility.dart';
 import '../features/favorites/presentation/favorite_home_screen.dart';
-import '../features/get_off_alarm/get_off_alarm_controller.dart';
 import '../features/home_widget/home_widget_link_handler.dart';
-import '../features/journey/application/journey_search_controller.dart';
-import '../features/journey/domain/transfer_guide.dart';
-import '../features/journey/journey_session_provider.dart';
-import '../features/journey/domain/journey_repository.dart';
 import '../features/journey/presentation/journey_search_screen.dart';
 import '../features/mobility_profile/mobility_preset_labels.dart';
 import '../features/mobility_profile/mobility_preset_picker.dart';
 import '../features/mobility_profile/mobility_profile_policy.dart';
 import '../features/network_map/application/network_map_region_bridge.dart';
-import '../features/network_map/domain/network_map_models.dart';
 import '../core/l10n/l10n.dart';
-import '../features/notifications/notification_settings.dart';
 import '../features/notifications/presentation/new_notification_bar.dart';
 import '../features/notifications/presentation/notification_inbox_screen.dart';
 import '../features/onboarding/onboarding.dart';
-import '../features/realtime/realtime_repository.dart';
 import '../features/route_draft/application/route_draft_controller.dart';
 import '../features/route_draft/domain/route_draft.dart';
-import '../features/service_notice/data/notice_repository.dart';
 import '../features/service_notice/presentation/notice_controller.dart';
 import '../features/service_notice/presentation/service_notice_list_screen.dart';
 import '../features/settings/presentation/app_settings_screen.dart';
@@ -49,14 +39,19 @@ import '../features/stations/presentation/station_timetable_screen.dart';
 import '../features/support/presentation/inquiry_screen.dart';
 import '../features/support/support_access.dart';
 import '../features/support/presentation/support_access_screen.dart';
-import '../features/train_search/domain/train_search_models.dart';
 import '../features/train_search/presentation/train_search_screen.dart';
 import '../mobile_error_reporter.dart';
 import 'app_components.dart';
+import 'app_dependencies.dart';
+import 'app_dependencies_scope.dart';
 import 'network_map_screen.dart';
 
 part 'home_screen_actions.dart';
 part 'home_screen_navigation.dart';
+
+/// Typed top-level tabs managed by [HomeScreen], replacing legacy magic
+/// integer indices (`0`, `2`, `3`, `4`).
+enum HomeTab { map, route, saved, more }
 
 WidgetBuilder? _stationDetailBottomAdBuilder(AdRepository? repository) {
   if (repository == null) return null;
@@ -69,30 +64,8 @@ WidgetBuilder? _stationDetailBottomAdBuilder(AdRepository? repository) {
 
 class HomeScreen extends StatefulWidget {
   HomeScreen({
-    required this.repository,
-    required this.reportRepository,
-    required this.journeyRepository,
-    required this.journeyAttestor,
-    required this.journeySessionProvider,
-    required this.timetableRepository,
-    required this.getOffAlarmController,
-    this.transferGuideRepository,
-    required this.favoriteRepository,
-    required this.favoriteFacilityRepository,
-    required this.favoriteRouteRepository,
-    this.adRepository,
-    required this.searchHistoryRepository,
-    required this.networkMapRepository,
-    required this.networkMapViewportRepository,
-    required this.realtimeRepository,
-    required this.notificationRepository,
-    required this.notificationPermissionProvider,
-    required this.locationProvider,
-    required this.trainSearchRepository,
     required this.supportAccessInfo,
     required this.supportAccessLauncher,
-    required this.userDataDeletionRepository,
-    this.noticeRepository,
     required this.onUserDataDeleted,
     required this.onMobilityProfileChanged,
     required this.onViewPreferencesChanged,
@@ -107,30 +80,8 @@ class HomeScreen extends StatefulWidget {
            initialMobilityType ??
            mobilityPresetRepresentativeMobilityType(MobilityPreset.standard);
 
-  final StationSearchRepository repository;
-  final FacilityReportRepository reportRepository;
-  final JourneyRepository journeyRepository;
-  final JourneyV3IntegrityAttestor journeyAttestor;
-  final JourneySessionProvider journeySessionProvider;
-  final StationTimetableRepository timetableRepository;
-  final GetOffAlarmController? getOffAlarmController;
-  final TransferGuideRepository? transferGuideRepository;
-  final FavoriteStationRepository? favoriteRepository;
-  final FavoriteFacilityRepository? favoriteFacilityRepository;
-  final FavoriteRouteRepository? favoriteRouteRepository;
-  final AdRepository? adRepository;
-  final SearchHistoryRepository? searchHistoryRepository;
-  final NetworkMapRepository networkMapRepository;
-  final NetworkMapViewportRepository? networkMapViewportRepository;
-  final RealtimeRepository realtimeRepository;
-  final NotificationSettingsRepository? notificationRepository;
-  final NotificationPermissionProvider? notificationPermissionProvider;
-  final CurrentLocationProvider locationProvider;
-  final TrainSearchRepository trainSearchRepository;
   final SupportAccessInfo supportAccessInfo;
   final SupportAccessLauncher supportAccessLauncher;
-  final UserDataDeletionRepository? userDataDeletionRepository;
-  final NoticeRepository? noticeRepository;
   final Future<void> Function(UserDataDeletionResult result)? onUserDataDeleted;
   final Future<void> Function(MobilityPreset preset)? onMobilityProfileChanged;
   final Future<void> Function(OnboardingViewPreferences preferences)
@@ -147,18 +98,22 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  int _selectedTabIndex = 0;
+  HomeTab _selectedTab = HomeTab.map;
 
   /// 설정 탭 뒤로가기용. 직전에 보던 탭(없으면 홈).
-  int? _previousTabIndex;
+  HomeTab? _previousTab;
   late String _mobilityType;
   late WalkingPace _walkingPace;
   String? _routeTabMobilityType;
   RouteTransportScope _routeTabTransportScope = RouteTransportScope.subway;
   late final RouteDraftController _routeDraftController;
-  Future<List<FavoriteFacility>>? _favoriteFacilitiesFuture;
-  late Future<bool> _hasNotificationItemsFuture;
+  AppDependencies? _boundDependencies;
+  Future<bool> _hasNotificationItemsFuture = Future<bool>.value(false);
   NoticeController? _noticeController;
+  bool _observingLifecycle = false;
+
+  AppDependencies get _dependencies =>
+      _boundDependencies ?? AppDependenciesScope.of(context);
 
   /// #1933 C: 출발·도착이 모두 채워진 draft 조합의 서명. 노선도 위 오버레이(지도 탭·
   /// 역 검색 어느 경로든)에서 둘 다 채워지면 별도 버튼 없이 결과 타임라인으로 자동
@@ -201,17 +156,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
       }
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextDependencies = AppDependenciesScope.of(context);
+    if (identical(nextDependencies, _boundDependencies)) {
+      return;
+    }
+    _boundDependencies = nextDependencies;
     final facilitiesFuture = _loadNotificationFacilities();
-    _favoriteFacilitiesFuture = facilitiesFuture;
     _hasNotificationItemsFuture = _loadHasNotificationItems(facilitiesFuture);
-    final noticeRepository = widget.noticeRepository;
+    _noticeController?.dispose();
+    _noticeController = null;
+    final noticeRepository = nextDependencies.noticeRepository;
     if (noticeRepository != null) {
       final controller = NoticeController(repository: noticeRepository);
       _noticeController = controller;
       // 앱 시작 시 최초 조회. 이후 조회는 포그라운드 복귀 트리거에서만 일어난다
       // (별도 폴링 주기를 신설하지 않는다).
       unawaited(controller.refresh());
-      WidgetsBinding.instance.addObserver(this);
+      if (!_observingLifecycle) {
+        WidgetsBinding.instance.addObserver(this);
+        _observingLifecycle = true;
+      }
     }
   }
 
@@ -225,10 +194,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    if (_noticeController != null) {
+    if (_observingLifecycle) {
       WidgetsBinding.instance.removeObserver(this);
-      _noticeController!.dispose();
+      _observingLifecycle = false;
     }
+    _noticeController?.dispose();
     _autoRouteDebounce?.cancel();
     widget.journeyDeepLinkNotifier?.removeListener(
       _handleJourneyDeepLinkChanged,
@@ -266,11 +236,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
       // 이미 결과 탭이면 setState만으로도 화면이 최신 draft로 다시 빌드되며
       // JourneySearchScreen이 자동 검색을 이어간다.
-      if (_selectedTabIndex != 2) {
+      if (_selectedTab != HomeTab.route) {
         setState(() {
           _routeTabMobilityType = _mobilityType;
           _routeTabTransportScope = RouteTransportScope.subway;
-          _selectTab(2);
+          _selectTab(HomeTab.route);
         });
       } else {
         setState(() {});
@@ -293,21 +263,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         widget.initialMobilityType != oldWidget.initialMobilityType) {
       _mobilityType = widget.initialMobilityType;
     }
-    if (widget.favoriteFacilityRepository !=
-        oldWidget.favoriteFacilityRepository) {
-      final facilitiesFuture = _loadNotificationFacilities();
-      _favoriteFacilitiesFuture = facilitiesFuture;
-      _hasNotificationItemsFuture = _loadHasNotificationItems(facilitiesFuture);
-    }
-    if (widget.reportRepository != oldWidget.reportRepository ||
-        widget.notificationRepository != oldWidget.notificationRepository) {
-      if (widget.notificationRepository != oldWidget.notificationRepository) {
-        _favoriteFacilitiesFuture = _loadNotificationFacilities();
-      }
-      _hasNotificationItemsFuture = _loadHasNotificationItems(
-        _favoriteFacilitiesFuture,
-      );
-    }
     if (widget.journeyDeepLinkNotifier != oldWidget.journeyDeepLinkNotifier) {
       oldWidget.journeyDeepLinkNotifier?.removeListener(
         _handleJourneyDeepLinkChanged,
@@ -326,19 +281,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final repository = widget.repository;
-    final reportRepository = widget.reportRepository;
-    final favoriteRepository = widget.favoriteRepository;
-    final favoriteFacilityRepository = widget.favoriteFacilityRepository;
-    final favoriteRouteRepository = widget.favoriteRouteRepository;
-    final adRepository = widget.adRepository;
-    final searchHistoryRepository = widget.searchHistoryRepository;
-    final networkMapRepository = widget.networkMapRepository;
-    final realtimeRepository = widget.realtimeRepository;
-    final notificationRepository = widget.notificationRepository;
+    final dependencies = _dependencies;
+    final repository = dependencies.repository;
+    final reportRepository = dependencies.reportRepository;
+    final favoriteRepository = dependencies.favoriteRepository;
+    final favoriteFacilityRepository = dependencies.favoriteFacilityRepository;
+    final favoriteRouteRepository = dependencies.favoriteRouteRepository;
+    final adRepository = dependencies.adRepository;
+    final searchHistoryRepository = dependencies.searchHistoryRepository;
+    final networkMapRepository = dependencies.networkMapRepository;
+    final realtimeRepository = dependencies.realtimeRepository;
+    final notificationRepository = dependencies.notificationRepository;
     final notificationPermissionProvider =
-        widget.notificationPermissionProvider;
-    final locationProvider = widget.locationProvider;
+        dependencies.notificationPermissionProvider;
+    final locationProvider = dependencies.locationProvider;
     final facilityReportDraftTargetStore =
         widget.facilityReportDraftTargetStore;
     final initialMobilityType = _mobilityType;
@@ -347,11 +303,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         MobilityPreset.standard;
 
     void openHomeTab() {
-      if (_selectedTabIndex == 0) {
+      if (_selectedTab == HomeTab.map) {
         return;
       }
       setState(() {
-        _selectTab(0);
+        _selectTab(HomeTab.map);
       });
     }
 
@@ -365,7 +321,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       RouteTransportScope transportScope = RouteTransportScope.subway,
     ]) {
       final nextMobilityType = mobilityType ?? initialMobilityType;
-      if (_selectedTabIndex == 2 &&
+      if (_selectedTab == HomeTab.route &&
           _routeTabMobilityType == nextMobilityType &&
           _routeTabTransportScope == transportScope) {
         return;
@@ -373,16 +329,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() {
         _routeTabMobilityType = nextMobilityType;
         _routeTabTransportScope = transportScope;
-        _selectTab(2);
+        _selectTab(HomeTab.route);
       });
     }
 
     void openMoreTab() {
-      if (_selectedTabIndex == 4) {
+      if (_selectedTab == HomeTab.more) {
         return;
       }
       setState(() {
-        _selectTab(4);
+        _selectTab(HomeTab.more);
       });
     }
 
@@ -393,21 +349,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         openMoreTab();
         return;
       }
-      if (_selectedTabIndex == 3) {
+      if (_selectedTab == HomeTab.saved) {
         return;
       }
       setState(() {
-        _selectTab(3);
+        _selectTab(HomeTab.saved);
       });
     }
 
     void openPreviousTabOrHome() {
-      final previous = _previousTabIndex;
+      final previous = _previousTab;
       setState(() {
-        if (previous != null && previous != _selectedTabIndex) {
-          _selectedTabIndex = previous;
+        if (previous != null && previous != _selectedTab) {
+          _selectedTab = previous;
         } else {
-          _selectedTabIndex = 0;
+          _selectedTab = HomeTab.map;
         }
       });
     }
@@ -418,7 +374,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         facilitiesFuture,
       );
       setState(() {
-        _favoriteFacilitiesFuture = facilitiesFuture;
         _hasNotificationItemsFuture = hasNotificationItemsFuture;
       });
       try {
@@ -446,8 +401,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             facilityReportDraftTargetStore: facilityReportDraftTargetStore,
             onOpenFacilityReport: openFacilityReport,
             realtimeRepository: realtimeRepository,
-            networkMapRepository: widget.networkMapRepository,
-            timetableRepository: widget.timetableRepository,
+            networkMapRepository: networkMapRepository,
+            timetableRepository: dependencies.stationTimetableRepository,
             routeDraftController: _routeDraftController,
             regionLabel: regionLabel,
             onRegionChanged: _mapRegionBridge.selectRegion,
@@ -476,8 +431,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             facilityReportDraftTargetStore: facilityReportDraftTargetStore,
             onOpenFacilityReport: openFacilityReport,
             realtimeRepository: realtimeRepository,
-            networkMapRepository: widget.networkMapRepository,
-            timetableRepository: widget.timetableRepository,
+            networkMapRepository: networkMapRepository,
+            timetableRepository: dependencies.stationTimetableRepository,
             routeDraftController: _routeDraftController,
             pickSlot: slot,
             regionLabel: regionLabel,
@@ -497,30 +452,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop || _selectedTabIndex == 0) {
+          if (didPop) {
             return;
           }
-          if (_selectedTabIndex == 2) {
-            closeRouteTab();
-            return;
+          switch (_selectedTab) {
+            case HomeTab.map:
+              return;
+            case HomeTab.route:
+              closeRouteTab();
+            case HomeTab.more:
+              // 설정 탭은 AppBar 뒤로가기와 같이 직전 탭(없으면 홈)으로 돌아간다.
+              openPreviousTabOrHome();
+            case HomeTab.saved:
+              openHomeTab();
           }
-          // 설정 탭은 AppBar 뒤로가기와 같이 직전 탭(없으면 홈)으로 돌아간다.
-          if (_selectedTabIndex == 4) {
-            openPreviousTabOrHome();
-            return;
-          }
-          openHomeTab();
         },
         child: child,
       );
     }
 
-    final isMapTab = _selectedTabIndex == 0;
-    final Widget? activeSecondaryTab = switch (_selectedTabIndex) {
-      2 => JourneySearchScreen(
-        repository: widget.journeyRepository,
-        attestor: widget.journeyAttestor,
-        sessionProvider: widget.journeySessionProvider,
+    final isMapTab = _selectedTab == HomeTab.map;
+    final Widget? activeSecondaryTab = switch (_selectedTab) {
+      HomeTab.map => null,
+      HomeTab.route => JourneySearchScreen(
+        repository: dependencies.journeyRepository,
+        attestor: dependencies.journeyAttestor,
+        sessionProvider: dependencies.journeySessionProvider,
         draft: _routeDraftController.draft,
         autoSearchOnReady: true,
         onSwapOriginDestination: _routeDraftController.swapOriginDestination,
@@ -536,7 +493,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         initialWalkingPace: _walkingPace,
         excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),
         onShellBackToHome: closeRouteTab,
-        getOffAlarmController: widget.getOffAlarmController,
+        getOffAlarmController: dependencies.getOffAlarmController,
         favoriteRouteRepository: favoriteRouteRepository,
         stationNameResolver: journeyAlarmStationNameResolver(
           repository,
@@ -546,7 +503,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           repository,
           l10n: context.l10n,
         ),
-        transferGuideRepository: widget.transferGuideRepository,
+        transferGuideRepository: dependencies.transferGuideRepository,
         onOpenStation: (stationId) => unawaited(
           showStationDetailSheet<void>(
             context: context,
@@ -556,8 +513,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             favoriteFacilityRepository: favoriteFacilityRepository,
             bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
             realtimeRepository: realtimeRepository,
-            networkMapRepository: widget.networkMapRepository,
-            timetableRepository: widget.timetableRepository,
+            networkMapRepository: networkMapRepository,
+            timetableRepository: dependencies.stationTimetableRepository,
             stationId: stationId,
             facilityReportDraftTargetStore: facilityReportDraftTargetStore,
             onOpenFacilityReport: openFacilityReport,
@@ -566,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onOpenStationTimetable: (stationId) =>
             unawaited(_openStationTimetable(stationId)),
       ),
-      3 => FavoriteHomeScreen(
+      HomeTab.saved => FavoriteHomeScreen(
         favoriteRepository: favoriteRepository,
         favoriteFacilityRepository: favoriteFacilityRepository,
         favoriteRouteRepository: favoriteRouteRepository,
@@ -579,8 +536,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             favoriteFacilityRepository: favoriteFacilityRepository,
             bottomAdBuilder: _stationDetailBottomAdBuilder(adRepository),
             realtimeRepository: realtimeRepository,
-            networkMapRepository: widget.networkMapRepository,
-            timetableRepository: widget.timetableRepository,
+            networkMapRepository: networkMapRepository,
+            timetableRepository: dependencies.stationTimetableRepository,
             stationId: favorite.stationId,
             facilityReportDraftTargetStore: facilityReportDraftTargetStore,
             routeDraftController: _routeDraftController,
@@ -623,7 +580,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           unawaited(openStationSearch(_currentRegionLabel));
         },
       ),
-      4 => AppSettingsScreen(
+      HomeTab.more => AppSettingsScreen(
         currentPreset: currentPreset,
         initialWalkingPace: _walkingPace,
         viewPreferences: widget.viewPreferences,
@@ -643,7 +600,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onOpenMyReports: _openMyReports,
         onShellBack: openPreviousTabOrHome,
       ),
-      _ => null,
     };
 
     return rootTab(
@@ -668,7 +624,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onPickStationForSlot: (slot, regionLabel, _) =>
                         unawaited(openStationSearchForSlot(slot, regionLabel)),
                     stationSearchRepository: repository,
-                    timetableRepository: widget.timetableRepository,
+                    timetableRepository:
+                        dependencies.stationTimetableRepository,
                     reportRepository: reportRepository,
                     favoriteRepository: favoriteRepository,
                     favoriteFacilityRepository: favoriteFacilityRepository,
@@ -678,8 +635,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         facilityReportDraftTargetStore,
                     onOpenFacilityReport: openFacilityReport,
                     locationProvider: locationProvider,
-                    viewportRepository: widget.networkMapViewportRepository,
-                    realtimeRepository: widget.realtimeRepository,
+                    viewportRepository:
+                        dependencies.networkMapViewportRepository,
+                    realtimeRepository: realtimeRepository,
                     onOpenSavedItems: openSavedTab,
                     onOpenTrainSearch: _openTrainSearch,
                     onOpenSettings: openMoreTab,
