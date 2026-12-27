@@ -294,14 +294,14 @@ final class JourneySearchController {
 	}
 
 	private static boolean hasExactFields(JsonNode value, Set<String> expected) {
-		if (value == null || !value.isObject() || value.size() != expected.size()) return false;
+		if (value.size() != expected.size()) return false;
 		var actual = new java.util.HashSet<String>();
 		value.fieldNames().forEachRemaining(actual::add);
 		return actual.equals(expected);
 	}
 
 	private static boolean hasRequiredAndOnlyAllowedFields(JsonNode value, Set<String> required, Set<String> allowed) {
-		if (value == null || !value.isObject()) return false;
+		if (!value.isObject()) return false;
 		var actual = new java.util.HashSet<String>();
 		value.fieldNames().forEachRemaining(actual::add);
 		return actual.containsAll(required) && allowed.containsAll(actual);

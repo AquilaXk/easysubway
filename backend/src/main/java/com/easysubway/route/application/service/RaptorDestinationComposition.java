@@ -40,19 +40,6 @@ final class RaptorDestinationComposition {
 		int destination,
 		int startSeconds,
 		ScanInput input,
-		RaptorRealtimeOverlay realtimeOverlay
-	) {
-		return destinationLabels(destinationStationId, timetable, workspace, destination, startSeconds,
-			input, realtimeOverlay, null, null);
-	}
-
-	static List<Label> destinationLabels(
-		String destinationStationId,
-		RaptorCompiledTimetable timetable,
-		RaptorScanWorkspace workspace,
-		int destination,
-		int startSeconds,
-		ScanInput input,
 		RaptorRealtimeOverlay realtimeOverlay,
 		FareCatalog fareCatalog,
 		RouteCongestionPort congestionPort
@@ -163,17 +150,7 @@ final class RaptorDestinationComposition {
 	) {
 		List<RideLeg> path = new ArrayList<>(boardings);
 		int[] accessTransitions = new int[boardings];
-		int currentSlot = slot;
-		int currentBoardings = boardings;
-		while (currentBoardings > 0) {
-			ScheduledTrip trip = timetable.scheduledTrip(workspace.parentTrip(currentSlot));
-			int boardingPosition = workspace.parentBoardStop(currentSlot);
-			int alightingPosition = workspace.parentAlightStop(currentSlot);
-			path.add(new RideLeg(trip, boardingPosition, alightingPosition, realtimeOverlay));
-			accessTransitions[currentBoardings - 1] = workspace.parentAccessTransition(currentSlot);
-			currentSlot = workspace.parentLabelSlot(currentSlot);
-			currentBoardings -= 1;
-		}
+		backtrackParentLegs(timetable, workspace, slot, boardings, path, accessTransitions, realtimeOverlay);
 		java.util.Collections.reverse(path);
 		int penaltySeconds = computeOutOfStationPenaltySeconds(timetable, path, accessTransitions);
 		return new Label(
@@ -202,17 +179,8 @@ final class RaptorDestinationComposition {
 		int[] accessTransitions = new int[boardings];
 		path.add(new RideLeg(timetable.scheduledTrip(tc.trip()), tc.boardStop(), tc.alightStop(), realtimeOverlay));
 		accessTransitions[boardings - 1] = tc.accessTransition();
-		int currentSlot = tc.previousLabelSlot();
-		int currentBoardings = boardings - 1;
-		while (currentBoardings > 0) {
-			ScheduledTrip trip = timetable.scheduledTrip(workspace.parentTrip(currentSlot));
-			int boardingPosition = workspace.parentBoardStop(currentSlot);
-			int alightingPosition = workspace.parentAlightStop(currentSlot);
-			path.add(new RideLeg(trip, boardingPosition, alightingPosition, realtimeOverlay));
-			accessTransitions[currentBoardings - 1] = workspace.parentAccessTransition(currentSlot);
-			currentSlot = workspace.parentLabelSlot(currentSlot);
-			currentBoardings -= 1;
-		}
+		backtrackParentLegs(
+			timetable, workspace, tc.previousLabelSlot(), boardings - 1, path, accessTransitions, realtimeOverlay);
 		java.util.Collections.reverse(path);
 		int penaltySeconds = computeOutOfStationPenaltySeconds(timetable, path, accessTransitions);
 		return new Label(
@@ -226,6 +194,28 @@ final class RaptorDestinationComposition {
 			tc.warningBits(),
 			penaltySeconds
 		);
+	}
+
+	private static void backtrackParentLegs(
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
+		int startSlot,
+		int remainingBoardings,
+		List<RideLeg> path,
+		int[] accessTransitions,
+		RaptorRealtimeOverlay realtimeOverlay
+	) {
+		int currentSlot = startSlot;
+		int currentBoardings = remainingBoardings;
+		while (currentBoardings > 0) {
+			ScheduledTrip trip = timetable.scheduledTrip(workspace.parentTrip(currentSlot));
+			int boardingPosition = workspace.parentBoardStop(currentSlot);
+			int alightingPosition = workspace.parentAlightStop(currentSlot);
+			path.add(new RideLeg(trip, boardingPosition, alightingPosition, realtimeOverlay));
+			accessTransitions[currentBoardings - 1] = workspace.parentAccessTransition(currentSlot);
+			currentSlot = workspace.parentLabelSlot(currentSlot);
+			currentBoardings -= 1;
+		}
 	}
 
 	private static int computeOutOfStationPenaltySeconds(

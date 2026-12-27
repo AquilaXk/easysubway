@@ -512,11 +512,9 @@ public final class RaptorRouteBundleRuntimeView
 			if (cached == null) {
 				RouteTimetable sourceTimetable = pendingTimetableForStationIndex;
 				if (sourceTimetable == null) {
-					Supplier<RouteTimetable> supplier = lazyTimetableSupplierForStationIndex;
-					if (supplier == null) {
-						throw new IllegalStateException("station timetable source is unavailable");
-					}
-					sourceTimetable = Objects.requireNonNull(supplier.get(), "timetable");
+					sourceTimetable = Objects.requireNonNull(
+						Objects.requireNonNull(lazyTimetableSupplierForStationIndex, "station timetable source").get(),
+						"timetable");
 				}
 				cached = StationTimetableIndex.of(sourceTimetable);
 				stationTimetableIndex.set(cached);

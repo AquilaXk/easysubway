@@ -61,27 +61,6 @@ final class RaptorForwardRoundScanner {
 			int round,
 			ScanInput input,
 			boolean ignoreAccessBlocks,
-			RaptorRealtimeOverlay realtimeOverlay
-		) {
-			this(
-				timetable,
-				workspace,
-				round,
-				input,
-				ignoreAccessBlocks,
-				realtimeOverlay,
-				new RoundOverrides(input.boardingSlackSeconds(), input.accessProfileBit()),
-				null,
-				null
-			);
-		}
-
-		RoundScanContext(
-			RaptorCompiledTimetable timetable,
-			RaptorScanWorkspace workspace,
-			int round,
-			ScanInput input,
-			boolean ignoreAccessBlocks,
 			RaptorRealtimeOverlay realtimeOverlay,
 			RoundOverrides overrides
 		) {
@@ -204,16 +183,6 @@ final class RaptorForwardRoundScanner {
 		} finally {
 			workspacePool.release(workspace);
 		}
-	}
-
-	static ScanResult scanDestinationLabels(
-		ScanWorkspacePool workspacePool,
-		ScanInput input,
-		RaptorCompiledTimetable timetable,
-		boolean ignoreAccessBlocks,
-		RaptorRealtimeOverlay realtimeOverlay
-	) {
-		return scanDestinationLabels(workspacePool, input, timetable, ignoreAccessBlocks, realtimeOverlay, null, null);
 	}
 
 	static ScanResult scanDestinationLabels(

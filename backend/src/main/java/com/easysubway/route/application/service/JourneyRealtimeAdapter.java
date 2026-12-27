@@ -347,9 +347,6 @@ public final class JourneyRealtimeAdapter implements JourneyRealtimePort {
 			return Set.of(identity);
 		}
 		String[] parts = identity.split("\\|", -1);
-		if (parts.length < 2) {
-			throw new IllegalArgumentException("realtime updates require a single provider identity");
-		}
 		Set<String> parsed = new LinkedHashSet<>(parts.length);
 		for (String part : parts) {
 			if (part.isBlank() || !parsed.add(part)) {

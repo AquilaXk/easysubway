@@ -32,32 +32,6 @@ final class RaptorRealtimeOverlay {
 		int[] tripIndexes,
 		int[] arrivalDeltas,
 		int[] departureDeltas,
-		boolean[] cancelled,
-		RealtimeEvidence[] evidence,
-		int[] affectedPatterns,
-		BitSet blockedTransitions
-	) {
-		this(
-			version,
-			available,
-			tripIndexes,
-			arrivalDeltas,
-			departureDeltas,
-			null,
-			null,
-			cancelled,
-			evidence,
-			affectedPatterns,
-			toBits(Objects.requireNonNull(blockedTransitions, "blockedTransitions"))
-		);
-	}
-
-	RaptorRealtimeOverlay(
-		String version,
-		boolean available,
-		int[] tripIndexes,
-		int[] arrivalDeltas,
-		int[] departureDeltas,
 		int[][] stopArrivalDeltas,
 		int[][] stopDepartureDeltas,
 		boolean[] cancelled,
@@ -122,8 +96,8 @@ final class RaptorRealtimeOverlay {
 				continue;
 			}
 			int[] stopArr = stopArrivalDeltas == null ? null : stopArrivalDeltas[i];
-			int[] stopDep = stopDepartureDeltas == null ? null : stopDepartureDeltas[i];
-			if (stopArr != null && stopDep != null) {
+			if (stopArr != null) {
+				int[] stopDep = stopDepartureDeltas[i];
 				for (int s = 0; s < stopArr.length; s += 1) {
 					if (stopArr[s] < stopDep[s] || (s + 1 < stopArr.length && stopArr[s + 1] < stopDep[s])) {
 						return true;

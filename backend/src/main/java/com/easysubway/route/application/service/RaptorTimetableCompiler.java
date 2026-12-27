@@ -21,7 +21,6 @@ import com.easysubway.route.application.service.RaptorTimetableModels.BoardingSt
 import com.easysubway.route.application.service.RaptorTimetableModels.CarDoorStationLineKey;
 import com.easysubway.route.application.service.RaptorTimetableModels.CompiledRoutePatterns;
 import com.easysubway.route.application.service.RaptorTimetableModels.DepartureEvent;
-import com.easysubway.route.application.service.RaptorTimetableModels.IndexedRealtimeUpdate;
 import com.easysubway.route.application.service.RaptorActiveServiceDay.PrimitiveTripTimes;
 import com.easysubway.route.application.service.RaptorTimetableModels.RealtimeEvidence;
 import com.easysubway.route.application.service.RaptorTimetableModels.RoutePatternKey;
@@ -252,28 +251,15 @@ final class RaptorTimetableCompiler {
 			return List.of();
 		}
 		Set<String> hubs = new java.util.TreeSet<>();
-		for (int pattern : timetable.patternsByStop(originIdx)) {
+		for (int packed : timetable.packedFirstPatternPosByStop(originIdx)) {
+			int pattern = packed >>> 16;
+			int firstOriginPos = packed & 0xFFFF;
 			int[] stops = timetable.patternStops(pattern);
-			int firstOriginPos = -1;
-			for (int pos = 0; pos < stops.length; pos += 1) {
-				if (stops[pos] == originIdx) {
-					firstOriginPos = pos;
-					break;
-				}
-			}
-			if (firstOriginPos < 0) {
-				continue;
-			}
 			for (int pos = firstOriginPos + 1; pos < stops.length; pos += 1) {
 				int station = stops[pos];
-				if (station == originIdx) {
-					continue;
-				}
-				if (timetable.stationLineCount(station) >= 2 || timetable.footpathsFromStation(station) != null) {
-					String id = timetable.stationId(station);
-					if (id != null) {
-						hubs.add(id);
-					}
+				if (station != originIdx
+					&& (timetable.stationLineCount(station) >= 2 || timetable.footpathsFromStation(station) != null)) {
+					hubs.add(timetable.stationId(station));
 				}
 			}
 		}

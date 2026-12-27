@@ -540,9 +540,6 @@ final class RaptorTimetableModels {
 		}
 	}
 
-	record IndexedRealtimeUpdate(int scheduledTripIndex, TimetableRealtimeUpdate update) {
-	}
-
 	record CarDoorStationLineKey(String stationId, String lineId) {
 	}
 

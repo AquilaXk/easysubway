@@ -376,7 +376,7 @@ final class RaptorScanWorkspace {
 	}
 
 	int slotCostC1(int slot) {
-		return generalizedCostEnabled ? slotCostC1[slot] : arrivalSeconds[slot];
+		return slotCostC1[slot];
 	}
 
 	boolean isDominatedByTarget(int station, int candidateArrivalSeconds, int candidateWarningState) {
