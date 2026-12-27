@@ -1,0 +1,674 @@
+#!/usr/bin/env node
+// 홈서버 MinIO CAS(`source-cas/sha256/<digest>.json.zst` | `.bin`) 운영 동기화 CLI.
+// - `--audit-duplicates`: tools/datapack/sources/ 내 100% 동일 페이로드 스냅샷 중복 바이트 절감량을 읽기 전용으로 산출한다(파일 삭제 없음).
+// - `--dry-run`: 중복 제거된 정규 페이로드 CAS 업로드 계획을 산출하고 컴팩트 JSON 매니페스트를 출력한다.
+// - `--upload`: 중복 제거된 정규 페이로드를 홈서버 MinIO CAS로 업로드하고 SHA-256 읽기 재검증 뒤 컴팩트 JSON 매니페스트를 출력한다.
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { optionalPositiveIntCliArg, parseCliArgs } from "../lib/cli-args.mjs";
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
+import { isMainModule } from "../lib/is-main-module.mjs";
+import {
+  DEFAULT_CAS_COMPRESSION_LEVEL,
+  DEFAULT_MAX_CAS_PAYLOAD_BYTES,
+  DEFAULT_MAX_CAS_STORED_BYTES,
+  SOURCE_CAS_COMPRESSIONS,
+  SOURCE_CAS_ERROR_CODES,
+  SourceCasError,
+  putSourceCasObject,
+  requireCasSha256,
+  sourceCasObjectKey,
+} from "../datapack/lib/source-cas.mjs";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const DEFAULT_SOURCES_DIR = path.join(REPO_ROOT, "tools/datapack/sources");
+
+// 휴리스틱 상한: 비정상 디렉터리 폭주·재귀 탈출을 막기 위한 스캔 상한.
+export const DEFAULT_MAX_SCAN_FILES = 10_000;
+export const DEFAULT_MAX_SCAN_DEPTH = 8;
+// 안전 제약: 체크섬 매니페스트 파일 크기 상한(16 MiB).
+export const MAX_CHECKSUMS_FILE_BYTES = 16 * 1024 * 1024;
+// 휴리스틱 상한: JSON 스냅샷 메타데이터(sourceId, rawSha256, rowsSha256) 추출용 단일 패스 선두/후미 스니펫 버퍼 크기.
+const SNAPSHOT_HEAD_SAMPLE_BYTES = 64 * 1024;
+const SNAPSHOT_TAIL_SAMPLE_BYTES = 4 * 1024;
+const SNAPSHOT_SOURCE_ID_RE = /"sourceId"\s*:\s*"([^"]+)"/u;
+const SNAPSHOT_RAW_SHA_RE = /"rawSha256"\s*:\s*"([a-f0-9]{64})"/u;
+const SNAPSHOT_ROWS_SHA_RE = /"rowsSha256"\s*:\s*"([a-f0-9]{64})"/u;
+
+export const SYNC_CAS_ERROR_CODES = Object.freeze({
+  INVALID_ARGS: "SYNC_CAS_INVALID_ARGS",
+  INVALID_PATH: "SYNC_CAS_INVALID_PATH",
+  SYMLINK_FORBIDDEN: "SYNC_CAS_SYMLINK_FORBIDDEN",
+  SCAN_LIMIT_EXCEEDED: "SYNC_CAS_SCAN_LIMIT_EXCEEDED",
+  FILE_SIZE_INVALID: "SYNC_CAS_FILE_SIZE_INVALID",
+  CHECKSUM_MISMATCH: "SYNC_CAS_CHECKSUM_MISMATCH",
+});
+
+export class SyncSourceCasError extends Error {
+  constructor(code, message, { cause } = {}) {
+    super(message, cause ? { cause } : undefined);
+    this.name = "SyncSourceCasError";
+    this.code = code;
+  }
+}
+
+function assertCleanPathInput(rawPath, label) {
+  if (typeof rawPath !== "string" || rawPath.trim() === "" || rawPath.includes("\0")) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_PATH, `${label} must be a non-empty valid path`);
+  }
+  return path.resolve(rawPath);
+}
+
+function isPathInside(parentDir, candidatePath) {
+  const rel = path.relative(parentDir, candidatePath);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function toPosixRelative(rootDir, fullPath) {
+  return path.relative(rootDir, fullPath).split(path.sep).join("/");
+}
+
+/**
+ * CLI 인자를 Fail-Closed로 파싱한다.
+ */
+export function parseSyncCliArgs(argv) {
+  let parsed;
+  try {
+    parsed = parseCliArgs(argv, {
+      options: {
+        "dry-run": { type: "boolean", default: false },
+        "audit-duplicates": { type: "boolean", default: false },
+        upload: { type: "boolean", default: false },
+        "sources-dir": { type: "string" },
+        "manifest-out": { type: "string" },
+        "checksums-file": { type: "string" },
+        compression: { type: "string" },
+        "compression-level": { type: "string" },
+        "max-files": { type: "string" },
+        "max-depth": { type: "string" },
+        "max-file-bytes": { type: "string" },
+        limit: { type: "string" },
+      },
+      allowPositionals: false,
+    });
+  } catch (error) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      error instanceof Error ? error.message : String(error),
+      { cause: error },
+    );
+  }
+
+  const { values } = parsed;
+  const modes = [];
+  if (values["audit-duplicates"]) modes.push("audit-duplicates");
+  if (values["dry-run"]) modes.push("dry-run");
+  if (values.upload) modes.push("upload");
+  if (modes.length !== 1) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "exactly one mode flag is required: --audit-duplicates, --dry-run, or --upload",
+    );
+  }
+
+  const compression = values.compression ?? "zst";
+  if (!SOURCE_CAS_COMPRESSIONS.includes(compression)) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      `unsupported --compression value: ${compression} (expected one of ${SOURCE_CAS_COMPRESSIONS.join(", ")})`,
+    );
+  }
+
+  let compressionLevel = DEFAULT_CAS_COMPRESSION_LEVEL;
+  let maxFiles = DEFAULT_MAX_SCAN_FILES;
+  let maxDepth = DEFAULT_MAX_SCAN_DEPTH;
+  let maxFileBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES;
+  let limit = null;
+  try {
+    const parsedLevel = optionalPositiveIntCliArg(values["compression-level"], "--compression-level");
+    if (parsedLevel !== null) {
+      if (parsedLevel > 19) {
+        throw new Error("--compression-level must be between 1 and 19");
+      }
+      compressionLevel = parsedLevel;
+    }
+    maxFiles = optionalPositiveIntCliArg(values["max-files"], "--max-files") ?? DEFAULT_MAX_SCAN_FILES;
+    maxDepth = optionalPositiveIntCliArg(values["max-depth"], "--max-depth") ?? DEFAULT_MAX_SCAN_DEPTH;
+    maxFileBytes = optionalPositiveIntCliArg(values["max-file-bytes"], "--max-file-bytes") ?? DEFAULT_MAX_CAS_PAYLOAD_BYTES;
+    limit = optionalPositiveIntCliArg(values.limit, "--limit");
+  } catch (error) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      error instanceof Error ? error.message : String(error),
+      { cause: error },
+    );
+  }
+
+  if (maxFileBytes > DEFAULT_MAX_CAS_PAYLOAD_BYTES) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      `--max-file-bytes (${maxFileBytes}) cannot exceed CAS payload limit (${DEFAULT_MAX_CAS_PAYLOAD_BYTES})`,
+    );
+  }
+
+  const sourcesDir = assertCleanPathInput(values["sources-dir"] ?? DEFAULT_SOURCES_DIR, "--sources-dir");
+  const manifestOut = values["manifest-out"] !== undefined
+    ? assertCleanPathInput(values["manifest-out"], "--manifest-out")
+    : null;
+  const checksumsFile = values["checksums-file"] !== undefined
+    ? assertCleanPathInput(values["checksums-file"], "--checksums-file")
+    : null;
+
+  return Object.freeze({
+    mode: modes[0],
+    sourcesDir,
+    manifestOut,
+    checksumsFile,
+    compression,
+    compressionLevel,
+    maxFiles,
+    maxDepth,
+    maxFileBytes,
+    limit,
+  });
+}
+
+async function loadExpectedChecksums(checksumsFile) {
+  if (!checksumsFile) return null;
+  let fileStat;
+  try {
+    fileStat = await lstat(checksumsFile);
+  } catch (error) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_PATH,
+      `checksums file not accessible: ${checksumsFile}`,
+      { cause: error },
+    );
+  }
+  if (fileStat.isSymbolicLink()) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.SYMLINK_FORBIDDEN, `checksums file must not be a symlink: ${checksumsFile}`);
+  }
+  if (!fileStat.isFile() || fileStat.size === 0 || fileStat.size > MAX_CHECKSUMS_FILE_BYTES) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.FILE_SIZE_INVALID,
+      `checksums file must be a non-empty regular file <= ${MAX_CHECKSUMS_FILE_BYTES} bytes`,
+    );
+  }
+  const raw = await readFile(checksumsFile, "utf8");
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, "checksums file must be valid JSON object", { cause: error });
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, "checksums file must map relative paths to 64-hex SHA-256 strings");
+  }
+  const map = new Map();
+  for (const [relPath, digest] of Object.entries(parsed)) {
+    if (!relPath || relPath.startsWith("/") || relPath.split("/").includes("..") || relPath.includes("\\")) {
+      throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_PATH, `invalid relative path in checksums file: ${relPath}`);
+    }
+    try {
+      map.set(relPath, requireCasSha256(digest, `checksums[${relPath}]`));
+    } catch (error) {
+      throw new SyncSourceCasError(
+        SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+        error instanceof Error ? error.message : String(error),
+        { cause: error },
+      );
+    }
+  }
+  return map;
+}
+
+/**
+ * 상한(maxDepth, maxFiles, maxFileBytes)과 심볼릭 링크 차단을 적용해 스냅샷 파일 목록을 결정적으로 수집한다.
+ */
+async function collectSourceFiles(sourcesDir, { maxFiles, maxDepth, maxFileBytes, limit }) {
+  let rootStat;
+  try {
+    rootStat = await lstat(sourcesDir);
+  } catch (error) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_PATH,
+      `sources directory does not exist: ${sourcesDir}`,
+      { cause: error },
+    );
+  }
+  if (rootStat.isSymbolicLink()) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.SYMLINK_FORBIDDEN, `sources directory must not be a symlink: ${sourcesDir}`);
+  }
+  if (!rootStat.isDirectory()) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_PATH, `sources path is not a directory: ${sourcesDir}`);
+  }
+
+  const discovered = [];
+  const stack = [{ dir: sourcesDir, depth: 0 }];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    const entries = await readdir(current.dir, { withFileTypes: true });
+    entries.sort((a, b) => codepointCompare(a.name, b.name));
+    for (const entry of entries) {
+      const fullPath = path.join(current.dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        throw new SyncSourceCasError(
+          SYNC_CAS_ERROR_CODES.SYMLINK_FORBIDDEN,
+          `symlink entry forbidden under sources dir: ${toPosixRelative(sourcesDir, fullPath)}`,
+        );
+      }
+      if (entry.isDirectory()) {
+        const nextDepth = current.depth + 1;
+        if (nextDepth > maxDepth) {
+          throw new SyncSourceCasError(
+            SYNC_CAS_ERROR_CODES.SCAN_LIMIT_EXCEEDED,
+            `sources directory depth exceeds --max-depth (${maxDepth}): ${toPosixRelative(sourcesDir, fullPath)}`,
+          );
+        }
+        stack.push({ dir: fullPath, depth: nextDepth });
+        continue;
+      }
+      if (!entry.isFile()) {
+        throw new SyncSourceCasError(
+          SYNC_CAS_ERROR_CODES.INVALID_PATH,
+          `non-regular file forbidden under sources dir: ${toPosixRelative(sourcesDir, fullPath)}`,
+        );
+      }
+      const relPath = toPosixRelative(sourcesDir, fullPath);
+      const fileStat = await lstat(fullPath);
+      if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
+        throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.SYMLINK_FORBIDDEN, `file changed to non-regular entry: ${relPath}`);
+      }
+      if (fileStat.size <= 0 || fileStat.size > maxFileBytes) {
+        throw new SyncSourceCasError(
+          SYNC_CAS_ERROR_CODES.FILE_SIZE_INVALID,
+          `source snapshot size invalid (${fileStat.size}B, allowed 1..${maxFileBytes}B): ${relPath}`,
+        );
+      }
+      discovered.push({ fullPath, relPath, byteLength: fileStat.size });
+      if (discovered.length > maxFiles) {
+        throw new SyncSourceCasError(
+          SYNC_CAS_ERROR_CODES.SCAN_LIMIT_EXCEEDED,
+          `discovered file count exceeds --max-files (${maxFiles})`,
+        );
+      }
+    }
+  }
+
+  discovered.sort((a, b) => codepointCompare(a.relPath, b.relPath));
+  return limit !== null ? discovered.slice(0, limit) : discovered;
+}
+
+/**
+ * JSON 스냅샷의 선두/후미 스니펫에서 캡처 시각 메타데이터를 제외한 정규 페이로드 식별키(`sourceId` + `rawSha256`/`rowsSha256`)를 추출한다.
+ */
+function extractSnapshotPayloadIdentity(relPath, headBuf, tailBuf) {
+  if (!relPath.endsWith(".json")) return null;
+  const snippet = `${headBuf.toString("utf8")}\n${tailBuf.toString("utf8")}`;
+  const sourceId = SNAPSHOT_SOURCE_ID_RE.exec(snippet)?.[1] ?? "";
+  const rawDigest = SNAPSHOT_RAW_SHA_RE.exec(snippet)?.[1] ?? null;
+  if (rawDigest) {
+    return { kind: "rawSha256", sourceId, digest: rawDigest, key: `raw:${sourceId}:${rawDigest}` };
+  }
+  const rowsDigest = SNAPSHOT_ROWS_SHA_RE.exec(snippet)?.[1] ?? null;
+  if (rowsDigest) {
+    return { kind: "rowsSha256", sourceId, digest: rowsDigest, key: `rows:${sourceId}:${rowsDigest}` };
+  }
+  return null;
+}
+
+/**
+ * 대용량 디렉터리(수 GiB)를 일정 메모리로 스캔하기 위해 단일 패스 스트리밍으로
+ * 파일 SHA-256과 JSON 스냅샷 페이로드 식별키를 동시에 계산한다.
+ */
+async function hashRegularFileBounded(fullPath, relPath, expectedMaxBytes) {
+  return new Promise((resolve, reject) => {
+    const hash = createHash("sha256");
+    let totalBytes = 0;
+    const headChunks = [];
+    let headCollected = 0;
+    let tailBuffer = Buffer.alloc(0);
+    const stream = createReadStream(fullPath, { highWaterMark: 64 * 1024 });
+    stream.on("data", (chunk) => {
+      totalBytes += chunk.byteLength;
+      if (totalBytes > expectedMaxBytes) {
+        stream.destroy(
+          new SyncSourceCasError(
+            SYNC_CAS_ERROR_CODES.FILE_SIZE_INVALID,
+            `source file grew beyond maxFileBytes (${expectedMaxBytes}B) during read: ${fullPath}`,
+          ),
+        );
+        return;
+      }
+      hash.update(chunk);
+      if (relPath.endsWith(".json")) {
+        if (headCollected < SNAPSHOT_HEAD_SAMPLE_BYTES) {
+          const remaining = SNAPSHOT_HEAD_SAMPLE_BYTES - headCollected;
+          const slice = chunk.byteLength <= remaining ? chunk : chunk.subarray(0, remaining);
+          headChunks.push(Buffer.from(slice));
+          headCollected += slice.byteLength;
+        }
+        if (chunk.byteLength >= SNAPSHOT_TAIL_SAMPLE_BYTES) {
+          tailBuffer = Buffer.from(chunk.subarray(chunk.byteLength - SNAPSHOT_TAIL_SAMPLE_BYTES));
+        } else {
+          const combined = Buffer.concat([tailBuffer, chunk]);
+          tailBuffer = combined.byteLength > SNAPSHOT_TAIL_SAMPLE_BYTES
+            ? combined.subarray(combined.byteLength - SNAPSHOT_TAIL_SAMPLE_BYTES)
+            : combined;
+        }
+      }
+    });
+    stream.on("error", reject);
+    stream.on("end", () => {
+      if (totalBytes === 0) {
+        reject(new SyncSourceCasError(SYNC_CAS_ERROR_CODES.FILE_SIZE_INVALID, `source file is empty: ${fullPath}`));
+        return;
+      }
+      const headBuffer = headChunks.length > 0 ? Buffer.concat(headChunks) : Buffer.alloc(0);
+      resolve({
+        sha256: hash.digest("hex"),
+        byteLength: totalBytes,
+        payloadIdentity: extractSnapshotPayloadIdentity(relPath, headBuffer, tailBuffer),
+      });
+    });
+  });
+}
+
+async function writeManifestAtomically(manifestOut, sourcesDir, manifest) {
+  if (isPathInside(sourcesDir, manifestOut)) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_PATH,
+      `--manifest-out must not be inside --sources-dir: ${manifestOut}`,
+    );
+  }
+  const parentDir = path.dirname(manifestOut);
+  await mkdir(parentDir, { recursive: true });
+  try {
+    const existing = await lstat(manifestOut);
+    if (existing.isSymbolicLink() || !existing.isFile()) {
+      throw new SyncSourceCasError(
+        SYNC_CAS_ERROR_CODES.SYMLINK_FORBIDDEN,
+        `--manifest-out target must not be a symlink or directory: ${manifestOut}`,
+      );
+    }
+  } catch (error) {
+    if (error instanceof SyncSourceCasError) throw error;
+    if (error?.code !== "ENOENT") throw error;
+  }
+  const tmpPath = `${manifestOut}.tmp-${process.pid}-${Date.now()}`;
+  const serialized = `${JSON.stringify(manifest, null, 2)}\n`;
+  try {
+    await writeFile(tmpPath, serialized, { encoding: "utf8", mode: 0o600 });
+    await rename(tmpPath, manifestOut);
+  } catch (error) {
+    await unlink(tmpPath).catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * 스냅샷 디렉터리를 스캔·중복 분석하고 모드(`audit-duplicates` | `dry-run` | `upload`)에 따라 CAS 동기화 매니페스트를 생성한다.
+ */
+export async function runSyncDatapackSourceCas({
+  mode,
+  sourcesDir = DEFAULT_SOURCES_DIR,
+  manifestOut = null,
+  checksumsFile = null,
+  compression = "zst",
+  compressionLevel = DEFAULT_CAS_COMPRESSION_LEVEL,
+  maxFiles = DEFAULT_MAX_SCAN_FILES,
+  maxDepth = DEFAULT_MAX_SCAN_DEPTH,
+  maxFileBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES,
+  maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
+  limit = null,
+  client = null,
+  env = process.env,
+} = {}) {
+  if (!["audit-duplicates", "dry-run", "upload"].includes(mode)) {
+    throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, `invalid mode: ${String(mode)}`);
+  }
+  const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
+  const expectedChecksums = await loadExpectedChecksums(checksumsFile);
+  const files = await collectSourceFiles(resolvedSourcesDir, {
+    maxFiles,
+    maxDepth,
+    maxFileBytes,
+    limit,
+  });
+
+  const groupsByDigest = new Map();
+  const groupsByPayloadIdentity = new Map();
+  let totalBytes = 0;
+
+  for (const file of files) {
+    const hashed = await hashRegularFileBounded(file.fullPath, file.relPath, maxFileBytes);
+    if (expectedChecksums && expectedChecksums.has(file.relPath)) {
+      const expectedDigest = expectedChecksums.get(file.relPath);
+      if (hashed.sha256 !== expectedDigest) {
+        throw new SyncSourceCasError(
+          SYNC_CAS_ERROR_CODES.CHECKSUM_MISMATCH,
+          `checksum mismatch for ${file.relPath}: expected ${expectedDigest}, got ${hashed.sha256}`,
+        );
+      }
+    }
+    totalBytes += hashed.byteLength;
+    let group = groupsByDigest.get(hashed.sha256);
+    if (!group) {
+      group = {
+        payloadSha256: hashed.sha256,
+        byteLength: hashed.byteLength,
+        canonicalFullPath: file.fullPath,
+        paths: [],
+      };
+      groupsByDigest.set(hashed.sha256, group);
+    }
+    group.paths.push(file.relPath);
+
+    if (hashed.payloadIdentity) {
+      let payloadGroup = groupsByPayloadIdentity.get(hashed.payloadIdentity.key);
+      if (!payloadGroup) {
+        payloadGroup = {
+          identityKind: hashed.payloadIdentity.kind,
+          sourceId: hashed.payloadIdentity.sourceId,
+          payloadDigest: hashed.payloadIdentity.digest,
+          totalBytes: 0,
+          canonicalByteLength: hashed.byteLength,
+          paths: [],
+        };
+        groupsByPayloadIdentity.set(hashed.payloadIdentity.key, payloadGroup);
+      }
+      payloadGroup.totalBytes += hashed.byteLength;
+      if (hashed.byteLength < payloadGroup.canonicalByteLength) {
+        payloadGroup.canonicalByteLength = hashed.byteLength;
+      }
+      payloadGroup.paths.push(file.relPath);
+    }
+  }
+
+  if (expectedChecksums) {
+    const scannedSet = new Set(files.map((f) => f.relPath));
+    for (const expectedPath of expectedChecksums.keys()) {
+      if (!scannedSet.has(expectedPath)) {
+        throw new SyncSourceCasError(
+          SYNC_CAS_ERROR_CODES.CHECKSUM_MISMATCH,
+          `checksums entry missing from scanned files: ${expectedPath}`,
+        );
+      }
+    }
+  }
+
+  const orderedGroups = [...groupsByDigest.values()].sort((a, b) =>
+    codepointCompare(a.payloadSha256, b.payloadSha256),
+  );
+
+  let uniqueBytes = 0;
+  let duplicateFiles = 0;
+  let reclaimableDuplicateBytes = 0;
+  const duplicateGroups = [];
+
+  for (const group of orderedGroups) {
+    uniqueBytes += group.byteLength;
+    if (group.paths.length > 1) {
+      const dupCount = group.paths.length - 1;
+      const savings = dupCount * group.byteLength;
+      duplicateFiles += dupCount;
+      reclaimableDuplicateBytes += savings;
+      duplicateGroups.push({
+        payloadSha256: group.payloadSha256,
+        byteLength: group.byteLength,
+        count: group.paths.length,
+        reclaimableBytes: savings,
+        canonicalPath: group.paths[0],
+        paths: [...group.paths],
+      });
+    }
+  }
+
+  duplicateGroups.sort(
+    (a, b) =>
+      b.reclaimableBytes - a.reclaimableBytes
+      || codepointCompare(a.payloadSha256, b.payloadSha256),
+  );
+
+  let payloadDuplicateFiles = 0;
+  let reclaimablePayloadDuplicateBytes = 0;
+  const payloadDuplicateGroups = [];
+  for (const pGroup of groupsByPayloadIdentity.values()) {
+    if (pGroup.paths.length > 1) {
+      const savings = pGroup.totalBytes - pGroup.canonicalByteLength;
+      payloadDuplicateFiles += pGroup.paths.length - 1;
+      reclaimablePayloadDuplicateBytes += savings;
+      payloadDuplicateGroups.push({
+        sourceId: pGroup.sourceId,
+        identityKind: pGroup.identityKind,
+        payloadDigest: pGroup.payloadDigest,
+        count: pGroup.paths.length,
+        canonicalByteLength: pGroup.canonicalByteLength,
+        reclaimableBytes: savings,
+        canonicalPath: pGroup.paths[0],
+        paths: [...pGroup.paths],
+      });
+    }
+  }
+  payloadDuplicateGroups.sort(
+    (a, b) =>
+      b.reclaimableBytes - a.reclaimableBytes
+      || codepointCompare(a.payloadDigest, b.payloadDigest),
+  );
+
+  let uploadedObjects = 0;
+  let reusedObjects = 0;
+  let totalStoredBytes = 0;
+  const objects = [];
+
+  for (const group of orderedGroups) {
+    const casObjectKey = sourceCasObjectKey(group.payloadSha256, { compression });
+    const entry = {
+      payloadSha256: group.payloadSha256,
+      casObjectKey,
+      compression,
+      payloadByteLength: group.byteLength,
+      canonicalPath: group.paths[0],
+      aliasPaths: group.paths.slice(1),
+      status: mode === "upload" ? "pending" : "planned",
+    };
+
+    if (mode === "upload") {
+      const payloadBytes = await readFile(group.canonicalFullPath);
+      if (payloadBytes.byteLength !== group.byteLength) {
+        throw new SyncSourceCasError(
+          SYNC_CAS_ERROR_CODES.CHECKSUM_MISMATCH,
+          `canonical snapshot size changed before upload: ${group.paths[0]}`,
+        );
+      }
+      const descriptor = await putSourceCasObject({
+        client,
+        env,
+        payloadBytes,
+        compression,
+        compressionLevel,
+        maxPayloadBytes: maxFileBytes,
+        maxStoredBytes,
+      });
+      if (descriptor.payloadSha256 !== group.payloadSha256) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH,
+          `uploaded payload digest drifted for ${group.paths[0]}: expected ${group.payloadSha256}, got ${descriptor.payloadSha256}`,
+        );
+      }
+      entry.status = descriptor.created ? "uploaded" : "reused";
+      entry.storedSha256 = descriptor.storedSha256;
+      entry.storedByteLength = descriptor.storedByteLength;
+      if (descriptor.created) uploadedObjects += 1;
+      else reusedObjects += 1;
+      totalStoredBytes += descriptor.storedByteLength;
+    }
+
+    if (mode !== "audit-duplicates") {
+      objects.push(entry);
+    }
+  }
+
+  const deduplicationSavingsRatio = totalBytes > 0
+    ? Number((reclaimableDuplicateBytes / totalBytes).toFixed(6))
+    : 0;
+  const payloadDeduplicationSavingsRatio = totalBytes > 0
+    ? Number((reclaimablePayloadDuplicateBytes / totalBytes).toFixed(6))
+    : 0;
+
+  const displaySourcesDir = isPathInside(REPO_ROOT, resolvedSourcesDir)
+    ? toPosixRelative(REPO_ROOT, resolvedSourcesDir) || "."
+    : resolvedSourcesDir;
+
+  const manifest = {
+    schemaVersion: 1,
+    artifactKind: "datapack-source-cas-sync-manifest",
+    mode,
+    compression,
+    sourcesDir: displaySourcesDir,
+    summary: {
+      scannedFiles: files.length,
+      uniquePayloads: orderedGroups.length,
+      duplicateGroups: duplicateGroups.length,
+      duplicateFiles,
+      totalBytes,
+      uniqueBytes,
+      reclaimableDuplicateBytes,
+      deduplicationSavingsRatio,
+      payloadDuplicateGroups: payloadDuplicateGroups.length,
+      payloadDuplicateFiles,
+      reclaimablePayloadDuplicateBytes,
+      payloadDeduplicationSavingsRatio,
+      ...(mode === "upload"
+        ? { uploadedObjects, reusedObjects, totalStoredBytes }
+        : {}),
+    },
+    duplicateGroups,
+    payloadDuplicateGroups,
+    ...(mode !== "audit-duplicates" ? { objects } : {}),
+  };
+
+  if (manifestOut) {
+    await writeManifestAtomically(manifestOut, resolvedSourcesDir, manifest);
+  }
+
+  return manifest;
+}
+
+async function main() {
+  const options = parseSyncCliArgs(process.argv.slice(2));
+  const manifest = await runSyncDatapackSourceCas(options);
+  process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+if (isMainModule(import.meta.url)) {
+  main().catch((error) => {
+    const code = error?.code ? `[${error.code}] ` : "";
+    process.stderr.write(`${code}${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = error instanceof SyncSourceCasError && error.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS ? 2 : 1;
+  });
+}
