@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -2414,4 +2414,46 @@ test("postgres-backup CronJob은 선택적 홈서버 보조 백업 훅(dir/s3)·
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("infra/homeserver/k3s/kustomization.yaml lists every numbered k3s manifest cleanly and justfile wires k3s-kustomize-check", () => {
+  const kustomizationText = read(`${K8S}/kustomization.yaml`);
+  assert.match(kustomizationText, /^apiVersion: kustomize\.config\.k8s\.io\/v1beta1$/m);
+  assert.match(kustomizationText, /^kind: Kustomization$/m);
+
+  const resourcesMatch = kustomizationText.match(/^resources:\n((?:  - [^\n]+\n?)+)/m);
+  assert.ok(resourcesMatch, "kustomization.yaml must declare a resources list");
+  const listed = resourcesMatch[1]
+    .trimEnd()
+    .split("\n")
+    .map((line) => line.replace(/^\s*-\s+/, "").trim());
+  assert.equal(new Set(listed).size, listed.length, "kustomization.yaml resources must not contain duplicates");
+
+  const diskNumbered = readdirSync(fileURLToPath(new URL(K8S, root)))
+    .filter((name) => /^[0-9]{2}-.*\.yaml$/u.test(name))
+    .sort();
+  assert.deepEqual(listed, diskNumbered, "kustomization.yaml must list every infra/homeserver/k3s/[0-9][0-9]-*.yaml in sorted order");
+  assert.deepEqual(listed, MANIFESTS, "kustomization.yaml must match MANIFESTS constant");
+
+  const seenResourceIds = new Set();
+  for (const name of listed) {
+    const manifestText = read(`${K8S}/${name}`);
+    assert.match(manifestText, /^apiVersion:\s+\S+/m, `${name} missing apiVersion`);
+    assert.match(manifestText, /^kind:\s+\S+/m, `${name} missing kind`);
+    for (const doc of manifestText.split(/^---$/m)) {
+      const kind = doc.match(/^kind:\s*(\S+)/m)?.[1];
+      const metaBlock = doc.match(/^metadata:\n((?:  [^\n]+\n)+)/m)?.[1];
+      if (!kind || !metaBlock) continue;
+      const resName = metaBlock.match(/^  name:\s*(\S+)/m)?.[1];
+      const resNs = metaBlock.match(/^  namespace:\s*(\S+)/m)?.[1] ?? "";
+      if (!resName) continue;
+      const id = `${kind}/${resNs}/${resName}`;
+      assert.equal(seenResourceIds.has(id), false, `duplicate k3s resource id ${id} in ${name}`);
+      seenResourceIds.add(id);
+    }
+  }
+
+  const justfile = read("justfile");
+  assert.match(justfile, /^k3s-kustomize-check:/m);
+  assert.match(justfile, /kubectl kustomize infra\/homeserver\/k3s/);
 });

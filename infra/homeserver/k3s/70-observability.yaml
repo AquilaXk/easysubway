@@ -370,19 +370,7 @@ spec:
           persistentVolumeClaim: {claimName: grafana-data}
         - name: tmp
           emptyDir: {sizeLimit: 128Mi}
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: backup-metrics
-  namespace: easysubway
-  labels: {app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
-spec:
-  # postgres-backup·object-storage-backup이 완료 타임스탬프(.prom)를 쓰고 alloy textfile 컬렉터가 읽기 전용으로 수집한다.
-  storageClassName: easysubway-local-retain
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests: {storage: 64Mi}
+# backup-metrics PVC is canonically owned by 60-backup-cronjobs.yaml; alloy mounts it read-only below.
 ---
 apiVersion: v1
 kind: Service
