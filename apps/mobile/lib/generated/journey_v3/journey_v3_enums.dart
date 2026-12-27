@@ -414,6 +414,23 @@ extension JourneyServicePatternWire on JourneyServicePattern {
   }
 }
 
+enum JourneyServiceClass { subway, itxCheongchun }
+
+extension JourneyServiceClassWire on JourneyServiceClass {
+  String get wire => switch (this) {
+    JourneyServiceClass.subway => "SUBWAY",
+    JourneyServiceClass.itxCheongchun => "ITX_CHEONGCHUN",
+  };
+  static JourneyServiceClass fromWire(Object? value) {
+    if (value is! String) throw const FormatException('wire value must be string');
+    return switch (value) {
+      "SUBWAY" => JourneyServiceClass.subway,
+      "ITX_CHEONGCHUN" => JourneyServiceClass.itxCheongchun,
+      _ => throw const FormatException('unrecognized wire value'),
+    };
+  }
+}
+
 enum JourneyFareStatus { available, unavailable }
 
 extension JourneyFareStatusWire on JourneyFareStatus {

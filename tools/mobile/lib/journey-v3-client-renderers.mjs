@@ -58,6 +58,9 @@ function enumDefinitions(ir) {
     ] : []),
     ...('JourneyRideStop' in ir.schemas ? [
       ['JourneyServicePattern', enumAt('JourneyRideLeg', 'servicePattern')],
+      ...(ir.schemas.JourneyRideLeg?.properties?.serviceClass ? [
+        ['JourneyServiceClass', enumAt('JourneyRideLeg', 'serviceClass')],
+      ] : []),
     ] : []),
     ...('JourneyFare' in ir.schemas ? [
       ['JourneyFareStatus', enumAt('JourneyFare', 'status')],
@@ -562,8 +565,43 @@ class StationTimetableSearchSuccess { final StationTimetableSearchContractVersio
 `;
 }
 
+function renderRideLegServiceClassResponseModel(source, ir) {
+  if (!ir.schemas.JourneyRideLeg?.properties?.serviceClass) return source;
+  source = replaceRequired(
+    source,
+    'final JourneyServicePattern servicePattern; final List<JourneyRideStop> stops;',
+    'final JourneyServicePattern servicePattern; final JourneyServiceClass? serviceClass; final List<JourneyRideStop> stops;',
+    'ride leg serviceClass field',
+  );
+  source = replaceRequired(
+    source,
+    '    required this.servicePattern,\n    required this.stops,',
+    '    required this.servicePattern,\n    this.serviceClass,\n    required this.stops,',
+    'ride leg serviceClass constructor',
+  );
+  source = replaceRequired(
+    source,
+    "      'servicePattern',\n      'stops',",
+    "      'servicePattern',\n      if (json.containsKey('serviceClass')) 'serviceClass',\n      'stops',",
+    'ride leg serviceClass JSON keys',
+  );
+  source = replaceRequired(
+    source,
+    "      servicePattern: JourneyServicePatternWire.fromWire(json['servicePattern']),\n      stops:",
+    "      servicePattern: JourneyServicePatternWire.fromWire(json['servicePattern']),\n      serviceClass: json.containsKey('serviceClass') ? JourneyV3Validation.enumWire(json['serviceClass'], 'serviceClass', JourneyServiceClassWire.fromWire) : null,\n      stops:",
+    'ride leg serviceClass parsing',
+  );
+  source = replaceRequired(
+    source,
+    "    'servicePattern': servicePattern.wire,\n    'stops':",
+    "    'servicePattern': servicePattern.wire,\n    if (serviceClass != null) 'serviceClass': serviceClass!.wire,\n    'stops':",
+    'ride leg serviceClass encoding',
+  );
+  return source;
+}
+
 export function renderStrictModels(ir) {
-  let source = renderServiceDayAndAlternativeResponseModels(renderFareResponseModels(renderWalkingPaceResponseModels(renderModels())), ir);
+  let source = renderRideLegServiceClassResponseModel(renderServiceDayAndAlternativeResponseModels(renderFareResponseModels(renderWalkingPaceResponseModels(renderModels())), ir), ir);
   const responseAnchor = "final policy=JourneyRequestPolicy.fromJson(requestPolicy); final journeys=";
   const responseReplacement = "final policy=JourneyRequestPolicy.fromJson(requestPolicy); final parsedSourceIdentity=JourneySourceIdentity.fromJson(sourceIdentity); if(policy.timePolicy==TimePolicy.timetableRequired&&parsedSourceIdentity.realtimeSnapshotId!=null) throw const FormatException('TIMETABLE_REQUIRED source realtime contract'); if(policy.timePolicy==TimePolicy.realtimeRequired&&parsedSourceIdentity.realtimeSnapshotId==null) throw const FormatException('REALTIME_REQUIRED source realtime contract'); final journeys=";
   if (!source.includes(responseAnchor)) fail('source-identity renderer anchor is missing');

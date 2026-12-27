@@ -347,6 +347,7 @@ class JourneyRideLeg extends JourneyLeg {
   final DateTime? realtimeDepartureTime;
   final DateTime? realtimeArrivalTime;
   final JourneyServicePattern servicePattern;
+  final JourneyServiceClass? serviceClass;
   final List<JourneyRideStop> stops;
   final List<JourneyAlightingCarDoor> alightingCarDoors;
   final List<JourneyPlatformGap> boardingPlatformGaps;
@@ -362,6 +363,7 @@ class JourneyRideLeg extends JourneyLeg {
     required this.realtimeDepartureTime,
     required this.realtimeArrivalTime,
     required this.servicePattern,
+    this.serviceClass,
     required this.stops,
     this.alightingCarDoors = const [],
     this.boardingPlatformGaps = const [],
@@ -380,6 +382,7 @@ class JourneyRideLeg extends JourneyLeg {
       'realtimeDepartureTime',
       'realtimeArrivalTime',
       'servicePattern',
+      if (json.containsKey('serviceClass')) 'serviceClass',
       'stops',
       if (json.containsKey('alightingCarDoors')) 'alightingCarDoors',
       if (json.containsKey('boardingPlatformGaps')) 'boardingPlatformGaps',
@@ -401,6 +404,7 @@ class JourneyRideLeg extends JourneyLeg {
       realtimeDepartureTime: JourneyV3Validation.nullable(json, 'realtimeDepartureTime', (value) => JourneyV3Validation.rfc3339(value, 'realtimeDepartureTime')),
       realtimeArrivalTime: JourneyV3Validation.nullable(json, 'realtimeArrivalTime', (value) => JourneyV3Validation.rfc3339(value, 'realtimeArrivalTime')),
       servicePattern: JourneyServicePatternWire.fromWire(json['servicePattern']),
+      serviceClass: json.containsKey('serviceClass') ? JourneyV3Validation.enumWire(json['serviceClass'], 'serviceClass', JourneyServiceClassWire.fromWire) : null,
       stops: JourneyV3Validation.list(json['stops'], 'stops', (v) {
         if (v is! Map<String, Object?>) throw const FormatException('stop must be object');
         return JourneyRideStop.fromJson(v);
@@ -429,6 +433,7 @@ class JourneyRideLeg extends JourneyLeg {
     'realtimeDepartureTime': realtimeDepartureTime == null ? null : JourneyV3Validation.rfc3339Wire(realtimeDepartureTime!),
     'realtimeArrivalTime': realtimeArrivalTime == null ? null : JourneyV3Validation.rfc3339Wire(realtimeArrivalTime!),
     'servicePattern': servicePattern.wire,
+    if (serviceClass != null) 'serviceClass': serviceClass!.wire,
     'stops': stops.map((v) => v.toJson()).toList(),
     if (alightingCarDoors.isNotEmpty) 'alightingCarDoors': alightingCarDoors.map((v) => v.toJson()).toList(),
     if (boardingPlatformGaps.isNotEmpty) 'boardingPlatformGaps': boardingPlatformGaps.map((v) => v.toJson()).toList(),

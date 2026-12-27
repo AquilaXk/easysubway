@@ -8,8 +8,18 @@ import '../../domain/journey_line_options.dart';
 
 final _koL10n = lookupAppLocalizations(const Locale('ko'));
 
-/// Journey V3 승차 leg에는 serviceClass가 없어, 경춘선 EXPRESS 승차를 ITX-청춘으로 식별한다.
+/// 구버전 Journey V3 응답(`serviceClass == null`)에서 경춘선 EXPRESS 승차를 ITX-청춘으로 폴백 식별한다.
 const String itxCheongchunLineId = 'line-54a7b980b7c3';
+
+/// 승차 구간의 ITX-청춘 여부. 서버가 명시한 `serviceClass`를 최우선으로 쓰고,
+/// 구버전 응답(`serviceClass == null`)만 경춘선 EXPRESS로 폴백한다.
+bool isItxCheongchunRideLeg(JourneyRideLeg leg) => switch (leg.serviceClass) {
+  JourneyServiceClass.itxCheongchun => true,
+  JourneyServiceClass.subway => false,
+  null =>
+    leg.lineId == itxCheongchunLineId &&
+        leg.servicePattern == JourneyServicePattern.express,
+};
 
 /// 역 ID를 화면에 보일 역 이름으로 바꾼다.
 typedef JourneyStationNameLookup = String Function(String stationId);
@@ -361,9 +371,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
       departureTime: kstTime(departure),
       arrivalTime: kstTime(arrival),
       isExpress: leg.servicePattern == JourneyServicePattern.express,
-      isItxCheongchun:
-          leg.lineId == itxCheongchunLineId &&
-          leg.servicePattern == JourneyServicePattern.express,
+      isItxCheongchun: isItxCheongchunRideLeg(leg),
       carDoorLines: List.unmodifiable(
         doors.map(
           (door) =>
@@ -847,23 +855,10 @@ String journeyLineName(String lineId, {AppLocalizations? l10n}) {
     return localized;
   }
   final clean = trimmed.replaceAll(_lineIdPrefixPattern, '');
-  const knownLines = <String, String>{
-    'gyeongui-jungang': '경의중앙선',
-    'suin-bundang': '수인분당선',
-    'shinbundang': '신분당선',
-    'arex': '공항철도',
-    'airport': '공항철도',
-    'gyeongchun': '경춘선',
-    'gyeonggang': '경강선',
-    'seohae': '서해선',
-    'sillim': '신림선',
-    'ui-sinseol': '우이신설선',
-    'everline': '에버라인',
-    'gimpo-gold': '김포골드라인',
-  };
-  if (knownLines[clean] case final name?) return name;
   if (int.tryParse(clean) != null) return t.journeyLineNumber(clean);
-  if (journeyLineCanonicalKey(trimmed) case final key?) {
+  final key =
+      journeyLineCanonicalKey(trimmed) ?? journeyLineCanonicalKey(clean);
+  if (key != null) {
     if (journeyLineLabelForKey(key) case final label?) return label;
   }
   return t.journeyLineUnknown;

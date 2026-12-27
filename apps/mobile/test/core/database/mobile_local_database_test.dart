@@ -9,6 +9,7 @@ import 'package:easysubway_mobile/app/app_bootstrap.dart';
 import 'package:easysubway_mobile/app/app_dependencies.dart';
 import 'package:easysubway_mobile/app/app_endpoints.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/core/database/catalog/catalog_tables.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database_opener.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database_opener.dart';
@@ -394,6 +395,8 @@ void main() {
           .getSingle();
 
       expect(catalogDatabaseSchemaVersion, 20);
+      expect(() => Lines().nameJa, throwsUnsupportedError);
+      expect(() => Lines().nameZhHans, throwsUnsupportedError);
       expect(line.read<String>('name_ko'), '수도권 2호선');
       expect(line.read<String>('name_en'), 'Seoul Subway Line 2');
       expect(line.read<String>('name_ja'), '');

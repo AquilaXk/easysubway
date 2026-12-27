@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+// 테이블 제약은 팩 스키마 원본(tools/datapack/schema/catalog-schema.sql)과 맞춘다(#2527).
+
 class CatalogMetadata extends Table {
   @override
   String get tableName => 'catalog_metadata';
@@ -271,7 +273,6 @@ class FareRules extends Table {
   @override
   Set<Column> get primaryKey => {id};
 
-  // 팩 스키마 원본(tools/datapack/schema/catalog-schema.sql)과 제약을 맞춘다(#2527).
   @override
   List<String> get customConstraints => [
     'FOREIGN KEY (zone_id) REFERENCES fare_zones(id)',
@@ -298,7 +299,6 @@ class FareDiscounts extends Table {
   @override
   Set<Column> get primaryKey => {id};
 
-  // 팩 스키마 원본(tools/datapack/schema/catalog-schema.sql)과 제약을 맞춘다(#2527).
   @override
   List<String> get customConstraints => [
     'FOREIGN KEY (zone_id) REFERENCES fare_zones(id)',
@@ -606,7 +606,6 @@ class StationFacilityEvidence extends Table {
   @override
   Set<Column> get primaryKey => {stationId, lineId, facilityType};
 
-  // 팩 스키마 원본(tools/datapack/schema/catalog-schema.sql)과 제약을 맞춘다(#2527).
   @override
   List<String> get customConstraints => [
     'FOREIGN KEY (station_id, line_id) REFERENCES station_lines(station_id, line_id)',
@@ -741,7 +740,6 @@ class StationPathwayNodes extends Table {
   @override
   Set<Column> get primaryKey => {id};
 
-  // 팩 스키마 원본(tools/datapack/schema/catalog-schema.sql)과 제약을 맞춘다(#2527).
   @override
   List<String> get customConstraints => [
     'FOREIGN KEY (station_id) REFERENCES stations(id)',
@@ -808,7 +806,6 @@ class StationPathwayEdges extends Table {
   @override
   Set<Column> get primaryKey => {id};
 
-  // 팩 스키마 원본(tools/datapack/schema/catalog-schema.sql)과 제약을 맞춘다(#2527).
   @override
   List<String> get customConstraints => [
     'FOREIGN KEY (from_node_id) REFERENCES station_pathway_nodes(id)',
@@ -845,7 +842,6 @@ class TransferRules extends Table {
   @override
   Set<Column> get primaryKey => {id};
 
-  // 팩 스키마 원본(tools/datapack/schema/catalog-schema.sql)과 제약을 맞춘다(#2527).
   @override
   List<String> get customConstraints => [
     'FOREIGN KEY (from_station_id, from_line_id) REFERENCES station_lines(station_id, line_id)',

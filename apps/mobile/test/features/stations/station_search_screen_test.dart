@@ -849,6 +849,17 @@ void main() {
         RecentRouteSearchEntry(
           originStationId: 'station-sangnoksu',
           originStationName: '상록수',
+          originLines: const [
+            StationSearchLine(
+              id: 'seoul-4',
+              name: '수도권 4호선',
+              nameEn: 'Seoul Subway Line 4',
+              nameJa: '首都圏電鉄4号線',
+              nameZhHans: '首都圈电铁4号线',
+              color: '#00A5DE',
+              stationCode: '448',
+            ),
+          ],
           destinationStationId: 'station-sadang',
           destinationStationName: '사당',
           region: '수도권',
@@ -882,6 +893,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(draftController.draft.origin?.id, 'station-sangnoksu');
+    expect(draftController.draft.origin?.lineNameJa, '首都圏電鉄4号線');
+    expect(draftController.draft.origin?.lineNameZhHans, '首都圈电铁4号线');
     expect(draftController.draft.destination?.id, 'station-sadang');
   });
 

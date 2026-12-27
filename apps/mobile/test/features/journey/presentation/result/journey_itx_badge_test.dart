@@ -5,7 +5,11 @@ import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Journey _itxJourney() {
+Journey _itxJourney({
+  String lineId = itxCheongchunLineId,
+  JourneyServicePattern servicePattern = JourneyServicePattern.express,
+  JourneyServiceClass? serviceClass,
+}) {
   final departure = DateTime.utc(2026, 12, 21, 23, 50);
   final arrival = DateTime.utc(2026, 12, 22, 1, 8);
   return Journey(
@@ -27,7 +31,7 @@ Journey _itxJourney() {
     ),
     legs: <JourneyLeg>[
       JourneyRideLeg(
-        lineId: itxCheongchunLineId,
+        lineId: lineId,
         tripId: 'route-line-54a7b980b7c3-up-2007-8',
         directionStationId: 'st-chuncheon',
         fromStationId: 'st-yongsan',
@@ -36,7 +40,8 @@ Journey _itxJourney() {
         plannedArrivalTime: arrival,
         realtimeDepartureTime: null,
         realtimeArrivalTime: null,
-        servicePattern: JourneyServicePattern.express,
+        servicePattern: servicePattern,
+        serviceClass: serviceClass,
         stops: <JourneyRideStop>[
           JourneyRideStop(
             stationId: 'st-yongsan',
@@ -166,4 +171,56 @@ void main() {
       }
     }
   });
+
+  test(
+    '서버 serviceClass가 있으면 lineId 추론보다 우선하며 JSON 직렬화 왕복과 Fail-Closed를 유지한다',
+    () {
+      final explicitItx = _itxJourney(
+        lineId: 'seoul-2',
+        servicePattern: JourneyServicePattern.local,
+        serviceClass: JourneyServiceClass.itxCheongchun,
+      );
+      final explicitSubway = _itxJourney(
+        lineId: itxCheongchunLineId,
+        servicePattern: JourneyServicePattern.express,
+        serviceClass: JourneyServiceClass.subway,
+      );
+      final legacyItx = _itxJourney();
+
+      final itxLeg = explicitItx.legs.single as JourneyRideLeg;
+      final subwayLeg = explicitSubway.legs.single as JourneyRideLeg;
+      final legacyLeg = legacyItx.legs.single as JourneyRideLeg;
+
+      expect(isItxCheongchunRideLeg(itxLeg), isTrue);
+      expect(isItxCheongchunRideLeg(subwayLeg), isFalse);
+      expect(isItxCheongchunRideLeg(legacyLeg), isTrue);
+
+      final itxJson = itxLeg.toJson();
+      expect(itxJson['serviceClass'], 'ITX_CHEONGCHUN');
+      expect(
+        JourneyRideLeg.fromJson(itxJson).serviceClass,
+        JourneyServiceClass.itxCheongchun,
+      );
+
+      final subwayJson = subwayLeg.toJson();
+      expect(subwayJson['serviceClass'], 'SUBWAY');
+      expect(
+        JourneyRideLeg.fromJson(subwayJson).serviceClass,
+        JourneyServiceClass.subway,
+      );
+
+      final legacyJson = legacyLeg.toJson();
+      expect(legacyJson.containsKey('serviceClass'), isFalse);
+      expect(JourneyRideLeg.fromJson(legacyJson).serviceClass, isNull);
+
+      expect(
+        () => JourneyRideLeg.fromJson({...legacyJson, 'serviceClass': null}),
+        throwsFormatException,
+      );
+      expect(
+        () => JourneyRideLeg.fromJson({...legacyJson, 'serviceClass': 'KTX'}),
+        throwsFormatException,
+      );
+    },
+  );
 }

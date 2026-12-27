@@ -222,20 +222,12 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
               s.id,
               s.name_ko,
               s.name_en,
-              s.name_ja,
-              s.name_zh_hans,
-              s.name_zh_hant,
-              s.region,
-              s.data_quality_level,
-              s.data_source_type,
+              s.name_ja, s.name_zh_hans, s.name_zh_hant,
+              s.region, s.data_quality_level, s.data_source_type,
               CAST(s.last_verified_at AS INTEGER) AS last_verified_at_value,
-              l.id AS line_id,
-              l.name_ko AS line_name,
-              l.name_en AS line_name_en,
-              l.name_ja AS line_name_ja,
-              l.name_zh_hans AS line_name_zh_hans,
-              l.color AS line_color,
-              sl.station_code
+              l.id AS line_id, l.name_ko AS line_name, l.name_en AS line_name_en,
+              l.name_ja AS line_name_ja, l.name_zh_hans AS line_name_zh_hans,
+              l.color AS line_color, sl.station_code
             FROM stations s
             LEFT JOIN station_lines sl ON sl.station_id = s.id
             LEFT JOIN lines l ON l.id = sl.line_id

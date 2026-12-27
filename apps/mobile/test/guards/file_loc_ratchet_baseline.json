@@ -5,9 +5,9 @@
     "lib/accessible_design.dart": 921,
     "lib/core/database/catalog/catalog_tables.dart": 906,
     "lib/core/datapack/data_pack_installer.dart": 1026,
-    "lib/features/favorites/data/drift_favorite_repositories.dart": 1051,
+    "lib/features/favorites/data/drift_favorite_repositories.dart": 1047,
     "lib/features/journey/presentation/journey_search_screen.dart": 991,
-    "lib/features/journey/presentation/result/journey_result_view_model.dart": 908,
+    "lib/features/journey/presentation/result/journey_result_view_model.dart": 907,
     "lib/features/onboarding/onboarding.dart": 992,
     "lib/features/stations/application/station_detail_controller.dart": 989
   }

@@ -42,7 +42,17 @@ export const exactSessionIntegrity = Object.freeze({
 // backend deploys. Each entry mirrors the PR's journey-v3.openapi.yaml change
 // (descriptions omitted). When the lock moves to a bundle that already has an
 // entry, generation fails until the entry is removed here.
-export const pendingContractAdditions = Object.freeze([]);
+export const pendingContractAdditions = Object.freeze([
+  Object.freeze({
+    source: 'contracts/api/journey-v3.openapi.yaml#JourneyRideLeg.serviceClass',
+    schema: 'JourneyRideLeg',
+    property: 'serviceClass',
+    definition: Object.freeze({
+      type: 'string',
+      enum: ['SUBWAY', 'ITX_CHEONGCHUN'],
+    }),
+  }),
+]);
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const codepointCompare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
