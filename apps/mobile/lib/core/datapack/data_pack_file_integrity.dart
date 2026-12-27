@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -6,6 +7,9 @@ import 'atomic_file_replace.dart';
 
 /// 설치 팩 파일의 기대 해시를 담는 기준선 파일 접미사(#2532).
 const _baselineSuffix = '.sha256';
+
+/// 검증 완료된 카탈로그 팩의 fast-open 메타데이터 스탬프 접미사.
+const _verificationStampSuffix = '.verified.json';
 
 /// 파일 전체를 스트리밍해 sha256을 계산한다(#2532).
 ///
@@ -87,11 +91,150 @@ Future<String?> readInstalledPackBaseline(File packFile) async {
   return normalizedSha256Text(await baseline.readAsString());
 }
 
-/// 설치 팩과 함께 기준선 파일도 지운다. 교체 잔재(`.previous`)도 같이 지운다.
+/// 설치 팩과 함께 기준선·검증 스탬프 파일도 지운다. 교체 잔재(`.previous`)도 같이 지운다.
 Future<void> deleteInstalledPackBaseline(File packFile) async {
   final baseline = installedPackBaselineFile(packFile);
   await _deleteIfExists(baseline);
   await _deleteIfExists(replacedTargetBackupFile(baseline));
+  await deletePackVerificationStamp(packFile);
+}
+
+/// 카탈로그 SQLite 파일의 검증 완료 메타데이터 스탬프.
+///
+/// 콜드 스타트와 15분 주기 홈 위젯 갱신에서 매번 62.56 MB 전체 SHA-256 또는
+/// `PRAGMA quick_check`를 반복하지 않도록 파일 크기·수정 시각·해시·스키마 버전·
+/// 세대 번호를 기록한다. 하나라도 어긋나거나 열기 오류가 나면 스탬프를 폐기하고
+/// 전체 무결성 검증으로 Fail-Closed 폴백한다.
+final class PackVerificationStamp {
+  const PackVerificationStamp({
+    required this.sizeBytes,
+    required this.mtimeMs,
+    required this.sha256,
+    required this.schemaVersion,
+    this.generation,
+  });
+
+  final int sizeBytes;
+  final int mtimeMs;
+  final String sha256;
+  final int schemaVersion;
+  final int? generation;
+
+  bool matchesFileStat(
+    FileStat stat, {
+    required int schemaVersion,
+    String? expectedSha256,
+    int? expectedGeneration,
+  }) {
+    if (stat.type != FileSystemEntityType.file) {
+      return false;
+    }
+    if (stat.size != sizeBytes ||
+        stat.modified.millisecondsSinceEpoch != mtimeMs ||
+        this.schemaVersion != schemaVersion ||
+        generation != expectedGeneration) {
+      return false;
+    }
+    if (expectedSha256 != null) {
+      final normalizedExpected = normalizedSha256Text(expectedSha256);
+      if (normalizedExpected == null || sha256 != normalizedExpected) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'sizeBytes': sizeBytes,
+    'mtimeMs': mtimeMs,
+    'sha256': sha256,
+    'schemaVersion': schemaVersion,
+    if (generation != null) 'generation': generation,
+  };
+
+  static PackVerificationStamp? tryParse(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, Object?>) {
+        return null;
+      }
+      final sizeBytes = decoded['sizeBytes'];
+      final mtimeMs = decoded['mtimeMs'];
+      final rawSha256 = decoded['sha256'];
+      final schemaVersion = decoded['schemaVersion'];
+      final generation = decoded['generation'];
+      if (sizeBytes is! int ||
+          sizeBytes < 0 ||
+          mtimeMs is! int ||
+          rawSha256 is! String ||
+          schemaVersion is! int ||
+          schemaVersion <= 0 ||
+          (generation != null && generation is! int)) {
+        return null;
+      }
+      final normalizedSha = rawSha256.isEmpty
+          ? ''
+          : normalizedSha256Text(rawSha256);
+      if (normalizedSha == null) {
+        return null;
+      }
+      return PackVerificationStamp(
+        sizeBytes: sizeBytes,
+        mtimeMs: mtimeMs,
+        sha256: normalizedSha,
+        schemaVersion: schemaVersion,
+        generation: generation as int?,
+      );
+    } on Object {
+      return null;
+    }
+  }
+}
+
+/// 카탈로그 팩 파일과 짝을 이루는 fast-open 검증 스탬프 파일.
+File packVerificationStampFile(File packFile) {
+  return File('${packFile.path}$_verificationStampSuffix');
+}
+
+/// 검증 스탬프를 읽는다. 없거나 손상됐으면 `null`을 반환한다(Fail-Closed).
+Future<PackVerificationStamp?> readPackVerificationStamp(File packFile) async {
+  final stampFile = packVerificationStampFile(packFile);
+  await restoreReplacedTarget(stampFile);
+  if (!stampFile.existsSync()) {
+    return null;
+  }
+  try {
+    return PackVerificationStamp.tryParse(await stampFile.readAsString());
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// 검증 스탬프를 원자적으로 기록한다.
+Future<void> writePackVerificationStamp(
+  File packFile,
+  PackVerificationStamp stamp,
+) async {
+  final stampFile = packVerificationStampFile(packFile);
+  final temporary = File('${stampFile.path}.${uniqueTempToken()}.installing');
+  try {
+    await temporary.writeAsString(
+      '${jsonEncode(stamp.toJson())}\n',
+      flush: true,
+    );
+    await replaceFileAtomically(temporary: temporary, target: stampFile);
+  } finally {
+    if (temporary.existsSync()) {
+      await temporary.delete();
+    }
+  }
+}
+
+/// 검증 스탬프와 교체 잔재(`.previous`)를 삭제한다.
+Future<void> deletePackVerificationStamp(File packFile) async {
+  final stampFile = packVerificationStampFile(packFile);
+  await _deleteIfExists(stampFile);
+  await _deleteIfExists(replacedTargetBackupFile(stampFile));
 }
 
 /// 해시 문자열을 대조에 쓸 수 있는 형태로 정규화한다. 형식이 아니면 `null`.

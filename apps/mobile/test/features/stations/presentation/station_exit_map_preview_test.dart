@@ -118,6 +118,46 @@ void main() {
     expect(retryButton, findsNothing);
   });
 
+  testWidgets('출구 지도 진입 시 SDK가 미초기화 상태이면 자동으로 지연 초기화를 수행한다', (tester) async {
+    resetKakaoMapSdkInitializedForTest();
+    addTearDown(resetKakaoMapSdkInitializedForTest);
+    var initCalls = 0;
+    var nativeMapBuilt = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationExitMapPreview(
+            station: _station(),
+            exits: [
+              _exit(
+                id: 'exit-1',
+                number: '1',
+                latitude: 37.3,
+                longitude: 126.8,
+              ),
+            ],
+            selectedExitId: 'exit-1',
+            onOpenSelected: () {},
+            nativeAppKey: 'lazy-app-key',
+            sdkInitializer: (appKey) async {
+              expect(appKey, 'lazy-app-key');
+              initCalls++;
+            },
+            nativeMapBuilder: _recordingMapBuilder(
+              onBuild: (_) => nativeMapBuilt = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(initCalls, 1);
+    expect(nativeMapBuilt, isTrue);
+    expect(find.byKey(const Key('stationExitMapRetryButton')), findsNothing);
+  });
+
   testWidgets('SDK 초기화 재시도 중 nativeAppKey가 바뀌면 이전 완료 결과를 무시한다', (tester) async {
     final firstInitGate = Completer<void>();
     var nativeAppKey = 'key-a';

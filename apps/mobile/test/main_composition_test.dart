@@ -83,7 +83,10 @@ void main() {
     final previousWidgetStartup = app.debugMainNextTrainWidgetStartup;
     final previousClicks = app.debugMainHomeWidgetClicks;
     final previousRunApp = app.debugMainRunApp;
+    final workManagerGate = Completer<void>();
+    final alarmRestoreGate = Completer<void>();
     final widgetStartupCompleter = Completer<void>();
+    final startupOrder = <String>[];
     final startupError = StateError('test widget startup error');
     final reportedErrors = <FlutterErrorDetails>[];
     late Widget root;
@@ -97,6 +100,12 @@ void main() {
       app.debugMainNextTrainWidgetStartup = previousWidgetStartup;
       app.debugMainHomeWidgetClicks = previousClicks;
       app.debugMainRunApp = previousRunApp;
+      if (!workManagerGate.isCompleted) {
+        workManagerGate.complete();
+      }
+      if (!alarmRestoreGate.isCompleted) {
+        alarmRestoreGate.complete();
+      }
       if (!widgetStartupCompleter.isCompleted) {
         widgetStartupCompleter.complete();
       }
@@ -114,8 +123,15 @@ void main() {
           favoriteRouteRepository,
           searchHistoryRepository,
         }) async => bootstrap;
-    app.debugMainWorkManagerInitializer = () async {};
-    app.debugMainAlarmRestorer = (_) async {};
+    app.debugMainWorkManagerInitializer = () async {
+      startupOrder.add('workManager:start');
+      await workManagerGate.future;
+      startupOrder.add('workManager:done');
+    };
+    app.debugMainAlarmRestorer = (_) async {
+      startupOrder.add('alarmRestore');
+      await alarmRestoreGate.future;
+    };
     app.debugMainNextTrainWidgetStartup =
         ({
           required installedWidgetIds,
@@ -124,17 +140,35 @@ void main() {
           required refresh,
           required reportError,
         }) async {
+          startupOrder.add('widgetStartup');
           await refresh(const <int>[]);
           reportError(startupError, StackTrace.current);
           await widgetStartupCompleter.future;
         };
     app.debugMainHomeWidgetClicks = () => const Stream<Uri?>.empty();
-    app.debugMainRunApp = (widget) => root = widget;
+    app.debugMainRunApp = (widget) {
+      startupOrder.add('runApp');
+      root = widget;
+    };
 
     await runWithMobileErrorReporter(reportedErrors.add, app.main);
 
+    // runApp은 WorkManager·하차알림 복원 완료를 기다리지 않고 즉시 실행된다.
+    expect(startupOrder.first, 'runApp');
+    expect(workManagerGate.isCompleted, isFalse);
+    expect(alarmRestoreGate.isCompleted, isFalse);
     expect(widgetStartupCompleter.isCompleted, isFalse);
+
+    workManagerGate.complete();
     await tester.pump();
+    expect(
+      startupOrder,
+      containsAllInOrder(['runApp', 'workManager:done', 'alarmRestore']),
+    );
+    expect(
+      startupOrder,
+      containsAllInOrder(['runApp', 'workManager:done', 'widgetStartup']),
+    );
     expect(reportedErrors, hasLength(1));
     expect(reportedErrors.single.exception, same(startupError));
     expect(
@@ -196,6 +230,31 @@ void main() {
     await pushed;
     await lifecycle.close();
   });
+
+  test(
+    'runPostStartupBackgroundTasks는 각 단계 예외를 삼키고 reportError로 전달한다',
+    () async {
+      final contexts = <String>[];
+      final workManagerError = StateError('workmanager failed');
+      final alarmError = StateError('alarm failed');
+      final widgetError = StateError('widget failed');
+
+      await app.runPostStartupBackgroundTasks(
+        initializeWorkManager: () async => throw workManagerError,
+        restoreAlarmState: () async => throw alarmError,
+        runWidgetStartup: () async => throw widgetError,
+        reportError: (error, stackTrace, context) {
+          contexts.add('$context:${error.toString()}');
+        },
+      );
+
+      expect(contexts, [
+        '백그라운드 작업 관리자 초기화 중 예외가 발생했습니다.:Bad state: workmanager failed',
+        '하차 알림 시작 상태 복원 중 예외가 발생했습니다.:Bad state: alarm failed',
+        '홈 위젯 초기화 중 예외가 발생했습니다.:Bad state: widget failed',
+      ]);
+    },
+  );
 }
 
 class _MutableCurrentLocationProvider implements CurrentLocationProvider {

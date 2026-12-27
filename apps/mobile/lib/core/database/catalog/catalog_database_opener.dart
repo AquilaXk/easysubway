@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
@@ -34,26 +35,53 @@ class CatalogDatabaseOpener {
   final int maxDecompressedPackBytes;
   final DateTime Function() _now;
   bool _openedBundledDataPack = false;
+  bool _openedWithFastOpenStamp = false;
   String _openedArtifactIdentity = '';
   int? _openedGeneration;
+  String? _openedExpectedSha256;
+  int _quickCheckCount = 0;
+  int _sha256Count = 0;
 
   bool get openedBundledDataPack => _openedBundledDataPack;
+  bool get openedWithFastOpenStamp => _openedWithFastOpenStamp;
   String get openedArtifactIdentity => _openedArtifactIdentity;
   int? get openedGeneration => _openedGeneration;
 
+  @visibleForTesting
+  int get debugQuickCheckCount => _quickCheckCount;
+
+  @visibleForTesting
+  int get debugSha256Count => _sha256Count;
+
   Future<CatalogDatabase> open() async {
     _openedBundledDataPack = false;
+    _openedWithFastOpenStamp = false;
     _openedArtifactIdentity = '';
     _openedGeneration = null;
+    _openedExpectedSha256 = null;
+    _quickCheckCount = 0;
+    _sha256Count = 0;
     final installedDatabase = await _openInstalledCurrentDataPack();
     if (installedDatabase != null) {
+      if (_openedWithFastOpenStamp) {
+        return installedDatabase;
+      }
       // 구제 DDL은 설치 팩 파일을 수정하므로 활성 팩이 확정된 뒤 이 한 곳에서만 실행한다(#2527).
       // known-good 후보를 훑는 동안에는 읽기 전용 판정만 하고 탐색 대상 파일은 건드리지 않는다.
       final plan = await installedDatabase.rescueMissingCatalogTables();
+      final openedFile = File(_openedArtifactIdentity);
       await _refreshMutatedPackBaseline(
         database: installedDatabase,
-        file: File(_openedArtifactIdentity),
+        file: openedFile,
         rescued: plan.hasRescuableMissingTables,
+      );
+      await _writeVerificationStampSafely(
+        file: openedFile,
+        expectedSha256:
+            await readInstalledPackBaseline(openedFile) ??
+            _openedExpectedSha256 ??
+            '',
+        generation: _openedGeneration,
       );
       return installedDatabase;
     }
@@ -64,7 +92,7 @@ class CatalogDatabaseOpener {
     await datapackDirectory.create(recursive: true);
     // 번들 팩·freshness 파일도 원자 교체 대상이라 중단 잔재가 남을 수 있다(#2532).
     await restoreInterruptedReplacements(datapackDirectory);
-    final index = await _installBundledDataPacks(datapackDirectory);
+    var index = await _installBundledDataPacks(datapackDirectory);
 
     final targetFile = File(
       p.join(datapackDirectory.path, 'nationwide.sqlite'),
@@ -72,23 +100,77 @@ class CatalogDatabaseOpener {
     if (!targetFile.existsSync()) {
       throw StateError('Bundled nationwide catalog database is missing.');
     }
-    final database = CatalogDatabase.file(targetFile);
-    // 번들 경로도 설치 경로와 같은 구제를 거친다(#2527). 번들 팩은 마지막 대안이라
-    // 거부할 상위 팩이 없으므로 구제만 하고 강등 판정은 하지 않는다.
-    await database.rescueMissingCatalogTables();
-    final stationCountRow = await database
-        .customSelect('SELECT COUNT(*) AS count FROM stations')
-        .getSingle();
-    if (stationCountRow.read<int>('count') <= 0) {
-      await database.close();
-      throw StateError('Bundled catalog database contains no stations.');
+    CatalogDatabase database;
+    try {
+      database = await _openVerifiedBundledCatalogDatabase(targetFile);
+    } on Object {
+      if (!_openedWithFastOpenStamp) {
+        rethrow;
+      }
+      // 스탬프로 빠르게 연 번들 DB가 열기·조회 중 실패하면 스탬프를 폐기하고
+      // 전체 SHA-256 재검증·재압축해제로 Fail-Closed 복구한다.
+      await deletePackVerificationStamp(targetFile);
+      _openedWithFastOpenStamp = false;
+      index = await _installBundledDataPacks(
+        datapackDirectory,
+        allowFastOpenStamp: false,
+      );
+      database = await _openVerifiedBundledCatalogDatabase(targetFile);
     }
     await _writeBundledFreshness(datapackDirectory, index);
     _openedBundledDataPack = true;
-    _openedArtifactIdentity = p.normalize(
-      File(p.join(datapackDirectory.path, 'nationwide.sqlite')).absolute.path,
-    );
+    _openedArtifactIdentity = p.normalize(targetFile.absolute.path);
     return database;
+  }
+
+  Future<CatalogDatabase> _openVerifiedBundledCatalogDatabase(
+    File targetFile,
+  ) async {
+    final database = CatalogDatabase.file(targetFile);
+    try {
+      // 번들 경로도 설치 경로와 같은 구제를 거친다(#2527). 번들 팩은 마지막 대안이라
+      // 거부할 상위 팩이 없으므로 구제만 하고 강등 판정은 하지 않는다.
+      final rescuePlan = await database.rescueMissingCatalogTables();
+      final stationCountRow = await database
+          .customSelect('SELECT COUNT(*) AS count FROM stations')
+          .getSingle();
+      if (stationCountRow.read<int>('count') <= 0) {
+        throw StateError('Bundled catalog database contains no stations.');
+      }
+      if (rescuePlan.hasRescuableMissingTables ||
+          database.didRunSchemaMigration) {
+        await deletePackVerificationStamp(targetFile);
+      }
+      return database;
+    } on Object {
+      await database.close();
+      rethrow;
+    }
+  }
+
+  Future<void> _writeVerificationStampSafely({
+    required File file,
+    required String expectedSha256,
+    int? generation,
+  }) async {
+    if (file.path.isEmpty || !file.existsSync()) {
+      return;
+    }
+    try {
+      final stat = file.statSync();
+      await writePackVerificationStamp(
+        file,
+        PackVerificationStamp(
+          sizeBytes: stat.size,
+          mtimeMs: stat.modified.millisecondsSinceEpoch,
+          sha256: normalizedSha256Text(expectedSha256) ?? '',
+          schemaVersion: catalogDatabaseSchemaVersion,
+          generation: generation,
+        ),
+      );
+    } on FileSystemException {
+      // 스탬프를 못 쓰면 다음 열기에서 전체 검증 경로를 탄다(Fail-Closed).
+    }
   }
 
   /// 앱이 연 팩 파일을 스스로 바꿨으면 기대 해시 기준선을 다시 기록한다(#2532).
@@ -174,10 +256,16 @@ class CatalogDatabaseOpener {
           maximumVersion: preferredVersionLimit,
         );
       }
-      final database = await _openUsableCatalogDatabase(file);
+      final pointerSha256 = normalizedSha256Text(decoded['sha256'] as String?);
+      final database = await _openUsableCatalogDatabase(
+        file,
+        expectedSha256: pointerSha256,
+        generation: _openedGeneration,
+      );
       if (database != null || preferredPackId == null) {
         return database;
       }
+      _openedGeneration = null;
       return _openKnownGoodInstalledDataPack(
         preferredPackId: preferredPackId,
         maximumVersion: preferredVersionLimit,
@@ -348,7 +436,22 @@ class CatalogDatabaseOpener {
     }
   }
 
-  Future<CatalogDatabase?> _openUsableCatalogDatabase(File file) async {
+  Future<CatalogDatabase?> _openUsableCatalogDatabase(
+    File file, {
+    String? expectedSha256,
+    int? generation,
+  }) async {
+    final effectiveExpectedSha256 =
+        expectedSha256 ?? await readInstalledPackBaseline(file);
+    final fastOpened = await _tryFastOpenInstalledCatalogDatabase(
+      file,
+      expectedSha256: effectiveExpectedSha256,
+      generation: generation,
+    );
+    if (fastOpened != null) {
+      return fastOpened;
+    }
+
     final database = CatalogDatabase.file(file);
     var returned = false;
     var rejected = false;
@@ -370,9 +473,11 @@ class CatalogDatabaseOpener {
       }
       returned = true;
       _openedArtifactIdentity = p.normalize(file.absolute.path);
+      _openedExpectedSha256 = effectiveExpectedSha256;
       return database;
     } finally {
       if (!returned) {
+        await deletePackVerificationStamp(file);
         // 판정하는 동안 drift 마이그레이션이 이 파일을 바꿨을 수 있다(#2532).
         // 거부한 후보도 기준선을 맞춰 두지 않으면 나중에 영구 거부로 남는다.
         //
@@ -386,11 +491,44 @@ class CatalogDatabaseOpener {
     }
   }
 
-  Future<bool> _isUsableCatalogDatabase(CatalogDatabase database) async {
-    final quickCheck = await database.customSelect('PRAGMA quick_check').get();
-    if (quickCheck.any((row) => row.data.values.first != 'ok')) {
-      return false;
+  Future<CatalogDatabase?> _tryFastOpenInstalledCatalogDatabase(
+    File file, {
+    required String? expectedSha256,
+    required int? generation,
+  }) async {
+    final stamp = await readPackVerificationStamp(file);
+    if (stamp == null) {
+      return null;
     }
+    final stat = file.statSync();
+    if (!stamp.matchesFileStat(
+      stat,
+      schemaVersion: catalogDatabaseSchemaVersion,
+      expectedSha256: expectedSha256,
+      expectedGeneration: generation,
+    )) {
+      return null;
+    }
+    final database = CatalogDatabase.file(file);
+    try {
+      final hasSchemaVersion = await _hasCatalogSchemaVersion(database);
+      if (!hasSchemaVersion || database.didRunSchemaMigration) {
+        await database.close();
+        await deletePackVerificationStamp(file);
+        return null;
+      }
+      _openedWithFastOpenStamp = true;
+      _openedArtifactIdentity = p.normalize(file.absolute.path);
+      _openedExpectedSha256 = expectedSha256;
+      return database;
+    } on Object {
+      await database.close();
+      await deletePackVerificationStamp(file);
+      return null;
+    }
+  }
+
+  Future<bool> _hasCatalogSchemaVersion(CatalogDatabase database) async {
     final schemaVersion = await database
         .customSelect(
           "SELECT value FROM catalog_metadata WHERE key = 'schemaVersion'",
@@ -399,9 +537,19 @@ class CatalogDatabaseOpener {
     return schemaVersion != null;
   }
 
+  Future<bool> _isUsableCatalogDatabase(CatalogDatabase database) async {
+    _quickCheckCount++;
+    final quickCheck = await database.customSelect('PRAGMA quick_check').get();
+    if (quickCheck.any((row) => row.data.values.first != 'ok')) {
+      return false;
+    }
+    return _hasCatalogSchemaVersion(database);
+  }
+
   Future<DataPackIndex> _installBundledDataPacks(
-    Directory datapackDirectory,
-  ) async {
+    Directory datapackDirectory, {
+    bool allowFastOpenStamp = true,
+  }) async {
     final rawIndex = await assetBundle.loadString(indexAssetPath);
     final decoded = jsonDecode(rawIndex);
     if (decoded is! Map<String, Object?>) {
@@ -410,15 +558,20 @@ class CatalogDatabaseOpener {
     final index = DataPackIndex.fromJson(decoded);
 
     for (final pack in index.packs) {
-      await _installDataPack(pack, datapackDirectory);
+      await _installDataPack(
+        pack,
+        datapackDirectory,
+        allowFastOpenStamp: allowFastOpenStamp,
+      );
     }
     return index;
   }
 
   Future<void> _installDataPack(
     DataPackIndexEntry pack,
-    Directory datapackDirectory,
-  ) async {
+    Directory datapackDirectory, {
+    bool allowFastOpenStamp = true,
+  }) async {
     final id = pack.id;
     final asset = pack.asset;
     if (!asset.startsWith('assets/') ||
@@ -431,9 +584,27 @@ class CatalogDatabaseOpener {
 
     final target = File(p.join(datapackDirectory.path, '$id.sqlite'));
     if (target.existsSync()) {
-      // 번들 팩도 전량 적재 대신 스트리밍으로 판정한다 — 설치 팩이 없는 모든 콜드 스타트가
-      // 지나는 경로라 팩 크기만큼 메모리를 한 번에 쓰면 안 된다(#2532).
+      if (allowFastOpenStamp) {
+        final stamp = await readPackVerificationStamp(target);
+        final stat = target.statSync();
+        if (stamp != null &&
+            stamp.matchesFileStat(
+              stat,
+              schemaVersion: catalogDatabaseSchemaVersion,
+              expectedSha256: expectedSqliteSha256,
+            )) {
+          _openedWithFastOpenStamp = true;
+          return;
+        }
+      }
+      // 번들 팩도 전량 적재 대신 스트리밍으로 판정한다 — 스탬프 미스·불일치 시
+      // 전체 스트리밍 SHA-256으로 검증하고 통과하면 새 스탬프를 기록한다(#2532).
+      _sha256Count++;
       if (await sha256OfFile(target) == expectedSqliteSha256) {
+        await _writeVerificationStampSafely(
+          file: target,
+          expectedSha256: expectedSqliteSha256,
+        );
         return;
       }
     }
@@ -485,6 +656,10 @@ class CatalogDatabaseOpener {
         }
       });
       await replaceFileAtomically(temporary: temporary, target: target);
+      await _writeVerificationStampSafely(
+        file: target,
+        expectedSha256: expectedSqliteSha256,
+      );
     } finally {
       await _deleteIfExists(temporary);
     }

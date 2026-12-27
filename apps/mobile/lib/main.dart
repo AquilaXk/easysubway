@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 
 import 'app/app_bootstrap.dart';
 import 'app/app_endpoints.dart';
@@ -116,18 +115,6 @@ Future<void> main() async {
   );
   installMobileErrorHandlers();
   await debugMainCrashReportingInitializer(isReleaseMode: kReleaseMode);
-  if (kakaoMapNativeAppKey.trim().isNotEmpty) {
-    try {
-      await KakaoMapSdk.instance.initialize(kakaoMapNativeAppKey);
-      markKakaoMapSdkInitialized();
-    } catch (error, stackTrace) {
-      reportMobileError(
-        StateError('Kakao Map SDK initialization failed: ${error.runtimeType}'),
-        stackTrace,
-        context: '카카오맵 SDK 초기화 실패',
-      );
-    }
-  }
   registerBundledAssetLicenses();
   validateReleaseBuildFlags(
     isReleaseMode: kReleaseMode,
@@ -148,10 +135,6 @@ Future<void> main() async {
         ? DemoSearchHistoryRepository()
         : null,
   );
-  // process-wide WorkManager dispatcher를 app bootstrap에서 정확히 1회 초기화한다.
-  // 이후 하차 알림 복원과 위젯 startup은 각자 등록만 수행한다(재초기화 금지).
-  await debugMainWorkManagerInitializer();
-  await debugMainAlarmRestorer(bootstrap.dependencies.getOffAlarmController);
   final nextTrainWidgetRepository = NextTrainWidgetRepository(
     catalogDatabase: bootstrap.catalogDatabase,
     userDatabase: bootstrap.userDatabase,
@@ -241,24 +224,59 @@ Future<void> main() async {
       ),
     ),
   );
+  // runApp() 이후에 백그라운드 작업 관리자·하차 알림 복원·홈 위젯 초기화를 비동기 실행해
+  // 콜드 스타트 첫 프레임 페인트를 막지 않는다. process-wide WorkManager dispatcher를
+  // 정확히 1회 먼저 초기화한 뒤 하차 알림 복원과 위젯 startup이 등록만 수행하도록 순서를 지킨다.
   unawaited(
-    next_train_widget_runtime.runNextTrainWidgetOperationSafely(
-      operation: () => debugMainNextTrainWidgetStartup(
-        installedWidgetIds:
-            next_train_widget_runtime.installedNextTrainWidgetIds,
-        registerRefresh:
-            next_train_widget_runtime.registerNextTrainWidgetRefresh,
-        cancelRefresh: next_train_widget_runtime.cancelNextTrainWidgetRefresh,
-        refresh: (widgetIds) =>
-            next_train_widget_runtime.refreshNextTrainWidgets(
-              nextTrainWidgetRepository,
-              widgetIds: widgetIds,
+    runPostStartupBackgroundTasks(
+      initializeWorkManager: debugMainWorkManagerInitializer,
+      restoreAlarmState: () =>
+          debugMainAlarmRestorer(bootstrap.dependencies.getOffAlarmController),
+      runWidgetStartup: () =>
+          next_train_widget_runtime.runNextTrainWidgetOperationSafely(
+            operation: () => debugMainNextTrainWidgetStartup(
+              installedWidgetIds:
+                  next_train_widget_runtime.installedNextTrainWidgetIds,
+              registerRefresh:
+                  next_train_widget_runtime.registerNextTrainWidgetRefresh,
+              cancelRefresh:
+                  next_train_widget_runtime.cancelNextTrainWidgetRefresh,
+              refresh: (widgetIds) =>
+                  next_train_widget_runtime.refreshNextTrainWidgets(
+                    nextTrainWidgetRepository,
+                    widgetIds: widgetIds,
+                  ),
+              reportError: reportNextTrainWidgetStartupError,
             ),
-        reportError: reportNextTrainWidgetStartupError,
-      ),
-      reportError: reportNextTrainWidgetStartupError,
+            reportError: reportNextTrainWidgetStartupError,
+          ),
+      reportError: (error, stackTrace, context) =>
+          reportMobileError(error, stackTrace, context: context),
     ),
   );
+}
+
+@visibleForTesting
+Future<void> runPostStartupBackgroundTasks({
+  required Future<void> Function() initializeWorkManager,
+  required Future<void> Function() restoreAlarmState,
+  required Future<void> Function() runWidgetStartup,
+  required void Function(Object error, StackTrace stackTrace, String context)
+  reportError,
+}) async {
+  try {
+    await initializeWorkManager();
+  } catch (error, stackTrace) {
+    reportError(error, stackTrace, '백그라운드 작업 관리자 초기화 중 예외가 발생했습니다.');
+  }
+  await Future.wait<void>(<Future<void>>[
+    restoreAlarmState().catchError((Object error, StackTrace stackTrace) {
+      reportError(error, stackTrace, '하차 알림 시작 상태 복원 중 예외가 발생했습니다.');
+    }),
+    runWidgetStartup().catchError((Object error, StackTrace stackTrace) {
+      reportError(error, stackTrace, '홈 위젯 초기화 중 예외가 발생했습니다.');
+    }),
+  ]);
 }
 
 @visibleForTesting

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 const kakaoMapNativeAppKey = String.fromEnvironment(
   'EASYSUBWAY_KAKAO_MAP_NATIVE_APP_KEY',
 );
@@ -5,6 +7,9 @@ const kakaoMapNativeAppKey = String.fromEnvironment(
 bool _kakaoMapSdkInitialized = false;
 bool get kakaoMapSdkInitialized => _kakaoMapSdkInitialized;
 void markKakaoMapSdkInitialized() => _kakaoMapSdkInitialized = true;
+
+@visibleForTesting
+void resetKakaoMapSdkInitializedForTest() => _kakaoMapSdkInitialized = false;
 
 void validateKakaoMapConfiguration({
   required String nativeAppKey,

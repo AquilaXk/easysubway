@@ -154,6 +154,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     _appActive =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _maybeAutoInitializeSdk();
   }
 
   @override
@@ -187,6 +188,9 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
         _sdkInitializing = false;
       }
       _generation++;
+      if (sdkConfigChanged) {
+        _maybeAutoInitializeSdk();
+      }
       return;
     }
     if (oldWidget.selectedExitId != widget.selectedExitId) {
@@ -212,7 +216,9 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     final nativeSdkInitialized =
         _sdkInitializedByRetry ||
         (widget.nativeSdkInitialized ??
-            (widget.nativeMapBuilder != null || kakaoMapSdkInitialized));
+            ((widget.nativeMapBuilder != null &&
+                    widget.sdkInitializer == null) ||
+                kakaoMapSdkInitialized));
     final canRetrySdkInit = widget.nativeAppKey.trim().isNotEmpty;
     final retryColor = MediaQuery.highContrastOf(context)
         ? EasySubwayPalette.of(context).highContrastPrimary
@@ -493,6 +499,24 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
       _mapFailure = null;
       _generation++;
     });
+  }
+
+  bool get _shouldAutoInitializeSdk =>
+      widget.nativeSdkInitialized == null &&
+      (widget.nativeMapBuilder == null || widget.sdkInitializer != null) &&
+      !kakaoMapSdkInitialized &&
+      !_sdkInitializedByRetry &&
+      widget.nativeAppKey.trim().isNotEmpty &&
+      canShowStationExitMapPreview(
+        station: widget.station,
+        exits: widget.exits,
+      );
+
+  void _maybeAutoInitializeSdk() {
+    if (!_shouldAutoInitializeSdk || _sdkInitializing) {
+      return;
+    }
+    unawaited(_retrySdkInit());
   }
 
   Future<void> _retrySdkInit() async {
