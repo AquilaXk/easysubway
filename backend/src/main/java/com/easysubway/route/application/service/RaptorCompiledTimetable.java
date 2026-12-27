@@ -98,43 +98,153 @@ final class RaptorCompiledTimetable {
 		this(source, RouteTimetableRaptorPlanner.computeTimetableDigest(source), 1L);
 	}
 
-	record BinaryState(
-		String routeBundleSha256,
-		long generation,
-		String[] stationIds,
-		String[] lineIds,
-		String[] routeIds,
-		Set<String> routeLineIds,
-		String[] tripIds,
-		String[] tripDirections,
-		Map<PlatformGapKey, List<PlatformGap>> platformGapsByKey,
-		Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine,
-		List<ScheduledTrip> scheduledTrips,
-		int[][] stopsByPattern,
-		int[][] patternsByStop,
-		int[][] tripIndicesByPattern,
-		int[] patternByScheduledTrip,
-		int serviceCount,
-		int[] serviceIndexByScheduledTrip,
-		int[][] serviceIndicesByPattern,
-		DayCalendarEntry[][] calendarsByDayIndex,
-		Map<LocalDate, DateExceptionEntry[]> exceptionsByDateIndex,
-		RaptorAccessTransitions accessTransitions,
-		int[][] minPatternRunningTimes,
-		int[][] lineByPatternPosition,
-		boolean[] singleLineByPattern,
-		boolean[] patternHasItx,
-		boolean[] patternAllItx,
-		boolean[] patternHasExpress,
-		boolean[] patternAllExpress,
-		int[][] stopOccurrences,
-		int[][] packedFirstPatternPosByStop,
-		int[][] slotOfStopInPattern,
-		int[] stationLineOffsets,
-		int[] stationLines,
-		int[] stationSlotOffsets,
-		int totalStationSlots
-	) {}
+	static final class BinaryState {
+		private final String routeBundleSha256;
+		private final long generation;
+		private final String[] stationIds;
+		private final String[] lineIds;
+		private final String[] routeIds;
+		private final Set<String> routeLineIds;
+		private final String[] tripIds;
+		private final String[] tripDirections;
+		private final Map<PlatformGapKey, List<PlatformGap>> platformGapsByKey;
+		private final Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine;
+		private final List<ScheduledTrip> scheduledTrips;
+		private final int[][] stopsByPattern;
+		private final int[][] patternsByStop;
+		private final int[][] tripIndicesByPattern;
+		private final int[] patternByScheduledTrip;
+		private final int serviceCount;
+		private final int[] serviceIndexByScheduledTrip;
+		private final int[][] serviceIndicesByPattern;
+		private final DayCalendarEntry[][] calendarsByDayIndex;
+		private final Map<LocalDate, DateExceptionEntry[]> exceptionsByDateIndex;
+		private final RaptorAccessTransitions accessTransitions;
+		private final int[][] minPatternRunningTimes;
+		private final int[][] lineByPatternPosition;
+		private final boolean[] singleLineByPattern;
+		private final boolean[] patternHasItx;
+		private final boolean[] patternAllItx;
+		private final boolean[] patternHasExpress;
+		private final boolean[] patternAllExpress;
+		private final int[][] stopOccurrences;
+		private final int[][] packedFirstPatternPosByStop;
+		private final int[][] slotOfStopInPattern;
+		private final int[] stationLineOffsets;
+		private final int[] stationLines;
+		private final int[] stationSlotOffsets;
+		private final int totalStationSlots;
+
+		BinaryState(
+			String routeBundleSha256,
+			long generation,
+			String[] stationIds,
+			String[] lineIds,
+			String[] routeIds,
+			Set<String> routeLineIds,
+			String[] tripIds,
+			String[] tripDirections,
+			Map<PlatformGapKey, List<PlatformGap>> platformGapsByKey,
+			Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine,
+			List<ScheduledTrip> scheduledTrips,
+			int[][] stopsByPattern,
+			int[][] patternsByStop,
+			int[][] tripIndicesByPattern,
+			int[] patternByScheduledTrip,
+			int serviceCount,
+			int[] serviceIndexByScheduledTrip,
+			int[][] serviceIndicesByPattern,
+			DayCalendarEntry[][] calendarsByDayIndex,
+			Map<LocalDate, DateExceptionEntry[]> exceptionsByDateIndex,
+			RaptorAccessTransitions accessTransitions,
+			int[][] minPatternRunningTimes,
+			int[][] lineByPatternPosition,
+			boolean[] singleLineByPattern,
+			boolean[] patternHasItx,
+			boolean[] patternAllItx,
+			boolean[] patternHasExpress,
+			boolean[] patternAllExpress,
+			int[][] stopOccurrences,
+			int[][] packedFirstPatternPosByStop,
+			int[][] slotOfStopInPattern,
+			int[] stationLineOffsets,
+			int[] stationLines,
+			int[] stationSlotOffsets,
+			int totalStationSlots
+		) {
+			this.routeBundleSha256 = routeBundleSha256;
+			this.generation = generation;
+			this.stationIds = stationIds;
+			this.lineIds = lineIds;
+			this.routeIds = routeIds;
+			this.routeLineIds = routeLineIds;
+			this.tripIds = tripIds;
+			this.tripDirections = tripDirections;
+			this.platformGapsByKey = platformGapsByKey;
+			this.carDoorHintsByStationLine = carDoorHintsByStationLine;
+			this.scheduledTrips = scheduledTrips;
+			this.stopsByPattern = stopsByPattern;
+			this.patternsByStop = patternsByStop;
+			this.tripIndicesByPattern = tripIndicesByPattern;
+			this.patternByScheduledTrip = patternByScheduledTrip;
+			this.serviceCount = serviceCount;
+			this.serviceIndexByScheduledTrip = serviceIndexByScheduledTrip;
+			this.serviceIndicesByPattern = serviceIndicesByPattern;
+			this.calendarsByDayIndex = calendarsByDayIndex;
+			this.exceptionsByDateIndex = exceptionsByDateIndex;
+			this.accessTransitions = accessTransitions;
+			this.minPatternRunningTimes = minPatternRunningTimes;
+			this.lineByPatternPosition = lineByPatternPosition;
+			this.singleLineByPattern = singleLineByPattern;
+			this.patternHasItx = patternHasItx;
+			this.patternAllItx = patternAllItx;
+			this.patternHasExpress = patternHasExpress;
+			this.patternAllExpress = patternAllExpress;
+			this.stopOccurrences = stopOccurrences;
+			this.packedFirstPatternPosByStop = packedFirstPatternPosByStop;
+			this.slotOfStopInPattern = slotOfStopInPattern;
+			this.stationLineOffsets = stationLineOffsets;
+			this.stationLines = stationLines;
+			this.stationSlotOffsets = stationSlotOffsets;
+			this.totalStationSlots = totalStationSlots;
+		}
+
+		String routeBundleSha256() { return routeBundleSha256; }
+		long generation() { return generation; }
+		String[] stationIds() { return stationIds; }
+		String[] lineIds() { return lineIds; }
+		String[] routeIds() { return routeIds; }
+		Set<String> routeLineIds() { return routeLineIds; }
+		String[] tripIds() { return tripIds; }
+		String[] tripDirections() { return tripDirections; }
+		Map<PlatformGapKey, List<PlatformGap>> platformGapsByKey() { return platformGapsByKey; }
+		Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine() { return carDoorHintsByStationLine; }
+		List<ScheduledTrip> scheduledTrips() { return scheduledTrips; }
+		int[][] stopsByPattern() { return stopsByPattern; }
+		int[][] patternsByStop() { return patternsByStop; }
+		int[][] tripIndicesByPattern() { return tripIndicesByPattern; }
+		int[] patternByScheduledTrip() { return patternByScheduledTrip; }
+		int serviceCount() { return serviceCount; }
+		int[] serviceIndexByScheduledTrip() { return serviceIndexByScheduledTrip; }
+		int[][] serviceIndicesByPattern() { return serviceIndicesByPattern; }
+		DayCalendarEntry[][] calendarsByDayIndex() { return calendarsByDayIndex; }
+		Map<LocalDate, DateExceptionEntry[]> exceptionsByDateIndex() { return exceptionsByDateIndex; }
+		RaptorAccessTransitions accessTransitions() { return accessTransitions; }
+		int[][] minPatternRunningTimes() { return minPatternRunningTimes; }
+		int[][] lineByPatternPosition() { return lineByPatternPosition; }
+		boolean[] singleLineByPattern() { return singleLineByPattern; }
+		boolean[] patternHasItx() { return patternHasItx; }
+		boolean[] patternAllItx() { return patternAllItx; }
+		boolean[] patternHasExpress() { return patternHasExpress; }
+		boolean[] patternAllExpress() { return patternAllExpress; }
+		int[][] stopOccurrences() { return stopOccurrences; }
+		int[][] packedFirstPatternPosByStop() { return packedFirstPatternPosByStop; }
+		int[][] slotOfStopInPattern() { return slotOfStopInPattern; }
+		int[] stationLineOffsets() { return stationLineOffsets; }
+		int[] stationLines() { return stationLines; }
+		int[] stationSlotOffsets() { return stationSlotOffsets; }
+		int totalStationSlots() { return totalStationSlots; }
+	}
 
 	BinaryState toBinaryState() {
 		String[] lineIds = invertDenseIndex(lineIndex);

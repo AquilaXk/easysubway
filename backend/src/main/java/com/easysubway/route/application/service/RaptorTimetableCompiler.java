@@ -411,15 +411,41 @@ final class RaptorTimetableCompiler {
 	private static final CompiledTripUpdate DUPLICATE_OR_CONFLICT_SENTINEL =
 		new CompiledTripUpdate(-1, 0, 0, null, null, false, null);
 
-	private record CompiledTripUpdate(
-		int scheduledTripIndex,
-		int arrivalDeltaSeconds,
-		int departureDeltaSeconds,
-		int[] stopArrivalDeltas,
-		int[] stopDepartureDeltas,
-		boolean cancelled,
-		RealtimeEvidence evidence
-	) {}
+	private static final class CompiledTripUpdate {
+		private final int scheduledTripIndex;
+		private final int arrivalDeltaSeconds;
+		private final int departureDeltaSeconds;
+		private final int[] stopArrivalDeltas;
+		private final int[] stopDepartureDeltas;
+		private final boolean cancelled;
+		private final RealtimeEvidence evidence;
+
+		private CompiledTripUpdate(
+			int scheduledTripIndex,
+			int arrivalDeltaSeconds,
+			int departureDeltaSeconds,
+			int[] stopArrivalDeltas,
+			int[] stopDepartureDeltas,
+			boolean cancelled,
+			RealtimeEvidence evidence
+		) {
+			this.scheduledTripIndex = scheduledTripIndex;
+			this.arrivalDeltaSeconds = arrivalDeltaSeconds;
+			this.departureDeltaSeconds = departureDeltaSeconds;
+			this.stopArrivalDeltas = stopArrivalDeltas;
+			this.stopDepartureDeltas = stopDepartureDeltas;
+			this.cancelled = cancelled;
+			this.evidence = evidence;
+		}
+
+		int scheduledTripIndex() { return scheduledTripIndex; }
+		int arrivalDeltaSeconds() { return arrivalDeltaSeconds; }
+		int departureDeltaSeconds() { return departureDeltaSeconds; }
+		int[] stopArrivalDeltas() { return stopArrivalDeltas; }
+		int[] stopDepartureDeltas() { return stopDepartureDeltas; }
+		boolean cancelled() { return cancelled; }
+		RealtimeEvidence evidence() { return evidence; }
+	}
 
 	private static CompiledTripUpdate compileTripUpdates(
 		int scheduledTripIndex,

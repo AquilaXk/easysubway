@@ -77,21 +77,28 @@ public final class RaptorBinaryIndexCodec {
 
 	private RaptorBinaryIndexCodec() {}
 
-	public record EncodedIndex(byte[] zstdBytes, String sha256Hex) {
-		public EncodedIndex {
+	public static final class EncodedIndex {
+		private final byte[] zstdBytes;
+		private final String sha256Hex;
+
+		public EncodedIndex(byte[] zstdBytes, String sha256Hex) {
 			Objects.requireNonNull(zstdBytes, "zstdBytes");
 			if (zstdBytes.length == 0) {
 				throw new IllegalArgumentException("zstdBytes must not be empty");
 			}
-			zstdBytes = zstdBytes.clone();
+			this.zstdBytes = zstdBytes.clone();
 			if (sha256Hex == null || !Sha256Hex.isLowercaseHex64(sha256Hex)) {
 				throw new IllegalArgumentException("sha256Hex must be lowercase SHA-256");
 			}
+			this.sha256Hex = sha256Hex;
 		}
 
-		@Override
 		public byte[] zstdBytes() {
 			return zstdBytes.clone();
+		}
+
+		public String sha256Hex() {
+			return sha256Hex;
 		}
 	}
 

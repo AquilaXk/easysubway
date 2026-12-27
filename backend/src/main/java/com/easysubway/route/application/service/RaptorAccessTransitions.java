@@ -149,22 +149,69 @@ final class RaptorAccessTransitions {
 		return groups;
 	}
 
-	record BinaryState(
-		int stationCount,
-		int lineCount,
-		long[] transferKeys,
-		long[] explicitTransferKeys,
-		int[][] transferTransitions,
-		int[] durationSeconds,
-		int[] distanceMeters,
-		int[] blockedProfiles,
-		int[] warningProfiles,
-		int[] transitionFlags,
-		String[] edgeIds,
-		String[] verificationStatuses,
-		List<OutOfStationFootpath> outOfStationFootpaths,
-		int unsupportedTransferCount
-	) {}
+	static final class BinaryState {
+		private final int stationCount;
+		private final int lineCount;
+		private final long[] transferKeys;
+		private final long[] explicitTransferKeys;
+		private final int[][] transferTransitions;
+		private final int[] durationSeconds;
+		private final int[] distanceMeters;
+		private final int[] blockedProfiles;
+		private final int[] warningProfiles;
+		private final int[] transitionFlags;
+		private final String[] edgeIds;
+		private final String[] verificationStatuses;
+		private final List<OutOfStationFootpath> outOfStationFootpaths;
+		private final int unsupportedTransferCount;
+
+		BinaryState(
+			int stationCount,
+			int lineCount,
+			long[] transferKeys,
+			long[] explicitTransferKeys,
+			int[][] transferTransitions,
+			int[] durationSeconds,
+			int[] distanceMeters,
+			int[] blockedProfiles,
+			int[] warningProfiles,
+			int[] transitionFlags,
+			String[] edgeIds,
+			String[] verificationStatuses,
+			List<OutOfStationFootpath> outOfStationFootpaths,
+			int unsupportedTransferCount
+		) {
+			this.stationCount = stationCount;
+			this.lineCount = lineCount;
+			this.transferKeys = transferKeys;
+			this.explicitTransferKeys = explicitTransferKeys;
+			this.transferTransitions = transferTransitions;
+			this.durationSeconds = durationSeconds;
+			this.distanceMeters = distanceMeters;
+			this.blockedProfiles = blockedProfiles;
+			this.warningProfiles = warningProfiles;
+			this.transitionFlags = transitionFlags;
+			this.edgeIds = edgeIds;
+			this.verificationStatuses = verificationStatuses;
+			this.outOfStationFootpaths = outOfStationFootpaths;
+			this.unsupportedTransferCount = unsupportedTransferCount;
+		}
+
+		int stationCount() { return stationCount; }
+		int lineCount() { return lineCount; }
+		long[] transferKeys() { return transferKeys; }
+		long[] explicitTransferKeys() { return explicitTransferKeys; }
+		int[][] transferTransitions() { return transferTransitions; }
+		int[] durationSeconds() { return durationSeconds; }
+		int[] distanceMeters() { return distanceMeters; }
+		int[] blockedProfiles() { return blockedProfiles; }
+		int[] warningProfiles() { return warningProfiles; }
+		int[] transitionFlags() { return transitionFlags; }
+		String[] edgeIds() { return edgeIds; }
+		String[] verificationStatuses() { return verificationStatuses; }
+		List<OutOfStationFootpath> outOfStationFootpaths() { return outOfStationFootpaths; }
+		int unsupportedTransferCount() { return unsupportedTransferCount; }
+	}
 
 	BinaryState toBinaryState() {
 		return new BinaryState(
