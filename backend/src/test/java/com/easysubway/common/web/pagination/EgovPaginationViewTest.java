@@ -181,4 +181,23 @@ class EgovPaginationViewTest {
 		assertThat(request.size()).isEqualTo(AdminPageRequest.MAX_SIZE);
 		assertThat(request.offset()).isGreaterThanOrEqualTo(0);
 	}
+
+	@Test
+	@DisplayName("EgovOperationalProperties 기반 페이지 요청과 페이지 블록 창(10)을 적용한다")
+	void appliesOperationalPropertiesForPageRequestAndWindow() {
+		var props = com.easysubway.common.egov.EgovOperationalProperties.defaults();
+		AdminPageRequest request = AdminPageRequest.of(null, 80, props);
+		assertThat(request.page()).isZero();
+		assertThat(request.size()).isEqualTo(80);
+
+		AdminPageRequest capped = AdminPageRequest.of(0, 999, props);
+		assertThat(capped.size()).isEqualTo(100);
+
+		EgovPaginationView view = EgovPaginationView.from(0, 10, 250, props);
+		assertThat(view.pageLinks()).hasSize(10);
+		assertThat(view.pageLinks().getLast().label()).isEqualTo("10");
+
+		EgovPaginationView sliceView = EgovPaginationView.fromSlice(0, 20, 21, props);
+		assertThat(sliceView.hasNext()).isTrue();
+	}
 }

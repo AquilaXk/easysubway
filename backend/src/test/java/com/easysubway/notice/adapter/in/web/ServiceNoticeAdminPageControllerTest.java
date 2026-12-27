@@ -194,6 +194,36 @@ class ServiceNoticeAdminPageControllerTest {
 		assertThat(auditRecorded("UNPUBLISH_NOTICE", "missing")).isFalse();
 	}
 
+	@Test
+	@DisplayName("운행 공지 목록은 page/size 파라미터로 EgovPaginationView 슬라이스를 적용한다")
+	void paginatesRecentNoticesWithEgovPaginationView() throws Exception {
+		for (int i = 1; i <= 3; i++) {
+			mockMvc.perform(post("/admin/notices/page")
+					.with(csrf())
+					.with(commandToken())
+					.with(operationsManager())
+					.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+					.param("scope", "ALL")
+					.param("severity", "INFO")
+					.param("title", "공지-" + i)
+					.param("body", "본문-" + i))
+				.andExpect(status().is3xxRedirection());
+		}
+
+		var page0Result = mockMvc.perform(get("/admin/notices/page")
+				.param("page", "0")
+				.param("size", "2")
+				.with(operationsManager()))
+			.andExpect(status().isOk())
+			.andReturn();
+		var page0View = (com.easysubway.common.web.pagination.EgovPaginationView)
+			page0Result.getModelAndView().getModel().get("page");
+		assertThat(page0View.page()).isZero();
+		assertThat(page0View.size()).isEqualTo(2);
+		assertThat(page0View.totalRecordCount()).isEqualTo(3);
+		assertThat(page0View.hasNext()).isTrue();
+	}
+
 	private RequestPostProcessor operationsManager() {
 		return user("operator").authorities(new SimpleGrantedAuthority("admin.operations.manage"));
 	}

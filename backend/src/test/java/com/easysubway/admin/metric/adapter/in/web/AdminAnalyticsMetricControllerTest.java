@@ -119,6 +119,40 @@ class AdminAnalyticsMetricControllerTest {
 	}
 
 	@Test
+	@DisplayName("XLSX 내보내기는 eGovFrame fdl-excel 워크북으로 시계열을 내려주고 감사를 남긴다")
+	void exportsXlsxWithAudit() throws Exception {
+		byte[] body = mockMvc.perform(get("/admin/analytics/metrics/export")
+				.param("keys", AdminMetricKeys.ROUTE_SEARCHES)
+				.param("days", "7")
+				.param("format", "xlsx")
+				.with(httpBasic("admin-test", "admin-test-password")))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Content-Type",
+				containsString("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
+			.andExpect(header().string("Content-Disposition", containsString("analytics-metrics-7d.xlsx")))
+			.andReturn()
+			.getResponse()
+			.getContentAsByteArray();
+
+		try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(body))) {
+			var sheet = workbook.getSheetAt(0);
+			assertThat(sheet.getSheetName()).isEqualTo("analytics-metrics");
+			assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("date");
+			assertThat(sheet.getRow(0).getCell(1).getStringCellValue()).isEqualTo("경로 검색");
+			assertThat(sheet.getLastRowNum()).isEqualTo(7);
+			assertThat(sheet.getRow(7).getCell(1).getStringCellValue()).isEqualTo("40");
+		}
+
+		assertThat(auditEventRepository.findRecent(AdminAuditEventType.ADMIN_ACTION, 5))
+			.anySatisfy(event -> {
+				assertThat(event.actor()).isEqualTo("admin-test");
+				assertThat(event.action()).isEqualTo("EXPORT_ANALYTICS_XLSX");
+				assertThat(event.targetType()).isEqualTo("ANALYTICS_EXPORT");
+				assertThat(event.reason()).contains("rows=7");
+			});
+	}
+
+	@Test
 	@DisplayName("ADMIN_VIEW 권한이면 분석 데이터를 볼 수 있다")
 	void adminViewCanReadAnalytics() throws Exception {
 		RequestPostProcessor viewer = user("viewer")

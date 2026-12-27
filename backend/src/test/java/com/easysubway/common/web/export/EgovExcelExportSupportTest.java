@@ -70,6 +70,45 @@ class EgovExcelExportSupportTest {
 			.hasMessageContaining(String.valueOf(EgovExcelExportSupport.MAX_EXPORT_ROWS));
 	}
 
+	@Test
+	@DisplayName("수식 인젝션 위험 셀(=,+,-,@,\\t,\\r,\\n)은 멱등적으로 무력화되고 시트·파일명을 정제한다")
+	void neutralizesFormulaCellsAndSanitizesSheetAndFilename() throws Exception {
+		var cappedSupport = new EgovExcelExportSupport(2);
+		assertThat(cappedSupport.maxExportRows()).isEqualTo(2);
+
+		byte[] xlsx = cappedSupport.toXlsx(
+			"audit:2026/12?*[very-long-sheet-name-beyond-limit]",
+			List.of("=header", "normal"),
+			List.of(
+				List.of("=SUM(A1:A2)", "+1+2"),
+				List.of("'-already-escaped", "@cmd")
+			)
+		);
+
+		try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+			Sheet sheet = workbook.getSheetAt(0);
+			assertThat(sheet.getSheetName()).hasSize(31).doesNotContain(":", "/", "?", "*", "[", "]");
+			assertThat(cell(sheet, 0, 0)).isEqualTo("'=header");
+			assertThat(cell(sheet, 1, 0)).isEqualTo("'=SUM(A1:A2)");
+			assertThat(cell(sheet, 1, 1)).isEqualTo("'+1+2");
+			assertThat(cell(sheet, 2, 0)).isEqualTo("'-already-escaped");
+			assertThat(cell(sheet, 2, 1)).isEqualTo("'@cmd");
+		}
+
+		assertThatThrownBy(() -> cappedSupport.toXlsx(
+			"overflow",
+			List.of("a"),
+			List.of(List.of("1"), List.of("2"), List.of("3"))
+		))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("2");
+
+		assertThat(EgovExcelExportSupport.sanitizeExportFilename("report/../../evil name.xlsx", "xlsx"))
+			.isEqualTo("evil_name.xlsx");
+		assertThat(EgovExcelExportSupport.sanitizeExportFilename("audit-export", "xlsx"))
+			.isEqualTo("audit-export.xlsx");
+	}
+
 	private static String cell(Sheet sheet, int rowIndex, int columnIndex) {
 		Row row = sheet.getRow(rowIndex);
 		return row == null ? null : row.getCell(columnIndex).getStringCellValue();

@@ -52,6 +52,15 @@ class ErrorEventRetentionBatchConfigTest {
 		);
 
 		assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+		assertThat(execution.getExecutionContext().getString(ErrorEventRetentionBatchConfig.RETENTION_TARGET_VARIABLE))
+			.isEqualTo("ERROR_EVENTS");
+		assertThat(execution.getExecutionContext().getString(ErrorEventRetentionBatchConfig.RETENTION_DAYS_VARIABLE))
+			.isEqualTo("90");
+		assertThat(execution.getExecutionContext().getString(ErrorEventRetentionBatchConfig.RETENTION_BATCH_SIZE_VARIABLE))
+			.isEqualTo("500");
+		var stepExecution = execution.getStepExecutions().iterator().next();
+		assertThat(stepExecution.getExecutionContext().getString(ErrorEventRetentionBatchConfig.RETENTION_TARGET_VARIABLE))
+			.isEqualTo("ERROR_EVENTS");
 		var hashes = errorEventRepository.search(ErrorEventQuery.of(null, null, null, null, 0, 50)).items()
 			.stream().map(ErrorEvent::stackHash).toList();
 		assertThat(hashes).anyMatch(hash -> hash.startsWith("ret-new"));

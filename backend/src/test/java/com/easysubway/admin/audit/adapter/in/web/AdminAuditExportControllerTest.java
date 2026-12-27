@@ -84,6 +84,10 @@ class AdminAuditExportControllerTest {
 			null, AdminAuditEventType.ADMIN_ACTION, "=cmd|calc", null, "", "127.0.0.1",
 			"@SUM(1)", "FACILITY_REPORT", "report-1", "VIEW", AdminAuditOutcome.SUCCESS, "업무 맥락, \"상세\"",
 			LocalDateTime.of(2026, 6, 27, 9, 0)));
+		auditEventRepository.save(new AdminAuditEvent(
+			null, AdminAuditEventType.ADMIN_ACTION, "alice", "role\"quote", "req\nline", "127.0.0.1",
+			"ua\rcr", "FACILITY_REPORT", "report-2", "VIEW", AdminAuditOutcome.SUCCESS, "plain",
+			LocalDateTime.of(2026, 6, 27, 9, 1)));
 
 		String csv = mockMvc.perform(get("/admin/audits/export")
 				.with(user("auditor").authorities(new SimpleGrantedAuthority("admin.audit.read"))))
@@ -92,7 +96,13 @@ class AdminAuditExportControllerTest {
 			.getResponse()
 			.getContentAsString();
 
-		assertThat(csv).contains("'=cmd|calc").contains("'@SUM(1)").contains("\"업무 맥락, \"\"상세\"\"\"");
+		assertThat(csv)
+			.contains("'=cmd|calc")
+			.contains("'@SUM(1)")
+			.contains("\"업무 맥락, \"\"상세\"\"\"")
+			.contains("\"role\"\"quote\"")
+			.contains("\"req\nline\"")
+			.contains("\"ua\rcr\"");
 		assertThat(csv).doesNotContain(",=cmd|calc,").doesNotContain(",@SUM(1),");
 	}
 
@@ -209,6 +219,44 @@ class AdminAuditExportControllerTest {
 				assertThat(event.action()).isEqualTo("EXPORT_AUDIT_JSON");
 				assertThat(event.reason()).contains("감사 로그 내보내기 실패 format=json");
 			});
+	}
+
+	@Test
+	@DisplayName("XLSX 내보내기는 eGovFrame fdl-excel 워크북으로 내보내고 수식 인젝션을 무력화하며 감사를 남긴다")
+	void xlsxExportRendersWorkbookNeutralizesFormulasAndAudits() throws Exception {
+		auditEventRepository.save(new AdminAuditEvent(
+			null, AdminAuditEventType.ADMIN_ACTION, "=cmd|calc", "admin.audit.read", "req-xlsx", "127.0.0.1",
+			"@SUM(1)", "FACILITY_REPORT", "report-xlsx", "XLSX_ROW", AdminAuditOutcome.SUCCESS, "업무 맥락",
+			LocalDateTime.of(2026, 6, 27, 15, 30)));
+
+		var response = mockMvc.perform(get("/admin/audits/export")
+				.param("format", "xlsx")
+				.with(user("auditor").authorities(new SimpleGrantedAuthority("admin.audit.read"))))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse();
+
+		assertThat(response.getContentType())
+			.contains("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+		assertThat(response.getHeader("Content-Disposition")).contains("admin-audit-1.xlsx");
+
+		try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+			new java.io.ByteArrayInputStream(response.getContentAsByteArray())
+		)) {
+			var sheet = workbook.getSheetAt(0);
+			assertThat(sheet.getSheetName()).isEqualTo("admin-audit");
+			assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("occurred_at");
+			assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo("2026-06-28T00:30+09:00");
+			assertThat(sheet.getRow(1).getCell(2).getStringCellValue()).isEqualTo("'=cmd|calc");
+			assertThat(sheet.getRow(1).getCell(6).getStringCellValue()).isEqualTo("'@SUM(1)");
+			assertThat(sheet.getRow(1).getCell(9).getStringCellValue()).isEqualTo("XLSX_ROW");
+		}
+
+		boolean exportAudited = auditEventRepository.findForExport(
+				new AdminAuditQuery(null, null, null, null, null, null, false, 0, 100), 100)
+			.stream()
+			.anyMatch(event -> "AUDIT_EXPORT".equals(event.targetType()) && "EXPORT_AUDIT_XLSX".equals(event.action()));
+		assertThat(exportAudited).isTrue();
 	}
 
 	private AdminAuditEvent eventAt(
