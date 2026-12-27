@@ -8,6 +8,9 @@ import UserNotifications
   private let locationChannelName = "com.easysubway.easysubway_mobile/location"
   private let notificationChannelName = "com.easysubway.easysubway_mobile/notifications"
   private let locationManager = CLLocationManager()
+  private let locationTimeoutController = LocationRequestTimeoutController(
+    timeoutSeconds: LocationRequestTimeoutController.defaultTimeoutSeconds
+  )
   private var pendingLocationResult: FlutterResult?
 
   override func application(
@@ -19,7 +22,9 @@ import UserNotifications
   }
 
   deinit {
+    locationTimeoutController.cancel()
     locationManager.delegate = nil
+    finishLocationRequest(errorCode: "locationUnavailable")
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -130,7 +135,15 @@ import UserNotifications
       finishLocationRequest(errorCode: "locationDisabled")
       return
     }
+    locationTimeoutController.schedule { [weak self] in
+      self?.handleLocationTimeout()
+    }
     locationManager.requestLocation()
+  }
+
+  private func handleLocationTimeout() {
+    locationManager.stopUpdatingLocation()
+    finishLocationRequest(errorCode: "locationUnavailable")
   }
 
   private func currentAuthorizationStatus(for manager: CLLocationManager) -> CLAuthorizationStatus {
@@ -205,6 +218,7 @@ import UserNotifications
   }
 
   private func finishLocationRequest(value: Any? = nil, errorCode: String? = nil) {
+    locationTimeoutController.cancel()
     guard let result = pendingLocationResult else {
       return
     }
@@ -215,5 +229,144 @@ import UserNotifications
       return
     }
     result(value)
+  }
+}
+
+/// Deterministic timeout controller for single-shot location requests.
+/// Matches Android MainActivity.locationTimeoutMillis (10s) so pending FlutterResult
+/// callbacks can never hang permanently when CoreLocation does not respond.
+internal final class LocationRequestTimeoutController {
+  /// Measured parity constraint: matches Android MainActivity 10-second timeout.
+  static let defaultTimeoutSeconds: TimeInterval = 10.0
+
+  private let timeoutSeconds: TimeInterval
+  private let queue: DispatchQueue
+  private var workItem: DispatchWorkItem?
+
+  init(timeoutSeconds: TimeInterval = defaultTimeoutSeconds, queue: DispatchQueue = .main) {
+    self.timeoutSeconds = timeoutSeconds
+    self.queue = queue
+  }
+
+  deinit {
+    cancel()
+  }
+
+  var isScheduled: Bool {
+    workItem != nil
+  }
+
+  func schedule(onTimeout: @escaping () -> Void) {
+    cancel()
+    var item: DispatchWorkItem?
+    item = DispatchWorkItem { [weak self] in
+      guard let self, let current = item, !current.isCancelled else {
+        return
+      }
+      self.workItem = nil
+      onTimeout()
+    }
+    guard let scheduledItem = item else {
+      return
+    }
+    workItem = scheduledItem
+    queue.asyncAfter(deadline: .now() + timeoutSeconds, execute: scheduledItem)
+  }
+
+  func cancel() {
+    workItem?.cancel()
+    workItem = nil
+  }
+}
+
+/// Allowlist validator for easysubway:// deep links matching Android MainActivity.
+internal enum EasySubwayDeepLinkSanitizer {
+  static let scheme = "easysubway"
+  private static let maxIdentifierLength = 64
+
+  static func isAllowedDeepLink(_ url: URL?) -> Bool {
+    isValidJourneyDeepLink(url) || isValidStationDetailDeepLink(url)
+  }
+
+  static func isValidJourneyDeepLink(_ url: URL?) -> Bool {
+    guard let components = validatedBaseComponents(url, expectedHost: "journey") else {
+      return false
+    }
+    if !components.path.isEmpty && components.path != "/" {
+      return false
+    }
+    guard let queryItems = components.queryItems, !queryItems.isEmpty else {
+      return false
+    }
+    guard queryItems.allSatisfy({ $0.name == "origin" || $0.name == "dest" }) else {
+      return false
+    }
+    let origin = queryItems.first(where: { $0.name == "origin" })?.value?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let dest = queryItems.first(where: { $0.name == "dest" })?.value?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard isValidIdentifier(origin), isValidIdentifier(dest), origin != dest else {
+      return false
+    }
+    return true
+  }
+
+  static func isValidStationDetailDeepLink(_ url: URL?) -> Bool {
+    guard let components = validatedBaseComponents(url, expectedHost: "station") else {
+      return false
+    }
+    guard components.path == "/detail" else {
+      return false
+    }
+    guard let queryItems = components.queryItems, !queryItems.isEmpty else {
+      return false
+    }
+    guard queryItems.allSatisfy({ $0.name == "stationId" || $0.name == "lineId" }) else {
+      return false
+    }
+    let stationId = queryItems.first(where: { $0.name == "stationId" })?.value?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard isValidIdentifier(stationId) else {
+      return false
+    }
+    if let rawLineId = queryItems.first(where: { $0.name == "lineId" })?.value?
+      .trimmingCharacters(in: .whitespacesAndNewlines),
+      !rawLineId.isEmpty,
+      !isValidIdentifier(rawLineId)
+    {
+      return false
+    }
+    return true
+  }
+
+  private static func validatedBaseComponents(_ url: URL?, expectedHost: String) -> URLComponents? {
+    guard let url,
+      let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      components.scheme?.lowercased() == scheme,
+      components.host == expectedHost,
+      components.user == nil,
+      components.password == nil,
+      components.port == nil,
+      components.fragment == nil
+    else {
+      return nil
+    }
+    return components
+  }
+
+  private static func isValidIdentifier(_ value: String) -> Bool {
+    guard !value.isEmpty, value.count <= maxIdentifierLength else {
+      return false
+    }
+    return value.unicodeScalars.allSatisfy { scalar in
+      let v = scalar.value
+      return (v >= 0x30 && v <= 0x39) // 0-9
+        || (v >= 0x41 && v <= 0x5A) // A-Z
+        || (v >= 0x61 && v <= 0x7A) // a-z
+        || v == 0x2E // .
+        || v == 0x5F // _
+        || v == 0x3A // :
+        || v == 0x2D // -
+    }
   }
 }
