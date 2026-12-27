@@ -7,6 +7,7 @@ import com.easysubway.admin.batch.application.service.AdminBatchOperationService
 import com.easysubway.admin.batch.application.service.AdminBatchOperationService.JobExecutionHistory;
 import com.easysubway.admin.batch.application.service.AdminBatchOperationService.RunExecution;
 import com.easysubway.admin.batch.domain.AdminBatchJob;
+import com.easysubway.common.egov.EgovOperationalProperties;
 import com.easysubway.common.time.BusinessTime;
 import com.easysubway.common.web.pagination.AdminPageRequest;
 import com.easysubway.common.web.pagination.EgovPaginationView;
@@ -30,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -51,15 +54,33 @@ class AdminBatchPageController {
 	private final AdminBatchOperationService batchOperationService;
 	private final AdminAuditWriter auditWriter;
 	private final ObjectMapper objectMapper;
+	private final ObjectProvider<EgovOperationalProperties> operationalPropertiesProvider;
 
 	AdminBatchPageController(
 		AdminBatchOperationService batchOperationService,
 		AdminAuditWriter auditWriter,
 		ObjectMapper objectMapper
 	) {
+		this(batchOperationService, auditWriter, objectMapper, null);
+	}
+
+	@Autowired
+	AdminBatchPageController(
+		AdminBatchOperationService batchOperationService,
+		AdminAuditWriter auditWriter,
+		ObjectMapper objectMapper,
+		ObjectProvider<EgovOperationalProperties> operationalPropertiesProvider
+	) {
 		this.batchOperationService = batchOperationService;
 		this.auditWriter = auditWriter;
 		this.objectMapper = objectMapper;
+		this.operationalPropertiesProvider = operationalPropertiesProvider;
+	}
+
+	private EgovOperationalProperties operationalProperties() {
+		return operationalPropertiesProvider == null
+			? EgovOperationalProperties.defaults()
+			: operationalPropertiesProvider.getIfAvailable(EgovOperationalProperties::defaults);
 	}
 
 	@GetMapping("/admin/batches/page")
@@ -139,7 +160,8 @@ class AdminBatchPageController {
 	}
 
 	private void populateBatchLive(Model model, Integer page, Integer size) {
-		AdminPageRequest pageRequest = AdminPageRequest.of(page, size);
+		EgovOperationalProperties props = operationalProperties();
+		AdminPageRequest pageRequest = AdminPageRequest.of(page, size, props);
 		List<DataCollectionRun> recent = batchOperationService.listExecutions(
 			pageRequest.limitForHasNext(),
 			pageRequest.offset()
@@ -147,7 +169,12 @@ class AdminBatchPageController {
 		List<BatchRunRow> runs = recent.stream()
 			.flatMap(run -> BatchRunRow.from(run).stream())
 			.toList();
-		EgovPaginationView pageView = EgovPaginationView.fromSlice(pageRequest.page(), pageRequest.size(), runs.size());
+		EgovPaginationView pageView = EgovPaginationView.fromSlice(
+			pageRequest.page(),
+			pageRequest.size(),
+			runs.size(),
+			props
+		);
 		model.addAttribute("runs", pageView.visibleItems(runs));
 		model.addAttribute("page", pageView);
 		model.addAttribute("paginationLinks", pageView.links("/admin/batches/page", Collections.emptyMap()));

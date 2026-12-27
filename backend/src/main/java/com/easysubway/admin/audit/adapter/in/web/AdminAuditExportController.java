@@ -7,6 +7,7 @@ import com.easysubway.admin.audit.domain.AdminAuditEvent;
 import com.easysubway.admin.audit.domain.AdminAuditEventType;
 import com.easysubway.admin.audit.domain.AdminAuditOutcome;
 import com.easysubway.common.time.BusinessTime;
+import com.easysubway.common.web.export.EgovExcelExportSupport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -39,19 +41,38 @@ class AdminAuditExportController {
 	private static final String UTF8_BOM = "﻿";
 	// 방어적 행 수 상한(대량 내보내기 방지). 필터를 좁혀 나눠 받도록 유도한다.
 	private static final int MAX_EXPORT_ROWS = 5000;
+	private static final MediaType XLSX_MEDIA_TYPE = MediaType.parseMediaType(
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	);
+	private static final List<String> XLSX_HEADER = List.of(
+		"occurred_at", "event_type", "actor", "role_permission", "request_id",
+		"client_ip", "user_agent", "target_type", "target_id", "action", "outcome", "reason"
+	);
 
 	private final AdminAuditEventRepository auditEventRepository;
 	private final AdminAuditWriter auditWriter;
 	private final ObjectMapper objectMapper;
+	private final EgovExcelExportSupport excelExportSupport;
 
 	AdminAuditExportController(
 		AdminAuditEventRepository auditEventRepository,
 		AdminAuditWriter auditWriter,
 		ObjectMapper objectMapper
 	) {
+		this(auditEventRepository, auditWriter, objectMapper, new EgovExcelExportSupport());
+	}
+
+	@Autowired
+	AdminAuditExportController(
+		AdminAuditEventRepository auditEventRepository,
+		AdminAuditWriter auditWriter,
+		ObjectMapper objectMapper,
+		EgovExcelExportSupport excelExportSupport
+	) {
 		this.auditEventRepository = auditEventRepository;
 		this.auditWriter = auditWriter;
 		this.objectMapper = objectMapper;
+		this.excelExportSupport = excelExportSupport;
 	}
 
 	@GetMapping("/admin/audits/export")
@@ -87,13 +108,17 @@ class AdminAuditExportController {
 	) {
 		AdminAuditQuery query = params.toQuery(forcedEventType, excludePrivacyRead, 0, null);
 		List<AdminAuditEvent> events = auditEventRepository.findForExport(query, MAX_EXPORT_ROWS);
-		boolean json = "json".equalsIgnoreCase(format);
-		String formatLabel = json ? "json" : "csv";
-		String action = "EXPORT_AUDIT_" + (json ? "JSON" : "CSV");
+		ExportFormat exportFormat = ExportFormat.resolve(format);
+		String formatLabel = exportFormat.extension;
+		String action = "EXPORT_AUDIT_" + exportFormat.name();
 
 		byte[] body;
 		try {
-			body = (json ? toJson(events) : toCsv(events)).getBytes(StandardCharsets.UTF_8);
+			body = switch (exportFormat) {
+				case JSON -> toJson(events).getBytes(StandardCharsets.UTF_8);
+				case XLSX -> excelExportSupport.toXlsx(filenameBase, XLSX_HEADER, toXlsxRows(events));
+				case CSV -> toCsv(events).getBytes(StandardCharsets.UTF_8);
+			};
 		} catch (RuntimeException exception) {
 			auditWriter.auditExport(
 				authentication,
@@ -116,13 +141,56 @@ class AdminAuditExportController {
 		);
 
 		HttpHeaders headers = new HttpHeaders();
-		headers.setContentType(json
-			? MediaType.APPLICATION_JSON
-			: new MediaType("text", "csv", StandardCharsets.UTF_8));
+		headers.setContentType(exportFormat.mediaType);
 		headers.setContentDisposition(ContentDisposition.attachment()
-			.filename("%s-%s.%s".formatted(filenameBase, events.size(), json ? "json" : "csv"))
+			.filename("%s-%s.%s".formatted(filenameBase, events.size(), formatLabel))
 			.build());
 		return ResponseEntity.ok().headers(headers).body(body);
+	}
+
+	private static List<List<String>> toXlsxRows(List<AdminAuditEvent> events) {
+		List<List<String>> rows = new ArrayList<>(events.size());
+		for (AdminAuditEvent event : events) {
+			rows.add(List.of(
+				BusinessTime.toOffsetDateTime(event.occurredAt()).toString(),
+				event.eventType().name(),
+				event.actor(),
+				nullToEmpty(event.rolePermission()),
+				nullToEmpty(event.requestId()),
+				nullToEmpty(event.clientIp()),
+				nullToEmpty(event.userAgent()),
+				event.targetType(),
+				nullToEmpty(event.targetId()),
+				event.action(),
+				event.outcome().name(),
+				nullToEmpty(event.reason())
+			));
+		}
+		return rows;
+	}
+
+	private enum ExportFormat {
+		CSV("csv", new MediaType("text", "csv", StandardCharsets.UTF_8)),
+		JSON("json", MediaType.APPLICATION_JSON),
+		XLSX("xlsx", XLSX_MEDIA_TYPE);
+
+		private final String extension;
+		private final MediaType mediaType;
+
+		ExportFormat(String extension, MediaType mediaType) {
+			this.extension = extension;
+			this.mediaType = mediaType;
+		}
+
+		static ExportFormat resolve(String raw) {
+			if ("json".equalsIgnoreCase(raw)) {
+				return JSON;
+			}
+			if ("xlsx".equalsIgnoreCase(raw)) {
+				return XLSX;
+			}
+			return CSV;
+		}
 	}
 
 	private static String toCsv(List<AdminAuditEvent> events) {

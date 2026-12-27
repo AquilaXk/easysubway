@@ -2,8 +2,11 @@ package com.easysubway.notice.adapter.in.web;
 
 import com.easysubway.admin.audit.application.service.AdminAuditWriter;
 import com.easysubway.admin.audit.domain.AdminAuditOutcome;
+import com.easysubway.common.egov.EgovOperationalProperties;
 import com.easysubway.common.error.InvalidRequestException;
 import com.easysubway.common.time.BusinessTime;
+import com.easysubway.common.web.pagination.AdminPageRequest;
+import com.easysubway.common.web.pagination.EgovPaginationView;
 import com.easysubway.notice.application.port.out.ServiceNoticeRepository;
 import com.easysubway.notice.application.service.PublishNoticeCommand;
 import com.easysubway.notice.application.service.ServiceNoticeService;
@@ -13,6 +16,10 @@ import com.easysubway.notice.domain.ServiceNoticeSeverity;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.format.DateTimeParseException;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -22,32 +29,66 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 class ServiceNoticeAdminPageController {
 
-	private static final int NOTICE_LIMIT = 50;
+	private static final String PAGE_PATH = "/admin/notices/page";
 
 	private final ServiceNoticeRepository repository;
 	private final ServiceNoticeService service;
 	private final AdminAuditWriter auditWriter;
+	private final ObjectProvider<EgovOperationalProperties> operationalPropertiesProvider;
 
 	ServiceNoticeAdminPageController(
 		ServiceNoticeRepository repository,
 		ServiceNoticeService service,
 		AdminAuditWriter auditWriter
 	) {
+		this(repository, service, auditWriter, null);
+	}
+
+	@Autowired
+	ServiceNoticeAdminPageController(
+		ServiceNoticeRepository repository,
+		ServiceNoticeService service,
+		AdminAuditWriter auditWriter,
+		ObjectProvider<EgovOperationalProperties> operationalPropertiesProvider
+	) {
 		this.repository = repository;
 		this.service = service;
 		this.auditWriter = auditWriter;
+		this.operationalPropertiesProvider = operationalPropertiesProvider;
 	}
 
-	@GetMapping("/admin/notices/page")
+	private EgovOperationalProperties operationalProperties() {
+		return operationalPropertiesProvider == null
+			? EgovOperationalProperties.defaults()
+			: operationalPropertiesProvider.getIfAvailable(EgovOperationalProperties::defaults);
+	}
+
+	@GetMapping(PAGE_PATH)
 	@PreAuthorize("hasAuthority('admin.operations.manage')")
-	String page(Model model) {
-		model.addAttribute("notices", repository.findRecent(NOTICE_LIMIT).stream()
+	String page(
+		@RequestParam(required = false) Integer page,
+		@RequestParam(required = false) Integer size,
+		Model model
+	) {
+		EgovOperationalProperties props = operationalProperties();
+		AdminPageRequest pageRequest = AdminPageRequest.of(page, size, props);
+		List<ServiceNoticeView> allNotices = repository.findRecent(props.adminMaxPageSize()).stream()
 			.map(ServiceNoticeView::from)
-			.toList());
+			.toList();
+		EgovPaginationView pageView = EgovPaginationView.from(
+			pageRequest.page(),
+			pageRequest.size(),
+			allNotices.size(),
+			props
+		);
+		model.addAttribute("notices", pageView.pageItems(allNotices));
+		model.addAttribute("page", pageView);
+		model.addAttribute("paginationLinks", pageView.links(PAGE_PATH, Collections.emptyMap()));
 		model.addAttribute("scopes", ServiceNoticeScope.values());
 		model.addAttribute("severities", ServiceNoticeSeverity.values());
 		return "admin/notices/list";

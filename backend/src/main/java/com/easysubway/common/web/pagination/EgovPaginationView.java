@@ -1,5 +1,6 @@
 package com.easysubway.common.web.pagination;
 
+import com.easysubway.common.egov.EgovOperationalProperties;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,7 +27,24 @@ public record EgovPaginationView(
 	}
 
 	public static EgovPaginationView from(int requestedPage, int size, long totalRecordCount) {
+		return from(requestedPage, size, totalRecordCount, PAGE_BLOCK_SIZE);
+	}
+
+	public static EgovPaginationView from(
+		int requestedPage,
+		int size,
+		long totalRecordCount,
+		EgovOperationalProperties operationalProperties
+	) {
+		int blockSize = operationalProperties != null
+			? operationalProperties.adminPageNavigationWindow()
+			: PAGE_BLOCK_SIZE;
+		return from(requestedPage, size, totalRecordCount, blockSize);
+	}
+
+	public static EgovPaginationView from(int requestedPage, int size, long totalRecordCount, int pageBlockSize) {
 		int safeSize = Math.max(size, 1);
+		int safePageBlockSize = Math.max(pageBlockSize, 1);
 		int safeTotalRecordCount = (int) Math.min(Math.max(totalRecordCount, 0), Integer.MAX_VALUE);
 		int totalPageCount = safeTotalRecordCount == 0
 			? 0
@@ -38,7 +56,7 @@ public record EgovPaginationView(
 		PaginationInfo paginationInfo = new PaginationInfo();
 		paginationInfo.setCurrentPageNo(normalizedPage + 1);
 		paginationInfo.setRecordCountPerPage(safeSize);
-		paginationInfo.setPageSize(PAGE_BLOCK_SIZE);
+		paginationInfo.setPageSize(safePageBlockSize);
 		paginationInfo.setTotalRecordCount(safeTotalRecordCount);
 
 		List<PageLink> pageLinks = totalPageCount == 0
@@ -64,6 +82,22 @@ public record EgovPaginationView(
 	}
 
 	public static EgovPaginationView fromSlice(int page, int size, int fetchedCount) {
+		return fromSlice(page, size, fetchedCount, PAGE_BLOCK_SIZE);
+	}
+
+	public static EgovPaginationView fromSlice(
+		int page,
+		int size,
+		int fetchedCount,
+		EgovOperationalProperties operationalProperties
+	) {
+		int blockSize = operationalProperties != null
+			? operationalProperties.adminPageNavigationWindow()
+			: PAGE_BLOCK_SIZE;
+		return fromSlice(page, size, fetchedCount, blockSize);
+	}
+
+	public static EgovPaginationView fromSlice(int page, int size, int fetchedCount, int pageBlockSize) {
 		int safePage = Math.max(page, 0);
 		int safeSize = Math.max(size, 1);
 		int safeFetchedCount = Math.max(fetchedCount, 0);
@@ -71,7 +105,7 @@ public record EgovPaginationView(
 		if (safePage > 0 && safeFetchedCount == 0) {
 			minimumTotal++;
 		}
-		return from(page, size, minimumTotal);
+		return from(page, size, minimumTotal, pageBlockSize);
 	}
 
 	public <T> List<T> visibleItems(List<T> fetchedItems) {

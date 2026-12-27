@@ -1,5 +1,6 @@
 package com.easysubway.collection.adapter.in.web;
 
+import com.easysubway.common.egov.EgovOperationalProperties;
 import com.easysubway.common.web.pagination.AdminPageRequest;
 import com.easysubway.common.web.pagination.EgovPaginationView;
 import com.easysubway.collection.application.port.in.DataCollectionUseCase;
@@ -14,6 +15,8 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,9 +28,25 @@ import org.springframework.web.bind.annotation.RequestParam;
 class DataCollectionAdminPageController {
 
 	private final DataCollectionUseCase dataCollectionUseCase;
+	private final ObjectProvider<EgovOperationalProperties> operationalPropertiesProvider;
 
 	DataCollectionAdminPageController(DataCollectionUseCase dataCollectionUseCase) {
+		this(dataCollectionUseCase, null);
+	}
+
+	@Autowired
+	DataCollectionAdminPageController(
+		DataCollectionUseCase dataCollectionUseCase,
+		ObjectProvider<EgovOperationalProperties> operationalPropertiesProvider
+	) {
 		this.dataCollectionUseCase = dataCollectionUseCase;
+		this.operationalPropertiesProvider = operationalPropertiesProvider;
+	}
+
+	private EgovOperationalProperties operationalProperties() {
+		return operationalPropertiesProvider == null
+			? EgovOperationalProperties.defaults()
+			: operationalPropertiesProvider.getIfAvailable(EgovOperationalProperties::defaults);
 	}
 
 	@GetMapping("/admin/data-collections/page")
@@ -53,13 +72,19 @@ class DataCollectionAdminPageController {
 	}
 
 	private void populateCollectionLive(Model model, Integer page, Integer size) {
-		AdminPageRequest pageRequest = AdminPageRequest.of(page, size);
+		EgovOperationalProperties props = operationalProperties();
+		AdminPageRequest pageRequest = AdminPageRequest.of(page, size, props);
 		List<DataCollectionRun> recent = dataCollectionUseCase.listRecentRuns(
 			pageRequest.limitForHasNext(), pageRequest.offset());
 		List<DataCollectionRunRow> runs = recent.stream()
 			.map(DataCollectionRunRow::from)
 			.toList();
-		EgovPaginationView pageView = EgovPaginationView.fromSlice(pageRequest.page(), pageRequest.size(), runs.size());
+		EgovPaginationView pageView = EgovPaginationView.fromSlice(
+			pageRequest.page(),
+			pageRequest.size(),
+			runs.size(),
+			props
+		);
 		model.addAttribute("runs", pageView.visibleItems(runs));
 		model.addAttribute("page", pageView);
 		model.addAttribute("paginationLinks", pageView.links("/admin/data-collections/page", Collections.emptyMap()));

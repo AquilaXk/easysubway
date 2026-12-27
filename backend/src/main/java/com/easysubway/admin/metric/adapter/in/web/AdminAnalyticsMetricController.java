@@ -6,9 +6,12 @@ import com.easysubway.admin.metric.application.service.AdminMetricQueryService;
 import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricChart;
 import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricComparison;
 import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricSeries;
+import com.easysubway.common.web.export.EgovExcelExportSupport;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -32,13 +35,27 @@ class AdminAnalyticsMetricController {
 	private static final String UTF8_BOM = "﻿";
 	// 기간이 7/30/90으로 정규화돼 최대 90행이지만, 방어적으로 상한을 둔다.
 	private static final int MAX_EXPORT_ROWS = 366;
+	private static final MediaType XLSX_MEDIA_TYPE = MediaType.parseMediaType(
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	);
 
 	private final AdminMetricQueryService metricQueryService;
 	private final AdminAuditWriter auditWriter;
+	private final EgovExcelExportSupport excelExportSupport;
 
 	AdminAnalyticsMetricController(AdminMetricQueryService metricQueryService, AdminAuditWriter auditWriter) {
+		this(metricQueryService, auditWriter, new EgovExcelExportSupport());
+	}
+
+	@Autowired
+	AdminAnalyticsMetricController(
+		AdminMetricQueryService metricQueryService,
+		AdminAuditWriter auditWriter,
+		EgovExcelExportSupport excelExportSupport
+	) {
 		this.metricQueryService = metricQueryService;
 		this.auditWriter = auditWriter;
+		this.excelExportSupport = excelExportSupport;
 	}
 
 	@GetMapping("/admin/analytics/metrics")
@@ -65,27 +82,50 @@ class AdminAnalyticsMetricController {
 	ResponseEntity<byte[]> exportCsv(
 		@RequestParam(name = "keys", required = false) List<String> keys,
 		@RequestParam(name = "days", defaultValue = "7") int days,
+		@RequestParam(name = "format", defaultValue = "csv") String format,
 		Authentication authentication,
 		HttpServletRequest request
 	) {
 		AdminMetricChart chart = metricQueryService.chart(keys == null ? List.of() : keys, days);
 		int rowCount = Math.min(chart.labels().size(), MAX_EXPORT_ROWS);
-		byte[] body = toCsv(chart, rowCount).getBytes(StandardCharsets.UTF_8);
+		boolean xlsx = "xlsx".equalsIgnoreCase(format);
+		byte[] body = xlsx
+			? toXlsx(chart, rowCount)
+			: toCsv(chart, rowCount).getBytes(StandardCharsets.UTF_8);
 
 		auditWriter.analyticsExport(
 			authentication,
 			request,
 			"analytics-metrics",
-			"EXPORT_ANALYTICS_CSV",
+			xlsx ? "EXPORT_ANALYTICS_XLSX" : "EXPORT_ANALYTICS_CSV",
 			AdminAuditOutcome.SUCCESS,
 			"keys=%d days=%d rows=%d".formatted(chart.series().size(), chart.days(), rowCount));
 
 		HttpHeaders headers = new HttpHeaders();
-		headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+		headers.setContentType(xlsx ? XLSX_MEDIA_TYPE : new MediaType("text", "csv", StandardCharsets.UTF_8));
 		headers.setContentDisposition(ContentDisposition.attachment()
-			.filename("analytics-metrics-%dd.csv".formatted(chart.days()))
+			.filename("analytics-metrics-%dd.%s".formatted(chart.days(), xlsx ? "xlsx" : "csv"))
 			.build());
 		return ResponseEntity.ok().headers(headers).body(body);
+	}
+
+	private byte[] toXlsx(AdminMetricChart chart, int rowCount) {
+		List<String> header = new ArrayList<>(chart.series().size() + 1);
+		header.add("date");
+		for (AdminMetricSeries series : chart.series()) {
+			header.add(series.label());
+		}
+		List<List<String>> rows = new ArrayList<>(rowCount);
+		for (int row = 0; row < rowCount; row++) {
+			List<String> cells = new ArrayList<>(chart.series().size() + 1);
+			cells.add(chart.labels().get(row));
+			for (AdminMetricSeries series : chart.series()) {
+				Double value = series.values().get(row);
+				cells.add(value == null ? "" : stripTrailingZero(value));
+			}
+			rows.add(cells);
+		}
+		return excelExportSupport.toXlsx("analytics-metrics", header, rows);
 	}
 
 	private static String toCsv(AdminMetricChart chart, int rowCount) {
