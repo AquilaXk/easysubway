@@ -23,7 +23,7 @@ import {
 } from "./materialize-incheon-accessibility.mjs";
 // 정준 직렬화는 검증 대상 구현을 그대로 쓴다. 테스트가 규칙을 복제하면 3언어
 // 분열(이슈 #2528)을 구조적으로 검출할 수 없다.
-import { canonicalJson, validateManifest, withoutSignature } from "./lib/manifest-validation.mjs";
+import { canonicalJson, stagedPackPath, validateManifest, withoutSignature } from "./lib/manifest-validation.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { routeServiceEvidenceSnapshot } from "./lib/route-service-evidence-preservation.mjs";
 import {
@@ -7307,7 +7307,8 @@ test("서명 키 로테이션은 primary·next 공개키를 검증하고 부분 
   delete rotatedManifest.activePack;
   const pack = rotatedManifest.packs[0];
   pack.artifactKind = "production";
-  pack.url = "https://cdn.example.com/catalog/capital-v1.sqlite.gz";
+  const packRelativePath = stagedPackPath(pack);
+  pack.url = `https://cdn.example.com/${packRelativePath}`;
   const routes = pack.representativeRouteRegressions.map((route) => ({
     id: route.id,
     pattern: route.pattern,
@@ -7380,8 +7381,8 @@ test("서명 키 로테이션은 primary·next 공개키를 검증하고 부분 
   // object-storage-publish.mjs의 validateReferencedPacksForRescue에서도 동일하게 next 키를 수용하고 교차 키 서명을 거부한다
   const server = await startObjectStorageServer({ requireAuthorization: false, basePath: "" });
   context.after(() => server.close());
-  const packBytes = await readFile(path.join(packOutputDir, "catalog", "capital-v1.sqlite.gz"));
-  server.objects.set("catalog/capital-v1.sqlite.gz", {
+  const packBytes = await readFile(path.join(packOutputDir, packRelativePath));
+  server.objects.set(packRelativePath, {
     body: packBytes,
     sha256: sha256(packBytes),
     sizeBytes: packBytes.length,

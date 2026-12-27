@@ -8,6 +8,7 @@ import test from "node:test";
 
 import { expandExternalStopTimes } from "./lib/external-stop-times.mjs";
 import { loadItxFreshnessGracePolicy, resolveEffectiveItxFreshUntil } from "./lib/itx-freshness-grace.mjs";
+import { stagedPackPath } from "./lib/manifest-validation.mjs";
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
 import { candidatePinnedWorkspace } from "./test-fixtures/candidate-pinned-inputs.mjs";
 import { bindBuildSpecToCurrentItx } from "./test-fixtures/current-itx-bound-build-spec.mjs";
@@ -276,11 +277,14 @@ test("candidate build spec release identity는 wall clock과 workflow run number
       "--current-capital-route-edge-input", candidateRouteEdge,
       "--output", output,
     ], { repositoryRoot: candidateRoot }));
+    const manifest = await readFile(path.join(output, "current.json"));
+    const activePack = JSON.parse(manifest).packs.find((pack) => pack.id === activePackId) ?? JSON.parse(manifest).packs[0];
+    const packRelativePath = stagedPackPath(activePack);
     return {
-      manifest: await readFile(path.join(output, "current.json")),
+      manifest,
       provenance: await readFile(path.join(output, "current.provenance.json")),
-      sqlite: await readFile(path.join(output, `catalog/${activePackId}-v1.sqlite`)),
-      gzip: await readFile(path.join(output, `catalog/${activePackId}-v1.sqlite.gz`)),
+      sqlite: await readFile(path.join(output, packRelativePath.replace(/\.gz$/, ""))),
+      gzip: await readFile(path.join(output, packRelativePath)),
     };
   }
 

@@ -251,6 +251,27 @@ test("결속 검증은 fan-in head·시계·ledger 해시·request 결속이 하
   const staleHashEvidence = consistent();
   staleHashEvidence.hashEvidence.sourceSnapshotSetHash.value = "2".repeat(64);
   assert.ok(evaluate(staleHashEvidence).some((violation) => violation.startsWith("hash evidence sourceSnapshotSetHash mismatch")));
+
+  const staleInventorySemantic = consistent();
+  staleInventorySemantic.sourceInventory = {
+    ...staleInventorySemantic.sourceInventory,
+    sources: [...(staleInventorySemantic.sourceInventory.sources ?? []), { id: "drifted-source" }],
+  };
+  assert.ok(
+    evaluate(staleInventorySemantic).some((violation) => violation.startsWith("sourceInventorySha256 mismatch")),
+  );
+
+  const staleInventoryBytes = consistent();
+  staleInventoryBytes.sourceInventoryBytes = Buffer.from(`${JSON.stringify(staleInventoryBytes.sourceInventory, null, 2)} \n`);
+  assert.ok(
+    evaluate(staleInventoryBytes).some((violation) => violation.startsWith("networkEdgeEvidence.sourceInventory.sha256 mismatch")),
+  );
+
+  const staleInventoryHashEvidence = consistent();
+  staleInventoryHashEvidence.hashEvidence.sourceInventorySha256.value = "4".repeat(64);
+  assert.ok(
+    evaluate(staleInventoryHashEvidence).some((violation) => violation.startsWith("hash evidence sourceInventorySha256 mismatch")),
+  );
 });
 
 test("번들 freshnessExpiresAt은 후보 원천 snapshot 중 가장 이른 만료 시각으로 파생하고 qualityAsOf 뒤여야 한다", () => {

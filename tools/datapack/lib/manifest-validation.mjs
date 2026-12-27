@@ -409,8 +409,68 @@ export function isAbsoluteHttpsWithHost(value) {
   }
 }
 
-export function stagedPackPath(pack) {
+export const PACK_URL_CONTENT_HASH_LENGTH = 16;
+const CONTENT_ADDRESSED_PACK_KEY_PATTERN = /^catalog\/([A-Za-z][A-Za-z0-9_-]*)-v([0-9]+)-([a-f0-9]{16})(?:[a-f0-9]{48})?\.sqlite\.gz$/u;
+const MUTABLE_PACK_KEY_PATTERN = /^catalog\/([A-Za-z][A-Za-z0-9_-]*)-v([0-9]+)\.sqlite\.gz$/u;
+
+export function isContentAddressedPackKey(key) {
+  return typeof key === "string" && CONTENT_ADDRESSED_PACK_KEY_PATTERN.test(key);
+}
+
+export function isMutablePackKey(key) {
+  return typeof key === "string" && MUTABLE_PACK_KEY_PATTERN.test(key);
+}
+
+export function legacyStagedPackPath(pack) {
   return `catalog/${pack.id}-v${pack.version}.sqlite.gz`;
+}
+
+export function contentAddressedPackPath(pack, compressedSha256 = pack?.sha256) {
+  if (typeof compressedSha256 !== "string" || !/^[a-f0-9]{64}$/u.test(compressedSha256)) {
+    throw new Error("contentAddressedPackPath requires a 64-char lowercase sha256");
+  }
+  return `catalog/${pack.id}-v${pack.version}-${compressedSha256.slice(0, PACK_URL_CONTENT_HASH_LENGTH)}.sqlite.gz`;
+}
+
+export function contentAddressedPackUrl(packUrl, pack, compressedSha256) {
+  const targetSuffix = `/${contentAddressedPackPath(pack, compressedSha256)}`;
+  const legacySuffix = `/${legacyStagedPackPath(pack)}`;
+  if (/^https:\/\//u.test(packUrl)) {
+    const url = new URL(packUrl);
+    if (url.pathname.endsWith(targetSuffix)) {
+      return url.toString();
+    }
+    if (url.pathname.endsWith(legacySuffix)) {
+      url.pathname = `${url.pathname.slice(0, -legacySuffix.length)}${targetSuffix}`;
+      return url.toString();
+    }
+    throw new Error(`pack.url absolute HTTPS URL path must end with ${legacyStagedPackPath(pack)}`);
+  }
+  return contentAddressedPackPath(pack, compressedSha256);
+}
+
+function extractContentAddressedSuffix(packUrl, pack) {
+  if (typeof packUrl !== "string" || packUrl.length === 0) return null;
+  let pathname = packUrl;
+  if (/^https:\/\//u.test(packUrl)) {
+    try {
+      pathname = new URL(packUrl).pathname;
+    } catch {
+      return null;
+    }
+  }
+  const escapedId = String(pack?.id ?? "").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const escapedVersion = String(pack?.version ?? "").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const match = new RegExp(`(?:^|/)catalog/${escapedId}-v${escapedVersion}-([a-f0-9]{16})\\.sqlite\\.gz$`, "u").exec(pathname);
+  return match ? match[1] : null;
+}
+
+export function stagedPackPath(pack) {
+  const hashSuffix = extractContentAddressedSuffix(pack?.url, pack);
+  if (hashSuffix) {
+    return `catalog/${pack.id}-v${pack.version}-${hashSuffix}.sqlite.gz`;
+  }
+  return legacyStagedPackPath(pack);
 }
 
 function validateTableName(value) {
@@ -484,9 +544,20 @@ export function validatePackUrlMatchesStagedPath(packUrl, pack, label) {
     return;
   }
   const url = new URL(packUrl);
-  const expectedPathSuffix = `/${stagedPackPath(pack)}`;
-  if (!url.pathname.endsWith(expectedPathSuffix) || url.search !== "" || url.hash !== "") {
-    throw new Error(`${label} absolute HTTPS URL path must end with ${stagedPackPath(pack)}`);
+  if (url.search !== "" || url.hash !== "") {
+    throw new Error(`${label} absolute HTTPS URL path must end with ${legacyStagedPackPath(pack)}`);
+  }
+  const hashSuffix = extractContentAddressedSuffix(packUrl, pack);
+  if (hashSuffix) {
+    if (typeof pack?.sha256 === "string" && /^[a-f0-9]{64}$/u.test(pack.sha256)
+      && hashSuffix !== pack.sha256.slice(0, PACK_URL_CONTENT_HASH_LENGTH)) {
+      throw new Error(`${label} content hash suffix (${hashSuffix}) does not match pack.sha256`);
+    }
+    return;
+  }
+  const expectedPathSuffix = `/${legacyStagedPackPath(pack)}`;
+  if (!url.pathname.endsWith(expectedPathSuffix)) {
+    throw new Error(`${label} absolute HTTPS URL path must end with ${legacyStagedPackPath(pack)}`);
   }
 }
 

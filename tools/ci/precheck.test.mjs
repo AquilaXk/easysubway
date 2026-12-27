@@ -131,6 +131,16 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
+        args: ["tools/ci/sync-candidate-chain-trigger-paths.mjs", "--check"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
+        args: ["tools/ci/plan-datapack-release-chain.mjs", "check-source-binding"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
         args: ["tools/repo/refresh-documentation-fragment.mjs", "--worktree", "--check"],
         cwd: repositoryRoot,
       },
@@ -164,6 +174,8 @@ test("precheck runs every check and reports which check failed with its output",
     ["workflow-security-contracts", true],
     ["release-governance-contracts", true],
     ["mirrors", true],
+    ["candidate-chain-trigger-paths", true],
+    ["candidate-source-binding", true],
     ["documentation-fragment-sync", true],
     ["coverage-ratchet", true],
     ["golden-parity", true],
@@ -192,7 +204,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-flutter-analyze$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/17 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/19 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -227,13 +239,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/17 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/19 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all seventeen checks pass", () => {
+test("precheck succeeds only when all nineteen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -266,6 +278,8 @@ test("precheck succeeds only when all seventeen checks pass", () => {
     "workflow-security-contracts",
     "release-governance-contracts",
     "mirrors",
+    "candidate-chain-trigger-paths",
+    "candidate-source-binding",
     "documentation-fragment-sync",
     "coverage-ratchet",
     "golden-parity",
@@ -273,7 +287,7 @@ test("precheck succeeds only when all seventeen checks pass", () => {
     "mobile-flutter-analyze",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 17 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 19 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -313,7 +327,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 5\/17 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
+    /^FAILED 5\/19 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
   );
 });
 
@@ -865,7 +879,7 @@ test("check:all delegates to gates-only precheck with unique gate commands", () 
   assert.equal(packageJson.scripts["check:all"], "node tools/ci/precheck.mjs --gates-only");
   const noop = () => ({ ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null });
   const gates = createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop });
-  assert.equal(gates.length, 6);
+  assert.equal(gates.length, 7);
   const commands = gates.map((check) => check.command.join(" "));
   assert.equal(new Set(commands).size, commands.length);
 });
@@ -978,7 +992,7 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
 
   assert.deepEqual(
     createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop }).map((c) => c.name),
-    ["contracts", "boundaries", "workflow-security-contracts", "mirrors", "release-governance-contracts", "documentation-fragment-sync"],
+    ["contracts", "boundaries", "workflow-security-contracts", "mirrors", "release-governance-contracts", "candidate-chain-trigger-paths", "documentation-fragment-sync"],
   );
   assert.deepEqual(
     parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),

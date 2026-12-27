@@ -784,3 +784,108 @@ test("대용량 OCI PAR 요청은 크기 비례 제한 시간을 쓰고, 조기 
   assert.deepEqual(parsed.midUploadResults, Array(10).fill(false));
   assert.match(String(parsed.missingDropError), /ECONNRESET|EPIPE/u, "객체가 실제로 없는 네트워크 단절은 fail-closed로 오류를 던져야 한다");
 });
+
+test("가변 팩 키에는 immutable 캐시를 금지하고 콘텐츠 해시 팩 키만 immutable + 조건부 생성으로 게시한다", async (t) => {
+  const { cacheControlForKey } = await import("./publish-object-storage.mjs");
+  const {
+    contentAddressedPackPath,
+    contentAddressedPackUrl,
+    isContentAddressedPackKey,
+    isMutablePackKey,
+    stagedPackPath,
+    validatePackUrlMatchesStagedPath,
+  } = await import("./lib/manifest-validation.mjs");
+
+  const packBytes = Buffer.from("content-addressed-production-pack-bytes");
+  const packSha = sha256(packBytes);
+  const hashedKey = contentAddressedPackPath({ id: "nationwide", version: "1" }, packSha);
+  assert.equal(hashedKey, `catalog/nationwide-v1-${packSha.slice(0, 16)}.sqlite.gz`);
+  assert.equal(isContentAddressedPackKey(hashedKey), true);
+  assert.equal(isMutablePackKey(hashedKey), false);
+  assert.equal(cacheControlForKey(hashedKey), "public, max-age=31536000, immutable");
+
+  // 가변 URL(해시 없음)은 절대 immutable이 되어서는 안 된다.
+  assert.equal(isMutablePackKey("catalog/nationwide-v1.sqlite.gz"), true);
+  assert.equal(isContentAddressedPackKey("catalog/nationwide-v1.sqlite.gz"), false);
+  assert.equal(cacheControlForKey("catalog/nationwide-v1.sqlite.gz"), "public, max-age=60, must-revalidate");
+  assert.equal(cacheControlForKey("catalog/current.json"), "public, max-age=60");
+
+  const hashedUrl = contentAddressedPackUrl(
+    "https://datapack.aquilaxk.site/catalog/nationwide-v1.sqlite.gz",
+    { id: "nationwide", version: "1" },
+    packSha,
+  );
+  assert.equal(hashedUrl, `https://datapack.aquilaxk.site/${hashedKey}`);
+  assert.equal(stagedPackPath({ id: "nationwide", version: "1", url: hashedUrl }), hashedKey);
+  validatePackUrlMatchesStagedPath(hashedUrl, { id: "nationwide", version: "1", sha256: packSha }, "pack.url");
+  assert.throws(
+    () => validatePackUrlMatchesStagedPath(hashedUrl, { id: "nationwide", version: "1", sha256: "0".repeat(64) }, "pack.url"),
+    /content hash suffix .* does not match pack\.sha256/u,
+  );
+
+  // 실제 publish-object-storage.mjs가 콘텐츠 해시 팩을 conditional create(If-None-Match: *) + immutable 헤더로 올리고
+  // 동일 바이트 재게시는 멱등 통과, 변조 바이트 충돌은 immutable violation으로 거부한다.
+  const mock = await startMockStorage();
+  const workspace = await mkdtemp(path.join(tmpdir(), "publish-hashed-pack-"));
+  t.after(async () => {
+    mock.server.close();
+    await rm(workspace, { recursive: true, force: true });
+  });
+
+  await mkdir(path.join(workspace, "catalog"), { recursive: true });
+  await writeFile(path.join(workspace, hashedKey), packBytes);
+  const manifestBytes = Buffer.from(JSON.stringify({
+    packs: [{ id: "nationwide", version: "1", url: hashedUrl, sha256: packSha, sizeBytes: packBytes.length }],
+  }));
+  await writeFile(path.join(workspace, "catalog/current.json"), manifestBytes);
+  const plan = {
+    schemaVersion: 2,
+    mode: "object-storage-preflight",
+    manifestObjectKey: "catalog/current.json",
+    steps: [
+      { type: "put-pack-object", sourcePath: hashedKey, objectKey: hashedKey, sha256: packSha, sizeBytes: packBytes.length, immutable: true },
+      { type: "verify-pack-object", objectKey: hashedKey, sha256: packSha, sizeBytes: packBytes.length, immutable: true },
+      { type: "put-manifest-object", sourcePath: "catalog/current.json", objectKey: "catalog/current.json", sha256: sha256(manifestBytes), sizeBytes: manifestBytes.length },
+      { type: "verify-manifest-object", objectKey: "catalog/current.json", sha256: sha256(manifestBytes), sizeBytes: manifestBytes.length },
+    ],
+  };
+  const planPath = path.join(workspace, "plan.json");
+  await writeFile(planPath, JSON.stringify(plan));
+  const baseUrl = `http://127.0.0.1:${mock.port}`;
+
+  await runPublish(planPath, workspace, baseUrl);
+  assert.equal(mock.objects.get(hashedKey)?.cacheControl, "public, max-age=31536000, immutable");
+  assert.equal(mock.objects.get("catalog/current.json")?.cacheControl, "public, max-age=60");
+  assert.equal(mock.conditionalPutAttempts.get(hashedKey), 1);
+
+  // 동일 바이트 재게시 -> 멱등 성공.
+  await runPublish(planPath, workspace, baseUrl);
+  assert.equal(mock.conditionalPutAttempts.get(hashedKey), 2);
+
+  // 기존 객체가 다른 바이트로 오염되어 있으면 immutable violation으로 fail-closed.
+  mock.objects.set(hashedKey, { body: Buffer.from("tampered"), sha256: sha256(Buffer.from("tampered")), cacheControl: "public, max-age=31536000, immutable" });
+  await assert.rejects(runPublish(planPath, workspace, baseUrl), /immutable violation/u);
+
+  // create-publish-plan.mjs는 가변(비해시) 운영 팩 URL로 게시 계획을 만드는 것을 거부한다.
+  const mutableManifestPath = path.join(workspace, "mutable-manifest.json");
+  await writeFile(path.join(workspace, "catalog/nationwide-v1.sqlite.gz"), packBytes);
+  await writeFile(mutableManifestPath, JSON.stringify({
+    packs: [{
+      id: "nationwide",
+      version: "1",
+      artifactKind: "production",
+      url: "https://datapack.aquilaxk.site/catalog/nationwide-v1.sqlite.gz",
+      sha256: packSha,
+      sizeBytes: packBytes.length,
+    }],
+  }));
+  await assert.rejects(
+    execFileAsync(process.execPath, [
+      "tools/datapack/create-publish-plan.mjs",
+      "--manifest", mutableManifestPath,
+      "--root", workspace,
+      "--output", path.join(workspace, "mutable-plan.json"),
+    ]),
+    /production pack objectKey must be content-addressed/u,
+  );
+});

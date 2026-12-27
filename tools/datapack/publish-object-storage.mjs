@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { HOME_MINIO_BUCKET, isAllowedHomeMinioEndpoint } from "./lib/home-minio-endpoint.mjs";
+import { isContentAddressedPackKey, isMutablePackKey } from "./lib/manifest-validation.mjs";
 
 const emptySha256 = sha256(Buffer.alloc(0));
 const CURRENT_LIVE_CHAIN_OCI_PAR = /^https:\/\/objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/p\/[^\/?#\s]+\/n\/axvym6vk8g7i\/b\/easysubway-datapacks\/o\/?$/u;
@@ -47,7 +48,19 @@ async function main() {
       const bytes = await readAndVerifySource(root, step);
       putPackKeys.add(step.objectKey);
       if (!dryRun && !verifyOnly) {
-        await client.putObject(step.objectKey, bytes, step);
+        if (isContentAddressedPackKey(step.objectKey)) {
+          const created = await client.putObjectIfAbsent(step.objectKey, bytes, step);
+          if (!created) {
+            const existing = await client.readObject(step.objectKey, { maxResponseBytes: step.sizeBytes });
+            if (!existing.exists
+              || existing.body.length !== step.sizeBytes
+              || sha256(existing.body) !== step.sha256) {
+              throw new Error(`${step.objectKey} immutable violation`);
+            }
+          }
+        } else {
+          await client.putObject(step.objectKey, bytes, step);
+        }
       }
       continue;
     }
@@ -1052,10 +1065,15 @@ function contentTypeForKey(key) {
   return "application/octet-stream";
 }
 
-function cacheControlForKey(key) {
-  return key === "catalog/current.json"
-    ? "public, max-age=60"
-    : "public, max-age=31536000, immutable";
+export function cacheControlForKey(key) {
+  if (key === "catalog/current.json") {
+    return "public, max-age=60";
+  }
+  // 콘텐츠 해시가 없는 가변 팩 URL은 덮어쓰기 시 엣지·클라이언트 캐시 오염을 막기 위해 immutable을 금지한다.
+  if (isMutablePackKey(key)) {
+    return "public, max-age=60, must-revalidate";
+  }
+  return "public, max-age=31536000, immutable";
 }
 
 function amzTimestamp(date) {

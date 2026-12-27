@@ -14,71 +14,20 @@ on:
     # 후보 결속 목록(tools/datapack/lib/candidate-bound-paths.mjs)과 정확히 일치해야 한다.
     # 데이터-only push로 결속 입력이 바뀌어도 체인이 조용히 고립되지 않도록 전체 결속 경로에서 트리거한다.
     paths:
+      - build/contracts/datapack/**
       - release/product-gates/datapack-freshness-sla.json
       - release/product-gates/production-datapack-scope.json
       - release/product-gates/route-edge-evaluation-policy.json
       - tools/datapack/fixtures/admin-review-overrides.json
       - tools/datapack/itx-cheongchun-coverage-contract.json
-      - tools/datapack/itx-cheongchun-topology-evidence-20261217193012194.json
+      - tools/datapack/itx-cheongchun-topology-evidence-*.json
       - tools/datapack/nationwide-coverage-targets.json
       - tools/datapack/official-od-fare-admission.json
-      - tools/datapack/release/android-evidence-summary.json
-      - tools/datapack/release/candidate-build-spec.json
-      - tools/datapack/release/capital-production-canonical-pack.json
-      - tools/datapack/release/capital-topology-reverification-20261226.json
-      - tools/datapack/release/current-busan-transfer-metrics.json
-      - tools/datapack/release/current-five-region-source-fan-in.json
-      - tools/datapack/release/current-seoul-measured-transfer-metrics.json
-      - tools/datapack/release/current-transfer-topology-metrics.json
-      - tools/datapack/release/hash-evidence.json
-      - tools/datapack/release/nationwide-candidate-input-manifest.json
-      - tools/datapack/release/nationwide-candidate-preparation.json
-      - tools/datapack/release/nationwide-public-api-coverage-resolutions-20260725.json
-      - tools/datapack/release/nationwide-public-api-coverage-search-plan-20260725.json
-      - tools/datapack/release/nationwide-requirement-ownership.json
-      - tools/datapack/release/nationwide-route-edge-input.json
-      - tools/datapack/release/nationwide-station-line-input.json
-      - tools/datapack/release/release-request.json
-      - tools/datapack/release/source-snapshots.json
-      - tools/datapack/release/strict-route-regression-report.json
+      - tools/datapack/release/**
       - tools/datapack/reports/nationwide-coverage-tally.json
       - tools/datapack/source-governance-policy.json
       - tools/datapack/source-inventory.json
-      - tools/datapack/sources/busan-transportation-accessibility-4a67c4d527a37b9be6835b22bb80c812c138b5c18be4c4453110011acbff488f-20261225.json
-      - tools/datapack/sources/busan-transportation-route-topology-d974f2117eed1bd5be7dd6c572412b1637f7d27ea7c6747cbaefb77c8549e5e7.json
-      - tools/datapack/sources/busan-transportation-timetable-20261225.json
-      - tools/datapack/sources/capital-route-topology-20260724.json
-      - tools/datapack/sources/capital-route-topology-20261226.json
-      - tools/datapack/sources/daegu-line1-train-timetable-889ead185d931e82f8c205eb87a9569e211b153dfeca29e02296d7a894ea53a1.json
-      - tools/datapack/sources/daegu-line2-train-timetable-bea3092e2d1acb2efab26256dce3aaa7cc5cbc16980bbdd7fb43b1f4b6eba045.json
-      - tools/datapack/sources/daegu-line3-train-timetable-3e6b9feef7a4399eb9aeebc3c7f063b98fac915b6af121d5edc3454929e27597.json
-      - tools/datapack/sources/daegu-transportation-accessibility-f72dd02d15956189f390a8bb5f472f449dd8b2ede4ed2ce5beef327a05fca9f0-20261226.json
-      - tools/datapack/sources/daegu-transportation-route-map-positions-63adc58b16ea42bfbcf098e79004c553515189c9ce3d482b84a3e1735a096354.json
-      - tools/datapack/sources/daejeon-transportation-accessibility-211a2455df84b363e7d0c4d9dc498b2e6c1a9124c2c347297487fd8a11574942-20261226.json
-      - tools/datapack/sources/gwangju-transportation-accessibility-d61b6ddac56f28ea49b8f4228a60f7d966533be0d7b146da893fcc94fdb8e241-20261226.json
-      - tools/datapack/sources/gwangju-transportation-route-topology-2188d8cf1e725246938b7ee9aa0178527008d79e8aa47d49523cd7ecab25d3ce.json
-      - tools/datapack/sources/incheon-line1-train-timetable-20261226.json
-      - tools/datapack/sources/incheon-line2-train-timetable-20261226.json
-      - tools/datapack/sources/incheon-transit-station-info-20261226.json
-      - tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json
-      - tools/datapack/sources/korail-metropolitan-planned-timetable-7b66cdc44899f3dd0613d184bc851e702cf53dd786464d5c6e936040f161f10b.json
-      - tools/datapack/sources/kric-nationwide-platform-toilet-20261218.json
-      - tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json
-      - tools/datapack/sources/kric-nationwide-timetable-file-capital-dec3ef2fdb5318efd9cff47c6b012e88c80c34f7b4866106eabbed6e1e7bdd00.json
-      - tools/datapack/sources/kric-nationwide-timetable-file-daejeon-61fa71a41c4b2cda66698ebbed23e091406936fa4057ec016cbe4ab01b3b5b26.json
-      - tools/datapack/sources/kric-nationwide-timetable-file-gwangju-4214a4e85af4c633108070e5e55ec39d6c71eda8af9d908b2165aac8d593e306.json
-      - tools/datapack/sources/kric-nationwide-timetable-file-korail-c186585ec0750b5b2bdbcc27fc38a4a2fa293034c43010b88386e0377c8242de.json
-      - tools/datapack/sources/kric-station-convenience-standard-20261225T195227803Z.json
-      - tools/datapack/sources/kric-station-escalator-detailed-20261225T134015061Z.json
-      - tools/datapack/sources/kric-station-i18n-names-20261222.json
-      - tools/datapack/sources/kric-subway-timetable-station-lines-20261224.json
-      - tools/datapack/sources/molit-railway-transfer-movement-20260811.csv.gz
-      - tools/datapack/sources/molit-railway-transfer-movement-20260811.csv.gz.json
-      - tools/datapack/sources/regional-official-svg-route-map-coordinates-20260624.csv
-      - tools/datapack/sources/seoul-metro-transfer-car-door-duration-296daef16e19656b8b9271131b19540f672e804da5588f2c564552704608b32d.json
-      - tools/datapack/sources/seoul-metro-transfer-car-door-duration-296daef16e19656b8b9271131b19540f672e804da5588f2c564552704608b32d.receipt.json
-      - tools/datapack/sources/seoul-station-code-membership-20260909T041501Z.json
-      - build/contracts/datapack/**
+      - tools/datapack/sources/**
   workflow_dispatch: {}
 
 permissions:
@@ -170,12 +119,36 @@ jobs:
                     }
                   ')"
                 fi
+                if [[ -z "${skip_reason}" ]]; then
+                  set +e
+                  git diff --quiet "${before_sha}" "${GITHUB_SHA}" -- \
+                    tools/datapack/release/candidate-build-spec.json \
+                    tools/datapack/release/release-request.json
+                  candidate_meta_diff=$?
+                  set -e
+                  if [[ "${candidate_meta_diff}" -eq 0 && -f tools/datapack/source-inventory.json && -f tools/ci/plan-datapack-release-chain.mjs ]]; then
+                    set +e
+                    source_binding_err="$(node tools/ci/plan-datapack-release-chain.mjs check-source-binding 2>&1 >/dev/null)"
+                    source_binding_status=$?
+                    set -e
+                    if [[ "${source_binding_status}" -ne 0 ]]; then
+                      skip_reason="awaiting-candidate-refresh"
+                      source_binding_reason="${source_binding_err}"
+                    fi
+                  elif [[ "${candidate_meta_diff}" -ne 0 && "${candidate_meta_diff}" -ne 1 ]]; then
+                    echo "candidate metadata diff check failed (git diff exit ${candidate_meta_diff})" >&2
+                    exit "${candidate_meta_diff}"
+                  fi
+                fi
               fi
               if [[ "${skip_reason}" == "unchanged" ]]; then
                 echo "::notice title=Release candidate chain::후보 결속 파일이 ${before_sha}..${GITHUB_SHA} 사이에서 바뀌지 않아 RC dispatch를 건너뛴다."
                 echo "current=false" >> "${GITHUB_OUTPUT}"
               elif [[ "${skip_reason}" == "pre-monorepo-import" ]]; then
                 echo "::notice title=Release candidate chain::초기 모노레포 이관 push(${BEFORE_SHA}..${GITHUB_SHA})에 포함된 이관 전 저장소 gateRun 후보는 RC dispatch를 건너뛴다."
+                echo "current=false" >> "${GITHUB_OUTPUT}"
+              elif [[ "${skip_reason}" == "awaiting-candidate-refresh" ]]; then
+                echo "::notice title=Release candidate chain::원천 입력이 선행 갱신되어 후보 재생성(Nationwide Candidate Refresh) 대기 상태다(${source_binding_reason}); RC dispatch를 건너뛴다."
                 echo "current=false" >> "${GITHUB_OUTPUT}"
               else
                 echo "current=true" >> "${GITHUB_OUTPUT}"
@@ -217,7 +190,7 @@ jobs:
           GATE_RUN_RECORD: ${{ steps.gate-run.outputs.record }}
         run: |
           set -euo pipefail
-          args=(release-candidate-mode-args --output "${RUNNER_TEMP}/release-candidate-mode-args.json")
+          args=(release-candidate-mode-args --output "${RUNNER_TEMP}/release-candidate-mode-args.json" --verify-source-binding)
           if [[ -n "${GATE_RUN_RECORD}" ]]; then
             args+=(--gate-run-record "${GATE_RUN_RECORD}")
           fi

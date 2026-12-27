@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import {
   canonicalJson,
+  contentAddressedPackUrl,
   validatePackUrl,
   validatePackUrlMatchesStagedPath,
 } from "./lib/manifest-validation.mjs";
@@ -208,8 +209,6 @@ export async function main(
     requiredString(packUrl, "pack.url");
     validatePackUrl(packUrl, "pack.url");
     validatePackUrlMatchesStagedPath(packUrl, pack, "pack.url");
-    const outputPackPath = outputPathForPack(outputDir, packUrl, pack);
-    const outputSqlitePath = outputPackPath.replace(/\.gz$/, "");
     const stagingDir = await mkdtemp(path.join(tmpdir(), "easysubway-datapack-pack-"));
     const stagedSqlitePath = path.join(stagingDir, "pack.sqlite");
     let sqliteBytes;
@@ -228,6 +227,16 @@ export async function main(
     const compressedSha256 = sha256(compressedBytes);
     const sqliteSha256 = sha256(sqliteBytes);
     const sizeBytes = compressedBytes.length;
+    // 운영 팩 URL은 compressed sha256 접두를 포함한 불변 경로로 발행해 같은 URL의 엣지 immutable 캐시 오염을 원천 차단한다.
+    const resolvedPackUrl = artifactKind === "production" && /^https:\/\//u.test(packUrl)
+      ? contentAddressedPackUrl(packUrl, pack, compressedSha256)
+      : packUrl;
+    const outputPackPath = outputPathForPack(outputDir, resolvedPackUrl, {
+      ...pack,
+      url: resolvedPackUrl,
+      sha256: compressedSha256,
+    });
+    const outputSqlitePath = outputPackPath.replace(/\.gz$/, "");
     stagedPackFiles.push({ outputPackPath, outputSqlitePath, sqliteBytes, compressedBytes });
     const representativeRouteRegressions = canonicalRepresentativeRouteRegressions(
       pack.representativeRouteRegressions,
@@ -237,7 +246,7 @@ export async function main(
       id: pack.id,
       version: pack.version,
       artifactKind,
-      url: packUrl,
+      url: resolvedPackUrl,
       sha256: compressedSha256,
       sqliteSha256,
       sizeBytes,
@@ -246,7 +255,7 @@ export async function main(
         version: pack.version,
         manifestVersion: fixture.manifest.manifestVersion ?? 1,
         artifactKind,
-        url: packUrl,
+        url: resolvedPackUrl,
         sha256: compressedSha256,
         sqliteSha256,
         sizeBytes,
@@ -260,7 +269,7 @@ export async function main(
         id: pack.id,
         version: pack.version,
         artifactKind,
-        url: packUrl,
+        url: resolvedPackUrl,
         sha256: compressedSha256,
         sqliteSha256,
         sizeBytes,

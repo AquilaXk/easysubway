@@ -10,6 +10,7 @@ import { sha256 } from "../../lib/hash.mjs";
 import {
   findMatchingPackSigningPublicKey,
   requiredString,
+  stagedPackPath,
   verifyRsaSha256Signature,
 } from "./manifest-validation.mjs";
 
@@ -85,7 +86,7 @@ export async function verifyReferencedPacks(baseUrl, manifest) {
   for (const pack of manifest.packs) {
     const packKey = pack.url && !/^https:\/\//.test(pack.url)
       ? pack.url
-      : `catalog/${pack.id}-v${pack.version}.sqlite.gz`;
+      : stagedPackPath(pack);
     const packResponse = await request(objectUrl(baseUrl, packKey), "GET");
     if (packResponse.statusCode !== 200) {
       throw new Error(`referenced pack ${packKey} not found (HTTP ${packResponse.statusCode})`);
@@ -103,7 +104,7 @@ export async function validateReferencedPacksForRescue(baseUrl, manifest) {
     for (const pack of manifest.packs) {
       const packKey = pack.url && !pack.url.startsWith("https://")
         ? pack.url
-        : `catalog/${pack.id}-v${pack.version}.sqlite.gz`;
+        : stagedPackPath(pack);
       const response = await request(objectUrl(baseUrl, packKey), "GET");
       if (response.statusCode !== 200) {
         throw new Error(`referenced pack ${packKey} not found (HTTP ${response.statusCode})`);

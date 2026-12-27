@@ -2,8 +2,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  PACK_URL_CONTENT_HASH_LENGTH,
   canonicalJson,
+  isContentAddressedPackKey,
   signingPublicKeyForKeyId,
+  stagedPackPath as manifestStagedPackPath,
   verifyRsaSha256Signature,
   withoutSignature,
 } from "./lib/manifest-validation.mjs";
@@ -40,6 +43,15 @@ async function main() {
   const packPlans = [];
   for (const pack of manifest.packs) {
     const stagedPath = stagedPackPathForUrl(pack);
+    const immutablePack = isContentAddressedPackKey(stagedPath);
+    if (pack.artifactKind === "production") {
+      const expectedKey = `catalog/${pack.id}-v${pack.version}-${pack.sha256.slice(0, PACK_URL_CONTENT_HASH_LENGTH)}.sqlite.gz`;
+      if (!immutablePack || stagedPath !== expectedKey) {
+        throw new Error(
+          `${pack.id}@${pack.version} production pack objectKey must be content-addressed (${expectedKey}) to prevent stale immutable edge caching`,
+        );
+      }
+    }
     const bytes = await readFile(path.join(root, stagedPath));
     if (bytes.length !== pack.sizeBytes) {
       throw new Error(`${pack.id}@${pack.version} sizeBytes mismatch: ${bytes.length}`);
@@ -57,6 +69,7 @@ async function main() {
       objectKey: stagedPath,
       sha256: pack.sha256,
       sizeBytes: pack.sizeBytes,
+      ...(immutablePack ? { immutable: true } : {}),
     });
   }
 
@@ -104,6 +117,7 @@ async function main() {
         objectKey: packPlan.objectKey,
         sha256: packPlan.sha256,
         sizeBytes: packPlan.sizeBytes,
+        ...(packPlan.immutable ? { immutable: true } : {}),
       })),
       ...releaseSteps,
       {
@@ -214,9 +228,9 @@ function validateManifestShape(manifest) {
 }
 
 function stagedPackPath(pack) {
-  const id = requiredSafePathSegment(pack.id, "pack.id");
-  const version = requiredSafePathSegment(pack.version, "pack.version");
-  return `catalog/${id}-v${version}.sqlite.gz`;
+  requiredSafePathSegment(pack.id, "pack.id");
+  requiredSafePathSegment(pack.version, "pack.version");
+  return safeRelativeObjectPath(manifestStagedPackPath(pack), "pack.url");
 }
 
 function stagedPackPathForUrl(pack) {

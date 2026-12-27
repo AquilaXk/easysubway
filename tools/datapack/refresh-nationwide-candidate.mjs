@@ -52,6 +52,7 @@ const SPEC_PATH = "tools/datapack/release/candidate-build-spec.json";
 const REQUEST_PATH = "tools/datapack/release/release-request.json";
 const HASH_EVIDENCE_PATH = "tools/datapack/release/hash-evidence.json";
 const SOURCE_SNAPSHOTS_PATH = "tools/datapack/release/source-snapshots.json";
+const SOURCE_INVENTORY_PATH = "tools/datapack/source-inventory.json";
 const FRESHNESS_POLICY_PATH = "release/product-gates/datapack-freshness-sla.json";
 const GOVERNANCE_POLICY_PATH = "tools/datapack/source-governance-policy.json";
 const OVERRIDES_PATH = "tools/datapack/fixtures/admin-review-overrides.json";
@@ -140,8 +141,13 @@ function assertGateRunArgument({ requestedBy, approvedBy, gateRunPath }) {
 
 export async function readNationwideCandidateRefreshState(repositoryRoot = ROOT) {
   const read = (relative) => readFile(path.join(repositoryRoot, relative));
-  const [fanInBytes, snapshotsBytes, buildSpecBytes, requestBytes, hashEvidenceBytes] = await Promise.all([
-    read(CURRENT_FIVE_REGION_SOURCE_FAN_IN_PATH), read(SOURCE_SNAPSHOTS_PATH), read(SPEC_PATH), read(REQUEST_PATH), read(HASH_EVIDENCE_PATH),
+  const [fanInBytes, snapshotsBytes, sourceInventoryBytes, buildSpecBytes, requestBytes, hashEvidenceBytes] = await Promise.all([
+    read(CURRENT_FIVE_REGION_SOURCE_FAN_IN_PATH),
+    read(SOURCE_SNAPSHOTS_PATH),
+    read(SOURCE_INVENTORY_PATH),
+    read(SPEC_PATH),
+    read(REQUEST_PATH),
+    read(HASH_EVIDENCE_PATH),
   ]);
   const buildSpec = JSON.parse(buildSpecBytes);
   if (typeof buildSpec.fixturePath !== "string" || !/^tools\/datapack\/release\/[^/]+\.json$/u.test(buildSpec.fixturePath)) {
@@ -158,6 +164,8 @@ export async function readNationwideCandidateRefreshState(repositoryRoot = ROOT)
   return {
     fanIn: JSON.parse(fanInBytes),
     sourceSnapshots: JSON.parse(snapshotsBytes),
+    sourceInventory: JSON.parse(sourceInventoryBytes),
+    sourceInventoryBytes,
     buildSpec,
     buildSpecBytes,
     releaseRequest: JSON.parse(requestBytes),
@@ -169,8 +177,8 @@ export async function readNationwideCandidateRefreshState(repositoryRoot = ROOT)
 
 // 생성된 후보가 이번 fan-in head·시계·전국 팩·2인 승인에 결속됐는지 본다. 어긋남 목록을 돌려준다.
 export function nationwideCandidateRefreshViolations({
-  evaluatedAt, requestedBy, approvedBy, fanIn, sourceSnapshots, buildSpec, buildSpecBytes,
-  releaseRequest, hashEvidence, fixtureSha256, ledgerHashes, gateRun,
+  evaluatedAt, requestedBy, approvedBy, fanIn, sourceSnapshots, sourceInventory, sourceInventoryBytes,
+  buildSpec, buildSpecBytes, releaseRequest, hashEvidence, fixtureSha256, ledgerHashes, gateRun,
 }) {
   const violations = [];
   const mismatch = (label, actual, expected, names = ["actual", "expected"]) => {
@@ -190,11 +198,20 @@ export function nationwideCandidateRefreshViolations({
   const selected = new Set(selectedIds);
   const selectedRows = (Array.isArray(sourceSnapshots) ? sourceSnapshots : []).filter(({ snapshotId }) => selected.has(snapshotId));
   mismatch("sourceSnapshotSetHash", buildSpec?.sourceSnapshotSetHash, sha256(JSON.stringify(selectedRows)), ["build spec", "ledger heads"]);
+  if (sourceInventory !== undefined) {
+    mismatch("sourceInventorySha256", buildSpec?.sourceInventorySha256, sha256(JSON.stringify(sourceInventory)), ["build spec", "source inventory"]);
+  }
+  if (Buffer.isBuffer(sourceInventoryBytes) || sourceInventoryBytes instanceof Uint8Array) {
+    mismatch("networkEdgeEvidence.sourceInventory.sha256", buildSpec?.networkEdgeEvidence?.sourceInventory?.sha256, sha256(sourceInventoryBytes), ["build spec", "source inventory bytes"]);
+  }
   mismatch("fixtureSha256", buildSpec?.fixtureSha256, fixtureSha256, ["build spec", "fixture"]);
   for (const [field] of LEDGER_FIELDS) {
     mismatch(field, buildSpec?.[field], ledgerHashes?.[field], ["build spec", "recomputed"]);
   }
   mismatch("hash evidence sourceSnapshotSetHash", hashEvidence?.sourceSnapshotSetHash?.value, buildSpec?.sourceSnapshotSetHash, ["hash evidence", "build spec"]);
+  if (sourceInventory !== undefined || hashEvidence?.sourceInventorySha256 !== undefined) {
+    mismatch("hash evidence sourceInventorySha256", hashEvidence?.sourceInventorySha256?.value, buildSpec?.sourceInventorySha256, ["hash evidence", "build spec"]);
+  }
   mismatch("hash evidence fixture", hashEvidence?.fixturePath?.sha256, buildSpec?.fixtureSha256, ["hash evidence", "build spec"]);
   mismatch("hash evidence candidateId", hashEvidence?.identifiers?.candidateId?.value, buildSpec?.candidateId, ["hash evidence", "build spec"]);
   for (const [field] of LEDGER_FIELDS) {

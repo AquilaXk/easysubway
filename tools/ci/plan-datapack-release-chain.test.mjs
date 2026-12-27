@@ -8,15 +8,21 @@ import test from "node:test";
 
 import {
   RELEASE_CANDIDATE_PATHS,
+  assessCandidateSourceBinding,
   planNationwideCandidateRefresh,
   readProductionPublishModeArgs,
   readReleaseCandidateModeArgs,
   runPlanDatapackReleaseChain,
 } from "./plan-datapack-release-chain.mjs";
+import { syncCandidateChainTriggerPaths } from "./sync-candidate-chain-trigger-paths.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import {
   CANDIDATE_BOUND_PATHS,
   CANDIDATE_BOUND_TRIGGER_PATTERNS,
+  deriveCandidateBoundTriggerPatterns,
+  hasVolatileSnapshotToken,
+  matchesTriggerPattern,
+  validateCandidateBoundTriggerCoverage,
 } from "../datapack/lib/candidate-bound-paths.mjs";
 
 const committedSpec = { productionScopeId: "nationwide_routing_android_v1", releaseSequence: 126 };
@@ -338,21 +344,125 @@ test("release candidate chain dispatches RC as workflow_dispatch when a candidat
   assert.ok(triggerBlock, "on.push.paths block was not found");
   const triggerPaths = triggerBlock.trimEnd().split("\n").map((line) => line.replace(/^      - /u, ""));
   assert.deepEqual(triggerPaths, [...CANDIDATE_BOUND_TRIGGER_PATTERNS]);
-  for (const boundPath of CANDIDATE_BOUND_PATHS) assert.ok(triggerPaths.includes(boundPath), boundPath);
+  for (const boundPath of CANDIDATE_BOUND_PATHS) {
+    assert.ok(triggerPaths.some((pattern) => matchesTriggerPattern(boundPath, pattern)), boundPath);
+  }
+  const coverage = validateCandidateBoundTriggerCoverage(CANDIDATE_BOUND_PATHS, triggerPaths);
+  assert.equal(coverage.ok, true, JSON.stringify(coverage));
+  for (const pattern of triggerPaths) {
+    assert.equal(hasVolatileSnapshotToken(pattern), false, `volatile snapshot token in trigger pattern: ${pattern}`);
+  }
   assert.doesNotMatch(yml, /\n  (schedule|pull_request|workflow_run):/u);
   assert.match(yml, /\npermissions:\n  actions: write\n  contents: read\n/u);
   assert.match(yml, /if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/u);
   const supersede = stepBody(yml, "Skip a candidate superseded on main");
   assert.match(supersede, /while IFS= read -r bound_path; do candidate_bound_paths\+=\("\$\{bound_path\}"\); done < <\(node tools\/datapack\/candidate-bound-paths\.mjs\)/u);
   assert.match(supersede, /git diff --quiet "\$\{GITHUB_SHA\}" origin\/main -- "\$\{candidate_bound_paths\[@\]\}"/u);
+  assert.match(supersede, /check-source-binding/u);
   const plan = stepBody(yml, "Build release-candidate modeArgs from repository files");
-  assert.match(plan, /args=\(release-candidate-mode-args --output "\$\{RUNNER_TEMP\}\/release-candidate-mode-args\.json"\)/u);
+  assert.match(plan, /args=\(release-candidate-mode-args --output "\$\{RUNNER_TEMP\}\/release-candidate-mode-args\.json" --verify-source-binding\)/u);
   assert.match(plan, /node tools\/ci\/plan-datapack-release-chain\.mjs "\$\{args\[@\]\}"/u);
   assert.match(plan, /steps\.supersede\.outputs\.current == 'true'/u);
   const dispatch = stepBody(yml, "Dispatch release candidate");
   assert.match(dispatch, /steps\.supersede\.outputs\.current == 'true'/u);
   assert.match(dispatch, /gh workflow run datapack-release\.yml --repo "\$\{GITHUB_REPOSITORY\}" --ref main -f mode=release-candidate -f targetChannel=production -f modeArgs="\$\(cat "\$\{RUNNER_TEMP\}\/release-candidate-mode-args\.json"\)"/u);
   assert.doesNotMatch(yml, /production-publish|rollback|rollout-update|candidate-create|gh pr merge|continue-on-error/u);
+});
+
+test("candidate trigger path derivation stays stable across snapshot rotations and sync tool detects and repairs drift", async () => {
+  const rotatedPaths = [
+    ...CANDIDATE_BOUND_PATHS.filter((p) => !p.includes("busan-transportation-accessibility")),
+    "tools/datapack/sources/busan-transportation-accessibility-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-20270101.json",
+    "tools/datapack/itx-cheongchun-topology-evidence-20270101010101000.json",
+  ];
+  assert.deepEqual(
+    deriveCandidateBoundTriggerPatterns(rotatedPaths),
+    [...CANDIDATE_BOUND_TRIGGER_PATTERNS],
+  );
+  const checkLive = syncCandidateChainTriggerPaths({ check: true });
+  assert.equal(checkLive.ok, true, JSON.stringify(checkLive));
+
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "candidate-trigger-sync-"));
+  try {
+    const wfRel = ".github/workflows/datapack-release-candidate-chain.yml";
+    await mkdir(path.join(tempDir, ".github/workflows"), { recursive: true });
+    const driftedWorkflow = workflowText("datapack-release-candidate-chain.yml").replace(
+      "      - tools/datapack/sources/**\n",
+      "      - tools/datapack/sources/busan-transportation-timetable-20261225.json\n",
+    );
+    await writeFile(path.join(tempDir, wfRel), driftedWorkflow);
+    const drifted = syncCandidateChainTriggerPaths({ repositoryRoot: tempDir, check: true });
+    assert.equal(drifted.ok, false);
+    assert.ok(drifted.volatilePatterns.length > 0);
+    const repaired = syncCandidateChainTriggerPaths({ repositoryRoot: tempDir, check: false });
+    assert.equal(repaired.ok, true);
+    assert.equal(repaired.updated, true);
+    const verified = syncCandidateChainTriggerPaths({ repositoryRoot: tempDir, check: true });
+    assert.equal(verified.ok, true);
+    assert.equal(verified.updated, false);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("pre-dispatch source binding guard catches semantic hash mismatch and skips source-only pushes awaiting refresh", async () => {
+  const repositoryRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+  const live = await assessCandidateSourceBinding({ repositoryRoot });
+  assert.equal(live.ok, true, live.reason);
+
+  // Semantic hash mismatch (e.g., source-inventory.json rotated ahead of candidate-build-spec.json) must fail closed.
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "candidate-source-binding-"));
+  try {
+    const filesToCopy = [
+      RELEASE_CANDIDATE_PATHS.buildSpecPath,
+      RELEASE_CANDIDATE_PATHS.releaseRequestPath,
+      RELEASE_CANDIDATE_PATHS.androidEvidencePath,
+      RELEASE_CANDIDATE_PATHS.strictRouteRegressionPath,
+      RELEASE_CANDIDATE_PATHS.productionScopePath,
+      "tools/datapack/nationwide-coverage-targets.json",
+      "tools/datapack/reports/nationwide-coverage-tally.json",
+      "tools/datapack/release/nationwide-requirement-ownership.json",
+      "tools/datapack/source-inventory.json",
+      "tools/datapack/release/source-snapshots.json",
+      "tools/datapack/release/current-five-region-source-fan-in.json",
+      "tools/datapack/reports/nationwide-requirement-ownership-ledger.json",
+    ];
+    for (const rel of filesToCopy) {
+      await mkdir(path.dirname(path.join(tempDir, rel)), { recursive: true });
+      await writeFile(path.join(tempDir, rel), readFileSync(path.join(repositoryRoot, rel)));
+    }
+    const inventoryPath = path.join(tempDir, "tools/datapack/source-inventory.json");
+    const inventory = JSON.parse(await readFile(inventoryPath, "utf8"));
+    inventory.sources[0].retrievedAt = "2099-01-01";
+    await writeFile(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+
+    const drifted = await assessCandidateSourceBinding({ repositoryRoot: tempDir });
+    assert.equal(drifted.ok, false);
+    assert.match(drifted.reason, /candidate source inventory semantic hash mismatch/u);
+
+    const request = JSON.parse(await readFile(path.join(tempDir, RELEASE_CANDIDATE_PATHS.releaseRequestPath), "utf8"));
+    const { publishedAt } = JSON.parse(await readFile(path.join(tempDir, RELEASE_CANDIDATE_PATHS.buildSpecPath), "utf8"));
+    const gateRunRecord = request.gateRun === undefined ? undefined : gateRunRecordFor(request.gateRun, {
+      startedAt: new Date(Date.parse(publishedAt) - 60_000).toISOString(),
+      updatedAt: new Date(Date.parse(publishedAt) + 60_000).toISOString(),
+    });
+    await assert.rejects(
+      readReleaseCandidateModeArgs({ repositoryRoot: tempDir, gateRunRecord, verifySourceBinding: true }),
+      /RELEASE_CANDIDATE_SOURCE_BINDING[\s\S]*candidate source inventory semantic hash mismatch/u,
+    );
+    await assert.rejects(
+      readProductionPublishModeArgs({
+        repositoryRoot: tempDir,
+        gateRunRecord,
+        candidateRunId: "12345",
+        promotionRunId: "67890",
+        verifySourceBinding: true,
+      }),
+      /RELEASE_CANDIDATE_SOURCE_BINDING[\s\S]*candidate source inventory semantic hash mismatch/u,
+    );
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 });
 
 test("candidate chain treats only git diff exit 1 as superseded and fails on any other git error (F1)", async () => {

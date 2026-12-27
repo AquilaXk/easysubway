@@ -609,6 +609,12 @@ export function createNodeGateChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "candidate-chain-trigger-paths",
+      script: "tools/ci/sync-candidate-chain-trigger-paths.mjs",
+      args: ["--check"],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "documentation-fragment-sync",
       script: "tools/repo/refresh-documentation-fragment.mjs",
       args: ["--worktree", "--check"],
@@ -747,6 +753,30 @@ export function createChecks({
       script: "tools/repo/sync-component-mirrors.mjs",
       args: ["--check"],
       pathPrefixes: ["contracts/", "tools/datapack/", "tools/repo/sync-component-mirrors"],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "candidate-chain-trigger-paths",
+      script: "tools/ci/sync-candidate-chain-trigger-paths.mjs",
+      args: ["--check"],
+      pathPrefixes: [
+        ".github/workflows/datapack-release-candidate-chain.yml",
+        "tools/datapack/lib/candidate-bound-paths",
+        "tools/datapack/release/nationwide-candidate-input-manifest.json",
+        "tools/ci/sync-candidate-chain-trigger-paths",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "candidate-source-binding",
+      script: "tools/ci/plan-datapack-release-chain.mjs",
+      args: ["check-source-binding"],
+      pathPrefixes: [
+        "tools/datapack/release/candidate-build-spec.json",
+        "tools/datapack/release/release-request.json",
+        "tools/datapack/release/hash-evidence.json",
+        "tools/datapack/validate-candidate-source-set",
+      ],
       ...shared,
     }),
     nodeCommandCheck({

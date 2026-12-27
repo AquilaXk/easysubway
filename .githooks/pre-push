@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# EasySubway Git pre-push guard.
+# Install via: npm run hooks:install (sets git config core.hooksPath .githooks)
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "${REPO_ROOT}"
+
+resolve_node() {
+  if [[ -n "${EASYSUBWAY_NODE_BIN:-}" && -x "${EASYSUBWAY_NODE_BIN}" ]]; then
+    printf '%s\n' "${EASYSUBWAY_NODE_BIN}"
+    return 0
+  fi
+  if [[ -f "${REPO_ROOT}/.nvmrc" ]]; then
+    local required_ver
+    required_ver="$(tr -d '[:space:]v' < "${REPO_ROOT}/.nvmrc")"
+    if [[ -n "${required_ver}" && -x "${HOME}/.local/node-${required_ver}/bin/node" ]]; then
+      printf '%s\n' "${HOME}/.local/node-${required_ver}/bin/node"
+      return 0
+    fi
+  fi
+  if command -v node >/dev/null 2>&1; then
+    command -v node
+    return 0
+  fi
+  return 1
+}
+
+if ! NODE_BIN="$(resolve_node)"; then
+  echo "❌ [PRE-PUSH] node executable not found. Add node to PATH or set EASYSUBWAY_NODE_BIN." >&2
+  exit 1
+fi
+
+exec "${NODE_BIN}" "${REPO_ROOT}/tools/repo/pre-push-check.mjs" --from-git-hook "$@"

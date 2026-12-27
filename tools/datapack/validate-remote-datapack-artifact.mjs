@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipWithLimit, readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
+import { stagedPackPath } from "./lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const DOWNLOAD_TIMEOUT_MS = 30_000;
@@ -34,7 +35,7 @@ async function main(argv) {
     const packUrl = /^https?:\/\//.test(pack.url)
       ? pack.url
       : new URL(pack.url, new URL("/", manifestUrl)).toString();
-    const packPath = path.join(outputRoot, "catalog", `${pack.id}-v${pack.version}.sqlite.gz`);
+    const packPath = path.join(outputRoot, stagedPackPath(pack));
     const packBytes = await download(packUrl);
     await writeFile(packPath, packBytes);
     downloadedPacks.push(summarizeDownloadedPack({ pack, packUrl, packBytes }));

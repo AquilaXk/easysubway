@@ -8,10 +8,15 @@
 // - release-candidate-mode-args: main에 들어온 후보로 RC를 dispatch할 modeArgs를 만든다.
 //   release request가 build spec에 결속되지 않았거나 RC 증거 파일이 없으면 dispatch 전에 실패한다.
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { access, appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  NATIONWIDE_CANDIDATE_INPUT_PATHS,
+  validateNationwideCandidateSourceSet,
+} from "../datapack/validate-candidate-source-set.mjs";
 import { releaseRequestBindingViolations } from "../datapack/verify-release-request-binding.mjs";
 import {
   PERSON_ROLE_EVENT,
@@ -33,10 +38,44 @@ export const RELEASE_CANDIDATE_PATHS = Object.freeze({
   releaseRequestPath: "tools/datapack/release/release-request.json",
   androidEvidencePath: "tools/datapack/release/android-evidence-summary.json",
   strictRouteRegressionPath: "tools/datapack/release/strict-route-regression-report.json",
+  productionScopePath: "release/product-gates/production-datapack-scope.json",
 });
 
 function fail(code, detail = "") {
   throw new Error(detail ? `${code}: ${detail}` : code);
+}
+
+function hasSourceBindingInputs(root) {
+  return existsSync(path.join(root, RELEASE_CANDIDATE_PATHS.productionScopePath))
+    && Object.values(NATIONWIDE_CANDIDATE_INPUT_PATHS).every((relative) => existsSync(path.join(root, relative)));
+}
+
+/**
+ * 후보 build spec이 현재 저장소의 source-inventory.json(semantic·raw 해시),
+ * source-snapshots.json(active ledger head), 5권역 fan-in, 소유권 원장과 일치하는지
+ * RC dispatch·발행 전에 판정한다.
+ */
+export async function assessCandidateSourceBinding({ repositoryRoot = ROOT } = {}) {
+  const root = path.resolve(repositoryRoot);
+  try {
+    const buildSpecBytes = await readFile(path.join(root, RELEASE_CANDIDATE_PATHS.buildSpecPath));
+    const candidate = JSON.parse(buildSpecBytes.toString("utf8"));
+    const inputEntries = await Promise.all(
+      Object.entries(NATIONWIDE_CANDIDATE_INPUT_PATHS).map(async ([name, relative]) => [
+        name,
+        await readFile(path.join(root, relative)),
+      ]),
+    );
+    const inputBytes = Object.fromEntries(inputEntries);
+    inputBytes.productionScope = await readFile(path.join(root, RELEASE_CANDIDATE_PATHS.productionScopePath));
+    const proof = validateNationwideCandidateSourceSet({ candidate, inputBytes });
+    return { ok: true, proof };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function requireNationwide(buildSpec, code) {
@@ -72,7 +111,11 @@ export function planNationwideCandidateRefresh({ releaseSequence, requestedBy, a
   return { evaluatedAt: now.toISOString(), releaseSequence: Number(releaseSequence), requestedBy, approvedBy };
 }
 
-export async function readReleaseCandidateModeArgs({ repositoryRoot = ROOT, gateRunRecord } = {}) {
+export async function readReleaseCandidateModeArgs({
+  repositoryRoot = ROOT,
+  gateRunRecord,
+  verifySourceBinding,
+} = {}) {
   const root = path.resolve(repositoryRoot);
   const buildSpecBytes = await readFile(path.join(root, RELEASE_CANDIDATE_PATHS.buildSpecPath));
   const buildSpec = JSON.parse(buildSpecBytes);
@@ -88,6 +131,13 @@ export async function readReleaseCandidateModeArgs({ repositoryRoot = ROOT, gate
     violations.push("approvalId must be a single [A-Za-z0-9._-] token");
   }
   if (violations.length > 0) fail("RELEASE_CANDIDATE_BINDING", violations.join("; "));
+  const shouldVerifySourceBinding = verifySourceBinding === undefined
+    ? hasSourceBindingInputs(root)
+    : Boolean(verifySourceBinding);
+  if (shouldVerifySourceBinding) {
+    const binding = await assessCandidateSourceBinding({ repositoryRoot: root });
+    if (!binding.ok) fail("RELEASE_CANDIDATE_SOURCE_BINDING", binding.reason);
+  }
   // #929 D3: gateRun을 결속한 후보는 GitHub run 기록과 대조해 main에서 성공한 그 run일 때만 RC로 보낸다.
   if (releaseRequest.gateRun !== undefined) {
     if (gateRunRecord === undefined) fail("RELEASE_CANDIDATE_GATE_RUN", "record is required for a request with gateRun");
@@ -118,11 +168,17 @@ export async function readReleaseCandidateModeArgs({ repositoryRoot = ROOT, gate
 
 // data#1084: 승격까지 끝난 후보를 production-publish로 보낼 modeArgs. RC와 같은 저장소 파일·같은 결속 검증을 거치고,
 // 후보 RC run과 hub 승격 run의 정확한 id만 더한다. 파일에 없는 값은 입력으로 받지 않는다.
-export async function readProductionPublishModeArgs({ repositoryRoot = ROOT, gateRunRecord, candidateRunId, promotionRunId } = {}) {
+export async function readProductionPublishModeArgs({
+  repositoryRoot = ROOT,
+  gateRunRecord,
+  candidateRunId,
+  promotionRunId,
+  verifySourceBinding,
+} = {}) {
   for (const value of [candidateRunId, promotionRunId]) {
     if (typeof value !== "string" || !/^[1-9]\d*$/u.test(value)) fail("PRODUCTION_PUBLISH_RUN_ID", String(value));
   }
-  const modeArgs = await readReleaseCandidateModeArgs({ repositoryRoot, gateRunRecord });
+  const modeArgs = await readReleaseCandidateModeArgs({ repositoryRoot, gateRunRecord, verifySourceBinding });
   return { ...modeArgs, candidateRunId, promotionRunId };
 }
 
@@ -172,22 +228,40 @@ export async function runPlanDatapackReleaseChain({ argv = process.argv.slice(2)
     await writeFile(absoluteOutput(values.output), `${JSON.stringify(gateRun, null, 2)}\n`, { flag: "wx" });
     return gateRun;
   }
+  if (command === "check-source-binding") {
+    if (rest.length !== 0) fail("PLAN_RELEASE_CHAIN_ARGUMENTS");
+    const binding = await assessCandidateSourceBinding({ repositoryRoot });
+    if (!binding.ok) fail("RELEASE_CANDIDATE_SOURCE_BINDING", binding.reason);
+    return binding.proof;
+  }
   if (command === "release-candidate-mode-args") {
-    const values = options(rest, ["output"], ["gate-run-record"]);
+    const verifySourceBindingFlag = rest.includes("--verify-source-binding");
+    const filtered = rest.filter((arg) => arg !== "--verify-source-binding");
+    const values = options(filtered, ["output"], ["gate-run-record"]);
     const gateRunRecord = values["gate-run-record"] === undefined
       ? undefined
       : JSON.parse(await readFile(absoluteOutput(values["gate-run-record"]), "utf8"));
-    const modeArgs = await readReleaseCandidateModeArgs({ repositoryRoot, gateRunRecord });
+    const modeArgs = await readReleaseCandidateModeArgs({
+      repositoryRoot,
+      gateRunRecord,
+      ...(verifySourceBindingFlag ? { verifySourceBinding: true } : {}),
+    });
     await writeFile(absoluteOutput(values.output), `${JSON.stringify(modeArgs)}\n`, { flag: "wx" });
     return modeArgs;
   }
   if (command === "production-publish-mode-args") {
-    const values = options(rest, ["output", "candidate-run-id", "promotion-run-id"], ["gate-run-record"]);
+    const verifySourceBindingFlag = rest.includes("--verify-source-binding");
+    const filtered = rest.filter((arg) => arg !== "--verify-source-binding");
+    const values = options(filtered, ["output", "candidate-run-id", "promotion-run-id"], ["gate-run-record"]);
     const gateRunRecord = values["gate-run-record"] === undefined
       ? undefined
       : JSON.parse(await readFile(absoluteOutput(values["gate-run-record"]), "utf8"));
     const modeArgs = await readProductionPublishModeArgs({
-      repositoryRoot, gateRunRecord, candidateRunId: values["candidate-run-id"], promotionRunId: values["promotion-run-id"],
+      repositoryRoot,
+      gateRunRecord,
+      candidateRunId: values["candidate-run-id"],
+      promotionRunId: values["promotion-run-id"],
+      ...(verifySourceBindingFlag ? { verifySourceBinding: true } : {}),
     });
     await writeFile(absoluteOutput(values.output), `${JSON.stringify(modeArgs)}\n`, { flag: "wx" });
     return modeArgs;

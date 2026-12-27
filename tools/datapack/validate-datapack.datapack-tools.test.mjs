@@ -7,7 +7,14 @@ import path from "node:path";
 import test from "node:test";
 // 정준 직렬화는 검증 대상 구현을 그대로 쓴다. 테스트가 규칙을 복제하면 3언어
 // 분열(이슈 #2528)을 구조적으로 검출할 수 없다.
-import { canonicalJson, validateManifest, withoutSignature } from "./lib/manifest-validation.mjs";
+import {
+  canonicalJson,
+  contentAddressedPackPath,
+  contentAddressedPackUrl,
+  stagedPackPath,
+  validateManifest,
+  withoutSignature,
+} from "./lib/manifest-validation.mjs";
 import { stageLocalMobileFixture } from "../ci/stage-local-mobile-fixture.mjs";
 import { execFileAsync } from "./test-fixtures/datapack-tools-support.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -45,20 +52,34 @@ async function mutateCurrentProductionSqlite(artifact, mutate) {
   const provenancePath = path.join(artifact.output, "current.provenance.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const pack = manifest.packs[0];
-  const gzipPath = path.join(artifact.output, "catalog", `${pack.id}-v${pack.version}.sqlite.gz`);
-  const sqlitePath = gzipPath.replace(/\.gz$/, "");
-  const database = new DatabaseSync(sqlitePath);
+  const oldGzipPath = path.join(artifact.output, stagedPackPath(pack));
+  const oldSqlitePath = oldGzipPath.replace(/\.gz$/, "");
+  const database = new DatabaseSync(oldSqlitePath);
   try {
     await mutate({ database, manifest, pack });
   } finally {
     database.close();
   }
-  const sqliteBytes = await readFile(sqlitePath);
+  const sqliteBytes = await readFile(oldSqlitePath);
   const gzipBytes = gzipSync(sqliteBytes);
-  await writeFile(gzipPath, gzipBytes);
   pack.sizeBytes = gzipBytes.length;
   pack.sha256 = sha256(gzipBytes);
   pack.sqliteSha256 = sha256(sqliteBytes);
+  if (pack.artifactKind === "production" && /^https:\/\//u.test(pack.url)) {
+    const legacyBaseUrl = pack.url.replace(
+      /\/catalog\/[^/]+\.sqlite\.gz$/u,
+      `/catalog/${pack.id}-v${pack.version}.sqlite.gz`,
+    );
+    pack.url = contentAddressedPackUrl(legacyBaseUrl, pack, pack.sha256);
+  }
+  const newGzipPath = path.join(artifact.output, stagedPackPath(pack));
+  const newSqlitePath = newGzipPath.replace(/\.gz$/, "");
+  await writeFile(newGzipPath, gzipBytes);
+  if (newSqlitePath !== oldSqlitePath) {
+    await writeFile(newSqlitePath, sqliteBytes);
+    await rm(oldGzipPath, { force: true });
+    await rm(oldSqlitePath, { force: true });
+  }
   resignProductionManifest(manifest);
   const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
   await writeFile(manifestPath, manifestBytes);
@@ -818,7 +839,9 @@ test("데이터팩 검증기는 production HTTPS URL과 staged artifact path 불
     resign: false,
   });
 
-  const sqlitePath = path.join(outputDir, "catalog", `${pristineManifest.packs[0].id}-v${pristineManifest.packs[0].version}.sqlite`);
+  const stagedRelPath = stagedPackPath(pristineManifest.packs[0]);
+  assert.equal(stagedRelPath, contentAddressedPackPath(pristineManifest.packs[0]));
+  const sqlitePath = path.join(outputDir, stagedRelPath.replace(/\.gz$/, ""));
   const packFile = `${pristineManifest.packs[0].id}-v${pristineManifest.packs[0].version}.sqlite.gz`;
   const database = new DatabaseSync(sqlitePath);
   let ride;
