@@ -1,5 +1,6 @@
 package com.easysubway.journey.adapter.in.web;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.analytics.JourneySearchKind;
 import com.easysubway.journey.analytics.JourneySearchLatencyMetrics;
 import com.easysubway.journey.analytics.JourneySearchRecorder;
@@ -14,11 +15,7 @@ import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.JourneySessionException;
 import com.easysubway.journey.application.JourneySessionService;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,9 +37,6 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(name = "easysubway.journey-v3.search-web.enabled", havingValue = "true")
 final class JourneySearchController {
 
-	private static final ObjectMapper REQUEST_JSON = new ObjectMapper(JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 	private static final Pattern SESSION_TOKEN = Pattern.compile("^[A-Za-z0-9_-]+$");
 	private static final BooleanSupplier NOT_CANCELLED = () -> false;
 	private static final Set<String> REQUIRED_FIELDS = Set.of(
@@ -182,7 +176,7 @@ final class JourneySearchController {
 
 	private static JourneyRequest decodeRequest(byte[] requestBytes) {
 		try {
-			JsonNode request = REQUEST_JSON.readTree(requestBytes);
+			JsonNode request = SharedObjectMappers.readStrictTree(requestBytes);
 			Set<String> expectedFields = request.has("viaStationId") ? ALLOWED_FIELDS : REQUIRED_FIELDS;
 			if (!hasExactFields(request, expectedFields)
 				|| !request.path("requestId").isTextual()

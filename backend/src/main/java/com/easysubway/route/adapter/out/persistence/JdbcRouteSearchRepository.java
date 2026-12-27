@@ -1,5 +1,6 @@
 package com.easysubway.route.adapter.out.persistence;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.profile.domain.MobilityType;
 import com.easysubway.route.application.port.out.LoadRouteSearchPort;
@@ -73,7 +74,7 @@ public class JdbcRouteSearchRepository
 	}
 
 	JdbcRouteSearchRepository(JdbcTemplate jdbcTemplate) {
-		this(jdbcTemplate, new ObjectMapper().findAndRegisterModules());
+		this(jdbcTemplate, SharedObjectMappers.newDefaultMapperWithModules());
 	}
 
 	JdbcRouteSearchRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {

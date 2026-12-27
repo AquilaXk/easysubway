@@ -1,5 +1,6 @@
 package com.easysubway.journey.adapter.in.web;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneyApplicationDeadlineExecutor;
 import com.easysubway.journey.application.JourneyApplicationDeadlineExecutor.MeasuredCompleted;
 import com.easysubway.journey.application.JourneyApplicationDeadlineExecutor.MeasuredOutcome;
@@ -8,11 +9,7 @@ import com.easysubway.journey.application.JourneyExecutionFailure;
 import com.easysubway.journey.application.JourneyExecutionResult;
 import com.easysubway.journey.application.JourneyRequest;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.time.OffsetDateTime;
@@ -44,9 +41,6 @@ public final class JourneyBenchmarkObservationController {
 	private static final String REASON_UNAVAILABLE = "UNAVAILABLE";
 	private static final String REASON_UNOBSERVABLE = "UNOBSERVABLE";
 	private static final String WALKING_PACE = "walkingPace";
-	private static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 	private static final BooleanSupplier NOT_CANCELLED = () -> false;
 	private static final Set<String> REQUEST_FIELDS = Set.of(
 		"requestId", "originStationId", "destinationStationId", "departure", "timePolicy",
@@ -131,7 +125,7 @@ public final class JourneyBenchmarkObservationController {
 
 	private static JourneyRequest decode(byte[] requestBytes) {
 		try {
-			JsonNode request = JSON.readTree(requestBytes);
+			JsonNode request = SharedObjectMappers.readStrictTree(requestBytes);
 			if (!hasExactFields(request, REQUEST_FIELDS)
 				|| !request.path("requestId").isTextual()
 				|| !request.path("originStationId").isTextual()

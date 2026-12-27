@@ -393,7 +393,7 @@ test('Backend #216 RouteV2Metrics injected registry disposition is exact', () =>
   );
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.in\.web\.RouteV2Metrics/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 18);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 13);
   assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 178, falsePositiveExactSuppression: 17, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
@@ -501,7 +501,7 @@ test('Backend #226 route v2 access store constructor dispositions are exact', ()
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteV2AccessStore/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 18);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 13);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteV2AccessStore.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -537,7 +537,7 @@ test('Backend #230 route v2 planner dispositions are exact', () => {
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteV2Planner/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 18);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 13);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteV2Planner.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -583,7 +583,7 @@ test('Backend #234 route search service constructor dispositions are exact', () 
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteSearchService/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 18);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 13);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteSearchService.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -653,9 +653,9 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteSearchRepository/u);
   assert.doesNotMatch(excludeFilter, /NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 18);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 13);
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteSearchRepository.java', import.meta.url), 'utf8');
-  assert.equal(digest(source), 'b625124930f9ae7be1a6a281bb91176def6ec5ed3a6d3a65fd3eae5d203973b0');
+  assert.equal(digest(source), '25ca61bee975f544dab78d45614ab047385dd277d2e7ae57bbf72d0b54a304dd');
   assert.match(source, /JdbcDatabaseDialect\.detect\(jdbcTemplate\)/u);
   assert.match(source, /RouteFeedbackDashboardSummary countSummary = requireFeedbackCountSummary\(/u);
   const repositoryRebindings = [
@@ -786,7 +786,7 @@ test('Backend #110 datapack projection is exact', () => {
     assert.equal(finding.suppression.className, finding.className);
     assert.equal(finding.suppression.methodName, finding.methodName);
   }
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 18);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 13);
 });
 
 test('Backend #113 admin operator quality projection is exact', () => {
@@ -958,7 +958,7 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
     ['EI_EXPOSE_REP2', 'com.easysubway.notice.adapter.out.persistence.JdbcServiceNoticeRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate', 'void'],
     ['EI_EXPOSE_REP2', 'com.easysubway.user.application.service.UserDataDeletionService', '<init>', 'com.easysubway.user.application.port.out.DeleteUserFavoriteStationPort,com.easysubway.user.application.port.out.DeleteUserFavoriteFacilityPort,com.easysubway.user.application.port.out.DeleteUserFavoriteRoutePort,com.easysubway.user.application.port.out.AnonymizeUserRouteFeedbackPort,com.easysubway.user.application.port.out.DeleteUserNotificationPreferencePort,com.easysubway.user.application.port.out.DeleteUserPushNotificationPort,com.easysubway.user.application.port.out.DeleteUserMobilityProfilePort,com.easysubway.user.application.port.out.AnonymizeUserFacilityReportPort', 'void'],
   ]);
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 18);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 13);
 });
 
 test('Backend #4 final enforcement is atomic and fail closed', () => {

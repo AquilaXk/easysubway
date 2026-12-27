@@ -1,10 +1,8 @@
 package com.easysubway.journey.bundle;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -24,9 +22,6 @@ final class RouteBundleArtifactInspector {
 		"topologySha256", "timetableSha256", "accessibilitySha256", "fareSha256", "provenanceSha256",
 		"compatibilitySha256", "serviceTimezone", "activeFrom", "freshUntil", "schemaCompatibility", "keyId", "signature");
 	private static final int MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
-	private static final ObjectMapper JSON = new ObjectMapper(com.fasterxml.jackson.core.JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
 	private RouteBundleArtifactInspector() {
 	}
@@ -51,7 +46,7 @@ final class RouteBundleArtifactInspector {
 			throw new IllegalArgumentException("route-bundle manifest exceeds maximum allowed size of 16 MiB");
 		}
 		try {
-			var manifest = JSON.readTree(strictUtf8(bytes));
+			var manifest = SharedObjectMappers.readStrictTree(strictUtf8(bytes));
 			if (manifest == null || !manifest.isObject()) throw failure(RouteBundleInspectionException.Reason.MANIFEST_SCHEMA_INVALID);
 			return manifest;
 		} catch (CharacterCodingException exception) {

@@ -1,5 +1,6 @@
 package com.easysubway.favorite.adapter.out.persistence;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.favorite.application.port.out.DeleteFavoriteRoutePort;
 import com.easysubway.favorite.application.port.out.LoadFavoriteRouteAlertTargetPort;
@@ -58,7 +59,7 @@ public class JdbcFavoriteRouteRepository implements
 	}
 
 	JdbcFavoriteRouteRepository(JdbcTemplate jdbcTemplate) {
-		this(jdbcTemplate, new ObjectMapper().findAndRegisterModules());
+		this(jdbcTemplate, SharedObjectMappers.newDefaultMapperWithModules());
 	}
 
 	JdbcFavoriteRouteRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {

@@ -15,6 +15,8 @@ import org.springframework.beans.ConversionNotSupportedException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.HttpMessageNotWritableException;
@@ -100,15 +102,13 @@ class CommonExceptionHandler {
 	}
 
 	@ExceptionHandler(AccessDeniedException.class)
-	ResponseEntity<Void> handleAccessDenied(HttpServletRequest request) {
-		CorrelationId.currentOrCreate(request);
-		return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+	ResponseEntity<ProblemDetail> handleAccessDenied(HttpServletRequest request) {
+		return problemDetail(request, HttpStatus.FORBIDDEN, "Forbidden", "접근 권한이 없습니다.");
 	}
 
 	@ExceptionHandler(AuthenticationException.class)
-	ResponseEntity<Void> handleAuthentication(HttpServletRequest request) {
-		CorrelationId.currentOrCreate(request);
-		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+	ResponseEntity<ProblemDetail> handleAuthentication(HttpServletRequest request) {
+		return problemDetail(request, HttpStatus.UNAUTHORIZED, "Unauthorized", "인증이 필요합니다.");
 	}
 
 	@ExceptionHandler({TransitDataAccessException.class, DataAccessException.class})
@@ -157,6 +157,21 @@ class CommonExceptionHandler {
 		// INTERNAL_ERROR(500)와 응답 status가 어긋나지 않도록 500만 기록한다.
 		return exception instanceof ResponseStatusException responseStatusException
 			&& responseStatusException.getStatusCode().value() == HttpStatus.INTERNAL_SERVER_ERROR.value();
+	}
+
+	private ResponseEntity<ProblemDetail> problemDetail(
+		HttpServletRequest request,
+		HttpStatus status,
+		String title,
+		String detail
+	) {
+		String correlationId = CorrelationId.currentOrCreate(request);
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+		problem.setTitle(title);
+		problem.setProperty("correlationId", correlationId);
+		return ResponseEntity.status(status)
+			.contentType(MediaType.APPLICATION_PROBLEM_JSON)
+			.body(problem);
 	}
 
 	private ResponseEntity<ApiResponse<Void>> fail(

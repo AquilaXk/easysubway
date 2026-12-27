@@ -17,6 +17,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -169,6 +171,16 @@ class ErrorContractIntegrationTest {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
 		}
 
+		@GetMapping("/api/test/error-contract/auth-denied")
+		ApiResponse<Void> authDenied() {
+			throw new BadCredentialsException("bad credentials");
+		}
+
+		@GetMapping("/api/test/error-contract/forbidden")
+		ApiResponse<Void> forbidden() {
+			throw new AccessDeniedException("forbidden");
+		}
+
 		@GetMapping("/api/test/error-contract/transit-unavailable")
 		ApiResponse<Void> transitUnavailable() {
 			throw new com.easysubway.common.error.TransitDataAccessException("DB connection timeout");
@@ -190,5 +202,35 @@ class ErrorContractIntegrationTest {
 			.andExpect(jsonPath("$.code").value("TRANSIT_DATA_UNAVAILABLE"))
 			.andExpect(jsonPath("$.message").value("마스터 데이터 저장소에 일시적인 장애가 발생했습니다."))
 			.andExpect(jsonPath("$.correlationId").isString());
+	}
+
+	@Test
+	@DisplayName("401 AuthenticationException은 RFC 9457 ProblemDetail을 반환한다")
+	void authenticationExceptionReturnsProblemDetail() throws Exception {
+		MvcResult result = mockMvc.perform(get("/api/test/error-contract/auth-denied"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(header().exists(CorrelationId.HEADER))
+			.andExpect(jsonPath("$.status").value(401))
+			.andExpect(jsonPath("$.title").value("Unauthorized"))
+			.andExpect(jsonPath("$.detail").value("인증이 필요합니다."))
+			.andExpect(jsonPath("$.correlationId").isString())
+			.andReturn();
+
+		assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+	}
+
+	@Test
+	@DisplayName("403 AccessDeniedException은 RFC 9457 ProblemDetail을 반환한다")
+	void accessDeniedExceptionReturnsProblemDetail() throws Exception {
+		MvcResult result = mockMvc.perform(get("/api/test/error-contract/forbidden"))
+			.andExpect(status().isForbidden())
+			.andExpect(header().exists(CorrelationId.HEADER))
+			.andExpect(jsonPath("$.status").value(403))
+			.andExpect(jsonPath("$.title").value("Forbidden"))
+			.andExpect(jsonPath("$.detail").value("접근 권한이 없습니다."))
+			.andExpect(jsonPath("$.correlationId").isString())
+			.andReturn();
+
+		assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
 	}
 }

@@ -1,16 +1,13 @@
 package com.easysubway.journey.adapter.in.web;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneySessionException;
 import com.easysubway.journey.application.JourneySessionService;
 import com.easysubway.journey.application.StationTimetableSearchService;
 import com.easysubway.journey.application.StationTimetableSearchService.Failure;
 import com.easysubway.journey.application.StationTimetableSearchService.FailureException;
 import com.easysubway.journey.application.StationTimetableSearchService.Selector;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,9 +36,6 @@ import org.springframework.web.bind.annotation.RestController;
 final class StationTimetableSearchController {
 	private static final Logger log = LoggerFactory.getLogger(StationTimetableSearchController.class);
 	static final String PATH = "/api/v3/station-timetables/search";
-	private static final ObjectMapper REQUEST_JSON = new ObjectMapper(JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 	private static final Pattern SESSION_TOKEN = Pattern.compile("^[A-Za-z0-9_-]+$");
 	private static final Set<String> REQUEST_FIELDS = Set.of("stationId", "lineId", "selector");
 	private static final DateTimeFormatter SEOUL_RFC3339_SECONDS = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssXXX");
@@ -119,7 +113,7 @@ final class StationTimetableSearchController {
 
 	private static StationTimetableSearchService.SearchRequest decode(byte[] bytes) {
 		try {
-			JsonNode request = REQUEST_JSON.readTree(bytes);
+			JsonNode request = SharedObjectMappers.readStrictTree(bytes);
 			if (!exact(request, REQUEST_FIELDS) || !request.path("stationId").isTextual() || !request.path("lineId").isTextual()) {
 				throw invalid();
 			}

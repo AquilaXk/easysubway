@@ -32,7 +32,7 @@ public class AdminOperatorLockoutAuthenticationProvider implements Authenticatio
 	private static final String DIRECT_CLIENT_KEY = "direct";
 	private static final int MAX_LOCKOUT_KEYS = 16_384;
 
-	private final DaoAuthenticationProvider delegate = new DaoAuthenticationProvider();
+	private final DaoAuthenticationProvider delegate;
 	private final UserDetailsService userDetailsService;
 	private final PasswordEncoder passwordEncoder;
 	private final String dummyEncodedPassword;
@@ -83,7 +83,7 @@ public class AdminOperatorLockoutAuthenticationProvider implements Authenticatio
 		this.userDetailsService = userDetailsService;
 		this.passwordEncoder = passwordEncoder;
 		this.dummyEncodedPassword = initializeDummyEncodedPassword(passwordEncoder);
-		this.delegate.setUserDetailsService(userDetailsService);
+		this.delegate = new DaoAuthenticationProvider(userDetailsService);
 		this.delegate.setPasswordEncoder(passwordEncoder);
 		this.adminIdentityRepository = adminIdentityRepository;
 		this.maxFailures = maxFailures;

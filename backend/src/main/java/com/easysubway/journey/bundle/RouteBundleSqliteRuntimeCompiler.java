@@ -381,7 +381,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	private static List<SubwayFareTable.AdditionalStep> parseAdditionalSteps(String json, String ruleId) {
 		JsonNode root;
 		try {
-			root = RouteBundleSqliteSchemaReader.JSON.readTree(json);
+			root = com.easysubway.common.json.SharedObjectMappers.readStandardTree(json);
 		} catch (IOException exception) {
 			throw new IllegalArgumentException("fare rule additional steps JSON is invalid: " + ruleId, exception);
 		}

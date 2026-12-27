@@ -1,12 +1,9 @@
 package com.easysubway.journey.adapter.in.web;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequest;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -24,9 +21,6 @@ final class JourneyProfileRequestDecoder {
 	private static final Set<String> ARRIVE_BY_FIELDS = Set.of(
 		"kind", "earliestReadyAt", "arrivalDeadline");
 	private static final Set<String> LAST_CONNECTION_FIELDS = Set.of("kind", "serviceDate");
-	private static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
 	private JourneyProfileRequestDecoder() {
 	}
@@ -34,7 +28,7 @@ final class JourneyProfileRequestDecoder {
 	static JourneyRaptorQuery decode(byte[] bytes, BooleanSupplier cancellationSignal) {
 		if (bytes == null || bytes.length == 0 || cancellationSignal == null) throw invalidRequest();
 		try {
-			JsonNode root = JSON.readTree(bytes);
+			JsonNode root = SharedObjectMappers.readStrictTree(bytes);
 			if (!hasExactFields(root, REQUEST_FIELDS)) throw invalidRequest();
 			return new JourneyRaptorQuery(
 				requireText(root, "requestId"),

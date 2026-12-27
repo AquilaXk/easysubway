@@ -1,15 +1,15 @@
 package com.easysubway.datapack.domain;
 
+import com.easysubway.common.domain.Sha256Hex;
+import com.easysubway.common.json.SharedObjectMappers;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import com.easysubway.common.domain.Sha256Hex;
 
 public record DataSourceSnapshot(
 	String snapshotId,
@@ -39,8 +39,6 @@ public record DataSourceSnapshot(
 	String governancePolicyVersion,
 	String governancePolicySha256
 ) {
-
-	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
 	public DataSourceSnapshot {
 		snapshotId = requireText(snapshotId, "snapshotId");
@@ -166,7 +164,7 @@ public record DataSourceSnapshot(
 			return null;
 		}
 		try {
-			return OBJECT_MAPPER.writeValueAsString(sortJson(OBJECT_MAPPER.readTree(trimmed)));
+			return SharedObjectMappers.writeStandardString(sortJson(SharedObjectMappers.readStandardTree(trimmed)));
 		} catch (JsonProcessingException exception) {
 			throw new InvalidDataSourceSnapshotException("diffSummaryJson must be valid JSON.");
 		}
@@ -174,7 +172,7 @@ public record DataSourceSnapshot(
 
 	private static JsonNode sortJson(JsonNode value) {
 		if (value.isObject()) {
-			var sorted = OBJECT_MAPPER.createObjectNode();
+			var sorted = SharedObjectMappers.createObjectNode();
 			var fields = new ArrayList<String>();
 			value.fieldNames().forEachRemaining(fields::add);
 			fields.sort(Comparator.naturalOrder());
@@ -184,7 +182,7 @@ public record DataSourceSnapshot(
 			return sorted;
 		}
 		if (value.isArray()) {
-			var sorted = OBJECT_MAPPER.createArrayNode();
+			var sorted = SharedObjectMappers.createArrayNode();
 			value.forEach(entry -> sorted.add(sortJson(entry)));
 			return sorted;
 		}

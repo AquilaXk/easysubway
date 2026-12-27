@@ -1,13 +1,10 @@
 package com.easysubway.journey.adapter.in.web;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneySessionException;
 import com.easysubway.journey.application.JourneySessionException.Kind;
 import com.easysubway.journey.application.JourneySessionService;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,10 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 final class JourneySessionController {
 
 	static final int DEFAULT_MAX_REQUEST_BYTES = 65536;
-
-	private static final ObjectMapper REQUEST_JSON = new ObjectMapper(JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
 	private final JourneySessionService sessionService;
 	private final int maxRequestBytes;
@@ -88,7 +81,7 @@ final class JourneySessionController {
 
 	private static JsonNode parseRequest(byte[] requestBytes) {
 		try {
-			return REQUEST_JSON.readTree(requestBytes);
+			return SharedObjectMappers.readStrictTree(requestBytes);
 		} catch (IOException exception) {
 			throw new JourneySessionException(Kind.INVALID_REQUEST);
 		}

@@ -112,7 +112,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 			if (rows.next()) throw new IllegalArgumentException("accessibility evidence must contain one row");
 			MessageDigest digest = RouteBundleSqliteSchemaReader.newSha256Digest();
 			try {
-				JsonNode root = RouteBundleSqliteSchemaReader.JSON.readTree(rawJson);
+				JsonNode root = com.easysubway.common.json.SharedObjectMappers.readStandardTree(rawJson);
 				String candidateId = root.path("candidate").path("candidateId").textValue();
 				if (!rawJson.equals(RouteBundleSqliteSchemaReader.canonical(root)) || !root.isObject()
 					|| !evaluationDigest.equals(root.path("evaluationDigest").textValue())
@@ -458,7 +458,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 		String facilityId) {
 
 		String rawSha256(MessageDigest digest) {
-			ObjectNode raw = RouteBundleSqliteSchemaReader.JSON.createObjectNode();
+			ObjectNode raw = com.easysubway.common.json.SharedObjectMappers.createObjectNode();
 			raw.put("edgeId", id);
 			raw.put("edgeType", type);
 			raw.put("fromNodeId", fromNodeId);

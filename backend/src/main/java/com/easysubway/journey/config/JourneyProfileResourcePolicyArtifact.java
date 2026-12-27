@@ -1,11 +1,9 @@
 package com.easysubway.journey.config;
 
+import com.easysubway.common.domain.Sha256Hex;
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -13,7 +11,6 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Set;
-import com.easysubway.common.domain.Sha256Hex;
 
 /** Reads one closed, digest-bound Journey profile resource-policy artifact. */
 public final class JourneyProfileResourcePolicyArtifact {
@@ -28,9 +25,6 @@ public final class JourneyProfileResourcePolicyArtifact {
 		"profileSearchDeadlineSeconds", "lastConnectionDeadlineSeconds", "pointSearchCostUnits",
 		"shortDepartureProfileCostUnits", "arriveByProfileCostUnits", "lastConnectionCostUnits",
 		"maxCostUnitsPerSession");
-	private static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
 	private JourneyProfileResourcePolicyArtifact() {
 	}
@@ -43,7 +37,7 @@ public final class JourneyProfileResourcePolicyArtifact {
 		byte[] snapshot = bytes.clone();
 		if (!expectedSha256.equals(sha256(snapshot))) throw invalidArtifact();
 		try {
-			JsonNode root = JSON.readTree(snapshot);
+			JsonNode root = SharedObjectMappers.readStrictTree(snapshot);
 			if (!hasExactFields(root)
 				|| requireInt(root, "schemaVersion") != SCHEMA_VERSION
 				|| !ARTIFACT_KIND.equals(requireText(root, "artifactKind"))) {

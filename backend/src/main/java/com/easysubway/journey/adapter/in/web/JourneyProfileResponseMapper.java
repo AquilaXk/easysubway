@@ -1,5 +1,6 @@
 package com.easysubway.journey.adapter.in.web;
 
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneyCandidate;
 import com.easysubway.journey.application.JourneyFrontierPolicyV1;
 import com.easysubway.journey.application.JourneyProfileCandidateProjectionV1;
@@ -11,7 +12,6 @@ import com.easysubway.journey.application.JourneyRaptorPruningInventoryV1;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.ServiceDayResolver;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Duration;
@@ -24,7 +24,6 @@ import java.util.Set;
 
 final class JourneyProfileResponseMapper {
 
-	private static final ObjectMapper JSON = new ObjectMapper();
 	private static final String CONTRACT_VERSION = "JOURNEY_PROFILE_V1";
 
 	private JourneyProfileResponseMapper() {
@@ -63,7 +62,7 @@ final class JourneyProfileResponseMapper {
 				profileCandidate.put("arrivalAtDestination", candidate.arrivalAtDestination().toString());
 				ArrayNode tags = profileCandidate.putArray("objectiveTags");
 				candidate.objectiveTags().forEach(tag -> tags.add(tag.name()));
-				profileCandidate.set("journey", JSON.valueToTree(JourneySearchResponseMapper.mapProfileJourney(
+				profileCandidate.set("journey", SharedObjectMappers.valueToStandardTree(JourneySearchResponseMapper.mapProfileJourney(
 					toJourney(query, candidate))));
 			}
 			projection.write(root);
@@ -108,7 +107,7 @@ final class JourneyProfileResponseMapper {
 	}
 
 	private static ObjectNode common(JourneyRaptorQuery query, JourneyProfileExecutionResult.Success success, String queryId) {
-		ObjectNode root = JSON.createObjectNode();
+		ObjectNode root = SharedObjectMappers.createObjectNode();
 		root.put("contractVersion", CONTRACT_VERSION);
 		root.put("requestId", query.requestId());
 		root.put("queryId", queryId);
@@ -144,7 +143,7 @@ final class JourneyProfileResponseMapper {
 	}
 
 	private static ObjectNode temporal(JourneyRaptorQuery.TemporalQuery query) {
-		ObjectNode node = JSON.createObjectNode();
+		ObjectNode node = SharedObjectMappers.createObjectNode();
 		switch (query) {
 			case JourneyRaptorQuery.DepartBetween value -> {
 				node.put("kind", "DEPART_BETWEEN"); node.put("earliestReadyAt", value.earliestReadyAt().toString()); node.put("latestReadyAt", value.latestReadyAt().toString());
@@ -168,7 +167,7 @@ final class JourneyProfileResponseMapper {
 			dates.add(date.toString());
 		}
 		if (dates.isEmpty()) throw invalid();
-		ArrayNode values = JSON.createArrayNode();
+		ArrayNode values = SharedObjectMappers.createArrayNode();
 		for (String date : dates) {
 			ObjectNode value = values.addObject(); value.put("serviceDate", date);
 			value.put("serviceTimezone", ServiceDayResolver.TIMEZONE); value.put("serviceDayCutoff", ServiceDayResolver.CUTOFF_LOCAL_TIME);

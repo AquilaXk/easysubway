@@ -1,8 +1,8 @@
 package com.easysubway.journey.bundle;
 
 import com.easysubway.common.domain.Sha256Hex;
+import com.easysubway.common.json.SharedObjectMappers;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.luben.zstd.ZstdInputStream;
@@ -30,7 +30,6 @@ import java.util.Set;
 final class RouteBundleSqliteSchemaReader {
 
 	private static final int SQLITE_USER_VERSION = 19;
-	static final ObjectMapper JSON = new ObjectMapper();
 	private static final DateTimeFormatter SERVICE_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 	private static final HexFormat HEX = HexFormat.of();
 
@@ -199,12 +198,12 @@ final class RouteBundleSqliteSchemaReader {
 	}
 
 	static String canonicalWithout(JsonNode node, String excludedKey) throws IOException {
-		return JSON.writeValueAsString(sortedWithout(node, excludedKey));
+		return SharedObjectMappers.writeStandardString(sortedWithout(node, excludedKey));
 	}
 
 	private static JsonNode sortedWithout(JsonNode node, String excludedKey) {
 		if (node.isObject()) {
-			ObjectNode result = JSON.createObjectNode();
+			ObjectNode result = SharedObjectMappers.createObjectNode();
 			var names = new ArrayList<String>();
 			node.fieldNames().forEachRemaining(name -> {
 				if (!name.equals(excludedKey)) {
@@ -218,7 +217,7 @@ final class RouteBundleSqliteSchemaReader {
 			return result;
 		}
 		if (node.isArray()) {
-			ArrayNode result = JSON.createArrayNode();
+			ArrayNode result = SharedObjectMappers.createArrayNode();
 			node.forEach(value -> result.add(sortedWithout(value, null)));
 			return result;
 		}

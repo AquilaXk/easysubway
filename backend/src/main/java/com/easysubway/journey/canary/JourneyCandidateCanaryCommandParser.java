@@ -1,15 +1,12 @@
 package com.easysubway.journey.canary;
 
+import com.easysubway.common.domain.Sha256Hex;
+import com.easysubway.common.json.SharedObjectMappers;
 import com.easysubway.journey.application.JourneyRequest;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
-import com.easysubway.common.domain.Sha256Hex;
 
 public final class JourneyCandidateCanaryCommandParser {
 
@@ -31,16 +28,13 @@ public final class JourneyCandidateCanaryCommandParser {
 		"constraintMode",
 		"maxTransfers",
 		"alternativeCount");
-	private static final ObjectMapper REQUEST_JSON = new ObjectMapper(JsonFactory.builder()
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
 	public Command parse(byte[] requestBytes) {
 		if (requestBytes == null || requestBytes.length == 0 || requestBytes.length > MAX_REQUEST_BYTES) {
 			throw invalidRequest();
 		}
 		try {
-			JsonNode request = REQUEST_JSON.readTree(requestBytes);
+			JsonNode request = SharedObjectMappers.readStrictTree(requestBytes);
 			if (!hasExactFields(request)
 				|| !request.path("schemaVersion").isInt()
 				|| request.path("schemaVersion").intValue() != SCHEMA_VERSION
