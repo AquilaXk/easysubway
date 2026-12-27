@@ -46,9 +46,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24.19.0"
+      - uses: ./.github/actions/setup-node-pinned
       - name: Record source fetch attempts for the job summary
         run: |
           # 원천 수집기가 시도마다 JSON 한 줄(원천 id·호스트·결과·오류 코드·소요)을 이 파일에 덧붙인다. URL·serviceKey·헤더는 기록하지 않는다.

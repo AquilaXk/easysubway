@@ -69,10 +69,8 @@ jobs:
           fetch-depth: 0
 
       - name: Data Pack Release / Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          # #979: fixture 파생(apply-itx-topology --derive-fixture)은 SQLite 버전에 묶인 바이트를 만든다. CI와 같은 런타임으로 고정한다.
-          node-version: "24.19.0"
+        # #979: fixture 파생(apply-itx-topology --derive-fixture)은 SQLite 버전에 묶인 바이트를 만든다. .nvmrc 단일 정본으로 CI와 같은 런타임을 고정한다.
+        uses: ./.github/actions/setup-node-pinned
 
       - name: Data Pack Release / Configure temp directories
         run: |

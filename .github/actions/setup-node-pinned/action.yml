@@ -1,0 +1,22 @@
+name: Set up pinned Node.js
+description: Sets up Node.js from the repository .nvmrc single source of truth using a commit-pinned actions/setup-node.
+
+inputs:
+  cache:
+    description: Optional package manager cache (for example npm).
+    required: false
+    default: ""
+  cache-dependency-path:
+    description: Optional lockfile path used with cache.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js from .nvmrc
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version-file: .nvmrc
+        cache: ${{ inputs.cache }}
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}

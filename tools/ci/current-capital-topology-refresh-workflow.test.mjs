@@ -68,8 +68,7 @@ test("topology refresh workflow is a pinned, main-only, direct-to-main solo auto
   assert.match(yml, /cron: "47 \*\/6 \* \* \*"/);
   assert.match(yml, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\)/);
   assert.match(yml, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
-  assert.match(yml, /actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1/);
-  assert.match(yml, /node-version: "24\.19\.0"/);
+  assert.match(yml, /uses:\s*\.\/\.github\/actions\/setup-node-pinned/);
   assert.match(yml, /\n    permissions:\n      actions: read\n      contents: write\n/);
   assert.match(yml, /cancel-in-progress: false/);
   assert.match(yml, /persist-credentials: false/);

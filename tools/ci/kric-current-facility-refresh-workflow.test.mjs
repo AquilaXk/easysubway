@@ -42,9 +42,7 @@ test("KRIC refresh workflow has one scheduled, fail-closed, direct-to-main solo 
     "fetch-depth": "0",
     "persist-credentials": "false",
   });
-  assert.deepEqual(kricStep("Set up Node.js").with, {
-    "node-version": "24.19.0",
-  });
+  assert.equal(kricStep("Set up Node.js").uses, "./.github/actions/setup-node-pinned");
   assert.equal(job.environment, "datapack-release-check");
   assert.equal(job.if, "${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}");
   assert.match(yml, /decide-current-kric-facility-refresh\.mjs/);

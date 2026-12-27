@@ -335,8 +335,7 @@ function assertPinnedFixtureJob(job, timeoutMinutes = 30) {
     stage.indexOf('[[ "${actual_sha256}" == "${expected_sha256}" ]]') < stage.indexOf("cp -a "),
     "각 job은 fixture 검증 뒤에만 stage해야 함",
   );
-  assert.match(node, /uses:\s*actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1/);
-  assert.match(node, /node-version:\s*"24\.19\.0"/);
+  assert.match(node, /uses:\s*\.\/\.github\/actions\/setup-node-pinned/);
 }
 
 test("CI는 browser-dependent required tests 전에 pinned Chrome runtime을 제공한다", () => {
@@ -567,7 +566,7 @@ test("Data Pack Release도 deterministic-release 전에 같은 방식으로 파�
     "Data Pack Release / Validate ITX-청춘 coverage contract",
   ]);
   const node = namedWorkflowStep(release, "Data Pack Release / Set up Node.js");
-  assert.match(node, /node-version: "24\.19\.0"/);
+  assert.match(node, /uses:\s*\.\/\.github\/actions\/setup-node-pinned/);
 });
 
 // #980 F6: 고정 fixture 커밋은 mobile 레포의 태그가 붙들고 있다. 태그가 지워지거나 옮겨지면 모든 required job의 checkout이 불투명하게 실패하므로,

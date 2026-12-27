@@ -15,10 +15,11 @@ test("Source Snapshots Ledger Compaction 워크플로는 주간 스케줄·최�
   assert.match(yml, /\nconcurrency:\n  group: source-snapshots-ledger-compaction-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false\n/u);
   assert.match(yml, /\n    if: \$\{\{ github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\) \}\}\n/u);
   assert.match(yml, /\n          fetch-depth: 0\n          persist-credentials: false\n/u);
-  assert.match(yml, /\n          node-version: "24\.19\.0"\n/u);
+  assert.match(yml, /\n      - uses: \.\/\.github\/actions\/setup-node-pinned\n/u);
   const usesLines = [...yml.matchAll(/uses:\s*([^\s]+)/gu)].map((m) => m[1]);
   assert.ok(usesLines.length >= 3);
   for (const ref of usesLines) {
+    if (ref.startsWith("./.github/actions/")) continue;
     assert.match(ref, /@[a-f0-9]{40}$/u, `외부 action은 40자 SHA로 고정해야 한다: ${ref}`);
   }
   assert.doesNotMatch(yml, /\bissues:\s*write\b|\bpull-requests:\s*write\b/u);

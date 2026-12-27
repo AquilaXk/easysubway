@@ -121,9 +121,7 @@ jobs:
           cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24.19.0"
+        uses: ./.github/actions/setup-node-pinned
       - name: Derive ITX-청춘 topology into the staged Mobile fixture
         shell: bash
         run: |
@@ -282,9 +280,7 @@ jobs:
           cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24.19.0"
+        uses: ./.github/actions/setup-node-pinned
       - name: Derive ITX-청춘 topology into the staged Mobile fixture
         shell: bash
         run: |
@@ -384,9 +380,7 @@ jobs:
           cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24.19.0"
+        uses: ./.github/actions/setup-node-pinned
       - name: Derive ITX-청춘 topology into the staged Mobile fixture
         shell: bash
         run: |
@@ -486,9 +480,7 @@ jobs:
           cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24.19.0"
+        uses: ./.github/actions/setup-node-pinned
       - name: Derive ITX-청춘 topology into the staged Mobile fixture
         shell: bash
         run: |
@@ -588,9 +580,7 @@ jobs:
           cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24.19.0"
+        uses: ./.github/actions/setup-node-pinned
       - name: Derive ITX-청춘 topology into the staged Mobile fixture
         shell: bash
         run: |

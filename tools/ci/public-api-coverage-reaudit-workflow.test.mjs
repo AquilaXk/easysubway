@@ -93,6 +93,7 @@ test("시도별 계측 요약과 증거 artifact 업로드는 always()로 돌고
 test("모든 uses 액션은 40자 SHA로 고정하고 run 스크립트에 표현식을 직접 넣지 않는다 (#3036 7-47)", () => {
   assertNoExpressionInRunScripts({ job, steps, file: FILE });
   for (const item of job.steps.filter(({ uses }) => uses !== null)) {
+    if (item.uses.startsWith("./.github/actions/")) continue;
     assert.match(item.uses, /@[0-9a-f]{40}$/u, item.uses);
   }
 });
