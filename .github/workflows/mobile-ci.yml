@@ -291,6 +291,7 @@ jobs:
             tools/ci/mobile-golden-parity.test.mjs \
             tools/ci/mobile-gradle-ci.test.mjs \
             tools/ci/mobile-host-test-parity.test.mjs \
+            tools/ci/mobile-home-widget-release-gate.test.mjs \
             tools/ci/mobile-native-integration-workflow.test.mjs \
             tools/ci/mobile-sonarcloud-workflow.test.mjs \
             tools/ci/mobile-root-import-ratchet.test.mjs \

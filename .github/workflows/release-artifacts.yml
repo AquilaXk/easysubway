@@ -429,6 +429,7 @@ jobs:
             --dart-define=EASYSUBWAY_SECURITY_EMAIL="${EASYSUBWAY_SECURITY_EMAIL}" \
             --dart-define=EASYSUBWAY_KAKAO_MAP_NATIVE_APP_KEY="${EASYSUBWAY_KAKAO_MAP_NATIVE_APP_KEY}" \
             --dart-define=EASYSUBWAY_ENABLE_PUSH_NOTIFICATIONS=false
+          ../../tools/mobile/run-home-widget-regression-gate.sh
 
       - name: Android Release Artifact / Collect release outputs
         if: ${{ env.EASYSUBWAY_RELEASE_ARTIFACTS_SKIP_BUILD != 'true' }}
@@ -662,6 +663,7 @@ jobs:
             --dart-define=EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED=true \
             --dart-define=EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER="${EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER}" \
             --dart-define=EASYSUBWAY_ENABLE_PUSH_NOTIFICATIONS=false
+          ../../tools/mobile/run-home-widget-regression-gate.sh
 
       - name: Android Production RC Artifact / Collect production metadata
         working-directory: apps/mobile
@@ -1230,6 +1232,7 @@ jobs:
           flutter build appbundle --release \
             --target-platform=android-arm,android-arm64 \
             "${defines[@]}"
+          ../../tools/mobile/run-home-widget-regression-gate.sh
           ../../tools/mobile/check-android-aab-16kb-page-size.sh \
             --aab build/app/outputs/bundle/release/app-release.aab \
             --android-project android \
