@@ -8,6 +8,11 @@ kind: Kustomization
 resources:
   - ../../base
 
+components:
+  # Live production Alertmanager already receives its active receiver config from the
+  # cluster Secret alertmanager-receiver-config; mount the Secret instead of the null receiver.
+  - ../../components/alertmanager-secret-receiver
+
 labels:
   - pairs:
       easysubway.io/topology-profile: single-node

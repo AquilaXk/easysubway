@@ -1,7 +1,8 @@
 # Creation rules for age-encrypted Kubernetes Secret manifests.
 # Only Secret data/stringData values are encrypted; metadata and key names stay readable for diff/CI checks.
-# Replace the recipient public key below with the operator's real age public key (age1...) before encrypting secrets.
+# Operator age recipient (classic X25519 for Flux SOPS decryption). The matching private identity is kept offline
+# outside Git and injected once as Secret flux-system/sops-age (key: age.agekey) during bootstrap.
 creation_rules:
   - path_regex: ^infra/gitops/secrets/.*\.sops\.ya?ml$
     encrypted_regex: ^(data|stringData)$
-    age: age1replacewithoperatorpublickeybeforeencryptingrealclustersecrets00
+    age: age1khzhec63vkljwf92t7a0umyytu0r44fltc36kpxh5388qwm7yafqzmcval

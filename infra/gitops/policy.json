@@ -40,6 +40,10 @@
     "policy": "age-encrypted-manifests-only-no-plaintext-in-git",
     "creationRules": "infra/gitops/.sops.yaml",
     "templatesDir": "infra/gitops/secrets/templates",
+    "committedSecretManifests": [
+      "infra/gitops/secrets/backend-env.sops.yaml",
+      "infra/gitops/secrets/ghcr-pull-secret.sops.yaml"
+    ],
     "clusterDecryptionKeySecret": {
       "namespace": "flux-system",
       "name": "sops-age",
@@ -89,8 +93,9 @@
     "legacyDeployPathPreserved": "tools/deploy/homeserver-k8s-deploy.sh and .github/workflows/homeserver-deploy.yml remain untouched until operator approves production cutover.",
     "requiredPreCutoverChecks": [
       "Verify existing live PVC storageClassName matches declarative manifest before first apply to avoid immutable field rejection.",
-      "Ensure existing Secrets (data-credentials, object-storage-credentials, edge-secrets, backend-env) exist or are committed in age-encrypted form before enabling ks-workloads.",
+      "Ensure cluster-only Secrets not committed to Git (data-credentials, object-storage-credentials, edge-secrets, alertmanager-receiver-config) already exist before enabling ks-workloads; backend-env and ghcr-pull-secret are committed in age-encrypted form.",
       "Verify Journey V3 auto-activation on startup with current valid bundle descriptor before disabling push-based activation script."
-    ]
+    ],
+    "initialTransitionRollout": "One rollout of backend and alertmanager during initial cutover is allowed while backend envFrom switches to backend-env and Alertmanager mounts alertmanager-receiver-config."
   }
 }
