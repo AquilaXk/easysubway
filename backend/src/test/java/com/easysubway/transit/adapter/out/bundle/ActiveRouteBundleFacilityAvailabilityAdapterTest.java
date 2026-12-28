@@ -9,6 +9,9 @@ import com.easysubway.journey.application.ActiveJourneySnapshotPort;
 import com.easysubway.journey.application.FacilityAvailabilityView;
 import com.easysubway.journey.application.FacilityStatusUnavailableException;
 import com.easysubway.journey.application.JourneyAlternatives;
+import com.easysubway.journey.application.JourneyProfileRaptorPort;
+import com.easysubway.journey.application.JourneyProfileResourcePolicy;
+import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.journey.bundle.ActiveRouteBundleSnapshot;
@@ -17,6 +20,7 @@ import com.easysubway.journey.bundle.RouteBundleActivationRegistry;
 import com.easysubway.journey.bundle.RouteBundleFacilityCatalog;
 import com.easysubway.journey.bundle.RouteBundleRuntimeView;
 import com.easysubway.journey.bundle.RouteBundleSqliteRuntimeCompiler;
+import com.easysubway.route.application.service.JourneyProfileRaptorAdapter;
 import com.easysubway.route.application.service.JourneyRaptorAdapter;
 import com.easysubway.route.application.service.RaptorRouteBundleRuntimeView;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspacePool;
@@ -236,6 +240,91 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 			.isEqualTo(new JourneyAlternatives.StairFreeAlternative(
 				JourneyAlternatives.StairFreeStatus.NOT_FOUND,
 				JourneyAlternatives.FacilityStatus.APPLIED));
+	}
+
+	@Test
+	void profileQueriesDetourAroundOutOfServiceElevatorAndFailClosedWhenFeedIsStale() throws Exception {
+		RaptorRouteBundleRuntimeView runtime = compileRealBundle();
+		var clock = new MutableClock(DEPARTURE);
+		var registry = activatedRegistry(clock, runtime);
+		var statusStore = mock(FacilityOperationalStatusStore.class);
+		Instant heartbeat = DEPARTURE.minusSeconds(15);
+		when(statusStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
+			.thenReturn(Optional.of(heartbeat));
+
+		var adapter = new ActiveRouteBundleFacilityAvailabilityAdapter(registry, statusStore);
+		var profile = new JourneyProfileRaptorAdapter(ScanWorkspacePool.shared(), adapter, true, clock);
+		var captured = snapshot(runtime);
+		var limits = profilePolicy().profilePlanningLimits();
+		var departBetween = profileQuery(
+			new JourneyRaptorQuery.DepartBetween(DEPARTURE, DEPARTURE.plusSeconds(60)),
+			JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE);
+
+		// 1) 두 엘리베이터 모두 정상이면 빠른 환승 엘리베이터(60s)로 10:15 열차 -> 10:25 도착
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OPERATING,
+				FacilityStatusSource.SEOUL_METRO_FEED, "M", heartbeat, heartbeat),
+			new FacilityOperationalStatus(ALT_ELEVATOR_ID, FacilityOperationalState.OPERATING,
+				FacilityStatusSource.SEOUL_METRO_FEED, "M", heartbeat, heartbeat)));
+		var normalArrivals = profileArrivals(profile.plan(departBetween, captured, null, limits));
+		assertThat(normalArrivals).contains(Instant.parse("2026-08-12T01:25:00Z"));
+
+		// 2) 실시간 피드가 빠른 엘리베이터를 OUT_OF_SERVICE로 보고하면 대체 엘리베이터(240s)로 우회해 10:30 도착
+		adapter.invalidateCache();
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat),
+			new FacilityOperationalStatus(ALT_ELEVATOR_ID, FacilityOperationalState.OPERATING,
+				FacilityStatusSource.SEOUL_METRO_FEED, "M", heartbeat, heartbeat)));
+		var detourArrivals = profileArrivals(profile.plan(departBetween, captured, null, limits));
+		assertThat(detourArrivals).isNotEmpty().allMatch(
+			arrival -> arrival.equals(Instant.parse("2026-08-12T01:30:00Z")));
+
+		// 3) 대체 엘리베이터까지 관리자 확인 OUT_OF_SERVICE면 무단차 프로필은 경로를 찾지 못한다.
+		adapter.invalidateCache();
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat),
+			new FacilityOperationalStatus(ALT_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.ADMIN_VERIFIED, null, heartbeat, heartbeat)));
+		assertThat(profileArrivals(profile.plan(departBetween, captured, null, limits))).isEmpty();
+
+		// 4) 피드 심장박동이 5분을 넘기면 required=true 무단차 프로필은 명시적으로 거절한다.
+		when(statusStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
+			.thenReturn(Optional.of(DEPARTURE.minusSeconds(301)));
+		adapter.invalidateCache();
+		assertThatThrownBy(() -> profile.plan(departBetween, captured, null, limits))
+			.isInstanceOf(FacilityStatusUnavailableException.class)
+			.hasMessageContaining("FACILITY_STATUS_UNAVAILABLE");
+	}
+
+	private static List<Instant> profileArrivals(JourneyProfileRaptorPort.PlanningResult result) {
+		var plan = (JourneyProfileRaptorPort.DepartureWindowPlan)
+			((JourneyProfileRaptorPort.PlanningResult.Planned) result).temporalPlan();
+		return plan.points().stream()
+			.flatMap(point -> point.itineraries().stream())
+			.map(JourneyProfileRaptorPort.Itinerary::plannedArrivalAtDestination)
+			.toList();
+	}
+
+	private static JourneyRaptorQuery profileQuery(
+		JourneyRaptorQuery.TemporalQuery temporalQuery,
+		JourneyRequest.ConstraintMode constraintMode
+	) {
+		return new JourneyRaptorQuery(
+			REQUEST_ID, "station-a", "station-c", temporalQuery,
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE,
+			constraintMode, 2, 1, () -> false);
+	}
+
+	private static JourneyProfileResourcePolicy profilePolicy() {
+		return new JourneyProfileResourcePolicy(
+			new JourneyProfileResourcePolicy.Identity("test-profile", "1.0.0", "b".repeat(64)),
+			Duration.ofHours(2), 2, 100_000L, 32, 32, 32,
+			Duration.ofMinutes(5), Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1),
+			1, 1, 1, 1, 4);
 	}
 
 	@Test
