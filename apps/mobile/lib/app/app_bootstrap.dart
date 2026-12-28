@@ -29,6 +29,7 @@ import 'app_endpoints.dart';
 import 'app_dependencies.dart';
 import '../core/l10n/app_locale_preference.dart';
 import '../core/l10n/drift_app_locale_preference_store.dart';
+import '../core/perf/easy_subway_perf.dart';
 
 typedef DataPackUpdateRunner =
     Future<void> Function({
@@ -87,15 +88,27 @@ class AppBootstrap {
     required bool enablePushNotifications,
   }) async {
     final supportDirectory =
-        databaseDirectory ?? await getApplicationSupportDirectory();
+        databaseDirectory ??
+        await easySubwayStartupTracker.measureAsync<Directory>(
+          'bootstrap.support_dir',
+          getApplicationSupportDirectory,
+        );
     final userDatabaseDirectory = Directory(
       p.join(supportDirectory.path, 'user'),
     );
-    final userDatabase = await UserDatabaseOpener(
-      databaseDirectory: userDatabaseDirectory,
-    ).open();
+    final userDatabase = await easySubwayStartupTracker.measureAsync(
+      'bootstrap.user_db',
+      () => UserDatabaseOpener(databaseDirectory: userDatabaseDirectory).open(),
+    );
     final emergencyOverrideRepository = EmergencyOverrideRepository(
       userDatabase: userDatabase,
+    );
+    final localePreferenceStore = DriftAppLocalePreferenceStore(
+      userDatabase: userDatabase,
+    );
+    // user.db의 언어 설정 읽기는 catalog DB 열기와 독립이므로 병렬 시작한다.
+    final initialLocaleModeFuture = _readInitialLocaleModeSafely(
+      localePreferenceStore,
     );
 
     Future<void>? dataPackUpdate;
@@ -106,16 +119,23 @@ class AppBootstrap {
         assetBundle: assetBundle ?? rootBundle,
         emergencyOverrideRepository: emergencyOverrideRepository,
       );
-      final catalogDatabase = await catalogDatabaseOpener.open();
+      final catalogDatabase = await easySubwayStartupTracker.measureAsync(
+        'bootstrap.catalog_db',
+        catalogDatabaseOpener.open,
+      );
       final catalogDatabaseHandle = CatalogDatabaseHandle(
         catalogDatabase,
         generation: catalogDatabaseOpener.openedGeneration ?? 0,
         artifactIdentity: catalogDatabaseOpener.openedArtifactIdentity,
       );
-      final bundledDataPackFreshness =
-          catalogDatabaseOpener.openedBundledDataPack
-          ? await BundledDataPackFreshness.read(supportDirectory)
-          : await _installedDataPackFreshness(userDatabase);
+      final bundledDataPackFreshness = await easySubwayStartupTracker
+          .measureAsync(
+            'bootstrap.freshness',
+            () async => catalogDatabaseOpener.openedBundledDataPack
+                ? catalogDatabaseOpener.openedBundledDataPackFreshness ??
+                      await BundledDataPackFreshness.read(supportDirectory)
+                : await _installedDataPackFreshness(userDatabase),
+          );
       final dependencies = AppDependencies.resolve(
         repository: repository,
         reportRepository: reportRepository,
@@ -178,19 +198,7 @@ class AppBootstrap {
       // 원자 교체해 재시작 없이 새 데이터팩을 즉시 활성화한다.
       dataPackUpdate = trackDataPackUpdate(UpdateTrigger.appStart);
 
-      final localePreferenceStore = DriftAppLocalePreferenceStore(
-        userDatabase: userDatabase,
-      );
-      var initialLocaleMode = AppLocaleMode.system;
-      try {
-        initialLocaleMode = await localePreferenceStore.readMode();
-      } catch (error, stackTrace) {
-        reportMobileError(
-          error,
-          stackTrace,
-          context: '저장된 앱 언어 설정을 읽지 못해 시스템 언어 따르기로 시작합니다.',
-        );
-      }
+      final initialLocaleMode = await initialLocaleModeFuture;
 
       return AppBootstrap(
         dependencies: dependencies,
@@ -213,9 +221,28 @@ class AppBootstrap {
         },
       );
     } catch (error, stackTrace) {
+      await initialLocaleModeFuture;
       await dataPackUpdate;
       await userDatabase.close();
       Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+
+  static Future<AppLocaleMode> _readInitialLocaleModeSafely(
+    AppLocalePreferenceStore store,
+  ) async {
+    try {
+      return await easySubwayStartupTracker.measureAsync(
+        'bootstrap.locale',
+        store.readMode,
+      );
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '저장된 앱 언어 설정을 읽지 못해 시스템 언어 따르기로 시작합니다.',
+      );
+      return AppLocaleMode.system;
     }
   }
 

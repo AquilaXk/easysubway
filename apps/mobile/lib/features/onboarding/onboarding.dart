@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../accessible_design.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/perf/easy_subway_perf.dart';
 import '../../core/ui/app_svg_icon.dart';
 import '../../core/ui/selectable_option_row.dart';
 import '../../design_tokens.dart';
@@ -215,6 +216,13 @@ class _StartScreenState extends State<StartScreen>
         curve: const Interval(0.5, 1.0, curve: Curves.easeOut),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        easySubwayStartupTracker.recordFirstInfoDisplayedOnce(
+          surface: 'onboarding_start',
+        );
+      }
+    });
   }
 
   @override

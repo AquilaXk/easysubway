@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/perf/easy_subway_perf.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../realtime/realtime_repository.dart';
@@ -377,6 +378,23 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     if (_ownerNodesByRegion == null) {
       unawaited(_loadOwnerNodes());
     }
+    _scheduleFirstInfoDisplayedMark();
+  }
+
+  void _scheduleFirstInfoDisplayedMark() {
+    if (!easySubwayStartupTracker.isEnabled ||
+        easySubwayStartupTracker.hasFirstInfoDisplayed ||
+        widget.data.stations.isEmpty) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.data.stations.isEmpty) {
+        return;
+      }
+      easySubwayStartupTracker.recordFirstInfoDisplayedOnce(
+        surface: 'route_map',
+      );
+    });
   }
 
   Future<void> _loadAttributionText() async {

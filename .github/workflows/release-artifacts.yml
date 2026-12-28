@@ -405,6 +405,9 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
+          node ../../tools/mobile/check-cold-start-budget.mjs verify-policy \
+            --policy release/cold-start-budget.json
+          flutter test --no-pub test/core/perf/cold_start_budget_test.dart
           ../../tools/mobile/validate-release-dart-defines.sh \
             --dart-define=EASYSUBWAY_API_BASE_URL="${DEPLOY_PUBLIC_API_BASE_URL}" \
             --dart-define=EASYSUBWAY_TERMS_OF_SERVICE_URL="${EASYSUBWAY_TERMS_OF_SERVICE_URL}" \
@@ -621,6 +624,9 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
+          node ../../tools/mobile/check-cold-start-budget.mjs verify-policy \
+            --policy release/cold-start-budget.json
+          flutter test --no-pub test/core/perf/cold_start_budget_test.dart
           ../../tools/mobile/validate-release-dart-defines.sh \
             --dart-define=EASYSUBWAY_API_BASE_URL="${DEPLOY_PUBLIC_API_BASE_URL}" \
             --dart-define=EASYSUBWAY_TERMS_OF_SERVICE_URL="${EASYSUBWAY_TERMS_OF_SERVICE_URL}" \

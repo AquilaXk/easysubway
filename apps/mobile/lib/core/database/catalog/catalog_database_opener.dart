@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../../datapack/atomic_file_replace.dart';
+import '../../datapack/bundled_data_pack_freshness.dart';
 import '../../datapack/data_pack_file_integrity.dart';
 import '../../datapack/data_pack_index.dart';
 import '../../datapack/data_pack_update_state.dart';
@@ -39,6 +40,7 @@ class CatalogDatabaseOpener {
   String _openedArtifactIdentity = '';
   int? _openedGeneration;
   String? _openedExpectedSha256;
+  BundledDataPackFreshness? _openedBundledDataPackFreshness;
   int _quickCheckCount = 0;
   int _sha256Count = 0;
 
@@ -46,6 +48,8 @@ class CatalogDatabaseOpener {
   bool get openedWithFastOpenStamp => _openedWithFastOpenStamp;
   String get openedArtifactIdentity => _openedArtifactIdentity;
   int? get openedGeneration => _openedGeneration;
+  BundledDataPackFreshness? get openedBundledDataPackFreshness =>
+      _openedBundledDataPackFreshness;
 
   @visibleForTesting
   int get debugQuickCheckCount => _quickCheckCount;
@@ -59,6 +63,7 @@ class CatalogDatabaseOpener {
     _openedArtifactIdentity = '';
     _openedGeneration = null;
     _openedExpectedSha256 = null;
+    _openedBundledDataPackFreshness = null;
     _quickCheckCount = 0;
     _sha256Count = 0;
     final installedDatabase = await _openInstalledCurrentDataPack();
@@ -100,9 +105,21 @@ class CatalogDatabaseOpener {
     if (!targetFile.existsSync()) {
       throw StateError('Bundled nationwide catalog database is missing.');
     }
+    String? bundledSqliteSha256(DataPackIndex packIndex) {
+      for (final entry in packIndex.packs) {
+        if (entry.id == 'nationwide') {
+          return entry.sqliteSha256;
+        }
+      }
+      return null;
+    }
+
     CatalogDatabase database;
     try {
-      database = await _openVerifiedBundledCatalogDatabase(targetFile);
+      database = await _openVerifiedBundledCatalogDatabase(
+        targetFile,
+        expectedBundledSqliteSha256: bundledSqliteSha256(index),
+      );
     } on Object {
       if (!_openedWithFastOpenStamp) {
         rethrow;
@@ -115,19 +132,38 @@ class CatalogDatabaseOpener {
         datapackDirectory,
         allowFastOpenStamp: false,
       );
-      database = await _openVerifiedBundledCatalogDatabase(targetFile);
+      database = await _openVerifiedBundledCatalogDatabase(
+        targetFile,
+        expectedBundledSqliteSha256: bundledSqliteSha256(index),
+      );
     }
-    await _writeBundledFreshness(datapackDirectory, index);
+    _openedBundledDataPackFreshness = await _writeBundledFreshness(
+      datapackDirectory,
+      index,
+    );
     _openedBundledDataPack = true;
     _openedArtifactIdentity = p.normalize(targetFile.absolute.path);
     return database;
   }
 
   Future<CatalogDatabase> _openVerifiedBundledCatalogDatabase(
-    File targetFile,
-  ) async {
+    File targetFile, {
+    String? expectedBundledSqliteSha256,
+  }) async {
     final database = CatalogDatabase.file(targetFile);
     try {
+      if (_openedWithFastOpenStamp) {
+        // fast-open 스탬프가 schemaVersion·파일 stat·원본 번들 SHA-256을 이미 검증했다.
+        // O(1) 존재 확인과 마이그레이션 미실행만 확인하고 이상 시 예외를 던져
+        // 호출자의 Fail-Closed 재검증·재압축해제 폴백으로 넘긴다.
+        final probe = await database
+            .customSelect('SELECT 1 AS ok FROM stations LIMIT 1')
+            .getSingleOrNull();
+        if (probe == null || database.didRunSchemaMigration) {
+          throw StateError('Bundled catalog fast-open verification failed.');
+        }
+        return database;
+      }
       // 번들 경로도 설치 경로와 같은 구제를 거친다(#2527). 번들 팩은 마지막 대안이라
       // 거부할 상위 팩이 없으므로 구제만 하고 강등 판정은 하지 않는다.
       final rescuePlan = await database.rescueMissingCatalogTables();
@@ -137,9 +173,18 @@ class CatalogDatabaseOpener {
       if (stationCountRow.read<int>('count') <= 0) {
         throw StateError('Bundled catalog database contains no stations.');
       }
-      if (rescuePlan.hasRescuableMissingTables ||
-          database.didRunSchemaMigration) {
+      if (rescuePlan.hasRescuableMissingTables) {
         await deletePackVerificationStamp(targetFile);
+      } else if (database.didRunSchemaMigration &&
+          expectedBundledSqliteSha256 != null) {
+        // 정상 스키마 마이그레이션(예: 번들 user_version 19 → 앱 20)은 앱 자신이
+        // 파일을 업그레이드한 결과다. 최종 파일 stat과 원본 번들 sqliteSha256으로
+        // 스탬프를 갱신해 다음 콜드 스타트마다 62MB 재압축해제가 반복되지 않게 한다.
+        // 번들 교체 시 expectedBundledSqliteSha256이 달라져 자동 무효화된다.
+        await _writeVerificationStampSafely(
+          file: targetFile,
+          expectedSha256: expectedBundledSqliteSha256,
+        );
       }
       return database;
     } on Object {
@@ -665,28 +710,44 @@ class CatalogDatabaseOpener {
     }
   }
 
-  Future<void> _writeBundledFreshness(
+  Future<BundledDataPackFreshness> _writeBundledFreshness(
     Directory datapackDirectory,
     DataPackIndex index,
   ) async {
+    final evaluationAt = _now().toUtc();
     final freshness = evaluateDataPackFreshness(
-      evaluationAt: _now().toUtc(),
+      evaluationAt: evaluationAt,
       freshnessExpiresAt: index.freshnessExpiresAt,
     );
     final stale = freshness == DataPackFreshnessState.stale;
+    final model = BundledDataPackFreshness(
+      status: stale ? 'STALE' : 'FRESH',
+      freshnessExpiresAt: index.freshnessExpiresAt.toUtc(),
+      reasonCode: stale ? 'BUNDLED_PACK_EXPIRED' : 'NONE',
+      labelKo: stale ? BundledDataPackFreshness.staleLabelKo : '',
+    );
+    final payload =
+        '${jsonEncode({'status': model.status, 'freshnessExpiresAt': index.freshnessExpiresAt.toIso8601String(), 'reasonCode': model.reasonCode, 'labelKo': model.labelKo})}\n';
     final target = File(
       p.join(datapackDirectory.path, 'bundled-freshness.json'),
     );
+    if (target.existsSync()) {
+      try {
+        if (await target.readAsString() == payload) {
+          return model;
+        }
+      } on FileSystemException {
+        // 읽기 실패 시 새로 원자 교체해 복구한다.
+      }
+    }
     final temporary = File('${target.path}.${uniqueTempToken()}.installing');
     try {
-      await temporary.writeAsString(
-        '${jsonEncode({'status': stale ? 'STALE' : 'FRESH', 'freshnessExpiresAt': index.freshnessExpiresAt.toIso8601String(), 'reasonCode': stale ? 'BUNDLED_PACK_EXPIRED' : 'NONE', 'labelKo': stale ? '저장된 데이터 기준 · 갱신 필요' : ''})}\n',
-        flush: true,
-      );
+      await temporary.writeAsString(payload, flush: true);
       await _replaceFile(temporary, target);
     } finally {
       await _deleteIfExists(temporary);
     }
+    return model;
   }
 
   Future<void> _replaceFile(File temporary, File target) async {

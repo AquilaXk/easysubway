@@ -27,7 +27,9 @@ Options:
                             com.easysubway.easysubway_mobile.MainActivity
                             (축약 .MainActivity 는 Error type 3 이므로 FQN 필수).
   --adb <path>              adb executable. Defaults to $ADB or PATH lookup.
-  --cold-start-iterations N Cold start 반복 측정 횟수. Defaults to 3.
+  --cold-start-iterations N Cold start 반복 측정 횟수. Defaults to 5 (min 5).
+  --budget-policy <path>    Cold start 상한 정책 JSON. Defaults to
+                            apps/mobile/release/cold-start-budget.json.
   --region-target <name>    지역 전환 목표 권역 (메뉴 셀 텍스트). Defaults to 부산.
   --settle-seconds <sec>    각 단계 안착 대기. Defaults to 4.
   -h, --help                Show this help.
@@ -39,10 +41,13 @@ ARTIFACT_DIR=""
 PACKAGE="com.easysubway.app"
 ACTIVITY="com.easysubway.easysubway_mobile.MainActivity"
 ADB="${ADB:-}"
-COLD_START_ITERATIONS=3
+COLD_START_ITERATIONS=5
 REGION_TARGET="부산"
 SETTLE_SECONDS=4
 ONBOARDING_MAX_STEPS=8
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+BUDGET_POLICY="$REPO_ROOT/apps/mobile/release/cold-start-budget.json"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -52,6 +57,7 @@ while [[ $# -gt 0 ]]; do
     --activity) ACTIVITY="${2:-}"; shift 2 ;;
     --adb) ADB="${2:-}"; shift 2 ;;
     --cold-start-iterations) COLD_START_ITERATIONS="${2:-}"; shift 2 ;;
+    --budget-policy) BUDGET_POLICY="${2:-}"; shift 2 ;;
     --region-target) REGION_TARGET="${2:-}"; shift 2 ;;
     --settle-seconds) SETTLE_SECONDS="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -232,7 +238,22 @@ for ((it = 1; it <= COLD_START_ITERATIONS; it += 1)); do
     map_load_ms="$launch_to_frame_ms"
   fi
   echo "$it,$am_total,$launch_to_frame_ms,$map_load_ms" >> "$COLD_LOG"
+  # easy_subway_perf.dart 구간별 콜드 스타트 마커도 함께 수집해 병목 분석 자료로 남긴다.
+  adb_device logcat -d | grep 'easySubwayStartup ' > "$ARTIFACT_DIR/cold-start-phases-$it.log" || true
+  if [[ -s "$ARTIFACT_DIR/cold-start-phases-$it.log" ]]; then
+    node "$SCRIPT_DIR/check-cold-start-budget.mjs" parse-logcat \
+      --input "$ARTIFACT_DIR/cold-start-phases-$it.log" \
+      --output "$ARTIFACT_DIR/cold-start-phases-$it.json" >/dev/null
+  fi
 done
+
+# 중앙값·p95 상한 게이트(Fail-Closed): 초과 시 비영 종료해 QA·릴리즈 게이트를 실패시킨다.
+COLD_VERDICT="$ARTIFACT_DIR/cold-start-verdict.json"
+BUDGET_GATE_STATUS=0
+BUDGET_GATE_SUMMARY="$(node "$SCRIPT_DIR/check-cold-start-budget.mjs" evaluate \
+  --policy "$BUDGET_POLICY" \
+  --csv "$COLD_LOG" \
+  --output "$COLD_VERDICT" 2>&1)" || BUDGET_GATE_STATUS=$?
 
 # ── ② 지역 전환 시간 ────────────────────────────────────────────────────────
 # 노선도 홈에서 지역 메뉴 버튼(Semantics '지역: …, 지역 변경')을 UI 트리에서 찾아 탭,
@@ -337,6 +358,7 @@ adb_device exec-out screencap -p > "$ARTIFACT_DIR/region-switched.png" || true
   cat "$COLD_LOG"
   echo '```'
   awk -F, 'NR>1 {s3+=$3; s4+=$4; n+=1; if($3>m3)m3=$3; if($4>m4)m4=$4} END {if(n>0) printf "- mean_launch_to_frame_ms=%.0f max=%.0f | mean_map_load_ms=%.0f max=%.0f (n=%d)\n", s3/n, m3, s4/n, m4, n}' "$COLD_LOG"
+  echo "- budget_gate: $BUDGET_GATE_SUMMARY"
   echo
   echo "## ② 지역 전환 시간"
   echo '```'
@@ -346,3 +368,7 @@ adb_device exec-out screencap -p > "$ARTIFACT_DIR/region-switched.png" || true
 
 require_non_empty "$ARTIFACT_DIR/launch-region-summary.md"
 echo "Wrote $ARTIFACT_DIR/launch-region-summary.md"
+if [[ "$BUDGET_GATE_STATUS" -ne 0 ]]; then
+  echo "$BUDGET_GATE_SUMMARY" >&2
+  exit "$BUDGET_GATE_STATUS"
+fi

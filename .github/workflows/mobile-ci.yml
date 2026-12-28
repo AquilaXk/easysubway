@@ -296,6 +296,7 @@ jobs:
             tools/ci/mobile-root-import-ratchet.test.mjs \
             tools/mobile/analyze-route-map-android-evidence.test.mjs \
             tools/mobile/check-android-aab-16kb-page-size.test.mjs \
+            tools/mobile/check-cold-start-budget.test.mjs \
             tools/mobile/datapack-contract.test.mjs \
             tools/mobile/release-contract-reference-integrity.test.mjs \
             tools/mobile/stage-generic-mobile-consumer-bundle.test.mjs \

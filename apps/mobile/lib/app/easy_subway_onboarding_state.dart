@@ -67,7 +67,15 @@ extension _EasySubwayOnboardingState on _EasySubwayHomeState {
   Future<void> _restoreOnboardingState() async {
     OnboardingResult? storedResult;
     try {
-      storedResult = await widget.onboardingStore?.readResult();
+      final preloadedFuture = widget.initialOnboardingResultFuture;
+      if (preloadedFuture != null) {
+        storedResult = await preloadedFuture;
+      } else {
+        storedResult = await easySubwayStartupTracker.measureAsync(
+          'onboarding_restore',
+          () async => widget.onboardingStore?.readResult(),
+        );
+      }
     } catch (error, stackTrace) {
       reportMobileError(
         error,

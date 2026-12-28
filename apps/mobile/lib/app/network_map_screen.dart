@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../accessible_design.dart';
 import '../core/format/date_time_labels.dart';
 import '../core/l10n/l10n.dart';
+import '../core/perf/easy_subway_perf.dart';
 import '../features/ads/active_ad_banner.dart';
 import '../features/ads/ad_slot.dart';
 import '../design_tokens.dart';

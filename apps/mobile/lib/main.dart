@@ -10,6 +10,7 @@ import 'app/easy_subway_app.dart';
 import 'app/next_train_widget_timetable_composition.dart';
 import 'core/crashlytics/mobile_crash_reporting.dart';
 import 'core/external/kakao_map_configuration.dart';
+import 'core/perf/easy_subway_perf.dart';
 import 'features/ads/active_ad_banner.dart';
 import 'features/ads/ad_repository.dart';
 import 'features/get_off_alarm/get_off_alarm_controller.dart';
@@ -96,6 +97,9 @@ MainNextTrainWidgetHeadlessRunner debugMainNextTrainWidgetHeadlessRunner =
 Stream<Uri?> Function() debugMainHomeWidgetClicks =
     next_train_widget_runtime.homeWidgetClicks;
 @visibleForTesting
+OnboardingResultStore Function() debugMainOnboardingStoreFactory = () =>
+    const SecureOnboardingResultStore();
+@visibleForTesting
 void Function(Widget) debugMainRunApp = runApp;
 
 WidgetBuilder? _stationDetailBottomAdBuilder(AdRepository? repository) {
@@ -109,31 +113,56 @@ WidgetBuilder? _stationDetailBottomAdBuilder(AdRepository? repository) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  easySubwayStartupTracker.startSession();
   validateKakaoMapConfiguration(
     nativeAppKey: kakaoMapNativeAppKey,
     isReleaseMode: kReleaseMode,
   );
   installMobileErrorHandlers();
-  await debugMainCrashReportingInitializer(isReleaseMode: kReleaseMode);
+  // Crashlytics(Firebase.initializeApp)는 첫 정보 표시에 불필요하다.
+  // 에러 핸들러는 이미 NoopCrashlyticsGateway로 안전 등록됐으므로 runApp()을
+  // 직렬 차단하지 않고 즉시 병렬 초기화한다.
+  unawaited(
+    runStartupCrashReportingInitializer(
+      initializer: debugMainCrashReportingInitializer,
+      isReleaseMode: kReleaseMode,
+      reportError: (error, stackTrace, context) =>
+          reportMobileError(error, stackTrace, context: context),
+    ),
+  );
   registerBundledAssetLicenses();
   validateReleaseBuildFlags(
     isReleaseMode: kReleaseMode,
     demoHomeDataEnabled: defaultDemoHomeDataEnabled,
   );
-  final bootstrap = await debugMainAppBootstrapInitializer(
-    enablePushNotifications: defaultPushNotificationsEnabled,
-    favoriteRepository: defaultDemoHomeDataEnabled
-        ? const DemoFavoriteStationRepository()
-        : null,
-    favoriteFacilityRepository: defaultDemoHomeDataEnabled
-        ? const DemoFavoriteFacilityRepository()
-        : null,
-    favoriteRouteRepository: defaultDemoHomeDataEnabled
-        ? const DemoFavoriteRouteRepository()
-        : null,
-    searchHistoryRepository: defaultDemoHomeDataEnabled
-        ? DemoSearchHistoryRepository()
-        : null,
+  // 온보딩 저장소(Keystore) 읽기는 AppBootstrap과 독립이므로 병렬 선행 시작해
+  // runApp() 이후 첫 프레임 _StartupLoadingScreen 대기를 줄이거나 제거한다.
+  final onboardingStore = debugMainOnboardingStoreFactory();
+  var preloadedOnboardingDone = false;
+  OnboardingResult? preloadedOnboardingResult;
+  final preloadedOnboardingFuture =
+      _preloadOnboardingResultSafely(onboardingStore).then((result) {
+        preloadedOnboardingResult = result;
+        preloadedOnboardingDone = true;
+        return result;
+      });
+  final bootstrap = await easySubwayStartupTracker.measureAsync(
+    'bootstrap',
+    () => debugMainAppBootstrapInitializer(
+      enablePushNotifications: defaultPushNotificationsEnabled,
+      favoriteRepository: defaultDemoHomeDataEnabled
+          ? const DemoFavoriteStationRepository()
+          : null,
+      favoriteFacilityRepository: defaultDemoHomeDataEnabled
+          ? const DemoFavoriteFacilityRepository()
+          : null,
+      favoriteRouteRepository: defaultDemoHomeDataEnabled
+          ? const DemoFavoriteRouteRepository()
+          : null,
+      searchHistoryRepository: defaultDemoHomeDataEnabled
+          ? DemoSearchHistoryRepository()
+          : null,
+    ),
   );
   final nextTrainWidgetRepository = NextTrainWidgetRepository(
     catalogDatabase: bootstrap.catalogDatabaseHandle == null
@@ -150,8 +179,15 @@ Future<void> main() async {
   final photoPicker = ImagePickerFacilityReportPhotoPicker();
   final navigatorKey = GlobalKey<NavigatorState>();
   final journeyDeepLinkNotifier = ValueNotifier<JourneyDeepLinkRequest?>(null);
-  final onboardingStore = const SecureOnboardingResultStore();
   final draftTargetStore = const SecureFacilityReportDraftTargetStore();
+  final initialOnboardingState =
+      preloadedOnboardingDone && preloadedOnboardingResult != null
+      ? OnboardingState.completed(result: preloadedOnboardingResult)
+      : const OnboardingState.initial();
+  easySubwayStartupTracker.recordMark('run_app');
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    easySubwayStartupTracker.recordFirstFrameOnce();
+  });
   debugMainRunApp(
     AppBootstrapLifecycle(
       close: () async {
@@ -210,6 +246,11 @@ Future<void> main() async {
           journeyDeepLinkNotifier: journeyDeepLinkNotifier,
           dependencies: bootstrap.dependencies,
           onboardingStore: onboardingStore,
+          initialOnboardingState: initialOnboardingState,
+          initialOnboardingResolved: preloadedOnboardingDone,
+          initialOnboardingResultFuture: preloadedOnboardingDone
+              ? null
+              : preloadedOnboardingFuture,
           facilityReportDraftTargetStore: draftTargetStore,
           facilityReportLostPhotoRestorer: photoPicker.retrieveLostPhoto,
           legacyCredentialCleaner: const SecureLegacyCredentialCleaner(),
@@ -231,32 +272,68 @@ Future<void> main() async {
   // 콜드 스타트 첫 프레임 페인트를 막지 않는다. process-wide WorkManager dispatcher를
   // 정확히 1회 먼저 초기화한 뒤 하차 알림 복원과 위젯 startup이 등록만 수행하도록 순서를 지킨다.
   unawaited(
-    runPostStartupBackgroundTasks(
-      initializeWorkManager: debugMainWorkManagerInitializer,
-      restoreAlarmState: () =>
-          debugMainAlarmRestorer(bootstrap.dependencies.getOffAlarmController),
-      runWidgetStartup: () =>
-          next_train_widget_runtime.runNextTrainWidgetOperationSafely(
-            operation: () => debugMainNextTrainWidgetStartup(
-              installedWidgetIds:
-                  next_train_widget_runtime.installedNextTrainWidgetIds,
-              registerRefresh:
-                  next_train_widget_runtime.registerNextTrainWidgetRefresh,
-              cancelRefresh:
-                  next_train_widget_runtime.cancelNextTrainWidgetRefresh,
-              refresh: (widgetIds) =>
-                  next_train_widget_runtime.refreshNextTrainWidgets(
-                    nextTrainWidgetRepository,
-                    widgetIds: widgetIds,
-                  ),
+    easySubwayStartupTracker.measureAsync(
+      'post_startup_background',
+      () => runPostStartupBackgroundTasks(
+        initializeWorkManager: debugMainWorkManagerInitializer,
+        restoreAlarmState: () => debugMainAlarmRestorer(
+          bootstrap.dependencies.getOffAlarmController,
+        ),
+        runWidgetStartup: () =>
+            next_train_widget_runtime.runNextTrainWidgetOperationSafely(
+              operation: () => debugMainNextTrainWidgetStartup(
+                installedWidgetIds:
+                    next_train_widget_runtime.installedNextTrainWidgetIds,
+                registerRefresh:
+                    next_train_widget_runtime.registerNextTrainWidgetRefresh,
+                cancelRefresh:
+                    next_train_widget_runtime.cancelNextTrainWidgetRefresh,
+                refresh: (widgetIds) =>
+                    next_train_widget_runtime.refreshNextTrainWidgets(
+                      nextTrainWidgetRepository,
+                      widgetIds: widgetIds,
+                    ),
+                reportError: reportNextTrainWidgetStartupError,
+              ),
               reportError: reportNextTrainWidgetStartupError,
             ),
-            reportError: reportNextTrainWidgetStartupError,
-          ),
-      reportError: (error, stackTrace, context) =>
-          reportMobileError(error, stackTrace, context: context),
+        reportError: (error, stackTrace, context) =>
+            reportMobileError(error, stackTrace, context: context),
+      ),
     ),
   );
+}
+
+@visibleForTesting
+Future<bool> runStartupCrashReportingInitializer({
+  required MainCrashReportingInitializer initializer,
+  required bool isReleaseMode,
+  required void Function(Object error, StackTrace stackTrace, String context)
+  reportError,
+}) async {
+  try {
+    return await easySubwayStartupTracker.measureAsync(
+      'crash_reporting',
+      () => initializer(isReleaseMode: isReleaseMode),
+    );
+  } catch (error, stackTrace) {
+    reportError(error, stackTrace, '크래시 리포팅 초기화 중 예외가 발생했습니다.');
+    return false;
+  }
+}
+
+Future<OnboardingResult?> _preloadOnboardingResultSafely(
+  OnboardingResultStore store,
+) async {
+  try {
+    return await easySubwayStartupTracker.measureAsync(
+      'onboarding_restore',
+      store.readResult,
+    );
+  } catch (error, stackTrace) {
+    reportMobileError(error, stackTrace, context: '온보딩 설정을 불러오는 중 예외가 발생했습니다.');
+    return null;
+  }
 }
 
 @visibleForTesting

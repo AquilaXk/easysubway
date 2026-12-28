@@ -104,6 +104,9 @@ jobs:
           EASYSUBWAY_ANDROID_KEY_ALIAS: mobile-preflight
         run: |
           flutter pub get --enforce-lockfile
+          node ../../tools/mobile/check-cold-start-budget.mjs verify-policy \
+            --policy release/cold-start-budget.json
+          flutter test --no-pub test/core/perf/cold_start_budget_test.dart
           defines=(
             --dart-define=EASYSUBWAY_API_BASE_URL=https://easysubway-api.aquilaxk.site
             --dart-define=EASYSUBWAY_KAKAO_MAP_NATIVE_APP_KEY=ci-preflight

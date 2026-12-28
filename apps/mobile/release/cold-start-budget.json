@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "mobile-cold-start-budget-v1",
+  "hostPipeline": {
+    "warmupRuns": 1,
+    "sampleCount": 9,
+    "aggregation": "median",
+    "local": {
+      "totalMedianMaxMs": 250,
+      "catalogDbMedianMaxMs": 120
+    },
+    "ci": {
+      "totalMedianMaxMs": 500,
+      "catalogDbMedianMaxMs": 250
+    },
+    "derivation": {
+      "measuredAtUtc": "2026-12-28T01:41:00Z",
+      "environment": "macOS host, Flutter 3.44.0 / Dart 3.12.0, real bundled nationwide.sqlite.gz (62.56 MB), returning-user fast-open path (warmup=1, n=9)",
+      "beforeOptimization": {
+        "totalMedianMs": 1883.6,
+        "totalP95Ms": 2689.64,
+        "catalogDbMedianMs": 1852.25,
+        "rootCause": "Bundled nationwide.sqlite has user_version=19 while app schemaVersion=20; migration triggered deletePackVerificationStamp on every launch, causing full 62.56 MB decompression and double SHA-256 on every cold start."
+      },
+      "afterOptimization": {
+        "totalMedianMs": 37.29,
+        "totalP95Ms": 53.18,
+        "bootstrapMedianMs": 18.63,
+        "catalogDbMedianMs": 11.13,
+        "mapLoadMedianMs": 18.72
+      },
+      "ciMultiplierRationale": "Follows the 2x virtualization headroom convention used by route_map_basemap_perf_test.dart while staying well below the 1850ms stamp-miss regression floor."
+    }
+  },
+  "androidDevice": {
+    "minSamples": 5,
+    "defaultIterations": 5,
+    "aggregation": "median_and_p95",
+    "metric": "map_load_ms",
+    "firstInfoMedianMaxMs": 2000,
+    "firstInfoP95MaxMs": 2800,
+    "derivation": {
+      "conventionSource": "tools/mobile/run-route-map-launch-region-evidence.sh (<= 2000ms first route map display target)",
+      "p95Ratio": 1.4,
+      "flakePolicy": "Judge by median and p95 across at least 5 cold-start samples; never pass by retrying failed gates.",
+      "realDeviceVerificationStatus": "unverified_pending_signed_install"
+    }
+  }
+}

@@ -140,70 +140,86 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
   }
 
   Future<NetworkMapLoadResult> _loadMap(int generation) async {
-    var requestedRegion = _selectedRegion;
-    var restoringSavedRegion = false;
-    final viewportRepository = widget.viewportRepository;
-    if (requestedRegion == null && viewportRepository != null) {
-      try {
-        requestedRegion = await viewportRepository.loadSelectedRegion();
-        restoringSavedRegion = requestedRegion != null;
-      } catch (error, stackTrace) {
-        reportMobileError(
-          error,
-          stackTrace,
-          context: '노선도 최근 지역 불러오기 중 예외가 발생했습니다.',
+    return easySubwayStartupTracker.measureAsync('map_load', () async {
+      var requestedRegion = _selectedRegion;
+      var restoringSavedRegion = false;
+      final viewportRepository = widget.viewportRepository;
+      if (requestedRegion == null && viewportRepository != null) {
+        try {
+          requestedRegion = await viewportRepository.loadSelectedRegion();
+          restoringSavedRegion = requestedRegion != null;
+        } catch (error, stackTrace) {
+          reportMobileError(
+            error,
+            stackTrace,
+            context: '노선도 최근 지역 불러오기 중 예외가 발생했습니다.',
+          );
+        }
+      }
+      final requestedDisplayName = requestedRegion == null
+          ? null
+          : routeMapDisplayRegionName(requestedRegion);
+      // 저장/지정 지역이 이미 있으면 catalog 노선도 조회와 user.db viewport 조회를
+      // 병렬 실행해 첫 정보 표시 대기를 줄인다.
+      final preloadedViewportFuture = requestedRegion == null
+          ? null
+          : _loadSavedViewport(requestedRegion);
+      var data = await widget.repository.getNetworkMap(region: requestedRegion);
+      final isRequestedRegionUnavailable =
+          requestedDisplayName != null &&
+          requestedDisplayName != '수도권' &&
+          (data.stations.isEmpty ||
+              !data.regions.any(
+                (region) => region.displayName == requestedDisplayName,
+              ));
+      if (isRequestedRegionUnavailable) {
+        data = await widget.repository.getNetworkMap();
+      } else if (restoringSavedRegion &&
+          !data.regions.any(
+            (region) =>
+                region.displayName ==
+                routeMapDisplayRegionName(data.selectedRegion),
+          )) {
+        data = await widget.repository.getNetworkMap();
+      }
+      if (generation != _mapLoadGeneration) {
+        return NetworkMapLoadResult(data: data, initialViewport: null);
+      }
+      if (isRequestedRegionUnavailable && !restoringSavedRegion && mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.networkMapRegionUnavailable)),
         );
       }
-    }
-    var data = await widget.repository.getNetworkMap(region: requestedRegion);
-    final requestedDisplayName = requestedRegion == null
-        ? null
-        : routeMapDisplayRegionName(requestedRegion);
-    final isRequestedRegionUnavailable =
-        requestedDisplayName != null &&
-        requestedDisplayName != '수도권' &&
-        (data.stations.isEmpty ||
-            !data.regions.any(
-              (region) => region.displayName == requestedDisplayName,
-            ));
-    if (isRequestedRegionUnavailable) {
-      data = await widget.repository.getNetworkMap();
-    } else if (restoringSavedRegion &&
-        !data.regions.any(
-          (region) =>
-              region.displayName ==
-              routeMapDisplayRegionName(data.selectedRegion),
-        )) {
-      data = await widget.repository.getNetworkMap();
-    }
-    if (generation != _mapLoadGeneration) {
-      return NetworkMapLoadResult(data: data, initialViewport: null);
-    }
-    if (isRequestedRegionUnavailable && !restoringSavedRegion && mounted) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.networkMapRegionUnavailable)),
-      );
-    }
-    // #2082/#2083 후속: 저장된(persisted) 지역이 있는 사용자는 세션 중
-    // 지역 선택기를 조작하지 않는 한 _selectedRegion이 계속 null이라, 로드된
-    // 실제 지역(data.selectedRegion)을 여기서 동기화해둔다. 사용자가 이미
-    // _reload(region: ...)로 _selectedRegion을 명시 설정한 경우는 그 값이
-    // 그대로 리포지토리 요청에 반영되어 data.selectedRegion과 같아지므로
-    // 값이 보존된다(덮어써도 동일).
-    _selectedRegion = data.selectedRegion;
-    _restoredSavedRegion =
-        restoringSavedRegion &&
-        !isRequestedRegionUnavailable &&
-        requestedDisplayName != null &&
-        routeMapDisplayRegionName(data.selectedRegion) == requestedDisplayName;
-    _cacheAvailableRegionLabels(data.regions);
-    if (mounted) {
-      _notifyRegionLabelChanged();
-    }
-    await _saveSelectedRegion(data.selectedRegion);
-    final viewport = await _loadSavedViewport(data.selectedRegion);
-    return NetworkMapLoadResult(data: data, initialViewport: viewport);
+      // #2082/#2083 후속: 저장된(persisted) 지역이 있는 사용자는 세션 중
+      // 지역 선택기를 조작하지 않는 한 _selectedRegion이 계속 null이라, 로드된
+      // 실제 지역(data.selectedRegion)을 여기서 동기화해둔다. 사용자가 이미
+      // _reload(region: ...)로 _selectedRegion을 명시 설정한 경우는 그 값이
+      // 그대로 리포지토리 요청에 반영되어 data.selectedRegion과 같아지므로
+      // 값이 보존된다(덮어써도 동일).
+      _selectedRegion = data.selectedRegion;
+      final loadedDisplayName = routeMapDisplayRegionName(data.selectedRegion);
+      _restoredSavedRegion =
+          restoringSavedRegion &&
+          !isRequestedRegionUnavailable &&
+          requestedDisplayName != null &&
+          loadedDisplayName == requestedDisplayName;
+      _cacheAvailableRegionLabels(data.regions);
+      if (mounted) {
+        _notifyRegionLabelChanged();
+      }
+      // 선택 지역 DB 저장은 첫 정보 표시에 비필수이므로 백그라운드에서 실행한다.
+      // 이미 저장된 동일 지역을 복원한 재방문 콜드 스타트에서는 중복 쓰기를 생략한다.
+      if (!_restoredSavedRegion) {
+        unawaited(_saveSelectedRegion(data.selectedRegion));
+      }
+      final viewport =
+          preloadedViewportFuture != null &&
+              requestedDisplayName == loadedDisplayName
+          ? await preloadedViewportFuture
+          : await _loadSavedViewport(data.selectedRegion);
+      return NetworkMapLoadResult(data: data, initialViewport: viewport);
+    });
   }
 
   Future<NetworkMapLoadResult> _loadMapForRegion(String region) async {

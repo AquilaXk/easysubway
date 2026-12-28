@@ -27,6 +27,7 @@ import '../features/account/user_data_deletion.dart';
 import '../core/l10n/app_locale_preference.dart';
 import '../core/l10n/app_localization_foundation.dart';
 import '../core/l10n/l10n.dart';
+import '../core/perf/easy_subway_perf.dart';
 import 'accessibility_theme.dart';
 import 'app_components.dart';
 import 'app_dependencies.dart';
@@ -61,6 +62,8 @@ class EasySubwayApp extends StatefulWidget {
     BundledDataPackFreshness? bundledDataPackFreshness,
     bool isUsingBundledDataPack = false,
     OnboardingState initialOnboardingState = const OnboardingState.initial(),
+    bool initialOnboardingResolved = false,
+    Future<OnboardingResult?>? initialOnboardingResultFuture,
     AppLocalePreferenceStore? localePreferenceStore,
     AppLocaleMode initialLocaleMode = AppLocaleMode.system,
     AppLocaleController? localeController,
@@ -72,6 +75,8 @@ class EasySubwayApp extends StatefulWidget {
   }) : this._(
          dependencies: dependencies,
          initialOnboardingState: initialOnboardingState,
+         initialOnboardingResolved: initialOnboardingResolved,
+         initialOnboardingResultFuture: initialOnboardingResultFuture,
          onboardingStore: onboardingStore,
          facilityReportDraftTargetStore: facilityReportDraftTargetStore,
          facilityReportLostPhotoRestorer: facilityReportLostPhotoRestorer,
@@ -103,6 +108,8 @@ class EasySubwayApp extends StatefulWidget {
   const EasySubwayApp._({
     required this.dependencies,
     required this.initialOnboardingState,
+    required this.initialOnboardingResolved,
+    required this.initialOnboardingResultFuture,
     required this.onboardingStore,
     required this.facilityReportDraftTargetStore,
     required this.facilityReportLostPhotoRestorer,
@@ -127,6 +134,8 @@ class EasySubwayApp extends StatefulWidget {
 
   final AppDependencies dependencies;
   final OnboardingState initialOnboardingState;
+  final bool initialOnboardingResolved;
+  final Future<OnboardingResult?>? initialOnboardingResultFuture;
   final OnboardingResultStore? onboardingStore;
   final FacilityReportDraftTargetStore? facilityReportDraftTargetStore;
   final FacilityReportLostPhotoRestorer? facilityReportLostPhotoRestorer;
@@ -214,6 +223,9 @@ class _EasySubwayAppState extends State<EasySubwayApp> {
                 recheckAfter: widget.dataPackUpdate,
                 child: _EasySubwayHome(
                   initialOnboardingState: widget.initialOnboardingState,
+                  initialOnboardingResolved: widget.initialOnboardingResolved,
+                  initialOnboardingResultFuture:
+                      widget.initialOnboardingResultFuture,
                   viewPreferencesNotifier: _viewPreferencesNotifier,
                   onboardingStore: widget.onboardingStore,
                   facilityReportDraftTargetStore:
@@ -239,6 +251,8 @@ class _EasySubwayAppState extends State<EasySubwayApp> {
 class _EasySubwayHome extends StatefulWidget {
   const _EasySubwayHome({
     required this.initialOnboardingState,
+    required this.initialOnboardingResolved,
+    required this.initialOnboardingResultFuture,
     required this.viewPreferencesNotifier,
     required this.onboardingStore,
     required this.facilityReportDraftTargetStore,
@@ -254,6 +268,8 @@ class _EasySubwayHome extends StatefulWidget {
   });
 
   final OnboardingState initialOnboardingState;
+  final bool initialOnboardingResolved;
+  final Future<OnboardingResult?>? initialOnboardingResultFuture;
   final ValueNotifier<OnboardingViewPreferences> viewPreferencesNotifier;
   final OnboardingResultStore? onboardingStore;
   final FacilityReportDraftTargetStore? facilityReportDraftTargetStore;
@@ -276,7 +292,9 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
   // 저장소가 없는 테스트/프리뷰에서도 같은 앱 세션에서는 온보딩 완료 상태를 유지한다.
   late OnboardingState _onboardingState = widget.initialOnboardingState;
   late bool _loadingOnboardingState =
-      widget.onboardingStore != null &&
+      !widget.initialOnboardingResolved &&
+      (widget.initialOnboardingResultFuture != null ||
+          widget.onboardingStore != null) &&
       !widget.initialOnboardingState.isCompleted;
   bool _startScreenDismissed = false;
   bool _pendingFacilityReportPhotoRecoveryStarted = false;
