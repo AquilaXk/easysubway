@@ -335,6 +335,9 @@ void main() {
       'lib/core/ui/nearby_station_line_bar.dart': 1,
       // 대비용: 역 시간표의 선택된 호선 칩, 노선색 면 위 흰 글자.
       'lib/features/stations/presentation/station_timetable_screen.dart': 1,
+      // 대비용: 자체 벡터 호선 배지, 노선색 면 위 흰 글자(40pt 슬롯 기준
+      // 25.2pt, 기존 compact PNG 배지의 굵은 숫자 표현을 승계).
+      'lib/features/stations/presentation/station_line_badges.dart': 1,
     }, rule: 'boldForContrast 허용 목록');
   });
 
