@@ -52,7 +52,7 @@ import '../features/network_map/domain/network_map_models.dart';
 import 'package:drift/drift.dart' show Variable;
 
 import '../features/notifications/notification_settings.dart';
-import '../features/notifications/service_disruption_alert_dispatcher.dart';
+import '../features/service_notice/application/service_disruption_alert_dispatcher.dart';
 import '../features/stations/domain/station_line.dart';
 import '../features/stations/data/station_api_base_uri.dart'
     show defaultOptionalStationApiBaseUri;

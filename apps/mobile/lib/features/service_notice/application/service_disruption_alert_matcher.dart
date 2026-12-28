@@ -1,7 +1,7 @@
-import '../favorites/domain/favorite_route.dart';
-import '../service_notice/domain/service_notice.dart';
-import '../stations/domain/station_line.dart';
-import '../stations/domain/station_models.dart';
+import '../../favorites/domain/favorite_route.dart';
+import '../../stations/domain/station_line.dart';
+import '../../stations/domain/station_models.dart';
+import '../domain/service_notice.dart';
 
 /// 즐겨찾기 역·노선·지역 기준 운행 중단·지연·시위 공지 일치 판정 인덱스.
 ///

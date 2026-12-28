@@ -1,5 +1,8 @@
 import '../../../generated/journey_v3/journey_v3_contract.dart';
 
+export '../../../generated/journey_v3/journey_v3_contract.dart'
+    show FarePreference, Journey, JourneyFareStatus, JourneyRideLeg;
+
 sealed class JourneyTemporalQuery {
   const JourneyTemporalQuery();
 

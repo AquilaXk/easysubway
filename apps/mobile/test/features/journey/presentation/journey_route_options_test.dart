@@ -8,13 +8,8 @@ import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-DateTime _kst(int hour, int minute) => DateTime.utc(
-  2026,
-  12,
-  28,
-  hour,
-  minute,
-).subtract(const Duration(hours: 9));
+DateTime _kst(int hour, int minute) =>
+    DateTime.utc(2026, 12, 28, hour, minute).subtract(const Duration(hours: 9));
 
 Journey _buildJourney({
   required String id,
@@ -364,10 +359,7 @@ void main() {
     );
     final diffs = computeJourneyCandidateFareDiffs([gtx, sub]);
     expect(diffs['j-sub'], isA<JourneyCandidateFareLowest>());
-    expect(
-      (diffs['j-gtx']! as JourneyCandidateFareExtra).extraWon,
-      1950,
-    );
+    expect((diffs['j-gtx']! as JourneyCandidateFareExtra).extraWon, 1950);
 
     // 같은 운임이면 차액을 만들지 않는다
     final sameA = _buildJourney(
@@ -397,9 +389,7 @@ void main() {
     expect(computeJourneyCandidateFareDiffs([gtx, unavailable]), isEmpty);
   });
 
-  testWidgets('경로 결과 화면에서 후보 운임 차이를 보여주고 조건 변경 시 즉시 재탐색한다', (
-    tester,
-  ) async {
+  testWidgets('경로 결과 화면에서 후보 운임 차이를 보여주고 조건 변경 시 즉시 재탐색한다', (tester) async {
     final repository = _FakeRouteOptionsRepository();
     List<String>? savedExcluded;
 
@@ -468,17 +458,17 @@ void main() {
     // 3. 제외 노선 바텀시트에서 GTX-A 제외 -> 재탐색 + excludeLines=['line-8604048b6430'] 전달
     await tester.tap(find.byKey(const Key('journey-option-exclude-lines')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('journey-exclude-lines-sheet')), findsOneWidget);
+    expect(
+      find.byKey(const Key('journey-exclude-lines-sheet')),
+      findsOneWidget,
+    );
 
     final gtxToggle = find.byKey(const Key('journey-sheet-exclude-line-gtxa'));
     await tester.ensureVisible(gtxToggle);
     await tester.tap(gtxToggle);
     await tester.pumpAndSettle();
     expect(repository.searchRequests, hasLength(4));
-    expect(
-      repository.searchRequests.last.excludeLines,
-      ['line-8604048b6430'],
-    );
+    expect(repository.searchRequests.last.excludeLines, ['line-8604048b6430']);
     expect(savedExcluded, ['gtxa']);
 
     // 시트 닫고 칩 라벨이 'GTX-A 제외'로 바뀌었는지 확인
@@ -490,10 +480,7 @@ void main() {
     await tester.tap(find.byKey(const Key('journey-last-train-tab')));
     await tester.pumpAndSettle();
     expect(repository.profileRequests, hasLength(1));
-    expect(
-      repository.profileRequests.last.excludeLines,
-      ['line-8604048b6430'],
-    );
+    expect(repository.profileRequests.last.excludeLines, ['line-8604048b6430']);
     expect(repository.profileRequests.last.excludeExpress, isTrue);
     expect(
       repository.profileRequests.last.farePreference,
@@ -505,10 +492,7 @@ void main() {
     await tester.tap(find.byKey(const Key('journey-option-exclude-express')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('journey-failure-message')), findsOneWidget);
-    expect(
-      find.text('제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.'),
-      findsOneWidget,
-    );
+    expect(find.text('제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.'), findsOneWidget);
     expect(
       find.byKey(const Key('journey-failure-adjust-options')),
       findsOneWidget,

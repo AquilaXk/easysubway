@@ -257,10 +257,8 @@ void main() {
         throwsFormatException,
       );
       expect(
-        () => JourneyProfileRequest.fromJson({
-          ...json,
-          'excludeExpress': 'true',
-        }),
+        () =>
+            JourneyProfileRequest.fromJson({...json, 'excludeExpress': 'true'}),
         throwsFormatException,
       );
       expect(

@@ -4,8 +4,8 @@ import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
-import '../../../generated/journey_v3/journey_v3_contract.dart';
 import '../domain/journey_line_options.dart';
+import '../domain/journey_profile_models.dart';
 
 /// 경로 결과·검색 화면에서 최저요금·급행 제외·제외 노선을 바로 전환하는 조건 바.
 class JourneyRouteOptionsBar extends StatelessWidget {

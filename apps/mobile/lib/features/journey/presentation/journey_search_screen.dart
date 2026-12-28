@@ -859,7 +859,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                             onPressed: _isAlarmTransitioning
                                 ? null
                                 : () => unawaited(_openExcludeLinesSheet()),
-                            child: Text(context.l10n.journeyActionAdjustOptions),
+                            child: Text(
+                              context.l10n.journeyActionAdjustOptions,
+                            ),
                           )
                         else if (canRetry)
                           FilledButton(

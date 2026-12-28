@@ -5,8 +5,8 @@ import 'package:easysubway_mobile/core/database/user/user_database.dart'
 import 'package:easysubway_mobile/features/favorites/domain/favorite_route.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_notifier.dart';
 import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
-import 'package:easysubway_mobile/features/notifications/service_disruption_alert_dispatcher.dart';
-import 'package:easysubway_mobile/features/notifications/service_disruption_alert_matcher.dart';
+import 'package:easysubway_mobile/features/service_notice/application/service_disruption_alert_dispatcher.dart';
+import 'package:easysubway_mobile/features/service_notice/application/service_disruption_alert_matcher.dart';
 import 'package:easysubway_mobile/features/preferences/data/drift_notification_settings_repository.dart';
 import 'package:easysubway_mobile/features/service_notice/data/notice_repository.dart';
 import 'package:easysubway_mobile/features/service_notice/domain/service_notice.dart';

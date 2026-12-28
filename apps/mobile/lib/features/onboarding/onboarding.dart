@@ -182,40 +182,27 @@ class _StartScreenState extends State<StartScreen>
       duration: const Duration(milliseconds: 700),
     );
 
-    _glyphOpacity = Tween<double>(begin: 0.001, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
-      ),
-    );
-    _glyphSlide = Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero)
-        .animate(
+    Animation<T> curved<T>(Tween<T> tween, double start, double end) =>
+        tween.animate(
           CurvedAnimation(
             parent: _controller,
-            curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
+            curve: Interval(start, end, curve: Curves.easeOut),
           ),
         );
 
-    _titleOpacity = Tween<double>(begin: 0.001, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.2, 0.7, curve: Curves.easeOut),
-      ),
+    _glyphOpacity = curved(Tween<double>(begin: 0.001, end: 1.0), 0.0, 0.4);
+    _glyphSlide = curved(
+      Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero),
+      0.0,
+      0.4,
     );
-    _titleSlide = Tween<Offset>(begin: const Offset(0, 0.1), end: Offset.zero)
-        .animate(
-          CurvedAnimation(
-            parent: _controller,
-            curve: const Interval(0.2, 0.7, curve: Curves.easeOut),
-          ),
-        );
-
-    _buttonOpacity = Tween<double>(begin: 0.001, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.5, 1.0, curve: Curves.easeOut),
-      ),
+    _titleOpacity = curved(Tween<double>(begin: 0.001, end: 1.0), 0.2, 0.7);
+    _titleSlide = curved(
+      Tween<Offset>(begin: const Offset(0, 0.1), end: Offset.zero),
+      0.2,
+      0.7,
     );
+    _buttonOpacity = curved(Tween<double>(begin: 0.001, end: 1.0), 0.5, 1.0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         easySubwayStartupTracker.recordFirstInfoDisplayedOnce(

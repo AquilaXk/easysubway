@@ -6,14 +6,14 @@ import 'package:drift/drift.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-import '../../core/database/user/user_database.dart' as user_db;
-import '../../core/l10n/l10n.dart';
-import '../../mobile_error_reporter.dart';
-import '../favorites/domain/favorite_route.dart';
-import '../service_notice/domain/service_notice.dart';
-import '../stations/domain/station_line.dart';
-import '../stations/domain/station_repositories.dart';
-import 'notification_settings.dart';
+import '../../../core/database/user/user_database.dart' as user_db;
+import '../../../core/l10n/l10n.dart';
+import '../../../mobile_error_reporter.dart';
+import '../../favorites/domain/favorite_route.dart';
+import '../../notifications/notification_settings.dart';
+import '../../stations/domain/station_line.dart';
+import '../../stations/domain/station_repositories.dart';
+import '../domain/service_notice.dart';
 import 'service_disruption_alert_matcher.dart';
 
 typedef ServiceDisruptionAlertL10nResolver =

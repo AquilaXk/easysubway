@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../accessible_design.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../design_tokens.dart';
-import '../../../../generated/journey_v3/journey_v3_contract.dart';
+import '../../domain/journey_profile_models.dart';
 import 'journey_result_view_model.dart';
 import 'journey_result_widgets.dart';
 
@@ -326,10 +326,7 @@ class JourneyCandidateCards extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        Text(
-          name,
-          style: TextStyle(fontSize: 12, color: colors.inkSecondary),
-        ),
+        Text(name, style: TextStyle(fontSize: 12, color: colors.inkSecondary)),
       ],
     );
   }
