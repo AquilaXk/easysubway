@@ -1333,6 +1333,38 @@ class StationTimetableSearchServiceTest {
 		});
 	}
 
+	@Test
+	void dropOffOnlyStopRemainsNextAndTerminalStoppingStation() {
+		RouteTimetable timetable = new RouteTimetable(
+			List.of(calendar()), List.of(),
+			List.of(new TransitRoute("route-9", "line-9", "9", "9호선", "", "Asia/Seoul")),
+			List.of(new TransitTrip("exp-1", "route-9", "weekday", "종착", "", "SUBWAY", "EXPRESS", null, 0)),
+			List.of(
+				new TransitStopTime("exp-1", 1, "station-a", "line-9", 28_800, 28_800, 0, 0),
+				new TransitStopTime("exp-1", 2, "station-skip", "line-9", 28_920, 28_920, 1, 1),
+				new TransitStopTime("exp-1", 3, "station-term", "line-9", 29_400, 29_400, 1, 0)),
+			List.of(), List.of(), null, RouteAccessData.empty());
+		Set<StationLine> canonical = Set.of(
+			new StationLine("station-a", "line-9"),
+			new StationLine("station-term", "line-9"));
+		StationTimetableSearchService searchService = service(snapshot(timetable, NOW.plusSeconds(60), canonical));
+
+		var atServed = searchService.search(new SearchRequest(
+			"station-a", "line-9", new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))));
+		assertThat(atServed.directionGroups()).singleElement().satisfies(group -> {
+			assertThat(group.nextStationId()).isEqualTo("station-term");
+			assertThat(group.departures()).singleElement().satisfies(dep -> {
+				assertThat(dep.servicePattern()).isEqualTo("EXPRESS");
+				assertThat(dep.nextStationId()).isEqualTo("station-term");
+				assertThat(dep.terminalStationId()).isEqualTo("station-term");
+			});
+		});
+
+		assertFailure(searchService,
+			new SearchRequest("station-term", "line-9", new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))),
+			Failure.TIMETABLE_NOT_COVERED);
+	}
+
 	private static RouteTimetable timetable() { return timetable(List.of(calendar()), List.of(), List.of(), List.of()); }
 	private static RouteTimetable timetable(
 		List<ServiceCalendar> calendars, List<ServiceCalendarDate> dates, List<TransitFrequency> frequencies, List<TransitTrip> extraTrips
