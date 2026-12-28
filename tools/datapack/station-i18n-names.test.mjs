@@ -41,6 +41,8 @@ test("다국어 역명 정제는 자리표시자·한글 혼입·주석을 빈 �
   assert.equal(cleanLocalizedStationName("서울역", "ja"), "");
   assert.equal(cleanLocalizedStationName("鹤洞ㆍ证心寺", "zhHans"), "鹤洞·证心寺");
   assert.equal(cleanLocalizedStationName("KyungsungUnivㆍ·PukyongNat'lUniv.", "en"), "KyungsungUniv·PukyongNat'lUniv.");
+  assert.equal(cleanLocalizedStationName("kwangwoon Univ.", "en"), "Kwangwoon Univ.");
+  assert.equal(cleanLocalizedStationName("dong cheon Station", "en"), "Dong cheon Station");
 });
 
 test("역명 조인은 지역·노선으로 같은 이름 충돌을 가르고 노선별 번역 충돌은 결정론적으로 고른다", () => {
@@ -164,6 +166,10 @@ test("공식 KRIC 다국어 snapshot과 번들 nationwide 팩의 커버리지·�
     assert.deepEqual({ ...gangnam }, { name_en: "Gangnam", name_ja: "カンナム", name_zh_hans: "江南" });
     const unmatched = database.prepare("SELECT name_en, name_ja, name_zh_hans FROM stations WHERE name_ko = '서해구청'").get();
     assert.deepEqual({ ...unmatched }, { name_en: "Seohae-gu Office", name_ja: "", name_zh_hans: "" });
+    const lowercaseEn = database.prepare("SELECT id, name_en FROM stations WHERE name_en GLOB '[a-z]*' ORDER BY id").all();
+    assert.deepEqual(lowercaseEn, []);
+    const kwangwoon = database.prepare("SELECT name_en FROM stations WHERE id = 'station-b42d22b753ca'").get();
+    assert.equal(kwangwoon.name_en, "Kwangwoon Univ.");
   } finally {
     database.close();
     await rm(directory, { recursive: true, force: true });

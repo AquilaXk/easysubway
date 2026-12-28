@@ -13,7 +13,12 @@ import { pathToFileURL } from "node:url";
 import { gzipBundledPack } from "./apply-accessibility-evidence-to-bundled-pack.mjs";
 import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
 import { resolveLineEnglishName } from "./lib/line-i18n-names.mjs";
-import { assertValidStationI18nSnapshot, resolveStationLocalizedNames, STATION_I18N_SNAPSHOT_PATH } from "./lib/station-i18n-names.mjs";
+import {
+  assertValidStationI18nSnapshot,
+  normalizeEnglishStationNameLeadingCase,
+  resolveStationLocalizedNames,
+  STATION_I18N_SNAPSHOT_PATH,
+} from "./lib/station-i18n-names.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -99,7 +104,7 @@ export function applyStationI18nNames(database, snapshot) {
       const current = database.prepare("SELECT name_en, name_ja, name_zh_hans, name_zh_hant FROM stations WHERE id = ?").get(stationId);
       if (!current) throw new Error(`station disappeared during i18n update: ${stationId}`);
       const next = {
-        name_en: current.name_en || names.nameEn || "",
+        name_en: names.nameEn || normalizeEnglishStationNameLeadingCase(current.name_en) || "",
         name_ja: names.nameJa ?? "",
         name_zh_hans: names.nameZhHans ?? "",
         name_zh_hant: names.nameZhHant ?? "",
@@ -170,7 +175,7 @@ export function assertStationI18nNames(database, snapshot) {
     const row = stored.get(stationId);
     if (!row) throw new Error(`bundled station row missing: ${stationId}`);
     const expected = {
-      nameEn: row.nameEn || names.nameEn || "",
+      nameEn: names.nameEn || normalizeEnglishStationNameLeadingCase(row.nameEn) || "",
       nameJa: names.nameJa ?? "",
       nameZhHans: names.nameZhHans ?? "",
       nameZhHant: names.nameZhHant ?? "",

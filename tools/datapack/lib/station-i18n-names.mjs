@@ -87,6 +87,12 @@ export function normalizeStationNameKey(value, { stripStationSuffix = true } = {
   return normalized;
 }
 
+// KRIC 원천 영문 역명 중 첫 글자가 ASCII 소문자인 행만 기계적으로 대문자화한다.
+export function normalizeEnglishStationNameLeadingCase(value) {
+  const text = String(value ?? "");
+  return /^[a-z]/u.test(text) ? `${text[0].toUpperCase()}${text.slice(1)}` : text;
+}
+
 export function cleanLocalizedStationName(value, language) {
   if (!Object.hasOwn(LANGUAGE_FIELDS, language)) throw new Error(`unknown station name language: ${language}`);
   if (value == null) return "";
@@ -95,7 +101,10 @@ export function cleanLocalizedStationName(value, language) {
   if (normalized === "" || PLACEHOLDER_VALUES.has(normalized) || ONLY_PUNCTUATION_PATTERN.test(normalized)) return "";
   if (HANGUL_PATTERN.test(normalized)) return "";
   if (language !== "en" && (normalized.includes("/") || normalized.includes("한자"))) return "";
-  if (language === "en" && !LATIN_PATTERN.test(normalized)) return "";
+  if (language === "en") {
+    if (!LATIN_PATTERN.test(normalized)) return "";
+    return normalizeEnglishStationNameLeadingCase(normalized);
+  }
   if (language === "ja" && !JAPANESE_PATTERN.test(normalized)) return "";
   if ((language === "zhHans" || language === "zhHant") && !CJK_PATTERN.test(normalized)) return "";
   return normalized;
@@ -151,7 +160,7 @@ export function resolveStationLocalizedNames({ stations, records }) {
     const resolved = {};
     for (const language of LANGUAGES) {
       if (language === "en" && station.nameEn) {
-        resolved.nameEn = station.nameEn;
+        resolved.nameEn = normalizeEnglishStationNameLeadingCase(station.nameEn);
         coverage.en += 1;
         continue;
       }
@@ -230,7 +239,7 @@ export function applyStationI18nNamesToPack(pack, snapshot) {
       nameZhHant: typeof station.nameZhHant === "string" ? station.nameZhHant : "",
     };
     const next = {
-      nameEn: current.nameEn || names.nameEn || "",
+      nameEn: names.nameEn || normalizeEnglishStationNameLeadingCase(current.nameEn) || "",
       nameJa: names.nameJa ?? "",
       nameZhHans: names.nameZhHans ?? "",
       nameZhHant: names.nameZhHant ?? "",
