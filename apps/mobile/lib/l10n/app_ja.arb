@@ -474,6 +474,8 @@
   "journeyOutOfStationPlenty": "改札外乗換（余裕あり）",
   "journeyOutOfStationCaution": "改札外乗換（注意）",
   "journeyOutOfStationExpired": "改札外乗換（時間超過）",
+  "journeyLongTransferBadge": "長い乗換",
+  "journeyLongTransferWalkBadge": "長い乗換・徒歩{duration}",
   "journeyShareArrival": "{time}到着",
   "nearbyUnavailableLive": "リアルタイム情報なし",
   "nearbyUnavailableLiveHint": "（時刻表をご確認ください。）",

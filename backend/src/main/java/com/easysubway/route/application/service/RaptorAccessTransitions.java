@@ -51,6 +51,7 @@ final class RaptorAccessTransitions {
 	private static final int FLAG_OUT_OF_STATION = 1 << 6;
 	private static final int FLAG_VERIFIED = 1 << 7;
 	private static final int FLAG_HAS_MEASUREMENT = 1 << 8;
+	private static final int FLAG_MEASURED_DURATION = 1 << 9;
 	private static final int FLAG_VERIFIED_WITH_MEASUREMENT = FLAG_VERIFIED | FLAG_HAS_MEASUREMENT;
 
 	private final int[][] transferTransitions;
@@ -58,7 +59,7 @@ final class RaptorAccessTransitions {
 	private final int[] distanceMeters;
 	private final int[] blockedProfiles;
 	private final int[] warningProfiles;
-	/** 컴파일 시점 비트 플래그: [0..2]=warningCodes, [3..4]=stairAccess, 5=includesStairs, 6=outOfStation, 7=verified, 8=hasMeasurement. */
+	/** 컴파일 시점 비트 플래그: [0..2]=warningCodes, [3..4]=stairAccess, 5=includesStairs, 6=outOfStation, 7=verified, 8=hasMeasurement, 9=measuredDurationPrimary. */
 	private final int[] transitionFlags;
 	private final String[] edgeIds;
 	private final Map<String, int[]> edgeTransitions;
@@ -286,6 +287,9 @@ final class RaptorAccessTransitions {
 			if (dist > 0 || dur > 0) {
 				flags |= FLAG_HAS_MEASUREMENT;
 			}
+			if (candidate.measuredDurationPrimary()) {
+				flags |= FLAG_MEASURED_DURATION;
+			}
 			transitionFlags[index] = flags;
 			edgeIds[index] = candidate.edgeId();
 			verificationStatuses[index] = status;
@@ -374,7 +378,7 @@ final class RaptorAccessTransitions {
 				// #469 F1: 동선이 없는 규칙은 계단 여부도 미확정이다.
 				candidates.add(new Candidate(rule.minTransferSeconds(), TRANSFER_DISTANCE_METERS,
 					STRICT_PROFILE_MASK, NON_STRICT_PROFILE_MASK, (byte) (WARNING_LOW_CONFIDENCE | WARNING_STAIRS),
-					true, STAIR_ACCESS_UNCONFIRMED, null, "MISSING"));
+					true, STAIR_ACCESS_UNCONFIRMED, null, "MISSING", false));
 			}
 			if (normalEdge != null) {
 				boolean strictCandidate = normalEdge.id().equals(rule.strictStepFreePathwayEdgeId());
@@ -428,7 +432,7 @@ final class RaptorAccessTransitions {
 		}
 		List<Candidate> flattened = new ArrayList<>();
 		// 출발·도착 승강장 경계(PLATFORM_BOUNDARY): 이동 없음, 경고·차단 없음, 간선 없음.
-		flattened.add(new Candidate(0, 0, 0, 0, (byte) 0, false, STAIR_ACCESS_STEP_FREE, null, PLATFORM_BOUNDARY_STATUS));
+		flattened.add(new Candidate(0, 0, 0, 0, (byte) 0, false, STAIR_ACCESS_STEP_FREE, null, PLATFORM_BOUNDARY_STATUS, false));
 
 		long[] transferKeys = transfers.keySet().stream().mapToLong(Long::longValue).sorted().toArray();
 		int[][] transferIds = new int[transferKeys.length][];
@@ -540,7 +544,8 @@ final class RaptorAccessTransitions {
 			mayIncludeStairs,
 			stairAccess,
 			edge.id(),
-			verificationStatus
+			verificationStatus,
+			edge.measuredDurationPrimary()
 		);
 	}
 
@@ -595,7 +600,8 @@ final class RaptorAccessTransitions {
 				true,
 				STAIR_ACCESS_UNCONFIRMED,
 				null,
-				"MISSING"
+				"MISSING",
+				false
 			));
 		}
 	}
@@ -742,6 +748,9 @@ final class RaptorAccessTransitions {
 	boolean isOutOfStation(int transition) {
 		return (transitionFlags[transition] & FLAG_OUT_OF_STATION) != 0;
 	}
+	boolean measuredDurationPrimary(int transition) {
+		return (transitionFlags[transition] & FLAG_MEASURED_DURATION) != 0;
+	}
 	List<OutOfStationFootpath> outOfStationFootpaths() {
 		return outOfStationFootpaths;
 	}
@@ -793,7 +802,8 @@ final class RaptorAccessTransitions {
 		boolean includesStairs,
 		byte stairAccess,
 		String edgeId,
-		String verificationStatus
+		String verificationStatus,
+		boolean measuredDurationPrimary
 	) {
 	}
 	private record EvidenceKey(String stationId, String lineId, String edgeId, String edgeType) {

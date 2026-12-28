@@ -323,17 +323,48 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     );
   }
 
-  /// 환승 줄 아래의 역 밖 환승 배지, 재승차 안내, 환승 이동 안내 단계.
+  Widget? _longTransferBadge(JourneyTransferNode node) {
+    if (!node.isLongTransfer) return null;
+    final colors = EasySubwayPalette.of(context);
+    return ExcludeSemantics(
+      child: Container(
+        key: Key('long-transfer-badge-${node.legIndex}'),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: ShapeDecoration(
+          color: colors.statusWarningSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+            side: BorderSide(color: colors.statusWarningContent),
+          ),
+        ),
+        child: Text(
+          context.l10n.journeyLongTransferBadge,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: EasySubwayFontWeight.emphasis,
+            color: colors.statusWarningContent,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 환승 줄 아래의 긴 환승 배지, 역 밖 환승 배지, 재승차 안내, 환승 이동 안내 단계.
   Widget _transferExtras(JourneyTransferNode node, TransferGuideKey? guideKey) {
     final guideSteps = guideKey == null ? null : _transferGuideSteps[guideKey];
+    final longTransfer = _longTransferBadge(node);
     final badge = _outOfStationTransferBadge(node.leg);
     final reboarding = _reboardingFareNotice(node.leg);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (badge != null || reboarding != null) ...[
+        if (longTransfer != null || badge != null || reboarding != null) ...[
           const SizedBox(height: 4),
-          Wrap(spacing: 6, runSpacing: 4, children: [?badge, ?reboarding]),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [?longTransfer, ?badge, ?reboarding],
+          ),
         ],
         if (guideKey != null && guideSteps != null)
           JourneyTransferGuideSteps(

@@ -251,7 +251,9 @@ final class ReverseRaptorItineraryProjector {
 		int baseline = timetable.transitionDurationSeconds(transition);
 		if (query.requiresVerifiedJourneyDistance()) {
 			return RouteTimetableRaptorPlanner.verifiedTransferSeconds(baseline,
-				timetable.transitionDistanceMeters(transition), query.walkingSpeedMetersPerHour(), query.mobilityPreset());
+				timetable.transitionDistanceMeters(transition),
+				timetable.transitionMeasuredDurationPrimary(transition),
+				query.walkingSpeedMetersPerHour(), query.mobilityPreset());
 		}
 		return ProfileWalkTimeCalculator.estimateSeconds(
 			baseline, query.mobilityPreset(), WalkTimeSource.OFFICIAL_BASELINE, false).seconds();

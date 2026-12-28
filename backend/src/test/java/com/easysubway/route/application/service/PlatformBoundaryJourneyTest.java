@@ -211,6 +211,50 @@ class PlatformBoundaryJourneyTest {
 	}
 
 	@Test
+	@DisplayName("공식 실측 우선(15098252) 환승은 수평 거리가 함께 있어도 point·profile·arrive-by 모두 실측 하한과 긴 환승 판정을 반영한다")
+	void measuredPrimaryTransferUsesMeasuredFloorWithDistancePreserved() {
+		// 고속터미널 7↔9호선(실측 533초, 수평거리 314m): 기존 거리 규칙이면 252초로 과소 산정되나 실측 우선이면 533초다.
+		var timetable = platformOnlyTimetableWithWindow(verifiedMeasuredTransfer(533, 314), 34_800, 35_400);
+		List<JourneyCandidate> standard = point(timetable,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.WalkingPace.STANDARD);
+		assertThat(standard).singleElement().satisfies(candidate -> {
+			assertThat(candidate.walkingDistanceMeters()).isEqualTo(314);
+			var transfer = candidate.legs().stream()
+				.filter(JourneyCandidate.Transfer.class::isInstance)
+				.map(JourneyCandidate.Transfer.class::cast)
+				.findFirst().orElseThrow();
+			assertThat(transfer.durationSeconds()).isEqualTo(533);
+			assertThat(transfer.isLongTransferWalk()).isTrue();
+		});
+		// 느린 걸음(3.5 km/h): ceil(533 * 4320 / 3500) = 658초.
+		assertThat(transferSeconds(point(timetable,
+			JourneyRequest.MobilityProfile.SLOW, JourneyRequest.WalkingPace.SLOW))).isEqualTo(658);
+		// 무단차(STEP_FREE, 4.5 km/h): 533 + 60 = 593초.
+		assertThat(transferSeconds(point(timetable,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.WalkingPace.STANDARD))).isEqualTo(593);
+		// arrive-by·출발 시간대 profile 일관성 확인.
+		var arriveBy = profile(new JourneyRaptorQuery.ArriveBy(instantAt(30_000), instantAt(35_400)),
+			timetable, JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.WalkingPace.STANDARD);
+		assertThat(arriveBy.temporalPlan()).isInstanceOfSatisfying(JourneyProfileRaptorPort.ArriveByPlan.class,
+			value -> assertThat(value.result()).isInstanceOfSatisfying(JourneyProfileRaptorPort.ReversePlan.Found.class,
+				found -> assertThat(found.itineraries()).singleElement()
+					.satisfies(itinerary -> assertThat(profileTransferSeconds(itinerary)).isEqualTo(533))));
+
+		// 강남 2↔신분당(실측 305초, 수평거리 214m): STANDARD 305초(긴 환승 아님), SLOW 377초(긴 환승).
+		var gangnam = platformOnlyTimetableWithWindow(verifiedMeasuredTransfer(305, 214), 34_800, 35_400);
+		var gangnamStd = point(gangnam, JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.WalkingPace.STANDARD)
+			.getFirst().legs().stream().filter(JourneyCandidate.Transfer.class::isInstance)
+			.map(JourneyCandidate.Transfer.class::cast).findFirst().orElseThrow();
+		assertThat(gangnamStd.durationSeconds()).isEqualTo(305);
+		assertThat(gangnamStd.isLongTransferWalk()).isFalse();
+		var gangnamSlow = point(gangnam, JourneyRequest.MobilityProfile.SLOW, JourneyRequest.WalkingPace.SLOW)
+			.getFirst().legs().stream().filter(JourneyCandidate.Transfer.class::isInstance)
+			.map(JourneyCandidate.Transfer.class::cast).findFirst().orElseThrow();
+		assertThat(gangnamSlow.durationSeconds()).isEqualTo(377);
+		assertThat(gangnamSlow.isLongTransferWalk()).isTrue();
+	}
+
+	@Test
 	@DisplayName("시간 전용 검증 환승은 arrive-by·출발 시간대 profile에서도 같은 시간으로 쓴다")
 	void timeOnlyVerifiedTransferIsUsedByProfileAndArriveBy() {
 		assertProfileAndArriveByTransferSeconds(
@@ -374,6 +418,17 @@ class PlatformBoundaryJourneyTest {
 			durationSeconds);
 	}
 
+	private static TransferFixture verifiedMeasuredTransfer(int durationSeconds, int distanceMeters) {
+		return new TransferFixture(
+			List.of(new PathwayEdge("transfer", "platform-transfer-a", "platform-transfer-b",
+				durationSeconds, distanceMeters, false, false, 100, "AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED")
+				.withStairAccessState("STEP_FREE")
+				.withMeasuredDurationPrimary(true)),
+			List.of(new RouteEdgeEvidence("transfer-evidence", "station-transfer", "line-b", "transfer", "TRANSFER",
+				"OFFICIAL_SOURCE", "VERIFIED", true, null)),
+			durationSeconds);
+	}
+
 	private static TransferFixture unverifiedTransfer() {
 		return new TransferFixture(
 			List.of(new PathwayEdge("transfer", "platform-transfer-a", "platform-transfer-b",
@@ -384,6 +439,14 @@ class PlatformBoundaryJourneyTest {
 	}
 
 	private static RouteTimetable platformOnlyTimetable(TransferFixture transfer) {
+		return platformOnlyTimetableWithWindow(transfer, SECOND_DEPARTURE, SECOND_ARRIVAL);
+	}
+
+	private static RouteTimetable platformOnlyTimetableWithWindow(
+		TransferFixture transfer,
+		int secondDeparture,
+		int secondArrival
+	) {
 		var routes = List.of(
 			new TransitRoute("route-first", "line-a", "A", "First", "station-transfer", "Asia/Seoul"),
 			new TransitRoute("route-second", "line-b", "B", "Second", "station-b", "Asia/Seoul"));
@@ -393,8 +456,8 @@ class PlatformBoundaryJourneyTest {
 		var stopTimes = List.of(
 			new TransitStopTime("trip-first", 1, "station-a", "line-a", FIRST_DEPARTURE, FIRST_DEPARTURE, 0, 0),
 			new TransitStopTime("trip-first", 2, "station-transfer", "line-a", FIRST_ARRIVAL, FIRST_ARRIVAL, 0, 0),
-			new TransitStopTime("trip-second", 1, "station-transfer", "line-b", SECOND_DEPARTURE, SECOND_DEPARTURE, 0, 0),
-			new TransitStopTime("trip-second", 2, "station-b", "line-b", SECOND_ARRIVAL, SECOND_ARRIVAL, 0, 0));
+			new TransitStopTime("trip-second", 1, "station-transfer", "line-b", secondDeparture, secondDeparture, 0, 0),
+			new TransitStopTime("trip-second", 2, "station-b", "line-b", secondArrival, secondArrival, 0, 0));
 		var access = new LoadRouteTimetablePort.RouteAccessData(
 			List.of(
 				new PathwayNode("platform-transfer-a", "station-transfer", "line-a", "PLATFORM"),

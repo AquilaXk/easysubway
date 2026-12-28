@@ -260,7 +260,12 @@ public interface LoadRouteTimetablePort {
 			 * #469·#480: 원천 번들의 계단 접근 상태({@code stair_access_state}). data 어휘는 STEP_FREE(계단 없음 확정),
 			 * STAIR_ONLY(계단 확정), UNKNOWN(미확정)이다. null은 필드가 없다는 뜻이고 미확정과 같다.
 			 */
-			String stairAccessState
+			String stairAccessState,
+			/**
+			 * 공식 실측 소요시간 원천({@code seoul-metro-transfer-car-door-duration}, 15098252) 기반 간선이면 true다.
+			 * 수평 거리({@code distanceMeters})가 함께 실려 있더라도 실측 소요시간을 하한으로 보존한다.
+			 */
+			boolean measuredDurationPrimary
 		) {
 			public PathwayEdge(
 				String id, String fromNodeId, String toNodeId, int durationSeconds, int distanceMeters,
@@ -268,14 +273,32 @@ public interface LoadRouteTimetablePort {
 				String accessibilityStatus, String provenanceKind, String verificationStatus
 			) {
 				this(id, fromNodeId, toNodeId, durationSeconds, distanceMeters, bidirectional, includesStairs,
-					reliabilityScore, accessibilityStatus, provenanceKind, verificationStatus, id, null);
+					reliabilityScore, accessibilityStatus, provenanceKind, verificationStatus, id, null, false);
+			}
+
+			public PathwayEdge(
+				String id, String fromNodeId, String toNodeId, int durationSeconds, int distanceMeters,
+				boolean bidirectional, boolean includesStairs, int reliabilityScore,
+				String accessibilityStatus, String provenanceKind, String verificationStatus,
+				String legacyInternalRouteEdgeId, String stairAccessState
+			) {
+				this(id, fromNodeId, toNodeId, durationSeconds, distanceMeters, bidirectional, includesStairs,
+					reliabilityScore, accessibilityStatus, provenanceKind, verificationStatus,
+					legacyInternalRouteEdgeId, stairAccessState, false);
 			}
 
 			/** 같은 동선에 계단 접근 상태만 바꾼 사본. */
 			public PathwayEdge withStairAccessState(String state) {
 				return new PathwayEdge(id, fromNodeId, toNodeId, durationSeconds, distanceMeters, bidirectional,
 					includesStairs, reliabilityScore, accessibilityStatus, provenanceKind, verificationStatus,
-					legacyInternalRouteEdgeId, state);
+					legacyInternalRouteEdgeId, state, measuredDurationPrimary);
+			}
+
+			/** 같은 동선에 공식 실측 소요시간 우선 여부만 바꾼 사본. */
+			public PathwayEdge withMeasuredDurationPrimary(boolean primary) {
+				return new PathwayEdge(id, fromNodeId, toNodeId, durationSeconds, distanceMeters, bidirectional,
+					includesStairs, reliabilityScore, accessibilityStatus, provenanceKind, verificationStatus,
+					legacyInternalRouteEdgeId, stairAccessState, primary);
 			}
 		}
 	record TransferRule(

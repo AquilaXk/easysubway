@@ -1003,6 +1003,10 @@ final class RaptorCompiledTimetable {
 		return accessTransitions.distanceMeters(transition);
 	}
 
+	boolean transitionMeasuredDurationPrimary(int transition) {
+		return accessTransitions.measuredDurationPrimary(transition);
+	}
+
 	String transitionVerificationStatus(int transition) {
 		return accessTransitions.verificationStatus(transition);
 	}

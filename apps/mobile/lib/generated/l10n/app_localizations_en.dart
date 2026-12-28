@@ -1807,6 +1807,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Out-of-station transfer (Time exceeded)';
 
   @override
+  String get journeyLongTransferBadge => 'Long transfer';
+
+  @override
+  String journeyLongTransferWalkBadge(String duration) {
+    return 'Long transfer · Walk $duration';
+  }
+
+  @override
   String journeyShareArrival(String time) {
     return 'Arrive $time';
   }

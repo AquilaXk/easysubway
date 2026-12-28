@@ -8,8 +8,17 @@ public final class ProfileWalkTimeCalculator {
 	private static final int STEP_FREE_FACILITY_WAIT_SECONDS = 60;
 	/** 공공 환승 소요시간 산정 기준 보행속도 1.2 m/s(보행 프로필 앵커, hub #1700). */
 	public static final int OFFICIAL_ANCHOR_SPEED_METERS_PER_HOUR = 4_320;
+	/**
+	 * 긴 환승 도보 기준(6분 = 360초). 수도권 검증 환승 297방향의 공식 실측 반영 분포에서 상위 약 17%(50방향, 21개 대형 환승역)에 해당하며
+	 * 기존 엔진 환승 기준 상수(360초)와 일치한다.
+	 */
+	public static final int LONG_TRANSFER_WALK_THRESHOLD_SECONDS = 360;
 
 	private ProfileWalkTimeCalculator() {
+	}
+
+	public static boolean isLongTransferWalk(long durationSeconds) {
+		return durationSeconds >= LONG_TRANSFER_WALK_THRESHOLD_SECONDS;
 	}
 
 	public static WalkTime estimateSeconds(
@@ -78,6 +87,45 @@ public final class ProfileWalkTimeCalculator {
 			seconds = Math.addExact(seconds, STEP_FREE_FACILITY_WAIT_SECONDS);
 		}
 		return Math.toIntExact(seconds);
+	}
+
+	/**
+	 * 검증 환승의 프로필 반영 소요시간.
+	 *
+	 * <p>{@code measuredDurationPrimary}가 true이면(서울교통공사 15098252 등 공식 실측 소요시간 원천)
+	 * 수평 거리({@code distanceMeters})가 함께 실려 있더라도 실측 시간 하한({@link #measuredJourneySeconds})과
+	 * 거리 기반 보행 시간({@link #journeySeconds}) 중 큰 값을 쓴다. 그렇지 않으면 기존 규칙대로 거리가 양수면
+	 * 거리 ÷ 걸음 속도를, 거리가 0이면 시간 전용 실측 규칙을 적용한다.</p>
+	 */
+	public static int verifiedTransferSeconds(
+		int durationSeconds,
+		int distanceMeters,
+		boolean measuredDurationPrimary,
+		int speedMetersPerHour,
+		MobilityPreset mobilityPreset,
+		boolean facilityWaitAlreadyIncluded
+	) {
+		if (durationSeconds < 0) {
+			throw new IllegalArgumentException("durationSeconds must not be negative");
+		}
+		if (distanceMeters < 0) {
+			throw new IllegalArgumentException("distanceMeters must not be negative");
+		}
+		if (distanceMeters <= 0 && durationSeconds <= 0) {
+			throw new IllegalArgumentException("distanceMeters or durationSeconds must be positive");
+		}
+		if (measuredDurationPrimary && durationSeconds > 0) {
+			int byDuration = measuredJourneySeconds(
+				durationSeconds, speedMetersPerHour, mobilityPreset, facilityWaitAlreadyIncluded);
+			int byDistance = distanceMeters > 0
+				? journeySeconds(distanceMeters, speedMetersPerHour, mobilityPreset, facilityWaitAlreadyIncluded)
+				: 0;
+			return Math.max(byDistance, byDuration);
+		}
+		if (distanceMeters > 0) {
+			return journeySeconds(distanceMeters, speedMetersPerHour, mobilityPreset, facilityWaitAlreadyIncluded);
+		}
+		return measuredJourneySeconds(durationSeconds, speedMetersPerHour, mobilityPreset, facilityWaitAlreadyIncluded);
 	}
 
 	public static MobilityPreset presetFor(MobilityType mobilityType) {

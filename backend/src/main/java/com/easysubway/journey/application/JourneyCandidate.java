@@ -1,6 +1,7 @@
 package com.easysubway.journey.application;
 
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PlatformGap;
+import com.easysubway.route.domain.ProfileWalkTimeCalculator;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -349,6 +350,10 @@ public record JourneyCandidate(
 
 		public Transfer(String fromStationId, String toStationId, long durationSeconds) {
 			this(fromStationId, toStationId, durationSeconds, null, null, null);
+		}
+
+		public boolean isLongTransferWalk() {
+			return ProfileWalkTimeCalculator.isLongTransferWalk(durationSeconds);
 		}
 
 		@Override

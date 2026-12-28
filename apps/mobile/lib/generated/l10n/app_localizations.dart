@@ -2975,6 +2975,18 @@ abstract class AppLocalizations {
   /// **'노외 환승 (시간 초과)'**
   String get journeyOutOfStationExpired;
 
+  /// No description provided for @journeyLongTransferBadge.
+  ///
+  /// In ko, this message translates to:
+  /// **'긴 환승'**
+  String get journeyLongTransferBadge;
+
+  /// No description provided for @journeyLongTransferWalkBadge.
+  ///
+  /// In ko, this message translates to:
+  /// **'긴 환승 · 도보 {duration}'**
+  String journeyLongTransferWalkBadge(String duration);
+
   /// No description provided for @journeyShareArrival.
   ///
   /// In ko, this message translates to:

@@ -1534,6 +1534,15 @@
   "journeyOutOfStationPlenty": "노외 환승 (여유)",
   "journeyOutOfStationCaution": "노외 환승 (주의)",
   "journeyOutOfStationExpired": "노외 환승 (시간 초과)",
+  "journeyLongTransferBadge": "긴 환승",
+  "journeyLongTransferWalkBadge": "긴 환승 · 도보 {duration}",
+  "@journeyLongTransferWalkBadge": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
   "journeyShareArrival": "{time} 도착",
   "@journeyShareArrival": {
     "placeholders": {

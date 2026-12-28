@@ -62,7 +62,7 @@ public final class RaptorBinaryIndexCodec {
 
 	// 프로토콜·포맷 고정 상수: "ESWR" (EasySubway RAPTOR) 매직 넘버와 버전 1.
 	static final int MAGIC = 0x45535752;
-	static final int FORMAT_VERSION = 1;
+	static final int FORMAT_VERSION = 2;
 	// 실측·안전 상한: RouteBundleSqliteRuntimeCompiler.MAX_TOTAL_DECOMPRESSED_BYTES(192 MiB)와 동일.
 	static final int MAX_DECOMPRESSED_BYTES = 192 * 1024 * 1024;
 	// 안전 상한: 악의적·손상 헤더의 과대 할당을 막는 테이블별 항목 상한.

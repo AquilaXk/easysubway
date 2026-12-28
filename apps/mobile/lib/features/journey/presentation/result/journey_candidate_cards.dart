@@ -158,6 +158,10 @@ class JourneyCandidateCards extends StatelessWidget {
         l10n.journeyCandidateFareDiffPlus(_formatWonDigits(extraWon)),
       null => null,
     };
+    final longTransferText = journeyLongTransferWalkBadgeLabel(
+      journey,
+      l10n: l10n,
+    );
 
     final semanticsLabel = [
       title,
@@ -166,6 +170,7 @@ class JourneyCandidateCards extends StatelessWidget {
       if (lineNames.isNotEmpty) lineNames.join(', '),
       ?fareLabel,
       if (diffText != null && diffText != title) diffText,
+      ?longTransferText,
     ].join(', ');
 
     return Semantics(
@@ -248,6 +253,15 @@ class JourneyCandidateCards extends StatelessWidget {
                           ),
                           isLowest: fareDiff is JourneyCandidateFareLowest,
                           text: diffText,
+                        ),
+                      if (longTransferText != null)
+                        _fareDiffBadge(
+                          colors: colors,
+                          badgeKey: Key(
+                            'journey-candidate-long-transfer-${journey.journeyId}',
+                          ),
+                          isLowest: false,
+                          text: longTransferText,
                         ),
                     ],
                   ),

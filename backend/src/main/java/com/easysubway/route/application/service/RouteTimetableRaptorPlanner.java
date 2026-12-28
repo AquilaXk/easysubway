@@ -215,8 +215,17 @@ public final class RouteTimetableRaptorPlanner {
 		int baselineSeconds,
 		int distanceMeters
 	) {
+		return journeyTransferSeconds(input, baselineSeconds, distanceMeters, false);
+	}
+
+	static int journeyTransferSeconds(
+		ScanInput input,
+		int baselineSeconds,
+		int distanceMeters,
+		boolean measuredDurationPrimary
+	) {
 		if (input.requiresVerifiedJourneyDistance()) {
-			return verifiedTransferSeconds(baselineSeconds, distanceMeters,
+			return verifiedTransferSeconds(baselineSeconds, distanceMeters, measuredDurationPrimary,
 				input.walkingSpeedMetersPerHour(), input.mobilityPreset());
 		}
 		return ProfileWalkTimeCalculator.estimateSeconds(
@@ -224,17 +233,28 @@ public final class RouteTimetableRaptorPlanner {
 	}
 
 	/**
-	 * 검증 환승의 프로필 반영 시간. 공식 거리가 있으면 거리 ÷ 걸음 속도(기존 규칙)이고, 거리 없이 공식 실측 시간만
-	 * 있으면(#454·data#876) {@link ProfileWalkTimeCalculator#measuredJourneySeconds}로 실측 시간을 하한으로 쓴다.
+	 * 검증 환승의 프로필 반영 시간. 공식 실측 소요시간 원천({@code measuredDurationPrimary == true})은
+	 * 수평 거리가 함께 있어도 실측 시간 하한과 거리 기반 보행 시간 중 큰 값을 쓴다.
+	 * 그 밖의 거리 환승은 거리 ÷ 걸음 속도, 거리 없는 시간 전용 환승은 실측 시간 하한 규칙을 쓴다.
 	 */
 	static int verifiedTransferSeconds(
 		JourneyRequest request,
 		int durationSeconds,
 		int distanceMeters
 	) {
+		return verifiedTransferSeconds(request, durationSeconds, distanceMeters, false);
+	}
+
+	static int verifiedTransferSeconds(
+		JourneyRequest request,
+		int durationSeconds,
+		int distanceMeters,
+		boolean measuredDurationPrimary
+	) {
 		return verifiedTransferSeconds(
 			durationSeconds,
 			distanceMeters,
+			measuredDurationPrimary,
 			request.walkingPace().speedMetersPerHour(),
 			mobilityPreset(request.mobilityProfile())
 		);
@@ -246,12 +266,20 @@ public final class RouteTimetableRaptorPlanner {
 		int walkingSpeedMetersPerHour,
 		MobilityPreset mobilityPreset
 	) {
-		if (distanceMeters > 0) {
-			return ProfileWalkTimeCalculator.journeySeconds(
-				distanceMeters, walkingSpeedMetersPerHour, mobilityPreset, false);
-		}
-		return ProfileWalkTimeCalculator.measuredJourneySeconds(
-			durationSeconds, walkingSpeedMetersPerHour, mobilityPreset, false);
+		return verifiedTransferSeconds(
+			durationSeconds, distanceMeters, false, walkingSpeedMetersPerHour, mobilityPreset);
+	}
+
+	static int verifiedTransferSeconds(
+		int durationSeconds,
+		int distanceMeters,
+		boolean measuredDurationPrimary,
+		int walkingSpeedMetersPerHour,
+		MobilityPreset mobilityPreset
+	) {
+		return ProfileWalkTimeCalculator.verifiedTransferSeconds(
+			durationSeconds, distanceMeters, measuredDurationPrimary,
+			walkingSpeedMetersPerHour, mobilityPreset, false);
 	}
 
 	static MobilityPreset mobilityPreset(

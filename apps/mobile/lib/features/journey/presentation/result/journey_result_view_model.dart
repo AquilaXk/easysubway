@@ -8,6 +8,39 @@ import '../../domain/journey_line_options.dart';
 
 final _koL10n = lookupAppLocalizations(const Locale('ko'));
 
+/// 긴 환승 도보 기준(6분 = 360초).
+///
+/// 백엔드 `ProfileWalkTimeCalculator.LONG_TRANSFER_WALK_THRESHOLD_SECONDS`와 같은 기준이다.
+const int longTransferWalkThresholdSeconds = 360;
+
+/// 환승 도보 시간이 긴 환승 기준(360초 = 6분 이상)에 해당하는지 판정한다.
+bool isLongTransferWalkSeconds(int durationSeconds) =>
+    durationSeconds >= longTransferWalkThresholdSeconds;
+
+/// 여정에 긴 환승(360초 이상)이 있으면 가장 긴 환승의 도보 시간(초)을 반환한다.
+int? longestLongTransferWalkSeconds(Journey journey) {
+  int? longest;
+  for (final leg in journey.legs.whereType<JourneyTransferLeg>()) {
+    if (isLongTransferWalkSeconds(leg.durationSeconds)) {
+      if (longest == null || leg.durationSeconds > longest) {
+        longest = leg.durationSeconds;
+      }
+    }
+  }
+  return longest;
+}
+
+/// 경로 카드에 표시할 긴 환승 배지 문구(`긴 환승 · 도보 9분`). 긴 환승이 없으면 null이다.
+String? journeyLongTransferWalkBadgeLabel(
+  Journey journey, {
+  AppLocalizations? l10n,
+}) {
+  final seconds = longestLongTransferWalkSeconds(journey);
+  if (seconds == null) return null;
+  final t = l10n ?? _koL10n;
+  return t.journeyLongTransferWalkBadge(_minutesLabel(seconds, l10n: t));
+}
+
 /// 구버전 Journey V3 응답(`serviceClass == null`)에서 경춘선 EXPRESS 승차를 ITX-청춘으로 폴백 식별한다.
 const String itxCheongchunLineId = 'line-54a7b980b7c3';
 
@@ -132,6 +165,7 @@ class JourneyResultViewModel {
         transferLabel: journeyTransferLabel(journey.transferCount, l10n: t),
         fareLabel: journeyFareLabel(journey.fare, l10n: t),
         isStairFree: journey.accessibility.stairFree,
+        longTransferLabel: journeyLongTransferWalkBadgeLabel(journey, l10n: t),
         l10n: t,
       ),
       segments: List.unmodifiable(segments),
@@ -217,6 +251,7 @@ class JourneyResultSummary {
     required this.transferLabel,
     required this.fareLabel,
     required this.isStairFree,
+    required this.longTransferLabel,
     required this.l10n,
   });
 
@@ -228,6 +263,9 @@ class JourneyResultSummary {
   final String transferLabel;
   final String? fareLabel;
   final bool isStairFree;
+
+  /// 긴 환승(360초 이상)이 있으면 `긴 환승 · 도보 N분`, 없으면 null이다.
+  final String? longTransferLabel;
   final AppLocalizations l10n;
 
   /// `2시간 17분`, 1시간 미만이면 `45분`.
@@ -250,6 +288,7 @@ class JourneyResultSummary {
     l10n.journeySummaryArrive(kstSpokenClockOf(l10n, arrival)),
     transferLabel,
     ?fareLabel,
+    ?longTransferLabel,
   ].join(', ');
 }
 
@@ -522,6 +561,9 @@ final class JourneyTransferNode extends JourneyTimelineNode {
 
   String get walkLabel => l10n.journeyWalkLabel(walkMinutesLabel);
 
+  /// 환승 도보가 긴 환승 기준(360초 = 6분 이상)에 해당하는지.
+  bool get isLongTransfer => isLongTransferWalkSeconds(leg.durationSeconds);
+
   /// `환승 대기 3분`. 대기가 1분 미만이거나 앞뒤가 탑승이 아니면 null이다.
   String? get waitLabel => switch (waitSeconds) {
     final int seconds when seconds >= Duration.secondsPerMinute =>
@@ -534,6 +576,7 @@ final class JourneyTransferNode extends JourneyTimelineNode {
   String get semanticsLabel => [
     l10n.journeyStationTransferSemantics(stationName),
     walkLabel,
+    if (isLongTransfer) l10n.journeyLongTransferBadge,
     ?waitLabel,
   ].join(', ');
 }

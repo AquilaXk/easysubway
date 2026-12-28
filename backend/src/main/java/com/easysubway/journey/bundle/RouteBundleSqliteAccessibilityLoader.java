@@ -33,6 +33,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 
 	private static final Logger log = LoggerFactory.getLogger(RouteBundleSqliteAccessibilityLoader.class);
 	private static final String OUT_OF_STATION_TRANSFER = "OUT_OF_STATION_TRANSFER";
+	/** 공식 실측 환승 소요시간 원천(서울교통공사 15098252). 수평 거리가 함께 실려도 실측 시간을 하한으로 쓴다. */
+	static final String MEASURED_TRANSFER_DURATION_SOURCE_ID = "seoul-metro-transfer-car-door-duration";
 	private static final List<String> NETWORK_EDGES_COLUMNS = List.of(
 		"id", "from_node_id", "to_node_id", "duration_seconds", "distance_meters", "edge_type",
 		"service_pattern", "service_class", "includes_stairs", "stair_access_state",
@@ -69,7 +71,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
 			SELECT id, from_node_id, to_node_id, duration_seconds, distance_meters, edge_type,
 			 service_pattern, service_class, includes_stairs, accessibility_status, reliability_score,
-			 provenance_kind, verification_status, stair_access_state, facility_id
+			 provenance_kind, verification_status, stair_access_state, facility_id, source_id
 			FROM network_edges ORDER BY id COLLATE BINARY
 			""")) {
 			while (rows.next()) {
@@ -87,7 +89,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 					RouteBundleSqliteSchemaReader.requireText(rows.getString(12), "network edge provenance"),
 					RouteBundleSqliteSchemaReader.requireText(rows.getString(13), "network edge verification"),
 					RouteBundleSqliteSchemaReader.requireText(rows.getString(14), "network edge stair access state"),
-					normalizeOptionalFacilityId(rows.getString(15)));
+					normalizeOptionalFacilityId(rows.getString(15)),
+					rows.getString(16));
 				if (edge.durationSeconds() < 0 || edge.distanceMeters() < 0
 					|| edge.reliabilityScore() < 0 || edge.reliabilityScore() > 100
 					|| edges.put(edge.id(), edge) != null) {
@@ -363,10 +366,12 @@ final class RouteBundleSqliteAccessibilityLoader {
 			};
 			String provenanceKind = edge.provenanceKind();
 			String verificationStatus = edge.verificationStatus();
+			boolean measuredDurationPrimary =
+				MEASURED_TRANSFER_DURATION_SOURCE_ID.equals(edge.sourceId()) && edge.durationSeconds() > 0;
 			edges.add(new PathwayEdge(
 				edge.id(), edge.fromNodeId(), edge.toNodeId(), edge.durationSeconds(), edge.distanceMeters(), false,
 				edge.includesStairs(), edge.reliabilityScore(), accessibilityStatus, provenanceKind,
-				verificationStatus, edge.id(), edge.stairAccessState()));
+				verificationStatus, edge.id(), edge.stairAccessState(), measuredDurationPrimary));
 			String evidenceType;
 			String stationId;
 			String lineId;
@@ -455,7 +460,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 		String provenanceKind,
 		String verificationStatus,
 		String stairAccessState,
-		String facilityId) {
+		String facilityId,
+		String sourceId) {
 
 		String rawSha256(MessageDigest digest) {
 			ObjectNode raw = com.easysubway.common.json.SharedObjectMappers.createObjectNode();

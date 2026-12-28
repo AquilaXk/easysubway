@@ -106,6 +106,14 @@ class TransferConnectionRiskTest {
 			arrival, departure, 120, 0, MobilityPreset.STEP_FREE, 3000, 360);
 		assertThat(measuredStepFree.verifiedTransferSeconds()).isGreaterThan(measuredStandard.verifiedTransferSeconds());
 		assertThat(measuredStepFree.riskScore()).isGreaterThan(measuredStandard.riskScore());
+
+		// 공식 실측 원천(measuredDurationPrimary == true)은 수평 거리가 함께 있어도 실측 하한을 위험도에 반영한다.
+		Instant seoulArrival = Instant.parse("2026-07-06T00:00:00Z");
+		Instant seoulDeparture = Instant.parse("2026-07-06T00:18:00Z"); // 1080초 간격
+		var measuredSeoul = TransferConnectionRisk.evaluateForProfile(
+			seoulArrival, seoulDeparture, 956, 309, true, MobilityPreset.STANDARD, 4_500, 360);
+		assertThat(measuredSeoul.verifiedTransferSeconds()).isEqualTo(956);
+		assertThat(measuredSeoul.slackSeconds()).isEqualTo(124L);
 	}
 
 	@Test

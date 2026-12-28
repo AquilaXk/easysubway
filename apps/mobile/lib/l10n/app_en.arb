@@ -474,6 +474,8 @@
   "journeyOutOfStationPlenty": "Out-of-station transfer (Plenty of time)",
   "journeyOutOfStationCaution": "Out-of-station transfer (Tight)",
   "journeyOutOfStationExpired": "Out-of-station transfer (Time exceeded)",
+  "journeyLongTransferBadge": "Long transfer",
+  "journeyLongTransferWalkBadge": "Long transfer · Walk {duration}",
   "journeyShareArrival": "Arrive {time}",
   "nearbyUnavailableLive": "No live info",
   "nearbyUnavailableLiveHint": "(Check the timetable.)",

@@ -1763,6 +1763,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get journeyOutOfStationExpired => '改札外乗換（時間超過）';
 
   @override
+  String get journeyLongTransferBadge => '長い乗換';
+
+  @override
+  String journeyLongTransferWalkBadge(String duration) {
+    return '長い乗換・徒歩$duration';
+  }
+
+  @override
   String journeyShareArrival(String time) {
     return '$time到着';
   }

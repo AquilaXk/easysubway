@@ -244,6 +244,7 @@ class JourneyResultSummaryView extends StatelessWidget {
     final fare = summary.fareLabel;
     final stairFreeLabel = context.l10n.journeyCriterionStairFree;
     final showStairFree = showStairStatus && summary.isStairFree;
+    final longTransferLabel = summary.longTransferLabel;
     return Column(
       key: const Key('journey-summary'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -333,12 +334,25 @@ class JourneyResultSummaryView extends StatelessWidget {
             ?trailing,
           ],
         ),
-        if (showStairFree) ...[
+        if (showStairFree || longTransferLabel != null) ...[
           const SizedBox(height: 8),
           ExcludeSemantics(
-            child: SubwayBadge.good(
-              label: stairFreeLabel,
-              iconName: 'wheelchair',
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (showStairFree)
+                  SubwayBadge.good(
+                    label: stairFreeLabel,
+                    iconName: 'wheelchair',
+                  ),
+                if (longTransferLabel != null)
+                  SubwayBadge.warn(
+                    key: const Key('journey-long-transfer-badge'),
+                    label: longTransferLabel,
+                    iconName: 'walk',
+                  ),
+              ],
             ),
           ),
         ],

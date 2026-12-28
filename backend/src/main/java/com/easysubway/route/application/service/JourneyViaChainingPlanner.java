@@ -348,7 +348,8 @@ final class JourneyViaChainingPlanner {
 			duration = RouteTimetableRaptorPlanner.verifiedTransferSeconds(
 				request,
 				timetable.transitionDurationSeconds(transition),
-				distance
+				distance,
+				timetable.transitionMeasuredDurationPrimary(transition)
 			);
 			includesStairs = timetable.transitionIncludesStairs(transition);
 			verified = timetable.transitionVerified(transition);
@@ -569,7 +570,8 @@ final class JourneyViaChainingPlanner {
 				int duration = RouteTimetableRaptorPlanner.verifiedTransferSeconds(
 					request,
 					timetable.transitionDurationSeconds(transition),
-					timetable.transitionDistanceMeters(transition)
+					timetable.transitionDistanceMeters(transition),
+					timetable.transitionMeasuredDurationPrimary(transition)
 				);
 				slacks.add(duration);
 			}

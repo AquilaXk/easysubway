@@ -90,4 +90,69 @@ class ProfileWalkTimeCalculatorTest {
 		assertThatThrownBy(() -> ProfileWalkTimeCalculator.measuredJourneySeconds(300, 4_500, null, false))
 			.isInstanceOf(NullPointerException.class);
 	}
+
+	@Test
+	@DisplayName("공식 실측 원천(15098252) 환승은 수평 거리가 함께 있어도 실측 시간을 하한으로 보존한다")
+	void verifiedTransferHonorsMeasuredDurationFloorForMajorHubs() {
+		// 서울역 1호선→공항철도 (실측 956초, 수평거리 309m)
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(956, 309, true, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(956);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(956, 309, true, 6_000, MobilityPreset.STANDARD, false))
+			.isEqualTo(956);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(956, 309, true, 3_500, MobilityPreset.SLOW, false))
+			.isEqualTo(1_180);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(956, 309, true, 4_500, MobilityPreset.STEP_FREE, false))
+			.isEqualTo(1_016);
+
+		// 서울역 4호선→공항철도 (실측 921초, 수평거리 224m)
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(921, 224, true, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(921);
+
+		// 고속터미널 7호선↔9호선 (실측 533초, 수평거리 314m)
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(533, 314, true, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(533);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(533, 314, true, 3_500, MobilityPreset.SLOW, false))
+			.isEqualTo(658);
+
+		// 강남 2호선↔신분당선 (실측 305초, 수평거리 214m)
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(305, 214, true, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(305);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(305, 214, true, 3_500, MobilityPreset.SLOW, false))
+			.isEqualTo(377);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(305, 214, true, 4_500, MobilityPreset.STEP_FREE, false))
+			.isEqualTo(365);
+
+		// 교대 2호선↔3호선 (실측 57초, 수평거리 75m): 거리 기반 시간(60초/78초)이 실측보다 길면 거리 시간을 유지한다.
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(57, 75, true, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(60);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(57, 75, true, 3_500, MobilityPreset.SLOW, false))
+			.isEqualTo(78);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(57, 75, true, 6_000, MobilityPreset.STANDARD, false))
+			.isEqualTo(57);
+
+		// 비실측 거리 환승은 기존 거리 ÷ 속도 규칙을 유지한다.
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(300, 100, false, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(80);
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(300, 0, false, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(300);
+
+		assertThatThrownBy(() -> ProfileWalkTimeCalculator.verifiedTransferSeconds(-1, 100, true, 4_500, MobilityPreset.STANDARD, false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ProfileWalkTimeCalculator.verifiedTransferSeconds(100, -1, true, 4_500, MobilityPreset.STANDARD, false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ProfileWalkTimeCalculator.verifiedTransferSeconds(0, 0, true, 4_500, MobilityPreset.STANDARD, false))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("긴 환승 도보 판정은 360초(6분) 경계값으로 고정한다")
+	void classifiesLongTransferWalkAtSixMinuteBoundary() {
+		assertThat(ProfileWalkTimeCalculator.LONG_TRANSFER_WALK_THRESHOLD_SECONDS).isEqualTo(360);
+		assertThat(ProfileWalkTimeCalculator.isLongTransferWalk(0)).isFalse();
+		assertThat(ProfileWalkTimeCalculator.isLongTransferWalk(305)).isFalse();
+		assertThat(ProfileWalkTimeCalculator.isLongTransferWalk(359)).isFalse();
+		assertThat(ProfileWalkTimeCalculator.isLongTransferWalk(360)).isTrue();
+		assertThat(ProfileWalkTimeCalculator.isLongTransferWalk(533)).isTrue();
+		assertThat(ProfileWalkTimeCalculator.isLongTransferWalk(956)).isTrue();
+	}
 }

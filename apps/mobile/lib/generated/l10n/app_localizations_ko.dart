@@ -1762,6 +1762,14 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journeyOutOfStationExpired => '노외 환승 (시간 초과)';
 
   @override
+  String get journeyLongTransferBadge => '긴 환승';
+
+  @override
+  String journeyLongTransferWalkBadge(String duration) {
+    return '긴 환승 · 도보 $duration';
+  }
+
+  @override
   String journeyShareArrival(String time) {
     return '$time 도착';
   }

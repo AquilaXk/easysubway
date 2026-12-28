@@ -124,11 +124,24 @@ public record TransferConnectionRisk(
 		int walkingSpeedMetersPerHour,
 		Integer nextHeadwaySeconds
 	) {
-		int verifiedTransferSeconds = distanceMeters > 0
-			? ProfileWalkTimeCalculator.journeySeconds(
-				distanceMeters, walkingSpeedMetersPerHour, mobilityPreset, false)
-			: ProfileWalkTimeCalculator.measuredJourneySeconds(
-				baseDurationSeconds, walkingSpeedMetersPerHour, mobilityPreset, false);
+		return evaluateForProfile(
+			previousArrival, nextDeparture, baseDurationSeconds, distanceMeters, false,
+			mobilityPreset, walkingSpeedMetersPerHour, nextHeadwaySeconds);
+	}
+
+	public static TransferConnectionRisk evaluateForProfile(
+		Instant previousArrival,
+		Instant nextDeparture,
+		int baseDurationSeconds,
+		int distanceMeters,
+		boolean measuredDurationPrimary,
+		MobilityPreset mobilityPreset,
+		int walkingSpeedMetersPerHour,
+		Integer nextHeadwaySeconds
+	) {
+		int verifiedTransferSeconds = ProfileWalkTimeCalculator.verifiedTransferSeconds(
+			baseDurationSeconds, distanceMeters, measuredDurationPrimary, walkingSpeedMetersPerHour,
+			mobilityPreset, false);
 		return evaluate(previousArrival, nextDeparture, verifiedTransferSeconds, nextHeadwaySeconds);
 	}
 

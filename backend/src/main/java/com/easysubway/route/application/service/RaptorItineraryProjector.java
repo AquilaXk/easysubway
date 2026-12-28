@@ -91,7 +91,8 @@ final class RaptorItineraryProjector {
 				int transferTransition = label.accessTransitions()[index];
 				int verifiedTransferSeconds = journeyTransferSeconds(input,
 					timetable.transitionDurationSeconds(transferTransition),
-					timetable.transitionDistanceMeters(transferTransition));
+					timetable.transitionDistanceMeters(transferTransition),
+					timetable.transitionMeasuredDurationPrimary(transferTransition));
 				boolean isOutOfStation = timetable.isOutOfStationTransition(transferTransition);
 				String transferType = isOutOfStation ? "OUT_OF_STATION" : null;
 				Boolean farePenaltyApplies = null;

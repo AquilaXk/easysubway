@@ -474,6 +474,8 @@
   "journeyOutOfStationPlenty": "站外换乘（时间充裕）",
   "journeyOutOfStationCaution": "站外换乘（注意）",
   "journeyOutOfStationExpired": "站外换乘（超时）",
+  "journeyLongTransferBadge": "长距离换乘",
+  "journeyLongTransferWalkBadge": "长距离换乘·步行{duration}",
   "journeyShareArrival": "{time}到达",
   "nearbyUnavailableLive": "无实时信息",
   "nearbyUnavailableLiveHint": "（请查看时刻表。）",

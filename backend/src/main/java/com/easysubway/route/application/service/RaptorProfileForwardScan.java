@@ -324,7 +324,8 @@ final class RaptorProfileForwardScan {
 			int labelSlack = pool.slackSeconds[label];
 			byte labelWarnings = pool.warningBits[label];
 			int accessSeconds = labelBoardings == 0 ? 0 : journeyTransferSeconds(input,
-				timetable.transitionDurationSeconds(transition), timetable.transitionDistanceMeters(transition));
+				timetable.transitionDurationSeconds(transition), timetable.transitionDistanceMeters(transition),
+				timetable.transitionMeasuredDurationPrimary(transition));
 			int earliestDeparture = Math.addExact(Math.addExact(labelArrivalSeconds, accessSeconds),
 				input.boardingSlackSeconds());
 			int[] stops = timetable.patternStops(pattern);

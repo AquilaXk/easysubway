@@ -841,7 +841,8 @@ final class RaptorForwardRoundScanner {
 			int state = Byte.toUnsignedInt(
 				timetable.transitionWarningCodes(candidate, context.accessProfileBit, context.ignoreAccessBlocks));
 			int seconds = journeyTransferSeconds(input, timetable.transitionDurationSeconds(candidate),
-				timetable.transitionDistanceMeters(candidate));
+				timetable.transitionDistanceMeters(candidate),
+				timetable.transitionMeasuredDurationPrimary(candidate));
 			int bit = 1 << state;
 			if ((activeMask & bit) == 0 || seconds < bestSeconds[state]) {
 				activeMask |= bit;
@@ -870,7 +871,8 @@ final class RaptorForwardRoundScanner {
 		RaptorScanWorkspace workspace = context.workspace;
 		int accessSeconds = context.round == 0 ? 0
 			: journeyTransferSeconds(context.input, timetable.transitionDurationSeconds(accessTransition),
-				timetable.transitionDistanceMeters(accessTransition));
+				timetable.transitionDistanceMeters(accessTransition),
+				timetable.transitionMeasuredDurationPrimary(accessTransition));
 		byte transitionWarnings = timetable.transitionWarningCodes(
 			accessTransition, context.accessProfileBit, context.ignoreAccessBlocks);
 		for (int rem = workspace.reachedMaskAtBase(readyBaseSlot); rem != 0; rem &= rem - 1) {
@@ -987,7 +989,8 @@ final class RaptorForwardRoundScanner {
 			}
 			int walkSeconds = journeyTransferSeconds(input,
 				timetable.transitionDurationSeconds(accessTransition),
-				timetable.transitionDistanceMeters(accessTransition));
+				timetable.transitionDistanceMeters(accessTransition),
+				timetable.transitionMeasuredDurationPrimary(accessTransition));
 			byte transitionWarnings = timetable.transitionWarningCodes(
 				accessTransition, context.accessProfileBit, context.ignoreAccessBlocks);
 			for (int rem = workspace.reachedMaskAtBase(readyBaseSlot); rem != 0; rem &= rem - 1) {

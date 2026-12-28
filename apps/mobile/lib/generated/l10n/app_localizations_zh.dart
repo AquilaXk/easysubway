@@ -1750,6 +1750,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyOutOfStationExpired => '站外换乘（超时）';
 
   @override
+  String get journeyLongTransferBadge => '长距离换乘';
+
+  @override
+  String journeyLongTransferWalkBadge(String duration) {
+    return '长距离换乘·步行$duration';
+  }
+
+  @override
   String journeyShareArrival(String time) {
     return '$time到达';
   }
