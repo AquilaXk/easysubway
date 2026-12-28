@@ -236,6 +236,19 @@ class JourneyProfileRaptorAdapterTest {
 	}
 
 	@Test
+	void projectsItineraryWithFareCatalogWithoutAdvisories() {
+		var runtime = (RaptorRouteBundleRuntimeView) snapshot().runtimeView();
+		var request = query(new JourneyRaptorQuery.DepartAt(instantAt(30_000)));
+		var measurement = JourneyProfileMeasuredExecution.capturePoint(request, runtime, () -> 1, () -> 1);
+
+		var projected = JourneyProfileRaptorAdapter.itinerary(
+			measurement.result().itineraries().getFirst(), FareCatalog.quotesOnly(Map.of()));
+
+		assertThat(projected.additionalAccessibilityReasonCodes()).isEmpty();
+		assertThat(projected.legs()).isNotEmpty();
+	}
+
+	@Test
 	void measurementRuntimeAndServingEntryUseTheSameProfileCalculation() {
 		var captured = snapshot();
 		var runtime = (RaptorRouteBundleRuntimeView) captured.runtimeView();
