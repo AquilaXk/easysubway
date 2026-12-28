@@ -71,7 +71,7 @@ export const JOURNEY_V3_COMPATIBILITY_CONTRACT = deepFreeze({
   },
   canonicalDigests: {
     "contracts/api/journey-v3.openapi.yaml":
-      "69f3a9ca2c5bc989de256786d59d07089ce664a6dd11790d325cf15f1f65f31e",
+      "8ba6e5a45b9ffa516916ead2dfe3246c2a2c0d7d493e9e22025bd394194d234a",
     "contracts/bundles/generic-mobile-consumer-bundle-v1.json":
       "7f666d016119591e5c958e7d55c936fffb5e753898e69ec28e4f0cb50b5555ff",
     "contracts/bundles/platform-contracts-v1.2.0.json":

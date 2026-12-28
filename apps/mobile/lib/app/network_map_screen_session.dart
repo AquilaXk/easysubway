@@ -159,11 +159,6 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
       final requestedDisplayName = requestedRegion == null
           ? null
           : routeMapDisplayRegionName(requestedRegion);
-      // 저장/지정 지역이 이미 있으면 catalog 노선도 조회와 user.db viewport 조회를
-      // 병렬 실행해 첫 정보 표시 대기를 줄인다.
-      final preloadedViewportFuture = requestedRegion == null
-          ? null
-          : _loadSavedViewport(requestedRegion);
       var data = await widget.repository.getNetworkMap(region: requestedRegion);
       final isRequestedRegionUnavailable =
           requestedDisplayName != null &&
@@ -213,11 +208,7 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
       if (!_restoredSavedRegion) {
         unawaited(_saveSelectedRegion(data.selectedRegion));
       }
-      final viewport =
-          preloadedViewportFuture != null &&
-              requestedDisplayName == loadedDisplayName
-          ? await preloadedViewportFuture
-          : await _loadSavedViewport(data.selectedRegion);
+      final viewport = await _loadSavedViewport(data.selectedRegion);
       return NetworkMapLoadResult(data: data, initialViewport: viewport);
     });
   }
