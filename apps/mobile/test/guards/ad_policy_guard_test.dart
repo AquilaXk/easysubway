@@ -192,7 +192,9 @@ List<String> _findBottomAdBuilderPlacementViolations(String maskedCode) {
     r'\bif\s*\(\s*bottomAdBuilder\s+case\s+final\s+builder\?\s*\)',
   ).allMatches(maskedCode).toList();
   if (invocations.length != 2) {
-    violations.add('expected exactly 2 bottomAdBuilder render sites, found ${invocations.length}');
+    violations.add(
+      'expected exactly 2 bottomAdBuilder render sites, found ${invocations.length}',
+    );
     return violations;
   }
   for (final match in invocations) {
@@ -231,10 +233,14 @@ final a = 1;
 ''';
       const badCode = 'final ad = InterstitialAd.load();';
       const badLiteral = "final id = 'google_mobile_ads';";
-      expect(_findMatches({'lib/a.dart': clean}, _forbiddenAdSdkCodePattern), isEmpty);
-      expect(_findMatches({'lib/a.dart': badCode}, _forbiddenAdSdkCodePattern), [
-        'lib/a.dart (code)',
-      ]);
+      expect(
+        _findMatches({'lib/a.dart': clean}, _forbiddenAdSdkCodePattern),
+        isEmpty,
+      );
+      expect(
+        _findMatches({'lib/a.dart': badCode}, _forbiddenAdSdkCodePattern),
+        ['lib/a.dart (code)'],
+      );
       expect(
         _findMatches({'lib/a.dart': badLiteral}, _forbiddenAdSdkCodePattern),
         ['lib/a.dart:1 (literal)'],
@@ -243,7 +249,10 @@ final a = 1;
 
     test('AdBannerSlot에 child가 붙거나 bottomAdBuilder가 목록 중간에 오면 잡는다', () {
       const slotWithChild = "AdBannerSlot(slotKey: Key('x'), child: Text('a'))";
-      final slots = _extractBalancedCalls(slotWithChild, RegExp(r'\bAdBannerSlot\('));
+      final slots = _extractBalancedCalls(
+        slotWithChild,
+        RegExp(r'\bAdBannerSlot\('),
+      );
       expect(slots.single, contains('child:'));
 
       const midList = '''
@@ -327,14 +336,16 @@ final children = [
 
   test('ActiveAdBanner는 외부 브라우저 열기만 사용하고 허용된 API 경로만 호출한다', () {
     final repoCode = maskedLib['lib/features/ads/ad_repository.dart']!.code;
-    final repoLiterals = maskedLib['lib/features/ads/ad_repository.dart']!.literals
+    final repoLiterals = maskedLib['lib/features/ads/ad_repository.dart']!
+        .literals
         .map((l) => l.text)
         .toList();
     expect(repoLiterals, contains('/api/ads/active?placement='));
     expect(repoLiterals, contains('/api/ads/events'));
     expect(repoCode, isNot(contains('webview')));
 
-    final bannerCode = maskedLib['lib/features/ads/active_ad_banner.dart']!.code;
+    final bannerCode =
+        maskedLib['lib/features/ads/active_ad_banner.dart']!.code;
     expect(bannerCode, contains('LaunchMode.externalApplication'));
     expect(bannerCode, isNot(contains('LaunchMode.inAppWebView')));
     expect(bannerCode, isNot(contains('LaunchMode.inAppBrowserView')));
@@ -346,7 +357,10 @@ final children = [
 
   test('광고 위젯·배치·저장소는 허용된 파일과 조회 흐름 밖에서만 쓴다', () {
     expect(
-      _filesMatchingCode(libSources, RegExp(r'\b(?:ActiveAdBanner|AdPlacement)\b')),
+      _filesMatchingCode(
+        libSources,
+        RegExp(r'\b(?:ActiveAdBanner|AdPlacement)\b'),
+      ),
       _allowedActiveAdAndPlacementFiles,
     );
     expect(
@@ -382,10 +396,9 @@ final children = [
       'lib/app/home_screen.dart',
       'lib/app/network_map_screen.dart',
     ]) {
-      final placementUsages = RegExp(r'AdPlacement\.(\w+)')
-          .allMatches(maskedLib[path]!.code)
-          .map((m) => m.group(1))
-          .toSet();
+      final placementUsages = RegExp(
+        r'AdPlacement\.(\w+)',
+      ).allMatches(maskedLib[path]!.code).map((m) => m.group(1)).toSet();
       expect(placementUsages, {'stationDetailBottom'}, reason: path);
     }
   });
@@ -394,10 +407,7 @@ final children = [
     final stationDetailBody =
         maskedLib['lib/features/stations/presentation/station_detail_body.dart']!
             .code;
-    expect(
-      _findBottomAdBuilderPlacementViolations(stationDetailBody),
-      isEmpty,
-    );
+    expect(_findBottomAdBuilderPlacementViolations(stationDetailBody), isEmpty);
 
     // 역 검색 화면은 자체 목록에 광고를 렌더링하지 않고 시트 열기에만 전달한다.
     final stationSearchCode =
