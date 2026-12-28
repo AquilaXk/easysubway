@@ -360,7 +360,7 @@ class _RecentSearchItem extends StatelessWidget {
       RecentStationSearchEntry() => (
         Key('stationRecentSearchQuery-${entry.query}'),
         Key('stationRecentSearchRemove-${entry.query}'),
-        l10n.recentSearchRemoveStation(entry.query),
+        l10n.recentSearchRemoveStation(entry.localizedDisplayNameOf(l10n)),
         _recentStationSemanticsLabel(l10n, entry),
         _StationQueryLabel(entry: entry, textStyle: titleStyle),
       ),
@@ -461,6 +461,7 @@ class _StationQueryLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final marks = entry.lines.isEmpty
         ? AppSvgIcon.tabler(
             'train',
@@ -474,7 +475,7 @@ class _StationQueryLabel extends StatelessWidget {
             runSpacing: 4,
           );
     return NameWithMarks(
-      name: Text(entry.query, style: textStyle),
+      name: Text(entry.localizedDisplayNameOf(l10n), style: textStyle),
       marks: marks,
       marksFirst: true,
       gap: EasySubwaySpacing.sm,
@@ -552,11 +553,12 @@ String _recentStationSemanticsLabel(
   AppLocalizations l10n,
   RecentStationSearchEntry entry,
 ) {
+  final displayName = entry.localizedDisplayNameOf(l10n);
   if (entry.lines.isEmpty) {
-    return l10n.recentSearchStationSemantics(entry.query);
+    return l10n.recentSearchStationSemantics(displayName);
   }
   final lineNames = entry.lines
       .map((line) => line.displayNameOf(l10n))
       .join(', ');
-  return l10n.recentSearchStationLinesSemantics(entry.query, lineNames);
+  return l10n.recentSearchStationLinesSemantics(displayName, lineNames);
 }

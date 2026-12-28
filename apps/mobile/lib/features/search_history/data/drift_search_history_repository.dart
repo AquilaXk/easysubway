@@ -233,13 +233,22 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
     ).wait;
 
     final entries = <RecentSearchEntry>[];
+    final catalogStationIds = <String>{};
     for (final row in stationRows) {
       final rowRegion = row.read<String?>('region');
+      final stationId = row.read<String?>('station_id')?.trim();
+      final resolvedStationId = (stationId == null || stationId.isEmpty)
+          ? null
+          : stationId;
+      if (resolvedStationId != null) {
+        catalogStationIds.add(resolvedStationId);
+      }
       entries.add(
         RecentStationSearchEntry(
           query: row.read<String>('query'),
           region: rowRegion,
           searchedAt: row.read<DateTime>('searched_at'),
+          stationId: resolvedStationId,
           lines: _linesFromStored(
             lineId: row.read<String?>('line_id'),
             lineName: row.read<String?>('line_name'),
@@ -251,9 +260,17 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
     }
     for (final row in routeRows) {
       final rowRegion = row.read<String>('region');
+      final originStationId = row.read<String>('origin_station_id');
+      final waypointStationId = row.read<String?>('waypoint_station_id');
+      final destinationStationId = row.read<String>('destination_station_id');
+      catalogStationIds.add(originStationId);
+      if (waypointStationId != null) {
+        catalogStationIds.add(waypointStationId);
+      }
+      catalogStationIds.add(destinationStationId);
       entries.add(
         RecentRouteSearchEntry(
-          originStationId: row.read<String>('origin_station_id'),
+          originStationId: originStationId,
           originStationName: row.read<String>('origin_station_name'),
           originLines: _linesFromStored(
             lineId: row.read<String?>('origin_line_id'),
@@ -261,7 +278,7 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
             lineColor: row.read<String?>('origin_line_color'),
             stationCode: row.read<String?>('origin_station_code'),
           ),
-          waypointStationId: row.read<String?>('waypoint_station_id'),
+          waypointStationId: waypointStationId,
           waypointStationName: row.read<String?>('waypoint_station_name'),
           waypointLines: _linesFromStored(
             lineId: row.read<String?>('waypoint_line_id'),
@@ -269,7 +286,7 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
             lineColor: row.read<String?>('waypoint_line_color'),
             stationCode: row.read<String?>('waypoint_station_code'),
           ),
-          destinationStationId: row.read<String>('destination_station_id'),
+          destinationStationId: destinationStationId,
           destinationStationName: row.read<String>('destination_station_name'),
           destinationLines: _linesFromStored(
             lineId: row.read<String?>('destination_line_id'),
@@ -284,21 +301,13 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
     }
 
     final catalog = catalogDatabase;
-    if (catalog != null && routeRows.isNotEmpty) {
-      final routeIds = <String>{};
-      for (final entry in entries) {
-        if (entry is RecentRouteSearchEntry) {
-          routeIds.add(entry.originStationId);
-          if (entry.waypointStationId != null) {
-            routeIds.add(entry.waypointStationId!);
-          }
-          routeIds.add(entry.destinationStationId);
-        }
-      }
-      final records = await _loadStationNameRecords(catalog, routeIds);
+    if (catalog != null && catalogStationIds.isNotEmpty) {
+      final records = await _loadStationNameRecords(catalog, catalogStationIds);
       for (var i = 0; i < entries.length; i++) {
         final entry = entries[i];
-        if (entry is RecentRouteSearchEntry) {
+        if (entry is RecentStationSearchEntry && entry.stationId != null) {
+          entries[i] = entry.withLocalizedStationName(records[entry.stationId]);
+        } else if (entry is RecentRouteSearchEntry) {
           entries[i] = entry.withLocalizedNames(
             origin: records[entry.originStationId],
             waypoint: entry.waypointStationId == null

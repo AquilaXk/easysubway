@@ -113,17 +113,35 @@ String localizedLineName(
 );
 
 /// 시간표 방면명을 현재 언어로 고른다.
+///
+/// 데이터팩의 언어별 역명 값이 있으면 `X 방면`의 역명을 해당 언어로 교체하고,
+/// 없으면 원천 한국어 역명으로 폴백한다.
 String localizedStationTimetableDirectionName(
   String rawName,
-  AppLocalizations l10n,
-) {
+  AppLocalizations l10n, {
+  String nameEn = '',
+  String nameJa = '',
+  String nameZhHans = '',
+  String nameZhHant = '',
+}) {
   final trimmed = rawName.trim();
   if (trimmed.isEmpty) {
     return '';
   }
   if (trimmed.endsWith('방면')) {
     final base = trimmed.substring(0, trimmed.length - 2).trim();
-    return base.isEmpty ? trimmed : l10n.realtimeDirectionToward(base);
+    if (base.isEmpty) {
+      return trimmed;
+    }
+    final localizedBase = localizedStationName(
+      l10n,
+      base,
+      nameEn: nameEn,
+      nameJa: nameJa,
+      nameZhHans: nameZhHans,
+      nameZhHant: nameZhHant,
+    );
+    return l10n.realtimeDirectionToward(localizedBase);
   }
   return switch (trimmed) {
     '상행' => l10n.realtimeDirectionUpbound,

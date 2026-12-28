@@ -77,6 +77,113 @@ abstract interface class StationLocalizedNameBatchRepository {
   );
 }
 
+/// 한국어 역명(행선지·방면 등 `station_id`가 없는 원천 문자열)으로 언어별 역명
+/// 레코드를 한 번에 해소하는 선택 계약.
+abstract interface class StationLocalizedNameByKoreanRepository {
+  Future<Map<String, StationNameRecord>> findStationNameRecordsByKoreanNames(
+    Iterable<String> koreanNames, {
+    String? preferredRegion,
+  });
+}
+
+/// 실시간 도착·시간표 행선지 등 한국어 역명 문자열을 카탈로그 조회 키로 정규화한다.
+///
+/// 끝의 `방면`·`행`·`역`, 괄호 부역명, 공백을 정리해 정확 일치 키를 만든다.
+String normalizeKoreanStationLookupKey(String raw) {
+  var value = raw.trim();
+  if (value.isEmpty) {
+    return '';
+  }
+  if (value.endsWith('방면')) {
+    value = value.substring(0, value.length - 2).trim();
+  }
+  if (value.endsWith('행') && value.length > 1) {
+    value = value.substring(0, value.length - 1).trim();
+  }
+  final parenIdx = value.indexOf('(');
+  if (parenIdx > 0) {
+    value = value.substring(0, parenIdx).trim();
+  }
+  value = value.replaceAll(RegExp(r'\s+'), '');
+  if (value.endsWith('역') && value.length > 1) {
+    value = value.substring(0, value.length - 1);
+  }
+  return value;
+}
+
+/// 한국어 원문 역명에 대응하는 [StationNameRecord]를 정확 일치 키로 찾는다.
+StationNameRecord? resolveStationNameRecordByKoreanName(
+  String raw,
+  Map<String, StationNameRecord> byKoreanName,
+) {
+  if (byKoreanName.isEmpty) {
+    return null;
+  }
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return null;
+  }
+  final direct = byKoreanName[trimmed];
+  if (direct != null) {
+    return direct;
+  }
+  final key = normalizeKoreanStationLookupKey(trimmed);
+  if (key.isEmpty) {
+    return null;
+  }
+  return byKoreanName[key];
+}
+
+/// 정규화 키별 후보 목록에서 동명역 모호성을 배제해 단일 레코드를 고른다.
+///
+/// [preferredRegion]이 있고 해당 권역 후보가 유일하면 우선 선택한다.
+/// 서로 다른 번역을 가진 후보가 둘 이상 남으면 오매핑 방지를 위해 생략한다.
+Map<String, StationNameRecord> selectUnambiguousStationRecordsByKoreanName(
+  Iterable<({String region, StationNameRecord record})> candidates, {
+  String? preferredRegion,
+}) {
+  final normalizedPreferred = preferredRegion == null
+      ? ''
+      : normalizeStationRegion(preferredRegion);
+  final grouped = <String, List<({String region, StationNameRecord record})>>{};
+  for (final item in candidates) {
+    final key = normalizeKoreanStationLookupKey(item.record.nameKo);
+    if (key.isEmpty) {
+      continue;
+    }
+    (grouped[key] ??= []).add(item);
+  }
+  final resolved = <String, StationNameRecord>{};
+  for (final entry in grouped.entries) {
+    final list = entry.value;
+    if (list.length == 1) {
+      resolved[entry.key] = list.first.record;
+      continue;
+    }
+    final pool = normalizedPreferred.isEmpty
+        ? list
+        : list
+              .where(
+                (item) =>
+                    normalizeStationRegion(item.region) == normalizedPreferred,
+              )
+              .toList(growable: false);
+    final effective = pool.isNotEmpty ? pool : list;
+    final first = effective.first.record;
+    final consistent = effective.every(
+      (item) =>
+          item.record.nameEn == first.nameEn &&
+          item.record.nameJa == first.nameJa &&
+          item.record.nameZhHans == first.nameZhHans &&
+          item.record.nameZhHant == first.nameZhHant,
+    );
+    if (consistent) {
+      resolved[entry.key] = first;
+    }
+  }
+  return resolved;
+}
+
 /// 특정 역의 노선별 이전·다음 역 방향 문맥을 노선도 전체 로드 없이 직접 조회하는 선택 계약.
 abstract interface class StationDirectionContextRepository {
   Future<Map<String, StationDirectionContext>> loadStationDirectionContexts({
@@ -121,14 +228,58 @@ class RecentStationSearchEntry extends RecentSearchEntry {
     required this.region,
     required this.searchedAt,
     this.lines = const [],
+    this.stationId,
+    this.nameKo = '',
+    this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
   });
 
   final String query;
   final String? region;
   final List<StationSearchLine> lines;
+  final String? stationId;
+  final String nameKo;
+  final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
 
   @override
   final DateTime searchedAt;
+
+  String localizedDisplayNameOf(AppLocalizations l10n) {
+    if (l10n.localeName == 'ko' || nameKo.trim().isEmpty) {
+      return query;
+    }
+    return localizedStationName(
+      l10n,
+      query,
+      nameEn: nameEn,
+      nameJa: nameJa,
+      nameZhHans: nameZhHans,
+      nameZhHant: nameZhHant,
+    );
+  }
+
+  RecentStationSearchEntry withLocalizedStationName(StationNameRecord? record) {
+    if (record == null) {
+      return this;
+    }
+    return RecentStationSearchEntry(
+      query: query,
+      region: region,
+      searchedAt: searchedAt,
+      lines: lines,
+      stationId: stationId,
+      nameKo: record.nameKo,
+      nameEn: record.nameEn,
+      nameJa: record.nameJa,
+      nameZhHans: record.nameZhHans,
+      nameZhHant: record.nameZhHant,
+    );
+  }
 
   RecentStationSearchEntry withLines(List<StationSearchLine> lines) {
     return RecentStationSearchEntry(
@@ -136,6 +287,12 @@ class RecentStationSearchEntry extends RecentSearchEntry {
       region: region,
       searchedAt: searchedAt,
       lines: lines,
+      stationId: stationId,
+      nameKo: nameKo,
+      nameEn: nameEn,
+      nameJa: nameJa,
+      nameZhHans: nameZhHans,
+      nameZhHant: nameZhHant,
     );
   }
 }

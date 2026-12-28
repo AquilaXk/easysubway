@@ -229,9 +229,13 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
       if (base.contains('순환')) {
         return base;
       }
+      final localizedBase = direction.localizedDirectionBaseOf(l10n);
+      final resolvedBase = localizedBase.endsWith('행')
+          ? localizedBase.substring(0, localizedBase.length - 1)
+          : localizedBase;
       final label = qualifier != null
-          ? '$base (${_localizeDirectionToken(qualifier, l10n)})'
-          : base;
+          ? '$resolvedBase (${_localizeDirectionToken(qualifier, l10n)})'
+          : resolvedBase;
       return _formatBoundDestinationLabel(label, l10n);
     }
     return l10n.realtimeTrainFallback;
@@ -320,6 +324,7 @@ String formatStationDirectionName(
   String? nextStation,
   String? previousStationDisplayName,
   String? nextStationDisplayName,
+  String? fallbackStationDisplayName,
   int? directionIndex,
   AppLocalizations? l10n,
 }) {
@@ -394,8 +399,10 @@ String formatStationDirectionName(
   if (base.isEmpty) {
     return '';
   }
+  final localizedBase =
+      _displayStationName(fallbackStationDisplayName, base) ?? base;
   final toward = labels.realtimeDirectionToward(
-    _localizeDirectionToken(base, labels),
+    _localizeDirectionToken(localizedBase, labels),
   );
   if (qualifier != null) {
     return '$toward (${_localizeDirectionToken(qualifier, labels)})';

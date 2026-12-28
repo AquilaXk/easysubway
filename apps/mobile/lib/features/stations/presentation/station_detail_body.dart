@@ -168,6 +168,7 @@ class StationDetailBody extends StatelessWidget {
         realtimeSnapshot: state.realtimeSnapshot,
         realtimeLineSnapshots: state.realtimeLineSnapshots,
         realtimeDirectionContexts: state.realtimeDirectionContexts,
+        realtimeStationNamesByKo: state.realtimeStationNamesByKo,
         onRetryRealtime: onRetryRealtime,
         onOpenFacilityReport: onOpenFacilityReport,
         favoriteController: favoriteController,
@@ -222,6 +223,7 @@ class _StationDetailContent extends StatelessWidget {
     required this.realtimeSnapshot,
     required this.realtimeLineSnapshots,
     required this.realtimeDirectionContexts,
+    required this.realtimeStationNamesByKo,
     required this.onRetryRealtime,
     required this.onOpenFacilityReport,
     required this.favoriteController,
@@ -249,6 +251,7 @@ class _StationDetailContent extends StatelessWidget {
   final RealtimeSnapshot realtimeSnapshot;
   final Map<String, RealtimeSnapshot> realtimeLineSnapshots;
   final Map<String, StationDirectionContext> realtimeDirectionContexts;
+  final Map<String, StationNameRecord> realtimeStationNamesByKo;
   final VoidCallback onRetryRealtime;
   final Future<void> Function(FacilityReportTarget target) onOpenFacilityReport;
   final StationFavoriteToggleController? favoriteController;
@@ -394,6 +397,7 @@ class _StationDetailContent extends StatelessWidget {
           previousStationDisplayName: directionPreviousName,
           nextStationDisplayName: directionNextName,
           lineDirectionContexts: realtimeDirectionContexts,
+          stationNamesByKo: realtimeStationNamesByKo,
         ),
         const SizedBox(height: 20),
       ],

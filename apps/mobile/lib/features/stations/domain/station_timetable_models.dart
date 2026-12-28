@@ -61,14 +61,51 @@ class StationTimetableDirection {
   const StationTimetableDirection({
     required this.name,
     required this.departures,
+    this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
   });
 
   final String name;
   final List<StationTimetableDeparture> departures;
+  final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
 
   StationTimetableDeparture get firstDeparture => departures.first;
 
   StationTimetableDeparture get lastDeparture => departures.last;
+
+  /// `X 방면`에서 언어별 역명만 돌려준다(없으면 원천 한국어 역명).
+  String localizedDirectionBaseOf(AppLocalizations l10n) {
+    final trimmed = name.trim();
+    final base = trimmed.endsWith('방면')
+        ? trimmed.substring(0, trimmed.length - 2).trim()
+        : trimmed;
+    if (base.isEmpty) {
+      return '';
+    }
+    return localizedStationName(
+      l10n,
+      base,
+      nameEn: nameEn,
+      nameJa: nameJa,
+      nameZhHans: nameZhHans,
+      nameZhHant: nameZhHant,
+    );
+  }
+
+  String localizedNameOf(AppLocalizations l10n) =>
+      localizedStationTimetableDirectionName(
+        name,
+        l10n,
+        nameEn: nameEn,
+        nameJa: nameJa,
+        nameZhHans: nameZhHans,
+        nameZhHant: nameZhHant,
+      );
 }
 
 class StationTimetableDeparture {
@@ -77,6 +114,14 @@ class StationTimetableDeparture {
     required this.seconds,
     this.departureAt,
     this.destination = '',
+    this.directionNameEn = '',
+    this.directionNameJa = '',
+    this.directionNameZhHans = '',
+    this.directionNameZhHant = '',
+    this.destinationEn = '',
+    this.destinationJa = '',
+    this.destinationZhHans = '',
+    this.destinationZhHant = '',
     this.servicePattern = 'LOCAL',
     this.serviceClass = 'SUBWAY',
   });
@@ -85,6 +130,14 @@ class StationTimetableDeparture {
   final int seconds;
   final DateTime? departureAt;
   final String destination;
+  final String directionNameEn;
+  final String directionNameJa;
+  final String directionNameZhHans;
+  final String directionNameZhHant;
+  final String destinationEn;
+  final String destinationJa;
+  final String destinationZhHans;
+  final String destinationZhHant;
 
   /// 운행종별(예: `LOCAL`·`EXPRESS`). 선택 컨트롤이 아니라 실제 운행 정보다.
   final String servicePattern;
@@ -114,11 +167,26 @@ class StationTimetableDeparture {
     final base = trimmed.endsWith('행')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;
-    return l10n.realtimeDirectionBound(base);
+    final localizedBase = localizedStationName(
+      l10n,
+      base,
+      nameEn: destinationEn,
+      nameJa: destinationJa,
+      nameZhHans: destinationZhHans,
+      nameZhHant: destinationZhHant,
+    );
+    return l10n.realtimeDirectionBound(localizedBase);
   }
 
   String localizedDirectionNameOf(AppLocalizations l10n) =>
-      localizedStationTimetableDirectionName(directionName, l10n);
+      localizedStationTimetableDirectionName(
+        directionName,
+        l10n,
+        nameEn: directionNameEn,
+        nameJa: directionNameJa,
+        nameZhHans: directionNameZhHans,
+        nameZhHant: directionNameZhHant,
+      );
 
   String get semanticLabel => semanticLabelOf(_koL10n);
 

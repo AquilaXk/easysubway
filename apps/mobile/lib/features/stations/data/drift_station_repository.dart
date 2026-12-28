@@ -24,6 +24,7 @@ class DriftStationRepository
         StationSearchRepository,
         StationNameBatchRepository,
         StationLocalizedNameBatchRepository,
+        StationLocalizedNameByKoreanRepository,
         StationDirectionContextRepository,
         StationSearchCache,
         StationLineFilterRepository,
@@ -148,6 +149,44 @@ class DriftStationRepository
   Future<Map<String, StationNameRecord>> findStationNameRecordsByIds(
     Iterable<String> stationIds,
   ) => _findStationNameRecordsByIds(stationIds);
+
+  @override
+  Future<Map<String, StationNameRecord>> findStationNameRecordsByKoreanNames(
+    Iterable<String> koreanNames, {
+    String? preferredRegion,
+  }) async {
+    final targetKeys = <String>{
+      for (final raw in koreanNames)
+        if (normalizeKoreanStationLookupKey(raw) case final key
+            when key.isNotEmpty)
+          key,
+    };
+    if (targetKeys.isEmpty) {
+      return const <String, StationNameRecord>{};
+    }
+    final summaries = await _listStationSummaries();
+    final candidates = <({String region, StationNameRecord record})>[];
+    for (final summary in summaries) {
+      final key = normalizeKoreanStationLookupKey(summary.nameKo);
+      if (!targetKeys.contains(key)) {
+        continue;
+      }
+      candidates.add((
+        region: summary.region,
+        record: StationNameRecord(
+          nameKo: summary.nameKo,
+          nameEn: summary.nameEn,
+          nameJa: summary.nameJa,
+          nameZhHans: summary.nameZhHans,
+          nameZhHant: summary.nameZhHant,
+        ),
+      ));
+    }
+    return selectUnambiguousStationRecordsByKoreanName(
+      candidates,
+      preferredRegion: preferredRegion,
+    );
+  }
 
   @override
   Future<List<StationExitInfo>> listStationExits(String stationId) =>

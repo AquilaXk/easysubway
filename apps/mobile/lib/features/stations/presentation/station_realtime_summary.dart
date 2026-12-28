@@ -9,6 +9,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/station_name_l10n.dart';
 import '../../realtime/realtime_repository.dart';
 import '../domain/station_direction_context.dart';
+import '../domain/station_repositories.dart';
 
 /// 서버 실시간 신선도 허용 한계(`RealtimeGatewayService.PROVIDER_FRESHNESS_TTL = 90s`).
 /// 이 한계를 넘으면 로컬 카운트다운을 즉시 중단해 오래된 스냅샷을 가공하지 않는다.
@@ -30,6 +31,7 @@ class StationRealtimeSummary extends StatefulWidget {
     this.previousStationDisplayName,
     this.nextStationDisplayName,
     this.lineDirectionContexts = const <String, StationDirectionContext>{},
+    this.stationNamesByKo = const <String, StationNameRecord>{},
     this.now,
     super.key,
   });
@@ -47,6 +49,9 @@ class StationRealtimeSummary extends StatefulWidget {
 
   /// 호선 id별 이전·다음 역 문맥. 환승역에서도 호선마다 다른 방면으로 묶는다.
   final Map<String, StationDirectionContext> lineDirectionContexts;
+
+  /// 실시간 도착 행선지·방면 한국어 역명을 언어별로 바꾸기 위한 카탈로그 맵.
+  final Map<String, StationNameRecord> stationNamesByKo;
 
   /// 테스트 결정성을 위한 현재 시각 공급자. 생략하면 [DateTime.now]를 쓴다.
   final DateTime Function()? now;
@@ -157,6 +162,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
             previousStationDisplayName: widget.previousStationDisplayName,
             nextStationDisplayName: widget.nextStationDisplayName,
             lineDirectionContexts: widget.lineDirectionContexts,
+            stationNamesByKo: widget.stationNamesByKo,
           );
 
     final showArrivals =
@@ -191,7 +197,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
       if (showArrivals)
         for (final group in groups)
           for (final arrival in group.arrivals)
-            '${_realtimeDestinationLabel(arrival, l10n)} ${_realtimeTimeLabel(arrival, l10n, elapsedSeconds: _elapsedSeconds)}'
+            '${_realtimeDestinationLabel(arrival, l10n, stationNamesByKo: widget.stationNamesByKo)} ${_realtimeTimeLabel(arrival, l10n, elapsedSeconds: _elapsedSeconds)}'
       else
         summary,
       if (updatedSpokenLabel.isNotEmpty) updatedSpokenLabel,
@@ -272,6 +278,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                     group: groups[0],
                     elapsedSeconds: _elapsedSeconds,
                     isStale: isStaleArrivals,
+                    stationNamesByKo: widget.stationNamesByKo,
                   ),
                 ),
                 Padding(
@@ -288,6 +295,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                     group: groups[1],
                     elapsedSeconds: _elapsedSeconds,
                     isStale: isStaleArrivals,
+                    stationNamesByKo: widget.stationNamesByKo,
                   ),
                 ),
               ],
@@ -302,6 +310,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                   group: groups[i],
                   elapsedSeconds: _elapsedSeconds,
                   isStale: isStaleArrivals,
+                  stationNamesByKo: widget.stationNamesByKo,
                 ),
               ],
             ],
@@ -362,11 +371,13 @@ class _RealtimeColumn extends StatelessWidget {
     required this.group,
     required this.elapsedSeconds,
     required this.isStale,
+    required this.stationNamesByKo,
   });
 
   final _RealtimeGroup group;
   final int elapsedSeconds;
   final bool isStale;
+  final Map<String, StationNameRecord> stationNamesByKo;
 
   @override
   Widget build(BuildContext context) {
@@ -378,16 +389,37 @@ class _RealtimeColumn extends StatelessWidget {
             arrival: arrival,
             elapsedSeconds: elapsedSeconds,
             isStale: isStale,
+            stationNamesByKo: stationNamesByKo,
           ),
       ],
     );
   }
 }
 
+String _localizeRealtimeStationToken(
+  String raw,
+  AppLocalizations l10n,
+  Map<String, StationNameRecord> stationNamesByKo,
+) {
+  final record = resolveStationNameRecordByKoreanName(raw, stationNamesByKo);
+  if (record == null) {
+    return raw;
+  }
+  return localizedStationName(
+    l10n,
+    raw,
+    nameEn: record.nameEn,
+    nameJa: record.nameJa,
+    nameZhHans: record.nameZhHans,
+    nameZhHant: record.nameZhHant,
+  );
+}
+
 String _realtimeDestinationLabel(
   RealtimeArrival arrival,
-  AppLocalizations l10n,
-) {
+  AppLocalizations l10n, {
+  Map<String, StationNameRecord> stationNamesByKo = const {},
+}) {
   final cleanDest = arrival.destination.trim();
   final fallback = arrival.direction.trim().replaceAll('방면', '').trim();
   var source = cleanDest.isNotEmpty ? cleanDest : fallback;
@@ -397,6 +429,7 @@ String _realtimeDestinationLabel(
   if (source.endsWith('행')) {
     source = source.substring(0, source.length - 1);
   }
+  source = _localizeRealtimeStationToken(source, l10n, stationNamesByKo);
   final rawDirection = arrival.direction;
   final circularSuffix = rawDirection.contains('외선')
       ? l10n.realtimeOuterLoopSuffix
@@ -477,11 +510,13 @@ class _RealtimeArrivalLine extends StatelessWidget {
     required this.arrival,
     required this.elapsedSeconds,
     required this.isStale,
+    required this.stationNamesByKo,
   });
 
   final RealtimeArrival arrival;
   final int elapsedSeconds;
   final bool isStale;
+  final Map<String, StationNameRecord> stationNamesByKo;
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +529,11 @@ class _RealtimeArrivalLine extends StatelessWidget {
         runSpacing: 2,
         children: [
           Text(
-            _realtimeDestinationLabel(arrival, context.l10n),
+            _realtimeDestinationLabel(
+              arrival,
+              context.l10n,
+              stationNamesByKo: stationNamesByKo,
+            ),
             style: TextStyle(
               color: palette.text,
               fontSize: 16,
@@ -536,6 +575,7 @@ List<_RealtimeGroup> _groupRealtimeArrivals(
   String? previousStationDisplayName,
   String? nextStationDisplayName,
   Map<String, StationDirectionContext> lineDirectionContexts = const {},
+  Map<String, StationNameRecord> stationNamesByKo = const {},
 }) {
   final map = <String, List<RealtimeArrival>>{};
   final fallbackPreviousDisplayName = _trimmedOrNull(
@@ -577,6 +617,7 @@ List<_RealtimeGroup> _groupRealtimeArrivals(
       nextStation: next,
       displayPreviousStation: displayPrevious,
       displayNextStation: displayNext,
+      stationNamesByKo: stationNamesByKo,
     );
     map.putIfAbsent(dir, () => []).add(arrival);
   }
@@ -598,6 +639,7 @@ String _resolveDirectionLabel(
   String? nextStation,
   String? displayPreviousStation,
   String? displayNextStation,
+  Map<String, StationNameRecord> stationNamesByKo = const {},
 }) {
   final rawDir = arrival.direction.trim();
   final dest = arrival.destination.trim();
@@ -627,14 +669,18 @@ String _resolveDirectionLabel(
     final cleanRaw = cleaned.endsWith('행')
         ? cleaned.substring(0, cleaned.length - 1)
         : cleaned;
-    return l10n.realtimeDirectionToward(cleanRaw);
+    return l10n.realtimeDirectionToward(
+      _localizeRealtimeStationToken(cleanRaw, l10n, stationNamesByKo),
+    );
   }
 
   final cleanDest = dest.endsWith('행')
       ? dest.substring(0, dest.length - 1)
       : dest;
   if (cleanDest.isNotEmpty && !_isGenericDirectionWord(cleanDest)) {
-    return l10n.realtimeDirectionBound(cleanDest);
+    return l10n.realtimeDirectionBound(
+      _localizeRealtimeStationToken(cleanDest, l10n, stationNamesByKo),
+    );
   }
   return l10n.realtimeTrainArrivingTitle;
 }

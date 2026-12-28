@@ -362,7 +362,12 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     // 환승역에서 다른 노선 탭으로 바꾸면 역 상세의 이전/다음 역은 주 노선 이름이다.
     // 시간표 노선이 처음 열린 노선과 같을 때만 그 인접역 문맥을 보조 이름으로 쓰고,
     // 다른 노선에서는 해당 시간표가 준 노선별 방면 이름을 그대로 유지한다.
+    final l10n = context.l10n;
     final sameLineAsDetailNeighbors = _lineId == _initialLineId();
+    final directionBase = direction.localizedDirectionBaseOf(l10n);
+    final rawDirectionBase = direction.name.endsWith('방면')
+        ? direction.name.substring(0, direction.name.length - 2).trim()
+        : direction.name.trim();
     final displayName = formatStationDirectionName(
       direction.name,
       previousStation: sameLineAsDetailNeighbors
@@ -375,8 +380,12 @@ extension _StationTimetableControls on _StationTimetableScreenState {
       nextStationDisplayName: sameLineAsDetailNeighbors
           ? widget.nextStationDisplayName
           : null,
+      fallbackStationDisplayName:
+          directionBase.isNotEmpty && directionBase != rawDirectionBase
+          ? directionBase
+          : null,
       directionIndex: index,
-      l10n: context.l10n,
+      l10n: l10n,
     );
     final isSelected =
         _selectedDirectionFilter == direction.name ||
@@ -450,6 +459,56 @@ extension _StationTimetableControls on _StationTimetableScreenState {
   Widget _buildTerminusFilterDropdown(StationTimetableDirection direction) {
     final l10n = context.l10n;
     final current = _getDefaultTerminusLabel(direction, l10n);
+    final destinationLabels = <String, String>{};
+    for (final departure in direction.departures) {
+      final rawDest = departure.destination.trim();
+      if (rawDest.isEmpty) {
+        continue;
+      }
+      final key = rawDest.endsWith('행')
+          ? rawDest.substring(0, rawDest.length - 1).trim()
+          : rawDest;
+      destinationLabels.putIfAbsent(
+        rawDest,
+        () => departure.destinationLabelOf(l10n),
+      );
+      if (key.isNotEmpty) {
+        destinationLabels.putIfAbsent(
+          key,
+          () => departure.destinationLabelOf(l10n),
+        );
+      }
+    }
+    String localizedTerminusLabel(String raw, {bool isMenuItem = false}) {
+      final trimmed = raw.trim();
+      final preserveBareKorean =
+          !isMenuItem && l10n.localeName == 'ko' && !trimmed.endsWith('행');
+      if (preserveBareKorean) {
+        return trimmed;
+      }
+      final direct = destinationLabels[trimmed];
+      if (direct != null && direct.isNotEmpty) {
+        return direct;
+      }
+      final base = trimmed.endsWith('행')
+          ? trimmed.substring(0, trimmed.length - 1).trim()
+          : trimmed;
+      final byBase = destinationLabels[base];
+      if (byBase != null && byBase.isNotEmpty) {
+        return byBase;
+      }
+      final directionBase = direction.name.endsWith('방면')
+          ? direction.name.substring(0, direction.name.length - 2).trim()
+          : direction.name.trim();
+      if (base == directionBase) {
+        return l10n.realtimeDirectionBound(
+          direction.localizedDirectionBaseOf(l10n),
+        );
+      }
+      return (isMenuItem || trimmed.endsWith('행'))
+          ? l10n.realtimeDirectionBound(base)
+          : trimmed;
+    }
     final destinations = direction.departures
         .map((d) => d.destination.trim())
         .where((d) => d.isNotEmpty)
@@ -515,7 +574,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
           PopupMenuItem(
             key: Key('stationTimetableTerminusItem-$dest'),
             value: dest,
-            child: Text(_formatBoundDestinationLabel(dest, l10n)),
+            child: Text(localizedTerminusLabel(dest, isMenuItem: true)),
           ),
       ],
       child: dropdownChild,

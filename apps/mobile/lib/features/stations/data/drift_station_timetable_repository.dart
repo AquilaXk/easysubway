@@ -186,6 +186,15 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
           ),
           r.direction_name
         ) AS resolved_direction_name,
+        (
+          SELECT s2.id
+          FROM transit_stop_times st2
+          LEFT JOIN stations s2 ON s2.id = st2.station_id
+          WHERE st2.trip_id = st.trip_id
+            AND st2.stop_sequence > st.stop_sequence
+          ORDER BY st2.stop_sequence ASC
+          LIMIT 1
+        ) AS resolved_direction_station_id,
         st.departure_seconds,
         COALESCE(t.trip_headsign, '') AS trip_headsign,
         t.service_pattern,
@@ -217,12 +226,59 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
           ],
         )
         .get();
+    final stationNameIds = <String>{stationId};
+    final lookupKeys = <String>{};
+    for (final row in rows) {
+      final directionStationId = row
+          .read<String?>('resolved_direction_station_id')
+          ?.trim();
+      if (directionStationId != null && directionStationId.isNotEmpty) {
+        stationNameIds.add(directionStationId);
+      } else {
+        final dirKey = normalizeKoreanStationLookupKey(
+          row.read<String>('resolved_direction_name'),
+        );
+        if (dirKey.isNotEmpty) {
+          lookupKeys.add(dirKey);
+        }
+      }
+      final rawDest = row.read<String>('trip_headsign').trim();
+      final effectiveDest = rawDest.isNotEmpty
+          ? rawDest
+          : row.read<String>('direction_name').replaceAll('방면', '').trim();
+      final destKey = normalizeKoreanStationLookupKey(effectiveDest);
+      if (destKey.isNotEmpty) {
+        lookupKeys.add(destKey);
+      }
+    }
+    final (recordsById, recordsByKo) = await _loadTimetableStationNameRecords(
+      stationId: stationId,
+      stationIds: stationNameIds,
+      koreanLookupKeys: lookupKeys,
+    );
+
     final directionsMap = <String, List<StationTimetableDeparture>>{};
+    final directionRecords = <String, StationNameRecord?>{};
     for (final row in rows) {
       final directionName = row.read<String>('resolved_direction_name');
+      final directionStationId = row
+          .read<String?>('resolved_direction_station_id')
+          ?.trim();
+      final directionRecord =
+          (directionStationId != null && directionStationId.isNotEmpty)
+          ? recordsById[directionStationId]
+          : resolveStationNameRecordByKoreanName(directionName, recordsByKo);
+      directionRecords.putIfAbsent(directionName, () => directionRecord);
       final rawDirectionName = row.read<String>('direction_name');
       final seconds = row.read<int>('departure_seconds');
       final destination = row.read<String>('trip_headsign');
+      final effectiveDestination = destination.isNotEmpty
+          ? destination
+          : rawDirectionName.replaceAll('방면', '').trim();
+      final destinationRecord = resolveStationNameRecordByKoreanName(
+        effectiveDestination,
+        recordsByKo,
+      );
       final servicePattern = row.read<String?>('service_pattern') ?? 'LOCAL';
       final serviceClass = row.read<String?>('service_class') ?? 'SUBWAY';
 
@@ -239,9 +295,15 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
               directionName: directionName,
               seconds: seconds,
               departureAt: departureAt,
-              destination: destination.isNotEmpty
-                  ? destination
-                  : rawDirectionName.replaceAll('방면', '').trim(),
+              destination: effectiveDestination,
+              directionNameEn: directionRecord?.nameEn ?? '',
+              directionNameJa: directionRecord?.nameJa ?? '',
+              directionNameZhHans: directionRecord?.nameZhHans ?? '',
+              directionNameZhHant: directionRecord?.nameZhHant ?? '',
+              destinationEn: destinationRecord?.nameEn ?? '',
+              destinationJa: destinationRecord?.nameJa ?? '',
+              destinationZhHans: destinationRecord?.nameZhHans ?? '',
+              destinationZhHant: destinationRecord?.nameZhHant ?? '',
               servicePattern: servicePattern,
               serviceClass: serviceClass,
             ),
@@ -250,8 +312,13 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
 
     final directions = directionsMap.entries
         .map((entry) {
+          final record = directionRecords[entry.key];
           return StationTimetableDirection(
             name: entry.key,
+            nameEn: record?.nameEn ?? '',
+            nameJa: record?.nameJa ?? '',
+            nameZhHans: record?.nameZhHans ?? '',
+            nameZhHant: record?.nameZhHant ?? '',
             departures: List.unmodifiable(entry.value),
           );
         })
@@ -268,6 +335,86 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
       directions: List.unmodifiable(directions),
       isOfflineFallback: true,
     );
+  }
+
+  /// 시간표 방면·종착역 다국어 표기를 위해 카탈로그 역명 레코드를 한 번에 읽는다.
+  ///
+  /// 구버전 스키마(`name_ja` 등 열 누락)에서도 실패하지 않도록 열 존재를 확인한다.
+  Future<(Map<String, StationNameRecord>, Map<String, StationNameRecord>)>
+  _loadTimetableStationNameRecords({
+    required String stationId,
+    required Set<String> stationIds,
+    required Set<String> koreanLookupKeys,
+  }) async {
+    if (stationIds.isEmpty && koreanLookupKeys.isEmpty) {
+      return (
+        const <String, StationNameRecord>{},
+        const <String, StationNameRecord>{},
+      );
+    }
+    final columns = await database
+        .customSelect('PRAGMA table_info(stations)')
+        .get();
+    final colNames = {for (final row in columns) row.read<String>('name')};
+    if (!colNames.contains('name_ko')) {
+      return (
+        const <String, StationNameRecord>{},
+        const <String, StationNameRecord>{},
+      );
+    }
+    final nameEnExpr = colNames.contains('name_en') ? 'name_en' : "''";
+    final nameJaExpr = colNames.contains('name_ja') ? 'name_ja' : "''";
+    final nameZhHansExpr = colNames.contains('name_zh_hans')
+        ? 'name_zh_hans'
+        : "''";
+    final nameZhHantExpr = colNames.contains('name_zh_hant')
+        ? 'name_zh_hant'
+        : "''";
+    final regionExpr = colNames.contains('region') ? 'region' : "''";
+    final rows = await database.customSelect('''
+      SELECT
+        id,
+        name_ko,
+        $nameEnExpr AS name_en,
+        $nameJaExpr AS name_ja,
+        $nameZhHansExpr AS name_zh_hans,
+        $nameZhHantExpr AS name_zh_hant,
+        $regionExpr AS region
+      FROM stations
+      ''').get();
+    final byId = <String, StationNameRecord>{};
+    final candidates = <({String region, StationNameRecord record})>[];
+    String? preferredRegion;
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final region = row.read<String?>('region') ?? '';
+      final record = StationNameRecord(
+        nameKo: row.read<String>('name_ko'),
+        nameEn: row.read<String?>('name_en') ?? '',
+        nameJa: row.read<String?>('name_ja') ?? '',
+        nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+        nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+      );
+      if (id == stationId && region.isNotEmpty) {
+        preferredRegion = region;
+      }
+      if (stationIds.contains(id)) {
+        byId[id] = record;
+      }
+      if (koreanLookupKeys.isNotEmpty) {
+        final key = normalizeKoreanStationLookupKey(record.nameKo);
+        if (koreanLookupKeys.contains(key)) {
+          candidates.add((region: region, record: record));
+        }
+      }
+    }
+    final byKo = candidates.isEmpty
+        ? const <String, StationNameRecord>{}
+        : selectUnambiguousStationRecordsByKoreanName(
+            candidates,
+            preferredRegion: preferredRegion,
+          );
+    return (byId, byKo);
   }
 
   Future<bool> _hasAnyStationTimetableForDate({

@@ -1,6 +1,7 @@
 import 'package:easysubway_mobile/core/format/station_name_format.dart';
 import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/l10n/station_name_l10n.dart';
+import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -122,5 +123,95 @@ void main() {
   test('기존 한국어 역명 정규화는 그대로 유지한다', () {
     expect(formatKoreanStationName('서울'), '서울역');
     expect(formatKoreanStationName('서울역'), '서울역');
+  });
+
+  test('시간표 방면명은 다국어 역명 값이 있으면 치환하고 없으면 원천명으로 폴백한다', () {
+    expect(
+      localizedStationTimetableDirectionName(
+        '강남 방면',
+        en,
+        nameEn: 'Gangnam',
+        nameJa: 'カンナム',
+        nameZhHans: '江南',
+      ),
+      en.realtimeDirectionToward('Gangnam'),
+    );
+    expect(
+      localizedStationTimetableDirectionName(
+        '강남 방면',
+        ja,
+        nameEn: 'Gangnam',
+        nameJa: 'カンナム',
+        nameZhHans: '江南',
+      ),
+      ja.realtimeDirectionToward('カンナム'),
+    );
+    expect(
+      localizedStationTimetableDirectionName(
+        '강남 방면',
+        zh,
+        nameEn: 'Gangnam',
+        nameJa: 'カンナム',
+        nameZhHans: '江南',
+      ),
+      zh.realtimeDirectionToward('江南'),
+    );
+    expect(
+      localizedStationTimetableDirectionName(
+        '강남 방면',
+        ja,
+        nameEn: 'Gangnam',
+        nameJa: '',
+      ),
+      ja.realtimeDirectionToward('강남'),
+    );
+  });
+
+  test('한국어 역명 키 정규화와 동명역 모호성 차단이 동작한다', () {
+    expect(normalizeKoreanStationLookupKey('석남(거북시장) 방면'), '석남');
+    expect(normalizeKoreanStationLookupKey('서울역행'), '서울');
+    expect(normalizeKoreanStationLookupKey('  성수 행 '), '성수');
+
+    const seoulGyodae = StationNameRecord(
+      nameKo: '교대',
+      nameEn: "Seoul Nat'l Univ. of Education",
+      nameJa: '教大',
+      nameZhHans: '教大',
+    );
+    const busanGyodae = StationNameRecord(
+      nameKo: '교대',
+      nameEn: "Busan Nat'l Univ. of Education",
+      nameJa: '釜山教大',
+      nameZhHans: '釜山教大',
+    );
+    final byPreferred = selectUnambiguousStationRecordsByKoreanName([
+      (region: '수도권', record: seoulGyodae),
+      (region: '부산권', record: busanGyodae),
+    ], preferredRegion: '부산');
+    expect(
+      resolveStationNameRecordByKoreanName('교대행', byPreferred)?.nameEn,
+      "Busan Nat'l Univ. of Education",
+    );
+
+    final ambiguous = selectUnambiguousStationRecordsByKoreanName([
+      (region: '수도권', record: seoulGyodae),
+      (region: '부산권', record: busanGyodae),
+    ]);
+    expect(resolveStationNameRecordByKoreanName('교대', ambiguous), isNull);
+
+    final consistent = selectUnambiguousStationRecordsByKoreanName([
+      (
+        region: '수도권',
+        record: const StationNameRecord(nameKo: '시청', nameEn: 'City Hall'),
+      ),
+      (
+        region: '부산권',
+        record: const StationNameRecord(nameKo: '시청', nameEn: 'City Hall'),
+      ),
+    ]);
+    expect(
+      resolveStationNameRecordByKoreanName('시청 방면', consistent)?.nameEn,
+      'City Hall',
+    );
   });
 }

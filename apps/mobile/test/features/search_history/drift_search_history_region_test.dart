@@ -4,7 +4,9 @@ import 'package:drift/native.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/search_history/data/drift_search_history_repository.dart';
+import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -406,6 +408,75 @@ void main() {
     expect(routeEntry.originStationNameEn, 'Sadang');
     expect(routeEntry.destinationStationNameEn, 'Sangnoksu');
     expect(catalogRecorder.selects, hasLength(1));
+  });
+
+  test('stationId가 저장된 최근 역 검색은 단일 카탈로그 조회로 다국어 역명을 보강한다', () async {
+    final userDatabase = user_db.UserDatabase.memory();
+    final catalogRecorder = _HistorySqlRecordingInterceptor();
+    final catalogDatabase = CatalogDatabase(
+      NativeDatabase.memory().interceptWith(catalogRecorder),
+    );
+    addTearDown(() async {
+      await userDatabase.close();
+      await catalogDatabase.close();
+    });
+    await catalogDatabase.seedBaselineIfEmpty();
+    await catalogDatabase.customStatement('''
+      UPDATE stations
+      SET name_en = 'Sadang', name_ja = 'サダン', name_zh_hans = '舍堂'
+      WHERE id = 'station-sadang'
+    ''');
+
+    final repository = DriftSearchHistoryRepository(
+      userDatabase: userDatabase,
+      catalogDatabase: catalogDatabase,
+    );
+    await repository.recordSearch(
+      '사당',
+      region: '수도권',
+      stationId: 'station-sadang',
+      line: const StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+    );
+    await repository.recordSearch('자유검색어', region: '수도권');
+    catalogRecorder.selects.clear();
+
+    final entries = await repository.listRecentEntries(region: '수도권');
+    expect(catalogRecorder.selects, hasLength(1));
+
+    final picked = entries.whereType<RecentStationSearchEntry>().singleWhere(
+      (entry) => entry.query == '사당',
+    );
+    final freeText = entries.whereType<RecentStationSearchEntry>().singleWhere(
+      (entry) => entry.query == '자유검색어',
+    );
+
+    expect(
+      picked.localizedDisplayNameOf(lookupAppLocalizations(const Locale('ko'))),
+      '사당',
+    );
+    expect(
+      picked.localizedDisplayNameOf(lookupAppLocalizations(const Locale('en'))),
+      'Sadang',
+    );
+    expect(
+      picked.localizedDisplayNameOf(lookupAppLocalizations(const Locale('ja'))),
+      'サダン',
+    );
+    expect(
+      picked.localizedDisplayNameOf(lookupAppLocalizations(const Locale('zh'))),
+      '舍堂',
+    );
+    expect(
+      freeText.localizedDisplayNameOf(
+        lookupAppLocalizations(const Locale('en')),
+      ),
+      '자유검색어',
+    );
   });
 }
 

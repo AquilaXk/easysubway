@@ -80,6 +80,7 @@ class StationDetailState {
     this.realtimeSnapshot = const RealtimeSnapshot.unavailable(),
     this.realtimeLineSnapshots = const <String, RealtimeSnapshot>{},
     this.realtimeDirectionContexts = const <String, StationDirectionContext>{},
+    this.realtimeStationNamesByKo = const <String, StationNameRecord>{},
     this.message = '',
   });
 
@@ -91,6 +92,7 @@ class StationDetailState {
       realtimeSnapshot = const RealtimeSnapshot.unavailable(),
       realtimeLineSnapshots = const <String, RealtimeSnapshot>{},
       realtimeDirectionContexts = const <String, StationDirectionContext>{},
+      realtimeStationNamesByKo = const <String, StationNameRecord>{},
       message = '';
 
   final StationDetailStatus status;
@@ -105,6 +107,9 @@ class StationDetailState {
 
   /// 호선 id별 실시간 도착 방면 제목에 쓸 이전·다음 역 문맥.
   final Map<String, StationDirectionContext> realtimeDirectionContexts;
+
+  /// 실시간 도착 행선지·방면 한국어 역명을 언어별로 해석하기 위한 카탈로그 맵.
+  final Map<String, StationNameRecord> realtimeStationNamesByKo;
   final String message;
 
   List<StationFacilityInfo> get prioritizedFacilities {
@@ -475,7 +480,18 @@ class StationDetailController extends ChangeNotifier {
       _lineSnapshotFetchedAt[selectedLine.id] = _now();
       if (snapshot.status == RealtimeSnapshotStatus.fresh ||
           snapshot.status == RealtimeSnapshotStatus.stale) {
-        _applySingleLineRealtimeSnapshot(detail, selectedLine.id, snapshot);
+        final extraNames = await _resolveRealtimeStationNamesByKo(detail, [
+          snapshot,
+        ]);
+        if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
+          return;
+        }
+        _applySingleLineRealtimeSnapshot(
+          detail,
+          selectedLine.id,
+          snapshot,
+          extraStationNamesByKo: extraNames,
+        );
       }
     } catch (_) {
       // Periodic background polling fails silently.
@@ -504,8 +520,9 @@ class StationDetailController extends ChangeNotifier {
   void _applySingleLineRealtimeSnapshot(
     StationDetail detail,
     String lineId,
-    RealtimeSnapshot snapshot,
-  ) {
+    RealtimeSnapshot snapshot, {
+    Map<String, StationNameRecord> extraStationNamesByKo = const {},
+  }) {
     final byLine = <String, RealtimeSnapshot>{
       ..._state.realtimeLineSnapshots,
       lineId: snapshot,
@@ -514,6 +531,12 @@ class StationDetailController extends ChangeNotifier {
       for (final line in detail.lines)
         if (byLine.containsKey(line.id)) byLine[line.id]!,
     ];
+    final mergedNames = extraStationNamesByKo.isEmpty
+        ? _state.realtimeStationNamesByKo
+        : Map<String, StationNameRecord>.unmodifiable({
+            ..._state.realtimeStationNamesByKo,
+            ...extraStationNamesByKo,
+          });
     _state = StationDetailState(
       status: _state.status,
       detail: _state.detail,
@@ -522,6 +545,7 @@ class StationDetailController extends ChangeNotifier {
       realtimeSnapshot: _mergeLineRealtimeSnapshots(orderedSnapshots),
       realtimeLineSnapshots: Map<String, RealtimeSnapshot>.unmodifiable(byLine),
       realtimeDirectionContexts: _state.realtimeDirectionContexts,
+      realtimeStationNamesByKo: mergedNames,
       message: _state.message,
     );
     notifyListeners();
@@ -553,6 +577,21 @@ class StationDetailController extends ChangeNotifier {
         retainedSnapshot != null &&
         _hasRealtimeArrivals(retainedSnapshot, retainedLines);
     if (failed) _realtimeFailureCount++;
+    final effectiveMerged = preserve
+        ? retainedSnapshot.asStale()
+        : realtime.merged;
+    final effectiveByLine = preserve
+        ? Map<String, RealtimeSnapshot>.unmodifiable(
+            retainedLines.map((k, v) => MapEntry(k, v.asStale())),
+          )
+        : realtime.byLine;
+    final stationNamesByKo = await _resolveRealtimeStationNamesByKo(detail, [
+      effectiveMerged,
+      ...effectiveByLine.values,
+    ]);
+    if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
+      return;
+    }
     final fetchedAt = _now();
     for (final lineId in realtime.byLine.keys) {
       _lineSnapshotFetchedAt[lineId] = fetchedAt;
@@ -562,16 +601,58 @@ class StationDetailController extends ChangeNotifier {
       detail: _state.detail,
       exits: _state.exits,
       facilities: _state.facilities,
-      realtimeSnapshot: preserve ? retainedSnapshot.asStale() : realtime.merged,
-      realtimeLineSnapshots: preserve
-          ? Map<String, RealtimeSnapshot>.unmodifiable(
-              retainedLines.map((k, v) => MapEntry(k, v.asStale())),
-            )
-          : realtime.byLine,
+      realtimeSnapshot: effectiveMerged,
+      realtimeLineSnapshots: effectiveByLine,
       realtimeDirectionContexts: directionContexts,
+      realtimeStationNamesByKo: stationNamesByKo.isEmpty
+          ? _state.realtimeStationNamesByKo
+          : Map<String, StationNameRecord>.unmodifiable({
+              ..._state.realtimeStationNamesByKo,
+              ...stationNamesByKo,
+            }),
       message: _state.message,
     );
     notifyListeners();
+  }
+
+  Future<Map<String, StationNameRecord>> _resolveRealtimeStationNamesByKo(
+    StationDetail detail,
+    Iterable<RealtimeSnapshot> snapshots,
+  ) async {
+    final lookup = repository;
+    if (lookup is! StationLocalizedNameByKoreanRepository) {
+      return const <String, StationNameRecord>{};
+    }
+    final rawNames = <String>{};
+    for (final snapshot in snapshots) {
+      for (final arrival in snapshot.arrivals) {
+        final destination = arrival.destination.trim();
+        if (destination.isNotEmpty) {
+          rawNames.add(destination);
+        }
+        final direction = arrival.direction.trim();
+        if (direction.isNotEmpty) {
+          rawNames.add(direction);
+        }
+      }
+    }
+    if (rawNames.isEmpty) {
+      return const <String, StationNameRecord>{};
+    }
+    try {
+      return await (lookup as StationLocalizedNameByKoreanRepository)
+          .findStationNameRecordsByKoreanNames(
+            rawNames,
+            preferredRegion: detail.region,
+          );
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '실시간 도착 역명 다국어 조회 중 예외가 발생했습니다.',
+      );
+      return const <String, StationNameRecord>{};
+    }
   }
 
   bool _hasRealtimeArrivals(
