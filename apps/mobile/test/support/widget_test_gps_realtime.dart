@@ -2145,6 +2145,12 @@ void _registerGpsRealtimeWidgetTests() {
     expect(afterLayoutChange.scale, isNot(beforeLayoutChange.scale));
   });
 
+  testWidgets('GPS 테스트 위치는 위젯 테스트 시계와 동기화된 최신 위치다', (tester) async {
+    final location = _freshCurrentLocation();
+    expect(location.qualityStatus(), CurrentLocationQualityStatus.freshPrecise);
+    expect(location.canUseForNearbySearch(), isTrue);
+  });
+
   testWidgets('GPS 재시도는 이전 오류 메시지와 timer를 즉시 지운다', (tester) async {
     var locationAttempts = 0;
     final locationProvider = FakeCurrentLocationProvider(

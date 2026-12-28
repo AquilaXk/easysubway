@@ -1545,7 +1545,7 @@ CurrentLocation _freshCurrentLocation({
     latitude: latitude,
     longitude: longitude,
     accuracyMeters: 25,
-    measuredAt: DateTime.now(),
+    measuredAt: clock.now(),
     provider: 'test',
     permissionPrecision: LocationPermissionPrecision.precise,
   );

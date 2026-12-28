@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:easysubway_mobile/app/network_map_screen.dart';
 import 'package:easysubway_mobile/features/network_map/application/network_map_region_bridge.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_labels_cache.dart';
@@ -220,7 +221,7 @@ class _FixedCapitalLocationProvider implements CurrentLocationProvider {
       latitude: 37.3028,
       longitude: 126.8664,
       accuracyMeters: 12,
-      measuredAt: DateTime.now(),
+      measuredAt: clock.now(),
     );
   }
 
