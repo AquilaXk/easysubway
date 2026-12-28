@@ -583,7 +583,7 @@ class DatabaseMigrationContainerTest {
 			dataSource.setPassword(postgres().getPassword());
 			dataSource.setSchema(schema);
 			var jdbcTemplate = new JdbcTemplate(dataSource);
-			var repository = new JdbcDatapackReleaseDeliveryRepository(jdbcTemplate);
+			var repository = new JdbcDatapackReleaseDeliveryRepository(dataSource);
 			var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 			var now = java.time.LocalDateTime.parse("2026-07-16T00:00:00");
 			var delivery = DatapackReleaseDelivery.pending(

@@ -7,6 +7,7 @@ import com.easysubway.notice.domain.ServiceNoticeSeverity;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import javax.sql.DataSource;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -30,8 +31,8 @@ public class JdbcServiceNoticeRepository implements ServiceNoticeRepository {
 
 	private final JdbcTemplate jdbcTemplate;
 
-	public JdbcServiceNoticeRepository(JdbcTemplate jdbcTemplate) {
-		this.jdbcTemplate = jdbcTemplate;
+	public JdbcServiceNoticeRepository(DataSource dataSource) {
+		this.jdbcTemplate = new JdbcTemplate(dataSource);
 	}
 
 	@Override

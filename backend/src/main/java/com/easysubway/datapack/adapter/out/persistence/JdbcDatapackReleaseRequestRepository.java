@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -30,7 +32,12 @@ public class JdbcDatapackReleaseRequestRepository implements DatapackReleaseRequ
 	private final JdbcTemplate jdbcTemplate;
 	private volatile JdbcDatabaseDialect databaseDialect;
 
-	public JdbcDatapackReleaseRequestRepository(JdbcTemplate jdbcTemplate) {
+	@Autowired
+	public JdbcDatapackReleaseRequestRepository(DataSource dataSource) {
+		this(new JdbcTemplate(dataSource));
+	}
+
+	JdbcDatapackReleaseRequestRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
 	}
 

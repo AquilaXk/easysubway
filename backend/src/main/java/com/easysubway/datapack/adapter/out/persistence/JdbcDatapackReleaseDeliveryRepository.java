@@ -9,6 +9,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,7 +37,12 @@ public class JdbcDatapackReleaseDeliveryRepository implements DatapackReleaseDel
 	private final JdbcTemplate jdbcTemplate;
 	private final boolean postgresql;
 
-	public JdbcDatapackReleaseDeliveryRepository(JdbcTemplate jdbcTemplate) {
+	@Autowired
+	public JdbcDatapackReleaseDeliveryRepository(DataSource dataSource) {
+		this(new JdbcTemplate(dataSource));
+	}
+
+	JdbcDatapackReleaseDeliveryRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.postgresql = JdbcDatabaseDialect.detect(jdbcTemplate, JdbcDatabaseDialect.H2).isPostgreSql();
 	}
