@@ -34,7 +34,7 @@ import 'station_realtime_summary.dart';
 part 'station_detail_chrome_and_layout.dart';
 part 'station_detail_contact_and_bottom_bar.dart';
 part 'station_detail_facility_info.dart';
-part 'station_detail_facility_sheet.dart';
+part 'station_detail_facility_summary.dart';
 
 const _stationInfoInsideGateKeywords = [
   '개찰구 안',
@@ -422,19 +422,6 @@ class _StationDetailContent extends StatelessWidget {
       platformInfo: primaryLine?.platformInfo ?? const StationPlatformInfo(),
     );
 
-    void openFacilityEntry(_FacilityEntry entry) {
-      unawaited(
-        _showStationFacilityDetailSheet(
-          context: context,
-          station: detail,
-          entry: entry,
-          exits: exits,
-          favoriteFacilityRepository: favoriteFacilityRepository,
-          onOpenFacilityReport: onOpenFacilityReport,
-        ),
-      );
-    }
-
     final detailSections = <Widget>[
       if (hasExits)
         _StationExitInfoSection(
@@ -445,15 +432,9 @@ class _StationDetailContent extends StatelessWidget {
           mapPreviewBuilder: mapPreviewBuilder,
         ),
       if (stationInfo.hasFacilityInfo)
-        _StationInfoSection(
-          content: stationInfo,
-          onSelectEntry: openFacilityEntry,
-        ),
+        _StationInfoSection(content: stationInfo),
       if (stationInfo.hasAccessibility)
-        _StationAccessibilitySection(
-          entries: stationInfo.accessibility,
-          onSelectEntry: openFacilityEntry,
-        ),
+        _StationAccessibilitySection(entries: stationInfo.accessibility),
       if (detail.contacts.isNotEmpty)
         _StationOfficeContactSection(detail: detail),
       if (detail.nameSub.trim().isNotEmpty)

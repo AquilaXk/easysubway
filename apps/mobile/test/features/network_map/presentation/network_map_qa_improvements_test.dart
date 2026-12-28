@@ -19,6 +19,7 @@ import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
+import 'package:easysubway_mobile/features/stations/presentation/station_line_badges.dart';
 import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SemanticsAction;
@@ -410,8 +411,22 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('stationListRow-st-sadang')), findsOneWidget);
-      expect(find.textContaining('환승'), findsOneWidget);
-      expect(find.text('단독 역'), findsOneWidget);
+      expect(find.textContaining('환승'), findsNothing);
+      expect(find.text('단독 역'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stationListRow-st-sadang')),
+          matching: find.byKey(const Key('stationLineBadge-seoul-4')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stationListRow-st-gangnam')),
+          matching: find.byType(StationLineBadge),
+        ),
+        findsNothing,
+      );
 
       await tester.tap(find.byKey(const Key('stationListLineChip-seoul-9')));
       await tester.pumpAndSettle();
@@ -427,7 +442,7 @@ void main() {
         ichonSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
         isTrue,
       );
-      tester.semantics.tap(find.semantics.byLabel('이촌, 단독 역'));
+      tester.semantics.tap(find.semantics.byLabel('이촌'));
       semanticsHandle.dispose();
       await tester.pumpAndSettle();
       expect(

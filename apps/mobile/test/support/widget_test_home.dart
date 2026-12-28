@@ -401,8 +401,8 @@ void _registerHomeWidgetTests() {
     await tester.pumpAndSettle();
 
     expect(find.text('상록수역 1번 출구 엘리베이터'), findsOneWidget);
-    expect(find.text('가기 전 살펴보기 · 엘리베이터 공사 중'), findsOneWidget);
-    expect(find.text('역무원 도움 요청'), findsOneWidget);
+    expect(find.text('공사·점검 · 엘리베이터 공사 중'), findsOneWidget);
+    expect(find.text('역무원 문의'), findsOneWidget);
     expect(find.text('반려됨'), findsOneWidget);
     expect(find.text('중복 제보'), findsOneWidget);
     expect(find.text('확인 완료'), findsOneWidget);
@@ -454,7 +454,7 @@ void _registerHomeWidgetTests() {
       EasySubwayAccessibleColors.contentSecondary,
     );
     expect(
-      find.bySemanticsLabel(RegExp('가기 전 살펴보기, .*공식 안내, 역무원 도움 요청')),
+      find.bySemanticsLabel(RegExp('공사·점검, .*공식 안내, 역무원 문의')),
       findsOneWidget,
     );
     final rejectedRow = find
@@ -761,9 +761,7 @@ void _registerHomeWidgetTests() {
     );
   });
 
-  testWidgets('길찾기 화면의 1탭 이동유형 프리셋 변경이 홈 shell 경로 이동유형 상태를 갱신한다', (
-    tester,
-  ) async {
+  testWidgets('길찾기 화면에는 이동유형 프리셋 바가 없고 설정 유형을 그대로 쓴다', (tester) async {
     await tester.pumpWidget(
       buildEasySubwayTestApp(
         repository: FakeStationSearchRepository(),
@@ -778,14 +776,17 @@ void _registerHomeWidgetTests() {
     await tester.pumpAndSettle();
 
     await _openJourneySearchScreen(tester);
-    await tester.tap(find.byKey(const Key('journey-mobility-preset-stepFree')));
-    await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('journey-mobility-preset-bar')), findsNothing);
+    expect(
+      find.byKey(const Key('journey-mobility-preset-stepFree')),
+      findsNothing,
+    );
     expect(
       tester
           .widget<JourneySearchScreen>(find.byType(JourneySearchScreen))
           .mobilityType,
-      'WHEELCHAIR',
+      'SENIOR',
     );
   });
 

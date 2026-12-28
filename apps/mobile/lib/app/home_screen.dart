@@ -484,13 +484,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         autoSearchOnReady: true,
         onSwapOriginDestination: _routeDraftController.swapOriginDestination,
         onClearWaypoint: _routeDraftController.clearWaypoint,
-        onMobilityPresetChanged: (preset) {
-          setState(() {
-            _routeTabMobilityType = mobilityPresetRepresentativeMobilityType(
-              preset,
-            );
-          });
-        },
         mobilityType: _routeTabMobilityType ?? initialMobilityType,
         initialWalkingPace: _walkingPace,
         excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),

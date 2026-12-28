@@ -485,24 +485,44 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     }
     String localizedTerminusLabel(String raw) {
       final trimmed = raw.trim();
-      final base = trimmed.endsWith('행')
-          ? trimmed.substring(0, trimmed.length - 1).trim()
-          : trimmed;
-      final directionBase = direction.name.endsWith('방면')
-          ? direction.name.substring(0, direction.name.length - 2).trim()
-          : direction.name.trim();
+      if (trimmed.isEmpty) {
+        return '';
+      }
+      final (:base, :qualifier) = _parseDirectionParts(trimmed);
+      final baseWithoutSuffix = base.endsWith('행')
+          ? base.substring(0, base.length - 1).trim()
+          : base;
       // 방면 칩(`사당 방면`, `To Sadang`, `开往舍堂方向`, `サダン方面`)과 겹치지 않도록
       // 접두·접미사 없는 역명만 표시한다.
       final bare =
-          destinationBareLabels[trimmed] ?? destinationBareLabels[base];
+          destinationBareLabels[trimmed] ??
+          destinationBareLabels[base] ??
+          destinationBareLabels[baseWithoutSuffix];
       if (bare != null && bare.isNotEmpty) {
         return bare;
       }
+      final parsedDirection = _parseDirectionParts(direction.name);
+      final directionBase = parsedDirection.base;
+      final directionQualifier = parsedDirection.qualifier;
+      final resolvedQualifier = qualifier ?? directionQualifier;
       if (base == directionBase) {
-        final localizedDirBase = direction.localizedDirectionBaseOf(l10n);
-        if (localizedDirBase.isNotEmpty) {
-          return localizedDirBase;
+        final localizedBase = localizedStationName(
+          l10n,
+          base,
+          nameEn: direction.nameEn,
+          nameJa: direction.nameJa,
+          nameZhHans: direction.nameZhHans,
+          nameZhHant: direction.nameZhHant,
+        );
+        if (resolvedQualifier != null) {
+          return '$localizedBase (${_localizeDirectionToken(resolvedQualifier, l10n)})';
         }
+        if (localizedBase.isNotEmpty) {
+          return localizedBase;
+        }
+      }
+      if (resolvedQualifier != null) {
+        return '$base (${_localizeDirectionToken(resolvedQualifier, l10n)})';
       }
       return trimmed;
     }

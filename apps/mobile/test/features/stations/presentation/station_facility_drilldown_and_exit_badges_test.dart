@@ -1,6 +1,5 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
-import 'package:easysubway_mobile/features/favorites/favorite_facility.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -83,58 +82,6 @@ StationFacilityInfo _facility({
     dataConfidence: 'HIGH',
     lastUpdatedAt: '2026-12-20',
   );
-}
-
-class _FakeFavoriteFacilityRepository implements FavoriteFacilityRepository {
-  final Set<String> _ids = <String>{};
-  bool failList = false;
-  bool failMutate = false;
-
-  @override
-  Future<List<FavoriteFacility>> listFavoriteFacilities() async {
-    if (failList) {
-      throw const FavoriteFacilityException('list failed');
-    }
-    return [
-      for (final id in _ids)
-        FavoriteFacility(
-          userId: 'u1',
-          facilityId: id,
-          stationId: _station.id,
-          stationNameKo: _station.nameKo,
-          stationNameEn: _station.nameEn,
-          exitId: 'exit-gangnam-1',
-          type: 'ELEVATOR',
-          name: '엘리베이터',
-          floorFrom: 'B1',
-          floorTo: '1F',
-          description: '',
-          status: 'NORMAL',
-          dataConfidence: 'HIGH',
-          lastUpdatedAt: '2026-12-20',
-          addedAt: '2026-12-20',
-        ),
-    ];
-  }
-
-  @override
-  Future<FavoriteFacility> saveFavoriteFacility(String facilityId) async {
-    if (failMutate) {
-      throw const FavoriteFacilityException('save failed');
-    }
-    _ids.add(facilityId);
-    return (await listFavoriteFacilities()).firstWhere(
-      (item) => item.facilityId == facilityId,
-    );
-  }
-
-  @override
-  Future<void> removeFavoriteFacility(String facilityId) async {
-    if (failMutate) {
-      throw const FavoriteFacilityException('remove failed');
-    }
-    _ids.remove(facilityId);
-  }
 }
 
 class _FakeStationRepository implements StationSearchRepository {
@@ -267,138 +214,96 @@ void main() {
     },
   );
 
-  testWidgets(
-    '시설 상세 시트는 상태·층·연결 출구·즐겨찾기 토글·오류 처리·1탭 고장 제보와 에스컬레이터·경사로를 모두 지원한다',
-    (tester) async {
-      tester.view.physicalSize = const Size(412, 2200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+  testWidgets('시설 목록은 참조 앱처럼 정적이며 에스컬레이터·경사로와 상세 시트·즐겨찾기·제보 진입을 두지 않는다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 2200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
-      final favoriteRepo = _FakeFavoriteFacilityRepository();
-      FacilityReportTarget? reported;
+    FacilityReportTarget? reported;
 
-      final facilities = [
-        _facility(
-          id: 'ev-normal',
-          type: 'ELEVATOR',
-          name: '1번 출구 엘리베이터',
-          exitId: _exit1.id,
-          status: 'NORMAL',
-        ),
-        _facility(
-          id: 'ev-broken',
-          type: 'ELEVATOR',
-          name: '2번 출구 엘리베이터',
-          exitId: _exit2.id,
-          status: 'BROKEN',
-        ),
-        _facility(
-          id: 'ev-caution',
-          type: 'ELEVATOR',
-          name: '3번 출구 엘리베이터',
-          exitId: _exit3.id,
-          status: 'UNDER_CONSTRUCTION',
-        ),
-        _facility(
-          id: 'ev-unknown',
-          type: 'ELEVATOR',
-          name: '대합실 엘리베이터',
-          exitId: 'unmatched-exit',
-          status: 'CHECK_REQUIRED',
-        ),
-        _facility(
-          id: 'esc-1',
-          type: 'ESCALATOR',
-          name: '상행 에스컬레이터',
-          status: 'NORMAL',
-        ),
-        _facility(
-          id: 'ramp-1',
-          type: 'RAMP',
-          name: '1번 출구 경사로',
-          exitId: _exit1.id,
-          status: 'NORMAL',
-        ),
-      ];
+    final facilities = [
+      _facility(
+        id: 'ev-normal',
+        type: 'ELEVATOR',
+        name: '1번 출구 엘리베이터',
+        exitId: _exit1.id,
+        status: 'NORMAL',
+      ),
+      _facility(
+        id: 'ev-broken',
+        type: 'ELEVATOR',
+        name: '2번 출구 엘리베이터',
+        exitId: _exit2.id,
+        status: 'BROKEN',
+      ),
+      _facility(
+        id: 'esc-1',
+        type: 'ESCALATOR',
+        name: '상행 에스컬레이터',
+        status: 'NORMAL',
+      ),
+      _facility(
+        id: 'ramp-1',
+        type: 'RAMP',
+        name: '1번 출구 경사로',
+        exitId: _exit1.id,
+        status: 'NORMAL',
+      ),
+    ];
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StationDetailScreen(
-              repository: _FakeStationRepository(facilities, const [
-                _exit1,
-                _exit2,
-                _exit3,
-              ]),
-              stationId: _station.id,
-              favoriteFacilityRepository: favoriteRepo,
-              onOpenFacilityReport: (target) async {
-                reported = target;
-              },
-              mapLauncher: const UrlLauncherKakaoMapLauncher(),
-            ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: _FakeStationRepository(facilities, const [
+              _exit1,
+              _exit2,
+              _exit3,
+            ]),
+            stationId: _station.id,
+            onOpenFacilityReport: (target) async {
+              reported = target;
+            },
+            mapLauncher: const UrlLauncherKakaoMapLauncher(),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('stationAccessibilityItem-경사로')),
-        findsOneWidget,
-      );
+    expect(
+      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('stationAccessibilityItem-경사로')), findsNothing);
 
-      await tester.tap(
-        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('stationFacilityDetailSheet')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('stationFacilityDetailCard-ev-normal')),
-        findsOneWidget,
-      );
+    final elevatorSummary = find.byKey(
+      const Key('stationFacilitySummaryItem-엘리베이터'),
+    );
+    await tester.scrollUntilVisible(
+      elevatorSummary,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(elevatorSummary);
+    await tester.pumpAndSettle();
 
-      final favBtn = find.byKey(
-        const Key('stationFacilityFavoriteButton-ev-normal'),
-      );
-      await tester.tap(favBtn);
-      await tester.pumpAndSettle();
-
-      await tester.tap(favBtn);
-      await tester.pumpAndSettle();
-
-      favoriteRepo.failMutate = true;
-      await tester.tap(favBtn);
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNotNull);
-
-      await tester.tap(
-        find.byKey(const Key('stationFacilityDetailCloseButton')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('stationFacilityDetailSheet')), findsNothing);
-
-      favoriteRepo.failList = true;
-      await tester.tap(find.byKey(const Key('stationAccessibilityItem-경사로')));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNotNull);
-      expect(
-        find.byKey(const Key('stationFacilityDetailSheet')),
-        findsOneWidget,
-      );
-
-      await tester.tap(
-        find.byKey(const Key('stationFacilityReportButton-ramp-1')),
-      );
-      await tester.pumpAndSettle();
-      expect(reported, isNotNull);
-      expect(reported!.facilityId, 'ramp-1');
-    },
-  );
+    expect(find.byKey(const Key('stationFacilityDetailSheet')), findsNothing);
+    expect(
+      find.byKey(const Key('stationFacilityFavoriteButton-ev-normal')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('stationFacilityReportButton-ev-normal')),
+      findsNothing,
+    );
+    expect(reported, isNull);
+  });
 }

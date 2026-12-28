@@ -273,24 +273,24 @@
   "realtimeDurationMinutesSeconds": "{minutes}分{seconds}秒",
   "realtimeServiceUnsupportedMessage": "この駅・路線はリアルタイムの到着情報に対応していません。時刻表をご確認ください。",
   "realtimeEmptyArrivalsMessage": "ただいま確認できるリアルタイムの到着情報はありません。時刻表をご確認ください。",
-  "facilityStatusBlockedLabel": "故障・閉鎖",
-  "facilityStatusBlockedTitle": "ご利用いただけません",
-  "facilityStatusBlockedAction": "別の出入口を見る",
-  "facilityStatusBlockedDescription": "移動前に別の出入口と駅員の案内をご確認ください。",
-  "facilityStatusCautionLabel": "出発前に確認",
-  "facilityStatusCautionTitle": "出発前にご確認ください",
-  "facilityStatusCautionAction": "駅員に相談",
-  "facilityStatusCautionDescription": "現地の案内を確認し、必要なら駅員にお尋ねください。",
+  "facilityStatusBlockedLabel": "故障",
+  "facilityStatusBlockedTitle": "故障",
+  "facilityStatusBlockedAction": "別の出口を見る",
+  "facilityStatusBlockedDescription": "別の出口をご利用ください。",
+  "facilityStatusCautionLabel": "工事・点検",
+  "facilityStatusCautionTitle": "工事中",
+  "facilityStatusCautionAction": "駅員に確認",
+  "facilityStatusCautionDescription": "駅員にお尋ねください。",
   "facilityStatusNormalLabel": "正常",
-  "facilityStatusNormalTitle": "正常運転",
-  "facilityStatusNormalAction": "詳細を見る",
-  "facilityStatusNormalDescription": "現地の案内をご確認ください。",
+  "facilityStatusNormalTitle": "正常",
+  "facilityStatusNormalAction": "表示",
+  "facilityStatusNormalDescription": "異常なし",
   "facilityStatusReportAction": "施設を報告",
-  "facilityStatusReportDescription": "施設案内と異なる場合はお知らせください。",
+  "facilityStatusReportDescription": "施設状態が異なる場合は報告します。",
   "facilityAttentionSummaryItem": "{label} {count}件",
-  "facilityAttentionSemanticPrefix": "確認が必要な施設、{summary}",
-  "facilityAttentionNone": "確認が必要な施設はありません",
-  "facilityAttentionNoneState": "再確認が必要な施設はありません",
+  "facilityAttentionSemanticPrefix": "施設状態: {summary}",
+  "facilityAttentionNone": "異常なし",
+  "facilityAttentionNoneState": "異常なし",
   "facilityNameExitElevatorWithUnit": "{exit}番出口エレベーター（{unit}号機）",
   "facilityNameExitElevator": "{exit}番出口エレベーター",
   "facilityNameDirectionElevatorWithUnit": "{direction}方面エレベーター{unit}号機",
@@ -968,26 +968,14 @@
   "journeyErrorInvalidJourneySessionRequest": "経路検索の認証リクエストを確認できません。",
   "journeyErrorRouteSessionAttestationRejected": "端末認証を確認できませんでした。",
   "journeyErrorRouteSessionAttestationUnavailable": "端末認証サービスを現在利用できません。",
-  "stationFacilityDetailFloorLabel": "階",
-  "stationFacilityDetailExitLabel": "接続出口",
-  "stationFacilityDetailStatusLabel": "運行状況",
-  "stationFacilityDetailReportButton": "故障を通報",
-  "stationFacilityFavoriteAdd": "お気に入り施設に追加",
-  "stationFacilityFavoriteRemove": "お気に入り施設から削除",
-  "stationFacilityFavoriteAdded": "お気に入り施設に保存しました。",
-  "stationFacilityFavoriteRemoved": "お気に入り施設から削除しました。",
-  "stationFacilityDetailOpenHint": "詳細確認・故障通報",
-  "stationExitElevatorAlert": "出口エレベーター注意: {status}",
+  "stationExitElevatorAlert": "出口エレベーター: {status}",
   "networkMapZoomInSemantics": "路線図を拡大",
   "networkMapZoomOutSemantics": "路線図を縮小",
   "journeyDepartureSheetArriveBy": "到着時刻",
   "journeyArrivalWord": "到着",
   "journeyArrivalAtLabel": "{day} {time} 到着",
-  "journeyMobilityPresetBarSemantics": "移動タイプを切り替え",
   "networkMapStationListTitle": "路線別駅一覧",
   "networkMapStationListButtonTooltip": "路線別駅一覧を開く",
-  "networkMapStationListTransferSummary": "乗換: {lines}",
-  "networkMapStationListSingleLine": "単独駅",
   "networkMapStationListEmpty": "表示できる駅がありません。",
   "notificationSettingsLocalOnlyNoticeTitle": "端末内通知のみ使用",
   "notificationSettingsLocalOnlyNoticeBody": "会員登録なしで、降車アラームなどの端末内通知のみ利用します。",
@@ -1013,5 +1001,42 @@
   "journeyLastTrainImminentBodyMinutes": "最終出発 {clock}・残り{minutes}分",
   "journeyLastTrainImminentBodyNow": "最終出発 {clock}・まもなく出発",
   "journeyLastTrainImminentSemanticsMinutes": "終電まもなく。最終出発 {spokenClock}、残り{minutes}分",
-  "journeyLastTrainImminentSemanticsNow": "終電まもなく。最終出発 {spokenClock}、まもなく出発"
+  "journeyLastTrainImminentSemanticsNow": "終電まもなく。最終出発 {spokenClock}、まもなく出発",
+  "favoriteFacilitySemanticNoStatus": "お気に入り施設、{name}、{station}、{type}、{location}、{updated}、{action}",
+  "@favoriteFacilitySemanticNoStatus": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "station": {
+        "type": "String"
+      },
+      "type": {
+        "type": "String"
+      },
+      "location": {
+        "type": "String"
+      },
+      "updated": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTargetSemanticsNoStatus": "{station}、{facility}、{type}",
+  "@reportTargetSemanticsNoStatus": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      },
+      "facility": {
+        "type": "String"
+      },
+      "type": {
+        "type": "String"
+      }
+    }
+  }
 }

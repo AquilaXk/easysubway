@@ -24,13 +24,14 @@ class FacilityStatusPresentation {
 
 FacilityStatusPresentation _presentation(
   AppLocalizations l10n,
-  FacilityStatusSeverity severity,
-) {
+  FacilityStatusSeverity severity, {
+  required String statusTitle,
+}) {
   return switch (severity) {
     FacilityStatusSeverity.blocked => FacilityStatusPresentation(
       severity: FacilityStatusSeverity.blocked,
       severityLabel: l10n.facilityStatusBlockedLabel,
-      statusTitle: l10n.facilityStatusBlockedTitle,
+      statusTitle: statusTitle,
       nextActionLabel: l10n.facilityStatusBlockedAction,
       nextActionDescription: l10n.facilityStatusBlockedDescription,
       priority: 10,
@@ -38,23 +39,23 @@ FacilityStatusPresentation _presentation(
     FacilityStatusSeverity.caution => FacilityStatusPresentation(
       severity: FacilityStatusSeverity.caution,
       severityLabel: l10n.facilityStatusCautionLabel,
-      statusTitle: l10n.facilityStatusCautionTitle,
+      statusTitle: statusTitle,
       nextActionLabel: l10n.facilityStatusCautionAction,
       nextActionDescription: l10n.facilityStatusCautionDescription,
       priority: 20,
     ),
     FacilityStatusSeverity.needsInfo => FacilityStatusPresentation(
       severity: FacilityStatusSeverity.normal,
-      severityLabel: l10n.facilityStatusNormalLabel,
-      statusTitle: l10n.facilityStatusNormalTitle,
-      nextActionLabel: l10n.facilityStatusNormalAction,
-      nextActionDescription: l10n.facilityStatusNormalDescription,
+      severityLabel: '',
+      statusTitle: '',
+      nextActionLabel: l10n.facilityStatusReportAction,
+      nextActionDescription: l10n.facilityStatusReportDescription,
       priority: 40,
     ),
     FacilityStatusSeverity.normal => FacilityStatusPresentation(
       severity: FacilityStatusSeverity.normal,
       severityLabel: l10n.facilityStatusNormalLabel,
-      statusTitle: l10n.facilityStatusNormalTitle,
+      statusTitle: statusTitle,
       nextActionLabel: l10n.facilityStatusReportAction,
       nextActionDescription: l10n.facilityStatusReportDescription,
       priority: 40,
@@ -67,27 +68,44 @@ FacilityStatusPresentation facilityStatusPresentation(
   AppLocalizations? l10n,
 ]) {
   final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
-  final severity = switch (status.trim().toUpperCase()) {
-    'BROKEN' ||
-    'CLOSED' ||
-    'OUT_OF_SERVICE' ||
-    'UNAVAILABLE' => FacilityStatusSeverity.blocked,
-    'UNDER_CONSTRUCTION' ||
-    'CONSTRUCTION' ||
-    'USER_REPORTED' => FacilityStatusSeverity.caution,
-    'UNKNOWN' ||
-    'NEEDS_REPORT' ||
-    'NEEDS_CHECK' ||
-    'CHECK_REQUIRED' => FacilityStatusSeverity.needsInfo,
+  final normalized = status.trim().toUpperCase();
+  return switch (normalized) {
+    'BROKEN' || 'OUT_OF_SERVICE' || 'UNAVAILABLE' => _presentation(
+      labels,
+      FacilityStatusSeverity.blocked,
+      statusTitle: labels.facilityStatusBrokenShort,
+    ),
+    'CLOSED' => _presentation(
+      labels,
+      FacilityStatusSeverity.blocked,
+      statusTitle: labels.facilityStatusClosed,
+    ),
+    'UNDER_CONSTRUCTION' || 'CONSTRUCTION' => _presentation(
+      labels,
+      FacilityStatusSeverity.caution,
+      statusTitle: labels.facilityStatusUnderConstruction,
+    ),
+    'USER_REPORTED' => _presentation(
+      labels,
+      FacilityStatusSeverity.caution,
+      statusTitle: labels.facilityStatusUserReported,
+    ),
     'NORMAL' ||
     'ADMIN_VERIFIED' ||
     'AVAILABLE' ||
     'IN_SERVICE' ||
     'OPERATING' ||
-    'OPEN' => FacilityStatusSeverity.normal,
-    _ => FacilityStatusSeverity.needsInfo,
+    'OPEN' => _presentation(
+      labels,
+      FacilityStatusSeverity.normal,
+      statusTitle: labels.facilityStatusNormalLabel,
+    ),
+    _ => _presentation(
+      labels,
+      FacilityStatusSeverity.needsInfo,
+      statusTitle: '',
+    ),
   };
-  return _presentation(labels, severity);
 }
 
 String buildFacilityAttentionSummary(
@@ -102,7 +120,7 @@ String buildFacilityAttentionSummary(
   return counts.entries
       .map(
         (entry) => labels.facilityAttentionSummaryItem(
-          _presentation(labels, entry.key).severityLabel,
+          _presentation(labels, entry.key, statusTitle: '').severityLabel,
           entry.value,
         ),
       )
@@ -121,7 +139,7 @@ String buildFacilityAttentionSemanticLabel(
   final summary = counts.entries
       .map(
         (entry) => labels.facilityAttentionSummaryItem(
-          _presentation(labels, entry.key).severityLabel,
+          _presentation(labels, entry.key, statusTitle: '').severityLabel,
           entry.value,
         ),
       )

@@ -101,9 +101,9 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
   }
 
   String _getDefaultTerminus(StationTimetableDirection direction) {
-    final clean = direction.name.replaceAll('방면', '').trim();
-    if (clean.isNotEmpty && !_timetableDirectionTokens.contains(clean)) {
-      return clean;
+    final (:base, :qualifier) = _parseDirectionParts(direction.name);
+    if (base.isNotEmpty && !_timetableDirectionTokens.contains(base)) {
+      return qualifier == null ? base : '$base ($qualifier)';
     }
 
     final destinations = direction.departures

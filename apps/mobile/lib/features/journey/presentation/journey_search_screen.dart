@@ -60,7 +60,6 @@ class JourneySearchScreen extends StatefulWidget {
     this.autoSearchOnReady = false,
     this.onSwapOriginDestination,
     this.onClearWaypoint,
-    this.onMobilityPresetChanged,
     this.onExcludedLineIdsChanged,
     this.onOpenStation,
     this.onOpenStationTimetable,
@@ -77,7 +76,6 @@ class JourneySearchScreen extends StatefulWidget {
   final VoidCallback onShellBackToHome;
   final VoidCallback? onSwapOriginDestination;
   final VoidCallback? onClearWaypoint;
-  final ValueChanged<MobilityPreset>? onMobilityPresetChanged;
   final ValueChanged<List<String>>? onExcludedLineIdsChanged;
 
   /// 경로 상세의 역 이름 `>`와 `실시간` 칩이 여는 기존 역 상세 화면.
@@ -702,8 +700,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 compact: true,
               ),
               SizedBox(height: gap),
-              _mobilityPresetBar(enabled: controlsEnabled),
-              SizedBox(height: gap),
               _routeOptionsBar(enabled: controlsEnabled),
             ],
           )
@@ -716,8 +712,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 snapshot: hasResult ? state.selectedSnapshot : null,
                 compact: hasResult,
               ),
-              SizedBox(height: gap),
-              _mobilityPresetBar(enabled: controlsEnabled),
               SizedBox(height: gap),
               FilledButton(
                 key: const Key('journey-search-submit-button'),

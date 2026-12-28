@@ -1011,47 +1011,46 @@ class AppLocalizationsKo extends AppLocalizations {
       '지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.';
 
   @override
-  String get facilityStatusBlockedLabel => '고장·폐쇄';
+  String get facilityStatusBlockedLabel => '고장';
 
   @override
-  String get facilityStatusBlockedTitle => '이용할 수 없어요';
+  String get facilityStatusBlockedTitle => '고장';
 
   @override
-  String get facilityStatusBlockedAction => '대체 출구 보기';
+  String get facilityStatusBlockedAction => '다른 출구 보기';
 
   @override
-  String get facilityStatusBlockedDescription => '이동 전 다른 출구와 역무원 안내를 확인하세요.';
+  String get facilityStatusBlockedDescription => '다른 출구로 이동하세요.';
 
   @override
-  String get facilityStatusCautionLabel => '가기 전 살펴보기';
+  String get facilityStatusCautionLabel => '공사·점검';
 
   @override
-  String get facilityStatusCautionTitle => '가기 전에 확인해 주세요';
+  String get facilityStatusCautionTitle => '공사 중';
 
   @override
-  String get facilityStatusCautionAction => '역무원 도움 요청';
+  String get facilityStatusCautionAction => '역무원 문의';
 
   @override
-  String get facilityStatusCautionDescription =>
-      '현장 안내를 확인하고 필요하면 역무원 도움을 요청하세요.';
+  String get facilityStatusCautionDescription => '역무원에게 문의하세요.';
 
   @override
   String get facilityStatusNormalLabel => '정상';
 
   @override
-  String get facilityStatusNormalTitle => '정상 운행';
+  String get facilityStatusNormalTitle => '정상';
 
   @override
-  String get facilityStatusNormalAction => '자세히 보기';
+  String get facilityStatusNormalAction => '보기';
 
   @override
-  String get facilityStatusNormalDescription => '현장 안내를 확인해 주세요.';
+  String get facilityStatusNormalDescription => '이상 없음';
 
   @override
   String get facilityStatusReportAction => '시설 제보';
 
   @override
-  String get facilityStatusReportDescription => '시설 안내가 다르면 알려 주세요.';
+  String get facilityStatusReportDescription => '시설 상태가 다를 때 제보합니다.';
 
   @override
   String facilityAttentionSummaryItem(String label, int count) {
@@ -1060,14 +1059,14 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String facilityAttentionSemanticPrefix(String summary) {
-    return '살펴볼 시설, $summary';
+    return '시설 상태: $summary';
   }
 
   @override
-  String get facilityAttentionNone => '살펴볼 시설이 없어요';
+  String get facilityAttentionNone => '이상 없음';
 
   @override
-  String get facilityAttentionNoneState => '다시 볼 시설이 없어요';
+  String get facilityAttentionNoneState => '이상 없음';
 
   @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
@@ -3456,35 +3455,8 @@ class AppLocalizationsKo extends AppLocalizations {
       '기기 인증 서비스를 지금 사용할 수 없어요.';
 
   @override
-  String get stationFacilityDetailFloorLabel => '층수';
-
-  @override
-  String get stationFacilityDetailExitLabel => '연결 출구';
-
-  @override
-  String get stationFacilityDetailStatusLabel => '운행 상태';
-
-  @override
-  String get stationFacilityDetailReportButton => '고장 제보';
-
-  @override
-  String get stationFacilityFavoriteAdd => '즐겨찾는 시설 추가';
-
-  @override
-  String get stationFacilityFavoriteRemove => '즐겨찾는 시설 해제';
-
-  @override
-  String get stationFacilityFavoriteAdded => '즐겨찾는 시설에 저장했습니다.';
-
-  @override
-  String get stationFacilityFavoriteRemoved => '즐겨찾는 시설에서 해제했습니다.';
-
-  @override
-  String get stationFacilityDetailOpenHint => '세부 위치 확인 및 고장 제보';
-
-  @override
   String stationExitElevatorAlert(String status) {
-    return '출구 승강기 주의: $status';
+    return '출구 승강기: $status';
   }
 
   @override
@@ -3505,21 +3477,10 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get journeyMobilityPresetBarSemantics => '이동 유형 빠른 전환';
-
-  @override
   String get networkMapStationListTitle => '노선별 역 목록';
 
   @override
   String get networkMapStationListButtonTooltip => '노선별 역 목록 열기';
-
-  @override
-  String networkMapStationListTransferSummary(String lines) {
-    return '환승: $lines';
-  }
-
-  @override
-  String get networkMapStationListSingleLine => '단독 역';
 
   @override
   String get networkMapStationListEmpty => '표시할 역이 없습니다.';
@@ -3617,5 +3578,26 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String journeyLastTrainImminentSemanticsNow(String spokenClock) {
     return '막차 임박. $spokenClock 마지막 출발, 곧 출발';
+  }
+
+  @override
+  String favoriteFacilitySemanticNoStatus(
+    String name,
+    String station,
+    String type,
+    String location,
+    String updated,
+    String action,
+  ) {
+    return '즐겨찾기 시설, $name, $station, $type, $location, $updated, $action';
+  }
+
+  @override
+  String reportTargetSemanticsNoStatus(
+    String station,
+    String facility,
+    String type,
+  ) {
+    return '$station, $facility, $type';
   }
 }

@@ -1012,46 +1012,46 @@ class AppLocalizationsJa extends AppLocalizations {
       'ただいま確認できるリアルタイムの到着情報はありません。時刻表をご確認ください。';
 
   @override
-  String get facilityStatusBlockedLabel => '故障・閉鎖';
+  String get facilityStatusBlockedLabel => '故障';
 
   @override
-  String get facilityStatusBlockedTitle => 'ご利用いただけません';
+  String get facilityStatusBlockedTitle => '故障';
 
   @override
-  String get facilityStatusBlockedAction => '別の出入口を見る';
+  String get facilityStatusBlockedAction => '別の出口を見る';
 
   @override
-  String get facilityStatusBlockedDescription => '移動前に別の出入口と駅員の案内をご確認ください。';
+  String get facilityStatusBlockedDescription => '別の出口をご利用ください。';
 
   @override
-  String get facilityStatusCautionLabel => '出発前に確認';
+  String get facilityStatusCautionLabel => '工事・点検';
 
   @override
-  String get facilityStatusCautionTitle => '出発前にご確認ください';
+  String get facilityStatusCautionTitle => '工事中';
 
   @override
-  String get facilityStatusCautionAction => '駅員に相談';
+  String get facilityStatusCautionAction => '駅員に確認';
 
   @override
-  String get facilityStatusCautionDescription => '現地の案内を確認し、必要なら駅員にお尋ねください。';
+  String get facilityStatusCautionDescription => '駅員にお尋ねください。';
 
   @override
   String get facilityStatusNormalLabel => '正常';
 
   @override
-  String get facilityStatusNormalTitle => '正常運転';
+  String get facilityStatusNormalTitle => '正常';
 
   @override
-  String get facilityStatusNormalAction => '詳細を見る';
+  String get facilityStatusNormalAction => '表示';
 
   @override
-  String get facilityStatusNormalDescription => '現地の案内をご確認ください。';
+  String get facilityStatusNormalDescription => '異常なし';
 
   @override
   String get facilityStatusReportAction => '施設を報告';
 
   @override
-  String get facilityStatusReportDescription => '施設案内と異なる場合はお知らせください。';
+  String get facilityStatusReportDescription => '施設状態が異なる場合は報告します。';
 
   @override
   String facilityAttentionSummaryItem(String label, int count) {
@@ -1060,14 +1060,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String facilityAttentionSemanticPrefix(String summary) {
-    return '確認が必要な施設、$summary';
+    return '施設状態: $summary';
   }
 
   @override
-  String get facilityAttentionNone => '確認が必要な施設はありません';
+  String get facilityAttentionNone => '異常なし';
 
   @override
-  String get facilityAttentionNoneState => '再確認が必要な施設はありません';
+  String get facilityAttentionNoneState => '異常なし';
 
   @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
@@ -3460,35 +3460,8 @@ class AppLocalizationsJa extends AppLocalizations {
       '端末認証サービスを現在利用できません。';
 
   @override
-  String get stationFacilityDetailFloorLabel => '階';
-
-  @override
-  String get stationFacilityDetailExitLabel => '接続出口';
-
-  @override
-  String get stationFacilityDetailStatusLabel => '運行状況';
-
-  @override
-  String get stationFacilityDetailReportButton => '故障を通報';
-
-  @override
-  String get stationFacilityFavoriteAdd => 'お気に入り施設に追加';
-
-  @override
-  String get stationFacilityFavoriteRemove => 'お気に入り施設から削除';
-
-  @override
-  String get stationFacilityFavoriteAdded => 'お気に入り施設に保存しました。';
-
-  @override
-  String get stationFacilityFavoriteRemoved => 'お気に入り施設から削除しました。';
-
-  @override
-  String get stationFacilityDetailOpenHint => '詳細確認・故障通報';
-
-  @override
   String stationExitElevatorAlert(String status) {
-    return '出口エレベーター注意: $status';
+    return '出口エレベーター: $status';
   }
 
   @override
@@ -3509,21 +3482,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get journeyMobilityPresetBarSemantics => '移動タイプを切り替え';
-
-  @override
   String get networkMapStationListTitle => '路線別駅一覧';
 
   @override
   String get networkMapStationListButtonTooltip => '路線別駅一覧を開く';
-
-  @override
-  String networkMapStationListTransferSummary(String lines) {
-    return '乗換: $lines';
-  }
-
-  @override
-  String get networkMapStationListSingleLine => '単独駅';
 
   @override
   String get networkMapStationListEmpty => '表示できる駅がありません。';
@@ -3621,5 +3583,26 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String journeyLastTrainImminentSemanticsNow(String spokenClock) {
     return '終電まもなく。最終出発 $spokenClock、まもなく出発';
+  }
+
+  @override
+  String favoriteFacilitySemanticNoStatus(
+    String name,
+    String station,
+    String type,
+    String location,
+    String updated,
+    String action,
+  ) {
+    return 'お気に入り施設、$name、$station、$type、$location、$updated、$action';
+  }
+
+  @override
+  String reportTargetSemanticsNoStatus(
+    String station,
+    String facility,
+    String type,
+  ) {
+    return '$station、$facility、$type';
   }
 }

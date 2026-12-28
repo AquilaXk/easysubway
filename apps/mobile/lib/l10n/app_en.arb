@@ -273,24 +273,24 @@
   "realtimeDurationMinutesSeconds": "{minutes} min {seconds} sec",
   "realtimeServiceUnsupportedMessage": "Live arrival info isn't available for this station and line. Check the timetable.",
   "realtimeEmptyArrivalsMessage": "No live arrivals right now. Check the timetable.",
-  "facilityStatusBlockedLabel": "Out of service",
-  "facilityStatusBlockedTitle": "Not in service",
+  "facilityStatusBlockedLabel": "Broken",
+  "facilityStatusBlockedTitle": "Broken",
   "facilityStatusBlockedAction": "View other exits",
-  "facilityStatusBlockedDescription": "Check other exits and station staff guidance before you travel.",
-  "facilityStatusCautionLabel": "Check before you go",
-  "facilityStatusCautionTitle": "Please check before you go",
+  "facilityStatusBlockedDescription": "Use another exit.",
+  "facilityStatusCautionLabel": "Maintenance",
+  "facilityStatusCautionTitle": "Under construction",
   "facilityStatusCautionAction": "Ask station staff",
-  "facilityStatusCautionDescription": "Check on-site signs and ask station staff if you need help.",
+  "facilityStatusCautionDescription": "Ask station staff.",
   "facilityStatusNormalLabel": "Normal",
-  "facilityStatusNormalTitle": "Operating normally",
-  "facilityStatusNormalAction": "View details",
-  "facilityStatusNormalDescription": "Check the on-site guidance.",
+  "facilityStatusNormalTitle": "Normal",
+  "facilityStatusNormalAction": "View",
+  "facilityStatusNormalDescription": "No issues",
   "facilityStatusReportAction": "Report facility",
-  "facilityStatusReportDescription": "Let us know if the facility info is different.",
+  "facilityStatusReportDescription": "Report the facility status if it differs.",
   "facilityAttentionSummaryItem": "{count} {label}",
-  "facilityAttentionSemanticPrefix": "Facilities to check, {summary}",
-  "facilityAttentionNone": "No facilities to check",
-  "facilityAttentionNoneState": "No facilities to review",
+  "facilityAttentionSemanticPrefix": "Facility status: {summary}",
+  "facilityAttentionNone": "No issues",
+  "facilityAttentionNoneState": "No issues",
   "facilityNameExitElevatorWithUnit": "Exit {exit} elevator (No. {unit})",
   "facilityNameExitElevator": "Exit {exit} elevator",
   "facilityNameDirectionElevatorWithUnit": "Elevator to {direction} (No. {unit})",
@@ -968,26 +968,14 @@
   "journeyErrorInvalidJourneySessionRequest": "Couldn't check the route search authentication request.",
   "journeyErrorRouteSessionAttestationRejected": "Couldn't verify device authentication.",
   "journeyErrorRouteSessionAttestationUnavailable": "Device authentication service is unavailable right now.",
-  "stationFacilityDetailFloorLabel": "Floor",
-  "stationFacilityDetailExitLabel": "Connected exit",
-  "stationFacilityDetailStatusLabel": "Status",
-  "stationFacilityDetailReportButton": "Report issue",
-  "stationFacilityFavoriteAdd": "Save facility",
-  "stationFacilityFavoriteRemove": "Remove saved facility",
-  "stationFacilityFavoriteAdded": "Saved to favorite facilities.",
-  "stationFacilityFavoriteRemoved": "Removed from favorite facilities.",
-  "stationFacilityDetailOpenHint": "View details and report issues",
-  "stationExitElevatorAlert": "Exit lift alert: {status}",
+  "stationExitElevatorAlert": "Exit lift: {status}",
   "networkMapZoomInSemantics": "Zoom in map",
   "networkMapZoomOutSemantics": "Zoom out map",
   "journeyDepartureSheetArriveBy": "Arrive by",
   "journeyArrivalWord": "arrive",
   "journeyArrivalAtLabel": "{day} {time} arrive",
-  "journeyMobilityPresetBarSemantics": "Quick mobility mode",
   "networkMapStationListTitle": "Stations by line",
   "networkMapStationListButtonTooltip": "Open station list by line",
-  "networkMapStationListTransferSummary": "Transfer: {lines}",
-  "networkMapStationListSingleLine": "Single line",
   "networkMapStationListEmpty": "No stations available.",
   "notificationSettingsLocalOnlyNoticeTitle": "Device alerts only",
   "notificationSettingsLocalOnlyNoticeBody": "This app works without an account and only uses device notifications such as get-off alarms.",
@@ -1013,5 +1001,42 @@
   "journeyLastTrainImminentBodyMinutes": "Last departure {clock} · {minutes} min left",
   "journeyLastTrainImminentBodyNow": "Last departure {clock} · departing now",
   "journeyLastTrainImminentSemanticsMinutes": "Last train soon. Last departure at {spokenClock}, {minutes} minutes left",
-  "journeyLastTrainImminentSemanticsNow": "Last train soon. Last departure at {spokenClock}, departing now"
+  "journeyLastTrainImminentSemanticsNow": "Last train soon. Last departure at {spokenClock}, departing now",
+  "favoriteFacilitySemanticNoStatus": "Saved facility, {name}, {station}, {type}, {location}, {updated}, {action}",
+  "@favoriteFacilitySemanticNoStatus": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "station": {
+        "type": "String"
+      },
+      "type": {
+        "type": "String"
+      },
+      "location": {
+        "type": "String"
+      },
+      "updated": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTargetSemanticsNoStatus": "{station}, {facility}, {type}",
+  "@reportTargetSemanticsNoStatus": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      },
+      "facility": {
+        "type": "String"
+      },
+      "type": {
+        "type": "String"
+      }
+    }
+  }
 }

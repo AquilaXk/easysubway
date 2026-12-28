@@ -3,19 +3,16 @@ part of 'station_detail_body.dart';
 /// 역정보 섹션.
 ///
 /// 1. 시설정보 2열 태그 (승강장, 화장실, 내리는 문, 반대편 연결)
-/// 2. 편의시설 2열 아이콘 목록 (탭 시 세부 위치·상태·즐겨찾기·고장 제보 시트)
-/// 3. 교통약자정보 아이콘·라벨·값 표 (탭 시 동일 상세 시트)
+/// 2. 편의시설 2열 아이콘 목록 (참조 앱 실화면에서 확인한 유형만)
+/// 3. 교통약자정보 아이콘·라벨·값 표
 ///
 /// 미설치로 확인된 유형과 설치 여부를 모르는 유형은 그리지 않으며, 표시할
-/// 항목이 없으면 묶음 제목까지 뺀다.
+/// 항목이 없으면 묶음 제목까지 뺀다. 참조 앱처럼 시설 항목은 정적 목록이고
+/// 별도 상세 화면이나 탭 동작을 두지 않는다.
 class _StationInfoSection extends StatelessWidget {
-  const _StationInfoSection({
-    required this.content,
-    required this.onSelectEntry,
-  });
+  const _StationInfoSection({required this.content});
 
   final _StationInfoContent content;
-  final ValueChanged<_FacilityEntry> onSelectEntry;
 
   static const _insideGateKeywords = _stationInfoInsideGateKeywords;
   static const _outsideGateKeywords = _stationInfoOutsideGateKeywords;
@@ -66,7 +63,10 @@ class _StationInfoSection extends StatelessWidget {
     'CULTURE_SPOT',
   };
 
-  /// 편의시설 순서·이름·아이콘. 승강기·에스컬레이터를 포함한 역 편의시설을 표시한다.
+  /// 참조 앱 홈의 `편의시설` 순서·이름·아이콘.
+  ///
+  /// 참조 앱 실화면에서 확인한 유형만 둔다. 에스컬레이터, 경사로,
+  /// 관광안내소, 기차표예매소, 유실물센터, 물품보관소는 넣지 않는다.
   static const _amenityKinds = [
     _FacilityKind(
       labelKey: _FacilityLabel.customerInfoCenter,
@@ -79,12 +79,6 @@ class _StationInfoSection extends StatelessWidget {
       assetPath: 'assets/icons/elevator.svg',
       types: ['ELEVATOR'],
       keywords: ['엘리베이터', '승강기'],
-    ),
-    _FacilityKind(
-      labelKey: _FacilityLabel.escalator,
-      assetPath: 'assets/icons/tabler/escalator.svg',
-      types: ['ESCALATOR'],
-      keywords: ['에스컬레이터'],
     ),
     _FacilityKind(
       labelKey: _FacilityLabel.transferParking,
@@ -126,7 +120,7 @@ class _StationInfoSection extends StatelessWidget {
     ),
   ];
 
-  /// 교통약자정보 표에 두는 유형과 순서. 경사로(RAMP)를 포함한다.
+  /// 참조 앱 `교통약자정보` 표에 두는 유형과 순서.
   static const _accessibleKinds = [
     _FacilityKind(
       labelKey: _FacilityLabel.accessibleToilet,
@@ -151,12 +145,6 @@ class _StationInfoSection extends StatelessWidget {
       assetPath: 'assets/icons/wheelchair_lift_accessible.svg',
       types: ['WHEELCHAIR_LIFT'],
       keywords: ['리프트'],
-    ),
-    _FacilityKind(
-      labelKey: _FacilityLabel.ramp,
-      assetPath: 'assets/icons/tabler/wheelchair.svg',
-      types: ['RAMP'],
-      keywords: ['경사로'],
     ),
   ];
 
@@ -395,10 +383,7 @@ class _StationInfoSection extends StatelessWidget {
           if (hasTags) const SizedBox(height: 28),
           _StationDetailSectionTitle(title: l10n.stationInfoAmenitiesTitle),
           const SizedBox(height: 13),
-          _FacilitySummaryGrid(
-            entries: content.amenities,
-            onSelectEntry: onSelectEntry,
-          ),
+          _FacilitySummaryGrid(entries: content.amenities),
         ],
       ],
     );
@@ -406,13 +391,9 @@ class _StationInfoSection extends StatelessWidget {
 }
 
 class _StationAccessibilitySection extends StatelessWidget {
-  const _StationAccessibilitySection({
-    required this.entries,
-    required this.onSelectEntry,
-  });
+  const _StationAccessibilitySection({required this.entries});
 
   final List<_FacilityEntry> entries;
-  final ValueChanged<_FacilityEntry> onSelectEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -425,10 +406,7 @@ class _StationAccessibilitySection extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         for (var index = 0; index < entries.length; index++) ...[
-          _AccessibilityInfoRow(
-            entry: entries[index],
-            onTap: () => onSelectEntry(entries[index]),
-          ),
+          _AccessibilityInfoRow(entry: entries[index]),
           if (index < entries.length - 1)
             Divider(
               height: 1,
@@ -442,10 +420,9 @@ class _StationAccessibilitySection extends StatelessWidget {
 }
 
 class _AccessibilityInfoRow extends StatelessWidget {
-  const _AccessibilityInfoRow({required this.entry, required this.onTap});
+  const _AccessibilityInfoRow({required this.entry});
 
   final _FacilityEntry entry;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -485,48 +462,35 @@ class _AccessibilityInfoRow extends StatelessWidget {
       assetPath: entry.kind.assetPath,
       color: attention == null ? colors.secondaryText : valueColor,
     );
-    final chevron = AppSvgIcon.tabler(
-      'chevron-right',
-      size: 16,
-      color: colors.disclosure,
-    );
-    final row = ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: EasySubwayTouchTarget.iconOnly,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: stacked
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      icon,
-                      const SizedBox(width: 12),
-                      Expanded(child: label),
-                      chevron,
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 32),
-                    child: valueText,
-                  ),
-                ],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  icon,
-                  const SizedBox(width: 12),
-                  SizedBox(width: 106, child: label),
-                  Expanded(child: valueText),
-                  const SizedBox(width: 4),
-                  chevron,
-                ],
-              ),
-      ),
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: label),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 32),
+                  child: valueText,
+                ),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                icon,
+                const SizedBox(width: 12),
+                SizedBox(width: 106, child: label),
+                Expanded(child: valueText),
+              ],
+            ),
     );
     final semanticLabel = l10n.stationInfoFacilityAccessibilitySemantic(
       entry.label,
@@ -535,18 +499,9 @@ class _AccessibilityInfoRow extends StatelessWidget {
     return Semantics(
       key: Key('stationAccessibilityItem-${entry.label}'),
       container: true,
-      button: true,
       label: semanticLabel,
-      hint: l10n.stationFacilityDetailOpenHint,
-      onTap: onTap,
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: const BorderRadius.all(
-          Radius.circular(EasySubwayRadius.control),
-        ),
-        child: row,
-      ),
+      child: row,
     );
   }
 }

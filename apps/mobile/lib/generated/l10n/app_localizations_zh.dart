@@ -1001,46 +1001,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get realtimeEmptyArrivalsMessage => '目前没有可确认的实时到站信息，请查看时刻表。';
 
   @override
-  String get facilityStatusBlockedLabel => '故障·关闭';
+  String get facilityStatusBlockedLabel => '故障';
 
   @override
-  String get facilityStatusBlockedTitle => '无法使用';
+  String get facilityStatusBlockedTitle => '故障';
 
   @override
   String get facilityStatusBlockedAction => '查看其他出口';
 
   @override
-  String get facilityStatusBlockedDescription => '出发前请确认其他出口和工作人员引导。';
+  String get facilityStatusBlockedDescription => '请使用其他出口。';
 
   @override
-  String get facilityStatusCautionLabel => '出行前确认';
+  String get facilityStatusCautionLabel => '施工·检查';
 
   @override
-  String get facilityStatusCautionTitle => '出行前请确认';
+  String get facilityStatusCautionTitle => '施工中';
 
   @override
-  String get facilityStatusCautionAction => '联系工作人员';
+  String get facilityStatusCautionAction => '询问工作人员';
 
   @override
-  String get facilityStatusCautionDescription => '请查看现场引导，需要时请联系工作人员。';
+  String get facilityStatusCautionDescription => '请询问工作人员。';
 
   @override
   String get facilityStatusNormalLabel => '正常';
 
   @override
-  String get facilityStatusNormalTitle => '正常运行';
+  String get facilityStatusNormalTitle => '正常';
 
   @override
-  String get facilityStatusNormalAction => '查看详情';
+  String get facilityStatusNormalAction => '查看';
 
   @override
-  String get facilityStatusNormalDescription => '请查看现场引导。';
+  String get facilityStatusNormalDescription => '无异常';
 
   @override
   String get facilityStatusReportAction => '报告设施';
 
   @override
-  String get facilityStatusReportDescription => '如设施信息有误，请告诉我们。';
+  String get facilityStatusReportDescription => '设施状态不同时请反馈。';
 
   @override
   String facilityAttentionSummaryItem(String label, int count) {
@@ -1049,14 +1049,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String facilityAttentionSemanticPrefix(String summary) {
-    return '需确认的设施，$summary';
+    return '设施状态：$summary';
   }
 
   @override
-  String get facilityAttentionNone => '没有需确认的设施';
+  String get facilityAttentionNone => '无异常';
 
   @override
-  String get facilityAttentionNoneState => '没有需再次确认的设施';
+  String get facilityAttentionNoneState => '无异常';
 
   @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
@@ -3415,35 +3415,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyErrorRouteSessionAttestationUnavailable => '设备认证服务当前不可用。';
 
   @override
-  String get stationFacilityDetailFloorLabel => '楼层';
-
-  @override
-  String get stationFacilityDetailExitLabel => '连接出口';
-
-  @override
-  String get stationFacilityDetailStatusLabel => '运行状态';
-
-  @override
-  String get stationFacilityDetailReportButton => '故障反馈';
-
-  @override
-  String get stationFacilityFavoriteAdd => '收藏设施';
-
-  @override
-  String get stationFacilityFavoriteRemove => '取消收藏设施';
-
-  @override
-  String get stationFacilityFavoriteAdded => '已添加到收藏设施。';
-
-  @override
-  String get stationFacilityFavoriteRemoved => '已取消收藏设施。';
-
-  @override
-  String get stationFacilityDetailOpenHint => '查看详情并反馈故障';
-
-  @override
   String stationExitElevatorAlert(String status) {
-    return '出口电梯提示：$status';
+    return '出口电梯：$status';
   }
 
   @override
@@ -3464,21 +3437,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get journeyMobilityPresetBarSemantics => '快速切换出行方式';
-
-  @override
   String get networkMapStationListTitle => '按线路查看车站';
 
   @override
   String get networkMapStationListButtonTooltip => '打开按线路车站列表';
-
-  @override
-  String networkMapStationListTransferSummary(String lines) {
-    return '换乘：$lines';
-  }
-
-  @override
-  String get networkMapStationListSingleLine => '非换乘站';
 
   @override
   String get networkMapStationListEmpty => '没有可显示的车站。';
@@ -3576,5 +3538,26 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String journeyLastTrainImminentSemanticsNow(String spokenClock) {
     return '末班车临近。末班出发 $spokenClock，即将发车';
+  }
+
+  @override
+  String favoriteFacilitySemanticNoStatus(
+    String name,
+    String station,
+    String type,
+    String location,
+    String updated,
+    String action,
+  ) {
+    return '收藏设施，$name，$station，$type，$location，$updated，$action';
+  }
+
+  @override
+  String reportTargetSemanticsNoStatus(
+    String station,
+    String facility,
+    String type,
+  ) {
+    return '$station，$facility，$type';
   }
 }

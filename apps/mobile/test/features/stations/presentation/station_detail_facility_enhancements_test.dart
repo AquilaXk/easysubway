@@ -1229,11 +1229,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('이용할 수 없어요'), findsWidgets);
+      expect(find.text('고장'), findsWidgets);
       final bikeItem = find.byKey(
         const Key('stationFacilitySummaryItem-자전거보관소'),
       );
-      expect(tester.getSemantics(bikeItem).label, contains('이용할 수 없어요'));
+      expect(tester.getSemantics(bikeItem).label, contains('고장'));
 
       await tester.scrollUntilVisible(
         bikeItem,

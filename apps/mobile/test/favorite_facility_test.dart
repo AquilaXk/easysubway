@@ -14,7 +14,7 @@ void main() {
     expect(favorite.severityLabel, '정상');
     expect(favorite.nextActionLabel, '시설 제보');
     expect(favorite.nextActionDescription, isNotEmpty);
-    expect(favorite.statusTitle, '정상 운행');
+    expect(favorite.statusTitle, '정상');
     expect(favorite.statusPriority, isNonNegative);
     expect(favorite.confidenceLabel, '');
     expect(favorite.dataSourceLabel, '공식 안내');
@@ -23,7 +23,7 @@ void main() {
     expect(favorite.updatedLabel, '최근 확인 2026-06-12');
     expect(
       favorite.semanticLabel,
-      '즐겨찾기 시설, 1번 출구 엘리베이터, 상록수역, 엘리베이터, 정상 운행, 1번 출구 앞, 최근 확인 2026-06-12, 시설 제보',
+      '즐겨찾기 시설, 1번 출구 엘리베이터, 상록수역, 엘리베이터, 정상, 1번 출구 앞, 최근 확인 2026-06-12, 시설 제보',
     );
     expect(favorite.semanticLabel, isNot(contains('정보 신뢰도')));
     expect(favorite.semanticLabel, isNot(contains('출처')));
@@ -40,20 +40,24 @@ void main() {
     final verified = _favoriteFacility(fieldValidationStatus: 'VERIFIED');
     final metadataOnlyDescription = _favoriteFacility(description: '현장 검증 전');
 
-    expect(closed.severityLabel, '고장·폐쇄');
-    expect(closed.nextActionLabel, '대체 출구 보기');
+    expect(closed.severityLabel, '고장');
+    expect(closed.statusTitle, '폐쇄');
+    expect(closed.nextActionLabel, '다른 출구 보기');
     expect(closed.needsAttention, isTrue);
-    expect(unavailable.severityLabel, '고장·폐쇄');
-    expect(unavailable.nextActionLabel, '대체 출구 보기');
-    expect(reported.severityLabel, '가기 전 살펴보기');
-    expect(reported.nextActionLabel, '역무원 도움 요청');
-    expect(unknown.severityLabel, '정상');
-    expect(unknown.nextActionLabel, '자세히 보기');
+    expect(unavailable.severityLabel, '고장');
+    expect(unavailable.statusTitle, '고장');
+    expect(unavailable.nextActionLabel, '다른 출구 보기');
+    expect(reported.severityLabel, '공사·점검');
+    expect(reported.statusTitle, '제보됨');
+    expect(reported.nextActionLabel, '역무원 문의');
+    expect(unknown.severityLabel, '');
+    expect(unknown.statusTitle, '');
+    expect(unknown.nextActionLabel, '시설 제보');
     final needsReport = _favoriteFacility(status: 'NEEDS_REPORT');
-    expect(needsReport.statusLabel, '현장 확인');
-    expect(unknown.statusLabel, '정상 운행');
-    expect(operationalUnknown.statusLabel, '정상 운행');
-    expect(operationalUnknown.statusTitle, '정상 운행');
+    expect(needsReport.statusLabel, '');
+    expect(unknown.statusLabel, '');
+    expect(operationalUnknown.statusLabel, '');
+    expect(operationalUnknown.statusTitle, '');
     expect(operationalUnknown.needsAttention, isFalse);
     expect(available.severityLabel, '정상');
     expect(available.needsAttention, isFalse);

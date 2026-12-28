@@ -110,7 +110,7 @@ void main() {
       expect(reportedTarget.stationName, '사당역');
       expect(reportedTarget.facilityName, '엘리베이터 1호기');
       expect(reportedTarget.facilityTypeLabel, '엘리베이터');
-      expect(reportedTarget.facilityStatusLabel, '정상 운행');
+      expect(reportedTarget.facilityStatusLabel, '');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -125,14 +125,12 @@ void main() {
       expect(find.text('사당역'), findsOneWidget);
       expect(find.text(keepWordsWhole('엘리베이터 1호기')), findsOneWidget);
       expect(find.text('엘리베이터'), findsOneWidget);
-      expect(find.text('정상 운행'), findsOneWidget);
+      expect(find.text('정상 운행'), findsNothing);
+      expect(find.text('정상'), findsNothing);
       expect(find.text('ELEVATOR'), findsNothing);
       expect(find.text('UNKNOWN'), findsNothing);
       expect(find.text('사당역 ELEVATOR 1'), findsNothing);
-      expect(
-        find.bySemanticsLabel('사당역, 엘리베이터 1호기, 엘리베이터, 현재 정상 운행'),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel('사당역, 엘리베이터 1호기, 엘리베이터'), findsOneWidget);
       expect(find.text('엘리베이터 이용 불가'), findsOneWidget);
       expect(find.text('다시 정상'), findsNothing);
     } finally {
@@ -177,7 +175,7 @@ void main() {
       expect(reportedTarget!.stationName, '사당역');
       expect(reportedTarget!.facilityName, '엘리베이터 1호기');
       expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
-      expect(reportedTarget!.facilityStatusLabel, '정상 운행');
+      expect(reportedTarget!.facilityStatusLabel, '');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -192,10 +190,7 @@ void main() {
       expect(find.text('ELEVATOR'), findsNothing);
       expect(find.text('UNKNOWN'), findsNothing);
       expect(find.text('사당역 ELEVATOR 1'), findsNothing);
-      expect(
-        find.bySemanticsLabel('사당역, 엘리베이터 1호기, 엘리베이터, 현재 정상 운행'),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel('사당역, 엘리베이터 1호기, 엘리베이터'), findsOneWidget);
       expect(find.text('엘리베이터 이용 불가'), findsOneWidget);
       expect(find.text('다시 정상'), findsNothing);
     } finally {

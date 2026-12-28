@@ -151,13 +151,20 @@ class FacilityReportHeader extends StatelessWidget {
       target.stationName,
     );
 
+    final statusLabel = target.facilityStatusLabel.trim();
     return Semantics(
-      label: l10n.reportTargetSemantics(
-        stationDisplayName,
-        target.facilityName,
-        target.facilityTypeLabel,
-        target.facilityStatusLabel,
-      ),
+      label: statusLabel.isEmpty
+          ? l10n.reportTargetSemanticsNoStatus(
+              stationDisplayName,
+              target.facilityName,
+              target.facilityTypeLabel,
+            )
+          : l10n.reportTargetSemantics(
+              stationDisplayName,
+              target.facilityName,
+              target.facilityTypeLabel,
+              statusLabel,
+            ),
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: ShapeDecoration(
@@ -198,7 +205,8 @@ class FacilityReportHeader extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     SubwayBadge(label: target.facilityTypeLabel),
-                    SubwayBadge.primary(label: target.facilityStatusLabel),
+                    if (statusLabel.isNotEmpty)
+                      SubwayBadge.primary(label: statusLabel),
                   ],
                 ),
               ],

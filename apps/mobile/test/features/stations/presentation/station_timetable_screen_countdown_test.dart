@@ -919,7 +919,7 @@ void main() {
           expect(
             find.descendant(
               of: find.byKey(
-                const Key('stationTimetableTerminusDropdown-교대 (외선)'),
+                const Key('stationTimetableTerminusLabel-교대 (외선)'),
               ),
               matching: find.text(expectedParenTerminus),
             ),
@@ -936,32 +936,12 @@ void main() {
           expect(find.text('외선순환'), findsNothing);
           expect(find.text('교대 (외선)'), findsNothing);
 
-          final dropdownFinder = find.byKey(
-            const Key('stationTimetableTerminusDropdown-교대 (외선)'),
-          );
-          await tester.tap(dropdownFinder);
-          await tester.pumpAndSettle();
-
-          final upboundMenuItem = find.byKey(
-            const Key('stationTimetableTerminusItem-상행'),
-          );
           expect(
-            find.descendant(
-              of: upboundMenuItem,
-              matching: find.text(expectedUpbound),
-            ),
-            findsOneWidget,
+            find.byKey(const Key('stationTimetableTerminusDropdown-교대 (외선)')),
+            findsNothing,
           );
-          await tester.tap(upboundMenuItem);
-          await tester.pumpAndSettle();
-
-          expect(
-            find.descendant(
-              of: dropdownFinder,
-              matching: find.text(expectedUpbound),
-            ),
-            findsOneWidget,
-          );
+          expect(find.byType(PopupMenuButton<String>), findsNothing);
+          expect(find.text(expectedUpbound), findsWidgets);
           expect(find.textContaining('To 상'), findsNothing);
           expect(find.textContaining('상行き'), findsNothing);
           expect(find.textContaining('开往상'), findsNothing);
@@ -1022,8 +1002,8 @@ void main() {
             expectedDir,
             expectedOuterDir,
             expectedOuterTerminus,
-            expectedBound,
-            expectedAll,
+            expectedSadang,
+            expectedJinjeop,
           )
           in const [
             (
@@ -1032,10 +1012,10 @@ void main() {
               'To 교대 (Outer loop)',
               '교대 (Outer loop)',
               'To 사당',
-              'All',
+              'To 진접',
             ),
-            (Locale('ja'), '진접方面', '교대方面 (外回り)', '교대 (外回り)', '사당行き', 'すべて'),
-            (Locale('zh'), '开往진접方向', '开往교대方向 (外圈)', '교대 (外圈)', '开往사당', '全部'),
+            (Locale('ja'), '진접方面', '교대方面 (外回り)', '교대 (外回り)', '사당行き', '진접行き'),
+            (Locale('zh'), '开往진접方向', '开往교대方向 (外圈)', '교대 (外圈)', '开往사당', '开往진접'),
           ]) {
         await tester.pumpWidget(
           MaterialApp(
@@ -1070,7 +1050,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(
-              const Key('stationTimetableTerminusDropdown-교대 방면 (외선)'),
+              const Key('stationTimetableTerminusLabel-교대 방면 (외선)'),
             ),
             matching: find.text(expectedOuterTerminus),
           ),
@@ -1078,37 +1058,21 @@ void main() {
         );
         expect(find.text('진접 방면'), findsNothing);
         expect(find.text('교대 방면 (외선)'), findsNothing);
-
-        final dropdownFinder = find.byKey(
-          const Key('stationTimetableTerminusDropdown-진접 방면'),
-        );
-        await tester.tap(dropdownFinder);
-        await tester.pumpAndSettle();
-
-        await tester.tap(
-          find.byKey(const Key('stationTimetableTerminusItem-사당')),
-        );
-        await tester.pumpAndSettle();
-
+        expect(find.byType(PopupMenuButton<String>), findsNothing);
         expect(
-          find.descendant(
-            of: dropdownFinder,
-            matching: find.text(expectedBound),
-          ),
-          findsOneWidget,
+          find.byKey(const Key('stationTimetableTerminusDropdown-진접 방면')),
+          findsNothing,
         );
+        final labelFinder = find.byKey(
+          const Key('stationTimetableTerminusLabel-진접 방면'),
+        );
+        await tester.tap(labelFinder);
+        await tester.pumpAndSettle();
+        expect(find.byType(PopupMenuItem<String>), findsNothing);
+        expect(find.text(expectedSadang), findsWidgets);
+        expect(find.text(expectedJinjeop), findsWidgets);
         expect(find.text('사당행'), findsNothing);
-
-        await tester.tap(dropdownFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const Key('stationTimetableTerminusItem-all')),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(of: dropdownFinder, matching: find.text(expectedAll)),
-          findsOneWidget,
-        );
+        expect(find.text('진접행'), findsNothing);
       }
     });
   });

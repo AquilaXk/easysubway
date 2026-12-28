@@ -3,7 +3,6 @@ import 'package:easysubway_mobile/features/journey/domain/journey_profile_models
 import 'package:easysubway_mobile/features/journey/presentation/journey_departure_choice.dart';
 import 'package:easysubway_mobile/features/journey/presentation/journey_departure_sheet.dart';
 import 'package:easysubway_mobile/features/journey/presentation/journey_search_screen.dart';
-import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:flutter/material.dart';
@@ -158,7 +157,7 @@ void main() {
   });
 
   testWidgets(
-    'JourneySearchScreen은 도착 시각 검색(1시간 윈도우 상한 포함), 다음열차 비활성화, 1탭 이동유형 프리셋 전환을 수행한다',
+    'JourneySearchScreen은 도착 시각 검색(1시간 윈도우 상한 포함), 다음열차 비활성화를 수행하고 설정 유형만 사용한다',
     (tester) async {
       tester.view.physicalSize = const Size(412, 920);
       tester.view.devicePixelRatio = 1.0;
@@ -171,7 +170,6 @@ void main() {
         stairFreeAlternative: null,
         enableProfile: true,
       );
-      final presetChanges = <MobilityPreset>[];
 
       await tester.pumpWidget(
         MaterialApp(
@@ -184,16 +182,24 @@ void main() {
             journeyNow: () => _now,
             stationNameResolver: (String id) async =>
                 id == 'st-a' ? '강남' : '시청',
-            onMobilityPresetChanged: presetChanges.add,
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // 1) idle 상태에서 1탭 프리셋 전환 (standard -> slow) → 콜백 호출 + 재검색 안 함
-      await tester.tap(find.byKey(const Key('journey-mobility-preset-slow')));
-      await tester.pumpAndSettle();
-      expect(presetChanges, [MobilityPreset.slow]);
+      // 1) 경로 찾기 화면에는 이동유형 프리셋 바가 없다(설정에서만 변경).
+      expect(
+        find.byKey(const Key('journey-mobility-preset-bar')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('journey-mobility-preset-slow')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('journey-mobility-preset-stepFree')),
+        findsNothing,
+      );
       expect(repository.profileRequests, isEmpty);
 
       // 2) 도착 시각 설정 (+2시간 → 1시간 윈도우로 클램프 검증)
@@ -231,13 +237,38 @@ void main() {
         find.byKey(const Key('journey-departure-bar-next')),
       );
       expect(nextBtn.onPressed, isNull);
+      expect(
+        find.byKey(const Key('journey-mobility-preset-bar')),
+        findsNothing,
+      );
 
-      // 3) 결과가 열린 상태에서 1탭 프리셋 전환 (slow -> stepFree) → 즉시 재검색
-      await tester.tap(
-        find.byKey(const Key('journey-mobility-preset-stepFree')),
+      // 3) 외부에서 설정 유형 prop이 바뀌면 그 유형·걸음 속도로 검색한다.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneySearchScreen(
+            repository: repository,
+            attestor: const FixtureIntegrityAttestor(),
+            draft: _draft(),
+            mobilityType: 'WHEELCHAIR',
+            initialWalkingPace: WalkingPace.slow,
+            onShellBackToHome: () {},
+            journeyNow: () => _now,
+            stationNameResolver: (String id) async =>
+                id == 'st-a' ? '강남' : '시청',
+          ),
+        ),
       );
       await tester.pumpAndSettle();
-      expect(presetChanges, [MobilityPreset.slow, MobilityPreset.stepFree]);
+      expect(
+        find.byKey(const Key('journey-mobility-preset-bar')),
+        findsNothing,
+      );
+      await tester.tap(
+        find.byKey(const Key('journey-result-edit-route-button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+      await tester.pumpAndSettle();
       expect(repository.profileRequests, hasLength(2));
       expect(
         repository.profileRequests.last.mobilityProfile,
@@ -247,7 +278,7 @@ void main() {
         repository.profileRequests.last.constraintMode,
         ConstraintMode.requireStepFree,
       );
-      expect(repository.profileRequests.last.walkingPace, WalkingPace.standard);
+      expect(repository.profileRequests.last.walkingPace, WalkingPace.slow);
 
       // 4) 도착 시각이 현재 시각 이하일 때도 안전한 양수 윈도우로 클램프되는지 검증
       await tester.tap(find.byKey(const Key('journey-departure-bar-time')));
@@ -268,28 +299,6 @@ void main() {
         repository.profileRequests.last.temporalQuery,
         isA<JourneyArriveByQuery>(),
       );
-
-      // 5) 외부에서 mobilityType prop이 변경되면 didUpdateWidget이 활성 프리셋을 동기화한다.
-      await tester.pumpWidget(
-        MaterialApp(
-          home: JourneySearchScreen(
-            repository: repository,
-            attestor: const FixtureIntegrityAttestor(),
-            draft: _draft(),
-            mobilityType: 'SENIOR',
-            onShellBackToHome: () {},
-            journeyNow: () => _now,
-            stationNameResolver: (String id) async =>
-                id == 'st-a' ? '강남' : '시청',
-            onMobilityPresetChanged: presetChanges.add,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final slowChip = tester.widget<ChoiceChip>(
-        find.byKey(const Key('journey-mobility-preset-slow')),
-      );
-      expect(slowChip.selected, isTrue);
     },
   );
 }

@@ -1038,49 +1038,47 @@ class AppLocalizationsEn extends AppLocalizations {
       'No live arrivals right now. Check the timetable.';
 
   @override
-  String get facilityStatusBlockedLabel => 'Out of service';
+  String get facilityStatusBlockedLabel => 'Broken';
 
   @override
-  String get facilityStatusBlockedTitle => 'Not in service';
+  String get facilityStatusBlockedTitle => 'Broken';
 
   @override
   String get facilityStatusBlockedAction => 'View other exits';
 
   @override
-  String get facilityStatusBlockedDescription =>
-      'Check other exits and station staff guidance before you travel.';
+  String get facilityStatusBlockedDescription => 'Use another exit.';
 
   @override
-  String get facilityStatusCautionLabel => 'Check before you go';
+  String get facilityStatusCautionLabel => 'Maintenance';
 
   @override
-  String get facilityStatusCautionTitle => 'Please check before you go';
+  String get facilityStatusCautionTitle => 'Under construction';
 
   @override
   String get facilityStatusCautionAction => 'Ask station staff';
 
   @override
-  String get facilityStatusCautionDescription =>
-      'Check on-site signs and ask station staff if you need help.';
+  String get facilityStatusCautionDescription => 'Ask station staff.';
 
   @override
   String get facilityStatusNormalLabel => 'Normal';
 
   @override
-  String get facilityStatusNormalTitle => 'Operating normally';
+  String get facilityStatusNormalTitle => 'Normal';
 
   @override
-  String get facilityStatusNormalAction => 'View details';
+  String get facilityStatusNormalAction => 'View';
 
   @override
-  String get facilityStatusNormalDescription => 'Check the on-site guidance.';
+  String get facilityStatusNormalDescription => 'No issues';
 
   @override
   String get facilityStatusReportAction => 'Report facility';
 
   @override
   String get facilityStatusReportDescription =>
-      'Let us know if the facility info is different.';
+      'Report the facility status if it differs.';
 
   @override
   String facilityAttentionSummaryItem(String label, int count) {
@@ -1089,14 +1087,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String facilityAttentionSemanticPrefix(String summary) {
-    return 'Facilities to check, $summary';
+    return 'Facility status: $summary';
   }
 
   @override
-  String get facilityAttentionNone => 'No facilities to check';
+  String get facilityAttentionNone => 'No issues';
 
   @override
-  String get facilityAttentionNoneState => 'No facilities to review';
+  String get facilityAttentionNoneState => 'No issues';
 
   @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
@@ -3605,36 +3603,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Device authentication service is unavailable right now.';
 
   @override
-  String get stationFacilityDetailFloorLabel => 'Floor';
-
-  @override
-  String get stationFacilityDetailExitLabel => 'Connected exit';
-
-  @override
-  String get stationFacilityDetailStatusLabel => 'Status';
-
-  @override
-  String get stationFacilityDetailReportButton => 'Report issue';
-
-  @override
-  String get stationFacilityFavoriteAdd => 'Save facility';
-
-  @override
-  String get stationFacilityFavoriteRemove => 'Remove saved facility';
-
-  @override
-  String get stationFacilityFavoriteAdded => 'Saved to favorite facilities.';
-
-  @override
-  String get stationFacilityFavoriteRemoved =>
-      'Removed from favorite facilities.';
-
-  @override
-  String get stationFacilityDetailOpenHint => 'View details and report issues';
-
-  @override
   String stationExitElevatorAlert(String status) {
-    return 'Exit lift alert: $status';
+    return 'Exit lift: $status';
   }
 
   @override
@@ -3655,21 +3625,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get journeyMobilityPresetBarSemantics => 'Quick mobility mode';
-
-  @override
   String get networkMapStationListTitle => 'Stations by line';
 
   @override
   String get networkMapStationListButtonTooltip => 'Open station list by line';
-
-  @override
-  String networkMapStationListTransferSummary(String lines) {
-    return 'Transfer: $lines';
-  }
-
-  @override
-  String get networkMapStationListSingleLine => 'Single line';
 
   @override
   String get networkMapStationListEmpty => 'No stations available.';
@@ -3767,5 +3726,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String journeyLastTrainImminentSemanticsNow(String spokenClock) {
     return 'Last train soon. Last departure at $spokenClock, departing now';
+  }
+
+  @override
+  String favoriteFacilitySemanticNoStatus(
+    String name,
+    String station,
+    String type,
+    String location,
+    String updated,
+    String action,
+  ) {
+    return 'Saved facility, $name, $station, $type, $location, $updated, $action';
+  }
+
+  @override
+  String reportTargetSemanticsNoStatus(
+    String station,
+    String facility,
+    String type,
+  ) {
+    return '$station, $facility, $type';
   }
 }

@@ -273,24 +273,24 @@
   "realtimeDurationMinutesSeconds": "{minutes}分钟{seconds}秒",
   "realtimeServiceUnsupportedMessage": "此车站和线路不支持实时到站信息，请查看时刻表。",
   "realtimeEmptyArrivalsMessage": "目前没有可确认的实时到站信息，请查看时刻表。",
-  "facilityStatusBlockedLabel": "故障·关闭",
-  "facilityStatusBlockedTitle": "无法使用",
+  "facilityStatusBlockedLabel": "故障",
+  "facilityStatusBlockedTitle": "故障",
   "facilityStatusBlockedAction": "查看其他出口",
-  "facilityStatusBlockedDescription": "出发前请确认其他出口和工作人员引导。",
-  "facilityStatusCautionLabel": "出行前确认",
-  "facilityStatusCautionTitle": "出行前请确认",
-  "facilityStatusCautionAction": "联系工作人员",
-  "facilityStatusCautionDescription": "请查看现场引导，需要时请联系工作人员。",
+  "facilityStatusBlockedDescription": "请使用其他出口。",
+  "facilityStatusCautionLabel": "施工·检查",
+  "facilityStatusCautionTitle": "施工中",
+  "facilityStatusCautionAction": "询问工作人员",
+  "facilityStatusCautionDescription": "请询问工作人员。",
   "facilityStatusNormalLabel": "正常",
-  "facilityStatusNormalTitle": "正常运行",
-  "facilityStatusNormalAction": "查看详情",
-  "facilityStatusNormalDescription": "请查看现场引导。",
+  "facilityStatusNormalTitle": "正常",
+  "facilityStatusNormalAction": "查看",
+  "facilityStatusNormalDescription": "无异常",
   "facilityStatusReportAction": "报告设施",
-  "facilityStatusReportDescription": "如设施信息有误，请告诉我们。",
+  "facilityStatusReportDescription": "设施状态不同时请反馈。",
   "facilityAttentionSummaryItem": "{label} {count}个",
-  "facilityAttentionSemanticPrefix": "需确认的设施，{summary}",
-  "facilityAttentionNone": "没有需确认的设施",
-  "facilityAttentionNoneState": "没有需再次确认的设施",
+  "facilityAttentionSemanticPrefix": "设施状态：{summary}",
+  "facilityAttentionNone": "无异常",
+  "facilityAttentionNoneState": "无异常",
   "facilityNameExitElevatorWithUnit": "{exit}号出口电梯（{unit}号）",
   "facilityNameExitElevator": "{exit}号出口电梯",
   "facilityNameDirectionElevatorWithUnit": "开往{direction}方向电梯（{unit}号）",
@@ -968,26 +968,14 @@
   "journeyErrorInvalidJourneySessionRequest": "无法确认路线搜索认证请求。",
   "journeyErrorRouteSessionAttestationRejected": "无法确认设备认证。",
   "journeyErrorRouteSessionAttestationUnavailable": "设备认证服务当前不可用。",
-  "stationFacilityDetailFloorLabel": "楼层",
-  "stationFacilityDetailExitLabel": "连接出口",
-  "stationFacilityDetailStatusLabel": "运行状态",
-  "stationFacilityDetailReportButton": "故障反馈",
-  "stationFacilityFavoriteAdd": "收藏设施",
-  "stationFacilityFavoriteRemove": "取消收藏设施",
-  "stationFacilityFavoriteAdded": "已添加到收藏设施。",
-  "stationFacilityFavoriteRemoved": "已取消收藏设施。",
-  "stationFacilityDetailOpenHint": "查看详情并反馈故障",
-  "stationExitElevatorAlert": "出口电梯提示：{status}",
+  "stationExitElevatorAlert": "出口电梯：{status}",
   "networkMapZoomInSemantics": "放大路线图",
   "networkMapZoomOutSemantics": "缩小路线图",
   "journeyDepartureSheetArriveBy": "到达时间",
   "journeyArrivalWord": "到达",
   "journeyArrivalAtLabel": "{day} {time} 到达",
-  "journeyMobilityPresetBarSemantics": "快速切换出行方式",
   "networkMapStationListTitle": "按线路查看车站",
   "networkMapStationListButtonTooltip": "打开按线路车站列表",
-  "networkMapStationListTransferSummary": "换乘：{lines}",
-  "networkMapStationListSingleLine": "非换乘站",
   "networkMapStationListEmpty": "没有可显示的车站。",
   "notificationSettingsLocalOnlyNoticeTitle": "仅使用设备本地通知",
   "notificationSettingsLocalOnlyNoticeBody": "无需注册账号，仅使用下车提醒等设备本地通知。",
@@ -1013,5 +1001,42 @@
   "journeyLastTrainImminentBodyMinutes": "末班出发 {clock} · 剩余{minutes}分钟",
   "journeyLastTrainImminentBodyNow": "末班出发 {clock} · 即将发车",
   "journeyLastTrainImminentSemanticsMinutes": "末班车临近。末班出发 {spokenClock}，剩余{minutes}分钟",
-  "journeyLastTrainImminentSemanticsNow": "末班车临近。末班出发 {spokenClock}，即将发车"
+  "journeyLastTrainImminentSemanticsNow": "末班车临近。末班出发 {spokenClock}，即将发车",
+  "favoriteFacilitySemanticNoStatus": "收藏设施，{name}，{station}，{type}，{location}，{updated}，{action}",
+  "@favoriteFacilitySemanticNoStatus": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "station": {
+        "type": "String"
+      },
+      "type": {
+        "type": "String"
+      },
+      "location": {
+        "type": "String"
+      },
+      "updated": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTargetSemanticsNoStatus": "{station}，{facility}，{type}",
+  "@reportTargetSemanticsNoStatus": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      },
+      "facility": {
+        "type": "String"
+      },
+      "type": {
+        "type": "String"
+      }
+    }
+  }
 }

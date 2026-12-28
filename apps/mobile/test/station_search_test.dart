@@ -703,7 +703,7 @@ void main() {
     expect(facilities.single.latitude, 37.302795);
     expect(facilities.single.longitude, 126.866489);
     expect(facilities.single.statusLabel, '정상');
-    expect(facilities.single.statusTitle, '정상 운행');
+    expect(facilities.single.statusTitle, '정상');
     expect(facilities.single.confidenceLabel, '');
     expect(facilities.single.dataSourceLabel, '공식 안내');
   });
@@ -1414,14 +1414,11 @@ void main() {
       '1번 출구 엘리베이터',
       '비상벨',
     ]);
-    expect(state.facilityAttentionSummary, '고장·폐쇄 1개, 가기 전 살펴보기 1개');
-    expect(
-      state.facilityAttentionSemanticLabel,
-      '살펴볼 시설, 고장·폐쇄 1개, 가기 전 살펴보기 1개',
-    );
+    expect(state.facilityAttentionSummary, '고장 1개, 공사·점검 1개');
+    expect(state.facilityAttentionSemanticLabel, '시설 상태: 고장 1개, 공사·점검 1개');
   });
 
-  test('역 상세 상태는 살펴볼 시설이 없을 때 쉬운 문구를 만든다', () {
+  test('역 상세 상태는 살펴볼 시설이 없을 때 빈 요약과 이상 없음 문구를 만든다', () {
     final state = StationDetailState(
       status: StationDetailStatus.success,
       detail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
@@ -1435,7 +1432,7 @@ void main() {
     );
 
     expect(state.facilityAttentionSummary, '');
-    expect(state.facilityAttentionSemanticLabel, '다시 볼 시설이 없어요');
+    expect(state.facilityAttentionSemanticLabel, '이상 없음');
   });
 
   test('역 상세 상태는 쉬운 역 안 이동 안내 요약을 만든다', () {
@@ -1562,24 +1559,24 @@ void main() {
 
       expect(ramp.typeLabel, '경사로');
       expect(ramp.statusLabel, '공사 중');
-      expect(ramp.severityLabel, '가기 전 살펴보기');
-      expect(ramp.nextActionLabel, '역무원 도움 요청');
+      expect(ramp.severityLabel, '공사·점검');
+      expect(ramp.nextActionLabel, '역무원 문의');
       expect(ramp.confidenceLabel, '');
-      expect(ramp.statusTitle, '가기 전에 확인해 주세요');
+      expect(ramp.statusTitle, '공사 중');
       expect(ramp.displayName, '1번 출구 경사로');
       expect(ramp.typeLabel, '경사로');
-      expect(ramp.statusTitle, '가기 전에 확인해 주세요');
+      expect(ramp.statusTitle, '공사 중');
       expect(ramp.locationLabel, '1F-B1');
-      expect(ramp.nextActionLabel, '역무원 도움 요청');
+      expect(ramp.nextActionLabel, '역무원 문의');
       expect(customerCenter.typeLabel, '고객센터');
       expect(customerCenter.statusLabel, '확인 완료');
       expect(customerCenter.severityLabel, '정상');
       expect(customerCenter.fieldValidationLabel, '');
-      expect(customerCenter.statusTitle, '정상 운행');
+      expect(customerCenter.statusTitle, '정상');
       expect(customerCenter.dataSourceLabel, isNot(contains('정보 신뢰도')));
       expect(customerCenter.fieldValidationLabel, isNot(contains('현장 검증')));
       expect(customerCenter.dataSourceLabel, isNot(contains('출처')));
-      expect(_stationFacility(status: 'UNKNOWN').statusLabel, '정상 운행');
+      expect(_stationFacility(status: 'UNKNOWN').statusLabel, '');
       expect(uncheckedDescription.locationLabel, '이동 보조 시설');
       expect(
         uncheckedDescription.fieldValidationLabel,

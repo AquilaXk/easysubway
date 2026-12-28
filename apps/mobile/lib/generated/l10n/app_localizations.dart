@@ -1754,49 +1754,49 @@ abstract class AppLocalizations {
   /// No description provided for @facilityStatusBlockedLabel.
   ///
   /// In ko, this message translates to:
-  /// **'고장·폐쇄'**
+  /// **'고장'**
   String get facilityStatusBlockedLabel;
 
   /// No description provided for @facilityStatusBlockedTitle.
   ///
   /// In ko, this message translates to:
-  /// **'이용할 수 없어요'**
+  /// **'고장'**
   String get facilityStatusBlockedTitle;
 
   /// No description provided for @facilityStatusBlockedAction.
   ///
   /// In ko, this message translates to:
-  /// **'대체 출구 보기'**
+  /// **'다른 출구 보기'**
   String get facilityStatusBlockedAction;
 
   /// No description provided for @facilityStatusBlockedDescription.
   ///
   /// In ko, this message translates to:
-  /// **'이동 전 다른 출구와 역무원 안내를 확인하세요.'**
+  /// **'다른 출구로 이동하세요.'**
   String get facilityStatusBlockedDescription;
 
   /// No description provided for @facilityStatusCautionLabel.
   ///
   /// In ko, this message translates to:
-  /// **'가기 전 살펴보기'**
+  /// **'공사·점검'**
   String get facilityStatusCautionLabel;
 
   /// No description provided for @facilityStatusCautionTitle.
   ///
   /// In ko, this message translates to:
-  /// **'가기 전에 확인해 주세요'**
+  /// **'공사 중'**
   String get facilityStatusCautionTitle;
 
   /// No description provided for @facilityStatusCautionAction.
   ///
   /// In ko, this message translates to:
-  /// **'역무원 도움 요청'**
+  /// **'역무원 문의'**
   String get facilityStatusCautionAction;
 
   /// No description provided for @facilityStatusCautionDescription.
   ///
   /// In ko, this message translates to:
-  /// **'현장 안내를 확인하고 필요하면 역무원 도움을 요청하세요.'**
+  /// **'역무원에게 문의하세요.'**
   String get facilityStatusCautionDescription;
 
   /// No description provided for @facilityStatusNormalLabel.
@@ -1808,19 +1808,19 @@ abstract class AppLocalizations {
   /// No description provided for @facilityStatusNormalTitle.
   ///
   /// In ko, this message translates to:
-  /// **'정상 운행'**
+  /// **'정상'**
   String get facilityStatusNormalTitle;
 
   /// No description provided for @facilityStatusNormalAction.
   ///
   /// In ko, this message translates to:
-  /// **'자세히 보기'**
+  /// **'보기'**
   String get facilityStatusNormalAction;
 
   /// No description provided for @facilityStatusNormalDescription.
   ///
   /// In ko, this message translates to:
-  /// **'현장 안내를 확인해 주세요.'**
+  /// **'이상 없음'**
   String get facilityStatusNormalDescription;
 
   /// No description provided for @facilityStatusReportAction.
@@ -1832,7 +1832,7 @@ abstract class AppLocalizations {
   /// No description provided for @facilityStatusReportDescription.
   ///
   /// In ko, this message translates to:
-  /// **'시설 안내가 다르면 알려 주세요.'**
+  /// **'시설 상태가 다를 때 제보합니다.'**
   String get facilityStatusReportDescription;
 
   /// No description provided for @facilityAttentionSummaryItem.
@@ -1844,19 +1844,19 @@ abstract class AppLocalizations {
   /// No description provided for @facilityAttentionSemanticPrefix.
   ///
   /// In ko, this message translates to:
-  /// **'살펴볼 시설, {summary}'**
+  /// **'시설 상태: {summary}'**
   String facilityAttentionSemanticPrefix(String summary);
 
   /// No description provided for @facilityAttentionNone.
   ///
   /// In ko, this message translates to:
-  /// **'살펴볼 시설이 없어요'**
+  /// **'이상 없음'**
   String get facilityAttentionNone;
 
   /// No description provided for @facilityAttentionNoneState.
   ///
   /// In ko, this message translates to:
-  /// **'다시 볼 시설이 없어요'**
+  /// **'이상 없음'**
   String get facilityAttentionNoneState;
 
   /// No description provided for @facilityNameExitElevatorWithUnit.
@@ -5966,64 +5966,10 @@ abstract class AppLocalizations {
   /// **'기기 인증 서비스를 지금 사용할 수 없어요.'**
   String get journeyErrorRouteSessionAttestationUnavailable;
 
-  /// No description provided for @stationFacilityDetailFloorLabel.
-  ///
-  /// In ko, this message translates to:
-  /// **'층수'**
-  String get stationFacilityDetailFloorLabel;
-
-  /// No description provided for @stationFacilityDetailExitLabel.
-  ///
-  /// In ko, this message translates to:
-  /// **'연결 출구'**
-  String get stationFacilityDetailExitLabel;
-
-  /// No description provided for @stationFacilityDetailStatusLabel.
-  ///
-  /// In ko, this message translates to:
-  /// **'운행 상태'**
-  String get stationFacilityDetailStatusLabel;
-
-  /// No description provided for @stationFacilityDetailReportButton.
-  ///
-  /// In ko, this message translates to:
-  /// **'고장 제보'**
-  String get stationFacilityDetailReportButton;
-
-  /// No description provided for @stationFacilityFavoriteAdd.
-  ///
-  /// In ko, this message translates to:
-  /// **'즐겨찾는 시설 추가'**
-  String get stationFacilityFavoriteAdd;
-
-  /// No description provided for @stationFacilityFavoriteRemove.
-  ///
-  /// In ko, this message translates to:
-  /// **'즐겨찾는 시설 해제'**
-  String get stationFacilityFavoriteRemove;
-
-  /// No description provided for @stationFacilityFavoriteAdded.
-  ///
-  /// In ko, this message translates to:
-  /// **'즐겨찾는 시설에 저장했습니다.'**
-  String get stationFacilityFavoriteAdded;
-
-  /// No description provided for @stationFacilityFavoriteRemoved.
-  ///
-  /// In ko, this message translates to:
-  /// **'즐겨찾는 시설에서 해제했습니다.'**
-  String get stationFacilityFavoriteRemoved;
-
-  /// No description provided for @stationFacilityDetailOpenHint.
-  ///
-  /// In ko, this message translates to:
-  /// **'세부 위치 확인 및 고장 제보'**
-  String get stationFacilityDetailOpenHint;
-
   /// No description provided for @stationExitElevatorAlert.
   ///
   /// In ko, this message translates to:
-  /// **'출구 승강기 주의: {status}'**
+  /// **'출구 승강기: {status}'**
   String stationExitElevatorAlert(String status);
 
   /// No description provided for @networkMapZoomInSemantics.
@@ -6056,12 +6002,6 @@ abstract class AppLocalizations {
   /// **'{day} {time} 도착'**
   String journeyArrivalAtLabel(String day, String time);
 
-  /// No description provided for @journeyMobilityPresetBarSemantics.
-  ///
-  /// In ko, this message translates to:
-  /// **'이동 유형 빠른 전환'**
-  String get journeyMobilityPresetBarSemantics;
-
   /// No description provided for @networkMapStationListTitle.
   ///
   /// In ko, this message translates to:
@@ -6073,18 +6013,6 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'노선별 역 목록 열기'**
   String get networkMapStationListButtonTooltip;
-
-  /// No description provided for @networkMapStationListTransferSummary.
-  ///
-  /// In ko, this message translates to:
-  /// **'환승: {lines}'**
-  String networkMapStationListTransferSummary(String lines);
-
-  /// No description provided for @networkMapStationListSingleLine.
-  ///
-  /// In ko, this message translates to:
-  /// **'단독 역'**
-  String get networkMapStationListSingleLine;
 
   /// No description provided for @networkMapStationListEmpty.
   ///
@@ -6244,6 +6172,29 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'막차 임박. {spokenClock} 마지막 출발, 곧 출발'**
   String journeyLastTrainImminentSemanticsNow(String spokenClock);
+
+  /// No description provided for @favoriteFacilitySemanticNoStatus.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾기 시설, {name}, {station}, {type}, {location}, {updated}, {action}'**
+  String favoriteFacilitySemanticNoStatus(
+    String name,
+    String station,
+    String type,
+    String location,
+    String updated,
+    String action,
+  );
+
+  /// No description provided for @reportTargetSemanticsNoStatus.
+  ///
+  /// In ko, this message translates to:
+  /// **'{station}, {facility}, {type}'**
+  String reportTargetSemanticsNoStatus(
+    String station,
+    String facility,
+    String type,
+  );
 }
 
 class _AppLocalizationsDelegate

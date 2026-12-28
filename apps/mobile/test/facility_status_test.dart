@@ -16,37 +16,52 @@ void main() {
       FacilityStatusSeverity.normal,
     ]);
     expect(
-      (blocked.severity, blocked.priority, blocked.severityLabel),
-      (FacilityStatusSeverity.blocked, 10, '고장·폐쇄'),
+      (
+        blocked.severity,
+        blocked.priority,
+        blocked.severityLabel,
+        blocked.statusTitle,
+      ),
+      (FacilityStatusSeverity.blocked, 10, '고장', '고장'),
     );
     expect(
-      (caution.severity, caution.priority, caution.severityLabel),
-      (FacilityStatusSeverity.caution, 20, '가기 전 살펴보기'),
+      (
+        caution.severity,
+        caution.priority,
+        caution.severityLabel,
+        caution.statusTitle,
+      ),
+      (FacilityStatusSeverity.caution, 20, '공사·점검', '공사 중'),
     );
     expect(
       (needsInfo.severity, needsInfo.priority, needsInfo.statusTitle),
-      (FacilityStatusSeverity.normal, 40, '정상 운행'),
+      (FacilityStatusSeverity.normal, 40, ''),
     );
     expect(
       (unknown.severity, unknown.priority, unknown.statusTitle),
-      (FacilityStatusSeverity.normal, 40, '정상 운행'),
+      (FacilityStatusSeverity.normal, 40, ''),
     );
     expect(
-      (normal.severity, normal.priority, normal.severityLabel),
-      (FacilityStatusSeverity.normal, 40, '정상'),
+      (
+        normal.severity,
+        normal.priority,
+        normal.severityLabel,
+        normal.statusTitle,
+      ),
+      (FacilityStatusSeverity.normal, 40, '정상', '정상'),
     );
   });
 
   test('시설 상태 summary와 semantic 문구는 severity 순서와 접근성 의미를 보존한다', () {
     const statuses = ['NEEDS_CHECK', 'BROKEN', 'UNDER_CONSTRUCTION', 'UNKNOWN'];
 
-    expect(buildFacilityAttentionSummary(statuses), '고장·폐쇄 1개, 가기 전 살펴보기 1개');
+    expect(buildFacilityAttentionSummary(statuses), '고장 1개, 공사·점검 1개');
     expect(
       buildFacilityAttentionSemanticLabel(statuses),
-      '살펴볼 시설, 고장·폐쇄 1개, 가기 전 살펴보기 1개',
+      '시설 상태: 고장 1개, 공사·점검 1개',
     );
     expect(buildFacilityAttentionSummary(const ['OPEN']), '');
-    expect(buildFacilityAttentionSemanticLabel(const ['OPEN']), '살펴볼 시설이 없어요');
+    expect(buildFacilityAttentionSemanticLabel(const ['OPEN']), '이상 없음');
   });
 
   test('시설 상태 표시와 semantic 문구는 동일 라벨 중복을 만들지 않는다', () {

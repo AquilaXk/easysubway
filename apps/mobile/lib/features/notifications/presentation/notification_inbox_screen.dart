@@ -341,10 +341,14 @@ class _NotificationInboxItem {
       dataSourceLabel,
       actionLabel,
     ].where((part) => part.trim().isNotEmpty);
+    final subtitle = [
+      severityLabel,
+      [typeLabel, statusLabel].where((part) => part.isNotEmpty).join(' '),
+    ].where((part) => part.isNotEmpty).join(' · ');
     return _NotificationInboxItem(
       svgIconName: _facilitySvgIcon(facility.type),
       title: '$stationLabel $name',
-      subtitle: '$severityLabel · $typeLabel $statusLabel',
+      subtitle: subtitle,
       semanticLabel: semanticParts.join(', '),
       isFacility: true,
       facility: facility,

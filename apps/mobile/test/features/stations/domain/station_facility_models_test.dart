@@ -127,14 +127,30 @@ void main() {
         'CLOSED',
         'USER_REPORTED',
         'ADMIN_VERIFIED',
-        'NEEDS_REPORT',
-        'UNKNOWN_OTHER',
       ]) {
         final item = build(status: status);
         expect(item.statusLabel, isNotEmpty);
         expect(item.statusLabelOf(koL10n), isNotEmpty);
         expect(item.severityLabel, isNotEmpty);
         expect(item.severityLabelOf(enL10n), isNotEmpty);
+        expect(item.nextActionLabel, isNotEmpty);
+        expect(item.nextActionLabelOf(enL10n), isNotEmpty);
+        expect(item.nextActionDescription, isNotEmpty);
+        expect(item.nextActionDescriptionOf(enL10n), isNotEmpty);
+      }
+
+      for (final status in const [
+        'NEEDS_REPORT',
+        'NEEDS_CHECK',
+        'UNDER_REVIEW',
+        'UNKNOWN',
+        'UNKNOWN_OTHER',
+      ]) {
+        final item = build(status: status);
+        expect(item.statusLabel, isEmpty);
+        expect(item.statusLabelOf(koL10n), isEmpty);
+        expect(item.severityLabel, isEmpty);
+        expect(item.severityLabelOf(enL10n), isEmpty);
         expect(item.nextActionLabel, isNotEmpty);
         expect(item.nextActionLabelOf(enL10n), isNotEmpty);
         expect(item.nextActionDescription, isNotEmpty);

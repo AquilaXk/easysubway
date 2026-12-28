@@ -7,6 +7,7 @@ import '../../../core/ui/line_mark.dart';
 import '../../../design_tokens.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../../stations/domain/station_line.dart';
+import '../../stations/presentation/station_line_badges.dart';
 import '../domain/network_map_models.dart';
 import '../domain/route_map_line_choices.dart';
 
@@ -112,20 +113,23 @@ class _NetworkMapAccessibleStationListSheetState
     return stations;
   }
 
-  String _transferSummary(
-    AppLocalizations l10n,
+  List<StationSearchLine> _transferLines(
     NetworkMapStation station,
     String currentLineId,
   ) {
-    final otherLineNames = <String>[
+    return [
       for (final id in _lineIdsByStationId[station.id] ?? const <String>[])
         if (id != currentLineId && _lineById[id] != null)
-          _lineById[id]!.displayNameOf(l10n),
+          StationSearchLine(
+            id: _lineById[id]!.id,
+            name: _lineById[id]!.name,
+            nameEn: _lineById[id]!.nameEn,
+            nameJa: _lineById[id]!.nameJa,
+            nameZhHans: _lineById[id]!.nameZhHans,
+            color: _lineById[id]!.color,
+            stationCode: '',
+          ),
     ];
-    if (otherLineNames.isEmpty) {
-      return l10n.networkMapStationListSingleLine;
-    }
-    return l10n.networkMapStationListTransferSummary(otherLineNames.join(', '));
   }
 
   @override
@@ -276,17 +280,21 @@ class _NetworkMapAccessibleStationListSheetState
                       itemBuilder: (context, index) {
                         final station = stations[index];
                         final name = station.localizedNameOf(l10n);
-                        final transfer = _transferSummary(
-                          l10n,
+                        final transferLines = _transferLines(
                           station,
                           selectedLineId!,
                         );
+                        final semanticLabel = [
+                          name,
+                          for (final line in transferLines)
+                            line.displayNameOf(l10n),
+                        ].join(', ');
                         return InkWell(
                           key: Key('stationListRow-${station.id}'),
                           onTap: () => widget.onSelectStation(station),
                           child: Semantics(
                             button: true,
-                            label: '$name, $transfer',
+                            label: semanticLabel,
                             child: ExcludeSemantics(
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(
@@ -325,14 +333,21 @@ class _NetworkMapAccessibleStationListSheetState
                                                 color: colors.ink,
                                               ),
                                             ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              transfer,
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: colors.secondaryText,
+                                            if (transferLines.isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Wrap(
+                                                spacing: 4,
+                                                runSpacing: 4,
+                                                children: [
+                                                  for (final line
+                                                      in transferLines)
+                                                    StationLineBadge(
+                                                      line: line,
+                                                      size: lineMarkDefaultSize,
+                                                    ),
+                                                ],
                                               ),
-                                            ),
+                                            ],
                                           ],
                                         ),
                                       ),

@@ -16,7 +16,7 @@ class _ElevatorStatusContract {
 }
 
 const _contracts = <_ElevatorStatusContract>[
-  _ElevatorStatusContract('BROKEN', '엘리베이터, 이용할 수 없어요'),
+  _ElevatorStatusContract('BROKEN', '엘리베이터, 고장'),
   _ElevatorStatusContract('NORMAL', '엘리베이터'),
 ];
 

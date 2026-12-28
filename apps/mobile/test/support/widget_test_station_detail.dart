@@ -155,7 +155,7 @@ void _registerStationDetailWidgetTests() {
         expect(elevatorSummary, findsOneWidget);
         expect(
           find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
-          findsOneWidget,
+          findsNothing,
         );
 
         // 참조 앱처럼 개별 시설 카드 목록이나 시설 상세·제보 진입을 두지 않는다.
@@ -168,10 +168,7 @@ void _registerStationDetailWidgetTests() {
           expect(find.byKey(Key('stationFacilityCard-$id')), findsNothing);
         }
         expect(find.text('시설 제보'), findsNothing);
-        expect(
-          tester.getSemantics(elevatorSummary).label,
-          contains('이용할 수 없어요'),
-        );
+        expect(tester.getSemantics(elevatorSummary).label, contains('고장'));
         await tester.tap(elevatorSummary);
         await tester.pumpAndSettle();
         expect(
@@ -444,10 +441,10 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
       expect(brokenItem, findsOneWidget);
-      expect(find.text('이용할 수 없어요'), findsOneWidget);
+      expect(find.text('고장'), findsOneWidget);
       expect(find.text('이용 가능'), findsNothing);
       expect(find.text('1번 출구 엘리베이터'), findsNothing);
-      expect(find.text('정상 운행'), findsNothing);
+      expect(find.text('정상'), findsNothing);
       final cautionItem = find.byKey(
         const Key('stationFacilitySummaryItem-자전거보관소'),
       );
@@ -458,7 +455,7 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
       expect(cautionItem, findsOneWidget);
-      expect(find.text('가기 전에 확인해 주세요'), findsOneWidget);
+      expect(find.text('공사 중'), findsOneWidget);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     } finally {
@@ -505,8 +502,8 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('이용할 수 없어요'), findsOneWidget);
-      expect(tester.getSemantics(summary).label, contains('이용할 수 없어요'));
+      expect(find.text('고장'), findsOneWidget);
+      expect(tester.getSemantics(summary).label, contains('고장'));
       expectNoForbiddenUserCopy(tester);
 
       await tester.tap(summary);
@@ -533,7 +530,7 @@ void _registerStationDetailWidgetTests() {
             facilityType: 'ELEVATOR',
             facilityTypeLabel: '엘리베이터',
             facilityStatus: 'CLOSED',
-            facilityStatusLabel: '이용할 수 없어요',
+            facilityStatusLabel: '고장',
           ),
         ),
       ),

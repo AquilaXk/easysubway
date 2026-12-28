@@ -221,16 +221,17 @@ class StationFacilityInfo {
   String get statusLabel => statusLabelOf(_koL10n);
 
   String statusLabelOf(AppLocalizations l10n) {
-    return switch (status) {
+    return switch (status.trim().toUpperCase()) {
       'NORMAL' => l10n.facilityStatusNormalLabel,
-      'BROKEN' => l10n.facilityStatusBrokenShort,
+      'BROKEN' ||
+      'OUT_OF_SERVICE' ||
+      'UNAVAILABLE' => l10n.facilityStatusBrokenShort,
       'UNDER_CONSTRUCTION' ||
       'CONSTRUCTION' => l10n.facilityStatusUnderConstruction,
       'CLOSED' => l10n.facilityStatusClosed,
       'USER_REPORTED' => l10n.facilityStatusUserReported,
       'ADMIN_VERIFIED' => l10n.facilityStatusAdminVerified,
-      'NEEDS_REPORT' => l10n.facilityStatusNeedsFieldCheck,
-      _ => l10n.facilityStatusNormalTitle,
+      _ => '',
     };
   }
 
