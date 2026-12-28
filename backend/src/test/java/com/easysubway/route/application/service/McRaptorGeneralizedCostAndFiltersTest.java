@@ -459,6 +459,426 @@ class McRaptorGeneralizedCostAndFiltersTest {
 		assertThat(lastConnEmpty.result().outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
 	}
 
+	@Test
+	void sameTripPassThroughAndProfileTransferFiltersHonorExclusionsAndExcludeExpress() {
+		RaptorCompiledTimetable transferTt = compileProfileTransferFilterFixture();
+		RouteTimetableRaptorPlanner planner = new RouteTimetableRaptorPlanner();
+		ReverseTimetableRaptorPlanner reverse = new ReverseTimetableRaptorPlanner();
+		LocalDate serviceDate = LocalDate.of(2026, 9, 2);
+		var limits = new com.easysubway.journey.application.JourneyProfileResourcePolicy.ProfilePlanningLimits(
+			200_000L, 64, 64, 64);
+
+		// 1. sameTripPassThroughItineraries: excluded sameLineId, excludeExpress on EXPRESS vs LOCAL
+		Instant viaArrivalExpress = ZonedDateTime.of(2026, 9, 2, 8, 5, 0, 0,
+			RouteTimetableRaptorPlanner.SERVICE_ZONE).toInstant();
+		Instant viaArrivalLocal = ZonedDateTime.of(2026, 9, 2, 8, 8, 0, 0,
+			RouteTimetableRaptorPlanner.SERVICE_ZONE).toInstant();
+
+		JourneyRaptorQuery excludedPassQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "st-b", "st-c", null,
+			new JourneyRaptorQuery.DepartAt(viaArrivalLocal),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 2, () -> false,
+			Set.of("line-through"), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(planner.sameTripPassThroughItineraries(
+			excludedPassQuery, transferTt, serviceDate, "t-through-local", "line-through", viaArrivalLocal,
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(REQUEST_ID),
+			REQUEST_ID, BUNDLE_SHA, 1L).itineraries()).isEmpty();
+
+		JourneyRaptorQuery noExpressPassQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "st-b", "st-c", null,
+			new JourneyRaptorQuery.DepartAt(viaArrivalExpress),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 2, () -> false,
+			Set.of(), true, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(planner.sameTripPassThroughItineraries(
+			noExpressPassQuery, transferTt, serviceDate, "t-through-exp", "line-through", viaArrivalExpress,
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(REQUEST_ID),
+			REQUEST_ID, BUNDLE_SHA, 1L).itineraries()).isEmpty();
+
+		JourneyRaptorQuery localPassQuery = new JourneyRaptorQuery(
+			REQUEST_ID, "st-b", "st-c", null,
+			new JourneyRaptorQuery.DepartAt(viaArrivalLocal),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 2, () -> false,
+			Set.of(), true, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(planner.sameTripPassThroughItineraries(
+			localPassQuery, transferTt, serviceDate, "t-through-local", "line-through", viaArrivalLocal,
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(REQUEST_ID),
+			REQUEST_ID, BUNDLE_SHA, 1L).itineraries()).isNotEmpty();
+
+		// Exercise remaining RaptorForwardRoundScanner.excludedLineFlags & sameTripPassThrough branches
+		assertThat(RaptorForwardRoundScanner.excludedLineFlags((Set<String>) null, transferTt)).isNull();
+		assertThat(RaptorForwardRoundScanner.excludedLineFlags(Set.of(), transferTt)).isNull();
+		JourneyRaptorQuery nonMatchingExcludePass = new JourneyRaptorQuery(
+			REQUEST_ID, "st-b", "st-c", null,
+			new JourneyRaptorQuery.DepartAt(viaArrivalLocal),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 2, () -> false,
+			Set.of("line-excl-1"), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(planner.sameTripPassThroughItineraries(
+			nonMatchingExcludePass, transferTt, serviceDate, "t-through-local", "line-through", viaArrivalLocal,
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(REQUEST_ID),
+			REQUEST_ID, BUNDLE_SHA, 1L).itineraries()).isNotEmpty();
+		assertThat(planner.sameTripPassThroughItineraries(
+			nonMatchingExcludePass, transferTt, serviceDate, "t-through-local", "line-unknown", viaArrivalLocal,
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(REQUEST_ID),
+			REQUEST_ID, BUNDLE_SHA, 1L).itineraries()).isEmpty();
+		JourneyRaptorQuery unknownOriginPass = new JourneyRaptorQuery(
+			REQUEST_ID, "st-unknown", "st-c", null,
+			new JourneyRaptorQuery.DepartAt(viaArrivalLocal),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 2, () -> false,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(planner.sameTripPassThroughItineraries(
+			unknownOriginPass, transferTt, serviceDate, "t-through-local", "line-through", viaArrivalLocal,
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(REQUEST_ID),
+			REQUEST_ID, BUNDLE_SHA, 1L).itineraries()).isEmpty();
+		JourneyRaptorQuery unknownDestPass = new JourneyRaptorQuery(
+			REQUEST_ID, "st-b", "st-unknown", null,
+			new JourneyRaptorQuery.DepartAt(viaArrivalLocal),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			1, 2, () -> false,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(planner.sameTripPassThroughItineraries(
+			unknownDestPass, transferTt, serviceDate, "t-through-local", "line-through", viaArrivalLocal,
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(REQUEST_ID),
+			REQUEST_ID, BUNDLE_SHA, 1L).itineraries()).isEmpty();
+
+		// 2. Multi-leg DEPART_BETWEEN with excluded lines (including out-of-station footpath & alight line) + excludeExpress
+		Set<String> excluded = Set.of("line-excl-1", "line-excl-2", "line-through");
+		JourneyRaptorQuery departBetweenFiltered = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.DepartBetween(READY_AT, READY_AT.plusSeconds(600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			excluded, true, JourneyRequest.FarePreference.BALANCED, false);
+		var depFiltered = planner.departureProfile(
+			departBetweenFiltered, transferTt, RaptorRealtimeOverlay.empty(), limits);
+		assertThat(depFiltered).isNotEmpty();
+		for (var point : depFiltered) {
+			for (var itinerary : point.itineraries()) {
+				assertThat(itinerary.legs().stream()
+					.filter(JourneyRideProjection.class::isInstance)
+					.map(leg -> ((JourneyRideProjection) leg).lineId())
+					.toList()).containsExactly("line-1", "line-2");
+				assertThat(itinerary.legs().stream()
+					.filter(JourneyRideProjection.class::isInstance)
+					.map(leg -> ((JourneyRideProjection) leg).tripId())
+					.toList()).containsExactly("t-1-local", "t-2-local");
+			}
+		}
+
+		// 3. Multi-leg ARRIVE_BY with excluded lines + excludeExpress (exercises round 0 & round > 0 reverse filters)
+		JourneyRaptorQuery arriveByFiltered = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.ArriveBy(READY_AT, READY_AT.plusSeconds(3_600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			excluded, true, JourneyRequest.FarePreference.BALANCED, false);
+		var arriveByFilteredResult = reverse.arriveBy(
+			planner.reverseArriveByQuery(arriveByFiltered, serviceDate, 28_800, 32_400),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(arriveByFilteredResult.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(arriveByFilteredResult.itinerary().legs().stream()
+			.filter(JourneyRideProjection.class::isInstance)
+			.map(leg -> ((JourneyRideProjection) leg).tripId())
+			.toList()).containsExactly("t-1-local", "t-2-local");
+
+		// 4. Multi-leg LAST_CONNECTION with excluded lines + excludeExpress (exercises terminalDeadline + reverse rounds)
+		JourneyRaptorQuery lastConnFiltered = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.LastConnection(serviceDate),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			excluded, true, JourneyRequest.FarePreference.BALANCED, false);
+		var lastConnFilteredResult = reverse.lastConnection(
+			planner.reverseLastConnectionQuery(lastConnFiltered, serviceDate),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(lastConnFilteredResult.result().outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(lastConnFilteredResult.result().itinerary().legs().stream()
+			.filter(JourneyRideProjection.class::isInstance)
+			.map(leg -> ((JourneyRideProjection) leg).tripId())
+			.toList()).containsExactly("t-1-local", "t-2-local");
+
+		// 5. Same fixture without exclusions (baseline express path available) + reverse edge guards
+		JourneyRaptorQuery arriveByUnfiltered = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.ArriveBy(READY_AT, READY_AT.plusSeconds(3_600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		var arriveByUnfilteredResult = reverse.arriveBy(
+			planner.reverseArriveByQuery(arriveByUnfiltered, serviceDate, 28_800, 32_400),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(arriveByUnfilteredResult.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+
+		JourneyRaptorQuery unknownDestLast = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-unknown", null,
+			new JourneyRaptorQuery.LastConnection(serviceDate),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(reverse.lastConnection(
+			planner.reverseLastConnectionQuery(unknownDestLast, serviceDate),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits)
+			.result().outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
+
+		JourneyRaptorQuery unknownOriginArrive = new JourneyRaptorQuery(
+			REQUEST_ID, "st-unknown", "st-c", null,
+			new JourneyRaptorQuery.ArriveBy(READY_AT, READY_AT.plusSeconds(3_600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(reverse.arriveBy(
+			planner.reverseArriveByQuery(unknownOriginArrive, serviceDate, 28_800, 32_400),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits)
+			.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
+
+		// Cancellation guards in terminalDeadline, round 0, and round > 0
+		JourneyRaptorQuery cancelledLast = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.LastConnection(serviceDate),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> true,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(reverse.lastConnection(
+			planner.reverseLastConnectionQuery(cancelledLast, serviceDate),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits)
+			.result().outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
+
+		JourneyRaptorQuery cancelledArriveImmediate = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.ArriveBy(READY_AT, READY_AT.plusSeconds(3_600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> true,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(reverse.arriveBy(
+			planner.reverseArriveByQuery(cancelledArriveImmediate, serviceDate, 28_800, 32_400),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits)
+			.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
+
+		var cancelCountdown = new java.util.concurrent.atomic.AtomicInteger(10);
+		JourneyRaptorQuery cancelledArriveMidSearch = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.ArriveBy(READY_AT, READY_AT.plusSeconds(3_600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> cancelCountdown.decrementAndGet() <= 0,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(reverse.arriveBy(
+			planner.reverseArriveByQuery(cancelledArriveMidSearch, serviceDate, 28_800, 32_400),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits)
+			.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
+
+		// Cancel inside main priority-queue loop (after round 0 seeding completes)
+		var mainLoopCancel = new java.util.concurrent.atomic.AtomicInteger(15);
+		JourneyRaptorQuery cancelledInMainLoop = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-c", null,
+			new JourneyRaptorQuery.ArriveBy(READY_AT, READY_AT.plusSeconds(3_600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> mainLoopCancel.decrementAndGet() <= 0,
+			Set.of(), false, JourneyRequest.FarePreference.BALANCED, false);
+		assertThat(reverse.arriveBy(
+			planner.reverseArriveByQuery(cancelledInMainLoop, serviceDate, 28_800, 32_400),
+			transferTt, transferTt.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits)
+			.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
+
+		// Realtime-cancelled upstream trip in round > 0 (exercises cancelled branch in expandIncomingLeg)
+		int cancelledTripIdx = transferTt.uniqueScheduledTripIndex("t-1-local");
+		int[] allPatterns = new int[transferTt.routePatternCount()];
+		for (int i = 0; i < allPatterns.length; i += 1) {
+			allPatterns[i] = i;
+		}
+		var cancelledOverlay = new RaptorRealtimeOverlay(
+			"rt-test", true,
+			new int[] {cancelledTripIdx}, new int[] {0}, new int[] {0},
+			null, null, new boolean[] {true},
+			new RaptorTimetableModels.RealtimeEvidence[] {null},
+			allPatterns, new java.util.BitSet());
+		assertThat(reverse.arriveBy(
+			planner.reverseArriveByQuery(arriveByFiltered, serviceDate, 28_800, 32_400),
+			transferTt, transferTt.activeServiceDay(serviceDate), cancelledOverlay, limits)
+			.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
+	}
+
+	private static RaptorCompiledTimetable compileProfileTransferFilterFixture() {
+		var nodes = List.of(
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b:line-1", "st-b", "line-1", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b:line-exp-1", "st-b", "line-exp-1", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b:line-excl-1", "st-b", "line-excl-1", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b:line-2", "st-b", "line-2", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b:line-exp-2", "st-b", "line-exp-2", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b:line-excl-2", "st-b", "line-excl-2", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b2:line-exp-2", "st-b2", "line-exp-2", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("st-b2:line-excl-2", "st-b2", "line-excl-2", "PLATFORM")
+		);
+		var edges = new java.util.ArrayList<com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayEdge>();
+		var rules = new java.util.ArrayList<com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransferRule>();
+		var evidences = new java.util.ArrayList<com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteEdgeEvidence>();
+		String[] leg1Lines = {"line-1", "line-exp-1", "line-excl-1"};
+		String[] leg2Lines = {"line-2", "line-exp-2", "line-excl-2"};
+		for (String fromLine : leg1Lines) {
+			for (String toLine : leg2Lines) {
+				String eid = "edge-" + fromLine + "-" + toLine;
+				edges.add(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayEdge(
+					eid, "st-b:" + fromLine, "st-b:" + toLine, 60, 40, true, false, 95,
+					"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED", eid, "STEP_FREE"));
+				rules.add(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransferRule(
+					"rule-" + fromLine + "-" + toLine, "st-b", fromLine, "st-b", toLine,
+					"IN_STATION", 60, eid, eid, "VERIFIED"));
+				evidences.add(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteEdgeEvidence(
+					"ev-" + fromLine + "-" + toLine, "st-b", toLine, eid, "TRANSFER",
+					"OFFICIAL_SOURCE", "VERIFIED", true, null));
+			}
+		}
+		// Out-of-station footpaths from st-b(line-1) -> st-b2(line-exp-2, line-excl-2) for footpath filter coverage
+		for (String toLine : List.of("line-exp-2", "line-excl-2")) {
+			String eid = "edge-oos-" + toLine;
+			edges.add(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayEdge(
+				eid, "st-b:line-1", "st-b2:" + toLine, 90, 60, true, false, 95,
+				"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED", eid, "STEP_FREE"));
+			rules.add(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransferRule(
+				"rule-oos-" + toLine, "st-b", "line-1", "st-b2", toLine,
+				"OUT_OF_STATION", 90, eid, eid, "VERIFIED"));
+			evidences.add(new com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteEdgeEvidence(
+				"ev-oos-" + toLine, "st-b2", toLine, eid, "TRANSFER",
+				"OFFICIAL_SOURCE", "VERIFIED", true, null));
+		}
+		var inactiveCal = new ServiceCalendar("svc-inactive", false, false, false, false, false, false, false,
+			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
+		var rt = new RouteTimetable(
+			List.of(weekdayCalendar(), inactiveCal),
+			List.of(),
+			List.of(
+				new TransitRoute("r-1", "line-1", "1", "Line 1", "up", "Asia/Seoul"),
+				new TransitRoute("r-exp-1", "line-exp-1", "E1", "Exp 1", "up", "Asia/Seoul"),
+				new TransitRoute("r-excl-1", "line-excl-1", "X1", "Excl 1", "up", "Asia/Seoul"),
+				new TransitRoute("r-2", "line-2", "2", "Line 2", "up", "Asia/Seoul"),
+				new TransitRoute("r-exp-2", "line-exp-2", "E2", "Exp 2", "up", "Asia/Seoul"),
+				new TransitRoute("r-excl-2", "line-excl-2", "X2", "Excl 2", "up", "Asia/Seoul"),
+				new TransitRoute("r-mixed-alight", "line-2", "M2", "Mixed Alight", "up", "Asia/Seoul"),
+				new TransitRoute("r-mixed-board", "line-excl-1", "M1", "Mixed Board", "up", "Asia/Seoul"),
+				new TransitRoute("r-mixed-board-leg2", "line-excl-2", "M3", "Mixed Board 2", "up", "Asia/Seoul"),
+				new TransitRoute("r-through", "line-through", "TH", "Through", "up", "Asia/Seoul"),
+				new TransitRoute("r-inactive", "line-1", "IN", "Inactive", "up", "Asia/Seoul")
+			),
+			List.of(
+				// Leg 1: mixed pattern (express + local), express-only pattern, excluded pattern, mixed board/alight
+				new TransitTrip("t-1-exp", "r-1", "svc-wk", "st-b", "up", "SUBWAY", "EXPRESS", "1001", 0),
+				new TransitTrip("t-1-local", "r-1", "svc-wk", "st-b", "up", "SUBWAY", "LOCAL", "1002", 0),
+				new TransitTrip("t-exp-1", "r-exp-1", "svc-wk", "st-b", "up", "SUBWAY", "EXPRESS", "1101", 0),
+				new TransitTrip("t-excl-1", "r-excl-1", "svc-wk", "st-b", "up", "SUBWAY", "LOCAL", "1201", 0),
+				new TransitTrip("t-mixed-board", "r-mixed-board", "svc-wk", "st-b", "up", "SUBWAY", "LOCAL", "1301", 0),
+				// Leg 2: mixed pattern (express + local), express-only pattern, excluded pattern, mixed alight/board
+				new TransitTrip("t-2-exp", "r-2", "svc-wk", "st-c", "up", "SUBWAY", "EXPRESS", "2001", 0),
+				new TransitTrip("t-2-local", "r-2", "svc-wk", "st-c", "up", "SUBWAY", "LOCAL", "2002", 0),
+				new TransitTrip("t-exp-2", "r-exp-2", "svc-wk", "st-c", "up", "SUBWAY", "EXPRESS", "2101", 0),
+				new TransitTrip("t-exp-2-oos", "r-exp-2", "svc-wk", "st-c", "up", "SUBWAY", "EXPRESS", "2102", 0),
+				new TransitTrip("t-excl-2", "r-excl-2", "svc-wk", "st-c", "up", "SUBWAY", "LOCAL", "2201", 0),
+				new TransitTrip("t-excl-2-oos", "r-excl-2", "svc-wk", "st-c", "up", "SUBWAY", "LOCAL", "2202", 0),
+				new TransitTrip("t-mixed-alight", "r-mixed-alight", "svc-wk", "st-c", "up", "SUBWAY", "LOCAL", "2301", 0),
+				new TransitTrip("t-mixed-board-leg2", "r-mixed-board-leg2", "svc-wk", "st-c", "up", "SUBWAY", "LOCAL", "2401", 0),
+				// Same-trip pass-through (st-a -> st-b -> st-c): express and local
+				new TransitTrip("t-through-exp", "r-through", "svc-wk", "st-c", "up", "SUBWAY", "EXPRESS", "3001", 0),
+				new TransitTrip("t-through-local", "r-through", "svc-wk", "st-c", "up", "SUBWAY", "LOCAL", "3002", 0),
+				// Inactive-service patterns (exercises empty patternTrips in terminalDeadline, round 0, and round > 0)
+				new TransitTrip("t-inactive-leg1", "r-inactive", "svc-inactive", "st-b", "up", "SUBWAY", "LOCAL", "4001", 0),
+				new TransitTrip("t-inactive-leg2", "r-inactive", "svc-inactive", "st-c", "up", "SUBWAY", "LOCAL", "4002", 0)
+			),
+			List.of(
+				new TransitStopTime("t-1-exp", 1, "st-a", "line-1", 28_920, 28_920, 0, 0),
+				new TransitStopTime("t-1-exp", 2, "st-b", "line-1", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-1-local", 1, "st-a", "line-1", 28_920, 28_920, 0, 0),
+				new TransitStopTime("t-1-local", 2, "st-b", "line-1", 29_220, 29_220, 0, 0),
+				new TransitStopTime("t-exp-1", 1, "st-a", "line-exp-1", 28_920, 28_920, 0, 0),
+				new TransitStopTime("t-exp-1", 2, "st-b", "line-exp-1", 29_040, 29_040, 0, 0),
+				new TransitStopTime("t-excl-1", 1, "st-a", "line-excl-1", 28_920, 28_920, 0, 0),
+				new TransitStopTime("t-excl-1", 2, "st-b", "line-excl-1", 29_040, 29_040, 0, 0),
+				new TransitStopTime("t-mixed-board", 1, "st-a", "line-excl-1", 28_920, 28_920, 0, 0),
+				new TransitStopTime("t-mixed-board", 2, "st-b", "line-1", 29_080, 29_080, 0, 0),
+				new TransitStopTime("t-2-exp", 1, "st-b", "line-2", 29_550, 29_550, 0, 0),
+				new TransitStopTime("t-2-exp", 2, "st-c", "line-2", 29_950, 29_950, 0, 0),
+				new TransitStopTime("t-2-local", 1, "st-b", "line-2", 29_400, 29_400, 0, 0),
+				new TransitStopTime("t-2-local", 2, "st-c", "line-2", 29_900, 29_900, 0, 0),
+				new TransitStopTime("t-exp-2", 1, "st-b", "line-exp-2", 29_400, 29_400, 0, 0),
+				new TransitStopTime("t-exp-2", 2, "st-c", "line-exp-2", 29_600, 29_600, 0, 0),
+				new TransitStopTime("t-exp-2-oos", 1, "st-b2", "line-exp-2", 29_500, 29_500, 0, 0),
+				new TransitStopTime("t-exp-2-oos", 2, "st-c", "line-exp-2", 29_700, 29_700, 0, 0),
+				new TransitStopTime("t-excl-2", 1, "st-b", "line-excl-2", 29_400, 29_400, 0, 0),
+				new TransitStopTime("t-excl-2", 2, "st-c", "line-excl-2", 29_600, 29_600, 0, 0),
+				new TransitStopTime("t-excl-2-oos", 1, "st-b2", "line-excl-2", 29_500, 29_500, 0, 0),
+				new TransitStopTime("t-excl-2-oos", 2, "st-c", "line-excl-2", 29_700, 29_700, 0, 0),
+				new TransitStopTime("t-mixed-alight", 1, "st-b", "line-2", 29_400, 29_400, 0, 0),
+				new TransitStopTime("t-mixed-alight", 2, "st-c", "line-excl-2", 29_650, 29_650, 0, 0),
+				new TransitStopTime("t-mixed-board-leg2", 1, "st-b", "line-excl-2", 29_420, 29_420, 0, 0),
+				new TransitStopTime("t-mixed-board-leg2", 2, "st-c", "line-2", 29_850, 29_850, 0, 0),
+				new TransitStopTime("t-through-exp", 1, "st-a", "line-through", 28_920, 28_920, 0, 0),
+				new TransitStopTime("t-through-exp", 2, "st-b", "line-through", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-through-exp", 3, "st-c", "line-through", 29_400, 29_400, 0, 0),
+				new TransitStopTime("t-through-local", 1, "st-a", "line-through", 28_980, 28_980, 0, 0),
+				new TransitStopTime("t-through-local", 2, "st-b", "line-through", 29_280, 29_280, 0, 0),
+				new TransitStopTime("t-through-local", 3, "st-c", "line-through", 29_640, 29_640, 0, 0),
+				new TransitStopTime("t-inactive-leg1", 1, "st-a", "line-1", 28_900, 28_900, 0, 0),
+				new TransitStopTime("t-inactive-leg1", 2, "st-b", "line-1", 29_000, 29_000, 0, 0),
+				new TransitStopTime("t-inactive-leg2", 1, "st-b2", "line-1", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-inactive-leg2", 2, "st-c", "line-1", 29_300, 29_300, 0, 0)
+			),
+			List.of(),
+			List.of(),
+			null,
+			new RouteAccessData(nodes, edges, rules, evidences)
+		);
+		return new RaptorCompiledTimetable(rt, BUNDLE_SHA, 1L);
+	}
+
 	private static RaptorCompiledTimetable compileGtxVsSubwayFixture(String gtxLineId, String subwayLineId) {
 		var rt = new RouteTimetable(
 			List.of(weekdayCalendar()),

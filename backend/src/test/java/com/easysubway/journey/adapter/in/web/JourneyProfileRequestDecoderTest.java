@@ -78,16 +78,42 @@ class JourneyProfileRequestDecoderTest {
 		String base = temporal("{\"kind\":\"LAST_CONNECTION\",\"serviceDate\":\"2026-09-01\"}");
 		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":[\"dup\",\"dup\"]}"));
 		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":[\" \"]}"));
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":[123]}"));
 		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":\"line-1\"}"));
 		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeExpress\":\"true\"}"));
 		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"farePreference\":\"CHEAPEST\"}"));
 		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"avoidCrowded\":1}"));
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"unknownOption\":true}"));
+		assertInvalid("[]");
+		assertInvalid(base.replace("\"requestId\":\"01ARZ3NDEKTSV4RRFFQ69G5FAV\"", "\"requestId\":123"));
+		assertThatThrownBy(() -> JourneyProfileRequestDecoder.decode(null, CANCELLED))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessage("invalid Journey profile request");
+		assertThatThrownBy(() -> JourneyProfileRequestDecoder.decode(new byte[0], CANCELLED))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessage("invalid Journey profile request");
+		assertThatThrownBy(() -> JourneyProfileRequestDecoder.decode(base.getBytes(StandardCharsets.UTF_8), null))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessage("invalid Journey profile request");
 		StringBuilder tooMany = new StringBuilder();
+		var tooManySet = new java.util.HashSet<String>();
 		for (int i = 0; i < 33; i += 1) {
 			if (i > 0) tooMany.append(',');
 			tooMany.append("\"line-").append(i).append('"');
+			tooManySet.add("line-" + i);
 		}
 		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":[" + tooMany + "]}"));
+		assertThatThrownBy(() -> new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "station-a", "station-b", null,
+			new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 9, 1)),
+			com.easysubway.journey.application.JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			com.easysubway.journey.application.JourneyRequest.WalkingPace.STANDARD,
+			com.easysubway.journey.application.JourneyRequest.MobilityProfile.STEP_FREE,
+			com.easysubway.journey.application.JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			2, 3, CANCELLED, tooManySet, false,
+			com.easysubway.journey.application.JourneyRequest.FarePreference.BALANCED, false))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("excludeLines");
 	}
 
 	@Test
