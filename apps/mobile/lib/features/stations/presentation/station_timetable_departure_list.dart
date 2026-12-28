@@ -85,88 +85,105 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
               final leftList = leftByHour[hour] ?? const [];
               final rightList = rightByHour[hour] ?? const [];
 
+              final rowCount = math.max(leftList.length, rightList.length);
+              final palette = EasySubwayPalette.of(context);
+
               return Container(
                 key: _hourKeys.putIfAbsent(hour, GlobalKey.new),
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (int i = 0; i < leftList.length; i++) ...[
-                              if (i > 0)
-                                Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  color: EasySubwayPalette.of(
-                                    context,
-                                  ).surfaceSubtle,
+                child: Column(
+                  children: [
+                    for (int i = 0; i < rowCount; i++) ...[
+                      if (i > 0)
+                        SizedBox(
+                          height: 1,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: ColoredBox(
+                                  color: i < leftList.length
+                                      ? palette.surfaceSubtle
+                                      : Colors.transparent,
                                 ),
-                              _buildDepartureItem(
-                                departure: leftList[i],
-                                direction: leftDirection,
-                                isFirst:
-                                    leftList[i] == leftFirst ||
-                                    leftList[i] == leftDirection.firstDeparture,
-                                isLast:
-                                    leftList[i] == leftLast ||
-                                    leftList[i] == leftDirection.lastDeparture,
-                                isNext:
-                                    isToday && leftList[i] == leftNextDeparture,
-                                isPast:
-                                    isToday &&
-                                    leftPastDepartures.contains(leftList[i]),
-                                effectiveNow: effectiveNow,
+                              ),
+                              SizedBox(
+                                width: 1,
+                                child: ColoredBox(color: palette.line),
+                              ),
+                              Expanded(
+                                child: ColoredBox(
+                                  color: i < rightList.length
+                                      ? palette.surfaceSubtle
+                                      : Colors.transparent,
+                                ),
                               ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: EasySubwayPalette.of(context).line,
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (int i = 0; i < rightList.length; i++) ...[
-                              if (i > 0)
-                                Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  color: EasySubwayPalette.of(
-                                    context,
-                                  ).surfaceSubtle,
-                                ),
-                              _buildDepartureItem(
-                                departure: rightList[i],
-                                direction: rightDirection,
-                                isFirst:
-                                    rightList[i] == rightFirst ||
-                                    rightList[i] ==
-                                        rightDirection.firstDeparture,
-                                isLast:
-                                    rightList[i] == rightLast ||
-                                    rightList[i] ==
-                                        rightDirection.lastDeparture,
-                                isNext:
-                                    isToday &&
-                                    rightList[i] == rightNextDeparture,
-                                isPast:
-                                    isToday &&
-                                    rightPastDepartures.contains(rightList[i]),
-                                effectiveNow: effectiveNow,
-                              ),
-                            ],
+                            Expanded(
+                              child: i < leftList.length
+                                  ? _buildDepartureItem(
+                                      departure: leftList[i],
+                                      direction: leftDirection,
+                                      isFirst:
+                                          leftList[i] == leftFirst ||
+                                          leftList[i] ==
+                                              leftDirection.firstDeparture,
+                                      isLast:
+                                          leftList[i] == leftLast ||
+                                          leftList[i] ==
+                                              leftDirection.lastDeparture,
+                                      isNext:
+                                          isToday &&
+                                          leftList[i] == leftNextDeparture,
+                                      isPast:
+                                          isToday &&
+                                          leftPastDepartures.contains(
+                                            leftList[i],
+                                          ),
+                                      effectiveNow: effectiveNow,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              color: palette.line,
+                            ),
+                            Expanded(
+                              child: i < rightList.length
+                                  ? _buildDepartureItem(
+                                      departure: rightList[i],
+                                      direction: rightDirection,
+                                      isFirst:
+                                          rightList[i] == rightFirst ||
+                                          rightList[i] ==
+                                              rightDirection.firstDeparture,
+                                      isLast:
+                                          rightList[i] == rightLast ||
+                                          rightList[i] ==
+                                              rightDirection.lastDeparture,
+                                      isNext:
+                                          isToday &&
+                                          rightList[i] == rightNextDeparture,
+                                      isPast:
+                                          isToday &&
+                                          rightPastDepartures.contains(
+                                            rightList[i],
+                                          ),
+                                      effectiveNow: effectiveNow,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
                           ],
                         ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
               );
             }(),

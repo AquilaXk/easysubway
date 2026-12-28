@@ -156,10 +156,8 @@ class StationTimetableDeparture {
     return _clockLabel(seconds);
   }
 
-  /// 열차 종착역 행선지 라벨 (예: '사당행', '진접행').
-  String get destinationLabel => destinationLabelOf(_koL10n);
-
-  String destinationLabelOf(AppLocalizations l10n) {
+  /// 열차 종착역의 언어별 역명(접미사 없음).
+  String localizedDestinationOf(AppLocalizations l10n) {
     final trimmed = destination.trim();
     if (trimmed.isEmpty) {
       return '';
@@ -167,7 +165,7 @@ class StationTimetableDeparture {
     final base = trimmed.endsWith('행')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;
-    final localizedBase = localizedStationName(
+    return localizedStationName(
       l10n,
       base,
       nameEn: destinationEn,
@@ -175,6 +173,16 @@ class StationTimetableDeparture {
       nameZhHans: destinationZhHans,
       nameZhHant: destinationZhHant,
     );
+  }
+
+  /// 열차 종착역 행선지 라벨 (예: '사당행', '진접행').
+  String get destinationLabel => destinationLabelOf(_koL10n);
+
+  String destinationLabelOf(AppLocalizations l10n) {
+    final localizedBase = localizedDestinationOf(l10n);
+    if (localizedBase.isEmpty) {
+      return '';
+    }
     return l10n.realtimeDirectionBound(localizedBase);
   }
 

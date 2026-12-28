@@ -321,6 +321,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Wrap(
                   alignment: WrapAlignment.center,
+                  runAlignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 4,
                   children: [
@@ -340,6 +341,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Wrap(
                   alignment: WrapAlignment.center,
+                  runAlignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 4,
                   children: [
@@ -460,6 +462,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     final l10n = context.l10n;
     final current = _getDefaultTerminusLabel(direction, l10n);
     final destinationLabels = <String, String>{};
+    final destinationBareLabels = <String, String>{};
     for (final departure in direction.departures) {
       final rawDest = departure.destination.trim();
       if (rawDest.isEmpty) {
@@ -472,34 +475,54 @@ extension _StationTimetableControls on _StationTimetableScreenState {
         rawDest,
         () => departure.destinationLabelOf(l10n),
       );
+      destinationBareLabels.putIfAbsent(
+        rawDest,
+        () => departure.localizedDestinationOf(l10n),
+      );
       if (key.isNotEmpty) {
         destinationLabels.putIfAbsent(
           key,
           () => departure.destinationLabelOf(l10n),
         );
+        destinationBareLabels.putIfAbsent(
+          key,
+          () => departure.localizedDestinationOf(l10n),
+        );
       }
     }
     String localizedTerminusLabel(String raw, {bool isMenuItem = false}) {
       final trimmed = raw.trim();
-      final preserveBareKorean =
-          !isMenuItem && l10n.localeName == 'ko' && !trimmed.endsWith('행');
-      if (preserveBareKorean) {
+      final base = trimmed.endsWith('행')
+          ? trimmed.substring(0, trimmed.length - 1).trim()
+          : trimmed;
+      final directionBase = direction.name.endsWith('방면')
+          ? direction.name.substring(0, direction.name.length - 2).trim()
+          : direction.name.trim();
+      // 기본(미선택) 드롭다운 라벨은 모든 언어에서 접두·접미사 없는 역명만 표시해
+      // 방면 칩(`To Sadang`, `开往舍堂方向`, `サダン方面`)과의 중복을 피한다.
+      final useBareStationName = !isMenuItem && !trimmed.endsWith('행');
+      if (useBareStationName) {
+        final bare =
+            destinationBareLabels[trimmed] ?? destinationBareLabels[base];
+        if (bare != null && bare.isNotEmpty) {
+          return bare;
+        }
+        if (base == directionBase) {
+          final localizedDirBase = direction.localizedDirectionBaseOf(l10n);
+          if (localizedDirBase.isNotEmpty) {
+            return localizedDirBase;
+          }
+        }
         return trimmed;
       }
       final direct = destinationLabels[trimmed];
       if (direct != null && direct.isNotEmpty) {
         return direct;
       }
-      final base = trimmed.endsWith('행')
-          ? trimmed.substring(0, trimmed.length - 1).trim()
-          : trimmed;
       final byBase = destinationLabels[base];
       if (byBase != null && byBase.isNotEmpty) {
         return byBase;
       }
-      final directionBase = direction.name.endsWith('방면')
-          ? direction.name.substring(0, direction.name.length - 2).trim()
-          : direction.name.trim();
       if (base == directionBase) {
         return l10n.realtimeDirectionBound(
           direction.localizedDirectionBaseOf(l10n),
@@ -556,9 +579,17 @@ extension _StationTimetableControls on _StationTimetableScreenState {
       return dropdownChild;
     }
 
+    final maxMenuWidth = math.min(
+      240.0,
+      MediaQuery.sizeOf(context).width * 0.62,
+    );
     return PopupMenuButton<String>(
       key: Key('stationTimetableTerminusDropdown-${direction.name}'),
       tooltip: l10n.stationTimetableSelectTerminus,
+      constraints: BoxConstraints(
+        minWidth: math.min(112.0, maxMenuWidth),
+        maxWidth: maxMenuWidth,
+      ),
       onSelected: (val) {
         _updateState(() {
           _destinationFilters[direction.name] = val;

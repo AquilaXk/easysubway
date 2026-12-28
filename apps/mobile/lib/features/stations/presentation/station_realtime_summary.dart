@@ -202,7 +202,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
         summary,
       if (updatedSpokenLabel.isNotEmpty) updatedSpokenLabel,
     ];
-    final useTwoColumns =
+    final allowTwoColumns =
         showArrivals &&
         groups.length == 2 &&
         MediaQuery.textScalerOf(context).scale(14) <= 18;
@@ -268,53 +268,70 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
       );
     }
 
-    final columns = useTwoColumns
-        ? IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _RealtimeColumn(
-                    group: groups[0],
-                    elapsedSeconds: _elapsedSeconds,
-                    isStale: isStaleArrivals,
-                    stationNamesByKo: widget.stationNamesByKo,
-                  ),
+    Widget buildStackedColumns() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < groups.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          _RealtimeColumn(
+            group: groups[i],
+            elapsedSeconds: _elapsedSeconds,
+            isStale: isStaleArrivals,
+            stationNamesByKo: widget.stationNamesByKo,
+          ),
+        ],
+      ],
+    );
+
+    final columns = allowTwoColumns
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              final useTwoColumns = _fitsTwoColumns(
+                context: context,
+                constraints: constraints,
+                groups: groups,
+                l10n: l10n,
+                elapsedSeconds: _elapsedSeconds,
+                stationNamesByKo: widget.stationNamesByKo,
+              );
+              if (!useTwoColumns) {
+                return buildStackedColumns();
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _RealtimeColumn(
+                        group: groups[0],
+                        elapsedSeconds: _elapsedSeconds,
+                        isStale: isStaleArrivals,
+                        stationNamesByKo: widget.stationNamesByKo,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: VerticalDivider(
+                        key: const Key('stationRealtimeColumnDivider'),
+                        width: 1,
+                        thickness: 1,
+                        color: palette.arrivalColumnDivider,
+                      ),
+                    ),
+                    Expanded(
+                      child: _RealtimeColumn(
+                        group: groups[1],
+                        elapsedSeconds: _elapsedSeconds,
+                        isStale: isStaleArrivals,
+                        stationNamesByKo: widget.stationNamesByKo,
+                      ),
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: VerticalDivider(
-                    key: const Key('stationRealtimeColumnDivider'),
-                    width: 1,
-                    thickness: 1,
-                    color: palette.arrivalColumnDivider,
-                  ),
-                ),
-                Expanded(
-                  child: _RealtimeColumn(
-                    group: groups[1],
-                    elapsedSeconds: _elapsedSeconds,
-                    isStale: isStaleArrivals,
-                    stationNamesByKo: widget.stationNamesByKo,
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < groups.length; i++) ...[
-                if (i > 0) const SizedBox(height: 6),
-                _RealtimeColumn(
-                  group: groups[i],
-                  elapsedSeconds: _elapsedSeconds,
-                  isStale: isStaleArrivals,
-                  stationNamesByKo: widget.stationNamesByKo,
-                ),
-              ],
-            ],
-          );
+        : buildStackedColumns();
 
     final showMetaRow = isStaleArrivals || updatedVisibleLabel.isNotEmpty;
     final body = showMetaRow
@@ -505,6 +522,74 @@ String _realtimeTimeLabel(
   return l10n.realtimeArrived;
 }
 
+const _realtimeInlineSpacing = 5.0;
+const _realtimeDividerSlotWidth = 25.0;
+
+bool _fitsTwoColumns({
+  required BuildContext context,
+  required BoxConstraints constraints,
+  required List<_RealtimeGroup> groups,
+  required AppLocalizations l10n,
+  required int elapsedSeconds,
+  required Map<String, StationNameRecord> stationNamesByKo,
+}) {
+  if (!constraints.hasBoundedWidth) {
+    return true;
+  }
+  final columnWidth = (constraints.maxWidth - _realtimeDividerSlotWidth) / 2;
+  if (columnWidth <= 0) {
+    return false;
+  }
+  final baseStyle = DefaultTextStyle.of(context).style;
+  final destStyle = baseStyle.copyWith(
+    fontSize: 16,
+    fontWeight: EasySubwayFontWeight.regular,
+    height: 1.3,
+  );
+  final etaStyle = baseStyle.copyWith(
+    fontSize: 16,
+    fontWeight: EasySubwayFontWeight.emphasis,
+    height: 1.3,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+  final painter = TextPainter(
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  );
+  try {
+    for (final group in groups) {
+      for (final arrival in group.arrivals) {
+        painter.text = TextSpan(
+          text: _realtimeDestinationLabel(
+            arrival,
+            l10n,
+            stationNamesByKo: stationNamesByKo,
+          ),
+          style: destStyle,
+        );
+        painter.layout();
+        final destWidth = painter.width;
+        painter.text = TextSpan(
+          text: _realtimeTimeLabel(
+            arrival,
+            l10n,
+            elapsedSeconds: elapsedSeconds,
+          ),
+          style: etaStyle,
+        );
+        painter.layout();
+        if (destWidth + _realtimeInlineSpacing + painter.width > columnWidth) {
+          return false;
+        }
+      }
+    }
+    return true;
+  } finally {
+    painter.dispose();
+  }
+}
+
 class _RealtimeArrivalLine extends StatelessWidget {
   const _RealtimeArrivalLine({
     required this.arrival,
@@ -525,7 +610,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.end,
-        spacing: 5,
+        spacing: _realtimeInlineSpacing,
         runSpacing: 2,
         children: [
           Text(

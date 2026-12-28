@@ -162,11 +162,25 @@ void main() {
       expect(missingDir.nameZhHans, isEmpty);
     });
 
-    for (final (locale, dirLabel, sadangDest, jinjeopDest, fallbackDir)
+    for (final (
+          locale,
+          dirLabel,
+          defaultDropdownLabel,
+          sadangDest,
+          jinjeopDest,
+          fallbackDir,
+        )
         in const [
-          (Locale('en'), 'To Jinjeop', 'To Sadang', 'To Jinjeop', 'To 미번역역'),
-          (Locale('ja'), 'チンジョプ方面', 'サダン行き', 'チンジョプ行き', '미번역역方面'),
-          (Locale('zh'), '开往榛接方向', '开往舍堂', '开往榛接', '开往미번역역方向'),
+          (
+            Locale('en'),
+            'To Jinjeop',
+            'Jinjeop',
+            'To Sadang',
+            'To Jinjeop',
+            'To 미번역역',
+          ),
+          (Locale('ja'), 'チンジョプ方面', 'チンジョプ', 'サダン行き', 'チンジョプ行き', '미번역역方面'),
+          (Locale('zh'), '开往榛接方向', '榛接', '开往舍堂', '开往榛接', '开往미번역역方向'),
         ]) {
       testWidgets(
         '${locale.languageCode} 시간표 화면은 방면·행선지·종착역 드롭다운을 번역하고 미번역은 한국어로 폴백한다',
@@ -211,6 +225,15 @@ void main() {
           );
           expect(
             find.descendant(
+              of: find.byKey(
+                const Key('stationTimetableTerminusDropdown-진접 방면'),
+              ),
+              matching: find.text(defaultDropdownLabel),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
               of: find.byKey(const Key('stationTimetableDirection-미번역역 방면')),
               matching: find.text(fallbackDir),
             ),
@@ -231,6 +254,143 @@ void main() {
         },
       );
     }
+
+    testWidgets('en 시간표는 헤더 수직 중앙 정렬·좌우 행 정렬·드롭다운 폭 상한을 유지한다', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      const longEn =
+          "Sookmyung Women's Univ. (Seoul Metropolitan Office of Education)";
+      final baseDate = DateTime.utc(2026, 12, 28);
+      final timetable = StationTimetable(
+        stationId: 'station-sadang',
+        lineId: 'seoul-4',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '사당 방면',
+            nameEn: 'Sadang',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '사당 방면',
+                directionNameEn: 'Sadang',
+                seconds: 9 * 3600 + 12 * 60,
+                departureAt: baseDate.add(
+                  const Duration(hours: 9, minutes: 12),
+                ),
+                destination: '숙대입구',
+                destinationEn: longEn,
+              ),
+              StationTimetableDeparture(
+                directionName: '사당 방면',
+                directionNameEn: 'Sadang',
+                seconds: 9 * 3600 + 20 * 60,
+                departureAt: baseDate.add(
+                  const Duration(hours: 9, minutes: 20),
+                ),
+                destination: '서울역',
+                destinationEn: 'Seoul Station',
+              ),
+            ],
+          ),
+          StationTimetableDirection(
+            name: '가천대 방면',
+            nameEn: 'Gachon Univ.',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '가천대 방면',
+                directionNameEn: 'Gachon Univ.',
+                seconds: 9 * 3600 + 15 * 60,
+                departureAt: baseDate.add(
+                  const Duration(hours: 9, minutes: 15),
+                ),
+                destination: '가천대',
+                destinationEn: 'Gachon Univ.',
+              ),
+              StationTimetableDeparture(
+                directionName: '가천대 방면',
+                directionNameEn: 'Gachon Univ.',
+                seconds: 9 * 3600 + 22 * 60,
+                departureAt: baseDate.add(
+                  const Duration(hours: 9, minutes: 22),
+                ),
+                destination: '서정리',
+                destinationEn: 'Seojeong-ri',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _localizedApp(
+          const Locale('en'),
+          StationTimetableScreen(
+            stationId: 'station-sadang',
+            stationName: '사당',
+            stationNameEn: 'Sadang',
+            lines: const [
+              StationSearchLine(
+                id: 'seoul-4',
+                name: '수도권 4호선',
+                nameEn: 'Line 4',
+                color: '#00A4E3',
+                stationCode: '433',
+              ),
+            ],
+            repository: _StaticTimetableRepository(timetable),
+            now: DateTime.utc(2026, 12, 28, 0, 0),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 좌열·우열 두 번째 행(09:20 vs 09:22)의 상단 Y가 일치해야 한다.
+      final leftRowTop = tester.getTopLeft(find.text('09:20')).dy;
+      final rightRowTop = tester.getTopLeft(find.text('09:22')).dy;
+      expect(leftRowTop, closeTo(rightRowTop, 0.5));
+
+      // 방면 헤더 Wrap이 수직 중앙 정렬을 사용해 좌우 방면 영역의 중심 Y가 일치한다.
+      final leftHeaderTop = tester
+          .getRect(find.byKey(const Key('stationTimetableDirection-사당 방면')))
+          .top;
+      final leftHeaderBottom = tester
+          .getRect(
+            find.byKey(const Key('stationTimetableTerminusDropdown-사당 방면')),
+          )
+          .bottom;
+      final rightHeaderTop = tester
+          .getRect(find.byKey(const Key('stationTimetableDirection-가천대 방면')))
+          .top;
+      final rightHeaderBottom = tester
+          .getRect(
+            find.byKey(const Key('stationTimetableTerminusDropdown-가천대 방면')),
+          )
+          .bottom;
+      expect(
+        (leftHeaderTop + leftHeaderBottom) / 2,
+        closeTo((rightHeaderTop + rightHeaderBottom) / 2, 1.0),
+      );
+      final leftWrap = tester.widget<Wrap>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('stationTimetableDirection-사당 방면')),
+              matching: find.byType(Wrap),
+            )
+            .first,
+      );
+      expect(leftWrap.runAlignment, WrapAlignment.center);
+
+      // 종착역 드롭다운 메뉴 폭이 240px 이하로 제한된다.
+      await tester.tap(
+        find.byKey(const Key('stationTimetableTerminusDropdown-사당 방면')),
+      );
+      await tester.pumpAndSettle();
+      final menuRect = tester.getRect(find.byType(PopupMenuItem<String>).first);
+      expect(menuRect.width, lessThanOrEqualTo(240.0));
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('StationRealtimeSummary·DriftStationRepository 다국어 표시', () {
@@ -307,6 +467,78 @@ void main() {
         expect(find.text(expectedFallback), findsOneWidget);
       });
     }
+
+    testWidgets('좁은 2열 폭을 넘는 다국어 실시간 도착 요약은 1열로 전환해 단역 ETA를 같은 줄에 둔다', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        _localizedApp(
+          const Locale('en'),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: StationRealtimeSummary(
+              snapshot: RealtimeSnapshot(
+                status: RealtimeSnapshotStatus.fresh,
+                receivedAt: '2026-12-28T04:00:00Z',
+                arrivals: [
+                  RealtimeArrival(
+                    lineId: 'seoul-2',
+                    stationName: '강남',
+                    destination: '사당',
+                    direction: '상행',
+                    trainNo: '2001',
+                    etaSeconds: 180,
+                    message: '3분 후',
+                  ),
+                  RealtimeArrival(
+                    lineId: 'seoul-2',
+                    stationName: '강남',
+                    destination: '숙대입구',
+                    direction: '상행',
+                    trainNo: '2003',
+                    etaSeconds: 300,
+                    message: '5분 후',
+                  ),
+                  RealtimeArrival(
+                    lineId: 'seoul-2',
+                    stationName: '강남',
+                    destination: '가천대',
+                    direction: '하행',
+                    trainNo: '2002',
+                    etaSeconds: 120,
+                    message: '2분 후',
+                  ),
+                ],
+              ),
+              stationNamesByKo: {
+                '사당': StationNameRecord(nameKo: '사당', nameEn: 'Sadang'),
+                '숙대입구': StationNameRecord(
+                  nameKo: '숙대입구',
+                  nameEn:
+                      "Sookmyung Women's Univ. (Seoul Metropolitan Office of Education)",
+                ),
+                '가천대': StationNameRecord(nameKo: '가천대', nameEn: 'Gachon Univ.'),
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('stationRealtimeColumnDivider')),
+        findsNothing,
+      );
+      final destRect = tester.getRect(find.text('To Sadang'));
+      final etaRect = tester.getRect(find.text('3 min'));
+      expect(destRect.top, closeTo(etaRect.top, 2.0));
+      expect(etaRect.left, greaterThan(destRect.right));
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 
