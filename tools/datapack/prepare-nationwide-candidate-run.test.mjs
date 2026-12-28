@@ -818,7 +818,7 @@ test("전국 후보 finalPack stations는 공식 다국어 역명을 번들 asse
     if (station.nameZhHans) counts.zhHans += 1;
     if (station.nameZhHant) counts.zhHant += 1;
   }
-  assert.deepEqual(counts, { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
+  assert.deepEqual(counts, { total: 943, en: 943, ja: 825, zhHans: 820, zhHant: 498 });
   const seoul = finalPack.stations.find(({ id }) => id === "station-2af75c3d707b");
   assert.deepEqual({ nameEn: seoul.nameEn, nameJa: seoul.nameJa, nameZhHans: seoul.nameZhHans }, {
     nameEn: "Seoul Station", nameJa: "ソウル駅", nameZhHans: "首尔站",

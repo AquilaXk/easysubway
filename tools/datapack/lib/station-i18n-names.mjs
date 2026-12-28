@@ -22,6 +22,12 @@ const LANGUAGE_FIELDS = Object.freeze({
   zhHant: "nameZhHant",
 });
 const PLACEHOLDER_VALUES = new Set(["없음", "해당없음", "삭제요청", "-"]);
+// QA 결정(2026-12-28): KRIC 원천 ja 역명 'ソヅョソニ'(서정리)는 실제 일본어
+// 표기가 아닌 잘못된 값이라 공용 정제 단계에서 빈 값으로 차단한다. 원천
+// 스냅샷은 그대로 두고 번들·후보 팩에만 반영한다.
+const REJECTED_LOCALIZED_NAMES = Object.freeze({
+  ja: new Set(["ソヅョソニ"]),
+});
 const HANGUL_PATTERN = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/u;
 const JAPANESE_PATTERN = /[\u3040-\u30ff\u3400-\u9fff]/u;
 const CJK_PATTERN = /[\u3400-\u9fff]/u;
@@ -99,6 +105,7 @@ export function cleanLocalizedStationName(value, language) {
   let normalized = String(value).normalize("NFC").replace(/[\r\n]+/gu, " ");
   normalized = normalized.replace(/\s+/gu, " ").replaceAll("ㆍ", "·").replace(/·{2,}/gu, "·").trim();
   if (normalized === "" || PLACEHOLDER_VALUES.has(normalized) || ONLY_PUNCTUATION_PATTERN.test(normalized)) return "";
+  if (REJECTED_LOCALIZED_NAMES[language]?.has(normalized)) return "";
   if (HANGUL_PATTERN.test(normalized)) return "";
   if (language !== "en" && (normalized.includes("/") || normalized.includes("한자"))) return "";
   if (language === "en") {

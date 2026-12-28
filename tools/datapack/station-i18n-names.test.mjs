@@ -38,6 +38,8 @@ test("다국어 역명 정제는 자리표시자·한글 혼입·주석을 빈 �
   assert.equal(cleanLocalizedStationName("인천空港1터미널", "zhHans"), "");
   assert.equal(cleanLocalizedStationName("Yuseong Spa\n(Chungnam Nat'l Univ.)", "en"), "Yuseong Spa (Chungnam Nat'l Univ.)");
   assert.equal(cleanLocalizedStationName(" ソウル駅 ", "ja"), "ソウル駅");
+  assert.equal(cleanLocalizedStationName("ソヅョソニ", "ja"), "");
+  assert.equal(cleanLocalizedStationName("カンナム", "ja"), "カンナム");
   assert.equal(cleanLocalizedStationName("서울역", "ja"), "");
   assert.equal(cleanLocalizedStationName("鹤洞ㆍ证心寺", "zhHans"), "鹤洞·证心寺");
   assert.equal(cleanLocalizedStationName("KyungsungUnivㆍ·PukyongNat'lUniv.", "en"), "KyungsungUniv·PukyongNat'lUniv.");
@@ -80,6 +82,25 @@ test("역명 조인은 지역·노선으로 같은 이름 충돌을 가르고 �
   assert.ok(first.conflicts.some((entry) => entry.stationId === "gyodae" && entry.language === "ja"));
 });
 
+test("서정리 ja 역명은 원천 스냅샷을 건드리지 않고 공용 정제 단계에서 빈 값으로 차단한다", async () => {
+  const snapshot = assertValidStationI18nSnapshot(await candidatePinnedJson(readPinned, STATION_I18N_SNAPSHOT_PATH));
+  const rawRecord = snapshot.records.find((record) => record.stationNameKo === "서정리역");
+  assert.equal(rawRecord.nameJa, "ソヅョソニ");
+  const stations = [
+    { id: "station-3ba24e8cc5d1", nameKo: "서정리", nameEn: "Seojeong-ri", region: "수도권", lines: ["수도권 1호선"] },
+    { id: "seoul", nameKo: "서울역", nameEn: "", region: "수도권", lines: ["수도권 1호선"] },
+    { id: "sinchon", nameKo: "신촌", nameEn: "", region: "수도권", lines: ["수도권 2호선"] },
+  ];
+  const resolved = resolveStationLocalizedNames({ stations, records: snapshot.records });
+  const seojeongni = resolved.byStationId.get("station-3ba24e8cc5d1");
+  assert.equal(seojeongni.nameJa, "");
+  assert.equal(seojeongni.nameEn, "Seojeong-ri");
+  assert.equal(seojeongni.nameZhHant, "西井里");
+  assert.equal(resolved.byStationId.get("seoul").nameJa, "ソウル駅");
+  assert.equal(resolved.byStationId.get("sinchon").nameJa, "シンチョン(新村)");
+  assert.equal(resolved.coverage.ja, 2);
+});
+
 test("역명 다국어 팩 적용은 빈 영어명만 채우고 기존 값과 미매칭 역을 보존한다", async () => {
   const snapshot = assertValidStationI18nSnapshot(await candidatePinnedJson(readPinned, STATION_I18N_SNAPSHOT_PATH));
   const pack = {
@@ -108,7 +129,7 @@ test("역명 다국어 팩 적용은 빈 영어명만 채우고 기존 값과 �
   assert.equal(Object.hasOwn(pack.stations[1], "nameJa"), false);
 });
 
-test("전국 후보 기준 팩 JSON은 번들 asset과 같은 역명 다국어 채움 수를 유지한다", async () => {
+test("전국 후보 기준 팩 JSON에 다국어 역명을 적용하면 번들 asset과 같은 채움 수가 된다", async () => {
   const snapshot = assertValidStationI18nSnapshot(await candidatePinnedJson(readPinned, STATION_I18N_SNAPSHOT_PATH));
   const fixture = JSON.parse(await readFile(path.join(root, "tools/datapack/release/nationwide-production-canonical-pack.json"), "utf8"));
   const pack = fixture.packs[0];
@@ -122,7 +143,7 @@ test("전국 후보 기준 팩 JSON은 번들 asset과 같은 역명 다국어 �
 
   assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
   applyStationI18nNamesToPack(pack, snapshot);
-  assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
+  assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 825, zhHans: 820, zhHant: 498 });
   const seoul = pack.stations.find(({ id }) => id === "station-2af75c3d707b");
   assert.deepEqual({ nameEn: seoul.nameEn, nameJa: seoul.nameJa, nameZhHans: seoul.nameZhHans }, {
     nameEn: "Seoul Station", nameJa: "ソウル駅", nameZhHans: "首尔站",
@@ -150,7 +171,7 @@ test("공식 KRIC 다국어 snapshot과 번들 nationwide 팩의 커버리지·�
              sum(name_zh_hant <> '') AS zhHant
       FROM stations
     `).get();
-    assert.deepEqual({ ...counts }, { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
+    assert.deepEqual({ ...counts }, { total: 943, en: 943, ja: 825, zhHans: 820, zhHant: 498 });
     for (const column of ["name_ja", "name_zh_hans", "name_zh_hant"]) {
       const bad = database.prepare(`
         SELECT count(*) AS count FROM stations
@@ -170,6 +191,8 @@ test("공식 KRIC 다국어 snapshot과 번들 nationwide 팩의 커버리지·�
     assert.deepEqual(lowercaseEn, []);
     const kwangwoon = database.prepare("SELECT name_en FROM stations WHERE id = 'station-b42d22b753ca'").get();
     assert.equal(kwangwoon.name_en, "Kwangwoon Univ.");
+    const seojeongni = database.prepare("SELECT name_en, name_ja, name_zh_hans, name_zh_hant FROM stations WHERE id = 'station-3ba24e8cc5d1'").get();
+    assert.deepEqual({ ...seojeongni }, { name_en: "Seojeong-ri", name_ja: "", name_zh_hans: "", name_zh_hant: "西井里" });
   } finally {
     database.close();
     await rm(directory, { recursive: true, force: true });
