@@ -61,7 +61,7 @@ void main() {
       '시설 상태: 고장 1개, 공사·점검 1개',
     );
     expect(buildFacilityAttentionSummary(const ['OPEN']), '');
-    expect(buildFacilityAttentionSemanticLabel(const ['OPEN']), '이상 없음');
+    expect(buildFacilityAttentionSemanticLabel(const ['OPEN']), '');
   });
 
   test('시설 상태 표시와 semantic 문구는 동일 라벨 중복을 만들지 않는다', () {

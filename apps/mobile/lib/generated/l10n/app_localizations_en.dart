@@ -1091,12 +1091,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get facilityAttentionNone => 'No issues';
-
-  @override
-  String get facilityAttentionNoneState => 'No issues';
-
-  @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
     return 'Exit $exit elevator (No. $unit)';
   }
@@ -1225,9 +1219,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get facilityStatusAdminVerified => 'Verified';
-
-  @override
-  String get facilityStatusNeedsFieldCheck => 'Check on site';
 
   @override
   String get facilityLabelCustomerInfoCenter => 'Info center';
@@ -1379,15 +1370,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stationDetailLoadFailed => 'Couldn\'t load station info.';
 
   @override
-  String get stationLayoutEmpty => 'No station layout info yet';
-
-  @override
   String stationLayoutSemantic(String items) {
     return 'Station layout, $items';
   }
-
-  @override
-  String get stationLineNoInfo => 'No line info';
 
   @override
   String get stationVerifiedToday => 'Today';
@@ -1437,13 +1422,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get stationFacilityLocationRef => 'See the on-site location guide';
-
-  @override
   String get stationFacilityInstalled => 'Installed';
-
-  @override
-  String get stationFacilityNotInstalled => 'Not installed';
 
   @override
   String stationFacilityCountInstalled(String count) {
@@ -1833,9 +1812,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nearbyUnavailableLive => 'No live info';
 
   @override
-  String get nearbyUnavailableLiveHint => '(Check the timetable.)';
-
-  @override
   String get nearbyTimetableUnavailable => 'No timetable info';
 
   @override
@@ -2012,9 +1988,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get favoriteMobilityReselect => 'Choose your travel conditions again';
-
-  @override
-  String get favoriteRecentCheckMissing => 'No last-checked date yet';
 
   @override
   String favoriteCondition(String mobility) {
@@ -3666,28 +3639,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get journeyOptionLowestFare => 'Lowest fare';
-
-  @override
-  String get journeyOptionExcludeExpress => 'No express';
-
-  @override
-  String get journeyOptionExcludeLines => 'Excluded lines';
-
-  @override
-  String journeyOptionExcludeLinesSingle(String line) {
-    return 'Exclude $line';
-  }
-
-  @override
-  String journeyOptionExcludeLinesCount(String line, int count) {
-    return 'Exclude $line +$count';
-  }
-
-  @override
-  String get journeyOptionReset => 'Reset';
-
-  @override
-  String get journeyRouteOptionsSemantics => 'Route options';
 
   @override
   String journeyCandidateFareDiffPlus(String amount) {

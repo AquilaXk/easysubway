@@ -134,7 +134,7 @@ String buildFacilityAttentionSemanticLabel(
   final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   final counts = _attentionCounts(statuses);
   if (counts.isEmpty) {
-    return labels.facilityAttentionNone;
+    return '';
   }
   final summary = counts.entries
       .map(

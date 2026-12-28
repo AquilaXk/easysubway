@@ -1053,12 +1053,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get facilityAttentionNone => '无异常';
-
-  @override
-  String get facilityAttentionNoneState => '无异常';
-
-  @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
     return '$exit号出口电梯（$unit号）';
   }
@@ -1185,9 +1179,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get facilityStatusAdminVerified => '已确认';
-
-  @override
-  String get facilityStatusNeedsFieldCheck => '现场确认';
 
   @override
   String get facilityLabelCustomerInfoCenter => '客服中心';
@@ -1339,15 +1330,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stationDetailLoadFailed => '无法加载车站信息。';
 
   @override
-  String get stationLayoutEmpty => '暂无站内换乘引导';
-
-  @override
   String stationLayoutSemantic(String items) {
     return '站内换乘引导，$items';
   }
-
-  @override
-  String get stationLineNoInfo => '无线路信息';
 
   @override
   String get stationVerifiedToday => '今天';
@@ -1395,13 +1380,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get stationFacilityLocationRef => '请查看站内位置指引';
-
-  @override
   String get stationFacilityInstalled => '已安装';
-
-  @override
-  String get stationFacilityNotInstalled => '未安装';
 
   @override
   String stationFacilityCountInstalled(String count) {
@@ -1778,9 +1757,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nearbyUnavailableLive => '无实时信息';
 
   @override
-  String get nearbyUnavailableLiveHint => '（请查看时刻表。）';
-
-  @override
   String get nearbyTimetableUnavailable => '无时刻表信息';
 
   @override
@@ -1956,9 +1932,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get favoriteMobilityReselect => '请重新选择出行条件';
-
-  @override
-  String get favoriteRecentCheckMissing => '暂无最近确认日期';
 
   @override
   String favoriteCondition(String mobility) {
@@ -3478,28 +3451,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get journeyOptionLowestFare => '最低票价';
-
-  @override
-  String get journeyOptionExcludeExpress => '不含快车';
-
-  @override
-  String get journeyOptionExcludeLines => '排除线路';
-
-  @override
-  String journeyOptionExcludeLinesSingle(String line) {
-    return '不含$line';
-  }
-
-  @override
-  String journeyOptionExcludeLinesCount(String line, int count) {
-    return '不含$line等$count条';
-  }
-
-  @override
-  String get journeyOptionReset => '重置';
-
-  @override
-  String get journeyRouteOptionsSemantics => '路线条件';
 
   @override
   String journeyCandidateFareDiffPlus(String amount) {

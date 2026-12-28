@@ -793,7 +793,7 @@ void main() {
     expect(favorite.dataQualityLabel, '');
     expect(favorite.dataSourceLabel, '공식 안내');
     expect(favorite.semanticLabel, '즐겨찾기 역, 상록수, 수도권 4호선, 수도권');
-    expect(noLineFavorite.lineLabel, '노선 정보 없음');
+    expect(noLineFavorite.lineLabel, '');
     expect(const FavoriteStationException('오류').toString(), '오류');
   });
 
@@ -1418,7 +1418,7 @@ void main() {
     expect(state.facilityAttentionSemanticLabel, '시설 상태: 고장 1개, 공사·점검 1개');
   });
 
-  test('역 상세 상태는 살펴볼 시설이 없을 때 빈 요약과 이상 없음 문구를 만든다', () {
+  test('역 상세 상태는 살펴볼 시설이 없을 때 빈 요약과 빈 시맨틱 문구를 만든다', () {
     final state = StationDetailState(
       status: StationDetailStatus.success,
       detail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
@@ -1432,7 +1432,7 @@ void main() {
     );
 
     expect(state.facilityAttentionSummary, '');
-    expect(state.facilityAttentionSemanticLabel, '이상 없음');
+    expect(state.facilityAttentionSemanticLabel, '');
   });
 
   test('역 상세 상태는 쉬운 역 안 이동 안내 요약을 만든다', () {
@@ -1588,12 +1588,24 @@ void main() {
         description:
             '광주교통공사 역사별 장애인 편의시설 현황 기준 휠체어리프트 미설치(count=0) 기록이며 실시간 운행 상태가 아닙니다.',
       );
-      expect(uninstalledWithLogDesc.locationLabel, '미설치');
+      expect(uninstalledWithLogDesc.locationLabel, '지상-대합실');
 
-      final uninstalledShortLogDesc = _stationFacility(
-        description: '휠체어리프트 미설치(count=0)',
+      expect(
+        formatFacilityLocationLabel(
+          description: '휠체어리프트 미설치(count=0)',
+          floorFrom: '',
+          floorTo: '',
+        ),
+        '',
       );
-      expect(uninstalledShortLogDesc.locationLabel, '미설치');
+      expect(
+        formatFacilityLocationLabel(
+          description: '',
+          floorFrom: '',
+          floorTo: '',
+        ),
+        '',
+      );
 
       final installedWithLogDesc = _stationFacility(
         description:

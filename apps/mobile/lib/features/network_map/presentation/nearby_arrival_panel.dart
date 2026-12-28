@@ -68,8 +68,8 @@ class NearbyArrivalPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final emptyMessage = data.status == NearbyArrivalPanelStatus.unsupported
-        ? [l10n.realtimeTitleTimetableBased, l10n.nearbyUnavailableLiveHint]
-        : [l10n.nearbyUnavailableLive, l10n.nearbyUnavailableLiveHint];
+        ? [l10n.realtimeTitleTimetableBased]
+        : [l10n.nearbyUnavailableLive];
     final arrivals = [
       for (final arrival in data.arrivals)
         if (_formatArrivalEta(arrival, now: now, l10n: l10n).isNotEmpty)

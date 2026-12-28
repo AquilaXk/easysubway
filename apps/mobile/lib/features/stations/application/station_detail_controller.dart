@@ -149,7 +149,7 @@ class StationDetailState {
   String facilityAttentionSemanticLabelOf(AppLocalizations l10n) {
     final count = attentionFacilityCount;
     if (count == 0) {
-      return l10n.facilityAttentionNoneState;
+      return '';
     }
     return buildFacilityAttentionSemanticLabel(
       facilities.map((facility) => facility.status),
@@ -203,7 +203,7 @@ class StationDetailState {
   String layoutSummarySemanticLabelOf(AppLocalizations l10n) {
     final items = layoutSummaryItemsOf(l10n);
     if (items.isEmpty) {
-      return l10n.stationLayoutEmpty;
+      return '';
     }
     return l10n.stationLayoutSemantic(
       items.map((item) => item.text).join(', '),

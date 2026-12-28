@@ -74,8 +74,6 @@ extension _JourneySearchControls on _JourneySearchScreenState {
       alternativeCount: 3,
       profileTemporalQuery: temporalQuery,
       excludeLines: journeyWireExcludeLines(_excludedLineIds),
-      excludeExpress: _excludeExpress,
-      farePreference: _farePreference,
     );
   }
 

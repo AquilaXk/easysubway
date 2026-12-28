@@ -460,37 +460,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 종착역 라벨은 기본 방면 역명을 표시하고, 사당행·진접행 모두 그대로 노출된다.
-      final labelFinder = find.byKey(
-        const Key('stationTimetableTerminusLabel-진접 방면'),
-      );
-      expect(labelFinder, findsOneWidget);
+      // 방면 헤더에는 중복 종착역 라벨·드롭다운·메뉴가 없고, 사당행·진접행 모두 노출된다.
       expect(
-        find.descendant(of: labelFinder, matching: find.text('진접')),
-        findsOneWidget,
+        find.byKey(const Key('stationTimetableTerminusLabel-진접 방면')),
+        findsNothing,
       );
-      expect(find.text('사당행'), findsOneWidget);
-      expect(find.text('진접행'), findsOneWidget);
-
-      // 이전 종착역 선택 드롭다운과 메뉴는 존재하지 않는다.
       expect(
         find.byKey(const Key('stationTimetableTerminusDropdown-진접 방면')),
         findsNothing,
       );
       expect(find.byType(PopupMenuButton<String>), findsNothing);
-      await tester.tap(labelFinder);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('stationTimetableTerminusItem-사당')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('stationTimetableTerminusItem-all')),
-        findsNothing,
-      );
       expect(find.byType(PopupMenuItem<String>), findsNothing);
-
-      // 라벨을 눌러도 필터링되지 않고 두 열차가 모두 남는다.
       expect(find.text('사당행'), findsOneWidget);
       expect(find.text('진접행'), findsOneWidget);
     });
@@ -876,7 +856,6 @@ void main() {
         for (final (
               locale,
               expectedParenDir,
-              expectedParenTerminus,
               expectedOuterDir,
               expectedOuterDest,
               expectedUpbound,
@@ -885,13 +864,12 @@ void main() {
               (
                 Locale('en'),
                 'To 교대 (Outer loop)',
-                '교대 (Outer loop)',
                 'To Outer loop',
                 'Outer loop',
                 'Upbound',
               ),
-              (Locale('ja'), '교대方面 (外回り)', '교대 (外回り)', '外回り方面', '外回り', '上り'),
-              (Locale('zh'), '开往교대方向 (外圈)', '교대 (外圈)', '开往外圈方向', '外圈', '上行'),
+              (Locale('ja'), '교대方面 (外回り)', '外回り方面', '外回り', '上り'),
+              (Locale('zh'), '开往교대方向 (外圈)', '开往外圈方向', '外圈', '上行'),
             ]) {
           await tester.pumpWidget(
             MaterialApp(
@@ -917,13 +895,8 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.descendant(
-              of: find.byKey(
-                const Key('stationTimetableTerminusLabel-교대 (외선)'),
-              ),
-              matching: find.text(expectedParenTerminus),
-            ),
-            findsOneWidget,
+            find.byKey(const Key('stationTimetableTerminusLabel-교대 (외선)')),
+            findsNothing,
           );
           expect(
             find.descendant(
@@ -1001,21 +974,13 @@ void main() {
             locale,
             expectedDir,
             expectedOuterDir,
-            expectedOuterTerminus,
             expectedSadang,
             expectedJinjeop,
           )
           in const [
-            (
-              Locale('en'),
-              'To 진접',
-              'To 교대 (Outer loop)',
-              '교대 (Outer loop)',
-              'To 사당',
-              'To 진접',
-            ),
-            (Locale('ja'), '진접方面', '교대方面 (外回り)', '교대 (外回り)', '사당行き', '진접行き'),
-            (Locale('zh'), '开往진접方向', '开往교대方向 (外圈)', '교대 (外圈)', '开往사당', '开往진접'),
+            (Locale('en'), 'To 진접', 'To 교대 (Outer loop)', 'To 사당', 'To 진접'),
+            (Locale('ja'), '진접方面', '교대方面 (外回り)', '사당行き', '진접行き'),
+            (Locale('zh'), '开往진접方向', '开往교대方向 (外圈)', '开往사당', '开往진접'),
           ]) {
         await tester.pumpWidget(
           MaterialApp(
@@ -1048,13 +1013,8 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(
-            of: find.byKey(
-              const Key('stationTimetableTerminusLabel-교대 방면 (외선)'),
-            ),
-            matching: find.text(expectedOuterTerminus),
-          ),
-          findsOneWidget,
+          find.byKey(const Key('stationTimetableTerminusLabel-교대 방면 (외선)')),
+          findsNothing,
         );
         expect(find.text('진접 방면'), findsNothing);
         expect(find.text('교대 방면 (외선)'), findsNothing);
@@ -1063,11 +1023,10 @@ void main() {
           find.byKey(const Key('stationTimetableTerminusDropdown-진접 방면')),
           findsNothing,
         );
-        final labelFinder = find.byKey(
-          const Key('stationTimetableTerminusLabel-진접 방면'),
+        expect(
+          find.byKey(const Key('stationTimetableTerminusLabel-진접 방면')),
+          findsNothing,
         );
-        await tester.tap(labelFinder);
-        await tester.pumpAndSettle();
         expect(find.byType(PopupMenuItem<String>), findsNothing);
         expect(find.text(expectedSadang), findsWidgets);
         expect(find.text(expectedJinjeop), findsWidgets);

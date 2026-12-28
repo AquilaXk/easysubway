@@ -100,22 +100,6 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     }
   }
 
-  String _getDefaultTerminus(StationTimetableDirection direction) {
-    final (:base, :qualifier) = _parseDirectionParts(direction.name);
-    if (base.isNotEmpty && !_timetableDirectionTokens.contains(base)) {
-      return qualifier == null ? base : '$base ($qualifier)';
-    }
-
-    final destinations = direction.departures
-        .map((d) => d.destination.trim())
-        .where((d) => d.isNotEmpty && !_timetableDirectionTokens.contains(d))
-        .toSet();
-    if (destinations.isNotEmpty) {
-      return destinations.last;
-    }
-    return _allTerminus;
-  }
-
   List<StationTimetableDeparture> _filterDepartures(
     StationTimetableDirection direction,
   ) {

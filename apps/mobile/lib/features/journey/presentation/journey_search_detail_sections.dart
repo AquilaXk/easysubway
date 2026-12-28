@@ -1,64 +1,6 @@
 part of 'journey_search_screen.dart';
 
 extension _JourneySearchDetailSections on _JourneySearchScreenState {
-  Future<void> _toggleLowestFare() async {
-    if (_isAlarmTransitioning) return;
-    if (!await _prepareForTemporalChange() || !mounted) return;
-    final hadAttempt = _controller.state.status != JourneySearchStatus.idle;
-    _updateState(() {
-      _farePreference = _farePreference == FarePreference.lowestFare
-          ? FarePreference.balanced
-          : FarePreference.lowestFare;
-    });
-    if (hadAttempt) {
-      await _search();
-    }
-  }
-
-  Future<void> _toggleExcludeExpress() async {
-    if (_isAlarmTransitioning) return;
-    if (!await _prepareForTemporalChange() || !mounted) return;
-    final hadAttempt = _controller.state.status != JourneySearchStatus.idle;
-    _updateState(() => _excludeExpress = !_excludeExpress);
-    if (hadAttempt) {
-      await _search();
-    }
-  }
-
-  Future<void> _applyExcludedLines(Set<String> next) async {
-    if (_isAlarmTransitioning) return;
-    if (!await _prepareForTemporalChange() || !mounted) return;
-    final hadAttempt = _controller.state.status != JourneySearchStatus.idle;
-    _updateState(() => _excludedLineIds = Set<String>.of(next));
-    _controller.updateExcludedLineIds(_excludedLineIds);
-    widget.onExcludedLineIdsChanged?.call(
-      orderedExcludedLineKeys(_excludedLineIds),
-    );
-    if (hadAttempt) {
-      await _search();
-    }
-  }
-
-  Future<void> _openExcludeLinesSheet() async {
-    await showJourneyRouteExcludeLinesSheet(
-      context,
-      initialExcludedLineIds: _excludedLineIds,
-      onChanged: (next) => unawaited(_applyExcludedLines(next)),
-    );
-  }
-
-  Widget _routeOptionsBar({required bool enabled}) {
-    return JourneyRouteOptionsBar(
-      enabled: enabled,
-      farePreference: _farePreference,
-      excludeExpress: _excludeExpress,
-      excludedLineIds: _excludedLineIds,
-      onToggleLowestFare: () => unawaited(_toggleLowestFare()),
-      onToggleExcludeExpress: () => unawaited(_toggleExcludeExpress()),
-      onOpenExcludeLines: () => unawaited(_openExcludeLinesSheet()),
-    );
-  }
-
   Widget? _outOfStationTransferBadge(JourneyTransferLeg leg) {
     if (leg.transferType != 'OUT_OF_STATION') return null;
     final l10n = context.l10n;

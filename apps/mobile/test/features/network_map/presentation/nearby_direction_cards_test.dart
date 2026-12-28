@@ -218,11 +218,11 @@ void main() {
       expect(card.right - eta.right, lessThan(card.width / 4));
     });
 
-    testWidgets('도착 정보가 없는 방면은 실시간 정보 없음과 시간표 안내를 보인다', (tester) async {
+    testWidgets('도착 정보가 없는 방면은 실시간 정보 없음만 보인다', (tester) async {
       await tester.pumpWidget(_host(_realtime()));
 
       expect(find.text('실시간 정보 없음'), findsNWidgets(2));
-      expect(find.text('(시간표를 확인해 주세요.)'), findsNWidgets(2));
+      expect(find.text('(시간표를 확인해 주세요.)'), findsNothing);
       expect(find.text('-'), findsNothing);
     });
 
@@ -266,10 +266,7 @@ void main() {
           hasTapAction: true,
         ),
       );
-      expect(
-        find.bySemanticsLabel('을지로3가 방면, 실시간 정보 없음 (시간표를 확인해 주세요.)'),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel('을지로3가 방면, 실시간 정보 없음'), findsOneWidget);
       handle.dispose();
     });
   });

@@ -272,12 +272,9 @@ void main() {
     );
 
     expect(find.text('시간표 기준'), findsNWidgets(2));
-    expect(find.text('(시간표를 확인해 주세요.)'), findsNWidgets(2));
+    expect(find.text('(시간표를 확인해 주세요.)'), findsNothing);
     expect(find.text('실시간 정보 없음'), findsNothing);
-    expect(
-      find.bySemanticsLabel('건대입구 방면, 시간표 기준 (시간표를 확인해 주세요.)'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('건대입구 방면, 시간표 기준'), findsOneWidget);
   });
 
   testWidgets('unavailable은 arrivals를 노출하지 않고 인접역 skeleton을 유지한다', (
@@ -304,14 +301,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('노출 금지'), findsNothing);
-    expect(
-      find.bySemanticsLabel('건대입구 방면, 실시간 정보 없음 (시간표를 확인해 주세요.)'),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel('한양대 방면, 실시간 정보 없음 (시간표를 확인해 주세요.)'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('건대입구 방면, 실시간 정보 없음'), findsOneWidget);
+    expect(find.bySemanticsLabel('한양대 방면, 실시간 정보 없음'), findsOneWidget);
   });
 
   testWidgets('unavailable은 오류 문구 없이 방면마다 실시간 정보 없음을 노출한다', (tester) async {
@@ -552,10 +543,7 @@ void main() {
 
     expect(find.text('한대앞 방면'), findsOneWidget);
     expect(find.bySemanticsLabel('한대앞 방면, 오이도행 2분'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('반월 방면, 실시간 정보 없음 (시간표를 확인해 주세요.)'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('반월 방면, 실시간 정보 없음'), findsOneWidget);
   });
 
   testWidgets('rawDir가 행으로 끝나는 경우 방면 중복 없이 정규화된다', (tester) async {

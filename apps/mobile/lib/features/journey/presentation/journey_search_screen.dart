@@ -21,7 +21,6 @@ import '../domain/transfer_guide_key.dart';
 import 'journey_departure_choice.dart';
 import 'journey_departure_sheet.dart';
 import 'journey_get_off_alarm_toggle.dart';
-import 'journey_route_options_sheet.dart';
 import 'result/journey_candidate_cards.dart';
 import 'result/journey_last_train_warning.dart';
 import 'result/journey_result_view_model.dart';
@@ -60,7 +59,7 @@ class JourneySearchScreen extends StatefulWidget {
     this.autoSearchOnReady = false,
     this.onSwapOriginDestination,
     this.onClearWaypoint,
-    this.onExcludedLineIdsChanged,
+    this.onOpenExcludedLinesSettings,
     this.onOpenStation,
     this.onOpenStationTimetable,
     super.key,
@@ -76,7 +75,7 @@ class JourneySearchScreen extends StatefulWidget {
   final VoidCallback onShellBackToHome;
   final VoidCallback? onSwapOriginDestination;
   final VoidCallback? onClearWaypoint;
-  final ValueChanged<List<String>>? onExcludedLineIdsChanged;
+  final VoidCallback? onOpenExcludedLinesSettings;
 
   /// 경로 상세의 역 이름 `>`와 `실시간` 칩이 여는 기존 역 상세 화면.
   final ValueChanged<String>? onOpenStation;
@@ -120,8 +119,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   JourneyDepartureChoice _departure = const JourneyDepartNow();
   JourneyCriterion? _criterion;
   late Set<String> _excludedLineIds;
-  bool _excludeExpress = false;
-  FarePreference _farePreference = FarePreference.balanced;
   final ScrollController _scrollController = ScrollController();
 
   final Map<String, String> _resolvedStationNames = {};
@@ -556,7 +553,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     if (state.failure == JourneySearchFailure.allJourneysExcluded) {
       return true;
     }
-    if (_excludedLineIds.isEmpty && !_excludeExpress) {
+    if (_excludedLineIds.isEmpty) {
       return false;
     }
     final code = state.rejection?.error.code;
@@ -699,8 +696,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 snapshot: state.selectedSnapshot,
                 compact: true,
               ),
-              SizedBox(height: gap),
-              _routeOptionsBar(enabled: controlsEnabled),
             ],
           )
         : Column(
@@ -778,11 +773,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                 child: actionControls,
               ),
-            if (!collapsedResult && state.status == JourneySearchStatus.idle)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: _routeOptionsBar(enabled: controlsEnabled),
-              ),
             if (state.status == JourneySearchStatus.searching)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
@@ -840,7 +830,8 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                           ),
                         ),
                         const SizedBox(height: 8),
-                        if (isExclusionEmpty)
+                        if (isExclusionEmpty &&
+                            widget.onOpenExcludedLinesSettings != null)
                           OutlinedButton(
                             key: const Key('journey-failure-adjust-options'),
                             style: OutlinedButton.styleFrom(
@@ -853,7 +844,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                             ),
                             onPressed: _isAlarmTransitioning
                                 ? null
-                                : () => unawaited(_openExcludeLinesSheet()),
+                                : widget.onOpenExcludedLinesSettings,
                             child: Text(
                               context.l10n.journeyActionAdjustOptions,
                             ),

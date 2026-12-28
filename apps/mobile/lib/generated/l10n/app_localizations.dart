@@ -1847,18 +1847,6 @@ abstract class AppLocalizations {
   /// **'시설 상태: {summary}'**
   String facilityAttentionSemanticPrefix(String summary);
 
-  /// No description provided for @facilityAttentionNone.
-  ///
-  /// In ko, this message translates to:
-  /// **'이상 없음'**
-  String get facilityAttentionNone;
-
-  /// No description provided for @facilityAttentionNoneState.
-  ///
-  /// In ko, this message translates to:
-  /// **'이상 없음'**
-  String get facilityAttentionNoneState;
-
   /// No description provided for @facilityNameExitElevatorWithUnit.
   ///
   /// In ko, this message translates to:
@@ -2054,12 +2042,6 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'확인 완료'**
   String get facilityStatusAdminVerified;
-
-  /// No description provided for @facilityStatusNeedsFieldCheck.
-  ///
-  /// In ko, this message translates to:
-  /// **'현장 확인'**
-  String get facilityStatusNeedsFieldCheck;
 
   /// No description provided for @facilityLabelCustomerInfoCenter.
   ///
@@ -2331,23 +2313,11 @@ abstract class AppLocalizations {
   /// **'역 안내를 불러오지 못했어요.'**
   String get stationDetailLoadFailed;
 
-  /// No description provided for @stationLayoutEmpty.
-  ///
-  /// In ko, this message translates to:
-  /// **'역 안 이동 안내가 아직 없어요'**
-  String get stationLayoutEmpty;
-
   /// No description provided for @stationLayoutSemantic.
   ///
   /// In ko, this message translates to:
   /// **'역 안 이동 안내, {items}'**
   String stationLayoutSemantic(String items);
-
-  /// No description provided for @stationLineNoInfo.
-  ///
-  /// In ko, this message translates to:
-  /// **'노선 정보 없음'**
-  String get stationLineNoInfo;
 
   /// No description provided for @stationVerifiedToday.
   ///
@@ -2403,23 +2373,11 @@ abstract class AppLocalizations {
   /// **'최근 확인 {date}'**
   String stationExitVerifiedRecently(String date);
 
-  /// No description provided for @stationFacilityLocationRef.
-  ///
-  /// In ko, this message translates to:
-  /// **'역내 위치 안내 참조'**
-  String get stationFacilityLocationRef;
-
   /// No description provided for @stationFacilityInstalled.
   ///
   /// In ko, this message translates to:
   /// **'설치'**
   String get stationFacilityInstalled;
-
-  /// No description provided for @stationFacilityNotInstalled.
-  ///
-  /// In ko, this message translates to:
-  /// **'미설치'**
-  String get stationFacilityNotInstalled;
 
   /// No description provided for @stationFacilityCountInstalled.
   ///
@@ -3023,12 +2981,6 @@ abstract class AppLocalizations {
   /// **'실시간 정보 없음'**
   String get nearbyUnavailableLive;
 
-  /// No description provided for @nearbyUnavailableLiveHint.
-  ///
-  /// In ko, this message translates to:
-  /// **'(시간표를 확인해 주세요.)'**
-  String get nearbyUnavailableLiveHint;
-
   /// No description provided for @nearbyTimetableUnavailable.
   ///
   /// In ko, this message translates to:
@@ -3334,12 +3286,6 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'이동 조건을 다시 선택해 주세요'**
   String get favoriteMobilityReselect;
-
-  /// No description provided for @favoriteRecentCheckMissing.
-  ///
-  /// In ko, this message translates to:
-  /// **'최근 확인일이 아직 없어요'**
-  String get favoriteRecentCheckMissing;
 
   /// No description provided for @favoriteCondition.
   ///
@@ -6085,42 +6031,6 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'최소운임'**
   String get journeyOptionLowestFare;
-
-  /// No description provided for @journeyOptionExcludeExpress.
-  ///
-  /// In ko, this message translates to:
-  /// **'급행 제외'**
-  String get journeyOptionExcludeExpress;
-
-  /// No description provided for @journeyOptionExcludeLines.
-  ///
-  /// In ko, this message translates to:
-  /// **'제외 노선'**
-  String get journeyOptionExcludeLines;
-
-  /// No description provided for @journeyOptionExcludeLinesSingle.
-  ///
-  /// In ko, this message translates to:
-  /// **'{line} 제외'**
-  String journeyOptionExcludeLinesSingle(String line);
-
-  /// No description provided for @journeyOptionExcludeLinesCount.
-  ///
-  /// In ko, this message translates to:
-  /// **'{line} 외 {count}개 제외'**
-  String journeyOptionExcludeLinesCount(String line, int count);
-
-  /// No description provided for @journeyOptionReset.
-  ///
-  /// In ko, this message translates to:
-  /// **'초기화'**
-  String get journeyOptionReset;
-
-  /// No description provided for @journeyRouteOptionsSemantics.
-  ///
-  /// In ko, this message translates to:
-  /// **'경로 조건'**
-  String get journeyRouteOptionsSemantics;
 
   /// No description provided for @journeyCandidateFareDiffPlus.
   ///

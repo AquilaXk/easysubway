@@ -389,9 +389,11 @@ void main() {
     expect(computeJourneyCandidateFareDiffs([gtx, unavailable]), isEmpty);
   });
 
-  testWidgets('경로 결과 화면에서 후보 운임 차이를 보여주고 조건 변경 시 즉시 재탐색한다', (tester) async {
+  testWidgets('경로 결과 화면에서 후보 운임 차이를 보여주고 조건 칩 바는 노출하지 않으며 제외 실패 시 설정 콜백을 연다', (
+    tester,
+  ) async {
     final repository = _FakeRouteOptionsRepository();
-    List<String>? savedExcluded;
+    var openedExcludedSettings = false;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -414,7 +416,7 @@ void main() {
             'st-dest' => '수서',
             _ => '역',
           },
-          onExcludedLineIdsChanged: (ids) => savedExcluded = ids,
+          onOpenExcludedLinesSettings: () => openedExcludedSettings = true,
           onShellBackToHome: () {},
         ),
       ),
@@ -422,7 +424,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.searchRequests, hasLength(1));
-    // 후보 카드와 운임 차이(+1,950원 / 최저요금) 표시 확인
+    // 후보 카드와 운임 차이(+1,950원 / 최소운임) 표시 확인
     expect(find.byKey(const Key('journey-candidate-cards')), findsOneWidget);
     expect(
       find.byKey(const Key('journey-candidate-fare-diff-j-gtx')),
@@ -434,68 +436,66 @@ void main() {
       findsOneWidget,
     );
 
+    // 참조 앱에 없는 최소운임·급행 제외·제외 노선 칩 바는 표시하지 않는다.
+    expect(find.byKey(const Key('journey-route-options-bar')), findsNothing);
+    expect(find.byKey(const Key('journey-option-fare-lowest')), findsNothing);
+    expect(
+      find.byKey(const Key('journey-option-exclude-express')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('journey-option-exclude-lines')), findsNothing);
+    expect(find.text('급행 제외'), findsNothing);
+    expect(find.text('제외 노선'), findsNothing);
+
     // 후보 카드 탭으로 대안 선택 확인
     await tester.tap(find.byKey(const Key('journey-candidate-card-j-sub3')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('selected-journey-j-sub3')), findsOneWidget);
 
-    // 1. 최저요금 칩 토글 -> 재탐색 + LOWEST_FARE 전달
-    await tester.tap(find.byKey(const Key('journey-option-fare-lowest')));
-    await tester.pumpAndSettle();
-    expect(repository.searchRequests, hasLength(2));
-    expect(
-      repository.searchRequests.last.farePreference,
-      FarePreference.lowestFare,
+    // 설정에서 전달한 제외 노선으로 경로가 없을 때는 제외 노선 변경 버튼으로 설정에 연결된다.
+    final excludedRepo = _FakeRouteOptionsRepository()
+      ..rejectNextAsRouteNotFound = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ko'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: JourneySearchScreen(
+          key: const ValueKey('excluded-failure'),
+          repository: excludedRepo,
+          attestor: _FakeAttestor(),
+          draft: RouteDraft(
+            origin: const RouteDraftStation(id: 'st-origin', nameKo: '서울역'),
+            destination: const RouteDraftStation(id: 'st-dest', nameKo: '수서'),
+            lastModifiedAt: _kst(9, 0),
+          ),
+          mobilityType: 'STANDARD',
+          excludedLineIds: const {'gtxa'},
+          autoSearchOnReady: true,
+          journeyNow: () => _kst(9, 0),
+          stationNameResolver: (id) async => switch (id) {
+            'st-origin' => '서울역',
+            'st-dest' => '수서',
+            _ => '역',
+          },
+          onOpenExcludedLinesSettings: () => openedExcludedSettings = true,
+          onShellBackToHome: () {},
+        ),
+      ),
     );
-
-    // 2. 급행 제외 칩 토글 -> 재탐색 + excludeExpress=true 전달 -> 완행 경로 표시
-    await tester.tap(find.byKey(const Key('journey-option-exclude-express')));
     await tester.pumpAndSettle();
-    expect(repository.searchRequests, hasLength(3));
-    expect(repository.searchRequests.last.excludeExpress, isTrue);
-    expect(find.byKey(const Key('selected-journey-j-sub3')), findsOneWidget);
 
-    // 3. 제외 노선 바텀시트에서 GTX-A 제외 -> 재탐색 + excludeLines=['line-8604048b6430'] 전달
-    await tester.tap(find.byKey(const Key('journey-option-exclude-lines')));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('journey-exclude-lines-sheet')),
-      findsOneWidget,
-    );
-
-    final gtxToggle = find.byKey(const Key('journey-sheet-exclude-line-gtxa'));
-    await tester.ensureVisible(gtxToggle);
-    await tester.tap(gtxToggle);
-    await tester.pumpAndSettle();
-    expect(repository.searchRequests, hasLength(4));
-    expect(repository.searchRequests.last.excludeLines, ['line-8604048b6430']);
-    expect(savedExcluded, ['gtxa']);
-
-    // 시트 닫고 칩 라벨이 'GTX-A 제외'로 바뀌었는지 확인
-    await tester.tap(find.byKey(const Key('journey-exclude-lines-close')));
-    await tester.pumpAndSettle();
-    expect(find.text('GTX-A 제외'), findsOneWidget);
-
-    // 4. 막차(프로필 검색)에도 제외·선호 조건이 그대로 전달된다
-    await tester.tap(find.byKey(const Key('journey-last-train-tab')));
-    await tester.pumpAndSettle();
-    expect(repository.profileRequests, hasLength(1));
-    expect(repository.profileRequests.last.excludeLines, ['line-8604048b6430']);
-    expect(repository.profileRequests.last.excludeExpress, isTrue);
-    expect(
-      repository.profileRequests.last.farePreference,
-      FarePreference.lowestFare,
-    );
-
-    // 5. 제외 조건으로 경로가 없으면 제외 노선 안내 문구와 변경 버튼이 나온다
-    repository.rejectNextAsRouteNotFound = true;
-    await tester.tap(find.byKey(const Key('journey-option-exclude-express')));
-    await tester.pumpAndSettle();
+    expect(excludedRepo.searchRequests.last.excludeLines, [
+      'line-8604048b6430',
+    ]);
     expect(find.byKey(const Key('journey-failure-message')), findsOneWidget);
     expect(find.text('제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.'), findsOneWidget);
-    expect(
-      find.byKey(const Key('journey-failure-adjust-options')),
-      findsOneWidget,
+    final adjustButton = find.byKey(
+      const Key('journey-failure-adjust-options'),
     );
+    expect(adjustButton, findsOneWidget);
+    await tester.tap(adjustButton);
+    await tester.pumpAndSettle();
+    expect(openedExcludedSettings, isTrue);
   });
 }

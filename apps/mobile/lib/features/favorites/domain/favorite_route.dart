@@ -307,7 +307,7 @@ String _favoriteRouteDateLabel(String value, AppLocalizations l10n) {
   if (trimmed.length >= 10) {
     return l10n.stationExitVerifiedRecently(trimmed.substring(0, 10));
   }
-  return l10n.favoriteRecentCheckMissing;
+  return '';
 }
 
 String _requiredFavoriteRouteString(Map<String, Object?> json, String key) {

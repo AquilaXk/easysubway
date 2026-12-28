@@ -30,6 +30,7 @@ import '../features/route_draft/domain/route_draft.dart';
 import '../features/service_notice/presentation/notice_controller.dart';
 import '../features/service_notice/presentation/service_notice_list_screen.dart';
 import '../features/settings/presentation/app_settings_screen.dart';
+import '../features/settings/presentation/journey_excluded_lines_screen.dart';
 import '../features/settings/presentation/service_info_screen.dart';
 import '../features/stations/domain/station_models.dart';
 import '../features/stations/domain/station_repositories.dart';
@@ -487,9 +488,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         mobilityType: _routeTabMobilityType ?? initialMobilityType,
         initialWalkingPace: _walkingPace,
         excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),
-        onExcludedLineIdsChanged: (excludedLineIds) => unawaited(
-          widget.onViewPreferencesChanged(
-            widget.viewPreferences.copyWith(excludedLineIds: excludedLineIds),
+        onOpenExcludedLinesSettings: () => unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => JourneyExcludedLinesScreen(
+                excludedLineIds: widget.viewPreferences.excludedLineIds,
+                onChanged: (excludedLineIds) async {
+                  await widget.onViewPreferencesChanged(
+                    widget.viewPreferences.copyWith(
+                      excludedLineIds: excludedLineIds,
+                    ),
+                  );
+                  return true;
+                },
+              ),
+            ),
           ),
         ),
         onShellBackToHome: closeRouteTab,

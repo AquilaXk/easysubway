@@ -860,8 +860,6 @@
       }
     }
   },
-  "facilityAttentionNone": "이상 없음",
-  "facilityAttentionNoneState": "이상 없음",
   "facilityNameExitElevatorWithUnit": "{exit}번 출구 엘리베이터 ({unit}호기)",
   "@facilityNameExitElevatorWithUnit": {
     "placeholders": {
@@ -1007,7 +1005,6 @@
   "facilityStatusClosed": "폐쇄",
   "facilityStatusUserReported": "제보됨",
   "facilityStatusAdminVerified": "확인 완료",
-  "facilityStatusNeedsFieldCheck": "현장 확인",
   "facilityLabelCustomerInfoCenter": "고객안내센터",
   "facilityLabelTransferParking": "환승주차장",
   "facilityLabelBicycleStorage": "자전거보관소",
@@ -1108,7 +1105,6 @@
   "stationFavoriteCheckFailed": "즐겨찾기를 확인하지 못했어요.",
   "stationFavoriteChangeFailed": "즐겨찾기를 바꾸지 못했어요.",
   "stationDetailLoadFailed": "역 안내를 불러오지 못했어요.",
-  "stationLayoutEmpty": "역 안 이동 안내가 아직 없어요",
   "stationLayoutSemantic": "역 안 이동 안내, {items}",
   "@stationLayoutSemantic": {
     "placeholders": {
@@ -1117,7 +1113,6 @@
       }
     }
   },
-  "stationLineNoInfo": "노선 정보 없음",
   "stationVerifiedToday": "오늘",
   "stationVerifiedYesterday": "어제",
   "stationVerifiedDaysAgo": "{days, plural, other{{days}일 전}}",
@@ -1155,9 +1150,7 @@
       }
     }
   },
-  "stationFacilityLocationRef": "역내 위치 안내 참조",
   "stationFacilityInstalled": "설치",
-  "stationFacilityNotInstalled": "미설치",
   "stationFacilityCountInstalled": "{count}대 설치",
   "@stationFacilityCountInstalled": {
     "placeholders": {
@@ -1556,7 +1549,6 @@
     }
   },
   "nearbyUnavailableLive": "실시간 정보 없음",
-  "nearbyUnavailableLiveHint": "(시간표를 확인해 주세요.)",
   "nearbyTimetableUnavailable": "시간표 정보 없음",
   "nearbyServiceEnded": "운행종료",
   "nearbyLoadingLabel": "불러오는 중",
@@ -1707,7 +1699,6 @@
   "routeEtaSaved": "저장된 데이터 기준",
   "routeEtaChecking": "도착 정보를 확인하고 있어요",
   "favoriteMobilityReselect": "이동 조건을 다시 선택해 주세요",
-  "favoriteRecentCheckMissing": "최근 확인일이 아직 없어요",
   "favoriteCondition": "{mobility} 조건",
   "@favoriteCondition": {
     "placeholders": {
@@ -2703,29 +2694,6 @@
   "settingsThemeModeLightDetail": "밝은 화면",
   "settingsThemeModeDarkDetail": "어두운 화면",
   "journeyOptionLowestFare": "최소운임",
-  "journeyOptionExcludeExpress": "급행 제외",
-  "journeyOptionExcludeLines": "제외 노선",
-  "journeyOptionExcludeLinesSingle": "{line} 제외",
-  "@journeyOptionExcludeLinesSingle": {
-    "placeholders": {
-      "line": {
-        "type": "String"
-      }
-    }
-  },
-  "journeyOptionExcludeLinesCount": "{line} 외 {count}개 제외",
-  "@journeyOptionExcludeLinesCount": {
-    "placeholders": {
-      "line": {
-        "type": "String"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "journeyOptionReset": "초기화",
-  "journeyRouteOptionsSemantics": "경로 조건",
   "journeyCandidateFareDiffPlus": "+{amount}원",
   "@journeyCandidateFareDiffPlus": {
     "placeholders": {

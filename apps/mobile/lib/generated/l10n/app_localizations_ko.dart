@@ -1063,12 +1063,6 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get facilityAttentionNone => '이상 없음';
-
-  @override
-  String get facilityAttentionNoneState => '이상 없음';
-
-  @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
     return '$exit번 출구 엘리베이터 ($unit호기)';
   }
@@ -1195,9 +1189,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get facilityStatusAdminVerified => '확인 완료';
-
-  @override
-  String get facilityStatusNeedsFieldCheck => '현장 확인';
 
   @override
   String get facilityLabelCustomerInfoCenter => '고객안내센터';
@@ -1349,15 +1340,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get stationDetailLoadFailed => '역 안내를 불러오지 못했어요.';
 
   @override
-  String get stationLayoutEmpty => '역 안 이동 안내가 아직 없어요';
-
-  @override
   String stationLayoutSemantic(String items) {
     return '역 안 이동 안내, $items';
   }
-
-  @override
-  String get stationLineNoInfo => '노선 정보 없음';
 
   @override
   String get stationVerifiedToday => '오늘';
@@ -1405,13 +1390,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get stationFacilityLocationRef => '역내 위치 안내 참조';
-
-  @override
   String get stationFacilityInstalled => '설치';
-
-  @override
-  String get stationFacilityNotInstalled => '미설치';
 
   @override
   String stationFacilityCountInstalled(String count) {
@@ -1789,9 +1768,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get nearbyUnavailableLive => '실시간 정보 없음';
 
   @override
-  String get nearbyUnavailableLiveHint => '(시간표를 확인해 주세요.)';
-
-  @override
   String get nearbyTimetableUnavailable => '시간표 정보 없음';
 
   @override
@@ -1967,9 +1943,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get favoriteMobilityReselect => '이동 조건을 다시 선택해 주세요';
-
-  @override
-  String get favoriteRecentCheckMissing => '최근 확인일이 아직 없어요';
 
   @override
   String favoriteCondition(String mobility) {
@@ -3518,28 +3491,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get journeyOptionLowestFare => '최소운임';
-
-  @override
-  String get journeyOptionExcludeExpress => '급행 제외';
-
-  @override
-  String get journeyOptionExcludeLines => '제외 노선';
-
-  @override
-  String journeyOptionExcludeLinesSingle(String line) {
-    return '$line 제외';
-  }
-
-  @override
-  String journeyOptionExcludeLinesCount(String line, int count) {
-    return '$line 외 $count개 제외';
-  }
-
-  @override
-  String get journeyOptionReset => '초기화';
-
-  @override
-  String get journeyRouteOptionsSemantics => '경로 조건';
 
   @override
   String journeyCandidateFareDiffPlus(String amount) {

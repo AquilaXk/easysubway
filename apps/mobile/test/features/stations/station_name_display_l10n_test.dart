@@ -162,25 +162,11 @@ void main() {
       expect(missingDir.nameZhHans, isEmpty);
     });
 
-    for (final (
-          locale,
-          dirLabel,
-          defaultTerminusLabel,
-          sadangDest,
-          jinjeopDest,
-          fallbackDir,
-        )
+    for (final (locale, dirLabel, sadangDest, jinjeopDest, fallbackDir)
         in const [
-          (
-            Locale('en'),
-            'To Jinjeop',
-            'Jinjeop',
-            'To Sadang',
-            'To Jinjeop',
-            'To 미번역역',
-          ),
-          (Locale('ja'), 'チンジョプ方面', 'チンジョプ', 'サダン行き', 'チンジョプ行き', '미번역역方面'),
-          (Locale('zh'), '开往榛接方向', '榛接', '开往舍堂', '开往榛接', '开往미번역역方向'),
+          (Locale('en'), 'To Jinjeop', 'To Sadang', 'To Jinjeop', 'To 미번역역'),
+          (Locale('ja'), 'チンジョプ方面', 'サダン行き', 'チンジョプ行き', '미번역역方面'),
+          (Locale('zh'), '开往榛接方向', '开往舍堂', '开往榛接', '开往미번역역方向'),
         ]) {
       testWidgets(
         '${locale.languageCode} 시간표 화면은 방면·행선지·종착역 라벨을 번역하고 미번역은 한국어로 폴백한다',
@@ -224,11 +210,8 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.descendant(
-              of: find.byKey(const Key('stationTimetableTerminusLabel-진접 방면')),
-              matching: find.text(defaultTerminusLabel),
-            ),
-            findsOneWidget,
+            find.byKey(const Key('stationTimetableTerminusLabel-진접 방면')),
+            findsNothing,
           );
           expect(
             find.byKey(const Key('stationTimetableTerminusDropdown-진접 방면')),
@@ -244,11 +227,6 @@ void main() {
           );
           expect(find.text(sadangDest), findsOneWidget);
           expect(find.text(jinjeopDest), findsWidgets);
-
-          await tester.tap(
-            find.byKey(const Key('stationTimetableTerminusLabel-진접 방면')),
-          );
-          await tester.pumpAndSettle();
           expect(
             find.byKey(const Key('stationTimetableTerminusItem-사당')),
             findsNothing,
@@ -259,7 +237,7 @@ void main() {
       );
     }
 
-    testWidgets('en 시간표는 헤더 수직 중앙 정렬·좌우 행 정렬·드롭다운 없는 종착역 라벨을 유지한다', (
+    testWidgets('en 시간표는 헤더 수직 중앙 정렬·좌우 행 정렬·중복 종착역 라벨 없음을 유지한다', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -357,50 +335,29 @@ void main() {
       final rightRowTop = tester.getTopLeft(find.text('09:22')).dy;
       expect(leftRowTop, closeTo(rightRowTop, 0.5));
 
-      // 방면 헤더 Wrap이 수직 중앙 정렬을 사용해 좌우 방면 영역의 중심 Y가 일치한다.
-      final leftHeaderTop = tester
-          .getRect(find.byKey(const Key('stationTimetableDirection-사당 방면')))
-          .top;
-      final leftHeaderBottom = tester
-          .getRect(find.byKey(const Key('stationTimetableTerminusLabel-사당 방면')))
-          .bottom;
-      final rightHeaderTop = tester
-          .getRect(find.byKey(const Key('stationTimetableDirection-가천대 방면')))
-          .top;
-      final rightHeaderBottom = tester
-          .getRect(
-            find.byKey(const Key('stationTimetableTerminusLabel-가천대 방면')),
-          )
-          .bottom;
-      expect(
-        (leftHeaderTop + leftHeaderBottom) / 2,
-        closeTo((rightHeaderTop + rightHeaderBottom) / 2, 1.0),
+      // 방면 헤더는 방면 라벨만 표시하며 좌우 영역의 수직 중심 Y가 일치한다.
+      final leftHeaderRect = tester.getRect(
+        find.byKey(const Key('stationTimetableDirection-사당 방면')),
       );
-      final leftWrap = tester.widget<Wrap>(
-        find
-            .ancestor(
-              of: find.byKey(const Key('stationTimetableDirection-사당 방면')),
-              matching: find.byType(Wrap),
-            )
-            .first,
+      final rightHeaderRect = tester.getRect(
+        find.byKey(const Key('stationTimetableDirection-가천대 방면')),
       );
-      expect(leftWrap.runAlignment, WrapAlignment.center);
+      expect(leftHeaderRect.center.dy, closeTo(rightHeaderRect.center.dy, 1.0));
 
-      // 종착역은 선택 표시(셰브런)와 메뉴가 없는 일반 라벨이다.
-      final leftLabel = find.byKey(
-        const Key('stationTimetableTerminusLabel-사당 방면'),
+      // 중복 종착역 라벨과 선택 드롭다운·메뉴가 없다.
+      expect(
+        find.byKey(const Key('stationTimetableTerminusLabel-사당 방면')),
+        findsNothing,
       );
       expect(
-        find.descendant(of: leftLabel, matching: find.text('Sadang')),
-        findsOneWidget,
+        find.byKey(const Key('stationTimetableTerminusLabel-가천대 방면')),
+        findsNothing,
       );
       expect(find.byType(PopupMenuButton<String>), findsNothing);
       expect(
         find.byKey(const Key('stationTimetableTerminusDropdown-사당 방면')),
         findsNothing,
       );
-      await tester.tap(leftLabel);
-      await tester.pumpAndSettle();
       expect(find.byType(PopupMenuItem<String>), findsNothing);
       expect(tester.takeException(), isNull);
     });

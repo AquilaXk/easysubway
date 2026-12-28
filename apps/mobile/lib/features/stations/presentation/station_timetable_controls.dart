@@ -298,12 +298,11 @@ extension _StationTimetableControls on _StationTimetableScreenState {
       return Container(
         color: EasySubwayPalette.of(context).surfaceSubtle,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          children: [
-            _buildDirectionTitleChip(direction, origIndex >= 0 ? origIndex : 0),
-            const SizedBox(height: 2),
-            _buildTerminusLabel(direction),
-          ],
+        child: Center(
+          child: _buildDirectionTitleChip(
+            direction,
+            origIndex >= 0 ? origIndex : 0,
+          ),
         ),
       );
     }
@@ -320,16 +319,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  runAlignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  children: [
-                    _buildDirectionTitleChip(left, 0),
-                    _buildTerminusLabel(left),
-                  ],
-                ),
+                child: Center(child: _buildDirectionTitleChip(left, 0)),
               ),
             ),
             VerticalDivider(
@@ -340,16 +330,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  runAlignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  children: [
-                    _buildDirectionTitleChip(right, 1),
-                    _buildTerminusLabel(right),
-                  ],
-                ),
+                child: Center(child: _buildDirectionTitleChip(right, 1)),
               ),
             ),
           ],
@@ -455,105 +436,6 @@ extension _StationTimetableControls on _StationTimetableScreenState {
         padding: EdgeInsets.zero,
         labelPadding: EdgeInsets.zero,
         showCheckmark: false,
-      ),
-    );
-  }
-
-  /// 방면 헤더의 종착역은 선택 드롭다운이 아니라 일반 라벨로 표시한다.
-  /// 양방향 시간표가 좌우로 나란히 보이는 화면이라 방면·종착역 선택지가 필요 없다.
-  Widget _buildTerminusLabel(StationTimetableDirection direction) {
-    final l10n = context.l10n;
-    final destinationBareLabels = <String, String>{};
-    for (final departure in direction.departures) {
-      final rawDest = departure.destination.trim();
-      if (rawDest.isEmpty) {
-        continue;
-      }
-      final key = rawDest.endsWith('행')
-          ? rawDest.substring(0, rawDest.length - 1).trim()
-          : rawDest;
-      destinationBareLabels.putIfAbsent(
-        rawDest,
-        () => departure.localizedDestinationOf(l10n),
-      );
-      if (key.isNotEmpty) {
-        destinationBareLabels.putIfAbsent(
-          key,
-          () => departure.localizedDestinationOf(l10n),
-        );
-      }
-    }
-    String localizedTerminusLabel(String raw) {
-      final trimmed = raw.trim();
-      if (trimmed.isEmpty) {
-        return '';
-      }
-      final (:base, :qualifier) = _parseDirectionParts(trimmed);
-      final baseWithoutSuffix = base.endsWith('행')
-          ? base.substring(0, base.length - 1).trim()
-          : base;
-      // 방면 칩(`사당 방면`, `To Sadang`, `开往舍堂方向`, `サダン方面`)과 겹치지 않도록
-      // 접두·접미사 없는 역명만 표시한다.
-      final bare =
-          destinationBareLabels[trimmed] ??
-          destinationBareLabels[base] ??
-          destinationBareLabels[baseWithoutSuffix];
-      if (bare != null && bare.isNotEmpty) {
-        return bare;
-      }
-      final parsedDirection = _parseDirectionParts(direction.name);
-      final directionBase = parsedDirection.base;
-      final directionQualifier = parsedDirection.qualifier;
-      final resolvedQualifier = qualifier ?? directionQualifier;
-      if (base == directionBase) {
-        final localizedBase = localizedStationName(
-          l10n,
-          base,
-          nameEn: direction.nameEn,
-          nameJa: direction.nameJa,
-          nameZhHans: direction.nameZhHans,
-          nameZhHant: direction.nameZhHant,
-        );
-        if (resolvedQualifier != null) {
-          return '$localizedBase (${_localizeDirectionToken(resolvedQualifier, l10n)})';
-        }
-        if (localizedBase.isNotEmpty) {
-          return localizedBase;
-        }
-      }
-      if (resolvedQualifier != null) {
-        return '$base (${_localizeDirectionToken(resolvedQualifier, l10n)})';
-      }
-      return trimmed;
-    }
-
-    final currentRaw = _getDefaultTerminus(direction);
-    final current = currentRaw == _allTerminus
-        ? l10n.stationTimetableAllDestinations
-        : localizedTerminusLabel(currentRaw);
-
-    return ConstrainedBox(
-      key: Key('stationTimetableTerminusLabel-${direction.name}'),
-      constraints: const BoxConstraints(
-        minWidth: EasySubwayTouchTarget.iconOnly,
-        minHeight: EasySubwayTouchTarget.iconOnly,
-      ),
-      child: Align(
-        alignment: Alignment.center,
-        widthFactor: 1.0,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            current,
-            textAlign: TextAlign.center,
-            softWrap: true,
-            style: TextStyle(
-              color: EasySubwayPalette.of(context).secondaryText,
-              fontSize: 13,
-              fontWeight: EasySubwayFontWeight.regular,
-            ),
-          ),
-        ),
       ),
     );
   }

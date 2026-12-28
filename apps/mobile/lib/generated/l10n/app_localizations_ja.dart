@@ -1064,12 +1064,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get facilityAttentionNone => '異常なし';
-
-  @override
-  String get facilityAttentionNoneState => '異常なし';
-
-  @override
   String facilityNameExitElevatorWithUnit(String exit, String unit) {
     return '$exit番出口エレベーター（$unit号機）';
   }
@@ -1196,9 +1190,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get facilityStatusAdminVerified => '確認済み';
-
-  @override
-  String get facilityStatusNeedsFieldCheck => '現地確認';
 
   @override
   String get facilityLabelCustomerInfoCenter => '案内所';
@@ -1350,15 +1341,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get stationDetailLoadFailed => '駅案内を読み込めませんでした。';
 
   @override
-  String get stationLayoutEmpty => '駅構内の移動案内はまだありません';
-
-  @override
   String stationLayoutSemantic(String items) {
     return '駅構内の移動案内、$items';
   }
-
-  @override
-  String get stationLineNoInfo => '路線情報なし';
 
   @override
   String get stationVerifiedToday => '今日';
@@ -1406,13 +1391,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get stationFacilityLocationRef => '駅構内の案内をご確認ください';
-
-  @override
   String get stationFacilityInstalled => '設置あり';
-
-  @override
-  String get stationFacilityNotInstalled => '未設置';
 
   @override
   String stationFacilityCountInstalled(String count) {
@@ -1791,9 +1770,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nearbyUnavailableLive => 'リアルタイム情報なし';
 
   @override
-  String get nearbyUnavailableLiveHint => '（時刻表をご確認ください。）';
-
-  @override
   String get nearbyTimetableUnavailable => '時刻表情報なし';
 
   @override
@@ -1969,9 +1945,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get favoriteMobilityReselect => '移動条件を選び直してください';
-
-  @override
-  String get favoriteRecentCheckMissing => '最終確認日はまだありません';
 
   @override
   String favoriteCondition(String mobility) {
@@ -3523,28 +3496,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get journeyOptionLowestFare => '最安運賃';
-
-  @override
-  String get journeyOptionExcludeExpress => '急行を除く';
-
-  @override
-  String get journeyOptionExcludeLines => '除外路線';
-
-  @override
-  String journeyOptionExcludeLinesSingle(String line) {
-    return '$line 除外';
-  }
-
-  @override
-  String journeyOptionExcludeLinesCount(String line, int count) {
-    return '$line ほか$count件除外';
-  }
-
-  @override
-  String get journeyOptionReset => 'リセット';
-
-  @override
-  String get journeyRouteOptionsSemantics => 'ルート条件';
 
   @override
   String journeyCandidateFareDiffPlus(String amount) {

@@ -23,8 +23,6 @@ part 'station_timetable_controls.dart';
 part 'station_timetable_departure_list.dart';
 part 'station_timetable_schedule_helpers.dart';
 
-const _allTerminus = '__all__';
-
 class StationTimetableScreen extends StatefulWidget {
   const StationTimetableScreen({
     required this.stationId,

@@ -56,7 +56,7 @@ class FavoriteStation {
 
   String lineLabelOf(AppLocalizations l10n) {
     if (lines.isEmpty) {
-      return l10n.stationLineNoInfo;
+      return '';
     }
     return lines.map((line) => line.displayNameOf(l10n)).join(', ');
   }
@@ -83,9 +83,16 @@ class FavoriteStation {
   String get semanticLabel => semanticLabelOf(_koL10n);
 
   String semanticLabelOf(AppLocalizations l10n) {
+    final lineLabel = lineLabelOf(l10n);
+    if (lineLabel.isEmpty) {
+      return [
+        localizedNameOf(l10n),
+        region,
+      ].where((part) => part.trim().isNotEmpty).join(', ');
+    }
     return l10n.favoriteStationSemantic(
       localizedNameOf(l10n),
-      lineLabelOf(l10n),
+      lineLabel,
       region,
     );
   }
@@ -171,7 +178,7 @@ class StationSearchResult {
 
   String lineLabelOf(AppLocalizations l10n) {
     if (lines.isEmpty) {
-      return l10n.stationLineNoInfo;
+      return '';
     }
     return lines.map((line) => line.displayNameOf(l10n)).join(', ');
   }
@@ -436,7 +443,7 @@ class StationDetail {
 
   String lineLabelOf(AppLocalizations l10n) {
     if (lines.isEmpty) {
-      return l10n.stationLineNoInfo;
+      return '';
     }
     return lines.map((line) => line.displayNameOf(l10n)).join(', ');
   }
@@ -679,14 +686,14 @@ String formatFacilityLocationLabel({
   if (floorFrom.trim().isNotEmpty && floorTo.trim().isNotEmpty) {
     return '$floorFrom-$floorTo';
   }
-  return labels.stationFacilityLocationRef;
+  return '';
 }
 
 String _facilityUserLocationLabel(String description, AppLocalizations labels) {
   var label = description.trim();
   // 정적 데이터팩의 개발자·감사용 로그성 문자열 정제(미설치(count=0) 등)
   if (label.contains('미설치')) {
-    return labels.stationFacilityNotInstalled;
+    return '';
   }
   // 공공데이터 API/운영기관 기준 n대 설치 정보 정제
   final countMatch = _installedCountNumberPattern.firstMatch(label);
