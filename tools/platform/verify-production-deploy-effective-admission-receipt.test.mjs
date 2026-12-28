@@ -229,7 +229,7 @@ test("the worst-case wait stays below every calling workflow's timeout and still
   const callers = readdirSync(workflowDirectory).filter((name) => readFileSync(new URL(name, workflowDirectory), "utf8").includes("verify-production-deploy-effective-admission-receipt.mjs"));
   assert.deepEqual(callers, Object.keys(DEPLOY_ACTORS_BY_WORKFLOW).map((path) => path.split("/").pop()));
   for (const name of callers) {
-    const timeouts = [...readFileSync(new URL(name, workflowDirectory), "utf8").matchAll(/^\s+timeout-minutes: (\d+)$/gm)].map(([, minutes]) => Number(minutes) * 60_000);
+    const timeouts = [...readFileSync(new URL(name, workflowDirectory), "utf8").matchAll(/^    timeout-minutes:\s*(\d+)\s*$/gm)].map(([, minutes]) => Number(minutes) * 60_000);
     assert.ok(timeouts.length > 0, name);
     for (const timeout of timeouts) assert.ok(worstCaseVerificationMs() < timeout, `${name}: ${worstCaseVerificationMs()}ms >= ${timeout}ms`);
   }
