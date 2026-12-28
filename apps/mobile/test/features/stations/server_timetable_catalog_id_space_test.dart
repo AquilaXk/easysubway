@@ -52,7 +52,7 @@ void main() {
     );
 
     for (final MapEntry(key: stationId, value: name) in _seq126Names.entries) {
-      expect(await resolve(stationId), name, reason: stationId);
+      expect((await resolve(stationId)).nameKo, name, reason: stationId);
     }
   });
 

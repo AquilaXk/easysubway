@@ -1,3 +1,4 @@
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/journey/journey_session_provider.dart';
 import 'package:easysubway_mobile/features/journey/domain/journey_profile_models.dart';
 import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
@@ -662,10 +663,12 @@ void main() {
     },
   );
 
-  test('앱 역 검색 저장소의 역 상세 이름으로 역 이름을 붙인다', () async {
+  test('앱 역 검색 저장소의 역 상세 이름으로 언어별 역 이름을 붙인다', () async {
     final resolver = stationDetailNameResolver(_StationDetailRepository());
 
-    expect(await resolver('station-yeoksam'), '역삼');
+    final record = await resolver('station-yeoksam');
+    expect(record.nameKo, '역삼');
+    expect(record.nameEn, 'Yeoksam');
     await expectLater(resolver('station-unknown'), throwsA(isA<StateError>()));
   });
 
@@ -676,7 +679,8 @@ void main() {
         );
     Future<StationTimetable> load(
       List<contract.StationTimetableDirectionGroup> groups, {
-      Future<String> Function(String stationId) stationName = _catalogName,
+      Future<StationNameRecord> Function(String stationId) stationName =
+          _catalogRecord,
     }) =>
         _repository(
           _FakeJourneyRepository(
@@ -892,6 +896,148 @@ void main() {
     expect(result.serviceDate, '2026-10-09');
   });
 
+  group('서버 시간표 방면·종착역 다국어 이름', () {
+    final ko = lookupAppLocalizations(const Locale('ko'));
+    final en = lookupAppLocalizations(const Locale('en'));
+    final ja = lookupAppLocalizations(const Locale('ja'));
+    final zh = lookupAppLocalizations(const Locale('zh'));
+
+    ServerStationTimetableRepository repositoryWithCatalog(
+      _LocalizedStationRepository catalog,
+      List<contract.StationTimetableDirectionGroup> groups,
+    ) {
+      final journey = _FakeJourneyRepository(
+        timetable: _success(
+          selector: contract.StationTimetableServiceDateSelector(
+            contract.JourneyDate.parse('2026-08-11'),
+          ),
+          departures: const [],
+          directionGroups: groups,
+          now: now,
+        ),
+        now: now,
+      );
+      return ServerStationTimetableRepository(
+        journeyRepository: journey,
+        stationNameResolver: stationDetailNameResolver(catalog),
+        stationNameBatchResolver: stationBatchNameResolver(catalog),
+        sessionProvider: JourneySessionProvider(
+          repository: journey,
+          attestor: const _Attestor(),
+          now: () => now,
+          nonceGenerator: (_) => 'AAAAAAAAAAAAAAAAAAAAAA',
+        ),
+        now: () => now,
+      );
+    }
+
+    Future<StationTimetable> loadWithCatalog(
+      _LocalizedStationRepository catalog,
+      List<contract.StationTimetableDirectionGroup> groups,
+    ) => repositoryWithCatalog(catalog, groups).loadStationTimetableForDate(
+      stationId: 'station-sadang',
+      lineId: 'seoul-4',
+      date: now,
+    );
+
+    contract.StationTimetableDirectionGroup localizedGroup() =>
+        contract.StationTimetableDirectionGroup(
+          nextStationId: 'station-yeoksam',
+          directionName: null,
+          departures: [
+            _departure(
+              '2026-08-11',
+              32400,
+              '2026-08-11T00:00:00Z',
+              terminalStationId: 'station-seongsu',
+            ),
+          ],
+        );
+
+    test('en/ja/zh에서 방면·종착역이 카탈로그 언어별 역명으로 현지화된다', () async {
+      final timetable = await loadWithCatalog(_LocalizedStationRepository(), [
+        localizedGroup(),
+      ]);
+      final direction = timetable.directions.single;
+      final departure = direction.departures.single;
+
+      expect(direction.name, '역삼 방면');
+      expect(direction.nameEn, 'Yeoksam');
+      expect(direction.nameJa, 'ヨクサム');
+      expect(direction.nameZhHans, '驿三');
+      expect(direction.nameZhHant, '驛三');
+      expect(departure.directionName, '역삼 방면');
+      expect(departure.directionNameEn, 'Yeoksam');
+      expect(departure.directionNameJa, 'ヨクサム');
+      expect(departure.directionNameZhHans, '驿三');
+      expect(departure.directionNameZhHant, '驛三');
+      expect(departure.destination, '성수');
+      expect(departure.destinationEn, 'Seongsu');
+      expect(departure.destinationJa, 'ソンス');
+      expect(departure.destinationZhHans, '圣水');
+      expect(departure.destinationZhHant, '聖水');
+
+      expect(direction.localizedNameOf(en), 'To Yeoksam');
+      expect(direction.localizedNameOf(ja), 'ヨクサム方面');
+      expect(direction.localizedNameOf(zh), '开往驿三方向');
+      expect(departure.localizedDirectionNameOf(en), 'To Yeoksam');
+      expect(departure.localizedDirectionNameOf(ja), 'ヨクサム方面');
+      expect(departure.localizedDirectionNameOf(zh), '开往驿三方向');
+      expect(departure.destinationLabelOf(en), 'To Seongsu');
+      expect(departure.destinationLabelOf(ja), 'ソンス行き');
+      expect(departure.destinationLabelOf(zh), '开往圣水');
+    });
+
+    test('번역 값이 없는 방면·종착역은 한국어 역명으로 폴백한다', () async {
+      final timetable = await loadWithCatalog(_LocalizedStationRepository(), [
+        contract.StationTimetableDirectionGroup(
+          nextStationId: 'station-gyodae',
+          directionName: null,
+          departures: [
+            _departure(
+              '2026-08-11',
+              32400,
+              '2026-08-11T00:00:00Z',
+              terminalStationId: 'station-gyodae',
+            ),
+          ],
+        ),
+      ]);
+      final direction = timetable.directions.single;
+      final departure = direction.departures.single;
+
+      expect(direction.name, '교대 방면');
+      expect(direction.nameEn, isEmpty);
+      expect(direction.nameJa, isEmpty);
+      expect(direction.nameZhHans, isEmpty);
+      expect(direction.nameZhHant, isEmpty);
+      expect(departure.destination, '교대');
+      expect(departure.destinationEn, isEmpty);
+      expect(departure.destinationJa, isEmpty);
+      expect(departure.destinationZhHans, isEmpty);
+      expect(departure.destinationZhHant, isEmpty);
+
+      expect(direction.localizedNameOf(en), 'To 교대');
+      expect(direction.localizedNameOf(ja), '교대方面');
+      expect(direction.localizedNameOf(zh), '开往교대方向');
+      expect(departure.destinationLabelOf(en), 'To 교대');
+      expect(departure.destinationLabelOf(ja), '교대行き');
+      expect(departure.destinationLabelOf(zh), '开往교대');
+    });
+
+    test('ko 라벨은 기존 방면·행선지 표기를 유지한다', () async {
+      final timetable = await loadWithCatalog(_LocalizedStationRepository(), [
+        localizedGroup(),
+      ]);
+      final direction = timetable.directions.single;
+      final departure = direction.departures.single;
+
+      expect(direction.localizedNameOf(ko), '역삼 방면');
+      expect(departure.localizedDirectionNameOf(ko), '역삼 방면');
+      expect(departure.destinationLabelOf(ko), '성수행');
+    });
+  });
+
   group('stationNameBatchResolver 배치 조회와 단건 폴백', () {
     test('배치 조회기가 있으면 모든 방면·종착 역명을 1회 배치로 해석하고 단건 조회를 호출하지 않는다', () async {
       final journey = _FakeJourneyRepository(
@@ -944,13 +1090,14 @@ void main() {
         journeyRepository: journey,
         stationNameResolver: (stationId) async {
           singleCalls++;
-          return _catalogName(stationId);
+          return _catalogRecord(stationId);
         },
         stationNameBatchResolver: (stationIds) async {
           batchCalls.add(stationIds.toSet());
           return {
             for (final id in stationIds)
-              if (_catalogNames.containsKey(id)) id: _catalogNames[id]!,
+              if (_catalogNames.containsKey(id))
+                id: StationNameRecord(nameKo: _catalogNames[id]!),
           };
         },
         sessionProvider: JourneySessionProvider(
@@ -1014,7 +1161,7 @@ void main() {
         journeyRepository: journey,
         stationNameResolver: (stationId) async {
           fallbackIds.add(stationId);
-          return _catalogName(stationId);
+          return _catalogRecord(stationId);
         },
         stationNameBatchResolver: (_) async => throw StateError('batch failed'),
         sessionProvider: JourneySessionProvider(
@@ -1043,9 +1190,8 @@ void main() {
         _BatchStationDetailRepository(),
       );
       expect(batchResolver, isNotNull);
-      expect(await batchResolver!(['station-yeoksam']), {
-        'station-yeoksam': '역삼',
-      });
+      final records = await batchResolver!(['station-yeoksam']);
+      expect(records['station-yeoksam']?.nameKo, '역삼');
     });
   });
 }
@@ -1062,17 +1208,18 @@ const _catalogNames = <String, String>{
   'station-songdo-moonlight': '송도달빛축제공원',
 };
 
-Future<String> _catalogName(String stationId) async {
+Future<StationNameRecord> _catalogRecord(String stationId) async {
   final name = _catalogNames[stationId];
   if (name == null) throw StateError('station $stationId is not in catalog');
-  return name;
+  return StationNameRecord(nameKo: name);
 }
 
 ServerStationTimetableRepository _repository(
   _FakeJourneyRepository journey, {
   required DateTime now,
   JourneyV3IntegrityAttestor? attestor,
-  Future<String> Function(String stationId) stationName = _catalogName,
+  Future<StationNameRecord> Function(String stationId) stationName =
+      _catalogRecord,
 }) => ServerStationTimetableRepository(
   journeyRepository: journey,
   stationNameResolver: stationName,
@@ -1295,6 +1442,64 @@ class _StationDetailRepository implements StationSearchRepository {
       lines: const [],
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _LocalizedStationRepository
+    implements
+        StationSearchRepository,
+        StationNameBatchRepository,
+        StationLocalizedNameBatchRepository {
+  static const _records = <String, StationNameRecord>{
+    'station-yeoksam': StationNameRecord(
+      nameKo: '역삼',
+      nameEn: 'Yeoksam',
+      nameJa: 'ヨクサム',
+      nameZhHans: '驿三',
+      nameZhHant: '驛三',
+    ),
+    'station-seongsu': StationNameRecord(
+      nameKo: '성수',
+      nameEn: 'Seongsu',
+      nameJa: 'ソンス',
+      nameZhHans: '圣水',
+      nameZhHant: '聖水',
+    ),
+    'station-gyodae': StationNameRecord(nameKo: '교대'),
+  };
+
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    final record = _records[stationId];
+    if (record == null) throw StateError('not in catalog');
+    return StationDetail(
+      id: stationId,
+      nameKo: record.nameKo,
+      nameEn: record.nameEn,
+      nameJa: record.nameJa,
+      nameZhHans: record.nameZhHans,
+      nameZhHant: record.nameZhHant,
+      region: '수도권',
+      dataQualityLevel: 'VERIFIED',
+      lastVerifiedAt: '2026-08-01',
+      lines: const [],
+    );
+  }
+
+  @override
+  Future<Map<String, String>> findStationNamesByIds(
+    Iterable<String> stationIds,
+  ) async => {
+    for (final id in stationIds)
+      if (_records[id] case final record?) id: record.nameKo,
+  };
+
+  @override
+  Future<Map<String, StationNameRecord>> findStationNameRecordsByIds(
+    Iterable<String> stationIds,
+  ) async => {for (final id in stationIds) id: ?_records[id]};
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

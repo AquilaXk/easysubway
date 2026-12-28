@@ -7,26 +7,48 @@ import '../domain/station_repositories.dart';
 export '../domain/station_repositories.dart'
     show ServerConnectionException, ServerUnreachableException;
 
-/// 역 ID의 앱 카탈로그 이름. 찾지 못하면 예외를 던진다.
+/// 역 ID의 앱 카탈로그 언어별 이름. 찾지 못하면 예외를 던진다.
 typedef StationTimetableStationNameResolver =
-    Future<String> Function(String stationId);
+    Future<StationNameRecord> Function(String stationId);
 
-/// 여러 역 ID의 앱 카탈로그 이름을 한 번에 해소하는 선택 배치 조회기.
+/// 여러 역 ID의 앱 카탈로그 언어별 이름을 한 번에 해소하는 선택 배치 조회기.
 typedef StationTimetableStationNameBatchResolver =
-    Future<Map<String, String>> Function(Iterable<String> stationIds);
+    Future<Map<String, StationNameRecord>> Function(
+      Iterable<String> stationIds,
+    );
 
-/// 역 검색 저장소(앱 카탈로그)의 역 상세 이름으로 이름을 붙인다.
+/// 역 검색 저장소(앱 카탈로그)의 역 상세 이름으로 언어별 이름을 붙인다.
 StationTimetableStationNameResolver stationDetailNameResolver(
   StationSearchRepository repository,
-) =>
-    (stationId) async => (await repository.getStationDetail(stationId)).nameKo;
+) => (stationId) async {
+  final detail = await repository.getStationDetail(stationId);
+  return StationNameRecord(
+    nameKo: detail.nameKo,
+    nameEn: detail.nameEn,
+    nameJa: detail.nameJa,
+    nameZhHans: detail.nameZhHans,
+    nameZhHant: detail.nameZhHant,
+  );
+};
 
 /// 역 검색 저장소가 배치 역명 조회를 지원하면 배치 조회기를 반환한다.
 StationTimetableStationNameBatchResolver? stationBatchNameResolver(
   StationSearchRepository repository,
 ) {
+  if (repository is StationLocalizedNameBatchRepository) {
+    return (repository as StationLocalizedNameBatchRepository)
+        .findStationNameRecordsByIds;
+  }
   if (repository is StationNameBatchRepository) {
-    return (repository as StationNameBatchRepository).findStationNamesByIds;
+    final batchRepository = repository as StationNameBatchRepository;
+    return (stationIds) async {
+      final names = await batchRepository.findStationNamesByIds(stationIds);
+      return <String, StationNameRecord>{
+        for (final entry in names.entries)
+          if (entry.value.trim().isNotEmpty)
+            entry.key: StationNameRecord(nameKo: entry.value),
+      };
+    };
   }
   return null;
 }
@@ -263,7 +285,7 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
     // 방면 문자열을 잘라 행선지를 만들지 않는다.
     final nextStationIds = <String>{};
     final directions = <StationTimetableDirection>[];
-    final names = <String, String>{};
+    final names = <String, StationNameRecord>{};
     final batchResolver = _stationNameBatchResolver;
     if (batchResolver != null && response.directionGroups.isNotEmpty) {
       final requiredIds = <String>{};
@@ -277,7 +299,7 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
         try {
           final batchNames = await batchResolver(requiredIds);
           for (final entry in batchNames.entries) {
-            if (entry.value.trim().isNotEmpty) {
+            if (entry.value.nameKo.trim().isNotEmpty) {
               names[entry.key] = entry.value;
             }
           }
@@ -286,23 +308,23 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
         }
       }
     }
-    Future<String> stationName(String stationId) async {
+    Future<StationNameRecord> stationRecord(String stationId) async {
       final cached = names[stationId];
       if (cached != null) return cached;
-      final String name;
+      final StationNameRecord record;
       try {
-        name = await _stationNameResolver(stationId);
+        record = await _stationNameResolver(stationId);
       } catch (_) {
         throw const StationTimetableUnavailable(
           'TIMETABLE_STATION_NAME_UNAVAILABLE',
         );
       }
-      if (name.trim().isEmpty) {
+      if (record.nameKo.trim().isEmpty) {
         throw const StationTimetableUnavailable(
           'TIMETABLE_STATION_NAME_UNAVAILABLE',
         );
       }
-      return names[stationId] = name;
+      return names[stationId] = record;
     }
 
     final serviceDayStartUtcUsCache = <String, int>{};
@@ -311,7 +333,8 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
       if (!nextStationIds.add(nextStationId)) {
         throw const FormatException('Station timetable direction mismatch');
       }
-      final directionName = '${await stationName(nextStationId)} 방면';
+      final directionRecord = await stationRecord(nextStationId);
+      final directionName = '${directionRecord.nameKo} 방면';
       DateTime? previousDepartureAt;
       final departures = <StationTimetableDeparture>[];
       for (final departure in group.departures) {
@@ -325,13 +348,23 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
           );
         }
         previousDepartureAt = departure.departureAt;
-        final destination = await stationName(departure.terminalStationId);
+        final destinationRecord = await stationRecord(
+          departure.terminalStationId,
+        );
         departures.add(
           StationTimetableDeparture(
             directionName: directionName,
+            directionNameEn: directionRecord.nameEn,
+            directionNameJa: directionRecord.nameJa,
+            directionNameZhHans: directionRecord.nameZhHans,
+            directionNameZhHant: directionRecord.nameZhHant,
             seconds: departure.secondsFromServiceDayStart,
             departureAt: departure.departureAt,
-            destination: destination,
+            destination: destinationRecord.nameKo,
+            destinationEn: destinationRecord.nameEn,
+            destinationJa: destinationRecord.nameJa,
+            destinationZhHans: destinationRecord.nameZhHans,
+            destinationZhHant: destinationRecord.nameZhHant,
             servicePattern: departure.servicePattern.wire,
             serviceClass: departure.serviceClass.wire,
           ),
@@ -341,6 +374,10 @@ class ServerStationTimetableRepository implements StationTimetableRepository {
         directions.add(
           StationTimetableDirection(
             name: directionName,
+            nameEn: directionRecord.nameEn,
+            nameJa: directionRecord.nameJa,
+            nameZhHans: directionRecord.nameZhHans,
+            nameZhHant: directionRecord.nameZhHant,
             departures: List.unmodifiable(departures),
           ),
         );

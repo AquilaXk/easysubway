@@ -195,7 +195,10 @@ class NextTrainWidgetRepository {
         final departureAt = direction.departures.first.departureAt;
         if (departureAt == null || departureAt.isBefore(now)) continue;
         directions.add(
-          NextTrainDirection(name: direction.name, departureAt: departureAt),
+          NextTrainDirection(
+            name: direction.localizedNameOf(labels),
+            departureAt: departureAt,
+          ),
         );
       }
       directions.sort((a, b) => a.departureAt.compareTo(b.departureAt));

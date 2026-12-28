@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart';
 import 'package:easysubway_mobile/features/home_widget/next_train_widget_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -60,6 +61,66 @@ void main() {
     expect(data.status, NextTrainWidgetStatus.available);
     expect(data.directions.map((item) => item.name), ['상록수 방면', '사당 방면']);
     expect(data.directions.first.departureLabel, '01:00');
+  });
+
+  test('위젯 방면 라벨은 en/ja/zh로 현지화되고 누락 시 한국어로 폴백한다', () async {
+    final now = DateTime.utc(2026, 8, 11, 15, 50);
+    final fake = _RecordingServerTimetableFake(
+      timetable: StationTimetable(
+        stationId: 'station-sadang',
+        lineId: 'seoul-4',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '사당 방면',
+            nameEn: 'Sadang',
+            nameJa: 'サダン',
+            nameZhHans: '舍堂',
+            nameZhHant: '舍堂',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '사당 방면',
+                seconds: 90000,
+                departureAt: DateTime.utc(2026, 8, 11, 16),
+              ),
+            ],
+          ),
+          StationTimetableDirection(
+            name: '미번역 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '미번역 방면',
+                seconds: 90300,
+                departureAt: DateTime.utc(2026, 8, 11, 16, 5),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final serverRepository = NextTrainWidgetRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+      timetableRepository: fake,
+    );
+
+    for (final (locale, expected) in const [
+      (Locale('ko'), ['사당 방면', '미번역 방면']),
+      (Locale('en'), ['To Sadang', 'To 미번역']),
+      (Locale('ja'), ['サダン方面', '미번역方面']),
+      (Locale('zh'), ['开往舍堂方向', '开往미번역方向']),
+    ]) {
+      final data = await serverRepository.load(
+        _sadangLine4,
+        now,
+        l10n: lookupAppLocalizations(locale),
+      );
+      expect(
+        data.directions.map((item) => item.name),
+        expected,
+        reason: locale.toLanguageTag(),
+      );
+    }
   });
 
   test('서버 시간표 실패는 previous data 없이 unavailable이다', () async {
