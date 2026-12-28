@@ -245,8 +245,23 @@ public interface JourneyProfileRaptorPort {
 		Instant realtimeArrivalAtDestination,
 		ItineraryMetrics metrics,
 		JourneyCandidate.Fare fare,
-		List<Leg> legs
+		List<Leg> legs,
+		List<String> additionalAccessibilityReasonCodes
 	) {
+		public Itinerary(
+			LocalDate serviceDate,
+			Instant plannedReadyAt,
+			Instant plannedArrivalAtDestination,
+			Instant realtimeReadyAt,
+			Instant realtimeArrivalAtDestination,
+			ItineraryMetrics metrics,
+			JourneyCandidate.Fare fare,
+			List<Leg> legs
+		) {
+			this(serviceDate, plannedReadyAt, plannedArrivalAtDestination, realtimeReadyAt, realtimeArrivalAtDestination,
+				metrics, fare, legs, List.of());
+		}
+
 		public Itinerary {
 			serviceDate = Objects.requireNonNull(serviceDate, "serviceDate");
 			plannedReadyAt = Objects.requireNonNull(plannedReadyAt, "plannedReadyAt");
@@ -265,6 +280,8 @@ public interface JourneyProfileRaptorPort {
 			fare = Objects.requireNonNull(fare, "fare");
 			legs = List.copyOf(Objects.requireNonNull(legs, "legs"));
 			if (legs.isEmpty()) throw new IllegalArgumentException("itinerary legs must not be empty");
+			additionalAccessibilityReasonCodes = additionalAccessibilityReasonCodes == null
+				? List.of() : List.copyOf(additionalAccessibilityReasonCodes);
 		}
 	}
 

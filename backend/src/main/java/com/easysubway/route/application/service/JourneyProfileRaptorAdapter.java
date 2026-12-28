@@ -115,8 +115,11 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		Objects.requireNonNull(runtime, "runtime");
 		RaptorRealtimeRuntimeView realtimeRuntime = requireRealtimeRuntime(requiredQuery, runtime, realtimeOrNull);
 		RaptorCompiledTimetable timetable = runtime.compiledTimetable();
-		RaptorRealtimeOverlay facilityOverlay =
-			facilityBlocks.capture(requiredQuery.constraintMode(), timetable);
+		JourneyFacilityBlockOverlay.Capture facilityCapture =
+			facilityBlocks.captureWithStatus(requiredQuery.constraintMode(), timetable);
+		RaptorRealtimeOverlay facilityOverlay = facilityCapture.overlay();
+		List<String> stationAdvisories = JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			runtime, requiredQuery.originStationId(), requiredQuery.destinationStationId(), facilityCapture);
 		Function<LocalDate, RaptorRealtimeOverlay> overlays = realtimeRuntime == null
 			? ignored -> facilityOverlay
 			: serviceDate -> RaptorRealtimeOverlay.combine(realtimeRuntime.realtimeOverlay(serviceDate), facilityOverlay);
@@ -129,12 +132,14 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 				case JourneyRaptorQuery.DepartBetween range -> new DepartureWindowPlan(range,
 					forward.departureProfile(requiredQuery, timetable, overlays, facilityOverlay, requiredLimits, observations)
 						.stream()
-						.map(point -> departurePoint(point, fareQuotes))
+						.map(point -> departurePoint(point, fareQuotes, stationAdvisories))
 						.toList());
 				case JourneyRaptorQuery.ArriveBy arriveBy -> new ArriveByPlan(arriveBy,
-					reversePlan(requiredQuery, timetable, overlays, arriveBy, requiredLimits, observations, fareQuotes));
+					reversePlan(requiredQuery, timetable, overlays, arriveBy, requiredLimits, observations, fareQuotes,
+						stationAdvisories));
 				case JourneyRaptorQuery.LastConnection lastConnection -> lastConnectionPlan(
-					requiredQuery, timetable, overlays, lastConnection, requiredLimits, observations, fareQuotes);
+					requiredQuery, timetable, overlays, lastConnection, requiredLimits, observations, fareQuotes,
+					stationAdvisories);
 				default -> throw new IllegalArgumentException(
 					"Journey profile adapter does not accept DEPART_AT");
 			};
@@ -185,7 +190,8 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		JourneyRaptorQuery.ArriveBy arriveBy,
 		JourneyProfileResourcePolicy.ProfilePlanningLimits limits,
 		JourneyProfilePruningObservationAccumulator observations,
-		FareCatalog fareQuotes
+		FareCatalog fareQuotes,
+		List<String> stationAdvisories
 	) {
 		LocalDate anchorServiceDate = arriveBy.earliestReadyAt().atZone(ServiceDayResolver.ZONE).toLocalDate();
 		Instant anchorMidnight = anchorServiceDate.atStartOfDay(ServiceDayResolver.ZONE).toInstant();
@@ -198,7 +204,7 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		ReverseTimetableRaptorPlanner.Result result = reverse.arriveBy(
 			forward.reverseArriveByQuery(query, anchorServiceDate, earliestSeconds, deadlineSeconds),
 			timetable, firstPotentialServiceDate, lastPotentialServiceDate, overlays, limits, observations);
-		return reversePlan(result, fareQuotes);
+		return reversePlan(result, fareQuotes, stationAdvisories);
 	}
 
 	private JourneyProfileRaptorPort.LastConnectionPlan lastConnectionPlan(
@@ -208,7 +214,8 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		JourneyRaptorQuery.LastConnection lastConnection,
 		JourneyProfileResourcePolicy.ProfilePlanningLimits limits,
 		JourneyProfilePruningObservationAccumulator observations,
-		FareCatalog fareQuotes
+		FareCatalog fareQuotes,
+		List<String> stationAdvisories
 	) {
 		LocalDate serviceDate = lastConnection.serviceDate();
 		ReverseTimetableRaptorPlanner.LastConnectionResult result = reverse.lastConnection(
@@ -217,26 +224,28 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		Instant terminal = result.terminalArrivalAtDestinationSeconds() == null ? null
 			: serviceInstant(serviceDate, result.terminalArrivalAtDestinationSeconds());
 		return new JourneyProfileRaptorPort.LastConnectionPlan(
-			lastConnection, reversePlan(result.result(), fareQuotes), terminal);
+			lastConnection, reversePlan(result.result(), fareQuotes, stationAdvisories), terminal);
 	}
 
 	private static JourneyProfileRaptorPort.DeparturePoint departurePoint(
 		RaptorTimetableModels.JourneyDepartureProfilePoint point,
-		FareCatalog fareQuotes
+		FareCatalog fareQuotes,
+		List<String> stationAdvisories
 	) {
 		return new JourneyProfileRaptorPort.DeparturePoint(
 			point.serviceDate(), serviceInstant(point.serviceDate(), point.readyAtSeconds()),
-			point.itineraries().stream().map(itinerary -> itinerary(itinerary, fareQuotes)).toList(),
+			point.itineraries().stream().map(itinerary -> itinerary(itinerary, fareQuotes, stationAdvisories)).toList(),
 			point.scanMetrics());
 	}
 
 	private static JourneyProfileRaptorPort.ReversePlan reversePlan(
 		ReverseTimetableRaptorPlanner.Result result,
-		FareCatalog fareQuotes
+		FareCatalog fareQuotes,
+		List<String> stationAdvisories
 	) {
 		return switch (result.outcome()) {
 			case FOUND -> new JourneyProfileRaptorPort.ReversePlan.Found(
-				result.itineraries().stream().map(itinerary -> itinerary(itinerary, fareQuotes)).toList());
+				result.itineraries().stream().map(itinerary -> itinerary(itinerary, fareQuotes, stationAdvisories)).toList());
 			case NO_ACTIVE_SERVICE, DEADLINE_MISS, NO_OD_CONNECTION, CANCELLED ->
 				new JourneyProfileRaptorPort.ReversePlan.NotFound(
 					JourneyProfileRaptorPort.ReversePlan.Outcome.valueOf(result.outcome().name()));
@@ -247,13 +256,21 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
 		Map<String, OfficialFareQuote> fareQuotes
 	) {
-		return itinerary(itinerary, FareCatalog.quotesOnly(Objects.requireNonNull(fareQuotes, "fareQuotes")));
+		return itinerary(itinerary, FareCatalog.quotesOnly(Objects.requireNonNull(fareQuotes, "fareQuotes")), List.of());
 	}
 
 	// POINT 실측도 동일한 native projection을 사용하며 planner 실행 경로는 바꾸지 않는다.
 	static JourneyProfileRaptorPort.Itinerary itinerary(
 		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
 		FareCatalog fareQuotes
+	) {
+		return itinerary(itinerary, fareQuotes, List.of());
+	}
+
+	static JourneyProfileRaptorPort.Itinerary itinerary(
+		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
+		FareCatalog fareQuotes,
+		List<String> stationAdvisories
 	) {
 		List<JourneyProfileRaptorPort.Leg> legs = new ArrayList<>(itinerary.legs().size());
 		for (RouteTimetableRaptorPlanner.JourneyLegProjection projection : itinerary.legs()) {
@@ -288,7 +305,7 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		return new JourneyProfileRaptorPort.Itinerary(
 			itinerary.serviceDate(), itinerary.plannedDepartureTime(), itinerary.plannedArrivalTime(),
 			itinerary.realtimeDepartureTime(), itinerary.realtimeArrivalTime(), itinerary.metrics(),
-			JourneyRaptorAdapter.calculateFare(itinerary, fareQuotes), legs);
+			JourneyRaptorAdapter.calculateFare(itinerary, fareQuotes), legs, stationAdvisories);
 	}
 
 	private static Instant serviceInstant(LocalDate serviceDate, int secondsFromServiceDayStart) {

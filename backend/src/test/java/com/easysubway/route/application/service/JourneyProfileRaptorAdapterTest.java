@@ -162,6 +162,80 @@ class JourneyProfileRaptorAdapterTest {
 	}
 
 	@Test
+	void attachesStationElevatorOutageAdvisoriesAcrossAllProfileModes() {
+		var facilities = List.of(
+			new com.easysubway.journey.bundle.RouteBundleFacilityCatalog.BundleFacility(
+				"smrt-elev:0201:2:1번 출입구", "station-a", null, "ELEVATOR", "A Elevator",
+				"", "", "", "UNKNOWN", "UNKNOWN", "OFFICIAL_FILE", 0L, 100),
+			new com.easysubway.journey.bundle.RouteBundleFacilityCatalog.BundleFacility(
+				"smrt-elev:0202:2:1번 출입구", "station-b", null, "ELEVATOR", "B Elevator",
+				"", "", "", "UNKNOWN", "UNKNOWN", "OFFICIAL_FILE", 0L, 100));
+		var runtime = RaptorRouteBundleRuntimeView.compile(
+			ROUTE_BUNDLE_SHA, 1, timetable(), List.of(), Map.of(), Set.of(), Map.of(),
+			Set.of("station-a", "station-b"), facilities, List.of());
+		var captured = new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			"snapshot", "bundle", ROUTE_BUNDLE_SHA, "timetable", "accessibility", 1, runtime,
+			Instant.parse("2026-07-03T00:00:00Z"), true,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0));
+		var observedAt = instantAt(30_000);
+		var clock = Clock.fixed(observedAt, ZoneOffset.UTC);
+
+		// Applied external feed outage on origin + destination
+		var feedOut = FacilityAvailabilityView.of(
+			observedAt, Set.of(), Set.of(),
+			Set.of("smrt-elev:0201:2:1번 출입구", "smrt-elev:0202:2:1번 출입구"), Set.of());
+		var feedAdapter = new JourneyProfileRaptorAdapter(
+			RouteTimetableRaptorPlanner.ScanWorkspacePool.shared(), () -> feedOut, true, clock);
+		List<JourneyRaptorQuery.TemporalQuery> modes = List.of(
+			new JourneyRaptorQuery.DepartBetween(instantAt(30_000), instantAt(37_000)),
+			new JourneyRaptorQuery.ArriveBy(instantAt(30_000), instantAt(37_000)),
+			new JourneyRaptorQuery.LastConnection(SERVICE_DATE));
+		for (var mode : modes) {
+			var result = (JourneyProfileRaptorPort.PlanningResult.Planned)
+				feedAdapter.plan(query(mode), captured, null, policy().profilePlanningLimits());
+			List<JourneyProfileRaptorPort.Itinerary> itineraries = switch (result.temporalPlan()) {
+				case JourneyProfileRaptorPort.DepartureWindowPlan d ->
+					d.points().stream().flatMap(point -> point.itineraries().stream()).toList();
+				case JourneyProfileRaptorPort.ArriveByPlan a ->
+					((JourneyProfileRaptorPort.ReversePlan.Found) a.result()).itineraries();
+				case JourneyProfileRaptorPort.LastConnectionPlan l ->
+					((JourneyProfileRaptorPort.ReversePlan.Found) l.result()).itineraries();
+			};
+			assertThat(itineraries).isNotEmpty().allSatisfy(itinerary ->
+				assertThat(itinerary.additionalAccessibilityReasonCodes()).containsExactly(
+					"ORIGIN_ELEVATOR_OUT_OF_SERVICE", "DESTINATION_ELEVATOR_OUT_OF_SERVICE"));
+		}
+
+		// Internal ADMIN_VERIFIED outage survives even when external feed is unavailable
+		var internalOnly = FacilityAvailabilityView.unavailable(Set.of(), Set.of("smrt-elev:0202:2:1번 출입구"));
+		var internalAdapter = new JourneyProfileRaptorAdapter(
+			RouteTimetableRaptorPlanner.ScanWorkspacePool.shared(), () -> internalOnly, false, clock);
+		var arriveResult = (JourneyProfileRaptorPort.PlanningResult.Planned)
+			internalAdapter.plan(
+				query(new JourneyRaptorQuery.ArriveBy(instantAt(30_000), instantAt(37_000))),
+				captured, null, policy().profilePlanningLimits());
+		var arriveItineraries = ((JourneyProfileRaptorPort.ReversePlan.Found)
+			((JourneyProfileRaptorPort.ArriveByPlan) arriveResult.temporalPlan()).result()).itineraries();
+		assertThat(arriveItineraries).isNotEmpty().allSatisfy(itinerary ->
+			assertThat(itinerary.additionalAccessibilityReasonCodes())
+				.containsExactly("DESTINATION_ELEVATOR_OUT_OF_SERVICE"));
+
+		// Operating elevators yield empty advisory list
+		var healthy = FacilityAvailabilityView.empty(observedAt);
+		var healthyAdapter = new JourneyProfileRaptorAdapter(
+			RouteTimetableRaptorPlanner.ScanWorkspacePool.shared(), () -> healthy, true, clock);
+		var healthyResult = (JourneyProfileRaptorPort.PlanningResult.Planned)
+			healthyAdapter.plan(
+				query(new JourneyRaptorQuery.ArriveBy(instantAt(30_000), instantAt(37_000))),
+				captured, null, policy().profilePlanningLimits());
+		var healthyItineraries = ((JourneyProfileRaptorPort.ReversePlan.Found)
+			((JourneyProfileRaptorPort.ArriveByPlan) healthyResult.temporalPlan()).result()).itineraries();
+		assertThat(healthyItineraries).isNotEmpty().allSatisfy(itinerary ->
+			assertThat(itinerary.additionalAccessibilityReasonCodes()).isEmpty());
+	}
+
+	@Test
 	void measurementRuntimeAndServingEntryUseTheSameProfileCalculation() {
 		var captured = snapshot();
 		var runtime = (RaptorRouteBundleRuntimeView) captured.runtimeView();

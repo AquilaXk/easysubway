@@ -489,4 +489,30 @@ class JourneyProfileResponseMapperTest {
 		var lcJson = JourneyProfileResponseMapper.map(lcQuery, lcSuccess, policy(), "rt-last");
 		assertThat(lcJson.path("journeys").get(0).path("journey").path("timeSource").asText()).isEqualTo("REALTIME");
 	}
+
+	@Test
+	void includesElevatorOutageReasonCodesInProfileJourneyAccessibility() {
+		var query = query(new JourneyRaptorQuery.ArriveBy(START, START.plusSeconds(600)));
+		var base = itinerary(true);
+		var withAdvisories = new JourneyProfileRaptorPort.Itinerary(
+			base.serviceDate(), base.plannedReadyAt(), base.plannedArrivalAtDestination(),
+			base.realtimeReadyAt(), base.realtimeArrivalAtDestination(),
+			base.metrics(), base.fare(), base.legs(),
+			java.util.List.of(
+				JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE,
+				JourneyCandidate.Accessibility.REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE));
+		var plan = new JourneyProfileRaptorPort.ArriveByPlan(
+			(JourneyRaptorQuery.ArriveBy) query.temporalQuery(),
+			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(withAdvisories)));
+
+		var json = JourneyProfileResponseMapper.map(query, success(query, plan), policy(), "elev-outage");
+		var reasonCodes = json.path("journeys").get(0).path("journey").path("accessibility").path("reasonCodes");
+
+		assertThat(reasonCodes).hasSize(3);
+		assertThat(reasonCodes.get(0).asText()).isEqualTo(JourneyCandidate.Accessibility.REASON_VERIFIED);
+		assertThat(reasonCodes.get(1).asText())
+			.isEqualTo(JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE);
+		assertThat(reasonCodes.get(2).asText())
+			.isEqualTo(JourneyCandidate.Accessibility.REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE);
+	}
 }

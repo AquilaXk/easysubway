@@ -242,7 +242,8 @@ final class JourneyProfileResponseMapper {
 			realtime ? itinerary.realtimeArrivalAtDestination() : null,
 			Duration.between(candidate.readyAt(), candidate.arrivalAtDestination()).toSeconds(), transfers, distance,
 			realtime ? JourneyCandidate.TimeSource.REALTIME : JourneyCandidate.TimeSource.TIMETABLE,
-			JourneyCandidate.Accessibility.ofStairAccess(stairs, unconfirmed),
+			JourneyCandidate.Accessibility.ofStairAccess(stairs, unconfirmed)
+				.withAdditionalReasonCodes(itinerary.additionalAccessibilityReasonCodes()),
 			itinerary.fare(), legs, List.of());
 	}
 
