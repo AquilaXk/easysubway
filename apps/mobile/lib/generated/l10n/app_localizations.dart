@@ -6115,6 +6115,66 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'어두운 화면'**
   String get settingsThemeModeDarkDetail;
+
+  /// No description provided for @journeyOptionLowestFare.
+  ///
+  /// In ko, this message translates to:
+  /// **'최소운임'**
+  String get journeyOptionLowestFare;
+
+  /// No description provided for @journeyOptionExcludeExpress.
+  ///
+  /// In ko, this message translates to:
+  /// **'급행 제외'**
+  String get journeyOptionExcludeExpress;
+
+  /// No description provided for @journeyOptionExcludeLines.
+  ///
+  /// In ko, this message translates to:
+  /// **'제외 노선'**
+  String get journeyOptionExcludeLines;
+
+  /// No description provided for @journeyOptionExcludeLinesSingle.
+  ///
+  /// In ko, this message translates to:
+  /// **'{line} 제외'**
+  String journeyOptionExcludeLinesSingle(String line);
+
+  /// No description provided for @journeyOptionExcludeLinesCount.
+  ///
+  /// In ko, this message translates to:
+  /// **'{line} 외 {count}개 제외'**
+  String journeyOptionExcludeLinesCount(String line, int count);
+
+  /// No description provided for @journeyOptionReset.
+  ///
+  /// In ko, this message translates to:
+  /// **'초기화'**
+  String get journeyOptionReset;
+
+  /// No description provided for @journeyRouteOptionsSemantics.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 조건'**
+  String get journeyRouteOptionsSemantics;
+
+  /// No description provided for @journeyCandidateFareDiffPlus.
+  ///
+  /// In ko, this message translates to:
+  /// **'+{amount}원'**
+  String journeyCandidateFareDiffPlus(String amount);
+
+  /// No description provided for @journeyCandidateOptionLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'경로 {index}'**
+  String journeyCandidateOptionLabel(int index);
+
+  /// No description provided for @journeyActionAdjustOptions.
+  ///
+  /// In ko, this message translates to:
+  /// **'제외 노선 변경'**
+  String get journeyActionAdjustOptions;
 }
 
 class _AppLocalizationsDelegate

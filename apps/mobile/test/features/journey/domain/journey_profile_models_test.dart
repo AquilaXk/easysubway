@@ -225,6 +225,51 @@ void main() {
         () => JourneyProfileRequest.fromJson(invalidTemporalJson),
         throwsFormatException,
       );
+
+      // Optional route exclusion and preference fields round-trip
+      final withPrefsJson = {
+        ...json,
+        'excludeLines': ['line-8604048b6430', 'shinbundang'],
+        'excludeExpress': true,
+        'farePreference': 'LOWEST_FARE',
+        'avoidCrowded': true,
+      };
+      final withPrefs = JourneyProfileRequest.fromJson(withPrefsJson);
+      expect(withPrefs.excludeLines, ['line-8604048b6430', 'shinbundang']);
+      expect(withPrefs.excludeExpress, isTrue);
+      expect(withPrefs.farePreference, FarePreference.lowestFare);
+      expect(withPrefs.avoidCrowded, isTrue);
+      expect(withPrefs.toJson(), withPrefsJson);
+
+      // Invalid optional fields are rejected
+      expect(
+        () => JourneyProfileRequest.fromJson({
+          ...json,
+          'excludeLines': ['dup', 'dup'],
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => JourneyProfileRequest.fromJson({
+          ...json,
+          'excludeLines': [' '],
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => JourneyProfileRequest.fromJson({
+          ...json,
+          'excludeExpress': 'true',
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => JourneyProfileRequest.fromJson({
+          ...json,
+          'farePreference': 'CHEAPEST',
+        }),
+        throwsFormatException,
+      );
     });
   });
 

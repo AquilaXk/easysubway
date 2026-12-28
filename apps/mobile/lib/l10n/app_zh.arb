@@ -992,5 +992,15 @@
   "settingsThemeModeDark": "深色",
   "settingsThemeModeSystemDetail": "跟随设备设置",
   "settingsThemeModeLightDetail": "浅色显示",
-  "settingsThemeModeDarkDetail": "深色显示"
+  "settingsThemeModeDarkDetail": "深色显示",
+  "journeyOptionLowestFare": "最低票价",
+  "journeyOptionExcludeExpress": "不含快车",
+  "journeyOptionExcludeLines": "排除线路",
+  "journeyOptionExcludeLinesSingle": "不含{line}",
+  "journeyOptionExcludeLinesCount": "不含{line}等{count}条",
+  "journeyOptionReset": "重置",
+  "journeyRouteOptionsSemantics": "路线条件",
+  "journeyCandidateFareDiffPlus": "+{amount}韩元",
+  "journeyCandidateOptionLabel": "路线 {index}",
+  "journeyActionAdjustOptions": "更改排除线路"
 }

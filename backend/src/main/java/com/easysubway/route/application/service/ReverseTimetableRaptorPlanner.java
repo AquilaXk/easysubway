@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
@@ -77,7 +78,8 @@ final class ReverseTimetableRaptorPlanner {
 		Result result = arriveBy(new Query(
 			query.originStationId(), query.destinationStationId(), query.serviceDate(), 0, terminalDeadline,
 			query.maxTransfers(), query.accessProfileBit(), query.boardingSlackSeconds(), query.mobilityPreset(),
-			query.walkingSpeedMetersPerHour(), query.requiresVerifiedJourneyDistance(), query.cancelled()),
+			query.walkingSpeedMetersPerHour(), query.requiresVerifiedJourneyDistance(), query.cancelled(),
+			query.excludeLines(), query.excludeExpress()),
 			timetable, preparation.trips(), preparation.limitTracker());
 		if (result.outcome() == Outcome.CANCELLED) {
 			return LastConnectionResult.cancelled();
@@ -317,8 +319,29 @@ final class ReverseTimetableRaptorPlanner {
 		MobilityPreset mobilityPreset,
 		int walkingSpeedMetersPerHour,
 		boolean requiresVerifiedJourneyDistance,
-		BooleanSupplier cancelled
+		BooleanSupplier cancelled,
+		Set<String> excludeLines,
+		boolean excludeExpress
 	) {
+		Query(
+			String originStationId,
+			String destinationStationId,
+			LocalDate serviceDate,
+			int earliestReadyAtSeconds,
+			int arrivalDeadlineSeconds,
+			int maxTransfers,
+			int accessProfileBit,
+			int boardingSlackSeconds,
+			MobilityPreset mobilityPreset,
+			int walkingSpeedMetersPerHour,
+			boolean requiresVerifiedJourneyDistance,
+			BooleanSupplier cancelled
+		) {
+			this(originStationId, destinationStationId, serviceDate, earliestReadyAtSeconds, arrivalDeadlineSeconds,
+				maxTransfers, accessProfileBit, boardingSlackSeconds, mobilityPreset, walkingSpeedMetersPerHour,
+				requiresVerifiedJourneyDistance, cancelled, Set.of(), false);
+		}
+
 		Query {
 			if (originStationId == null || originStationId.isBlank() || destinationStationId == null || destinationStationId.isBlank()
 				|| originStationId.equals(destinationStationId)) {
@@ -331,6 +354,7 @@ final class ReverseTimetableRaptorPlanner {
 			}
 			mobilityPreset = Objects.requireNonNull(mobilityPreset, "mobilityPreset must not be null");
 			cancelled = Objects.requireNonNull(cancelled, "cancelled must not be null");
+			excludeLines = excludeLines == null || excludeLines.isEmpty() ? Set.of() : Set.copyOf(excludeLines);
 		}
 	}
 
@@ -344,8 +368,27 @@ final class ReverseTimetableRaptorPlanner {
 		MobilityPreset mobilityPreset,
 		int walkingSpeedMetersPerHour,
 		boolean requiresVerifiedJourneyDistance,
-		BooleanSupplier cancelled
+		BooleanSupplier cancelled,
+		Set<String> excludeLines,
+		boolean excludeExpress
 	) {
+		LastConnectionQuery(
+			String originStationId,
+			String destinationStationId,
+			LocalDate serviceDate,
+			int maxTransfers,
+			int accessProfileBit,
+			int boardingSlackSeconds,
+			MobilityPreset mobilityPreset,
+			int walkingSpeedMetersPerHour,
+			boolean requiresVerifiedJourneyDistance,
+			BooleanSupplier cancelled
+		) {
+			this(originStationId, destinationStationId, serviceDate, maxTransfers, accessProfileBit,
+				boardingSlackSeconds, mobilityPreset, walkingSpeedMetersPerHour, requiresVerifiedJourneyDistance,
+				cancelled, Set.of(), false);
+		}
+
 		LastConnectionQuery {
 			if (originStationId == null || originStationId.isBlank() || destinationStationId == null || destinationStationId.isBlank()
 				|| originStationId.equals(destinationStationId)) {
@@ -357,6 +400,7 @@ final class ReverseTimetableRaptorPlanner {
 			}
 			mobilityPreset = Objects.requireNonNull(mobilityPreset, "mobilityPreset must not be null");
 			cancelled = Objects.requireNonNull(cancelled, "cancelled must not be null");
+			excludeLines = excludeLines == null || excludeLines.isEmpty() ? Set.of() : Set.copyOf(excludeLines);
 		}
 	}
 

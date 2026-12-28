@@ -2707,5 +2707,46 @@
   "settingsThemeModeDark": "다크",
   "settingsThemeModeSystemDetail": "기기 설정 따름",
   "settingsThemeModeLightDetail": "밝은 화면",
-  "settingsThemeModeDarkDetail": "어두운 화면"
+  "settingsThemeModeDarkDetail": "어두운 화면",
+  "journeyOptionLowestFare": "최소운임",
+  "journeyOptionExcludeExpress": "급행 제외",
+  "journeyOptionExcludeLines": "제외 노선",
+  "journeyOptionExcludeLinesSingle": "{line} 제외",
+  "@journeyOptionExcludeLinesSingle": {
+    "placeholders": {
+      "line": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyOptionExcludeLinesCount": "{line} 외 {count}개 제외",
+  "@journeyOptionExcludeLinesCount": {
+    "placeholders": {
+      "line": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyOptionReset": "초기화",
+  "journeyRouteOptionsSemantics": "경로 조건",
+  "journeyCandidateFareDiffPlus": "+{amount}원",
+  "@journeyCandidateFareDiffPlus": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyCandidateOptionLabel": "경로 {index}",
+  "@journeyCandidateOptionLabel": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyActionAdjustOptions": "제외 노선 변경"
 }

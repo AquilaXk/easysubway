@@ -494,6 +494,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         mobilityType: _routeTabMobilityType ?? initialMobilityType,
         initialWalkingPace: _walkingPace,
         excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),
+        onExcludedLineIdsChanged: (excludedLineIds) => unawaited(
+          widget.onViewPreferencesChanged(
+            widget.viewPreferences.copyWith(excludedLineIds: excludedLineIds),
+          ),
+        ),
         onShellBackToHome: closeRouteTab,
         getOffAlarmController: dependencies.getOffAlarmController,
         favoriteRouteRepository: favoriteRouteRepository,

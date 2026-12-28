@@ -62,7 +62,11 @@ final class JourneyViaChainingPlanner {
 			requiredRequest.constraintMode(),
 			requiredRequest.maxTransfers(),
 			3,
-			requiredRequest.cancellationSignal()
+			requiredRequest.cancellationSignal(),
+			requiredRequest.excludeLines(),
+			requiredRequest.excludeExpress(),
+			requiredRequest.farePreference(),
+			requiredRequest.avoidCrowded()
 		);
 		JourneyRaptorQuery leg1Query = JourneyRaptorQuery.from(leg1Request, requiredEffectiveInstant);
 		RaptorRealtimeOverlay realtimeOverlay1 = JourneyCandidateMapper.requireRealtimeOverlay(
@@ -75,7 +79,9 @@ final class JourneyViaChainingPlanner {
 			requiredMeasurement,
 			requiredRequest.requestId(),
 			requiredSnapshot.routeBundleSha256(),
-			requiredSnapshot.generation()
+			requiredSnapshot.generation(),
+			routeRuntime.fareCatalog(),
+			null
 		);
 
 		List<RouteTimetableRaptorPlanner.JourneyItinerary> itineraries1 = planned1.itineraries();
@@ -114,7 +120,11 @@ final class JourneyViaChainingPlanner {
 					requiredRequest.constraintMode(),
 					maxTransfers2PassThrough,
 					3,
-					requiredRequest.cancellationSignal()
+					requiredRequest.cancellationSignal(),
+					requiredRequest.excludeLines(),
+					requiredRequest.excludeExpress(),
+					requiredRequest.farePreference(),
+					requiredRequest.avoidCrowded()
 				);
 				JourneyRaptorQuery passThroughQuery = JourneyRaptorQuery.from(passThroughRequest, leg1Arrival);
 				RaptorRealtimeOverlay realtimeOverlayPassThrough =
@@ -177,7 +187,11 @@ final class JourneyViaChainingPlanner {
 						requiredRequest.constraintMode(),
 						maxTransfers2,
 						3,
-						requiredRequest.cancellationSignal()
+						requiredRequest.cancellationSignal(),
+						requiredRequest.excludeLines(),
+						requiredRequest.excludeExpress(),
+						requiredRequest.farePreference(),
+						requiredRequest.avoidCrowded()
 					);
 					JourneyRaptorQuery leg2Query = JourneyRaptorQuery.from(leg2Request, leg2ReadyAt);
 					RaptorRealtimeOverlay realtimeOverlay2 =
@@ -187,9 +201,11 @@ final class JourneyViaChainingPlanner {
 					JourneyRaptorQuery leg2ScanQuery = leg2Request.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED
 						? new JourneyRaptorQuery(
 							leg2Query.requestId(), leg2Query.originStationId(), leg2Query.destinationStationId(),
-							leg2Query.temporalQuery(), JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+							null, leg2Query.temporalQuery(), JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
 							leg2Query.walkingPace(), leg2Query.mobilityProfile(), leg2Query.constraintMode(),
-							leg2Query.maxTransfers(), leg2Query.alternativeCount(), leg2Query.cancellationSignal())
+							leg2Query.maxTransfers(), leg2Query.alternativeCount(), leg2Query.cancellationSignal(),
+							leg2Query.excludeLines(), leg2Query.excludeExpress(), leg2Query.farePreference(),
+							leg2Query.avoidCrowded())
 						: leg2Query;
 
 					RouteTimetableRaptorPlanner.JourneyPlan planned2 = planner.journeyItineraries(
@@ -199,7 +215,9 @@ final class JourneyViaChainingPlanner {
 						requiredMeasurement,
 						requiredRequest.requestId(),
 						requiredSnapshot.routeBundleSha256(),
-						requiredSnapshot.generation()
+						requiredSnapshot.generation(),
+						routeRuntime.fareCatalog(),
+						null
 					);
 					totalRoutes += planned2.scanMetrics().expandedRoutes();
 					totalTrips += planned2.scanMetrics().expandedTrips();

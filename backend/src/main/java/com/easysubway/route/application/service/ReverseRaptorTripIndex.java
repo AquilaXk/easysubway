@@ -223,6 +223,10 @@ final class ReverseRaptorTripIndex {
 			return !ordered[block] && blockOverlays[block].cancelled(blockTrips[block].get(localIndex));
 		}
 
+		boolean isExpress(int block, int localIndex) {
+			return "EXPRESS".equals(blockTrips[block].get(localIndex).trip().servicePattern());
+		}
+
 		boolean allowsPickup(int block, int localIndex, int stop) {
 			PatternTripTable table = blockTables[block];
 			return table != null

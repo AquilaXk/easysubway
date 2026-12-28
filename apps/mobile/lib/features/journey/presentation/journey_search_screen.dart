@@ -14,12 +14,15 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/route_role_dot.dart';
 import '../application/journey_search_controller.dart';
+import '../domain/journey_line_options.dart';
 import '../domain/journey_repository.dart';
 import '../domain/transfer_guide.dart';
 import '../domain/transfer_guide_key.dart';
 import 'journey_departure_choice.dart';
 import 'journey_departure_sheet.dart';
 import 'journey_get_off_alarm_toggle.dart';
+import 'journey_route_options_sheet.dart';
+import 'result/journey_candidate_cards.dart';
 import 'result/journey_result_view_model.dart';
 import 'result/journey_result_widgets.dart';
 import 'result/journey_timeline.dart';
@@ -57,6 +60,7 @@ class JourneySearchScreen extends StatefulWidget {
     this.onSwapOriginDestination,
     this.onClearWaypoint,
     this.onMobilityPresetChanged,
+    this.onExcludedLineIdsChanged,
     this.onOpenStation,
     this.onOpenStationTimetable,
     super.key,
@@ -73,6 +77,7 @@ class JourneySearchScreen extends StatefulWidget {
   final VoidCallback? onSwapOriginDestination;
   final VoidCallback? onClearWaypoint;
   final ValueChanged<MobilityPreset>? onMobilityPresetChanged;
+  final ValueChanged<List<String>>? onExcludedLineIdsChanged;
 
   /// 경로 상세의 역 이름 `>`와 `실시간` 칩이 여는 기존 역 상세 화면.
   final ValueChanged<String>? onOpenStation;
@@ -115,6 +120,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   Object? _collapsedResultResponse;
   JourneyDepartureChoice _departure = const JourneyDepartNow();
   JourneyCriterion? _criterion;
+  late Set<String> _excludedLineIds;
+  bool _excludeExpress = false;
+  FarePreference _farePreference = FarePreference.balanced;
   final ScrollController _scrollController = ScrollController();
 
   final Map<String, String> _resolvedStationNames = {};
@@ -177,13 +185,14 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     if (widget.initialWalkingPace != null) {
       _walkingPace = widget.initialWalkingPace!;
     }
+    _excludedLineIds = Set<String>.of(widget.excludedLineIds);
     _controller = JourneySearchController(
       repository: widget.repository,
       attestor: widget.attestor,
       sessionProvider: widget.sessionProvider,
       now: widget.journeyNow,
       reportNonFatalError: recordNonFatalError,
-      excludedLineIds: widget.excludedLineIds,
+      excludedLineIds: _excludedLineIds,
     )..addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     unawaited(_syncSavedRouteState());
@@ -320,7 +329,8 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       _walkingPace = widget.initialWalkingPace!;
     }
     if (oldWidget.excludedLineIds != widget.excludedLineIds) {
-      _controller.updateExcludedLineIds(widget.excludedLineIds);
+      _excludedLineIds = Set<String>.of(widget.excludedLineIds);
+      _controller.updateExcludedLineIds(_excludedLineIds);
     }
     if (draftChanged ||
         oldWidget.favoriteRouteRepository != widget.favoriteRouteRepository ||
@@ -543,9 +553,23 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
 
   void _updateState(VoidCallback fn) => setState(fn);
 
+  bool _isExclusionEmptyFailure(JourneySearchState state) {
+    if (state.failure == JourneySearchFailure.allJourneysExcluded) {
+      return true;
+    }
+    if (_excludedLineIds.isEmpty && !_excludeExpress) {
+      return false;
+    }
+    final code = state.rejection?.error.code;
+    return code == JourneyErrorCode.routeNotFound ||
+        code == JourneyErrorCode.noRouteArrivingByDeadline ||
+        code == JourneyErrorCode.noLastConnection ||
+        code == JourneyErrorCode.noServiceInDepartureWindow;
+  }
+
   JourneyFailureCopy _failureCopyFor(JourneySearchState state) {
     final l10n = context.l10n;
-    if (state.failure == JourneySearchFailure.allJourneysExcluded) {
+    if (_isExclusionEmptyFailure(state)) {
       return journeyExcludedLinesFailureCopy(l10n);
     }
     return journeyFailureCopy(state.rejection?.disposition, l10n: l10n);
@@ -678,6 +702,8 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
               ),
               SizedBox(height: gap),
               _mobilityPresetBar(enabled: controlsEnabled),
+              SizedBox(height: gap),
+              _routeOptionsBar(enabled: controlsEnabled),
             ],
           )
         : Column(
@@ -757,6 +783,11 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                 child: actionControls,
               ),
+            if (!collapsedResult && state.status == JourneySearchStatus.idle)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: _routeOptionsBar(enabled: controlsEnabled),
+              ),
             if (state.status == JourneySearchStatus.searching)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
@@ -797,6 +828,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                         onReselectStations: widget.onShellBackToHome,
                       );
                     }
+                    final isExclusionEmpty = _isExclusionEmptyFailure(state);
                     final canRetry =
                         disposition == null ||
                         disposition.retryDisposition != 'FORBIDDEN';
@@ -813,7 +845,23 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                           ),
                         ),
                         const SizedBox(height: 8),
-                        if (canRetry)
+                        if (isExclusionEmpty)
+                          OutlinedButton(
+                            key: const Key('journey-failure-adjust-options'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  EasySubwayRadius.control,
+                                ),
+                              ),
+                            ),
+                            onPressed: _isAlarmTransitioning
+                                ? null
+                                : () => unawaited(_openExcludeLinesSheet()),
+                            child: Text(context.l10n.journeyActionAdjustOptions),
+                          )
+                        else if (canRetry)
                           FilledButton(
                             style: FilledButton.styleFrom(
                               minimumSize: const Size.fromHeight(48),
@@ -862,6 +910,17 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                     key: const Key('journey-stair-status-notices'),
                     notices: notices,
                   ),
+                ),
+              if (state.response!.journeys.length > 1)
+                JourneyCandidateCards(
+                  journeys: state.response!.journeys,
+                  selectedJourneyId: state.selectedJourneyId,
+                  showStairStatus: journeyShowsStairStatus(
+                    state.response!.requestPolicy,
+                  ),
+                  onSelect: _isAlarmTransitioning
+                      ? null
+                      : (journey) => unawaited(_selectJourney(journey)),
                 ),
               if (state.selectedSnapshot case final snapshot?)
                 _selectedDetail(snapshot),
@@ -924,68 +983,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         ],
       ),
       body: body,
-    );
-  }
-}
-
-class _JourneyDuplicateStationEmptyState extends StatelessWidget {
-  const _JourneyDuplicateStationEmptyState({
-    required this.title,
-    required this.description,
-  });
-
-  final String title;
-  final String? description;
-
-  @override
-  Widget build(BuildContext context) {
-    final semanticLabel = description == null ? title : '$title $description';
-    return Semantics(
-      key: const Key('journeyDuplicateStationEmptyState'),
-      container: true,
-      liveRegion: true,
-      label: semanticLabel,
-      child: ExcludeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppSvgIcon.tabler(
-                'alert-circle',
-                key: const Key('journeyDuplicateStationEmptyIcon'),
-                size: 56,
-                color: EasySubwayPalette.of(context).disclosure,
-              ),
-              const SizedBox(height: EasySubwaySpacing.md),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: EasySubwayPalette.of(context).contentPrimary,
-                  fontSize: 16,
-                  fontWeight: EasySubwayFontWeight.emphasis,
-                  height: 1.35,
-                ),
-              ),
-              if (description case final description?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    description,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: EasySubwayPalette.of(context).contentSecondary,
-                      fontSize: 14,
-                      fontWeight: EasySubwayFontWeight.regular,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

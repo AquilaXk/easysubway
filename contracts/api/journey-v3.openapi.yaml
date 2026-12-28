@@ -748,6 +748,24 @@ components:
           type: integer
           minimum: 1
           maximum: 3
+        excludeLines:
+          type: array
+          description: "선택적 제외 노선 식별자 목록. 지정한 노선의 승차·하차를 탐색에서 제외한다."
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+        excludeExpress:
+          type: boolean
+          default: false
+          description: "true이면 급행(EXPRESS) 열차를 탐색에서 제외한다."
+        farePreference:
+          $ref: "#/components/schemas/FarePreference"
+        avoidCrowded:
+          type: boolean
+          default: false
+          description: "true이면 실시간 열차 혼잡도 관측치를 일반화 비용에 반영해 덜 혼잡한 대안을 우선한다."
       not:
         required: [mobilityProfile, constraintMode]
         properties:

@@ -59,6 +59,16 @@ class JourneyOpenApiDtoParityTest {
 		assertEnumParity(doc, "MobilityProfile", JourneyRequest.MobilityProfile.values());
 		assertEnumParity(doc, "ConstraintMode", JourneyRequest.ConstraintMode.values());
 		assertEnumParity(doc, "FarePreference", JourneyRequest.FarePreference.values());
+
+		Map<String, Object> profileRequestSchema = schema(doc, "JourneyProfileRequest");
+		Set<String> profileRequired = Set.copyOf(stringList(profileRequestSchema.get("required")));
+		Set<String> profileProperties = map(profileRequestSchema.get("properties")).keySet();
+		assertThat(JourneyProfileRequestDecoder.REQUIRED_FIELDS)
+			.as("JourneyProfileRequestDecoder.REQUIRED_FIELDS must equal OpenAPI JourneyProfileRequest.required")
+			.containsExactlyInAnyOrderElementsOf(profileRequired);
+		assertThat(JourneyProfileRequestDecoder.ALLOWED_FIELDS)
+			.as("JourneyProfileRequestDecoder.ALLOWED_FIELDS must equal OpenAPI JourneyProfileRequest.properties")
+			.containsExactlyInAnyOrderElementsOf(profileProperties);
 	}
 
 	@Test

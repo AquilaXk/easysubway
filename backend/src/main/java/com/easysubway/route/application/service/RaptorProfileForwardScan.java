@@ -151,6 +151,7 @@ final class RaptorProfileForwardScan {
 		 * 질의 단위 캐시이고 처음 보는 패턴만 채운다(#462).
 		 */
 		private final int[][] remainingAfterBoarding;
+		private final boolean[] excludedLineFlags;
 		private int expandedRoutes;
 		private int expandedTrips;
 		private int expandedTransfers;
@@ -175,6 +176,7 @@ final class RaptorProfileForwardScan {
 			this.remainingBoardings = timetable.forwardRemainingBoardings(
 				input, accessOverlay, destination, input.maxTransfers() + 1);
 			this.remainingAfterBoarding = new int[timetable.routePatternCount()][];
+			this.excludedLineFlags = RaptorForwardRoundScanner.excludedLineFlags(input, timetable);
 		}
 
 		/** 지금 승차 수에서 이 상태로 내린 뒤 도착역까지 가면 승차 예산을 넘는가. */
@@ -237,10 +239,11 @@ final class RaptorProfileForwardScan {
 					expandedRoutes += 1;
 					int pattern = packed >>> 16;
 					int position = packed & 0xFFFF;
+					if (input.excludeExpress() && timetable.patternAllExpress(pattern)) continue;
 					ProfilePatternTrips patternTrips = trips.tripsByPattern(pattern);
 					if (patternTrips.isEmpty()) continue;
 					int boardingLine = timetable.patternLine(pattern, position);
-					if (boardingLine < 0) continue;
+					if (boardingLine < 0 || (excludedLineFlags != null && excludedLineFlags[boardingLine])) continue;
 					int transition = labelBoardings == 0
 						? PLATFORM_BOUNDARY
 						: timetable.transferTransition(labelStation, labelIncomingLine, boardingLine,
@@ -273,6 +276,7 @@ final class RaptorProfileForwardScan {
 			if (footpaths == null) return;
 			for (OutOfStationFootpath footpath : footpaths) {
 				if (footpath.fromLine() != labelIncomingLine) continue;
+				if (excludedLineFlags != null && excludedLineFlags[footpath.toLine()]) continue;
 				int transition = timetable.selectTransition(footpath.candidateTransitionsDirect(), input.accessProfileBit(),
 					false, input.requiresVerifiedJourneyDistance(), accessOverlay);
 				if (transition < 0) {
@@ -290,6 +294,7 @@ final class RaptorProfileForwardScan {
 					// stopOccurrences는 순환 노선의 재방문 위치까지 모두 포함한다.
 					int pattern = packed >>> 16;
 					int position = packed & 0xFFFF;
+					if (input.excludeExpress() && timetable.patternAllExpress(pattern)) continue;
 					ProfilePatternTrips patternTrips = trips.tripsByPattern(pattern);
 					if (patternTrips.isEmpty()
 						|| timetable.patternLine(pattern, position) != footpath.toLine()) continue;
@@ -352,7 +357,8 @@ final class RaptorProfileForwardScan {
 						continue;
 					}
 					if (!patternTrips.allowsPickup(block, localIdx, position)
-						|| patternTrips.cancelled(block, localIdx)) continue;
+						|| patternTrips.cancelled(block, localIdx)
+						|| (input.excludeExpress() && patternTrips.isExpress(block, localIdx))) continue;
 					expandedTrips += 1;
 					long transferSlack = (long) departure - labelArrivalSeconds - accessSeconds - input.boardingSlackSeconds();
 					if (transferSlack < 0) continue;
@@ -365,6 +371,7 @@ final class RaptorProfileForwardScan {
 						if (!patternTrips.allowsDropOff(block, localIdx, alight)) continue;
 						int alightStation = stops[alight];
 						int alightLine = timetable.patternLine(pattern, alight);
+						if (alightLine < 0 || (excludedLineFlags != null && excludedLineFlags[alightLine])) continue;
 						if (overBudget(childBoardings, alightStation, alightLine)) {
 							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
 							continue;

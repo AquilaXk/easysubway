@@ -53,6 +53,7 @@ final class ReverseRaptorWindowedSearch {
 	private final int[] ridesBefore;
 	/** 패턴·하차 위치마다 그 앞 승차 위치들의 최소 선행 승차 수(출발역 승차는 0). */
 	private final int[][] ridesBeforeAlight;
+	private final boolean[] excludedLineFlags;
 	private final ReverseQueueHeap queue = new ReverseQueueHeap();
 	private final ReverseSeedPool seedPool = new ReverseSeedPool();
 	private final ReverseLabelPool labelPool = new ReverseLabelPool();
@@ -86,6 +87,7 @@ final class ReverseRaptorWindowedSearch {
 		this.ridesBeforeAlight = new int[timetable.routePatternCount()][];
 		this.windowStart = query.earliestReadyAtSeconds();
 		this.ridesBefore = ridesBeforeBoarding(timetable, query, origin, query.maxTransfers());
+		this.excludedLineFlags = RaptorForwardRoundScanner.excludedLineFlags(query.excludeLines(), timetable);
 	}
 
 	/**
@@ -220,6 +222,7 @@ final class ReverseRaptorWindowedSearch {
 	) {
 		int destination = timetable.stationIndex(query.destinationStationId());
 		if (destination < 0) return null;
+		boolean[] excludedLineFlags = RaptorForwardRoundScanner.excludedLineFlags(query.excludeLines(), timetable);
 		Integer latest = null;
 		int prevPattern = -1;
 		ReversePatternTrips patternTrips = null;
@@ -230,13 +233,17 @@ final class ReverseRaptorWindowedSearch {
 				prevPattern = pattern;
 				limits.consumeWork();
 				if (query.cancelled().getAsBoolean()) return null;
-				patternTrips = trips.pattern(pattern);
+				patternTrips = (query.excludeExpress() && timetable.patternAllExpress(pattern))
+					? null : trips.pattern(pattern);
 			}
-			if (alight == 0 || patternTrips.isEmpty() || !patternTrips.first().allowsDropOff(alight)) continue;
+			if (alight == 0 || patternTrips == null || patternTrips.isEmpty() || !patternTrips.first().allowsDropOff(alight)) continue;
+			int alightLine = timetable.patternLine(pattern, alight);
+			if (alightLine < 0 || (excludedLineFlags != null && excludedLineFlags[alightLine])) continue;
 			for (int block = 0; block < patternTrips.blockCount(); block += 1) {
 				for (int localIdx = patternTrips.blockLength(block) - 1; localIdx >= 0; localIdx -= 1) {
 					limits.consumeWork();
-					if (patternTrips.cancelled(block, localIdx)) continue;
+					if (patternTrips.cancelled(block, localIdx)
+						|| (query.excludeExpress() && patternTrips.isExpress(block, localIdx))) continue;
 					// #454: 도착역 승강장에 내리는 시각이 도착이다(하차 시간 없음).
 					int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
 					if (latest == null || arrival > latest) latest = arrival;
@@ -287,9 +294,12 @@ final class ReverseRaptorWindowedSearch {
 				prevPattern = pattern;
 				if (query.cancelled().getAsBoolean()) return Result.cancelled();
 				limits.consumeWork();
-				patternTrips = trips.pattern(pattern);
+				patternTrips = (query.excludeExpress() && timetable.patternAllExpress(pattern))
+					? null : trips.pattern(pattern);
 			}
-			if (alight == 0 || patternTrips.isEmpty()) continue;
+			if (alight == 0 || patternTrips == null || patternTrips.isEmpty()) continue;
+			int alightLine = timetable.patternLine(pattern, alight);
+			if (alightLine < 0 || (excludedLineFlags != null && excludedLineFlags[alightLine])) continue;
 			limits.consumeWork();
 			// 같은 패턴의 열차는 정차역마다 승하차 허용이 같다(패턴 키에 포함).
 			if (!patternTrips.first().allowsDropOff(alight)) continue;
@@ -371,7 +381,8 @@ final class ReverseRaptorWindowedSearch {
 		if (cursor && localIdx - 1 >= 0) {
 			pushSeed(pattern, alight, block, localIdx - 1, true);
 		}
-		if (patternTrips.cancelled(block, localIdx)) return;
+		if (patternTrips.cancelled(block, localIdx)
+			|| (query.excludeExpress() && patternTrips.isExpress(block, localIdx))) return;
 		// #454: 도착역 승강장에 내리는 시각이 도착이다. 하차 간선·시간을 쓰지 않는다.
 		int arrival = patternTrips.arrivalSeconds(block, localIdx, alight);
 		int[] stops = timetable.patternStops(pattern);
@@ -380,6 +391,8 @@ final class ReverseRaptorWindowedSearch {
 		for (int board = 0; board < alight; board += 1) {
 			limits.consumeWork();
 			if (!patternTrips.allowsPickup(block, localIdx, board)) continue;
+			int boardLine = timetable.patternLine(pattern, board);
+			if (boardLine < 0 || (excludedLineFlags != null && excludedLineFlags[boardLine])) continue;
 			offer(0, pattern, patternTrips, stops, block, localIdx, board, alight);
 		}
 	}
@@ -438,8 +451,9 @@ final class ReverseRaptorWindowedSearch {
 			if (pattern != prevPattern) {
 				prevPattern = pattern;
 				limits.consumeWork();
-				patternTrips = trips.pattern(pattern);
-				stops = patternTrips.isEmpty() ? null : timetable.patternStops(pattern);
+				patternTrips = (query.excludeExpress() && timetable.patternAllExpress(pattern))
+					? null : trips.pattern(pattern);
+				stops = (patternTrips == null || patternTrips.isEmpty()) ? null : timetable.patternStops(pattern);
 			}
 			if (alight == 0 || stops == null) continue;
 			limits.consumeWork();
@@ -449,6 +463,7 @@ final class ReverseRaptorWindowedSearch {
 				continue;
 			}
 			int upstreamLine = timetable.patternLine(pattern, alight);
+			if (upstreamLine < 0 || (excludedLineFlags != null && excludedLineFlags[upstreamLine])) continue;
 			for (int block = 0; block < patternTrips.blockCount(); block += 1) {
 				int blockLen = patternTrips.blockLength(block);
 				if (blockLen == 0) continue;
@@ -530,7 +545,8 @@ final class ReverseRaptorWindowedSearch {
 		String transferFromStationId,
 		String transferToStationId
 	) {
-		if (patternTrips.cancelled(block, localIdx)) return;
+		if (patternTrips.cancelled(block, localIdx)
+			|| (query.excludeExpress() && patternTrips.isExpress(block, localIdx))) return;
 		long transferSlack = (long) labelPool.departure[label] - arrival - transferSeconds - query.boardingSlackSeconds();
 		long labelSlack = labelPool.slack[label];
 		long slack = labelSlack == NO_TRANSFER_SLACK ? transferSlack : Math.min(labelSlack, transferSlack);
@@ -547,6 +563,8 @@ final class ReverseRaptorWindowedSearch {
 		for (int board = 0; board < alight; board += 1) {
 			limits.consumeWork();
 			if (!patternTrips.allowsPickup(block, localIdx, board)) continue;
+			int boardLine = timetable.patternLine(pattern, board);
+			if (boardLine < 0 || (excludedLineFlags != null && excludedLineFlags[boardLine])) continue;
 			offer(nextTransfersUsed, pattern, patternTrips, stops, block, localIdx, board, alight);
 		}
 	}

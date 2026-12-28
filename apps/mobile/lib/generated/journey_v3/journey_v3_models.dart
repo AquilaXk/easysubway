@@ -88,6 +88,10 @@ class JourneySearchRequest {
   final ConstraintMode constraintMode;
   final int maxTransfers;
   final int alternativeCount;
+  final List<String> excludeLines;
+  final bool excludeExpress;
+  final FarePreference farePreference;
+  final bool avoidCrowded;
   const JourneySearchRequest._({
     required this.requestId,
     required this.originStationId,
@@ -100,6 +104,10 @@ class JourneySearchRequest {
     required this.constraintMode,
     required this.maxTransfers,
     required this.alternativeCount,
+    this.excludeLines = const <String>[],
+    this.excludeExpress = false,
+    this.farePreference = FarePreference.balanced,
+    this.avoidCrowded = false,
   });
   factory JourneySearchRequest({
     required String requestId,
@@ -113,6 +121,10 @@ class JourneySearchRequest {
     required ConstraintMode constraintMode,
     required int maxTransfers,
     required int alternativeCount,
+    List<String> excludeLines = const <String>[],
+    bool excludeExpress = false,
+    FarePreference farePreference = FarePreference.balanced,
+    bool avoidCrowded = false,
   }) {
     if (mobilityProfile == MobilityProfile.noStairs && constraintMode == ConstraintMode.none) throw const FormatException('NO_STAIRS plus NONE is forbidden');
     if (viaStationId != null) {
@@ -133,6 +145,10 @@ class JourneySearchRequest {
       constraintMode: constraintMode,
       maxTransfers: JourneyV3Validation.integer(maxTransfers, 'maxTransfers', 0, 3),
       alternativeCount: JourneyV3Validation.integer(alternativeCount, 'alternativeCount', 1, 3),
+      excludeLines: JourneyV3Validation.list(excludeLines, 'excludeLines', (v) => JourneyV3Validation.nonBlank(v, 'excludeLines'), maximum: 32, unique: true),
+      excludeExpress: excludeExpress,
+      farePreference: farePreference,
+      avoidCrowded: avoidCrowded,
     );
   }
   factory JourneySearchRequest.fromJson(Map<String, Object?> json) {
@@ -148,6 +164,10 @@ class JourneySearchRequest {
       'constraintMode',
       'maxTransfers',
       'alternativeCount',
+      if (json.containsKey('excludeLines')) 'excludeLines',
+      if (json.containsKey('excludeExpress')) 'excludeExpress',
+      if (json.containsKey('farePreference')) 'farePreference',
+      if (json.containsKey('avoidCrowded')) 'avoidCrowded',
     };
     JourneyV3Validation.exactKeys(json, expectedKeys);
     final mobilityProfile = MobilityProfileWire.fromWire(json['mobilityProfile']);
@@ -168,6 +188,12 @@ class JourneySearchRequest {
       constraintMode: constraintMode,
       maxTransfers: JourneyV3Validation.integer(json['maxTransfers'], 'maxTransfers', 0, 3),
       alternativeCount: JourneyV3Validation.integer(json['alternativeCount'], 'alternativeCount', 1, 3),
+      excludeLines: json.containsKey('excludeLines')
+          ? JourneyV3Validation.list(json['excludeLines'], 'excludeLines', (v) => JourneyV3Validation.nonBlank(v, 'excludeLines'), maximum: 32, unique: true)
+          : const <String>[],
+      excludeExpress: json.containsKey('excludeExpress') ? JourneyV3Validation.boolean(json['excludeExpress'], 'excludeExpress') : false,
+      farePreference: json.containsKey('farePreference') ? JourneyV3Validation.enumWire(json['farePreference'], 'farePreference', FarePreferenceWire.fromWire) : FarePreference.balanced,
+      avoidCrowded: json.containsKey('avoidCrowded') ? JourneyV3Validation.boolean(json['avoidCrowded'], 'avoidCrowded') : false,
     );
   }
   Map<String, Object?> toJson() => {
@@ -182,6 +208,10 @@ class JourneySearchRequest {
     'constraintMode': constraintMode.wire,
     'maxTransfers': maxTransfers,
     'alternativeCount': alternativeCount,
+    if (excludeLines.isNotEmpty) 'excludeLines': excludeLines,
+    if (excludeExpress) 'excludeExpress': excludeExpress,
+    if (farePreference != FarePreference.balanced) 'farePreference': farePreference.wire,
+    if (avoidCrowded) 'avoidCrowded': avoidCrowded,
   };
 }
 

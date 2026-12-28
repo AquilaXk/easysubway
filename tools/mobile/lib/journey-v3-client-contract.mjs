@@ -52,6 +52,54 @@ export const pendingContractAdditions = Object.freeze([
       enum: ['SUBWAY', 'ITX_CHEONGCHUN'],
     }),
   }),
+  Object.freeze({
+    source: 'contracts/api/journey-v3.openapi.yaml#FarePreference',
+    schema: 'FarePreference',
+    definition: Object.freeze({
+      type: 'string',
+      enum: ['BALANCED', 'LOWEST_FARE'],
+    }),
+  }),
+  Object.freeze({
+    source: 'contracts/api/journey-v3.openapi.yaml#JourneySearchRequest.excludeLines',
+    schema: 'JourneySearchRequest',
+    property: 'excludeLines',
+    definition: Object.freeze({
+      type: 'array',
+      maxItems: 32,
+      uniqueItems: true,
+      items: Object.freeze({
+        type: 'string',
+        minLength: 1,
+      }),
+    }),
+  }),
+  Object.freeze({
+    source: 'contracts/api/journey-v3.openapi.yaml#JourneySearchRequest.excludeExpress',
+    schema: 'JourneySearchRequest',
+    property: 'excludeExpress',
+    definition: Object.freeze({
+      type: 'boolean',
+      default: false,
+    }),
+  }),
+  Object.freeze({
+    source: 'contracts/api/journey-v3.openapi.yaml#JourneySearchRequest.farePreference',
+    schema: 'JourneySearchRequest',
+    property: 'farePreference',
+    definition: Object.freeze({
+      $ref: '#/components/schemas/FarePreference',
+    }),
+  }),
+  Object.freeze({
+    source: 'contracts/api/journey-v3.openapi.yaml#JourneySearchRequest.avoidCrowded',
+    schema: 'JourneySearchRequest',
+    property: 'avoidCrowded',
+    definition: Object.freeze({
+      type: 'boolean',
+      default: false,
+    }),
+  }),
 ]);
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');

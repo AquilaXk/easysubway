@@ -97,7 +97,17 @@ public record JourneyRaptorQuery(
 			throw new IllegalArgumentException("NO_STAIRS requires REQUIRE_STEP_FREE");
 		}
 		cancellationSignal = Objects.requireNonNull(cancellationSignal, "cancellationSignal");
-		excludeLines = excludeLines == null || excludeLines.isEmpty() ? Set.of() : Set.copyOf(excludeLines);
+		if (excludeLines == null || excludeLines.isEmpty()) {
+			excludeLines = Set.of();
+		} else {
+			if (excludeLines.size() > JourneyRequest.MAX_EXCLUDE_LINES) {
+				throw new IllegalArgumentException("excludeLines must not exceed " + JourneyRequest.MAX_EXCLUDE_LINES);
+			}
+			for (String lineId : excludeLines) {
+				requireText(lineId, "excludeLines element");
+			}
+			excludeLines = Set.copyOf(excludeLines);
+		}
 		farePreference = farePreference == null ? JourneyRequest.FarePreference.BALANCED : farePreference;
 	}
 

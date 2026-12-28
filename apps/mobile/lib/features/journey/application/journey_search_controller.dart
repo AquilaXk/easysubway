@@ -113,6 +113,9 @@ class JourneySearchCommand {
     required this.maxTransfers,
     required this.alternativeCount,
     this.profileTemporalQuery,
+    this.excludeLines = const <String>[],
+    this.excludeExpress = false,
+    this.farePreference = FarePreference.balanced,
   });
 
   final String originStationId;
@@ -126,6 +129,9 @@ class JourneySearchCommand {
   final int maxTransfers;
   final int alternativeCount;
   final JourneyTemporalQuery? profileTemporalQuery;
+  final List<String> excludeLines;
+  final bool excludeExpress;
+  final FarePreference farePreference;
 
   @override
   bool operator ==(Object other) =>
@@ -141,7 +147,10 @@ class JourneySearchCommand {
       maxTransfers == other.maxTransfers &&
       alternativeCount == other.alternativeCount &&
       profileTemporalQuery?.toJson().toString() ==
-          other.profileTemporalQuery?.toJson().toString();
+          other.profileTemporalQuery?.toJson().toString() &&
+      listEquals(excludeLines, other.excludeLines) &&
+      excludeExpress == other.excludeExpress &&
+      farePreference == other.farePreference;
 
   @override
   int get hashCode => Object.hash(
@@ -156,6 +165,9 @@ class JourneySearchCommand {
     maxTransfers,
     alternativeCount,
     profileTemporalQuery?.toJson().toString(),
+    Object.hashAll(excludeLines),
+    excludeExpress,
+    farePreference,
   );
 }
 
@@ -326,6 +338,9 @@ class JourneySearchController extends ChangeNotifier {
     try {
       final session = await _sessionProvider.session();
       if (!_isCurrent(generation)) return;
+      final effectiveWireExcludeLines = command.excludeLines.isNotEmpty
+          ? command.excludeLines
+          : journeyWireExcludeLines(_excludedLineIds);
       final JourneySearchSuccess response;
       if (command.profileTemporalQuery case final profileQuery?) {
         final request = JourneyProfileRequest(
@@ -339,6 +354,9 @@ class JourneySearchController extends ChangeNotifier {
           constraintMode: command.constraintMode,
           maxTransfers: command.maxTransfers,
           alternativeCount: command.alternativeCount,
+          excludeLines: effectiveWireExcludeLines,
+          excludeExpress: command.excludeExpress,
+          farePreference: command.farePreference,
         );
         final profileSuccess = await repository.profileJourneys(
           request,
@@ -365,6 +383,9 @@ class JourneySearchController extends ChangeNotifier {
           constraintMode: command.constraintMode,
           maxTransfers: command.maxTransfers,
           alternativeCount: command.alternativeCount,
+          excludeLines: effectiveWireExcludeLines,
+          excludeExpress: command.excludeExpress,
+          farePreference: command.farePreference,
         );
         response = await repository.searchJourneys(
           request,

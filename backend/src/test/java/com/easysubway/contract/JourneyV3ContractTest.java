@@ -146,7 +146,8 @@ class JourneyV3ContractTest {
 			Set.of("requestId", "originStationId", "destinationStationId", "temporalQuery", "timePolicy",
 				"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount"),
 			Set.of("requestId", "originStationId", "destinationStationId", "temporalQuery", "timePolicy",
-				"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount"));
+				"walkingPace", "mobilityProfile", "constraintMode", "maxTransfers", "alternativeCount",
+				"excludeLines", "excludeExpress", "farePreference", "avoidCrowded"));
 		assertThat(references(schema(document, "JourneyTemporalQuery").get("oneOf"))).containsExactly(
 			"#/components/schemas/JourneyDepartBetweenQuery",
 			"#/components/schemas/JourneyArriveByQuery",

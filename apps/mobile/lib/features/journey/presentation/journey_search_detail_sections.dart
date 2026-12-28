@@ -1,6 +1,64 @@
 part of 'journey_search_screen.dart';
 
 extension _JourneySearchDetailSections on _JourneySearchScreenState {
+  Future<void> _toggleLowestFare() async {
+    if (_isAlarmTransitioning) return;
+    if (!await _prepareForTemporalChange() || !mounted) return;
+    final hadAttempt = _controller.state.status != JourneySearchStatus.idle;
+    _updateState(() {
+      _farePreference = _farePreference == FarePreference.lowestFare
+          ? FarePreference.balanced
+          : FarePreference.lowestFare;
+    });
+    if (hadAttempt) {
+      await _search();
+    }
+  }
+
+  Future<void> _toggleExcludeExpress() async {
+    if (_isAlarmTransitioning) return;
+    if (!await _prepareForTemporalChange() || !mounted) return;
+    final hadAttempt = _controller.state.status != JourneySearchStatus.idle;
+    _updateState(() => _excludeExpress = !_excludeExpress);
+    if (hadAttempt) {
+      await _search();
+    }
+  }
+
+  Future<void> _applyExcludedLines(Set<String> next) async {
+    if (_isAlarmTransitioning) return;
+    if (!await _prepareForTemporalChange() || !mounted) return;
+    final hadAttempt = _controller.state.status != JourneySearchStatus.idle;
+    _updateState(() => _excludedLineIds = Set<String>.of(next));
+    _controller.updateExcludedLineIds(_excludedLineIds);
+    widget.onExcludedLineIdsChanged?.call(
+      orderedExcludedLineKeys(_excludedLineIds),
+    );
+    if (hadAttempt) {
+      await _search();
+    }
+  }
+
+  Future<void> _openExcludeLinesSheet() async {
+    await showJourneyRouteExcludeLinesSheet(
+      context,
+      initialExcludedLineIds: _excludedLineIds,
+      onChanged: (next) => unawaited(_applyExcludedLines(next)),
+    );
+  }
+
+  Widget _routeOptionsBar({required bool enabled}) {
+    return JourneyRouteOptionsBar(
+      enabled: enabled,
+      farePreference: _farePreference,
+      excludeExpress: _excludeExpress,
+      excludedLineIds: _excludedLineIds,
+      onToggleLowestFare: () => unawaited(_toggleLowestFare()),
+      onToggleExcludeExpress: () => unawaited(_toggleExcludeExpress()),
+      onOpenExcludeLines: () => unawaited(_openExcludeLinesSheet()),
+    );
+  }
+
   Widget? _outOfStationTransferBadge(JourneyTransferLeg leg) {
     if (leg.transferType != 'OUT_OF_STATION') return null;
     final l10n = context.l10n;
@@ -659,5 +717,67 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     } finally {
       if (mounted) _updateState(() => _isSharing = false);
     }
+  }
+}
+
+class _JourneyDuplicateStationEmptyState extends StatelessWidget {
+  const _JourneyDuplicateStationEmptyState({
+    required this.title,
+    required this.description,
+  });
+
+  final String title;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) {
+    final semanticLabel = description == null ? title : '$title $description';
+    return Semantics(
+      key: const Key('journeyDuplicateStationEmptyState'),
+      container: true,
+      liveRegion: true,
+      label: semanticLabel,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppSvgIcon.tabler(
+                'alert-circle',
+                key: const Key('journeyDuplicateStationEmptyIcon'),
+                size: 56,
+                color: EasySubwayPalette.of(context).disclosure,
+              ),
+              const SizedBox(height: EasySubwaySpacing.md),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: EasySubwayPalette.of(context).contentPrimary,
+                  fontSize: 16,
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  height: 1.35,
+                ),
+              ),
+              if (description case final description?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    description,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: EasySubwayPalette.of(context).contentSecondary,
+                      fontSize: 14,
+                      fontWeight: EasySubwayFontWeight.regular,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

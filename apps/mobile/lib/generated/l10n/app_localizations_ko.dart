@@ -3534,4 +3534,42 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get settingsThemeModeDarkDetail => '어두운 화면';
+
+  @override
+  String get journeyOptionLowestFare => '최소운임';
+
+  @override
+  String get journeyOptionExcludeExpress => '급행 제외';
+
+  @override
+  String get journeyOptionExcludeLines => '제외 노선';
+
+  @override
+  String journeyOptionExcludeLinesSingle(String line) {
+    return '$line 제외';
+  }
+
+  @override
+  String journeyOptionExcludeLinesCount(String line, int count) {
+    return '$line 외 $count개 제외';
+  }
+
+  @override
+  String get journeyOptionReset => '초기화';
+
+  @override
+  String get journeyRouteOptionsSemantics => '경로 조건';
+
+  @override
+  String journeyCandidateFareDiffPlus(String amount) {
+    return '+$amount원';
+  }
+
+  @override
+  String journeyCandidateOptionLabel(int index) {
+    return '경로 $index';
+  }
+
+  @override
+  String get journeyActionAdjustOptions => '제외 노선 변경';
 }

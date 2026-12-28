@@ -73,6 +73,9 @@ extension _JourneySearchControls on _JourneySearchScreenState {
       maxTransfers: 3,
       alternativeCount: 3,
       profileTemporalQuery: temporalQuery,
+      excludeLines: journeyWireExcludeLines(_excludedLineIds),
+      excludeExpress: _excludeExpress,
+      farePreference: _farePreference,
     );
   }
 
@@ -120,6 +123,9 @@ extension _JourneySearchControls on _JourneySearchScreenState {
               maxTransfers: command.maxTransfers,
               alternativeCount: command.alternativeCount,
               profileTemporalQuery: command.profileTemporalQuery,
+              excludeLines: command.excludeLines,
+              excludeExpress: command.excludeExpress,
+              farePreference: command.farePreference,
             ),
     );
   }

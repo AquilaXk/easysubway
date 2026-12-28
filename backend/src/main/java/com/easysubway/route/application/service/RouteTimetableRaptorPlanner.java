@@ -355,7 +355,7 @@ public final class RouteTimetableRaptorPlanner {
 			input.originStationId(), input.destinationStationId(), serviceDate, earliestReadyAtSeconds,
 			arrivalDeadlineSeconds, input.maxTransfers(), input.accessProfileBit(), input.boardingSlackSeconds(),
 			input.mobilityPreset(), input.walkingSpeedMetersPerHour(), input.requiresVerifiedJourneyDistance(),
-			input.cancellationSignal());
+			input.cancellationSignal(), input.excludeLines(), input.excludeExpress());
 	}
 
 	ReverseTimetableRaptorPlanner.LastConnectionQuery reverseLastConnectionQuery(
@@ -367,7 +367,8 @@ public final class RouteTimetableRaptorPlanner {
 		return new ReverseTimetableRaptorPlanner.LastConnectionQuery(
 			input.originStationId(), input.destinationStationId(), serviceDate, input.maxTransfers(),
 			input.accessProfileBit(), input.boardingSlackSeconds(), input.mobilityPreset(),
-			input.walkingSpeedMetersPerHour(), input.requiresVerifiedJourneyDistance(), input.cancellationSignal());
+			input.walkingSpeedMetersPerHour(), input.requiresVerifiedJourneyDistance(), input.cancellationSignal(),
+			input.excludeLines(), input.excludeExpress());
 	}
 
 	static int boardingSlackSeconds(JourneyRequest request) {

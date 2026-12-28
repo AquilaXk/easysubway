@@ -143,4 +143,23 @@ void main() {
       isTrue,
     );
   });
+
+  test('journeyWireExcludeLines는 표준 키를 서버 번들 lineId로 변환하고 급행 전용 키는 제외한다', () {
+    expect(
+      journeyWireExcludeLines(const {'gtxa', 'shinbundang', 'airport'}),
+      ['line-8604048b6430', 'line-e9e9a5b520a4', 'shinbundang'],
+    );
+    expect(
+      journeyWireExcludeLines(const {'1-express', '9-express'}),
+      isEmpty,
+    );
+    expect(
+      journeyWireExcludeLines(const {'gtxa', 'line-8604048b6430', '  '}),
+      ['line-8604048b6430'],
+    );
+    expect(
+      journeyWireExcludeLines(const {'line-custom'}),
+      ['line-custom'],
+    );
+  });
 }

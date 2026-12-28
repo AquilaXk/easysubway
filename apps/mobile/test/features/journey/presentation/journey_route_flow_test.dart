@@ -672,12 +672,31 @@ void main() {
       expect(find.text('3개 역 이동 · 45분'), findsOneWidget);
 
       // 서버 응답에 없는 값의 줄은 없다.
-      expect(find.textContaining('타는 곳'), findsNothing);
-      expect(find.textContaining('내리는 문'), findsNothing);
-      expect(find.textContaining('빠른 하차'), findsNothing);
-      expect(find.textContaining('행'), findsNothing);
-      expect(find.textContaining('(첫)'), findsNothing);
-      expect(find.textContaining('운행 종료'), findsNothing);
+      final detail = find.byKey(const Key('selected-journey-detail'));
+      expect(
+        find.descendant(of: detail, matching: find.textContaining('타는 곳')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: detail, matching: find.textContaining('내리는 문')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: detail, matching: find.textContaining('빠른 하차')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: detail, matching: find.textContaining('행')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: detail, matching: find.textContaining('(첫)')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: detail, matching: find.textContaining('운행 종료')),
+        findsNothing,
+      );
     });
 
     testWidgets('정차역을 펼치면 시각과 역 이름이 나온다', (tester) async {

@@ -123,7 +123,9 @@ final class RaptorForwardRoundScanner {
 			int origin = timetable.stationIndex(input.originStationId());
 			int destination = timetable.stationIndex(input.destinationStationId());
 			int sameLineIdx = timetable.lineIndex(sameLineId);
-			if (origin < 0 || destination < 0 || sameLineIdx < 0 || activeServiceDay.trips().isEmpty()) {
+			boolean[] excludedLineFlags = excludedLineFlags(input, timetable);
+			if (origin < 0 || destination < 0 || sameLineIdx < 0 || activeServiceDay.trips().isEmpty()
+				|| (excludedLineFlags != null && excludedLineFlags[sameLineIdx])) {
 				return new JourneyPlan(
 					List.of(),
 					scanMetrics(workspace),
@@ -135,7 +137,8 @@ final class RaptorForwardRoundScanner {
 			for (int pattern : timetable.patternsByStop(origin)) {
 				int[] stops = timetable.patternStops(pattern);
 				for (ScheduledTrip trip : activeServiceDay.tripsByPattern(pattern)) {
-					if (!sameTripId.equals(trip.trip().id()) || realtimeOverlay.cancelled(trip)) {
+					if (!sameTripId.equals(trip.trip().id()) || realtimeOverlay.cancelled(trip)
+						|| (input.excludeExpress() && "EXPRESS".equals(trip.trip().servicePattern()))) {
 						continue;
 					}
 					for (int viaPos = 0; viaPos < stops.length - 1; viaPos += 1) {
@@ -284,13 +287,20 @@ final class RaptorForwardRoundScanner {
 		}
 	}
 
-	private static boolean[] excludedLineFlags(ScanInput input, RaptorCompiledTimetable timetable) {
+	static boolean[] excludedLineFlags(ScanInput input, RaptorCompiledTimetable timetable) {
 		if (!input.hasLineExclusions()) {
+			return null;
+		}
+		return excludedLineFlags(input.excludeLines(), timetable);
+	}
+
+	static boolean[] excludedLineFlags(java.util.Set<String> excludeLines, RaptorCompiledTimetable timetable) {
+		if (excludeLines == null || excludeLines.isEmpty()) {
 			return null;
 		}
 		boolean[] flags = new boolean[timetable.lineCount()];
 		boolean anyMatched = false;
-		for (String lineId : input.excludeLines()) {
+		for (String lineId : excludeLines) {
 			int idx = timetable.lineIndex(lineId);
 			if (idx >= 0) {
 				flags[idx] = true;

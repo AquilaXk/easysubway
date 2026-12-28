@@ -992,5 +992,15 @@
   "settingsThemeModeDark": "ダーク",
   "settingsThemeModeSystemDetail": "端末の設定に従う",
   "settingsThemeModeLightDetail": "ライト表示",
-  "settingsThemeModeDarkDetail": "ダーク表示"
+  "settingsThemeModeDarkDetail": "ダーク表示",
+  "journeyOptionLowestFare": "最安運賃",
+  "journeyOptionExcludeExpress": "急行を除く",
+  "journeyOptionExcludeLines": "除外路線",
+  "journeyOptionExcludeLinesSingle": "{line} 除外",
+  "journeyOptionExcludeLinesCount": "{line} ほか{count}件除外",
+  "journeyOptionReset": "リセット",
+  "journeyRouteOptionsSemantics": "ルート条件",
+  "journeyCandidateFareDiffPlus": "+{amount}ウォン",
+  "journeyCandidateOptionLabel": "ルート {index}",
+  "journeyActionAdjustOptions": "除外路線を変更"
 }

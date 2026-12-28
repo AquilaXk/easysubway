@@ -3493,4 +3493,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsThemeModeDarkDetail => '深色显示';
+
+  @override
+  String get journeyOptionLowestFare => '最低票价';
+
+  @override
+  String get journeyOptionExcludeExpress => '不含快车';
+
+  @override
+  String get journeyOptionExcludeLines => '排除线路';
+
+  @override
+  String journeyOptionExcludeLinesSingle(String line) {
+    return '不含$line';
+  }
+
+  @override
+  String journeyOptionExcludeLinesCount(String line, int count) {
+    return '不含$line等$count条';
+  }
+
+  @override
+  String get journeyOptionReset => '重置';
+
+  @override
+  String get journeyRouteOptionsSemantics => '路线条件';
+
+  @override
+  String journeyCandidateFareDiffPlus(String amount) {
+    return '+$amount韩元';
+  }
+
+  @override
+  String journeyCandidateOptionLabel(int index) {
+    return '路线 $index';
+  }
+
+  @override
+  String get journeyActionAdjustOptions => '更改排除线路';
 }

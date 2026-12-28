@@ -682,3 +682,20 @@ extension JourneyErrorCodeWire on JourneyErrorCode {
     };
   }
 }
+
+enum FarePreference { balanced, lowestFare }
+
+extension FarePreferenceWire on FarePreference {
+  String get wire => switch (this) {
+    FarePreference.balanced => "BALANCED",
+    FarePreference.lowestFare => "LOWEST_FARE",
+  };
+  static FarePreference fromWire(Object? value) {
+    if (value is! String) throw const FormatException('wire value must be string');
+    return switch (value) {
+      "BALANCED" => FarePreference.balanced,
+      "LOWEST_FARE" => FarePreference.lowestFare,
+      _ => throw const FormatException('unrecognized wire value'),
+    };
+  }
+}

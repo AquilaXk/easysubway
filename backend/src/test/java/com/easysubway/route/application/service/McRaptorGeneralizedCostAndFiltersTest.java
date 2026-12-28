@@ -334,6 +334,157 @@ class McRaptorGeneralizedCostAndFiltersTest {
 		return new RaptorCompiledTimetable(rt, BUNDLE_SHA, 1L);
 	}
 
+	@Test
+	void gtxAExclusionRemovesGtxFromAllAlternativesAndReturnsSubwayRoute() {
+		String gtxLineId = "line-8604048b6430";
+		String subwayLineId = "line-41a8c75ec9d8";
+		RaptorCompiledTimetable timetable = compileGtxVsSubwayFixture(gtxLineId, subwayLineId);
+		RouteTimetableRaptorPlanner planner = new RouteTimetableRaptorPlanner();
+
+		JourneyPlan defaultPlan = planner.journeyItineraries(
+			query(Set.of(), false, JourneyRequest.FarePreference.BALANCED, false, 3), timetable);
+		assertThat(firstRide(defaultPlan).lineId()).isEqualTo(gtxLineId);
+
+		JourneyPlan gtxExcludedPlan = planner.journeyItineraries(
+			query(Set.of(gtxLineId), false, JourneyRequest.FarePreference.BALANCED, false, 3), timetable);
+		assertThat(gtxExcludedPlan.itineraries()).isNotEmpty();
+		for (var itinerary : gtxExcludedPlan.itineraries()) {
+			assertThat(itinerary.legs().stream()
+				.filter(JourneyRideProjection.class::isInstance)
+				.map(leg -> ((JourneyRideProjection) leg).lineId())
+				.toList()).doesNotContain(gtxLineId);
+		}
+		assertThat(firstRide(gtxExcludedPlan).lineId()).isEqualTo(subwayLineId);
+	}
+
+	@Test
+	void profileQueriesHonorExcludeLinesAndExcludeExpress() {
+		RaptorCompiledTimetable twoLine = compileTwoLineFixture();
+		RaptorCompiledTimetable expressAndLocal = compileExpressAndLocalFixture();
+		RouteTimetableRaptorPlanner planner = new RouteTimetableRaptorPlanner();
+		ReverseTimetableRaptorPlanner reverse = new ReverseTimetableRaptorPlanner();
+		var limits = new com.easysubway.journey.application.JourneyProfileResourcePolicy.ProfilePlanningLimits(
+			200_000L, 64, 64, 64);
+
+		// 1. DEPART_BETWEEN: exclude line-fast -> returns line-local; exclude express -> returns trip-local
+		JourneyRaptorQuery departBetweenExcluded = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-b", null,
+			new JourneyRaptorQuery.DepartBetween(READY_AT, READY_AT.plusSeconds(300)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of("line-fast"), false, JourneyRequest.FarePreference.BALANCED, false
+		);
+		var depPoints = planner.departureProfile(departBetweenExcluded, twoLine, RaptorRealtimeOverlay.empty(), limits);
+		assertThat(depPoints).isNotEmpty();
+		assertThat(depPoints.getFirst().itineraries().getFirst().legs().stream()
+			.filter(JourneyRideProjection.class::isInstance)
+			.map(leg -> ((JourneyRideProjection) leg).lineId())
+			.toList()).containsOnly("line-local");
+
+		JourneyRaptorQuery departBetweenNoExpress = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-b", null,
+			new JourneyRaptorQuery.DepartBetween(READY_AT, READY_AT.plusSeconds(300)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of(), true, JourneyRequest.FarePreference.BALANCED, false
+		);
+		var depLocalPoints = planner.departureProfile(
+			departBetweenNoExpress, expressAndLocal, RaptorRealtimeOverlay.empty(), limits);
+		assertThat(depLocalPoints).isNotEmpty();
+		assertThat(depLocalPoints.getFirst().itineraries().getFirst().legs().stream()
+			.filter(JourneyRideProjection.class::isInstance)
+			.map(leg -> ((JourneyRideProjection) leg).tripId())
+			.toList()).containsOnly("trip-local");
+
+		// 2. ARRIVE_BY: exclude line-fast -> returns line-local; exclude express -> returns trip-local
+		LocalDate serviceDate = LocalDate.of(2026, 9, 2);
+		JourneyRaptorQuery arriveByExcluded = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-b", null,
+			new JourneyRaptorQuery.ArriveBy(READY_AT, READY_AT.plusSeconds(1_800)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of("line-fast"), false, JourneyRequest.FarePreference.BALANCED, false
+		);
+		var arriveByResult = reverse.arriveBy(
+			planner.reverseArriveByQuery(arriveByExcluded, serviceDate, 28_800, 30_600),
+			twoLine, twoLine.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(arriveByResult.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(arriveByResult.itinerary().legs().stream()
+			.filter(JourneyRideProjection.class::isInstance)
+			.map(leg -> ((JourneyRideProjection) leg).lineId())
+			.toList()).containsOnly("line-local");
+
+		// 3. LAST_CONNECTION: exclude express -> returns trip-local; exclude all lines -> NO_OD_CONNECTION
+		JourneyRaptorQuery lastConnNoExpress = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-b", null,
+			new JourneyRaptorQuery.LastConnection(serviceDate),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of(), true, JourneyRequest.FarePreference.BALANCED, false
+		);
+		var lastConnResult = reverse.lastConnection(
+			planner.reverseLastConnectionQuery(lastConnNoExpress, serviceDate),
+			expressAndLocal, expressAndLocal.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(lastConnResult.result().outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(lastConnResult.result().itinerary().legs().stream()
+			.filter(JourneyRideProjection.class::isInstance)
+			.map(leg -> ((JourneyRideProjection) leg).tripId())
+			.toList()).containsOnly("trip-local");
+
+		JourneyRaptorQuery lastConnAllExcluded = new JourneyRaptorQuery(
+			REQUEST_ID, "st-a", "st-b", null,
+			new JourneyRaptorQuery.LastConnection(serviceDate),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 3, () -> false,
+			Set.of("line-fast", "line-local"), false, JourneyRequest.FarePreference.BALANCED, false
+		);
+		var lastConnEmpty = reverse.lastConnection(
+			planner.reverseLastConnectionQuery(lastConnAllExcluded, serviceDate),
+			twoLine, twoLine.activeServiceDay(serviceDate), RaptorRealtimeOverlay.empty(), limits);
+		assertThat(lastConnEmpty.result().outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
+	}
+
+	private static RaptorCompiledTimetable compileGtxVsSubwayFixture(String gtxLineId, String subwayLineId) {
+		var rt = new RouteTimetable(
+			List.of(weekdayCalendar()),
+			List.of(),
+			List.of(
+				new TransitRoute("r-gtx", gtxLineId, "GTX-A", "수도권 GTX-A", "up", "Asia/Seoul"),
+				new TransitRoute("r-sub3", subwayLineId, "3호선", "수도권 3호선", "up", "Asia/Seoul")
+			),
+			List.of(
+				new TransitTrip("trip-gtx", "r-gtx", "svc-wk", "B", "up", "SUBWAY", "EXPRESS", "A001", 0),
+				new TransitTrip("trip-sub3", "r-sub3", "svc-wk", "B", "up", "SUBWAY", "LOCAL", "3001", 0)
+			),
+			List.of(
+				new TransitStopTime("trip-gtx", 1, "st-a", gtxLineId, 28_920, 28_920, 0, 0),
+				new TransitStopTime("trip-gtx", 2, "st-b", gtxLineId, 29_520, 29_520, 0, 0),
+				new TransitStopTime("trip-sub3", 1, "st-a", subwayLineId, 28_920, 28_920, 0, 0),
+				new TransitStopTime("trip-sub3", 2, "st-b", subwayLineId, 30_120, 30_120, 0, 0)
+			),
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty()
+		);
+		return new RaptorCompiledTimetable(rt, BUNDLE_SHA, 1L);
+	}
+
 	private static JourneyRideProjection firstRide(JourneyPlan plan) {
 		return plan.itineraries().getFirst().legs().stream()
 			.filter(JourneyRideProjection.class::isInstance)

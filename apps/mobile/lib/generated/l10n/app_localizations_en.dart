@@ -3684,4 +3684,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsThemeModeDarkDetail => 'Dark appearance';
+
+  @override
+  String get journeyOptionLowestFare => 'Lowest fare';
+
+  @override
+  String get journeyOptionExcludeExpress => 'No express';
+
+  @override
+  String get journeyOptionExcludeLines => 'Excluded lines';
+
+  @override
+  String journeyOptionExcludeLinesSingle(String line) {
+    return 'Exclude $line';
+  }
+
+  @override
+  String journeyOptionExcludeLinesCount(String line, int count) {
+    return 'Exclude $line +$count';
+  }
+
+  @override
+  String get journeyOptionReset => 'Reset';
+
+  @override
+  String get journeyRouteOptionsSemantics => 'Route options';
+
+  @override
+  String journeyCandidateFareDiffPlus(String amount) {
+    return '+₩$amount';
+  }
+
+  @override
+  String journeyCandidateOptionLabel(int index) {
+    return 'Route $index';
+  }
+
+  @override
+  String get journeyActionAdjustOptions => 'Edit excluded lines';
 }

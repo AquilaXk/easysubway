@@ -600,8 +600,58 @@ function renderRideLegServiceClassResponseModel(source, ir) {
   return source;
 }
 
+function renderSearchRequestPreferences(source, ir) {
+  const properties = ir.schemas.JourneySearchRequest?.properties;
+  if (!properties?.excludeLines || !properties?.excludeExpress || !properties?.farePreference || !properties?.avoidCrowded) {
+    return source;
+  }
+  source = replaceRequired(
+    source,
+    'final int maxTransfers; final int alternativeCount;',
+    'final int maxTransfers; final int alternativeCount; final List<String> excludeLines; final bool excludeExpress; final FarePreference farePreference; final bool avoidCrowded;',
+    'search request preferences fields',
+  );
+  source = replaceRequired(
+    source,
+    'required this.maxTransfers, required this.alternativeCount});',
+    'required this.maxTransfers, required this.alternativeCount, this.excludeLines = const <String>[], this.excludeExpress = false, this.farePreference = FarePreference.balanced, this.avoidCrowded = false});',
+    'search request preferences constructor',
+  );
+  source = replaceRequired(
+    source,
+    'required int maxTransfers, required int alternativeCount}) {',
+    'required int maxTransfers, required int alternativeCount, List<String> excludeLines = const <String>[], bool excludeExpress = false, FarePreference farePreference = FarePreference.balanced, bool avoidCrowded = false}) {',
+    'search request preferences factory',
+  );
+  source = replaceRequired(
+    source,
+    "alternativeCount: JourneyV3Validation.integer(alternativeCount, 'alternativeCount', 1, 3));",
+    "alternativeCount: JourneyV3Validation.integer(alternativeCount, 'alternativeCount', 1, 3), excludeLines: JourneyV3Validation.list(excludeLines, 'excludeLines', (v) => JourneyV3Validation.nonBlank(v, 'excludeLines'), maximum: 32, unique: true), excludeExpress: excludeExpress, farePreference: farePreference, avoidCrowded: avoidCrowded);",
+    'search request preferences construction',
+  );
+  source = replaceRequired(
+    source,
+    "maxTransfers', 'alternativeCount'};\n    JourneyV3Validation.exactKeys(json, expectedKeys);",
+    "maxTransfers', 'alternativeCount', if (json.containsKey('excludeLines')) 'excludeLines', if (json.containsKey('excludeExpress')) 'excludeExpress', if (json.containsKey('farePreference')) 'farePreference', if (json.containsKey('avoidCrowded')) 'avoidCrowded'};\n    JourneyV3Validation.exactKeys(json, expectedKeys);",
+    'search request preferences JSON keys',
+  );
+  source = replaceRequired(
+    source,
+    "alternativeCount: JourneyV3Validation.integer(json['alternativeCount'], 'alternativeCount', 1, 3));",
+    "alternativeCount: JourneyV3Validation.integer(json['alternativeCount'], 'alternativeCount', 1, 3), excludeLines: json.containsKey('excludeLines') ? JourneyV3Validation.list(json['excludeLines'], 'excludeLines', (v) => JourneyV3Validation.nonBlank(v, 'excludeLines'), maximum: 32, unique: true) : const <String>[], excludeExpress: json.containsKey('excludeExpress') ? JourneyV3Validation.boolean(json['excludeExpress'], 'excludeExpress') : false, farePreference: json.containsKey('farePreference') ? JourneyV3Validation.enumWire(json['farePreference'], 'farePreference', FarePreferenceWire.fromWire) : FarePreference.balanced, avoidCrowded: json.containsKey('avoidCrowded') ? JourneyV3Validation.boolean(json['avoidCrowded'], 'avoidCrowded') : false);",
+    'search request preferences JSON parsing',
+  );
+  source = replaceRequired(
+    source,
+    "'maxTransfers': maxTransfers, 'alternativeCount': alternativeCount};",
+    "'maxTransfers': maxTransfers, 'alternativeCount': alternativeCount, if (excludeLines.isNotEmpty) 'excludeLines': excludeLines, if (excludeExpress) 'excludeExpress': excludeExpress, if (farePreference != FarePreference.balanced) 'farePreference': farePreference.wire, if (avoidCrowded) 'avoidCrowded': avoidCrowded};",
+    'search request preferences JSON encoding',
+  );
+  return source;
+}
+
 export function renderStrictModels(ir) {
-  let source = renderRideLegServiceClassResponseModel(renderServiceDayAndAlternativeResponseModels(renderFareResponseModels(renderWalkingPaceResponseModels(renderModels())), ir), ir);
+  let source = renderSearchRequestPreferences(renderRideLegServiceClassResponseModel(renderServiceDayAndAlternativeResponseModels(renderFareResponseModels(renderWalkingPaceResponseModels(renderModels())), ir), ir), ir);
   const responseAnchor = "final policy=JourneyRequestPolicy.fromJson(requestPolicy); final journeys=";
   const responseReplacement = "final policy=JourneyRequestPolicy.fromJson(requestPolicy); final parsedSourceIdentity=JourneySourceIdentity.fromJson(sourceIdentity); if(policy.timePolicy==TimePolicy.timetableRequired&&parsedSourceIdentity.realtimeSnapshotId!=null) throw const FormatException('TIMETABLE_REQUIRED source realtime contract'); if(policy.timePolicy==TimePolicy.realtimeRequired&&parsedSourceIdentity.realtimeSnapshotId==null) throw const FormatException('REALTIME_REQUIRED source realtime contract'); final journeys=";
   if (!source.includes(responseAnchor)) fail('source-identity renderer anchor is missing');

@@ -51,6 +51,43 @@ class JourneyProfileRequestDecoderTest {
 
 		assertThat(query.temporalQuery()).isEqualTo(
 			new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 9, 1)));
+		assertThat(query.excludeLines()).isEmpty();
+		assertThat(query.excludeExpress()).isFalse();
+		assertThat(query.farePreference()).isEqualTo(com.easysubway.journey.application.JourneyRequest.FarePreference.BALANCED);
+		assertThat(query.avoidCrowded()).isFalse();
+	}
+
+	@Test
+	void decodesOptionalRoutePreferenceAndExclusionFields() {
+		String json = temporal("{\"kind\":\"ARRIVE_BY\",\"earliestReadyAt\":\"2026-09-01T09:00:00+09:00\","
+			+ "\"arrivalDeadline\":\"2026-09-01T09:30:00+09:00\"}")
+			.replace("\"alternativeCount\":3}",
+				"\"alternativeCount\":3,\"excludeLines\":[\"line-8604048b6430\",\"shinbundang\"],"
+					+ "\"excludeExpress\":true,\"farePreference\":\"LOWEST_FARE\",\"avoidCrowded\":true}");
+
+		JourneyRaptorQuery query = decode(json);
+		assertThat(query.excludeLines()).containsExactlyInAnyOrder("line-8604048b6430", "shinbundang");
+		assertThat(query.excludeExpress()).isTrue();
+		assertThat(query.farePreference()).isEqualTo(
+			com.easysubway.journey.application.JourneyRequest.FarePreference.LOWEST_FARE);
+		assertThat(query.avoidCrowded()).isTrue();
+	}
+
+	@Test
+	void rejectsInvalidOptionalRoutePreferenceAndExclusionFields() {
+		String base = temporal("{\"kind\":\"LAST_CONNECTION\",\"serviceDate\":\"2026-09-01\"}");
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":[\"dup\",\"dup\"]}"));
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":[\" \"]}"));
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":\"line-1\"}"));
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeExpress\":\"true\"}"));
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"farePreference\":\"CHEAPEST\"}"));
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"avoidCrowded\":1}"));
+		StringBuilder tooMany = new StringBuilder();
+		for (int i = 0; i < 33; i += 1) {
+			if (i > 0) tooMany.append(',');
+			tooMany.append("\"line-").append(i).append('"');
+		}
+		assertInvalid(base.replace("\"alternativeCount\":3}", "\"alternativeCount\":3,\"excludeLines\":[" + tooMany + "]}"));
 	}
 
 	@Test

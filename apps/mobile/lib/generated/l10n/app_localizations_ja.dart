@@ -3538,4 +3538,42 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsThemeModeDarkDetail => 'ダーク表示';
+
+  @override
+  String get journeyOptionLowestFare => '最安運賃';
+
+  @override
+  String get journeyOptionExcludeExpress => '急行を除く';
+
+  @override
+  String get journeyOptionExcludeLines => '除外路線';
+
+  @override
+  String journeyOptionExcludeLinesSingle(String line) {
+    return '$line 除外';
+  }
+
+  @override
+  String journeyOptionExcludeLinesCount(String line, int count) {
+    return '$line ほか$count件除外';
+  }
+
+  @override
+  String get journeyOptionReset => 'リセット';
+
+  @override
+  String get journeyRouteOptionsSemantics => 'ルート条件';
+
+  @override
+  String journeyCandidateFareDiffPlus(String amount) {
+    return '+$amountウォン';
+  }
+
+  @override
+  String journeyCandidateOptionLabel(int index) {
+    return 'ルート $index';
+  }
+
+  @override
+  String get journeyActionAdjustOptions => '除外路線を変更';
 }

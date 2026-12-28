@@ -180,6 +180,10 @@ final class RaptorProfileTripIndex {
 			return !ordered[block] && blockOverlays[block].cancelled(blockTrips[block].get(localIndex));
 		}
 
+		boolean isExpress(int block, int localIndex) {
+			return "EXPRESS".equals(blockTrips[block].get(localIndex).trip().servicePattern());
+		}
+
 		int firstDepartingAtOrAfter(int block, int position, int earliest) {
 			PatternTripTable table = blockTables[block];
 			int offset = blockOffsets[block];

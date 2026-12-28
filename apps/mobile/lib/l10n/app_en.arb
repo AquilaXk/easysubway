@@ -992,5 +992,15 @@
   "settingsThemeModeDark": "Dark",
   "settingsThemeModeSystemDetail": "Follow device setting",
   "settingsThemeModeLightDetail": "Light appearance",
-  "settingsThemeModeDarkDetail": "Dark appearance"
+  "settingsThemeModeDarkDetail": "Dark appearance",
+  "journeyOptionLowestFare": "Lowest fare",
+  "journeyOptionExcludeExpress": "No express",
+  "journeyOptionExcludeLines": "Excluded lines",
+  "journeyOptionExcludeLinesSingle": "Exclude {line}",
+  "journeyOptionExcludeLinesCount": "Exclude {line} +{count}",
+  "journeyOptionReset": "Reset",
+  "journeyRouteOptionsSemantics": "Route options",
+  "journeyCandidateFareDiffPlus": "+₩{amount}",
+  "journeyCandidateOptionLabel": "Route {index}",
+  "journeyActionAdjustOptions": "Edit excluded lines"
 }

@@ -3,11 +3,15 @@ class JourneyLineOption {
     required this.key,
     required this.label,
     required this.aliases,
+    this.bundleLineId,
   });
 
   final String key;
   final String label;
   final List<String> aliases;
+
+  /// 서버 경로 번들이 사용하는 정규 `lineId`. 급행 전용 옵션(`1-express`, `9-express`)은 null이다.
+  final String? bundleLineId;
 }
 
 /// 활성 수도권 토폴로지의 일반 노선 카탈로그(22개).
@@ -16,46 +20,55 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
     key: '1',
     label: '1호선',
     aliases: ['1', 'line-1', 'line-472a81add377', 'line1'],
+    bundleLineId: 'line-472a81add377',
   ),
   JourneyLineOption(
     key: '2',
     label: '2호선',
     aliases: ['2', 'line-2', 'seoul-2', 'line2'],
+    bundleLineId: 'seoul-2',
   ),
   JourneyLineOption(
     key: '3',
     label: '3호선',
     aliases: ['3', 'line-3', 'line-41a8c75ec9d8', 'line3'],
+    bundleLineId: 'line-41a8c75ec9d8',
   ),
   JourneyLineOption(
     key: '4',
     label: '4호선',
     aliases: ['4', 'line-4', 'seoul-4', 'line4'],
+    bundleLineId: 'seoul-4',
   ),
   JourneyLineOption(
     key: '5',
     label: '5호선',
     aliases: ['5', 'line-5', 'line-80fc4d5350d4', 'line5'],
+    bundleLineId: 'line-80fc4d5350d4',
   ),
   JourneyLineOption(
     key: '6',
     label: '6호선',
     aliases: ['6', 'line-6', 'line-3f41718e0833', 'line6'],
+    bundleLineId: 'line-3f41718e0833',
   ),
   JourneyLineOption(
     key: '7',
     label: '7호선',
     aliases: ['7', 'line-7', 'line-15b3b8a93259', 'line7'],
+    bundleLineId: 'line-15b3b8a93259',
   ),
   JourneyLineOption(
     key: '8',
     label: '8호선',
     aliases: ['8', 'line-8', 'line-2b2d9eaa53d0', 'line8'],
+    bundleLineId: 'line-2b2d9eaa53d0',
   ),
   JourneyLineOption(
     key: '9',
     label: '9호선',
     aliases: ['9', 'line-9', 'line-f0e747248a31', 'line9'],
+    bundleLineId: 'line-f0e747248a31',
   ),
   JourneyLineOption(
     key: 'suin-bundang',
@@ -66,6 +79,7 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
       'line-558d0bd8312d',
       'line-suin-bundang',
     ],
+    bundleLineId: 'line-558d0bd8312d',
   ),
   JourneyLineOption(
     key: 'gyeongui-jungang',
@@ -77,61 +91,73 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
       'line-6e39be0cb6e2',
       'line-gyeongui-jungang',
     ],
+    bundleLineId: 'line-6e39be0cb6e2',
   ),
   JourneyLineOption(
     key: 'gyeongchun',
     label: '경춘선',
     aliases: ['gyeongchun', '경춘', 'line-54a7b980b7c3', 'line-gyeongchun'],
+    bundleLineId: 'line-54a7b980b7c3',
   ),
   JourneyLineOption(
     key: 'airport',
     label: '공항철도',
     aliases: ['airport', 'arex', '공항', 'line-e9e9a5b520a4', 'line-airport'],
+    bundleLineId: 'line-e9e9a5b520a4',
   ),
   JourneyLineOption(
     key: 'gyeonggang',
     label: '경강선',
     aliases: ['gyeonggang', '경강', 'line-e4939a4b4713', 'line-gyeonggang'],
+    bundleLineId: 'line-e4939a4b4713',
   ),
   JourneyLineOption(
     key: 'seohae',
     label: '서해선',
     aliases: ['seohae', 'line-051552e50435', 'line-seohae'],
+    bundleLineId: 'line-051552e50435',
   ),
   JourneyLineOption(
     key: 'shinbundang',
     label: '신분당선',
     aliases: ['shinbundang', 'shin-bundang', 'line-shinbundang'],
+    bundleLineId: 'shinbundang',
   ),
   JourneyLineOption(
     key: 'sillim',
     label: '신림선',
     aliases: ['sillim', 'line-aefa08ccc0a9', 'line-sillim'],
+    bundleLineId: 'line-aefa08ccc0a9',
   ),
   JourneyLineOption(
     key: 'ui-sinseol',
     label: '우이신설선',
     aliases: ['ui-sinseol', 'ui', 'line-30886152e4f8', 'line-ui-sinseol'],
+    bundleLineId: 'line-30886152e4f8',
   ),
   JourneyLineOption(
     key: 'everline',
     label: '에버라인',
     aliases: ['everline', 'line-828f04afc588', 'line-everline'],
+    bundleLineId: 'line-828f04afc588',
   ),
   JourneyLineOption(
     key: 'gimpo-gold',
     label: '김포골드라인',
     aliases: ['gimpo-gold', 'gimpo', 'line-5500c1600f71'],
+    bundleLineId: 'line-5500c1600f71',
   ),
   JourneyLineOption(
     key: 'gtxa',
     label: 'GTX-A',
     aliases: ['gtxa', 'gtx-a', 'gtx', 'line-8604048b6430'],
+    bundleLineId: 'line-8604048b6430',
   ),
   JourneyLineOption(
     key: 'uijeongbu',
     label: '의정부경전철',
     aliases: ['uijeongbu', '의정부', 'line-62096860ab09'],
+    bundleLineId: 'line-62096860ab09',
   ),
 ];
 
@@ -234,4 +260,36 @@ bool journeyLineIsExcluded({
     return false;
   }
   return excludedLineIds.contains('$canonicalKey-express');
+}
+
+/// 앱 설정/화면의 제외 노선 키 집합을 서버 `excludeLines` 와이어 ID 목록으로 변환한다.
+///
+/// - 일반 노선 표준 키(예: `gtxa`, `airport`)는 서버 번들 `lineId`(예: `line-8604048b6430`)로 변환한다.
+/// - 노선별 급행 전용 옵션(`1-express`, `9-express`)은 해당 노선의 완행까지 막지 않도록
+///   `excludeLines`에 넣지 않고 응답 후필터 또는 `excludeExpress`로 처리한다.
+/// - 이미 비어 있지 않은 원시 `lineId`가 들어오면 중복을 제거해 그대로 전달한다.
+List<String> journeyWireExcludeLines(Iterable<String> excludedLineIds) {
+  final wire = <String>{};
+  for (final raw in excludedLineIds) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) continue;
+    final option = journeyLineOptionForKey(trimmed);
+    if (option != null) {
+      if (option.bundleLineId != null) {
+        wire.add(option.bundleLineId!);
+      }
+      continue;
+    }
+    final canonical = journeyLineCanonicalKey(trimmed);
+    if (canonical != null) {
+      final canonicalOption = journeyLineOptionForKey(canonical);
+      if (canonicalOption?.bundleLineId != null) {
+        wire.add(canonicalOption!.bundleLineId!);
+        continue;
+      }
+    }
+    wire.add(trimmed);
+  }
+  final result = wire.toList()..sort();
+  return List<String>.unmodifiable(result);
 }
