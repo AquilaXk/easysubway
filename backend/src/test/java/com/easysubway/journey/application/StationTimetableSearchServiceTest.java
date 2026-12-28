@@ -1283,6 +1283,56 @@ class StationTimetableSearchServiceTest {
 		assertThat(index.hasHolidayCalendarAddition(regular)).isFalse();
 	}
 
+	@Test
+	void passThroughStopsAreExcludedFromNextStoppingStationAndSkippedStationDepartures() {
+		RouteTimetable timetable = new RouteTimetable(
+			List.of(calendar()), List.of(),
+			List.of(new TransitRoute("route-9", "line-9", "9", "9호선", "", "Asia/Seoul")),
+			List.of(
+				new TransitTrip("exp-1", "route-9", "weekday", "종착", "", "SUBWAY", "EXPRESS", null, 0),
+				new TransitTrip("loc-1", "route-9", "weekday", "종착", "", "SUBWAY", "LOCAL", null, 0)),
+			List.of(
+				new TransitStopTime("exp-1", 1, "station-a", "line-9", 28_800, 28_800, 0, 0),
+				new TransitStopTime("exp-1", 2, "station-skip", "line-9", 28_920, 28_920, 1, 1),
+				new TransitStopTime("exp-1", 3, "station-c", "line-9", 29_100, 29_100, 0, 0),
+				new TransitStopTime("exp-1", 4, "station-term", "line-9", 29_400, 29_400, 0, 0),
+				new TransitStopTime("exp-1", 5, "station-depot", "line-9", 29_600, 29_600, 1, 1),
+				new TransitStopTime("loc-1", 1, "station-a", "line-9", 28_860, 28_860, 0, 0),
+				new TransitStopTime("loc-1", 2, "station-skip", "line-9", 29_040, 29_040, 0, 0),
+				new TransitStopTime("loc-1", 3, "station-c", "line-9", 29_220, 29_220, 0, 0),
+				new TransitStopTime("loc-1", 4, "station-term", "line-9", 29_520, 29_520, 0, 0)),
+			List.of(), List.of(), null, RouteAccessData.empty());
+		Set<StationLine> canonical = Set.of(
+			new StationLine("station-a", "line-9"),
+			new StationLine("station-skip", "line-9"));
+		StationTimetableSearchService searchService = service(snapshot(timetable, NOW.plusSeconds(60), canonical));
+
+		var atServed = searchService.search(new SearchRequest(
+			"station-a", "line-9", new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))));
+		assertThat(atServed.directionGroups())
+			.extracting(StationTimetableSearchService.DirectionGroup::nextStationId)
+			.containsExactly("station-c", "station-skip");
+		assertThat(atServed.directionGroups().getFirst().departures()).singleElement().satisfies(dep -> {
+			assertThat(dep.servicePattern()).isEqualTo("EXPRESS");
+			assertThat(dep.nextStationId()).isEqualTo("station-c");
+			assertThat(dep.terminalStationId()).isEqualTo("station-term");
+		});
+		assertThat(atServed.directionGroups().getLast().departures()).singleElement().satisfies(dep -> {
+			assertThat(dep.servicePattern()).isEqualTo("LOCAL");
+			assertThat(dep.nextStationId()).isEqualTo("station-skip");
+			assertThat(dep.terminalStationId()).isEqualTo("station-term");
+		});
+
+		var atSkipped = searchService.search(new SearchRequest(
+			"station-skip", "line-9", new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"))));
+		assertThat(atSkipped.directionGroups()).singleElement().satisfies(group -> {
+			assertThat(group.nextStationId()).isEqualTo("station-c");
+			assertThat(group.departures())
+				.extracting(StationTimetableSearchService.Departure::servicePattern)
+				.containsExactly("LOCAL");
+		});
+	}
+
 	private static RouteTimetable timetable() { return timetable(List.of(calendar()), List.of(), List.of(), List.of()); }
 	private static RouteTimetable timetable(
 		List<ServiceCalendar> calendars, List<ServiceCalendarDate> dates, List<TransitFrequency> frequencies, List<TransitTrip> extraTrips

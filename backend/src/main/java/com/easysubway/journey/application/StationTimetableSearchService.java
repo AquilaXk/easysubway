@@ -120,12 +120,14 @@ public final class StationTimetableSearchService {
 				throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			}
 			// 방향은 이 역 다음에 서는 역(다음 정차역)으로 묶는다. 종착역(headsign)으로 묶으면 2호선처럼 양방향이 같은
-			// 종착역을 쓰는 노선에서 방향이 섞인다. 원천의 방면 이름은 값이 있을 때만 그대로 싣는다.
+			// 종착역을 쓰는 노선에서 방향이 섞인다. 급행 미정차 통과 행(pickup=1, dropOff=1)은 다음 정차역·종착역에서 제외한다.
+			// 원천의 방면 이름은 값이 있을 때만 그대로 싣는다.
 			List<TransitStopTime> tripStops = index.stopsOfTrip(stop.tripId());
 			if (!tripStops.contains(stop)) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			TransitStopTime nextStop = null;
 			TransitStopTime terminalStop = null;
 			for (TransitStopTime candidate : tripStops) {
+				if (isPassThroughStop(candidate)) continue;
 				if (candidate.stopSequence() > stop.stopSequence()
 					&& (nextStop == null || candidate.stopSequence() < nextStop.stopSequence())) nextStop = candidate;
 				if (terminalStop == null || candidate.stopSequence() > terminalStop.stopSequence()) terminalStop = candidate;
@@ -175,6 +177,10 @@ public final class StationTimetableSearchService {
 	// route.lineId(경춘선)가 다르므로 ITX_CHEONGCHUN에 한해 비공백 route.lineId를 허용한다.
 	private static boolean isCrossLineItxStop(TransitTrip trip, TransitRoute route) {
 		return ITX_CHEONGCHUN_SERVICE_CLASS.equals(trip.serviceClass()) && text(route.lineId());
+	}
+
+	private static boolean isPassThroughStop(TransitStopTime stop) {
+		return stop.pickupType() == 1 && stop.dropOffType() == 1;
 	}
 
 	private static int nextFrequencyBase(int base, int headwaySeconds) {
