@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="apps/mobile/assets/branding/app_icon/app_icon.png" alt="쉬운 지하철 앱 아이콘" width="128" height="128">
+
 # 쉬운 지하철
 
 ## 빠른 길보다, 갈 수 있는 길.

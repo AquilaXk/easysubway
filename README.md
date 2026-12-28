@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="apps/mobile/assets/branding/app_icon/app_icon.png" alt="EasySubway app icon" width="128" height="128">
+
 # EasySubway
 
 ## The route you can take, over the fastest path.
