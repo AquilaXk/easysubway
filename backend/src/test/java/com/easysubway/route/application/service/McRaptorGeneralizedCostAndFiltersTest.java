@@ -796,7 +796,12 @@ class McRaptorGeneralizedCostAndFiltersTest {
 			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
 		var rt = new RouteTimetable(
 			List.of(weekdayCalendar(), inactiveCal),
-			List.of(),
+			List.of(
+				new com.easysubway.route.application.port.out.LoadRouteTimetablePort.ServiceCalendarDate(
+					"svc-wk", LocalDate.of(2026, 9, 3), 1),
+				new com.easysubway.route.application.port.out.LoadRouteTimetablePort.ServiceCalendarDate(
+					"svc-unreferenced", LocalDate.of(2026, 9, 2), 1)
+			),
 			List.of(
 				new TransitRoute("r-1", "line-1", "1", "Line 1", "up", "Asia/Seoul"),
 				new TransitRoute("r-exp-1", "line-exp-1", "E1", "Exp 1", "up", "Asia/Seoul"),
