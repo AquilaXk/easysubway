@@ -866,6 +866,17 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 
 		// 검증 거리를 요구하지 않는 입력은 기준 시간 배율을 쓴다.
 		assertThat(RouteTimetableRaptorPlanner.journeyTransferSeconds(inUnverified, 60, 100)).isGreaterThan(0);
+
+		var request = new JourneyRequest(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", ORIGIN, DESTINATION, new JourneyRequest.Departure.Now(),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.SLOW,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.NONE,
+			1, 2, () -> false);
+		// 기존 요청 기반 3인자 오버로드와 프로필 기반 4인자 오버로드는 비실측 환승 규칙으로 위임한다.
+		assertThat(RouteTimetableRaptorPlanner.verifiedTransferSeconds(request, 60, 100)).isEqualTo(163);
+		assertThat(RouteTimetableRaptorPlanner.verifiedTransferSeconds(
+			60, 100, 3_500, com.easysubway.route.domain.ProfileWalkTimeCalculator.MobilityPreset.STEP_FREE))
+			.isEqualTo(163);
 	}
 
 	private static long durationMinutes(JourneyItinerary itinerary) {

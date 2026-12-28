@@ -136,6 +136,13 @@ class ProfileWalkTimeCalculatorTest {
 		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(300, 0, false, 4_500, MobilityPreset.STANDARD, false))
 			.isEqualTo(300);
 
+		// 실측 우선이어도 실측 시간이 0이면 거리 규칙으로 계산한다.
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(0, 100, true, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(80);
+		// 실측 우선에 거리가 없으면 거리 항 0과 실측 시간 중 큰 값(실측 시간)을 쓴다.
+		assertThat(ProfileWalkTimeCalculator.verifiedTransferSeconds(300, 0, true, 4_500, MobilityPreset.STANDARD, false))
+			.isEqualTo(300);
+
 		assertThatThrownBy(() -> ProfileWalkTimeCalculator.verifiedTransferSeconds(-1, 100, true, 4_500, MobilityPreset.STANDARD, false))
 			.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> ProfileWalkTimeCalculator.verifiedTransferSeconds(100, -1, true, 4_500, MobilityPreset.STANDARD, false))

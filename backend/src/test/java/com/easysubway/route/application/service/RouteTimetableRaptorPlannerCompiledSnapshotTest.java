@@ -47,6 +47,19 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 	}
 
 	@Test
+	@DisplayName("departuresByStation 이중 검사 잠금 재진입은 이미 게시한 스냅샷을 그대로 반환한다")
+	void departuresByStationDoubleCheckedLockReentryReturnsPublishedSnapshot() throws Exception {
+		var compiled = planner.compile(frequencyTimetable());
+		compiled.stationDepartures("station-a");
+		var init = RaptorCompiledTimetable.class.getDeclaredMethod("initDeparturesByStation");
+		init.setAccessible(true);
+		var first = init.invoke(compiled);
+		var second = init.invoke(compiled);
+		assertThat(first).isNotNull();
+		assertThat(second).isSameAs(first);
+	}
+
+	@Test
 	@DisplayName("active pattern trip boundary preserves scheduled, frequency, and 24:xx time order")
 	void exposesNondecreasingCanonicalActivePatternTripsAcrossServiceDayTimes() {
 		var compiled = planner.compile(overnightFrequencyTimetable());
