@@ -2071,6 +2071,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Elevator and lift faults or checks at favorite stations';
 
   @override
+  String get notificationServiceDisruptionTitle => 'Service alerts';
+
+  @override
+  String get notificationServiceDisruptionSubtitle =>
+      'Suspensions, delays, and protests on favorite stations and lines';
+
+  @override
+  String get serviceDisruptionAlertChannelName => 'Service alerts';
+
+  @override
+  String get serviceDisruptionAlertChannelDescription =>
+      'Alerts for service suspensions, delays, and protests on favorite stations and lines';
+
+  @override
   String get notificationRouteFacilityTitle => 'Route facility alerts';
 
   @override

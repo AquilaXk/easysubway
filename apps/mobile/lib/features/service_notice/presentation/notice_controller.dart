@@ -11,9 +11,11 @@ import '../domain/service_notice.dart';
 /// 트리거에서만 호출된다. 배너 닫기는 세션 동안만 유지한다(다음 조회에서 여전히
 /// 활성이면 목록에는 남지만 배너는 사용자가 닫은 채로 둔다).
 class NoticeController extends ChangeNotifier {
-  NoticeController({required this.repository});
+  NoticeController({required this.repository, this.onActiveNoticesRefreshed});
 
   final NoticeRepository repository;
+  final Future<void> Function(List<ServiceNotice> notices)?
+  onActiveNoticesRefreshed;
 
   ActiveNoticesResult? _result;
   bool _loading = false;
@@ -54,6 +56,14 @@ class NoticeController extends ChangeNotifier {
     try {
       final result = await repository.activeNotices();
       _result = result;
+      final onRefreshed = onActiveNoticesRefreshed;
+      if (onRefreshed != null && result.notices.isNotEmpty) {
+        try {
+          await onRefreshed(result.notices);
+        } catch (error, stackTrace) {
+          appLog.w('운행 알림 발송 처리 실패', error: error, stackTrace: stackTrace);
+        }
+      }
     } catch (error, stackTrace) {
       appLog.w('운행 공지 조회 실패', error: error, stackTrace: stackTrace);
       _result = const ActiveNoticesResult.unavailable();

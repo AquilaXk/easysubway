@@ -34,9 +34,7 @@ class _NotificationSettingsScreenState
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
     };
-    if (!_isLocalOnlyRepository) {
-      unawaited(_controller.load());
-    }
+    unawaited(_controller.load());
   }
 
   @override
@@ -62,53 +60,56 @@ class _NotificationSettingsScreenState
         dividerKey: const Key('notificationSettingsHeaderDivider'),
       ),
       body: SafeArea(
-        child: _isLocalOnlyRepository
-            ? _NotificationLocalOnlyContent(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final state = _controller.state;
+            final settings = state.settings;
+            if (state.status == NotificationSettingsStatus.failure &&
+                settings == null) {
+              return _NotificationSettingsFailure(
+                message: state.message,
+                onRetry: _controller.load,
+              );
+            }
+            if (settings == null) {
+              return const _NotificationSettingsLoading();
+            }
+            if (_isLocalOnlyRepository) {
+              return _NotificationLocalOnlyContent(
+                state: state,
                 notificationPermissionProvider:
                     widget.notificationPermissionProvider,
                 isRequestingNotificationPermission:
                     _isRequestingNotificationPermission,
                 notificationPermissionMessage: _notificationPermissionMessage,
                 onRequestNotificationPermission: _requestNotificationPermission,
-              )
-            : AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  final state = _controller.state;
-                  final settings = state.settings;
-                  if (state.status == NotificationSettingsStatus.failure &&
-                      settings == null) {
-                    return _NotificationSettingsFailure(
-                      message: state.message,
-                      onRetry: _controller.load,
-                    );
-                  }
-                  if (settings == null) {
-                    return const _NotificationSettingsLoading();
-                  }
-                  return _NotificationSettingsContent(
-                    state: state,
-                    notificationPermissionProvider:
-                        widget.notificationPermissionProvider,
-                    isRequestingNotificationPermission:
-                        _isRequestingNotificationPermission,
-                    notificationPermissionMessage:
-                        _notificationPermissionMessage,
-                    onRequestNotificationPermission:
-                        _requestNotificationPermission,
-                    onMasterPushAlertsChanged:
-                        _controller.updateMasterPushAlerts,
-                    isMasterPushAlertsEnabled: _controller
-                        .isMasterPushAlertsEnabled(settings),
-                    onFavoriteStationFacilityAlertsChanged:
-                        _controller.updateFavoriteStationFacilityAlerts,
-                    onFavoriteRouteFacilityAlertsChanged:
-                        _controller.updateFavoriteRouteFacilityAlerts,
-                    onDataQualityAlertsChanged:
-                        _controller.updateDataQualityAlerts,
-                  );
-                },
+                onServiceDisruptionAlertsChanged:
+                    _controller.updateServiceDisruptionAlerts,
+              );
+            }
+            return _NotificationSettingsContent(
+              state: state,
+              notificationPermissionProvider:
+                  widget.notificationPermissionProvider,
+              isRequestingNotificationPermission:
+                  _isRequestingNotificationPermission,
+              notificationPermissionMessage: _notificationPermissionMessage,
+              onRequestNotificationPermission: _requestNotificationPermission,
+              onMasterPushAlertsChanged: _controller.updateMasterPushAlerts,
+              isMasterPushAlertsEnabled: _controller.isMasterPushAlertsEnabled(
+                settings,
               ),
+              onServiceDisruptionAlertsChanged:
+                  _controller.updateServiceDisruptionAlerts,
+              onFavoriteStationFacilityAlertsChanged:
+                  _controller.updateFavoriteStationFacilityAlerts,
+              onFavoriteRouteFacilityAlertsChanged:
+                  _controller.updateFavoriteRouteFacilityAlerts,
+              onDataQualityAlertsChanged: _controller.updateDataQualityAlerts,
+            );
+          },
+        ),
       ),
     );
   }
@@ -190,69 +191,115 @@ class _NotificationSettingsScreenState
 
 class _NotificationLocalOnlyContent extends StatelessWidget {
   const _NotificationLocalOnlyContent({
+    required this.state,
     required this.notificationPermissionProvider,
     required this.isRequestingNotificationPermission,
     required this.notificationPermissionMessage,
     required this.onRequestNotificationPermission,
+    required this.onServiceDisruptionAlertsChanged,
   });
 
+  final NotificationSettingsState state;
   final NotificationPermissionProvider? notificationPermissionProvider;
   final bool isRequestingNotificationPermission;
   final String notificationPermissionMessage;
   final VoidCallback onRequestNotificationPermission;
+  final ValueChanged<bool> onServiceDisruptionAlertsChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = EasySubwayPalette.of(context);
-    return ListView(
-      padding: _notificationSettingsContentPadding,
+    final settings = state.settings!;
+    final isSaving = state.isSaving;
+    return Stack(
       children: [
-        if (notificationPermissionProvider != null)
-          _NotificationPermissionSection(
-            isRequestingNotificationPermission:
-                isRequestingNotificationPermission,
-            notificationPermissionMessage: notificationPermissionMessage,
-            onRequestNotificationPermission: onRequestNotificationPermission,
-          ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: EasySubwaySpacing.lg),
-          child: DecoratedBox(
-            key: const Key('notificationSettingsLocalOnlyNotice'),
-            decoration: ShapeDecoration(
-              color: palette.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(EasySubwayRadius.card),
-                side: BorderSide(color: palette.line),
+        ListView(
+          padding: _notificationSettingsContentPadding,
+          children: [
+            if (notificationPermissionProvider != null)
+              _NotificationPermissionSection(
+                isRequestingNotificationPermission:
+                    isRequestingNotificationPermission,
+                notificationPermissionMessage: notificationPermissionMessage,
+                onRequestNotificationPermission:
+                    onRequestNotificationPermission,
+              ),
+            if (state.message.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: _NotificationSettingsMessage(message: state.message),
+              ),
+            _NotificationSwitchGroup(
+              tiles: [
+                _NotificationSwitchTile(
+                  key: const Key('notificationSwitch-serviceDisruptionAlerts'),
+                  title: l10n.notificationServiceDisruptionTitle,
+                  subtitle: keepWordsWhole(
+                    l10n.notificationServiceDisruptionSubtitle,
+                  ),
+                  value: settings.serviceDisruptionAlerts,
+                  enabled: !isSaving,
+                  onChanged: onServiceDisruptionAlertsChanged,
+                ),
+              ],
+            ),
+            const SizedBox(height: EasySubwaySpacing.md),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: EasySubwaySpacing.lg,
+              ),
+              child: DecoratedBox(
+                key: const Key('notificationSettingsLocalOnlyNotice'),
+                decoration: ShapeDecoration(
+                  color: palette.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(EasySubwayRadius.card),
+                    side: BorderSide(color: palette.line),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(EasySubwaySpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.notificationSettingsLocalOnlyNoticeTitle,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: EasySubwayFontWeight.emphasis,
+                              color: palette.text,
+                            ),
+                      ),
+                      const SizedBox(height: EasySubwaySpacing.xs),
+                      Text(
+                        keepWordsWhole(
+                          l10n.notificationSettingsLocalOnlyNoticeBody,
+                        ),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: palette.secondaryText,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(EasySubwaySpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.notificationSettingsLocalOnlyNoticeTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: EasySubwayFontWeight.emphasis,
-                      color: palette.text,
-                    ),
-                  ),
-                  const SizedBox(height: EasySubwaySpacing.xs),
-                  Text(
-                    keepWordsWhole(
-                      l10n.notificationSettingsLocalOnlyNoticeBody,
-                    ),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.secondaryText,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          ],
         ),
+        if (isSaving)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Semantics(
+              key: const Key('notificationSettingsSavingIndicator'),
+              liveRegion: true,
+              label: l10n.notificationSettingsSavingSemantics,
+              child: const LinearProgressIndicator(minHeight: 2),
+            ),
+          ),
       ],
     );
   }
@@ -267,6 +314,7 @@ class _NotificationSettingsContent extends StatelessWidget {
     required this.onRequestNotificationPermission,
     required this.onMasterPushAlertsChanged,
     required this.isMasterPushAlertsEnabled,
+    required this.onServiceDisruptionAlertsChanged,
     required this.onFavoriteStationFacilityAlertsChanged,
     required this.onFavoriteRouteFacilityAlertsChanged,
     required this.onDataQualityAlertsChanged,
@@ -279,6 +327,7 @@ class _NotificationSettingsContent extends StatelessWidget {
   final VoidCallback onRequestNotificationPermission;
   final ValueChanged<bool> onMasterPushAlertsChanged;
   final bool isMasterPushAlertsEnabled;
+  final ValueChanged<bool> onServiceDisruptionAlertsChanged;
   final ValueChanged<bool> onFavoriteStationFacilityAlertsChanged;
   final ValueChanged<bool> onFavoriteRouteFacilityAlertsChanged;
   final ValueChanged<bool> onDataQualityAlertsChanged;
@@ -322,6 +371,16 @@ class _NotificationSettingsContent extends StatelessWidget {
             SubwaySettingsSectionHeader(title: l10n.notificationSectionUsage),
             _NotificationSwitchGroup(
               tiles: [
+                _NotificationSwitchTile(
+                  key: const Key('notificationSwitch-serviceDisruptionAlerts'),
+                  title: l10n.notificationServiceDisruptionTitle,
+                  subtitle: keepWordsWhole(
+                    l10n.notificationServiceDisruptionSubtitle,
+                  ),
+                  value: settings.serviceDisruptionAlerts,
+                  enabled: subOptionsEnabled,
+                  onChanged: onServiceDisruptionAlertsChanged,
+                ),
                 _NotificationSwitchTile(
                   key: const Key(
                     'notificationSwitch-favoriteStationFacilityAlerts',

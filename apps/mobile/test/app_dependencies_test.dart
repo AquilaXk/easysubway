@@ -190,7 +190,7 @@ void main() {
   });
 
   test(
-    'enablePushNotifications가 false면 로컬 userDatabase가 있어도 알림 설정 저장소를 연결하지 않는다',
+    'enablePushNotifications가 false여도 userDatabase가 있으면 로컬 알림 설정과 운행 알림 발송기를 API 주소 없이 연결한다',
     () async {
       final catalogDatabase = CatalogDatabase.memory();
       final userDatabase = user_db.UserDatabase.memory();
@@ -213,7 +213,11 @@ void main() {
       addTearDown(() => dependencies.close(force: true));
 
       expect(apiBaseReads, 0);
-      expect(dependencies.notificationRepository, isNull);
+      expect(
+        dependencies.notificationRepository,
+        isA<DriftNotificationSettingsRepository>(),
+      );
+      expect(dependencies.serviceDisruptionAlertDispatcher, isNotNull);
       expect(dependencies.notificationPermissionProvider, isNull);
     },
   );

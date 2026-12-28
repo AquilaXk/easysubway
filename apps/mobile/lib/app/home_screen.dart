@@ -172,7 +172,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _noticeController = null;
     final noticeRepository = nextDependencies.noticeRepository;
     if (noticeRepository != null) {
-      final controller = NoticeController(repository: noticeRepository);
+      final alertDispatcher = nextDependencies.serviceDisruptionAlertDispatcher;
+      final controller = NoticeController(
+        repository: noticeRepository,
+        onActiveNoticesRefreshed: alertDispatcher?.processNotices,
+      );
       _noticeController = controller;
       // 앱 시작 시 최초 조회. 이후 조회는 포그라운드 복귀 트리거에서만 일어난다
       // (별도 폴링 주기를 신설하지 않는다).

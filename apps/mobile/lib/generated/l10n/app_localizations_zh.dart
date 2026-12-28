@@ -2010,6 +2010,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationStationFacilitySubtitle => '收藏车站的电梯、升降机故障或检修';
 
   @override
+  String get notificationServiceDisruptionTitle => '运行通知';
+
+  @override
+  String get notificationServiceDisruptionSubtitle => '收藏车站和线路的停运、延误、示威';
+
+  @override
+  String get serviceDisruptionAlertChannelName => '运行通知';
+
+  @override
+  String get serviceDisruptionAlertChannelDescription => '收藏车站和线路的停运、延误、示威通知';
+
+  @override
   String get notificationRouteFacilityTitle => '路线设施通知';
 
   @override

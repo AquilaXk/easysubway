@@ -271,6 +271,7 @@ void main() {
       'favoriteRouteFacilityAlerts': true,
       'reportStatusAlerts': true,
       'dataQualityAlerts': true,
+      'serviceDisruptionAlerts': false,
     });
     expect(savedSettings.favoriteRouteFacilityAlerts, isTrue);
     expect(savedSettings.dataQualityAlerts, isTrue);
@@ -373,6 +374,7 @@ void main() {
       expect(controller.state.settings?.favoriteRouteFacilityAlerts, isFalse);
       expect(controller.state.settings?.reportStatusAlerts, isTrue);
       expect(controller.state.settings?.dataQualityAlerts, isFalse);
+      expect(controller.state.settings?.serviceDisruptionAlerts, isFalse);
 
       await controller.save();
       expect(
@@ -385,6 +387,7 @@ void main() {
       );
       expect(repository.savedSettings.single.reportStatusAlerts, isTrue);
       expect(repository.savedSettings.single.dataQualityAlerts, isFalse);
+      expect(repository.savedSettings.single.serviceDisruptionAlerts, isFalse);
     },
   );
 
@@ -414,6 +417,7 @@ void main() {
     final controller = NotificationSettingsController(repository: repository);
 
     await controller.load();
+    controller.updateServiceDisruptionAlerts(true);
     controller.updateFavoriteStationFacilityAlerts(false);
     controller.updateFavoriteRouteFacilityAlerts(true);
     controller.updateDataQualityAlerts(false);
@@ -422,6 +426,7 @@ void main() {
       controller.isMasterPushAlertsEnabled(controller.state.settings!),
       isFalse,
     );
+    expect(controller.state.settings?.serviceDisruptionAlerts, isFalse);
     expect(controller.state.settings?.favoriteStationFacilityAlerts, isFalse);
     expect(controller.state.settings?.favoriteRouteFacilityAlerts, isFalse);
     expect(controller.state.settings?.dataQualityAlerts, isFalse);
@@ -431,12 +436,14 @@ void main() {
       controller.isMasterPushAlertsEnabled(controller.state.settings!),
       isTrue,
     );
+    expect(controller.state.settings?.serviceDisruptionAlerts, isTrue);
     expect(controller.state.settings?.favoriteStationFacilityAlerts, isFalse);
     expect(controller.state.settings?.favoriteRouteFacilityAlerts, isTrue);
     expect(controller.state.settings?.dataQualityAlerts, isFalse);
 
     final emptyRepo = FakeNotificationSettingsRepository();
     emptyRepo.settings = emptyRepo.settings.copyWith(
+      serviceDisruptionAlerts: false,
       favoriteStationFacilityAlerts: false,
       favoriteRouteFacilityAlerts: false,
       dataQualityAlerts: false,
@@ -452,6 +459,7 @@ void main() {
     );
 
     emptyController.updateMasterPushAlerts(true);
+    expect(emptyController.state.settings?.serviceDisruptionAlerts, isTrue);
     expect(
       emptyController.state.settings?.favoriteStationFacilityAlerts,
       isTrue,
@@ -483,11 +491,16 @@ void main() {
 
     // 3. 모두 false
     final s3 = controller.state.settings!.copyWith(
+      serviceDisruptionAlerts: false,
       favoriteStationFacilityAlerts: false,
       favoriteRouteFacilityAlerts: false,
       dataQualityAlerts: false,
     );
     expect(controller.isMasterPushAlertsEnabled(s3), isFalse);
+
+    // 3-1. 운행 알림만 true
+    final s4 = s3.copyWith(serviceDisruptionAlerts: true);
+    expect(controller.isMasterPushAlertsEnabled(s4), isTrue);
 
     controller.updateReportStatusAlerts(false);
     expect(controller.state.settings?.reportStatusAlerts, isFalse);

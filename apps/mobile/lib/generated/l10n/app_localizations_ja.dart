@@ -2023,6 +2023,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get notificationStationFacilitySubtitle => 'お気に入り駅のエレベーター・リフトの故障・点検';
 
   @override
+  String get notificationServiceDisruptionTitle => '運行通知';
+
+  @override
+  String get notificationServiceDisruptionSubtitle => 'お気に入り駅・路線の運転見合わせ・遅延・デモ';
+
+  @override
+  String get serviceDisruptionAlertChannelName => '運行通知';
+
+  @override
+  String get serviceDisruptionAlertChannelDescription =>
+      'お気に入り駅・路線の運転見合わせ・遅延・デモ通知';
+
+  @override
   String get notificationRouteFacilityTitle => '経路施設通知';
 
   @override

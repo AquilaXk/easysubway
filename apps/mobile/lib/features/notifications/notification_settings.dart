@@ -427,6 +427,7 @@ class NotificationSettings {
     required this.favoriteRouteFacilityAlerts,
     required this.reportStatusAlerts,
     required this.dataQualityAlerts,
+    this.serviceDisruptionAlerts = false,
     required this.updatedAt,
   });
 
@@ -445,6 +446,10 @@ class NotificationSettings {
           ? json['reportStatusAlerts']! as bool
           : true,
       dataQualityAlerts: _requiredBool(json, 'dataQualityAlerts'),
+      // 기존 저장본(필드 부재)은 명시적 동의 전까지 꺼짐(false)으로 마이그레이션한다.
+      serviceDisruptionAlerts: json['serviceDisruptionAlerts'] is bool
+          ? json['serviceDisruptionAlerts']! as bool
+          : false,
       updatedAt: _requiredString(json, 'updatedAt'),
     );
   }
@@ -454,6 +459,7 @@ class NotificationSettings {
   final bool favoriteRouteFacilityAlerts;
   final bool reportStatusAlerts;
   final bool dataQualityAlerts;
+  final bool serviceDisruptionAlerts;
   final String updatedAt;
 
   Map<String, Object?> toRequestJson() => toJson();
@@ -465,6 +471,7 @@ class NotificationSettings {
       'favoriteRouteFacilityAlerts': favoriteRouteFacilityAlerts,
       'reportStatusAlerts': reportStatusAlerts,
       'dataQualityAlerts': dataQualityAlerts,
+      'serviceDisruptionAlerts': serviceDisruptionAlerts,
     };
   }
 
@@ -474,6 +481,7 @@ class NotificationSettings {
     bool? favoriteRouteFacilityAlerts,
     bool? reportStatusAlerts,
     bool? dataQualityAlerts,
+    bool? serviceDisruptionAlerts,
     String? updatedAt,
   }) {
     return NotificationSettings(
@@ -484,6 +492,8 @@ class NotificationSettings {
           favoriteRouteFacilityAlerts ?? this.favoriteRouteFacilityAlerts,
       reportStatusAlerts: reportStatusAlerts ?? this.reportStatusAlerts,
       dataQualityAlerts: dataQualityAlerts ?? this.dataQualityAlerts,
+      serviceDisruptionAlerts:
+          serviceDisruptionAlerts ?? this.serviceDisruptionAlerts,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }

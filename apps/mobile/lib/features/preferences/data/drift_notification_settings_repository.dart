@@ -65,6 +65,7 @@ class DriftNotificationSettingsRepository
       favoriteRouteFacilityAlerts: false,
       reportStatusAlerts: false,
       dataQualityAlerts: false,
+      serviceDisruptionAlerts: false,
       updatedAt: DateTime.fromMillisecondsSinceEpoch(
         0,
         isUtc: true,

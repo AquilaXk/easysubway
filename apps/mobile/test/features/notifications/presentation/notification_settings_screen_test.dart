@@ -83,6 +83,15 @@ void main() {
 
       // 섹션 1: 이용 및 시설 알림
       expect(find.text('이용 및 시설 알림'), findsOneWidget);
+      expect(find.text('운행 알림'), findsOneWidget);
+      expect(
+        find.text(keepWordsWhole('즐겨찾는 역·노선의 운행 중단·지연·시위')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+        findsOneWidget,
+      );
       expect(find.text('역 시설 알림'), findsOneWidget);
       expect(
         find.text(keepWordsWhole('즐겨찾는 역의 승강기·리프트 고장·점검')),
@@ -128,6 +137,7 @@ void main() {
 
       // 시맨틱 레이블 호환성 확인
       expect(find.bySemanticsLabel('푸시 알림 받기 켜짐'), findsOneWidget);
+      expect(find.bySemanticsLabel('운행 알림 꺼짐'), findsOneWidget);
       expect(find.bySemanticsLabel('역 시설 알림 켜짐'), findsOneWidget);
       expect(find.bySemanticsLabel('경로 시설 알림 꺼짐'), findsOneWidget);
       expect(find.bySemanticsLabel('제보 진행 알림 켜짐'), findsNothing);
@@ -158,6 +168,14 @@ void main() {
     expect(find.bySemanticsLabel('푸시 알림 받기 꺼짐'), findsOneWidget);
 
     // 하위 스위치들이 비활성화(disabled)되었는지 확인
+    final serviceSwitch = tester.widget<Switch>(
+      find.descendant(
+        of: find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+        matching: find.byType(Switch),
+      ),
+    );
+    expect(serviceSwitch.onChanged, isNull);
+
     final stationSwitch = tester.widget<Switch>(
       find.descendant(
         of: find.byKey(
@@ -183,6 +201,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.savedHistory, isNotEmpty);
+    expect(repository.savedHistory.last.serviceDisruptionAlerts, isFalse);
     expect(repository.savedHistory.last.favoriteStationFacilityAlerts, isFalse);
     expect(repository.savedHistory.last.favoriteRouteFacilityAlerts, isFalse);
     expect(repository.savedHistory.last.reportStatusAlerts, isTrue);
@@ -369,59 +388,86 @@ void main() {
     });
   });
 
-  testWidgets('운영 기본 빌드 구성(enablePushNotifications=false)에서는 알림 설정 진입을 숨긴다', (
-    tester,
-  ) async {
-    final catalogDatabase = CatalogDatabase.memory();
-    final userDatabase = user_db.UserDatabase.memory();
-    addTearDown(() async {
-      await catalogDatabase.close();
-      await userDatabase.close();
-    });
-    await catalogDatabase.seedBaselineIfEmpty();
+  testWidgets(
+    '운영 기본 빌드 구성(enablePushNotifications=false)은 로컬 운행 알림 설정 진입을 열고 원격 푸시 토글은 숨긴다',
+    (tester) async {
+      final catalogDatabase = CatalogDatabase.memory();
+      final userDatabase = user_db.UserDatabase.memory();
+      addTearDown(() async {
+        await catalogDatabase.close();
+        await userDatabase.close();
+      });
+      await catalogDatabase.seedBaselineIfEmpty();
 
-    final dependencies = AppDependencies.resolve(
-      catalogDatabase: catalogDatabase,
-      userDatabase: userDatabase,
-      apiBaseUri: () => null,
-      enablePushNotifications: false,
-    );
-    addTearDown(() => dependencies.close(force: true));
+      final dependencies = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        userDatabase: userDatabase,
+        apiBaseUri: () => null,
+        enablePushNotifications: false,
+      );
+      addTearDown(() => dependencies.close(force: true));
 
-    expect(dependencies.notificationRepository, isNull);
-    expect(dependencies.notificationPermissionProvider, isNull);
+      expect(
+        dependencies.notificationRepository,
+        isA<LocalOnlyNotificationSettingsRepository>(),
+      );
+      expect(dependencies.serviceDisruptionAlertDispatcher, isNotNull);
+      expect(dependencies.notificationPermissionProvider, isNull);
 
-    await tester.pumpWidget(
-      _wrap(
-        AppSettingsScreen(
-          currentPreset: MobilityPreset.standard,
-          viewPreferences: const OnboardingViewPreferences.defaults(),
-          notificationRepository: dependencies.notificationRepository,
-          notificationPermissionProvider:
-              dependencies.notificationPermissionProvider,
-          onViewPreferencesChanged: (_) async {},
-          onOpenMobilityProfile: () async => null,
-          onOpenSupportAccess: () {},
-          onOpenInquiry: () {},
-          onOpenServiceInfo: () {},
-          onOpenMyReports: () {},
+      await tester.pumpWidget(
+        _wrap(
+          AppSettingsScreen(
+            currentPreset: MobilityPreset.standard,
+            viewPreferences: const OnboardingViewPreferences.defaults(),
+            notificationRepository: dependencies.notificationRepository,
+            notificationPermissionProvider:
+                dependencies.notificationPermissionProvider,
+            onViewPreferencesChanged: (_) async {},
+            onOpenMobilityProfile: () async => null,
+            onOpenSupportAccess: () {},
+            onOpenInquiry: () {},
+            onOpenServiceInfo: () {},
+            onOpenMyReports: () {},
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('settingsSection-activity')),
-      160,
-    );
-    await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('notificationSettingsButton')),
+        160,
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('settingsSection-notification')), findsNothing);
-    expect(find.byKey(const Key('notificationSettingsButton')), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      expect(
+        find.byKey(const Key('settingsSection-notification')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('notificationSettingsButton')),
+        findsOneWidget,
+      );
 
-  testWidgets('로컬 전용 알림 저장소에서는 소비처 없는 원격 푸시 스위치를 숨기고 기기 알림 안내를 표시한다', (
+      await tester.tap(find.byKey(const Key('notificationSettingsButton')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('notificationSettingsLocalOnlyNotice')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('notificationSwitch-masterPushAlerts')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('로컬 전용 알림 저장소는 원격 푸시 스위치를 숨기고 운행 알림 토글 저장·복원과 기기 알림 안내를 표시한다', (
     tester,
   ) async {
     final userDatabase = user_db.UserDatabase.memory();
@@ -448,6 +494,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
+      find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+      findsOneWidget,
+    );
+    expect(find.text('운행 알림'), findsOneWidget);
+    expect(find.text(keepWordsWhole('즐겨찾는 역·노선의 운행 중단·지연·시위')), findsOneWidget);
+    expect(find.bySemanticsLabel('운행 알림 꺼짐'), findsOneWidget);
+    expect(
       find.byKey(const Key('notificationSettingsLocalOnlyNotice')),
       findsOneWidget,
     );
@@ -472,6 +525,39 @@ void main() {
       find.byKey(const Key('notificationPermissionButton')),
       findsOneWidget,
     );
+
+    // 운행 알림 토글 켜기 -> 디바운스 후 저장
+    await tester.tap(
+      find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('운행 알림 켜짐'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    expect(
+      (await localRepository.getNotificationSettings()).serviceDisruptionAlerts,
+      isTrue,
+    );
+
+    // 화면 재생성 시 저장된 운행 알림 상태를 그대로 복원한다
+    await tester.pumpWidget(
+      _wrap(
+        NotificationSettingsScreen(
+          key: const ValueKey('reopened'),
+          repository: localRepository,
+          notificationPermissionProvider:
+              _ScriptedNotificationPermissionProvider(
+                onRequest: () async {
+                  permissionRequested += 1;
+                  return NotificationPermissionStatus.granted;
+                },
+              ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('운행 알림 켜짐'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('notificationPermissionButton')));
     await tester.pumpAndSettle();

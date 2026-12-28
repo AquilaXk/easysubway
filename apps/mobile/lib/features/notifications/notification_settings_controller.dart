@@ -24,7 +24,8 @@ class NotificationSettingsController extends ChangeNotifier {
   }
 
   static bool _hasAnyActivePushAlerts(NotificationSettings settings) {
-    return settings.favoriteStationFacilityAlerts ||
+    return settings.serviceDisruptionAlerts ||
+        settings.favoriteStationFacilityAlerts ||
         settings.favoriteRouteFacilityAlerts ||
         settings.dataQualityAlerts;
   }
@@ -43,6 +44,7 @@ class NotificationSettingsController extends ChangeNotifier {
         NotificationSettingsState(
           status: NotificationSettingsStatus.ready,
           settings: settings.copyWith(
+            serviceDisruptionAlerts: false,
             favoriteStationFacilityAlerts: false,
             favoriteRouteFacilityAlerts: false,
             dataQualityAlerts: false,
@@ -54,12 +56,14 @@ class NotificationSettingsController extends ChangeNotifier {
       final nextSettings =
           (restored != null && _hasAnyActivePushAlerts(restored))
           ? settings.copyWith(
+              serviceDisruptionAlerts: restored.serviceDisruptionAlerts,
               favoriteStationFacilityAlerts:
                   restored.favoriteStationFacilityAlerts,
               favoriteRouteFacilityAlerts: restored.favoriteRouteFacilityAlerts,
               dataQualityAlerts: restored.dataQualityAlerts,
             )
           : settings.copyWith(
+              serviceDisruptionAlerts: true,
               favoriteStationFacilityAlerts: true,
               favoriteRouteFacilityAlerts: true,
               dataQualityAlerts: true,
@@ -98,6 +102,13 @@ class NotificationSettingsController extends ChangeNotifier {
       );
       _emitFailure(_notificationSettingsLoadErrorMessage(l10n));
     }
+  }
+
+  void updateServiceDisruptionAlerts(bool value) {
+    _masterPushAlertsOverride ??= true;
+    _updateSettings(
+      (settings) => settings.copyWith(serviceDisruptionAlerts: value),
+    );
   }
 
   void updateFavoriteStationFacilityAlerts(bool value) {
@@ -186,6 +197,7 @@ class NotificationSettingsController extends ChangeNotifier {
     }
     if (!isMasterPushAlertsEnabled(settings)) {
       settings = settings.copyWith(
+        serviceDisruptionAlerts: false,
         favoriteStationFacilityAlerts: false,
         favoriteRouteFacilityAlerts: false,
         dataQualityAlerts: false,

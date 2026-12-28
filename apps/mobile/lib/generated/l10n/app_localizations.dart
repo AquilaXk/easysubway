@@ -3421,6 +3421,30 @@ abstract class AppLocalizations {
   /// **'즐겨찾는 역의 승강기·리프트 고장·점검'**
   String get notificationStationFacilitySubtitle;
 
+  /// No description provided for @notificationServiceDisruptionTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'운행 알림'**
+  String get notificationServiceDisruptionTitle;
+
+  /// No description provided for @notificationServiceDisruptionSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾는 역·노선의 운행 중단·지연·시위'**
+  String get notificationServiceDisruptionSubtitle;
+
+  /// No description provided for @serviceDisruptionAlertChannelName.
+  ///
+  /// In ko, this message translates to:
+  /// **'운행 알림'**
+  String get serviceDisruptionAlertChannelName;
+
+  /// No description provided for @serviceDisruptionAlertChannelDescription.
+  ///
+  /// In ko, this message translates to:
+  /// **'즐겨찾는 역·노선의 운행 중단·지연·시위 알림'**
+  String get serviceDisruptionAlertChannelDescription;
+
   /// No description provided for @notificationRouteFacilityTitle.
   ///
   /// In ko, this message translates to:

@@ -2,11 +2,14 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/database/user/user_database.dart'
+    as user_db;
 import 'package:easysubway_mobile/features/favorites/favorite_facility.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_menu_panel.dart';
 import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
 import 'package:easysubway_mobile/features/onboarding/onboarding.dart';
+import 'package:easysubway_mobile/features/preferences/data/drift_notification_settings_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -257,6 +260,71 @@ void main() {
       tester,
       settingsScreenshotKey,
       '/tmp/screenshot_notification_settings_disabled.png',
+    );
+  });
+
+  testWidgets('알림 설정 화면 스크린샷 캡처 (로컬 전용 운행 알림 1.0x / 1.5x)', (tester) async {
+    final screenshotKey = GlobalKey();
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final localRepository = DriftNotificationSettingsRepository(
+      userDatabase: userDatabase,
+    );
+
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: screenshotKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            fontFamily: koreanTestFontFamily,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: EasySubwayAccessibleColors.primary,
+            ),
+          ),
+          home: NotificationSettingsScreen(
+            repository: localRepository,
+            notificationPermissionProvider:
+                wt.FakeNotificationPermissionProvider(
+                  nextStatus: NotificationPermissionStatus.granted,
+                ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _captureBoundaryToFile(
+      tester,
+      screenshotKey,
+      '/tmp/screenshot_notification_settings_local_off.png',
+    );
+
+    await tester.tap(
+      find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+    );
+    await tester.pumpAndSettle();
+
+    await _captureBoundaryToFile(
+      tester,
+      screenshotKey,
+      '/tmp/screenshot_notification_settings_local_on.png',
+    );
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    await _captureBoundaryToFile(
+      tester,
+      screenshotKey,
+      '/tmp/screenshot_notification_settings_local_on_1.5x.png',
     );
   });
 }

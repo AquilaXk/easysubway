@@ -2271,14 +2271,19 @@ void _registerSettingsWidgetTests() {
       expect(find.text('알림 설정'), findsOneWidget);
       expect(find.text('이용 및 시설 알림'), findsOneWidget);
       expect(find.text('공지 및 서비스 안내'), findsOneWidget);
+      expect(find.text('운행 알림'), findsOneWidget);
       expect(find.text('역 시설 알림'), findsOneWidget);
       expect(find.text('경로 시설 알림'), findsOneWidget);
       expect(find.text('제보 진행 알림'), findsNothing);
       expect(find.text('정보 갱신 알림'), findsNothing);
       expect(find.text('최신 안내 알림'), findsOneWidget);
+      expect(find.bySemanticsLabel('운행 알림 꺼짐'), findsOneWidget);
       expect(find.bySemanticsLabel('역 시설 알림 켜짐'), findsOneWidget);
       expect(find.bySemanticsLabel('경로 시설 알림 꺼짐'), findsOneWidget);
 
+      await tester.tap(
+        find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+      );
       await tester.tap(
         find.byKey(const Key('notificationSwitch-favoriteRouteFacilityAlerts')),
       );
@@ -2289,6 +2294,10 @@ void _registerSettingsWidgetTests() {
       await tester.pumpAndSettle();
 
       expect(notificationRepository.savedSettings, hasLength(1));
+      expect(
+        notificationRepository.savedSettings.single.serviceDisruptionAlerts,
+        isTrue,
+      );
       expect(
         notificationRepository.savedSettings.single.favoriteRouteFacilityAlerts,
         isTrue,

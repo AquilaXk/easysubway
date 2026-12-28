@@ -49,7 +49,11 @@ import '../features/journey/data/journey_method_channel_integrity_attestor.dart'
 import '../features/journey/domain/journey_repository.dart';
 import '../generated/journey_v3/journey_v3_contract.dart';
 import '../features/network_map/domain/network_map_models.dart';
+import 'package:drift/drift.dart' show Variable;
+
 import '../features/notifications/notification_settings.dart';
+import '../features/notifications/service_disruption_alert_dispatcher.dart';
+import '../features/stations/domain/station_line.dart';
 import '../features/stations/data/station_api_base_uri.dart'
     show defaultOptionalStationApiBaseUri;
 import '../features/account/user_data_deletion.dart';
@@ -77,6 +81,7 @@ class AppDependencies {
     required this.userDataDeletionRepository,
     this.getOffAlarmController,
     required this.noticeRepository,
+    this.serviceDisruptionAlertDispatcher,
     this.adRepository,
     required this.journeyRepositoryFactory,
     required this.journeyAttestor,
@@ -102,6 +107,7 @@ class AppDependencies {
     TrainSearchRepository? trainSearchRepository,
     UserDataDeletionRepository? userDataDeletionRepository,
     NoticeRepository? noticeRepository,
+    ServiceDisruptionAlertDispatcher? serviceDisruptionAlertDispatcher,
     AdRepository? adRepository,
     JourneyRepository? journeyRepository,
     JourneyV3IntegrityAttestor? journeyAttestor,
@@ -158,20 +164,20 @@ class AppDependencies {
         enablePushNotifications ||
         notificationRepository != null ||
         notificationPermissionProvider != null;
-    // 푸시 수집이 꺼진 릴리즈 빌드에서는 알림 설정 토글이 저장돼도 실제 알림
-    // 경로가 없으므로 설정 진입 자체를 숨긴다. 원격 API 저장소 대신 로컬 Drift를
-    // 쓰는 빌드도 푸시가 켜져 있을 때만 연결한다.
+    // 로컬 Drift 알림 설정 저장소는 기기 내 운행 알림(즐겨찾기 역·노선 운행 중단·지연·시위)의
+    // 실제 로컬 소비처가 있으므로 userDatabase가 있으면 원격 푸시 플래그와 무관하게 연결한다.
+    // 원격 API 저장소·원격 푸시 권한 제공자는 여전히 pushNotificationsEnabled일 때만 연다.
     final resolvedNotificationRepository =
         notificationRepository ??
-        (!pushNotificationsEnabled
-            ? null
-            : userDatabase != null
+        (userDatabase != null
             ? DriftNotificationSettingsRepository(userDatabase: userDatabase)
-            : _defaultNotificationSettingsRepository(
-                baseUri: requireBaseUri,
-                authProvider: notificationSettingsAuthProvider,
-                createApiClient: ownApiClient,
-              ));
+            : (pushNotificationsEnabled
+                  ? _defaultNotificationSettingsRepository(
+                      baseUri: requireBaseUri,
+                      authProvider: notificationSettingsAuthProvider,
+                      createApiClient: ownApiClient,
+                    )
+                  : null));
     final resolvedNotificationPermissionProvider = pushNotificationsEnabled
         ? notificationPermissionProvider
         : null;
@@ -262,6 +268,41 @@ class AppDependencies {
           return owned;
         })();
 
+    final resolvedFavoriteRepository =
+        favoriteRepository ??
+        (hasCatalogDatabase && userDatabase != null
+            ? DriftFavoriteStationRepository(
+                catalogDatabase: catalogDatabaseHandle == null
+                    ? catalogDatabase
+                    : null,
+                catalogDatabaseHandle: catalogDatabaseHandle,
+                userDatabase: userDatabase,
+              )
+            : null);
+    final resolvedFavoriteRouteRepository =
+        favoriteRouteRepository ??
+        (hasCatalogDatabase && userDatabase != null
+            ? DriftFavoriteRouteRepository(
+                catalogDatabase: catalogDatabaseHandle == null
+                    ? catalogDatabase
+                    : null,
+                catalogDatabaseHandle: catalogDatabaseHandle,
+                userDatabase: userDatabase,
+              )
+            : null);
+    final resolvedServiceDisruptionAlertDispatcher =
+        serviceDisruptionAlertDispatcher ??
+        _resolveServiceDisruptionAlertDispatcher(
+          userDatabase: userDatabase,
+          catalogDatabase: catalogDatabase,
+          catalogDatabaseHandle: catalogDatabaseHandle,
+          notificationRepository: resolvedNotificationRepository,
+          favoriteStationRepository: resolvedFavoriteRepository,
+          favoriteRouteRepository: resolvedFavoriteRouteRepository,
+          notificationPermissionProvider:
+              resolvedNotificationPermissionProvider,
+        );
+
     return AppDependencies(
       repository: resolvedStationRepository,
       reportRepository:
@@ -284,17 +325,7 @@ class AppDependencies {
               database: catalogDatabaseHandle == null ? catalogDatabase : null,
               databaseHandle: catalogDatabaseHandle,
             ),
-      favoriteRepository:
-          favoriteRepository ??
-          (hasCatalogDatabase && userDatabase != null
-              ? DriftFavoriteStationRepository(
-                  catalogDatabase: catalogDatabaseHandle == null
-                      ? catalogDatabase
-                      : null,
-                  catalogDatabaseHandle: catalogDatabaseHandle,
-                  userDatabase: userDatabase,
-                )
-              : null),
+      favoriteRepository: resolvedFavoriteRepository,
       favoriteFacilityRepository:
           favoriteFacilityRepository ??
           (hasCatalogDatabase && userDatabase != null
@@ -306,17 +337,7 @@ class AppDependencies {
                   userDatabase: userDatabase,
                 )
               : null),
-      favoriteRouteRepository:
-          favoriteRouteRepository ??
-          (hasCatalogDatabase && userDatabase != null
-              ? DriftFavoriteRouteRepository(
-                  catalogDatabase: catalogDatabaseHandle == null
-                      ? catalogDatabase
-                      : null,
-                  catalogDatabaseHandle: catalogDatabaseHandle,
-                  userDatabase: userDatabase,
-                )
-              : null),
+      favoriteRouteRepository: resolvedFavoriteRouteRepository,
       searchHistoryRepository:
           searchHistoryRepository ??
           (userDatabase == null
@@ -361,6 +382,8 @@ class AppDependencies {
                   userDatabase,
                   ownApiClient,
                 )),
+      serviceDisruptionAlertDispatcher:
+          resolvedServiceDisruptionAlertDispatcher,
       adRepository: resolvedAdRepository,
       ownedClosers: ownedClosers,
     );
@@ -383,6 +406,7 @@ class AppDependencies {
   final GetOffAlarmController? getOffAlarmController;
   final TransferGuideRepository? transferGuideRepository;
   final NoticeRepository? noticeRepository;
+  final ServiceDisruptionAlertDispatcher? serviceDisruptionAlertDispatcher;
   final AdRepository? adRepository;
   final JourneyRepository Function() journeyRepositoryFactory;
   JourneyRepository get journeyRepository => journeyRepositoryFactory();
@@ -674,6 +698,97 @@ GetOffAlarmController? _resolveGetOffAlarmController(
     onActivateReconcileWork: registerGetOffAlarmReconcile,
     onDeactivateReconcileWork: cancelGetOffAlarmReconcile,
   );
+}
+
+ServiceDisruptionAlertDispatcher? _resolveServiceDisruptionAlertDispatcher({
+  required UserDatabase? userDatabase,
+  required CatalogDatabase? catalogDatabase,
+  required CatalogDatabaseHandle? catalogDatabaseHandle,
+  required NotificationSettingsRepository? notificationRepository,
+  required FavoriteStationRepository? favoriteStationRepository,
+  required FavoriteRouteRepository? favoriteRouteRepository,
+  required NotificationPermissionProvider? notificationPermissionProvider,
+}) {
+  if (userDatabase == null || notificationRepository == null) {
+    return null;
+  }
+  final hasCatalog = catalogDatabaseHandle != null || catalogDatabase != null;
+  return ServiceDisruptionAlertDispatcher(
+    settingsRepository: notificationRepository,
+    favoriteStationRepository: favoriteStationRepository,
+    favoriteRouteRepository: favoriteRouteRepository,
+    historyStore: DriftServiceDisruptionAlertHistoryStore(
+      userDatabase: userDatabase,
+    ),
+    notifier: LocalServiceDisruptionAlertNotifier(
+      FlutterLocalNotificationsPlugin(),
+      l10nResolver: () => resolveAppL10nForUserDatabase(userDatabase),
+    ),
+    stationLinesLookup: !hasCatalog
+        ? null
+        : (stationIds) => _loadStationLinesBatch(
+            catalogDatabaseHandle?.database ?? catalogDatabase!,
+            stationIds,
+          ),
+    permissionProvider: notificationPermissionProvider,
+  );
+}
+
+Future<Map<String, List<StationSearchLine>>> _loadStationLinesBatch(
+  CatalogDatabase database,
+  Set<String> stationIds,
+) async {
+  if (stationIds.isEmpty) {
+    return const {};
+  }
+  const chunkSize = 500;
+  final idList = stationIds.toList(growable: false);
+  final result = <String, List<StationSearchLine>>{};
+  for (var start = 0; start < idList.length; start += chunkSize) {
+    final end = start + chunkSize < idList.length
+        ? start + chunkSize
+        : idList.length;
+    final chunk = idList.sublist(start, end);
+    final placeholders = List.filled(chunk.length, '?').join(', ');
+    final rows = await database
+        .customSelect(
+          '''
+          SELECT
+            sl.station_id,
+            l.id AS line_id,
+            l.name_ko AS line_name,
+            l.name_en AS line_name_en,
+            l.name_ja AS line_name_ja,
+            l.name_zh_hans AS line_name_zh_hans,
+            l.color AS line_color,
+            sl.station_code
+          FROM station_lines sl
+          JOIN lines l ON l.id = sl.line_id
+          WHERE sl.station_id IN ($placeholders)
+          ORDER BY sl.line_sequence
+          ''',
+          variables: [for (final id in chunk) Variable.withString(id)],
+          readsFrom: {database.stationLines, database.lines},
+        )
+        .get();
+    for (final row in rows) {
+      final stationId = row.read<String>('station_id');
+      result
+          .putIfAbsent(stationId, () => <StationSearchLine>[])
+          .add(
+            StationSearchLine(
+              id: row.read<String>('line_id'),
+              name: row.read<String>('line_name'),
+              nameEn: row.read<String?>('line_name_en') ?? '',
+              nameJa: row.read<String?>('line_name_ja') ?? '',
+              nameZhHans: row.read<String?>('line_name_zh_hans') ?? '',
+              color: row.read<String>('line_color'),
+              stationCode: row.read<String>('station_code'),
+            ),
+          );
+    }
+  }
+  return result;
 }
 
 FacilityReportRepository _defaultFacilityReportRepository({

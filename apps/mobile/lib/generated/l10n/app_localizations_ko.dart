@@ -2022,6 +2022,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get notificationStationFacilitySubtitle => '즐겨찾는 역의 승강기·리프트 고장·점검';
 
   @override
+  String get notificationServiceDisruptionTitle => '운행 알림';
+
+  @override
+  String get notificationServiceDisruptionSubtitle => '즐겨찾는 역·노선의 운행 중단·지연·시위';
+
+  @override
+  String get serviceDisruptionAlertChannelName => '운행 알림';
+
+  @override
+  String get serviceDisruptionAlertChannelDescription =>
+      '즐겨찾는 역·노선의 운행 중단·지연·시위 알림';
+
+  @override
   String get notificationRouteFacilityTitle => '경로 시설 알림';
 
   @override
