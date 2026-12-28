@@ -618,6 +618,9 @@ jobs:
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
+      - name: Run Android unit tests
+        working-directory: apps/mobile/android
+        run: ./gradlew :app:testDebugUnitTest
       - name: Create ephemeral preflight key
         shell: bash
         env:

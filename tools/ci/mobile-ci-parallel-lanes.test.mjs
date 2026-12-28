@@ -70,6 +70,7 @@ const ANDROID_BUILD_STEPS = [
   "Set up Flutter",
   "Install Flutter dependencies",
   "Build debug APK",
+  "Run Android unit tests",
   "Create ephemeral preflight key",
   "Build no-upload release AAB",
   "Verify Android dependency lockfile freshness",
@@ -323,6 +324,14 @@ test("Android lane은 개선 전과 같은 debug APK·release AAB 검증 명령�
   assert.equal(
     stepBlock(build, "Build debug APK"),
     ["      - name: Build debug APK", "        working-directory: apps/mobile", "        run: flutter build apk --debug"].join("\n"),
+  );
+  assert.equal(
+    stepBlock(build, "Run Android unit tests"),
+    [
+      "      - name: Run Android unit tests",
+      "        working-directory: apps/mobile/android",
+      "        run: ./gradlew :app:testDebugUnitTest",
+    ].join("\n"),
   );
   assert.equal(
     stepBlock(build, "Build no-upload release AAB"),
