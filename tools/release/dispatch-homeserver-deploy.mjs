@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
-import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { extractOnPushConfig, matchesPushPaths } from "../ci/lib/workflow-blocks.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 import {
   DEFAULT_PUBLIC_API_BASE_URL,
@@ -12,6 +14,7 @@ import {
 } from "../ops/production-uptime-probe.mjs";
 
 const execFileAsync = promisify(execFile);
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 export const DEFAULT_REPOSITORY = "AquilaXk/easysubway";
 export const HOMESERVER_DEPLOY_WORKFLOW = "homeserver-deploy.yml";
@@ -35,6 +38,10 @@ export const DEFAULT_DEPLOY_TIMEOUT_MS = 28 * 60_000;
 export const DEFAULT_MAX_CONSECUTIVE_POLL_ERRORS = 3;
 // 휴리스틱 기본값: GitHub Actions API와 러너 시계 간 최대 허용 오차(60초).
 const DISCOVERY_CLOCK_SKEW_MS = 60_000;
+// GitHub REST Compare API의 files 배열 상한(300개 이상이면 잘림으로 간주해 Fail-Closed).
+const COMPARE_API_MAX_FILES = 300;
+// push.paths 스킵 시 직전 실행 조상 탐색을 위한 main 워크플로 실행 조회 상한.
+const ANCESTOR_RUNS_PER_PAGE = 50;
 
 export function formatHomeserverDeployRunName({ action = "deploy", imageRef }) {
   return `Home Server Deploy (${action} ${imageRef})`;
@@ -144,22 +151,325 @@ function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function classifyMainRunsForSha(payload, sha) {
+function loadWorkflowPushConfig(workflowFileName, repoRoot = REPO_ROOT) {
+  const workflowPath = path.join(repoRoot, ".github/workflows", workflowFileName);
+  const workflow = readFileSync(workflowPath, "utf8");
+  return extractOnPushConfig(workflow, workflowFileName);
+}
+
+function isSafePushPathConfig(pushConfig) {
+  return (
+    pushConfig !== null &&
+    typeof pushConfig === "object" &&
+    Array.isArray(pushConfig.paths) &&
+    pushConfig.paths.length > 0 &&
+    pushConfig.pathsIgnore === null &&
+    pushConfig.paths.every((pattern) => typeof pattern === "string" && pattern.length > 0 && !pattern.startsWith("!"))
+  );
+}
+
+function collectMatchingRunsForSha(payload, sha) {
   const runs = Array.isArray(payload?.workflow_runs) ? payload.workflow_runs : [];
-  const matching = runs.filter(
+  return runs.filter(
     (run) =>
       Number.isSafeInteger(run?.id) &&
       run.id > 0 &&
       run.head_sha === sha &&
       run.head_branch === "main",
   );
+}
+
+function classifyMainRunsForSha(payload, sha) {
+  const matching = collectMatchingRunsForSha(payload, sha);
   const succeeded = matching.find(
     (run) =>
       run.conclusion === "success" &&
       (run.status === undefined || run.status === null || run.status === "completed"),
   );
   const active = matching.find((run) => ACTIVE_RUN_STATUSES.has(run.status));
-  return { succeeded: succeeded ?? null, active: active ?? null };
+  return {
+    hasRuns: matching.length > 0,
+    succeeded: succeeded ?? null,
+    active: active ?? null,
+  };
+}
+
+async function hasLocalCommit(repoRoot, sha) {
+  try {
+    await execFileAsync("git", ["-C", repoRoot, "cat-file", "-e", `${sha}^{commit}`], {
+      maxBuffer: MAX_GH_OUTPUT_BYTES,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function isLocalAncestor(repoRoot, baseSha, headSha) {
+  try {
+    await execFileAsync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", baseSha, headSha], {
+      maxBuffer: MAX_GH_OUTPUT_BYTES,
+    });
+    return true;
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === 1) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+export async function defaultInspectCommitRelation({
+  repository = DEFAULT_REPOSITORY,
+  baseSha,
+  headSha,
+  ghApi = defaultGhApi,
+  repoRoot = REPO_ROOT,
+}) {
+  if (!LOWER_SHA40_RE.test(baseSha) || !LOWER_SHA40_RE.test(headSha)) {
+    throw new Error(`E_RELEASE_DEPLOY_INVALID_SHA: invalid commit SHA pair (${String(baseSha)}, ${String(headSha)})`);
+  }
+
+  const [hasBase, hasHead] = await Promise.all([
+    hasLocalCommit(repoRoot, baseSha),
+    hasLocalCommit(repoRoot, headSha),
+  ]);
+  if (hasBase && hasHead) {
+    const ancestor = await isLocalAncestor(repoRoot, baseSha, headSha);
+    if (!ancestor) {
+      return { isAncestor: false, aheadBy: null, changedFiles: [], truncated: false, source: "git" };
+    }
+    const [countResult, diffResult] = await Promise.all([
+      execFileAsync("git", ["-C", repoRoot, "rev-list", "--count", `${baseSha}..${headSha}`], {
+        maxBuffer: MAX_GH_OUTPUT_BYTES,
+      }),
+      execFileAsync("git", ["-C", repoRoot, "diff", "--no-renames", "--name-only", "-z", baseSha, headSha], {
+        maxBuffer: MAX_GH_OUTPUT_BYTES,
+      }),
+    ]);
+    const aheadBy = Number.parseInt(countResult.stdout.trim(), 10);
+    if (!Number.isSafeInteger(aheadBy) || aheadBy < 0) {
+      throw new Error(`E_RELEASE_DEPLOY_PREFLIGHT_MISSING: invalid commit distance between ${baseSha} and ${headSha}`);
+    }
+    const changedFiles = diffResult.stdout.split("\0").filter((entry) => entry.length > 0);
+    return { isAncestor: true, aheadBy, changedFiles, truncated: false, source: "git" };
+  }
+
+  const payload = await ghApi(`repos/${repository}/compare/${baseSha}...${headSha}`);
+  if (payload?.status !== "ahead") {
+    return { isAncestor: false, aheadBy: null, changedFiles: [], truncated: false, source: "github-compare" };
+  }
+  const aheadBy = payload?.ahead_by;
+  if (!Number.isSafeInteger(aheadBy) || aheadBy < 0) {
+    return { isAncestor: true, aheadBy: null, changedFiles: [], truncated: true, source: "github-compare" };
+  }
+  if (!Array.isArray(payload?.files)) {
+    return { isAncestor: true, aheadBy, changedFiles: [], truncated: true, source: "github-compare" };
+  }
+  const changedFiles = [];
+  for (const file of payload.files) {
+    if (typeof file?.filename === "string" && file.filename.length > 0) {
+      changedFiles.push(file.filename);
+    }
+    if (typeof file?.previous_filename === "string" && file.previous_filename.length > 0) {
+      changedFiles.push(file.previous_filename);
+    }
+  }
+  return {
+    isAncestor: true,
+    aheadBy,
+    changedFiles,
+    truncated: payload.files.length >= COMPARE_API_MAX_FILES,
+    source: "github-compare",
+  };
+}
+
+async function selectAncestorFrontier({ ancestors, repository, ghApi, inspectCommitRelation, repoRoot }) {
+  const sorted = [...ancestors].sort((a, b) => a.aheadBy - b.aheadBy || b.sha.localeCompare(a.sha));
+  if (sorted.length <= 1) {
+    return sorted;
+  }
+  if (sorted.every((entry) => entry.source === "git")) {
+    const frontier = [];
+    for (const candidate of sorted) {
+      let superseded = false;
+      for (const newer of frontier) {
+        const rel = await inspectCommitRelation({
+          repository,
+          baseSha: candidate.sha,
+          headSha: newer.sha,
+          ghApi,
+          repoRoot,
+        });
+        if (rel?.isAncestor === true) {
+          superseded = true;
+          break;
+        }
+      }
+      if (!superseded) {
+        frontier.push(candidate);
+      }
+    }
+    return frontier;
+  }
+  const minAheadBy = sorted[0].aheadBy;
+  return sorted.filter((entry) => entry.aheadBy === minAheadBy);
+}
+
+async function resolveWorkflowPreflightState({
+  workflow,
+  repository,
+  sha,
+  trackedSha,
+  pushConfig,
+  ghApi,
+  inspectCommitRelation,
+  repoRoot,
+}) {
+  const querySha = trackedSha ?? sha;
+  const exactPayload = await ghApi(
+    `repos/${repository}/actions/workflows/${workflow}/runs?branch=main&head_sha=${querySha}&per_page=10`,
+  );
+  const exactState = classifyMainRunsForSha(exactPayload, querySha);
+
+  if (exactState.hasRuns || trackedSha !== null) {
+    if (!exactState.succeeded && !exactState.active) {
+      throw new Error(
+        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: no successful or in-flight ${workflow} run on main for ${querySha}`,
+      );
+    }
+    return {
+      resolvedSha: querySha,
+      trackSha: querySha,
+      succeeded: exactState.succeeded,
+      active: exactState.active,
+    };
+  }
+
+  if (!isSafePushPathConfig(pushConfig)) {
+    const reason =
+      pushConfig?.paths === null ? "workflow push trigger is unfiltered" : "workflow push.paths cannot be evaluated safely";
+    throw new Error(
+      `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: no successful or in-flight ${workflow} run on main for ${sha} (${reason})`,
+    );
+  }
+
+  const recentPayload = await ghApi(
+    `repos/${repository}/actions/workflows/${workflow}/runs?branch=main&per_page=${ANCESTOR_RUNS_PER_PAGE}`,
+  );
+  const recentExact = classifyMainRunsForSha(recentPayload, sha);
+  if (recentExact.hasRuns) {
+    if (!recentExact.succeeded && !recentExact.active) {
+      throw new Error(
+        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: no successful or in-flight ${workflow} run on main for ${sha}`,
+      );
+    }
+    return {
+      resolvedSha: sha,
+      trackSha: sha,
+      succeeded: recentExact.succeeded,
+      active: recentExact.active,
+    };
+  }
+
+  const candidateShas = [];
+  const seen = new Set();
+  for (const run of Array.isArray(recentPayload?.workflow_runs) ? recentPayload.workflow_runs : []) {
+    if (
+      !Number.isSafeInteger(run?.id) ||
+      run.id <= 0 ||
+      run.head_branch !== "main" ||
+      typeof run.head_sha !== "string" ||
+      !LOWER_SHA40_RE.test(run.head_sha) ||
+      run.head_sha === sha ||
+      seen.has(run.head_sha)
+    ) {
+      continue;
+    }
+    seen.add(run.head_sha);
+    candidateShas.push(run.head_sha);
+  }
+
+  const ancestors = [];
+  for (const candidateSha of candidateShas) {
+    const relation = await inspectCommitRelation({
+      repository,
+      baseSha: candidateSha,
+      headSha: sha,
+      ghApi,
+      repoRoot,
+    });
+    if (relation?.isAncestor !== true) {
+      continue;
+    }
+    if (!Number.isSafeInteger(relation.aheadBy) || relation.aheadBy <= 0) {
+      throw new Error(
+        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: invalid ancestor distance for ${workflow} run ${candidateSha} relative to ${sha}`,
+      );
+    }
+    ancestors.push({
+      sha: candidateSha,
+      aheadBy: relation.aheadBy,
+      changedFiles: Array.isArray(relation.changedFiles) ? relation.changedFiles : [],
+      truncated: relation.truncated === true,
+      source: relation.source ?? "unknown",
+    });
+  }
+
+  if (ancestors.length === 0) {
+    throw new Error(
+      `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: no successful or in-flight ${workflow} run on main for ${sha} or any matching ancestor`,
+    );
+  }
+
+  const frontier = await selectAncestorFrontier({
+    ancestors,
+    repository,
+    ghApi,
+    inspectCommitRelation,
+    repoRoot,
+  });
+
+  const evaluated = [];
+  for (const candidate of frontier) {
+    if (candidate.truncated) {
+      throw new Error(
+        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: cannot verify changed files between ${candidate.sha} and ${sha} for ${workflow} (diff truncated)`,
+      );
+    }
+    const matchingPath = candidate.changedFiles.find((filePath) => matchesPushPaths(pushConfig, filePath));
+    if (matchingPath) {
+      throw new Error(
+        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: no successful or in-flight ${workflow} run on main for ${sha} (${matchingPath} changed since latest ${workflow} run ${candidate.sha})`,
+      );
+    }
+    const state = classifyMainRunsForSha(recentPayload, candidate.sha);
+    if (!state.succeeded && !state.active) {
+      throw new Error(
+        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: latest ancestor ${workflow} run on main (${candidate.sha}) for ${sha} did not succeed`,
+      );
+    }
+    evaluated.push({ sha: candidate.sha, state });
+  }
+
+  const activeEntry = evaluated.find((entry) => !entry.state.succeeded && entry.state.active);
+  if (activeEntry) {
+    return {
+      resolvedSha: activeEntry.sha,
+      trackSha: evaluated.length === 1 ? activeEntry.sha : null,
+      succeeded: null,
+      active: activeEntry.state.active,
+    };
+  }
+
+  evaluated.sort((a, b) => b.state.succeeded.id - a.state.succeeded.id);
+  const best = evaluated[0];
+  return {
+    resolvedSha: best.sha,
+    trackSha: evaluated.length === 1 ? best.sha : null,
+    succeeded: best.state.succeeded,
+    active: null,
+  };
 }
 
 export async function requirePrebuiltBackendRelease({
@@ -171,20 +481,50 @@ export async function requirePrebuiltBackendRelease({
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   preflightTimeoutMs = DEFAULT_PREFLIGHT_TIMEOUT_MS,
   maxConsecutivePollErrors = DEFAULT_MAX_CONSECUTIVE_POLL_ERRORS,
+  repoRoot = REPO_ROOT,
+  workflowPushConfigs = null,
+  inspectCommitRelation = defaultInspectCommitRelation,
 }) {
+  const pushConfigs = workflowPushConfigs ?? {
+    backendCi: loadWorkflowPushConfig(BACKEND_CI_WORKFLOW, repoRoot),
+    backendProducer: loadWorkflowPushConfig(BACKEND_PRODUCER_WORKFLOW, repoRoot),
+  };
   const deadline = now() + preflightTimeoutMs;
   let consecutiveErrors = 0;
+  let trackedCiSha = null;
+  let trackedProducerSha = null;
 
   while (true) {
-    let backendCiPayload;
-    let producerPayload;
+    let ciState;
+    let producerState;
     try {
-      [backendCiPayload, producerPayload] = await Promise.all([
-        ghApi(`repos/${repository}/actions/workflows/${BACKEND_CI_WORKFLOW}/runs?branch=main&head_sha=${sha}&per_page=10`),
-        ghApi(`repos/${repository}/actions/workflows/${BACKEND_PRODUCER_WORKFLOW}/runs?branch=main&head_sha=${sha}&per_page=10`),
+      [ciState, producerState] = await Promise.all([
+        resolveWorkflowPreflightState({
+          workflow: BACKEND_CI_WORKFLOW,
+          repository,
+          sha,
+          trackedSha: trackedCiSha,
+          pushConfig: pushConfigs.backendCi,
+          ghApi,
+          inspectCommitRelation,
+          repoRoot,
+        }),
+        resolveWorkflowPreflightState({
+          workflow: BACKEND_PRODUCER_WORKFLOW,
+          repository,
+          sha,
+          trackedSha: trackedProducerSha,
+          pushConfig: pushConfigs.backendProducer,
+          ghApi,
+          inspectCommitRelation,
+          repoRoot,
+        }),
       ]);
       consecutiveErrors = 0;
     } catch (error) {
+      if (error instanceof Error && error.message.startsWith("E_RELEASE_DEPLOY_")) {
+        throw error;
+      }
       consecutiveErrors += 1;
       if (consecutiveErrors > maxConsecutivePollErrors || now() >= deadline) {
         throw error;
@@ -193,25 +533,16 @@ export async function requirePrebuiltBackendRelease({
       continue;
     }
 
-    const ciState = classifyMainRunsForSha(backendCiPayload, sha);
-    const producerState = classifyMainRunsForSha(producerPayload, sha);
+    trackedCiSha = ciState.trackSha;
+    trackedProducerSha = producerState.trackSha;
 
     if (ciState.succeeded && producerState.succeeded) {
       return {
         backendCiRunId: ciState.succeeded.id,
+        backendCiSha: ciState.resolvedSha,
         backendProducerRunId: producerState.succeeded.id,
+        backendProducerSha: producerState.resolvedSha,
       };
-    }
-
-    if (!ciState.succeeded && !ciState.active) {
-      throw new Error(
-        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: no successful or in-flight ${BACKEND_CI_WORKFLOW} run on main for ${sha}`,
-      );
-    }
-    if (!producerState.succeeded && !producerState.active) {
-      throw new Error(
-        `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: no successful or in-flight ${BACKEND_PRODUCER_WORKFLOW} run on main for ${sha}`,
-      );
     }
 
     if (now() >= deadline) {
@@ -372,8 +703,10 @@ export function renderAutoDeploySummaryMarkdown(receipt) {
     lines.push(`- Image Ref: \`${receipt.imageRef}\``);
   }
   if (receipt.preflight) {
+    const ciShaSuffix = receipt.preflight.backendCiSha ? `@${receipt.preflight.backendCiSha.slice(0, 12)}` : "";
+    const producerShaSuffix = receipt.preflight.backendProducerSha ? `@${receipt.preflight.backendProducerSha.slice(0, 12)}` : "";
     lines.push(
-      `- Preflight: \`backend-ci.yml\` (#${receipt.preflight.backendCiRunId}), \`backend-release-artifacts.yml\` (#${receipt.preflight.backendProducerRunId})`,
+      `- Preflight: \`backend-ci.yml\` (#${receipt.preflight.backendCiRunId}${ciShaSuffix}), \`backend-release-artifacts.yml\` (#${receipt.preflight.backendProducerRunId}${producerShaSuffix})`,
     );
   }
   if (receipt.deploy) {
@@ -432,10 +765,14 @@ export async function runReleaseHomeserverAutoDeploy({
   maxConsecutivePollErrors = DEFAULT_MAX_CONSECUTIVE_POLL_ERRORS,
   probeRetries = 6,
   probeRetryDelayMs = 5_000,
+  repoRoot = REPO_ROOT,
+  workflowPushConfigs = null,
+  inspectCommitRelation = defaultInspectCommitRelation,
 }) {
   let stage = "validate";
   let ctx = null;
   let preflight = null;
+  let deployImageRef = null;
   let deploy = null;
   let postReleaseCheck = null;
 
@@ -461,12 +798,18 @@ export async function runReleaseHomeserverAutoDeploy({
       pollIntervalMs,
       preflightTimeoutMs,
       maxConsecutivePollErrors,
+      repoRoot,
+      workflowPushConfigs,
+      inspectCommitRelation,
     });
+
+    const deploySha = preflight.backendProducerSha ?? ctx.sha;
+    deployImageRef = `sha-${deploySha}`;
 
     stage = "deploy";
     deploy = await dispatchAndWaitHomeserverDeploy({
       repository: ctx.repository,
-      sha: ctx.sha,
+      sha: deploySha,
       ghApi,
       ghDispatch,
       sleep,
@@ -500,7 +843,7 @@ export async function runReleaseHomeserverAutoDeploy({
       ref: ctx?.ref ?? ref,
       sha: ctx?.sha ?? sha,
       triggerMode: ctx?.triggerMode ?? null,
-      imageRef: ctx?.imageRef ?? null,
+      imageRef: deployImageRef ?? ctx?.imageRef ?? null,
       preflight,
       deploy,
       postReleaseCheck,
@@ -525,7 +868,7 @@ export async function runReleaseHomeserverAutoDeploy({
     ref: ctx.ref,
     sha: ctx.sha,
     triggerMode: ctx.triggerMode,
-    imageRef: ctx.imageRef,
+    imageRef: deployImageRef,
     preflight,
     deploy,
     postReleaseCheck,

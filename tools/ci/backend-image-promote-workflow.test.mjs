@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { jobBlock, runScript, stepBlock } from "./lib/workflow-blocks.mjs";
+import { extractOnPushConfig, globToRegExp, jobBlock, matchesPushPaths, runScript, stepBlock } from "./lib/workflow-blocks.mjs";
 
 const releaseWorkflow = readFileSync(
   fileURLToPath(new URL("../../.github/workflows/backend-release-artifacts.yml", import.meta.url)),
@@ -1128,57 +1128,6 @@ test("활성 유예 구간에서 superseded 이동·실제 실패·일시 API �
   assert.equal(graceApiTimeout.outputs.active_grace_granted, "true");
   assert.equal(graceApiTimeout.outputs.security_scan_run_id, "1232");
 });
-
-function extractOnPushConfig(workflow, label) {
-  const onMatch = workflow.match(/^on:\n([\s\S]*?)(?=^[a-zA-Z0-9_-]+:)/mu);
-  assert.ok(onMatch, `missing on: section in ${label}`);
-  const onLines = onMatch[1].split("\n").filter((line) => !/^\s*#/u.test(line));
-  const pushStart = onLines.findIndex((line) => /^  push:\s*$/u.test(line));
-  assert.notEqual(pushStart, -1, `missing on.push in ${label}`);
-
-  const pushLines = [];
-  for (const line of onLines.slice(pushStart + 1)) {
-    if (/^  [a-zA-Z0-9_-]+:/u.test(line)) break;
-    pushLines.push(line);
-  }
-
-  const readList = (key) => {
-    const idx = pushLines.findIndex((line) => new RegExp(`^    ${key}:\\s*$`, "u").test(line));
-    if (idx === -1) return null;
-    const items = [];
-    for (const line of pushLines.slice(idx + 1)) {
-      if (/^    [a-zA-Z0-9_-]+:/u.test(line)) break;
-      const item = line.match(/^      -\s+["']?([^"'\n]+?)["']?\s*$/u);
-      if (item) items.push(item[1]);
-    }
-    return items;
-  };
-
-  return {
-    branches: readList("branches") ?? [],
-    paths: readList("paths"),
-    pathsIgnore: readList("paths-ignore"),
-  };
-}
-
-function globToRegExp(pattern) {
-  const regexBody = pattern.replace(
-    /\*\*\/|\/\*\*|\*\*|\*|[.+^${}()|[\]\\]/gu,
-    (token) => {
-      if (token === "**/") return "(?:.*/)?";
-      if (token === "/**") return "(?:/.*)?";
-      if (token === "**") return ".*";
-      if (token === "*") return "[^/]*";
-      return `\\${token}`;
-    },
-  );
-  return new RegExp(`^${regexBody}$`, "u");
-}
-
-function matchesPushPaths(pushConfig, changedPath) {
-  if (pushConfig.paths === null) return true;
-  return pushConfig.paths.some((pattern) => globToRegExp(pattern).test(changedPath));
-}
 
 function patternCoveredBy(producerPattern, requiredPatterns) {
   if (requiredPatterns === null) return true;

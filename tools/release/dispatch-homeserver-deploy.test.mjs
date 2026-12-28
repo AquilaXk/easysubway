@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   DEFAULT_REPOSITORY,
   HOMESERVER_DEPLOY_WORKFLOW,
+  defaultInspectCommitRelation,
   dispatchAndWaitHomeserverDeploy,
   formatHomeserverDeployRunName,
   parseCliArgs,
@@ -20,6 +22,9 @@ import {
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const VALID_SHA = "a".repeat(40);
 const OTHER_SHA = "b".repeat(40);
+const CI_ANCESTOR_SHA = "c".repeat(40);
+const PRODUCER_ANCESTOR_SHA = "d".repeat(40);
+const NEWER_MAIN_SHA = "e".repeat(40);
 const EXPECTED_TITLE = formatHomeserverDeployRunName({ action: "deploy", imageRef: `sha-${VALID_SHA}` });
 
 function readRepo(relPath) {
@@ -205,7 +210,12 @@ test("requirePrebuiltBackendRelease enforces successful main runs, waits for in-
       throw new Error(`unexpected endpoint: ${endpoint}`);
     },
   });
-  assert.deepEqual(ok, { backendCiRunId: 102, backendProducerRunId: 202 });
+  assert.deepEqual(ok, {
+    backendCiRunId: 102,
+    backendCiSha: VALID_SHA,
+    backendProducerRunId: 202,
+    backendProducerSha: VALID_SHA,
+  });
 
   // Waits while Backend CI / Backend Producer are queued/in_progress on main for exact SHA.
   let clock = Date.parse("2026-12-14T02:00:00Z");
@@ -249,7 +259,12 @@ test("requirePrebuiltBackendRelease enforces successful main runs, waits for in-
       };
     },
   });
-  assert.deepEqual(waited, { backendCiRunId: 103, backendProducerRunId: 203 });
+  assert.deepEqual(waited, {
+    backendCiRunId: 103,
+    backendCiSha: VALID_SHA,
+    backendProducerRunId: 203,
+    backendProducerSha: VALID_SHA,
+  });
   assert.equal(producerPoll, 3);
 
   // Terminal failure fails closed immediately without waiting for timeout.
@@ -700,7 +715,12 @@ test("runReleaseHomeserverAutoDeploy persists PASS receipts and also persists FA
     const deployFailReceipt = JSON.parse(readFileSync(deployFailOut, "utf8"));
     assert.equal(deployFailReceipt.status, "FAIL");
     assert.equal(deployFailReceipt.failedStage, "deploy");
-    assert.deepEqual(deployFailReceipt.preflight, { backendCiRunId: 1001, backendProducerRunId: 1002 });
+    assert.deepEqual(deployFailReceipt.preflight, {
+      backendCiRunId: 1001,
+      backendCiSha: VALID_SHA,
+      backendProducerRunId: 1002,
+      backendProducerSha: VALID_SHA,
+    });
     assert.equal(deployFailReceipt.deploy, null);
     assert.match(readFileSync(deployFailSummary, "utf8"), /Failed Stage: `deploy`/);
 
@@ -770,6 +790,7 @@ test("release-artifacts.yml wires homeserver-auto-deploy strictly for non-cancel
       : releaseWorkflow.slice(autoDeployStart, autoDeployStart + 1 + nextJobOffset);
 
   assert.match(autoDeployBlock, /always\(\)\s*&&\s*!cancelled\(\)/);
+  assert.match(autoDeployBlock, /Auto-Deploy \/ Checkout repository[\s\S]*?fetch-depth:\s*0/);
   assert.match(autoDeployBlock, /inputs\.rehearsal != true/);
   assert.match(autoDeployBlock, /inputs\.datapack_candidate_run_id == ''/);
   assert.match(autoDeployBlock, /github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\) && needs\.github-release-draft\.result == 'success'/);
@@ -792,4 +813,395 @@ test("release-artifacts.yml wires homeserver-auto-deploy strictly for non-cancel
 
   // Datapack cross-repo chain remains intact for datapack releases.
   assert.match(datapackChain, /node tools\/ci\/datapack-release-chain\.mjs deploy/);
+});
+
+test("requirePrebuiltBackendRelease resolves path-filtered ancestor runs safely for mobile-only release tags and fails closed on every unsafe case", async () => {
+  const pushConfigs = {
+    backendCi: {
+      branches: ["main"],
+      paths: ["backend/**", "contracts/**", "tools/ci/**"],
+      pathsIgnore: null,
+    },
+    backendProducer: {
+      branches: ["main"],
+      paths: ["backend/**", "contracts/api/**"],
+      pathsIgnore: null,
+    },
+  };
+
+  // Case 1 (v1.2.0 pattern): exact SHA ran producer, skipped backend-ci; diff since ancestor is mobile/data-only.
+  const v120 = await requirePrebuiltBackendRelease({
+    repository: DEFAULT_REPOSITORY,
+    sha: VALID_SHA,
+    workflowPushConfigs: pushConfigs,
+    inspectCommitRelation: async ({ baseSha }) => {
+      if (baseSha === NEWER_MAIN_SHA) {
+        return { isAncestor: false, aheadBy: null, changedFiles: [], truncated: false, source: "github-compare" };
+      }
+      if (baseSha === CI_ANCESTOR_SHA) {
+        return {
+          isAncestor: true,
+          aheadBy: 2,
+          changedFiles: [
+            "apps/mobile/pubspec.yaml",
+            "release/mobile-release-notes.json",
+            "tools/datapack/release/source-snapshots.json",
+            "tools/release/mobile-release-standard.test.mjs",
+          ],
+          truncated: false,
+          source: "github-compare",
+        };
+      }
+      throw new Error(`unexpected baseSha: ${baseSha}`);
+    },
+    ghApi: async (endpoint) => {
+      if (endpoint.includes("backend-ci.yml") && endpoint.includes(`head_sha=${VALID_SHA}`)) {
+        return { workflow_runs: [] };
+      }
+      if (endpoint.includes("backend-ci.yml")) {
+        return {
+          workflow_runs: [
+            { id: 900, head_sha: NEWER_MAIN_SHA, head_branch: "main", status: "completed", conclusion: "failure" },
+            { id: 52096466058, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" },
+          ],
+        };
+      }
+      if (endpoint.includes("backend-release-artifacts.yml")) {
+        return {
+          workflow_runs: [
+            { id: 52105437552, head_sha: VALID_SHA, head_branch: "main", status: "completed", conclusion: "success" },
+          ],
+        };
+      }
+      throw new Error(`unexpected endpoint: ${endpoint}`);
+    },
+  });
+  assert.deepEqual(v120, {
+    backendCiRunId: 52096466058,
+    backendCiSha: CI_ANCESTOR_SHA,
+    backendProducerRunId: 52105437552,
+    backendProducerSha: VALID_SHA,
+  });
+
+  // Case 2 (post-f9f6834b9 pattern): both skipped on release bump, CI ran on tools/ci commit after producer commit.
+  // runReleaseHomeserverAutoDeploy must dispatch image_ref: sha-<producerSha>, not sha-<releaseSha>.
+  const dispatched = [];
+  let clock = Date.parse("2026-12-28T09:00:00Z");
+  let listCalls = 0;
+  const producerTitle = formatHomeserverDeployRunName({ action: "deploy", imageRef: `sha-${PRODUCER_ANCESTOR_SHA}` });
+  const receipt = await runReleaseHomeserverAutoDeploy({
+    eventName: "push",
+    ref: "refs/tags/v1.2.1",
+    sha: VALID_SHA,
+    rehearsal: false,
+    workflowPushConfigs: pushConfigs,
+    inspectCommitRelation: async ({ baseSha }) => {
+      if (baseSha === CI_ANCESTOR_SHA) {
+        return { isAncestor: true, aheadBy: 1, changedFiles: ["apps/mobile/pubspec.yaml"], truncated: false, source: "git" };
+      }
+      if (baseSha === PRODUCER_ANCESTOR_SHA) {
+        return { isAncestor: true, aheadBy: 2, changedFiles: ["tools/ci/x.mjs", "apps/mobile/pubspec.yaml"], truncated: false, source: "git" };
+      }
+      return { isAncestor: false, aheadBy: null, changedFiles: [], truncated: false, source: "git" };
+    },
+    ghDispatch: async (payload) => {
+      dispatched.push(payload);
+    },
+    ghApi: async (endpoint) => {
+      if (endpoint.includes("backend-ci.yml") && endpoint.includes(`head_sha=${VALID_SHA}`)) {
+        return { workflow_runs: [] };
+      }
+      if (endpoint.includes("backend-ci.yml")) {
+        return {
+          workflow_runs: [{ id: 301, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+        };
+      }
+      if (endpoint.includes("backend-release-artifacts.yml") && endpoint.includes(`head_sha=${VALID_SHA}`)) {
+        return { workflow_runs: [] };
+      }
+      if (endpoint.includes("backend-release-artifacts.yml")) {
+        return {
+          workflow_runs: [{ id: 401, head_sha: PRODUCER_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+        };
+      }
+      if (endpoint.includes(`/workflows/${HOMESERVER_DEPLOY_WORKFLOW}/runs`)) {
+        listCalls += 1;
+        return {
+          workflow_runs:
+            listCalls === 1
+              ? []
+              : [
+                  {
+                    id: 5001,
+                    created_at: "2026-12-28T09:00:01Z",
+                    head_branch: "main",
+                    head_sha: VALID_SHA,
+                    display_title: producerTitle,
+                    html_url: "https://github.com/AquilaXk/easysubway/actions/runs/5001",
+                    triggering_actor: { login: "github-actions[bot]" },
+                  },
+                ],
+        };
+      }
+      if (endpoint === `repos/${DEFAULT_REPOSITORY}/actions/runs/5001`) {
+        return {
+          id: 5001,
+          status: "completed",
+          conclusion: "success",
+          head_sha: VALID_SHA,
+          display_title: producerTitle,
+          html_url: "https://github.com/AquilaXk/easysubway/actions/runs/5001",
+        };
+      }
+      throw new Error(`unexpected endpoint: ${endpoint}`);
+    },
+    fetchImpl: createPassingProbeFetch(),
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    now: () => clock,
+    probeRetries: 1,
+    probeRetryDelayMs: 0,
+  });
+  assert.equal(dispatched[0].inputs.image_ref, `sha-${PRODUCER_ANCESTOR_SHA}`);
+  assert.equal(receipt.sha, VALID_SHA);
+  assert.equal(receipt.imageRef, `sha-${PRODUCER_ANCESTOR_SHA}`);
+  assert.deepEqual(receipt.preflight, {
+    backendCiRunId: 301,
+    backendCiSha: CI_ANCESTOR_SHA,
+    backendProducerRunId: 401,
+    backendProducerSha: PRODUCER_ANCESTOR_SHA,
+  });
+  assert.match(renderAutoDeploySummaryMarkdown(receipt), new RegExp(`#301@${CI_ANCESTOR_SHA.slice(0, 12)}`));
+  assert.match(renderAutoDeploySummaryMarkdown(receipt), new RegExp(`#401@${PRODUCER_ANCESTOR_SHA.slice(0, 12)}`));
+
+  // Case 3: Backend file changed since ancestor -> must fail closed even if ancestor succeeded.
+  await assert.rejects(
+    requirePrebuiltBackendRelease({
+      repository: DEFAULT_REPOSITORY,
+      sha: VALID_SHA,
+      workflowPushConfigs: pushConfigs,
+      inspectCommitRelation: async () => ({
+        isAncestor: true,
+        aheadBy: 1,
+        changedFiles: ["backend/src/main/java/App.java"],
+        truncated: false,
+        source: "git",
+      }),
+      ghApi: async (endpoint) => {
+        if (endpoint.includes(`head_sha=${VALID_SHA}`)) return { workflow_runs: [] };
+        return {
+          workflow_runs: [{ id: 302, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+        };
+      },
+    }),
+    /E_RELEASE_DEPLOY_PREFLIGHT_MISSING:.*backend\/src\/main\/java\/App\.java changed/,
+  );
+
+  // Case 4: Newer ancestor failed while older ancestor succeeded -> must fail closed (never skip past failure).
+  await assert.rejects(
+    requirePrebuiltBackendRelease({
+      repository: DEFAULT_REPOSITORY,
+      sha: VALID_SHA,
+      workflowPushConfigs: pushConfigs,
+      inspectCommitRelation: async ({ baseSha, headSha }) => {
+        if (headSha === CI_ANCESTOR_SHA && baseSha === PRODUCER_ANCESTOR_SHA) {
+          return { isAncestor: true, aheadBy: 1, changedFiles: [], truncated: false, source: "git" };
+        }
+        if (baseSha === CI_ANCESTOR_SHA) {
+          return { isAncestor: true, aheadBy: 1, changedFiles: ["apps/mobile/pubspec.yaml"], truncated: false, source: "git" };
+        }
+        return { isAncestor: true, aheadBy: 2, changedFiles: ["apps/mobile/pubspec.yaml"], truncated: false, source: "git" };
+      },
+      ghApi: async (endpoint) => {
+        if (endpoint.includes(`head_sha=${VALID_SHA}`)) return { workflow_runs: [] };
+        return {
+          workflow_runs: [
+            { id: 303, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "failure" },
+            { id: 304, head_sha: PRODUCER_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" },
+          ],
+        };
+      },
+    }),
+    /E_RELEASE_DEPLOY_PREFLIGHT_MISSING: latest ancestor .* did not succeed/,
+  );
+
+  // Case 5: Active ancestor run waits until completion and then passes.
+  let pollClock = Date.parse("2026-12-28T09:10:00Z");
+  let ciTrackedPolls = 0;
+  let producerTrackedPolls = 0;
+  const activeAncestorResult = await requirePrebuiltBackendRelease({
+    repository: DEFAULT_REPOSITORY,
+    sha: VALID_SHA,
+    workflowPushConfigs: pushConfigs,
+    now: () => pollClock,
+    sleep: async (ms) => {
+      pollClock += ms;
+    },
+    pollIntervalMs: 1_000,
+    preflightTimeoutMs: 10_000,
+    inspectCommitRelation: async () => ({
+      isAncestor: true,
+      aheadBy: 1,
+      changedFiles: ["apps/mobile/pubspec.yaml"],
+      truncated: false,
+      source: "git",
+    }),
+    ghApi: async (endpoint) => {
+      if (endpoint.includes(`head_sha=${VALID_SHA}`)) return { workflow_runs: [] };
+      if (endpoint.includes("backend-ci.yml") && endpoint.includes(`head_sha=${CI_ANCESTOR_SHA}`)) {
+        ciTrackedPolls += 1;
+        return {
+          workflow_runs: [
+            {
+              id: 305,
+              head_sha: CI_ANCESTOR_SHA,
+              head_branch: "main",
+              status: ciTrackedPolls < 2 ? "in_progress" : "completed",
+              conclusion: ciTrackedPolls < 2 ? null : "success",
+            },
+          ],
+        };
+      }
+      if (endpoint.includes("backend-release-artifacts.yml") && endpoint.includes(`head_sha=${CI_ANCESTOR_SHA}`)) {
+        producerTrackedPolls += 1;
+        return {
+          workflow_runs: [
+            {
+              id: 305,
+              head_sha: CI_ANCESTOR_SHA,
+              head_branch: "main",
+              status: producerTrackedPolls < 2 ? "in_progress" : "completed",
+              conclusion: producerTrackedPolls < 2 ? null : "success",
+            },
+          ],
+        };
+      }
+      return {
+        workflow_runs: [{ id: 305, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "in_progress", conclusion: null }],
+      };
+    },
+  });
+  assert.equal(activeAncestorResult.backendCiRunId, 305);
+  assert.equal(activeAncestorResult.backendCiSha, CI_ANCESTOR_SHA);
+  assert.equal(activeAncestorResult.backendProducerSha, CI_ANCESTOR_SHA);
+  assert.equal(ciTrackedPolls, 2);
+  assert.equal(producerTrackedPolls, 2);
+
+  // Case 6: Truncated diff fails closed.
+  await assert.rejects(
+    requirePrebuiltBackendRelease({
+      repository: DEFAULT_REPOSITORY,
+      sha: VALID_SHA,
+      workflowPushConfigs: pushConfigs,
+      inspectCommitRelation: async () => ({
+        isAncestor: true,
+        aheadBy: 1,
+        changedFiles: [],
+        truncated: true,
+        source: "github-compare",
+      }),
+      ghApi: async (endpoint) => {
+        if (endpoint.includes(`head_sha=${VALID_SHA}`)) return { workflow_runs: [] };
+        return {
+          workflow_runs: [{ id: 306, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+        };
+      },
+    }),
+    /E_RELEASE_DEPLOY_PREFLIGHT_MISSING:.*diff truncated/,
+  );
+
+  // Case 7: Unfiltered push trigger fails closed when exact SHA run is missing.
+  await assert.rejects(
+    requirePrebuiltBackendRelease({
+      repository: DEFAULT_REPOSITORY,
+      sha: VALID_SHA,
+      workflowPushConfigs: {
+        backendCi: { branches: ["main"], paths: null, pathsIgnore: null },
+        backendProducer: pushConfigs.backendProducer,
+      },
+      ghApi: async (endpoint) => {
+        if (endpoint.includes("backend-ci.yml")) return { workflow_runs: [] };
+        return {
+          workflow_runs: [{ id: 407, head_sha: VALID_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+        };
+      },
+    }),
+    /E_RELEASE_DEPLOY_PREFLIGHT_MISSING:.*unfiltered/,
+  );
+});
+
+test("defaultInspectCommitRelation detects ancestry, commit distance, renames out of backend/, and Compare API 300-file truncation", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "release-git-relation-"));
+  try {
+    const git = (...args) =>
+      execFileSync("git", ["-C", dir, ...args], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "Test",
+          GIT_AUTHOR_EMAIL: "test@example.com",
+          GIT_COMMITTER_NAME: "Test",
+          GIT_COMMITTER_EMAIL: "test@example.com",
+        },
+      }).trim();
+
+    git("init", "-b", "main");
+    mkdirSync(path.join(dir, "backend"), { recursive: true });
+    mkdirSync(path.join(dir, "docs"), { recursive: true });
+    writeFileSync(path.join(dir, "backend", "App.java"), "class App {}\n");
+    git("add", "backend/App.java");
+    git("commit", "-m", "base");
+    const baseSha = git("rev-parse", "HEAD");
+
+    // Rename out of backend/ into docs/: --no-renames must emit backend/App.java too.
+    git("mv", "backend/App.java", "docs/App.java");
+    git("commit", "-m", "move");
+    const headSha = git("rev-parse", "HEAD");
+
+    const relation = await defaultInspectCommitRelation({
+      repository: DEFAULT_REPOSITORY,
+      baseSha,
+      headSha,
+      repoRoot: dir,
+    });
+    assert.equal(relation.isAncestor, true);
+    assert.equal(relation.aheadBy, 1);
+    assert.equal(relation.truncated, false);
+    assert.equal(relation.source, "git");
+    assert.ok(relation.changedFiles.includes("backend/App.java"));
+    assert.ok(relation.changedFiles.includes("docs/App.java"));
+
+    const reverse = await defaultInspectCommitRelation({
+      repository: DEFAULT_REPOSITORY,
+      baseSha: headSha,
+      headSha: baseSha,
+      repoRoot: dir,
+    });
+    assert.equal(reverse.isAncestor, false);
+
+    // GitHub Compare API fallback: 300 files marks truncated=true and preserves previous_filename.
+    const truncated = await defaultInspectCommitRelation({
+      repository: DEFAULT_REPOSITORY,
+      baseSha: CI_ANCESTOR_SHA,
+      headSha: VALID_SHA,
+      repoRoot: dir,
+      ghApi: async () => ({
+        status: "ahead",
+        ahead_by: 3,
+        files: Array.from({ length: 300 }, (_, i) =>
+          i === 0
+            ? { filename: "docs/moved.md", previous_filename: "backend/old.java" }
+            : { filename: `apps/mobile/file-${i}.dart` },
+        ),
+      }),
+    });
+    assert.equal(truncated.isAncestor, true);
+    assert.equal(truncated.aheadBy, 3);
+    assert.equal(truncated.truncated, true);
+    assert.equal(truncated.source, "github-compare");
+    assert.ok(truncated.changedFiles.includes("backend/old.java"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
