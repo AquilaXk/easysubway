@@ -436,7 +436,8 @@
           "source=\".external/mobile/apps/mobile\"",
           "expected_revision=\"430085f1b3ceea63ab400dc24c9006c66b1e3a89\"",
           "expected_sha256=\"609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a\"",
-          "fetch-depth: 0",
+          "fetch-depth: 1",
+          "timeout-minutes: 5",
           "cp -a \"${source}\" .external/mobile-fixture/apps/mobile"
         ]
       },
@@ -467,7 +468,8 @@
           "expected_capital_gzip_sha256=\"609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a\"",
           "expected_index_sha256=\"a39031e0e588508b1d111c830ef19441740ca15de6cad62ef9e9e8f5654468bf\"",
           "expected_source_inventory_sha256=\"69cdbd88a169d77ef4941d197c5bae5a0ab26999418ce513778903abbe7d70d2\"",
-          "fetch-depth: 0",
+          "fetch-depth: 1",
+          "timeout-minutes: 5",
           "cp -a \"${source}\" .external/mobile-fixture/apps/mobile"
         ]
       }

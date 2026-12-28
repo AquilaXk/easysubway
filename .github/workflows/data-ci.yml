@@ -82,14 +82,16 @@ jobs:
             exit 1
           fi
 
+      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
       - name: Checkout pinned Mobile fixture
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: AquilaXk/easysubway
           ref: data-fixture/basemap-v134-daegu-hygiene
           path: .external/mobile
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Stage pinned Mobile fixture
         shell: bash
@@ -241,14 +243,16 @@ jobs:
             exit 1
           fi
 
+      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
       - name: Checkout pinned Mobile fixture
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: AquilaXk/easysubway
           ref: data-fixture/basemap-v134-daegu-hygiene
           path: .external/mobile
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Stage pinned Mobile fixture
         shell: bash
@@ -341,14 +345,16 @@ jobs:
             exit 1
           fi
 
+      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
       - name: Checkout pinned Mobile fixture
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: AquilaXk/easysubway
           ref: data-fixture/basemap-v134-daegu-hygiene
           path: .external/mobile
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Stage pinned Mobile fixture
         shell: bash
@@ -441,14 +447,16 @@ jobs:
             exit 1
           fi
 
+      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
       - name: Checkout pinned Mobile fixture
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: AquilaXk/easysubway
           ref: data-fixture/basemap-v134-daegu-hygiene
           path: .external/mobile
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Stage pinned Mobile fixture
         shell: bash
@@ -541,14 +549,16 @@ jobs:
             exit 1
           fi
 
+      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
       - name: Checkout pinned Mobile fixture
+        timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: AquilaXk/easysubway
           ref: data-fixture/basemap-v134-daegu-hygiene
           path: .external/mobile
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Stage pinned Mobile fixture
         shell: bash

@@ -77,7 +77,9 @@ function fixtureStep(workflow) {
     assert.match(block, /ref:\s*data-fixture\/basemap-v134-daegu-hygiene\n/); // 커밋 고정은 아래 stage의 rev-parse가, 커밋이 사라지지 않게 붙드는 것은 태그가 맡는다(#980 F6)
     assert.match(block, /path:\s*\.external\/mobile/);
     assert.match(block, /persist-credentials:\s*false/);
-    assert.match(block, /fetch-depth:\s*0/);
+    assert.match(block, /fetch-depth:\s*1/);
+    assert.doesNotMatch(block, /fetch-depth:\s*0/);
+    assert.match(block, /timeout-minutes:\s*5/);
     assert.match(stage, /git -C \.external\/mobile rev-parse HEAD/);
     assert.match(stage, new RegExp(ciMobileRevision));
     assert.ok(
@@ -140,7 +142,8 @@ test("Data contracts discovery는 current Mobile v19 fixture identity만 요구�
     'source=".external/mobile/apps/mobile"',
     `expected_revision="${ciMobileRevision}"`,
     `expected_sha256="${ciCapitalGzipSha256}"`,
-    "fetch-depth: 0",
+    "fetch-depth: 1",
+    "timeout-minutes: 5",
     'cp -a "${source}" .external/mobile-fixture/apps/mobile',
   ]);
 });
@@ -323,7 +326,9 @@ function assertPinnedFixtureJob(job, timeoutMinutes = 30) {
   assert.match(fixture, /ref:\s*data-fixture\/basemap-v134-daegu-hygiene\n/);
   assert.match(fixture, /path:\s*\.external\/mobile/);
   assert.match(fixture, /persist-credentials:\s*false/);
-  assert.match(fixture, /fetch-depth:\s*0/);
+  assert.match(fixture, /fetch-depth:\s*1/);
+  assert.doesNotMatch(fixture, /fetch-depth:\s*0/);
+  assert.match(fixture, /timeout-minutes:\s*5/);
   assert.match(stage, new RegExp(ciMobileRevision));
   assert.match(stage, new RegExp(ciCapitalGzipSha256));
   assert.match(stage, /\[\[ -d "\$\{source\}" && ! -L "\$\{source\}" \]\]/);
@@ -443,7 +448,9 @@ test("Data Pack Release는 deterministic-release 전에 immutable Mobile fixture
   assert.match(block, /ref:\s*data-fixture\/basemap-v134-daegu-hygiene\n/);
   assert.match(block, /path:\s*\.external\/mobile/);
   assert.match(block, /persist-credentials:\s*false/);
-  assert.match(block, /fetch-depth:\s*0/);
+  assert.match(block, /fetch-depth:\s*1/);
+  assert.doesNotMatch(block, /fetch-depth:\s*0/);
+  assert.match(block, /timeout-minutes:\s*5/);
   assert.match(stage, /git -C \.external\/mobile rev-parse HEAD/);
   assert.match(stage, /find "\$\{source\}" -type l/);
   assert.match(stage, /assets\/datapacks\/capital\.sqlite\.gz/);
@@ -490,7 +497,8 @@ test("Data Pack Release는 deterministic-release 전에 immutable Mobile fixture
     `expected_capital_gzip_sha256="${releaseCapitalGzipSha256}"`,
     `expected_index_sha256="${releaseIndexSha256}"`,
     `expected_source_inventory_sha256="${releaseSourceInventorySha256}"`,
-    "fetch-depth: 0",
+    "fetch-depth: 1",
+    "timeout-minutes: 5",
     'cp -a "${source}" .external/mobile-fixture/apps/mobile',
   ]);
 });
@@ -583,6 +591,9 @@ function assertFixtureRefGuard(yml, { verifyName, checkoutName, where }) {
   const checkout = namedWorkflowStep(yml, checkoutName);
   assert.match(checkout, new RegExp(`repository:\\s*${mobileRepository}\\n`, "u"), `${where}: checkout은 ${mobileRepository} 저장소를 쓴다`);
   assert.match(checkout, new RegExp(`ref:\\s*${fixtureTag}\\n`, "u"), `${where}: checkout은 태그 ref를 쓴다`);
+  assert.match(checkout, /fetch-depth:\s*1/u, `${where}: fixture는 파일 바이트만 쓰므로 얕은 fetch를 쓴다`);
+  assert.doesNotMatch(checkout, /fetch-depth:\s*0/u, `${where}: 전체 이력을 받으면 안 된다`);
+  assert.match(checkout, /timeout-minutes:\s*5/u, `${where}: fixture checkout 행을 빨리 드러내는 스텝 타임아웃이 필요함`);
   assert.ok(yml.indexOf(`- name: ${verifyName}`) < yml.indexOf(`- name: ${checkoutName}`), `${where}: 존재 검사는 checkout보다 앞서야 함`);
 }
 
