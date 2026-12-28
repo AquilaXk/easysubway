@@ -1004,5 +1004,10 @@
   "journeyRouteOptionsSemantics": "ルート条件",
   "journeyCandidateFareDiffPlus": "+{amount}ウォン",
   "journeyCandidateOptionLabel": "ルート {index}",
-  "journeyActionAdjustOptions": "除外路線を変更"
+  "journeyActionAdjustOptions": "除外路線を変更",
+  "journeyLastTrainImminentTitle": "終電まもなく",
+  "journeyLastTrainImminentBodyMinutes": "最終出発 {clock}・残り{minutes}分",
+  "journeyLastTrainImminentBodyNow": "最終出発 {clock}・まもなく出発",
+  "journeyLastTrainImminentSemanticsMinutes": "終電まもなく。最終出発 {spokenClock}、残り{minutes}分",
+  "journeyLastTrainImminentSemanticsNow": "終電まもなく。最終出発 {spokenClock}、まもなく出発"
 }

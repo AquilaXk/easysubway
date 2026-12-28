@@ -1004,5 +1004,10 @@
   "journeyRouteOptionsSemantics": "路线条件",
   "journeyCandidateFareDiffPlus": "+{amount}韩元",
   "journeyCandidateOptionLabel": "路线 {index}",
-  "journeyActionAdjustOptions": "更改排除线路"
+  "journeyActionAdjustOptions": "更改排除线路",
+  "journeyLastTrainImminentTitle": "末班车临近",
+  "journeyLastTrainImminentBodyMinutes": "末班出发 {clock} · 剩余{minutes}分钟",
+  "journeyLastTrainImminentBodyNow": "末班出发 {clock} · 即将发车",
+  "journeyLastTrainImminentSemanticsMinutes": "末班车临近。末班出发 {spokenClock}，剩余{minutes}分钟",
+  "journeyLastTrainImminentSemanticsNow": "末班车临近。末班出发 {spokenClock}，即将发车"
 }

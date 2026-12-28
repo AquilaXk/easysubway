@@ -23,6 +23,7 @@ import 'journey_departure_sheet.dart';
 import 'journey_get_off_alarm_toggle.dart';
 import 'journey_route_options_sheet.dart';
 import 'result/journey_candidate_cards.dart';
+import 'result/journey_last_train_warning.dart';
 import 'result/journey_result_view_model.dart';
 import 'result/journey_result_widgets.dart';
 import 'result/journey_timeline.dart';
@@ -898,35 +899,8 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 ),
               ),
             ],
-            if (state.status == JourneySearchStatus.success) ...[
-              if (journeyStairStatusNotices(
-                    state.response!.stairFreeAlternative,
-                    l10n: context.l10n,
-                  )
-                  case final notices
-                  when notices.isNotEmpty &&
-                      journeyShowsStairStatus(state.response!.requestPolicy))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: JourneyStairStatusNotices(
-                    key: const Key('journey-stair-status-notices'),
-                    notices: notices,
-                  ),
-                ),
-              if (state.response!.journeys.length > 1)
-                JourneyCandidateCards(
-                  journeys: state.response!.journeys,
-                  selectedJourneyId: state.selectedJourneyId,
-                  showStairStatus: journeyShowsStairStatus(
-                    state.response!.requestPolicy,
-                  ),
-                  onSelect: _isAlarmTransitioning
-                      ? null
-                      : (journey) => unawaited(_selectJourney(journey)),
-                ),
-              if (state.selectedSnapshot case final snapshot?)
-                _selectedDetail(snapshot),
-            ],
+            if (state.status == JourneySearchStatus.success)
+              ..._successResultSections(state),
           ],
         ),
       );

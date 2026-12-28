@@ -1004,5 +1004,10 @@
   "journeyRouteOptionsSemantics": "Route options",
   "journeyCandidateFareDiffPlus": "+₩{amount}",
   "journeyCandidateOptionLabel": "Route {index}",
-  "journeyActionAdjustOptions": "Edit excluded lines"
+  "journeyActionAdjustOptions": "Edit excluded lines",
+  "journeyLastTrainImminentTitle": "Last train soon",
+  "journeyLastTrainImminentBodyMinutes": "Last departure {clock} · {minutes} min left",
+  "journeyLastTrainImminentBodyNow": "Last departure {clock} · departing now",
+  "journeyLastTrainImminentSemanticsMinutes": "Last train soon. Last departure at {spokenClock}, {minutes} minutes left",
+  "journeyLastTrainImminentSemanticsNow": "Last train soon. Last departure at {spokenClock}, departing now"
 }

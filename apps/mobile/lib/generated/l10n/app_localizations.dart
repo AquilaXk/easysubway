@@ -6187,6 +6187,39 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'제외 노선 변경'**
   String get journeyActionAdjustOptions;
+
+  /// No description provided for @journeyLastTrainImminentTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 임박'**
+  String get journeyLastTrainImminentTitle;
+
+  /// No description provided for @journeyLastTrainImminentBodyMinutes.
+  ///
+  /// In ko, this message translates to:
+  /// **'{clock} 마지막 출발 · {minutes}분 남음'**
+  String journeyLastTrainImminentBodyMinutes(String clock, int minutes);
+
+  /// No description provided for @journeyLastTrainImminentBodyNow.
+  ///
+  /// In ko, this message translates to:
+  /// **'{clock} 마지막 출발 · 곧 출발'**
+  String journeyLastTrainImminentBodyNow(String clock);
+
+  /// No description provided for @journeyLastTrainImminentSemanticsMinutes.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 임박. {spokenClock} 마지막 출발, {minutes}분 남음'**
+  String journeyLastTrainImminentSemanticsMinutes(
+    String spokenClock,
+    int minutes,
+  );
+
+  /// No description provided for @journeyLastTrainImminentSemanticsNow.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 임박. {spokenClock} 마지막 출발, 곧 출발'**
+  String journeyLastTrainImminentSemanticsNow(String spokenClock);
 }
 
 class _AppLocalizationsDelegate

@@ -3730,4 +3730,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get journeyActionAdjustOptions => 'Edit excluded lines';
+
+  @override
+  String get journeyLastTrainImminentTitle => 'Last train soon';
+
+  @override
+  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
+    return 'Last departure $clock · $minutes min left';
+  }
+
+  @override
+  String journeyLastTrainImminentBodyNow(String clock) {
+    return 'Last departure $clock · departing now';
+  }
+
+  @override
+  String journeyLastTrainImminentSemanticsMinutes(
+    String spokenClock,
+    int minutes,
+  ) {
+    return 'Last train soon. Last departure at $spokenClock, $minutes minutes left';
+  }
+
+  @override
+  String journeyLastTrainImminentSemanticsNow(String spokenClock) {
+    return 'Last train soon. Last departure at $spokenClock, departing now';
+  }
 }

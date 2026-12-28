@@ -121,6 +121,98 @@ class JourneyLastConnectionQuery extends JourneyTemporalQuery {
   };
 }
 
+/// 계약 `JourneyLastConnectionProfileSummary`.
+class JourneyLastConnectionSummary {
+  const JourneyLastConnectionSummary({
+    required this.latestFeasibleDeparture,
+    required this.lastConnectionJourneyId,
+    required this.saferAlternativeJourneyIds,
+    required this.recommendedJourneyIds,
+  });
+
+  factory JourneyLastConnectionSummary.fromJson(Map<String, Object?> json) {
+    JourneyV3Validation.exactKeys(json, {
+      'kind',
+      'latestFeasibleDeparture',
+      'lastConnectionJourneyId',
+      'saferAlternativeJourneyIds',
+      'recommendedJourneyIds',
+    });
+    if (json['kind'] != 'LAST_CONNECTION') {
+      throw FormatException(
+        'Unexpected last connection summary kind: ${json['kind']}',
+      );
+    }
+    return JourneyLastConnectionSummary(
+      latestFeasibleDeparture: JourneyV3Validation.rfc3339(
+        json['latestFeasibleDeparture'],
+        'latestFeasibleDeparture',
+      ),
+      lastConnectionJourneyId: JourneyV3Validation.nonBlank(
+        json['lastConnectionJourneyId'],
+        'lastConnectionJourneyId',
+      ),
+      saferAlternativeJourneyIds: JourneyV3Validation.list(
+        json['saferAlternativeJourneyIds'],
+        'saferAlternativeJourneyIds',
+        (v) => JourneyV3Validation.nonBlank(v, 'saferAlternativeJourneyId'),
+        maximum: 3,
+        unique: true,
+      ),
+      recommendedJourneyIds: JourneyV3Validation.list(
+        json['recommendedJourneyIds'],
+        'recommendedJourneyIds',
+        (v) => JourneyV3Validation.nonBlank(v, 'recommendedJourneyId'),
+        minimum: 1,
+        maximum: 3,
+        unique: true,
+      ),
+    );
+  }
+
+  final DateTime latestFeasibleDeparture;
+  final String lastConnectionJourneyId;
+  final List<String> saferAlternativeJourneyIds;
+  final List<String> recommendedJourneyIds;
+
+  Map<String, Object?> toJson() => {
+    'kind': 'LAST_CONNECTION',
+    'latestFeasibleDeparture': JourneyV3Validation.rfc3339Wire(
+      latestFeasibleDeparture,
+    ),
+    'lastConnectionJourneyId': lastConnectionJourneyId,
+    'saferAlternativeJourneyIds': saferAlternativeJourneyIds,
+    'recommendedJourneyIds': recommendedJourneyIds,
+  };
+}
+
+/// 전체 경로 막차 조회 결과에서 경고 판단에 쓰는 최소 사실 정보.
+class JourneyLastConnectionInfo {
+  const JourneyLastConnectionInfo({
+    required this.serviceDate,
+    required this.latestFeasibleDeparture,
+    required this.lastConnectionJourneyId,
+  });
+
+  final String serviceDate;
+  final DateTime latestFeasibleDeparture;
+  final String lastConnectionJourneyId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is JourneyLastConnectionInfo &&
+      serviceDate == other.serviceDate &&
+      latestFeasibleDeparture == other.latestFeasibleDeparture &&
+      lastConnectionJourneyId == other.lastConnectionJourneyId;
+
+  @override
+  int get hashCode => Object.hash(
+    serviceDate,
+    latestFeasibleDeparture,
+    lastConnectionJourneyId,
+  );
+}
+
 class JourneyProfileRequest {
   const JourneyProfileRequest({
     required this.requestId,
@@ -435,6 +527,7 @@ class JourneyProfileSuccess {
     required this.journeys,
     required this.serviceDayCutoff,
     required this.sourceIdentity,
+    this.lastConnectionSummary,
   });
 
   factory JourneyProfileSuccess.fromJson(Map<String, Object?> json) {
@@ -467,6 +560,17 @@ class JourneyProfileSuccess {
       throw const FormatException('sourceIdentity must be object');
     }
 
+    final rawSummary = json['summary'];
+    if (rawSummary is! Map<String, Object?>) {
+      throw const FormatException('summary must be object');
+    }
+
+    final temporalQuery = JourneyTemporalQuery.fromJson(rawTemporal);
+    final lastConnectionSummary =
+        temporalQuery is JourneyLastConnectionQuery && rawSummary.isNotEmpty
+        ? JourneyLastConnectionSummary.fromJson(rawSummary)
+        : null;
+
     return JourneyProfileSuccess(
       contractVersion: version,
       requestId: JourneyV3Validation.ulid(json['requestId'], 'requestId'),
@@ -476,7 +580,7 @@ class JourneyProfileSuccess {
         'calculatedAt',
       ),
       validUntil: JourneyV3Validation.rfc3339(json['validUntil'], 'validUntil'),
-      temporalQuery: JourneyTemporalQuery.fromJson(rawTemporal),
+      temporalQuery: temporalQuery,
       journeys: rawJourneys.map((c) {
         if (c is! Map<String, Object?>) {
           throw const FormatException('journey candidate must be object');
@@ -485,6 +589,7 @@ class JourneyProfileSuccess {
       }).toList(),
       serviceDayCutoff: serviceDayCutoff,
       sourceIdentity: JourneyProfileSourceIdentity.fromJson(rawSource),
+      lastConnectionSummary: lastConnectionSummary,
     );
   }
 
@@ -524,6 +629,7 @@ class JourneyProfileSuccess {
   final JourneyTemporalQuery temporalQuery;
   final List<JourneyProfileJourneyCandidate> journeys;
   final JourneyProfileSourceIdentity sourceIdentity;
+  final JourneyLastConnectionSummary? lastConnectionSummary;
 
   /// 응답 serviceDays의 서비스일 경계 시각(HH:MM).
   final String serviceDayCutoff;
@@ -542,10 +648,10 @@ class JourneyProfileSuccess {
     final effectiveDeparture = journeys.isNotEmpty
         ? journeys.first.journey.plannedDepartureTime
         : calculatedAt;
-    final serviceDateStr = seoulServiceDateForCutoff(
-      effectiveDeparture,
-      serviceDayCutoff,
-    );
+    final serviceDateStr = switch (temporalQuery) {
+      JourneyLastConnectionQuery(:final serviceDate) => serviceDate,
+      _ => seoulServiceDateForCutoff(effectiveDeparture, serviceDayCutoff),
+    };
 
     return JourneySearchSuccess(
       contractVersion: JourneyContractVersion.journeySearchV3,

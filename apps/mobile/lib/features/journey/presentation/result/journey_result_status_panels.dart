@@ -87,6 +87,129 @@ class JourneyBasisRow extends StatelessWidget {
   }
 }
 
+/// 경로 결과 상단의 막차 임박 경고 배너.
+class JourneyLastTrainImminentBanner extends StatelessWidget {
+  const JourneyLastTrainImminentBanner({required this.warning, super.key});
+
+  final JourneyLastTrainWarning warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final isUrgent = warning.urgency == JourneyLastTrainUrgency.urgent;
+    final surface = isUrgent
+        ? colors.statusDangerSurface
+        : colors.statusWarningSurface;
+    final accent = isUrgent
+        ? colors.statusDangerContent
+        : colors.statusWarningContent;
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleLineHeight = scaler.scale(14) * 1.3;
+    final bodyStyle = TextStyle(
+      fontSize: 13,
+      color: colors.ink,
+      height: 1.35,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Semantics(
+      container: true,
+      label: warning.semanticsLabel,
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: ShapeDecoration(
+            color: surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+              side: BorderSide(color: accent),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: titleLineHeight,
+                child: Center(
+                  child: AppSvgIcon.tabler(
+                    'alert-triangle',
+                    size: 18,
+                    color: accent,
+                  ),
+                ),
+              ),
+              const SizedBox(width: EasySubwaySpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      warning.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        color: accent,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final baseStyle = DefaultTextStyle.of(
+                          context,
+                        ).style.merge(bodyStyle);
+                        final fits =
+                            JourneyResultSummaryView._fitsSummarySingleLine(
+                              warning.body,
+                              baseStyle,
+                              scaler,
+                              constraints.maxWidth,
+                            );
+                        if (fits) {
+                          return Text(warning.body, style: bodyStyle);
+                        }
+                        final clauses = _bodyClauses(warning.body);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final clause in clauses)
+                              Text(clause, style: bodyStyle),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static final _clauseSplitPattern = RegExp(r'\s*·\s*|・');
+  static final _unitBindPattern = RegExp(r'(\d+)\s*(분|min|分|分钟)');
+
+  static List<String> _bodyClauses(String body) {
+    final parts = body
+        .split(_clauseSplitPattern)
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList(growable: false);
+    if (parts.length < 2) {
+      return [_bindUnits(body)];
+    }
+    return [for (final part in parts) _bindUnits(part)];
+  }
+
+  static String _bindUnits(String text) {
+    return text.replaceAllMapped(
+      _unitBindPattern,
+      (match) => '${match.group(1)}\u2060${match.group(2)}',
+    );
+  }
+}
+
 /// 경로 후보 위의 계단 상태 안내(#441). 안내마다 한 덩어리로 읽힌다.
 class JourneyStairStatusNotices extends StatelessWidget {
   const JourneyStairStatusNotices({required this.notices, super.key});

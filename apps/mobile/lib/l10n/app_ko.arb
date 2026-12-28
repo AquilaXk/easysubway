@@ -2757,5 +2757,44 @@
       }
     }
   },
-  "journeyActionAdjustOptions": "제외 노선 변경"
+  "journeyActionAdjustOptions": "제외 노선 변경",
+  "journeyLastTrainImminentTitle": "막차 임박",
+  "journeyLastTrainImminentBodyMinutes": "{clock} 마지막 출발 · {minutes}분 남음",
+  "@journeyLastTrainImminentBodyMinutes": {
+    "placeholders": {
+      "clock": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyLastTrainImminentBodyNow": "{clock} 마지막 출발 · 곧 출발",
+  "@journeyLastTrainImminentBodyNow": {
+    "placeholders": {
+      "clock": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyLastTrainImminentSemanticsMinutes": "막차 임박. {spokenClock} 마지막 출발, {minutes}분 남음",
+  "@journeyLastTrainImminentSemanticsMinutes": {
+    "placeholders": {
+      "spokenClock": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyLastTrainImminentSemanticsNow": "막차 임박. {spokenClock} 마지막 출발, 곧 출발",
+  "@journeyLastTrainImminentSemanticsNow": {
+    "placeholders": {
+      "spokenClock": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -3584,4 +3584,30 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get journeyActionAdjustOptions => '除外路線を変更';
+
+  @override
+  String get journeyLastTrainImminentTitle => '終電まもなく';
+
+  @override
+  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
+    return '最終出発 $clock・残り$minutes分';
+  }
+
+  @override
+  String journeyLastTrainImminentBodyNow(String clock) {
+    return '最終出発 $clock・まもなく出発';
+  }
+
+  @override
+  String journeyLastTrainImminentSemanticsMinutes(
+    String spokenClock,
+    int minutes,
+  ) {
+    return '終電まもなく。最終出発 $spokenClock、残り$minutes分';
+  }
+
+  @override
+  String journeyLastTrainImminentSemanticsNow(String spokenClock) {
+    return '終電まもなく。最終出発 $spokenClock、まもなく出発';
+  }
 }

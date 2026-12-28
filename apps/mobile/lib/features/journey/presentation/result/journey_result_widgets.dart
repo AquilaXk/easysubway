@@ -12,6 +12,7 @@ import '../../../../core/ui/line_mark.dart';
 import '../../../../core/ui/subway_badge.dart';
 import '../../../../design_tokens.dart';
 import '../../../stations/domain/station_line.dart';
+import 'journey_last_train_warning.dart';
 import 'journey_result_view_model.dart';
 
 part 'journey_result_segment_layout.dart';

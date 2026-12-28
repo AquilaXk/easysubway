@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/format/date_time_labels.dart';
 import '../../../generated/journey_v3/journey_v3_contract.dart';
 import '../journey_session_provider.dart';
 import '../domain/journey_profile_models.dart';
@@ -171,6 +172,35 @@ class JourneySearchCommand {
   );
 }
 
+/// 일반 경로 검색·도착 시각 검색에서 보조 `LAST_CONNECTION` 조회를 수행할지 판단한다.
+///
+/// 세션 비용(`lastConnectionCostUnits = 4/10`)을 주간 검색에서 소모하지 않도록
+/// KST 심야 창(20:00 ~ 02:59)이면서 첫 경로가 같은 운행일에 속할 때만 조회한다.
+bool shouldQuerySupplementaryLastConnection({
+  required DateTime effectiveDepartureTime,
+  required DateTime firstJourneyDepartureTime,
+  required String responseServiceDate,
+  required String serviceDayCutoff,
+}) {
+  final refWall = journeySeoulWallTime(effectiveDepartureTime);
+  final depWall = journeySeoulWallTime(firstJourneyDepartureTime);
+  final refIsLateNight = refWall.hour >= 20 || refWall.hour < 3;
+  final depIsLateNight = depWall.hour >= 20 || depWall.hour < 3;
+  if (!refIsLateNight || !depIsLateNight) {
+    return false;
+  }
+  final refServiceDate = seoulServiceDateForCutoff(
+    effectiveDepartureTime,
+    serviceDayCutoff,
+  );
+  final depServiceDate = seoulServiceDateForCutoff(
+    firstJourneyDepartureTime,
+    serviceDayCutoff,
+  );
+  return refServiceDate == responseServiceDate &&
+      depServiceDate == responseServiceDate;
+}
+
 @immutable
 class JourneySearchState {
   const JourneySearchState._({
@@ -179,6 +209,7 @@ class JourneySearchState {
     this.failure,
     this.selectedSnapshot,
     this.rejection,
+    this.lastConnection,
   });
 
   const JourneySearchState.idle() : this._(status: JourneySearchStatus.idle);
@@ -189,10 +220,12 @@ class JourneySearchState {
   const JourneySearchState.success(
     JourneySearchSuccess response, {
     JourneySelectedSnapshot? selectedSnapshot,
+    JourneyLastConnectionInfo? lastConnection,
   }) : this._(
          status: JourneySearchStatus.success,
          response: response,
          selectedSnapshot: selectedSnapshot,
+         lastConnection: lastConnection,
        );
 
   const JourneySearchState.failure(
@@ -209,6 +242,7 @@ class JourneySearchState {
   final JourneySearchFailure? failure;
   final JourneySelectedSnapshot? selectedSnapshot;
   final JourneyRejectedFailure? rejection;
+  final JourneyLastConnectionInfo? lastConnection;
 
   String? get selectedJourneyId => selectedSnapshot?.journey.journeyId;
 }
@@ -251,6 +285,7 @@ class JourneySearchController extends ChangeNotifier {
   Set<String> _excludedLineIds;
   JourneySearchState _state = const JourneySearchState.idle();
   Future<void>? _inFlight;
+  Future<void>? _lastConnectionInFlight;
   JourneySearchCommand? _inFlightCommand;
   JourneySearchCommand? _lastAcceptedCommand;
   int _generation = 0;
@@ -258,6 +293,9 @@ class JourneySearchController extends ChangeNotifier {
   Timer? _responseExpiryTimer;
 
   JourneySearchState get state => _state;
+
+  @visibleForTesting
+  Future<void>? get pendingLastConnectionCheck => _lastConnectionInFlight;
 
   void updateExcludedLineIds(Set<String> excludedLineIds) {
     _excludedLineIds = {...excludedLineIds};
@@ -271,6 +309,7 @@ class JourneySearchController extends ChangeNotifier {
     }
     final generation = ++_generation;
     _cancelResponseExpiry();
+    _lastConnectionInFlight = null;
     _inFlightCommand = command;
     _lastAcceptedCommand = command;
     final task = _run(command, generation);
@@ -318,6 +357,7 @@ class JourneySearchController extends ChangeNotifier {
           (journey) => journey.journeyId == journeyId,
         ),
       ),
+      lastConnection: _state.lastConnection,
     );
     _safeNotify();
     return true;
@@ -327,6 +367,7 @@ class JourneySearchController extends ChangeNotifier {
     _generation++;
     _cancelResponseExpiry();
     _inFlight = null;
+    _lastConnectionInFlight = null;
     _inFlightCommand = null;
     _lastAcceptedCommand = null;
     _invalidateOwnedSession();
@@ -342,6 +383,7 @@ class JourneySearchController extends ChangeNotifier {
           ? command.excludeLines
           : journeyWireExcludeLines(_excludedLineIds);
       final JourneySearchSuccess response;
+      JourneyLastConnectionInfo? directLastConnection;
       if (command.profileTemporalQuery case final profileQuery?) {
         final request = JourneyProfileRequest(
           requestId: _requestIdGenerator(),
@@ -362,6 +404,15 @@ class JourneySearchController extends ChangeNotifier {
           request,
           sessionToken: session.token,
         );
+        if (profileQuery is JourneyLastConnectionQuery &&
+            profileSuccess.lastConnectionSummary != null) {
+          final summary = profileSuccess.lastConnectionSummary!;
+          directLastConnection = JourneyLastConnectionInfo(
+            serviceDate: profileQuery.serviceDate,
+            latestFeasibleDeparture: summary.latestFeasibleDeparture,
+            lastConnectionJourneyId: summary.lastConnectionJourneyId,
+          );
+        }
         response = profileSuccess.toSearchSuccess(
           timePolicy: command.timePolicy,
           walkingPace: command.walkingPace,
@@ -404,6 +455,14 @@ class JourneySearchController extends ChangeNotifier {
         if (filteredResponse == null) {
           throw const _AllJourneysExcludedFailure();
         }
+        if (directLastConnection != null &&
+            !filteredResponse.journeys.any(
+              (journey) =>
+                  journey.journeyId ==
+                  directLastConnection!.lastConnectionJourneyId,
+            )) {
+          directLastConnection = null;
+        }
         // 기본 선택은 서버 순서의 첫 후보다(#423).
         _state = JourneySearchState.success(
           filteredResponse,
@@ -411,9 +470,31 @@ class JourneySearchController extends ChangeNotifier {
             filteredResponse,
             filteredResponse.journeys.first,
           ),
+          lastConnection: directLastConnection,
         );
         _scheduleResponseExpiry(filteredResponse, generation, observedAt);
         _safeNotify();
+        final firstJourney = filteredResponse.journeys.first;
+        final firstJourneyDeparture =
+            firstJourney.realtimeDepartureTime ??
+            firstJourney.plannedDepartureTime;
+        if (directLastConnection == null &&
+            command.viaStationId == null &&
+            command.profileTemporalQuery is! JourneyLastConnectionQuery &&
+            shouldQuerySupplementaryLastConnection(
+              effectiveDepartureTime: filteredResponse.effectiveDepartureTime,
+              firstJourneyDepartureTime: firstJourneyDeparture,
+              responseServiceDate: filteredResponse.serviceDate.toString(),
+              serviceDayCutoff: filteredResponse.serviceDayCutoff,
+            )) {
+          _startSupplementaryLastConnectionCheck(
+            command: command,
+            response: filteredResponse,
+            sessionToken: session.token,
+            effectiveWireExcludeLines: effectiveWireExcludeLines,
+            generation: generation,
+          );
+        }
       }
     } catch (error, stackTrace) {
       if (!_isCurrent(generation)) return;
@@ -439,6 +520,69 @@ class JourneySearchController extends ChangeNotifier {
         _inFlightCommand = null;
       }
     }
+  }
+
+  void _startSupplementaryLastConnectionCheck({
+    required JourneySearchCommand command,
+    required JourneySearchSuccess response,
+    required String sessionToken,
+    required List<String> effectiveWireExcludeLines,
+    required int generation,
+  }) {
+    final serviceDate = response.serviceDate.toString();
+    late final Future<void> task;
+    task = () async {
+      try {
+        final request = JourneyProfileRequest(
+          requestId: _requestIdGenerator(),
+          originStationId: command.originStationId,
+          destinationStationId: command.destinationStationId,
+          temporalQuery: JourneyLastConnectionQuery(serviceDate: serviceDate),
+          timePolicy: command.timePolicy,
+          walkingPace: command.walkingPace,
+          mobilityProfile: command.mobilityProfile,
+          constraintMode: command.constraintMode,
+          maxTransfers: command.maxTransfers,
+          alternativeCount: command.alternativeCount,
+          excludeLines: effectiveWireExcludeLines,
+          excludeExpress: command.excludeExpress,
+          farePreference: command.farePreference,
+        );
+        final profileSuccess = await repository.profileJourneys(
+          request,
+          sessionToken: sessionToken,
+        );
+        if (!_isCurrent(generation) || !identical(_state.response, response)) {
+          return;
+        }
+        final summary = profileSuccess.lastConnectionSummary;
+        final query = profileSuccess.temporalQuery;
+        if (summary == null ||
+            query is! JourneyLastConnectionQuery ||
+            query.serviceDate != serviceDate) {
+          return;
+        }
+        _state = JourneySearchState.success(
+          response,
+          selectedSnapshot: _state.selectedSnapshot,
+          lastConnection: JourneyLastConnectionInfo(
+            serviceDate: serviceDate,
+            latestFeasibleDeparture: summary.latestFeasibleDeparture,
+            lastConnectionJourneyId: summary.lastConnectionJourneyId,
+          ),
+        );
+        _safeNotify();
+      } catch (_) {
+        // 보조 막차 조회 실패 시 Fail-Closed: 기존 경로 결과를 유지하고 거짓 경고를 띄우지 않는다.
+      } finally {
+        if (_isCurrent(generation) &&
+            identical(_lastConnectionInFlight, task)) {
+          _lastConnectionInFlight = null;
+        }
+      }
+    }();
+    _lastConnectionInFlight = task;
+    unawaited(task);
   }
 
   JourneySearchSuccess? _filterExcludedLines(JourneySearchSuccess response) {
@@ -616,6 +760,7 @@ class JourneySearchController extends ChangeNotifier {
     _generation++;
     _cancelResponseExpiry();
     _inFlight = null;
+    _lastConnectionInFlight = null;
     _inFlightCommand = null;
     _lastAcceptedCommand = null;
     _invalidateOwnedSession();

@@ -164,6 +164,57 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     );
   }
 
+  List<Widget> _successResultSections(JourneySearchState state) {
+    final response = state.response!;
+    final snapshot = state.selectedSnapshot;
+    final lastTrainWarning = snapshot == null
+        ? null
+        : evaluateJourneyLastTrainWarning(
+            lastConnection: state.lastConnection,
+            referenceTime: _departure is JourneyLastTrain
+                ? _now()
+                : snapshot.effectiveDepartureTime,
+            selectedJourneyDeparture:
+                snapshot.journey.realtimeDepartureTime ??
+                snapshot.journey.plannedDepartureTime,
+            responseServiceDate: response.serviceDate.toString(),
+            l10n: context.l10n,
+          );
+    final stairNotices = journeyStairStatusNotices(
+      response.stairFreeAlternative,
+      l10n: context.l10n,
+    );
+    return [
+      if (lastTrainWarning != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: JourneyLastTrainImminentBanner(
+            key: const Key('journey-last-train-imminent-banner'),
+            warning: lastTrainWarning,
+          ),
+        ),
+      if (stairNotices.isNotEmpty &&
+          journeyShowsStairStatus(response.requestPolicy))
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: JourneyStairStatusNotices(
+            key: const Key('journey-stair-status-notices'),
+            notices: stairNotices,
+          ),
+        ),
+      if (response.journeys.length > 1)
+        JourneyCandidateCards(
+          journeys: response.journeys,
+          selectedJourneyId: state.selectedJourneyId,
+          showStairStatus: journeyShowsStairStatus(response.requestPolicy),
+          onSelect: _isAlarmTransitioning
+              ? null
+              : (journey) => unawaited(_selectJourney(journey)),
+        ),
+      if (snapshot != null) _selectedDetail(snapshot),
+    ];
+  }
+
   Widget _selectedDetail(JourneySelectedSnapshot snapshot) {
     final journey = snapshot.journey;
     final viewModel = JourneyResultViewModel.fromJourney(

@@ -297,6 +297,16 @@ class JourneyApiRepository implements JourneyRepository {
       journeys: success.journeyList,
       constraintMode: request.constraintMode,
     );
+    if (success.lastConnectionSummary case final summary?) {
+      final hasLastConnectionJourney = success.journeys.any(
+        (candidate) => candidate.journeyId == summary.lastConnectionJourneyId,
+      );
+      if (!hasLastConnectionJourney) {
+        throw const FormatException(
+          'Journey profile lastConnectionJourneyId mismatch',
+        );
+      }
+    }
   }
 
   void _validateJourneyCandidates({

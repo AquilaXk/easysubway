@@ -3539,4 +3539,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get journeyActionAdjustOptions => '更改排除线路';
+
+  @override
+  String get journeyLastTrainImminentTitle => '末班车临近';
+
+  @override
+  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
+    return '末班出发 $clock · 剩余$minutes分钟';
+  }
+
+  @override
+  String journeyLastTrainImminentBodyNow(String clock) {
+    return '末班出发 $clock · 即将发车';
+  }
+
+  @override
+  String journeyLastTrainImminentSemanticsMinutes(
+    String spokenClock,
+    int minutes,
+  ) {
+    return '末班车临近。末班出发 $spokenClock，剩余$minutes分钟';
+  }
+
+  @override
+  String journeyLastTrainImminentSemanticsNow(String spokenClock) {
+    return '末班车临近。末班出发 $spokenClock，即将发车';
+  }
 }

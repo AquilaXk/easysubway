@@ -135,8 +135,22 @@ JourneyProfileSuccess buildFixtureJourneyProfileSuccess(
   String queryId = 'profile-1',
   List<String> objectiveTags = const ['LAST_CONNECTION'],
   Duration? candidateArrivalOffset,
+  JourneyLastConnectionSummary? lastConnectionSummary,
 }) {
   final basis = now ?? DateTime.utc(2026, 8, 12);
+  final resolvedLastConnectionSummary =
+      lastConnectionSummary ??
+      (request.temporalQuery is JourneyLastConnectionQuery &&
+              journeys.isNotEmpty
+          ? JourneyLastConnectionSummary(
+              latestFeasibleDeparture: journeys.first.plannedDepartureTime,
+              lastConnectionJourneyId: journeys.first.journeyId,
+              saferAlternativeJourneyIds: const <String>[],
+              recommendedJourneyIds: [
+                for (final journey in journeys.take(3)) journey.journeyId,
+              ],
+            )
+          : null);
   return JourneyProfileSuccess(
     contractVersion: 'JOURNEY_PROFILE_V1',
     requestId: request.requestId,
@@ -153,6 +167,7 @@ JourneyProfileSuccess buildFixtureJourneyProfileSuccess(
       accessibilitySnapshotId: 'accessibility-1',
       realtimeSnapshotId: null,
     ),
+    lastConnectionSummary: resolvedLastConnectionSummary,
     journeys: [
       for (final journey in journeys)
         JourneyProfileJourneyCandidate(
@@ -190,6 +205,9 @@ class FixtureJourneyRepository implements JourneyRepository {
     ),
     this.profileObjectiveTags = const ['LAST_CONNECTION'],
     this.enableProfile = false,
+    this.profileJourneysResult,
+    this.lastConnectionSummary,
+    this.profileError,
   }) : now = now ?? DateTime.utc(2026, 8, 12),
        journeys =
            journeys ??
@@ -201,6 +219,9 @@ class FixtureJourneyRepository implements JourneyRepository {
   final JourneyStairFreeAlternative? stairFreeAlternative;
   final List<String> profileObjectiveTags;
   final bool enableProfile;
+  final List<Journey>? profileJourneysResult;
+  final JourneyLastConnectionSummary? lastConnectionSummary;
+  final Object? profileError;
   final List<JourneySearchRequest> requests = <JourneySearchRequest>[];
   final List<JourneyProfileRequest> profileRequests = <JourneyProfileRequest>[];
 
@@ -233,11 +254,15 @@ class FixtureJourneyRepository implements JourneyRepository {
       throw UnimplementedError('접근성 fixture는 프로필 검색을 쓰지 않는다.');
     }
     profileRequests.add(request);
+    if (profileError case final error?) {
+      throw error;
+    }
     return buildFixtureJourneyProfileSuccess(
       request,
-      journeys: journeys,
+      journeys: profileJourneysResult ?? journeys,
       now: now,
       objectiveTags: profileObjectiveTags,
+      lastConnectionSummary: lastConnectionSummary,
     );
   }
 
