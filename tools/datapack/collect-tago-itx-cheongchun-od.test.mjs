@@ -2431,25 +2431,107 @@ test("#1267 느린 99가 계속돼도 가상 시계의 재시도 시간은 최�
   assert.ok(provider.clock.now > TAGO_RETRY_BUDGET_MS - TAGO_REQUEST_TIMEOUT_MS - BACKOFF.at(-1));
 });
 
-test("#1267 최악 재시도 시간은 이 수집기를 쓰는 workflow의 실제 timeout 안에 든다", () => {
-  const workflowTimeoutMs = (file) => {
-    const text = readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
-    assert.match(text, /run-current-itx-collection\.mjs/, `${file} runs the current ITX collector`);
-    const minutes = [...text.matchAll(/^\s+timeout-minutes:\s*(\d+)\s*$/gm)].map(([, value]) => Number(value));
-    assert.equal(minutes.length, 1, `${file} has exactly one job timeout`);
-    return minutes[0] * 60_000;
-  };
-  const timeouts = {
-    "itx-current-promotion.yml": workflowTimeoutMs("itx-current-promotion.yml"),
-  };
-  const worstAdded = worstRetryAddedMs();
-  // 정상 공급자에서 수집 step이 걸린 시간(최대 17분 13초)에 재시도 최악 시간을 더해도 timeout(90분)보다 짧다.
-  for (const [file, timeout] of Object.entries(timeouts)) {
-    assert.ok(OBSERVED_NORMAL_COLLECT_MS + worstAdded < timeout, `${file}: ${(OBSERVED_NORMAL_COLLECT_MS + worstAdded) / 60_000} min vs ${timeout / 60_000} min`);
+const workflowJobs = (text) => {
+  const lines = text.split("\n");
+  const jobsStart = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
+  assert.notEqual(jobsStart, -1, "workflow defines jobs");
+  const jobs = [];
+  let jobIndent = null;
+  let current = null;
+  for (const line of lines.slice(jobsStart + 1)) {
+    if (/^\S/.test(line)) break;
+    if (/^\s*(?:#.*)?$/.test(line)) continue;
+    const indent = line.length - line.trimStart().length;
+    if (jobIndent === null) jobIndent = indent;
+    if (indent === jobIndent) {
+      const key = /^([A-Za-z_][A-Za-z0-9_-]*):\s*(?:#.*)?$/.exec(line.trimStart());
+      assert.ok(key, `job declaration: ${line}`);
+      current = { id: key[1], lines: [] };
+      jobs.push(current);
+      continue;
+    }
+    if (indent > jobIndent && current) current.lines.push({ indent, text: line });
   }
-  // 장애 밤처럼 요청 자체가 느려 수집 step이 60분 넘게 걸린 경우도 90분 timeout의 승격 workflow가 담을 수 있고, 재시도 최악 시간을 더해도 남는다.
-  // 오프라인 replay(대기 없음)와 게이트·PR 단계에 쓸 남은 시간이 10분 이상이다.
-  const promotion = timeouts["itx-current-promotion.yml"];
-  assert.ok(OBSERVED_DEGRADED_COLLECT_MS + worstAdded + 10 * 60_000 < promotion, `${(OBSERVED_DEGRADED_COLLECT_MS + worstAdded) / 60_000} min vs ${promotion / 60_000} min`);
-  assert.deepEqual(Object.values(timeouts), [90 * 60_000]);
+  return jobs;
+};
+
+const jobTimeoutMinutes = (job) => {
+  const directIndent = Math.min(...job.lines.map((line) => line.indent));
+  const minutes = job.lines
+    .filter((line) => line.indent === directIndent)
+    .map((line) => /^timeout-minutes:\s*(\d+)\s*(?:#.*)?$/.exec(line.text.trim()))
+    .filter(Boolean)
+    .map(([, value]) => Number(value));
+  assert.equal(minutes.length, 1, `job ${job.id} has exactly one job timeout`);
+  return minutes[0];
+};
+
+const collectorJobTimeoutsMs = (text) => workflowJobs(text)
+  .filter((job) => job.lines.some((line) => !line.text.trimStart().startsWith("#") && line.text.includes("run-current-itx-collection.mjs")))
+  .map((job) => ({ id: job.id, timeoutMs: jobTimeoutMinutes(job) * 60_000 }));
+
+const assertCollectorTimeoutsFit = (text, file) => {
+  const jobs = collectorJobTimeoutsMs(text);
+  assert.ok(jobs.length > 0, `${file} has a job that runs the current ITX collector`);
+  const worstAdded = worstRetryAddedMs();
+  for (const { id, timeoutMs } of jobs) {
+    const where = `${file} job ${id}`;
+    // 정상 공급자에서 수집 step이 걸린 시간(최대 17분 13초)에 재시도 최악 시간을 더해도 timeout(90분)보다 짧다.
+    assert.ok(OBSERVED_NORMAL_COLLECT_MS + worstAdded < timeoutMs, `${where}: ${(OBSERVED_NORMAL_COLLECT_MS + worstAdded) / 60_000} min vs ${timeoutMs / 60_000} min`);
+    // 장애 밤처럼 요청 자체가 느려 수집 step이 60분 넘게 걸린 경우도 90분 timeout의 승격 workflow가 담을 수 있고, 재시도 최악 시간을 더해도 남는다.
+    // 오프라인 replay(대기 없음)와 게이트·PR 단계에 쓸 남은 시간이 10분 이상이다.
+    assert.ok(OBSERVED_DEGRADED_COLLECT_MS + worstAdded + 10 * 60_000 < timeoutMs, `${where}: ${(OBSERVED_DEGRADED_COLLECT_MS + worstAdded) / 60_000} min vs ${timeoutMs / 60_000} min`);
+  }
+  return jobs;
+};
+
+test("#1267 job timeout 추출은 수집기 job의 job timeout만 세고 step timeout과 다른 job은 무시한다", () => {
+  const synthetic = [
+    "jobs:",
+    "  prepare:",
+    "    timeout-minutes: 5",
+    "    steps:",
+    "      - name: Prepare",
+    "        timeout-minutes: 1",
+    "        run: echo prepare",
+    "  promote:",
+    "    timeout-minutes: 90",
+    "    steps:",
+    "      - name: Checkout pinned fixture",
+    "        timeout-minutes: 5",
+    "      - name: Collect",
+    "        run: node tools/datapack/run-current-itx-collection.mjs",
+  ].join("\n");
+  assert.deepEqual(collectorJobTimeoutsMs(synthetic), [{ id: "promote", timeoutMs: 90 * 60_000 }]);
+});
+
+test("#1267 수집기 job timeout이 부족하면 계약이 실패하고 경계 바로 위는 통과한다", () => {
+  const workflow = (minutes) => [
+    "jobs:",
+    "  prepare:",
+    "    timeout-minutes: 5",
+    "    steps:",
+    "      - run: echo prepare",
+    "  collect:",
+    ...(minutes === null ? [] : [`    timeout-minutes: ${minutes}`]),
+    "    steps:",
+    "      - name: Checkout pinned fixture",
+    "        timeout-minutes: 5",
+    "      - name: Collect",
+    "        run: node tools/datapack/run-current-itx-collection.mjs",
+  ].join("\n");
+  // 장애 밤 수집(61분) + 재시도 최악(16분 15초) + 남은 단계 10분 = 87분 15초라 87분은 부족하고 88분은 통과한다.
+  assert.throws(() => assertCollectorTimeoutsFit(workflow(87), "synthetic.yml"), /synthetic\.yml job collect/);
+  assert.deepEqual(assertCollectorTimeoutsFit(workflow(88), "synthetic.yml"), [{ id: "collect", timeoutMs: 88 * 60_000 }]);
+  // step timeout만 있고 job timeout이 없으면 여전히 실패한다.
+  assert.throws(() => assertCollectorTimeoutsFit(workflow(null), "synthetic.yml"), /job collect has exactly one job timeout/);
+});
+
+test("#1267 최악 재시도 시간은 이 수집기를 쓰는 workflow의 실제 timeout 안에 든다", () => {
+  const timeouts = {};
+  for (const file of ["itx-current-promotion.yml"]) {
+    const text = readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
+    timeouts[file] = assertCollectorTimeoutsFit(text, file).map(({ timeoutMs }) => timeoutMs).sort((a, b) => a - b);
+  }
+  assert.deepEqual(timeouts, { "itx-current-promotion.yml": [90 * 60_000] });
 });
