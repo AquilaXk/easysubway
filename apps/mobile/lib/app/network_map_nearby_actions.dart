@@ -111,11 +111,11 @@ extension _NetworkMapNearbyActions on _NetworkMapScreenState {
     unawaited(_loadNearbyTimetable(station, line, request: request));
   }
 
-  /// fresh/stale + 도착 ≥1만 display cache에 저장한다.
+  /// fresh/stale/unsupported 응답은 상태·기준 시각을 그대로 display cache에 보관한다.
   bool _isCacheableNearbyRealtime(RealtimeSnapshot snapshot) {
-    return (snapshot.status == RealtimeSnapshotStatus.fresh ||
-            snapshot.status == RealtimeSnapshotStatus.stale) &&
-        snapshot.arrivals.isNotEmpty;
+    return snapshot.status == RealtimeSnapshotStatus.fresh ||
+        snapshot.status == RealtimeSnapshotStatus.stale ||
+        snapshot.status == RealtimeSnapshotStatus.unsupported;
   }
 
   /// 실시간 요청의 unavailable/empty/timeout 시 침묵형 시간표 전환(fallback) 대신

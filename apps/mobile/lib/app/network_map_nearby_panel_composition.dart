@@ -143,7 +143,10 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
                   NearbyArrivalPanelStatus.loading,
                 RealtimeSnapshotStatus.fresh => NearbyArrivalPanelStatus.fresh,
                 RealtimeSnapshotStatus.stale => NearbyArrivalPanelStatus.stale,
-                _ => NearbyArrivalPanelStatus.unavailable,
+                RealtimeSnapshotStatus.unsupported =>
+                  NearbyArrivalPanelStatus.unsupported,
+                RealtimeSnapshotStatus.unavailable =>
+                  NearbyArrivalPanelStatus.unavailable,
               },
               arrivals: [
                 for (final arrival in realtime.arrivals)

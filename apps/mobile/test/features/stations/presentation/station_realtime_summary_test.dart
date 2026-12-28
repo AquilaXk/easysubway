@@ -348,9 +348,7 @@ void main() {
     expect(find.text('사당행 방면'), findsNothing);
   });
 
-  testWidgets('receivedAt ISO는 시각을 화면에 노출하지 않고 스크린리더에만 KST 기준 시각을 읽는다', (
-    tester,
-  ) async {
+  testWidgets('receivedAt ISO는 화면과 스크린리더 모두에 KST 기준 시각을 표시한다', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(
       tester,
@@ -360,11 +358,52 @@ void main() {
       ),
     );
 
-    expect(find.text('오후 10:56 기준'), findsNothing);
+    expect(find.text('오후 10:56 기준'), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationRealtimeReceivedAtLabel')),
+      findsOneWidget,
+    );
     expect(find.textContaining('마지막 갱신'), findsNothing);
     expect(find.textContaining('2026-12-17T'), findsNothing);
     expect(find.textContaining('13:56:23'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('오후 10시 56분 기준')), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('stale 도착 행은 최근 도착 정보·기준 시각·경고색 ETA로 fresh와 구분한다', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.stale,
+        receivedAt: '2026-12-18T05:14:00Z',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '상록수',
+            destination: '사당',
+            direction: '상행',
+            trainNo: '4012',
+            message: '2분 후',
+            etaSeconds: 120,
+          ),
+        ],
+      ),
+    );
+
+    expect(find.byKey(const Key('stationRealtimeStaleLabel')), findsOneWidget);
+    expect(find.text('최근 도착 정보'), findsOneWidget);
+    expect(find.text('오후 2:14 기준'), findsOneWidget);
+    final etaText = tester.widget<Text>(find.text('2분'));
+    expect(etaText.style?.color, EasySubwayAccessibleColors.amber);
+    final label = tester
+        .getSemantics(find.bySemanticsLabel(RegExp('^실시간 열차')))
+        .getSemanticsData()
+        .label;
+    expect(label, contains('최근 도착 정보'));
+    expect(label, contains('오후 2시 14분 기준'));
     handle.dispose();
   });
 

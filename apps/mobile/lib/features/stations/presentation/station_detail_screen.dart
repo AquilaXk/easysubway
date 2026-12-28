@@ -415,17 +415,45 @@ class _StationDetailTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final lines = detail?.lines ?? const <StationSearchLine>[];
     final selectedId = selectedLine?.id;
-    final timetableMode = snapshot.status == RealtimeSnapshotStatus.unsupported;
-    final badgeLabel = timetableMode
-        ? context.l10n.stationDetailBadgeTimetable
-        : context.l10n.stationDetailBadgeRealtime;
-    final badgeColor = timetableMode
-        ? EasySubwayPalette.of(context).secondaryText
-        : EasySubwayPalette.of(context).red;
-    final badgeFill = EasySubwayPalette.of(context).surface;
-    final badgeBorder = timetableMode
-        ? EasySubwayPalette.of(context).line
-        : EasySubwayPalette.of(context).danger;
+    final l10n = context.l10n;
+    final palette = EasySubwayPalette.of(context);
+    final (
+      badgeLabel,
+      badgeColor,
+      badgeFill,
+      badgeBorder,
+    ) = switch (snapshot.status) {
+      RealtimeSnapshotStatus.fresh => (
+        l10n.stationDetailBadgeRealtime,
+        palette.red,
+        palette.surface,
+        palette.danger,
+      ),
+      RealtimeSnapshotStatus.stale => (
+        l10n.realtimeTitleRecentArrivals,
+        palette.warn,
+        palette.statusWarningSurface,
+        palette.warn,
+      ),
+      RealtimeSnapshotStatus.unsupported => (
+        l10n.stationDetailBadgeTimetable,
+        palette.secondaryText,
+        palette.surface,
+        palette.line,
+      ),
+      RealtimeSnapshotStatus.loading => (
+        l10n.nearbyLoadingLabel,
+        palette.secondaryText,
+        palette.surface,
+        palette.line,
+      ),
+      RealtimeSnapshotStatus.unavailable => (
+        l10n.nearbyUnavailableLive,
+        palette.secondaryText,
+        palette.surface,
+        palette.line,
+      ),
+    };
     return Row(
       children: [
         Expanded(
@@ -445,29 +473,40 @@ class _StationDetailTopBar extends StatelessWidget {
           ),
         ),
         if (detail != null) ...[
-          Semantics(
-            container: true,
-            label: badgeLabel,
-            child: ExcludeSemantics(
-              child: Container(
-                key: const Key('stationDetailStatusBadge'),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                decoration: ShapeDecoration(
-                  color: badgeFill,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      EasySubwayRadius.control,
+          Flexible(
+            flex: 0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 136),
+              child: Semantics(
+                container: true,
+                label: badgeLabel,
+                child: ExcludeSemantics(
+                  child: Container(
+                    key: const Key('stationDetailStatusBadge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
                     ),
-                    side: BorderSide(color: badgeBorder),
-                  ),
-                ),
-                child: Text(
-                  badgeLabel,
-                  style: TextStyle(
-                    color: badgeColor,
-                    fontSize: 12,
-                    fontWeight: EasySubwayFontWeight.emphasis,
-                    height: 1.0,
+                    decoration: ShapeDecoration(
+                      color: badgeFill,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          EasySubwayRadius.control,
+                        ),
+                        side: BorderSide(color: badgeBorder),
+                      ),
+                    ),
+                    child: Text(
+                      badgeLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: badgeColor,
+                        fontSize: 12,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        height: 1.0,
+                      ),
+                    ),
                   ),
                 ),
               ),

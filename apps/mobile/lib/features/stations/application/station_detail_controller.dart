@@ -546,18 +546,13 @@ class StationDetailController extends ChangeNotifier {
         realtimeRepository != null &&
         realtime.merged.status == RealtimeSnapshotStatus.unavailable &&
         realtime.merged.isNetworkFailure;
-    final retained = retainedSnapshot;
     final retainedLines =
         retainedLineSnapshots ?? const <String, RealtimeSnapshot>{};
-    final preservedSnapshot =
+    final preserve =
         failed &&
-            retained != null &&
-            _hasRealtimeArrivals(retained, retainedLines)
-        ? retained
-        : null;
-    if (failed) {
-      _realtimeFailureCount++;
-    }
+        retainedSnapshot != null &&
+        _hasRealtimeArrivals(retainedSnapshot, retainedLines);
+    if (failed) _realtimeFailureCount++;
     final fetchedAt = _now();
     for (final lineId in realtime.byLine.keys) {
       _lineSnapshotFetchedAt[lineId] = fetchedAt;
@@ -567,10 +562,12 @@ class StationDetailController extends ChangeNotifier {
       detail: _state.detail,
       exits: _state.exits,
       facilities: _state.facilities,
-      realtimeSnapshot: preservedSnapshot ?? realtime.merged,
-      realtimeLineSnapshots: preservedSnapshot == null
-          ? realtime.byLine
-          : Map<String, RealtimeSnapshot>.unmodifiable(retainedLines),
+      realtimeSnapshot: preserve ? retainedSnapshot.asStale() : realtime.merged,
+      realtimeLineSnapshots: preserve
+          ? Map<String, RealtimeSnapshot>.unmodifiable(
+              retainedLines.map((k, v) => MapEntry(k, v.asStale())),
+            )
+          : realtime.byLine,
       realtimeDirectionContexts: directionContexts,
       message: _state.message,
     );

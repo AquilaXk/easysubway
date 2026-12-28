@@ -654,9 +654,13 @@ void main() {
 
     expect(
       controller.state.realtimeSnapshot.status,
-      RealtimeSnapshotStatus.fresh,
+      RealtimeSnapshotStatus.stale,
     );
     expect(controller.state.realtimeSnapshot.arrivals, hasLength(1));
+    expect(
+      controller.state.realtimeLineSnapshots['seoul-2']?.status,
+      RealtimeSnapshotStatus.stale,
+    );
     expect(
       controller.state.realtimeLineSnapshots['seoul-2']?.arrivals,
       hasLength(1),

@@ -1763,6 +1763,106 @@ void main() {
       }
     },
   );
+
+  testWidgets('열차 팝오버와 칸별 혼잡도 섹션은 관측 기준 시각을 화면과 시맨틱에 함께 표시한다', (tester) async {
+    final handle = tester.ensureSemantics();
+    const train = ProjectedRealtimeTrain(
+      id: 'seoul-4|4612',
+      canonicalLineId: 'seoul-4',
+      lineName: '수도권 4호선',
+      lineBadgeLabel: '4',
+      lineColor: Color(0xFF00A5DE),
+      trainNo: '4612',
+      stationId: 'st-handaeap',
+      stationName: '한대앞',
+      destination: '중앙',
+      direction: RealtimeTrainDirection.down,
+      motionState: RealtimeTrainMotionState.departed,
+      sourcePosition: Offset(200, 120),
+      headingRadians: 0,
+      providerReceivedAt: '2026-12-18T05:14:00Z',
+      sourceNotice: '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.',
+    );
+    const freshCongestion = RealtimeTrainCongestionSnapshot(
+      status: RealtimeSnapshotStatus.fresh,
+      dataUpdatedAt: '2026-12-18T05:15:00Z',
+      cars: [
+        RealtimeTrainCarCongestion(
+          carNumber: 1,
+          grade: RealtimeTrainCongestionGrade.relaxed,
+          ratePercent: 25,
+        ),
+        RealtimeTrainCarCongestion(
+          carNumber: 2,
+          grade: RealtimeTrainCongestionGrade.normal,
+          ratePercent: 55,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 340,
+            child: RealtimeTrainPopover(
+              train: train,
+              congestion: freshCongestion,
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('realtimeTrainPopoverReceivedAt')),
+      findsOneWidget,
+    );
+    expect(find.text('오후 2:14 기준'), findsOneWidget);
+    expect(
+      find.byKey(const Key('realtimeTrainCongestionReceivedAt')),
+      findsOneWidget,
+    );
+    expect(find.text('오후 2:15 기준'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('오후 2시 14분 기준')), findsOneWidget);
+
+    // stale·unsupported·unavailable·loading 혼잡도는 Fail-Closed로 숨긴다.
+    for (final status in const [
+      RealtimeSnapshotStatus.loading,
+      RealtimeSnapshotStatus.stale,
+      RealtimeSnapshotStatus.unsupported,
+      RealtimeSnapshotStatus.unavailable,
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 340,
+              child: RealtimeTrainPopover(
+                train: train,
+                congestion: RealtimeTrainCongestionSnapshot(
+                  status: status,
+                  dataUpdatedAt: '2026-12-18T05:15:00Z',
+                  cars: freshCongestion.cars,
+                ),
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('realtimeTrainCongestionSection')),
+        findsNothing,
+        reason: 'congestion status=${status.name} must stay hidden',
+      );
+      expect(find.text('오후 2:14 기준'), findsOneWidget);
+    }
+    handle.dispose();
+  });
 }
 
 class _DynamicTrainPositionRepository

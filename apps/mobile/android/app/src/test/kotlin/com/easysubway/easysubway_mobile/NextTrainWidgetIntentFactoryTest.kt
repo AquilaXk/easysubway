@@ -96,4 +96,43 @@ class NextTrainWidgetIntentFactoryTest {
             keysToRemove.toSet(),
         )
     }
+
+    @Test
+    fun formatsStatusLabelWithUpdatedAtClock() {
+        assertEquals(
+            "시간표 기준 · 09:00",
+            NextTrainWidgetIntentFactory.formatStatusWithUpdatedAt(
+                statusLabel = "시간표 기준",
+                updatedAtIso = "2026-07-10T00:00:00Z",
+            ),
+        )
+        assertEquals(
+            "시간표 기준 · 14:15",
+            NextTrainWidgetIntentFactory.formatStatusWithUpdatedAt(
+                statusLabel = "시간표 기준",
+                updatedAtIso = "2026-07-10T14:15:00+09:00",
+            ),
+        )
+        assertEquals(
+            "시간표 기준 · 09:05",
+            NextTrainWidgetIntentFactory.formatStatusWithUpdatedAt(
+                statusLabel = "시간표 기준",
+                updatedAtIso = "2026-07-10T09:05:00.000",
+            ),
+        )
+        assertEquals(
+            "시간표를 확인할 수 없어요.",
+            NextTrainWidgetIntentFactory.formatStatusWithUpdatedAt(
+                statusLabel = "시간표를 확인할 수 없어요.",
+                updatedAtIso = null,
+            ),
+        )
+        assertEquals(
+            "시간표 기준",
+            NextTrainWidgetIntentFactory.formatStatusWithUpdatedAt(
+                statusLabel = "시간표 기준",
+                updatedAtIso = "invalid",
+            ),
+        )
+    }
 }

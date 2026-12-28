@@ -336,7 +336,7 @@ void main() {
       find.byKey(const Key('stationRealtimeColumnDivider')),
       findsOneWidget,
     );
-    expect(find.text('오후 10:56 기준'), findsNothing);
+    expect(find.text('오후 10:56 기준'), findsOneWidget);
     expect(find.text('2분'), findsOneWidget);
     expect(find.text('12분'), findsOneWidget);
     expect(find.text('도착 정보'), findsNothing);

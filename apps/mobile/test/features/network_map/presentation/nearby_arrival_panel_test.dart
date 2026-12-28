@@ -218,7 +218,9 @@ void main() {
     },
   );
 
-  testWidgets('stale 정보는 최근 도착 정보라고 알린다', (tester) async {
+  testWidgets('stale 정보는 최근 도착 정보 경고색 라벨과 경고색 ETA로 fresh와 구분한다', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       subject(
         data: const NearbyArrivalPanelData(
@@ -235,7 +237,46 @@ void main() {
       ),
     );
 
+    final noticeFinder = find.byKey(const Key('nearbyArrivalStaleNotice'));
+    expect(noticeFinder, findsOneWidget);
     expect(find.text('최근 도착 정보'), findsOneWidget);
+    final noticeText = tester.widget<Text>(noticeFinder);
+    expect(noticeText.style?.color, EasySubwayAccessibleColors.amber);
+    final etaText = tester.widget<Text>(find.text('3분'));
+    expect(etaText.style?.color, EasySubwayAccessibleColors.amber);
+  });
+
+  testWidgets('stale인데 도착 목록이 비어도 최근 도착 정보 구분을 유지한다', (tester) async {
+    await tester.pumpWidget(
+      subject(
+        data: const NearbyArrivalPanelData(
+          status: NearbyArrivalPanelStatus.stale,
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('nearbyArrivalStaleNotice')), findsOneWidget);
+    expect(find.text('최근 도착 정보'), findsOneWidget);
+  });
+
+  testWidgets('unsupported 상태는 unavailable과 구분해 시간표 기준 안내를 표시한다', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      subject(
+        data: const NearbyArrivalPanelData(
+          status: NearbyArrivalPanelStatus.unsupported,
+        ),
+      ),
+    );
+
+    expect(find.text('시간표 기준'), findsNWidgets(2));
+    expect(find.text('(시간표를 확인해 주세요.)'), findsNWidgets(2));
+    expect(find.text('실시간 정보 없음'), findsNothing);
+    expect(
+      find.bySemanticsLabel('건대입구 방면, 시간표 기준 (시간표를 확인해 주세요.)'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('unavailable은 arrivals를 노출하지 않고 인접역 skeleton을 유지한다', (

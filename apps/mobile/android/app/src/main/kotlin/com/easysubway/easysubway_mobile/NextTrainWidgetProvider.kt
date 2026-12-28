@@ -144,11 +144,16 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
                     R.id.widget_direction_column_2,
                     if (direction2.isBlank()) View.GONE else View.VISIBLE,
                 )
+                val rawStatusLabel = widgetData.getString(
+                    "${prefix}status_label",
+                    context.getString(R.string.next_train_widget_status_unavailable),
+                ).orEmpty()
+                val updatedAt = widgetData.getString("${prefix}updated_at", null)
                 setTextViewText(
                     R.id.widget_status,
-                    widgetData.getString(
-                        "${prefix}status_label",
-                        context.getString(R.string.next_train_widget_status_unavailable),
+                    NextTrainWidgetIntentFactory.formatStatusWithUpdatedAt(
+                        statusLabel = rawStatusLabel,
+                        updatedAtIso = updatedAt,
                     ),
                 )
                 setViewVisibility(

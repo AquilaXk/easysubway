@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
@@ -244,6 +246,110 @@ void main() {
     expect(label.style?.color, EasySubwayPalette.light.danger);
   });
 
+  testWidgets('상단 상태 배지는 RealtimeSnapshotStatus 5종을 서로 다른 문구·색으로 구분한다', (
+    tester,
+  ) async {
+    final cases = <(RealtimeSnapshot, String, Color, Color)>[
+      (
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '2026-12-18T05:14:00Z',
+        ),
+        '실시간',
+        EasySubwayPalette.light.danger,
+        EasySubwayPalette.light.surface,
+      ),
+      (
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.stale,
+          receivedAt: '2026-12-18T05:14:00Z',
+        ),
+        '최근 도착 정보',
+        EasySubwayPalette.light.warn,
+        EasySubwayPalette.light.statusWarningSurface,
+      ),
+      (
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unsupported,
+          message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
+        ),
+        '시간표',
+        EasySubwayPalette.light.secondaryText,
+        EasySubwayPalette.light.surface,
+      ),
+      (
+        const RealtimeSnapshot.unavailable(),
+        '실시간 정보 없음',
+        EasySubwayPalette.light.secondaryText,
+        EasySubwayPalette.light.surface,
+      ),
+    ];
+
+    for (final (snapshot, expectedLabel, expectedTextColor, expectedFill)
+        in cases) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StationDetailScreen(
+            key: ValueKey('station-detail-${snapshot.status.name}'),
+            repository: _SadangStationRepository(),
+            realtimeRepository: _FixedStatusRealtimeRepository(snapshot),
+            networkMapRepository: _AdaptiveNetworkMapRepository(),
+            stationId: 'station-sadang',
+            enableRealtimePolling: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final badgeFinder = find.byKey(const Key('stationDetailStatusBadge'));
+      final badge = tester.widget<Container>(badgeFinder);
+      final shape = badge.decoration! as ShapeDecoration;
+      expect(shape.color, expectedFill, reason: snapshot.status.name);
+      final label = tester.widget<Text>(
+        find.descendant(of: badgeFinder, matching: find.text(expectedLabel)),
+      );
+      expect(
+        label.style?.color,
+        expectedTextColor,
+        reason: snapshot.status.name,
+      );
+      if (snapshot.status != RealtimeSnapshotStatus.fresh) {
+        expect(
+          find.descendant(of: badgeFinder, matching: find.text('실시간')),
+          findsNothing,
+          reason: '${snapshot.status.name} must not show live badge',
+        );
+      }
+    }
+
+    // loading 상태: 완료되지 않은 Future 동안 "불러오는 중" 배지를 표시한다.
+    final pending = _PendingRealtimeRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationDetailScreen(
+          key: const ValueKey('station-detail-loading'),
+          repository: _SadangStationRepository(),
+          realtimeRepository: pending,
+          networkMapRepository: _AdaptiveNetworkMapRepository(),
+          stationId: 'station-sadang',
+          enableRealtimePolling: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final badgeFinder = find.byKey(const Key('stationDetailStatusBadge'));
+    expect(
+      find.descendant(of: badgeFinder, matching: find.text('불러오는 중')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: badgeFinder, matching: find.text('실시간')),
+      findsNothing,
+    );
+  });
+
   testWidgets('방향 바 가운데 캡슐은 선택 호선 마크를 보여 주고 호선을 바꾸면 마크도 바뀐다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -375,12 +481,12 @@ void main() {
     );
     expect(find.bySemanticsLabel('사당역 즐겨찾기 저장'), findsOneWidget);
 
-    // 실시간은 제목·카드 없이 두 열로 나뉘고 도착 시간은 인라인 글자다.
+    // 실시간은 제목·카드 없이 두 열로 나뉘고 도착 시간과 기준 시각을 함께 보여 준다.
     expect(find.text('성수(외선)행'), findsOneWidget);
     expect(find.text('성수(내선)행'), findsOneWidget);
     expect(find.text('3분 30초'), findsOneWidget);
     expect(find.text('7분 16초'), findsOneWidget);
-    expect(find.text('오후 2:14 기준'), findsNothing);
+    expect(find.text('오후 2:14 기준'), findsOneWidget);
     expect(
       find.byKey(const Key('stationRealtimeColumnDivider')),
       findsOneWidget,
@@ -580,6 +686,22 @@ class _PlatformStationRepository implements StationSearchRepository {
     int radiusMeters = 2000,
     int limit = 10,
   }) async => const [];
+}
+
+class _FixedStatusRealtimeRepository implements RealtimeRepository {
+  const _FixedStatusRealtimeRepository(this.snapshot);
+
+  final RealtimeSnapshot snapshot;
+
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async =>
+      snapshot;
+}
+
+class _PendingRealtimeRepository implements RealtimeRepository {
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) =>
+      Completer<RealtimeSnapshot>().future;
 }
 
 class _PerLineRealtimeRepository implements RealtimeRepository {

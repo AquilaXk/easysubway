@@ -551,7 +551,9 @@ class RealtimeTrainProjector {
           motionState: motion,
           sourcePosition: placement.position,
           headingRadians: placement.headingRadians,
-          providerReceivedAt: raw.providerReceivedAt,
+          providerReceivedAt: raw.providerReceivedAt.trim().isNotEmpty
+              ? raw.providerReceivedAt
+              : snapshot.receivedAt,
           sourceNotice: snapshot.sourceNotice.isEmpty
               ? '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.'
               : snapshot.sourceNotice,

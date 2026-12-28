@@ -56,6 +56,7 @@ class NearbyArrivalRow extends StatelessWidget {
     required this.destination,
     required this.eta,
     this.isUrgent = true,
+    this.isStale = false,
     super.key,
   });
 
@@ -72,6 +73,13 @@ class NearbyArrivalRow extends StatelessWidget {
     height: 1.4,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
+  static TextStyle staleEtaStyle(EasySubwayPalette colors) => TextStyle(
+    color: colors.warn,
+    fontSize: 14,
+    fontWeight: EasySubwayFontWeight.emphasis,
+    height: 1.4,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
   static TextStyle calmEtaStyle(EasySubwayPalette colors) => TextStyle(
     color: colors.ink,
     fontSize: 14,
@@ -83,6 +91,7 @@ class NearbyArrivalRow extends StatelessWidget {
   final String destination;
   final String eta;
   final bool isUrgent;
+  final bool isStale;
 
   @override
   Widget build(BuildContext context) {
@@ -101,9 +110,11 @@ class NearbyArrivalRow extends StatelessWidget {
             eta,
             maxLines: 1,
             softWrap: false,
-            style: isUrgent
-                ? NearbyArrivalRow.etaStyle(colors)
-                : NearbyArrivalRow.calmEtaStyle(colors),
+            style: isStale
+                ? NearbyArrivalRow.staleEtaStyle(colors)
+                : (isUrgent
+                      ? NearbyArrivalRow.etaStyle(colors)
+                      : NearbyArrivalRow.calmEtaStyle(colors)),
           ),
         ),
       ),

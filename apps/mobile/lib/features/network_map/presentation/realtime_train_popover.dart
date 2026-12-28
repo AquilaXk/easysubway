@@ -20,6 +20,24 @@ class RealtimeTrainPopover extends StatelessWidget {
     final cars = congestion?.status == RealtimeSnapshotStatus.fresh
         ? congestion!.cars
         : const <RealtimeTrainCarCongestion>[];
+    final observedClock = formatRealtimeReceivedAtOf(
+      l10n,
+      train.providerReceivedAt,
+    );
+    final observedVisible = observedClock == null
+        ? null
+        : l10n.journeyBasisLabel(observedClock.visible);
+    final observedSpoken = observedClock == null
+        ? null
+        : l10n.journeyBasisLabel(observedClock.spoken);
+    final congestionRawTime = congestion == null
+        ? ''
+        : (congestion!.dataUpdatedAt.trim().isNotEmpty
+              ? congestion!.dataUpdatedAt
+              : congestion!.receivedAt);
+    final congestionClock = cars.isEmpty
+        ? null
+        : formatRealtimeReceivedAtOf(l10n, congestionRawTime);
     return Semantics(
       container: true,
       label: [
@@ -27,6 +45,7 @@ class RealtimeTrainPopover extends StatelessWidget {
         if (train.isExpress) l10n.journeyExpressBadge,
         destinationText,
         train.statusSummaryOf(l10n),
+        ?observedSpoken,
         l10n.realtimeTrainPositionNote,
       ].join(', '),
       child: Material(
@@ -165,19 +184,43 @@ class RealtimeTrainPopover extends StatelessWidget {
               ),
               if (cars.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                _TrainCarCongestionSection(cars: cars),
+                _TrainCarCongestionSection(
+                  cars: cars,
+                  observedClock: congestionClock,
+                ),
               ],
               const SizedBox(height: 4),
-              Text(
-                l10n.realtimeTrainPositionNote,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: EasySubwayPopoverColors.onSurface.withValues(
-                    alpha: 0.65,
+              Wrap(
+                spacing: 6,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    l10n.realtimeTrainPositionNote,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: EasySubwayPopoverColors.onSurface.withValues(
+                        alpha: 0.65,
+                      ),
+                      fontSize: 10,
+                    ),
                   ),
-                  fontSize: 10,
-                ),
+                  if (observedVisible != null)
+                    Text(
+                      observedVisible,
+                      key: const Key('realtimeTrainPopoverReceivedAt'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: EasySubwayPopoverColors.onSurface.withValues(
+                          alpha: 0.78,
+                        ),
+                        fontSize: 10,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
@@ -211,13 +254,15 @@ class RealtimeTrainPopover extends StatelessWidget {
 }
 
 class _TrainCarCongestionSection extends StatelessWidget {
-  const _TrainCarCongestionSection({required this.cars});
+  const _TrainCarCongestionSection({required this.cars, this.observedClock});
 
   final List<RealtimeTrainCarCongestion> cars;
+  final ({String visible, String spoken})? observedClock;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final observed = observedClock;
     final summary = cars
         .map(
           (car) =>
@@ -225,12 +270,13 @@ class _TrainCarCongestionSection extends StatelessWidget {
               '${car.grade.labelOf(l10n)} ${car.rateLabel}',
         )
         .join(', ');
+    final semanticHeader = observed == null
+        ? l10n.realtimeCarCongestionTitle
+        : '${l10n.realtimeCarCongestionTitle}, '
+              '${l10n.journeyBasisLabel(observed.spoken)}';
     return Semantics(
       container: true,
-      label: l10n.realtimeCarCongestionSemantics(
-        l10n.realtimeCarCongestionTitle,
-        summary,
-      ),
+      label: l10n.realtimeCarCongestionSemantics(semanticHeader, summary),
       child: ExcludeSemantics(
         child: Column(
           key: const Key('realtimeTrainCongestionSection'),
@@ -243,14 +289,33 @@ class _TrainCarCongestionSection extends StatelessWidget {
               child: ColoredBox(color: EasySubwayPopoverColors.actionSurface),
             ),
             const SizedBox(height: 8),
-            Text(
-              l10n.realtimeCarCongestionTitle,
-              style: const TextStyle(
-                color: EasySubwayPopoverColors.onSurface,
-                fontSize: 11,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                height: 1.1,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.realtimeCarCongestionTitle,
+                    style: const TextStyle(
+                      color: EasySubwayPopoverColors.onSurface,
+                      fontSize: 11,
+                      fontWeight: EasySubwayFontWeight.emphasis,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+                if (observed != null)
+                  Text(
+                    l10n.journeyBasisLabel(observed.visible),
+                    key: const Key('realtimeTrainCongestionReceivedAt'),
+                    style: TextStyle(
+                      color: EasySubwayPopoverColors.onSurface.withValues(
+                        alpha: 0.78,
+                      ),
+                      fontSize: 10,
+                      height: 1.1,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 6),
             Wrap(

@@ -4,6 +4,7 @@ import 'package:easysubway_mobile/app/network_map_nearby_panel_composition.dart'
 import 'package:easysubway_mobile/features/network_map/application/network_map_nearby_panel_state.dart';
 import 'package:easysubway_mobile/features/network_map/domain/nearby_adjacent_stations.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_arrival_panel.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/nearby_panel_control_row.dart';
 import 'package:easysubway_mobile/core/ui/nearby_station_line_bar.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_timetable_panel.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
@@ -108,54 +109,74 @@ void main() {
     );
   });
 
-  test('realtime 조합은 line color·arrival·neighbor·시간표 callback을 보존한다', () {
-    for (final entry in const [
-      (RealtimeSnapshotStatus.loading, NearbyArrivalPanelStatus.loading),
-      (RealtimeSnapshotStatus.fresh, NearbyArrivalPanelStatus.fresh),
-      (RealtimeSnapshotStatus.stale, NearbyArrivalPanelStatus.stale),
-      (
-        RealtimeSnapshotStatus.unavailable,
-        NearbyArrivalPanelStatus.unavailable,
-      ),
-    ]) {
-      final selectedNeighbors = <String>[];
-      var detailTaps = 0;
-      var timetableTaps = 0;
-      final content = buildNetworkMapNearbyPanelSuccessContent(
-        results: [
-          _station(const [_catalogLine]),
-        ],
-        realtime: _realtime(entry.$1),
-        selectedLineId: 'line-1',
-        dataSource: NetworkMapNearbyPanelDataSource.realtime,
-        timetable: null,
-        adjacentStations: _adjacentStations,
-        onOpenStationDetail: () => detailTaps += 1,
-        onSelectNeighbor: (neighbor) => selectedNeighbors.add(neighbor.nameKo),
-        onOpenTimetable: () => timetableTaps += 1,
-      );
+  test(
+    'realtime 조합은 5개 상태·기준 시각·line color·arrival·neighbor·시간표 callback을 보존한다',
+    () {
+      for (final entry in const [
+        (
+          RealtimeSnapshotStatus.loading,
+          NearbyArrivalPanelStatus.loading,
+          false,
+        ),
+        (RealtimeSnapshotStatus.fresh, NearbyArrivalPanelStatus.fresh, true),
+        (RealtimeSnapshotStatus.stale, NearbyArrivalPanelStatus.stale, true),
+        (
+          RealtimeSnapshotStatus.unsupported,
+          NearbyArrivalPanelStatus.unsupported,
+          false,
+        ),
+        (
+          RealtimeSnapshotStatus.unavailable,
+          NearbyArrivalPanelStatus.unavailable,
+          false,
+        ),
+      ]) {
+        final selectedNeighbors = <String>[];
+        var detailTaps = 0;
+        var timetableTaps = 0;
+        final content = buildNetworkMapNearbyPanelSuccessContent(
+          results: [
+            _station(const [_catalogLine]),
+          ],
+          realtime: _realtime(entry.$1),
+          selectedLineId: 'line-1',
+          dataSource: NetworkMapNearbyPanelDataSource.realtime,
+          timetable: null,
+          adjacentStations: _adjacentStations,
+          onOpenStationDetail: () => detailTaps += 1,
+          onSelectNeighbor: (neighbor) =>
+              selectedNeighbors.add(neighbor.nameKo),
+          onOpenTimetable: () => timetableTaps += 1,
+        );
 
-      final stationBar = content.stationBar as NearbyStationLineBar;
-      final arrivalPanel = content.dataPanel as NearbyArrivalPanel;
-      expect(stationBar.stationName, '가운데');
-      expect(stationBar.badgeText, '1');
-      expect(stationBar.lineColor, stationLineColor('#0052A4'));
-      expect(arrivalPanel.data.status, entry.$2);
-      expect(arrivalPanel.data.arrivals.single.direction, '상행');
-      expect(arrivalPanel.data.arrivals.single.destination, '종점');
-      expect(arrivalPanel.data.arrivals.single.etaSeconds, 90);
-      expect(arrivalPanel.data.arrivals.single.message, '곧 도착');
-      expect(arrivalPanel.data.arrivals.single.positionMessage, '신길온천');
+        final controlRow = content.controlRow as NearbyPanelControlRow;
+        final stationBar = content.stationBar as NearbyStationLineBar;
+        final arrivalPanel = content.dataPanel as NearbyArrivalPanel;
+        expect(stationBar.stationName, '가운데');
+        expect(stationBar.badgeText, '1');
+        expect(stationBar.lineColor, stationLineColor('#0052A4'));
+        expect(arrivalPanel.data.status, entry.$2);
+        if (entry.$3) {
+          expect(controlRow.receivedAtLabel?.visible, '오전 9:01');
+        } else {
+          expect(controlRow.receivedAtLabel, isNull);
+        }
+        expect(arrivalPanel.data.arrivals.single.direction, '상행');
+        expect(arrivalPanel.data.arrivals.single.destination, '종점');
+        expect(arrivalPanel.data.arrivals.single.etaSeconds, 90);
+        expect(arrivalPanel.data.arrivals.single.message, '곧 도착');
+        expect(arrivalPanel.data.arrivals.single.positionMessage, '신길온천');
 
-      stationBar.onStationNameTap?.call();
-      stationBar.onLeftNameTap?.call();
-      stationBar.onRightNameTap?.call();
-      arrivalPanel.onOpenDirection?.call();
-      expect(detailTaps, 1);
-      expect(timetableTaps, 1);
-      expect(selectedNeighbors, ['이전', '다음']);
-    }
-  });
+        stationBar.onStationNameTap?.call();
+        stationBar.onLeftNameTap?.call();
+        stationBar.onRightNameTap?.call();
+        arrivalPanel.onOpenDirection?.call();
+        expect(detailTaps, 1);
+        expect(timetableTaps, 1);
+        expect(selectedNeighbors, ['이전', '다음']);
+      }
+    },
+  );
 
   test('line과 callback 부재 및 timetable projection을 보존한다', () {
     final withoutLine = buildNetworkMapNearbyPanelSuccessContent(

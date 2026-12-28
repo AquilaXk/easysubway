@@ -164,21 +164,30 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
     if (snapshot.isNetworkFailure) {
       return const SizedBox.shrink();
     }
+    final isStaleArrivals =
+        snapshot.status == RealtimeSnapshotStatus.stale ||
+        (isUnavailable && showArrivals);
     final rawSummary = isRealtimeResult
         ? snapshot.summaryText
         : snapshot.messageOf(l10n);
     final summary = rawSummary.trim().isEmpty
         ? l10n.realtimeSummaryFallback
         : rawSummary.trim();
-    final updatedClock = isRealtimeResult
+    final updatedClock = (isRealtimeResult || (isUnavailable && showArrivals))
         ? formatRealtimeReceivedAtOf(l10n, snapshot.receivedAt)
         : null;
+    final updatedVisibleLabel = updatedClock == null
+        ? ''
+        : l10n.journeyBasisLabel(updatedClock.visible);
     final updatedSpokenLabel = updatedClock == null
         ? ''
         : l10n.journeyBasisLabel(updatedClock.spoken);
+    final semanticTitle = isStaleArrivals
+        ? l10n.realtimeTitleRecentArrivals
+        : title;
     final semanticParts = [
       l10n.realtimeSemanticPrefix,
-      if (title.isNotEmpty) title,
+      if (semanticTitle.isNotEmpty) semanticTitle,
       if (showArrivals)
         for (final group in groups)
           for (final arrival in group.arrivals)
@@ -191,8 +200,12 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
         showArrivals &&
         groups.length == 2 &&
         MediaQuery.textScalerOf(context).scale(14) <= 18;
+    final palette = EasySubwayPalette.of(context);
 
     if (!showArrivals) {
+      final titleColor = snapshot.status == RealtimeSnapshotStatus.stale
+          ? palette.warn
+          : palette.text;
       return Semantics(
         container: true,
         label: semanticParts.join(', '),
@@ -200,21 +213,46 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (title.isNotEmpty) ...[
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayPalette.of(context).text,
-                    height: 1.25,
-                  ),
+              if (title.isNotEmpty || updatedVisibleLabel.isNotEmpty) ...[
+                Wrap(
+                  key: const Key('stationRealtimeMetaRow'),
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (title.isNotEmpty)
+                      Text(
+                        title,
+                        key: snapshot.status == RealtimeSnapshotStatus.stale
+                            ? const Key('stationRealtimeStaleLabel')
+                            : null,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: EasySubwayFontWeight.emphasis,
+                              color: titleColor,
+                              height: 1.25,
+                            ),
+                      ),
+                    if (updatedVisibleLabel.isNotEmpty)
+                      Text(
+                        updatedVisibleLabel,
+                        key: const Key('stationRealtimeReceivedAtLabel'),
+                        style: TextStyle(
+                          color: palette.inkSecondary,
+                          fontSize: 12,
+                          fontWeight: EasySubwayFontWeight.regular,
+                          height: 1.25,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 6),
               ],
               Text(
                 summary,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: EasySubwayPalette.of(context).secondaryText,
+                  color: palette.secondaryText,
                   height: 1.35,
                 ),
               ),
@@ -233,6 +271,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                   child: _RealtimeColumn(
                     group: groups[0],
                     elapsedSeconds: _elapsedSeconds,
+                    isStale: isStaleArrivals,
                   ),
                 ),
                 Padding(
@@ -241,13 +280,14 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                     key: const Key('stationRealtimeColumnDivider'),
                     width: 1,
                     thickness: 1,
-                    color: EasySubwayPalette.of(context).arrivalColumnDivider,
+                    color: palette.arrivalColumnDivider,
                   ),
                 ),
                 Expanded(
                   child: _RealtimeColumn(
                     group: groups[1],
                     elapsedSeconds: _elapsedSeconds,
+                    isStale: isStaleArrivals,
                   ),
                 ),
               ],
@@ -261,24 +301,72 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                 _RealtimeColumn(
                   group: groups[i],
                   elapsedSeconds: _elapsedSeconds,
+                  isStale: isStaleArrivals,
                 ),
               ],
             ],
           );
 
+    final showMetaRow = isStaleArrivals || updatedVisibleLabel.isNotEmpty;
+    final body = showMetaRow
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                key: const Key('stationRealtimeMetaRow'),
+                spacing: 6,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (isStaleArrivals)
+                    Text(
+                      l10n.realtimeTitleRecentArrivals,
+                      key: const Key('stationRealtimeStaleLabel'),
+                      style: TextStyle(
+                        color: palette.warn,
+                        fontSize: 12,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        height: 1.25,
+                      ),
+                    ),
+                  if (updatedVisibleLabel.isNotEmpty)
+                    Text(
+                      updatedVisibleLabel,
+                      key: const Key('stationRealtimeReceivedAtLabel'),
+                      style: TextStyle(
+                        color: palette.inkSecondary,
+                        fontSize: 12,
+                        fontWeight: EasySubwayFontWeight.regular,
+                        height: 1.25,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              columns,
+            ],
+          )
+        : columns;
+
     return Semantics(
       container: true,
       label: semanticParts.join(', '),
-      child: ExcludeSemantics(child: columns),
+      child: ExcludeSemantics(child: body),
     );
   }
 }
 
 class _RealtimeColumn extends StatelessWidget {
-  const _RealtimeColumn({required this.group, required this.elapsedSeconds});
+  const _RealtimeColumn({
+    required this.group,
+    required this.elapsedSeconds,
+    required this.isStale,
+  });
 
   final _RealtimeGroup group;
   final int elapsedSeconds;
+  final bool isStale;
 
   @override
   Widget build(BuildContext context) {
@@ -289,6 +377,7 @@ class _RealtimeColumn extends StatelessWidget {
           _RealtimeArrivalLine(
             arrival: arrival,
             elapsedSeconds: elapsedSeconds,
+            isStale: isStale,
           ),
       ],
     );
@@ -387,13 +476,16 @@ class _RealtimeArrivalLine extends StatelessWidget {
   const _RealtimeArrivalLine({
     required this.arrival,
     required this.elapsedSeconds,
+    required this.isStale,
   });
 
   final RealtimeArrival arrival;
   final int elapsedSeconds;
+  final bool isStale;
 
   @override
   Widget build(BuildContext context) {
+    final palette = EasySubwayPalette.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Wrap(
@@ -404,7 +496,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
           Text(
             _realtimeDestinationLabel(arrival, context.l10n),
             style: TextStyle(
-              color: EasySubwayPalette.of(context).text,
+              color: palette.text,
               fontSize: 16,
               fontWeight: EasySubwayFontWeight.regular,
               height: 1.3,
@@ -417,7 +509,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
               elapsedSeconds: elapsedSeconds,
             ),
             style: TextStyle(
-              color: EasySubwayPalette.of(context).red,
+              color: isStale ? palette.warn : palette.red,
               fontSize: 16,
               fontWeight: EasySubwayFontWeight.emphasis,
               height: 1.3,

@@ -615,6 +615,92 @@ void main() {
       );
     });
 
+    testWidgets('실시간 unsupported 응답은 unavailable로 덮어쓰지 않고 시간표 기준으로 구분 표시한다', (
+      tester,
+    ) async {
+      _primeCaches();
+      final draft = RouteDraftController();
+      addTearDown(draft.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NetworkMapScreen(
+            repository: _FakeNetworkMapRepository(),
+            stationSearchRepository: _ConfigurableStationSearchRepository(),
+            locationProvider: _ConfigurableLocationProvider(),
+            realtimeRepository: _ConfigurableRealtimeRepository(
+              (_) async => const RealtimeSnapshot(
+                status: RealtimeSnapshotStatus.unsupported,
+                message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
+              ),
+            ),
+            timetableRepository: _ConfigurableTimetableRepository(
+              ({required stationId, required lineId, required date}) async =>
+                  _sampleTimetable(stationId),
+            ),
+            routeDraftController: draft,
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(NetworkMapCurrentLocationButton));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(
+          const ValueKey('networkMapNearbyDataSourceToggleSegment-실시간'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('시간표 기준'), findsAtLeastNWidgets(1));
+      expect(find.text('실시간 정보 없음'), findsNothing);
+    });
+
+    testWidgets('실시간 stale 응답은 도착이 비어도 최근 도착 정보와 기준 시각을 유지한다', (tester) async {
+      _primeCaches();
+      final draft = RouteDraftController();
+      addTearDown(draft.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NetworkMapScreen(
+            repository: _FakeNetworkMapRepository(),
+            stationSearchRepository: _ConfigurableStationSearchRepository(),
+            locationProvider: _ConfigurableLocationProvider(),
+            realtimeRepository: _ConfigurableRealtimeRepository(
+              (_) async => const RealtimeSnapshot(
+                status: RealtimeSnapshotStatus.stale,
+                receivedAt: '2026-12-18T05:14:00Z',
+                arrivals: [],
+              ),
+            ),
+            timetableRepository: _ConfigurableTimetableRepository(
+              ({required stationId, required lineId, required date}) async =>
+                  _sampleTimetable(stationId),
+            ),
+            routeDraftController: draft,
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(NetworkMapCurrentLocationButton));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(
+          const ValueKey('networkMapNearbyDataSourceToggleSegment-실시간'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('nearbyArrivalStaleNotice')), findsOneWidget);
+      expect(find.text('최근 도착 정보'), findsOneWidget);
+      expect(find.text('오후 2:14'), findsOneWidget);
+    });
+
     testWidgets('주변역 실시간 조회 쿼리는 providerLineId를 싣지 않는다', (tester) async {
       _primeCaches();
       final draft = RouteDraftController();

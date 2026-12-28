@@ -1,6 +1,15 @@
 package com.easysubway.easysubway_mobile
 
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
 internal object NextTrainWidgetIntentFactory {
+    private val seoulZone: ZoneId = ZoneId.of("Asia/Seoul")
+    private val clockFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
     const val REFRESH_REQUEST_CODE_OFFSET = 100_000
     const val EXTRA_MANUAL_REFRESH =
         "com.easysubway.easysubway_mobile.EXTRA_MANUAL_REFRESH"
@@ -49,5 +58,28 @@ internal object NextTrainWidgetIntentFactory {
             }
         }
         return keys
+    }
+
+    fun formatStatusWithUpdatedAt(statusLabel: String, updatedAtIso: String?): String {
+        val label = statusLabel.trim()
+        val raw = updatedAtIso?.trim().orEmpty()
+        if (label.isEmpty() || raw.isEmpty()) {
+            return statusLabel
+        }
+        val clock = parseUpdatedClock(raw) ?: return statusLabel
+        return "$label · $clock"
+    }
+
+    private fun parseUpdatedClock(raw: String): String? {
+        runCatching {
+            return Instant.parse(raw).atZone(seoulZone).format(clockFormatter)
+        }
+        runCatching {
+            return OffsetDateTime.parse(raw).atZoneSameInstant(seoulZone).format(clockFormatter)
+        }
+        runCatching {
+            return LocalDateTime.parse(raw).format(clockFormatter)
+        }
+        return null
     }
 }

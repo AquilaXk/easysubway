@@ -5,7 +5,13 @@ import '../../../core/l10n/l10n.dart';
 import 'nearby_direction_columns.dart';
 import 'nearby_direction_title.dart';
 
-enum NearbyArrivalPanelStatus { loading, fresh, stale, unavailable }
+enum NearbyArrivalPanelStatus {
+  loading,
+  fresh,
+  stale,
+  unsupported,
+  unavailable,
+}
 
 class NearbyArrivalData {
   const NearbyArrivalData({
@@ -61,10 +67,9 @@ class NearbyArrivalPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final unavailableMessage = [
-      l10n.nearbyUnavailableLive,
-      l10n.nearbyUnavailableLiveHint,
-    ];
+    final emptyMessage = data.status == NearbyArrivalPanelStatus.unsupported
+        ? [l10n.realtimeTitleTimetableBased, l10n.nearbyUnavailableLiveHint]
+        : [l10n.nearbyUnavailableLive, l10n.nearbyUnavailableLiveHint];
     final arrivals = [
       for (final arrival in data.arrivals)
         if (_formatArrivalEta(arrival, now: now, l10n: l10n).isNotEmpty)
@@ -107,8 +112,23 @@ class NearbyArrivalPanel extends StatelessWidget {
       l10n: l10n,
     );
     final loading = data.status == NearbyArrivalPanelStatus.loading;
+    final isStale = data.status == NearbyArrivalPanelStatus.stale;
     if (slots.isEmpty) {
-      return NearbyDataUnavailable(lines: unavailableMessage, loading: loading);
+      final unavailable = NearbyDataUnavailable(
+        lines: emptyMessage,
+        loading: loading,
+      );
+      if (!isStale) {
+        return unavailable;
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _NearbyStaleNotice(label: l10n.realtimeTitleRecentArrivals),
+          const SizedBox(height: 6),
+          unavailable,
+        ],
+      );
     }
 
     final columns = [
@@ -116,28 +136,25 @@ class NearbyArrivalPanel extends StatelessWidget {
         switch (slot.dataIndex) {
           null => NearbyPanelColumn(
             title: slot.title,
-            emptyMessage: unavailableMessage,
+            emptyMessage: emptyMessage,
             loading: loading,
             loadingLabel: l10n.nearbyLoadingLabel,
           ),
-          final index => _arrivalColumn(slot.title, dataGroups[index], l10n),
+          final index => _arrivalColumn(
+            slot.title,
+            dataGroups[index],
+            l10n,
+            isStale: isStale,
+          ),
         },
     ];
 
-    final isStale = data.status == NearbyArrivalPanelStatus.stale && hasData;
     return Column(
       key: hasData ? null : const Key('networkMapNearbyArrivalSkeleton'),
       mainAxisSize: MainAxisSize.min,
       children: [
         if (isStale) ...[
-          Text(
-            l10n.realtimeTitleRecentArrivals,
-            style: TextStyle(
-              color: EasySubwayPalette.of(context).mutedText,
-              fontSize: 12,
-              fontWeight: EasySubwayFontWeight.regular,
-            ),
-          ),
+          _NearbyStaleNotice(label: l10n.realtimeTitleRecentArrivals),
           const SizedBox(height: 6),
         ],
         NearbyPanelColumns(columns: columns, onOpenDirection: onOpenDirection),
@@ -148,8 +165,9 @@ class NearbyArrivalPanel extends StatelessWidget {
   NearbyPanelColumn _arrivalColumn(
     String title,
     List<NearbyArrivalData> arrivals,
-    AppLocalizations l10n,
-  ) {
+    AppLocalizations l10n, {
+    required bool isStale,
+  }) {
     final visible = arrivals.take(2).toList(growable: false);
     final rows = [
       for (final arrival in visible)
@@ -165,7 +183,8 @@ class NearbyArrivalPanel extends StatelessWidget {
           NearbyArrivalRow(
             destination: nearbyDestinationName(row.destination),
             eta: row.eta,
-            isUrgent: true,
+            isUrgent: !isStale,
+            isStale: isStale,
           ),
       ],
       rowsLabel: [
@@ -175,6 +194,25 @@ class NearbyArrivalPanel extends StatelessWidget {
             row.eta,
           ].where((part) => part.isNotEmpty).join(' '),
       ].join(', '),
+    );
+  }
+}
+
+class _NearbyStaleNotice extends StatelessWidget {
+  const _NearbyStaleNotice({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      key: const Key('nearbyArrivalStaleNotice'),
+      style: TextStyle(
+        color: EasySubwayPalette.of(context).warn,
+        fontSize: 12,
+        fontWeight: EasySubwayFontWeight.emphasis,
+      ),
     );
   }
 }

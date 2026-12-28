@@ -406,6 +406,18 @@ class RealtimeSnapshot {
   /// 돌려준 UNAVAILABLE(운행 종료·제공자 오류)은 false다.
   final bool isNetworkFailure;
 
+  /// 새로고침 실패 등으로 직전 스냅샷을 유지할 때 `fresh`를 `stale`로 내려
+  /// 오래된 정보를 실시간처럼 보이지 않게 한다.
+  RealtimeSnapshot asStale() => status == RealtimeSnapshotStatus.fresh
+      ? RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.stale,
+          fallbackCode: fallbackCode,
+          message: message,
+          receivedAt: receivedAt,
+          arrivals: arrivals,
+        )
+      : this;
+
   String get summaryText {
     if (arrivals.isEmpty) {
       return message;

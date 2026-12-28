@@ -9,6 +9,6 @@
     "lib/features/journey/presentation/journey_search_screen.dart": 991,
     "lib/features/journey/presentation/result/journey_result_view_model.dart": 907,
     "lib/features/onboarding/onboarding.dart": 992,
-    "lib/features/stations/application/station_detail_controller.dart": 989
+    "lib/features/stations/application/station_detail_controller.dart": 986
   }
 }
