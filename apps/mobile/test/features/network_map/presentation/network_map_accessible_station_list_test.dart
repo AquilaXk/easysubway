@@ -249,6 +249,12 @@ Future<void> _pumpStationList(
                   context,
                   data: _sampleData,
                   initialLineId: initialLineId,
+                  lineBadgesBuilder: (lines, size, runSpacing) =>
+                      StationLineBadges(
+                        lines: lines,
+                        size: size,
+                        runSpacing: runSpacing,
+                      ),
                   onSelectStation: (_) {},
                 ),
               );

@@ -269,6 +269,8 @@ extension _NetworkMapDraftAndRegionActions on _NetworkMapScreenState {
         context,
         data: data,
         initialLineId: selectedLineId,
+        lineBadgesBuilder: (lines, size, runSpacing) =>
+            StationLineBadges(lines: lines, size: size, runSpacing: runSpacing),
         onSelectStation: (station) {
           _updateState(() {
             _searchPopoverStationId = station.id;

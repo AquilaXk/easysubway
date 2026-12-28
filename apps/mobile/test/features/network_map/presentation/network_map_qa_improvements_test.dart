@@ -517,6 +517,12 @@ void main() {
                         edges: [],
                         positionSources: [],
                       ),
+                      lineBadgesBuilder: (lines, size, runSpacing) =>
+                          StationLineBadges(
+                            lines: lines,
+                            size: size,
+                            runSpacing: runSpacing,
+                          ),
                       onSelectStation: (_) {},
                     ),
                   );

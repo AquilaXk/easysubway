@@ -7,9 +7,15 @@ import '../../../core/ui/line_mark.dart';
 import '../../../design_tokens.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../../stations/domain/station_line.dart';
-import '../../stations/presentation/station_line_badges.dart';
 import '../domain/network_map_models.dart';
 import '../domain/route_map_line_choices.dart';
+
+typedef StationLineBadgesBuilder =
+    Widget Function(
+      List<StationSearchLine> lines,
+      double size,
+      double runSpacing,
+    );
 
 /// 노선도 캔버스의 비시각 접근성 대안: 노선별 역 목록(순서·환승 요약).
 ///
@@ -20,6 +26,7 @@ Future<void> showNetworkMapAccessibleStationListSheet(
   required NetworkMapData data,
   String? initialLineId,
   required ValueChanged<NetworkMapStation> onSelectStation,
+  required StationLineBadgesBuilder lineBadgesBuilder,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -34,6 +41,7 @@ Future<void> showNetworkMapAccessibleStationListSheet(
     builder: (sheetContext) => _NetworkMapAccessibleStationListSheet(
       data: data,
       initialLineId: initialLineId,
+      lineBadgesBuilder: lineBadgesBuilder,
       onSelectStation: (station) {
         Navigator.of(sheetContext).pop();
         onSelectStation(station);
@@ -47,11 +55,13 @@ class _NetworkMapAccessibleStationListSheet extends StatefulWidget {
     required this.data,
     required this.initialLineId,
     required this.onSelectStation,
+    required this.lineBadgesBuilder,
   });
 
   final NetworkMapData data;
   final String? initialLineId;
   final ValueChanged<NetworkMapStation> onSelectStation;
+  final StationLineBadgesBuilder lineBadgesBuilder;
 
   @override
   State<_NetworkMapAccessibleStationListSheet> createState() =>
@@ -338,10 +348,10 @@ class _NetworkMapAccessibleStationListSheetState
                                             ),
                                             if (transferLines.isNotEmpty) ...[
                                               const SizedBox(height: 4),
-                                              StationLineBadges(
-                                                lines: transferLines,
-                                                size: lineMarkDefaultSize,
-                                                runSpacing: 4,
+                                              widget.lineBadgesBuilder(
+                                                transferLines,
+                                                lineMarkDefaultSize,
+                                                4,
                                               ),
                                             ],
                                           ],
