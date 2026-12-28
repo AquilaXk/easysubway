@@ -36,16 +36,25 @@ extension CanonicalStationIdQuery on CatalogDatabase {
   Future<Set<String>> findCanonicalStationIds(
     Iterable<String> stationIds,
   ) async {
+    final resolvedMap = await findCanonicalStationIdMap(stationIds);
+    return {for (final canonicalId in resolvedMap.values) ?canonicalId};
+  }
+
+  /// 입력 역 ID별 대표 ID를 반환한다. 직접 매칭 우선, 미매칭 `station-` ID는
+  /// `station_aliases`의 유일 매칭만 허용하고 없거나 모호하면 `null`로 남긴다.
+  Future<Map<String, String?>> findCanonicalStationIdMap(
+    Iterable<String> stationIds,
+  ) async {
     final distinctIds = <String>{
       for (final id in stationIds)
         if (id.isNotEmpty) id,
     }.toList(growable: false);
     if (distinctIds.isEmpty) {
-      return const <String>{};
+      return const <String, String?>{};
     }
 
     const chunkSize = 500;
-    final resolved = <String>{};
+    final resolved = <String, String?>{for (final id in distinctIds) id: null};
     final directMatches = <String>{};
 
     for (var start = 0; start < distinctIds.length; start += chunkSize) {
@@ -62,7 +71,7 @@ extension CanonicalStationIdQuery on CatalogDatabase {
       for (final row in rows) {
         final id = row.read<String>('station_id');
         directMatches.add(id);
-        resolved.add(id);
+        resolved[id] = id;
       }
     }
 
@@ -87,6 +96,7 @@ extension CanonicalStationIdQuery on CatalogDatabase {
         FROM station_aliases sa
         JOIN stations s ON s.id = sa.station_id
         WHERE sa.alias IN ($placeholders)
+          AND sa.alias LIKE 'station-%'
         ''',
         variables: [for (final alias in chunk) Variable.withString(alias)],
         readsFrom: {stations, stationAliases},
@@ -97,9 +107,9 @@ extension CanonicalStationIdQuery on CatalogDatabase {
         targetsByAlias.putIfAbsent(alias, () => <String>{}).add(targetId);
       }
     }
-    for (final targets in targetsByAlias.values) {
-      if (targets.length == 1) {
-        resolved.add(targets.single);
+    for (final entry in targetsByAlias.entries) {
+      if (entry.value.length == 1) {
+        resolved[entry.key] = entry.value.single;
       }
     }
     return resolved;

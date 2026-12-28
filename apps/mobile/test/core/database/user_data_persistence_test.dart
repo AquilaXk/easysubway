@@ -1152,6 +1152,320 @@ void main() {
         );
       },
     );
+
+    test(
+      '데이터팩 교체 후 호선 단위 흡수 ID 병합·모호 별칭 보존·경로 역명 별칭 해석·v5 최근검색 호선·접수증/초안/공지캐시가 유지된다',
+      () async {
+        final supportDir = await Directory.systemTemp.createTemp(
+          'easysubway-datapack-edge-persist-',
+        );
+        addTearDown(() => supportDir.delete(recursive: true));
+        final userDir = Directory(p.join(supportDir.path, 'user'));
+        final catalogDir = Directory(p.join(supportDir.path, 'catalog'));
+        await userDir.create(recursive: true);
+        await catalogDir.create(recursive: true);
+
+        // v4 DB에 호선 단위 흡수 ID(더 최신 added_at), 모호 별칭, 흡수 ID 경로 즐겨찾기, 접수증/초안/공지 캐시를 심는다.
+        final userDbFile = File(p.join(userDir.path, 'user.db'));
+        final legacy = sqlite.sqlite3.open(userDbFile.path);
+        legacy.execute(_legacyFavoriteStationsFromV4);
+        legacy.execute(_legacyFavoriteFacilities);
+        legacy.execute(_legacyFavoriteRoutes);
+        legacy.execute(_legacySearchHistoryFromV3);
+        legacy.execute(_legacyRouteSearchHistoryFromV3);
+        legacy.execute(_legacyAppPreferences);
+        legacy.execute(_legacyInstalledDataPacks);
+        legacy.execute(_legacyDataPackUpdateState);
+        legacy.execute(_legacyReportReceiptsFromV2);
+        legacy.execute(_legacyReportDrafts);
+
+        legacy.execute(
+          'INSERT INTO favorite_stations (station_id, line_id, added_at) '
+          'VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)',
+          [
+            'station-sadang',
+            'seoul-2',
+            _seededEpochSeconds + 100,
+            'station-absorbed-line',
+            'seoul-2',
+            _seededEpochSeconds + 500,
+            'station-ambiguous',
+            '',
+            _seededEpochSeconds + 200,
+          ],
+        );
+        legacy.execute(
+          'INSERT INTO favorite_routes '
+          '(route_id, origin_station_id, destination_station_id, mobility_profile, added_at) '
+          'VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)',
+          [
+            'saved:station-absorbed-line:station-sangnoksu:SENIOR',
+            'station-absorbed-line',
+            'station-sangnoksu',
+            'SENIOR',
+            _seededEpochSeconds + 300,
+            'saved:station-ambiguous:station-sangnoksu:STANDARD',
+            'station-ambiguous',
+            'station-sangnoksu',
+            'STANDARD',
+            _seededEpochSeconds + 250,
+          ],
+        );
+        legacy.execute(
+          'INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, ?)',
+          [
+            'service_notice_cache',
+            jsonEncode({
+              'etag': '"notice-etag-1"',
+              'fetchedAtEpochMs': 1750320000000,
+              'notices': const <Object?>[],
+            }),
+            _seededEpochSeconds,
+          ],
+        );
+        legacy.execute(
+          'INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, ?)',
+          ['custom_future_pref', 'preserve-me', _seededEpochSeconds],
+        );
+        legacy.execute(
+          'INSERT INTO report_receipts '
+          '(receipt_id, report_id, public_receipt_code, status, created_at) '
+          'VALUES (?, ?, ?, ?, ?)',
+          [
+            'receipt-edge',
+            'report-edge',
+            'PUB-EDGE',
+            'RECEIVED',
+            _seededEpochSeconds,
+          ],
+        );
+        legacy.execute(
+          'INSERT INTO report_drafts (draft_id, station_id, payload_json, updated_at) '
+          'VALUES (?, ?, ?, ?)',
+          [
+            'draft-edge',
+            'station-sadang',
+            '{"note":"edge"}',
+            _seededEpochSeconds,
+          ],
+        );
+        legacy.execute('PRAGMA user_version = 4');
+        legacy.close();
+
+        var userDatabase = await UserDatabaseOpener(
+          databaseDirectory: userDir,
+        ).open();
+        var userDbClosed = false;
+        addTearDown(() async {
+          if (!userDbClosed) {
+            await userDatabase.close();
+          }
+        });
+        expect(await _userVersion(userDatabase), 5);
+
+        // v5 마이그레이션 후 호선 정보가 담긴 최근 역/경로 검색을 저장한다.
+        final historyRepo = DriftSearchHistoryRepository(
+          userDatabase: userDatabase,
+        );
+        await historyRepo.recordSearch(
+          '사당',
+          region: '수도권',
+          stationId: 'station-sadang',
+          line: const StationSearchLine(
+            id: 'seoul-2',
+            name: '수도권 2호선',
+            color: '#00A84D',
+            stationCode: '226',
+          ),
+        );
+        await historyRepo.recordRouteSearch(
+          RecentRouteSearchEntry(
+            originStationId: 'station-sadang',
+            originStationName: '사당',
+            originLines: const [
+              StationSearchLine(
+                id: 'seoul-2',
+                name: '수도권 2호선',
+                color: '#00A84D',
+                stationCode: '226',
+              ),
+            ],
+            destinationStationId: 'station-sangnoksu',
+            destinationStationName: '상록수',
+            destinationLines: const [
+              StationSearchLine(
+                id: 'seoul-4',
+                name: '수도권 4호선',
+                color: '#00A5DE',
+                stationCode: '449',
+              ),
+            ],
+            region: '수도권',
+            searchedAt: DateTime.utc(2026, 7, 15, 9),
+          ),
+        );
+
+        final installer = DataPackInstaller(
+          catalogDirectory: catalogDir,
+          userDatabase: userDatabase,
+        );
+        final overrideRepo = EmergencyOverrideRepository(
+          userDatabase: userDatabase,
+        );
+        final pack = await _buildCatalogPackPayload(
+          tempDir: supportDir,
+          version: '2',
+          facilityName: '1번 출구 엘리베이터 v2',
+          sangnoksuNameEn: 'Sangnoksu-v2',
+          extraStationAliases: const [
+            ('station-sadang', 'station-absorbed-line'),
+            ('station-sadang', 'station-ambiguous'),
+            ('station-sangnoksu', 'station-ambiguous'),
+          ],
+        );
+        final installResult = await installer.install(
+          pack: pack.entry,
+          compressedBytes: pack.compressedBytes,
+        );
+        expect(installResult.status, DataPackInstallStatus.installed);
+
+        final catalogOpener = CatalogDatabaseOpener(
+          databaseDirectory: supportDir,
+          assetBundle: _UnusedAssetBundle(),
+          emergencyOverrideRepository: overrideRepo,
+        );
+        var catalogHandle = CatalogDatabaseHandle(
+          await catalogOpener.open(),
+          generation: catalogOpener.openedGeneration ?? 1,
+          artifactIdentity: catalogOpener.openedArtifactIdentity,
+        );
+        var handleClosed = false;
+        addTearDown(() async {
+          if (!handleClosed) {
+            await catalogHandle.close();
+          }
+        });
+
+        final stationRepo = DriftFavoriteStationRepository(
+          catalogDatabaseHandle: catalogHandle,
+          userDatabase: userDatabase,
+        );
+        final stations = await stationRepo.listFavoriteStations();
+        expect(
+          stations.map((item) => (item.stationId, item.lineId)).toList(),
+          const [('station-sadang', 'seoul-2')],
+        );
+
+        // 흡수 ID는 대표 ID의 seoul-2 행으로 병합되고 더 최신 added_at(+500)이 유지된다.
+        final sadangRow = await userDatabase
+            .customSelect(
+              "SELECT CAST(added_at AS INTEGER) AS added_at_value "
+              "FROM favorite_stations "
+              "WHERE station_id = 'station-sadang' AND line_id = 'seoul-2'",
+            )
+            .getSingle();
+        expect(
+          sadangRow.read<int>('added_at_value'),
+          _seededEpochSeconds + 500,
+        );
+        final absorbedRowCount = await userDatabase
+            .customSelect(
+              "SELECT COUNT(*) AS count FROM favorite_stations "
+              "WHERE station_id = 'station-absorbed-line'",
+            )
+            .getSingle();
+        expect(absorbedRowCount.read<int>('count'), 0);
+
+        // 모호 별칭은 임의 이관되지 않고 DB 원본 행이 그대로 남는다.
+        final ambiguousRowCount = await userDatabase
+            .customSelect(
+              "SELECT COUNT(*) AS count FROM favorite_stations "
+              "WHERE station_id = 'station-ambiguous'",
+            )
+            .getSingle();
+        expect(ambiguousRowCount.read<int>('count'), 1);
+
+        // 즐겨찾기 경로: 유일 별칭은 원본 ID를 보존하며 표시 역명을 복원하고, 모호 별칭은 raw ID로 남는다.
+        final routeRepo = DriftFavoriteRouteRepository(
+          catalogDatabaseHandle: catalogHandle,
+          userDatabase: userDatabase,
+        );
+        final routes = await routeRepo.listFavoriteRoutes();
+        final resolvedRoute = routes.singleWhere(
+          (item) => item.originStationId == 'station-absorbed-line',
+        );
+        expect(resolvedRoute.originStationName, '사당');
+        expect(resolvedRoute.originStationNameEn, 'Sadang');
+        expect(resolvedRoute.destinationStationName, '상록수');
+        final ambiguousRoute = routes.singleWhere(
+          (item) => item.originStationId == 'station-ambiguous',
+        );
+        expect(ambiguousRoute.originStationName, 'station-ambiguous');
+
+        // 콜드 재시작 후 v5 최근검색 호선 메타데이터·접수증·초안·공지 캐시·미지 설정 키가 유지된다.
+        await catalogHandle.close();
+        handleClosed = true;
+        await userDatabase.close();
+        userDbClosed = true;
+
+        userDatabase = await UserDatabaseOpener(
+          databaseDirectory: userDir,
+        ).open();
+        userDbClosed = false;
+        final reopenedCatalogOpener = CatalogDatabaseOpener(
+          databaseDirectory: supportDir,
+          assetBundle: _UnusedAssetBundle(),
+          emergencyOverrideRepository: EmergencyOverrideRepository(
+            userDatabase: userDatabase,
+          ),
+        );
+        catalogHandle = CatalogDatabaseHandle(
+          await reopenedCatalogOpener.open(),
+          generation: reopenedCatalogOpener.openedGeneration ?? 1,
+          artifactIdentity: reopenedCatalogOpener.openedArtifactIdentity,
+        );
+        handleClosed = false;
+
+        final recent = await DriftSearchHistoryRepository(
+          userDatabase: userDatabase,
+          catalogDatabaseHandle: catalogHandle,
+        ).listRecentEntries(region: '수도권');
+        final stationHistory = recent
+            .whereType<RecentStationSearchEntry>()
+            .single;
+        expect(stationHistory.lines.single.id, 'seoul-2');
+        expect(stationHistory.lines.single.stationCode, '226');
+        final routeHistory = recent.whereType<RecentRouteSearchEntry>().single;
+        expect(routeHistory.originLines.single.id, 'seoul-2');
+        expect(routeHistory.destinationLines.single.id, 'seoul-4');
+        expect(routeHistory.destinationStationNameEn, 'Sangnoksu-v2');
+
+        final customPref = await userDatabase
+            .customSelect(
+              "SELECT value FROM app_preferences WHERE key = 'custom_future_pref'",
+            )
+            .getSingle();
+        expect(customPref.read<String>('value'), 'preserve-me');
+        final noticePref = await userDatabase
+            .customSelect(
+              "SELECT value FROM app_preferences WHERE key = 'service_notice_cache'",
+            )
+            .getSingle();
+        expect(noticePref.read<String>('value'), contains('notice-etag-1'));
+        final receipt = await userDatabase
+            .customSelect(
+              "SELECT public_receipt_code FROM report_receipts WHERE receipt_id = 'receipt-edge'",
+            )
+            .getSingle();
+        expect(receipt.read<String?>('public_receipt_code'), 'PUB-EDGE');
+        final draft = await userDatabase
+            .customSelect(
+              "SELECT payload_json FROM report_drafts WHERE draft_id = 'draft-edge'",
+            )
+            .getSingle();
+        expect(draft.read<String>('payload_json'), '{"note":"edge"}');
+      },
+    );
   });
 }
 

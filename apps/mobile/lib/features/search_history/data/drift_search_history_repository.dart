@@ -375,7 +375,7 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
       // 지역 없는 레거시 행(v3 마이그레이션 이전에 생긴 것 등)이 남아 있으면
       // 통합 prune 슬롯을 차지해 정상 행을 밀어내므로 먼저 지운다.
       await userDatabase.customStatement('''
-            DELETE FROM search_history WHERE region IS NULL OR region = ''
+            DELETE FROM search_history WHERE region IS NULL OR TRIM(region) = ''
             ''');
       if (maxEntries <= 0) {
         await userDatabase.customStatement('DELETE FROM search_history');

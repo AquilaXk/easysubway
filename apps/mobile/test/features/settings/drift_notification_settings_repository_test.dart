@@ -79,4 +79,39 @@ void main() {
 
     expect(await repository.listRecentQueries(), ['상록수', '사당']);
   });
+
+  test(
+    'app_preferences에 손상되거나 불완전한 notification_settings JSON이 있어도 기본값으로 복구한다',
+    () async {
+      final userDatabase = user_db.UserDatabase.memory();
+      addTearDown(userDatabase.close);
+      final repository = DriftNotificationSettingsRepository(
+        userDatabase: userDatabase,
+      );
+
+      for (final rawValue in const [
+        '{not-json',
+        '[]',
+        '{"userId":"local-user"}',
+      ]) {
+        await userDatabase
+            .into(userDatabase.appPreferences)
+            .insertOnConflictUpdate(
+              user_db.AppPreferencesCompanion.insert(
+                key: 'notification_settings',
+                value: rawValue,
+                updatedAt: DateTime.utc(2026, 6, 19, 9),
+              ),
+            );
+
+        final loaded = await repository.getNotificationSettings();
+        expect(loaded.userId, 'local-user');
+        expect(loaded.favoriteStationFacilityAlerts, isFalse);
+        expect(loaded.favoriteRouteFacilityAlerts, isFalse);
+        expect(loaded.reportStatusAlerts, isFalse);
+        expect(loaded.dataQualityAlerts, isFalse);
+        expect(loaded.serviceDisruptionAlerts, isFalse);
+      }
+    },
+  );
 }

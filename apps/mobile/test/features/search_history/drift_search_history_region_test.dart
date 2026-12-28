@@ -200,6 +200,49 @@ void main() {
     },
   );
 
+  test('공백만 있는 region 레거시 행도 unified prune 슬롯을 차지하지 않고 정리된다', () async {
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final repository = DriftSearchHistoryRepository(
+      userDatabase: userDatabase,
+      maxEntries: 2,
+    );
+
+    await userDatabase
+        .into(userDatabase.searchHistory)
+        .insert(
+          user_db.SearchHistoryCompanion.insert(
+            query: '공백레거시',
+            region: const Value('   '),
+            searchedAt: DateTime.now().toUtc(),
+          ),
+        );
+
+    await repository.recordSearch('A', region: '수도권');
+    await repository.recordSearch('B', region: '수도권');
+
+    final entries = await repository.listRecentEntries(
+      region: '수도권',
+      limit: 10,
+    );
+    expect(
+      entries.map(
+        (entry) => switch (entry) {
+          RecentStationSearchEntry(:final query) => query,
+          RecentRouteSearchEntry() => entry.displayLabel,
+        },
+      ),
+      containsAll(<String>['A', 'B']),
+    );
+    final whitespaceLegacyCount = await userDatabase
+        .customSelect(
+          "SELECT COUNT(*) AS count FROM search_history "
+          "WHERE region IS NULL OR TRIM(region) = ''",
+        )
+        .getSingle();
+    expect(whitespaceLegacyCount.read<int>('count'), 0);
+  });
+
   test(
     'listRecentEntries와 프루닝은 region WHERE/LIMIT과 SQL DELETE를 사용한다',
     () async {

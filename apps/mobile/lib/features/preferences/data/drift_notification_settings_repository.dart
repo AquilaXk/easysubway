@@ -27,11 +27,15 @@ class DriftNotificationSettingsRepository
       return _defaultSettings();
     }
 
-    final decoded = jsonDecode(row.read<String>('value'));
-    if (decoded is! Map<String, Object?>) {
+    try {
+      final decoded = jsonDecode(row.read<String>('value'));
+      if (decoded is! Map<String, Object?>) {
+        return _defaultSettings();
+      }
+      return NotificationSettings.fromJson(decoded);
+    } on FormatException {
       return _defaultSettings();
     }
-    return NotificationSettings.fromJson(decoded);
   }
 
   @override

@@ -53,7 +53,7 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     final storedIds = <String>{
       for (final row in favoriteRows) row.read<String>('station_id'),
     }.toList(growable: false);
-    final canonicalByStoredId = await _resolveCanonicalStationIdsBatch(
+    final canonicalByStoredId = await catalogDatabase.findCanonicalStationIdMap(
       storedIds,
     );
 
@@ -153,61 +153,6 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     }
 
     return favorites;
-  }
-
-  Future<Map<String, String?>> _resolveCanonicalStationIdsBatch(
-    List<String> storedIds,
-  ) async {
-    final candidatesById = <String, Set<String>>{
-      for (final id in storedIds) id: <String>{},
-    };
-    for (final chunk in _chunkValues(storedIds)) {
-      final directRows = await catalogDatabase
-          .customSelect(
-            'SELECT id FROM stations WHERE id IN (${_sqlPlaceholders(chunk.length)})',
-            variables: [for (final id in chunk) Variable.withString(id)],
-            readsFrom: {catalogDatabase.stations},
-          )
-          .get();
-      for (final row in directRows) {
-        final id = row.read<String>('id');
-        candidatesById[id]?.add(id);
-      }
-
-      final aliasCandidates = [
-        for (final id in chunk)
-          if (id.startsWith('station-') && candidatesById[id]!.isEmpty) id,
-      ];
-      if (aliasCandidates.isNotEmpty) {
-        final aliasRows = await catalogDatabase
-            .customSelect(
-              '''
-              SELECT sa.alias, sa.station_id
-              FROM station_aliases sa
-              JOIN stations s ON s.id = sa.station_id
-              WHERE sa.alias IN (${_sqlPlaceholders(aliasCandidates.length)})
-                AND sa.alias LIKE 'station-%'
-              ''',
-              variables: [
-                for (final id in aliasCandidates) Variable.withString(id),
-              ],
-              readsFrom: {
-                catalogDatabase.stationAliases,
-                catalogDatabase.stations,
-              },
-            )
-            .get();
-        for (final row in aliasRows) {
-          final alias = row.read<String>('alias');
-          final stationId = row.read<String>('station_id');
-          candidatesById[alias]?.add(stationId);
-        }
-      }
-    }
-    return {
-      for (final entry in candidatesById.entries)
-        entry.key: entry.value.length == 1 ? entry.value.first : null,
-    };
   }
 
   Future<Map<String, _BatchStationMetadata>> _loadFavoriteStationMetadataBatch(
@@ -889,24 +834,28 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
   Future<Map<String, StationNameRecord>> _stationNamesBatch(
     List<String> stationIds,
   ) async {
-    final namesById = <String, StationNameRecord>{};
-    for (final chunk in _chunkValues(stationIds)) {
+    // 데이터팩 교체로 흡수된 역 ID는 원본 ID를 유지한 채 유일 별칭으로만 표시 역명을 보강한다.
+    final canonicalById = await catalogDatabase.findCanonicalStationIdMap(
+      stationIds,
+    );
+    final targetIds = <String>{
+      for (final id in canonicalById.values) ?id,
+    }.toList(growable: false);
+    final namesByCanonicalId = <String, StationNameRecord>{};
+    for (final chunk in _chunkValues(targetIds)) {
       final rows = await catalogDatabase
           .customSelect(
-            '''
-            SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant
-            FROM stations WHERE id IN (${_sqlPlaceholders(chunk.length)})
-            ''',
+            'SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant '
+            'FROM stations WHERE id IN (${_sqlPlaceholders(chunk.length)})',
             variables: [for (final id in chunk) Variable.withString(id)],
             readsFrom: {catalogDatabase.stations},
           )
           .get();
       for (final row in rows) {
-        final stationId = row.read<String>('id');
-        final catalogName = row.read<String?>('name_ko')?.trim() ?? '';
-        if (catalogName.isNotEmpty) {
-          namesById[stationId] = StationNameRecord(
-            nameKo: catalogName,
+        final nameKo = row.read<String?>('name_ko')?.trim() ?? '';
+        if (nameKo.isNotEmpty) {
+          namesByCanonicalId[row.read<String>('id')] = StationNameRecord(
+            nameKo: nameKo,
             nameEn: row.read<String?>('name_en') ?? '',
             nameJa: row.read<String?>('name_ja') ?? '',
             nameZhHans: row.read<String?>('name_zh_hans') ?? '',
@@ -915,7 +864,11 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
         }
       }
     }
-    return namesById;
+    return {
+      for (final entry in canonicalById.entries)
+        if (entry.value != null && namesByCanonicalId.containsKey(entry.value))
+          entry.key: namesByCanonicalId[entry.value]!,
+    };
   }
 }
 
