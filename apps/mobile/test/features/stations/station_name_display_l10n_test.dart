@@ -165,7 +165,7 @@ void main() {
     for (final (
           locale,
           dirLabel,
-          defaultDropdownLabel,
+          defaultTerminusLabel,
           sadangDest,
           jinjeopDest,
           fallbackDir,
@@ -183,7 +183,7 @@ void main() {
           (Locale('zh'), '开往榛接方向', '榛接', '开往舍堂', '开往榛接', '开往미번역역方向'),
         ]) {
       testWidgets(
-        '${locale.languageCode} 시간표 화면은 방면·행선지·종착역 드롭다운을 번역하고 미번역은 한국어로 폴백한다',
+        '${locale.languageCode} 시간표 화면은 방면·행선지·종착역 라벨을 번역하고 미번역은 한국어로 폴백한다',
         (tester) async {
           final timetable = await repository.loadStationTimetable(
             stationId: 'station-sangnoksu',
@@ -225,13 +225,16 @@ void main() {
           );
           expect(
             find.descendant(
-              of: find.byKey(
-                const Key('stationTimetableTerminusDropdown-진접 방면'),
-              ),
-              matching: find.text(defaultDropdownLabel),
+              of: find.byKey(const Key('stationTimetableTerminusLabel-진접 방면')),
+              matching: find.text(defaultTerminusLabel),
             ),
             findsOneWidget,
           );
+          expect(
+            find.byKey(const Key('stationTimetableTerminusDropdown-진접 방면')),
+            findsNothing,
+          );
+          expect(find.byType(PopupMenuButton<String>), findsNothing);
           expect(
             find.descendant(
               of: find.byKey(const Key('stationTimetableDirection-미번역역 방면')),
@@ -243,19 +246,22 @@ void main() {
           expect(find.text(jinjeopDest), findsWidgets);
 
           await tester.tap(
-            find.byKey(const Key('stationTimetableTerminusDropdown-진접 방면')),
+            find.byKey(const Key('stationTimetableTerminusLabel-진접 방면')),
           );
           await tester.pumpAndSettle();
           expect(
             find.byKey(const Key('stationTimetableTerminusItem-사당')),
-            findsOneWidget,
+            findsNothing,
           );
-          expect(find.text(sadangDest), findsNWidgets(2));
+          expect(find.byType(PopupMenuItem<String>), findsNothing);
+          expect(find.text(sadangDest), findsOneWidget);
         },
       );
     }
 
-    testWidgets('en 시간표는 헤더 수직 중앙 정렬·좌우 행 정렬·드롭다운 폭 상한을 유지한다', (tester) async {
+    testWidgets('en 시간표는 헤더 수직 중앙 정렬·좌우 행 정렬·드롭다운 없는 종착역 라벨을 유지한다', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -356,16 +362,14 @@ void main() {
           .getRect(find.byKey(const Key('stationTimetableDirection-사당 방면')))
           .top;
       final leftHeaderBottom = tester
-          .getRect(
-            find.byKey(const Key('stationTimetableTerminusDropdown-사당 방면')),
-          )
+          .getRect(find.byKey(const Key('stationTimetableTerminusLabel-사당 방면')))
           .bottom;
       final rightHeaderTop = tester
           .getRect(find.byKey(const Key('stationTimetableDirection-가천대 방면')))
           .top;
       final rightHeaderBottom = tester
           .getRect(
-            find.byKey(const Key('stationTimetableTerminusDropdown-가천대 방면')),
+            find.byKey(const Key('stationTimetableTerminusLabel-가천대 방면')),
           )
           .bottom;
       expect(
@@ -382,13 +386,22 @@ void main() {
       );
       expect(leftWrap.runAlignment, WrapAlignment.center);
 
-      // 종착역 드롭다운 메뉴 폭이 240px 이하로 제한된다.
-      await tester.tap(
-        find.byKey(const Key('stationTimetableTerminusDropdown-사당 방면')),
+      // 종착역은 선택 표시(셰브런)와 메뉴가 없는 일반 라벨이다.
+      final leftLabel = find.byKey(
+        const Key('stationTimetableTerminusLabel-사당 방면'),
       );
+      expect(
+        find.descendant(of: leftLabel, matching: find.text('Sadang')),
+        findsOneWidget,
+      );
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      expect(
+        find.byKey(const Key('stationTimetableTerminusDropdown-사당 방면')),
+        findsNothing,
+      );
+      await tester.tap(leftLabel);
       await tester.pumpAndSettle();
-      final menuRect = tester.getRect(find.byType(PopupMenuItem<String>).first);
-      expect(menuRect.width, lessThanOrEqualTo(240.0));
+      expect(find.byType(PopupMenuItem<String>), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

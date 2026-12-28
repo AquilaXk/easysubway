@@ -2577,12 +2577,6 @@ abstract class AppLocalizations {
   /// **'전체'**
   String get stationTimetableAllDestinations;
 
-  /// No description provided for @stationTimetableSelectTerminus.
-  ///
-  /// In ko, this message translates to:
-  /// **'종착역 선택'**
-  String get stationTimetableSelectTerminus;
-
   /// No description provided for @stationTimetableCountdownMinutes.
   ///
   /// In ko, this message translates to:

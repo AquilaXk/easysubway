@@ -1506,9 +1506,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get stationTimetableAllDestinations => 'すべて';
 
   @override
-  String get stationTimetableSelectTerminus => '行先を選択';
-
-  @override
   String stationTimetableCountdownMinutes(int minutes) {
     return 'あと$minutes分で到着';
   }

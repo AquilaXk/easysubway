@@ -410,100 +410,91 @@ void main() {
     },
   );
 
-  testWidgets(
-    '종착역 필터에서 개별 종착역 선택 시 해당 열차만 필터링되고 전체를 선택하면 전체 ∨ 표시와 함께 모든 열차가 복원된다',
-    (tester) async {
-      await withClock(Clock.fixed(_kst(2026, 7, 6, 10, 0, 0)), () async {
-        const line = StationSearchLine(
-          id: 'seoul-4',
-          name: '4호선',
-          color: '#00A4E3',
-          stationCode: '449',
-        );
+  testWidgets('종착역은 선택 드롭다운 없이 방면 라벨만 표시하고 모든 열차를 필터링 없이 노출한다', (tester) async {
+    await withClock(Clock.fixed(_kst(2026, 7, 6, 10, 0, 0)), () async {
+      const line = StationSearchLine(
+        id: 'seoul-4',
+        name: '4호선',
+        color: '#00A4E3',
+        stationCode: '449',
+      );
 
-        final timetable = const StationTimetable(
-          stationId: 'station-sangnoksu',
-          lineId: 'seoul-4',
-          dayType: StationTimetableDayType.weekday,
-          directions: [
-            StationTimetableDirection(
-              name: '진접 방면',
-              departures: [
-                StationTimetableDeparture(
-                  directionName: '진접 방면',
-                  destination: '사당',
-                  seconds: 36060, // 10:01
-                ),
-                StationTimetableDeparture(
-                  directionName: '진접 방면',
-                  destination: '진접',
-                  seconds: 36180, // 10:03
-                ),
-              ],
-            ),
-          ],
-        );
-
-        final repo = _FakeTimetableRepo({
-          StationTimetableDayType.weekday: timetable,
-        });
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: StationTimetableScreen(
-              stationId: 'station-sangnoksu',
-              stationName: '상록수',
-              lines: const [line],
-              repository: repo,
-              previousStation: '반월',
-              nextStation: '한대앞',
-            ),
+      final timetable = const StationTimetable(
+        stationId: 'station-sangnoksu',
+        lineId: 'seoul-4',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '진접 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '진접 방면',
+                destination: '사당',
+                seconds: 36060, // 10:01
+              ),
+              StationTimetableDeparture(
+                directionName: '진접 방면',
+                destination: '진접',
+                seconds: 36180, // 10:03
+              ),
+            ],
           ),
-        );
-        await tester.pumpAndSettle();
+        ],
+      );
 
-        // 초기 상태: 사당행, 진접행 모두 노출됨
-        expect(find.text('사당행'), findsOneWidget);
-        expect(find.text('진접행'), findsOneWidget);
-
-        // 종착역 드롭다운 탭
-        final dropdownFinder = find.byKey(
-          const Key('stationTimetableTerminusDropdown-진접 방면'),
-        );
-        expect(dropdownFinder, findsOneWidget);
-        await tester.tap(dropdownFinder);
-        await tester.pumpAndSettle();
-
-        // '사당' 선택
-        final sadangItemFinder = find.byKey(
-          const Key('stationTimetableTerminusItem-사당'),
-        );
-        expect(sadangItemFinder, findsOneWidget);
-        await tester.tap(sadangItemFinder);
-        await tester.pumpAndSettle();
-
-        // 드롭다운 텍스트가 '사당행'으로 갱신되고, 사당행만 노출, 진접행은 필터링됨
-        expect(find.text('사당행'), findsWidgets);
-        expect(find.text('진접행'), findsNothing);
-
-        // 다시 드롭다운 탭 후 '전체' 선택
-        await tester.tap(dropdownFinder);
-        await tester.pumpAndSettle();
-
-        final allItemFinder = find.byKey(
-          const Key('stationTimetableTerminusItem-all'),
-        );
-        expect(allItemFinder, findsOneWidget);
-        await tester.tap(allItemFinder);
-        await tester.pumpAndSettle();
-
-        // '전체' 텍스트가 드롭다운에 표시되고, 사당행과 진접행 모두 다시 노출됨
-        expect(find.text('전체'), findsWidgets);
-        expect(find.text('사당행'), findsOneWidget);
-        expect(find.text('진접행'), findsOneWidget);
+      final repo = _FakeTimetableRepo({
+        StationTimetableDayType.weekday: timetable,
       });
-    },
-  );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StationTimetableScreen(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            lines: const [line],
+            repository: repo,
+            previousStation: '반월',
+            nextStation: '한대앞',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 종착역 라벨은 기본 방면 역명을 표시하고, 사당행·진접행 모두 그대로 노출된다.
+      final labelFinder = find.byKey(
+        const Key('stationTimetableTerminusLabel-진접 방면'),
+      );
+      expect(labelFinder, findsOneWidget);
+      expect(
+        find.descendant(of: labelFinder, matching: find.text('진접')),
+        findsOneWidget,
+      );
+      expect(find.text('사당행'), findsOneWidget);
+      expect(find.text('진접행'), findsOneWidget);
+
+      // 이전 종착역 선택 드롭다운과 메뉴는 존재하지 않는다.
+      expect(
+        find.byKey(const Key('stationTimetableTerminusDropdown-진접 방면')),
+        findsNothing,
+      );
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      await tester.tap(labelFinder);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('stationTimetableTerminusItem-사당')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('stationTimetableTerminusItem-all')),
+        findsNothing,
+      );
+      expect(find.byType(PopupMenuItem<String>), findsNothing);
+
+      // 라벨을 눌러도 필터링되지 않고 두 열차가 모두 남는다.
+      expect(find.text('사당행'), findsOneWidget);
+      expect(find.text('진접행'), findsOneWidget);
+    });
+  });
 
   testWidgets('전국 모든 노선(부산 1호선, 대구 1호선, 2호선 순환선 등)에서 하드코딩 없이 방면명이 정확히 정규화된다', (
     tester,

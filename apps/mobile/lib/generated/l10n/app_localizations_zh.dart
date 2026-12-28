@@ -1494,9 +1494,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stationTimetableAllDestinations => '全部';
 
   @override
-  String get stationTimetableSelectTerminus => '选择终点站';
-
-  @override
   String stationTimetableCountdownMinutes(int minutes) {
     return '$minutes分钟后到站';
   }

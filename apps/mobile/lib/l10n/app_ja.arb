@@ -410,7 +410,6 @@
   "stationTimetableFirstTrainBadge": "始発",
   "stationTimetableLastTrainBadge": "終電",
   "stationTimetableAllDestinations": "すべて",
-  "stationTimetableSelectTerminus": "行先を選択",
   "stationTimetableCountdownMinutes": "あと{minutes}分で到着",
   "stationTimetableCountdownHours": "あと{hours}時間で到着",
   "stationTimetableCountdownHoursMinutes": "あと{hours}時間{minutes}分で到着",

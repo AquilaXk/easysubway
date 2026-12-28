@@ -1238,7 +1238,6 @@
   "stationTimetableFirstTrainBadge": "첫차",
   "stationTimetableLastTrainBadge": "막차",
   "stationTimetableAllDestinations": "전체",
-  "stationTimetableSelectTerminus": "종착역 선택",
   "stationTimetableCountdownMinutes": "{minutes}분 뒤 도착",
   "@stationTimetableCountdownMinutes": {
     "placeholders": {

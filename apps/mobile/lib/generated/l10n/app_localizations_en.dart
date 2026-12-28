@@ -1543,9 +1543,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stationTimetableAllDestinations => 'All';
 
   @override
-  String get stationTimetableSelectTerminus => 'Select terminus';
-
-  @override
   String stationTimetableCountdownMinutes(int minutes) {
     return '$minutes min until arrival';
   }

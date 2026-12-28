@@ -410,7 +410,6 @@
   "stationTimetableFirstTrainBadge": "首班",
   "stationTimetableLastTrainBadge": "末班",
   "stationTimetableAllDestinations": "全部",
-  "stationTimetableSelectTerminus": "选择终点站",
   "stationTimetableCountdownMinutes": "{minutes}分钟后到站",
   "stationTimetableCountdownHours": "{hours}小时后到站",
   "stationTimetableCountdownHoursMinutes": "{hours}小时{minutes}分钟后到站",

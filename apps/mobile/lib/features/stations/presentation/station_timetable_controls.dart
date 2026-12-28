@@ -283,9 +283,10 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     );
   }
 
-  /// 방면 칩과 종착역 선택은 서로 겹치지 않는 48dp 터치 영역을 각자 가져 두 줄이 96dp이다.
+  /// 방면 칩과 종착역 라벨은 서로 겹치지 않는 48dp 높이를 각자 가져 두 줄이 96dp이다.
   /// 이전 시각 높이(72dp)에는 들어가지 않으므로 위아래 여백은 두지 않고 그 높이를 그대로
-  /// 쓴다. 터치 영역이 칩·글자 시각 크기보다 커서 둘 사이 시각 간격도 넓어진다.
+  /// 쓴다. 라벨은 선택지가 아니므로 방면 칩과 같은 기준선·중심 Y를 유지하도록 최소
+  /// 크기만 맞춘다.
   Widget _buildDirectionHeader({
     required List<StationTimetableDirection> directions,
   }) {
@@ -301,7 +302,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
           children: [
             _buildDirectionTitleChip(direction, origIndex >= 0 ? origIndex : 0),
             const SizedBox(height: 2),
-            _buildTerminusFilterDropdown(direction),
+            _buildTerminusLabel(direction),
           ],
         ),
       );
@@ -326,7 +327,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                   spacing: 4,
                   children: [
                     _buildDirectionTitleChip(left, 0),
-                    _buildTerminusFilterDropdown(left),
+                    _buildTerminusLabel(left),
                   ],
                 ),
               ),
@@ -346,7 +347,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                   spacing: 4,
                   children: [
                     _buildDirectionTitleChip(right, 1),
-                    _buildTerminusFilterDropdown(right),
+                    _buildTerminusLabel(right),
                   ],
                 ),
               ),
@@ -458,10 +459,10 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     );
   }
 
-  Widget _buildTerminusFilterDropdown(StationTimetableDirection direction) {
+  /// 방면 헤더의 종착역은 선택 드롭다운이 아니라 일반 라벨로 표시한다.
+  /// 양방향 시간표가 좌우로 나란히 보이는 화면이라 방면·종착역 선택지가 필요 없다.
+  Widget _buildTerminusLabel(StationTimetableDirection direction) {
     final l10n = context.l10n;
-    final current = _getDefaultTerminusLabel(direction, l10n);
-    final destinationLabels = <String, String>{};
     final destinationBareLabels = <String, String>{};
     for (final departure in direction.departures) {
       final rawDest = departure.destination.trim();
@@ -471,26 +472,18 @@ extension _StationTimetableControls on _StationTimetableScreenState {
       final key = rawDest.endsWith('행')
           ? rawDest.substring(0, rawDest.length - 1).trim()
           : rawDest;
-      destinationLabels.putIfAbsent(
-        rawDest,
-        () => departure.destinationLabelOf(l10n),
-      );
       destinationBareLabels.putIfAbsent(
         rawDest,
         () => departure.localizedDestinationOf(l10n),
       );
       if (key.isNotEmpty) {
-        destinationLabels.putIfAbsent(
-          key,
-          () => departure.destinationLabelOf(l10n),
-        );
         destinationBareLabels.putIfAbsent(
           key,
           () => departure.localizedDestinationOf(l10n),
         );
       }
     }
-    String localizedTerminusLabel(String raw, {bool isMenuItem = false}) {
+    String localizedTerminusLabel(String raw) {
       final trimmed = raw.trim();
       final base = trimmed.endsWith('행')
           ? trimmed.substring(0, trimmed.length - 1).trim()
@@ -498,47 +491,29 @@ extension _StationTimetableControls on _StationTimetableScreenState {
       final directionBase = direction.name.endsWith('방면')
           ? direction.name.substring(0, direction.name.length - 2).trim()
           : direction.name.trim();
-      // 기본(미선택) 드롭다운 라벨은 모든 언어에서 접두·접미사 없는 역명만 표시해
-      // 방면 칩(`To Sadang`, `开往舍堂方向`, `サダン方面`)과의 중복을 피한다.
-      final useBareStationName = !isMenuItem && !trimmed.endsWith('행');
-      if (useBareStationName) {
-        final bare =
-            destinationBareLabels[trimmed] ?? destinationBareLabels[base];
-        if (bare != null && bare.isNotEmpty) {
-          return bare;
-        }
-        if (base == directionBase) {
-          final localizedDirBase = direction.localizedDirectionBaseOf(l10n);
-          if (localizedDirBase.isNotEmpty) {
-            return localizedDirBase;
-          }
-        }
-        return trimmed;
-      }
-      final direct = destinationLabels[trimmed];
-      if (direct != null && direct.isNotEmpty) {
-        return direct;
-      }
-      final byBase = destinationLabels[base];
-      if (byBase != null && byBase.isNotEmpty) {
-        return byBase;
+      // 방면 칩(`사당 방면`, `To Sadang`, `开往舍堂方向`, `サダン方面`)과 겹치지 않도록
+      // 접두·접미사 없는 역명만 표시한다.
+      final bare =
+          destinationBareLabels[trimmed] ?? destinationBareLabels[base];
+      if (bare != null && bare.isNotEmpty) {
+        return bare;
       }
       if (base == directionBase) {
-        return l10n.realtimeDirectionBound(
-          direction.localizedDirectionBaseOf(l10n),
-        );
+        final localizedDirBase = direction.localizedDirectionBaseOf(l10n);
+        if (localizedDirBase.isNotEmpty) {
+          return localizedDirBase;
+        }
       }
-      return (isMenuItem || trimmed.endsWith('행'))
-          ? l10n.realtimeDirectionBound(base)
-          : trimmed;
+      return trimmed;
     }
-    final destinations = direction.departures
-        .map((d) => d.destination.trim())
-        .where((d) => d.isNotEmpty)
-        .toSet()
-        .toList();
 
-    final dropdownChild = ConstrainedBox(
+    final currentRaw = _getDefaultTerminus(direction);
+    final current = currentRaw == _allTerminus
+        ? l10n.stationTimetableAllDestinations
+        : localizedTerminusLabel(currentRaw);
+
+    return ConstrainedBox(
+      key: Key('stationTimetableTerminusLabel-${direction.name}'),
       constraints: const BoxConstraints(
         minWidth: EasySubwayTouchTarget.iconOnly,
         minHeight: EasySubwayTouchTarget.iconOnly,
@@ -548,67 +523,18 @@ extension _StationTimetableControls on _StationTimetableScreenState {
         widthFactor: 1.0,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  current,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: EasySubwayPalette.of(context).secondaryText,
-                    fontSize: 13,
-                    fontWeight: EasySubwayFontWeight.regular,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 2),
-              AppSvgIcon.tabler(
-                'chevron-down',
-                size: 16,
-                color: EasySubwayPalette.of(context).secondaryText,
-              ),
-            ],
+          child: Text(
+            current,
+            textAlign: TextAlign.center,
+            softWrap: true,
+            style: TextStyle(
+              color: EasySubwayPalette.of(context).secondaryText,
+              fontSize: 13,
+              fontWeight: EasySubwayFontWeight.regular,
+            ),
           ),
         ),
       ),
-    );
-
-    if (destinations.isEmpty) {
-      return dropdownChild;
-    }
-
-    final maxMenuWidth = math.min(
-      240.0,
-      MediaQuery.sizeOf(context).width * 0.62,
-    );
-    return PopupMenuButton<String>(
-      key: Key('stationTimetableTerminusDropdown-${direction.name}'),
-      tooltip: l10n.stationTimetableSelectTerminus,
-      constraints: BoxConstraints(
-        minWidth: math.min(112.0, maxMenuWidth),
-        maxWidth: maxMenuWidth,
-      ),
-      onSelected: (val) {
-        _updateState(() {
-          _destinationFilters[direction.name] = val;
-        });
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          key: const Key('stationTimetableTerminusItem-all'),
-          value: _allTerminus,
-          child: Text(l10n.stationTimetableAllDestinations),
-        ),
-        for (final dest in destinations)
-          PopupMenuItem(
-            key: Key('stationTimetableTerminusItem-$dest'),
-            value: dest,
-            child: Text(localizedTerminusLabel(dest, isMenuItem: true)),
-          ),
-      ],
-      child: dropdownChild,
     );
   }
 }

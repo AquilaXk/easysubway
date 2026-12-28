@@ -410,7 +410,6 @@
   "stationTimetableFirstTrainBadge": "First",
   "stationTimetableLastTrainBadge": "Last",
   "stationTimetableAllDestinations": "All",
-  "stationTimetableSelectTerminus": "Select terminus",
   "stationTimetableCountdownMinutes": "{minutes} min until arrival",
   "stationTimetableCountdownHours": "{hours} hr until arrival",
   "stationTimetableCountdownHoursMinutes": "{hours} hr {minutes} min until arrival",

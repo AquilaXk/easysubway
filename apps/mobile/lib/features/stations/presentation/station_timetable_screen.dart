@@ -82,7 +82,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
   StationTimetable? _timetable;
   String? _directionName;
   String? _selectedDirectionFilter;
-  final Map<String, String> _destinationFilters = {};
   bool _filterFirstLast = false;
   bool _filterExpress = false;
   int _selectedHour = 5;
@@ -128,7 +127,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       if (widget.stationId != oldWidget.stationId) {
         _didSelectOrLoadLine = false;
       }
-      _destinationFilters.clear();
       _selectedDirectionFilter = null;
       _lineId = _initialLineId();
       final now = widget.now ?? clock.now();
@@ -574,7 +572,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                               setState(() {
                                 _lineId = line.id;
                                 _didSelectOrLoadLine = true;
-                                _destinationFilters.clear();
                                 _selectedDirectionFilter = null;
                               });
                               unawaited(_load());

@@ -1506,9 +1506,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get stationTimetableAllDestinations => '전체';
 
   @override
-  String get stationTimetableSelectTerminus => '종착역 선택';
-
-  @override
   String stationTimetableCountdownMinutes(int minutes) {
     return '$minutes분 뒤 도착';
   }

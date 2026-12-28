@@ -100,27 +100,10 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     }
   }
 
-  String _getDefaultTerminusLabel(
-    StationTimetableDirection direction,
-    AppLocalizations l10n,
-  ) {
-    final selected = _destinationFilters[direction.name];
-    if (selected != null && selected.isNotEmpty) {
-      if (selected == _allTerminus) {
-        return l10n.stationTimetableAllDestinations;
-      }
-      return _formatBoundDestinationLabel(selected, l10n);
-    }
-
-    final (:base, :qualifier) = _parseDirectionParts(direction.name);
-    if (base.isNotEmpty && !_timetableDirectionTokens.contains(base)) {
-      final formattedBase = base.endsWith('행')
-          ? _formatBoundDestinationLabel(base, l10n)
-          : base;
-      if (qualifier != null) {
-        return '$formattedBase (${_localizeDirectionToken(qualifier, l10n)})';
-      }
-      return formattedBase;
+  String _getDefaultTerminus(StationTimetableDirection direction) {
+    final clean = direction.name.replaceAll('방면', '').trim();
+    if (clean.isNotEmpty && !_timetableDirectionTokens.contains(clean)) {
+      return clean;
     }
 
     final destinations = direction.departures
@@ -128,33 +111,15 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
         .where((d) => d.isNotEmpty && !_timetableDirectionTokens.contains(d))
         .toSet();
     if (destinations.isNotEmpty) {
-      final last = destinations.last;
-      return last.endsWith('행')
-          ? _formatBoundDestinationLabel(last, l10n)
-          : last;
+      return destinations.last;
     }
-    return l10n.stationTimetableAllDestinations;
+    return _allTerminus;
   }
 
   List<StationTimetableDeparture> _filterDepartures(
     StationTimetableDirection direction,
   ) {
     var list = direction.departures;
-
-    final destFilter = _destinationFilters[direction.name];
-    if (destFilter != null &&
-        destFilter.isNotEmpty &&
-        destFilter != _allTerminus) {
-      final cleanFilter = destFilter.replaceAll('행', '').trim();
-      list = list.where((dep) {
-        final d = dep.destination.trim();
-        final rawLabel = dep.destinationLabel.trim();
-        return d == destFilter ||
-            rawLabel == destFilter ||
-            d.replaceAll('행', '').trim() == cleanFilter ||
-            rawLabel.replaceAll('행', '').trim() == cleanFilter;
-      }).toList();
-    }
 
     if (_filterExpress) {
       list = list.where((dep) => dep.isExpress).toList();
