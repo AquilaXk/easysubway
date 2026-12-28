@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
+import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
 import '../application/station_detail_controller.dart';
 
@@ -78,7 +79,7 @@ class _StationLayoutStep extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              item.text,
+              keepWordsWholeIfSpaced(item.text),
               style: textTheme.bodyLarge?.copyWith(
                 color: EasySubwayPalette.of(context).text,
                 height: 1.2,

@@ -455,7 +455,7 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
       expect(cautionItem, findsOneWidget);
-      expect(find.text('공사 중'), findsOneWidget);
+      expect(find.text(keepWordsWholeIfSpaced('공사 중')), findsOneWidget);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     } finally {
@@ -587,7 +587,7 @@ void _registerStationDetailWidgetTests() {
       expect(find.text('시설 안내를 준비 중이에요.'), findsNothing);
       expect(find.text('확인 필요 없음'), findsNothing);
       expect(find.bySemanticsLabel('다시 볼 시설 없음'), findsNothing);
-      expect(find.text('1번 출구'), findsWidgets);
+      expect(find.text(keepWordsWholeIfSpaced('1번 출구')), findsWidgets);
       expect(find.text('출구정보'), findsOneWidget);
       expect(find.text('시설정보'), findsNothing);
       expect(
@@ -1438,7 +1438,7 @@ void _registerStationDetailWidgetTests() {
 
     expect(find.text('시설정보'), findsOneWidget);
     expect(find.text('-'), findsNothing);
-    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 밖')), findsOneWidget);
     expect(find.textContaining('내리는 문'), findsNothing);
     expect(find.textContaining('반대편'), findsNothing);
 

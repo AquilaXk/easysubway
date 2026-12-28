@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
@@ -494,10 +495,10 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // 공식 원천 platform_info 값(2호선 상대식/RIGHT/N, 화장실 밖)과 시설 정보 순서
-    expect(find.text('승강장 양쪽'), findsOneWidget);
-    expect(find.text('내리는 문 오른쪽'), findsOneWidget);
-    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
-    expect(find.text('반대편 이동 불가능'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('승강장 양쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('내리는 문 오른쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 밖')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('반대편 이동 불가능')), findsOneWidget);
     expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
     expect(find.text('편의시설'), findsOneWidget);
     expect(
@@ -537,10 +538,10 @@ void main() {
       facilities: const [_elevator],
     );
 
-    expect(find.text('승강장 양쪽'), findsOneWidget);
-    expect(find.text('내리는 문 오른쪽'), findsOneWidget);
-    expect(find.text('반대편 이동 불가능'), findsOneWidget);
-    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('승강장 양쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('내리는 문 오른쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('반대편 이동 불가능')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 밖')), findsOneWidget);
     expect(find.text('-'), findsNothing);
   });
 
@@ -561,19 +562,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('승강장 양쪽'), findsOneWidget);
-    expect(find.text('내리는 문 오른쪽'), findsOneWidget);
-    expect(find.text('반대편 이동 불가능'), findsOneWidget);
-    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('승강장 양쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('내리는 문 오른쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('반대편 이동 불가능')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 밖')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
     await tester.pumpAndSettle();
 
-    expect(find.text('승강장 중앙'), findsOneWidget);
-    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
-    expect(find.text('반대편 이동 가능'), findsOneWidget);
-    expect(find.text('화장실 개찰구 안/밖'), findsOneWidget);
-    expect(find.text('승강장 양쪽'), findsNothing);
+    expect(find.text(keepWordsWholeIfSpaced('승강장 중앙')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('내리는 문 왼쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('반대편 이동 가능')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 안/밖')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('승강장 양쪽')), findsNothing);
   });
 
   testWidgets('실시간 제공자 오류는 고정 오류 블록과 다시 시도 버튼 없이 안내 문구를 보여 준다', (tester) async {

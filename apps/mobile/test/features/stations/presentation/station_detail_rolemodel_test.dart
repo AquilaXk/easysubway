@@ -1,5 +1,6 @@
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -180,9 +181,10 @@ void main() {
     testWidgets('시설정보는 라벨과 값을 한 줄 글자로 쓴다', (tester) async {
       await _pump(tester);
 
-      expect(find.text('화장실 개찰구 안'), findsOneWidget);
+      final toiletTag = find.text(keepWordsWholeIfSpaced('화장실 개찰구 안'));
+      expect(toiletTag, findsOneWidget);
       final boxedTag = find.ancestor(
-        of: find.text('화장실 개찰구 안'),
+        of: toiletTag,
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is Container &&

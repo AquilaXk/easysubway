@@ -442,7 +442,7 @@ class _AccessibilityInfoRow extends StatelessWidget {
         : entry.primary.accessibilitySummaryValueOf(l10n);
     final stacked = MediaQuery.textScalerOf(context).scale(14) > 20;
     final label = Text(
-      entry.label,
+      keepWordsWholeIfSpaced(entry.label),
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
         fontSize: 15,
         color: labelColor,

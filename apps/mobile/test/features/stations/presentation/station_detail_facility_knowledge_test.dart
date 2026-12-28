@@ -355,7 +355,7 @@ void main() {
     expect(
       find.descendant(
         of: _accessibilityItem('장애인 화장실'),
-        matching: find.text('장애인 화장실'),
+        matching: find.text(keepWordsWholeIfSpaced('장애인 화장실')),
       ),
       findsOneWidget,
     );
@@ -523,7 +523,7 @@ void main() {
 
     await _pumpDetail(tester, exits: const [exit]);
 
-    expect(find.text('1번 출구'), findsWidgets);
+    expect(find.text(keepWordsWholeIfSpaced('1번 출구')), findsWidgets);
     expect(find.bySemanticsLabel(RegExp('엘리베이터 없음')), findsNothing);
     expect(exit.semanticLabel, isNot(contains('엘리베이터')));
   });
@@ -565,9 +565,9 @@ void main() {
 
     expect(_summaryLabels(tester), ['휠체어 리프트']);
     expect(find.textContaining('장애인화장실'), findsNothing);
-    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
-    expect(find.text('화장실 개찰구 안/밖'), findsNothing);
-    expect(find.text('화장실 개찰구 안'), findsNothing);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 밖')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 안/밖')), findsNothing);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 안')), findsNothing);
   });
 
   testWidgets('원천 facilityType 코드가 명시된 경우 이름·설명 키워드보다 원천 유형을 최우선으로 판정한다', (
@@ -641,7 +641,7 @@ void main() {
     );
     expect(_summaryLabels(tester), isEmpty);
     expect(_accessibilityLabels(tester), ['장애인 화장실']);
-    expect(find.text('화장실 개찰구 안'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 안')), findsOneWidget);
 
     await _pumpDetail(
       tester,
@@ -698,7 +698,7 @@ void main() {
     );
     expect(_summaryLabels(tester), ['환승주차장']);
     expect(_accessibilityLabels(tester), isEmpty);
-    expect(find.text('화장실 개찰구 안'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 안')), findsOneWidget);
   });
 
   testWidgets('시설정보 태그 규칙(_TagRule)을 표 기반으로 검증한다', (tester) async {
@@ -829,10 +829,18 @@ void main() {
     for (final c in cases) {
       await _pumpDetail(tester, facilities: c.facilities);
       for (final tag in c.expectedTags) {
-        expect(find.text(tag), findsOneWidget, reason: '${c.name} / $tag');
+        expect(
+          find.text(keepWordsWholeIfSpaced(tag)),
+          findsOneWidget,
+          reason: '${c.name} / $tag',
+        );
       }
       for (final tag in c.unexpectedTags) {
-        expect(find.text(tag), findsNothing, reason: '${c.name} / $tag');
+        expect(
+          find.text(keepWordsWholeIfSpaced(tag)),
+          findsNothing,
+          reason: '${c.name} / $tag',
+        );
       }
     }
   });
@@ -864,7 +872,10 @@ void main() {
       final item = _summaryItem(key);
       expect(item, findsOneWidget, reason: key);
       expect(
-        find.descendant(of: item, matching: find.text(key)),
+        find.descendant(
+          of: item,
+          matching: find.text(keepWordsWholeIfSpaced(key)),
+        ),
         findsOneWidget,
         reason: key,
       );

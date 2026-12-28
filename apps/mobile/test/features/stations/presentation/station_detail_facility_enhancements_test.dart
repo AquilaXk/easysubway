@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/route_draft/application/route_draft_controller.dart';
@@ -258,13 +259,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('시설정보'), findsOneWidget);
-    expect(find.text('화장실 개찰구 안/밖'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 안/밖')), findsOneWidget);
     // 원천에 값이 없는 승강장 칸(승강장, 내리는 문, 반대편)은 `-`로 채우지 않고 뺀다.
-    expect(find.textContaining('승강장 양쪽'), findsNothing);
-    expect(find.textContaining('승강장 중앙'), findsNothing);
-    expect(find.textContaining('승강장 단선'), findsNothing);
-    expect(find.textContaining('내리는 문'), findsNothing);
-    expect(find.textContaining('반대편'), findsNothing);
+    expect(find.textContaining(keepWordsWholeIfSpaced('승강장 양쪽')), findsNothing);
+    expect(find.textContaining(keepWordsWholeIfSpaced('승강장 중앙')), findsNothing);
+    expect(find.textContaining(keepWordsWholeIfSpaced('승강장 단선')), findsNothing);
+    expect(find.textContaining(keepWordsWholeIfSpaced('내리는 문')), findsNothing);
+    expect(find.textContaining(keepWordsWhole('반대편')), findsNothing);
     expect(find.text('-'), findsNothing);
 
     // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 목록에서 뺀다.
@@ -329,9 +330,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('승강장 양쪽'), findsOneWidget);
-    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
-    expect(find.text('반대편 이동 가능'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('승강장 양쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('내리는 문 왼쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('반대편 이동 가능')), findsOneWidget);
   });
 
   testWidgets('공식 승강장 정보에 반대편 횡단 불가(공백 포함) 표기 시 이동 불가로 매핑된다', (tester) async {
@@ -360,8 +361,8 @@ void main() {
     await tester.pumpWidget(buildDetailBody(facilities: facilitiesWithNoCross));
     await tester.pumpAndSettle();
 
-    expect(find.text('내리는 문 오른쪽'), findsOneWidget);
-    expect(find.text('반대편 이동 불가능'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('내리는 문 오른쪽')), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('반대편 이동 불가능')), findsOneWidget);
   });
 
   testWidgets('공식 승강장 정보가 단축어가 아니면 시설 키워드 규칙으로 해석한다', (tester) async {
@@ -393,7 +394,7 @@ void main() {
     await tester.pumpWidget(buildDetailBody(detail: detailWithPlatformInfo));
     await tester.pumpAndSettle();
 
-    expect(find.text('승강장 양쪽'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('승강장 양쪽')), findsOneWidget);
   });
 
   testWidgets('호선이 없는 역은 실시간 요약에 통합 스냅샷을 그대로 보여 준다', (tester) async {
@@ -546,7 +547,7 @@ void main() {
     await tester.pumpWidget(buildDetailBody(facilities: insideOnlyToilet));
     await tester.pumpAndSettle();
 
-    expect(find.text('화장실 개찰구 안'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 안')), findsOneWidget);
   });
 
   testWidgets('개찰구 밖 단독 화장실 시설만 존재하는 경우 개찰구 밖 태그가 정확히 표출된다', (tester) async {
@@ -574,7 +575,7 @@ void main() {
     await tester.pumpWidget(buildDetailBody(facilities: outsideOnlyToilet));
     await tester.pumpAndSettle();
 
-    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
+    expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 밖')), findsOneWidget);
   });
 
   testWidgets('출구 DB가 비어있으면 출구정보를 숨기고 시설정보와 상단 액션 줄만 렌더링된다', (tester) async {

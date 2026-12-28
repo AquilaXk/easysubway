@@ -43,7 +43,7 @@ class _FacilityTagItem extends StatelessWidget {
             const SizedBox(width: 12),
             Flexible(
               child: Text(
-                text,
+                keepWordsWholeIfSpaced(text),
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: EasySubwayFontWeight.regular,
@@ -97,7 +97,7 @@ class _FacilitySummaryItem extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  entry.label,
+                  keepWordsWholeIfSpaced(entry.label),
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: EasySubwayFontWeight.regular,
@@ -108,7 +108,7 @@ class _FacilitySummaryItem extends StatelessWidget {
                 if (attention != null) ...[
                   const SizedBox(height: 2),
                   Text(
-                    attention.statusTitleOf(l10n),
+                    keepWordsWholeIfSpaced(attention.statusTitleOf(l10n)),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: EasySubwayFontWeight.emphasis,
