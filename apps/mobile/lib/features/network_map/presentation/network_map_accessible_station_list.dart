@@ -113,22 +113,25 @@ class _NetworkMapAccessibleStationListSheetState
     return stations;
   }
 
-  List<StationSearchLine> _transferLines(
-    NetworkMapStation station,
-    String currentLineId,
-  ) {
+  List<StationSearchLine> _stationLines(NetworkMapStation station) {
+    final stationLineIds = _lineIdsByStationId[station.id];
+    if (stationLineIds == null || stationLineIds.isEmpty) {
+      return const [];
+    }
+    final ids = stationLineIds.toSet();
     return [
-      for (final id in _lineIdsByStationId[station.id] ?? const <String>[])
-        if (id != currentLineId && _lineById[id] != null)
-          StationSearchLine(
-            id: _lineById[id]!.id,
-            name: _lineById[id]!.name,
-            nameEn: _lineById[id]!.nameEn,
-            nameJa: _lineById[id]!.nameJa,
-            nameZhHans: _lineById[id]!.nameZhHans,
-            color: _lineById[id]!.color,
-            stationCode: '',
-          ),
+      for (final choice in _lineChoices)
+        if (ids.contains(choice.lineId))
+          if (_lineById[choice.lineId] case final line?)
+            StationSearchLine(
+              id: line.id,
+              name: line.name,
+              nameEn: line.nameEn,
+              nameJa: line.nameJa,
+              nameZhHans: line.nameZhHans,
+              color: line.color,
+              stationCode: '',
+            ),
     ];
   }
 
@@ -280,10 +283,10 @@ class _NetworkMapAccessibleStationListSheetState
                       itemBuilder: (context, index) {
                         final station = stations[index];
                         final name = station.localizedNameOf(l10n);
-                        final transferLines = _transferLines(
-                          station,
-                          selectedLineId!,
-                        );
+                        final stationLines = _stationLines(station);
+                        final transferLines = stationLines.length > 1
+                            ? stationLines
+                            : const <StationSearchLine>[];
                         final semanticLabel = [
                           name,
                           for (final line in transferLines)
@@ -335,17 +338,10 @@ class _NetworkMapAccessibleStationListSheetState
                                             ),
                                             if (transferLines.isNotEmpty) ...[
                                               const SizedBox(height: 4),
-                                              Wrap(
-                                                spacing: 4,
+                                              StationLineBadges(
+                                                lines: transferLines,
+                                                size: lineMarkDefaultSize,
                                                 runSpacing: 4,
-                                                children: [
-                                                  for (final line
-                                                      in transferLines)
-                                                    StationLineBadge(
-                                                      line: line,
-                                                      size: lineMarkDefaultSize,
-                                                    ),
-                                                ],
                                               ),
                                             ],
                                           ],

@@ -413,13 +413,28 @@ void main() {
       expect(find.byKey(const Key('stationListRow-st-sadang')), findsOneWidget);
       expect(find.textContaining('환승'), findsNothing);
       expect(find.text('단독 역'), findsNothing);
+      final sadangRow = find.byKey(const Key('stationListRow-st-sadang'));
+      for (final lineId in const ['seoul-2', 'seoul-4']) {
+        expect(
+          find.descendant(
+            of: sadangRow,
+            matching: find.byKey(Key('stationLineBadge-$lineId')),
+          ),
+          findsOneWidget,
+          reason: '$lineId 호선 마크를 사당 행에 나란히 표시한다',
+        );
+      }
       expect(
-        find.descendant(
-          of: find.byKey(const Key('stationListRow-st-sadang')),
-          matching: find.byKey(const Key('stationLineBadge-seoul-4')),
-        ),
-        findsOneWidget,
+        find.descendant(of: sadangRow, matching: find.byType(StationLineBadge)),
+        findsNWidgets(2),
       );
+      {
+        final semanticsHandle = tester.ensureSemantics();
+        final label = tester.getSemantics(sadangRow).label;
+        expect(label, contains('수도권 2호선'));
+        expect(label, contains('수도권 4호선'));
+        semanticsHandle.dispose();
+      }
       expect(
         find.descendant(
           of: find.byKey(const Key('stationListRow-st-gangnam')),
