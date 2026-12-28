@@ -10,7 +10,7 @@ const noticesText = readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), "utf
 
 test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and locked versions", () => {
   const result = checkThirdPartyNotices({ root, noticesText });
-  assert.equal(result.tablerMobileIcons, 24);
+  assert.equal(result.tablerMobileIcons, 14);
   assert.equal(result.selfDrawnMobileIcons, 20);
   assert.deepEqual(result.vectorGraphicsVersions, {
     vector_graphics: "1.2.3",
@@ -19,14 +19,22 @@ test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and l
   });
 });
 
-test("checkThirdPartyNotices fails closed on missing license text, stale icon, and locked version drift", () => {
+test("checkThirdPartyNotices fails closed on missing license text, stale icon, missing referenced path, and locked version drift", () => {
   assert.throws(
     () => checkThirdPartyNotices({ root, noticesText: noticesText.replace("Zero-Clause BSD\n=============", "") }),
     /license text missing from THIRD_PARTY_NOTICES\.md: backend\/src\/main\/resources\/static\/vendor\/htmx-2\.0\.10\/LICENSE/,
   );
   assert.throws(
-    () => checkThirdPartyNotices({ root, noticesText: noticesText.replace("normal,", "") }),
-    /mobile Tabler icon asset missing from THIRD_PARTY_NOTICES\.md: normal\.svg/,
+    () => checkThirdPartyNotices({ root, noticesText: noticesText.replace("notice_warning,", "") }),
+    /mobile Tabler icon asset missing from THIRD_PARTY_NOTICES\.md: notice_warning\.svg/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replace("apps/mobile/assets/illustrations/empty_recent_search_warning.png", ""),
+      }),
+    /noticed asset path missing from THIRD_PARTY_NOTICES\.md: apps\/mobile\/assets\/illustrations\/empty_recent_search_warning\.png/,
   );
   assert.throws(
     () => checkThirdPartyNotices({ root, noticesText: noticesText.replace("`vector_graphics` 1.2.3", "`vector_graphics` 9.9.9") }),

@@ -226,7 +226,7 @@ This monorepo incorporates or adapts components, architectural patterns, and alg
 - **Attribution**: Copyright (c) 2020-2026 Paweł Kuna
 - **Vendored / Ported Assets & Files**:
   - Backend: `backend/src/main/resources/static/vendor/tabler-icons-3.53.0/{LICENSE,SHA256SUMS.txt,icons/*.svg}`, `backend/src/main/resources/static/icons/{admin-symbols.svg,tabler-symbols.svg}`, `backend/src/main/resources/static/css/{admin-data.css,operator-v3.css}` (vendored SVG icon masks only)
-  - Mobile: `apps/mobile/assets/icons/tabler/{LICENSE,*.svg}`, `apps/mobile/assets/icons/{arrive,calendar,depart,fast,normal,notice_bell,notice_bell_empty,notice_check,notice_chevron_down,notice_chevron_right,notice_chevron_up,notice_empty,notice_settings,notice_warning,slow,station_arrow_up,station_caret_down,station_chevron_left,station_chevron_right,station_close,station_star,station_star_filled,train,transfer}.svg`, `apps/mobile/lib/core/ui/app_svg_icon.dart`
+  - Mobile: `apps/mobile/assets/icons/tabler/{LICENSE,*.svg}`, `apps/mobile/assets/icons/{notice_bell_empty,notice_chevron_down,notice_chevron_right,notice_chevron_up,notice_empty,notice_settings,notice_warning,station_arrow_up,station_caret_down,station_chevron_left,station_chevron_right,station_close,station_star,station_star_filled}.svg`, `apps/mobile/lib/core/ui/app_svg_icon.dart`
 
 ```text
 MIT License
