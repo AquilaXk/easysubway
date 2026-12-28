@@ -513,7 +513,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                   minimumSize: const Size(48, EasySubwayTouchTarget.iconOnly),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  textStyle: const TextStyle(
+                  textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
                     fontSize: 14,
                     fontWeight: EasySubwayFontWeight.emphasis,
                   ),
