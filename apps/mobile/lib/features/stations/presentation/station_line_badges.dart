@@ -67,50 +67,15 @@ class StationLineBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badgeText = line.badgeText;
-    final assetPath = line.badgeAssetPath;
+    final badgeStyle = isLineMarkCircle(badgeText) ? line.badgeStyle : null;
 
-    if (isLineMarkCircle(badgeText) && assetPath != null) {
-      final markSize = scaledLineMarkSize(
-        context,
-        size,
-        maxTextScale: maxTextScale,
-      );
-      final cachePx = (markSize * MediaQuery.devicePixelRatioOf(context))
-          .round();
-      Widget buildFallbackMark() => LineMark(
+    if (badgeStyle != null) {
+      return _VectorStationLineBadge(
+        key: Key('stationLineBadge-${line.id}'),
         label: badgeText,
-        color: line.badgeColor,
+        style: badgeStyle,
         size: size,
         maxTextScale: maxTextScale,
-      );
-      final image = Image.asset(
-        assetPath,
-        width: markSize,
-        height: markSize,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.medium,
-        cacheWidth: cachePx,
-        cacheHeight: cachePx,
-        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (wasSynchronouslyLoaded || frame != null) {
-            return child;
-          }
-          return buildFallbackMark();
-        },
-        errorBuilder: (context, error, stackTrace) => buildFallbackMark(),
-      );
-      return SizedBox(
-        key: Key('stationLineBadge-${line.id}'),
-        width: markSize,
-        height: markSize,
-        child: stationLineBadgeNeedsRoundedCorners(assetPath)
-            ? ClipRRect(
-                borderRadius: BorderRadius.all(
-                  Radius.circular(markSize * 0.16),
-                ),
-                child: image,
-              )
-            : image,
       );
     }
 
@@ -120,6 +85,69 @@ class StationLineBadge extends StatelessWidget {
       color: line.badgeColor,
       size: size,
       maxTextScale: maxTextScale,
+    );
+  }
+}
+
+/// 단일 문자 호선 번호 배지의 자체 벡터 렌더러.
+///
+/// 기존 번들 표시의 시각 비율(외곽 여백 6.25%, 내부 도형 224/256=87.5%,
+/// 도형 대비 숫자 높이 53.6% 근사, 서울·대구·대전·광주 원형 및 부산 1~4호선
+/// 사각형)과 동일하게 그린다.
+class _VectorStationLineBadge extends StatelessWidget {
+  const _VectorStationLineBadge({
+    required this.label,
+    required this.style,
+    required this.size,
+    required this.maxTextScale,
+    super.key,
+  });
+
+  final String label;
+  final StationLineBadgeStyle style;
+  final double size;
+  final double? maxTextScale;
+
+  static const _innerScale = 224 / 256;
+  static const _digitFontRatio = 0.72;
+
+  @override
+  Widget build(BuildContext context) {
+    final markSize = scaledLineMarkSize(
+      context,
+      size,
+      maxTextScale: maxTextScale,
+    );
+    final innerSize = markSize * _innerScale;
+    final fontSize = innerSize * _digitFontRatio;
+    final shape = style.shape == StationLineBadgeShape.square
+        ? const RoundedRectangleBorder()
+        : const CircleBorder();
+
+    return SizedBox.square(
+      dimension: markSize,
+      child: Center(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(color: style.color, shape: shape),
+          child: SizedBox.square(
+            dimension: innerSize,
+            child: Center(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  color: EasySubwayAccessibleColors.interactionOnPrimary,
+                  fontSize: fontSize,
+                  fontWeight: EasySubwayFontWeight.boldForContrast,
+                  height: 1.0,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

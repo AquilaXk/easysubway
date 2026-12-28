@@ -101,25 +101,42 @@ class StationSearchLine {
 
   Color get badgeColor => stationLineColor(color);
 
-  String? get badgeAssetPath {
-    final assetName = stationLineBadgeAssetNameFor(id: id, name: name);
-    return assetName == null
-        ? null
-        : 'assets/metro_symbols/line_badges/$assetName';
-  }
+  StationLineBadgeStyle? get badgeStyle =>
+      stationLineBadgeStyleFor(id: id, name: name);
+}
+
+enum StationLineBadgeShape { circle, square }
+
+/// 자체 벡터로 그리는 단일 문자 노선 배지 사양. 기존 번들 표시와 동일한
+/// 색상·형태(원 또는 사각)·약칭을 코드로 유지한다.
+class StationLineBadgeStyle {
+  const StationLineBadgeStyle({
+    required this.id,
+    required this.colorHex,
+    this.shape = StationLineBadgeShape.circle,
+  });
+
+  final String id;
+  final String colorHex;
+  final StationLineBadgeShape shape;
+
+  Color get color => stationLineColor(colorHex);
 }
 
 final _numberedLinePattern = RegExp(r'(\d+)\s*호선');
 final _gtxLinePattern = RegExp(r'GTX-[A-Z]', caseSensitive: false);
 
-String? stationLineBadgeAssetNameFor({
+/// 단일 문자 호선 번호 배지(서울 1~9, 부산 1~4, 대구 1~3, 대전 1, 광주 1)의
+/// 자체 벡터 표시 사양을 돌려준다. 다문자 노선이나 미등록 번호 노선은 `null`을
+/// 반환해 [LineMark] 알약/기본 원형으로 그린다.
+StationLineBadgeStyle? stationLineBadgeStyleFor({
   required String id,
   required String name,
 }) {
   final source = '${id.toLowerCase()} ${name.toLowerCase()} $name';
-  for (final entry in _stationLineBadgeAssetNames.entries) {
-    if (source.contains(entry.key)) {
-      return entry.value;
+  for (final keyword in _multiCharBadgeKeywords) {
+    if (source.contains(keyword)) {
+      return null;
     }
   }
   final numberedLine = _numberedLinePattern.firstMatch(name);
@@ -128,92 +145,99 @@ String? stationLineBadgeAssetNameFor({
     return null;
   }
   if (_isBusanLine(id: id, name: name)) {
-    return _bundledStationLineBadgeAssetName('busan_${number}_compact_256.png');
+    return _numberedStationLineBadgeStyles['busan_$number'];
   }
   if (source.contains('daegu') || name.contains('대구')) {
-    return _bundledStationLineBadgeAssetName('daegu_${number}_compact_256.png');
+    return _numberedStationLineBadgeStyles['daegu_$number'];
   }
   if (source.contains('daejeon') || name.contains('대전')) {
-    return _bundledStationLineBadgeAssetName(
-      'daejeon_${number}_compact_256.png',
-    );
+    return _numberedStationLineBadgeStyles['daejeon_$number'];
   }
   if (source.contains('gwangju') || name.contains('광주')) {
-    return _bundledStationLineBadgeAssetName(
-      'gwangju_${number}_compact_256.png',
-    );
+    return _numberedStationLineBadgeStyles['gwangju_$number'];
   }
-  return _bundledStationLineBadgeAssetName('seoul_${number}_compact_256.png');
+  return _numberedStationLineBadgeStyles['seoul_$number'];
 }
 
-const _stationLineBadgeAssetNames = <String, String>{
-  '부산김해': 'busan_gimhae_compact_256.png',
-  'busan_gimhae': 'busan_gimhae_compact_256.png',
-  'donghae': 'donghae_compact_256.png',
-  '동해': 'donghae_compact_256.png',
-  'gtx-a': 'gtx_a_compact_256.png',
-  'gtx_a': 'gtx_a_compact_256.png',
-  '경의중앙': 'gyeongui_jungang_compact_256.png',
-  'gyeongui': 'gyeongui_jungang_compact_256.png',
-  '수인분당': 'suin_bundang_compact_256.png',
-  'suin': 'suin_bundang_compact_256.png',
-  '신분당': 'shinbundang_compact_256.png',
-  'shinbundang': 'shinbundang_compact_256.png',
-  '공항': 'airport_railroad_compact_256.png',
-  'airport': 'airport_railroad_compact_256.png',
-  '인천 1': 'incheon_1_compact_256.png',
-  '인천1': 'incheon_1_compact_256.png',
-  'incheon_1': 'incheon_1_compact_256.png',
-  '인천 2': 'incheon_2_compact_256.png',
-  '인천2': 'incheon_2_compact_256.png',
-  'incheon_2': 'incheon_2_compact_256.png',
-  '의정부': 'uijeongbu_lrt_compact_256.png',
-  'uijeongbu': 'uijeongbu_lrt_compact_256.png',
-  '우이신설': 'ui_sinseol_compact_256.png',
-  'ui_sinseol': 'ui_sinseol_compact_256.png',
-  '김포골드': 'gimpo_goldline_compact_256.png',
-  'gimpo': 'gimpo_goldline_compact_256.png',
-  '용인에버': 'everline_compact_256.png',
-  '에버라인': 'everline_compact_256.png',
-  'everline': 'everline_compact_256.png',
-  '신림': 'sillim_compact_256.png',
-  'sillim': 'sillim_compact_256.png',
-  '경춘': 'gyeongchun_compact_256.png',
-  'gyeongchun': 'gyeongchun_compact_256.png',
-  '경강': 'gyeonggang_compact_256.png',
-  'gyeonggang': 'gyeonggang_compact_256.png',
-  '서해': 'seohae_compact_256.png',
-  'seohae': 'seohae_compact_256.png',
-  '대경': 'daegyeong_compact_256.png',
-  'daegyeong': 'daegyeong_compact_256.png',
+// 인천 1·2호선처럼 번호 패턴(\d+호선)을 포함하지만 다문자 배지인 노선을 먼저 제외한다.
+const _multiCharBadgeKeywords = <String>[
+  '부산김해',
+  'busan_gimhae',
+  'donghae',
+  '동해',
+  'gtx-a',
+  'gtx_a',
+  '경의중앙',
+  'gyeongui',
+  '수인분당',
+  'suin',
+  '신분당',
+  'shinbundang',
+  '공항',
+  'airport',
+  '인천 1',
+  '인천1',
+  'incheon_1',
+  '인천 2',
+  '인천2',
+  'incheon_2',
+  '의정부',
+  'uijeongbu',
+  '우이신설',
+  'ui_sinseol',
+  '김포골드',
+  'gimpo',
+  '용인에버',
+  '에버라인',
+  'everline',
+  '신림',
+  'sillim',
+  '경춘',
+  'gyeongchun',
+  '경강',
+  'gyeonggang',
+  '서해',
+  'seohae',
+  '대경',
+  'daegyeong',
+];
+
+const _numberedStationLineBadgeStyles = <String, StationLineBadgeStyle>{
+  'busan_1': StationLineBadgeStyle(
+    id: 'busan_1',
+    colorHex: '#F06A00',
+    shape: StationLineBadgeShape.square,
+  ),
+  'busan_2': StationLineBadgeStyle(
+    id: 'busan_2',
+    colorHex: '#81BF48',
+    shape: StationLineBadgeShape.square,
+  ),
+  'busan_3': StationLineBadgeStyle(
+    id: 'busan_3',
+    colorHex: '#BB8C00',
+    shape: StationLineBadgeShape.square,
+  ),
+  'busan_4': StationLineBadgeStyle(
+    id: 'busan_4',
+    colorHex: '#217DCB',
+    shape: StationLineBadgeShape.square,
+  ),
+  'daegu_1': StationLineBadgeStyle(id: 'daegu_1', colorHex: '#EE265B'),
+  'daegu_2': StationLineBadgeStyle(id: 'daegu_2', colorHex: '#00B794'),
+  'daegu_3': StationLineBadgeStyle(id: 'daegu_3', colorHex: '#FDC400'),
+  'daejeon_1': StationLineBadgeStyle(id: 'daejeon_1', colorHex: '#007448'),
+  'gwangju_1': StationLineBadgeStyle(id: 'gwangju_1', colorHex: '#009088'),
+  'seoul_1': StationLineBadgeStyle(id: 'seoul_1', colorHex: '#004A85'),
+  'seoul_2': StationLineBadgeStyle(id: 'seoul_2', colorHex: '#00A23F'),
+  'seoul_3': StationLineBadgeStyle(id: 'seoul_3', colorHex: '#ED6C00'),
+  'seoul_4': StationLineBadgeStyle(id: 'seoul_4', colorHex: '#009BCE'),
+  'seoul_5': StationLineBadgeStyle(id: 'seoul_5', colorHex: '#794698'),
+  'seoul_6': StationLineBadgeStyle(id: 'seoul_6', colorHex: '#7C4932'),
+  'seoul_7': StationLineBadgeStyle(id: 'seoul_7', colorHex: '#6E7E31'),
+  'seoul_8': StationLineBadgeStyle(id: 'seoul_8', colorHex: '#D11D70'),
+  'seoul_9': StationLineBadgeStyle(id: 'seoul_9', colorHex: '#A49D87'),
 };
-
-const _numberedStationLineBadgeAssetNames = <String>{
-  'busan_1_compact_256.png',
-  'busan_2_compact_256.png',
-  'busan_3_compact_256.png',
-  'busan_4_compact_256.png',
-  'daegu_1_compact_256.png',
-  'daegu_2_compact_256.png',
-  'daegu_3_compact_256.png',
-  'daejeon_1_compact_256.png',
-  'gwangju_1_compact_256.png',
-  'seoul_1_compact_256.png',
-  'seoul_2_compact_256.png',
-  'seoul_3_compact_256.png',
-  'seoul_4_compact_256.png',
-  'seoul_5_compact_256.png',
-  'seoul_6_compact_256.png',
-  'seoul_7_compact_256.png',
-  'seoul_8_compact_256.png',
-  'seoul_9_compact_256.png',
-};
-
-String? _bundledStationLineBadgeAssetName(String assetName) =>
-    _numberedStationLineBadgeAssetNames.contains(assetName) ? assetName : null;
-
-bool stationLineBadgeNeedsRoundedCorners(String assetPath) =>
-    assetPath.contains('/busan_') || assetPath.contains('/donghae_');
 
 String stationLineBadgeText(String name) {
   const knownBadgeLabels = <String, String>{

@@ -10,77 +10,97 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const badgeCases = [
-    ('seoul-1', '수도권 1호선', 'seoul_1_compact_256.png'),
-    ('seoul-2', '수도권 2호선', 'seoul_2_compact_256.png'),
-    ('seoul-3', '수도권 3호선', 'seoul_3_compact_256.png'),
-    ('seoul-4', '수도권 4호선', 'seoul_4_compact_256.png'),
-    ('seoul-5', '수도권 5호선', 'seoul_5_compact_256.png'),
-    ('seoul-6', '수도권 6호선', 'seoul_6_compact_256.png'),
-    ('seoul-7', '수도권 7호선', 'seoul_7_compact_256.png'),
-    ('seoul-8', '수도권 8호선', 'seoul_8_compact_256.png'),
-    ('seoul-9', '수도권 9호선', 'seoul_9_compact_256.png'),
-    ('gyeongui-jungang', '수도권 경의중앙선', 'gyeongui_jungang_compact_256.png'),
-    ('suin-bundang', '수도권 수인분당선', 'suin_bundang_compact_256.png'),
-    ('shinbundang', '수도권 신분당선', 'shinbundang_compact_256.png'),
-    ('airport', '수도권 공항철도', 'airport_railroad_compact_256.png'),
-    ('incheon-1', '수도권 인천 1호선', 'incheon_1_compact_256.png'),
-    ('incheon-2', '수도권 인천 2호선', 'incheon_2_compact_256.png'),
-    ('uijeongbu', '수도권 의정부경전철', 'uijeongbu_lrt_compact_256.png'),
-    ('ui-sinseol', '수도권 우이신설선', 'ui_sinseol_compact_256.png'),
-    ('gimpo-goldline', '수도권 김포골드라인', 'gimpo_goldline_compact_256.png'),
-    ('everline', '수도권 용인에버라인', 'everline_compact_256.png'),
-    ('sillim', '수도권 신림선', 'sillim_compact_256.png'),
-    ('gyeongchun', '수도권 경춘선', 'gyeongchun_compact_256.png'),
-    ('gyeonggang', '수도권 경강선', 'gyeonggang_compact_256.png'),
-    ('seohae', '수도권 서해선', 'seohae_compact_256.png'),
-    ('gtx-a', '수도권 GTX-A', 'gtx_a_compact_256.png'),
-    ('busan-1', '1호선', 'busan_1_compact_256.png'),
-    ('busan-2', '2호선', 'busan_2_compact_256.png'),
-    ('busan-3', '3호선', 'busan_3_compact_256.png'),
-    ('busan-4', '4호선', 'busan_4_compact_256.png'),
-    ('bgl', '부산김해경전철', 'busan_gimhae_compact_256.png'),
-    ('donghae', '동해선', 'donghae_compact_256.png'),
-    ('daegu-1', '대구 1호선', 'daegu_1_compact_256.png'),
-    ('daegu-2', '대구 2호선', 'daegu_2_compact_256.png'),
-    ('daegu-3', '대구 3호선', 'daegu_3_compact_256.png'),
-    ('daegyeong', '대구 대경선', 'daegyeong_compact_256.png'),
-    ('daejeon-1', '대전 1호선', 'daejeon_1_compact_256.png'),
-    ('gwangju-1', '광주 1호선', 'gwangju_1_compact_256.png'),
+  const vectorBadgeCases = [
+    ('seoul-1', '수도권 1호선', 'seoul_1', '#004A85', StationLineBadgeShape.circle),
+    ('seoul-2', '수도권 2호선', 'seoul_2', '#00A23F', StationLineBadgeShape.circle),
+    ('seoul-3', '수도권 3호선', 'seoul_3', '#ED6C00', StationLineBadgeShape.circle),
+    ('seoul-4', '수도권 4호선', 'seoul_4', '#009BCE', StationLineBadgeShape.circle),
+    ('seoul-5', '수도권 5호선', 'seoul_5', '#794698', StationLineBadgeShape.circle),
+    ('seoul-6', '수도권 6호선', 'seoul_6', '#7C4932', StationLineBadgeShape.circle),
+    ('seoul-7', '수도권 7호선', 'seoul_7', '#6E7E31', StationLineBadgeShape.circle),
+    ('seoul-8', '수도권 8호선', 'seoul_8', '#D11D70', StationLineBadgeShape.circle),
+    ('seoul-9', '수도권 9호선', 'seoul_9', '#A49D87', StationLineBadgeShape.circle),
+    ('busan-1', '1호선', 'busan_1', '#F06A00', StationLineBadgeShape.square),
+    ('busan-2', '2호선', 'busan_2', '#81BF48', StationLineBadgeShape.square),
+    ('busan-3', '3호선', 'busan_3', '#BB8C00', StationLineBadgeShape.square),
+    ('busan-4', '4호선', 'busan_4', '#217DCB', StationLineBadgeShape.square),
+    ('daegu-1', '대구 1호선', 'daegu_1', '#EE265B', StationLineBadgeShape.circle),
+    ('daegu-2', '대구 2호선', 'daegu_2', '#00B794', StationLineBadgeShape.circle),
+    ('daegu-3', '대구 3호선', 'daegu_3', '#FDC400', StationLineBadgeShape.circle),
+    (
+      'daejeon-1',
+      '대전 1호선',
+      'daejeon_1',
+      '#007448',
+      StationLineBadgeShape.circle,
+    ),
+    (
+      'gwangju-1',
+      '광주 1호선',
+      'gwangju_1',
+      '#009088',
+      StationLineBadgeShape.circle,
+    ),
   ];
 
-  test('전국 노선 심볼은 제공 라이브러리 PNG asset으로 연결된다', () {
-    for (final (id, name, asset) in badgeCases) {
-      expect(stationLineBadgeAssetNameFor(id: id, name: name), asset);
+  const multiCharBadgeCases = [
+    ('gyeongui-jungang', '수도권 경의중앙선'),
+    ('suin-bundang', '수도권 수인분당선'),
+    ('shinbundang', '수도권 신분당선'),
+    ('airport', '수도권 공항철도'),
+    ('incheon-1', '수도권 인천 1호선'),
+    ('incheon-2', '수도권 인천 2호선'),
+    ('uijeongbu', '수도권 의정부경전철'),
+    ('ui-sinseol', '수도권 우이신설선'),
+    ('gimpo-goldline', '수도권 김포골드라인'),
+    ('everline', '수도권 용인에버라인'),
+    ('sillim', '수도권 신림선'),
+    ('gyeongchun', '수도권 경춘선'),
+    ('gyeonggang', '수도권 경강선'),
+    ('seohae', '수도권 서해선'),
+    ('gtx-a', '수도권 GTX-A'),
+    ('bgl', '부산김해경전철'),
+    ('donghae', '동해선'),
+    ('daegyeong', '대구 대경선'),
+  ];
+
+  test('단일 문자 호선 심볼은 자체 벡터 사양으로 연결되고 기존 PNG 디렉터리는 제거된다', () {
+    for (final (id, name, styleId, colorHex, shape) in vectorBadgeCases) {
+      final style = stationLineBadgeStyleFor(id: id, name: name);
+      expect(style, isNotNull, reason: '$id ($name)');
+      expect(style!.id, styleId);
+      expect(style.colorHex, colorHex);
+      expect(style.color, stationLineColor(colorHex));
+      expect(style.shape, shape);
+    }
+
+    for (final (id, name) in multiCharBadgeCases) {
       expect(
-        File('assets/metro_symbols/line_badges/$asset').existsSync(),
-        isTrue,
+        stationLineBadgeStyleFor(id: id, name: name),
+        isNull,
+        reason: '$id ($name)는 LineMark 알약으로 그린다',
       );
     }
 
-    final assetCount = Directory('assets/metro_symbols/line_badges')
-        .listSync()
-        .whereType<File>()
-        .where((file) => file.path.endsWith('_compact_256.png'))
-        .length;
-    expect(assetCount, badgeCases.length);
+    expect(Directory('assets/metro_symbols/line_badges').existsSync(), isFalse);
   });
 
-  test('제공되지 않은 번호 노선은 PNG asset 경로를 만들지 않는다', () {
-    expect(
-      stationLineBadgeAssetNameFor(id: 'seoul-10', name: '수도권 10호선'),
-      isNull,
-    );
-    expect(stationLineBadgeAssetNameFor(id: 'busan-5', name: '부산 5호선'), isNull);
-    expect(
-      stationLineBadgeAssetNameFor(id: 'daejeon-2', name: '대전 2호선'),
-      isNull,
-    );
+  test('미등록 번호 노선은 자체 벡터 사양을 만들지 않는다', () {
+    expect(stationLineBadgeStyleFor(id: 'seoul-10', name: '수도권 10호선'), isNull);
+    expect(stationLineBadgeStyleFor(id: 'busan-5', name: '부산 5호선'), isNull);
+    expect(stationLineBadgeStyleFor(id: 'daejeon-2', name: '대전 2호선'), isNull);
   });
 
-  testWidgets('노선 배지 위젯은 가변 알약 캡슐형 시스템에 맞춰 렌더링한다', (tester) async {
+  testWidgets('노선 배지 위젯은 PNG 대신 자체 벡터 도형과 가변 알약 캡슐로 렌더링한다', (tester) async {
     final lines = [
-      for (final (id, name, _) in badgeCases)
+      for (final (id, name, _, _, _) in vectorBadgeCases)
+        StationSearchLine(
+          id: id,
+          name: name,
+          color: '#00A5DE',
+          stationCode: '',
+        ),
+      for (final (id, name) in multiCharBadgeCases)
         StationSearchLine(
           id: id,
           name: name,
@@ -95,19 +115,46 @@ void main() {
       ),
     );
 
-    for (final (id, name, _) in badgeCases) {
+    expect(find.byType(Image), findsNothing);
+
+    for (final (id, name, _, colorHex, shape) in vectorBadgeCases) {
       final finder = find.byKey(Key('stationLineBadge-$id'));
       expect(finder, findsOneWidget);
       final size = tester.getSize(finder);
       final badgeText = stationLineBadgeText(name);
-      final isSingleChar = badgeText.length <= 1;
+      expect(size, const Size(40, 40), reason: '$name ($badgeText) 정사각 슬롯');
 
-      if (isSingleChar) {
-        expect(size, const Size(40, 40), reason: '$name ($badgeText) 정원형');
-      } else {
-        expect(size.height, 40, reason: '$name ($badgeText) 높이 고정');
-        expect(size.width, greaterThan(40), reason: '$name ($badgeText) 가변 알약');
-      }
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.descendant(
+                      of: finder,
+                      matching: find.byType(DecoratedBox),
+                    ),
+                  )
+                  .decoration
+              as ShapeDecoration;
+      expect(decoration.color, stationLineColor(colorHex), reason: id);
+      expect(
+        decoration.shape,
+        shape == StationLineBadgeShape.square
+            ? isA<RoundedRectangleBorder>()
+            : isA<CircleBorder>(),
+        reason: id,
+      );
+      expect(
+        find.descendant(of: finder, matching: find.text(badgeText)),
+        findsOneWidget,
+      );
+    }
+
+    for (final (id, name) in multiCharBadgeCases) {
+      final finder = find.byKey(Key('stationLineBadge-$id'));
+      expect(finder, findsOneWidget);
+      final size = tester.getSize(finder);
+      final badgeText = stationLineBadgeText(name);
+      expect(size.height, 40, reason: '$name ($badgeText) 높이 고정');
+      expect(size.width, greaterThan(40), reason: '$name ($badgeText) 가변 알약');
     }
   });
 

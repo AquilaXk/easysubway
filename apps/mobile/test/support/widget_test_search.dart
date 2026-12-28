@@ -243,30 +243,30 @@ void _registerSearchWidgetTests() {
       );
       expect(resultTileSize.height, lessThanOrEqualTo(112));
 
-      final lineBadgeSize = tester.getSize(
-        find.byKey(const Key('stationLineBadge-seoul-4')),
-      );
+      final lineBadgeFinder = find.byKey(const Key('stationLineBadge-seoul-4'));
+      final lineBadgeSize = tester.getSize(lineBadgeFinder);
       expect(lineBadgeSize.width, 20);
       expect(lineBadgeSize.height, 20);
 
-      final lineBadgeImage = tester.widget<Image>(
-        find.descendant(
-          of: find.byKey(const Key('stationLineBadge-seoul-4')),
-          matching: find.byType(Image),
-        ),
-      );
-      final lineBadgeProvider = lineBadgeImage.image;
-      final lineBadgeAsset = switch (lineBadgeProvider) {
-        AssetImage value => value,
-        ResizeImage(:final imageProvider) when imageProvider is AssetImage =>
-          imageProvider,
-        _ => throw TestFailure(
-          'expected AssetImage, got ${lineBadgeProvider.runtimeType}',
-        ),
-      };
       expect(
-        lineBadgeAsset.assetName,
-        'assets/metro_symbols/line_badges/seoul_4_compact_256.png',
+        find.descendant(of: lineBadgeFinder, matching: find.byType(Image)),
+        findsNothing,
+      );
+      final lineBadgeDecoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.descendant(
+                      of: lineBadgeFinder,
+                      matching: find.byType(DecoratedBox),
+                    ),
+                  )
+                  .decoration
+              as ShapeDecoration;
+      expect(lineBadgeDecoration.color, stationLineColor('#009BCE'));
+      expect(lineBadgeDecoration.shape, isA<CircleBorder>());
+      expect(
+        find.descendant(of: lineBadgeFinder, matching: find.text('4')),
+        findsOneWidget,
       );
 
       await tester.enterText(find.byKey(const Key('stationSearchInput')), '');

@@ -321,7 +321,7 @@ void main() {
       expect(find.text('왕십리'), findsOneWidget);
     });
 
-    testWidgets('4호선 등 단일 문자 심볼 에셋이 있는 노선은 StationLineBadge 이미지 에셋을 렌더링한다', (
+    testWidgets('4호선 등 단일 문자 심볼 노선은 StationLineBadge 자체 벡터 도형을 렌더링한다', (
       tester,
     ) async {
       const seoul4Line = StationSearchLine(
@@ -343,6 +343,22 @@ void main() {
       expect(badgeFinder, findsOneWidget);
       expect(
         find.descendant(of: badgeFinder, matching: find.byType(Image)),
+        findsNothing,
+      );
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.descendant(
+                      of: badgeFinder,
+                      matching: find.byType(DecoratedBox),
+                    ),
+                  )
+                  .decoration
+              as ShapeDecoration;
+      expect(decoration.color, stationLineColor('#009BCE'));
+      expect(decoration.shape, isA<CircleBorder>());
+      expect(
+        find.descendant(of: badgeFinder, matching: find.text('4')),
         findsOneWidget,
       );
     });
