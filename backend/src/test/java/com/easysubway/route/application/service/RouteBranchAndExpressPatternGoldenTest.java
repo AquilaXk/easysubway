@@ -64,6 +64,7 @@ class RouteBranchAndExpressPatternGoldenTest {
 
 	// 경의중앙선 가좌 분기 역 ID
 	private static final String GJ_MUNSAN = "station-37bb34da88b6";
+	private static final String GJ_SUSAEK = "station-c4588e81ff85";
 	private static final String GJ_DMC = "station-f6474f3aa572";
 	private static final String GJ_GAJWA = "station-3117a2e7c7c5";
 	private static final String GJ_SINCHON = "station-d6935359840d";
@@ -111,6 +112,7 @@ class RouteBranchAndExpressPatternGoldenTest {
 	private static final String L1_GASAN_DIGITAL_COMPLEX = "station-8ca66fbf8f8b";
 	private static final String L1_DOKSAN = "station-35ecacd67635";
 	private static final String L1_GEUMCHEON_GU_OFFICE = "station-51f9f0ba5718";
+	private static final String L1_SEOKSU = "station-1b01fb6d3b96";
 	private static final String L1_GWANGMYEONG = "station-b9590e0769c3";
 	private static final String L1_SUWON = "station-86fdc698524b";
 	private static final String L1_SERYU = "station-ea8992f5d538";
@@ -723,6 +725,354 @@ class RouteBranchAndExpressPatternGoldenTest {
 	}
 
 	// =========================================================================
+	// 5. 보강 골든 회귀 (분기 이전 출발·상행 프로필/ArriveBy·1호선 역방향/금천구청·미정차 상행/통과행 역방향)
+	// =========================================================================
+
+	@Test
+	@DisplayName("경의중앙선 분기점 이전 출발(수색→서울역/용문)과 용문→가좌 역방향이 타 분기·반대 방향 열차를 섞지 않는다")
+	void gyeonguiJungangPreJunctionAndYongmunReverseExcludeCrossBranchTrains() {
+		// DMC에는 공항철도 서울역 직결 열차가 함께 있으므로 경의중앙선 단독 정차역(수색)에서 가좌 분기 통과를 고정한다.
+		JourneyRideProjection susaekToSeoul = singleRide(
+			searchDepartAt(GJ_SUSAEK, GJ_SEOUL, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(susaekToSeoul.lineId()).isEqualTo(LINE_GYEONGUI_JUNGANG);
+		assertThat(susaekToSeoul.tripId()).isEqualTo("kk-i4108-w-e7eb88289113");
+		assertThat(susaekToSeoul.directionStationId()).isEqualTo(GJ_SEOUL);
+		assertThat(susaekToSeoul.plannedDepartureTime()).isEqualTo(kst(8, 8, 30));
+		assertThat(susaekToSeoul.plannedArrivalTime()).isEqualTo(kst(8, 22, 0));
+		assertThat(stopIds(susaekToSeoul))
+			.containsExactly(GJ_SUSAEK, GJ_DMC, GJ_GAJWA, GJ_SINCHON, GJ_SEOUL)
+			.doesNotContain(GJ_HONGIK_UNIV, GJ_YONGMUN, GJ_MUNSAN);
+
+		JourneyRideProjection susaekToYongmun = singleRide(
+			searchDepartAt(GJ_SUSAEK, GJ_YONGMUN, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(susaekToYongmun.lineId()).isEqualTo(LINE_GYEONGUI_JUNGANG);
+		assertThat(susaekToYongmun.tripId()).isEqualTo("kk-i4108-w-0b192e298e97");
+		assertThat(susaekToYongmun.directionStationId()).isEqualTo(GJ_YONGMUN);
+		assertThat(susaekToYongmun.plannedDepartureTime()).isEqualTo(kst(8, 11, 30));
+		assertThat(susaekToYongmun.plannedArrivalTime()).isEqualTo(kst(10, 7, 30));
+		assertThat(stopIds(susaekToYongmun))
+			.hasSize(35)
+			.startsWith(GJ_SUSAEK, GJ_DMC, GJ_GAJWA, GJ_HONGIK_UNIV)
+			.endsWith(GJ_YONGMUN)
+			.doesNotContain(GJ_SINCHON, GJ_SEOUL, GJ_MUNSAN);
+
+		JourneyRideProjection yongmunToGajwa = singleRide(
+			searchDepartAt(GJ_YONGMUN, GJ_GAJWA, kst(7, 30, 0), 0, false).getFirst());
+		assertThat(yongmunToGajwa.lineId()).isEqualTo(LINE_GYEONGUI_JUNGANG);
+		assertThat(yongmunToGajwa.tripId()).isEqualTo("kk-i4108-w-d47060781f3b");
+		assertThat(yongmunToGajwa.directionStationId()).isEqualTo(GJ_MUNSAN);
+		assertThat(stopIds(yongmunToGajwa))
+			.hasSize(33)
+			.startsWith(GJ_YONGMUN)
+			.containsSubsequence(GJ_HONGIK_UNIV, GJ_GAJWA)
+			.endsWith(GJ_GAJWA)
+			.doesNotContain(GJ_SINCHON, GJ_SEOUL, GJ_DMC);
+
+		ReverseTimetableRaptorPlanner.Result yongmunArriveBy = searchArriveBy(
+			GJ_YONGMUN, GJ_GAJWA, LocalTime.of(7, 30), LocalTime.of(10, 30), 0, false);
+		assertThat(yongmunArriveBy.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(yongmunArriveBy.itineraries()).isNotEmpty().allSatisfy(itinerary -> {
+			JourneyRideProjection ride = singleRide(itinerary);
+			assertThat(ride.directionStationId()).isEqualTo(GJ_MUNSAN);
+			assertThat(stopIds(ride))
+				.startsWith(GJ_YONGMUN)
+				.endsWith(GJ_GAJWA)
+				.doesNotContain(GJ_SINCHON, GJ_SEOUL, GJ_DMC);
+		});
+	}
+
+	@Test
+	@DisplayName("9호선 상행 DepartBetween과 양방향 ArriveBy·excludeExpress=true가 반대 방향·급행을 섞지 않는다")
+	void line9WestboundProfileAndBidirectionalArriveByRespectDirectionAndExcludeExpress() {
+		List<JourneyRideProjection> westboundProfile = searchDepartBetween(
+			L9_EXPRESS_BUS_TERMINAL, L9_GIMPO_AIRPORT, kst(8, 0, 0), kst(8, 25, 0), 0, false).stream()
+			.flatMap(point -> point.itineraries().stream())
+			.map(RouteBranchAndExpressPatternGoldenTest::singleRide)
+			.toList();
+		assertThat(westboundProfile).isNotEmpty().allSatisfy(ride -> {
+			assertThat(ride.lineId()).isEqualTo(LINE_9);
+			assertThat(ride.directionStationId()).isIn(L9_GAEHWA, L9_GIMPO_AIRPORT);
+			assertThat(stopIds(ride)).startsWith(L9_EXPRESS_BUS_TERMINAL).endsWith(L9_GIMPO_AIRPORT);
+			if ("EXPRESS".equals(ride.servicePattern())) {
+				assertThat(stopIds(ride)).containsExactlyElementsOf(L9_EXPRESS_STOPS_GIMPO_TO_EBT.reversed());
+			}
+		});
+		assertThat(westboundProfile).extracting(JourneyRideProjection::servicePattern).contains("EXPRESS");
+
+		List<JourneyRideProjection> eastboundLocalProfile = searchDepartBetween(
+			L9_GIMPO_AIRPORT, L9_EXPRESS_BUS_TERMINAL, kst(8, 0, 0), kst(8, 25, 0), 0, true).stream()
+			.flatMap(point -> point.itineraries().stream())
+			.map(RouteBranchAndExpressPatternGoldenTest::singleRide)
+			.toList();
+		assertThat(eastboundLocalProfile).isNotEmpty().allSatisfy(ride -> {
+			assertThat(ride.servicePattern()).isEqualTo("LOCAL");
+			assertThat(ride.directionStationId()).isEqualTo(L9_VHS_MEDICAL_CENTER);
+			assertThat(stopIds(ride)).startsWith(L9_GIMPO_AIRPORT).endsWith(L9_EXPRESS_BUS_TERMINAL);
+		});
+
+		ReverseTimetableRaptorPlanner.Result eastboundArriveBy = searchArriveBy(
+			L9_GIMPO_AIRPORT, L9_EXPRESS_BUS_TERMINAL, LocalTime.of(8, 0), LocalTime.of(8, 55), 0, false);
+		assertThat(eastboundArriveBy.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		List<JourneyRideProjection> eastboundArriveRides = eastboundArriveBy.itineraries().stream()
+			.map(RouteBranchAndExpressPatternGoldenTest::singleRide).toList();
+		assertThat(eastboundArriveRides).isNotEmpty().allSatisfy(ride -> {
+			assertThat(ride.directionStationId()).isEqualTo(L9_VHS_MEDICAL_CENTER);
+			if ("EXPRESS".equals(ride.servicePattern())) {
+				assertThat(stopIds(ride)).containsExactlyElementsOf(L9_EXPRESS_STOPS_GIMPO_TO_EBT);
+			}
+		});
+		assertThat(eastboundArriveRides).extracting(JourneyRideProjection::servicePattern).contains("EXPRESS");
+
+		ReverseTimetableRaptorPlanner.Result eastboundArriveByLocal = searchArriveBy(
+			L9_GIMPO_AIRPORT, L9_EXPRESS_BUS_TERMINAL, LocalTime.of(8, 0), LocalTime.of(8, 55), 0, true);
+		assertThat(eastboundArriveByLocal.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(eastboundArriveByLocal.itineraries()).isNotEmpty().allSatisfy(it ->
+			assertThat(singleRide(it).servicePattern()).isEqualTo("LOCAL"));
+
+		ReverseTimetableRaptorPlanner.Result westboundArriveBy = searchArriveBy(
+			L9_EXPRESS_BUS_TERMINAL, L9_GIMPO_AIRPORT, LocalTime.of(8, 0), LocalTime.of(8, 55), 0, false);
+		assertThat(westboundArriveBy.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		List<JourneyRideProjection> westboundArriveRides = westboundArriveBy.itineraries().stream()
+			.map(RouteBranchAndExpressPatternGoldenTest::singleRide).toList();
+		assertThat(westboundArriveRides).isNotEmpty().allSatisfy(ride -> {
+			assertThat(ride.directionStationId()).isIn(L9_GAEHWA, L9_GIMPO_AIRPORT);
+			if ("EXPRESS".equals(ride.servicePattern())) {
+				assertThat(stopIds(ride)).containsExactlyElementsOf(L9_EXPRESS_STOPS_GIMPO_TO_EBT.reversed());
+			}
+		});
+		assertThat(westboundArriveRides).extracting(JourneyRideProjection::servicePattern).contains("EXPRESS");
+
+		ReverseTimetableRaptorPlanner.Result westboundArriveByLocal = searchArriveBy(
+			L9_EXPRESS_BUS_TERMINAL, L9_GIMPO_AIRPORT, LocalTime.of(8, 0), LocalTime.of(8, 55), 0, true);
+		assertThat(westboundArriveByLocal.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(westboundArriveByLocal.itineraries()).isNotEmpty().allSatisfy(it ->
+			assertThat(singleRide(it).servicePattern()).isEqualTo("LOCAL"));
+	}
+
+	@Test
+	@DisplayName("1호선 각 분기 역방향 경로·병점 ArriveBy·금천구청 역 시간표가 타 분기와 반대 방향을 섞지 않는다")
+	void line1ReverseBranchesByeongjeomArriveByAndGeumcheonTimetableSeparateBranches() {
+		JourneyRideProjection incheonToGuro = singleRide(
+			searchDepartAt(L1_INCHEON, L1_GURO, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(incheonToGuro.tripId()).isEqualTo("kc-s1101-w-f6965463472f");
+		assertThat(stopIds(incheonToGuro))
+			.hasSize(21)
+			.startsWith(L1_INCHEON)
+			.endsWith(L1_GUIL, L1_GURO)
+			.doesNotContain(L1_GASAN_DIGITAL_COMPLEX, L1_SUWON, L1_GWANGMYEONG, L1_SEODONGTAN, L1_SINCHANG);
+
+		JourneyRideProjection suwonToGuro = singleRide(
+			searchDepartAt(L1_SUWON, L1_GURO, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(suwonToGuro.tripId()).isEqualTo("kc-s1101-w-4e9b4df0548a");
+		assertThat(stopIds(suwonToGuro))
+			.hasSize(15)
+			.startsWith(L1_SUWON)
+			.endsWith(L1_GASAN_DIGITAL_COMPLEX, L1_GURO)
+			.doesNotContain(L1_GUIL, L1_INCHEON, L1_GWANGMYEONG, L1_SEODONGTAN, L1_SINCHANG);
+
+		JourneyRideProjection gwangmyeongToYeongdeungpo = singleRide(
+			searchDepartAt(L1_GWANGMYEONG, L1_YEONGDEUNGPO, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(gwangmyeongToYeongdeungpo.tripId()).isEqualTo("kc-s1101-w-76a3714d62ff");
+		assertThat(stopIds(gwangmyeongToYeongdeungpo)).containsExactly(
+			L1_GWANGMYEONG, L1_GEUMCHEON_GU_OFFICE, L1_DOKSAN, L1_GASAN_DIGITAL_COMPLEX,
+			L1_GURO, L1_SINDORIM, L1_YEONGDEUNGPO);
+
+		JourneyRideProjection seodongtanToGuro = singleRide(
+			searchDepartAt(L1_SEODONGTAN, L1_GURO, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(seodongtanToGuro.tripId()).isEqualTo("kc-s1101-w-013dc7a5ca58");
+		assertThat(stopIds(seodongtanToGuro))
+			.hasSize(18)
+			.startsWith(L1_SEODONGTAN, L1_BYEONGJEOM)
+			.endsWith(L1_GURO)
+			.doesNotContain(L1_SEMA, L1_SINCHANG, L1_GUIL, L1_INCHEON, L1_GWANGMYEONG);
+
+		JourneyRideProjection sinchangToGuro = singleRide(
+			searchDepartAt(L1_SINCHANG, L1_GURO, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(sinchangToGuro.tripId()).isEqualTo("kc-s1101-w-a74d06ac1e94");
+		assertThat(stopIds(sinchangToGuro))
+			.hasSize(36)
+			.startsWith(L1_SINCHANG)
+			.containsSubsequence(L1_SEMA, L1_BYEONGJEOM, L1_GURO)
+			.endsWith(L1_GURO)
+			.doesNotContain(L1_SEODONGTAN, L1_GUIL, L1_INCHEON, L1_GWANGMYEONG);
+
+		ReverseTimetableRaptorPlanner.Result arriveSeodongtan = searchArriveBy(
+			L1_GURO, L1_SEODONGTAN, LocalTime.of(8, 0), LocalTime.of(10, 30), 0, false);
+		assertThat(arriveSeodongtan.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(arriveSeodongtan.itineraries()).isNotEmpty().allSatisfy(it -> {
+			JourneyRideProjection ride = singleRide(it);
+			assertThat(ride.directionStationId()).isEqualTo(L1_SEODONGTAN);
+			assertThat(stopIds(ride))
+				.startsWith(L1_GURO)
+				.endsWith(L1_BYEONGJEOM, L1_SEODONGTAN)
+				.doesNotContain(L1_SEMA, L1_SINCHANG, L1_GUIL, L1_SINDORIM);
+		});
+
+		ReverseTimetableRaptorPlanner.Result arriveSinchang = searchArriveBy(
+			L1_GURO, L1_SINCHANG, LocalTime.of(8, 0), LocalTime.of(10, 30), 0, false);
+		assertThat(arriveSinchang.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(arriveSinchang.itineraries()).isNotEmpty().allSatisfy(it -> {
+			JourneyRideProjection ride = singleRide(it);
+			assertThat(ride.directionStationId()).isEqualTo(L1_SINCHANG);
+			assertThat(stopIds(ride))
+				.startsWith(L1_GURO)
+				.containsSubsequence(L1_BYEONGJEOM, L1_SEMA, L1_SINCHANG)
+				.doesNotContain(L1_SEODONGTAN, L1_GUIL, L1_SINDORIM);
+		});
+
+		Map<String, DirectionGroup> geumcheonGroups = stationTimetableService.search(new SearchRequest(
+			L1_GEUMCHEON_GU_OFFICE, LINE_1, new Selector.ServiceDateSelector(SERVICE_DATE))).directionGroups().stream()
+			.collect(Collectors.toMap(DirectionGroup::nextStationId, g -> g));
+		assertThat(geumcheonGroups.keySet()).containsExactlyInAnyOrder(L1_DOKSAN, L1_SEOKSU, L1_GWANGMYEONG);
+		assertThat(geumcheonGroups.get(L1_DOKSAN).departures())
+			.hasSize(131)
+			.extracting(Departure::terminalStationId)
+			.doesNotContain(L1_GWANGMYEONG, L1_SEODONGTAN, L1_SINCHANG, L1_INCHEON);
+		assertThat(geumcheonGroups.get(L1_SEOKSU).departures())
+			.hasSize(109)
+			.extracting(Departure::terminalStationId)
+			.contains(L1_BYEONGJEOM, L1_SEODONGTAN, L1_SINCHANG)
+			.doesNotContain(L1_GWANGMYEONG, L1_INCHEON);
+		assertThat(geumcheonGroups.get(L1_GWANGMYEONG).departures())
+			.hasSize(20)
+			.allSatisfy(dep -> assertThat(dep.terminalStationId()).isEqualTo(L1_GWANGMYEONG));
+	}
+
+	@Test
+	@DisplayName("급행 미정차역 상행 실데이터·하행 출발 미정차 ArriveBy와 통과 행 역방향·excludeExpress=true가 급행을 섞지 않는다")
+	void skippedStationsWestboundAndPassThroughReverseAndExcludeExpressNeverMixExpress() {
+		// 실데이터 9호선 상행 도착역 미정차: 고속터미널 -> 양천향교
+		List<JourneyItinerary> ebtToYangcheon = searchDepartAt(L9_EXPRESS_BUS_TERMINAL, L9_YANGCHEON_HYANGGYO, kst(8, 0, 0), 3, false);
+		assertThat(ebtToYangcheon).isNotEmpty().allSatisfy(it -> {
+			JourneyRideProjection last = lastRide(it);
+			assertThat(last.servicePattern()).isEqualTo("LOCAL");
+			assertThat(last.directionStationId()).isNotEqualTo(L9_VHS_MEDICAL_CENTER);
+			assertThat(last.toStationId()).isEqualTo(L9_YANGCHEON_HYANGGYO);
+		});
+		ReverseTimetableRaptorPlanner.Result arriveYangcheonWest = searchArriveBy(
+			L9_EXPRESS_BUS_TERMINAL, L9_YANGCHEON_HYANGGYO, LocalTime.of(8, 0), LocalTime.of(9, 0), 0, false);
+		assertThat(arriveYangcheonWest.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(arriveYangcheonWest.itineraries()).isNotEmpty().allSatisfy(it -> {
+			JourneyRideProjection ride = singleRide(it);
+			assertThat(ride.servicePattern()).isEqualTo("LOCAL");
+			assertThat(ride.directionStationId()).isNotEqualTo(L9_VHS_MEDICAL_CENTER);
+		});
+
+		// 실데이터 9호선 상행 출발역 미정차: 양천향교 -> 김포공항
+		List<JourneyItinerary> yangcheonToGimpo = searchDepartAt(L9_YANGCHEON_HYANGGYO, L9_GIMPO_AIRPORT, kst(8, 0, 0), 3, false);
+		assertThat(yangcheonToGimpo).isNotEmpty().allSatisfy(it -> {
+			JourneyRideProjection first = firstRide(it);
+			assertThat(first.servicePattern()).isEqualTo("LOCAL");
+			assertThat(first.directionStationId()).isNotEqualTo(L9_VHS_MEDICAL_CENTER);
+		});
+		assertThat(searchDepartBetween(L9_YANGCHEON_HYANGGYO, L9_GIMPO_AIRPORT, kst(8, 0, 0), kst(8, 25, 0), 0, false)
+			.stream().flatMap(p -> p.itineraries().stream()).toList())
+			.isNotEmpty()
+			.allSatisfy(it -> assertThat(firstRide(it).servicePattern()).isEqualTo("LOCAL"));
+		ReverseTimetableRaptorPlanner.Result arriveGimpoFromSkipped = searchArriveBy(
+			L9_YANGCHEON_HYANGGYO, L9_GIMPO_AIRPORT, LocalTime.of(8, 0), LocalTime.of(8, 40), 0, false);
+		assertThat(arriveGimpoFromSkipped.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(arriveGimpoFromSkipped.itineraries()).isNotEmpty().allSatisfy(it ->
+			assertThat(firstRide(it).servicePattern()).isEqualTo("LOCAL"));
+
+		// 실데이터 9호선 상행 양단 미정차: 샛강 -> 양천향교
+		JourneyRideProjection saetgangToYangcheon = singleRide(
+			searchDepartAt(L9_SAETGANG, L9_YANGCHEON_HYANGGYO, kst(8, 0, 0), 0, false).getFirst());
+		assertThat(saetgangToYangcheon.servicePattern()).isEqualTo("LOCAL");
+		assertThat(saetgangToYangcheon.directionStationId()).isEqualTo(L9_GAEHWA);
+		assertThat(stopIds(saetgangToYangcheon)).hasSize(11)
+			.startsWith(L9_SAETGANG)
+			.endsWith(L9_YANGCHEON_HYANGGYO);
+
+		// 실데이터 9호선 하행 출발역 미정차 ArriveBy: 양천향교 -> 고속터미널
+		ReverseTimetableRaptorPlanner.Result arriveEbtFromSkipped = searchArriveBy(
+			L9_YANGCHEON_HYANGGYO, L9_EXPRESS_BUS_TERMINAL, LocalTime.of(8, 0), LocalTime.of(9, 0), 0, false);
+		assertThat(arriveEbtFromSkipped.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(arriveEbtFromSkipped.itineraries()).isNotEmpty().allSatisfy(it ->
+			assertThat(firstRide(it).servicePattern()).isEqualTo("LOCAL"));
+
+		// 통과 행(pickup=1, dropOff=1) 합성 시간표 반대 방향 및 excludeExpress=true
+		LocalDate date = LocalDate.of(2026, 7, 6);
+		var cal = new ServiceCalendar("daily", true, true, true, true, true, true, true, date, date, "Asia/Seoul");
+		var route = new TransitRoute("r-l9", "line-9", "9", "9호선", "", "Asia/Seoul");
+		var trips = List.of(
+			new TransitTrip("exp-fwd", "r-l9", "daily", "s-c", "", "SUBWAY", "EXPRESS", "9001", 0),
+			new TransitTrip("loc-fwd", "r-l9", "daily", "s-c", "", "SUBWAY", "LOCAL", "9002", 0),
+			new TransitTrip("exp-rev", "r-l9", "daily", "s-a", "", "SUBWAY", "EXPRESS", "9003", 0),
+			new TransitTrip("loc-rev", "r-l9", "daily", "s-a", "", "SUBWAY", "LOCAL", "9004", 0));
+		var stops = List.of(
+			new TransitStopTime("exp-fwd", 1, "s-a", "line-9", 28_860, 28_860, 0, 0),
+			new TransitStopTime("exp-fwd", 2, "s-skip", "line-9", 28_980, 28_980, 1, 1),
+			new TransitStopTime("exp-fwd", 3, "s-c", "line-9", 29_100, 29_100, 0, 0),
+			new TransitStopTime("loc-fwd", 1, "s-a", "line-9", 28_920, 28_920, 0, 0),
+			new TransitStopTime("loc-fwd", 2, "s-skip", "line-9", 29_160, 29_160, 0, 0),
+			new TransitStopTime("loc-fwd", 3, "s-c", "line-9", 29_400, 29_400, 0, 0),
+			new TransitStopTime("exp-rev", 1, "s-c", "line-9", 28_860, 28_860, 0, 0),
+			new TransitStopTime("exp-rev", 2, "s-skip", "line-9", 28_980, 28_980, 1, 1),
+			new TransitStopTime("exp-rev", 3, "s-a", "line-9", 29_100, 29_100, 0, 0),
+			new TransitStopTime("loc-rev", 1, "s-c", "line-9", 28_920, 28_920, 0, 0),
+			new TransitStopTime("loc-rev", 2, "s-skip", "line-9", 29_160, 29_160, 0, 0),
+			new TransitStopTime("loc-rev", 3, "s-a", "line-9", 29_400, 29_400, 0, 0));
+		RaptorCompiledTimetable compiled = planner.compile(new RouteTimetable(
+			List.of(cal), List.of(), List.of(route), trips, stops, List.of(), List.of(), null, RouteAccessData.empty()));
+		Instant anchor = date.atTime(8, 0).toInstant(KST);
+		RaptorRealtimeOverlay overlay = planner.compileRealtimeOverlay(compiled, new TimetableRealtimeUpdates(
+			"rt-skip-rev-test", true, List.of(
+				new TimetableRealtimeUpdate("exp-fwd", -30, 0, false, "snap-2", anchor),
+				new TimetableRealtimeUpdate("exp-rev", -30, 0, false, "snap-2", anchor)), null));
+
+		// 반대 방향 도착 미정차 (s-c -> s-skip): DepartAt + DepartBetween + ArriveBy -> loc-rev
+		assertThat(planner.journeyItineraries(departAtQuery("s-c", "s-skip", anchor, 0, false), compiled, overlay).itineraries())
+			.singleElement().satisfies(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-rev"));
+		assertThat(planner.departureProfile(
+			departBetweenQuery("s-c", "s-skip", anchor, anchor.plusSeconds(600), 0, false),
+			compiled, overlay, PROFILE_LIMITS,
+			new JourneyProfilePruningObservationAccumulator(REQUEST_ID, JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR))
+			.stream().flatMap(p -> p.itineraries().stream()).toList())
+			.isNotEmpty().allSatisfy(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-rev"));
+		assertThat(reversePlanner.arriveBy(
+			planner.reverseArriveByQuery(departAtQuery("s-c", "s-skip", anchor, 0, false), date, 28_800, 29_500),
+			compiled, compiled.activeServiceDay(date), overlay, PROFILE_LIMITS).itineraries())
+			.singleElement().satisfies(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-rev"));
+
+		// 반대 방향 출발 미정차 (s-skip -> s-a): DepartAt + DepartBetween + ArriveBy -> loc-rev
+		assertThat(planner.journeyItineraries(departAtQuery("s-skip", "s-a", anchor, 0, false), compiled, overlay).itineraries())
+			.singleElement().satisfies(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-rev"));
+		assertThat(planner.departureProfile(
+			departBetweenQuery("s-skip", "s-a", anchor, anchor.plusSeconds(600), 0, false),
+			compiled, overlay, PROFILE_LIMITS,
+			new JourneyProfilePruningObservationAccumulator(REQUEST_ID, JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR))
+			.stream().flatMap(p -> p.itineraries().stream()).toList())
+			.isNotEmpty().allSatisfy(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-rev"));
+		assertThat(reversePlanner.arriveBy(
+			planner.reverseArriveByQuery(departAtQuery("s-skip", "s-a", anchor, 0, false), date, 28_800, 29_500),
+			compiled, compiled.activeServiceDay(date), overlay, PROFILE_LIMITS).itineraries())
+			.singleElement().satisfies(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-rev"));
+
+		// 반대 방향 정차 구간 (s-c -> s-a): exp-rev만 선택, 통과역 s-skip 미혼입
+		assertThat(planner.journeyItineraries(departAtQuery("s-c", "s-a", anchor, 0, false), compiled, overlay).itineraries())
+			.singleElement().satisfies(it -> {
+				JourneyRideProjection ride = singleRide(it);
+				assertThat(ride.tripId()).isEqualTo("exp-rev");
+				assertThat(stopIds(ride)).containsExactly("s-c", "s-a");
+			});
+
+		// 정방향 정차 구간 excludeExpress=true (s-a -> s-c): DepartAt + DepartBetween + ArriveBy -> loc-fwd
+		assertThat(planner.journeyItineraries(departAtQuery("s-a", "s-c", anchor, 0, true), compiled, overlay).itineraries())
+			.singleElement().satisfies(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-fwd"));
+		assertThat(planner.departureProfile(
+			departBetweenQuery("s-a", "s-c", anchor, anchor.plusSeconds(600), 0, true),
+			compiled, overlay, PROFILE_LIMITS,
+			new JourneyProfilePruningObservationAccumulator(REQUEST_ID, JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR))
+			.stream().flatMap(p -> p.itineraries().stream()).toList())
+			.isNotEmpty().allSatisfy(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-fwd"));
+		assertThat(reversePlanner.arriveBy(
+			planner.reverseArriveByQuery(departAtQuery("s-a", "s-c", anchor, 0, true), date, 28_800, 29_500),
+			compiled, compiled.activeServiceDay(date), overlay, PROFILE_LIMITS).itineraries())
+			.singleElement().satisfies(it -> assertThat(singleRide(it).tripId()).isEqualTo("loc-fwd"));
+	}
+
+	// =========================================================================
 	// Helpers
 	// =========================================================================
 
@@ -738,8 +1088,14 @@ class RouteBranchAndExpressPatternGoldenTest {
 	private List<JourneyDepartureProfilePoint> searchDepartBetween(
 		String origin, String destination, Instant earliest, Instant latest, int maxTransfers
 	) {
+		return searchDepartBetween(origin, destination, earliest, latest, maxTransfers, false);
+	}
+
+	private List<JourneyDepartureProfilePoint> searchDepartBetween(
+		String origin, String destination, Instant earliest, Instant latest, int maxTransfers, boolean excludeExpress
+	) {
 		return planner.departureProfile(
-			departBetweenQuery(origin, destination, earliest, latest, maxTransfers),
+			departBetweenQuery(origin, destination, earliest, latest, maxTransfers, excludeExpress),
 			compiledCapital,
 			RaptorRealtimeOverlay.empty(),
 			PROFILE_LIMITS,
@@ -749,8 +1105,14 @@ class RouteBranchAndExpressPatternGoldenTest {
 	private ReverseTimetableRaptorPlanner.Result searchArriveBy(
 		String origin, String destination, LocalTime earliest, LocalTime deadline, int maxTransfers
 	) {
+		return searchArriveBy(origin, destination, earliest, deadline, maxTransfers, false);
+	}
+
+	private ReverseTimetableRaptorPlanner.Result searchArriveBy(
+		String origin, String destination, LocalTime earliest, LocalTime deadline, int maxTransfers, boolean excludeExpress
+	) {
 		JourneyRaptorQuery base = departAtQuery(origin, destination, kst(earliest.getHour(), earliest.getMinute(), 0),
-			maxTransfers, false);
+			maxTransfers, excludeExpress);
 		return reversePlanner.arriveBy(
 			planner.reverseArriveByQuery(base, SERVICE_DATE, earliest.toSecondOfDay(), deadline.toSecondOfDay()),
 			compiledCapital,
@@ -784,10 +1146,17 @@ class RouteBranchAndExpressPatternGoldenTest {
 	private static JourneyRaptorQuery departBetweenQuery(
 		String origin, String destination, Instant earliest, Instant latest, int maxTransfers
 	) {
+		return departBetweenQuery(origin, destination, earliest, latest, maxTransfers, false);
+	}
+
+	private static JourneyRaptorQuery departBetweenQuery(
+		String origin, String destination, Instant earliest, Instant latest, int maxTransfers, boolean excludeExpress
+	) {
 		return new JourneyRaptorQuery(
 			REQUEST_ID,
 			origin,
 			destination,
+			null,
 			new JourneyRaptorQuery.DepartBetween(earliest, latest),
 			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
 			JourneyRequest.WalkingPace.STANDARD,
@@ -795,7 +1164,11 @@ class RouteBranchAndExpressPatternGoldenTest {
 			JourneyRequest.ConstraintMode.NONE,
 			maxTransfers,
 			3,
-			() -> false);
+			() -> false,
+			Set.of(),
+			excludeExpress,
+			JourneyRequest.FarePreference.BALANCED,
+			false);
 	}
 
 	private static Instant kst(int hour, int minute, int second) {
