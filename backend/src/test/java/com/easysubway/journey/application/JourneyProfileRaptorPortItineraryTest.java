@@ -18,13 +18,13 @@ class JourneyProfileRaptorPortItineraryTest {
 		var metrics = new JourneyProfileRaptorPort.ItineraryMetrics(0, 0, 0, 0, new JourneyProfileRaptorPort.NoTransfer());
 
 		assertThatThrownBy(() -> new JourneyProfileRaptorPort.Itinerary(LocalDate.of(2026, 9, 2), START.plusSeconds(600),
-			START, null, null, metrics, JourneyCandidate.Fare.unavailable(), List.of(ride)))
+			START, null, null, metrics, JourneyCandidate.Fare.unavailable(), List.of(ride), List.of()))
 			.isInstanceOf(IllegalArgumentException.class).hasMessage("planned itinerary times must be ordered");
 		assertThatThrownBy(() -> new JourneyProfileRaptorPort.Itinerary(LocalDate.of(2026, 9, 2), START,
-			START.plusSeconds(600), START, null, metrics, JourneyCandidate.Fare.unavailable(), List.of(ride)))
+			START.plusSeconds(600), START, null, metrics, JourneyCandidate.Fare.unavailable(), List.of(ride), List.of()))
 			.isInstanceOf(IllegalArgumentException.class).hasMessage("realtime itinerary times must be a pair");
 		assertThatThrownBy(() -> new JourneyProfileRaptorPort.Itinerary(LocalDate.of(2026, 9, 2), START,
-			START.plusSeconds(600), START.plusSeconds(600), START, metrics, JourneyCandidate.Fare.unavailable(), List.of(ride)))
+			START.plusSeconds(600), START.plusSeconds(600), START, metrics, JourneyCandidate.Fare.unavailable(), List.of(ride), List.of()))
 			.isInstanceOf(IllegalArgumentException.class).hasMessage("realtime itinerary times must be ordered");
 	}
 }

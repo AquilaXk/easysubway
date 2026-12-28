@@ -706,7 +706,8 @@ class JourneyProfileApplicationServiceTest {
 				0, 0, 0, 0, new JourneyProfileRaptorPort.NoTransfer()),
 			JourneyCandidate.Fare.unavailable(),
 			List.of(TestRides.profileRide("line-a", "trip", "terminal", "station-a", "station-b",
-				NOW, arrivalAtDestination, null, null)));
+				NOW, arrivalAtDestination, null, null)),
+			List.of());
 	}
 
 	private static JourneyProfileRaptorPort.DeparturePoint emptyDeparturePoint() {

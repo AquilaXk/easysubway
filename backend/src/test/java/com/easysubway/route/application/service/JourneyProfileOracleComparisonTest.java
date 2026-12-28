@@ -127,7 +127,7 @@ class JourneyProfileOracleComparisonTest {
 			ride.departureAt(), ride.arrivalAt(), null, null);
 		return new JourneyProfileRaptorPort.Itinerary(ride.serviceDate(), candidate.readyAt(), candidate.arrivalAtDestination(),
 			null, null, new JourneyProfileRaptorPort.ItineraryMetrics(0, 0, 0, 0, new JourneyProfileRaptorPort.NoTransfer()),
-			JourneyCandidate.Fare.unavailable(), List.of(rideLeg));
+			JourneyCandidate.Fare.unavailable(), List.of(rideLeg), List.of());
 	}
 
 	private static JourneyProfileRaptorPort.Itinerary transferItinerary(JourneyProfileExactOracle.Candidate candidate) {
@@ -155,7 +155,7 @@ class JourneyProfileOracleComparisonTest {
 		return new JourneyProfileRaptorPort.Itinerary(candidate.rides().getFirst().serviceDate(), candidate.readyAt(),
 			candidate.arrivalAtDestination(), null, null, new JourneyProfileRaptorPort.ItineraryMetrics(
 				candidate.transfersUsed(), candidate.walkingSeconds(), candidate.walkingDistanceMeters(),
-				candidate.accessibilityBurden(), slack), JourneyCandidate.Fare.unavailable(), List.copyOf(legs));
+				candidate.accessibilityBurden(), slack), JourneyCandidate.Fare.unavailable(), List.copyOf(legs), List.of());
 	}
 
 	private static JourneyProfileExactOracle.Candidate transferCandidate(
@@ -181,7 +181,7 @@ class JourneyProfileOracleComparisonTest {
 		legs.set(0, TestRides.profileRide(ride.lineId(), "wrong-" + ride.tripId(), ride.directionStationId(),
 			ride.fromStationId(), ride.toStationId(), ride.plannedDepartureTime(), ride.plannedArrivalTime(), null, null));
 		return new JourneyProfileRaptorPort.Itinerary(actual.serviceDate(), actual.plannedReadyAt(), actual.plannedArrivalAtDestination(),
-			null, null, actual.metrics(), actual.fare(), List.copyOf(legs));
+			null, null, actual.metrics(), actual.fare(), List.copyOf(legs), List.of());
 	}
 
 }

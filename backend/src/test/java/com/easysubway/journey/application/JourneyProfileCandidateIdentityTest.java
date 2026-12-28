@@ -108,6 +108,7 @@ class JourneyProfileCandidateIdentityTest {
 					"line-2", "trip-second", "terminal", "station-x", "station-b",
 					secondDeparture, secondArrival,
 					realtime ? secondDeparture.plusSeconds(30) : null,
-					realtime ? secondArrival.plusSeconds(30) : null)));
+					realtime ? secondArrival.plusSeconds(30) : null)),
+			List.of());
 	}
 }

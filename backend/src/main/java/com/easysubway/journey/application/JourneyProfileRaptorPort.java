@@ -248,20 +248,6 @@ public interface JourneyProfileRaptorPort {
 		List<Leg> legs,
 		List<String> additionalAccessibilityReasonCodes
 	) {
-		public Itinerary(
-			LocalDate serviceDate,
-			Instant plannedReadyAt,
-			Instant plannedArrivalAtDestination,
-			Instant realtimeReadyAt,
-			Instant realtimeArrivalAtDestination,
-			ItineraryMetrics metrics,
-			JourneyCandidate.Fare fare,
-			List<Leg> legs
-		) {
-			this(serviceDate, plannedReadyAt, plannedArrivalAtDestination, realtimeReadyAt, realtimeArrivalAtDestination,
-				metrics, fare, legs, List.of());
-		}
-
 		public Itinerary {
 			serviceDate = Objects.requireNonNull(serviceDate, "serviceDate");
 			plannedReadyAt = Objects.requireNonNull(plannedReadyAt, "plannedReadyAt");

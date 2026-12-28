@@ -320,7 +320,8 @@ class JourneyProfileCandidateProjectionV1Test {
 			JourneyCandidate.Fare.unavailable(),
 			List.of(
 				TestRides.profileRide("line-a", tripId, "terminal", "origin", "destination",
-					rideDeparture, rideArrival, null, null)));
+					rideDeparture, rideArrival, null, null)),
+			List.of());
 	}
 
 	private static JourneyProfileRaptorPort.Itinerary itinerary(
@@ -337,7 +338,8 @@ class JourneyProfileCandidateProjectionV1Test {
 			JourneyCandidate.Fare.unavailable(),
 			List.of(
 				TestRides.profileRide("line-a", tripId, "terminal", "origin", "destination",
-					rideDeparture, rideArrival, null, null)));
+					rideDeparture, rideArrival, null, null)),
+			List.of());
 	}
 
 	private static JourneyProfileRaptorPort.Itinerary transferItinerary(
@@ -361,6 +363,7 @@ class JourneyProfileCandidateProjectionV1Test {
 					true, true, "VERIFIED",
 					null, null, null, stairAccessUnconfirmed),
 				TestRides.profileRide("line-b", "trip-b", "terminal-b", "transfer", "destination",
-					secondDeparture, secondArrival, null, null)));
+					secondDeparture, secondArrival, null, null)),
+			List.of());
 	}
 }

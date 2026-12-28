@@ -79,7 +79,7 @@ class JourneyProfileResponseMapperTest {
 				com.easysubway.route.application.port.out.LoadRouteTimetablePort.HeightDiffGrade.LOW, false)),
 			"SUBWAY"));
 		var express = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(600),
-			null, null, original.metrics(), original.fare(), legs);
+			null, null, original.metrics(), original.fare(), legs, java.util.List.of());
 		var plan = new JourneyProfileRaptorPort.DepartureWindowPlan(
 			(JourneyRaptorQuery.DepartBetween) query.temporalQuery(),
 			java.util.List.of(new JourneyProfileRaptorPort.DeparturePoint(DATE, START,
@@ -191,7 +191,7 @@ class JourneyProfileResponseMapperTest {
 		legs.set(2, TestRides.profileRide("line-b", "late-trip-b", "destination", "interchange", "destination",
 			ready.plusSeconds(360), ready.plusSeconds(540), null, null));
 		var late = new JourneyProfileRaptorPort.Itinerary(DATE, ready, ready.plusSeconds(600),
-			null, null, original.metrics(), original.fare(), legs);
+			null, null, original.metrics(), original.fare(), legs, java.util.List.of());
 		var plan = new JourneyProfileRaptorPort.LastConnectionPlan(
 			(JourneyRaptorQuery.LastConnection) query.temporalQuery(),
 			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(late)), ready.plusSeconds(600));
@@ -215,9 +215,9 @@ class JourneyProfileResponseMapperTest {
 			"interchange", "interchange", 60, 10, true, true, "VERIFIED"));
 		var invalidItineraries = java.util.List.of(
 			new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(600), START, START.plusSeconds(600),
-				valid.metrics(), valid.fare(), valid.legs()),
+				valid.metrics(), valid.fare(), valid.legs(), java.util.List.of()),
 			new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(600), null, null,
-				valid.metrics(), valid.fare(), stairs));
+				valid.metrics(), valid.fare(), stairs, java.util.List.of()));
 
 		for (var invalid : invalidItineraries) {
 			var plan = new JourneyProfileRaptorPort.ArriveByPlan(
@@ -248,7 +248,7 @@ class JourneyProfileResponseMapperTest {
 			var legs = new java.util.ArrayList<>(base.legs());
 			legs.set(1, leg);
 			var itinerary = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(540), null, null,
-				base.metrics(), base.fare(), legs);
+				base.metrics(), base.fare(), legs, java.util.List.of());
 			var plan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) query.temporalQuery(),
 				new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(itinerary)));
 			var accessibility = JourneyProfileResponseMapper.map(query, success(query, plan), policy(), "reason")
@@ -287,7 +287,7 @@ class JourneyProfileResponseMapperTest {
 		var startsWithTransfer = new java.util.ArrayList<>(valid.legs().subList(1, 3));
 		for (var legs : java.util.List.of(wrongOrigin, wrongDestination, endsWithTransfer, startsWithTransfer)) {
 			var invalid = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(540), null, null,
-				valid.metrics(), valid.fare(), legs);
+				valid.metrics(), valid.fare(), legs, java.util.List.of());
 			var plan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) query.temporalQuery(),
 				new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(invalid)));
 			assertThatThrownBy(() -> JourneyProfileResponseMapper.map(query, success(query, plan), policy(), "invalid"))
@@ -309,7 +309,7 @@ class JourneyProfileResponseMapperTest {
 		var metrics = new JourneyProfileRaptorPort.ItineraryMetrics(1, 60, 10, 0,
 			new JourneyProfileRaptorPort.MinimumTransferSeconds(60));
 		var itinerary = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(600),
-			null, null, metrics, JourneyCandidate.Fare.unavailable(), legs);
+			null, null, metrics, JourneyCandidate.Fare.unavailable(), legs, java.util.List.of());
 		var plan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) query.temporalQuery(),
 			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(itinerary)));
 		var journey = JourneyProfileResponseMapper.map(query, success(query, plan), policy(), "transfer-query")
@@ -328,7 +328,7 @@ class JourneyProfileResponseMapperTest {
 		legs.set(1, new JourneyProfileRaptorPort.AccessLeg(JourneyProfileRaptorPort.AccessKind.TRANSFER,
 			"disconnected", "next-board", 60, 10, false, true, "VERIFIED"));
 		var invalid = new JourneyProfileRaptorPort.Itinerary(DATE, START, START.plusSeconds(600),
-			null, null, metrics, JourneyCandidate.Fare.unavailable(), legs);
+			null, null, metrics, JourneyCandidate.Fare.unavailable(), legs, java.util.List.of());
 		var invalidPlan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) query.temporalQuery(),
 			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(invalid)));
 		assertThatThrownBy(() -> JourneyProfileResponseMapper.map(query, success(query, invalidPlan), policy(), "invalid"))
@@ -349,7 +349,8 @@ class JourneyProfileResponseMapperTest {
 				new JourneyProfileRaptorPort.AccessLeg(JourneyProfileRaptorPort.AccessKind.TRANSFER,
 					"interchange", "next-board", 60, 10, false, true, "VERIFIED", "OUT_OF_STATION", true, 30),
 				TestRides.profileRide("line-b", "trip-b", "destination", "next-board", "destination",
-					START.plusSeconds(360), START.plusSeconds(540), null, null)));
+					START.plusSeconds(360), START.plusSeconds(540), null, null)),
+			java.util.List.of());
 		var plan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) query.temporalQuery(),
 			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(itinerary)));
 
@@ -407,7 +408,8 @@ class JourneyProfileResponseMapperTest {
 			java.util.List.of(
 				TestRides.profileRide("line", "trip", "interchange", "origin", "interchange", START.plusSeconds(60), START.plusSeconds(240), null, null),
 				new JourneyProfileRaptorPort.AccessLeg(JourneyProfileRaptorPort.AccessKind.TRANSFER, "interchange", "interchange", 60, 10, false, verified, "VERIFIED"),
-				TestRides.profileRide("line-b", "trip-b", "destination", "interchange", "destination", START.plusSeconds(360), START.plusSeconds(540), null, null)));
+				TestRides.profileRide("line-b", "trip-b", "destination", "interchange", "destination", START.plusSeconds(360), START.plusSeconds(540), null, null)),
+			java.util.List.of());
 	}
 
 	@Test
@@ -422,7 +424,8 @@ class JourneyProfileResponseMapperTest {
 			new JourneyProfileRaptorPort.ItineraryMetrics(0, 0, 0, 0, new JourneyProfileRaptorPort.NoTransfer()),
 			JourneyCandidate.Fare.unavailable(),
 			java.util.List.of(TestRides.profileRide("line", "trip", "destination", "origin", "destination",
-				START.plusSeconds(60), START.plusSeconds(540), START.plusSeconds(120), START.plusSeconds(600))));
+				START.plusSeconds(60), START.plusSeconds(540), START.plusSeconds(120), START.plusSeconds(600))),
+			java.util.List.of());
 		var plan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) rtQuery.temporalQuery(),
 			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(rtItinerary)));
 		var algorithm = JourneyRaptorPruningInventoryV1.REVERSE_RANGE_RAPTOR;
@@ -464,7 +467,8 @@ class JourneyProfileResponseMapperTest {
 			new JourneyProfileRaptorPort.ItineraryMetrics(0, 0, 0, 0, new JourneyProfileRaptorPort.NoTransfer()),
 			JourneyCandidate.Fare.unavailable(),
 			java.util.List.of(TestRides.profileRide("line", "trip", "destination", "origin", "destination",
-				START.plusSeconds(60), START.plusSeconds(540), null, null)));
+				START.plusSeconds(60), START.plusSeconds(540), null, null)),
+			java.util.List.of());
 		var missingFirstRidePlan = new JourneyProfileRaptorPort.ArriveByPlan((JourneyRaptorQuery.ArriveBy) rtQuery.temporalQuery(),
 			new JourneyProfileRaptorPort.ReversePlan.Found(java.util.List.of(missingFirstRideRt)));
 		var missingFirstRideSuccess = new JourneyProfileExecutionResult.Success(START, START.plusSeconds(60),
