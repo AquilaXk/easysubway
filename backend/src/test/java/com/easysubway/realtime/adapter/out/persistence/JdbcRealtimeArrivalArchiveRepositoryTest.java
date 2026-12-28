@@ -206,6 +206,25 @@ class JdbcRealtimeArrivalArchiveRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("만료 행 수가 배치 크기의 정확한 배수여도 청크 경계까지 모두 삭제한다")
+	void purgesExpiredObservationsAtExactBatchBoundary() {
+		var directRepository = new JdbcRealtimeArrivalArchiveRepository(jdbcTemplate);
+		List<RealtimeArrivalObservation> expired = IntStream.range(0, 4)
+			.mapToObj(i -> observation(Instant.parse("2026-06-01T08:00:00Z"), Instant.parse("2026-07-01T08:00:00Z")))
+			.toList();
+		directRepository.saveAll(expired);
+		directRepository.saveAll(List.of(
+			observation(Instant.parse("2026-06-20T08:00:00Z"), Instant.parse("2026-07-20T08:00:00Z"))
+		));
+
+		int deleted = directRepository.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"), 2, 5);
+
+		assertThat(deleted).isEqualTo(4);
+		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM realtime_arrival_observations", Integer.class))
+			.isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("배치 상한에 도달하면 지정 배치 수만큼만 삭제하고 멈춘다")
 	void stopsAtMaxDeleteBatchesCap() {
 		var directRepository = new JdbcRealtimeArrivalArchiveRepository(jdbcTemplate);

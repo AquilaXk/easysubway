@@ -112,6 +112,24 @@ class JdbcErrorEventRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("만료 행 수가 배치 크기의 정확한 배수여도 청크 경계까지 모두 삭제한다")
+	void deleteOlderThanDeletesExactBatchBoundary() {
+		DataSource dataSource = errorEventsDataSource();
+		var repository = new JdbcErrorEventRepository(dataSource);
+		Instant old = Instant.parse("2026-01-01T00:00:00Z");
+		Instant recent = Instant.parse("2026-07-01T00:00:00Z");
+		for (int i = 0; i < 4; i++) {
+			repository.upsertOccurrence(event("boundary-" + i, "INTERNAL_ERROR", "/old/" + i, old, "c-" + i));
+		}
+		repository.upsertOccurrence(event("keep", "INTERNAL_ERROR", "/keep", recent, "keep"));
+
+		int deleted = repository.deleteOlderThan(recent.minus(90, ChronoUnit.DAYS), 2, 5);
+
+		assertThat(deleted).isEqualTo(4);
+		assertThat(repository.count(ErrorEventQuery.of(null, null, null, null, 0, 20))).isEqualTo(1L);
+	}
+
+	@Test
 	@DisplayName("배치 상한에 도달하면 지정 배치 수만큼만 삭제하고 멈춘다")
 	void deleteOlderThanStopsAtMaxBatchesCap() {
 		DataSource dataSource = errorEventsDataSource();

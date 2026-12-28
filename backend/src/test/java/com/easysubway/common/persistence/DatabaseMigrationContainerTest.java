@@ -571,6 +571,49 @@ class DatabaseMigrationContainerTest {
 	}
 
 	@Test
+	@DisplayName("PostgreSQL V97은 data_collection_runs 완료 실행 조회용 부분 인덱스를 만든다")
+	void postgresqlV97CreatesDataCollectionRunCompletedPartialIndex() {
+		String schema = "data_collection_completed_partial_index_" + System.nanoTime();
+		var dataSource = new DriverManagerDataSource(
+			postgres().getJdbcUrl(), postgres().getUsername(), postgres().getPassword());
+		flyway(dataSource, "classpath:db/migration/postgresql", schema)
+			.target(MigrationVersion.fromVersion("96"))
+			.load()
+			.migrate();
+
+		migrate(dataSource, "classpath:db/migration/postgresql", schema);
+
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+		Map<String, Object> index = jdbcTemplate.queryForMap("""
+			SELECT i.indisvalid,
+				i.indisready,
+				LOWER(pg_get_indexdef(i.indexrelid)) AS index_def,
+				LOWER(pg_get_expr(i.indpred, i.indrelid)) AS predicate
+			FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_data_collection_runs_completed_partial'
+			""", schema);
+
+		assertThat(index.get("indisvalid")).isEqualTo(true);
+		assertThat(index.get("indisready")).isEqualTo(true);
+		assertThat((String) index.get("index_def"))
+			.contains("using btree (source, completed_at desc)")
+			.contains("where");
+		assertThat((String) index.get("predicate"))
+			.contains("status")
+			.contains("'completed'");
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*)
+			FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = ?
+				AND c.relname = 'idx_data_collection_runs_completed'
+			""", Integer.class, schema)).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("PostgreSQL transaction 안의 동일 callback replay는 오류 없이 한 row로 수렴한다")
 	void postgresqlCallbackReplayIsIdempotentInsideTransaction() {
 		String schema = "datapack_callback_replay_" + System.nanoTime();

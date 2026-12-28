@@ -89,6 +89,32 @@ class JdbcDatabaseDialectTest {
 	}
 
 	@Test
+	@DisplayName("deleteInBatches는 삭제 수가 배치 크기의 정확한 배수여도 남은 행이 없을 때까지 확인한다")
+	void deleteInBatchesDeletesExactBatchBoundary() {
+		JdbcTemplate mockTemplate = mock(JdbcTemplate.class);
+		String sql = "DELETE FROM sample WHERE id IN (SELECT id FROM sample LIMIT ?)";
+		when(mockTemplate.update(sql, 2)).thenReturn(2, 2, 0);
+
+		int totalDeleted = JdbcDatabaseDialect.deleteInBatches(mockTemplate, sql, 2, 5);
+
+		assertThat(totalDeleted).isEqualTo(4);
+		verify(mockTemplate, times(3)).update(sql, 2);
+	}
+
+	@Test
+	@DisplayName("deleteInBatches는 삭제 대상이 없으면 0을 반환한다")
+	void deleteInBatchesReturnsZeroWhenNoRowsMatch() {
+		JdbcTemplate mockTemplate = mock(JdbcTemplate.class);
+		String sql = "DELETE FROM sample WHERE id IN (SELECT id FROM sample LIMIT ?)";
+		when(mockTemplate.update(sql, 5)).thenReturn(0);
+
+		int totalDeleted = JdbcDatabaseDialect.deleteInBatches(mockTemplate, sql, 5, 3);
+
+		assertThat(totalDeleted).isZero();
+		verify(mockTemplate, times(1)).update(sql, 5);
+	}
+
+	@Test
 	@DisplayName("deleteInBatches는 maxBatches 상한에 도달하면 중단한다")
 	void deleteInBatchesStopsAtMaxBatches() {
 		JdbcTemplate mockTemplate = mock(JdbcTemplate.class);

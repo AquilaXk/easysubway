@@ -148,6 +148,21 @@ class JdbcJourneySearchRecordStoreTest {
 	}
 
 	@Test
+	@DisplayName("만료 기록 수가 배치 크기의 정확한 배수여도 청크 경계까지 모두 삭제한다")
+	void purgesExpiredRecordsAtExactBatchBoundary() {
+		for (int i = 0; i < 4; i++) {
+			store.save(record("2026-07-01", JourneySearchKind.DEPART_AT, JourneySearchOutcome.FOUND, "UNKNOWN", "UNKNOWN", List.of()));
+		}
+		store.save(record("2026-07-02", JourneySearchKind.DEPART_AT, JourneySearchOutcome.FOUND, "UNKNOWN", "UNKNOWN", List.of()));
+
+		int deleted = store.purgeRecordedBefore(LocalDate.parse("2026-07-02"), 2, 5);
+
+		assertThat(deleted).isEqualTo(4);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journey_v3_search_records", Integer.class))
+			.isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("배치 상한에 도달하면 지정 배치 수만큼만 삭제하고 멈춘다")
 	void stopsPurgeAtMaxBatchesCap() {
 		for (int i = 0; i < 5; i++) {
