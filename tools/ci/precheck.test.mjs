@@ -126,11 +126,6 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
-        args: ["tools/repo/sync-component-mirrors.mjs", "--check"],
-        cwd: repositoryRoot,
-      },
-      {
-        executable: "node",
         args: ["tools/ci/sync-candidate-chain-trigger-paths.mjs", "--check"],
         cwd: repositoryRoot,
       },
@@ -173,7 +168,6 @@ test("precheck runs every check and reports which check failed with its output",
     ["mobile-ci-gradle-contracts", true],
     ["workflow-security-contracts", true],
     ["release-governance-contracts", true],
-    ["mirrors", true],
     ["candidate-chain-trigger-paths", true],
     ["candidate-source-binding", true],
     ["documentation-fragment-sync", true],
@@ -198,13 +192,12 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS backend-critical-coverage$/m);
   assert.match(text, /^PASS workflow-security-contracts$/m);
   assert.match(text, /^PASS release-governance-contracts$/m);
-  assert.match(text, /^PASS mirrors$/m);
   assert.match(text, /^PASS documentation-fragment-sync$/m);
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-flutter-analyze$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/19 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/18 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -239,13 +232,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/19 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/18 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all nineteen checks pass", () => {
+test("precheck succeeds only when all eighteen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -277,7 +270,6 @@ test("precheck succeeds only when all nineteen checks pass", () => {
     "mobile-ci-gradle-contracts",
     "workflow-security-contracts",
     "release-governance-contracts",
-    "mirrors",
     "candidate-chain-trigger-paths",
     "candidate-source-binding",
     "documentation-fragment-sync",
@@ -287,7 +279,7 @@ test("precheck succeeds only when all nineteen checks pass", () => {
     "mobile-flutter-analyze",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 19 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 18 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -327,7 +319,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 5\/19 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
+    /^FAILED 5\/18 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
   );
 });
 
@@ -879,7 +871,7 @@ test("check:all delegates to gates-only precheck with unique gate commands", () 
   assert.equal(packageJson.scripts["check:all"], "node tools/ci/precheck.mjs --gates-only");
   const noop = () => ({ ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null });
   const gates = createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop });
-  assert.equal(gates.length, 7);
+  assert.equal(gates.length, 6);
   const commands = gates.map((check) => check.command.join(" "));
   assert.equal(new Set(commands).size, commands.length);
 });
@@ -941,18 +933,6 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     "basemap-provenance must run when server-route-bundle-build-contract changes",
   );
 
-  for (const mirroredFile of [
-    "contracts/api/report-api.openapi.yaml",
-    "tools/datapack/source-governance-policy.json",
-    "tools/repo/sync-component-mirrors.mjs",
-  ]) {
-    const mirrorScoped = filterChecksForChangedFiles(checks, [mirroredFile]);
-    assert.ok(
-      mirrorScoped.some((c) => c.name === "mirrors"),
-      `mirrors must run when ${mirroredFile} changes`,
-    );
-  }
-
   for (const boundFile of [
     ".github/workflows/datapack-release.yml",
     "tools/release/mobile-release-standard.mjs",
@@ -992,14 +972,14 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
 
   assert.deepEqual(
     createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop }).map((c) => c.name),
-    ["contracts", "boundaries", "workflow-security-contracts", "mirrors", "release-governance-contracts", "candidate-chain-trigger-paths", "documentation-fragment-sync"],
+    ["contracts", "boundaries", "workflow-security-contracts", "release-governance-contracts", "candidate-chain-trigger-paths", "documentation-fragment-sync"],
   );
   assert.deepEqual(
     parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),
     { changedOnly: true, gatesOnly: true, base: "HEAD~1", concurrency: 6, sequential: true, timings: false },
   );
   assert.deepEqual(
-    parsePrecheckArgs(["--only", "boundaries,mirrors", "--stream", "--help"]),
+    parsePrecheckArgs(["--only", "boundaries,release-governance-contracts", "--stream", "--help"]),
     {
       changedOnly: false,
       gatesOnly: false,
@@ -1007,7 +987,7 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
       concurrency: 4,
       sequential: false,
       timings: true,
-      only: ["boundaries", "mirrors"],
+      only: ["boundaries", "release-governance-contracts"],
       stream: true,
       help: true,
     },
@@ -1023,8 +1003,8 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
   assert.throws(() => parsePrecheckArgs(["--concurrency", "4px"]), /--concurrency must be an integer from 1 to 16/);
 
   assert.deepEqual(
-    filterChecksByNames(checks, ["mirrors", "boundaries"]).map((c) => c.name),
-    ["boundaries", "mirrors"],
+    filterChecksByNames(checks, ["release-governance-contracts", "boundaries"]).map((c) => c.name),
+    ["boundaries", "release-governance-contracts"],
   );
   assert.throws(
     () => filterChecksByNames(checks, ["boundaries", "nonexistent-check"]),

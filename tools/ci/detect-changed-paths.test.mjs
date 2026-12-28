@@ -256,7 +256,6 @@ test("tools/platform 분류는 저장소 계약 검사와 Platform CI 계약 테
     "Repository CI / Set up Node.js",
     "Repository CI / Validate whitespace",
     "Repository CI / Run contract tests",
-    "Repository CI / Check component contract mirrors",
     "Repository CI / Check directory boundaries",
     "Repository CI / Guard bot data golden sync",
     "Repository CI / Run security tool tests",

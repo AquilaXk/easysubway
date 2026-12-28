@@ -597,12 +597,6 @@ export function createNodeGateChecks({
       ...shared,
     }),
     nodeCommandCheck({
-      name: "mirrors",
-      script: "tools/repo/sync-component-mirrors.mjs",
-      args: ["--check"],
-      ...shared,
-    }),
-    nodeCommandCheck({
       name: "release-governance-contracts",
       script: "--test",
       args: ["tools/ops/validate-production-readiness-evidence.test.mjs"],
@@ -746,13 +740,6 @@ export function createChecks({
         "tools/ops/validate-production-readiness-evidence.test.mjs",
       ],
       pathPrefixes: resolveReleaseGovernancePathPrefixes(),
-      ...shared,
-    }),
-    nodeCommandCheck({
-      name: "mirrors",
-      script: "tools/repo/sync-component-mirrors.mjs",
-      args: ["--check"],
-      pathPrefixes: ["contracts/", "tools/datapack/", "tools/repo/sync-component-mirrors"],
       ...shared,
     }),
     nodeCommandCheck({

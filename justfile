@@ -4,11 +4,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Run core repository contract, boundary, mirror, anti-cheat, and workflow checks
+# Run core repository contract, boundary, anti-cheat, and workflow checks
 check-ci:
     node tools/ci/check-contracts.mjs --workspace contracts/workspaces/hub.json --current-only --local-contracts-only
     node tools/ci/check-boundaries.mjs
-    node tools/repo/sync-component-mirrors.mjs --check
     node tools/repo/refresh-documentation-fragment.mjs --worktree --check
     node tools/ci/guard-anti-cheat.mjs
     node --test tools/ci/workflow-security-lint.test.mjs tools/ci/setup-node-pinned.test.mjs

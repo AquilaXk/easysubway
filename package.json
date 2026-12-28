@@ -21,7 +21,6 @@
     "test:worktree": "node --test tools/repo/worktree-helper.test.mjs",
     "check:contracts": "node tools/ci/check-contracts.mjs --workspace contracts/workspaces/hub.json --current-only --local-contracts-only",
     "check:boundaries": "node tools/ci/check-boundaries.mjs",
-    "check:mirrors": "node tools/repo/sync-component-mirrors.mjs --check",
     "check:all": "node tools/ci/precheck.mjs --gates-only",
     "check:candidate-paths": "node tools/ci/sync-candidate-chain-trigger-paths.mjs --check",
     "check:fragment": "node tools/ci/check-documentation-fragment-sync.mjs --base origin/main",

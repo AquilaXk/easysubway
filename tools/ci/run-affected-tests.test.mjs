@@ -95,7 +95,6 @@ test('findAffectedTests reads each candidate test file at most once across multi
     'tools/lib/hash.mjs',
     'tools/lib/is-main-module.mjs',
     'tools/repo/worktree-helper.mjs',
-    'tools/repo/sync-component-mirrors.mjs',
   ];
 
   const affected = findAffectedTests(changed, REPO_ROOT, { readFile: countingReadFile });
