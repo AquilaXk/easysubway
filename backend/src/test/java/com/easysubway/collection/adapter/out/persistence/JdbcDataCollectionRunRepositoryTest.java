@@ -175,6 +175,33 @@ class JdbcDataCollectionRunRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("최신 완료 수집 실행 조회 SQL은 V97 부분 인덱스 술어와 일치하는 status = 'COMPLETED' 리터럴을 사용한다")
+	void loadLatestCompletedRunUsesCompletedLiteralForPartialIndexMatching() {
+		var executedSql = new java.util.ArrayList<String>();
+		var recordingJdbc = new JdbcTemplate() {
+			@Override
+			public <T> T queryForObject(
+				String sql,
+				org.springframework.jdbc.core.RowMapper<T> rowMapper,
+				Object... args
+			) {
+				executedSql.add(sql);
+				assertThat(args).containsExactly(DataCollectionSource.TRANSIT_MASTER.name());
+				return null;
+			}
+		};
+		var recordingRepo = new JdbcDataCollectionRunRepository(recordingJdbc);
+
+		assertThat(recordingRepo.loadLatestCompletedRun(DataCollectionSource.TRANSIT_MASTER)).isEmpty();
+		assertThat(executedSql)
+			.hasSize(1)
+			.first()
+			.satisfies(sql -> assertThat(sql)
+				.contains("status = 'COMPLETED'")
+				.contains("ORDER BY completed_at DESC, run_id DESC"));
+	}
+
+	@Test
 	@DisplayName("실패한 수집 실행 기록도 실패 사유와 함께 저장한다")
 	void saveFailedRunWithFailureMessage() {
 		var run = failedRun("collection-failed", LocalDateTime.of(2026, 6, 16, 10, 0));

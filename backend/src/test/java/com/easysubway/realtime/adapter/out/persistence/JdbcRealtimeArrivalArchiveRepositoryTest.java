@@ -270,7 +270,7 @@ class JdbcRealtimeArrivalArchiveRepositoryTest {
 			.getAnnotation(Transactional.class))
 			.isNull();
 
-		// DataSource @Autowired 생성자 경로 검증
+		// DataSource @Autowired 생성자 경로 및 외부 트랜잭션 롤백 격리(REQUIRES_NEW) 검증
 		var dataSource = new DriverManagerDataSource(
 			"jdbc:h2:mem:realtime-arrival-archive-ctor-" + UUID.randomUUID()
 				+ ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
@@ -280,9 +280,21 @@ class JdbcRealtimeArrivalArchiveRepositoryTest {
 		Flyway.configure().dataSource(dataSource).locations("classpath:db/migration/h2").load().migrate();
 		var autowiredRepo = new JdbcRealtimeArrivalArchiveRepository(dataSource);
 		autowiredRepo.saveAll(List.of(
-			observation(Instant.parse("2026-06-01T08:00:00Z"), Instant.parse("2026-07-01T08:00:00Z"))
+			observation(Instant.parse("2026-06-01T08:00:00Z"), Instant.parse("2026-07-01T08:00:00Z")),
+			observation(Instant.parse("2026-06-01T08:05:00Z"), Instant.parse("2026-07-01T08:05:00Z")),
+			observation(Instant.parse("2026-06-01T08:10:00Z"), Instant.parse("2026-07-01T08:10:00Z")),
+			observation(Instant.parse("2026-06-20T08:00:00Z"), Instant.parse("2026-07-20T08:00:00Z"))
 		));
-		assertThat(autowiredRepo.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"))).isEqualTo(1);
+		var outerTx = new org.springframework.transaction.support.TransactionTemplate(
+			new DataSourceTransactionManager(dataSource)
+		);
+		outerTx.executeWithoutResult(status -> {
+			assertThat(autowiredRepo.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"), 2, 5)).isEqualTo(3);
+			status.setRollbackOnly();
+		});
+		assertThat(new JdbcTemplate(dataSource)
+			.queryForObject("SELECT COUNT(*) FROM realtime_arrival_observations", Integer.class))
+			.isEqualTo(1);
 
 		// PostgreSQL 방언 경로에서 FOR UPDATE SKIP LOCKED와 배치별 트랜잭션 실행 횟수를 검증한다.
 		var executedSql = new java.util.ArrayList<String>();

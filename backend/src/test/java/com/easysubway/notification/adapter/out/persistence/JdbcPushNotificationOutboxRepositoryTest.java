@@ -653,6 +653,49 @@ class JdbcPushNotificationOutboxRepositoryTest {
 			.containsExactly(existing, n1);
 	}
 
+	@Test
+	@DisplayName("FAILED 푸시 조회·분해·최신 실패 사유 SQL은 V91 부분 인덱스 술어와 일치하는 status = 'FAILED' 리터럴을 사용한다")
+	void failedQueriesUseFailedLiteralForPartialIndexMatching() {
+		var executedSql = new ArrayList<String>();
+		var recordingJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(ConnectionCallback<T> action) {
+				return (T) JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
+				executedSql.add(sql);
+				return List.of();
+			}
+
+			@Override
+			public <T> List<T> query(String sql, RowMapper<T> rowMapper) {
+				executedSql.add(sql);
+				return List.of();
+			}
+		};
+		var recordingRepo = new JdbcPushNotificationOutboxRepository(recordingJdbc);
+
+		recordingRepo.searchPushNotifications(query(PushNotificationStatus.FAILED, null, null));
+		recordingRepo.countFailureReasons(query(null, null, null));
+		recordingRepo.summarizePushNotificationOutbox();
+
+		assertThat(executedSql)
+			.anySatisfy(sql -> assertThat(sql)
+				.contains("status = 'FAILED'")
+				.contains("ORDER BY created_at DESC, notification_id DESC LIMIT ? OFFSET ?"))
+			.anySatisfy(sql -> assertThat(sql)
+				.contains("status = 'FAILED'")
+				.contains("GROUP BY failure_reason"))
+			.anySatisfy(sql -> assertThat(sql)
+				.contains("SELECT failure_reason")
+				.contains("status = 'FAILED'")
+				.contains("ORDER BY created_at DESC, notification_id DESC")
+				.contains("LIMIT 1"));
+	}
+
 	private static com.easysubway.notification.application.port.in.PushNotificationHistoryQuery query(
 		PushNotificationStatus status,
 		PushNotificationType type,

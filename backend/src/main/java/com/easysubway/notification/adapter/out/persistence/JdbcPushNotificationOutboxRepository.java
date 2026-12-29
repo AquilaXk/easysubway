@@ -732,8 +732,13 @@ public class JdbcPushNotificationOutboxRepository implements
 	private String buildHistoryWhere(PushNotificationHistoryQuery query, List<Object> arguments) {
 		List<String> conditions = new ArrayList<>();
 		if (query.hasStatus()) {
-			conditions.add("status = ?");
-			arguments.add(query.status().name());
+			// V91 부분 인덱스(WHERE status = 'FAILED')가 PostgreSQL generic plan에서도 매칭되도록 리터럴로 고정한다.
+			if (query.status() == PushNotificationStatus.FAILED) {
+				conditions.add("status = 'FAILED'");
+			} else {
+				conditions.add("status = ?");
+				arguments.add(query.status().name());
+			}
 		}
 		if (query.hasType()) {
 			conditions.add("notification_type = ?");
@@ -783,8 +788,7 @@ public class JdbcPushNotificationOutboxRepository implements
 	// 실패 분해 WHERE: status=FAILED 고정 + 유형·검색·기간(사유 드릴다운·상태 필터는 무시).
 	private String buildFailureBreakdownWhere(PushNotificationHistoryQuery query, List<Object> arguments) {
 		List<String> conditions = new ArrayList<>();
-		conditions.add("status = ?");
-		arguments.add(PushNotificationStatus.FAILED.name());
+		conditions.add("status = 'FAILED'");
 		conditions.add("failure_reason IS NOT NULL");
 		if (query.hasType()) {
 			conditions.add("notification_type = ?");
@@ -1036,17 +1040,17 @@ public class JdbcPushNotificationOutboxRepository implements
 	}
 
 	private String latestFailureReason() {
+		// V91 부분 인덱스(WHERE status = 'FAILED')가 PostgreSQL generic plan에서도 매칭되도록 상태 리터럴을 명시한다.
 		return jdbcTemplate.query(
 				"""
 					SELECT failure_reason
 					FROM push_notification_outbox
-					WHERE status = ?
+					WHERE status = 'FAILED'
 						AND failure_reason IS NOT NULL
 					ORDER BY created_at DESC, notification_id DESC
 					LIMIT 1
 					""",
-				(resultSet, rowNumber) -> resultSet.getString("failure_reason"),
-				PushNotificationStatus.FAILED.name()
+				(resultSet, rowNumber) -> resultSet.getString("failure_reason")
 			)
 			.stream()
 			.findFirst()

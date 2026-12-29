@@ -225,20 +225,21 @@ public class JdbcDataCollectionRunRepository implements
 	@Override
 	public Optional<DataCollectionRun> loadLatestCompletedRun(DataCollectionSource source) {
 		try {
+			// V97 부분 인덱스(WHERE status = 'COMPLETED')가 PostgreSQL prepared statement generic plan에서도
+			// 항상 매칭되도록 상태 리터럴을 SQL에 직접 명시한다.
 			RunHeader header = jdbcTemplate.queryForObject(
 				"""
 					SELECT run_id, source, status, requested_by, started_at, completed_at, collected_count,
 						failure_message, retryable, operator_action
 					FROM data_collection_runs
 					WHERE source = ?
-						AND status = ?
+						AND status = 'COMPLETED'
 						AND completed_at IS NOT NULL
 					ORDER BY completed_at DESC, run_id DESC
 					LIMIT 1
 					""",
 				this::mapRunHeader,
-				source.name(),
-				DataCollectionStatus.COMPLETED.name()
+				source.name()
 			);
 			return header == null ? Optional.empty() : Optional.of(toRun(header, loadSteps(header.runId())));
 		} catch (EmptyResultDataAccessException exception) {
