@@ -8,6 +8,7 @@ import test from "node:test";
 import { DAEGU_LINES } from "./collect-daegu-datapack-sources.mjs";
 import {
   collectDaeguAccessibility,
+  observedDaeguAccessibleToiletRows,
   parseDaeguAccessibilityCsv,
   runDaeguAccessibilityCollector,
 } from "./collect-daegu-accessibility.mjs";
@@ -254,4 +255,35 @@ defineSourceCollectionRetryTests({
       await rm(dir, { recursive: true, force: true });
     }
   },
+});
+
+test("observedDaeguAccessibleToiletRows는 보존 원문 CSV의 장애인화장실(개소)을 해시 검증 뒤 추출하고 변조를 fail closed한다", async () => {
+  const facilitiesBytes = await readFile(FIXTURE_CSV);
+  const topologySnapshots = await loadTopologySnapshots();
+  const snapshot = collectDaeguAccessibility({
+    facilitiesBytes,
+    topologySnapshots,
+    now: new Date("2026-07-24T01:00:00.000Z"),
+  });
+
+  const observed = observedDaeguAccessibleToiletRows(snapshot);
+  assert.equal(observed.length, 94);
+  assert.equal(observed.every((row) => Number.isInteger(row.accessible_toilet) && row.accessible_toilet >= 0), true);
+  assert.equal(observed.find(({ stationName }) => stationName === "설화명곡")?.accessible_toilet, 4);
+
+  assert.throws(
+    () => observedDaeguAccessibleToiletRows({ ...snapshot, rawSha256: "0".repeat(64) }),
+    /retained raw CSV hash mismatch/,
+  );
+
+  const missingColCsv = Buffer.from("호선,역명,휠체어리프트(대),엘리베이터(대),에스컬레이터(대)\n1,설화명곡,0,4,16\n", "utf8");
+  const missingColSha = createHash("sha256").update(missingColCsv).digest("hex");
+  assert.throws(
+    () => observedDaeguAccessibleToiletRows({
+      ...snapshot,
+      rawSha256: missingColSha,
+      rawSources: [{ datasetId: "15149872", rawSha256: missingColSha, bytesBase64: missingColCsv.toString("base64") }],
+    }),
+    /missing required column: 장애인화장실\(개소\)/,
+  );
 });

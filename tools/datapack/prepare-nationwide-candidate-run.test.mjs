@@ -20,7 +20,8 @@ import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { buildIncheonSnapshotLedgerRow, prepareIncheonDatapackSourceRegistration } from "./register-incheon-datapack-sources.mjs";
 import { validateLineage } from "./source-snapshot-policy.mjs";
 import { deriveTopology as deriveItxTopology, projectItxTopologyIntoCanonicalFixture } from "./apply-itx-topology-to-bundled-pack.mjs";
-import { admitOutOfStationTransferLinks, projectApprovedItxTopologyIntoBaseFixture, rematerializeIncheonAccessibilityIntoFixture, resolveIncheonAccessibilityRematerialization, resolveKricEscalatorSnapshot, withCapitalKricFacilities, officialTransferEndpointRecords, packOutOfStationTransferLinks, applyMeasuredTransferTimePrecedence, assertCandidateClockAfterRawStorage, prepareNationwideCandidate, resolveSeoulMeasuredTransferMetrics, formatPlatformInfo, gwangjuFacilityState, regionalFacilityTypeCounts, busanFacilityState, officialTransferMetricsByDirection, resolveBusanTransferMetrics, resolveMolitTransferSnapshot, resolveNationwideCandidateInputSnapshots } from "./prepare-nationwide-candidate-run.mjs";
+import { admitOutOfStationTransferLinks, projectApprovedItxTopologyIntoBaseFixture, rematerializeIncheonAccessibilityIntoFixture, resolveIncheonAccessibilityRematerialization, resolveKricEscalatorSnapshot, resolveSeoulAccessibilitySnapshot, withCapitalKricFacilities, withSeoulMetroAccessibilityElevators, officialTransferEndpointRecords, packOutOfStationTransferLinks, applyMeasuredTransferTimePrecedence, assertCandidateClockAfterRawStorage, prepareNationwideCandidate, resolveSeoulMeasuredTransferMetrics, formatPlatformInfo, gwangjuFacilityState, regionalFacilityTypeCounts, busanFacilityState, officialTransferMetricsByDirection, resolveBusanTransferMetrics, resolveMolitTransferSnapshot, resolveNationwideCandidateInputSnapshots } from "./prepare-nationwide-candidate-run.mjs";
+import { kricEscalatorDescription, kricEscalatorFloorLabel } from "./lib/kric-standard-facilities.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -3675,4 +3676,181 @@ test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology
     }),
     /does not match approved topology evidence/,
   );
+});
+
+test("kricEscalatorFloorLabel·kricEscalatorDescription은 공식 층·출입구·방향 필드를 정규화하고 미지 구분값은 fail closed한다", () => {
+  assert.equal(kricEscalatorFloorLabel("지상", 1), "1F");
+  assert.equal(kricEscalatorFloorLabel("지하", 2), "B2");
+  assert.equal(kricEscalatorFloorLabel("지하", 1.5), "B1.5");
+  assert.equal(kricEscalatorFloorLabel("1", "3"), "3F");
+  assert.equal(kricEscalatorFloorLabel("2", "1"), "B1");
+  assert.equal(kricEscalatorFloorLabel("지하", null), "");
+  assert.equal(kricEscalatorFloorLabel(null, 1), "");
+  assert.throws(() => kricEscalatorFloorLabel("옥상", 1), /unknown KRIC escalator ground division name: 옥상/);
+
+  assert.equal(kricEscalatorDescription({ dtlLoc: "3번 출구 측", exitNo: "3", updnDvNm: "상행" }), "3번 출구 측");
+  assert.equal(kricEscalatorDescription({ dtlLoc: null, exitNo: "4", updnDvNm: "하행" }), "4번 출입구 하행");
+  assert.equal(kricEscalatorDescription({ dtlLoc: "", exitNo: "", updnDvNm: "" }), "");
+});
+
+test("withSeoulMetroAccessibilityElevators는 KRIC·인천 미커버 서울교통공사 역만 승강기 행을 추가하고 매칭 실패·중복을 거부한다", () => {
+  const pack = {
+    stations: [
+      { id: "st-l1", nameKo: "동대문", nameSub: "" },
+      { id: "st-l2", nameKo: "시청", nameSub: "" },
+      { id: "st-l7-isu", nameKo: "총신대입구", nameSub: "이수" },
+    ],
+    stationLines: [
+      { stationId: "st-l1", lineId: "line-472a81add377" },
+      { stationId: "st-l2", lineId: "seoul-2" },
+      { stationId: "st-l7-isu", lineId: "line-15b3b8a93259" },
+    ],
+    facilities: [],
+    stationFacilityEvidence: [
+      {
+        stationId: "st-l2",
+        lineId: "seoul-2",
+        facilityType: "ELEVATOR",
+        evidenceKind: "EXISTS",
+        sourceId: "kric-station-convenience-standard",
+      },
+    ],
+  };
+  const snapshot = {
+    sourceId: "seoul-metro-accessibility",
+    snapshotId: "seoul-metro-accessibility-20261226T163516723Z",
+    capturedAt: "2026-12-26T16:35:16.723Z",
+    observedAt: "2026-12-26T16:35:16.723Z",
+    stations: [
+      {
+        stationName: "동대문",
+        lineName: "1호선",
+        facilities: [
+          { operational: true, pathDescription: "6번 출입구" },
+          { operational: true, pathDescription: "6번 출입구" },
+        ],
+      },
+      {
+        stationName: "시청",
+        lineName: "2호선",
+        facilities: [{ operational: true, pathDescription: "1번 출입구" }],
+      },
+      {
+        stationName: "이수",
+        lineName: "7호선",
+        facilities: [{ operational: true, pathDescription: "11번 출입구" }],
+      },
+    ],
+  };
+
+  const result = withSeoulMetroAccessibilityElevators({ pack, snapshot });
+  const seoulFacs = result.facilities.filter(({ sourceId }) => sourceId === "seoul-metro-accessibility");
+  assert.equal(seoulFacs.length, 3, "KRIC가 이미 커버한 시청 2호선은 건너뛰고 동대문 2대(동일 설명 구분)·이수 1대만 싣는다");
+  assert.equal(new Set(seoulFacs.map(({ id }) => id)).size, 3);
+  assert.equal(seoulFacs.some(({ stationId }) => stationId === "st-l2"), false);
+  assert.equal(seoulFacs.some(({ stationId, lineId }) => stationId === "st-l7-isu" && lineId === "line-15b3b8a93259"), true);
+  assert.equal(
+    result.stationFacilityEvidence.filter(({ sourceId }) => sourceId === "seoul-metro-accessibility").length,
+    2,
+  );
+
+  assert.throws(
+    () => withSeoulMetroAccessibilityElevators({
+      pack,
+      snapshot: { ...snapshot, stations: [{ stationName: "없는역", lineName: "1호선", facilities: [] }] },
+    }),
+    /canonical station missing/,
+  );
+  assert.throws(
+    () => withSeoulMetroAccessibilityElevators({
+      pack,
+      snapshot: { ...snapshot, stations: [{ stationName: "동대문", lineName: "9호선", facilities: [] }] },
+    }),
+    /unsupported lineName/,
+  );
+});
+
+test("resolveSeoulAccessibilitySnapshot은 fan-in·원장 head·해시·만료·승인 상태를 fail closed 검증한다", async () => {
+  const [fanIn, sourceSnapshots, sourceInventory] = await Promise.all([
+    candidatePinnedJson(pinnedRead, "tools/datapack/release/current-five-region-source-fan-in.json"),
+    candidatePinnedJson(pinnedRead, "tools/datapack/release/source-snapshots.json"),
+    candidatePinnedJson(pinnedRead, "tools/datapack/source-inventory.json"),
+  ]);
+  const resolved = await resolveSeoulAccessibilitySnapshot({
+    repositoryRoot: root,
+    sourceInventory,
+    sourceSnapshots,
+    fanIn,
+    read: pinnedRead,
+  });
+  assert.equal(resolved.snapshot.sourceId, "seoul-metro-accessibility");
+  assert.equal(resolved.snapshot.stations.length, 273);
+
+  const expiredFanIn = structuredClone(fanIn);
+  expiredFanIn.selectedSources.find(({ sourceId }) => sourceId === "seoul-metro-accessibility").freshnessExpiresAt = fanIn.evaluatedAt;
+  await assert.rejects(
+    resolveSeoulAccessibilitySnapshot({ repositoryRoot: root, sourceInventory, sourceSnapshots, fanIn: expiredFanIn, read: pinnedRead }),
+    /expired for seoul-metro-accessibility/,
+  );
+
+  const tamperedRead = async (relative) => (
+    relative.includes("seoul-metro-accessibility-")
+      ? Buffer.from(JSON.stringify({ ...resolved.snapshot, contentSha256: "0".repeat(64) }))
+      : pinnedRead(relative)
+  );
+  await assert.rejects(
+    resolveSeoulAccessibilitySnapshot({ repositoryRoot: root, sourceInventory, sourceSnapshots, fanIn, read: tamperedRead }),
+    /raw binding mismatch for seoul-metro-accessibility/,
+  );
+});
+
+test("전국 후보 변환은 부산 화장실·대구 장애인화장실·서울교통공사 1/3/7/8호선 승강기·KRIC 에스컬레이터 층 정보를 공식 원천에서 반영한다", async () => {
+  const { finalPack } = await prepareNationwideCandidate({
+    readRepositoryFile: pinnedRead,
+    requestedBy: "data-operator-lead",
+    approvedBy: "data-release-authority",
+    releaseSequence: 122,
+  });
+
+  // 1. 부산 공식 화장실: 112 역-노선(연산1 null·수영3 0 제외), 108역, 게이트 내/외 오탐 키워드 없음
+  const busanToilets = finalPack.facilities.filter(
+    ({ sourceId, type }) => sourceId === "busan-transportation-accessibility" && type === "TOILET",
+  );
+  assert.equal(busanToilets.length, 112);
+  assert.equal(new Set(busanToilets.map(({ stationId }) => stationId)).size, 108);
+  assert.equal(busanToilets.every(({ installationStatus }) => installationStatus === "INSTALLED"), true);
+  assert.equal(busanToilets.some(({ description }) => /개찰구\s*(안|밖|내|외)|운임구역|게이트/.test(description)), false);
+
+  // 2. 대구 공식 장애인화장실: 94 역-노선(91역)
+  const daeguAccessibleToilets = finalPack.facilities.filter(
+    ({ sourceId, type }) => sourceId === "daegu-transportation-accessibility" && type === "ACCESSIBLE_TOILET",
+  );
+  assert.equal(daeguAccessibleToilets.length, 94);
+  assert.equal(new Set(daeguAccessibleToilets.map(({ stationId }) => stationId)).size, 91);
+
+  // 3. 서울교통공사 승강기: 미커버 1·3·7·8호선 103 역-노선, 327대, 7호선은 서울+인천 합집합 53/53 100%
+  const seoulElevators = finalPack.facilities.filter(
+    ({ sourceId, type }) => sourceId === "seoul-metro-accessibility" && type === "ELEVATOR",
+  );
+  assert.equal(seoulElevators.length, 327);
+  assert.deepEqual(
+    [...new Set(seoulElevators.map(({ lineId }) => lineId))].sort(),
+    ["line-15b3b8a93259", "line-2b2d9eaa53d0", "line-41a8c75ec9d8", "line-472a81add377"],
+  );
+  const line7Stations = new Set(finalPack.stationLines.filter(({ lineId }) => lineId === "line-15b3b8a93259").map(({ stationId }) => stationId));
+  const line7Covered = new Set(
+    finalPack.facilities
+      .filter(({ type, installationStatus, stationId }) => type === "ELEVATOR" && installationStatus === "INSTALLED" && line7Stations.has(stationId))
+      .map(({ stationId }) => stationId),
+  );
+  assert.equal(line7Covered.size, line7Stations.size);
+
+  // 4. KRIC 에스컬레이터 층·설명 채움 (빈 설명 0건, floorFrom/floorTo 공식 값 반영)
+  const kricEscalators = finalPack.facilities.filter(
+    ({ sourceId, type }) => sourceId === "kric-station-escalator-detailed" && type === "ESCALATOR",
+  );
+  assert.equal(kricEscalators.length, 1492);
+  assert.equal(kricEscalators.filter(({ description }) => !description || description.trim() === "").length, 0);
+  assert.ok(kricEscalators.filter(({ floorFrom }) => floorFrom !== "").length >= 1480);
+  assert.ok(kricEscalators.filter(({ floorTo }) => floorTo !== "").length >= 1480);
 });

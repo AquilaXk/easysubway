@@ -48,6 +48,7 @@ export {
   resolveKricEscalatorSnapshot,
   resolveMolitTransferSnapshot,
   resolveNationwideCandidateInputSnapshots,
+  resolveSeoulAccessibilitySnapshot,
   resolveSeoulMeasuredTransferMetrics,
 } from "./lib/nationwide-candidate-snapshots.mjs";
 export {
@@ -58,6 +59,7 @@ export {
   gwangjuFacilityState,
   regionalFacilityTypeCounts,
   withCapitalKricFacilities,
+  withSeoulMetroAccessibilityElevators,
 } from "./lib/nationwide-candidate-accessibility.mjs";
 export {
   admitOutOfStationTransferLinks,
@@ -315,7 +317,7 @@ export async function prepareNationwideCandidate({
     read, targets, fanIn, snapshots, basePackBytes, overridesBytes, baseFixture, pack,
     sourceInventory, freshnessPolicy, molitAdmission, molitTransferMeta, molitTransferFreshUntil,
     molitRows, seoulTransferHead, seoulTransferCapturedAt, inputSnapshots,
-    incheonTopology, incheonLine1, incheonLine2, incheonAccessibility, busanAccessibility, daeguAccessibility,
+    incheonTopology, incheonLine1, incheonLine2, incheonAccessibility, seoulAccessibility, busanAccessibility, daeguAccessibility,
     daejeonAccessibility, gwangjuAccessibility, transferMetrics, busanTransfer, kricConvenience,
     busanTimetable, daeguTimetable1, daeguTimetable2, daeguTimetable3, daejeonTimetable, daejeonRetainedRecords,
     gwangjuTimetable, gwangjuRetainedRecords, capitalTimetable, korailTimetable,
@@ -351,7 +353,7 @@ export async function prepareNationwideCandidate({
   const findRegionalStationId = createRegionalStationIdFinder(finalPack);
   integrateRegionalAndCapitalAccessibilityFacilities({
     finalPack, inputSnapshots, busanAccessibility, daeguAccessibility, daejeonAccessibility,
-    gwangjuAccessibility, kricConvenience, kricEscalator, findRegionalStationId,
+    gwangjuAccessibility, kricConvenience, kricEscalator, seoulAccessibility, findRegionalStationId,
   });
   await integrateDaeguStationExits({
     finalPack, sourceInventory, read, evaluatedAt: fanIn.evaluatedAt,

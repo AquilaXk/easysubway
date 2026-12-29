@@ -172,6 +172,65 @@ export function collectDaeguAccessibility({
   };
 }
 
+const ACCESSIBLE_TOILET_HEADER = "장애인화장실(개소)";
+
+/**
+ * 잠긴 대구 접근성 snapshot의 보존 원문 CSV(dataset 15149872)에서 공식 `장애인화장실(개소)` 열을
+ * 해시 검증 뒤 다시 파싱해 snapshot.rows 순서에 맞춰 돌려준다.
+ */
+export function observedDaeguAccessibleToiletRows(snapshot) {
+  const rows = snapshot?.rows;
+  const rawSource = snapshot?.rawSources?.find((entry) => entry?.datasetId === DATASET_ID);
+  if (!Array.isArray(rows) || rows.length === 0 || typeof rawSource?.bytesBase64 !== "string") {
+    throw new Error("Daegu accessibility retained raw CSV is required");
+  }
+  const bytes = Buffer.from(rawSource.bytesBase64, "base64");
+  const actualSha = sha256(bytes);
+  if (bytes.byteLength === 0 || actualSha !== rawSource.rawSha256 || actualSha !== snapshot.rawSha256) {
+    throw new Error("Daegu accessibility retained raw CSV hash mismatch");
+  }
+  const csvRows = parseCsv(decodeOfficialCsv(bytes));
+  if (csvRows.length < 2) throw new Error("Daegu accessibility retained raw CSV has no data rows");
+  const header = csvRows[0];
+  const lineIndex = header.indexOf("호선");
+  const nameIndex = header.indexOf("역명");
+  const accessibleToiletIndex = header.indexOf(ACCESSIBLE_TOILET_HEADER);
+  if (lineIndex < 0 || nameIndex < 0 || accessibleToiletIndex < 0) {
+    throw new Error(`Daegu accessibility retained raw CSV missing required column: ${ACCESSIBLE_TOILET_HEADER}`);
+  }
+  const countByLineAndName = new Map();
+  for (const [rowIndex, csvRow] of csvRows.slice(1).entries()) {
+    const lineNumber = Number(String(csvRow[lineIndex]).trim());
+    const config = LINE_BY_NUMBER[lineNumber];
+    if (!config) throw new Error(`Daegu accessibility unknown line in retained CSV: ${csvRow[lineIndex]}`);
+    const stationNameRaw = String(csvRow[nameIndex] ?? "").trim();
+    if (stationNameRaw.length === 0) {
+      throw new Error(`Daegu accessibility empty station name in retained CSV at row ${rowIndex + 2}`);
+    }
+    const countText = String(csvRow[accessibleToiletIndex] ?? "").trim();
+    if (!/^\d{1,4}$/.test(countText)) {
+      throw new Error(`Daegu accessibility invalid accessible_toilet at line ${lineNumber} ${stationNameRaw}: ${countText || "missing"}`);
+    }
+    const key = `${config.lineId}\0${normalizedStationName(stationNameRaw)}`;
+    if (countByLineAndName.has(key)) {
+      throw new Error(`Daegu accessibility duplicate station in retained CSV: ${key}`);
+    }
+    countByLineAndName.set(key, Number(countText));
+  }
+  return rows.map((row) => {
+    const key = `${row.lineId}\0${normalizedStationName(row.stationName)}`;
+    if (!countByLineAndName.has(key)) {
+      throw new Error(`Daegu accessibility retained CSV station missing: ${row.lineId}:${row.stationName}`);
+    }
+    return {
+      stationCode: row.stationCode,
+      stationName: row.stationName,
+      lineId: row.lineId,
+      accessible_toilet: countByLineAndName.get(key),
+    };
+  });
+}
+
 function validateTopologySnapshots(topologySnapshots) {
   if (!topologySnapshots || typeof topologySnapshots !== "object") {
     throw new Error("Daegu accessibility topology snapshots are required");

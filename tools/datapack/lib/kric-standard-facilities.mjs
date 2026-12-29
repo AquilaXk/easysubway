@@ -49,6 +49,8 @@ const KRIC_FACILITY_PROFILES = new Map([
     rowType: (row) => FACILITY_TYPES.get(row.gubun),
     providerCode: (row) => row.gubun,
     floorFrom: (row) => kricFloorLabel(row),
+    floorTo: () => "",
+    description: (row) => row.dtlLoc,
     validateRow: (row) => {
       if (!KRIC_FACILITY_CODES.has(row.gubun)) throw new Error(`unknown KRIC facility code: ${row.gubun}`);
     },
@@ -59,7 +61,9 @@ const KRIC_FACILITY_PROFILES = new Map([
     absenceCoveredTypes: Object.freeze(["ESCALATOR"]),
     rowType: () => "ESCALATOR",
     providerCode: () => "ES",
-    floorFrom: () => "",
+    floorFrom: (row) => kricEscalatorFloorLabel(row.grndDvNmFr, row.runStinFlorFr),
+    floorTo: (row) => kricEscalatorFloorLabel(row.grndDvNmTo, row.runStinFlorTo),
+    description: (row) => kricEscalatorDescription(row),
     validateRow: () => {},
   })],
 ]);
@@ -85,6 +89,8 @@ const KRIC_REGIONAL_WHEELCHAIR_LIFT_PROFILE = Object.freeze({
   rowType: (row) => (row.gubun === "WCLF" ? "WHEELCHAIR_LIFT" : undefined),
   providerCode: (row) => row.gubun,
   floorFrom: (row) => kricFloorLabel(row),
+  floorTo: () => "",
+  description: (row) => row.dtlLoc,
   validateRow: (row) => {
     if (!KRIC_FACILITY_CODES.has(row.gubun)) throw new Error(`unknown KRIC facility code: ${row.gubun}`);
   },
@@ -97,6 +103,8 @@ const KRIC_REGIONAL_ESCALATOR_IGNORED_PROFILE = Object.freeze({
   rowType: () => undefined,
   providerCode: () => "ES",
   floorFrom: () => "",
+  floorTo: () => "",
+  description: () => "",
   validateRow: () => {},
 });
 
@@ -125,6 +133,29 @@ export function kricFloorLabel(row) {
   if (String(row.grndDvCd) === "1") return `${row.stinFlor}F`;
   if (String(row.grndDvCd) === "2") return `B${row.stinFlor}`;
   throw new Error(`unknown KRIC ground division code: ${row.grndDvCd ?? "<missing>"}`);
+}
+
+export function kricEscalatorFloorLabel(divisionName, floor) {
+  if (floor === undefined || floor === null || floor === "") return "";
+  if (divisionName === undefined || divisionName === null || divisionName === "") return "";
+  const normalizedDivision = String(divisionName).trim();
+  const normalizedFloor = String(floor).trim();
+  if (normalizedDivision === "" || normalizedFloor === "") return "";
+  if (normalizedDivision === "지상" || normalizedDivision === "1") return `${normalizedFloor}F`;
+  if (normalizedDivision === "지하" || normalizedDivision === "2") return `B${normalizedFloor}`;
+  throw new Error(`unknown KRIC escalator ground division name: ${normalizedDivision}`);
+}
+
+export function kricEscalatorDescription(row) {
+  if (typeof row?.dtlLoc === "string" && row.dtlLoc.trim() !== "") return row.dtlLoc;
+  const parts = [];
+  if (typeof row?.exitNo === "string" && row.exitNo.trim() !== "") {
+    parts.push(`${row.exitNo.trim()}번 출입구`);
+  }
+  if (typeof row?.updnDvNm === "string" && row.updnDvNm.trim() !== "") {
+    parts.push(row.updnDvNm.trim());
+  }
+  return parts.join(" ");
 }
 
 export function validateKricStandardProviderRows(queries) {
@@ -198,7 +229,9 @@ function supportedQueryRows(profile, query) {
   return supportedRows.toSorted((left, right) => codepointCompare(left.providerRecordHash, right.providerRecordHash));
 }
 
-function kricFacilityRow({ snapshot, query, stationName, row, type, idTag, number, providerRecordHash, floorFrom, providerCode }) {
+function kricFacilityRow({
+  snapshot, query, stationName, row, type, idTag, number, providerRecordHash, floorFrom, floorTo = "", description = row.dtlLoc, providerCode,
+}) {
   const id = `facility-${query.stationId}-${type.toLowerCase()}-${idTag}-${providerRecordHash.slice(0, 16)}`;
   if (id.length > FACILITY_ID_MAX_LENGTH) throw new Error(`facility identity exceeds ${FACILITY_ID_MAX_LENGTH} characters: ${id}`);
   return {
@@ -208,7 +241,8 @@ function kricFacilityRow({ snapshot, query, stationName, row, type, idTag, numbe
     providerFacilityRef: `${query.railOprIsttCd}:${query.lnCd}:${query.stinCd}:${providerCode}:${providerRecordHash}`,
     providerRecordHash,
     floorFrom,
-    description: row.dtlLoc,
+    floorTo,
+    description,
     evidenceHash: hash({ snapshotId: snapshot.snapshotId, query: tuple(query), providerRecordHash }),
   };
 }
@@ -224,6 +258,8 @@ export function kricQueryFacilities({ snapshot, query, stationName, stationConte
     return kricFacilityRow({
       snapshot, query, stationName, row, type, idTag: profile.idTag, number, providerRecordHash,
       floorFrom: profile.floorFrom(row),
+      floorTo: profile.floorTo(row),
+      description: profile.description(row),
       providerCode: profile.providerCode(row),
     });
   });

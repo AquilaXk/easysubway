@@ -3,6 +3,7 @@
 import { canonicalJson } from "./manifest-validation.mjs";
 import { validateKricAccessibilitySnapshotIdentity } from "../collect-kric-accessibility-snapshots.mjs";
 import { observedBusanAccessibilityRows } from "../collect-busan-accessibility.mjs";
+import { observedDaeguAccessibleToiletRows } from "../collect-daegu-accessibility.mjs";
 import {
   KRIC_REGIONAL_WHEELCHAIR_LIFT_CUTOVER_CAPTURED_AT,
   KRIC_REGIONAL_WHEELCHAIR_LIFT_LINE_SCOPES,
@@ -226,7 +227,7 @@ export function withCapitalKricFacilities({ pack, snapshot }) {
     const stationName = stationNames.get(query.stationId);
     const observed = kricQueryFacilities({ snapshot, query, stationName, stationContexts });
     const convenienceFacilities = kricQueryConvenienceFacilities({ snapshot, query, stationName });
-    const rows = [...observed.facilities, ...convenienceFacilities].map(({ id, type, name, floorFrom, description, providerFacilityRef, providerRecordHash, evidenceHash }) => ({
+    const rows = [...observed.facilities, ...convenienceFacilities].map(({ id, type, name, floorFrom, floorTo, description, providerFacilityRef, providerRecordHash, evidenceHash }) => ({
       id,
       stationId: query.stationId,
       lineId: query.lineId,
@@ -235,7 +236,7 @@ export function withCapitalKricFacilities({ pack, snapshot }) {
       name,
       status: "UNKNOWN",
       floorFrom,
-      floorTo: "",
+      floorTo: floorTo ?? "",
       description,
       sourceId: snapshot.sourceId,
       sourceSnapshotId: snapshot.snapshotId,
@@ -387,13 +388,255 @@ function appendProviderRegionalAccessibility({
   }
 }
 
+const SEOUL_METRO_ACCESSIBILITY_SOURCE_ID = "seoul-metro-accessibility";
+const SEOUL_METRO_LINE_ID_BY_NAME = new Map([
+  ["1호선", "line-472a81add377"],
+  ["2호선", "seoul-2"],
+  ["3호선", "line-41a8c75ec9d8"],
+  ["4호선", "seoul-4"],
+  ["5호선", "line-80fc4d5350d4"],
+  ["6호선", "line-3f41718e0833"],
+  ["7호선", "line-15b3b8a93259"],
+  ["8호선", "line-2b2d9eaa53d0"],
+]);
+
+function normalizeSeoulMetroStationName(rawName) {
+  const base = String(rawName ?? "").split("(")[0].trim();
+  return base.endsWith("역") && base.length > 2 ? base.slice(0, -1) : base;
+}
+
+function buildSeoulMetroStationLookup(pack) {
+  const stationsById = new Map((pack.stations ?? []).map((station) => [station.id, station]));
+  const lookup = new Map();
+  const addKey = (lineId, name, stationId) => {
+    const trimmed = String(name ?? "").trim();
+    if (!trimmed) return;
+    const key = `${lineId}\0${trimmed}`;
+    const existing = lookup.get(key) ?? new Set();
+    existing.add(stationId);
+    lookup.set(key, existing);
+  };
+  for (const { stationId, lineId } of pack.stationLines ?? []) {
+    const station = stationsById.get(stationId);
+    if (!station) continue;
+    addKey(lineId, station.nameKo, stationId);
+    addKey(lineId, normalizeSeoulMetroStationName(station.nameKo), stationId);
+    if (station.nameSub) {
+      addKey(lineId, station.nameSub, stationId);
+      addKey(lineId, normalizeSeoulMetroStationName(station.nameSub), stationId);
+    }
+  }
+  return { lookup, stationsById };
+}
+
+function resolveSeoulMetroStationId(lookup, lineId, stationName) {
+  const candidates = [stationName, normalizeSeoulMetroStationName(stationName)];
+  for (const candidate of candidates) {
+    const matches = lookup.get(`${lineId}\0${String(candidate ?? "").trim()}`);
+    if (!matches || matches.size === 0) continue;
+    if (matches.size > 1) {
+      throw new Error(`Seoul Metro accessibility station match is ambiguous: ${lineId}:${stationName}`);
+    }
+    return [...matches][0];
+  }
+  throw new Error(`Seoul Metro accessibility canonical station missing: ${lineId}:${stationName}`);
+}
+
+// 서울교통공사 승인 스냅샷(1~8호선 273역) 중 KRIC·인천 원천이 아직 커버하지 않은 자사 역-노선(1·3·7·8호선)의
+// 승강기 설치 위치 행을 정적 시설·존재 증거로 싣는다. 실시간 고장·운행 상태는 별도 실시간 수집기가 덮는다.
+export function withSeoulMetroAccessibilityElevators({ pack, snapshot }) {
+  if (!snapshot || snapshot.sourceId !== SEOUL_METRO_ACCESSIBILITY_SOURCE_ID || !Array.isArray(snapshot.stations)) {
+    throw new Error("Seoul Metro accessibility snapshot is invalid");
+  }
+  const { lookup, stationsById } = buildSeoulMetroStationLookup(pack);
+  const existingElevatorKeys = new Set(
+    (pack.stationFacilityEvidence ?? [])
+      .filter((row) => row.facilityType === "ELEVATOR" && row.sourceId !== SEOUL_METRO_ACCESSIBILITY_SOURCE_ID)
+      .map((row) => `${row.stationId}\0${row.lineId}`),
+  );
+  const facilities = [];
+  const evidence = [];
+  const seenStationLines = new Set();
+
+  for (const entry of snapshot.stations) {
+    const lineId = SEOUL_METRO_LINE_ID_BY_NAME.get(entry.lineName);
+    if (!lineId) {
+      throw new Error(`Seoul Metro accessibility unsupported lineName: ${entry.lineName}`);
+    }
+    const stationId = resolveSeoulMetroStationId(lookup, lineId, entry.stationName);
+    const stationLineKey = `${stationId}\0${lineId}`;
+    if (seenStationLines.has(stationLineKey)) {
+      throw new Error(`Seoul Metro accessibility duplicate station-line: ${stationId}:${lineId}`);
+    }
+    seenStationLines.add(stationLineKey);
+    if (existingElevatorKeys.has(stationLineKey)) continue;
+
+    const rawFacilities = Array.isArray(entry.facilities) ? entry.facilities : [];
+    if (rawFacilities.length === 0) continue;
+    const stationName = stationsById.get(stationId)?.nameKo ?? entry.stationName;
+    const sorted = [...rawFacilities]
+      .map((item) => ({ pathDescription: String(item?.pathDescription ?? "").trim() }))
+      .sort((left, right) => codepointCompare(left.pathDescription, right.pathDescription));
+    const descriptionCounts = new Map();
+    const stationRows = [];
+    for (const [index, item] of sorted.entries()) {
+      const ordinal = (descriptionCounts.get(item.pathDescription) ?? 0) + 1;
+      descriptionCounts.set(item.pathDescription, ordinal);
+      const providerRecordHash = sha256(JSON.stringify({
+        lineName: entry.lineName,
+        stationName: entry.stationName,
+        pathDescription: item.pathDescription,
+        ordinal,
+      }));
+      const id = `facility-${stationId}-elevator-seoul-metro-${providerRecordHash.slice(0, 16)}`;
+      const evidenceHash = sha256(JSON.stringify({
+        snapshotId: snapshot.snapshotId,
+        stationId,
+        lineId,
+        providerRecordHash,
+      }));
+      stationRows.push({
+        id,
+        stationId,
+        lineId,
+        exitId: null,
+        type: "ELEVATOR",
+        name: `${stationName}역 ELEVATOR ${index + 1}`,
+        status: "UNKNOWN",
+        floorFrom: "",
+        floorTo: "",
+        description: item.pathDescription,
+        sourceId: SEOUL_METRO_ACCESSIBILITY_SOURCE_ID,
+        sourceSnapshotId: snapshot.snapshotId,
+        providerFacilityRef: `seoul-metro:${entry.lineName}:${entry.stationName}:EV:${providerRecordHash}`,
+        providerRecordHash,
+        provenanceKind: "OFFICIAL_SOURCE",
+        statusMeaning: "STATIC_LOCATION",
+        operationalStatus: "UNKNOWN",
+        installationStatus: "INSTALLED",
+        verifiedAt: snapshot.observedAt ?? snapshot.capturedAt,
+        retrievedAt: snapshot.capturedAt,
+        evidenceHash,
+        confidence: 100,
+        derivationKind: "OFFICIAL",
+        lastVerifiedAt: snapshot.observedAt ?? snapshot.capturedAt,
+      });
+    }
+    facilities.push(...stationRows);
+    const first = [...stationRows].sort((left, right) => codepointCompare(left.id, right.id))[0];
+    evidence.push({
+      stationId,
+      lineId,
+      facilityType: "ELEVATOR",
+      evidenceKind: "EXISTS",
+      sourceId: SEOUL_METRO_ACCESSIBILITY_SOURCE_ID,
+      sourceSnapshotId: snapshot.snapshotId,
+      providerRecordHash: first.providerRecordHash,
+      evidenceHash: first.evidenceHash,
+      provenanceKind: "OFFICIAL_SOURCE",
+      installationStatus: "INSTALLED",
+      operationalStatus: "UNKNOWN",
+      statusMeaning: "STATIC_LOCATION",
+      confidence: 100,
+      verifiedAt: first.verifiedAt,
+      retrievedAt: first.retrievedAt,
+      strictRouteEligible: false,
+      strictRouteEligibleReason: "OPERATION_STATUS_UNKNOWN",
+    });
+  }
+
+  const otherFacilities = (pack.facilities ?? []).filter(
+    (row) => !(row.sourceId === SEOUL_METRO_ACCESSIBILITY_SOURCE_ID && row.type === "ELEVATOR"),
+  );
+  const otherEvidence = (pack.stationFacilityEvidence ?? []).filter(
+    (row) => !(row.sourceId === SEOUL_METRO_ACCESSIBILITY_SOURCE_ID && row.facilityType === "ELEVATOR"),
+  );
+  const mergedFacilities = [...otherFacilities, ...facilities];
+  const ids = new Set();
+  for (const { id } of mergedFacilities) {
+    if (ids.has(id)) throw new Error(`facility identity collision: ${id}`);
+    ids.add(id);
+  }
+  const claimed = new Set(evidence.map(facilityEvidenceKey));
+  return {
+    facilities: mergedFacilities,
+    stationFacilityEvidence: [...supersedeFacilityEvidence(otherEvidence, claimed, SEOUL_METRO_ACCESSIBILITY_SOURCE_ID), ...evidence],
+  };
+}
+
+function appendRegionalConvenienceFacility({
+  regionalFacilities,
+  regionalEvidence,
+  stationId,
+  stationName,
+  lineId,
+  stationCode,
+  providerSlug,
+  sourceId,
+  snapshotId,
+  capturedAt,
+  rowsSha256,
+  type,
+  slug,
+  labelKo,
+  description,
+  providerRecordHash,
+}) {
+  regionalFacilities.push({
+    id: `facility-${providerSlug}-${stationCode}-${slug}`,
+    stationId,
+    lineId,
+    exitId: null,
+    type,
+    name: `${stationName}역 ${labelKo} 설치 정보`,
+    status: "UNKNOWN",
+    floorFrom: "",
+    floorTo: "",
+    description,
+    sourceId,
+    sourceSnapshotId: snapshotId,
+    providerFacilityRef: `${providerSlug}-accessibility-${stationCode}-${slug}`,
+    providerRecordHash,
+    provenanceKind: "OFFICIAL_SOURCE",
+    statusMeaning: "STATIC_LOCATION",
+    operationalStatus: "UNKNOWN",
+    installationStatus: "INSTALLED",
+    verifiedAt: capturedAt,
+    retrievedAt: capturedAt,
+    evidenceHash: rowsSha256,
+    confidence: 80,
+    derivationKind: "OFFICIAL",
+    lastVerifiedAt: capturedAt,
+  });
+  regionalEvidence.push({
+    stationId,
+    lineId,
+    facilityType: type,
+    evidenceKind: "EXISTS",
+    sourceId,
+    sourceSnapshotId: snapshotId,
+    providerRecordHash,
+    evidenceHash: rowsSha256,
+    provenanceKind: "OFFICIAL_SOURCE",
+    installationStatus: "INSTALLED",
+    operationalStatus: "UNKNOWN",
+    statusMeaning: "STATIC_LOCATION",
+    confidence: 80,
+    verifiedAt: capturedAt,
+    retrievedAt: capturedAt,
+    strictRouteEligible: false,
+    strictRouteEligibleReason: "OPERATION_STATUS_UNKNOWN",
+  });
+}
+
 export function integrateRegionalAndCapitalAccessibilityFacilities({
   finalPack, inputSnapshots, busanAccessibility, daeguAccessibility, daejeonAccessibility,
-  gwangjuAccessibility, kricConvenience, kricEscalator, findRegionalStationId,
+  gwangjuAccessibility, kricConvenience, kricEscalator, seoulAccessibility, findRegionalStationId,
 }) {
   const regionalFacilities = [];
   const regionalEvidence = [];
   const busanObservedRows = observedBusanAccessibilityRows(busanAccessibility);
+  const daeguAccessibleToiletRows = observedDaeguAccessibleToiletRows(daeguAccessibility);
 
   // 1. Busan — count는 잠긴 snapshot의 보존 원문에 명시된 값만 쓴다(빈 필드는 미관측).
   appendProviderRegionalAccessibility({
@@ -412,6 +655,39 @@ export function integrateRegionalAndCapitalAccessibilityFacilities({
       wl_i: row.wl_i, wl_o: row.wl_o, el_i: row.el_i, el_o: row.el_o, es: row.es,
     }),
   });
+  // 부산 공식 API 원문(toilet·toilet_gubun)에서 설치 확인된(count > 0) 화장실만 정적 편의시설로 싣는다.
+  for (const [rowIndex, row] of busanAccessibility.rows.entries()) {
+    const observed = busanObservedRows[rowIndex];
+    if (!Number.isInteger(observed.toilet) || observed.toilet <= 0) continue;
+    const stationId = findRegionalStationId(row.lineId, row.stationName);
+    const stationName = finalPack.stations.find((s) => s.id === stationId)?.nameKo ?? row.stationName;
+    const gubunLabel = observed.toilet_gubun === "분리" ? "남녀 분리" : observed.toilet_gubun === "공용" ? "남녀 공용" : "";
+    const countLabel = gubunLabel ? `화장실 ${observed.toilet}개소(${gubunLabel})` : `화장실 ${observed.toilet}개소`;
+    appendRegionalConvenienceFacility({
+      regionalFacilities,
+      regionalEvidence,
+      stationId,
+      stationName,
+      lineId: row.lineId,
+      stationCode: row.stationCode,
+      providerSlug: "busan",
+      sourceId: "busan-transportation-accessibility",
+      snapshotId: inputSnapshots.busanAccessibility.snapshotId,
+      capturedAt: busanAccessibility.capturedAt,
+      rowsSha256: busanAccessibility.rowsSha256,
+      type: "TOILET",
+      slug: "toilet",
+      labelKo: "화장실",
+      description: `부산교통공사 편의시설 API 기준 ${countLabel} 설치 정보이며 실시간 운행 상태가 아닙니다.`,
+      providerRecordHash: sha256(JSON.stringify({
+        stationCode: row.stationCode,
+        lineId: row.lineId,
+        type: "TOILET",
+        count: observed.toilet,
+        toilet_gubun: observed.toilet_gubun,
+      })),
+    });
+  }
 
   // 2. Daegu, 3. Daejeon, 4. Gwangju
   for (const [providerSlug, sourceId, snapshotId, snapshot, descriptionPrefix] of [
@@ -424,6 +700,36 @@ export function integrateRegionalAndCapitalAccessibilityFacilities({
       providerSlug, sourceId, snapshotId, snapshot, descriptionPrefix,
     });
   }
+  // 대구 공식 CSV 원문(dataset 15149872, 장애인화장실(개소))에서 설치 확인된(count > 0) 장애인화장실만 싣는다.
+  for (const [rowIndex, row] of daeguAccessibility.rows.entries()) {
+    const count = daeguAccessibleToiletRows[rowIndex].accessible_toilet;
+    if (!Number.isInteger(count) || count <= 0) continue;
+    const stationId = findRegionalStationId(row.lineId, row.stationName);
+    const stationName = finalPack.stations.find((s) => s.id === stationId)?.nameKo ?? row.stationName;
+    appendRegionalConvenienceFacility({
+      regionalFacilities,
+      regionalEvidence,
+      stationId,
+      stationName,
+      lineId: row.lineId,
+      stationCode: row.stationCode,
+      providerSlug: "daegu",
+      sourceId: "daegu-transportation-accessibility",
+      snapshotId: inputSnapshots.daeguAccessibility.snapshotId,
+      capturedAt: daeguAccessibility.capturedAt,
+      rowsSha256: daeguAccessibility.rowsSha256,
+      type: "ACCESSIBLE_TOILET",
+      slug: "accessible-toilet",
+      labelKo: "장애인화장실",
+      description: `대구교통공사 역사별 장애인 편의시설 현황 기준 장애인화장실 ${count}개소 설치 정보이며 실시간 운행 상태가 아닙니다.`,
+      providerRecordHash: sha256(JSON.stringify({
+        stationCode: row.stationCode,
+        lineId: row.lineId,
+        type: "ACCESSIBLE_TOILET",
+        count,
+      })),
+    });
+  }
 
   finalPack.facilities.push(...regionalFacilities);
   finalPack.stationFacilityEvidence.push(...regionalEvidence);
@@ -432,6 +738,7 @@ export function integrateRegionalAndCapitalAccessibilityFacilities({
   }));
   // #3036: 표준이 남긴 에스컬레이터 원천 밖 UNKNOWN 칸을 에스컬레이터 원천 증거로 바꾼다(등록 전이면 표준의 칸 그대로다).
   if (kricEscalator) Object.assign(finalPack, withCapitalKricFacilities({ pack: finalPack, snapshot: kricEscalator.snapshot }));
+  if (seoulAccessibility) Object.assign(finalPack, withSeoulMetroAccessibilityElevators({ pack: finalPack, snapshot: seoulAccessibility }));
 }
 
 export function expandNationwideCarDoorHints({ finalPack, kricConvenience }) {

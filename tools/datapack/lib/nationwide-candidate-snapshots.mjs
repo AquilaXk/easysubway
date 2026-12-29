@@ -1,7 +1,7 @@
 // 전국 후보 실행 입력 스냅샷 해석·신선도·시계 검증·원천 로더.
 
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipWithLimit } from "./bounded-zlib.mjs";
 import { canonicalJson } from "./manifest-validation.mjs";
@@ -476,6 +476,62 @@ export async function resolveSeoulMeasuredTransferMetrics({ sourceInventory, sou
 // 첫 등록 전(inventory 항목이 없거나 accessibilityAdmissionEvidence가 없음)에는 후보 입력이 아니다. 이때 원장 행이 있으면 상태가 어긋난 것이다.
 // 등록된 뒤에는 증거가 원장 head이고, snapshot 바이트가 증거·원장 영수증과 같고, 정책으로 유도한 신선도가 원장과 같고 후보 시계 이후이며,
 // 인용 원문 저장이 후보 시계 이전이고, 약관 해시가 inventory license 레코드 hash일 때만 쓴다.
+export const SEOUL_ACCESSIBILITY_SOURCE_ID = "seoul-metro-accessibility";
+
+// 서울교통공사 승강기 운행상황(seoul-metro-accessibility)은 fan-in 선택 원천(1~8호선 자사 구간 273역)이다.
+// 직전 후보 입력 매니페스트(seq252)에 아직 등재되지 않았더라도 fan-in·원장 head의 rawSha256·contentSha256으로
+// 불변 스냅샷 바이트를 대조한다(ITX 원천과 동일한 Fail-Closed 경로).
+export async function resolveSeoulAccessibilitySnapshot({
+  repositoryRoot, sourceInventory, sourceSnapshots, fanIn, read,
+}) {
+  const head = fanInHead(fanIn, SEOUL_ACCESSIBILITY_SOURCE_ID);
+  const ledgerHead = terminalHead(SEOUL_ACCESSIBILITY_SOURCE_ID, sourceSnapshots);
+  if (head.snapshotId !== ledgerHead.snapshotId) {
+    throw new Error(`nationwide candidate input fan-in selection does not match ledger head for ${SEOUL_ACCESSIBILITY_SOURCE_ID}`);
+  }
+  const evaluatedAt = Date.parse(requiredInstant(fanIn.evaluatedAt, "Seoul accessibility evaluatedAt"));
+  const freshUntil = Date.parse(head.freshnessExpiresAt);
+  if (!Number.isFinite(freshUntil) || freshUntil <= evaluatedAt) {
+    throw new Error(`nationwide candidate input is expired for ${SEOUL_ACCESSIBILITY_SOURCE_ID}`);
+  }
+  const source = exactInventorySource(sourceInventory, SEOUL_ACCESSIBILITY_SOURCE_ID);
+  if (source.productionUseAllowed !== true || source.capabilities?.facility?.productionUseAllowed !== true) {
+    throw new Error(`nationwide candidate ${SEOUL_ACCESSIBILITY_SOURCE_ID} is not admitted for production facility use`);
+  }
+  const snapshotPath = `tools/datapack/sources/${head.snapshotId}.json`;
+  let bytes;
+  try {
+    bytes = await read(snapshotPath);
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("CANDIDATE_INPUT_NOT_PINNED") || typeof repositoryRoot !== "string") {
+      throw error;
+    }
+    const fullPath = path.join(repositoryRoot, snapshotPath);
+    const stat = await lstat(fullPath);
+    if (!stat.isFile()) {
+      throw new Error(`nationwide candidate ${SEOUL_ACCESSIBILITY_SOURCE_ID} snapshot must be a regular file`);
+    }
+    bytes = await readFile(fullPath);
+  }
+  let snapshot;
+  try {
+    snapshot = JSON.parse(bytes);
+  } catch {
+    throw new Error(`nationwide candidate input is invalid JSON for ${SEOUL_ACCESSIBILITY_SOURCE_ID}`);
+  }
+  const expectedRawShas = [ledgerHead.rawSha256, ledgerHead.rawReceipt?.snapshotRawSha256].filter(Boolean);
+  const expectedFileSha = ledgerHead.rawReceipt?.snapshotFileSha256;
+  if (snapshot?.sourceId !== SEOUL_ACCESSIBILITY_SOURCE_ID
+    || snapshot.snapshotId !== head.snapshotId
+    || !expectedRawShas.includes(snapshot.rawSha256)
+    || snapshot.contentSha256 !== head.contentSha256
+    || (typeof expectedFileSha === "string" && sha256(bytes) !== expectedFileSha)
+    || !Array.isArray(snapshot.stations)) {
+    throw new Error(`nationwide candidate input raw binding mismatch for ${SEOUL_ACCESSIBILITY_SOURCE_ID}`);
+  }
+  return { snapshot, snapshotId: head.snapshotId, path: snapshotPath, freshnessExpiresAt: head.freshnessExpiresAt };
+}
+
 export async function resolveKricEscalatorSnapshot({ sourceInventory, sourceSnapshots, freshnessPolicy, evaluatedAt, read }) {
   const sources = (Array.isArray(sourceInventory?.sources) ? sourceInventory.sources : []).filter(({ id }) => id === KRIC_ESCALATOR_SOURCE_ID);
   if (sources.length > 1) throw new Error("nationwide candidate input inventory source missing or ambiguous for kric-station-escalator-detailed");
@@ -674,6 +730,9 @@ export async function loadNationwideCandidateInputs({ repositoryRoot, readReposi
   const incheonAccessibility = await resolveIncheonAccessibilityRematerialization({
     pack, fanIn, sourceInventory, snapshots, read,
   });
+  const seoulAccessibility = await resolveSeoulAccessibilitySnapshot({
+    repositoryRoot, sourceInventory, sourceSnapshots: snapshots, fanIn, read,
+  });
 
   return {
     read,
@@ -697,6 +756,7 @@ export async function loadNationwideCandidateInputs({ repositoryRoot, readReposi
     incheonLine1: inputJson("incheonLine1"),
     incheonLine2: inputJson("incheonLine2"),
     incheonAccessibility,
+    seoulAccessibility: seoulAccessibility.snapshot,
     busanAccessibility: inputJson("busanAccessibility"),
     daeguAccessibility: inputJson("daeguAccessibility"),
     daejeonAccessibility: inputJson("daejeonAccessibility"),
