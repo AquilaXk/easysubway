@@ -17,14 +17,13 @@ const LICENSE_DIRECTORIES = [
   "apps/mobile/assets/icons/tabler",
 ];
 
-// 자체 제작 또는 별도 출처가 아직 확정되지 않아 Tabler 유래로 분류하지 않은 모바일 아이콘.
-// 새 아이콘을 추가하거나 Tabler 자산을 바꿀 때 이 목록과 고지 문서의 파일 목록을 함께 갱신한다.
+// 자체 제작으로 외부 오픈소스 유래가 아닌 모바일 아이콘.
+// 새 아이콘을 추가하거나 제3자 자산을 바꿀 때 이 목록과 고지 문서의 파일 목록을 함께 갱신한다.
 const SELF_DRAWN_MOBILE_ICONS = [
   "charge",
   "culture_space",
   "diabled_toilet",
   "elevator",
-  "journey_subway_front",
   "kiosk",
   "meeting_point",
   "nursing",
@@ -42,6 +41,11 @@ const SELF_DRAWN_MOBILE_ICONS = [
   "wheelchair_lift_accessible",
 ];
 
+// Tabler 외 제3자 오픈소스 유래 모바일 아이콘(개별 고지 섹션과 REQUIRED_REFERENCED_PATHS로 검증).
+const OTHER_NOTICED_MOBILE_ICONS = [
+  "journey_subway_front",
+];
+
 const REQUIRED_REFERENCED_PATHS = [
   "backend/src/main/resources/static/css/admin-data.css",
   "backend/src/main/resources/static/css/operator-v3.css",
@@ -49,6 +53,7 @@ const REQUIRED_REFERENCED_PATHS = [
   "backend/src/main/resources/static/icons/tabler-symbols.svg",
   "apps/mobile/lib/core/ui/app_svg_icon.dart",
   "apps/mobile/lib/features/network_map/domain/flatbush_spatial_index.dart",
+  "apps/mobile/assets/icons/journey_subway_front.svg",
   "apps/mobile/assets/illustrations/empty_recent_search_warning.png",
   "apps/mobile/lib/main.dart",
   "apps/mobile/test/app_dependencies_test.dart",
@@ -60,6 +65,10 @@ const REQUIRED_REFERENCED_PATHS = [
   "tools/route-map/fonts/Pretendard-Bold.otf",
   "tools/route-map/fonts/Pretendard-ExtraBold.otf",
   "tools/route-map/fonts/Pretendard-Black.otf",
+  "tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg",
+  "tools/route-map/route-map-defs/svg-sources/easy-subway-busan-v3.svg",
+  "tools/route-map/fixtures/geometry-fixture.svg",
+  "tools/ci/flutter-patches/3.44.0-ios-simulator-log-stream-ready.patch",
   "apps/mobile/test/assets/fonts/NanumGothic-Regular.ttf",
 ];
 
@@ -141,7 +150,8 @@ export function checkThirdPartyNotices({ root = defaultRoot, noticesText = null 
     failures.push("mobile Tabler icon asset list contains duplicates");
   }
   const selfDrawn = new Set(SELF_DRAWN_MOBILE_ICONS);
-  const expectedListed = actualMobileIcons.filter((name) => !selfDrawn.has(name));
+  const otherNoticed = new Set(OTHER_NOTICED_MOBILE_ICONS);
+  const expectedListed = actualMobileIcons.filter((name) => !selfDrawn.has(name) && !otherNoticed.has(name));
   for (const name of listedMobileIcons) {
     if (!actualMobileIcons.includes(name)) {
       failures.push(`mobile Tabler icon asset missing: apps/mobile/assets/icons/${name}.svg`);
@@ -152,10 +162,66 @@ export function checkThirdPartyNotices({ root = defaultRoot, noticesText = null 
       failures.push(`mobile Tabler icon asset missing from THIRD_PARTY_NOTICES.md: ${name}.svg`);
     }
   }
+  for (const name of otherNoticed) {
+    if (!actualMobileIcons.includes(name)) {
+      failures.push(`other noticed mobile icon asset missing: apps/mobile/assets/icons/${name}.svg`);
+    }
+    const assetPath = `apps/mobile/assets/icons/${name}.svg`;
+    if (!documentedPaths.has(assetPath)) {
+      failures.push(`other noticed mobile icon asset missing from THIRD_PARTY_NOTICES.md: ${assetPath}`);
+    }
+  }
   for (const name of actualMobileIcons) {
-    if (!listedMobileIcons.includes(name) && !selfDrawn.has(name)) {
+    if (!listedMobileIcons.includes(name) && !selfDrawn.has(name) && !otherNoticed.has(name)) {
       failures.push(`unclassified mobile icon asset: ${name}.svg`);
     }
+  }
+
+  if (!notices.includes("Material Design Icons")) {
+    failures.push("Material Design Icons notice missing from THIRD_PARTY_NOTICES.md");
+  }
+
+  const svgSourcesRoot = path.join(root, "tools/route-map/route-map-defs/svg-sources");
+  const embeddedIconSources = new Set();
+  if (existsSync(svgSourcesRoot)) {
+    for (const entry of readdirSync(svgSourcesRoot).sort(codepointCompare)) {
+      if (!entry.endsWith(".svg")) continue;
+      const relativePath = path.posix.join("tools/route-map/route-map-defs/svg-sources", entry);
+      const svgText = readFileSync(path.join(svgSourcesRoot, entry), "utf8");
+      const matches = [...svgText.matchAll(/data-icon-source="([^"]+)"/gu)];
+      if (matches.length === 0) continue;
+      if (!documentedPaths.has(relativePath)) {
+        failures.push(`route-map SVG with embedded third-party icon missing from THIRD_PARTY_NOTICES.md: ${relativePath}`);
+      }
+      for (const match of matches) {
+        embeddedIconSources.add(match[1]);
+      }
+    }
+  }
+  for (const source of [...embeddedIconSources].sort(codepointCompare)) {
+    if (source.startsWith("Bootstrap Icons ")) {
+      if (!notices.includes("Bootstrap Icons") || !notices.includes("Copyright (c) 2019-2024 The Bootstrap Authors")) {
+        failures.push(`Bootstrap Icons notice missing from THIRD_PARTY_NOTICES.md for: ${source}`);
+      }
+    } else if (!notices.includes(source)) {
+      failures.push(`embedded route-map icon source missing from THIRD_PARTY_NOTICES.md: ${source}`);
+    }
+  }
+
+  const flutterPatchesRoot = path.join(root, "tools/ci/flutter-patches");
+  let checkedFlutterPatches = 0;
+  if (existsSync(flutterPatchesRoot)) {
+    for (const entry of readdirSync(flutterPatchesRoot).sort(codepointCompare)) {
+      if (!entry.endsWith(".patch")) continue;
+      checkedFlutterPatches += 1;
+      const relativePath = path.posix.join("tools/ci/flutter-patches", entry);
+      if (!documentedPaths.has(relativePath)) {
+        failures.push(`Flutter patch missing from THIRD_PARTY_NOTICES.md: ${relativePath}`);
+      }
+    }
+  }
+  if (checkedFlutterPatches > 0 && !notices.includes("Copyright 2014 The Flutter Authors. All rights reserved.")) {
+    failures.push("Flutter SDK BSD-3-Clause notice missing from THIRD_PARTY_NOTICES.md");
   }
 
   const pubspecLock = readFileSync(path.join(root, "apps/mobile/pubspec.lock"), "utf8");
@@ -186,7 +252,10 @@ export function checkThirdPartyNotices({ root = defaultRoot, noticesText = null 
   return {
     checkedLicenseFiles: licenseFiles.length,
     tablerMobileIcons: listedMobileIcons.length,
-    selfDrawnMobileIcons: actualMobileIcons.length - listedMobileIcons.length,
+    otherNoticedMobileIcons: actualMobileIcons.filter((name) => otherNoticed.has(name)).length,
+    selfDrawnMobileIcons: actualMobileIcons.filter((name) => selfDrawn.has(name)).length,
+    embeddedSvgIconSources: [...embeddedIconSources].sort(codepointCompare),
+    flutterPatches: checkedFlutterPatches,
     vectorGraphicsVersions: lockedVersions,
   };
 }

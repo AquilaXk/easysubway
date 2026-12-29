@@ -786,6 +786,86 @@ SOFTWARE.
 
 ---
 
+## 13. Bootstrap Icons (`twbs/icons`) (`MIT License`)
+
+- **Upstream**: https://github.com/twbs/icons (`icons/airplane-fill.svg`)
+- **License**: MIT License
+- **Copyright**: Copyright (c) 2019-2024 The Bootstrap Authors
+- **Embedded In**:
+  - Route-map canonical SVGs (compiled into distributed `.vec` basemaps under `apps/mobile/assets/datapacks/metro_map_pack/basemap/`): `tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg`, `tools/route-map/route-map-defs/svg-sources/easy-subway-busan-v3.svg`
+  - Test fixture metadata: `tools/route-map/fixtures/geometry-fixture.svg`
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019-2024 The Bootstrap Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+---
+
+## 14. Material Design Icons (`google/material-design-icons`) (`Apache-2.0`)
+
+- **Upstream**: https://github.com/google/material-design-icons (`src/maps/directions_subway/materialicons/24px.svg`)
+- **License**: Apache License, Version 2.0 (full license text in Section 1 above; upstream `LICENSE`: https://github.com/google/material-design-icons/blob/master/LICENSE)
+- **Bundled In**: `apps/mobile/assets/icons/journey_subway_front.svg` (recolored with `currentColor` and removed empty background path)
+
+---
+
+## 15. Flutter SDK `flutter_tools` iOS Simulator Patch (`flutter/flutter`) (`BSD-3-Clause`)
+
+- **Upstream**: https://github.com/flutter/flutter (`packages/flutter_tools/lib/src/ios/simulators.dart`)
+- **License**: BSD-3-Clause
+- **Copyright**: Copyright 2014 The Flutter Authors. All rights reserved.
+- **Adapted In**: `tools/ci/flutter-patches/3.44.0-ios-simulator-log-stream-ready.patch` (CI-only Flutter 3.44.0 toolchain patch; not bundled into app runtime)
+
+```text
+Copyright 2014 The Flutter Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
 ## Public Open Data Notices (공공누리 제1유형 / KOGL Type 1)
 
 This product uses Korean public open datasets published under the Korea Open Government License Type 1 (공공누리 제1유형: 출처표시, 상업적 이용 가능, 변경 가능).

@@ -11,7 +11,10 @@ const noticesText = readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), "utf
 test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and locked versions", () => {
   const result = checkThirdPartyNotices({ root, noticesText });
   assert.equal(result.tablerMobileIcons, 14);
-  assert.equal(result.selfDrawnMobileIcons, 20);
+  assert.equal(result.otherNoticedMobileIcons, 1);
+  assert.equal(result.selfDrawnMobileIcons, 19);
+  assert.deepEqual(result.embeddedSvgIconSources, ["Bootstrap Icons airplane-fill"]);
+  assert.equal(result.flutterPatches, 1);
   assert.deepEqual(result.vectorGraphicsVersions, {
     vector_graphics: "1.2.3",
     vector_graphics_codec: "1.1.13",
@@ -35,6 +38,26 @@ test("checkThirdPartyNotices fails closed on missing license text, stale icon, m
         noticesText: noticesText.replace("apps/mobile/assets/illustrations/empty_recent_search_warning.png", ""),
       }),
     /noticed asset path missing from THIRD_PARTY_NOTICES\.md: apps\/mobile\/assets\/illustrations\/empty_recent_search_warning\.png/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replace("apps/mobile/assets/icons/journey_subway_front.svg", ""),
+      }),
+    /noticed asset path missing from THIRD_PARTY_NOTICES\.md: apps\/mobile\/assets\/icons\/journey_subway_front\.svg/,
+  );
+  assert.throws(
+    () => checkThirdPartyNotices({ root, noticesText: noticesText.replaceAll("Copyright (c) 2019-2024 The Bootstrap Authors", "") }),
+    /Bootstrap Icons notice missing from THIRD_PARTY_NOTICES\.md for: Bootstrap Icons airplane-fill/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replace("tools/ci/flutter-patches/3.44.0-ios-simulator-log-stream-ready.patch", ""),
+      }),
+    /Flutter patch missing from THIRD_PARTY_NOTICES\.md: tools\/ci\/flutter-patches\/3\.44\.0-ios-simulator-log-stream-ready\.patch/,
   );
   assert.throws(
     () => checkThirdPartyNotices({ root, noticesText: noticesText.replace("`vector_graphics` 1.2.3", "`vector_graphics` 9.9.9") }),
