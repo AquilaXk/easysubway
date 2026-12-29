@@ -833,10 +833,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyElevatorOutageOriginTitle => '出发站电梯正在检修';
 
   @override
+  String get journeyElevatorOutageTransferTitle => '换乘站电梯正在检修';
+
+  @override
   String get journeyElevatorOutageDestinationTitle => '到达站电梯正在检修';
 
   @override
   String get journeyElevatorOutageBothTitle => '出发站和到达站电梯正在检修';
+
+  @override
+  String get journeyElevatorOutageOriginTransferTitle => '出发站和换乘站电梯正在检修';
+
+  @override
+  String get journeyElevatorOutageTransferDestinationTitle => '换乘站和到达站电梯正在检修';
+
+  @override
+  String get journeyElevatorOutageAllTitle => '出发站、换乘站和到达站电梯正在检修';
 
   @override
   String get journeyElevatorOutageBody => '出发前请在车站详情中查看其他出口和电梯运行状态。';

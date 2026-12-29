@@ -1511,6 +1511,12 @@ abstract class AppLocalizations {
   /// **'출발역 엘리베이터 점검 중이에요'**
   String get journeyElevatorOutageOriginTitle;
 
+  /// No description provided for @journeyElevatorOutageTransferTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'환승역 엘리베이터 점검 중이에요'**
+  String get journeyElevatorOutageTransferTitle;
+
   /// No description provided for @journeyElevatorOutageDestinationTitle.
   ///
   /// In ko, this message translates to:
@@ -1522,6 +1528,24 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'출발·도착역 엘리베이터 점검 중이에요'**
   String get journeyElevatorOutageBothTitle;
+
+  /// No description provided for @journeyElevatorOutageOriginTransferTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발·환승역 엘리베이터 점검 중이에요'**
+  String get journeyElevatorOutageOriginTransferTitle;
+
+  /// No description provided for @journeyElevatorOutageTransferDestinationTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'환승·도착역 엘리베이터 점검 중이에요'**
+  String get journeyElevatorOutageTransferDestinationTitle;
+
+  /// No description provided for @journeyElevatorOutageAllTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발·환승·도착역 엘리베이터 점검 중이에요'**
+  String get journeyElevatorOutageAllTitle;
 
   /// No description provided for @journeyElevatorOutageBody.
   ///

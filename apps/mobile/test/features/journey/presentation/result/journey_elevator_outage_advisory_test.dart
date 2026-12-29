@@ -163,7 +163,7 @@ void main() {
   setUpAll(loadKoreanTestFont);
 
   group('journeyElevatorOutageNotice 단위 계약', () {
-    test('고장 코드가 없으면 null, 출발·도착·양쪽 코드를 정확히 분류한다', () {
+    test('고장 코드가 없으면 null, 출발·환승·도착 조합 7종을 정확히 분류한다', () {
       expect(journeyElevatorOutageNotice(const []), isNull);
       expect(
         journeyElevatorOutageNotice(const ['ACCESSIBILITY_VERIFIED']),
@@ -175,6 +175,12 @@ void main() {
       ])!;
       expect(origin.scope, JourneyElevatorOutageScope.origin);
       expect(origin.title, '출발역 엘리베이터 점검 중이에요');
+
+      final transfer = journeyElevatorOutageNotice(const [
+        journeyReasonTransferElevatorOutOfService,
+      ])!;
+      expect(transfer.scope, JourneyElevatorOutageScope.transfer);
+      expect(transfer.title, '환승역 엘리베이터 점검 중이에요');
 
       final dest = journeyElevatorOutageNotice(const [
         journeyReasonDestinationElevatorOutOfService,
@@ -188,28 +194,76 @@ void main() {
       ])!;
       expect(both.scope, JourneyElevatorOutageScope.both);
       expect(both.title, '출발·도착역 엘리베이터 점검 중이에요');
+
+      final originTransfer = journeyElevatorOutageNotice(const [
+        journeyReasonOriginElevatorOutOfService,
+        journeyReasonTransferElevatorOutOfService,
+      ])!;
+      expect(originTransfer.scope, JourneyElevatorOutageScope.originTransfer);
+      expect(originTransfer.title, '출발·환승역 엘리베이터 점검 중이에요');
+
+      final transferDest = journeyElevatorOutageNotice(const [
+        journeyReasonTransferElevatorOutOfService,
+        journeyReasonDestinationElevatorOutOfService,
+      ])!;
+      expect(
+        transferDest.scope,
+        JourneyElevatorOutageScope.transferDestination,
+      );
+      expect(transferDest.title, '환승·도착역 엘리베이터 점검 중이에요');
+
+      final all = journeyElevatorOutageNotice(const [
+        journeyReasonOriginElevatorOutOfService,
+        journeyReasonTransferElevatorOutOfService,
+        journeyReasonDestinationElevatorOutOfService,
+      ])!;
+      expect(all.scope, JourneyElevatorOutageScope.all);
+      expect(all.title, '출발·환승·도착역 엘리베이터 점검 중이에요');
     });
 
-    test('en/ja/zh 4개 언어 문구를 빠짐없이 제공한다', () {
+    test('en/ja/zh 4개 언어 문구를 7개 조합 빠짐없이 제공한다', () {
       final cases =
-          <({Locale locale, String origin, String dest, String both})>[
+          <
+            ({
+              Locale locale,
+              String origin,
+              String transfer,
+              String dest,
+              String both,
+              String originTransfer,
+              String transferDest,
+              String all,
+            })
+          >[
             (
               locale: const Locale('en'),
               origin: 'Origin station elevator out of service',
+              transfer: 'Transfer station elevator out of service',
               dest: 'Destination station elevator out of service',
               both: 'Origin and destination elevators out of service',
+              originTransfer: 'Origin and transfer elevators out of service',
+              transferDest: 'Transfer and destination elevators out of service',
+              all: 'Origin, transfer, and destination elevators out of service',
             ),
             (
               locale: const Locale('ja'),
               origin: '出発駅のエレベーターが点検中です',
+              transfer: '乗換駅のエレベーターが点検中です',
               dest: '到着駅のエレベーターが点検中です',
               both: '出発・到着駅のエレベーターが点検中です',
+              originTransfer: '出発・乗換駅のエレベーターが点検中です',
+              transferDest: '乗換・到着駅のエレベーターが点検中です',
+              all: '出発・乗換・到着駅のエレベーターが点検中です',
             ),
             (
               locale: const Locale('zh'),
               origin: '出发站电梯正在检修',
+              transfer: '换乘站电梯正在检修',
               dest: '到达站电梯正在检修',
               both: '出发站和到达站电梯正在检修',
+              originTransfer: '出发站和换乘站电梯正在检修',
+              transferDest: '换乘站和到达站电梯正在检修',
+              all: '出发站、换乘站和到达站电梯正在检修',
             ),
           ];
       for (final c in cases) {
@@ -219,6 +273,12 @@ void main() {
             journeyReasonOriginElevatorOutOfService,
           ], l10n: l10n)!.title,
           c.origin,
+        );
+        expect(
+          journeyElevatorOutageNotice(const [
+            journeyReasonTransferElevatorOutOfService,
+          ], l10n: l10n)!.title,
+          c.transfer,
         );
         expect(
           journeyElevatorOutageNotice(const [
@@ -232,6 +292,28 @@ void main() {
             journeyReasonDestinationElevatorOutOfService,
           ], l10n: l10n)!.title,
           c.both,
+        );
+        expect(
+          journeyElevatorOutageNotice(const [
+            journeyReasonOriginElevatorOutOfService,
+            journeyReasonTransferElevatorOutOfService,
+          ], l10n: l10n)!.title,
+          c.originTransfer,
+        );
+        expect(
+          journeyElevatorOutageNotice(const [
+            journeyReasonTransferElevatorOutOfService,
+            journeyReasonDestinationElevatorOutOfService,
+          ], l10n: l10n)!.title,
+          c.transferDest,
+        );
+        expect(
+          journeyElevatorOutageNotice(const [
+            journeyReasonOriginElevatorOutOfService,
+            journeyReasonTransferElevatorOutOfService,
+            journeyReasonDestinationElevatorOutOfService,
+          ], l10n: l10n)!.title,
+          c.all,
         );
       }
     });
@@ -334,18 +416,71 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('환승역 고장 경로와 정상 환승 대안 카드를 전환하면 배너가 갱신된다', (tester) async {
+      final now = _kst(10, 5);
+      final semantics = tester.ensureSemantics();
+      try {
+        final repo = FixtureJourneyRepository(
+          now: now,
+          journeys: [
+            _journeyWithReasonCodes(
+              id: 'j-transfer-outage',
+              durationMinutes: 18,
+              adultCardWon: 2450,
+              reasonCodes: const [journeyReasonTransferElevatorOutOfService],
+              categories: const [JourneyAlternativeCategory.fastest],
+            ),
+            _journeyWithReasonCodes(
+              id: 'j-transfer-clear',
+              durationMinutes: 22,
+              adultCardWon: 1450,
+              reasonCodes: const [],
+              categories: const [JourneyAlternativeCategory.fewestTransfers],
+            ),
+          ],
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+        );
+
+        await _pumpScreen(tester, repository: repo, now: now);
+        await _tapSearch(tester);
+
+        final banner = find.byKey(const Key('journey-elevator-outage-banner'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.byKey(const Key('journey-elevator-outage-transfer')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(banner).label,
+          '환승역 엘리베이터 점검 중이에요. 출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.',
+        );
+
+        await tester.tap(
+          find.byKey(const Key('journey-candidate-card-j-transfer-clear')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(banner, findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
     testWidgets('360dp 2.0x 다크모드와 en/ja/zh 로케일에서 overflow 없이 렌더된다', (
       tester,
     ) async {
       final now = _kst(10, 5);
       const locales = <({Locale locale, String expectedTitle})>[
-        (locale: Locale('ko'), expectedTitle: '출발·도착역 엘리베이터 점검 중이에요'),
+        (locale: Locale('ko'), expectedTitle: '출발·환승·도착역 엘리베이터 점검 중이에요'),
         (
           locale: Locale('en'),
-          expectedTitle: 'Origin and destination elevators out of service',
+          expectedTitle:
+              'Origin, transfer, and destination elevators out of service',
         ),
-        (locale: Locale('ja'), expectedTitle: '出発・到着駅のエレベーターが点検中です'),
-        (locale: Locale('zh'), expectedTitle: '出发站和到达站电梯正在检修'),
+        (locale: Locale('ja'), expectedTitle: '出発・乗換・到着駅のエレベーターが点検中です'),
+        (locale: Locale('zh'), expectedTitle: '出发站、换乘站和到达站电梯正在检修'),
       ];
 
       for (final c in locales) {
@@ -356,6 +491,7 @@ void main() {
               id: 'j-${c.locale.languageCode}',
               reasonCodes: const [
                 journeyReasonOriginElevatorOutOfService,
+                journeyReasonTransferElevatorOutOfService,
                 journeyReasonDestinationElevatorOutOfService,
               ],
             ),
@@ -375,7 +511,7 @@ void main() {
         await _tapSearch(tester);
 
         expect(
-          find.byKey(const Key('journey-elevator-outage-both')),
+          find.byKey(const Key('journey-elevator-outage-all')),
           findsOneWidget,
         );
         final semantics = tester.ensureSemantics();

@@ -840,10 +840,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get journeyElevatorOutageOriginTitle => '出発駅のエレベーターが点検中です';
 
   @override
+  String get journeyElevatorOutageTransferTitle => '乗換駅のエレベーターが点検中です';
+
+  @override
   String get journeyElevatorOutageDestinationTitle => '到着駅のエレベーターが点検中です';
 
   @override
   String get journeyElevatorOutageBothTitle => '出発・到着駅のエレベーターが点検中です';
+
+  @override
+  String get journeyElevatorOutageOriginTransferTitle => '出発・乗換駅のエレベーターが点検中です';
+
+  @override
+  String get journeyElevatorOutageTransferDestinationTitle =>
+      '乗換・到着駅のエレベーターが点検中です';
+
+  @override
+  String get journeyElevatorOutageAllTitle => '出発・乗換・到着駅のエレベーターが点検中です';
 
   @override
   String get journeyElevatorOutageBody => '出発前に駅詳細で別の出口や昇降機の稼働状況をご確認ください。';

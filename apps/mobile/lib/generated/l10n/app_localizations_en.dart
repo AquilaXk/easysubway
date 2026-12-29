@@ -862,12 +862,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Origin station elevator out of service';
 
   @override
+  String get journeyElevatorOutageTransferTitle =>
+      'Transfer station elevator out of service';
+
+  @override
   String get journeyElevatorOutageDestinationTitle =>
       'Destination station elevator out of service';
 
   @override
   String get journeyElevatorOutageBothTitle =>
       'Origin and destination elevators out of service';
+
+  @override
+  String get journeyElevatorOutageOriginTransferTitle =>
+      'Origin and transfer elevators out of service';
+
+  @override
+  String get journeyElevatorOutageTransferDestinationTitle =>
+      'Transfer and destination elevators out of service';
+
+  @override
+  String get journeyElevatorOutageAllTitle =>
+      'Origin, transfer, and destination elevators out of service';
 
   @override
   String get journeyElevatorOutageBody =>

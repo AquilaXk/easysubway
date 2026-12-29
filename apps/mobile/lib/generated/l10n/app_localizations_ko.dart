@@ -839,10 +839,23 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journeyElevatorOutageOriginTitle => '출발역 엘리베이터 점검 중이에요';
 
   @override
+  String get journeyElevatorOutageTransferTitle => '환승역 엘리베이터 점검 중이에요';
+
+  @override
   String get journeyElevatorOutageDestinationTitle => '도착역 엘리베이터 점검 중이에요';
 
   @override
   String get journeyElevatorOutageBothTitle => '출발·도착역 엘리베이터 점검 중이에요';
+
+  @override
+  String get journeyElevatorOutageOriginTransferTitle => '출발·환승역 엘리베이터 점검 중이에요';
+
+  @override
+  String get journeyElevatorOutageTransferDestinationTitle =>
+      '환승·도착역 엘리베이터 점검 중이에요';
+
+  @override
+  String get journeyElevatorOutageAllTitle => '출발·환승·도착역 엘리베이터 점검 중이에요';
 
   @override
   String get journeyElevatorOutageBody => '출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.';
