@@ -394,6 +394,77 @@ test("시각표 CSV의 미인식 요일 접두 행은 개별 오류 없이 조�
     { lineNumber: 1, capturedAt: CAPTURED_AT }), /timetable counts mismatch/);
 });
 
+test("대구 시각표 파서는 00시대 첫 정차 열차와 단일 역 자정 넘김을 +86400 롤오버하고, 주간 역전·03:00 횡단·30:00 이상을 fail-closed 거부한다", async () => {
+  const files = await retainedDaeguRawFiles();
+  const config = DAEGU_LINES[0];
+  const topology = parseDaeguRouteTopology(files[config.intervalDatasetId], { lineNumber: 1, capturedAt: CAPTURED_AT });
+  const baseUpText = decodeOfficialCsv(files[config.upDatasetId]);
+  const mutateFirstWeekTrain = (mutator) => {
+    const lines = baseUpText.split(/\r?\n/u);
+    const header = lines[0].split(",");
+    const trainCol = header.findIndex((value, index) => index >= 3 && value.trim().length > 0);
+    const trainNo = header[trainCol].trim();
+    const weekRows = [];
+    for (let rowIndex = 1; rowIndex < lines.length; rowIndex += 1) {
+      if (!lines[rowIndex]) continue;
+      const cols = lines[rowIndex].split(",");
+      if (cols[0].replace(/\(.*\)/u, "").trim() === "평일" && (cols[trainCol] ?? "").trim().length > 0) {
+        weekRows.push({ rowIndex, cols });
+      }
+    }
+    mutator(weekRows, trainCol);
+    for (const { rowIndex, cols } of weekRows) lines[rowIndex] = cols.join(",");
+    return { trainNo, upBytes: Buffer.from(lines.join("\n"), "utf8") };
+  };
+
+  // 00시대 첫 정차 열차로 치환: 00:05:00부터 1분 간격 정차 -> 전부 +86400 롤오버.
+  const { trainNo: midnightTrainNo, upBytes: midnightUp } = mutateFirstWeekTrain((weekRows, col) => {
+    // 대구 상선(up)은 lineSequence 내림차순(마지막 행이 첫 정차)이다.
+    const count = weekRows.length;
+    weekRows.forEach(({ cols }, index) => {
+      const step = count - 1 - index;
+      const totalSeconds = 5 * 60 + step * 60;
+      const hh = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
+      const mm = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+      const ss = String(totalSeconds % 60).padStart(2, "0");
+      cols[col] = `${hh}:${mm}:${ss}`;
+    });
+  });
+  const rolledSnapshot = parseDaeguTrainTimetable(midnightUp, files[config.downDatasetId], topology, {
+    lineNumber: 1, capturedAt: CAPTURED_AT,
+  });
+  const rolledTrip = rolledSnapshot.trips.find(({ id }) => id === `trip-daegu-1-up-week-${midnightTrainNo}`);
+  assert.equal(rolledTrip.stops[0].a, 86_700);
+  assert.ok(rolledTrip.stops.every(({ a, d }) => a >= 86_400 && d < 108_000));
+  assert.equal(rolledSnapshot.rolloverTripCount, 13);
+
+  // 03:00 경계 횡단(02:55:00 -> 03:05:00)은 추정하지 않고 fail-closed 거부한다.
+  const { upBytes: cutoffCrossUp } = mutateFirstWeekTrain((weekRows, col) => {
+    weekRows.at(-1).cols[col] = "02:55:00";
+    weekRows.at(-2).cols[col] = "03:05:00";
+  });
+  assert.throws(() => parseDaeguTrainTimetable(cutoffCrossUp, files[config.downDatasetId], topology, {
+    lineNumber: 1, capturedAt: CAPTURED_AT,
+  }), /non-monotonic trip time/u);
+
+  // 주간 시각 역전(08:10:00 -> 08:05:00)은 +86400 롤오버 대신 fail-closed 거부한다.
+  const { upBytes: reverseDayUp } = mutateFirstWeekTrain((weekRows, col) => {
+    weekRows.at(-1).cols[col] = "08:10:00";
+    weekRows.at(-2).cols[col] = "08:05:00";
+  });
+  assert.throws(() => parseDaeguTrainTimetable(reverseDayUp, files[config.downDatasetId], topology, {
+    lineNumber: 1, capturedAt: CAPTURED_AT,
+  }), /non-monotonic trip time/u);
+
+  // 30:00 이상 시각은 거부한다.
+  const { upBytes: over30Up } = mutateFirstWeekTrain((weekRows, col) => {
+    weekRows.at(-1).cols[col] = "30:00:00";
+  });
+  assert.throws(() => parseDaeguTrainTimetable(over30Up, files[config.downDatasetId], topology, {
+    lineNumber: 1, capturedAt: CAPTURED_AT,
+  }), /invalid clock time/u);
+});
+
 // seq128 등록(2026-10-06) 시점의 content-addressed snapshot에 보관된 취득 원문을 포털 파일 응답으로 재생한다.
 const SEQ128_SNAPSHOT_PREFIXES = Object.freeze([
   "daegu-line1-route-topology-6413bc9c", "daegu-line1-train-timetable-c38d7242",

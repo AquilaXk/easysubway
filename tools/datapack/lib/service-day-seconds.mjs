@@ -12,12 +12,16 @@
 // hub Journey 계약(journey-v3 serviceDayCutoff "03:00")과 backend ServiceDayResolver.CUTOFF_LOCAL_TIME과 같아야 한다.
 export const SERVICE_DAY_CUTOFF_LOCAL_TIME = "03:00";
 export const SERVICE_DAY_BOUNDARY_SECONDS = 3 * 3_600;
+// 실측·계약 상한: tools/datapack/schema/catalog-schema.sql CHECK (arrival_seconds/departure_seconds < 108000, 30:00 미만).
+export const SERVICE_DAY_MAX_SECONDS_EXCLUSIVE = 30 * 3_600;
 const SECONDS_PER_DAY = 86_400;
 
-/** 원천 시각(초)을 운행일 시각(초)으로 바꾼다. null은 시각 없음이다. */
+/** 원천 시각(초)을 운행일 시각(초, [10800, 108000))으로 바꾼다. null은 시각 없음이다. */
 export function serviceDaySeconds(seconds) {
   if (seconds === null) return null;
-  if (!Number.isSafeInteger(seconds) || seconds < 0) throw new Error(`SERVICE_DAY_SECONDS_INVALID: ${seconds}`);
+  if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds >= SERVICE_DAY_MAX_SECONDS_EXCLUSIVE) {
+    throw new Error(`SERVICE_DAY_SECONDS_INVALID: ${seconds}`);
+  }
   return seconds < SERVICE_DAY_BOUNDARY_SECONDS ? seconds + SECONDS_PER_DAY : seconds;
 }
 

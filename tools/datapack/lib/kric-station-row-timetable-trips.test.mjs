@@ -75,6 +75,28 @@ test("자정을 넘는 열차는 다음날 초(86400+)로 이어진다", () => {
   assert.deepEqual(built.stops.map(({ arrivalSeconds }) => arrivalSeconds), [86280, 86460, 86640]);
 });
 
+test("00시대 첫 정차 열차는 +86400 롤오버하고 03:00 경계 주간 열차는 유지하며 03:00 횡단은 quarantine한다", () => {
+  const postMidnight = trip({ trainNumber: "K103", stops: [["가역", "00:05:00", "00:05:30"], ["나역", "00:08:00", "00:08:30"], ["다역", "00:11:00", "00:11:00"]] });
+  const atBoundary = trip({ trainNumber: "K104", stops: [["가역", "03:00:00", "03:00:30"], ["나역", "03:03:00", "03:03:00"]] });
+  const cutoffCross = trip({ trainNumber: "K105", stops: [["가역", "02:58:00", "02:58:30"], ["나역", "03:02:00", "03:02:00"]] });
+  const filler = Array.from({ length: 20 }, (_, index) => trip({
+    trainNumber: `K1${String(10 + index).padStart(2, "0")}`,
+    stops: [["가역", "06:00:00", "06:00:30"], ["나역", "06:03:00", "06:03:00"]],
+  })).flat();
+  const result = buildKorailStationRowTrips({ records: [...filler, ...postMidnight, ...atBoundary, ...cutoffCross], bindings: [BINDING] });
+  const rolled = result.trips.find(({ providerTripKey }) => providerTripKey === "TEST1|K103|평일");
+  assert.deepEqual(rolled.stops.map(({ arrivalSeconds, departureSeconds }) => [arrivalSeconds, departureSeconds]), [
+    [86_700, 86_730], [86_880, 86_910], [87_060, 87_060],
+  ]);
+  const boundary = result.trips.find(({ providerTripKey }) => providerTripKey === "TEST1|K104|평일");
+  assert.deepEqual(boundary.stops.map(({ arrivalSeconds, departureSeconds }) => [arrivalSeconds, departureSeconds]), [
+    [10_800, 10_830], [10_980, 10_980],
+  ]);
+  assert.deepEqual(result.quarantine.map(({ providerTripKey, reason }) => [providerTripKey, reason]), [
+    ["TEST1|K105|평일", "TIME_ORDER_CONFLICTS_WITH_ROW_ORDER"],
+  ]);
+});
+
 test("행 순서와 시각 순서가 어긋나면 그 열차를 quarantine하고 상한을 넘으면 실패한다", () => {
   const good = Array.from({ length: 19 }, (_, index) => trip({ trainNumber: `K2${String(index).padStart(2, "0")}`,
     stops: [["가역", "08:00", "08:00"], ["나역", "08:03", "08:03"]] })).flat();

@@ -8,6 +8,7 @@ import { parseRetainedKasiHolidayMonth, readKasiHolidayCalendarFiles } from "./f
 import { validateKorailTimetableFileReceipt } from "./collect-korail-metropolitan-timetable-file.mjs";
 import { deriveFreshnessExpiresAt, freshnessPolicySha256 } from "./freshness-policy.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
+import { serviceDaySeconds } from "./lib/service-day-seconds.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { buildAppendOnlyGovernancePolicyRegistration, validateSourceGovernancePolicy,
   deriveRawRetentionExpiresAt } from "./source-governance-policy.mjs";
@@ -148,7 +149,8 @@ export function buildKorailTimetableTables({ observation, startDate, endDate, ho
     identities.add(key);
     return trip.stops.map((stop, index) => ({
       stationId: stop.stationId, lineId, trnNo: trip.trainNo, dayCd: trip.dayLabel,
-      arrivalSeconds: stop.arrival.seconds, departureSeconds: stop.departure.seconds,
+      arrivalSeconds: serviceDaySeconds(stop.arrival.seconds),
+      departureSeconds: serviceDaySeconds(stop.departure.seconds),
       stopRole: index === 0 ? "ORIGIN" : index === trip.stops.length - 1 ? "TERMINAL" : "THROUGH",
       servicePattern: "LOCAL",
     }));

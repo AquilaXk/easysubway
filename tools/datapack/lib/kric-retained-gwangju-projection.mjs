@@ -1,5 +1,6 @@
 
 import { canonicalJson } from "./manifest-validation.mjs";
+import { serviceDaySeconds } from "./service-day-seconds.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 // 광주 1호선(S2901)·대전 1호선(S3001) 시간표는 원장 head가 결속한 KRIC 보관본(kric-nationwide-timetable-file,
@@ -18,8 +19,6 @@ export const DAEJEON_ROUTE_ID = "route-daejeon-line-1";
 
 const GWANGJU_SNAPSHOT_PREFIX = `${RETAINED_GWANGJU_PROJECTION_SOURCE_ID}-gwangju-`;
 const DAEJEON_SNAPSHOT_PREFIX = `${RETAINED_GWANGJU_PROJECTION_SOURCE_ID}-daejeon-`;
-const NOON_SECONDS = 12 * 3600;
-const MIDNIGHT_SECONDS = 24 * 3600;
 const SHA256 = /^[a-f0-9]{64}$/u;
 
 const DAEJEON_SERVICE_BY_WEEKDAY = new Map([
@@ -412,10 +411,8 @@ export function buildRetainedDaejeonScheduleTables({
         directionStep = delta;
       }
 
-      let clockSeconds = parseClockSeconds(stopClocks[index], trainNumber);
-      if (clockSeconds < NOON_SECONDS && previousTimeSeconds >= NOON_SECONDS) {
-        clockSeconds += MIDNIGHT_SECONDS;
-      }
+      // 운행일 경계(03:00) 전 시각은 전날 운행일의 심야 시각(+86400)으로 정규화한다.
+      const clockSeconds = serviceDaySeconds(parseClockSeconds(stopClocks[index], trainNumber));
       if (clockSeconds <= previousTimeSeconds) {
         nonMonotonic = true;
         break;

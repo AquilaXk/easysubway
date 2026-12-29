@@ -1,5 +1,6 @@
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
 import { HOLIDAY_INCLUDES_SATURDAY_POLICY, LOCAL_QUARANTINE_RATIO_LIMIT } from "./kric-station-row-timetable-trips.mjs";
+import { serviceDaySeconds } from "./service-day-seconds.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 export { HOLIDAY_INCLUDES_SATURDAY_POLICY };
@@ -178,12 +179,14 @@ export function buildApiStationTimetableTrips({ responses, bindings = KRIC_API_S
 function reconstructApiTrip(rows, position) {
   if (rows.length < 2) return { reason: "SINGLE_STOP_TRIP" };
   if (new Set(rows.map(({ stinCd }) => stinCd)).size !== rows.length) return { reason: "DUPLICATE_STATION" };
-  const values = rows.flatMap(({ arrival, departure }) => [arrival, departure]).filter((value) => value !== null);
-  // 반나절 이상 벌어지면 자정을 넘는 열차로 보고 이른 시각을 다음날로 옮긴다.
-  const wraps = Math.max(...values) - Math.min(...values) > HALF_DAY;
-  const shift = (value) => value !== null && wraps && value < HALF_DAY ? value + SECONDS_PER_DAY : value;
-  const stops = rows.map((row) => ({ ...row, arrivalSeconds: shift(row.arrival), departureSeconds: shift(row.departure) }))
-    .sort((left, right) => (left.departureSeconds ?? left.arrivalSeconds) - (right.departureSeconds ?? right.arrivalSeconds));
+  // 운행일 경계(03:00) 전 시각은 전날 운행일의 심야 시각(+86400)으로 정규화한다.
+  // 자정 이후 시발(00:xx 전 구간)과 자정 넘김(23:xx→00:xx) 모두 86400..107999에 정렬되며,
+  // 03:00 이후 주간 열차는 변하지 않는다. 03:00 경계 횡단 등 판정 불가 케이스는 끝점·정차 검증에서 quarantine된다.
+  const stops = rows.map((row) => ({
+    ...row,
+    arrivalSeconds: serviceDaySeconds(row.arrival),
+    departureSeconds: serviceDaySeconds(row.departure),
+  })).sort((left, right) => (left.departureSeconds ?? left.arrivalSeconds) - (right.departureSeconds ?? right.arrivalSeconds));
   if (stops[0].arrivalSeconds !== null || stops[0].departureSeconds === null
     || stops.at(-1).departureSeconds !== null || stops.at(-1).arrivalSeconds === null) return { reason: "ENDPOINT_TIME_PATTERN_INVALID" };
   if (stops.slice(1, -1).some(({ arrivalSeconds, departureSeconds }) => arrivalSeconds === null || departureSeconds === null)) {

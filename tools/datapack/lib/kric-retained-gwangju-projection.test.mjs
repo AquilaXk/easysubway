@@ -207,6 +207,46 @@ test("대전 KRIC 열차별 시간표 조립은 종착역 정차와 자정 이�
     retainedEvidence: RETAINED,
     finalPack,
   }), /DAEJEON_NON_ADJACENT_STOPS/u);
+
+  // 00시대 첫 정차 열차는 +86400 롤오버하고, 03:00 경계 열차는 유지하며, 03:00 경계 횡단은 격리한다.
+  const midnightOrigin = daejeonRecord("1301", 40, {
+    weekdayType: "평일",
+    originStationName: "판암",
+    destinationStationName: "대동",
+    stationName: "001-판암+002-신흥+003-대동",
+    departureTime: { value: "001-00:05+002-00:08+003-00:11", cellType: "s", styleId: 38 },
+  });
+  const boundary03 = daejeonRecord("1302", 41, {
+    weekdayType: "평일",
+    originStationName: "판암",
+    destinationStationName: "대동",
+    stationName: "001-판암+002-신흥+003-대동",
+    departureTime: { value: "001-03:00+002-03:03+003-03:06", cellType: "s", styleId: 38 },
+  });
+  const cutoffCross = daejeonRecord("1303", 42, {
+    weekdayType: "평일",
+    originStationName: "판암",
+    destinationStationName: "대동",
+    stationName: "001-판암+002-신흥+003-대동",
+    departureTime: { value: "001-02:58+002-03:01+003-03:04", cellType: "s", styleId: 38 },
+  });
+  const rolloverTables = buildRetainedDaejeonScheduleTables({
+    records: [midnightOrigin, boundary03, cutoffCross],
+    retainedEvidence: RETAINED,
+    finalPack,
+  });
+  assert.deepEqual(
+    rolloverTables.transitStopTimes.filter(({ tripId }) => tripId === "trip-S3001-평일-1301").map(({ arrivalSeconds }) => arrivalSeconds),
+    [86_700, 86_880, 87_060],
+  );
+  assert.equal(rolloverTables.transitTrips.find(({ id }) => id === "trip-S3001-평일-1301").serviceDayStartSeconds, 86_700);
+  assert.deepEqual(
+    rolloverTables.transitStopTimes.filter(({ tripId }) => tripId === "trip-S3001-평일-1302").map(({ arrivalSeconds }) => arrivalSeconds),
+    [10_800, 10_980, 11_160],
+  );
+  assert.equal(rolloverTables.nonRoutableGroups.length, 1);
+  assert.equal(rolloverTables.nonRoutableGroups[0].reason, "TIME_NOT_MONOTONIC");
+  assert.equal(rolloverTables.nonRoutableGroups[0].identity.trainNumber, "1303");
 });
 
 

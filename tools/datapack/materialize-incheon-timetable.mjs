@@ -12,6 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { INCHEON_TIMETABLE_LINES } from "./collect-incheon-timetable.mjs";
 import { validateIncheonStationInfoSnapshot } from "./collect-incheon-station-info.mjs";
+import { SERVICE_DAY_BOUNDARY_SECONDS } from "./lib/service-day-seconds.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const ISSUE = 2488;
@@ -232,13 +233,28 @@ export function materializedIncheonTimetablePackContentHash(pack, version) {
 
 function validateTimetableSnapshot(snapshot, config, topologySnapshot) {
   const topologySnapshotId = activeTopologySnapshotId(topologySnapshot);
+  const actualRolloverTripCount = Array.isArray(snapshot?.trips)
+    ? snapshot.trips.filter((trip) => Array.isArray(trip?.stops) && trip.stops.some((stop) => stop.a >= 86_400)).length
+    : -1;
+  const unrolledPostMidnightOriginCount = Array.isArray(snapshot?.trips)
+    ? snapshot.trips.filter((trip) => Array.isArray(trip?.stops) && trip.stops.length > 0
+      && trip.stops[0].a < SERVICE_DAY_BOUNDARY_SECONDS).length
+    : -1;
+  // 신규 스냅샷은 00시대 시발 포함 rolloverTripCount(33/31, 미롤오버 0편)를 요구하고,
+  // 재수집 전 고정 스냅샷은 실제 정차 시각과 합계(기존 25/23 + 미롤오버 8/8)가 정확히 일치할 때만 허용한다.
+  const rolloverCountValid = snapshot?.rolloverTripCount === actualRolloverTripCount
+    && (
+      (snapshot.rolloverTripCount === config.rolloverTripCount && unrolledPostMidnightOriginCount === 0)
+      || (snapshot.rolloverTripCount === config.legacyMidTripRolloverTripCount
+        && snapshot.rolloverTripCount + unrolledPostMidnightOriginCount === config.rolloverTripCount)
+    );
   if (snapshot?.schemaVersion !== 1 || snapshot.artifactKind !== "incheon-train-timetable-snapshot"
     || snapshot.sourceId !== config.sourceId || snapshot.official !== true || snapshot.fixture !== false
     || snapshot.credentialRequired !== false || snapshot.credentialRedacted !== true
     || snapshot.lineId !== config.lineId || snapshot.stationCount !== config.stationCount
     || snapshot.tripCount !== config.tripCount || snapshot.stopTimeCount !== config.stopTimeCount
     || snapshot.trips?.length !== config.tripCount
-    || snapshot.rolloverTripCount !== config.rolloverTripCount
+    || !rolloverCountValid
     || snapshot.destinationLabelNormalizedCount !== config.destinationLabelNormalizedCount
     || snapshot.dayModel !== "WEEK_HOLI_NO_SATURDAY_FILE"
     || JSON.stringify(snapshot.dayCodes) !== JSON.stringify(["WEEK", "HOLI"])

@@ -441,6 +441,52 @@ test("native train clocks preserve blanks, zero and midnight cell provenance", (
     [{ cellId: "D5", rawValue: "0", seconds: 0 }]);
 });
 
+test("buildKorailTimetableTables rolls post-midnight 00:xx origins to +86400, keeps 03:00+ daytime unchanged, and rejects 03:00 crossings", () => {
+  const holidayRaw = Buffer.from('<response><header><resultCode>00</resultCode></header><body><items><item><locdate>20400102</locdate><isHoliday>Y</isHoliday></item></items><totalCount>1</totalCount></body></response>');
+  const makeObservation = (trips) => ({
+    selection: { operatorName: "KORAIL", lineName: "테스트선", lineId: "L" },
+    stationBindings: [
+      { stationNumber: "001", stationName: "가", stationId: "s-a" },
+      { stationNumber: "002", stationName: "나", stationId: "s-b" },
+    ],
+    topology: { passengerTrips: trips },
+  });
+  const baseInput = {
+    startDate: "20400101",
+    endDate: "20400110",
+    holidayMonths: [{ raw: holidayRaw, sha256: hash(holidayRaw), year: 2040, month: 1 }],
+    serviceIds: { "평일": "weekday", "휴일": "holiday" },
+    routeIds: { up: "route-up", down: "route-down" },
+  };
+  const stop = (stationId, arr, dep) => ({
+    stationId,
+    arrival: { cellId: "B1", rawValue: "", seconds: arr },
+    departure: { cellId: "B2", rawValue: "", seconds: dep },
+  });
+  const tables = buildKorailTimetableTables({
+    ...baseInput,
+    observation: makeObservation([
+      { trainNo: "M01", dayLabel: "평일", stops: [stop("s-a", null, 300), stop("s-b", 900, null)] },
+      { trainNo: "X01", dayLabel: "평일", stops: [stop("s-a", null, 86_280), stop("s-b", 86_700, null)] },
+      { trainNo: "D03", dayLabel: "평일", stops: [stop("s-a", null, 10_800), stop("s-b", 11_400, null)] },
+    ]),
+  });
+  const stopsOf = (trainNo) => tables.transitStopTimes
+    .filter(({ tripId }) => tripId.includes(`-${trainNo}-`))
+    .map(({ arrivalSeconds, departureSeconds }) => [arrivalSeconds, departureSeconds]);
+  assert.deepEqual(stopsOf("M01"), [[86_700, 86_700], [87_300, 87_300]]);
+  assert.deepEqual(stopsOf("X01"), [[86_280, 86_280], [86_700, 86_700]]);
+  assert.deepEqual(stopsOf("D03"), [[10_800, 10_800], [11_400, 11_400]]);
+
+  // 02:58 -> 03:02 경계 횡단은 97080 -> 10920 역전으로 fail-closed 거부한다.
+  assert.throws(() => buildKorailTimetableTables({
+    ...baseInput,
+    observation: makeObservation([
+      { trainNo: "C03", dayLabel: "평일", stops: [stop("s-a", null, 10_680), stop("s-b", 10_920, null)] },
+    ]),
+  }), /TERMINAL stop must be last|ORIGIN stop must be first|monotonic/u);
+});
+
 test("clock parsing rejects invalid evidence instead of rounding source precision", () => {
   for (const rawValue of ["not-a-time", "-0.1", "1", "Infinity", "0x10", String(0.5 / 86400)]) {
     assert.throws(() => normalizeKorailTrainClockCells([{ cellId: "C5", rawValue }]));

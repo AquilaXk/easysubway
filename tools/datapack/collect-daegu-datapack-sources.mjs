@@ -9,6 +9,7 @@ import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs
 import { writeFilesCreateOnly } from "./lib/staged-output.mjs";
 import { verifyDataGoDownloadProvenance } from "./lib/data-go-file-download.mjs";
 import { loadDataGoInputs, parseDownloadModeArgs, resolveCapturedAt } from "./lib/download-mode-cli.mjs";
+import { serviceDaySeconds } from "./lib/service-day-seconds.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const FRESHNESS_MILLIS = 24 * 60 * 60 * 1_000;
@@ -96,7 +97,14 @@ export function normalizedStationName(name) {
 function clockSeconds(text) {
   const match = /^(\d{2}):(\d{2}):(\d{2})$/u.exec(text);
   if (!match) throw new Error(`invalid clock time: ${text}`);
-  return Number(match[1]) * 3_600 + Number(match[2]) * 60 + Number(match[3]);
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  // 실측·계약 상한: catalog-schema.sql CHECK (< 108000, 30:00 미만).
+  if (hours > 29 || minutes > 59 || seconds > 59) {
+    throw new Error(`invalid clock time: ${text}`);
+  }
+  return hours * 3_600 + minutes * 60 + seconds;
 }
 
 function timeSeconds(text) {
@@ -247,7 +255,7 @@ function buildTimetableTrips(bytes, direction, lineNumber, seqByNorm) {
         const normName = normalizedStationName(row[1]);
         if (!seqByNorm.has(normName)) throw new Error(`Daegu line ${lineNumber} unknown station: ${row[1]}`);
         if (!timesByNorm.has(normName)) timesByNorm.set(normName, []);
-        timesByNorm.get(normName).push(clockSeconds(cell));
+        timesByNorm.get(normName).push(serviceDaySeconds(clockSeconds(cell)));
       }
       if (timesByNorm.size === 0) continue;
       const stops = [...timesByNorm.entries()].map(([normName, values]) => ({
@@ -266,11 +274,11 @@ function buildTimetableTrips(bytes, direction, lineNumber, seqByNorm) {
       let rolled = false;
       const stopTimes = [];
       for (const stop of stops) {
-        let arrival = stop.arrival;
-        while (arrival < previous) { arrival += 86_400; rolled = true; }
-        previous = arrival;
-        let departure = stop.departure;
-        while (departure < previous) { departure += 86_400; rolled = true; }
+        const { arrival, departure } = stop;
+        if (arrival < previous || departure < arrival) {
+          throw new Error(`Daegu line ${lineNumber} ${direction} non-monotonic trip time: ${trainNo}`);
+        }
+        if (arrival >= 86_400 || departure >= 86_400) rolled = true;
         previous = departure;
         stopTimes.push({ c: stop.stationCode, a: arrival, d: departure });
       }

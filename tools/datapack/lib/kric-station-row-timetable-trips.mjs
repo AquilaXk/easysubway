@@ -1,4 +1,5 @@
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
+import { serviceDaySeconds } from "./service-day-seconds.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 // KRIC 전국 도시철도 운행정보 파일(id=900)의 코레일 행은 "열차 × 정차역" 한 행이며 정차 순서 열이 없다.
@@ -188,17 +189,13 @@ function reconstructTrip(entry, key, rows) {
     departure: parseKricDayFractionSeconds(row.departureTime?.value),
   }));
   if (clocks.some(({ arrival, departure }) => arrival === null && departure === null)) return { reason: "MISSING_STOP_TIME" };
-  // 원천 행 순서로 시각을 펼친다. 반나절 이상 되감길 때만 자정 넘김으로 본다. 그 밖의 역전은 순서 충돌이다.
-  let offset = 0;
+  // 원천 행 순서로 운행일 시각(03:00 경계 미만 +86400, 30:00 미만)을 적용하고 단조 증가를 확인한다.
+  // 역전이나 03:00 경계 횡단처럼 판정 불가한 순서는 추정하지 않고 quarantine한다.
   let previous = -1;
   let start = null;
   const unwrap = (value) => {
     if (value === null) return { value: null };
-    let seconds = value + offset;
-    if (seconds < previous && previous - seconds > HALF_DAY) {
-      offset += SECONDS_PER_DAY;
-      seconds += SECONDS_PER_DAY;
-    }
+    const seconds = serviceDaySeconds(value);
     if (seconds < previous) return { conflict: true };
     previous = seconds;
     start ??= seconds;

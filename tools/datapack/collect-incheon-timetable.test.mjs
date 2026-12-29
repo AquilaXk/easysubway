@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { decodeOfficialCsv } from "./collect-daegu-datapack-sources.mjs";
 import {
   collectIncheonTimetableLine,
   INCHEON_TIMETABLE_LINES,
@@ -385,4 +386,98 @@ test("인천 timetable collector는 HTTP 429를 Retry-After 유무로 가르고,
   const failure = await collectIncheonTimetableVia(leaky).catch((error) => error);
   assert.equal(failure.code, "ECONNRESET");
   assertErrorOmitsSecrets(failure, ["www.data.go.kr", "fileData.do"]);
+});
+
+test("인천 timetable collector는 00시대 첫 정차 열차와 자정 넘김 열차를 +86400 롤오버하고 주간·03:00 경계 열차는 유지한다", async () => {
+  const topologySnapshot = await loadTopology();
+  const [line1Config, line2Config] = INCHEON_TIMETABLE_LINES;
+  const line1 = collectIncheonTimetableLine({
+    files: await loadFiles(line1Config),
+    topologySnapshot,
+    lineNumber: 1,
+    now: NOW,
+  });
+  const line2 = collectIncheonTimetableLine({
+    files: await loadFiles(line2Config),
+    topologySnapshot,
+    lineNumber: 2,
+    now: NOW,
+  });
+
+  for (const [label, snapshot, expectedRollover] of [["line1", line1, 33], ["line2", line2, 31]]) {
+    assert.equal(snapshot.rolloverTripCount, expectedRollover, label);
+    for (const trip of snapshot.trips) {
+      for (const stop of trip.stops) {
+        assert.ok(stop.a >= 10_800 && stop.a < 108_000, `${label} ${trip.id} stop ${stop.c}: ${stop.a}`);
+        assert.equal(stop.d, stop.a);
+      }
+    }
+  }
+
+  // 00시대 첫 정차 열차(인천 1호선 1305: 00:09:30~00:59:30, 인천 2호선 235: 00:02:45~00:55:38)
+  const line1PostMidnightOrigin = line1.trips.find(({ id }) => id === "trip-incheon-1-dn-week-1305");
+  assert.equal(line1PostMidnightOrigin.stops[0].a, 86_970);
+  assert.equal(line1PostMidnightOrigin.stops.at(-1).a, 89_970);
+  const line2PostMidnightOrigin = line2.trips.find(({ id }) => id === "trip-incheon-2-dn-week-235");
+  assert.equal(line2PostMidnightOrigin.stops[0].a, 86_565);
+  assert.equal(line2PostMidnightOrigin.stops.at(-1).a, 89_738);
+
+  // 자정 넘김 중간 정차 열차(인천 1호선 1301: 23:46:30~00:25:00)
+  const line1MidCrossing = line1.trips.find(({ id }) => id === "trip-incheon-1-dn-week-1301");
+  assert.ok(line1MidCrossing.stops[0].a < 86_400 && line1MidCrossing.stops[0].a >= 82_800);
+  assert.ok(line1MidCrossing.stops.at(-1).a >= 86_400 && line1MidCrossing.stops.at(-1).a < 108_000);
+
+  // 정상 주간 열차(인천 1호선 1001: 05:30 이후 무변경)
+  const line1Daytime = line1.trips.find(({ id }) => id === "trip-incheon-1-dn-week-1001");
+  assert.ok(line1Daytime.stops[0].a >= 19_800 && line1Daytime.stops.at(-1).a < 86_400);
+});
+
+test("인천 timetable collector는 주간 시각 역전·03:00 경계 횡단·30:00 이상 시각을 fail-closed 거부한다", async () => {
+  const topologySnapshot = await loadTopology();
+  const config = INCHEON_TIMETABLE_LINES[0];
+  const baseFiles = await loadFiles(config);
+
+  const mutateWeekDownFirstRow = (mutateCells) => {
+    const text = decodeOfficialCsv(baseFiles["WEEK:dn"]);
+    const lines = text.split(/\r?\n/u);
+    const cols = lines[1].split(",");
+    mutateCells(cols);
+    lines[1] = cols.join(",");
+    return { ...baseFiles, "WEEK:dn": Buffer.from(lines.join("\n"), "utf8") };
+  };
+
+  // 주간 시각 역전(08:10:00 -> 08:05:00)은 +86400으로 잘못 롤오버하지 않고 거부한다.
+  assert.throws(() => collectIncheonTimetableLine({
+    files: mutateWeekDownFirstRow((cols) => {
+      const timedIndices = cols.slice(3).map((value, idx) => (value.trim() ? idx + 3 : -1)).filter((idx) => idx >= 0);
+      cols[timedIndices[0]] = "08:10:00";
+      cols[timedIndices[1]] = "08:05:00";
+    }),
+    topologySnapshot,
+    lineNumber: 1,
+    now: NOW,
+  }), /non-monotonic trip time/u);
+
+  // 03:00 운행일 경계 횡단(02:55:00 -> 03:05:00)은 추정하지 않고 거부한다.
+  assert.throws(() => collectIncheonTimetableLine({
+    files: mutateWeekDownFirstRow((cols) => {
+      const timedIndices = cols.slice(3).map((value, idx) => (value.trim() ? idx + 3 : -1)).filter((idx) => idx >= 0);
+      cols[timedIndices[0]] = "02:55:00";
+      cols[timedIndices[1]] = "03:05:00";
+    }),
+    topologySnapshot,
+    lineNumber: 1,
+    now: NOW,
+  }), /non-monotonic trip time/u);
+
+  // 30:00 이상 시각은 거부한다.
+  assert.throws(() => collectIncheonTimetableLine({
+    files: mutateWeekDownFirstRow((cols) => {
+      const timedIndices = cols.slice(3).map((value, idx) => (value.trim() ? idx + 3 : -1)).filter((idx) => idx >= 0);
+      cols[timedIndices[0]] = "30:00:00";
+    }),
+    topologySnapshot,
+    lineNumber: 1,
+    now: NOW,
+  }), /invalid clock time/u);
 });

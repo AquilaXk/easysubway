@@ -3,26 +3,29 @@ import { test } from "node:test";
 
 import {
   SERVICE_DAY_BOUNDARY_SECONDS,
+  SERVICE_DAY_MAX_SECONDS_EXCLUSIVE,
   serviceDaySeconds,
   serviceDayStopTimes,
 } from "./service-day-seconds.mjs";
 
 // #918: 원천이 24시 미만으로 적은 00:00~02:59 시각은 전날 운행일의 심야 시각이다.
-// 운행일 경계는 03:00이고, 그 앞의 시각은 86400초 이상으로 표현한다.
+// 운행일 경계는 03:00이고, 그 앞의 시각은 86400초 이상으로 표현하며 30:00(108000초) 미만만 허용한다.
 
 test("운행일 경계(03:00) 앞 시각은 같은 운행일의 24시 이후 초로 옮기고, 경계 이후 시각은 그대로 둔다", () => {
   assert.equal(SERVICE_DAY_BOUNDARY_SECONDS, 10_800);
+  assert.equal(SERVICE_DAY_MAX_SECONDS_EXCLUSIVE, 108_000);
   assert.equal(serviceDaySeconds(0), 86_400);
   assert.equal(serviceDaySeconds(570), 86_970);
   assert.equal(serviceDaySeconds(10_799), 97_199);
   assert.equal(serviceDaySeconds(10_800), 10_800);
   assert.equal(serviceDaySeconds(20_100), 20_100);
   assert.equal(serviceDaySeconds(86_430), 86_430);
+  assert.equal(serviceDaySeconds(107_999), 107_999);
   assert.equal(serviceDaySeconds(null), null);
 });
 
-test("시각이 정수 초가 아니면 운행일 시각으로 바꾸지 않고 실패한다", () => {
-  for (const value of [-1, 1.5, "570", undefined, Number.NaN]) {
+test("시각이 정수 초가 아니거나 30:00(108000초) 이상이면 운행일 시각으로 바꾸지 않고 실패한다", () => {
+  for (const value of [-1, 1.5, "570", undefined, Number.NaN, 108_000, 172_800]) {
     assert.throws(() => serviceDaySeconds(value), /SERVICE_DAY_SECONDS_INVALID/u);
   }
 });

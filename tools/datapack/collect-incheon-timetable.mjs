@@ -19,6 +19,7 @@ import {
 } from "./collect-incheon-station-info.mjs";
 import { parseCliArgs } from "../lib/cli-args.mjs";
 import { downloadDataGoFile, isCanonicalDataGoDownloadUrl } from "./lib/data-go-file-download.mjs";
+import { serviceDaySeconds } from "./lib/service-day-seconds.mjs";
 import { writeSnapshotWithDedup } from "./lib/source-snapshot-dedup.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -50,7 +51,9 @@ export const INCHEON_TIMETABLE_LINES = Object.freeze([
     stationCount: 33,
     tripCount: 574,
     stopTimeCount: 18_392,
-    rolloverTripCount: 25,
+    // 실측: 자정 넘김 25편 + 00시대 시발(03:00 경계 미만) 8편 = 33편.
+    rolloverTripCount: 33,
+    legacyMidTripRolloverTripCount: 25,
     // 종착역 라벨만 한 역 앞서고 해당 역 시각이 비어 있는 FILE 결함(시간 발명 금지).
     destinationLabelNormalizedCount: 35,
     observedDataUpdatedAt: "2025-04-12",
@@ -67,7 +70,9 @@ export const INCHEON_TIMETABLE_LINES = Object.freeze([
     stationCount: 27,
     tripCount: 840,
     stopTimeCount: 22_506,
-    rolloverTripCount: 23,
+    // 실측: 자정 넘김 23편 + 00시대 시발(03:00 경계 미만) 8편 = 31편.
+    rolloverTripCount: 31,
+    legacyMidTripRolloverTripCount: 23,
     destinationLabelNormalizedCount: 0,
     observedDataUpdatedAt: "2025-06-30",
     identityColumn: "순번",
@@ -324,11 +329,12 @@ function parseTimetableFile(bytes, {
     let rolled = false;
     const stops = [];
     for (const entry of collected) {
-      let arrival = entry.seconds;
-      while (arrival < previous) {
-        arrival += 86_400;
-        rolled = true;
+      // 운행일 경계(03:00) 전 시각은 전날 운행일의 심야 시각(+86400)으로 정규화하고, 비단조·경계 횡단은 fail-closed한다.
+      const arrival = serviceDaySeconds(entry.seconds);
+      if (arrival < previous) {
+        throw new Error(`Incheon ${datasetId} non-monotonic trip time: ${trainNo}`);
       }
+      if (arrival >= 86_400) rolled = true;
       previous = arrival;
       stops.push({
         c: entry.station.stationCode,
@@ -420,7 +426,14 @@ function parseCsv(text) {
 function clockSeconds(text) {
   const match = /^(\d{1,2}):(\d{2}):(\d{2})$/u.exec(text);
   if (!match) throw new Error(`invalid clock time: ${text}`);
-  return Number(match[1]) * 3_600 + Number(match[2]) * 60 + Number(match[3]);
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  // 실측·계약 상한: catalog-schema.sql CHECK (< 108000, 30:00 미만).
+  if (hours > 29 || minutes > 59 || seconds > 59) {
+    throw new Error(`invalid clock time: ${text}`);
+  }
+  return hours * 3_600 + minutes * 60 + seconds;
 }
 
 function validDate(value) {

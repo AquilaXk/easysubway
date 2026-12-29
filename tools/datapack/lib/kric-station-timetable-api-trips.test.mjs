@@ -74,6 +74,40 @@ test("자정을 넘는 열차는 다음날 초로 이어 정렬한다", () => {
   assert.deepEqual(trip.stops.map(({ arrivalSeconds }) => arrivalSeconds), [null, 86430, 86580]);
 });
 
+test("00시대 첫 정차 열차는 +86400 롤오버하고 03:00 이후 주간 열차는 유지하며 03:00 경계 횡단은 fail-closed 격리한다", () => {
+  const postMidnightOrigin = ["M1", "8", [["T01", null, "00:00:00"], ["T02", "00:02:00", "00:02:30"], ["T03", "00:05:00", null]]];
+  const boundaryDaytime = ["D03", "8", [["T01", null, "03:00:00"], ["T02", "03:02:00", "03:02:30"], ["T03", "03:05:00", null]]];
+  const normalDaytime = LOCAL("D06", "8", "06");
+  const cutoffCross = ["C03", "8", [["T01", null, "02:58:00"], ["T02", "03:01:00", "03:01:30"], ["T03", "03:04:00", null]]];
+  const good = Array.from({ length: 25 }, (_, index) => LOCAL(`B${index}`, "8", String(7 + Math.floor(index / 6)).padStart(2, "0")));
+  const result = buildApiStationTimetableTrips({
+    responses: responses([...good, postMidnightOrigin, boundaryDaytime, normalDaytime, cutoffCross, LOCAL("H9", "9")]),
+    bindings: [BINDING],
+  });
+
+  const rolled = result.trips.find(({ providerTripKey }) => providerTripKey === "T1|M1|8|ASC");
+  assert.deepEqual(rolled.stops, [
+    { stationName: "가역(부역명)", arrivalSeconds: null, departureSeconds: 86_400 },
+    { stationName: "나역", arrivalSeconds: 86_520, departureSeconds: 86_550 },
+    { stationName: "다역", arrivalSeconds: 86_700, departureSeconds: null },
+  ]);
+
+  const atBoundary = result.trips.find(({ providerTripKey }) => providerTripKey === "T1|D03|8|ASC");
+  assert.deepEqual(atBoundary.stops, [
+    { stationName: "가역(부역명)", arrivalSeconds: null, departureSeconds: 10_800 },
+    { stationName: "나역", arrivalSeconds: 10_920, departureSeconds: 10_950 },
+    { stationName: "다역", arrivalSeconds: 11_100, departureSeconds: null },
+  ]);
+
+  const daytime = result.trips.find(({ providerTripKey }) => providerTripKey === "T1|D06|8|ASC");
+  assert.equal(daytime.stops[0].departureSeconds, 21_600);
+  assert.equal(daytime.stops.at(-1).arrivalSeconds, 21_900);
+
+  assert.deepEqual(result.quarantine.map(({ providerTripKey, reason }) => [providerTripKey, reason]), [
+    ["T1|C03|8", "ENDPOINT_TIME_PATTERN_INVALID"],
+  ]);
+});
+
 test("중간역 시각 누락(통과 표기)·끝점 null 패턴 위반·동시각 정차는 quarantine하고 상한을 넘으면 실패한다", () => {
   const good = Array.from({ length: 60 }, (_, index) => LOCAL(`G${index}`, "8", String(5 + Math.floor(index / 6)).padStart(2, "0")));
   const pass = ["P1", "8", [["T01", null, "07:00:00"], ["T02", null, "07:02:00"], ["T03", "07:05:00", null]]];
@@ -189,6 +223,17 @@ test("GTX-A 실측 응답 발췌로 기대값(402/402, 평일=휴일)을 확인�
   const result = buildApiStationTimetableTrips({ responses: gtxFixtureResponses(), bindings: gtx });
   assert.deepEqual(result.summary, { "line-8604048b6430": { lnCd: "A", trips: 804, quarantined: 0 } });
   assertExpectedApiObservation(result, { lineIds: ["line-8604048b6430"] });
+  // 자정 이후 첫 정차 20편 포함 모든 정차 시각이 [10800, 108000) 범위다.
+  const firstStopSeconds = result.trips.map((trip) => trip.stops[0].departureSeconds);
+  assert.equal(firstStopSeconds.filter((value) => value < 10_800).length, 0);
+  assert.equal(firstStopSeconds.filter((value) => value >= 86_400 && value < 108_000).length, 20);
+  for (const trip of result.trips) {
+    for (const stop of trip.stops) {
+      for (const value of [stop.arrivalSeconds, stop.departureSeconds]) {
+        if (value !== null) assert.ok(value >= 10_800 && value < 108_000, `${trip.providerTripKey}: ${value}`);
+      }
+    }
+  }
   // 휴일 한 열차의 한 역 출발 시각만 30초 바꾸면 평일=휴일 불변이 깨진다.
   const shifted = buildApiStationTimetableTrips({ bindings: gtx, responses: gtxFixtureResponses((rows, stinCd, dayCd) =>
     dayCd === "9" && stinCd === "X102" ? rows.map((row, index) => (index === 0 ? [row[0], row[1], row[2] === null ? null : `${row[2].slice(0, 4)}30`] : row)) : rows) });

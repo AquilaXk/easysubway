@@ -556,6 +556,56 @@ test("validateProductionIncheonTimetableFixture는 공식 2026·2027 지평을 �
   );
 });
 
+test("인천 timetable materializer는 00시대 롤오버 수정 후 스냅샷(rollover=33/31)을 수용하고 불일치 rolloverTripCount를 거부한다", async () => {
+  const values = await inputs();
+  const rolloverSnapshots = structuredClone(values.timetableSnapshots);
+  const rolloverInventory = structuredClone(values.inventory);
+  for (const [lineNumber, expectedRollover] of [[1, 33], [2, 31]]) {
+    const snapshot = rolloverSnapshots[lineNumber];
+    for (const trip of snapshot.trips) {
+      for (const stop of trip.stops) {
+        if (stop.a < 10_800) stop.a += 86_400;
+        if (stop.d < 10_800) stop.d += 86_400;
+      }
+    }
+    snapshot.rolloverTripCount = expectedRollover;
+    snapshot.tripsSha256 = createHash("sha256").update(JSON.stringify(snapshot.trips)).digest("hex");
+    snapshot.rowsSha256 = snapshot.tripsSha256;
+    snapshot.contentSha256 = createHash("sha256").update(JSON.stringify({
+      tripsSha256: snapshot.tripsSha256,
+      stopTimeCount: snapshot.stopTimeCount,
+      stationCount: snapshot.stationCount,
+    })).digest("hex");
+    const evidence = rolloverInventory.sources.find(({ id }) => id === `incheon-line${lineNumber}-train-timetable`)
+      .scheduleAdmissionEvidence;
+    evidence.rolloverTripCount = expectedRollover;
+    evidence.tripsSha256 = snapshot.tripsSha256;
+    evidence.rowsSha256 = snapshot.rowsSha256;
+    evidence.contentSha256 = snapshot.contentSha256;
+  }
+
+  const fixture = materializeIncheonTimetable({
+    baseFixture: values.accessibilityFixture,
+    topologySnapshot: values.topologySnapshot,
+    timetableSnapshots: rolloverSnapshots,
+    inventory: rolloverInventory,
+    now: values.timetableNow,
+  });
+  const incheonStops = fixture.packs[0].transitStopTimes.filter(({ tripId }) => tripId.startsWith("trip-incheon-"));
+  assert.equal(incheonStops.filter(({ arrivalSeconds }) => arrivalSeconds < 10_800).length, 0);
+
+  // 수정된 스냅샷에 구 rolloverTripCount(25)를 위조하면 fail-closed 거부한다.
+  const tamperedSnapshots = structuredClone(rolloverSnapshots);
+  tamperedSnapshots[1].rolloverTripCount = 25;
+  assert.throws(() => materializeIncheonTimetable({
+    baseFixture: values.accessibilityFixture,
+    topologySnapshot: values.topologySnapshot,
+    timetableSnapshots: tamperedSnapshots,
+    inventory: rolloverInventory,
+    now: values.timetableNow,
+  }), /invalid Incheon line 1 timetable snapshot/u);
+});
+
 async function readJson(relativePath) {
   return JSON.parse(await readFile(path.join(root, relativePath), "utf8"));
 }
