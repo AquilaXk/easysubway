@@ -374,20 +374,44 @@ class JourneyFacilityBlockOverlayTest {
 			catalog, "origin", "destination", List.of(transferHealthyLeg), transferFeedOut))
 			.isEmpty();
 
-		// 2) Out-of-station transfer with outage on toStationId -> emits TRANSFER_ELEVATOR_OUT_OF_SERVICE
+		// 2) Out-of-station transfer with outage on toStationId -> emits TRANSFER_ELEVATOR_OUT_OF_SERVICE;
+		//    out-of-station transfer with healthy from/to stations -> empty
 		var outOfStationOut = new JourneyFacilityBlockOverlay.Capture(
 			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.UNOBSERVED,
 			Set.of(), Set.of("elev-transfer-out-to"));
 		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
 			catalog, "origin", "destination", List.of(outOfStationTransferLeg), outOfStationOut))
 			.containsExactly("TRANSFER_ELEVATOR_OUT_OF_SERVICE");
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", List.of(outOfStationTransferLeg), transferFeedOut))
+			.isEmpty();
 
-		// 3) Origin + transfer + destination all out -> deterministic order
+		// 3) Null legs, non-access ride legs, and non-TRANSFER access kind are ignored safely
+		var rideLeg = new RouteTimetableRaptorPlanner.JourneyRideProjection(
+			"line-a", "trip-1", "destination", "origin", "transfer-broken", "LOCAL",
+			NOW, NOW.plusSeconds(300), null, null, List.of(), List.of(), List.of(), List.of(), "SUBWAY");
+		var nonTransferAccessLeg = new RouteTimetableRaptorPlanner.JourneyAccessProjection(
+			null, "transfer-broken", "transfer-broken", 60, 50, false, true, "VERIFIED",
+			"IN_STATION", null, null, false);
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", null, transferFeedOut))
+			.isEmpty();
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", List.of(rideLeg, nonTransferAccessLeg), transferFeedOut))
+			.isEmpty();
+		assertThatThrownBy(() -> JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			null, "origin", "destination", List.of(), transferFeedOut))
+			.isInstanceOf(NullPointerException.class);
+		assertThatThrownBy(() -> JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", List.of(), null))
+			.isInstanceOf(NullPointerException.class);
+
+		// 4) Origin + transfer + destination all out -> deterministic order
 		var allOut = new JourneyFacilityBlockOverlay.Capture(
 			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.APPLIED,
 			Set.of("elev-origin-1", "elev-transfer-1", "elev-dest-1"), Set.of());
 		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
-			catalog, "origin", "destination", List.of(transferBrokenLeg), allOut))
+			catalog, "origin", "destination", List.of(rideLeg, transferBrokenLeg), allOut))
 			.containsExactly(
 				"ORIGIN_ELEVATOR_OUT_OF_SERVICE",
 				"TRANSFER_ELEVATOR_OUT_OF_SERVICE",
