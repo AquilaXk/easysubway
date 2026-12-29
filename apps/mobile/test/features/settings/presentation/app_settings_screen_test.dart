@@ -1,10 +1,17 @@
 import 'dart:ui' show Tristate;
 
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/app/app_locale_host.dart';
+import 'package:easysubway_mobile/core/database/user/user_database.dart'
+    as user_db;
+import 'package:easysubway_mobile/core/l10n/app_locale_preference.dart';
+import 'package:easysubway_mobile/core/l10n/app_localization_foundation.dart';
+import 'package:easysubway_mobile/core/l10n/drift_app_locale_preference_store.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_preset_labels.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/onboarding/onboarding_preferences.dart';
 import 'package:easysubway_mobile/features/settings/presentation/app_settings_screen.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -541,5 +548,83 @@ void main() {
     expect(saved.last.themeMode, AppThemeMode.system);
     expect(tester.takeException(), isNull);
     semantics.dispose();
+  });
+
+  testWidgets('설정 화면 언어 항목에서 언어 선택 화면으로 이동해 변경·영속 저장·시스템 폴백을 검증한다', (
+    tester,
+  ) async {
+    final database = user_db.UserDatabase.memory();
+    addTearDown(database.close);
+    final store = DriftAppLocalePreferenceStore(userDatabase: database);
+    var systemLocales = const <Locale>[Locale('fr', 'FR')];
+    final controller = AppLocaleController(
+      store: store,
+      systemLocalesProvider: () => systemLocales,
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      AppLocaleHost(
+        controller: controller,
+        builder: (context, localeController) => MaterialApp(
+          locale: localeController.locale,
+          supportedLocales: AppLocalePolicy.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: ThemeData(fontFamily: 'NanumGothic'),
+          home: AppSettingsScreen(
+            currentPreset: MobilityPreset.standard,
+            viewPreferences: const OnboardingViewPreferences.defaults(),
+            notificationRepository: null,
+            notificationPermissionProvider: null,
+            onViewPreferencesChanged: (_) async {},
+            onOpenMobilityProfile: () async => null,
+            onPresetChanged: (_) async => true,
+            onOpenSupportAccess: () {},
+            onOpenInquiry: () {},
+            onOpenServiceInfo: () {},
+            onOpenMyReports: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 미지원 시스템 언어(fr_FR)는 한국어로 자동 폴백한다.
+    expect(controller.mode, AppLocaleMode.system);
+    expect(controller.locale, const Locale('ko'));
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settingsLanguageButton')),
+      160,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settingsLanguageButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('languageSettingsScreen')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('languageOption-en')));
+    await tester.pumpAndSettle();
+
+    expect(controller.mode, AppLocaleMode.english);
+    expect(controller.locale, const Locale('en'));
+    expect(await store.readMode(), AppLocaleMode.english);
+    expect(find.text('Language'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('languageSettingsBackButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+
+    // 사용자 선택은 시스템 언어가 지원 언어(ja_JP)로 바뀌어도 우선 유지된다.
+    systemLocales = const <Locale>[Locale('ja', 'JP')];
+    final restored = AppLocaleController(
+      store: store,
+      initialMode: await store.readMode(),
+      systemLocalesProvider: () => systemLocales,
+    );
+    addTearDown(restored.dispose);
+    expect(restored.mode, AppLocaleMode.english);
+    expect(restored.locale, const Locale('en'));
+    expect(tester.takeException(), isNull);
   });
 }
