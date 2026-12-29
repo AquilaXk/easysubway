@@ -513,12 +513,15 @@ test("감사는 transit_feed_info·service_calendars 유효기간을 KST 기준�
   });
   assert.deepEqual(beforeRollover.packs[0].timetableCoverage, {
     seoulDate: "20261231",
+    freshnessSeoulDate: "20270102",
     feedEndDate: "20261231",
     isFeedExpired: false,
+    isFeedExpiredBeforeFreshness: true,
     serviceCalendarCount: 1,
     serviceCalendarMinStartDate: "20260101",
     serviceCalendarMaxEndDate: "20261231",
     isCalendarExpired: false,
+    isCalendarExpiredBeforeFreshness: true,
   });
 
   // 2027-01-01 00:00:00 KST (= 2026-12-31T15:00:00Z) -> feed/calendar 만료 보고
@@ -540,4 +543,122 @@ test("감사는 transit_feed_info·service_calendars 유효기간을 KST 기준�
     }),
     /transit_feed_info\.feed_end_date expired/i,
   );
+});
+
+function createCalendarShortfallAuditPack(dir, {
+  freshnessExpiresAt = "2027-01-01T21:39:41.662Z",
+  feedEndDate = "20261231",
+  calendarEndDate = "20261231",
+} = {}) {
+  const assetsDir = path.join(dir, "assets/datapacks");
+  mkdirSync(assetsDir, { recursive: true });
+  const sqliteFile = path.join(dir, "pack.sqlite");
+  const db = new DatabaseSync(sqliteFile);
+  db.exec(`
+    CREATE TABLE catalog_metadata(key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO catalog_metadata VALUES ('artifactKind', 'production'), ('schemaVersion', '1');
+    CREATE TABLE station_exits(id TEXT PRIMARY KEY);
+    INSERT INTO station_exits VALUES ('exit-1');
+    CREATE TABLE station_lines(station_id TEXT, line_id TEXT, platform_info TEXT);
+    INSERT INTO station_lines VALUES ('station-1', 'seoul-2', '{"platformType":"섬식"}');
+    CREATE TABLE data_quality_records(id TEXT PRIMARY KEY);
+    INSERT INTO data_quality_records VALUES ('q-1');
+    CREATE TABLE facilities(id TEXT PRIMARY KEY, station_id TEXT, type TEXT);
+    INSERT INTO facilities VALUES ('f-1', 'station-1', 'ELEVATOR');
+    CREATE TABLE station_facility_evidence(station_id TEXT, line_id TEXT, facility_type TEXT);
+    INSERT INTO station_facility_evidence VALUES ('station-1', 'seoul-2', 'ELEVATOR');
+    CREATE TABLE transit_feed_info(id INTEGER PRIMARY KEY, feed_end_date TEXT NOT NULL);
+    CREATE TABLE service_calendars(service_id TEXT PRIMARY KEY, start_date TEXT NOT NULL, end_date TEXT NOT NULL);
+  `);
+  db.prepare("INSERT INTO transit_feed_info VALUES (1, ?)").run(feedEndDate);
+  db.prepare("INSERT INTO service_calendars VALUES ('weekday-kric', '20260101', ?)").run(calendarEndDate);
+  db.close();
+  const sqliteBytes = readFileSync(sqliteFile);
+  const gzBytes = gzipSync(sqliteBytes, { level: 9, mtime: 0 });
+  writeFileSync(path.join(assetsDir, "pack.sqlite.gz"), gzBytes);
+  const indexPath = path.join(assetsDir, "index.json");
+  writeFileSync(indexPath, JSON.stringify({
+    schemaVersion: 1,
+    freshnessExpiresAt,
+    packs: [{
+      id: "pack",
+      asset: "assets/datapacks/pack.sqlite.gz",
+      sha256: sha256(gzBytes),
+      sqliteSha256: sha256(sqliteBytes),
+    }],
+  }));
+  return { root: dir, indexPath };
+}
+
+test("감사는 달력·feed 만료일이 freshnessExpiresAt보다 이르면 failOnExpired로 거부한다", async () => {
+  const shortfallDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-shortfall-"));
+  sandboxes.push(shortfallDir);
+  const shortfall = createCalendarShortfallAuditPack(shortfallDir);
+
+  // 2026-12-30: 시계 기준으로는 아직 유효하지만 freshnessExpiresAt(2027-01-02 KST)보다 달력이 먼저 끝난다.
+  const report = await runAuditDirect({
+    indexPath: shortfall.indexPath,
+    root: shortfall.root,
+    now: new Date("2026-12-30T00:00:00.000Z"),
+  });
+  assert.equal(report.isExpired, false);
+  assert.equal(report.packs[0].timetableCoverage.freshnessSeoulDate, "20270102");
+  assert.equal(report.packs[0].timetableCoverage.isFeedExpiredBeforeFreshness, true);
+  assert.equal(report.packs[0].timetableCoverage.isCalendarExpiredBeforeFreshness, true);
+
+  await assert.rejects(
+    () => runAuditDirect({
+      indexPath: shortfall.indexPath,
+      root: shortfall.root,
+      now: new Date("2026-12-30T00:00:00.000Z"),
+      failOnExpired: true,
+    }),
+    /transit_feed_info\.feed_end_date 20261231 precedes freshnessExpiresAt/i,
+  );
+  await assert.rejects(
+    runAuditCli({
+      root: shortfall.root,
+      indexPath: shortfall.indexPath,
+      extraArgs: ["--fail-on-expired"],
+    }),
+    (error) => {
+      assert.match(error.stderr, /transit_feed_info\.feed_end_date 20261231 precedes freshnessExpiresAt/i);
+      return true;
+    },
+  );
+
+  // feed는 충족하지만 service_calendars만 먼저 끝나는 경우도 거부한다.
+  const calendarDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-calendar-shortfall-"));
+  sandboxes.push(calendarDir);
+  const calendarShortfall = createCalendarShortfallAuditPack(calendarDir, {
+    feedEndDate: "20270102",
+    calendarEndDate: "20261231",
+  });
+  await assert.rejects(
+    () => runAuditDirect({
+      indexPath: calendarShortfall.indexPath,
+      root: calendarShortfall.root,
+      now: new Date("2026-12-30T00:00:00.000Z"),
+      failOnExpired: true,
+    }),
+    /service_calendars max end_date 20261231 precedes freshnessExpiresAt/i,
+  );
+
+  // 달력·feed가 freshnessExpiresAt의 KST 날짜 이상이면 통과한다.
+  const alignedDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-aligned-"));
+  sandboxes.push(alignedDir);
+  const aligned = createCalendarShortfallAuditPack(alignedDir, {
+    freshnessExpiresAt: "2026-12-31T14:59:59.000Z",
+    feedEndDate: "20261231",
+    calendarEndDate: "20261231",
+  });
+  const alignedReport = await runAuditDirect({
+    indexPath: aligned.indexPath,
+    root: aligned.root,
+    now: new Date("2026-12-30T00:00:00.000Z"),
+    failOnExpired: true,
+  });
+  assert.equal(alignedReport.packs[0].timetableCoverage.freshnessSeoulDate, "20261231");
+  assert.equal(alignedReport.packs[0].timetableCoverage.isFeedExpiredBeforeFreshness, false);
+  assert.equal(alignedReport.packs[0].timetableCoverage.isCalendarExpiredBeforeFreshness, false);
 });

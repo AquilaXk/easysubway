@@ -133,6 +133,9 @@ export async function runAudit({
       : null;
   const expiresAtMs = freshnessExpiresAt ? Date.parse(freshnessExpiresAt) : Number.NaN;
   const isExpired = Number.isFinite(expiresAtMs) ? expiresAtMs <= now.getTime() : null;
+  const freshnessSeoulDate = Number.isFinite(expiresAtMs)
+    ? formatSeoulYyyyMmDd(new Date(expiresAtMs))
+    : null;
   if (failOnExpired) {
     if (!freshnessExpiresAt || !Number.isFinite(expiresAtMs)) {
       throw new Error("bundled datapack index is missing a valid freshnessExpiresAt");
@@ -177,7 +180,28 @@ export async function runAudit({
       }
       const sqlitePath = path.join(temporaryDir, `${id}.sqlite`);
       await writeFile(sqlitePath, sqliteBytes);
-      const packReport = auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval, now);
+      const packReport = auditPack(
+        sqlitePath,
+        pack,
+        compressedBytes,
+        sqliteBytes,
+        toiletApproval,
+        now,
+        freshnessSeoulDate,
+      );
+      if (failOnExpired) {
+        const cov = packReport.timetableCoverage;
+        if (cov.isFeedExpiredBeforeFreshness === true) {
+          throw new Error(
+            `${id} transit_feed_info.feed_end_date ${cov.feedEndDate} precedes freshnessExpiresAt KST date ${cov.freshnessSeoulDate}`,
+          );
+        }
+        if (cov.isCalendarExpiredBeforeFreshness === true) {
+          throw new Error(
+            `${id} service_calendars max end_date ${cov.serviceCalendarMaxEndDate} precedes freshnessExpiresAt KST date ${cov.freshnessSeoulDate}`,
+          );
+        }
+      }
       if (failOnFeedExpired) {
         const cov = packReport.timetableCoverage;
         if (cov.isFeedExpired === true) {
@@ -234,7 +258,7 @@ function formatSeoulYyyyMmDd(now) {
   return `${year}${month}${day}`;
 }
 
-function inspectTimetableCoverage(database, now) {
+function inspectTimetableCoverage(database, now, freshnessSeoulDate = null) {
   const seoulDate = formatSeoulYyyyMmDd(now);
   let feedEndDate = null;
   const hasFeedInfo = Boolean(
@@ -266,16 +290,23 @@ function inspectTimetableCoverage(database, now) {
   }
   return {
     seoulDate,
+    freshnessSeoulDate,
     feedEndDate,
     isFeedExpired: feedEndDate !== null ? feedEndDate < seoulDate : null,
+    isFeedExpiredBeforeFreshness: feedEndDate !== null && freshnessSeoulDate !== null
+      ? feedEndDate < freshnessSeoulDate
+      : null,
     serviceCalendarCount,
     serviceCalendarMinStartDate,
     serviceCalendarMaxEndDate,
     isCalendarExpired: serviceCalendarMaxEndDate !== null ? serviceCalendarMaxEndDate < seoulDate : null,
+    isCalendarExpiredBeforeFreshness: serviceCalendarMaxEndDate !== null && freshnessSeoulDate !== null
+      ? serviceCalendarMaxEndDate < freshnessSeoulDate
+      : null,
   };
 }
 
-function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval, now) {
+function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval, now, freshnessSeoulDate) {
   const id = requiredString(pack.id, "pack.id");
   if (pack.sha256 && pack.sha256 !== sha256(compressedBytes)) {
     throw new Error(`${id} compressed checksum mismatch`);
@@ -310,7 +341,7 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApprova
     assertPlatformInfoCompleteness(database, id, toiletApproval);
     assertToiletFacilityDataApproved(database, id, toiletApproval);
     assertNoFixtureSourceInventory(database, id);
-    const timetableCoverage = inspectTimetableCoverage(database, now);
+    const timetableCoverage = inspectTimetableCoverage(database, now, freshnessSeoulDate);
     return {
       id,
       artifactKind: metadata.artifactKind ?? "unspecified",
