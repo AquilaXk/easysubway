@@ -2,6 +2,8 @@ package com.easysubway.transit.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.easysubway.transit.adapter.out.persistence.InMemoryTransitMasterRepository;
 import com.easysubway.transit.adapter.out.persistence.UnavailableTransitMasterRepository;
@@ -59,10 +61,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 @DisplayName("도시철도 마스터데이터 서비스")
 class TransitMasterServiceTest {
@@ -460,6 +464,163 @@ class TransitMasterServiceTest {
 			repository,
 			repository,
 			new FixedFacilityOperationalStatusStore(new IllegalStateException("query timeout")),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities)
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.UNKNOWN
+			);
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 시설이 없는 역이면 실시간 상태 조회를 생략한다")
+	void listStationFacilitiesSkipsRealtimeLookupWhenStationHasNoFacilities() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(List.of(
+				new FacilityOperationalStatus(
+					"facility-sangnoksu-elevator-1",
+					FacilityOperationalState.OUT_OF_SERVICE,
+					FacilityStatusSource.SEOUL_METRO_FEED,
+					"2",
+					Instant.parse("2026-06-15T00:00:00Z"),
+					Instant.parse("2026-06-15T00:00:00Z")
+				)
+			)),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sadang");
+
+		assertThat(facilities).isEmpty();
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 실시간 상태 목록이 null이면 마스터 상태를 유지한다")
+	void listStationFacilitiesKeepsMasterStatusWhenRealtimeStatusListIsNull() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore((List<FacilityOperationalStatus>) null),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities)
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.UNKNOWN
+			);
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 실시간 상태 목록의 null 항목을 건너뛴다")
+	void listStationFacilitiesSkipsNullRealtimeStatusEntry() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(Arrays.asList(
+				null,
+				new FacilityOperationalStatus(
+					"facility-sangnoksu-elevator-1",
+					FacilityOperationalState.OUT_OF_SERVICE,
+					FacilityStatusSource.SEOUL_METRO_FEED,
+					"2",
+					Instant.parse("2026-06-15T00:00:00Z"),
+					Instant.parse("2026-06-15T00:00:00Z")
+				)
+			)),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities.getFirst().status()).isEqualTo(AccessibilityFacilityStatus.BROKEN);
+	}
+
+	@Test
+	@DisplayName("Spring 생성자는 실시간 상태 저장소 제공자가 없으면 마스터 상태를 유지한다")
+	void springConstructorKeepsMasterStatusWhenRealtimeStoreProviderIsNull() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = new TransitMasterService(
+			repository,
+			repository,
+			repository,
+			repository,
+			repository,
+			repository,
+			command -> { },
+			(ObjectProvider<FacilityOperationalStatusStore>) null
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities)
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.UNKNOWN
+			);
+	}
+
+	@Test
+	@DisplayName("Spring 생성자는 실시간 상태 저장소 제공자가 있으면 실시간 상태를 반영한다")
+	void springConstructorResolvesRealtimeStoreFromProvider() {
+		var repository = new InMemoryTransitMasterRepository();
+		var store = new FixedFacilityOperationalStatusStore(List.of(
+			new FacilityOperationalStatus(
+				"facility-sangnoksu-elevator-1",
+				FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED,
+				"2",
+				Instant.parse("2026-06-15T00:00:00Z"),
+				Instant.parse("2026-06-15T00:00:00Z")
+			)
+		));
+		ObjectProvider<FacilityOperationalStatusStore> provider = mock(ObjectProvider.class);
+		when(provider.getIfAvailable()).thenReturn(store);
+		var service = new TransitMasterService(
+			repository,
+			repository,
+			repository,
+			repository,
+			repository,
+			repository,
+			command -> { },
+			provider
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities.getFirst().status()).isEqualTo(AccessibilityFacilityStatus.BROKEN);
+	}
+
+	@Test
+	@DisplayName("기본 생성자는 실시간 상태 저장소 없이 마스터 상태를 유지한다")
+	void constructorWithoutRealtimeStoreKeepsMasterStatus() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = new TransitMasterService(
+			repository,
+			repository,
+			repository,
+			repository,
+			repository,
+			repository,
+			command -> { },
 			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
 		);
 
