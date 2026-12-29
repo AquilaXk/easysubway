@@ -1369,8 +1369,8 @@
       "requiredForProductionPack": true,
       "productionUseAllowed": true,
       "updateFrequency": "realtime",
-      "observedDataUpdatedAt": "2026-12-28",
-      "retrievedAt": "2026-12-28",
+      "observedDataUpdatedAt": "2026-12-29",
+      "retrievedAt": "2026-12-29",
       "license": {
         "type": "PUBLIC_DATA_FREE_USE",
         "name": "공공데이터포털 이용허락범위 제한 없음",
@@ -1415,10 +1415,10 @@
         "issue": 2326,
         "materializer": "tools/datapack/materialize-daejeon-route-topology.mjs",
         "verificationTest": "tools/datapack/materialize-daejeon-route-topology.test.mjs",
-        "snapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
-        "snapshotPath": "tools/datapack/sources/daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a.json",
-        "capturedAt": "2026-12-28T07:08:17.947Z",
-        "freshUntil": "2027-01-04T07:08:17.947Z",
+        "snapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
+        "snapshotPath": "tools/datapack/sources/daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0.json",
+        "capturedAt": "2026-12-29T20:18:00.491Z",
+        "freshUntil": "2027-01-05T20:18:00.491Z",
         "stationCount": 22,
         "edgeCount": 42,
         "excludedTransferCount": 0,
@@ -1441,7 +1441,7 @@
         "mappingSha256": "a73ae83fbeb294c293a22bda5a44aef0a9263596fa6ef196f0c06670e918422f",
         "stationCodesSha256": "4f9ad3bbf2efbf7dcdac8976eb18b34b4c9e5936ba7bcd1316c03dc516e1dd49",
         "stationCodeSourceId": "daejeon-station-distance-fare",
-        "stationCodeSnapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
+        "stationCodeSnapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
         "stationCodeContentSha256": "111ef488fc9d1f960445844b907e7f7b6f804e4adff0867f2f8c1e43433c747f"
       },
       "admissionEvidence": {
@@ -1532,7 +1532,7 @@
         "rawSha256": "af47a698e7770e8fc709bb3dfa05b525f836b57b37cb9b716d6ca768e6723dbd",
         "rowsSha256": "5888ab731dbe76b9b4791c30224664a12c37a25da50c5423d4266bc3c02c44a9",
         "topologySourceId": "daejeon-station-distance-fare",
-        "topologySnapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
+        "topologySnapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
         "topologyContentSha256": "111ef488fc9d1f960445844b907e7f7b6f804e4adff0867f2f8c1e43433c747f"
       },
       "admissionEvidence": {
@@ -1614,8 +1614,8 @@
         "issue": 2476,
         "materializer": "tools/datapack/materialize-daejeon-accessibility.mjs",
         "verificationTest": "tools/datapack/materialize-daejeon-accessibility.test.mjs",
-        "snapshotId": "daejeon-transportation-accessibility-a0b5ef7e18da6508c923b16ec91fe6094011d8353e266beb243114b99c30cba6-20261228",
-        "snapshotPath": "tools/datapack/sources/daejeon-transportation-accessibility-a0b5ef7e18da6508c923b16ec91fe6094011d8353e266beb243114b99c30cba6-20261228.json",
+        "snapshotId": "daejeon-transportation-accessibility-813b54ba2810cf5aaef12e7f2ad3b7fbea911ffd05a7c226976e6557f92627b3",
+        "snapshotPath": "tools/datapack/sources/daejeon-transportation-accessibility-813b54ba2810cf5aaef12e7f2ad3b7fbea911ffd05a7c226976e6557f92627b3.json",
         "capturedAt": "2026-12-28T07:08:40.122Z",
         "freshUntil": "2026-12-29T07:08:40.122Z",
         "stationCount": 22,
@@ -1628,12 +1628,12 @@
           "15041361"
         ],
         "topologySourceId": "daejeon-station-distance-fare",
-        "topologySnapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
+        "topologySnapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
         "topologyContentSha256": "111ef488fc9d1f960445844b907e7f7b6f804e4adff0867f2f8c1e43433c747f",
         "topologyLineages": [
           {
             "sourceId": "daejeon-station-distance-fare",
-            "snapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
+            "snapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
             "contentSha256": "111ef488fc9d1f960445844b907e7f7b6f804e4adff0867f2f8c1e43433c747f",
             "lineId": "line-7051a9c2525c"
           }
@@ -1716,9 +1716,9 @@
         "admissionKind": "official-file-latlon",
         "materializer": "tools/datapack/materialize-daejeon-route-map-positions.mjs",
         "verificationTest": "tools/datapack/materialize-daejeon-route-map-positions.test.mjs",
-        "snapshotId": "daejeon-transportation-route-map-positions-eb7aa7c54be453a730490508dbea7f42973f8c66fcfa18b5247f552e64166720",
-        "snapshotPath": "tools/datapack/sources/daejeon-transportation-route-map-positions-eb7aa7c54be453a730490508dbea7f42973f8c66fcfa18b5247f552e64166720.json",
-        "snapshotSha256": "eb7aa7c54be453a730490508dbea7f42973f8c66fcfa18b5247f552e64166720",
+        "snapshotId": "daejeon-transportation-route-map-positions-0bf113226977361122815fa3804910bcfdc1af1fb4c82e83bbabeaf8c176b364",
+        "snapshotPath": "tools/datapack/sources/daejeon-transportation-route-map-positions-0bf113226977361122815fa3804910bcfdc1af1fb4c82e83bbabeaf8c176b364.json",
+        "snapshotSha256": "0bf113226977361122815fa3804910bcfdc1af1fb4c82e83bbabeaf8c176b364",
         "capturedAt": "2026-07-25T03:00:00.000Z",
         "stationCount": 22,
         "rawStationCount": 22,
@@ -1737,12 +1737,12 @@
         },
         "observedDataUpdatedAt": "2026-06-25",
         "topologySourceId": "daejeon-station-distance-fare",
-        "topologySnapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
+        "topologySnapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
         "topologyContentSha256": "111ef488fc9d1f960445844b907e7f7b6f804e4adff0867f2f8c1e43433c747f",
         "topologyLineages": [
           {
             "sourceId": "daejeon-station-distance-fare",
-            "snapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
+            "snapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
             "contentSha256": "111ef488fc9d1f960445844b907e7f7b6f804e4adff0867f2f8c1e43433c747f",
             "lineId": "line-7051a9c2525c"
           }
@@ -6722,7 +6722,7 @@
         "mappingSha256": "a73ae83fbeb294c293a22bda5a44aef0a9263596fa6ef196f0c06670e918422f",
         "stationCodesSha256": "4f9ad3bbf2efbf7dcdac8976eb18b34b4c9e5936ba7bcd1316c03dc516e1dd49",
         "stationCodeSourceId": "daejeon-station-distance-fare",
-        "stationCodeSnapshotId": "daejeon-station-distance-fare-80e3291c8e3bce17ea64617ada0df66021d0ed2611e9c451efaebdb39d5f319a",
+        "stationCodeSnapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
         "stationCodeContentSha256": "111ef488fc9d1f960445844b907e7f7b6f804e4adff0867f2f8c1e43433c747f"
       }
     },
