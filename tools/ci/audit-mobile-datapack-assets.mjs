@@ -121,6 +121,7 @@ export async function runAudit({
   maxCompressedBytes = DEFAULT_MAX_COMPRESSED_BYTES,
   maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
   failOnExpired = false,
+  failOnFeedExpired = false,
   now = new Date(),
 }) {
   const index = JSON.parse(await readFile(indexPath, "utf8"));
@@ -176,7 +177,17 @@ export async function runAudit({
       }
       const sqlitePath = path.join(temporaryDir, `${id}.sqlite`);
       await writeFile(sqlitePath, sqliteBytes);
-      packs.push(auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval));
+      const packReport = auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval, now);
+      if (failOnFeedExpired) {
+        const cov = packReport.timetableCoverage;
+        if (cov.isFeedExpired === true) {
+          throw new Error(`${id} transit_feed_info.feed_end_date expired (${cov.feedEndDate} < ${cov.seoulDate})`);
+        }
+        if (cov.isCalendarExpired === true) {
+          throw new Error(`${id} service_calendars max end_date expired (${cov.serviceCalendarMaxEndDate} < ${cov.seoulDate})`);
+        }
+      }
+      packs.push(packReport);
     }
     for (const tableName of bundledAccessibilityTables) {
       const count = packs.reduce((sum, pack) => sum + pack.rowCounts[tableName], 0);
@@ -215,7 +226,56 @@ function assertNoFixtureManifestMetadata(pack, packId) {
   }
 }
 
-function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval) {
+function formatSeoulYyyyMmDd(now) {
+  const seoul = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  const year = String(seoul.getUTCFullYear()).padStart(4, "0");
+  const month = String(seoul.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(seoul.getUTCDate()).padStart(2, "0");
+  return `${year}${month}${day}`;
+}
+
+function inspectTimetableCoverage(database, now) {
+  const seoulDate = formatSeoulYyyyMmDd(now);
+  let feedEndDate = null;
+  const hasFeedInfo = Boolean(
+    database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'transit_feed_info'").get(),
+  );
+  if (hasFeedInfo && tableHasColumn(database, "transit_feed_info", "feed_end_date")) {
+    const row = database.prepare("SELECT feed_end_date AS feedEndDate FROM transit_feed_info LIMIT 1").get();
+    if (typeof row?.feedEndDate === "string" && /^\d{8}$/.test(row.feedEndDate.trim())) {
+      feedEndDate = row.feedEndDate.trim();
+    }
+  }
+  let serviceCalendarCount = 0;
+  let serviceCalendarMinStartDate = null;
+  let serviceCalendarMaxEndDate = null;
+  const hasCalendars = Boolean(
+    database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'service_calendars'").get(),
+  );
+  if (hasCalendars && tableHasColumn(database, "service_calendars", "start_date") && tableHasColumn(database, "service_calendars", "end_date")) {
+    const row = database.prepare(
+      "SELECT COUNT(*) AS count, MIN(start_date) AS minStartDate, MAX(end_date) AS maxEndDate FROM service_calendars",
+    ).get();
+    serviceCalendarCount = Number(row?.count ?? 0);
+    if (typeof row?.minStartDate === "string" && /^\d{8}$/.test(row.minStartDate.trim())) {
+      serviceCalendarMinStartDate = row.minStartDate.trim();
+    }
+    if (typeof row?.maxEndDate === "string" && /^\d{8}$/.test(row.maxEndDate.trim())) {
+      serviceCalendarMaxEndDate = row.maxEndDate.trim();
+    }
+  }
+  return {
+    seoulDate,
+    feedEndDate,
+    isFeedExpired: feedEndDate !== null ? feedEndDate < seoulDate : null,
+    serviceCalendarCount,
+    serviceCalendarMinStartDate,
+    serviceCalendarMaxEndDate,
+    isCalendarExpired: serviceCalendarMaxEndDate !== null ? serviceCalendarMaxEndDate < seoulDate : null,
+  };
+}
+
+function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval, now) {
   const id = requiredString(pack.id, "pack.id");
   if (pack.sha256 && pack.sha256 !== sha256(compressedBytes)) {
     throw new Error(`${id} compressed checksum mismatch`);
@@ -250,11 +310,13 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApprova
     assertPlatformInfoCompleteness(database, id, toiletApproval);
     assertToiletFacilityDataApproved(database, id, toiletApproval);
     assertNoFixtureSourceInventory(database, id);
+    const timetableCoverage = inspectTimetableCoverage(database, now);
     return {
       id,
       artifactKind: metadata.artifactKind ?? "unspecified",
       schemaVersion: metadata.schemaVersion ?? "unknown",
       rowCounts,
+      timetableCoverage,
     };
   } finally {
     database.close();
@@ -388,8 +450,8 @@ function parseArgs(values) {
     if (!value.startsWith("--")) {
       throw new Error(`unexpected argument: ${value}`);
     }
-    if (value === "--fail-on-expired") {
-      parsed["fail-on-expired"] = true;
+    if (value === "--fail-on-expired" || value === "--fail-on-feed-expired") {
+      parsed[value.slice(2)] = true;
       continue;
     }
     if (index + 1 >= values.length || values[index + 1].startsWith("--")) {
@@ -433,6 +495,7 @@ if (path.resolve(process.argv[1] ?? "") === path.resolve(import.meta.filename)) 
       DEFAULT_MAX_OUTPUT_BYTES,
     ),
     failOnExpired: Boolean(args["fail-on-expired"]),
+    failOnFeedExpired: Boolean(args["fail-on-feed-expired"]),
   });
   console.log(JSON.stringify(report, null, 2));
 }
