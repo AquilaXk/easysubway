@@ -188,7 +188,7 @@ class JourneyLastTrainImminentBanner extends StatelessWidget {
   }
 
   static final _clauseSplitPattern = RegExp(r'\s*·\s*|・');
-  static final _unitBindPattern = RegExp(r'(\d+)\s*(분|min|分|分钟)');
+  static final _unitBindPattern = RegExp(r'(\d+)(\s*)(분|min|分|分钟)');
 
   static List<String> _bodyClauses(String body) {
     final parts = body
@@ -205,7 +205,8 @@ class JourneyLastTrainImminentBanner extends StatelessWidget {
   static String _bindUnits(String text) {
     return text.replaceAllMapped(
       _unitBindPattern,
-      (match) => '${match.group(1)}\u2060${match.group(2)}',
+      (match) =>
+          '${match.group(1)}${match.group(2)!.isEmpty ? '\u2060' : '\u00A0'}${match.group(3)}',
     );
   }
 }

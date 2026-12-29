@@ -991,7 +991,7 @@
   "journeyLastTrainImminentTitle": "Last train soon",
   "journeyLastTrainImminentBodyMinutes": "Last departure {clock} · {minutes} min left",
   "journeyLastTrainImminentBodyNow": "Last departure {clock} · departing now",
-  "journeyLastTrainImminentSemanticsMinutes": "Last train soon. Last departure at {spokenClock}, {minutes} minutes left",
+  "journeyLastTrainImminentSemanticsMinutes": "{minutes, plural, =1{Last train soon. Last departure at {spokenClock}, 1 minute left} other{Last train soon. Last departure at {spokenClock}, {minutes} minutes left}}",
   "journeyLastTrainImminentSemanticsNow": "Last train soon. Last departure at {spokenClock}, departing now",
   "favoriteFacilitySemanticNoStatus": "Saved facility, {name}, {station}, {type}, {location}, {updated}, {action}",
   "@favoriteFacilitySemanticNoStatus": {

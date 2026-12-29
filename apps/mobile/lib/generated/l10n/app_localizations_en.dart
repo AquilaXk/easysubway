@@ -3697,7 +3697,14 @@ class AppLocalizationsEn extends AppLocalizations {
     String spokenClock,
     int minutes,
   ) {
-    return 'Last train soon. Last departure at $spokenClock, $minutes minutes left';
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other:
+          'Last train soon. Last departure at $spokenClock, $minutes minutes left',
+      one: 'Last train soon. Last departure at $spokenClock, 1 minute left',
+    );
+    return '$_temp0';
   }
 
   @override

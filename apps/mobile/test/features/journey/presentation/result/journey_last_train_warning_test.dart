@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/l10n/l10n.dart';
@@ -11,9 +13,11 @@ import 'package:easysubway_mobile/features/journey/presentation/result/journey_l
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../support/journey_result_fixture.dart';
+import '../../../../support/korean_test_font.dart';
 import '../../../../user_copy_guard.dart';
 
 DateTime _kst(int day, int hour, int minute, [int second = 0]) => DateTime.utc(
@@ -492,6 +496,22 @@ void main() {
       );
       expect(en!.title, 'Last train soon');
       expect(en.body, 'Last departure 00:18 · 13 min left');
+      expect(
+        en.semanticsLabel,
+        'Last train soon. Last departure at 12:18 AM, 13 minutes left',
+      );
+
+      final enOneMinute = evaluateJourneyLastTrainWarning(
+        lastConnection: postMidnightInfo,
+        referenceTime: _kst(24, 0, 17),
+        selectedJourneyDeparture: _kst(24, 0, 18),
+        responseServiceDate: '2026-10-23',
+        l10n: lookupAppLocalizations(const Locale('en')),
+      );
+      expect(
+        enOneMinute!.semanticsLabel,
+        'Last train soon. Last departure at 12:18 AM, 1 minute left',
+      );
 
       final ja = evaluateJourneyLastTrainWarning(
         lastConnection: postMidnightInfo,
@@ -729,6 +749,100 @@ void main() {
       expect(controller.state.status, JourneySearchStatus.idle);
       expect(controller.state.lastConnection, isNull);
     });
+
+    test(
+      '보조 막차 응답이 제외 노선을 포함하면 Fail-Closed로 lastConnection을 채택하지 않는다',
+      () async {
+        final now = _kst(23, 23, 40);
+        final allowedJourney = Journey(
+          journeyId: 'j-allowed',
+          status: JourneyStatus.found,
+          planSource: JourneyPlanSource.serverTimetableRaptor,
+          plannedDepartureTime: _kst(23, 23, 43),
+          plannedArrivalTime: _kst(23, 23, 53),
+          realtimeDepartureTime: null,
+          realtimeArrivalTime: null,
+          durationSeconds: 600,
+          transferCount: 0,
+          walkingDistanceMeters: 100,
+          timeSource: JourneyTimeSource.timetable,
+          accessibility: const JourneyAccessibility(
+            result: JourneyAccessibilityResult.verified,
+            stairFree: true,
+            reasonCodes: <String>[],
+          ),
+          legs: [
+            const JourneyEntryLeg(
+              fromStationId: 'st-gangnam',
+              durationSeconds: 60,
+            ),
+            JourneyRideLeg(
+              lineId: 'line-2',
+              tripId: 'trip-allowed-2',
+              directionStationId: 'st-gyodae',
+              fromStationId: 'st-gangnam',
+              toStationId: 'st-gyodae',
+              plannedDepartureTime: _kst(23, 23, 44),
+              plannedArrivalTime: _kst(23, 23, 52),
+              realtimeDepartureTime: null,
+              realtimeArrivalTime: null,
+              servicePattern: JourneyServicePattern.local,
+              stops: [
+                _stop('st-gangnam', _kst(23, 23, 44)),
+                _stop('st-gyodae', _kst(23, 23, 52)),
+              ],
+            ),
+            const JourneyExitLeg(
+              fromStationId: 'st-gyodae',
+              durationSeconds: 60,
+            ),
+          ],
+          fare: const JourneyFare(
+            status: JourneyFareStatus.available,
+            adultCardWon: 1450,
+            adultCashWon: 1550,
+            sourceSnapshotIds: <String>['fare-1'],
+          ),
+          alternativeCategories: const [JourneyAlternativeCategory.fastest],
+        );
+        // 보조 막차 응답은 제외된 3호선(line-3)을 사용한다.
+        final excludedLastJourney = _lateNightJourney(
+          id: 'j-last-excluded',
+          departure: _kst(23, 23, 55),
+        );
+        final repo = _ControllableProfileRepository(
+          now: now,
+          journeys: [allowedJourney],
+          serviceDate: '2026-10-23',
+          profileJourneysResult: [excludedLastJourney],
+        );
+        final controller = JourneySearchController(
+          repository: repo,
+          attestor: const FixtureIntegrityAttestor(),
+          now: () => now,
+          excludedLineIds: const {'3'},
+        );
+        addTearDown(controller.dispose);
+
+        await controller.search(
+          const JourneySearchCommand(
+            originStationId: 'st-gangnam',
+            destinationStationId: 'st-yangjae',
+            departure: JourneyDepartureNow(),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 3,
+            alternativeCount: 3,
+          ),
+        );
+        await controller.pendingLastConnectionCheck;
+
+        expect(controller.state.status, JourneySearchStatus.success);
+        expect(controller.state.lastConnection, isNull);
+      },
+    );
   });
 
   group('JourneySearchScreen 막차 임박 경고 위젯 동작', () {
@@ -1024,6 +1138,228 @@ void main() {
         );
         expect(tester.takeException(), isNull);
       }
+    });
+
+    testWidgets('영어 2.0배 좁은 화면(360dp)에서 막차 배너 줄바꿈 시 숫자와 min 사이 공백을 보존한다', (
+      tester,
+    ) async {
+      final now = _kst(23, 23, 45);
+      final repo = FixtureJourneyRepository(
+        now: now,
+        journeys: [_lateNightJourney(departure: _kst(23, 23, 48))],
+        serviceDate: '2026-10-23',
+        stairFreeAlternative: null,
+        enableProfile: true,
+        profileJourneysResult: [
+          _lateNightJourney(id: 'j-last', departure: _kst(23, 23, 55)),
+        ],
+      );
+
+      await _pumpScreen(
+        tester,
+        repository: repo,
+        now: now,
+        textScale: 2.0,
+        width: 360,
+        locale: const Locale('en'),
+      );
+      await _tapSearch(tester);
+
+      expect(
+        find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsOneWidget,
+      );
+      expect(find.text('Last departure 23:55'), findsOneWidget);
+      expect(find.text('10\u00A0min left'), findsOneWidget);
+      expect(find.text('10\u2060min left'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('막차 임박 경고 화면 캡처(EASYSUBWAY_CAPTURE_DIR 지정 시 PNG 저장)', () {
+    setUpAll(() async {
+      await loadKoreanTestFont();
+    });
+
+    Future<void> captureVariant(
+      WidgetTester tester, {
+      required String filename,
+      required DateTime now,
+      required List<Journey> journeys,
+      double width = 411,
+      double textScale = 1.0,
+      ThemeMode themeMode = ThemeMode.light,
+      Locale locale = const Locale('ko'),
+      bool tapLastTrainTab = false,
+    }) async {
+      final captureDir = Platform.environment['EASYSUBWAY_CAPTURE_DIR'];
+      tester.view.physicalSize = Size(width, 915) * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = FixtureJourneyRepository(
+        now: now,
+        journeys: journeys,
+        serviceDate: '2026-10-23',
+        stairFreeAlternative: null,
+        enableProfile: true,
+        profileJourneysResult: [
+          _lateNightJourney(id: 'j-last', departure: _kst(23, 23, 55)),
+        ],
+      );
+      final boundaryKey = GlobalKey();
+      final stationNames = switch (locale.languageCode) {
+        'en' => const {
+          'st-gangnam': 'Gangnam',
+          'st-gyodae': 'Gyodae',
+          'st-yangjae': 'Yangjae',
+          'st-ogeum': 'Ogeum',
+        },
+        _ => _stationNames,
+      };
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundaryKey,
+          child: MaterialApp(
+            key: UniqueKey(),
+            debugShowCheckedModeBanner: false,
+            locale: locale,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            themeMode: themeMode,
+            theme: ThemeData.light().copyWith(
+              textTheme: ThemeData.light().textTheme.apply(
+                fontFamily: koreanTestFontFamily,
+              ),
+              extensions: const [EasySubwayPalette.light],
+            ),
+            darkTheme: ThemeData.dark().copyWith(
+              textTheme: ThemeData.dark().textTheme.apply(
+                fontFamily: koreanTestFontFamily,
+              ),
+              extensions: const [EasySubwayPalette.dark],
+            ),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: JourneySearchScreen(
+              repository: repo,
+              attestor: const FixtureIntegrityAttestor(),
+              draft: RouteDraft(
+                origin: const RouteDraftStation(
+                  id: 'st-gangnam',
+                  nameKo: '강남',
+                  nameEn: 'Gangnam',
+                  lineId: 'line-2',
+                  lineName: '2호선',
+                ),
+                destination: const RouteDraftStation(
+                  id: 'st-yangjae',
+                  nameKo: '양재',
+                  nameEn: 'Yangjae',
+                  lineId: 'line-3',
+                  lineName: '3호선',
+                ),
+                lastModifiedAt: now,
+              ),
+              mobilityType: 'STANDARD',
+              onShellBackToHome: () {},
+              journeyNow: () => now,
+              stationNameResolver: (id) async => stationNames[id] ?? id,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tapSearch(tester);
+      if (tapLastTrainTab) {
+        await tester.tap(find.byKey(const Key('journey-last-train-tab')));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      if (captureDir != null && captureDir.isNotEmpty) {
+        await tester.runAsync(() async {
+          final dir = Directory(captureDir);
+          if (!dir.existsSync()) dir.createSync(recursive: true);
+          final boundary =
+              boundaryKey.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2.0);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          File(
+            '$captureDir/$filename',
+          ).writeAsBytesSync(bytes!.buffer.asUint8List());
+        });
+      }
+    }
+
+    testWidgets('경고·긴급·다크·2.0x·막차탭·영어 변형을 검증하고 선택적으로 캡처한다', (tester) async {
+      await captureVariant(
+        tester,
+        filename: '01-ko-light-warning-15m.png',
+        now: _kst(23, 23, 40),
+        journeys: [
+          _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 43)),
+          _lateNightJourney(
+            id: 'j-2',
+            departure: _kst(23, 23, 48),
+            durationMinutes: 29,
+            categories: const [JourneyAlternativeCategory.fewestTransfers],
+          ),
+        ],
+      );
+      await captureVariant(
+        tester,
+        filename: '02-ko-light-urgent-5m.png',
+        now: _kst(23, 23, 50),
+        journeys: [_lateNightJourney(id: 'j-1', departure: _kst(23, 23, 52))],
+      );
+      await captureVariant(
+        tester,
+        filename: '03-ko-dark-urgent-5m.png',
+        now: _kst(23, 23, 50),
+        journeys: [_lateNightJourney(id: 'j-1', departure: _kst(23, 23, 52))],
+        themeMode: ThemeMode.dark,
+      );
+      await captureVariant(
+        tester,
+        filename: '04-ko-narrow-360-scale2x-10m.png',
+        now: _kst(23, 23, 45),
+        journeys: [_lateNightJourney(id: 'j-1', departure: _kst(23, 23, 48))],
+        width: 360,
+        textScale: 2.0,
+      );
+      await captureVariant(
+        tester,
+        filename: '05-ko-last-train-tab-now-0m.png',
+        now: _kst(23, 23, 54, 30),
+        journeys: [_lateNightJourney(id: 'j-1', departure: _kst(23, 23, 55))],
+        tapLastTrainTab: true,
+      );
+      await captureVariant(
+        tester,
+        filename: '06-en-light-warning-15m.png',
+        now: _kst(23, 23, 40),
+        journeys: [_lateNightJourney(id: 'j-1', departure: _kst(23, 23, 43))],
+        locale: const Locale('en'),
+      );
+      await captureVariant(
+        tester,
+        filename: '07-en-narrow-360-scale2x-10m.png',
+        now: _kst(23, 23, 45),
+        journeys: [_lateNightJourney(id: 'j-1', departure: _kst(23, 23, 48))],
+        width: 360,
+        textScale: 2.0,
+        locale: const Locale('en'),
+      );
     });
   });
 }

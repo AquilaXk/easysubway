@@ -562,6 +562,18 @@ class JourneySearchController extends ChangeNotifier {
             query.serviceDate != serviceDate) {
           return;
         }
+        if (_excludedLineIds.isNotEmpty) {
+          final lastJourney = profileSuccess.journeys
+              .where(
+                (candidate) =>
+                    candidate.journeyId == summary.lastConnectionJourneyId,
+              )
+              .map((candidate) => candidate.journey)
+              .firstOrNull;
+          if (lastJourney == null || _isJourneyExcluded(lastJourney)) {
+            return;
+          }
+        }
         _state = JourneySearchState.success(
           response,
           selectedSnapshot: _state.selectedSnapshot,
@@ -585,32 +597,33 @@ class JourneySearchController extends ChangeNotifier {
     unawaited(task);
   }
 
+  bool _isJourneyExcluded(Journey journey, {Set<String>? unmappedLineIds}) {
+    for (final leg in journey.legs.whereType<JourneyRideLeg>()) {
+      final canonicalKey = journeyLineCanonicalKey(leg.lineId);
+      if (canonicalKey == null) {
+        unmappedLineIds?.add(leg.lineId);
+        continue;
+      }
+      if (journeyLineIsExcluded(
+        canonicalKey: canonicalKey,
+        isExpress: leg.servicePattern == JourneyServicePattern.express,
+        excludedLineIds: _excludedLineIds,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   JourneySearchSuccess? _filterExcludedLines(JourneySearchSuccess response) {
     if (_excludedLineIds.isEmpty) {
       return response;
     }
     final unmappedLineIds = <String>{};
-    bool isExcluded(Journey journey) {
-      for (final leg in journey.legs.whereType<JourneyRideLeg>()) {
-        final canonicalKey = journeyLineCanonicalKey(leg.lineId);
-        if (canonicalKey == null) {
-          unmappedLineIds.add(leg.lineId);
-          continue;
-        }
-        if (journeyLineIsExcluded(
-          canonicalKey: canonicalKey,
-          isExpress: leg.servicePattern == JourneyServicePattern.express,
-          excludedLineIds: _excludedLineIds,
-        )) {
-          return true;
-        }
-      }
-      return false;
-    }
-
     final journeys = [
       for (final journey in response.journeys)
-        if (!isExcluded(journey)) journey,
+        if (!_isJourneyExcluded(journey, unmappedLineIds: unmappedLineIds))
+          journey,
     ];
     for (final lineId in unmappedLineIds) {
       _reportNonFatalErrorFireAndContain(
