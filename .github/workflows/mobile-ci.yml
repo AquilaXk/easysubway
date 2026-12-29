@@ -279,6 +279,7 @@ jobs:
           node --test \
             tools/ci/audit-mobile-datapack-assets.test.mjs \
             tools/ci/check-google-play-api-access.test.mjs \
+            tools/ci/check-mobile-release-claims.test.mjs \
             tools/ci/filter-mobile-lcov.test.mjs \
             tools/ci/flutter-sdk-pin.test.mjs \
             tools/ci/mobile-cross-feature-boundary-ratchet.test.mjs \
@@ -309,6 +310,7 @@ jobs:
             tools/release/hash-android-bundle-payload.test.mjs
           node tools/ci/mobile-cross-feature-boundary-ratchet.mjs
           node tools/ci/check-map-attribution.mjs
+          node tools/ci/check-mobile-release-claims.mjs
           node tools/ci/audit-mobile-datapack-assets.mjs \
             --index apps/mobile/assets/datapacks/index.json \
             --root apps/mobile \
