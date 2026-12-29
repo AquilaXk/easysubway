@@ -421,6 +421,7 @@ test("map-catalog production publication은 current main·검증된 server-route
   assert.match(mapCatalogStepsSource, /bytes must equal GITHUB_SHA:path/);
   assert.match(job, /OCI_SERVER_ROUTE_PUBLIC_BASE_URL.*vars\.OCI_SERVER_ROUTE_PUBLIC_BASE_URL/);
   assert.match(mapCatalogStepsSource, /objectstorage\\\.\[a-z0-9\]/);
+  assert.match(mapCatalogStepsSource, /datapack\\\.aquilaxk\\\.site/);
   assert.match(mapCatalogStepsSource, /server-route-bundle-publication-descriptors\/v2\/\$\{args\.serverRouteDescriptorSha256\}\.json/);
   assert.match(stepsSource, /readCredentialFreeObject/);
   assert.match(mapCatalogStepsSource, /await readCredentialFreeObject\(serverRouteDescriptorUrl, 1_048_576\)/);
@@ -481,7 +482,7 @@ test("map-catalog production publication은 current main·검증된 server-route
   assert.match(preflight.text, /HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in \.ts\.net/);
   assert.doesNotMatch(job, /OCI_MAP_CATALOG/);
   assert.match(preflight.text, /node tools\/ci\/datapack-release-steps\.mjs validate-map-catalog-inputs/);
-  assert.ok(mapCatalogStepsSource.includes("const serverRoutePublicBasePattern = /^https:\\/\\/objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com\\/n\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/b\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/o$/;"));
+  assert.ok(mapCatalogStepsSource.includes("const serverRoutePublicBasePattern = /^https:\\/\\/(?:objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com\\/n\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/b\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/o|datapack\\.aquilaxk\\.site)$/;"));
   assert.match(mapCatalogStepsSource, /!serverRoutePublicBasePattern\.test\(serverRoutePublicBaseUrl\) \|\| new URL\(serverRoutePublicBaseUrl\)\.toString\(\) !== serverRoutePublicBaseUrl/);
   assert.match(mapCatalogStepsSource, /descriptor\.descriptorSha256 !== args\.serverRouteDescriptorSha256/);
   assert.match(currentMain.text, /gh api repos\/AquilaXk\/easysubway\/git\/ref\/heads\/main/);

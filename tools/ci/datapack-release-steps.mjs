@@ -624,9 +624,9 @@ function parseAndValidateMapCatalogModeArgs(modeArgsInput) {
 }
 
 function validateServerRoutePublicBaseUrl(serverRoutePublicBaseUrl) {
-  const serverRoutePublicBasePattern = /^https:\/\/objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/n\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/b\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/o$/;
+  const serverRoutePublicBasePattern = /^https:\/\/(?:objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/n\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/b\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\/o|datapack\.aquilaxk\.site)$/;
   if (typeof serverRoutePublicBaseUrl !== "string" || !serverRoutePublicBasePattern.test(serverRoutePublicBaseUrl) || new URL(serverRoutePublicBaseUrl).toString() !== serverRoutePublicBaseUrl) {
-    throw new Error("OCI_SERVER_ROUTE_PUBLIC_BASE_URL must be a canonical Oracle OCI public object base");
+    throw new Error("OCI_SERVER_ROUTE_PUBLIC_BASE_URL must be a canonical public object base");
   }
   return serverRoutePublicBaseUrl;
 }
