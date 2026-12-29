@@ -273,6 +273,19 @@ void main() {
     expect(stationLineBadgeText('수도권 경춘선'), '경춘');
     expect(stationLineBadgeText('수도권 경강선'), '경강');
     expect(stationLineBadgeText('대구 대경선'), '대경');
+    // 다국어(en/ja/zh) 노선명에서도 번호·약칭이 잘리지 않고 정확히 추출된다.
+    expect(stationLineBadgeText('Line 2'), '2');
+    expect(stationLineBadgeText('Seoul Line 3'), '3');
+    expect(stationLineBadgeText('Incheon Line 1'), 'I1');
+    expect(stationLineBadgeText('Incheon Subway Line 2'), 'I2');
+    expect(stationLineBadgeText('ソウル地下鉄2号線'), '2');
+    expect(stationLineBadgeText('首都圏電鉄3号線'), '3');
+    expect(stationLineBadgeText('仁川都市鉄道1号線'), '仁川1');
+    expect(stationLineBadgeText('新盆唐線'), '新盆唐');
+    expect(stationLineBadgeText('水仁・盆唐線'), '水仁盆唐');
+    expect(stationLineBadgeText('首尔地铁2号线'), '2');
+    expect(stationLineBadgeText('首都圈电铁3号线'), '3');
+    expect(stationLineBadgeText('仁川地铁2号线'), '仁川2');
   });
 
   testWidgets('2.0x 초고배율 텍스트 스케일 환경에서도 배지 및 탭에 레이아웃 overflow가 없다', (

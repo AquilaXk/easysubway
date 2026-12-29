@@ -438,6 +438,7 @@ class JourneySegmentBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final barHeight = scaler.scale(_barHeight);
@@ -463,14 +464,20 @@ class JourneySegmentBar extends StatelessWidget {
           children: [
             for (final (index, segment) in segments.indexed)
               switch (segment.lineId) {
-                final lineId? => _ride(segment, lineId, barHeight, colors),
+                final lineId? => _ride(
+                  segment,
+                  lineId,
+                  barHeight,
+                  colors,
+                  l10n,
+                ),
                 null => Padding(
                   padding: EdgeInsets.only(top: walkTop),
                   child: _WalkSegmentBar(
                     key: Key('journey-segment-walk-$index'),
                     barHeight: barHeight,
                     minutesLabel: segment.seconds >= 60
-                        ? segment.minutesLabel
+                        ? segment.minutesLabelWith(l10n)
                         : null,
                   ),
                 ),
@@ -488,6 +495,7 @@ class JourneySegmentBar extends StatelessWidget {
     String lineId,
     double barHeight,
     EasySubwayPalette colors,
+    AppLocalizations l10n,
   ) {
     final color = journeyLineColor(lineId);
     return Column(
@@ -516,7 +524,7 @@ class JourneySegmentBar extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(left: 2.0, right: 5.0),
                   child: Text(
-                    segment.minutesLabel,
+                    segment.minutesLabelWith(l10n),
                     maxLines: 1,
                     softWrap: false,
                     textAlign: TextAlign.center,

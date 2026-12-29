@@ -124,6 +124,15 @@ class StationLineBadgeStyle {
 }
 
 final _numberedLinePattern = RegExp(r'(\d+)\s*호선');
+final _localizedNumberedLinePattern = RegExp(
+  r'(?:(\d+)\s*(?:호선|号線|号线)|\bLine\s*(\d+)\b)',
+  caseSensitive: false,
+);
+final _incheonEnLinePattern = RegExp(
+  r'\bincheon\s*(?:subway\s*)?(?:line\s*)?([12])\b',
+  caseSensitive: false,
+);
+final _incheonCjkLinePattern = RegExp(r'仁川[^0-9]*([12])\s*(?:号線|号线)');
 final _gtxLinePattern = RegExp(r'GTX-[A-Z]', caseSensitive: false);
 
 /// 단일 문자 호선 번호 배지(서울 1~9, 부산 1~4, 대구 1~3, 대전 1, 광주 1)의
@@ -263,14 +272,23 @@ String stationLineBadgeText(String name) {
     }
   }
 
+  final incheonEnMatch = _incheonEnLinePattern.firstMatch(name);
+  if (incheonEnMatch != null) {
+    return 'I${incheonEnMatch.group(1)}';
+  }
+  final incheonCjkMatch = _incheonCjkLinePattern.firstMatch(name);
+  if (incheonCjkMatch != null) {
+    return '仁川${incheonCjkMatch.group(1)}';
+  }
+
   final gtxMatch = _gtxLinePattern.firstMatch(name);
   if (gtxMatch != null) {
     return gtxMatch.group(0)!.toUpperCase();
   }
 
-  final numberedLine = _numberedLinePattern.firstMatch(name);
+  final numberedLine = _localizedNumberedLinePattern.firstMatch(name);
   if (numberedLine != null) {
-    return numberedLine.group(1) ?? name;
+    return numberedLine.group(1) ?? numberedLine.group(2) ?? name;
   }
 
   final compactName = name
@@ -283,6 +301,10 @@ String stationLineBadgeText(String name) {
       .replaceAll('광주 ', '')
       .replaceAll('경전철', '')
       .replaceAll('선', '')
+      .replaceAll('線', '')
+      .replaceAll('线', '')
+      .replaceAll('・', '')
+      .replaceAll('·', '')
       .trim();
   if (compactName.length <= 4) {
     return compactName;

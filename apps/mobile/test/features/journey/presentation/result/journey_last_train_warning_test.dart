@@ -145,6 +145,7 @@ Future<void> _pumpScreen(
   double textScale = 1.0,
   double width = 411,
   ThemeMode themeMode = ThemeMode.light,
+  Locale locale = const Locale('ko'),
 }) async {
   tester.view.physicalSize = Size(width, 915) * 2;
   tester.view.devicePixelRatio = 2;
@@ -152,6 +153,10 @@ Future<void> _pumpScreen(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
+      key: UniqueKey(),
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
       themeMode: themeMode,
       theme: ThemeData.light().copyWith(
         extensions: const [EasySubwayPalette.light],
@@ -964,6 +969,61 @@ void main() {
       expect(find.text('23:55 마지막 출발'), findsOneWidget);
       expect(find.text('10\u2060분 남음'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('en/ja/zh 15분 warning 화면에서 막차 배너와 구간 막대가 해당 언어로 렌더된다', (
+      tester,
+    ) async {
+      final now = _kst(23, 23, 40);
+      final cases = <({Locale locale, String title, String rideMinutes})>[
+        (
+          locale: const Locale('en'),
+          title: 'Last train soon',
+          rideMinutes: '8 min',
+        ),
+        (locale: const Locale('ja'), title: '終電まもなく', rideMinutes: '8分'),
+        (locale: const Locale('zh'), title: '末班车临近', rideMinutes: '8分钟'),
+      ];
+
+      for (final c in cases) {
+        final repo = FixtureJourneyRepository(
+          now: now,
+          journeys: [_lateNightJourney(departure: _kst(23, 23, 43))],
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+          enableProfile: true,
+          profileJourneysResult: [
+            _lateNightJourney(id: 'j-last', departure: _kst(23, 23, 55)),
+          ],
+        );
+
+        await _pumpScreen(tester, repository: repo, now: now, locale: c.locale);
+        await _tapSearch(tester);
+
+        expect(
+          find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsOneWidget,
+        );
+        expect(find.text(c.title), findsOneWidget);
+        final segmentBar = find.byKey(const Key('journey-segment-bar'));
+        expect(
+          find.descendant(of: segmentBar, matching: find.text('2')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: segmentBar, matching: find.text('3')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: segmentBar, matching: find.text(c.rideMinutes)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: segmentBar, matching: find.text('8분')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      }
     });
   });
 }
