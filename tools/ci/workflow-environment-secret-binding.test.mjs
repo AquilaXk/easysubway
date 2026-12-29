@@ -35,7 +35,15 @@ test("계약은 닫힌 형식이고 한 이름이 두 분류에 있지 않다", 
 test("계약에 분류한 저장소·환경 전용·미등록 secret은 모두 실제 workflow가 읽는다(분류가 낡지 않았다)", () => {
   const read = new Set(Object.values(repositoryWorkflows()).flatMap((text) => [...referencedSecrets(text)]));
   // 구 발행 경로 롤백용 시크릿은 홈 발행 전환 뒤에도 저장소에 남겨 두므로 workflow 참조에서 빠져도 허용한다.
-  const rollbackRetained = new Set(["OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY", "OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY"]);
+  const rollbackRetained = new Set([
+    "OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY",
+    "OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY",
+    "EASYSUBWAY_CANDIDATE_OCI_ACCESS_KEY",
+    "EASYSUBWAY_CANDIDATE_OCI_BUCKET",
+    "EASYSUBWAY_CANDIDATE_OCI_NAMESPACE",
+    "EASYSUBWAY_CANDIDATE_OCI_REGION",
+    "EASYSUBWAY_CANDIDATE_OCI_SECRET_KEY",
+  ]);
   for (const [name, entry] of classificationTable(contract)) {
     if (entry.kind !== "github" && !rollbackRetained.has(name)) assert.ok(read.has(name), `${name}(${entry.kind})을 읽는 workflow가 없다. 분류에서 지운다`);
   }

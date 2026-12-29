@@ -123,15 +123,23 @@ test("observability metadata는 active pack만 식별하고 첫 pack으로 대�
   assert.doesNotMatch(observabilityFn, /manifest\.packs\?\.\[0\]/);
 });
 
-test("candidate-create는 전용 OCI credential과 descriptor-last writer만 사용한다", () => {
-  const credentials = yml.match(/- name: Data Pack Release \/ Restore candidate OCI credentials[\s\S]*?\n\s+- name:/)?.[0];
+test("candidate-create는 홈 릴레이 자격증명과 descriptor-last writer만 사용한다", () => {
+  const relay = yml.match(/- name: Data Pack Release \/ Open home object storage relay[\s\S]*?\n\s+- name:/)?.[0];
+  const credentials = yml.match(/- name: Data Pack Release \/ Validate candidate home object storage env[\s\S]*?\n\s+- name:/)?.[0];
   const publish = yml.match(/- name: Data Pack Release \/ Publish OCI candidate descriptor[\s\S]*?\n\s+- name:/)?.[0];
-  assert.ok(credentials); assert.ok(publish);
+  assert.ok(relay); assert.ok(credentials); assert.ok(publish);
+  assert.match(relay, /mode == 'production-publish' \|\| steps\.release-mode\.outputs\.mode == 'candidate-create'/);
+  assert.match(relay, /uses: \.\/\.github\/actions\/home-minio-relay/);
+  assert.match(relay, /access-key: \$\{\{ secrets\.HOME_MINIO_ACCESS_KEY \}\}/);
+  assert.match(relay, /secret-key: \$\{\{ secrets\.HOME_MINIO_SECRET_KEY \}\}/);
   assert.match(credentials, /mode == 'candidate-create'/);
-  assert.match(credentials, /EASYSUBWAY_CANDIDATE_OCI_BUCKET/);
+  for (const name of ["HOME_MINIO_RELAY_ENDPOINT", "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT", "EASYSUBWAY_OBJECT_STORAGE_REGION", "EASYSUBWAY_DATAPACK_BUCKET", "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY", "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY"]) assert.match(credentials, new RegExp(name));
+  assert.doesNotMatch(yml, /EASYSUBWAY_CANDIDATE_OCI_/);
+  assert.doesNotMatch(yml, /compat\.objectstorage/);
   assert.match(publish, /build-datapack-candidate-tuple\.mjs/);
   assert.match(publish, /--root "\$\{EASYSUBWAY_DATAPACK_STAGE\}" --repo-root "\$\{GITHUB_WORKSPACE\}" --build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}"/);
   assert.match(publish, /build-candidate-oci-artifact-descriptor\.mjs/);
+  assert.match(publish, /--namespace home --bucket "\$\{EASYSUBWAY_DATAPACK_BUCKET\}"/);
   assert.match(publish, /publish-candidate-oci-artifact\.mjs/);
   assert.doesNotMatch(publish, /actions\/upload-artifact|publish-object-storage|catalog\/current\.json.*PUT/);
   assert.match(yml, /GITHUB_RUN_ATTEMPT.*!= "1"/);
@@ -215,8 +223,12 @@ test("candidate-create는 생성 입력만 받고 release·provider credential �
   const buildSpecContentGuards = mode.match(/assert_release_build_spec_content "\$\{build_spec\}"/g) ?? [];
   assert.equal(buildSpecContentGuards.length, 2, "candidate-create와 release mode는 같은 build spec content gate를 사용해야 한다");
   assert.ok(
-    mode.indexOf('assert_release_build_spec_content "${build_spec}"') < yml.indexOf("Data Pack Release / Restore candidate OCI credentials"),
-    "candidate-create build spec content gate는 OCI credential 복원 전에 있어야 한다",
+    mode.indexOf('assert_release_build_spec_content "${build_spec}"') < yml.indexOf("Data Pack Release / Validate candidate home object storage env"),
+    "candidate-create build spec content gate는 홈 저장소 credential 검증 전에 있어야 한다",
+  );
+  assert.ok(
+    yml.indexOf("Data Pack Release / Open home object storage relay") < yml.indexOf("Data Pack Release / Validate candidate home object storage env"),
+    "candidate-create 홈 저장소 env 검증은 릴레이 뒤에 있어야 한다",
   );
   assert.match(mode, /candidate-create forbids release and execution inputs/);
   assert.match(mode, /release_request_id="\$\{RELEASE_REQUEST_ID_INPUT:-\}"/);

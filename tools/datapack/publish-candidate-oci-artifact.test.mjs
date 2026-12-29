@@ -152,26 +152,67 @@ test("payload 중 만료되면 descriptor PUT 없이 partial payload에서 멈�
   } finally { await fixture.cleanup(); }
 });
 
+const homeEnv = () => ({
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://home-host.tailnet.ts.net:19000",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "secret",
+});
+
 test("OCI signer는 reserved five characters를 RFC3986 uppercase percent encoding하고 redirect를 fail closed한다", async () => {
   assert.equal(sigV4ObjectPath("candidate-private", "a!b'c(d)e*f/next"), "/candidate-private/a%21b%27c%28d%29e%2Af/next");
   const calls = [];
   const client = createCandidateOciClient(
-    {
-      EASYSUBWAY_CANDIDATE_OCI_NAMESPACE: "namespace",
-      EASYSUBWAY_CANDIDATE_OCI_BUCKET: "candidate-private",
-      EASYSUBWAY_CANDIDATE_OCI_REGION: "ap-chuncheon-1",
-      EASYSUBWAY_CANDIDATE_OCI_ACCESS_KEY: "access",
-      EASYSUBWAY_CANDIDATE_OCI_SECRET_KEY: "secret",
-    },
+    homeEnv(),
     async (url, init) => {
       calls.push({ url, init });
       return new Response("redirect", { status: 302, headers: { location: "https://elsewhere.example" } });
     }
   );
+  assert.deepEqual(client.identity, { namespace: "home", bucket: "easysubway-datapacks" });
   await assert.rejects(client.putObjectIfAbsent("a!b'c(d)e*f", Buffer.from("x")));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].init.redirect, "error");
-  assert.match(calls[0].url.pathname, /a%21b%27c%28d%29e%2Af$/);
+  assert.equal(calls[0].url.origin, "http://home-host.tailnet.ts.net:19000");
+  assert.match(calls[0].url.pathname, /^\/easysubway-datapacks\/a%21b%27c%28d%29e%2Af$/u);
+  assert.match(calls[0].init.headers.authorization, /^AWS4-HMAC-SHA256 Credential=access\/\d{8}\/us-east-1\/s3\/aws4_request,/u);
+});
+
+test("candidate client는 홈 필수 env 누락과 외부 compat endpoint·다른 버킷을 거부한다", () => {
+  for (const [name, pattern] of [
+    ["EASYSUBWAY_OBJECT_STORAGE_ENDPOINT", /EASYSUBWAY_OBJECT_STORAGE_ENDPOINT required/u],
+    ["EASYSUBWAY_OBJECT_STORAGE_REGION", /EASYSUBWAY_OBJECT_STORAGE_REGION required/u],
+    ["EASYSUBWAY_DATAPACK_BUCKET", /EASYSUBWAY_DATAPACK_BUCKET required/u],
+    ["EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY", /EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY required/u],
+    ["EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY", /EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY required/u],
+  ]) {
+    const env = homeEnv();
+    delete env[name];
+    assert.throws(() => createCandidateOciClient(env, async () => { throw new Error("fetch must not run"); }), pattern, name);
+  }
+  for (const endpoint of [
+    "https://namespace.compat.objectstorage.example.invalid",
+    "https://objectstorage.example.invalid/n/namespace/b/easysubway-datapacks/o",
+    "http://127.0.0.1:19001",
+    "https://public.example.invalid",
+  ]) {
+    assert.throws(
+      () => createCandidateOciClient({ ...homeEnv(), EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: endpoint }, async () => { throw new Error("fetch must not run"); }),
+      /candidate object storage endpoint must be the home MinIO relay endpoint/u,
+      endpoint,
+    );
+  }
+  assert.throws(
+    () => createCandidateOciClient({ ...homeEnv(), EASYSUBWAY_DATAPACK_BUCKET: "candidate-private" }, async () => { throw new Error("fetch must not run"); }),
+    /candidate object storage requires the home datapack bucket/u,
+  );
+});
+
+test("candidate publisher는 홈 allowlist만 사용하고 외부 compat endpoint 하드코딩이 없다", async () => {
+  const source = await readFile(new URL("./publish-candidate-oci-artifact.mjs", import.meta.url), "utf8");
+  assert.match(source, /isAllowedHomeMinioEndpoint/u);
+  assert.doesNotMatch(source, /compat\.objectstorage/u);
 });
 
 async function createFixture() {

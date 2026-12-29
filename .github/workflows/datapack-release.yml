@@ -457,23 +457,8 @@ jobs:
             printf '%s=%s\n' "${name}" "${!name}" >> "${GITHUB_ENV}"
           done
 
-      - name: Data Pack Release / Restore candidate OCI credentials
-        if: ${{ steps.release-mode.outputs.mode == 'candidate-create' }}
-        env:
-          EASYSUBWAY_CANDIDATE_OCI_NAMESPACE: ${{ secrets.EASYSUBWAY_CANDIDATE_OCI_NAMESPACE }}
-          EASYSUBWAY_CANDIDATE_OCI_BUCKET: ${{ secrets.EASYSUBWAY_CANDIDATE_OCI_BUCKET }}
-          EASYSUBWAY_CANDIDATE_OCI_REGION: ${{ secrets.EASYSUBWAY_CANDIDATE_OCI_REGION }}
-          EASYSUBWAY_CANDIDATE_OCI_ACCESS_KEY: ${{ secrets.EASYSUBWAY_CANDIDATE_OCI_ACCESS_KEY }}
-          EASYSUBWAY_CANDIDATE_OCI_SECRET_KEY: ${{ secrets.EASYSUBWAY_CANDIDATE_OCI_SECRET_KEY }}
-        run: |
-          set -euo pipefail
-          for name in EASYSUBWAY_CANDIDATE_OCI_NAMESPACE EASYSUBWAY_CANDIDATE_OCI_BUCKET EASYSUBWAY_CANDIDATE_OCI_REGION EASYSUBWAY_CANDIDATE_OCI_ACCESS_KEY EASYSUBWAY_CANDIDATE_OCI_SECRET_KEY; do
-            [[ -n "${!name}" && "${!name}" != *$'\n'* && "${!name}" != *$'\r'* ]] || { echo "${name} is required for candidate-create" >&2; exit 1; }
-            printf '%s=%s\n' "${name}" "${!name}" >> "${GITHUB_ENV}"
-          done
-
       - name: Data Pack Release / Open home object storage relay
-        if: ${{ steps.release-mode.outputs.mode == 'production-publish' && github.ref == 'refs/heads/main' }}
+        if: ${{ (steps.release-mode.outputs.mode == 'production-publish' || steps.release-mode.outputs.mode == 'candidate-create') && github.ref == 'refs/heads/main' }}
         uses: ./.github/actions/home-minio-relay
         with:
           tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -486,6 +471,15 @@ jobs:
           known-hosts: ${{ secrets.HOME_KNOWN_HOSTS }}
           access-key: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
           secret-key: ${{ secrets.HOME_MINIO_SECRET_KEY }}
+
+      - name: Data Pack Release / Validate candidate home object storage env
+        if: ${{ steps.release-mode.outputs.mode == 'candidate-create' }}
+        run: |
+          set -euo pipefail
+          for name in HOME_MINIO_RELAY_ENDPOINT EASYSUBWAY_OBJECT_STORAGE_ENDPOINT EASYSUBWAY_OBJECT_STORAGE_REGION EASYSUBWAY_DATAPACK_BUCKET EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY; do
+            [[ -n "${!name}" && "${!name}" != *$'\n'* && "${!name}" != *$'\r'* ]] || { echo "${name} is required for candidate-create" >&2; exit 1; }
+          done
+          node --input-type=module -e 'import { HOME_MINIO_BUCKET, isAllowedHomeMinioEndpoint } from "./tools/datapack/lib/home-minio-endpoint.mjs"; const endpoint = process.env.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT; if (!isAllowedHomeMinioEndpoint(endpoint) || endpoint !== process.env.HOME_MINIO_RELAY_ENDPOINT) throw new Error("candidate-create requires the home MinIO relay endpoint"); if (process.env.EASYSUBWAY_DATAPACK_BUCKET !== HOME_MINIO_BUCKET) throw new Error("candidate-create requires the home datapack bucket");'
 
       - name: Data Pack Release / Validate remote object storage publish env
         id: remote-publish-env
@@ -1611,7 +1605,7 @@ jobs:
           descriptor="${RUNNER_TEMP}/datapack-candidate-oci-descriptor.json"
           node tools/datapack/build-datapack-candidate-tuple.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --repo-root "${GITHUB_WORKSPACE}" --build-spec "${EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH}" --manifest "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json" --provenance "${EASYSUBWAY_DATAPACK_STAGE}/current.provenance.json" --output "${tuple}" --now "$(node -p 'new Date().toISOString()')"
           node tools/datapack/build-data-component-manifest.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --manifest "${EASYSUBWAY_DATAPACK_STAGE}/catalog/current.json" --provenance "${EASYSUBWAY_DATAPACK_STAGE}/current.provenance.json" --repository "${GITHUB_REPOSITORY}" --git-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" --workflow-run-id "${GITHUB_RUN_ID}" --contract-version "datapack-contract-v3" --issue-ref "AquilaXk/easysubway-data#529" --inventory-output "${inventory}" --output "${component}"
-          node tools/datapack/build-candidate-oci-artifact-descriptor.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --tuple "${tuple}" --inventory "${inventory}" --component "${component}" --repository "${GITHUB_REPOSITORY}" --workflow-run-id "${GITHUB_RUN_ID}" --head-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" --namespace "${EASYSUBWAY_CANDIDATE_OCI_NAMESPACE}" --bucket "${EASYSUBWAY_CANDIDATE_OCI_BUCKET}" --created-at "$(node -p 'new Date().toISOString()')" --output "${descriptor}"
+          node tools/datapack/build-candidate-oci-artifact-descriptor.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --tuple "${tuple}" --inventory "${inventory}" --component "${component}" --repository "${GITHUB_REPOSITORY}" --workflow-run-id "${GITHUB_RUN_ID}" --head-sha "${EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA}" --namespace home --bucket "${EASYSUBWAY_DATAPACK_BUCKET}" --created-at "$(node -p 'new Date().toISOString()')" --output "${descriptor}"
           node tools/datapack/publish-candidate-oci-artifact.mjs --root "${EASYSUBWAY_DATAPACK_STAGE}" --descriptor "${descriptor}"
 
       - name: Data Pack Release / Write release decision summary

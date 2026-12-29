@@ -1,6 +1,7 @@
 // 홈 MinIO 사설 릴레이 endpoint 허용 규칙.
 // 공개 인터넷 HTTP·자격증명 포함 URL·경로 포함 URL은 거부하고, 루프백 19000 또는
 // tailnet MagicDNS(*.ts.net)의 사설 relay 포트(1024-65535)만 허용한다.
+export const HOME_MINIO_NAMESPACE = "home";
 export const HOME_MINIO_BUCKET = "easysubway-datapacks";
 export const HOME_MINIO_PUBLIC_BASE_URL = "https://datapack.aquilaxk.site";
 

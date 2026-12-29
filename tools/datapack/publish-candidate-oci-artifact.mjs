@@ -4,6 +4,7 @@ import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { canonicalCandidateOciDescriptorBytes } from "./build-candidate-oci-artifact-descriptor.mjs";
 import { DEFAULT_HTTP_TIMEOUT_MS, readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
+import { HOME_MINIO_BUCKET, HOME_MINIO_NAMESPACE, isAllowedHomeMinioEndpoint } from "./lib/home-minio-endpoint.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const denied = new Set(["release-evidence-bundle.json", "release-decision.json", "final-release-decision.json", "launch-denominator-report.json", "publish-plan.json", "release-request-binding.json", "release-callback.json", "release-callback-delivery.json", "current-production.json"]);
@@ -165,12 +166,15 @@ async function stageBytes(root, item) { const target = path.resolve(root, item.p
 async function realDir(value) { const target = path.resolve(req(value, "root")); const stat = await lstat(target); if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("root must be real"); return realpath(target); } async function regular(target, label) { const stat = await lstat(target); if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`${label} must be regular`); return readFile(target); }
 export function sigV4ObjectPath(bucket, key) { return `/${segment(bucket)}/${key.split("/").map((part) => encodeURIComponent(part).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)).join("/")}`; }
 export function createCandidateOciClient(env, fetchImpl = fetch) {
-  const namespace = segment(req(env.EASYSUBWAY_CANDIDATE_OCI_NAMESPACE, "namespace")),
-        bucket = segment(req(env.EASYSUBWAY_CANDIDATE_OCI_BUCKET, "bucket")),
-        region = segment(req(env.EASYSUBWAY_CANDIDATE_OCI_REGION, "region")),
-        access = req(env.EASYSUBWAY_CANDIDATE_OCI_ACCESS_KEY, "access"),
-        secret = req(env.EASYSUBWAY_CANDIDATE_OCI_SECRET_KEY, "secret"),
-        endpoint = new URL(`https://${namespace}.compat.objectstorage.${region}.oraclecloud.com`);
+  const endpointValue = req(env.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT, "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT");
+  if (!isAllowedHomeMinioEndpoint(endpointValue)) throw new Error("candidate object storage endpoint must be the home MinIO relay endpoint");
+  const bucket = segment(req(env.EASYSUBWAY_DATAPACK_BUCKET, "EASYSUBWAY_DATAPACK_BUCKET")),
+        region = segment(req(env.EASYSUBWAY_OBJECT_STORAGE_REGION, "EASYSUBWAY_OBJECT_STORAGE_REGION")),
+        access = req(env.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY, "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY"),
+        secret = req(env.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY, "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY"),
+        endpoint = new URL(endpointValue),
+        namespace = HOME_MINIO_NAMESPACE;
+  if (bucket !== HOME_MINIO_BUCKET) throw new Error("candidate object storage requires the home datapack bucket");
   const call = async (key, method, body = Buffer.alloc(0), extra = {}, query = "") => {
     const url = new URL(`${sigV4ObjectPath(bucket, key)}${query ? `?${query}` : ""}`, endpoint),
           stamp = new Date().toISOString().replace(/[:-]|\.\d{3}/g, ""),
