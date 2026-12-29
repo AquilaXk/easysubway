@@ -293,8 +293,9 @@ test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, a
 
 const isValidIsoCalendarDate = (value) =>
   /^\d{4}-\d{2}-\d{2}$/u.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+const currentUtcDate = () => new Date().toISOString().slice(0, 10);
 
-const validateTrivyIgnoreExpiry = (yamlText, { today = null } = {}) => {
+const validateTrivyIgnoreExpiry = (yamlText, { today = currentUtcDate() } = {}) => {
   const allowedSections = new Set(["vulnerabilities", "misconfigurations", "secrets", "licenses"]);
   const parsed = new Map([...allowedSections].map((section) => [section, []]));
   const lines = yamlText.split(/\r?\n/u);
@@ -383,7 +384,7 @@ const validateTrivyIgnoreExpiry = (yamlText, { today = null } = {}) => {
   return parsed;
 };
 
-const validateOsvScannerExpiry = (tomlText, { today = null } = {}) => {
+const validateOsvScannerExpiry = (tomlText, { today = currentUtcDate() } = {}) => {
   const entries = [];
   const ids = new Set();
   for (const block of tomlText.split("[[IgnoredVulns]]").slice(1)) {
@@ -420,14 +421,26 @@ test("security ignore expiry guard rejects missing, malformed, or expired dates 
   const ignore = read(".trivyignore.yaml");
   const osv = read("backend/osv-scanner.toml");
 
-  const parsedTrivy = validateTrivyIgnoreExpiry(ignore, { today: "2026-12-30" });
+  const parsedTrivy = validateTrivyIgnoreExpiry(ignore);
   assert.equal(parsedTrivy.get("vulnerabilities").length, 11);
   assert.equal(parsedTrivy.get("misconfigurations").length, 2);
   assert.equal(parsedTrivy.get("secrets").length, 0);
   assert.equal(parsedTrivy.get("licenses").length, 0);
 
-  const parsedOsv = validateOsvScannerExpiry(osv, { today: "2026-12-30" });
+  const parsedOsv = validateOsvScannerExpiry(osv);
   assert.equal(parsedOsv.length, 11);
+
+  const today = currentUtcDate();
+  assert.throws(
+    () => validateTrivyIgnoreExpiry(ignore.replace("expired_at: 2027-02-05", `expired_at: ${today}`)),
+    /is expired/,
+    "default trivyignore expiry check must use current UTC date",
+  );
+  assert.throws(
+    () => validateOsvScannerExpiry(osv.replace("ignoreUntil = 2027-02-05", `ignoreUntil = ${today}`)),
+    /is expired/,
+    "default osv-scanner expiry check must use current UTC date",
+  );
 
   assert.throws(
     () => validateTrivyIgnoreExpiry(ignore.replace("    expired_at: 2027-02-06\n", "")),
@@ -464,6 +477,11 @@ test("security ignore expiry guard rejects missing, malformed, or expired dates 
     () => validateTrivyIgnoreExpiry(ignore, { today: "2027-02-05" }),
     /is expired/,
     "expired trivyignore vulnerability must fail closed at expiry date",
+  );
+  assert.throws(
+    () => validateTrivyIgnoreExpiry(ignore.slice(ignore.indexOf("misconfigurations:")), { today: "2027-02-06" }),
+    /is expired/,
+    "expired trivyignore misconfiguration must fail closed at expiry date",
   );
   assert.throws(
     () => validateTrivyIgnoreExpiry(`${ignore}\nunknown_section:\n  - id: X-1\n`),
