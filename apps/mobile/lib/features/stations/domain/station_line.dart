@@ -99,6 +99,9 @@ class StationSearchLine {
 
   String get badgeText => stationLineBadgeText(name);
 
+  String badgeTextOf(AppLocalizations l10n) =>
+      stationLineBadgeText(displayNameOf(l10n));
+
   Color get badgeColor => stationLineColor(color);
 
   StationLineBadgeStyle? get badgeStyle =>
@@ -265,6 +268,9 @@ String stationLineBadgeText(String name) {
     '김포골드': '김포골드',
     '부산김해': '부산김해',
     '대경': '대경',
+    '金浦ゴールド': '金浦',
+    '金浦黄金': '金浦',
+    '釜山-金海': '釜山金海',
   };
   for (final entry in knownBadgeLabels.entries) {
     if (name.contains(entry.key)) {
@@ -286,6 +292,35 @@ String stationLineBadgeText(String name) {
     return gtxMatch.group(0)!.toUpperCase();
   }
 
+  final lower = name.toLowerCase();
+  const knownEnglishBadgeLabels = <String, String>{
+    'airport railroad': 'AREX',
+    'arex': 'AREX',
+    'shinbundang': 'DX',
+    'suin–bundang': 'SB',
+    'suin-bundang': 'SB',
+    'suin bundang': 'SB',
+    'gyeongui': 'GJ',
+    'gyeongchun': 'GC',
+    'gyeonggang': 'KG',
+    'seohae': 'Seohae',
+    'sillim': 'Sillim',
+    'ui-sinseol': 'Ui',
+    'ui sinseol': 'Ui',
+    'everline': 'Ever',
+    'gimpo': 'Gimpo',
+    'uijeongbu': 'U-Line',
+    'busan-gimhae': 'BGL',
+    'busan gimhae': 'BGL',
+    'donghae': 'DH',
+    'daegyeong': 'DG',
+  };
+  for (final entry in knownEnglishBadgeLabels.entries) {
+    if (lower.contains(entry.key)) {
+      return entry.value;
+    }
+  }
+
   final numberedLine = _localizedNumberedLinePattern.firstMatch(name);
   if (numberedLine != null) {
     return numberedLine.group(1) ?? numberedLine.group(2) ?? name;
@@ -300,11 +335,15 @@ String stationLineBadgeText(String name) {
       .replaceAll('대전 ', '')
       .replaceAll('광주 ', '')
       .replaceAll('경전철', '')
+      .replaceAll('軽電鉄', '')
+      .replaceAll('轻电铁', '')
       .replaceAll('선', '')
       .replaceAll('線', '')
       .replaceAll('线', '')
       .replaceAll('・', '')
       .replaceAll('·', '')
+      .replaceAll('-', '')
+      .replaceAll('–', '')
       .trim();
   if (compactName.length <= 4) {
     return compactName;

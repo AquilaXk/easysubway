@@ -66,7 +66,7 @@ class StationLineBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badgeText = line.badgeText;
+    final badgeText = line.badgeTextOf(context.l10n);
     final badgeStyle = isLineMarkCircle(badgeText) ? line.badgeStyle : null;
 
     if (badgeStyle != null) {
@@ -170,7 +170,7 @@ class StationLineBadgeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isSingleChar = isLineMarkCircle(line.badgeText);
+    final isSingleChar = isLineMarkCircle(line.badgeTextOf(context.l10n));
 
     return Semantics(
       button: true,

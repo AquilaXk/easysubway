@@ -6,6 +6,7 @@ import 'package:easysubway_mobile/core/ui/line_mark.dart';
 import 'package:easysubway_mobile/core/ui/nearby_station_line_bar.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_line_badges.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -286,6 +287,27 @@ void main() {
     expect(stationLineBadgeText('首尔地铁2号线'), '2');
     expect(stationLineBadgeText('首都圈电铁3号线'), '3');
     expect(stationLineBadgeText('仁川地铁2号线'), '仁川2');
+    // 비번호 다국어 노선 약칭도 깔끔히 추출된다.
+    expect(stationLineBadgeText('Airport Railroad'), 'AREX');
+    expect(stationLineBadgeText('Shinbundang Line'), 'DX');
+    expect(stationLineBadgeText('Suin–Bundang Line'), 'SB');
+    expect(stationLineBadgeText('Gyeongui–Jungang Line'), 'GJ');
+    expect(stationLineBadgeText('Gyeongchun Line'), 'GC');
+    expect(stationLineBadgeText('Gyeonggang Line'), 'KG');
+    expect(stationLineBadgeText('Seohae Line'), 'Seohae');
+    expect(stationLineBadgeText('Sillim Line'), 'Sillim');
+    expect(stationLineBadgeText('Ui-Sinseol LRT'), 'Ui');
+    expect(stationLineBadgeText('Everline'), 'Ever');
+    expect(stationLineBadgeText('Gimpo Goldline'), 'Gimpo');
+    expect(stationLineBadgeText('Uijeongbu LRT'), 'U-Line');
+    expect(stationLineBadgeText('Busan-Gimhae Light Rail Transit'), 'BGL');
+    expect(stationLineBadgeText('Donghae Line'), 'DH');
+    expect(stationLineBadgeText('Daegyeong Line'), 'DG');
+    expect(stationLineBadgeText('金浦ゴールドライン'), '金浦');
+    expect(stationLineBadgeText('金浦黄金线'), '金浦');
+    expect(stationLineBadgeText('釜山-金海軽電鉄'), '釜山金海');
+    expect(stationLineBadgeText('龍仁軽電鉄'), '龍仁');
+    expect(stationLineBadgeText('议政府轻电铁'), '议政府');
   });
 
   testWidgets('2.0x 초고배율 텍스트 스케일 환경에서도 배지 및 탭에 레이아웃 overflow가 없다', (
@@ -545,5 +567,62 @@ void main() {
     expect(isLineMarkCircle('2'), isTrue);
     expect(isLineMarkCircle('경의중앙'), isFalse);
     expect(isLineMarkCircle(''), isTrue);
+  });
+
+  testWidgets('StationLineBadge와 탭은 en/ja/zh 로케일에 맞는 다문자 배지를 그린다', (
+    tester,
+  ) async {
+    const airportLine = StationSearchLine(
+      id: 'line-e9e9a5b520a4',
+      name: '수도권 공항',
+      nameEn: 'Airport Railroad',
+      color: '#0090D2',
+      stationCode: 'A01',
+    );
+    const shinbundangLine = StationSearchLine(
+      id: 'shinbundang',
+      name: '수도권 신분당',
+      nameEn: 'Shinbundang Line',
+      color: '#D4003B',
+      stationCode: 'D07',
+    );
+    const cases = <({Locale locale, String airport, String shinbundang})>[
+      (locale: Locale('en'), airport: 'AREX', shinbundang: 'DX'),
+      (locale: Locale('ja'), airport: '空港鉄道', shinbundang: '新盆唐'),
+      (locale: Locale('zh'), airport: '机场铁路', shinbundang: '新盆唐'),
+    ];
+
+    for (final c in cases) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          locale: c.locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+              child: Row(
+                children: [
+                  const StationLineBadge(line: airportLine, size: 20),
+                  StationLineBadgeTab(
+                    line: shinbundangLine,
+                    selected: true,
+                    onTap: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(c.airport), findsOneWidget);
+      expect(find.text(c.shinbundang), findsOneWidget);
+      expect(find.text('공항철도'), findsNothing);
+      expect(find.text('신분당'), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
   });
 }

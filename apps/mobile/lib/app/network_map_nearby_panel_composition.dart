@@ -117,7 +117,7 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
       leftName: leftName,
       rightName: rightName,
       stationName: primary.localizedNameOf(labels),
-      badgeText: selectedLine?.badgeText ?? '',
+      badgeText: selectedLine?.badgeTextOf(labels) ?? '',
       lineColor: lineColor,
       badgeBuilder: selectedLine == null
           ? null

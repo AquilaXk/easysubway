@@ -196,7 +196,7 @@ class _StationDetailDirectionBar extends StatelessWidget {
           leftName: previousName,
           rightName: nextName,
           stationName: detail.localizedNameOf(context.l10n),
-          badgeText: markLine?.badgeText ?? '',
+          badgeText: markLine?.badgeTextOf(context.l10n) ?? '',
           badgeBuilder: markLine == null
               ? null
               : (diameter) => StationLineBadge(
