@@ -77,6 +77,11 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
+        args: ["tools/ci/guard-candidate-pinned-input-reads.mjs"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
         args: [
           "--test",
           "tools/platform/deploy-observability-config.test.mjs",
@@ -164,6 +169,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["mobile-cross-feature-boundary", true],
     ["basemap-provenance", true],
     ["test-ownership", false],
+    ["candidate-pinned-input-reads", true],
     ["platform-observability-contracts", true],
     ["backend-ci-gradle-contracts", true],
     ["backend-critical-coverage", true],
@@ -199,7 +205,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-flutter-analyze$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/18 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/19 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -234,13 +240,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/18 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/19 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all eighteen checks pass", () => {
+test("precheck succeeds only when all nineteen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -266,6 +272,7 @@ test("precheck succeeds only when all eighteen checks pass", () => {
     "mobile-cross-feature-boundary",
     "basemap-provenance",
     "test-ownership",
+    "candidate-pinned-input-reads",
     "platform-observability-contracts",
     "backend-ci-gradle-contracts",
     "backend-critical-coverage",
@@ -281,7 +288,7 @@ test("precheck succeeds only when all eighteen checks pass", () => {
     "mobile-flutter-analyze",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 18 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 19 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -321,7 +328,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 5\/18 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
+    /^FAILED 5\/19 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
   );
 });
 
@@ -852,6 +859,60 @@ test("precheck release-governance-contracts runs production readiness hash bindi
   assert.match(failLines.join("\n"), /fixed-release-procedure-change: \.github\/workflows\/release-artifacts\.yml/);
 });
 
+test("precheck candidate-pinned-input-reads runs live audit and fails closed on unallowlisted reads", () => {
+  const { lines: passLines, output: passOutput } = collectOutput();
+  const livePass = runPrecheck({
+    checks: createChecks({
+      repositoryRoot,
+      nodePath: process.execPath,
+      flutterPath: "flutter",
+      dartPath: "dart",
+      checkChangedMobileCoverage: false,
+      runCommand: (executable, args, options) => {
+        if (args.includes("tools/ci/guard-candidate-pinned-input-reads.mjs")) {
+          return defaultRunCommand(executable, args, options);
+        }
+        return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+      },
+    }),
+    output: passOutput,
+  });
+  assert.equal(livePass.ok, true);
+  assert.match(passLines.join("\n"), /^PASS candidate-pinned-input-reads$/m);
+
+  const { lines: failLines, output: failOutput } = collectOutput();
+  const violated = runPrecheck({
+    checks: createChecks({
+      repositoryRoot,
+      nodePath: "node",
+      flutterPath: "flutter",
+      dartPath: "dart",
+      checkChangedMobileCoverage: false,
+      runCommand: (_executable, args) => {
+        if (args.includes("tools/ci/guard-candidate-pinned-input-reads.mjs")) {
+          return {
+            ok: false,
+            exitCode: 1,
+            signal: null,
+            stdout: "",
+            stderr: '{"status":"FAIL","violationCount":1,"violations":[{"code":"UNALLOWLISTED_PINNED_INPUT_READ"}]}',
+            error: null,
+          };
+        }
+        return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+      },
+    }),
+    output: failOutput,
+  });
+  assert.equal(violated.ok, false);
+  assert.deepEqual(
+    violated.results.filter((entry) => !entry.ok).map((entry) => entry.name),
+    ["candidate-pinned-input-reads"],
+  );
+  assert.match(failLines.join("\n"), /^FAIL candidate-pinned-input-reads:/m);
+  assert.match(failLines.join("\n"), /UNALLOWLISTED_PINNED_INPUT_READ/);
+});
+
 test("runPrecheck emits per-check and total timings when timings are enabled", () => {
   const checks = [
     { name: "sync-a", run: () => ({ ok: true }) },
@@ -952,6 +1013,14 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     platformScoped.map((c) => c.name),
     ["test-ownership", "platform-observability-contracts", "documentation-fragment-sync"],
   );
+
+  const datapackScoped = filterChecksForChangedFiles(checks, ["tools/datapack/build-seoul-measured-transfer-metrics.test.mjs"]);
+  assert.deepEqual(
+    datapackScoped.map((c) => c.name),
+    ["test-ownership", "candidate-pinned-input-reads", "documentation-fragment-sync"],
+  );
+  const pinnedGuardCheck = datapackScoped.find((c) => c.name === "candidate-pinned-input-reads");
+  assert.deepEqual(pinnedGuardCheck.command, ["node", "tools/ci/guard-candidate-pinned-input-reads.mjs"]);
 
   const precheckSelfEdit = filterChecksForChangedFiles(checks, ["tools/ci/precheck.mjs"]);
   assert.equal(precheckSelfEdit.length, checks.length);

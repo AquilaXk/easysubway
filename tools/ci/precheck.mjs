@@ -672,6 +672,19 @@ export function createChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "candidate-pinned-input-reads",
+      script: "tools/ci/guard-candidate-pinned-input-reads.mjs",
+      pathPrefixes: [
+        "tools/ci/",
+        "tools/datapack/",
+        "tools/lib/",
+        "tools/release/",
+        "tools/route-map/",
+        "tools/routes/",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "platform-observability-contracts",
       script: "--test",
       args: [

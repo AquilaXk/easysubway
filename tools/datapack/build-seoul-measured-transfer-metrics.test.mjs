@@ -20,7 +20,7 @@ import {
   selectMeasuredTransferProfileCombination,
   standardPaceDistanceMeters,
 } from "./build-seoul-measured-transfer-metrics.mjs";
-import { candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
+import { candidatePinnedJson, candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
 import {
   applyMeasuredTransferTimePrecedence,
   officialTransferMetricsByDirection,
@@ -288,12 +288,11 @@ function seoulProfileStub() {
 }
 
 test("대형 환승역(강남·고속터미널·서울역·노원·종로3가·교대) 공식 실측·거리 지표와 실측 우선 병합 수치를 고정한다", async () => {
-  const [measuredRaw, topoRaw] = await Promise.all([
-    readFile(path.join(root, SEOUL_MEASURED_TRANSFER_METRICS_PATH), "utf8"),
-    readFile(path.join(root, "tools/datapack/release/current-transfer-topology-metrics.json"), "utf8"),
+  const read = await candidatePinnedReader();
+  const [measuredArtifact, topoArtifact] = await Promise.all([
+    candidatePinnedJson(read, SEOUL_MEASURED_TRANSFER_METRICS_PATH),
+    candidatePinnedJson(read, "tools/datapack/release/current-transfer-topology-metrics.json"),
   ]);
-  const measuredArtifact = JSON.parse(measuredRaw);
-  const topoArtifact = JSON.parse(topoRaw);
 
   const officialByDirection = officialTransferMetricsByDirection([
     {
