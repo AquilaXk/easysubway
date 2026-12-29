@@ -58,6 +58,7 @@ class NetworkMapChrome extends StatefulWidget {
     required this.nearbyPanelExpanded,
     required this.nearbyPanel,
     required this.nearbyLookupMessage,
+    this.reserveBottomSafeArea = false,
     required this.onCurrentLocationTap,
     this.onZoomIn,
     this.onZoomOut,
@@ -77,6 +78,10 @@ class NetworkMapChrome extends StatefulWidget {
   final bool nearbyPanelExpanded;
   final Widget nearbyPanel;
   final String? nearbyLookupMessage;
+
+  /// 하단 광고 슬롯이 접혀(release) `Scaffold.bottomNavigationBar`가 0px일 때도
+  /// `viewPadding.bottom` 시스템 안전영역을 유지해 하단 역명·출처·버튼 잘림을 막는다.
+  final bool reserveBottomSafeArea;
   final VoidCallback onCurrentLocationTap;
   final VoidCallback? onZoomIn;
   final VoidCallback? onZoomOut;
@@ -169,7 +174,12 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
   @override
   Widget build(BuildContext context) {
     debugNetworkMapChromeBuildCount++;
-    final topPadding = MediaQuery.paddingOf(context).top;
+    final mediaPadding = MediaQuery.paddingOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final topPadding = mediaPadding.top;
+    final bottomSafePadding = widget.reserveBottomSafeArea
+        ? math.max(mediaPadding.bottom, viewPadding.bottom)
+        : mediaPadding.bottom;
     final inSearchMode = widget.searchMode && widget.searchBody != null;
     final searchTopBarHeight = _scaledSearchTopBarHeight(context);
     // 지도를 상단바 아래로 약간 겹쳐 그리면, 구분선·짧은 드롭이 흰 배경이 아니라
@@ -185,12 +195,11 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
     final mapInset = overlayHeight == null
         ? const NetworkMapTopInsetUnmeasured()
         : NetworkMapTopInsetMeasured(math.max(0.0, overlayHeight - mapTop));
-    final bottomInset =
-        (widget.nearbyPanelVisible &&
-            !inSearchMode &&
-            !widget.nearbyPanelExpanded)
-        ? (_bottomPanelHeight ?? 0.0)
-        : 0.0;
+    final bottomInset = inSearchMode
+        ? 0.0
+        : (widget.nearbyPanelVisible && !widget.nearbyPanelExpanded)
+        ? math.max(_bottomPanelHeight ?? 0.0, bottomSafePadding)
+        : bottomSafePadding;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -258,11 +267,15 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
           Positioned(
             left: 24,
             right: 24,
-            bottom: 132,
+            bottom: 132 + bottomSafePadding,
             child: NetworkMapLookupToast(message: widget.nearbyLookupMessage!),
           ),
         if (!widget.nearbyPanelVisible && !inSearchMode)
-          Positioned(right: 20, bottom: 32, child: _rightControlCluster()),
+          Positioned(
+            right: 20,
+            bottom: 32 + bottomSafePadding,
+            child: _rightControlCluster(),
+          ),
       ],
     );
   }

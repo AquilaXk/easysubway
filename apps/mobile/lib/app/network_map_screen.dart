@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -665,6 +666,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
       nearbyPanelExpanded: _nearbyPanelExpanded,
       nearbyPanel: _buildNetworkMapNearbyStationPanel(adjacentStations),
       nearbyLookupMessage: _nearbyLookupMessage,
+      reserveBottomSafeArea: kReleaseMode,
       onCurrentLocationTap: _showNearestStationFanMenu,
       onZoomIn: _cameraController.zoomIn,
       onZoomOut: _cameraController.zoomOut,

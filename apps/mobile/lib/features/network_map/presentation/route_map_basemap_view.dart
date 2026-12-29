@@ -85,6 +85,7 @@ class RouteMapBasemapPainter extends CustomPainter {
     this.attributionText,
     this.attributionPainter,
     this.darkAttributionBackdrop = false,
+    this.bottomInset = 0,
   });
 
   /// 디코드된 바탕 Picture. 로드 완료 전에는 null이라 바탕을 그리지 않는다.
@@ -98,6 +99,7 @@ class RouteMapBasemapPainter extends CustomPainter {
   final String? attributionText;
   final TextPainter? attributionPainter;
   final bool darkAttributionBackdrop;
+  final double bottomInset;
 
   /// viewBox 점 P를 카메라 재생 후 화면(viewport) 좌표로 변환한다. paint()의
   /// 재생 변환과 동일한 단일 수식이며, `camera.sourceToViewportPoint(P −
@@ -125,6 +127,7 @@ class RouteMapBasemapPainter extends CustomPainter {
       attributionText,
       attributionPainter,
       darkBackdrop: darkAttributionBackdrop,
+      bottomInset: bottomInset,
     );
   }
 
@@ -135,7 +138,8 @@ class RouteMapBasemapPainter extends CustomPainter {
         oldDelegate.sourceOrigin != sourceOrigin ||
         oldDelegate.attributionText != attributionText ||
         !identical(oldDelegate.attributionPainter, attributionPainter) ||
-        oldDelegate.darkAttributionBackdrop != darkAttributionBackdrop;
+        oldDelegate.darkAttributionBackdrop != darkAttributionBackdrop ||
+        oldDelegate.bottomInset != bottomInset;
   }
 }
 
@@ -158,15 +162,20 @@ void _paintAttribution(
   String? text,
   TextPainter? painter, {
   required bool darkBackdrop,
+  double bottomInset = 0,
 }) {
   // painter는 State가 소유·재사용하는 캐시라 여기서 dispose하지 않는다(#1973).
   if (text == null || text.isEmpty || painter == null) {
     return;
   }
   const padding = 4.0;
+  final clampedBottom = bottomInset > 0 ? bottomInset : 0.0;
   final origin = Offset(
     padding + 2,
-    math.max(padding, size.height - painter.height - padding - 2),
+    math.max(
+      padding,
+      size.height - clampedBottom - painter.height - padding - 2,
+    ),
   );
   final background = Rect.fromLTWH(
     origin.dx - 3,
@@ -200,6 +209,7 @@ class RouteMapBasemapView extends StatelessWidget {
     this.onFailureMessageChanged,
     this.stripStationLabels = false,
     this.stationLabelsByStationName,
+    this.bottomInset = 0,
     super.key,
   });
 
@@ -229,6 +239,9 @@ class RouteMapBasemapView extends StatelessWidget {
   /// 역명 제거 판정에 쓸 오너 라벨 엔트리(역명 키). null/빈 맵이면 걷어내지 않는다.
   final Map<String, List<RouteMapOwnerLabelEntry>>? stationLabelsByStationName;
 
+  /// 하단 안전영역·패널 높이. 출처 표기가 시스템 내비게이션 바 아래로 내려가지 않게 올린다.
+  final double bottomInset;
+
   @override
   Widget build(BuildContext context) {
     final source = assets ?? RouteMapBasemapAssets.shared;
@@ -246,6 +259,7 @@ class RouteMapBasemapView extends StatelessWidget {
       onFailureMessageChanged: onFailureMessageChanged,
       stripStationLabels: stripStationLabels,
       stationLabelsByStationName: stationLabelsByStationName,
+      bottomInset: bottomInset,
     );
   }
 }
@@ -265,6 +279,7 @@ class _RouteMapBasemapLayers extends StatefulWidget {
     required this.onFailureMessageChanged,
     required this.stripStationLabels,
     required this.stationLabelsByStationName,
+    required this.bottomInset,
     super.key,
   });
 
@@ -281,6 +296,7 @@ class _RouteMapBasemapLayers extends StatefulWidget {
   final ValueChanged<String?>? onFailureMessageChanged;
   final bool stripStationLabels;
   final Map<String, List<RouteMapOwnerLabelEntry>>? stationLabelsByStationName;
+  final double bottomInset;
 
   @override
   State<_RouteMapBasemapLayers> createState() => _RouteMapBasemapLayersState();
@@ -838,6 +854,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
         attributionText: attributed ? widget.attributionText : null,
         attributionPainter: attributed ? _attributionPainter : null,
         darkAttributionBackdrop: attributed && isDarkMode,
+        bottomInset: attributed ? widget.bottomInset : 0,
       ),
     );
   }

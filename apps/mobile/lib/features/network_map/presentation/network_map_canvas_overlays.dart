@@ -281,6 +281,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           onFailureMessageChanged: _handleBasemapFailureMessageChanged,
           stripStationLabels: useDynamicStationLabels,
           stationLabelsByStationName: stationLabels,
+          bottomInset: _obscuredBottom,
         ),
         if (useDynamicStationLabels && hasStationLabels)
           RouteMapLargeTextLabelsOverlay(

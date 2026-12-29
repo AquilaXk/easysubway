@@ -23,13 +23,18 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
       constraints.hasBoundedWidth ? constraints.maxWidth : 0,
       constraints.hasBoundedHeight ? constraints.maxHeight : 0,
     );
-    // 초기 화면은 오버레이에 덮이지 않는 영역에 맞춘다.
+    // 초기 화면은 상단 오버레이와 하단 시스템 안전영역에 덮이지 않는 영역에 맞춘다.
     final obscuredTop = networkMapUsableObscuredTop(
       _obscuredTop,
       viewport.height,
     );
+    final obscuredBottom = networkMapUsableObscuredBottom(
+      _obscuredBottom,
+      viewport.height,
+      obscuredTop: obscuredTop,
+    );
     final visibleConstraints = constraints.copyWith(
-      maxHeight: constraints.maxHeight - obscuredTop,
+      maxHeight: constraints.maxHeight - obscuredTop - obscuredBottom,
     );
     final initialCameraBounds = networkMapInitialCameraBounds(
       fullBounds: fullBounds,
@@ -52,7 +57,7 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
     );
     final clampMargin = networkMapCameraClampMargin(
       obscuredTop,
-      obscuredBottom: _obscuredBottom,
+      obscuredBottom: obscuredBottom,
     );
     final savedViewport = widget.initialViewport;
     final restoresSavedViewport =
@@ -69,6 +74,7 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
       viewport: viewport,
       minScale: minScale,
       obscuredTop: restoresSavedViewport ? 0 : obscuredTop,
+      obscuredBottom: restoresSavedViewport ? 0 : obscuredBottom,
     );
     final layoutKey =
         '${data.selectedRegion}:${geometry.width}:${geometry.height}:${constraints.maxWidth}:${constraints.maxHeight}:$readableScale';

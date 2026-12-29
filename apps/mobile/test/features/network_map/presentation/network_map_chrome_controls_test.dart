@@ -6,6 +6,7 @@ import 'package:easysubway_mobile/features/ads/ad_slot.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/core/ui/route_role_dot.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_chrome_controls.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/network_map_overlay_inset.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/search_field.dart';
 import 'package:flutter/material.dart';
@@ -1232,6 +1233,107 @@ void main() {
 
     expect(reordered, [(RouteDraftSlot.origin, RouteDraftSlot.destination)]);
   });
+
+  testWidgets(
+    '하단 시스템 안전영역이 있으면 NetworkMapChrome이 obscuredBottom과 우하단 버튼·토스트를 위로 올린다',
+    (tester) async {
+      double? measuredBottom;
+      Widget buildWithBottomPadding(
+        double bottomPadding, {
+        double bottomViewPadding = 0,
+        bool reserveBottomSafeArea = false,
+      }) {
+        return MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(390, 844),
+              padding: EdgeInsets.only(top: 24, bottom: bottomPadding),
+              viewPadding: EdgeInsets.only(
+                top: 24,
+                bottom: bottomViewPadding > 0
+                    ? bottomViewPadding
+                    : bottomPadding,
+              ),
+            ),
+            child: Scaffold(
+              body: NetworkMapChrome(
+                topBar: const SizedBox(height: 56),
+                disruptionBanner: null,
+                searchMode: false,
+                searchBody: null,
+                nearbyPanelVisible: false,
+                nearbyPanelExpanded: false,
+                nearbyPanel: const SizedBox.shrink(),
+                nearbyLookupMessage: '주변 역을 찾고 있어요',
+                reserveBottomSafeArea: reserveBottomSafeArea,
+                onCurrentLocationTap: _noop,
+                onZoomIn: _noop,
+                onZoomOut: _noop,
+                child: Builder(
+                  builder: (context) {
+                    measuredBottom = NetworkMapObscuredBottom.of(context);
+                    return const SizedBox.expand();
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(buildWithBottomPadding(0));
+      await tester.pumpAndSettle();
+      final zeroFabBottom = tester
+          .getBottomRight(find.byKey(const Key('nearbyStationButton')))
+          .dy;
+      final zeroZoomBottom = tester
+          .getBottomRight(find.byKey(const Key('networkMapZoomControls')))
+          .dy;
+      final zeroToastBottom = tester
+          .getBottomRight(
+            find.byKey(const Key('networkMapNearbyLookupMessage')),
+          )
+          .dy;
+      expect(measuredBottom, 0);
+
+      await tester.pumpWidget(buildWithBottomPadding(48));
+      await tester.pumpAndSettle();
+      final paddedFabBottom = tester
+          .getBottomRight(find.byKey(const Key('nearbyStationButton')))
+          .dy;
+      final paddedZoomBottom = tester
+          .getBottomRight(find.byKey(const Key('networkMapZoomControls')))
+          .dy;
+      final paddedToastBottom = tester
+          .getBottomRight(
+            find.byKey(const Key('networkMapNearbyLookupMessage')),
+          )
+          .dy;
+      expect(measuredBottom, 48);
+      expect(zeroFabBottom - paddedFabBottom, 48);
+      expect(zeroZoomBottom - paddedZoomBottom, 48);
+      expect(zeroToastBottom - paddedToastBottom, 48);
+
+      // release에서 광고가 접혀 Scaffold가 padding.bottom을 0으로 지워도 viewPadding.bottom을 유지한다.
+      await tester.pumpWidget(
+        buildWithBottomPadding(
+          0,
+          bottomViewPadding: 34,
+          reserveBottomSafeArea: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(measuredBottom, 34);
+      expect(
+        zeroFabBottom -
+            tester
+                .getBottomRight(find.byKey(const Key('nearbyStationButton')))
+                .dy,
+        34,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 void _noop() {}
