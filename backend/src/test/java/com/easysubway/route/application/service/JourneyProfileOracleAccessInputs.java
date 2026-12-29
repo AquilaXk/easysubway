@@ -138,10 +138,20 @@ final class JourneyProfileOracleAccessInputs {
 	private static boolean verified(LoadRouteTimetablePort.PathwayEdge edge, LoadRouteTimetablePort.RouteEdgeEvidence evidence) {
 		return "VERIFIED".equals(text(edge.verificationStatus(), "edge verification")) && "VERIFIED".equals(text(evidence.verificationStatus(), "evidence verification"));
 	}
-	/** 거리가 있으면 거리 ÷ 걸음 속도, 거리 없이 실측 시간만 있으면 실측 시간을 하한으로 1.2 m/s 배율을 적용한다(#454). */
+	/**
+	 * 공식 실측 소요시간 우선({@code measuredDurationPrimary})이면 실측 시간 하한(1.2 m/s 앵커)과 거리 기반 보행 시간 중
+	 * 큰 값을 쓴다. 그렇지 않으면 거리가 있으면 거리 ÷ 걸음 속도, 거리 없이 실측 시간만 있으면 실측 시간 하한을 적용한다(#454).
+	 */
 	private static int transferSeconds(LoadRouteTimetablePort.PathwayEdge edge, int speed, MobilityProfile profile) {
 		long seconds;
-		if (edge.distanceMeters() > 0) {
+		if (edge.measuredDurationPrimary() && edge.durationSeconds() > 0) {
+			long byDuration = speed >= 4_320 ? edge.durationSeconds()
+				: ceil(Math.multiplyExact((long) edge.durationSeconds(), 4_320L), speed);
+			long byDistance = edge.distanceMeters() > 0
+				? ceil(Math.multiplyExact((long) edge.distanceMeters(), 3600L), speed)
+				: 0L;
+			seconds = Math.max(byDistance, byDuration);
+		} else if (edge.distanceMeters() > 0) {
 			seconds = ceil(Math.multiplyExact((long) edge.distanceMeters(), 3600L), speed);
 		} else if (edge.durationSeconds() > 0) {
 			seconds = speed >= 4_320 ? edge.durationSeconds()

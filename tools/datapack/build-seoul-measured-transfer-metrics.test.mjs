@@ -21,6 +21,14 @@ import {
   standardPaceDistanceMeters,
 } from "./build-seoul-measured-transfer-metrics.mjs";
 import { candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
+import {
+  applyMeasuredTransferTimePrecedence,
+  officialTransferMetricsByDirection,
+} from "./lib/nationwide-candidate-transfers.mjs";
+import {
+  DISTANCE_TRANSFER_SOURCE_ID,
+  MEASURED_TRANSFER_SOURCE_ID,
+} from "./lib/nationwide-candidate-snapshots.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 // #876 표본: 15098252 원문 CP949 바이트에서 고른 13행(collect-seoul-metro-transfer-car-door-duration.test.mjs와 같은 표본).
@@ -278,3 +286,67 @@ function seoulProfileStub() {
     slowTransferHints: [{ sourceRowNumber: "2" }],
   });
 }
+
+test("대형 환승역(강남·고속터미널·서울역·노원·종로3가·교대) 공식 실측·거리 지표와 실측 우선 병합 수치를 고정한다", async () => {
+  const [measuredRaw, topoRaw] = await Promise.all([
+    readFile(path.join(root, SEOUL_MEASURED_TRANSFER_METRICS_PATH), "utf8"),
+    readFile(path.join(root, "tools/datapack/release/current-transfer-topology-metrics.json"), "utf8"),
+  ]);
+  const measuredArtifact = JSON.parse(measuredRaw);
+  const topoArtifact = JSON.parse(topoRaw);
+
+  const officialByDirection = officialTransferMetricsByDirection([
+    {
+      sourceId: DISTANCE_TRANSFER_SOURCE_ID,
+      sourceSnapshotId: topoArtifact.sourceIdentity?.sourceSnapshotId ?? "snapshot-distance",
+      lastVerifiedAt: topoArtifact.sourceIdentity?.lastVerifiedAt ?? "2026-10-06T00:00:00Z",
+      metrics: topoArtifact.metrics,
+      durationOf: (metric) => metric.durationSeconds ?? 0,
+    },
+  ]);
+  const { byDirection } = applyMeasuredTransferTimePrecedence({
+    officialByDirection,
+    measured: {
+      sourceId: MEASURED_TRANSFER_SOURCE_ID,
+      sourceSnapshotId: measuredArtifact.sourceIdentity?.sourceSnapshotId ?? "snapshot-measured",
+      lastVerifiedAt: measuredArtifact.sourceIdentity?.lastVerifiedAt ?? "2026-10-06T00:00:00Z",
+      metrics: measuredArtifact.metrics,
+    },
+  });
+
+  // 대표 대형 환승역 11개 공식 실측 방향: 실측 원천 우선(sourceId=seoul-metro-transfer-car-door-duration) + 공식 거리 보존.
+  const expectedMajorHubs = [
+    ["station-gangnam:seoul-2->shinbundang", 305, 214],
+    ["station-18a5f1c674d8:line-15b3b8a93259->line-f0e747248a31", 533, 314], // 고속터미널 7->9
+    ["station-18a5f1c674d8:line-41a8c75ec9d8->line-15b3b8a93259", 246, 169], // 고속터미널 3->7
+    ["station-18a5f1c674d8:line-41a8c75ec9d8->line-f0e747248a31", 201, 155], // 고속터미널 3->9
+    ["station-2af75c3d707b:line-472a81add377->line-e9e9a5b520a4", 956, 309], // 서울역 1->공항
+    ["station-2af75c3d707b:seoul-4->line-e9e9a5b520a4", 921, 224],          // 서울역 4->공항
+    ["station-2af75c3d707b:line-472a81add377->seoul-4", 214, 159],           // 서울역 1->4
+    ["station-2af75c3d707b:seoul-4->line-472a81add377", 220, 159],           // 서울역 4->1
+    ["station-239ba3bb73a6:seoul-4->line-15b3b8a93259", 500, 278],          // 노원 4->7
+    ["station-1c24eb757f3c:line-472a81add377->line-80fc4d5350d4", 426, 312], // 종로3가 1->5
+    ["station-7dfc6ea6a83c:seoul-2->line-41a8c75ec9d8", 57, 75],            // 교대 2->3
+  ];
+
+  for (const [key, expectedSec, expectedDist] of expectedMajorHubs) {
+    const entry = byDirection.get(key);
+    assert.ok(entry, `missing major hub transfer direction: ${key}`);
+    assert.equal(entry.sourceId, MEASURED_TRANSFER_SOURCE_ID, `${key} sourceId`);
+    assert.equal(entry.durationSeconds, expectedSec, `${key} durationSeconds`);
+    assert.equal(entry.metric.distanceMeters, expectedDist, `${key} distanceMeters`);
+    assert.equal(entry.metric.metricProvenance, "OFFICIAL_SOURCE", `${key} provenance`);
+  }
+
+  // 역방향 유도 거리(DERIVED_RECIPROCAL)는 실측이 있어도 거리 원천 provenance가 그대로 남아 별도 정책 결정 대상임을 확인한다.
+  const gangnamReverse = byDirection.get("station-gangnam:shinbundang->seoul-2");
+  assert.ok(gangnamReverse);
+  assert.equal(gangnamReverse.durationSeconds, 305);
+  assert.equal(gangnamReverse.metric.metricProvenance, "DERIVED_RECIPROCAL");
+
+  const seoulArexReverse = byDirection.get("station-2af75c3d707b:line-e9e9a5b520a4->line-472a81add377");
+  assert.ok(seoulArexReverse);
+  assert.equal(seoulArexReverse.sourceId, DISTANCE_TRANSFER_SOURCE_ID);
+  assert.equal(seoulArexReverse.metric.distanceMeters, 309);
+  assert.equal(seoulArexReverse.metric.metricProvenance, "DERIVED_RECIPROCAL");
+});

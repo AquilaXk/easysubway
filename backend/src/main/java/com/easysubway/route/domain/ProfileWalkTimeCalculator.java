@@ -5,12 +5,13 @@ import java.util.Objects;
 
 public final class ProfileWalkTimeCalculator {
 
+	/** 임의(휴리스틱) 값: 무단차(STEP_FREE) 환승의 엘리베이터·리프트 대기 시간 가산(60초). */
 	private static final int STEP_FREE_FACILITY_WAIT_SECONDS = 60;
-	/** 공공 환승 소요시간 산정 기준 보행속도 1.2 m/s(보행 프로필 앵커, hub #1700). */
+	/** 실측·공공 기준 값: 공공 환승 소요시간 산정 기준 보행속도 1.2 m/s(보행 프로필 앵커). */
 	public static final int OFFICIAL_ANCHOR_SPEED_METERS_PER_HOUR = 4_320;
 	/**
-	 * 긴 환승 도보 기준(6분 = 360초). 수도권 검증 환승 297방향의 공식 실측 반영 분포에서 상위 약 17%(50방향, 21개 대형 환승역)에 해당하며
-	 * 기존 엔진 환승 기준 상수(360초)와 일치한다.
+	 * 임의(휴리스틱) 기준 값: 긴 환승 도보 판정 임계값(6분 = 360초). 수도권 검증 환승 297방향의 공식 실측 반영 분포에서
+	 * 상위 약 17%(50방향, 21개 대형 환승역)에 해당하며 기존 엔진 환승 기준 상수(360초)와 일치한다.
 	 */
 	public static final int LONG_TRANSFER_WALK_THRESHOLD_SECONDS = 360;
 

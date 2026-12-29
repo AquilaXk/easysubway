@@ -72,6 +72,62 @@ class JourneyProfileOracleAccessInputsTest {
 			() -> normalize(unmeasured, MobilityProfile.STANDARD, ConstraintMode.NONE));
 	}
 
+	@Test
+	void honorsMeasuredDurationPrimaryFloorEvenWhenHorizontalDistanceIsPresent() {
+		// 서울역 1→공항(실측 956초, 309m): STANDARD 956초, FAST 956초, SLOW(3,500) 1,180초, STEP_FREE 1,016초.
+		var seoul = measuredTransferData("seoul-1-arex", 956, 309, true);
+		assertEquals(956, JourneyProfileOracleAccessInputs.normalize(seoul, MobilityProfile.STANDARD, ConstraintMode.NONE, 4_500, 20)
+			.getFirst().durationSeconds());
+		assertEquals(956, JourneyProfileOracleAccessInputs.normalize(seoul, MobilityProfile.STANDARD, ConstraintMode.NONE, 6_000, 20)
+			.getFirst().durationSeconds());
+		assertEquals(1_180, JourneyProfileOracleAccessInputs.normalize(seoul, MobilityProfile.SLOW, ConstraintMode.NONE, 3_500, 20)
+			.getFirst().durationSeconds());
+		assertEquals(1_016, JourneyProfileOracleAccessInputs.normalize(seoul, MobilityProfile.STEP_FREE, ConstraintMode.NONE, 4_500, 20)
+			.getFirst().durationSeconds());
+
+		// 고속터미널 7↔9(실측 533초, 314m): STANDARD 533초, SLOW 658초.
+		var gotermi = measuredTransferData("gotermi-7-9", 533, 314, true);
+		assertEquals(533, JourneyProfileOracleAccessInputs.normalize(gotermi, MobilityProfile.STANDARD, ConstraintMode.NONE, 4_500, 20)
+			.getFirst().durationSeconds());
+		assertEquals(658, JourneyProfileOracleAccessInputs.normalize(gotermi, MobilityProfile.SLOW, ConstraintMode.NONE, 3_500, 20)
+			.getFirst().durationSeconds());
+
+		// 강남 2→신분당(실측 305초, 214m): STANDARD 305초, SLOW 377초, STEP_FREE 365초.
+		var gangnam = measuredTransferData("gangnam-2-sbd", 305, 214, true);
+		assertEquals(305, JourneyProfileOracleAccessInputs.normalize(gangnam, MobilityProfile.STANDARD, ConstraintMode.NONE, 4_500, 20)
+			.getFirst().durationSeconds());
+		assertEquals(377, JourneyProfileOracleAccessInputs.normalize(gangnam, MobilityProfile.SLOW, ConstraintMode.NONE, 3_500, 20)
+			.getFirst().durationSeconds());
+		assertEquals(365, JourneyProfileOracleAccessInputs.normalize(gangnam, MobilityProfile.STEP_FREE, ConstraintMode.NONE, 4_500, 20)
+			.getFirst().durationSeconds());
+
+		// 교대 2↔3(실측 57초, 75m): 거리 기반(60초/78초)이 더 길면 거리 시간을, FAST에서는 실측 하한(57초)을 쓴다.
+		var gyodae = measuredTransferData("gyodae-2-3", 57, 75, true);
+		assertEquals(60, JourneyProfileOracleAccessInputs.normalize(gyodae, MobilityProfile.STANDARD, ConstraintMode.NONE, 4_500, 20)
+			.getFirst().durationSeconds());
+		assertEquals(78, JourneyProfileOracleAccessInputs.normalize(gyodae, MobilityProfile.SLOW, ConstraintMode.NONE, 3_500, 20)
+			.getFirst().durationSeconds());
+		assertEquals(57, JourneyProfileOracleAccessInputs.normalize(gyodae, MobilityProfile.STANDARD, ConstraintMode.NONE, 6_000, 20)
+			.getFirst().durationSeconds());
+
+		// 비실측 거리 원천(measuredDurationPrimary=false)은 기존 거리 ÷ 속도 규칙을 유지한다(309m @ 4,500m/h = 248초).
+		var distanceOnly = measuredTransferData("seoul-arex-1", 258, 309, false);
+		assertEquals(248, JourneyProfileOracleAccessInputs.normalize(distanceOnly, MobilityProfile.STANDARD, ConstraintMode.NONE, 4_500, 20)
+			.getFirst().durationSeconds());
+	}
+
+	private static LoadRouteTimetablePort.RouteAccessData measuredTransferData(
+		String edgeId, int durationSeconds, int distanceMeters, boolean measuredDurationPrimary
+	) {
+		return new LoadRouteTimetablePort.RouteAccessData(
+			List.of(node("a", "station", "la"), node("b", "station", "lb")),
+			List.of(edge(edgeId, "a", "b", durationSeconds, distanceMeters, false)
+				.withMeasuredDurationPrimary(measuredDurationPrimary)),
+			List.of(new LoadRouteTimetablePort.TransferRule("rule-" + edgeId, "station", "la", "station", "lb",
+				"IN_STATION", durationSeconds, edgeId, null, "VERIFIED")),
+			List.of(evidence("ev-" + edgeId, "station", "lb", edgeId, "TRANSFER")));
+	}
+
 	private static List<JourneyProfileExactOracle.Access> normalize(LoadRouteTimetablePort.RouteAccessData data, MobilityProfile profile, ConstraintMode mode) {
 		return JourneyProfileOracleAccessInputs.normalize(data, profile, mode, 3600, 20);
 	}
