@@ -15,6 +15,7 @@ import com.easysubway.transit.application.port.in.UpdateSimplifiedStationLayoutS
 import com.easysubway.transit.application.port.in.UpdateStationLayoutSourceCommand;
 import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
 import com.easysubway.notification.application.port.in.FacilityStatusChangedAlertCommand;
+import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.application.port.out.LoadTransitMasterPort;
 import com.easysubway.transit.application.port.out.MasterDataCapability;
 import com.easysubway.transit.application.port.out.MasterDataCapabilityPort;
@@ -33,6 +34,9 @@ import com.easysubway.transit.domain.AccessibilityFacilityType;
 import com.easysubway.transit.domain.DataConfidenceLevel;
 import com.easysubway.transit.domain.DataQualityLevel;
 import com.easysubway.transit.domain.DataSourceType;
+import com.easysubway.transit.domain.FacilityOperationalState;
+import com.easysubway.transit.domain.FacilityOperationalStatus;
+import com.easysubway.transit.domain.FacilityOperationalStatusPriority;
 import com.easysubway.transit.domain.InvalidAccessibilityFacilityException;
 import com.easysubway.transit.domain.InvalidRouteEdgeException;
 import com.easysubway.transit.domain.InvalidRouteNodeException;
@@ -60,9 +64,11 @@ import com.easysubway.transit.domain.SubwayLine;
 import com.easysubway.transit.domain.TransitOperator;
 import com.easysubway.transit.domain.TransitRegionSummary;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -70,6 +76,9 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -77,6 +86,7 @@ import org.springframework.stereotype.Service;
 public class TransitMasterService implements TransitMasterQueryUseCase, TransitMasterAdminUseCase {
 
 	private static final double EARTH_RADIUS_METERS = 6_371_000.0;
+	private static final Logger log = LoggerFactory.getLogger(TransitMasterService.class);
 
 	private final LoadTransitMasterPort loadTransitMasterPort;
 	private final SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort;
@@ -85,6 +95,7 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 	private final SaveRouteNodePort saveRouteNodePort;
 	private final SaveRouteEdgePort saveRouteEdgePort;
 	private final FacilityStatusAlertUseCase facilityStatusAlertUseCase;
+	private final FacilityOperationalStatusStore facilityOperationalStatusStore;
 	private final Clock clock;
 	private final ReentrantLock layoutStatusLock = new ReentrantLock();
 
@@ -96,7 +107,8 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 		SaveSimplifiedStationLayoutStatusPort saveSimplifiedStationLayoutStatusPort,
 		SaveRouteNodePort saveRouteNodePort,
 		SaveRouteEdgePort saveRouteEdgePort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase
+		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
+		ObjectProvider<FacilityOperationalStatusStore> facilityOperationalStatusStoreProvider
 	) {
 		this(
 			loadTransitMasterPort,
@@ -106,6 +118,9 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 			saveRouteNodePort,
 			saveRouteEdgePort,
 			facilityStatusAlertUseCase,
+			facilityOperationalStatusStoreProvider == null
+				? null
+				: facilityOperationalStatusStoreProvider.getIfAvailable(),
 			Clock.systemUTC()
 		);
 	}
@@ -120,6 +135,30 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
 		Clock clock
 	) {
+		this(
+			loadTransitMasterPort,
+			saveAccessibilityFacilityStatusPort,
+			saveStationLayoutSourcePort,
+			saveSimplifiedStationLayoutStatusPort,
+			saveRouteNodePort,
+			saveRouteEdgePort,
+			facilityStatusAlertUseCase,
+			null,
+			clock
+		);
+	}
+
+	public TransitMasterService(
+		LoadTransitMasterPort loadTransitMasterPort,
+		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
+		SaveStationLayoutSourcePort saveStationLayoutSourcePort,
+		SaveSimplifiedStationLayoutStatusPort saveSimplifiedStationLayoutStatusPort,
+		SaveRouteNodePort saveRouteNodePort,
+		SaveRouteEdgePort saveRouteEdgePort,
+		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
+		FacilityOperationalStatusStore facilityOperationalStatusStore,
+		Clock clock
+	) {
 		this.loadTransitMasterPort = loadTransitMasterPort;
 		this.saveAccessibilityFacilityStatusPort = saveAccessibilityFacilityStatusPort;
 		this.saveStationLayoutSourcePort = saveStationLayoutSourcePort;
@@ -127,6 +166,7 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 		this.saveRouteNodePort = saveRouteNodePort;
 		this.saveRouteEdgePort = saveRouteEdgePort;
 		this.facilityStatusAlertUseCase = facilityStatusAlertUseCase;
+		this.facilityOperationalStatusStore = facilityOperationalStatusStore;
 		this.clock = clock;
 	}
 
@@ -287,10 +327,80 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 	@Override
 	public List<AccessibilityFacility> listStationFacilities(String stationId) {
 		loadActiveStation(stationId);
-		return loadTransitMasterPort.loadAccessibilityFacilities()
+		List<AccessibilityFacility> facilities = loadTransitMasterPort.loadAccessibilityFacilities()
 			.stream()
 			.filter(facility -> facility.stationId().equals(stationId))
 			.toList();
+		return applyRealtimeOperationalStatuses(facilities);
+	}
+
+	private List<AccessibilityFacility> applyRealtimeOperationalStatuses(List<AccessibilityFacility> facilities) {
+		if (facilities.isEmpty() || facilityOperationalStatusStore == null) {
+			return facilities;
+		}
+		Map<String, FacilityOperationalState> realtimeStatuses = loadRealtimeOperationalStatuses();
+		if (realtimeStatuses.isEmpty()) {
+			return facilities;
+		}
+		return facilities.stream()
+			.map(facility -> {
+				FacilityOperationalState realtimeState = realtimeStatuses.get(facility.id());
+				return realtimeState == null
+					? facility
+					: withStatus(facility, toFacilityStatus(realtimeState));
+			})
+			.toList();
+	}
+
+	private Map<String, FacilityOperationalState> loadRealtimeOperationalStatuses() {
+		List<FacilityOperationalStatus> statuses;
+		try {
+			statuses = facilityOperationalStatusStore.loadStatuses();
+		} catch (RuntimeException exception) {
+			log.warn("Failed to load realtime facility operational statuses; falling back to master statuses", exception);
+			return Map.of();
+		}
+		if (statuses == null || statuses.isEmpty()) {
+			return Map.of();
+		}
+		Instant now = clock.instant();
+		Map<String, FacilityOperationalState> statusesByFacilityId = new HashMap<>();
+		for (FacilityOperationalStatus status : statuses) {
+			if (status == null || FacilityOperationalStatusPriority.isExpiredAt(status, now)) {
+				continue;
+			}
+			statusesByFacilityId.put(status.facilityId(), status.status());
+		}
+		return statusesByFacilityId;
+	}
+
+	private static AccessibilityFacilityStatus toFacilityStatus(FacilityOperationalState state) {
+		return switch (state) {
+			case OPERATING -> AccessibilityFacilityStatus.NORMAL;
+			case OUT_OF_SERVICE -> AccessibilityFacilityStatus.BROKEN;
+		};
+	}
+
+	private static AccessibilityFacility withStatus(
+		AccessibilityFacility facility,
+		AccessibilityFacilityStatus status
+	) {
+		return new AccessibilityFacility(
+			facility.id(),
+			facility.stationId(),
+			facility.exitId(),
+			facility.type(),
+			facility.name(),
+			facility.floorFrom(),
+			facility.floorTo(),
+			facility.latitude(),
+			facility.longitude(),
+			facility.description(),
+			status,
+			facility.dataConfidence(),
+			facility.dataSourceType(),
+			facility.lastUpdatedAt()
+		);
 	}
 
 	@Override

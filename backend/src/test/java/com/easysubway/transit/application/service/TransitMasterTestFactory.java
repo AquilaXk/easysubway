@@ -1,6 +1,7 @@
 package com.easysubway.transit.application.service;
 
 import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
+import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.application.port.out.LoadTransitMasterPort;
 import com.easysubway.transit.application.port.out.SaveAccessibilityFacilityStatusPort;
 import com.easysubway.transit.application.port.out.SaveRouteEdgePort;
@@ -35,6 +36,25 @@ public final class TransitMasterTestFactory {
 		FacilityStatusAlertUseCase alertUseCase,
 		Clock clock
 	) {
+		return create(loadPort, saveFacilityStatusPort, alertUseCase, null, clock);
+	}
+
+	public static TransitMasterService create(
+		LoadTransitMasterPort loadPort,
+		SaveAccessibilityFacilityStatusPort saveFacilityStatusPort,
+		FacilityOperationalStatusStore facilityOperationalStatusStore,
+		Clock clock
+	) {
+		return create(loadPort, saveFacilityStatusPort, command -> { }, facilityOperationalStatusStore, clock);
+	}
+
+	public static TransitMasterService create(
+		LoadTransitMasterPort loadPort,
+		SaveAccessibilityFacilityStatusPort saveFacilityStatusPort,
+		FacilityStatusAlertUseCase alertUseCase,
+		FacilityOperationalStatusStore facilityOperationalStatusStore,
+		Clock clock
+	) {
 		return new TransitMasterService(
 			loadPort,
 			saveFacilityStatusPort,
@@ -43,6 +63,7 @@ public final class TransitMasterTestFactory {
 			loadPort instanceof SaveRouteNodePort port ? port : routeNode -> { },
 			loadPort instanceof SaveRouteEdgePort port ? port : routeEdge -> { },
 			alertUseCase,
+			facilityOperationalStatusStore,
 			clock
 		);
 	}

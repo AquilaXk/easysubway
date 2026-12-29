@@ -14,6 +14,7 @@ import com.easysubway.transit.application.port.in.UpdateRouteEdgeCommand;
 import com.easysubway.transit.application.port.in.UpdateRouteNodeDisplayCommand;
 import com.easysubway.transit.application.port.in.UpdateStationLayoutSourceCommand;
 import com.easysubway.transit.application.port.in.UpdateSimplifiedStationLayoutStatusCommand;
+import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.application.port.out.LoadTransitMasterPort;
 import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
 import com.easysubway.notification.application.port.in.FacilityStatusChangedAlertCommand;
@@ -24,6 +25,9 @@ import com.easysubway.transit.domain.AccessibilityFacilityType;
 import com.easysubway.transit.domain.DataConfidenceLevel;
 import com.easysubway.transit.domain.DataQualityLevel;
 import com.easysubway.transit.domain.DataSourceType;
+import com.easysubway.transit.domain.FacilityOperationalState;
+import com.easysubway.transit.domain.FacilityOperationalStatus;
+import com.easysubway.transit.domain.FacilityStatusSource;
 import com.easysubway.transit.domain.InvalidAccessibilityFacilityException;
 import com.easysubway.transit.domain.InvalidRouteEdgeException;
 import com.easysubway.transit.domain.InvalidRouteNodeException;
@@ -56,6 +60,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -277,6 +282,196 @@ class TransitMasterServiceTest {
 		assertThat(facilities.getFirst().status()).isEqualTo(AccessibilityFacilityStatus.NORMAL);
 		assertThat(facilities.getFirst().exitId()).isEqualTo("exit-sangnoksu-1");
 		assertThat(facilities.getFirst().dataConfidence()).isEqualTo(DataConfidenceLevel.HIGH);
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 실시간 가동 불가 상태를 고장으로 우선 반영한다")
+	void listStationFacilitiesAppliesRealtimeOutOfServiceStatus() {
+		var repository = new InMemoryTransitMasterRepository();
+		var store = new FixedFacilityOperationalStatusStore(List.of(
+			new FacilityOperationalStatus(
+				"facility-sangnoksu-elevator-1",
+				FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED,
+				"2",
+				Instant.parse("2026-06-15T00:00:00Z"),
+				Instant.parse("2026-06-15T00:00:00Z")
+			)
+		));
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			store,
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities.getFirst().status()).isEqualTo(AccessibilityFacilityStatus.BROKEN);
+		assertThat(facilities)
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(
+				AccessibilityFacilityStatus.BROKEN,
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.UNKNOWN
+			);
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 실시간 상태가 없으면 기존 마스터 상태를 유지한다")
+	void listStationFacilitiesKeepsMasterStatusWhenRealtimeStatusMissing() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(List.of()),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities)
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.UNKNOWN
+			);
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 실시간 복구 상태를 정상으로 반영한다")
+	void listStationFacilitiesAppliesRecoveredOperatingStatus() {
+		var repository = new InMemoryTransitMasterRepository();
+		var store = new FixedFacilityOperationalStatusStore(List.of(
+			new FacilityOperationalStatus(
+				"facility-sangnoksu-elevator-1",
+				FacilityOperationalState.OPERATING,
+				FacilityStatusSource.SEOUL_METRO_FEED,
+				"1",
+				Instant.parse("2026-06-15T00:30:00Z"),
+				Instant.parse("2026-06-15T00:30:00Z")
+			)
+		));
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			store,
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+		var broken = service.updateFacilityStatus(new UpdateAccessibilityFacilityStatusCommand(
+			"facility-sangnoksu-elevator-1",
+			AccessibilityFacilityStatus.BROKEN,
+			"admin-user"
+		));
+		assertThat(broken.status()).isEqualTo(AccessibilityFacilityStatus.BROKEN);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities.getFirst().status()).isEqualTo(AccessibilityFacilityStatus.NORMAL);
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 다른 역 시설의 실시간 상태에 영향을 받지 않는다")
+	void listStationFacilitiesDoesNotApplyOtherStationRealtimeStatus() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(List.of(
+				new FacilityOperationalStatus(
+					"facility-sadang-elevator-1",
+					FacilityOperationalState.OUT_OF_SERVICE,
+					FacilityStatusSource.SEOUL_METRO_FEED,
+					"2",
+					Instant.parse("2026-06-15T00:00:00Z"),
+					Instant.parse("2026-06-15T00:00:00Z")
+				)
+			)),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+		service.createAccessibilityFacility(new CreateAccessibilityFacilityCommand(
+			"facility-sadang-elevator-1",
+			"station-sadang",
+			"exit-sadang-2",
+			AccessibilityFacilityType.ELEVATOR,
+			"사당역 2번 출구 엘리베이터",
+			"지상",
+			"대합실",
+			null,
+			null,
+			null,
+			AccessibilityFacilityStatus.NORMAL,
+			DataConfidenceLevel.HIGH,
+			DataSourceType.OFFICIAL_FILE,
+			"admin-user"
+		));
+
+		var sangnoksuFacilities = service.listStationFacilities("station-sangnoksu");
+		var sadangFacilities = service.listStationFacilities("station-sadang");
+
+		assertThat(sangnoksuFacilities)
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.UNKNOWN
+			);
+		assertThat(sadangFacilities)
+			.extracting(AccessibilityFacility::id, AccessibilityFacility::status)
+			.containsExactly(org.assertj.core.groups.Tuple.tuple(
+				"facility-sadang-elevator-1",
+				AccessibilityFacilityStatus.BROKEN
+			));
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 만료된 실시간 상태를 무시하고 마스터 상태를 유지한다")
+	void listStationFacilitiesIgnoresExpiredRealtimeStatus() {
+		var repository = new InMemoryTransitMasterRepository();
+		var store = new FixedFacilityOperationalStatusStore(List.of(
+			new FacilityOperationalStatus(
+				"facility-sangnoksu-elevator-1",
+				FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.ADMIN_VERIFIED,
+				null,
+				Instant.parse("2026-06-15T00:00:00Z"),
+				Instant.parse("2026-06-15T00:00:00Z"),
+				Instant.parse("2026-06-15T00:30:00Z")
+			)
+		));
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			store,
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities.getFirst().status()).isEqualTo(AccessibilityFacilityStatus.NORMAL);
+	}
+
+	@Test
+	@DisplayName("역 시설 목록은 실시간 저장소 조회 실패 시 마스터 상태로 폴백한다")
+	void listStationFacilitiesFallsBackToMasterWhenRealtimeStoreFails() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(new IllegalStateException("query timeout")),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var facilities = service.listStationFacilities("station-sangnoksu");
+
+		assertThat(facilities)
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.NORMAL,
+				AccessibilityFacilityStatus.UNKNOWN
+			);
 	}
 
 	@Test
@@ -1549,5 +1744,58 @@ class TransitMasterServiceTest {
 		// RollbackTransitMasterOverridePort 미구현 시 no-op 및 빈 감사 목록, 구현 시 위임 검증
 		customService.rollbackMasterDataOverride("FACILITY", "f-1", "admin-user");
 		assertThat(customService.listMasterDataOverrideAudits("FACILITY", "f-1")).isEmpty();
+	}
+
+	private static final class FixedFacilityOperationalStatusStore implements FacilityOperationalStatusStore {
+
+		private final List<FacilityOperationalStatus> statuses;
+		private final RuntimeException failure;
+
+		private FixedFacilityOperationalStatusStore(List<FacilityOperationalStatus> statuses) {
+			this(statuses, null);
+		}
+
+		private FixedFacilityOperationalStatusStore(RuntimeException failure) {
+			this(List.of(), failure);
+		}
+
+		private FixedFacilityOperationalStatusStore(
+			List<FacilityOperationalStatus> statuses,
+			RuntimeException failure
+		) {
+			this.statuses = statuses;
+			this.failure = failure;
+		}
+
+		@Override
+		public List<FacilityOperationalStatus> loadStatuses() {
+			if (failure != null) {
+				throw failure;
+			}
+			return statuses;
+		}
+
+		@Override
+		public Optional<Instant> lastSuccessfulCollectionAt(String feed) {
+			return Optional.empty();
+		}
+
+		@Override
+		public FacilityOperationalStatusStore.FeedApplyResult applyFeedCollection(
+			String feed,
+			List<FacilityOperationalStatusStore.FeedObservation> observations,
+			Instant observedAt
+		) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public FacilityOperationalStatusStore.AdminVerifiedResult recordAdminVerified(
+			String facilityId,
+			FacilityOperationalState state,
+			Instant verifiedAt
+		) {
+			throw new UnsupportedOperationException();
+		}
 	}
 }
