@@ -291,6 +291,120 @@ test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, a
   }
 });
 
+const isValidIsoCalendarDate = (value) =>
+  /^\d{4}-\d{2}-\d{2}$/u.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
+const validateTrivyIgnoreExpiry = (yamlText, { today = null } = {}) => {
+  const allowedSections = new Set(["vulnerabilities", "misconfigurations", "secrets", "licenses"]);
+  const parsed = new Map([...allowedSections].map((section) => [section, []]));
+  const lines = yamlText.split(/\r?\n/u);
+  let currentSection = null;
+  let currentEntry = null;
+  let currentListKey = null;
+
+  const flushEntry = () => {
+    if (!currentEntry) return;
+    if (!currentEntry.id) {
+      throw new Error(`trivyignore ${currentSection} entry is missing id`);
+    }
+    if (!currentEntry.expiredAt || !isValidIsoCalendarDate(currentEntry.expiredAt)) {
+      throw new Error(`trivyignore ${currentSection}/${currentEntry.id} requires valid calendar expired_at (YYYY-MM-DD)`);
+    }
+    if (today !== null && currentEntry.expiredAt <= today) {
+      throw new Error(`trivyignore ${currentSection}/${currentEntry.id} is expired (${currentEntry.expiredAt} <= ${today})`);
+    }
+    if (!currentEntry.statement || currentEntry.statement.length < 20) {
+      throw new Error(`trivyignore ${currentSection}/${currentEntry.id} requires a non-trivial statement`);
+    }
+    if (currentSection === "vulnerabilities" && currentEntry.purls.length === 0) {
+      throw new Error(`trivyignore vulnerabilities/${currentEntry.id} requires at least one purl`);
+    }
+    if (currentSection === "misconfigurations" && currentEntry.paths.length === 0) {
+      throw new Error(`trivyignore misconfigurations/${currentEntry.id} requires at least one path`);
+    }
+    const sectionEntries = parsed.get(currentSection);
+    if (sectionEntries.some((entry) => entry.id === currentEntry.id)) {
+      throw new Error(`duplicate trivyignore entry ${currentSection}/${currentEntry.id}`);
+    }
+    sectionEntries.push(currentEntry);
+    currentEntry = null;
+    currentListKey = null;
+  };
+
+  for (const rawLine of lines) {
+    if (/^\s*(?:#.*)?$/u.test(rawLine)) continue;
+    const sectionMatch = /^([a-z_]+):\s*$/u.exec(rawLine);
+    if (sectionMatch) {
+      flushEntry();
+      const section = sectionMatch[1];
+      if (!allowedSections.has(section)) {
+        throw new Error(`unexpected trivyignore section: ${section}`);
+      }
+      currentSection = section;
+      continue;
+    }
+    if (!currentSection) {
+      throw new Error(`trivyignore content outside section: ${rawLine}`);
+    }
+    const idMatch = /^  - id:\s*(\S+)\s*$/u.exec(rawLine);
+    if (idMatch) {
+      flushEntry();
+      currentEntry = { id: idMatch[1], expiredAt: null, statement: null, purls: [], paths: [] };
+      continue;
+    }
+    if (!currentEntry) {
+      throw new Error(`trivyignore field before entry id: ${rawLine}`);
+    }
+    const listHeader = /^    (purls|paths):\s*$/u.exec(rawLine);
+    if (listHeader) {
+      currentListKey = listHeader[1];
+      continue;
+    }
+    const listItem = /^      - (\S+)\s*$/u.exec(rawLine);
+    if (listItem && currentListKey) {
+      currentEntry[currentListKey].push(listItem[1]);
+      continue;
+    }
+    const expiredMatch = /^    expired_at:\s*(\S+)\s*$/u.exec(rawLine);
+    if (expiredMatch) {
+      currentListKey = null;
+      currentEntry.expiredAt = expiredMatch[1];
+      continue;
+    }
+    const statementMatch = /^    statement:\s*"([^"]+)"\s*$/u.exec(rawLine);
+    if (statementMatch) {
+      currentListKey = null;
+      currentEntry.statement = statementMatch[1];
+      continue;
+    }
+    throw new Error(`unsupported trivyignore line in ${currentSection}/${currentEntry.id}: ${rawLine}`);
+  }
+  flushEntry();
+  return parsed;
+};
+
+const validateOsvScannerExpiry = (tomlText, { today = null } = {}) => {
+  const entries = [];
+  const ids = new Set();
+  for (const block of tomlText.split("[[IgnoredVulns]]").slice(1)) {
+    const id = /^id = "([^"]+)"$/mu.exec(block)?.[1];
+    if (!id) throw new Error("osv-scanner entry is missing id");
+    if (ids.has(id)) throw new Error(`duplicate osv-scanner entry ${id}`);
+    ids.add(id);
+    const ignoreUntil = /^ignoreUntil = (\S+)$/mu.exec(block)?.[1];
+    if (!ignoreUntil || !isValidIsoCalendarDate(ignoreUntil)) {
+      throw new Error(`osv-scanner ${id} requires valid calendar ignoreUntil (YYYY-MM-DD)`);
+    }
+    if (today !== null && ignoreUntil <= today) {
+      throw new Error(`osv-scanner ${id} is expired (${ignoreUntil} <= ${today})`);
+    }
+    const reason = /^reason = "([^"]{20,})"$/mu.exec(block)?.[1];
+    if (!reason) throw new Error(`osv-scanner ${id} requires a non-trivial reason`);
+    entries.push({ id, ignoreUntil, reason });
+  }
+  return entries;
+};
+
 test(".trivyignore.yaml misconfiguration exceptions stay path-scoped, time-boxed, and justified", () => {
   const ignore = read(".trivyignore.yaml");
   const misconfigSection = ignore.slice(ignore.indexOf("misconfigurations:"));
@@ -300,6 +414,78 @@ test(".trivyignore.yaml misconfiguration exceptions stay path-scoped, time-boxed
   );
   assert.match(ignore, /KSV-0056\n    paths:\n      - infra\/homeserver\/k3s\/00-namespace-rbac\.yaml\n    expired_at: 2027-02-06/);
   assert.match(ignore, /KSV-0014\n    paths:\n      - infra\/homeserver\/k3s\/10-data\.yaml\n    expired_at: 2027-02-06/);
+});
+
+test("security ignore expiry guard rejects missing, malformed, or expired dates across all Trivy and OSV sections", () => {
+  const ignore = read(".trivyignore.yaml");
+  const osv = read("backend/osv-scanner.toml");
+
+  const parsedTrivy = validateTrivyIgnoreExpiry(ignore, { today: "2026-12-30" });
+  assert.equal(parsedTrivy.get("vulnerabilities").length, 11);
+  assert.equal(parsedTrivy.get("misconfigurations").length, 2);
+  assert.equal(parsedTrivy.get("secrets").length, 0);
+  assert.equal(parsedTrivy.get("licenses").length, 0);
+
+  const parsedOsv = validateOsvScannerExpiry(osv, { today: "2026-12-30" });
+  assert.equal(parsedOsv.length, 11);
+
+  assert.throws(
+    () => validateTrivyIgnoreExpiry(ignore.replace("    expired_at: 2027-02-06\n", "")),
+    /requires valid calendar expired_at/,
+    "misconfiguration without expired_at must fail closed",
+  );
+  assert.throws(
+    () => validateTrivyIgnoreExpiry(ignore.replace("    expired_at: 2027-02-05\n", "")),
+    /requires valid calendar expired_at/,
+    "vulnerability without expired_at must fail closed",
+  );
+  assert.throws(
+    () =>
+      validateTrivyIgnoreExpiry(
+        `${ignore}\nsecrets:\n  - id: generic-api-key\n    statement: "unbounded secret exception should never pass without expiry"\n`,
+      ),
+    /requires valid calendar expired_at/,
+    "secrets entry without expired_at must fail closed",
+  );
+  assert.throws(
+    () =>
+      validateTrivyIgnoreExpiry(
+        `${ignore}\nlicenses:\n  - id: GPL-3.0\n    statement: "unbounded license exception should never pass without expiry"\n`,
+      ),
+    /requires valid calendar expired_at/,
+    "licenses entry without expired_at must fail closed",
+  );
+  assert.throws(
+    () => validateTrivyIgnoreExpiry(ignore.replace("expired_at: 2027-02-06", "expired_at: 2027-02-30")),
+    /requires valid calendar expired_at/,
+    "malformed calendar date in trivyignore must fail closed",
+  );
+  assert.throws(
+    () => validateTrivyIgnoreExpiry(ignore, { today: "2027-02-05" }),
+    /is expired/,
+    "expired trivyignore vulnerability must fail closed at expiry date",
+  );
+  assert.throws(
+    () => validateTrivyIgnoreExpiry(`${ignore}\nunknown_section:\n  - id: X-1\n`),
+    /unexpected trivyignore section/,
+    "unknown trivyignore section must fail closed",
+  );
+
+  assert.throws(
+    () => validateOsvScannerExpiry(osv.replace("ignoreUntil = 2027-02-05\n", "")),
+    /requires valid calendar ignoreUntil/,
+    "osv-scanner entry without ignoreUntil must fail closed",
+  );
+  assert.throws(
+    () => validateOsvScannerExpiry(osv.replace("ignoreUntil = 2027-02-05", "ignoreUntil = 2027-02-30")),
+    /requires valid calendar ignoreUntil/,
+    "malformed calendar date in osv-scanner must fail closed",
+  );
+  assert.throws(
+    () => validateOsvScannerExpiry(osv, { today: "2027-02-05" }),
+    /is expired/,
+    "expired osv-scanner entry must fail closed at expiry date",
+  );
 });
 
 test("root SonarCloud Automatic Analysis excludes mobile and backend and notifies Slack on check_run failure", () => {
