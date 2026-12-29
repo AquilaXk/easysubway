@@ -106,18 +106,6 @@ apps/mobile/ios/DerivedData/
 !apps/mobile/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 *.xcuserstate
 
-# Infrastructure local state
-**/.terraform/
-**/.terraform.lock.hcl
-**/*.tfstate
-**/*.tfstate.*
-**/*.tfplan
-**/terraform.tfvars
-**/terraform.tfvars.json
-**/*.auto.tfvars
-**/*.auto.tfvars.json
-!**/terraform.tfvars.example
-
 .worktrees/
 
 # Golden test diff outputs (local only)
