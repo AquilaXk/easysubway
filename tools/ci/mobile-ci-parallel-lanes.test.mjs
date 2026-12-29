@@ -67,6 +67,7 @@ const ANDROID_BUILD_STEPS = [
   "Checkout",
   "Set up Java",
   "Configure Gradle Maven Central mirror",
+  "Verify external Android Maven reachability",
   "Set up Flutter",
   "Install Flutter dependencies",
   "Build debug APK",

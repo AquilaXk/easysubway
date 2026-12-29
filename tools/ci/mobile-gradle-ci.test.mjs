@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,6 +12,7 @@ const read = (relativePath) => readFileSync(path.join(repositoryRoot, relativePa
 
 const PINNED_SETUP_JAVA = "actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad";
 const INIT_SCRIPT_PATH = "tools/ci/gradle/mobile-ci.init.gradle";
+const MAVEN_PREFLIGHT_SCRIPT_PATH = "tools/ci/check-android-external-maven-preflight.sh";
 const GCS_MAVEN_CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/";
 
 const EXPECTED_MOBILE_CACHE_PATHS = [
@@ -141,4 +144,161 @@ test("mobile-native-integration.yml triggers on mobile-ci.init.gradle changes fo
     2,
     "mobile-ci.init.gradle must be listed in both pull_request.paths and push.paths",
   );
+  assert.equal(
+    (nativeWorkflow.match(/"tools\/ci\/check-android-external-maven-preflight\.sh"/gu) ?? []).length,
+    2,
+    "check-android-external-maven-preflight.sh must be listed in both pull_request.paths and push.paths",
+  );
+});
+
+test("Mobile CI and Mobile Native Integration wire external Android Maven preflight after Java cache restore and before heavy build/emulator work", () => {
+  const mobileCiAndroid = jobBlock(read(".github/workflows/mobile-ci.yml"), "android-build");
+  const nativeAndroid = jobBlock(read(".github/workflows/mobile-native-integration.yml"), "android-native");
+  const preflightCall = `bash ${MAVEN_PREFLIGHT_SCRIPT_PATH}`;
+
+  assert.ok(mobileCiAndroid.includes(preflightCall), "mobile-ci.yml#android-build must run external Maven preflight");
+  assert.ok(
+    mobileCiAndroid.indexOf("Configure Gradle Maven Central mirror") < mobileCiAndroid.indexOf("Verify external Android Maven reachability"),
+    "mobile-ci preflight must run after Set up Java / mirror setup",
+  );
+  assert.ok(
+    mobileCiAndroid.indexOf("Verify external Android Maven reachability") < mobileCiAndroid.indexOf("Build debug APK"),
+    "mobile-ci preflight must run before Build debug APK",
+  );
+
+  assert.ok(nativeAndroid.includes(preflightCall), "mobile-native-integration.yml#android-native must run external Maven preflight");
+  assert.ok(
+    nativeAndroid.includes("EVIDENCE_RECEIPT_PATH: ${{ runner.temp }}/mobile-native-android/receipt.json"),
+    "native preflight must receive EVIDENCE_RECEIPT_PATH to record preflight failure in receipt.json",
+  );
+  assert.ok(
+    nativeAndroid.indexOf("Prepare Android native evidence") < nativeAndroid.indexOf("Verify external Android Maven reachability"),
+    "native preflight must run after Prepare Android native evidence so receipt.json exists",
+  );
+  assert.ok(
+    nativeAndroid.indexOf("Verify external Android Maven reachability") < nativeAndroid.indexOf("Enable KVM"),
+    "native preflight must fail fast before KVM setup and emulator boot",
+  );
+});
+
+function runExternalMavenPreflight({
+  lockfileContent = "com.kakao.maps.open:android:2.15.2=debugRuntimeClasspath\n",
+  cachedPom = false,
+  cachedAar = false,
+  curlExit = 0,
+  curlStderr = "",
+  withPendingReceipt = false,
+} = {}) {
+  const root = mkdtempSync(path.join(tmpdir(), "android-maven-preflight-"));
+  try {
+    const binDir = path.join(root, "bin");
+    const gradleHome = path.join(root, "gradle-home");
+    const lockfilePath = path.join(root, "gradle.lockfile");
+    const curlCallsPath = path.join(root, "curl-calls.log");
+    const summaryPath = path.join(root, "summary.md");
+    const receiptPath = path.join(root, "receipt.json");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(gradleHome, { recursive: true });
+    writeFileSync(summaryPath, "");
+    if (lockfileContent !== null) writeFileSync(lockfilePath, lockfileContent);
+    if (withPendingReceipt) {
+      writeFileSync(receiptPath, '{"schemaVersion":1,"lane":"android-native","status":"PENDING"}\n');
+    }
+    if (cachedPom) {
+      const pomDir = path.join(gradleHome, "caches/modules-2/files-2.1/com.kakao.maps.open/android/2.15.2/hash-pom");
+      mkdirSync(pomDir, { recursive: true });
+      writeFileSync(path.join(pomDir, "android-2.15.2.pom"), "<project/>\n");
+    }
+    if (cachedAar) {
+      const aarDir = path.join(gradleHome, "caches/modules-2/files-2.1/com.kakao.maps.open/android/2.15.2/hash-aar");
+      mkdirSync(aarDir, { recursive: true });
+      writeFileSync(path.join(aarDir, "android-2.15.2.aar"), "ZIP");
+    }
+    const curlStub = path.join(binDir, "curl");
+    writeFileSync(
+      curlStub,
+      [
+        "#!/usr/bin/env bash",
+        `printf '%s\\n' "$*" >> "${curlCallsPath}"`,
+        curlStderr ? `printf '%s\\n' ${JSON.stringify(curlStderr)} >&2` : ":",
+        `exit ${curlExit}`,
+      ].join("\n"),
+    );
+    chmodSync(curlStub, 0o755);
+
+    const result = spawnSync("bash", [path.join(repositoryRoot, MAVEN_PREFLIGHT_SCRIPT_PATH)], {
+      encoding: "utf8",
+      env: {
+        PATH: `${binDir}:${process.env.PATH}`,
+        GRADLE_USER_HOME: gradleHome,
+        ANDROID_GRADLE_LOCKFILE: lockfilePath,
+        GITHUB_STEP_SUMMARY: summaryPath,
+        ...(withPendingReceipt ? { EVIDENCE_RECEIPT_PATH: receiptPath } : {}),
+      },
+    });
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      curlCalls: existsSync(curlCallsPath) ? readFileSync(curlCallsPath, "utf8").trim().split("\n").filter(Boolean) : [],
+      summary: readFileSync(summaryPath, "utf8"),
+      receipt: withPendingReceipt ? JSON.parse(readFileSync(receiptPath, "utf8")) : null,
+    };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("external Android Maven preflight skips remote probe when both locked pom and aar exist in local Gradle cache", () => {
+  const run = runExternalMavenPreflight({ cachedPom: true, cachedAar: true, curlExit: 28, curlStderr: "Connection timed out" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(run.curlCalls, [], "warm cache must never call remote curl");
+  assert.match(run.stdout, /com\.kakao\.maps\.open:android:2\.15\.2 already cached/u);
+});
+
+test("external Android Maven preflight probes remote registry on cold or partial cache and fails closed with receipt on timeout", () => {
+  const reachable = runExternalMavenPreflight({ cachedPom: true, cachedAar: false, curlExit: 0 });
+  assert.equal(reachable.status, 0, reachable.stderr);
+  assert.equal(reachable.curlCalls.length, 1, "partial cache (pom without aar) must still verify remote registry");
+  assert.match(
+    reachable.curlCalls[0],
+    /https:\/\/devrepo\.kakao\.com\/nexus\/repository\/kakaomap-releases\/com\/kakao\/maps\/open\/android\/2\.15\.2\/android-2\.15\.2\.pom/u,
+  );
+
+  const unreachable = runExternalMavenPreflight({
+    cachedPom: false,
+    cachedAar: false,
+    curlExit: 28,
+    curlStderr: "curl: (28) Failed to connect to devrepo.kakao.com port 443 after 10001 ms: Timeout was reached",
+    withPendingReceipt: true,
+  });
+  assert.equal(unreachable.status, 1);
+  assert.equal(unreachable.curlCalls.length, 1);
+  assert.match(unreachable.stderr, /::error::External Android Maven registry unreachable \(devrepo\.kakao\.com:443\) for uncached com\.kakao\.maps\.open:android:2\.15\.2/u);
+  assert.match(unreachable.stderr, /Timeout was reached/u);
+  assert.match(unreachable.summary, /external_maven_unreachable/u);
+  assert.deepEqual(unreachable.receipt, {
+    schemaVersion: 1,
+    lane: "android-native",
+    status: "FAIL",
+    target: "gradle",
+    step: "preflight",
+    reason: "external_maven_unreachable",
+  });
+});
+
+test("external Android Maven preflight fails closed when lockfile is missing or lacks a unique locked version", () => {
+  const missingLock = runExternalMavenPreflight({ lockfileContent: null });
+  assert.equal(missingLock.status, 1);
+  assert.deepEqual(missingLock.curlCalls, []);
+
+  const missingEntry = runExternalMavenPreflight({ lockfileContent: "junit:junit:4.13.2=testRuntimeClasspath\n" });
+  assert.equal(missingEntry.status, 1);
+  assert.deepEqual(missingEntry.curlCalls, []);
+
+  const duplicateVersions = runExternalMavenPreflight({
+    lockfileContent: "com.kakao.maps.open:android:2.15.2=debugRuntimeClasspath\ncom.kakao.maps.open:android:2.15.3=releaseRuntimeClasspath\n",
+  });
+  assert.equal(duplicateVersions.status, 1);
+  assert.deepEqual(duplicateVersions.curlCalls, []);
 });

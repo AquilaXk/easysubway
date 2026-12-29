@@ -607,6 +607,9 @@ jobs:
           init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
           mkdir -p "${init_dir}"
           cp tools/ci/gradle/mobile-ci.init.gradle "${init_dir}/mobile-ci.init.gradle"
+      - name: Verify external Android Maven reachability
+        shell: bash
+        run: bash tools/ci/check-android-external-maven-preflight.sh
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:

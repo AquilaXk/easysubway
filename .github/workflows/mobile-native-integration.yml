@@ -30,6 +30,7 @@ on:
       - "apps/mobile/lib/features/stations/**"
       - "tools/ci/android-native-drive.sh"
       - "tools/ci/apply-flutter-patch.sh"
+      - "tools/ci/check-android-external-maven-preflight.sh"
       - "tools/ci/gradle/mobile-ci.init.gradle"
       - "tools/ci/flutter-patches/3.44.0-ios-simulator-log-stream-ready.patch"
       - "tools/ci/ios-native-drive.sh"
@@ -72,6 +73,7 @@ on:
       - "apps/mobile/lib/features/stations/**"
       - "tools/ci/android-native-drive.sh"
       - "tools/ci/apply-flutter-patch.sh"
+      - "tools/ci/check-android-external-maven-preflight.sh"
       - "tools/ci/gradle/mobile-ci.init.gradle"
       - "tools/ci/flutter-patches/3.44.0-ios-simulator-log-stream-ready.patch"
       - "tools/ci/ios-native-drive.sh"
@@ -161,6 +163,11 @@ jobs:
           : > "${RUNNER_TEMP}/mobile-native-android/adb-crash.log"
           : > "${RUNNER_TEMP}/mobile-native-android/adb-logcat.log"
           : > "${RUNNER_TEMP}/mobile-native-android/guest-memory.log"
+      - name: Verify external Android Maven reachability
+        shell: bash
+        env:
+          EVIDENCE_RECEIPT_PATH: ${{ runner.temp }}/mobile-native-android/receipt.json
+        run: bash tools/ci/check-android-external-maven-preflight.sh
       - name: Enable KVM
         shell: bash
         run: |
