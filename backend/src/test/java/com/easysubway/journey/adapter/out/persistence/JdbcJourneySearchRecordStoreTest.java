@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.easysubway.common.persistence.RecordingDialectDataSource;
 import com.easysubway.journey.analytics.JourneySearchAggregateRow;
 import com.easysubway.journey.analytics.JourneySearchKind;
 import com.easysubway.journey.analytics.JourneySearchOutcome;
@@ -12,23 +13,28 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayName("JDBC Journey V3 검색 기록 저장소")
 class JdbcJourneySearchRecordStoreTest {
 
+	private DataSource dataSource;
 	private JdbcJourneySearchRecordStore store;
 	private JdbcTemplate jdbc;
 
 	@BeforeEach
 	void setUp() throws Exception {
-		var dataSource = new DriverManagerDataSource(
+		dataSource = new DriverManagerDataSource(
 			"jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE", "sa", "");
 		jdbc = new JdbcTemplate(dataSource);
 		try (var connection = dataSource.getConnection()) {
@@ -172,6 +178,42 @@ class JdbcJourneySearchRecordStoreTest {
 		int deleted = store.purgeRecordedBefore(LocalDate.parse("2026-07-02"), 2, 2);
 
 		assertThat(deleted).isEqualTo(4);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journey_v3_search_records", Integer.class))
+			.isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("purgeRecordedBefore는 메서드 전체 @Transactional 없이 PostgreSQL에서 FOR UPDATE SKIP LOCKED와 배치별 REQUIRES_NEW 커밋을 쓴다")
+	void purgeRecordedBeforeUsesPerBatchTransactionsAndSkipLockedOnPostgresql() throws NoSuchMethodException {
+		assertThat(JdbcJourneySearchRecordStore.class
+			.getMethod("purgeRecordedBefore", LocalDate.class)
+			.getAnnotation(Transactional.class))
+			.isNull();
+
+		LocalDate cutoff = LocalDate.parse("2026-07-02");
+		var pgRecorder = RecordingDialectDataSource.of("PostgreSQL", 2, 1);
+		var pgStore = new JdbcJourneySearchRecordStore(pgRecorder.dataSource());
+
+		int pgDeleted = pgStore.purgeRecordedBefore(cutoff, 2, 5);
+
+		assertThat(pgDeleted).isEqualTo(3);
+		assertThat(pgRecorder.commitCount()).isEqualTo(2);
+		assertThat(pgRecorder.executedSql())
+			.hasSize(2)
+			.allSatisfy(sql -> assertThat(sql).contains("FOR UPDATE SKIP LOCKED").contains("LIMIT ?"));
+
+		for (int i = 0; i < 3; i++) {
+			store.save(record("2026-07-01", JourneySearchKind.DEPART_AT, JourneySearchOutcome.FOUND, "UNKNOWN", "UNKNOWN", List.of()));
+		}
+		store.save(record("2026-07-02", JourneySearchKind.DEPART_AT, JourneySearchOutcome.FOUND, "UNKNOWN", "UNKNOWN", List.of()));
+
+		var outerTx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+		outerTx.executeWithoutResult(status -> {
+			int deleted = store.purgeRecordedBefore(cutoff, 2, 5);
+			assertThat(deleted).isEqualTo(3);
+			status.setRollbackOnly();
+		});
+
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journey_v3_search_records", Integer.class))
 			.isEqualTo(1);
 	}

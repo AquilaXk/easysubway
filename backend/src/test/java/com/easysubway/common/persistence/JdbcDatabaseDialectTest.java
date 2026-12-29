@@ -175,6 +175,41 @@ class JdbcDatabaseDialectTest {
 		assertThat(JdbcDatabaseDialect.perBatchTransactionTemplate(mockTemplate)).isNull();
 	}
 
+	@Test
+	@DisplayName("deleteInBatchesForDialect는 PostgreSQL·H2 방언별 SQL을 선택하고 배치마다 독립 커밋한다")
+	void deleteInBatchesForDialectSelectsSqlAndCommitsEachBatch() {
+		String pgSql = "DELETE FROM sample WHERE id IN (SELECT id FROM sample WHERE cutoff < ? LIMIT ? FOR UPDATE SKIP LOCKED)";
+		String h2Sql = "DELETE FROM sample WHERE id IN (SELECT id FROM sample WHERE cutoff < ? LIMIT ?)";
+
+		var pgRecorder = RecordingDialectDataSource.of("PostgreSQL", 2, 1);
+		int pgDeleted = JdbcDatabaseDialect.deleteInBatchesForDialect(
+			new JdbcTemplate(pgRecorder.dataSource()),
+			pgSql,
+			h2Sql,
+			2,
+			5,
+			"2026-07-01"
+		);
+
+		assertThat(pgDeleted).isEqualTo(3);
+		assertThat(pgRecorder.commitCount()).isEqualTo(2);
+		assertThat(pgRecorder.executedSql()).containsExactly(pgSql, pgSql);
+
+		var h2Recorder = RecordingDialectDataSource.of("H2", 1);
+		int h2Deleted = JdbcDatabaseDialect.deleteInBatchesForDialect(
+			new JdbcTemplate(h2Recorder.dataSource()),
+			pgSql,
+			h2Sql,
+			2,
+			5,
+			"2026-07-01"
+		);
+
+		assertThat(h2Deleted).isEqualTo(1);
+		assertThat(h2Recorder.commitCount()).isEqualTo(1);
+		assertThat(h2Recorder.executedSql()).containsExactly(h2Sql);
+	}
+
 	private static JdbcTemplate templateWithProductName(String productName) throws Exception {
 		DataSource dataSource = mock(DataSource.class);
 		Connection connection = mock(Connection.class);

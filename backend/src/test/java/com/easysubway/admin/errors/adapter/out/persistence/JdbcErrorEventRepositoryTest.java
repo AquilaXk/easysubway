@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easysubway.admin.errors.application.ErrorEventQuery;
 import com.easysubway.admin.errors.domain.ErrorEvent;
+import com.easysubway.common.persistence.RecordingDialectDataSource;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -14,9 +15,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayName("JDBC 오류 이벤트 저장소")
 class JdbcErrorEventRepositoryTest {
@@ -144,6 +148,45 @@ class JdbcErrorEventRepositoryTest {
 
 		assertThat(deleted).isEqualTo(4);
 		assertThat(repository.count(ErrorEventQuery.of(null, null, null, null, 0, 20))).isEqualTo(1L);
+	}
+
+	@Test
+	@DisplayName("deleteOlderThan은 메서드 전체 @Transactional 없이 PostgreSQL에서 FOR UPDATE SKIP LOCKED와 배치별 REQUIRES_NEW 커밋을 쓴다")
+	void deleteOlderThanUsesPerBatchTransactionsAndSkipLockedOnPostgresql() throws NoSuchMethodException {
+		assertThat(JdbcErrorEventRepository.class
+			.getMethod("deleteOlderThan", Instant.class)
+			.getAnnotation(Transactional.class))
+			.isNull();
+
+		Instant cutoff = Instant.parse("2026-04-01T00:00:00Z");
+		var pgRecorder = RecordingDialectDataSource.of("PostgreSQL", 2, 1);
+		var pgRepo = new JdbcErrorEventRepository(pgRecorder.dataSource());
+
+		int pgDeleted = pgRepo.deleteOlderThan(cutoff, 2, 5);
+
+		assertThat(pgDeleted).isEqualTo(3);
+		assertThat(pgRecorder.commitCount()).isEqualTo(2);
+		assertThat(pgRecorder.executedSql())
+			.hasSize(2)
+			.allSatisfy(sql -> assertThat(sql).contains("FOR UPDATE SKIP LOCKED").contains("LIMIT ?"));
+
+		DataSource h2DataSource = errorEventsDataSource();
+		var h2Repo = new JdbcErrorEventRepository(h2DataSource);
+		Instant old = Instant.parse("2026-01-01T00:00:00Z");
+		Instant recent = Instant.parse("2026-07-01T00:00:00Z");
+		for (int i = 0; i < 3; i++) {
+			h2Repo.upsertOccurrence(event("tx-" + i, "INTERNAL_ERROR", "/tx/" + i, old, "tx-" + i));
+		}
+		h2Repo.upsertOccurrence(event("tx-keep", "INTERNAL_ERROR", "/tx/keep", recent, "tx-keep"));
+
+		var outerTx = new TransactionTemplate(new DataSourceTransactionManager(h2DataSource));
+		outerTx.executeWithoutResult(status -> {
+			int deleted = h2Repo.deleteOlderThan(cutoff, 2, 5);
+			assertThat(deleted).isEqualTo(3);
+			status.setRollbackOnly();
+		});
+
+		assertThat(h2Repo.count(ErrorEventQuery.of(null, null, null, null, 0, 20))).isEqualTo(1L);
 	}
 
 	@Test

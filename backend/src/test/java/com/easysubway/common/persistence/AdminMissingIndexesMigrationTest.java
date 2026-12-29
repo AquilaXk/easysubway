@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-@DisplayName("V1·V14·V49·V68·V78·V85·V91–V93 운영 조회·정리 인덱스 계약")
+@DisplayName("V1·V14·V49·V68·V78·V85·V91–V93·V97 운영 조회·정리 인덱스 계약")
 class AdminMissingIndexesMigrationTest {
 
 	@Test
@@ -32,9 +32,9 @@ class AdminMissingIndexesMigrationTest {
 		assertThat(jdbcTemplate.queryForObject("""
 			SELECT COUNT(*)
 			FROM "flyway_schema_history"
-			WHERE "version" IN ('1', '14', '49', '68', '78', '85', '91', '92', '93')
+			WHERE "version" IN ('1', '14', '49', '68', '78', '85', '91', '92', '93', '97')
 				AND "success" = TRUE
-			""", Integer.class)).isEqualTo(9);
+			""", Integer.class)).isEqualTo(10);
 
 		Map<String, List<String>> indexColumns = loadIndexColumns(jdbcTemplate);
 
@@ -62,6 +62,10 @@ class AdminMissingIndexesMigrationTest {
 			.containsEntry(
 				"idx_data_collection_runs_completed",
 				List.of("source ASC", "status ASC", "completed_at DESC", "run_id DESC")
+			)
+			.containsEntry(
+				"idx_data_collection_runs_completed_partial",
+				List.of("status ASC", "source ASC", "completed_at DESC")
 			)
 			.containsEntry(
 				"idx_user_activity_events_occurred",
