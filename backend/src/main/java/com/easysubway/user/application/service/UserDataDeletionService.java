@@ -14,7 +14,7 @@ import com.easysubway.user.domain.UserDataDeletionResult;
 import org.springframework.stereotype.Service;
 
 @Service
-public class UserDataDeletionService implements UserDataDeletionUseCase {
+final class UserDataDeletionService implements UserDataDeletionUseCase {
 
 	private final DeleteUserFavoriteStationPort deleteUserFavoriteStationPort;
 	private final DeleteUserFavoriteFacilityPort deleteUserFavoriteFacilityPort;
@@ -25,7 +25,7 @@ public class UserDataDeletionService implements UserDataDeletionUseCase {
 	private final DeleteUserMobilityProfilePort deleteUserMobilityProfilePort;
 	private final AnonymizeUserFacilityReportPort anonymizeUserFacilityReportPort;
 
-	public UserDataDeletionService(
+	UserDataDeletionService(
 		DeleteUserFavoriteStationPort deleteUserFavoriteStationPort,
 		DeleteUserFavoriteFacilityPort deleteUserFavoriteFacilityPort,
 		DeleteUserFavoriteRoutePort deleteUserFavoriteRoutePort,

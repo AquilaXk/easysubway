@@ -6,11 +6,6 @@
 	</Match>
 	<Match>
 		<Bug pattern="EI_EXPOSE_REP2"/>
-		<Class name="com.easysubway.datapack.adapter.in.web.DatapackRollbackApprovalApiController"/>
-		<Method name="&lt;init&gt;" params="com.easysubway.datapack.adapter.out.persistence.JdbcDatapackReleaseChannelRepository" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="EI_EXPOSE_REP2"/>
 		<Class name="com.easysubway.datapack.application.service.DatapackAliasQuarantineCommandService"/>
 		<Method name="&lt;init&gt;" params="com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider" returns="void"/>
 	</Match>
@@ -33,10 +28,5 @@
 		<Bug pattern="EI_EXPOSE_REP2"/>
 		<Class name="com.easysubway.datapack.application.service.DatapackSourceSnapshotCommandService"/>
 		<Method name="&lt;init&gt;" params="com.easysubway.datapack.adapter.out.persistence.JdbcDataSourceSnapshotRepository,org.springframework.transaction.PlatformTransactionManager,org.springframework.beans.factory.ObjectProvider,com.fasterxml.jackson.databind.ObjectMapper,com.easysubway.datapack.application.service.DatapackSourceGovernancePolicy" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="EI_EXPOSE_REP2"/>
-		<Class name="com.easysubway.user.application.service.UserDataDeletionService"/>
-		<Method name="&lt;init&gt;" params="com.easysubway.user.application.port.out.DeleteUserFavoriteStationPort,com.easysubway.user.application.port.out.DeleteUserFavoriteFacilityPort,com.easysubway.user.application.port.out.DeleteUserFavoriteRoutePort,com.easysubway.user.application.port.out.AnonymizeUserRouteFeedbackPort,com.easysubway.user.application.port.out.DeleteUserNotificationPreferencePort,com.easysubway.user.application.port.out.DeleteUserPushNotificationPort,com.easysubway.user.application.port.out.DeleteUserMobilityProfilePort,com.easysubway.user.application.port.out.AnonymizeUserFacilityReportPort" returns="void"/>
 	</Match>
 </FindBugsFilter>

@@ -12,14 +12,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class DatapackRollbackApprovalApiController {
+final class DatapackRollbackApprovalApiController {
 
 	private static final String APPROVER_ROLE = "admin.datapack.rollback";
 	private static final String REASON_CODE = "ADMIN_APPROVED_ROLLBACK";
 
 	private final JdbcDatapackReleaseChannelRepository repository;
 
-	public DatapackRollbackApprovalApiController(JdbcDatapackReleaseChannelRepository repository) {
+	DatapackRollbackApprovalApiController(JdbcDatapackReleaseChannelRepository repository) {
 		this.repository = repository;
 	}
 
