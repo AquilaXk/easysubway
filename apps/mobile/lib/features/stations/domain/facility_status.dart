@@ -217,11 +217,12 @@ final _basementFloorPattern = RegExp(r'^B(\d+)$');
 final _aboveGroundFloorPattern = RegExp(r'^(\d+)F$');
 
 final _facilityWhitespacePattern = RegExp(r'\s+');
-final _facilityCommaPattern = RegExp(r'\s*,\s*');
+final _facilityCommaPattern = RegExp(r'\s*,+\s*');
+final _facilityOpeningParenPattern = RegExp(r'\(\s+');
 final _facilityExitNumberPattern = RegExp(r'(\d+)\s*번\s*(출입구|출구)');
 final _facilityClosingParenPattern = RegExp(r'\)\s*(?=[^\s,.)])');
 final _facilityFloorParenPrefixPattern = RegExp(
-  r'(\S)\s*(?=\((?:B\d+|\d+(?:\.\d+)?F|\d+층|지하\s*\d+층|지상\s*\d+층)\))',
+  r'([^\s(\[])\s*(?=\((?:B\d+|\d+(?:\.\d+)?F|\d+층|지하\s*\d+층|지상\s*\d+층)\))',
 );
 final _facilityLineNumberPattern = RegExp(
   r'(\d+호선|수인분당선|신분당선|경의중앙선|경춘선|공항철도|김포골드라인|우이신설선|신림선|서해선)\s*(?=[가-힣])',
@@ -237,7 +238,7 @@ final _facilityTicketGateSpacedPattern = RegExp(
   r'(표 내는 곳 내|표 내는 곳)\s*(?=[가-힣])',
 );
 final _facilityComplexNounBoundaryPattern = RegExp(
-  r'(상가층|대합실|운임구역)(?=\d+호선|\d+층|중앙|수유실|고객안내센터|고객센터|화장실|엘리베이터|에스컬레이터|계단|통로|안내|표|진입\s*후|시점)',
+  r'(상가층|대합실|운임구역)(?=\d+호선|\d+층|\d+번|중앙|수유실|고객안내센터|고객센터|화장실|엘리베이터|에스컬레이터|계단|통로|안내|표|진입\s*후|시점|입구|출입문|좌측|우측|내(?=[)\s,.]|$))',
 );
 final _facilityGateActionBoundaryPattern = RegExp(
   r'(개집표구|비상게이트)(?=진입\s*후|통과\s*후)',
@@ -248,26 +249,34 @@ final _facilityExitBeforeSidePattern = RegExp(r'(나가기)(전)(?=(?:좌측|우
 final _facilityCenterBoundaryPattern = RegExp(r'(중앙)(?=표|\d+번)');
 final _facilityTransferCenterPattern = RegExp(r'(버스환승센터)(?=중앙)');
 final _facilityFreePassagePattern = RegExp(r'(자유통로)(?=\d+번)');
-final _facilityConcoursePassagePattern = RegExp(r'(맞이방)(?=통로)');
-final _facilityPassageDirectionPattern = RegExp(r'(통로)(?=[가-힣]+역\s*방향)');
+final _facilityConcoursePassagePattern = RegExp(r'(맞이방)(?=통로|화장실|\d+번)');
+final _facilityPassageDirectionPattern = RegExp(r'(통로)(?=[가-힣]+역\s*방향|입구)');
+final _facilitySubBoundaryPattern = RegExp(
+  r'(입구(?=전기실)|역무실(?=벽)|계단(?=하부)|하부와(?=자전거))',
+);
 final _facilityDeviceUnitNumberPattern = RegExp(r'(엘리베이터|에스컬레이터|리프트)(?=\d)');
 final _facilityElevatorAbbrevPattern = RegExp(r'(E/[SV])(?=(?:#?\d|[가-힣]))');
 final _facilityLandmarkSidePattern = RegExp(
-  r'(고객안내센터|안내부스|수유실|출입구|출구)(?=(?:좌측|우측|맞은편|광장|하단부|상단입구|중심))',
+  r'(고객안내센터|안내부스|수유실|화장실|출입문|출입구|출구)(?=(?:좌측|우측|맞은편|광장|하단부|상단입구|중심|중앙|입구|통로))',
 );
 // 단일 _facilityNounsPattern 교대식에서 `출입구`가 먼저 소비되면 뒤따르는
 // `에스컬레이터`·`엘리베이터`가 분리되지 않으므로 별도 규칙으로 뗀다.
 final _facilityExitDevicePattern = RegExp(r'(출입구|출구)(?=(?:에스컬레이터|엘리베이터))');
 final _facilitySideWallPattern = RegExp(r'(좌측|우측)(?=벽면)');
 final _facilityApproxDistancePattern = RegExp(r'(약\d+[mM])(?=[가-힣])');
-final _facilityDirectionPrefixPattern = RegExp(r'(\S)\s*(방면|방향)');
-final _facilityDirectionSuffixPattern = RegExp(r'(방면|방향)\s*(?=[가-힣A-Za-z0-9])');
+final _facilityDirectionPrefixPattern = RegExp(r'([^\s(\[])\s*(방면|방향)');
+final _facilityDirectionSuffixPattern = RegExp(
+  r'(방면|방향)\s*(?!에서|으로|(?:로|에|의|은|는)(?:[\s,.]|$))(?=[가-힣A-Za-z0-9])',
+);
 final _facilityNounsPattern = RegExp(
-  r'(\S)\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구|출입구|출입문|표내는곳|맞이방)',
+  r'([^\s(\[])\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구|출입구|출입문|표내는곳|맞이방)',
 );
 // 역명이 `앞`으로 끝나는 `한대앞 방면`·`동묘앞역`은 역명을 쪼개지 않는다.
 final _facilitySideWordsPattern = RegExp(
-  r'(\S)\s*(사이|뒤|옆|근처|중간|안쪽|앞(?!\s*(?:방면|방향|역)))',
+  r'([^\s(\[])\s*(사이|뒤|옆|근처|중간|안쪽|맞은편|앞(?!\s*(?:방면|방향|역)))',
+);
+final _facilitySideDirectionPattern = RegExp(
+  r'([^\s(\[좌우])(?=(?:좌측|우측)(?:[\s,.()]|$|벽면|방향))',
 );
 final _facilityAnchoredSuffixPattern = RegExp(r'(출입구|출구|계단)\s*(쪽|측)');
 final _facilityAfterSaiPattern = RegExp(r'사이\s*(?![에은는의로다])(?=[가-힣])');
@@ -299,6 +308,7 @@ String normalizeFacilityDescriptionSpacing(String label) {
 String _applyFacilityDescriptionSpacing(String label) {
   var value = label;
   value = value.replaceAllMapped(_facilityCommaPattern, (match) => ', ');
+  value = value.replaceAll(_facilityOpeningParenPattern, '(');
   value = value.replaceAllMapped(
     _facilityExitNumberPattern,
     (match) => '${match[1]}번 ${match[2]}',
@@ -377,6 +387,10 @@ String _applyFacilityDescriptionSpacing(String label) {
     (match) => '${match[1]} ',
   );
   value = value.replaceAllMapped(
+    _facilitySubBoundaryPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
     _facilityDeviceUnitNumberPattern,
     (match) => '${match[1]} ',
   );
@@ -415,6 +429,10 @@ String _applyFacilityDescriptionSpacing(String label) {
   value = value.replaceAllMapped(
     _facilitySideWordsPattern,
     (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    _facilitySideDirectionPattern,
+    (match) => '${match[1]} ',
   );
   value = value.replaceAllMapped(
     _facilitySideWordSuffixPattern,
