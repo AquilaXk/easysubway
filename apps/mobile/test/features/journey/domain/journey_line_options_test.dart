@@ -172,7 +172,7 @@ void main() {
 
     expect(
       journeyLineLabelForKey('gyeongui-jungang', l10n: en),
-      'Gyeongui–Jungang Line',
+      'Gyeongui-Jungang Line',
     );
     expect(journeyLineLabelForKey('airport', l10n: en), 'Airport Railroad');
     expect(journeyLineLabelForKey('shinbundang', l10n: en), 'Shinbundang Line');

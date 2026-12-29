@@ -283,7 +283,7 @@ void main() {
             expectedLabels: const [
               'Line 1 Express',
               'Line 9 Express',
-              'Gyeongui–Jungang Line',
+              'Gyeongui-Jungang Line',
               'Gyeongchun Line',
               'Airport Railroad',
               'Shinbundang Line',

@@ -292,12 +292,11 @@ String stationLineBadgeText(String name) {
     return gtxMatch.group(0)!.toUpperCase();
   }
 
-  final lower = name.toLowerCase();
+  final lower = _normalizeDashCodeUnits(name).toLowerCase();
   const knownEnglishBadgeLabels = <String, String>{
     'airport railroad': 'AREX',
     'arex': 'AREX',
     'shinbundang': 'DX',
-    'suin–bundang': 'SB',
     'suin-bundang': 'SB',
     'suin bundang': 'SB',
     'gyeongui': 'GJ',
@@ -326,7 +325,7 @@ String stationLineBadgeText(String name) {
     return numberedLine.group(1) ?? numberedLine.group(2) ?? name;
   }
 
-  final compactName = name
+  final compactName = _normalizeDashCodeUnits(name)
       .replaceAll('수도권 ', '')
       .replaceAll('광역 ', '')
       .replaceAll('도시철도 ', '')
@@ -343,12 +342,23 @@ String stationLineBadgeText(String name) {
       .replaceAll('・', '')
       .replaceAll('·', '')
       .replaceAll('-', '')
-      .replaceAll('–', '')
       .trim();
   if (compactName.length <= 4) {
     return compactName;
   }
   return compactName.substring(0, 4);
+}
+
+String _normalizeDashCodeUnits(String value) {
+  final buffer = StringBuffer();
+  for (final codeUnit in value.codeUnits) {
+    if ((codeUnit >= 0x2012 && codeUnit <= 0x2015) || codeUnit == 0x2212) {
+      buffer.write('-');
+    } else {
+      buffer.writeCharCode(codeUnit);
+    }
+  }
+  return buffer.toString();
 }
 
 bool _isBusanLine({required String id, required String name}) {

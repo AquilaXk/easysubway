@@ -1,6 +1,6 @@
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/features/journey/presentation/journey_search_screen.dart';
-import 'package:easysubway_mobile/features/journey/presentation/result/journey_result_view_model.dart';
+import 'package:easysubway_mobile/features/journey/presentation/result/journey_elevator_outage_notice.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';

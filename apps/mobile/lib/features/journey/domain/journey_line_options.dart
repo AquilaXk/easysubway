@@ -100,7 +100,7 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: 'suin-bundang',
     label: '수인분당선',
-    nameEn: 'Suin–Bundang Line',
+    nameEn: 'Suin-Bundang Line',
     aliases: [
       'suin-bundang',
       'suinbundang',
@@ -112,7 +112,7 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: 'gyeongui-jungang',
     label: '경의중앙선',
-    nameEn: 'Gyeongui–Jungang Line',
+    nameEn: 'Gyeongui-Jungang Line',
     aliases: [
       'gyeongui-jungang',
       'gyeongui',

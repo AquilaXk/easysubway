@@ -13,8 +13,11 @@ import '../../../../core/ui/subway_badge.dart';
 import '../../../../core/ui/word_joiner_text.dart';
 import '../../../../design_tokens.dart';
 import '../../../stations/domain/station_line.dart';
+import 'journey_elevator_outage_notice.dart';
 import 'journey_last_train_warning.dart';
 import 'journey_result_view_model.dart';
+
+export 'journey_elevator_outage_notice.dart';
 
 part 'journey_result_segment_layout.dart';
 part 'journey_result_status_panels.dart';
