@@ -2,12 +2,17 @@
 import { constants as fileSystemConstants } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyKricTransportFailure as classifyTransportFailure } from "./collect-kric-accessibility-snapshots.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
-import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
+import {
+  DEFAULT_MAX_HTTP_JSON_BYTES,
+  HttpResponseSizeLimitError,
+  readResponseTextWithLimit,
+} from "./lib/bounded-zlib.mjs";
 import {
   RETRY_AFTER_EXCEEDS_CAP,
   SOURCE_COLLECTION_RETRY_POLICY,
@@ -15,6 +20,7 @@ import {
   withSourceCollectionRetry,
 } from "./lib/source-collection-retry.mjs";
 import {
+  causeChainDetails,
   createTransientRetryBudget,
   isTransientTransportError,
   unwrapTransientRetryFailure,
@@ -36,9 +42,11 @@ const SOURCES = {
     schemaFields: ["dtlPstn", "lineNm", "oprtngSitu", "stnCd", "stnNm"],
   },
 };
+// 기본 전송은 node:https를 써서 undici 기본 connectTimeout(10초)으로 조기 절단되지 않고 requestTimeoutMs(30초) 전체를 적용한다.
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const MAX_RESPONSE_BYTES = DEFAULT_MAX_HTTP_JSON_BYTES;
 // 일시 오류 재시도(#1326, Refs #870): 원천 수집 표준 정책(lib/source-collection-retry.mjs)을 쓴다. 멱등 GET만, 최초 1회 + 재시도 2회.
-// 요청 하나의 최악 시간은 3 × 요청 timeout + 2 × cap = 130초다(workflow timeout 45분 안, 요청은 page마다 하나).
+// 요청 하나의 최악 시간은 3 × 요청 timeout + 2 × cap = 130초다(workflow timeout 45분 안, 실행당 재시도 시간 예산 5분 공유).
 export const MAX_REQUEST_ATTEMPTS = SOURCE_COLLECTION_RETRY_POLICY.maxAttempts;
 export const RETRY_CAP_DELAY_MS = SOURCE_COLLECTION_RETRY_POLICY.capDelayMs;
 const INVALID_RESPONSE = "Seoul accessibility API response invalid";
@@ -215,37 +223,173 @@ export function buildAccessibilitySnapshot(
 const logRetryLine = (line) => { process.stderr.write(`${line}\n`); };
 
 function failureKind(error) {
-  return classifyTransportFailure(error) ?? "NETWORK_UNKNOWN";
+  const classified = classifyTransportFailure(error);
+  if (classified !== null) return classified;
+  if (causeChainDetails(error).some(({ code }) => code === "ABORT_ERR")) return "NETWORK_TIMEOUT";
+  return "NETWORK_UNKNOWN";
 }
 
 const attemptFailureKind = ({ error, result }) => (error === undefined ? `HTTP_${result.response.status}` : failureKind(error));
 
+function toHeaders(rawHeaders) {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(rawHeaders ?? {})) {
+    if (value == null) continue;
+    headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+  }
+  return headers;
+}
+
+function nativeTimeoutFailure(error, { secureConnected, receivedHeaders, aborted }) {
+  const isAbort = aborted || error?.name === "AbortError" || error?.code === "ABORT_ERR"
+    || error?.name === "TimeoutError" || error?.cause?.name === "TimeoutError";
+  if (!isAbort) return error;
+  const code = !secureConnected
+    ? "UND_ERR_CONNECT_TIMEOUT"
+    : receivedHeaders
+      ? "UND_ERR_BODY_TIMEOUT"
+      : "UND_ERR_HEADERS_TIMEOUT";
+  const failure = new Error(`Seoul accessibility native HTTPS timed out (${code})`);
+  failure.name = "TimeoutError";
+  failure.code = code;
+  return failure;
+}
+
+function readNativeResponseText(response, { maxBytes, signal, isSecureConnected }) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let totalBytes = 0;
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      fn(value);
+    };
+    response.on("data", (chunk) => {
+      if (settled) return;
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buffer.length;
+      if (totalBytes > maxBytes) {
+        response.destroy?.();
+        finish(reject, new HttpResponseSizeLimitError(`Seoul accessibility API exceeds maximum size (${maxBytes} bytes)`, { maxBytes }));
+        return;
+      }
+      chunks.push(buffer);
+    });
+    response.once("error", (error) => {
+      finish(reject, nativeTimeoutFailure(error, {
+        secureConnected: isSecureConnected(),
+        receivedHeaders: true,
+        aborted: signal?.aborted === true,
+      }));
+    });
+    response.once("end", () => {
+      finish(resolve, Buffer.concat(chunks, totalBytes).toString("utf8"));
+    });
+    response.once("close", () => {
+      if (settled) return;
+      if (signal?.aborted === true) {
+        finish(reject, nativeTimeoutFailure(new Error("aborted"), {
+          secureConnected: isSecureConnected(),
+          receivedHeaders: true,
+          aborted: true,
+        }));
+        return;
+      }
+      finish(reject, Object.assign(new Error("Seoul accessibility response stream closed prematurely"), {
+        code: "ERR_STREAM_PREMATURE_CLOSE",
+      }));
+    });
+  });
+}
+
+// node:https 직접 요청으로 undici 기본 connectTimeout(10초) 조기 실패를 제거하고 requestTimeoutMs(30초) 전체를 연결·헤더·본문에 일관 적용한다.
+// 리다이렉트는 따라가지 않고(fail-closed) 비-OK 응답 스트림은 즉시 정리한다.
+function nativeHttpsGet(input, { signal }, httpsRequestImpl = httpsRequest) {
+  const url = input instanceof URL ? input : new URL(input);
+  if (url.protocol !== "https:") return Promise.reject(new Error("HTTPS endpoint is required"));
+  return new Promise((resolve, reject) => {
+    let secureConnected = false;
+    let receivedHeaders = false;
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      fn(value);
+    };
+    const request = httpsRequestImpl(url, {
+      method: "GET",
+      headers: { accept: "application/json", "accept-encoding": "identity" },
+      signal,
+    }, (response) => {
+      receivedHeaders = true;
+      const status = response.statusCode ?? 0;
+      const ok = status >= 200 && status < 300;
+      const headers = toHeaders(response.headers);
+      const body = { cancel: async () => { response.destroy?.(); } };
+      if (!ok) {
+        response.resume?.();
+        finish(resolve, { ok: false, status, headers, body });
+        return;
+      }
+      const bodyPromise = readNativeResponseText(response, {
+        maxBytes: MAX_RESPONSE_BYTES,
+        signal,
+        isSecureConnected: () => secureConnected,
+      });
+      bodyPromise.catch(() => {});
+      finish(resolve, { ok: true, status, headers, body, text: () => bodyPromise });
+    });
+    request.once("socket", (socket) => {
+      if (socket.secureConnecting === false) {
+        secureConnected = true;
+        return;
+      }
+      socket.once?.("secureConnect", () => { secureConnected = true; });
+    });
+    request.once("error", (error) => {
+      finish(reject, nativeTimeoutFailure(error, {
+        secureConnected,
+        receivedHeaders,
+        aborted: signal?.aborted === true,
+      }));
+    });
+    request.end();
+  });
+}
+
 // 본문 수신 중 전송 오류(timeout·reset)는 시도를 다시 하게 던지고, 그 밖의 읽기 실패는 raw 없음으로 돌려줘 호출자가 응답 형식 오류로 거부한다.
 async function readBodyOrTransportError(response) {
   try {
-    return await readResponseTextWithLimit(response, { label: "Seoul accessibility API" });
+    return await readResponseTextWithLimit(response, { label: "Seoul accessibility API", maxBytes: MAX_RESPONSE_BYTES });
   } catch (error) {
     if (isTransientTransportError(error)) throw error;
     return undefined;
   }
 }
 
-// 요청과 본문 읽기를 한 번의 시도로 묶어 일시 오류(timeout·연결 reset·HTTP 429/502/503/504)면 같은 GET을 다시 보낸다.
-// 그 밖의 4xx·408·500·501·505·인증·스키마·원천 오류 코드는 재시도하지 않는다. 소진하면 기존 오류 분류로 그대로 실패한다(대체 데이터 없음).
+// 요청과 본문 읽기를 한 번의 시도로 묶어 일시 오류(timeout·연결 reset·HTTP 429/500/502/503/504)면 같은 GET을 다시 보낸다.
+// 그 밖의 4xx·408·501·505·인증·스키마·원천 오류 코드는 재시도하지 않는다. 소진하면 기존 오류 분류로 그대로 실패한다(대체 데이터 없음).
 // 로그에는 시도 번호·오류 종류·대기 ms만 남기고 URL·키·쿼리 값은 쓰지 않는다.
-async function fetchSeoulPage({ url, fetchImpl, requestTimeoutMs, requestAttempts, sleepImpl, randomImpl, logImpl }) {
+async function fetchSeoulPage({
+  url, sourceId, fetchImpl, httpsRequestImpl, requestTimeoutMs, requestAttempts, retryBudget, sleepImpl, randomImpl, logImpl,
+}) {
+  const requestPage = fetchImpl
+    ? (target, options) => fetchImpl(target, options)
+    : (target, options) => nativeHttpsGet(target, options, httpsRequestImpl);
   let attempts = 0;
   let outcome;
   try {
     outcome = await withSourceCollectionRetry(async () => {
       attempts += 1;
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(requestTimeoutMs) });
+      const response = await requestPage(url, { signal: AbortSignal.timeout(requestTimeoutMs) });
       return response.ok ? { response, raw: await readBodyOrTransportError(response) } : { response };
     }, {
       label: "Seoul accessibility API",
+      sourceId,
       url,
       maxAttempts: requestAttempts,
-      budget: createTransientRetryBudget(),
+      budget: retryBudget,
       sleep: sleepImpl,
       random: randomImpl,
       onRetry: (event) => {
@@ -271,9 +415,11 @@ export async function collectSeoulAccessibility({
   endpoint,
   serviceKey,
   source = "accessibility",
-  fetchImpl = fetch,
+  fetchImpl,
+  httpsRequestImpl = httpsRequest,
   requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
   requestAttempts = source === "facility-location" ? 1 : MAX_REQUEST_ATTEMPTS,
+  retryBudget = createTransientRetryBudget(),
   sleepImpl,
   randomImpl,
   logImpl = logRetryLine,
@@ -293,6 +439,9 @@ export async function collectSeoulAccessibility({
   const rawPages = [];
   const rawResponses = [];
   const rowIdentities = new Set();
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 1 || requestTimeoutMs > DEFAULT_REQUEST_TIMEOUT_MS) {
+    throw new Error(`${INVALID_RESPONSE}: requestTimeoutMs`);
+  }
   if (!Number.isSafeInteger(requestAttempts) || requestAttempts < 1 || requestAttempts > MAX_REQUEST_ATTEMPTS
     || (source === "facility-location" && requestAttempts !== 1)) {
     throw new Error(`${INVALID_RESPONSE}: requestAttempts`);
@@ -307,7 +456,16 @@ export async function collectSeoulAccessibility({
     url.searchParams.set("numOfRows", "1000");
     url.searchParams.set("dataType", "JSON");
     const { response, raw } = await fetchSeoulPage({
-      url, fetchImpl, requestTimeoutMs, requestAttempts, sleepImpl, randomImpl, logImpl,
+      url,
+      sourceId: sourceConfig.sourceId,
+      fetchImpl,
+      httpsRequestImpl,
+      requestTimeoutMs,
+      requestAttempts,
+      retryBudget,
+      sleepImpl,
+      randomImpl,
+      logImpl,
     });
     if (!response.ok) {
       throw new Error(`Seoul accessibility API HTTP ${response.status}`);
@@ -375,9 +533,11 @@ export async function collectSeoulAccessibilityObservation({
   source = "accessibility",
   endpoint = SOURCES[source]?.endpoint,
   serviceKey,
-  fetchImpl = fetch,
+  fetchImpl,
+  httpsRequestImpl = httpsRequest,
   requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
   requestAttempts = source === "facility-location" ? 1 : MAX_REQUEST_ATTEMPTS,
+  retryBudget,
   sleepImpl,
   randomImpl,
   logImpl,
@@ -390,8 +550,10 @@ export async function collectSeoulAccessibilityObservation({
     serviceKey,
     source,
     fetchImpl,
+    httpsRequestImpl,
     requestTimeoutMs,
     requestAttempts,
+    ...(retryBudget === undefined ? {} : { retryBudget }),
     sleepImpl,
     randomImpl,
     logImpl,
@@ -628,7 +790,14 @@ export async function writeSeoulAccessibilityEvidence({
   source = "accessibility",
   output,
   outputRoot = REPOSITORY_ROOT,
-  fetchImpl = fetch,
+  fetchImpl,
+  httpsRequestImpl = httpsRequest,
+  requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+  requestAttempts = source === "facility-location" ? 1 : MAX_REQUEST_ATTEMPTS,
+  retryBudget,
+  sleepImpl,
+  randomImpl,
+  logImpl,
   retrievedAt = new Date().toISOString(),
   previousSnapshot = null,
 }) {
@@ -640,6 +809,13 @@ export async function writeSeoulAccessibilityEvidence({
     serviceKey,
     source,
     fetchImpl,
+    httpsRequestImpl,
+    requestTimeoutMs,
+    requestAttempts,
+    ...(retryBudget === undefined ? {} : { retryBudget }),
+    sleepImpl,
+    randomImpl,
+    logImpl,
   });
   const snapshot = buildAccessibilitySnapshot(collected.rows, retrievedAt, {
     source,

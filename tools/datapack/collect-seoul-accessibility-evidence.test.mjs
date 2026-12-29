@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { access, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
+  DEFAULT_REQUEST_TIMEOUT_MS,
   buildAccessibilitySnapshot,
   collectSeoulAccessibility,
   collectSeoulAccessibilityObservation,
@@ -17,6 +19,8 @@ import {
   writeSeoulAccessibilityEvidence,
   writeSeoulAccessibilityObservation,
 } from "./collect-seoul-accessibility-evidence.mjs";
+import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./lib/source-fetch-telemetry.mjs";
+import { createTransientRetryBudget } from "./lib/transient-retry.mjs";
 
 const execFileAsync = promisify(execFile);
 const collectorPath = fileURLToPath(new URL("./collect-seoul-accessibility-evidence.mjs", import.meta.url));
@@ -1235,4 +1239,330 @@ test("재시도하려고 버리는 비-OK 응답의 본문은 취소한다. 마�
   assert.deepEqual(cancelled, ["first", "second"]);
   const rejecting = await collectWithScript([() => ({ ...failedPage(503), body: { cancel: async () => { throw new Error("already closed"); } } }), okPage]);
   assert.equal(rejecting.error, undefined, "취소 실패가 수집을 막지 않는다");
+});
+
+const OK_JSON_PAYLOAD = JSON.stringify({
+  response: {
+    header: { resultCode: "00" },
+    body: {
+      totalCount: 1,
+      items: { item: [{ lineNm: "1호선", stnNm: "서울역", oprtngSitu: "M", dtlPstn: "대합실-승강장" }] },
+    },
+  },
+});
+
+function createNativeHttpsMock(script) {
+  const requests = [];
+  let callIndex = 0;
+  const httpsRequestImpl = (url, options, onResponse) => {
+    const step = script[Math.min(callIndex, script.length - 1)];
+    callIndex += 1;
+    const req = new EventEmitter();
+    req.end = () => {
+      requests.push({ url: String(url), options });
+      queueMicrotask(() => step({ req, options, onResponse }));
+    };
+    return req;
+  };
+  return { httpsRequestImpl, requests };
+}
+
+const nativeConnectTimeoutStep = () => ({ req }) => {
+  const socket = new EventEmitter();
+  socket.secureConnecting = true;
+  req.emit("socket", socket);
+  req.emit("error", Object.assign(new Error("The operation was aborted"), { name: "AbortError", code: "ABORT_ERR" }));
+};
+
+const nativeHeadersTimeoutStep = () => ({ req }) => {
+  const socket = new EventEmitter();
+  socket.secureConnecting = false;
+  req.emit("socket", socket);
+  req.emit("error", Object.assign(new Error("The operation was aborted"), { name: "AbortError", code: "ABORT_ERR" }));
+};
+
+const nativeBodyTimeoutStep = () => ({ req, onResponse }) => {
+  const socket = new EventEmitter();
+  socket.secureConnecting = false;
+  req.emit("socket", socket);
+  const res = new EventEmitter();
+  res.statusCode = 200;
+  res.headers = { "content-type": "application/json" };
+  res.destroy = () => {};
+  onResponse(res);
+  queueMicrotask(() => {
+    res.emit("data", Buffer.from("{\"partial\":"));
+    res.emit("error", Object.assign(new Error("The operation was aborted"), { name: "AbortError", code: "ABORT_ERR" }));
+  });
+};
+
+const nativeJsonStep = (body = OK_JSON_PAYLOAD, { statusCode = 200, headers = { "content-type": "application/json" } } = {}) => ({ req, onResponse }) => {
+  const socket = new EventEmitter();
+  socket.secureConnecting = false;
+  req.emit("socket", socket);
+  const res = new EventEmitter();
+  res.statusCode = statusCode;
+  res.headers = headers;
+  res.resumed = false;
+  res.destroyed = false;
+  res.resume = () => { res.resumed = true; };
+  res.destroy = () => { res.destroyed = true; };
+  onResponse(res);
+  if (statusCode >= 200 && statusCode < 300) {
+    queueMicrotask(() => {
+      res.emit("data", Buffer.from(body, "utf8"));
+      res.emit("end");
+    });
+  }
+};
+
+test("기본 native HTTPS 전송은 연결·헤더·본문 타임아웃 후 재시도해 성공하고 단계별 계측을 남긴다", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "seoul-native-timeout-ok-"));
+  const telemetryFile = join(dir, "telemetry.jsonl");
+  const previousTelemetry = process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+  process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = telemetryFile;
+  t.after(async () => {
+    if (previousTelemetry === undefined) delete process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+    else process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = previousTelemetry;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const scenarios = [
+    { name: "connect timeout -> success", step: nativeConnectTimeoutStep(), expectedCode: "UND_ERR_CONNECT_TIMEOUT", expectedStage: "connect" },
+    { name: "headers timeout -> success", step: nativeHeadersTimeoutStep(), expectedCode: "UND_ERR_HEADERS_TIMEOUT", expectedStage: "headers" },
+    { name: "body timeout -> success", step: nativeBodyTimeoutStep(), expectedCode: "UND_ERR_BODY_TIMEOUT", expectedStage: "body" },
+  ];
+
+  for (const scenario of scenarios) {
+    await writeFile(telemetryFile, "");
+    const { httpsRequestImpl, requests } = createNativeHttpsMock([scenario.step, nativeJsonStep()]);
+    const sleeps = [];
+    const logs = [];
+    const result = await collectSeoulAccessibility({
+      endpoint: RETRY_ENDPOINT,
+      serviceKey: RETRY_KEY,
+      httpsRequestImpl,
+      sleepImpl: async (ms) => { sleeps.push(ms); },
+      randomImpl: () => 0.5,
+      logImpl: (line) => logs.push(line),
+    });
+    assert.equal(requests.length, 2, `${scenario.name}: 시도 수`);
+    assert.equal(requests[0].options.headers["accept-encoding"], "identity");
+    assert.ok(requests[0].options.signal instanceof AbortSignal);
+    assert.deepEqual(sleeps, [1_000], `${scenario.name}: full jitter 대기`);
+    assert.deepEqual(logs, ["Seoul accessibility retry attempt=1/3 kind=NETWORK_TIMEOUT delayMs=1000"]);
+    assert.equal(result.rows.length, 1);
+
+    const records = (await readFile(telemetryFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(records.length, 2);
+    assert.deepEqual(
+      [records[0].sourceId, records[0].host, records[0].outcome, records[0].errorCode, records[0].stage, records[0].nextDelayMs],
+      ["seoul-metro-accessibility", "apis.data.go.kr", "error", scenario.expectedCode, scenario.expectedStage, 1_000],
+    );
+    assert.deepEqual(
+      [records[1].sourceId, records[1].host, records[1].outcome, records[1].status, records[1].nextDelayMs],
+      ["seoul-metro-accessibility", "apis.data.go.kr", "success", 200, null],
+    );
+  }
+});
+
+test("기본 native HTTPS 전송은 타임아웃이 상한(3회)을 초과하면 fail-closed로 실패하고 연결 단계 계측을 남긴다", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "seoul-native-timeout-exhaust-"));
+  const telemetryFile = join(dir, "telemetry.jsonl");
+  const previousTelemetry = process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+  process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = telemetryFile;
+  t.after(async () => {
+    if (previousTelemetry === undefined) delete process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+    else process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = previousTelemetry;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const { httpsRequestImpl, requests } = createNativeHttpsMock([nativeConnectTimeoutStep()]);
+  const sleeps = [];
+  const logs = [];
+  await assert.rejects(
+    collectSeoulAccessibility({
+      endpoint: RETRY_ENDPOINT,
+      serviceKey: RETRY_KEY,
+      httpsRequestImpl,
+      sleepImpl: async (ms) => { sleeps.push(ms); },
+      randomImpl: () => 0.5,
+      logImpl: (line) => logs.push(line),
+    }),
+    /^Error: Seoul accessibility API request failed: NETWORK_TIMEOUT$/u,
+  );
+  assert.equal(requests.length, 3);
+  assert.deepEqual(sleeps, [1_000, 2_000]);
+  assert.deepEqual(logs, [
+    "Seoul accessibility retry attempt=1/3 kind=NETWORK_TIMEOUT delayMs=1000",
+    "Seoul accessibility retry attempt=2/3 kind=NETWORK_TIMEOUT delayMs=2000",
+    "Seoul accessibility request failed after 3 attempts: NETWORK_TIMEOUT",
+  ]);
+  const records = (await readFile(telemetryFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(records.length, 3);
+  assert.deepEqual(
+    records.map((record) => [record.sourceId, record.host, record.errorCode, record.stage, record.nextDelayMs]),
+    [
+      ["seoul-metro-accessibility", "apis.data.go.kr", "UND_ERR_CONNECT_TIMEOUT", "connect", 1_000],
+      ["seoul-metro-accessibility", "apis.data.go.kr", "UND_ERR_CONNECT_TIMEOUT", "connect", 2_000],
+      ["seoul-metro-accessibility", "apis.data.go.kr", "UND_ERR_CONNECT_TIMEOUT", "connect", null],
+    ],
+  );
+});
+
+test("다중 페이지 수집은 실행 단위 retryBudget을 공유하고, 부분 실패 시 예산 초과로 fail-closed 중단한다", async () => {
+  const row = (name) => ({ lineNm: "1호선", stnNm: name, oprtngSitu: "M", dtlPstn: "대합실-승강장" });
+  const pageOf = (items) => () => ({
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    text: async () => JSON.stringify({ response: { header: { resultCode: "00" }, body: { totalCount: 2, items: { item: items } } } }),
+  });
+  let now = 0;
+  const budget = createTransientRetryBudget(1_500, { now: () => now });
+  const script = [timeoutError(), pageOf([row("가")]), timeoutError(), pageOf([row("나")])];
+  const sleeps = [];
+  const logs = [];
+  let calls = 0;
+  await assert.rejects(
+    collectSeoulAccessibility({
+      endpoint: RETRY_ENDPOINT,
+      serviceKey: RETRY_KEY,
+      retryBudget: budget,
+      fetchImpl: async () => {
+        const step = script[Math.min(calls, script.length - 1)];
+        calls += 1;
+        if (step instanceof Error) throw step;
+        return step();
+      },
+      sleepImpl: async (ms) => {
+        sleeps.push(ms);
+        now += ms;
+      },
+      randomImpl: () => 0.5,
+      logImpl: (line) => logs.push(line),
+    }),
+    /^Error: Seoul accessibility API request failed: NETWORK_TIMEOUT$/u,
+  );
+  // 1페이지 재시도에서 1,000ms를 소비했으므로 2페이지 첫 timeout 뒤 1,000ms 대기는 예산 1,500ms를 넘어 즉시 fail-closed 중단한다.
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [1_000]);
+  assert.deepEqual(logs, ["Seoul accessibility retry attempt=1/3 kind=NETWORK_TIMEOUT delayMs=1000"]);
+});
+
+test("비재시도 오류(리다이렉트·403·TLS·크기 초과·잘못된 requestTimeoutMs)는 재시도 없이 즉시 fail-closed 실패한다", async () => {
+  // 1) native HTTPS 302 리다이렉트: 따라가지 않고 즉시 실패
+  {
+    const { httpsRequestImpl, requests } = createNativeHttpsMock([
+      nativeJsonStep("", { statusCode: 302, headers: { location: "https://evil.example/leak" } }),
+      nativeJsonStep(),
+    ]);
+    const sleeps = [];
+    await assert.rejects(
+      collectSeoulAccessibility({
+        endpoint: RETRY_ENDPOINT,
+        serviceKey: RETRY_KEY,
+        httpsRequestImpl,
+        sleepImpl: async (ms) => { sleeps.push(ms); },
+        randomImpl: () => 0.5,
+        logImpl: () => {},
+      }),
+      /^Error: Seoul accessibility API HTTP 302$/u,
+    );
+    assert.equal(requests.length, 1);
+    assert.deepEqual(sleeps, []);
+  }
+
+  // 2) native HTTPS 403 권한 오류: 즉시 실패
+  {
+    const { httpsRequestImpl, requests } = createNativeHttpsMock([
+      nativeJsonStep("", { statusCode: 403 }),
+      nativeJsonStep(),
+    ]);
+    const sleeps = [];
+    await assert.rejects(
+      collectSeoulAccessibility({
+        endpoint: RETRY_ENDPOINT,
+        serviceKey: RETRY_KEY,
+        httpsRequestImpl,
+        sleepImpl: async (ms) => { sleeps.push(ms); },
+        randomImpl: () => 0.5,
+        logImpl: () => {},
+      }),
+      /^Error: Seoul accessibility API HTTP 403$/u,
+    );
+    assert.equal(requests.length, 1);
+    assert.deepEqual(sleeps, []);
+  }
+
+  // 3) native HTTPS TLS 인증서 오류: 즉시 NETWORK_TLS 실패
+  {
+    const { httpsRequestImpl, requests } = createNativeHttpsMock([
+      ({ req }) => {
+        req.emit("error", Object.assign(new Error("cert mismatch"), { code: "ERR_TLS_CERT_ALTNAME_INVALID" }));
+      },
+      nativeJsonStep(),
+    ]);
+    const sleeps = [];
+    await assert.rejects(
+      collectSeoulAccessibility({
+        endpoint: RETRY_ENDPOINT,
+        serviceKey: RETRY_KEY,
+        httpsRequestImpl,
+        sleepImpl: async (ms) => { sleeps.push(ms); },
+        randomImpl: () => 0.5,
+        logImpl: () => {},
+      }),
+      /^Error: Seoul accessibility API request failed: NETWORK_TLS$/u,
+    );
+    assert.equal(requests.length, 1);
+    assert.deepEqual(sleeps, []);
+  }
+
+  // 4) native HTTPS 본문 크기 상한 초과(Content-Length): 즉시 response invalid 실패
+  {
+    const { httpsRequestImpl, requests } = createNativeHttpsMock([
+      nativeJsonStep(OK_JSON_PAYLOAD, { statusCode: 200, headers: { "content-length": String(16 * 1024 * 1024 + 1) } }),
+      nativeJsonStep(),
+    ]);
+    const sleeps = [];
+    await assert.rejects(
+      collectSeoulAccessibility({
+        endpoint: RETRY_ENDPOINT,
+        serviceKey: RETRY_KEY,
+        httpsRequestImpl,
+        sleepImpl: async (ms) => { sleeps.push(ms); },
+        randomImpl: () => 0.5,
+        logImpl: () => {},
+      }),
+      /^Error: Seoul accessibility API response invalid$/u,
+    );
+    assert.equal(requests.length, 1);
+    assert.deepEqual(sleeps, []);
+  }
+
+  // 5) 잘못된 requestTimeoutMs(0·음수·상한 초과·비정수): 요청 전 즉시 거부
+  for (const requestTimeoutMs of [0, -1, DEFAULT_REQUEST_TIMEOUT_MS + 1, 1.5, "30000"]) {
+    let calls = 0;
+    await assert.rejects(
+      collectSeoulAccessibility({
+        endpoint: RETRY_ENDPOINT,
+        serviceKey: RETRY_KEY,
+        requestTimeoutMs,
+        fetchImpl: async () => { calls += 1; return okPage(); },
+      }),
+      /^Error: Seoul accessibility API response invalid: requestTimeoutMs$/u,
+    );
+    assert.equal(calls, 0);
+  }
+});
+
+test("ABORT_ERR 코드만 가진 오류도 일시 타임아웃(NETWORK_TIMEOUT)으로 분류해 재시도한다", async () => {
+  const abortCodeOnly = Object.assign(new Error("aborted"), { code: "ABORT_ERR" });
+  const result = await collectWithScript([abortCodeOnly, okPage]);
+  assert.equal(result.calls, 2);
+  assert.deepEqual(result.sleeps, [1_000]);
+  assert.deepEqual(result.logs, ["Seoul accessibility retry attempt=1/3 kind=NETWORK_TIMEOUT delayMs=1000"]);
+  assert.equal(result.error, undefined);
+  assert.equal(result.value.rows.length, 1);
 });
