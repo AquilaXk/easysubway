@@ -118,8 +118,8 @@ public class InMemoryTransitMasterRepository implements
 			LocalDate.of(2026, 6, 12),
 			true
 		),
-		// ITX-청춘(경춘선) pilot 정차역 14곳 — Route V2 capacity evidence(#2095)가 검증하는
-		// pilot scope. id·이름·정차 순서는 tools/datapack/sources/itx-cheongchun-source-timetable-20260715152903681.json
+		// ITX-청춘(경춘선) pilot 정차역 14곳 — Journey V3 ITX-청춘 경로 검증용
+		// pilot scope(#2095 도입). id·이름·정차 순서는 tools/datapack/sources/itx-cheongchun-source-timetable-20260715152903681.json
 		// (stationRosters, providerStationId·providerStationName·canonicalStationId·corridorSequence,
 		// 원출처 data.go.kr 열린데이터광장 KRIC API — 같은 소스의
 		// korail-itx-cheongchun-station-sequence-20260713.json officialSourceUrl 참고)에서

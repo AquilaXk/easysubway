@@ -122,8 +122,9 @@ final class RaptorTimetableModels {
 	}
 
 	/**
-	 * Profile-only bounded work accounting. Point and Route V2 scans intentionally do not share
-	 * this state because their scalar workspace has a different correctness contract.
+	 * Profile-only bounded work accounting for Journey V3 {@code DEPART_BETWEEN} queries.
+	 * Journey V3 point-query ({@code DEPART_AT}) scans intentionally do not share this state
+	 * because their scalar workspace has a different correctness contract.
 	 */
 	static final class ProfilePlanningLimitException extends RuntimeException {
 		private final ProfilePlanningLimit limit;

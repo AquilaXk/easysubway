@@ -120,9 +120,10 @@ final class RaptorProfileForwardScan {
 	}
 
 	/**
-	 * Incremental, profile-only multi-label forward scan. A later breakpoint remains in the label
-	 * state while earlier breakpoints add only newly reachable labels, so this is not a repeated
-	 * point-query loop. The scalar ScanWorkspace remains the point/Route V2 implementation.
+	 * Incremental, profile-only multi-label forward scan for Journey V3 {@code DEPART_BETWEEN}
+	 * queries. A later breakpoint remains in the label state while earlier breakpoints add only
+	 * newly reachable labels, so this is not a repeated point-query loop. The scalar
+	 * RaptorScanWorkspace remains the Journey V3 point-query ({@code DEPART_AT}) implementation.
 	 */
 	static final class ProfileMultiLabelForwardScan {
 		private final ScanInput input;
