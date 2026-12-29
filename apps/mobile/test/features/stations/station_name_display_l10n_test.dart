@@ -10,6 +10,7 @@ import 'package:easysubway_mobile/features/stations/presentation/station_realtim
 import 'package:easysubway_mobile/features/stations/presentation/station_recent_search_section.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_timetable_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _localizedApp(Locale locale, Widget child) {
@@ -361,6 +362,222 @@ void main() {
       expect(find.byType(PopupMenuItem<String>), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    for (final (
+          locale,
+          expectedLeft,
+          expectedRight,
+          expectWrappedRight,
+        )
+        in const [
+          (
+            Locale('en'),
+            'To Yeoksam',
+            "To Seoul Nat'l Univ. of Education(Court & Prosecutors’ Office)",
+            true,
+          ),
+          (Locale('zh'), '开往驿三方向', '开往首尔教育大学(法院·检察厅)方向', true),
+          (Locale('ja'), 'ヨッサム方面', 'キョデ方面', false),
+          (Locale('ko'), '역삼 방면', '교대 방면', false),
+        ]) {
+      testWidgets(
+        '${locale.languageCode} 방면 ChoiceChip은 긴 다국어 역명을 줄바꿈해 자르지 않고 짧은 역명은 1줄 중앙 정렬을 유지한다',
+        (tester) async {
+          tester.view.physicalSize = const Size(411, 820);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          final baseDate = DateTime.utc(2026, 8, 10, 15, 0); // 2026-08-11 00:00 KST
+          final timetable = StationTimetable(
+            stationId: 'station-gangnam',
+            lineId: 'seoul-2',
+            dayType: StationTimetableDayType.weekday,
+            directions: [
+              StationTimetableDirection(
+                name: '역삼 방면',
+                nameEn: 'Yeoksam',
+                nameJa: 'ヨッサム',
+                nameZhHans: '驿三',
+                departures: [
+                  StationTimetableDeparture(
+                    directionName: '역삼 방면',
+                    directionNameEn: 'Yeoksam',
+                    directionNameJa: 'ヨッサム',
+                    directionNameZhHans: '驿三',
+                    seconds: 8 * 3600 + 8 * 60,
+                    departureAt: baseDate.add(
+                      const Duration(hours: 8, minutes: 8),
+                    ),
+                    destination: '성수',
+                    destinationEn: 'Seongsu',
+                    destinationJa: 'ソンス',
+                    destinationZhHans: '圣水',
+                  ),
+                ],
+              ),
+              StationTimetableDirection(
+                name: '교대 방면',
+                nameEn:
+                    "Seoul Nat'l Univ. of Education(Court & Prosecutors’ Office)",
+                nameJa: 'キョデ',
+                nameZhHans: '首尔教育大学(法院·检察厅)',
+                departures: [
+                  StationTimetableDeparture(
+                    directionName: '교대 방면',
+                    directionNameEn:
+                        "Seoul Nat'l Univ. of Education(Court & Prosecutors’ Office)",
+                    directionNameJa: 'キョデ',
+                    directionNameZhHans: '首尔教育大学(法院·检察厅)',
+                    seconds: 8 * 3600 + 7 * 60,
+                    departureAt: baseDate.add(
+                      const Duration(hours: 8, minutes: 7),
+                    ),
+                    destination: '신도림',
+                    destinationEn: 'Sindorim',
+                    destinationJa: 'シンドリム',
+                    destinationZhHans: '新道林',
+                  ),
+                ],
+              ),
+            ],
+          );
+
+          await tester.pumpWidget(
+            _localizedApp(
+              locale,
+              StationTimetableScreen(
+                stationId: 'station-gangnam',
+                stationName: '강남',
+                stationNameEn: 'Gangnam',
+                stationNameJa: 'カンナム',
+                stationNameZhHans: '江南',
+                lines: const [
+                  StationSearchLine(
+                    id: 'seoul-2',
+                    name: '수도권 2호선',
+                    nameEn: 'Seoul Subway Line 2',
+                    nameJa: '首都圏2号線',
+                    nameZhHans: '首都圈2号线',
+                    color: '#00A84D',
+                    stationCode: '222',
+                  ),
+                ],
+                repository: _StaticTimetableRepository(timetable),
+                now: DateTime.utc(2026, 8, 10, 23, 5), // 2026-08-11 08:05 KST
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final leftChipFinder = find.byKey(
+            const Key('stationTimetableDirection-역삼 방면'),
+          );
+          final rightChipFinder = find.byKey(
+            const Key('stationTimetableDirection-교대 방면'),
+          );
+          expect(
+            find.descendant(
+              of: leftChipFinder,
+              matching: find.text(expectedLeft),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: rightChipFinder,
+              matching: find.text(expectedRight),
+            ),
+            findsOneWidget,
+          );
+
+          final leftParagraph = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: leftChipFinder,
+              matching: find.byType(RichText),
+            ),
+          );
+          final rightParagraph = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: rightChipFinder,
+              matching: find.byType(RichText),
+            ),
+          );
+
+          for (final paragraph in [leftParagraph, rightParagraph]) {
+            expect(paragraph.maxLines, isNull);
+            expect(paragraph.softWrap, isTrue);
+            expect(paragraph.overflow, TextOverflow.clip);
+            expect(paragraph.didExceedMaxLines, isFalse);
+          }
+
+          final leftBoxes = leftParagraph.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: expectedLeft.length),
+          );
+          final rightBoxes = rightParagraph.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: expectedRight.length),
+          );
+          final leftLineCount = leftBoxes.map((b) => b.top.round()).toSet().length;
+          final rightLineCount =
+              rightBoxes.map((b) => b.top.round()).toSet().length;
+          expect(leftLineCount, 1);
+
+          final leftRect = tester.getRect(leftChipFinder);
+          final rightRect = tester.getRect(rightChipFinder);
+          expect(leftRect.height, greaterThanOrEqualTo(48.0));
+          expect(rightRect.height, greaterThanOrEqualTo(48.0));
+          expect(leftRect.center.dy, closeTo(rightRect.center.dy, 1.0));
+
+          if (expectWrappedRight) {
+            expect(rightLineCount, greaterThan(1));
+            for (var i = 0; i < expectedRight.length; i++) {
+              if (expectedRight[i].trim().isEmpty) {
+                continue;
+              }
+              final glyphBoxes = rightParagraph.getBoxesForSelection(
+                TextSelection(baseOffset: i, extentOffset: i + 1),
+              );
+              expect(glyphBoxes, isNotEmpty, reason: 'glyph[$i]="${expectedRight[i]}"');
+              for (final box in glyphBoxes) {
+                expect(
+                  box.left,
+                  greaterThanOrEqualTo(-0.5),
+                  reason: 'glyph[$i]="${expectedRight[i]}" left',
+                );
+                expect(
+                  box.right,
+                  lessThanOrEqualTo(rightParagraph.size.width + 0.5),
+                  reason: 'glyph[$i]="${expectedRight[i]}" right',
+                );
+                expect(
+                  box.bottom,
+                  lessThanOrEqualTo(rightParagraph.size.height + 0.5),
+                  reason: 'glyph[$i]="${expectedRight[i]}" bottom',
+                );
+              }
+            }
+            expect(rightRect.height, greaterThan(48.0));
+
+            // 단일 방면 필터 전환 후에도 긴 방면명이 잘리지 않고 선택 상태를 유지한다.
+            await tester.tap(rightChipFinder);
+            await tester.pumpAndSettle();
+            expect(tester.widget<ChoiceChip>(rightChipFinder).selected, isTrue);
+            final singleParagraph = tester.renderObject<RenderParagraph>(
+              find.descendant(
+                of: rightChipFinder,
+                matching: find.byType(RichText),
+              ),
+            );
+            expect(singleParagraph.didExceedMaxLines, isFalse);
+          } else {
+            expect(rightLineCount, 1);
+            expect(leftRect.height, closeTo(48.0, 0.5));
+            expect(rightRect.height, closeTo(48.0, 0.5));
+          }
+
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 
   group('StationRealtimeSummary·DriftStationRepository 다국어 표시', () {

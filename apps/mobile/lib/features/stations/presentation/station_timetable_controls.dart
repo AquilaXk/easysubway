@@ -396,20 +396,39 @@ extension _StationTimetableControls on _StationTimetableScreenState {
             alignment: Alignment.center,
             widthFactor: 1.0,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Text(
-                displayName,
-                textAlign: TextAlign.center,
-                softWrap: true,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: isSelected
-                      ? EasySubwayFontWeight.emphasis
-                      : EasySubwayFontWeight.regular,
-                  color: isSelected
-                      ? EasySubwayPalette.of(context).text
-                      : EasySubwayPalette.of(context).secondaryText,
-                ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: EasySubwaySpacing.xs,
+                vertical: EasySubwaySpacing.sm,
+              ),
+              child: Builder(
+                builder: (labelContext) {
+                  // ChoiceChip(RawChip)은 label을 DefaultTextStyle(maxLines: 1,
+                  // softWrap: false, overflow: fade)로 감싼다. 줄 수 제한을
+                  // 풀어 긴 다국어 방면명이 잘리지 않고 자연 줄바꿈되게 한다.
+                  final parentStyle = DefaultTextStyle.of(labelContext);
+                  return DefaultTextStyle(
+                    style: parentStyle.style,
+                    textAlign: TextAlign.center,
+                    softWrap: true,
+                    overflow: TextOverflow.clip,
+                    textWidthBasis: parentStyle.textWidthBasis,
+                    textHeightBehavior: parentStyle.textHeightBehavior,
+                    child: Text(
+                      displayName,
+                      textAlign: TextAlign.center,
+                      softWrap: true,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: isSelected
+                            ? EasySubwayFontWeight.emphasis
+                            : EasySubwayFontWeight.regular,
+                        color: isSelected
+                            ? EasySubwayPalette.of(context).text
+                            : EasySubwayPalette.of(context).secondaryText,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
