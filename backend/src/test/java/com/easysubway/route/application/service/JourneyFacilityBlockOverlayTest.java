@@ -333,6 +333,67 @@ class JourneyFacilityBlockOverlayTest {
 		assertThat(nullOutCapture.internalOutOfServiceFacilityIds()).isEmpty();
 	}
 
+	@Test
+	void emitsTransferElevatorOutageAdvisoryPerItineraryTransferLegs() {
+		com.easysubway.journey.bundle.RouteBundleFacilityCatalog catalog =
+			new com.easysubway.journey.bundle.RouteBundleFacilityCatalog() {
+				@Override public List<Facility> smrtElevatorFacilities() { return List.of(); }
+				@Override
+				public List<String> elevatorFacilityIdsForStation(String stationId) {
+					return switch (stationId) {
+						case "origin" -> List.of("elev-origin-1");
+						case "transfer-broken" -> List.of("elev-transfer-1");
+						case "transfer-healthy" -> List.of("elev-transfer-ok");
+						case "transfer-out-to" -> List.of("elev-transfer-out-to");
+						case "destination" -> List.of("elev-dest-1");
+						default -> List.of();
+					};
+				}
+			};
+		var transferBrokenLeg = new RouteTimetableRaptorPlanner.JourneyAccessProjection(
+			RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER,
+			"transfer-broken", "transfer-broken", 120, 100, false, true, "VERIFIED",
+			"IN_STATION", null, null, false);
+		var transferHealthyLeg = new RouteTimetableRaptorPlanner.JourneyAccessProjection(
+			RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER,
+			"transfer-healthy", "transfer-healthy", 120, 100, false, true, "VERIFIED",
+			"IN_STATION", null, null, false);
+		var outOfStationTransferLeg = new RouteTimetableRaptorPlanner.JourneyAccessProjection(
+			RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER,
+			"transfer-healthy", "transfer-out-to", 240, 200, false, true, "VERIFIED",
+			"OUT_OF_STATION", false, 30, false);
+
+		// 1) Transfer station outage only -> emits TRANSFER_ELEVATOR_OUT_OF_SERVICE on broken transfer, empty on healthy
+		var transferFeedOut = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.APPLIED,
+			Set.of("elev-transfer-1"), Set.of());
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", List.of(transferBrokenLeg), transferFeedOut))
+			.containsExactly("TRANSFER_ELEVATOR_OUT_OF_SERVICE");
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", List.of(transferHealthyLeg), transferFeedOut))
+			.isEmpty();
+
+		// 2) Out-of-station transfer with outage on toStationId -> emits TRANSFER_ELEVATOR_OUT_OF_SERVICE
+		var outOfStationOut = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.UNOBSERVED,
+			Set.of(), Set.of("elev-transfer-out-to"));
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", List.of(outOfStationTransferLeg), outOfStationOut))
+			.containsExactly("TRANSFER_ELEVATOR_OUT_OF_SERVICE");
+
+		// 3) Origin + transfer + destination all out -> deterministic order
+		var allOut = new JourneyFacilityBlockOverlay.Capture(
+			RaptorRealtimeOverlay.empty(), JourneyAlternatives.FacilityStatus.APPLIED,
+			Set.of("elev-origin-1", "elev-transfer-1", "elev-dest-1"), Set.of());
+		assertThat(JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+			catalog, "origin", "destination", List.of(transferBrokenLeg), allOut))
+			.containsExactly(
+				"ORIGIN_ELEVATOR_OUT_OF_SERVICE",
+				"TRANSFER_ELEVATOR_OUT_OF_SERVICE",
+				"DESTINATION_ELEVATOR_OUT_OF_SERVICE");
+	}
+
 	private static RouteTimetable sampleTimetableWithTwoTransfers() {
 		var calendar = new ServiceCalendar(
 			"daily", true, true, true, true, true, true, true,

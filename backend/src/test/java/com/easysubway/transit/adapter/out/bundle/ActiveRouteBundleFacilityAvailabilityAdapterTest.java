@@ -200,10 +200,12 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 		var normalResult = raptor.plan(stepFreeRequest, snapshot, DEPARTURE, null, new JourneyRequestMeasurement(REQUEST_ID));
 		assertThat(normalResult.stairFreeAlternative().facilityStatus()).isEqualTo(JourneyAlternatives.FacilityStatus.APPLIED);
 		assertThat(normalResult.candidates()).singleElement()
-			.satisfies(candidate -> assertThat(candidate.plannedArrivalTime())
-				.isEqualTo(Instant.parse("2026-08-12T01:25:00Z")));
+			.satisfies(candidate -> {
+				assertThat(candidate.plannedArrivalTime()).isEqualTo(Instant.parse("2026-08-12T01:25:00Z"));
+				assertThat(candidate.accessibility().reasonCodes()).containsExactly("ACCESSIBILITY_VERIFIED");
+			});
 
-		// 2) 서울교통공사 피드 OUT_OF_SERVICE -> 빠른 엘리베이터 차단, 대체 엘리베이터(240s + 180s slack -> 10:17)로 10:20 열차 -> 10:30 도착
+		// 2) 서울교통공사 피드 OUT_OF_SERVICE -> 빠른 엘리베이터 차단, 대체 엘리베이터(240s + 180s slack -> 10:17)로 10:20 열차 -> 10:30 도착 + 환승역 고장 안내
 		adapter.invalidateCache();
 		when(statusStore.loadStatuses()).thenReturn(List.of(
 			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
@@ -213,8 +215,11 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 		var detourResult = raptor.plan(stepFreeRequest, snapshot, DEPARTURE, null, new JourneyRequestMeasurement(REQUEST_ID));
 		assertThat(detourResult.stairFreeAlternative().facilityStatus()).isEqualTo(JourneyAlternatives.FacilityStatus.APPLIED);
 		assertThat(detourResult.candidates()).singleElement()
-			.satisfies(candidate -> assertThat(candidate.plannedArrivalTime())
-				.isEqualTo(Instant.parse("2026-08-12T01:30:00Z")));
+			.satisfies(candidate -> {
+				assertThat(candidate.plannedArrivalTime()).isEqualTo(Instant.parse("2026-08-12T01:30:00Z"));
+				assertThat(candidate.accessibility().reasonCodes())
+					.containsExactly("ACCESSIBILITY_VERIFIED", "TRANSFER_ELEVATOR_OUT_OF_SERVICE");
+			});
 
 		// 3) 관리자 확인(ADMIN_VERIFIED) OUT_OF_SERVICE까지 겹치면 무단차 경로 없음(REQUIRE_STEP_FREE 빈 후보, STANDARD는 NOT_FOUND + APPLIED)
 		adapter.invalidateCache();
@@ -296,6 +301,103 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 		assertThatThrownBy(() -> profile.plan(departBetween, captured, null, limits))
 			.isInstanceOf(FacilityStatusUnavailableException.class)
 			.hasMessageContaining("FACILITY_STATUS_UNAVAILABLE");
+	}
+
+	@Test
+	void emitsTransferElevatorOutageAdvisoryWhenTransferEdgesLackFacilityIdAcrossPointViaAndProfile() throws Exception {
+		// 실제 전국 번들(network_edges.facility_id == null)과 동일한 조건에서 환승역 고장이 모든 검색 경로에 반영되는지 검증한다.
+		RaptorRouteBundleRuntimeView runtime = compileRealBundle(false);
+		var clock = new MutableClock(DEPARTURE);
+		var registry = activatedRegistry(clock, runtime);
+		var statusStore = mock(FacilityOperationalStatusStore.class);
+		Instant heartbeat = DEPARTURE.minusSeconds(15);
+		when(statusStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
+			.thenReturn(Optional.of(heartbeat));
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat)));
+
+		var adapter = new ActiveRouteBundleFacilityAvailabilityAdapter(registry, statusStore);
+		var view = adapter.currentView();
+		assertThat(view.blockedPathwayEdgeIds()).isEmpty();
+		assertThat(view.outOfServiceFacilityIds()).containsExactly(FAST_ELEVATOR_ID);
+
+		var raptor = new JourneyRaptorAdapter(ScanWorkspacePool.shared(), adapter, true, clock);
+		var profile = new JourneyProfileRaptorAdapter(ScanWorkspacePool.shared(), adapter, true, clock);
+		var captured = snapshot(runtime);
+		var limits = profilePolicy().profilePlanningLimits();
+
+		// 1) Point 검색 (station-a -> station-b 환승 -> station-c)
+		var pointRequest = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRequest.Departure.Scheduled(DEPARTURE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE,
+			JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			2, 1, () -> false);
+		var pointResult = raptor.plan(pointRequest, captured, DEPARTURE, null, new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(pointResult.candidates()).singleElement().satisfies(candidate ->
+			assertThat(candidate.accessibility().reasonCodes())
+				.containsExactly("ACCESSIBILITY_VERIFIED", "TRANSFER_ELEVATOR_OUT_OF_SERVICE"));
+
+		// 2) Via 검색 (station-a -> via station-b -> station-c)
+		var viaRequest = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-c", "station-b",
+			new JourneyRequest.Departure.Scheduled(DEPARTURE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE,
+			JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			2, 1, () -> false);
+		var viaResult = raptor.plan(viaRequest, captured, DEPARTURE, null, new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(viaResult.candidates()).singleElement().satisfies(candidate ->
+			assertThat(candidate.accessibility().reasonCodes())
+				.containsExactly("ACCESSIBILITY_VERIFIED", "TRANSFER_ELEVATOR_OUT_OF_SERVICE"));
+
+		// 3) Profile 검색 (DepartBetween / ArriveBy / LastConnection)
+		List<JourneyRaptorQuery.TemporalQuery> profileModes = List.of(
+			new JourneyRaptorQuery.DepartBetween(DEPARTURE, DEPARTURE.plusSeconds(60)),
+			new JourneyRaptorQuery.ArriveBy(DEPARTURE, Instant.parse("2026-08-12T01:40:00Z")),
+			new JourneyRaptorQuery.LastConnection(java.time.LocalDate.of(2026, 8, 12)));
+		for (var mode : profileModes) {
+			var planned = (JourneyProfileRaptorPort.PlanningResult.Planned)
+				profile.plan(profileQuery(mode, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE), captured, null, limits);
+			List<JourneyProfileRaptorPort.Itinerary> itineraries = switch (planned.temporalPlan()) {
+				case JourneyProfileRaptorPort.DepartureWindowPlan d ->
+					d.points().stream().flatMap(point -> point.itineraries().stream()).toList();
+				case JourneyProfileRaptorPort.ArriveByPlan a ->
+					((JourneyProfileRaptorPort.ReversePlan.Found) a.result()).itineraries();
+				case JourneyProfileRaptorPort.LastConnectionPlan l ->
+					((JourneyProfileRaptorPort.ReversePlan.Found) l.result()).itineraries();
+			};
+			assertThat(itineraries).isNotEmpty().allSatisfy(itinerary ->
+				assertThat(itinerary.additionalAccessibilityReasonCodes())
+					.containsExactly("TRANSFER_ELEVATOR_OUT_OF_SERVICE"));
+		}
+
+		// 4) 직통(환승 없음: station-a -> station-b)에서는 환승 고장이 아니라 도착역 고장 코드만 나온다.
+		var directRequest = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-b",
+			new JourneyRequest.Departure.Scheduled(DEPARTURE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE,
+			JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			0, 1, () -> false);
+		var directResult = raptor.plan(directRequest, captured, DEPARTURE, null, new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(directResult.candidates()).singleElement().satisfies(candidate ->
+			assertThat(candidate.accessibility().reasonCodes())
+				.containsExactly("ACCESSIBILITY_VERIFIED", "DESTINATION_ELEVATOR_OUT_OF_SERVICE"));
+
+		// 5) 복구 시(OPERATING) 환승역 고장 코드가 즉시 사라진다.
+		adapter.invalidateCache();
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OPERATING,
+				FacilityStatusSource.SEOUL_METRO_FEED, "M", heartbeat, heartbeat)));
+		var recoveredResult = raptor.plan(pointRequest, captured, DEPARTURE, null, new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(recoveredResult.candidates()).singleElement().satisfies(candidate ->
+			assertThat(candidate.accessibility().reasonCodes()).containsExactly("ACCESSIBILITY_VERIFIED"));
 	}
 
 	private static List<Instant> profileArrivals(JourneyProfileRaptorPort.PlanningResult result) {
@@ -636,21 +738,27 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 	}
 
 	private RaptorRouteBundleRuntimeView compileRealBundle() throws Exception {
+		return compileRealBundle(true);
+	}
+
+	private RaptorRouteBundleRuntimeView compileRealBundle(boolean linkFacilityIdsOnEdges) throws Exception {
 		List<BundleEdge> edges = List.of(
 			new BundleEdge("entry-a", "station-a", "station-a:line-1:platform-a", 60, 60, "ENTRY", "", "SUBWAY",
-				0, "STEP_FREE", ENTRY_ELEVATOR_ID),
+				0, "STEP_FREE", linkFacilityIdsOnEdges ? ENTRY_ELEVATOR_ID : null),
 			new BundleEdge("ride-a-b", "station-a:line-1:platform-a", "station-b:line-1:platform-b", 600, 1000,
 				"RIDE", "LOCAL", "SUBWAY", 0, "STEP_FREE", null),
 			new BundleEdge("transfer-fast-elev", "station-b:line-1:platform-b", "station-b:line-2:platform-b",
-				60, 60, "IN_STATION_TRANSFER", "", "SUBWAY", 0, "STEP_FREE", FAST_ELEVATOR_ID),
+				60, 60, "IN_STATION_TRANSFER", "", "SUBWAY", 0, "STEP_FREE",
+				linkFacilityIdsOnEdges ? FAST_ELEVATOR_ID : null),
 			new BundleEdge("transfer-alt-elev", "station-b:line-1:platform-b", "station-b:line-2:platform-b",
-				240, 300, "IN_STATION_TRANSFER", "", "SUBWAY", 0, "STEP_FREE", ALT_ELEVATOR_ID),
+				240, 300, "IN_STATION_TRANSFER", "", "SUBWAY", 0, "STEP_FREE",
+				linkFacilityIdsOnEdges ? ALT_ELEVATOR_ID : null),
 			new BundleEdge("transfer-stairs", "station-b:line-1:platform-b", "station-b:line-2:platform-b",
 				180, 225, "IN_STATION_TRANSFER", "", "SUBWAY", 1, "STAIR_ONLY", null),
 			new BundleEdge("ride-b-c", "station-b:line-2:platform-b", "station-c:line-2:platform-c", 600, 1000,
 				"RIDE", "LOCAL", "SUBWAY", 0, "STEP_FREE", null),
 			new BundleEdge("exit-c", "station-c:line-2:platform-c", "station-c", 60, 60, "EXIT", "", "SUBWAY",
-				0, "STEP_FREE", EXIT_ELEVATOR_ID));
+				0, "STEP_FREE", linkFacilityIdsOnEdges ? EXIT_ELEVATOR_ID : null));
 
 		byte[] topology = sqlite("topology", connection -> {
 			common(connection);

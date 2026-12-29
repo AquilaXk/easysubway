@@ -141,22 +141,75 @@ final class JourneyFacilityBlockOverlay {
 		String destinationStationId,
 		Capture capture
 	) {
-		boolean originAlert = evaluateStationElevatorAccess(catalog, originStationId, capture)
-			== StationElevatorAccess.OUT_OF_SERVICE_ALERT;
-		boolean destinationAlert = evaluateStationElevatorAccess(catalog, destinationStationId, capture)
-			== StationElevatorAccess.OUT_OF_SERVICE_ALERT;
-		if (!originAlert && !destinationAlert) {
+		return stationElevatorAdvisories(catalog, originStationId, destinationStationId, List.of(), capture);
+	}
+
+	/**
+	 * 출발·환승·도착역 엘리베이터 고장 시 여정별 {@code accessibility.reasonCodes}에 부착할 안내 코드를 만든다.
+	 * 고장 시설이 전혀 없으면 O(1) 빈 목록으로 즉시 반환해 핫패스 할당을 피한다.
+	 */
+	static List<String> stationElevatorAdvisories(
+		RouteBundleFacilityCatalog catalog,
+		String originStationId,
+		String destinationStationId,
+		List<? extends RouteTimetableRaptorPlanner.JourneyLegProjection> legs,
+		Capture capture
+	) {
+		Objects.requireNonNull(catalog, "catalog");
+		Objects.requireNonNull(capture, "capture");
+		if (!hasAnyOutOfService(capture)) {
 			return List.of();
 		}
-		if (originAlert && destinationAlert) {
-			return List.of(
-				JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE,
-				JourneyCandidate.Accessibility.REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE
-			);
+		boolean originAlert = evaluateStationElevatorAccess(catalog, originStationId, capture)
+			== StationElevatorAccess.OUT_OF_SERVICE_ALERT;
+		boolean transferAlert = hasTransferStationElevatorOutage(catalog, legs, capture);
+		boolean destinationAlert = evaluateStationElevatorAccess(catalog, destinationStationId, capture)
+			== StationElevatorAccess.OUT_OF_SERVICE_ALERT;
+		if (!originAlert && !transferAlert && !destinationAlert) {
+			return List.of();
 		}
-		return List.of(originAlert
-			? JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE
-			: JourneyCandidate.Accessibility.REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE);
+		List<String> advisories = new java.util.ArrayList<>(3);
+		if (originAlert) {
+			advisories.add(JourneyCandidate.Accessibility.REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE);
+		}
+		if (transferAlert) {
+			advisories.add(JourneyCandidate.Accessibility.REASON_TRANSFER_ELEVATOR_OUT_OF_SERVICE);
+		}
+		if (destinationAlert) {
+			advisories.add(JourneyCandidate.Accessibility.REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE);
+		}
+		return List.copyOf(advisories);
+	}
+
+	private static boolean hasAnyOutOfService(Capture capture) {
+		boolean feedHasOut = capture.status() == JourneyAlternatives.FacilityStatus.APPLIED
+			&& !capture.outOfServiceFacilityIds().isEmpty();
+		return feedHasOut || !capture.internalOutOfServiceFacilityIds().isEmpty();
+	}
+
+	private static boolean hasTransferStationElevatorOutage(
+		RouteBundleFacilityCatalog catalog,
+		List<? extends RouteTimetableRaptorPlanner.JourneyLegProjection> legs,
+		Capture capture
+	) {
+		if (legs == null || legs.isEmpty()) {
+			return false;
+		}
+		for (RouteTimetableRaptorPlanner.JourneyLegProjection leg : legs) {
+			if (leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection access
+				&& access.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER) {
+				if (evaluateStationElevatorAccess(catalog, access.fromStationId(), capture)
+					== StationElevatorAccess.OUT_OF_SERVICE_ALERT) {
+					return true;
+				}
+				if (!access.toStationId().equals(access.fromStationId())
+					&& evaluateStationElevatorAccess(catalog, access.toStationId(), capture)
+					== StationElevatorAccess.OUT_OF_SERVICE_ALERT) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private static Set<String> nonNullSet(Set<String> values) {

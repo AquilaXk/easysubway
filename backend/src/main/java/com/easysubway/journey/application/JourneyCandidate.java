@@ -137,6 +137,7 @@ public record JourneyCandidate(
 		public static final String REASON_STAIRS_INCLUDED = "ACCESSIBILITY_STAIRS_INCLUDED";
 		public static final String REASON_UNDETERMINED = "ACCESSIBILITY_UNDETERMINED";
 		public static final String REASON_ORIGIN_ELEVATOR_OUT_OF_SERVICE = "ORIGIN_ELEVATOR_OUT_OF_SERVICE";
+		public static final String REASON_TRANSFER_ELEVATOR_OUT_OF_SERVICE = "TRANSFER_ELEVATOR_OUT_OF_SERVICE";
 		public static final String REASON_DESTINATION_ELEVATOR_OUT_OF_SERVICE = "DESTINATION_ELEVATOR_OUT_OF_SERVICE";
 
 		public Accessibility withAdditionalReasonCodes(List<String> additional) {

@@ -114,13 +114,17 @@ public final class JourneyRaptorAdapter implements JourneyRaptorPort {
 					planned.measurementObservation()));
 		}
 
-		// #469: 결과 구성은 planner가 정했다. 여정마다 대표 묶음을 붙이고 계단 없는 경로 결과를 함께 낸다.
-		List<String> stationAdvisories = JourneyFacilityBlockOverlay.stationElevatorAdvisories(
-			routeRuntime, requiredRequest.originStationId(), requiredRequest.destinationStationId(), facilityCapture);
+		// #469: 결과 구성은 planner가 정했다. 여정마다 대표 묶음과 출발·환승·도착역 엘리베이터 고장 안내를 붙인다.
 		List<JourneyCandidate> candidates = itineraries.stream()
-			.map(itinerary -> JourneyCandidateMapper.toCandidate(
-					requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.fareCatalog(), stationAdvisories)
-				.withAlternativeCategories(JourneyCandidateMapper.ordered(itinerary.alternativeCategories())))
+			.map(itinerary -> {
+				List<String> stationAdvisories = JourneyFacilityBlockOverlay.stationElevatorAdvisories(
+					routeRuntime, requiredRequest.originStationId(), requiredRequest.destinationStationId(),
+					itinerary.legs(), facilityCapture);
+				return JourneyCandidateMapper.toCandidate(
+						requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.fareCatalog(),
+						stationAdvisories)
+					.withAlternativeCategories(JourneyCandidateMapper.ordered(itinerary.alternativeCategories()));
+			})
 			.toList();
 		if (new HashSet<>(candidates.stream().map(JourneyCandidate::journeyId).toList()).size()
 			!= candidates.size()) {
