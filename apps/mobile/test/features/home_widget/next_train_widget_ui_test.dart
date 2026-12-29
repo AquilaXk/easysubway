@@ -38,6 +38,79 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('시간표가 있는 즐겨찾기 역이 없어요.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('선택지 조회 오류가 나도 빈 화면이나 크래시 대신 안내 문구로 폴백한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NextTrainWidgetConfigurationScreen(
+          loadSelections: () async => throw StateError('catalog unavailable'),
+          configure: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('시간표가 있는 즐겨찾기 역이 없어요.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('위젯 구성 실패 시 오류 문구를 표시하고 다시 선택할 수 있게 복구한다', (tester) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NextTrainWidgetConfigurationScreen(
+          loadSelections: () async => const [_selection],
+          configure: (_) async {
+            attempts += 1;
+            if (attempts == 1) {
+              throw StateError('deleted station');
+            }
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('사당'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('위젯을 설정하지 못했어요.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('사당'));
+    await tester.pumpAndSettle();
+
+    expect(attempts, 2);
+    expect(find.text('위젯을 설정하지 못했어요.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('위젯 설정 화면은 200% 글자 배율에서도 오버플로 없이 렌더링된다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 640),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: NextTrainWidgetConfigurationScreen(
+            loadSelections: () async => const [_selection],
+            configure: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('nextTrainWidgetConfigurationAppBar')),
+      findsOneWidget,
+    );
+    expect(find.text('사당'), findsOneWidget);
+    expect(find.text('수도권 4호선'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('configuration 화면 dispose 뒤 load가 끝나도 resource를 한 번 닫는다', (

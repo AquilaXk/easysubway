@@ -89,25 +89,65 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
+        val selectStationFallback = context.getString(R.string.next_train_widget_select_station)
+        val unavailableStatusFallback =
+            context.getString(R.string.next_train_widget_status_unavailable)
+        val pendingIntentFlags = NextTrainWidgetIntentFactory.pendingIntentFlags(
+            sdkInt = Build.VERSION.SDK_INT,
+            flagUpdateCurrent = PendingIntent.FLAG_UPDATE_CURRENT,
+            flagImmutable = PendingIntent.FLAG_IMMUTABLE,
+        )
         appWidgetIds.forEach { widgetId ->
             val prefix = "widget_${widgetId}_"
-            val stationId = widgetData.getString("${prefix}station_id", "").orEmpty()
-            val lineId = widgetData.getString("${prefix}line_id", "").orEmpty()
-            val stationName = widgetData.getString(
-                "widget_${widgetId}_station_name",
-                context.getString(R.string.next_train_widget_select_station),
-            ).orEmpty()
-            val lineName = widgetData.getString("${prefix}line_name", "").orEmpty()
-            val status = widgetData.getString("${prefix}status", "timetableUnavailable").orEmpty()
-            val configured = stationId.isNotBlank() && lineId.isNotBlank()
-            val pendingIntentFlags = NextTrainWidgetIntentFactory.pendingIntentFlags(
-                sdkInt = Build.VERSION.SDK_INT,
-                flagUpdateCurrent = PendingIntent.FLAG_UPDATE_CURRENT,
-                flagImmutable = PendingIntent.FLAG_IMMUTABLE,
+            val renderState = NextTrainWidgetIntentFactory.resolveRenderState(
+                stationId = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}station_id", "")
+                },
+                lineId = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}line_id", "")
+                },
+                stationName = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString(
+                        "widget_${widgetId}_station_name",
+                        selectStationFallback,
+                    )
+                },
+                lineName = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}line_name", "")
+                },
+                direction1 = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}direction_1", "")
+                },
+                departure1 = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}departure_1", "")
+                },
+                direction2 = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}direction_2", "")
+                },
+                departure2 = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}departure_2", "")
+                },
+                status = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}status", "timetableUnavailable")
+                },
+                statusLabel = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString(
+                        "${prefix}status_label",
+                        context.getString(R.string.next_train_widget_status_unavailable),
+                    )
+                },
+                updatedAtIso = NextTrainWidgetIntentFactory.readSafeString {
+                    widgetData.getString("${prefix}updated_at", null)
+                },
+                selectStationFallback = selectStationFallback,
+                unavailableStatusFallback = unavailableStatusFallback,
             )
-            val clickIntent = if (configured) {
+            val clickIntent = if (renderState.configured) {
                 val detailUri = Uri.parse(
-                    NextTrainWidgetIntentFactory.buildStationDetailUriString(stationId, lineId),
+                    NextTrainWidgetIntentFactory.buildStationDetailUriString(
+                        renderState.stationId,
+                        renderState.lineId,
+                    ),
                 )
                 HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, detailUri)
             } else {
@@ -131,38 +171,25 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
                 refreshIntent,
                 pendingIntentFlags,
             )
-            val direction2 = widgetData.getString("${prefix}direction_2", "").orEmpty()
-            val departure2 = widgetData.getString("${prefix}departure_2", "").orEmpty()
             val views = RemoteViews(context.packageName, R.layout.next_train_widget).apply {
-                setTextViewText(R.id.widget_station_name, stationName)
-                setTextViewText(R.id.widget_line_name, lineName)
-                setTextViewText(R.id.widget_direction_1, widgetData.getString("${prefix}direction_1", ""))
-                setTextViewText(R.id.widget_departure_1, widgetData.getString("${prefix}departure_1", ""))
-                setTextViewText(R.id.widget_direction_2, direction2)
-                setTextViewText(R.id.widget_departure_2, departure2)
+                setTextViewText(R.id.widget_station_name, renderState.stationName)
+                setTextViewText(R.id.widget_line_name, renderState.lineName)
+                setTextViewText(R.id.widget_direction_1, renderState.direction1)
+                setTextViewText(R.id.widget_departure_1, renderState.departure1)
+                setTextViewText(R.id.widget_direction_2, renderState.direction2)
+                setTextViewText(R.id.widget_departure_2, renderState.departure2)
                 setViewVisibility(
                     R.id.widget_direction_column_2,
-                    if (direction2.isBlank()) View.GONE else View.VISIBLE,
+                    if (renderState.showDirection2) View.VISIBLE else View.GONE,
                 )
-                val rawStatusLabel = widgetData.getString(
-                    "${prefix}status_label",
-                    context.getString(R.string.next_train_widget_status_unavailable),
-                ).orEmpty()
-                val updatedAt = widgetData.getString("${prefix}updated_at", null)
-                setTextViewText(
-                    R.id.widget_status,
-                    NextTrainWidgetIntentFactory.formatStatusWithUpdatedAt(
-                        statusLabel = rawStatusLabel,
-                        updatedAtIso = updatedAt,
-                    ),
-                )
+                setTextViewText(R.id.widget_status, renderState.statusText)
                 setViewVisibility(
                     R.id.widget_departures,
-                    if (status == "timetableUnavailable") View.GONE else View.VISIBLE,
+                    if (renderState.showDepartures) View.VISIBLE else View.GONE,
                 )
                 setViewVisibility(
                     R.id.widget_refresh_button,
-                    if (configured) View.VISIBLE else View.GONE,
+                    if (renderState.showRefreshButton) View.VISIBLE else View.GONE,
                 )
                 setOnClickPendingIntent(R.id.widget_refresh_button, refreshPendingIntent)
                 setOnClickPendingIntent(R.id.widget_container, clickIntent)

@@ -311,6 +311,104 @@ void main() {
       ]);
     },
   );
+
+  test('데이터팩 갱신으로 역-노선 연결이 사라지면 서버 호출 없이 unavailable 폴백한다', () async {
+    final fake = _RecordingServerTimetableFake(
+      timetable: _serverTimetable(
+        stationId: 'station-sadang',
+        lineId: 'seoul-9',
+        departureAt: DateTime.utc(2026, 8, 11, 1),
+      ),
+    );
+    final serverRepository = NextTrainWidgetRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+      timetableRepository: fake,
+    );
+
+    final data = await serverRepository.load(
+      const WidgetStationSelection(
+        stationId: 'station-sadang',
+        lineId: 'seoul-9',
+        stationName: '사당',
+        lineName: '수도권 9호선',
+      ),
+      DateTime.utc(2026, 8, 11),
+    );
+
+    expect(data.status, NextTrainWidgetStatus.timetableUnavailable);
+    expect(data.directions, isEmpty);
+    expect(fake.nextRequests, 0);
+  });
+
+  test('모든 출발 시각이 만료(과거)면 unavailable로 폴백하고 선행 만료 뒤 예정 열차는 선택한다', () async {
+    final now = DateTime.utc(2026, 8, 11, 10, 0);
+    final allExpiredRepository = NextTrainWidgetRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+      timetableRepository: _RecordingServerTimetableFake(
+        timetable: StationTimetable(
+          stationId: 'station-sadang',
+          lineId: 'seoul-4',
+          dayType: StationTimetableDayType.weekday,
+          directions: [
+            StationTimetableDirection(
+              name: '상록수 방면',
+              departures: [
+                StationTimetableDeparture(
+                  directionName: '상록수 방면',
+                  seconds: 35700,
+                  departureAt: now.subtract(const Duration(minutes: 5)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final expiredData = await allExpiredRepository.load(_sadangLine4, now);
+    expect(expiredData.status, NextTrainWidgetStatus.timetableUnavailable);
+    expect(expiredData.directions, isEmpty);
+
+    final mixedRepository = NextTrainWidgetRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+      timetableRepository: _RecordingServerTimetableFake(
+        timetable: StationTimetable(
+          stationId: 'station-sadang',
+          lineId: 'seoul-4',
+          dayType: StationTimetableDayType.weekday,
+          directions: [
+            StationTimetableDirection(
+              name: '상록수 방면',
+              departures: [
+                const StationTimetableDeparture(
+                  directionName: '상록수 방면',
+                  seconds: 35600,
+                ),
+                StationTimetableDeparture(
+                  directionName: '상록수 방면',
+                  seconds: 35940,
+                  departureAt: now.subtract(const Duration(minutes: 1)),
+                ),
+                StationTimetableDeparture(
+                  directionName: '상록수 방면',
+                  seconds: 36300,
+                  departureAt: now.add(const Duration(minutes: 5)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final mixedData = await mixedRepository.load(_sadangLine4, now);
+    expect(mixedData.status, NextTrainWidgetStatus.available);
+    expect(mixedData.directions.map((d) => d.name), ['상록수 방면']);
+    expect(mixedData.directions.single.departureLabel, '19:05');
+  });
 }
 
 const _sadangLine4 = WidgetStationSelection(

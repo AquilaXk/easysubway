@@ -243,11 +243,33 @@ void main() {
         'timetableUnavailable',
       ]);
       final providerSource = _read('$kotlinBase/NextTrainWidgetProvider.kt');
+      final factorySource = _read(
+        '$kotlinBase/NextTrainWidgetIntentFactory.kt',
+      );
       expect(
         providerSource,
         contains('getString("\${prefix}status", "timetableUnavailable")'),
       );
-      expect(providerSource, contains('status == "timetableUnavailable"'));
+      expect(
+        providerSource,
+        contains('NextTrainWidgetIntentFactory.resolveRenderState('),
+      );
+      expect(
+        providerSource,
+        contains('NextTrainWidgetIntentFactory.readSafeString'),
+      );
+      expect(
+        factorySource,
+        contains('const val STATUS_AVAILABLE = "available"'),
+      );
+      expect(
+        factorySource,
+        contains('const val STATUS_UNAVAILABLE = "timetableUnavailable"'),
+      );
+      expect(factorySource, contains('const val SNAPSHOT_MAX_AGE_MINUTES ='));
+      expect(factorySource, contains('catch (_: ClassCastException)'));
+      expect(factorySource, contains('DeepLinkValidator.isValidIdentifier('));
+      expect(factorySource, contains('isSnapshotExpired('));
     });
   });
 

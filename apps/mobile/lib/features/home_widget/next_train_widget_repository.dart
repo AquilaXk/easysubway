@@ -184,6 +184,18 @@ class NextTrainWidgetRepository {
               lineNameJa: selection.lineNameJa,
               lineNameZhHans: selection.lineNameZhHans,
             );
+      final hasStationLine = await catalogDatabase
+          .customSelect(
+            'SELECT 1 FROM station_lines WHERE station_id = ? AND line_id = ? LIMIT 1',
+            variables: [
+              Variable.withString(canonicalSelection.stationId),
+              Variable.withString(canonicalSelection.lineId),
+            ],
+          )
+          .getSingleOrNull();
+      if (hasStationLine == null) {
+        return NextTrainWidgetData.unavailable(canonicalSelection, now, labels);
+      }
       final timetable = await timetableRepository.loadNextStationTimetable(
         stationId: canonicalSelection.stationId,
         lineId: canonicalSelection.lineId,
@@ -191,13 +203,19 @@ class NextTrainWidgetRepository {
       );
       final directions = <NextTrainDirection>[];
       for (final direction in timetable.directions) {
-        if (direction.departures.isEmpty) continue;
-        final departureAt = direction.departures.first.departureAt;
-        if (departureAt == null || departureAt.isBefore(now)) continue;
+        DateTime? nextDepartureAt;
+        for (final departure in direction.departures) {
+          final candidate = departure.departureAt;
+          if (candidate != null && !candidate.isBefore(now)) {
+            nextDepartureAt = candidate;
+            break;
+          }
+        }
+        if (nextDepartureAt == null) continue;
         directions.add(
           NextTrainDirection(
             name: direction.localizedNameOf(labels),
-            departureAt: departureAt,
+            departureAt: nextDepartureAt,
           ),
         );
       }
