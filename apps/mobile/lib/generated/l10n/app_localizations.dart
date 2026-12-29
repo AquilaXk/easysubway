@@ -1505,6 +1505,30 @@ abstract class AppLocalizations {
   /// **'찾은 경로는 모두 환승할 때 계단을 지나요.'**
   String get journeyStairFreeUnavailableBody;
 
+  /// No description provided for @journeyElevatorOutageOriginTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발역 엘리베이터 점검 중이에요'**
+  String get journeyElevatorOutageOriginTitle;
+
+  /// No description provided for @journeyElevatorOutageDestinationTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'도착역 엘리베이터 점검 중이에요'**
+  String get journeyElevatorOutageDestinationTitle;
+
+  /// No description provided for @journeyElevatorOutageBothTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발·도착역 엘리베이터 점검 중이에요'**
+  String get journeyElevatorOutageBothTitle;
+
+  /// No description provided for @journeyElevatorOutageBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.'**
+  String get journeyElevatorOutageBody;
+
   /// No description provided for @journeyFailureDefault.
   ///
   /// In ko, this message translates to:

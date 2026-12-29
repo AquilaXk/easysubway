@@ -10,6 +10,7 @@ import '../../../../core/l10n/l10n.dart';
 import '../../../../core/ui/app_svg_icon.dart';
 import '../../../../core/ui/line_mark.dart';
 import '../../../../core/ui/subway_badge.dart';
+import '../../../../core/ui/word_joiner_text.dart';
 import '../../../../design_tokens.dart';
 import '../../../stations/domain/station_line.dart';
 import 'journey_last_train_warning.dart';

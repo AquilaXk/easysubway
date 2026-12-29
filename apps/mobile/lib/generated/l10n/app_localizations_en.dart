@@ -858,6 +858,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Every route found uses stairs during a transfer.';
 
   @override
+  String get journeyElevatorOutageOriginTitle =>
+      'Origin station elevator out of service';
+
+  @override
+  String get journeyElevatorOutageDestinationTitle =>
+      'Destination station elevator out of service';
+
+  @override
+  String get journeyElevatorOutageBothTitle =>
+      'Origin and destination elevators out of service';
+
+  @override
+  String get journeyElevatorOutageBody =>
+      'Check station details for alternate exits and elevator status before you go.';
+
+  @override
   String get journeyFailureDefault =>
       'Couldn\'t find a route. Please try again in a moment.';
 

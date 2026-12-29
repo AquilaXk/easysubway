@@ -836,6 +836,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journeyStairFreeUnavailableBody => '찾은 경로는 모두 환승할 때 계단을 지나요.';
 
   @override
+  String get journeyElevatorOutageOriginTitle => '출발역 엘리베이터 점검 중이에요';
+
+  @override
+  String get journeyElevatorOutageDestinationTitle => '도착역 엘리베이터 점검 중이에요';
+
+  @override
+  String get journeyElevatorOutageBothTitle => '출발·도착역 엘리베이터 점검 중이에요';
+
+  @override
+  String get journeyElevatorOutageBody => '출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.';
+
+  @override
   String get journeyFailureDefault => '경로를 찾지 못했어요. 잠시 후 다시 시도해 주세요.';
 
   @override

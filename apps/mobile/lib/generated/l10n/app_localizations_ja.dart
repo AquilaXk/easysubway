@@ -837,6 +837,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get journeyStairFreeUnavailableBody => '見つかった経路はすべて乗り換え時に階段を通ります。';
 
   @override
+  String get journeyElevatorOutageOriginTitle => '出発駅のエレベーターが点検中です';
+
+  @override
+  String get journeyElevatorOutageDestinationTitle => '到着駅のエレベーターが点検中です';
+
+  @override
+  String get journeyElevatorOutageBothTitle => '出発・到着駅のエレベーターが点検中です';
+
+  @override
+  String get journeyElevatorOutageBody => '出発前に駅詳細で別の出口や昇降機の稼働状況をご確認ください。';
+
+  @override
   String get journeyFailureDefault => '経路が見つかりませんでした。しばらくしてから再試行してください。';
 
   @override

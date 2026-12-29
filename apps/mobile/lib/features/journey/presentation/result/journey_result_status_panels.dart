@@ -210,6 +210,79 @@ class JourneyLastTrainImminentBanner extends StatelessWidget {
   }
 }
 
+/// 출발·도착역 실시간 엘리베이터 고장 안내 배너.
+class JourneyElevatorOutageBanner extends StatelessWidget {
+  const JourneyElevatorOutageBanner({required this.notice, super.key});
+
+  final JourneyElevatorOutageNotice notice;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final accent = colors.statusWarningContent;
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleLineHeight = scaler.scale(14) * 1.3;
+    return Semantics(
+      container: true,
+      label: notice.semanticsLabel,
+      child: ExcludeSemantics(
+        child: Container(
+          key: Key('journey-elevator-outage-${notice.scope.name}'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: ShapeDecoration(
+            color: colors.statusWarningSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+              side: BorderSide(color: accent),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: titleLineHeight,
+                child: Center(
+                  child: AppSvgIcon.tabler(
+                    'alert-triangle',
+                    size: 18,
+                    color: accent,
+                  ),
+                ),
+              ),
+              const SizedBox(width: EasySubwaySpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      keepWordsWholeIfSpaced(notice.title),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        color: accent,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      keepWordsWholeIfSpaced(notice.body),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colors.ink,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 경로 후보 위의 계단 상태 안내(#441). 안내마다 한 덩어리로 읽힌다.
 class JourneyStairStatusNotices extends StatelessWidget {
   const JourneyStairStatusNotices({required this.notices, super.key});

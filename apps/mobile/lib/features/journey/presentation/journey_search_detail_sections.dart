@@ -122,6 +122,12 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
             responseServiceDate: response.serviceDate.toString(),
             l10n: context.l10n,
           );
+    final elevatorOutageNotice = snapshot == null
+        ? null
+        : journeyElevatorOutageNotice(
+            snapshot.journey.accessibility.reasonCodes,
+            l10n: context.l10n,
+          );
     final stairNotices = journeyStairStatusNotices(
       response.stairFreeAlternative,
       l10n: context.l10n,
@@ -133,6 +139,14 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
           child: JourneyLastTrainImminentBanner(
             key: const Key('journey-last-train-imminent-banner'),
             warning: lastTrainWarning,
+          ),
+        ),
+      if (elevatorOutageNotice != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: JourneyElevatorOutageBanner(
+            key: const Key('journey-elevator-outage-banner'),
+            notice: elevatorOutageNotice,
           ),
         ),
       if (stairNotices.isNotEmpty &&

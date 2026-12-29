@@ -830,6 +830,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyStairFreeUnavailableBody => '找到的路线在换乘时都需要经过楼梯。';
 
   @override
+  String get journeyElevatorOutageOriginTitle => '出发站电梯正在检修';
+
+  @override
+  String get journeyElevatorOutageDestinationTitle => '到达站电梯正在检修';
+
+  @override
+  String get journeyElevatorOutageBothTitle => '出发站和到达站电梯正在检修';
+
+  @override
+  String get journeyElevatorOutageBody => '出发前请在车站详情中查看其他出口和电梯运行状态。';
+
+  @override
   String get journeyFailureDefault => '未找到路线，请稍后重试。';
 
   @override

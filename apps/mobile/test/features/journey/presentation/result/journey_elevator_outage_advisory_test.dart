@@ -1,0 +1,404 @@
+import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/features/journey/presentation/journey_search_screen.dart';
+import 'package:easysubway_mobile/features/journey/presentation/result/journey_result_view_model.dart';
+import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
+import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../../../support/journey_result_fixture.dart';
+import '../../../../support/korean_test_font.dart';
+
+DateTime _kst(int hour, int minute) =>
+    DateTime.utc(2026, 10, 23, hour, minute).subtract(const Duration(hours: 9));
+
+const _stationNames = <String, String>{
+  'st-gangnam': '강남',
+  'st-gyodae': '교대',
+  'st-yangjae': '양재',
+};
+
+Future<String> _stationName(String id) async => _stationNames[id] ?? id;
+
+JourneyRideStop _stop(String id, DateTime at) => JourneyRideStop(
+  stationId: id,
+  plannedArrivalTime: at,
+  plannedDepartureTime: at,
+  realtimeArrivalTime: null,
+  realtimeDepartureTime: null,
+);
+
+Journey _journeyWithReasonCodes({
+  required String id,
+  required List<String> reasonCodes,
+  int durationMinutes = 18,
+  int adultCardWon = 1450,
+  List<JourneyAlternativeCategory> categories = const [
+    JourneyAlternativeCategory.fastest,
+  ],
+}) {
+  final departure = _kst(10, 10);
+  final rideStart = departure.add(const Duration(minutes: 2));
+  final arrival = departure.add(Duration(minutes: durationMinutes));
+  return Journey(
+    journeyId: id,
+    status: JourneyStatus.found,
+    planSource: JourneyPlanSource.serverTimetableRaptor,
+    plannedDepartureTime: departure,
+    plannedArrivalTime: arrival,
+    realtimeDepartureTime: null,
+    realtimeArrivalTime: null,
+    durationSeconds: durationMinutes * 60,
+    transferCount: 0,
+    walkingDistanceMeters: 180,
+    timeSource: JourneyTimeSource.timetable,
+    accessibility: JourneyAccessibility(
+      result: JourneyAccessibilityResult.verified,
+      stairFree: true,
+      reasonCodes: reasonCodes,
+    ),
+    legs: [
+      const JourneyEntryLeg(fromStationId: 'st-gangnam', durationSeconds: 120),
+      JourneyRideLeg(
+        lineId: 'line-2',
+        tripId: 'trip-$id',
+        directionStationId: 'st-yangjae',
+        fromStationId: 'st-gangnam',
+        toStationId: 'st-yangjae',
+        plannedDepartureTime: rideStart,
+        plannedArrivalTime: arrival.subtract(const Duration(minutes: 1)),
+        realtimeDepartureTime: null,
+        realtimeArrivalTime: null,
+        servicePattern: JourneyServicePattern.local,
+        stops: [
+          _stop('st-gangnam', rideStart),
+          _stop('st-yangjae', arrival.subtract(const Duration(minutes: 1))),
+        ],
+      ),
+      const JourneyExitLeg(fromStationId: 'st-yangjae', durationSeconds: 60),
+    ],
+    fare: JourneyFare(
+      status: JourneyFareStatus.available,
+      adultCardWon: adultCardWon,
+      adultCashWon: adultCardWon + 100,
+      sourceSnapshotIds: const <String>['fare-1'],
+    ),
+    alternativeCategories: categories,
+  );
+}
+
+RouteDraft _draft(DateTime now) => RouteDraft(
+  origin: const RouteDraftStation(
+    id: 'st-gangnam',
+    nameKo: '강남',
+    lineId: 'line-2',
+    lineName: '2호선',
+  ),
+  destination: const RouteDraftStation(
+    id: 'st-yangjae',
+    nameKo: '양재',
+    lineId: 'line-2',
+    lineName: '2호선',
+  ),
+  lastModifiedAt: now,
+);
+
+Future<void> _pumpScreen(
+  WidgetTester tester, {
+  required FixtureJourneyRepository repository,
+  required DateTime now,
+  Locale locale = const Locale('ko'),
+  ThemeMode themeMode = ThemeMode.light,
+  double width = 360,
+  double textScale = 1.0,
+}) async {
+  tester.view.physicalSize = Size(width, 915) * 2;
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      key: UniqueKey(),
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      themeMode: themeMode,
+      theme: ThemeData.light().copyWith(
+        textTheme: ThemeData.light().textTheme.apply(fontFamily: 'NanumGothic'),
+        extensions: const [EasySubwayPalette.light],
+      ),
+      darkTheme: ThemeData.dark().copyWith(
+        textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'NanumGothic'),
+        extensions: const [EasySubwayPalette.dark],
+      ),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: JourneySearchScreen(
+        repository: repository,
+        attestor: const FixtureIntegrityAttestor(),
+        draft: _draft(now),
+        mobilityType: 'STANDARD',
+        onShellBackToHome: () {},
+        journeyNow: () => now,
+        stationNameResolver: _stationName,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapSearch(WidgetTester tester) async {
+  final submit = find.byKey(const Key('journey-search-submit-button'));
+  await tester.ensureVisible(submit);
+  await tester.tap(submit);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(loadKoreanTestFont);
+
+  group('journeyElevatorOutageNotice 단위 계약', () {
+    test('고장 코드가 없으면 null, 출발·도착·양쪽 코드를 정확히 분류한다', () {
+      expect(journeyElevatorOutageNotice(const []), isNull);
+      expect(
+        journeyElevatorOutageNotice(const ['ACCESSIBILITY_VERIFIED']),
+        isNull,
+      );
+
+      final origin = journeyElevatorOutageNotice(const [
+        journeyReasonOriginElevatorOutOfService,
+      ])!;
+      expect(origin.scope, JourneyElevatorOutageScope.origin);
+      expect(origin.title, '출발역 엘리베이터 점검 중이에요');
+
+      final dest = journeyElevatorOutageNotice(const [
+        journeyReasonDestinationElevatorOutOfService,
+      ])!;
+      expect(dest.scope, JourneyElevatorOutageScope.destination);
+      expect(dest.title, '도착역 엘리베이터 점검 중이에요');
+
+      final both = journeyElevatorOutageNotice(const [
+        journeyReasonOriginElevatorOutOfService,
+        journeyReasonDestinationElevatorOutOfService,
+      ])!;
+      expect(both.scope, JourneyElevatorOutageScope.both);
+      expect(both.title, '출발·도착역 엘리베이터 점검 중이에요');
+    });
+
+    test('en/ja/zh 4개 언어 문구를 빠짐없이 제공한다', () {
+      final cases =
+          <({Locale locale, String origin, String dest, String both})>[
+            (
+              locale: const Locale('en'),
+              origin: 'Origin station elevator out of service',
+              dest: 'Destination station elevator out of service',
+              both: 'Origin and destination elevators out of service',
+            ),
+            (
+              locale: const Locale('ja'),
+              origin: '出発駅のエレベーターが点検中です',
+              dest: '到着駅のエレベーターが点検中です',
+              both: '出発・到着駅のエレベーターが点検中です',
+            ),
+            (
+              locale: const Locale('zh'),
+              origin: '出发站电梯正在检修',
+              dest: '到达站电梯正在检修',
+              both: '出发站和到达站电梯正在检修',
+            ),
+          ];
+      for (final c in cases) {
+        final l10n = lookupAppLocalizations(c.locale);
+        expect(
+          journeyElevatorOutageNotice(const [
+            journeyReasonOriginElevatorOutOfService,
+          ], l10n: l10n)!.title,
+          c.origin,
+        );
+        expect(
+          journeyElevatorOutageNotice(const [
+            journeyReasonDestinationElevatorOutOfService,
+          ], l10n: l10n)!.title,
+          c.dest,
+        );
+        expect(
+          journeyElevatorOutageNotice(const [
+            journeyReasonOriginElevatorOutOfService,
+            journeyReasonDestinationElevatorOutOfService,
+          ], l10n: l10n)!.title,
+          c.both,
+        );
+      }
+    });
+  });
+
+  group('JourneySearchScreen 실시간 엘리베이터 고장 안내 배너', () {
+    testWidgets('고장 코드가 없으면 배너를 표시하지 않고, 출발·도착·양쪽 코드에 맞춰 배너와 시맨틱을 노출한다', (
+      tester,
+    ) async {
+      final now = _kst(10, 5);
+      final cleanRepo = FixtureJourneyRepository(
+        now: now,
+        journeys: [
+          _journeyWithReasonCodes(id: 'j-clean', reasonCodes: const []),
+        ],
+        serviceDate: '2026-10-23',
+        stairFreeAlternative: null,
+      );
+      await _pumpScreen(tester, repository: cleanRepo, now: now);
+      await _tapSearch(tester);
+      expect(
+        find.byKey(const Key('journey-elevator-outage-banner')),
+        findsNothing,
+      );
+
+      final semantics = tester.ensureSemantics();
+      try {
+        final outageRepo = FixtureJourneyRepository(
+          now: now,
+          journeys: [
+            _journeyWithReasonCodes(
+              id: 'j-both',
+              reasonCodes: const [
+                journeyReasonOriginElevatorOutOfService,
+                journeyReasonDestinationElevatorOutOfService,
+              ],
+            ),
+          ],
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+        );
+        await _pumpScreen(tester, repository: outageRepo, now: now);
+        await _tapSearch(tester);
+
+        final banner = find.byKey(const Key('journey-elevator-outage-banner'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.byKey(const Key('journey-elevator-outage-both')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(banner).label,
+          '출발·도착역 엘리베이터 점검 중이에요. 출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.',
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('대안 경로 카드를 전환하면 선택된 경로의 고장 코드에 따라 배너가 갱신된다', (tester) async {
+      final now = _kst(10, 5);
+      final repo = FixtureJourneyRepository(
+        now: now,
+        journeys: [
+          _journeyWithReasonCodes(
+            id: 'j-outage',
+            durationMinutes: 18,
+            adultCardWon: 2450,
+            reasonCodes: const [journeyReasonOriginElevatorOutOfService],
+            categories: const [JourneyAlternativeCategory.fastest],
+          ),
+          _journeyWithReasonCodes(
+            id: 'j-clear',
+            durationMinutes: 22,
+            adultCardWon: 1450,
+            reasonCodes: const [],
+            categories: const [JourneyAlternativeCategory.fewestTransfers],
+          ),
+        ],
+        serviceDate: '2026-10-23',
+        stairFreeAlternative: null,
+      );
+
+      await _pumpScreen(tester, repository: repo, now: now);
+      await _tapSearch(tester);
+
+      expect(
+        find.byKey(const Key('journey-elevator-outage-origin')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('journey-candidate-card-j-clear')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('journey-elevator-outage-banner')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('360dp 2.0x 다크모드와 en/ja/zh 로케일에서 overflow 없이 렌더된다', (
+      tester,
+    ) async {
+      final now = _kst(10, 5);
+      const locales = <({Locale locale, String expectedTitle})>[
+        (
+          locale: Locale('ko'),
+          expectedTitle: '출발·도착역 엘리베이터 점검 중이에요',
+        ),
+        (
+          locale: Locale('en'),
+          expectedTitle: 'Origin and destination elevators out of service',
+        ),
+        (
+          locale: Locale('ja'),
+          expectedTitle: '出発・到着駅のエレベーターが点検中です',
+        ),
+        (
+          locale: Locale('zh'),
+          expectedTitle: '出发站和到达站电梯正在检修',
+        ),
+      ];
+
+      for (final c in locales) {
+        final repo = FixtureJourneyRepository(
+          now: now,
+          journeys: [
+            _journeyWithReasonCodes(
+              id: 'j-${c.locale.languageCode}',
+              reasonCodes: const [
+                journeyReasonOriginElevatorOutOfService,
+                journeyReasonDestinationElevatorOutOfService,
+              ],
+            ),
+          ],
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+        );
+        await _pumpScreen(
+          tester,
+          repository: repo,
+          now: now,
+          locale: c.locale,
+          themeMode: ThemeMode.dark,
+          width: 360,
+          textScale: 2.0,
+        );
+        await _tapSearch(tester);
+
+        expect(
+          find.byKey(const Key('journey-elevator-outage-both')),
+          findsOneWidget,
+        );
+        final semantics = tester.ensureSemantics();
+        expect(
+          tester
+              .getSemantics(
+                find.byKey(const Key('journey-elevator-outage-banner')),
+              )
+              .label,
+          contains(c.expectedTitle),
+        );
+        semantics.dispose();
+        expect(tester.takeException(), isNull);
+      }
+    });
+  });
+}
