@@ -66,7 +66,7 @@ public class DatapackReleaseCallbackService implements InitializingBean {
     private final DatapackReleaseCatalogPort releaseCatalog;
     private final TransactionTemplate transactionTemplate;
 
-    public DatapackReleaseCallbackService(DatapackReleaseRequestRepository repository,
+    DatapackReleaseCallbackService(DatapackReleaseRequestRepository repository,
         CallbackSignature signature, ObjectProvider<Clock> clockProvider,
         DatapackReleaseChannelCommandPort channelCommandPort,
         DatapackReleasePromoteDelegate promoteDelegate,

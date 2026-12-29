@@ -30,7 +30,7 @@ public class DatapackSourceSnapshotCommandService implements InitializingBean {
 	private final ObjectReader jsonReader;
 	private final DatapackSourceGovernancePolicy governancePolicy;
 
-	public DatapackSourceSnapshotCommandService(
+	DatapackSourceSnapshotCommandService(
 		JdbcDataSourceSnapshotRepository snapshotRepository,
 		PlatformTransactionManager transactionManager,
 		ObjectProvider<Clock> clockProvider,

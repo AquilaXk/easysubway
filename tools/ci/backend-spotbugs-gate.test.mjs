@@ -36,7 +36,7 @@ test('tracked tests and policy are self-contained reviewed inventory evidence', 
   assert.doesNotMatch(testSource, new RegExp(['easysubway', 'backend', '35', '31323747558'].join('-')));
   assert.match(gateSource, /classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6'/);
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
-  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '47519bd78c3b5d74fc5dacca6aa6106a546d7334af6dbf9df5b734476c697ed3');
+  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '0e107df42b9d84725e105dcb18aa5e4350811af242af0bbbe024376b23c3c5cf');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   assert.equal(tracked.findings[0].identity, '5994a5bb6b4c75a7ae92a4c62d5cb7d3b831c38f264e93c2699ed4e94ed2219e');
   assert.equal(tracked.findings.at(-1).identity, '33589339d5de1740438fbf4e4cd8c74505c776de053b876f93ffe140078bfae4');
@@ -52,6 +52,7 @@ test('policy fixed literals and captured JDK javap execution fail closed', () =>
     (value) => { value.exclusions[0].reason = 'wrong'; },
     (value) => { value.exclusions[0].removalCondition = 'wrong'; },
     (value) => { value.exclusions[0].reviewTriggers = []; },
+    (value) => { value.exclusions.push(structuredClone(value.exclusions[0])); },
     (value) => { value.transition.finalRequirements.reverse(); }
   ]) { const invalid = structuredClone(tracked); mutate(invalid); assert.throws(() => validatePolicy(invalid, { today: '2026-08-10' })); }
   const dir = mkdtempSync(join(tmpdir(), 'spotbugs-javap-'));
@@ -93,7 +94,7 @@ test('tracked enforced policy preserves prior children and projects the current 
     'FIXED',
   ]);
   const lifecycle = reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED'));
-  assert.deepEqual(lifecycle, { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(lifecycle, { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
   const reportDialectFixedIds = new Set([
     '9287a4e975ac4c5c37b870b6fb6d280b89adec79c0916197965bf51012ad3bf2',
     '76085ed6d858c5ea6181e97f934e995f0eccbffb2c938cc2580fb30d436a6f53',
@@ -189,8 +190,27 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.match(spotbugs.evidence.failMode, /spotbugsMain ignoreFailures=false/);
   assert.match(spotbugs.evidence.failMode, /spotbugsTest remains non-failing under NOT_REQUIRED_CURRENT/);
   const validationIndex = 0;
-  const activeValidationIndex = tracked.findings.findIndex(({ disposition }) => disposition !== 'FIXED');
-  assert.ok(activeValidationIndex >= 0, 'at least one active suppression is required for expiry check');
+  const activeValidationIndex = tracked.findings.findIndex(({ identity }) => identity === 'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3');
+  assert.ok(activeValidationIndex >= 0, 'datapack finding index is required for synthetic active-suppression expiry check');
+  assert.equal(tracked.findings.filter(({ disposition }) => disposition !== 'FIXED').length, 0);
+  const withSyntheticActiveSuppression = (base) => {
+    const cloned = structuredClone(base);
+    const target = cloned.findings[activeValidationIndex];
+    target.disposition = 'FALSE_POSITIVE_EXACT_SUPPRESSION';
+    target.reason = 'Backend #110 verified that this constructor intentionally retains the injected collaborator identity; it is behavior infrastructure, not caller-owned value data.';
+    target.removalCondition = 'Remove this exact suppression when the constructor no longer retains this collaborator or the dependency becomes a copyable value contract.';
+    target.reviewTrigger = 'Review this decision on collaborator type/identity/mutability, constructor wiring, source/member, analyzer, or Backend #110 owner-state change.';
+    target.suppression = {
+      kind: 'EXCLUDE_FILTER_EXACT_METHOD',
+      bugPattern: target.bugPattern,
+      className: target.className,
+      methodName: target.methodName,
+      params: 'com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider',
+      returns: 'void',
+      reason: 'Backend #110 exact injected-collaborator identity contract.',
+    };
+    return cloned;
+  };
   for (const [label, mutate] of [
     ['Gradle version', (value) => { value.toolchain.gradleVersion = null; }],
     ['plugin class', (value) => { value.toolchain.spotbugsGradlePlugin.implementationClass = 'wrong.Plugin'; }],
@@ -202,33 +222,38 @@ test('tracked enforced policy preserves prior children and projects the current 
     ['owner URL', (value) => { value.findings[validationIndex].ownerIssueUrl = 'https://example.invalid/owner'; }],
     ['owner state', (value) => { value.findings[validationIndex].ownerIssueState = 'CLOSED'; }],
     ['fixed malformed expiry date', (value) => { value.findings[validationIndex].expiresAt = '2026-02-30'; }],
-    ['active suppression expiry', (value) => { value.findings[activeValidationIndex].expiresAt = '2026-01-01'; }],
     ['source path', (value) => { value.findings[validationIndex].sourcePath = 'backend/src/main/java/**/*.java'; }],
   ]) { const invalid = structuredClone(tracked); mutate(invalid); assert.throws(() => validatePolicy(invalid, { today: '2026-08-10' }), label); }
+  const expiredActiveLedger = withSyntheticActiveSuppression(tracked);
+  expiredActiveLedger.findings[activeValidationIndex].expiresAt = '2026-01-01';
+  assert.throws(() => validatePolicy(expiredActiveLedger, { today: '2026-08-10' }), /finding policy is expired/);
   const pastFixedLedger = structuredClone(tracked);
   pastFixedLedger.findings[validationIndex].expiresAt = '2026-01-01';
   assert.equal(validatePolicy(pastFixedLedger, { today: '2026-08-10' }), true);
-  assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
+  assert.equal(validatePolicy(tracked, { today: '2027-02-05' }), true);
+  assert.throws(() => validatePolicy(withSyntheticActiveSuppression(tracked), { today: '2027-02-05' }), /finding policy is expired/);
 });
 
-test('active suppression expiry baseline expires on 2027-02-05 and expires per finding', () => {
+test('active suppression expiry baseline has zero active suppressions and still enforces per-finding expiry', () => {
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
   const active = tracked.findings.filter(({ disposition }) => disposition !== 'FIXED');
-  const baselineCounts = {};
-  for (const { expiresAt } of active) baselineCounts[expiresAt] = (baselineCounts[expiresAt] ?? 0) + 1;
-  assert.deepEqual(baselineCounts, { '2027-02-05': 5 });
-  assert.equal(active.every(({ suppression }) => suppression !== null), true);
-  const activeClasses = [...new Set(active.map(({ className }) => className))];
-  assert.deepEqual(activeClasses, [
-    'com.easysubway.datapack.application.service.DatapackAliasQuarantineCommandService',
-    'com.easysubway.datapack.application.service.DatapackManualOverrideCommandService',
-    'com.easysubway.datapack.application.service.DatapackReleaseCallbackService',
-    'com.easysubway.datapack.application.service.DatapackReleaseChannelCommandService',
-    'com.easysubway.datapack.application.service.DatapackSourceSnapshotCommandService',
-  ]);
-  assert.equal(active.every(({ methodName }) => methodName === '<init>'), true);
-  assert.equal(validatePolicy(tracked, { today: '2027-02-04' }), true);
-  assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
+  assert.deepEqual(active, []);
+  assert.equal(tracked.findings.every(({ disposition, suppression }) => disposition === 'FIXED' && suppression === null), true);
+  assert.equal(validatePolicy(tracked, { today: '2027-02-05' }), true);
+  const syntheticActive = structuredClone(tracked);
+  const sample = syntheticActive.findings.find(({ identity }) => identity === 'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3');
+  sample.disposition = 'FALSE_POSITIVE_EXACT_SUPPRESSION';
+  sample.suppression = {
+    kind: 'EXCLUDE_FILTER_EXACT_METHOD',
+    bugPattern: sample.bugPattern,
+    className: sample.className,
+    methodName: sample.methodName,
+    params: 'com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider',
+    returns: 'void',
+    reason: 'Backend #110 exact injected-collaborator identity contract.',
+  };
+  assert.equal(validatePolicy(syntheticActive, { today: '2027-02-04' }), true);
+  assert.throws(() => validatePolicy(syntheticActive, { today: '2027-02-05' }), /finding policy is expired/);
 });
 
 test('Backend #180 realtime residual projection is exact', () => {
@@ -387,8 +412,8 @@ test('Backend #216 RouteV2Metrics injected registry disposition is exact', () =>
   );
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.in\.web\.RouteV2Metrics/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 6);
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #218 realtime cancelled train list remediation is exact', () => {
@@ -410,7 +435,7 @@ test('Backend #218 realtime cancelled train list remediation is exact', () => {
       null,
     ],
   );
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #220 route controller final-type remediation is exact', () => {
@@ -438,7 +463,7 @@ test('Backend #220 route controller final-type remediation is exact', () => {
     assert.match(controller, /^final class RouteSearchController \{/mu);
     assert.doesNotMatch(controller, /^public\s+final\s+class RouteSearchController\b/mu);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #224 session controller final-type remediation is exact', () => {
@@ -466,7 +491,7 @@ test('Backend #224 session controller final-type remediation is exact', () => {
     assert.match(controller, /^final class RouteV2SessionController \{/mu);
     assert.doesNotMatch(controller, /^public\s+final\s+class RouteV2SessionController\b/mu);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #226 route v2 access store constructor dispositions are exact', () => {
@@ -495,7 +520,7 @@ test('Backend #226 route v2 access store constructor dispositions are exact', ()
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteV2AccessStore/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 6);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteV2AccessStore.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -503,7 +528,7 @@ test('Backend #226 route v2 access store constructor dispositions are exact', ()
     assert.doesNotMatch(source, /^public\s+final\s+class JdbcRouteV2AccessStore\b/mu);
     assert.equal((source.match(/@Transactional/g) ?? []).length, 2);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #230 route v2 planner dispositions are exact', () => {
@@ -531,7 +556,7 @@ test('Backend #230 route v2 planner dispositions are exact', () => {
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteV2Planner/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 6);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteV2Planner.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -539,7 +564,7 @@ test('Backend #230 route v2 planner dispositions are exact', () => {
     assert.doesNotMatch(source, /^public\s+final\s+class RouteV2Planner\b/mu);
     assert.match(source, /return updates == null\s*\? TimetableRealtimeUpdates\.unavailable\("REALTIME_OVERLAY_UNAVAILABLE"\)\s*:\s*updates;/u);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #234 route search service constructor dispositions are exact', () => {
@@ -577,7 +602,7 @@ test('Backend #234 route search service constructor dispositions are exact', () 
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteSearchService/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 6);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteSearchService.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -593,7 +618,7 @@ test('Backend #234 route search service constructor dispositions are exact', () 
     const finding = tracked.findings.find((candidate) => candidate.identity === identity);
     assert.deepEqual([finding.sourceSha256, finding.rebinding], ['0257ef3d2e9036463b2196d869bc2200b19a071514d90d503b9fcd5bb5033174', { foundationIdentity, previousIdentity, reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/534', reason: 'Remediation commit updated method bodies only in com.easysubway.route.application.service.RouteSearchService without changing constructor signature or fail-fast initialization; existing CT_CONSTRUCTOR_THROW suppression remains valid.' }]);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #237 JDBC route search repository remediation is source-complete', () => {
@@ -647,7 +672,7 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteSearchRepository/u);
   assert.doesNotMatch(excludeFilter, /NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 6);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteSearchRepository.java', import.meta.url), 'utf8');
   assert.equal(digest(source), '25ca61bee975f544dab78d45614ab047385dd277d2e7ae57bbf72d0b54a304dd');
   assert.match(source, /JdbcDatabaseDialect\.detect\(jdbcTemplate\)/u);
@@ -663,7 +688,7 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
     assert.deepEqual([finding.sourceSha256, finding.rebinding], [expectedSourceSha256, { foundationIdentity, previousIdentity, reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/237', reason }]);
   }
   assert.doesNotMatch(source, /^public\s+final\s+class JdbcRouteSearchRepository\b/mu);
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #240 route v2 session service remediation is source-complete', () => {
@@ -676,7 +701,7 @@ test('Backend #240 route v2 session service remediation is source-complete', () 
     assert.match(source, /catch \(IllegalArgumentException exception\) \{\s*return false;\s*\}/u);
     assert.doesNotMatch(source, /IllegalArgumentException \| NullPointerException/u);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #110 datapack projection is exact', () => {
@@ -686,15 +711,17 @@ test('Backend #110 datapack projection is exact', () => {
   assert.equal(new Set(datapack.map(({ sourcePath }) => sourcePath)).size, 14);
   assert.equal(digest(`${JSON.stringify(datapack.map(({ identity }) => identity))}\n`), '342eaf7d8803ccc29fdc456ba7fc753de348aca25020ac1ae66abdd772d2d6c5');
   const callbackServiceSource = readFileSync(new URL('../../backend/src/main/java/com/easysubway/datapack/application/service/DatapackReleaseCallbackService.java', import.meta.url), 'utf8');
-  assert.equal(digest(callbackServiceSource), '7061f1e936daf690b598d85ff4c06711550808eb7cee791a6b60941cd90c435a');
+  assert.equal(digest(callbackServiceSource), '1c1487963e49e96b6e721f061ede5cd6f9867ff1704dd4b1ca31865f6261e050');
   const callbackServiceReason = 'Backend #456 adds the git-origin release callback observation path inside existing methods only; the constructor signature, injected collaborators, and fail-fast initialization are unchanged, so the reviewed suppression decision still holds.';
   const callbackFixed = tracked.findings.find((candidate) => candidate.identity === 'f42d19dcdeb36138b6af96ed1ff5c0fe6ffcee6b42cb19ae17094b4c328a7870');
   assert.equal(callbackFixed.disposition, 'FIXED');
   assert.equal(callbackFixed.suppression, null);
   assert.deepEqual([callbackFixed.sourceSha256, callbackFixed.rebinding], ['4315d4f891f2d310e249c9e14ad5f5556e8a55c11665351d3da3641906e7d604', { foundationIdentity: 'e756d45a0c245a2c2d154af8b6d799138843eb2b0c1da0825f2906abfd45c0f9', previousIdentity: 'e756d45a0c245a2c2d154af8b6d799138843eb2b0c1da0825f2906abfd45c0f9', reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/456', reason: callbackServiceReason }]);
   const callbackEi = tracked.findings.find((candidate) => candidate.identity === '6b884331c2cc8351ecfbac47b0cc72a68ba364ed90cc9574caf7d680fe71c63f');
+  assert.equal(callbackEi.disposition, 'FIXED');
+  assert.equal(callbackEi.suppression, null);
   assert.deepEqual([callbackEi.sourceSha256, callbackEi.rebinding], ['7061f1e936daf690b598d85ff4c06711550808eb7cee791a6b60941cd90c435a', { foundationIdentity: '803f2ed93ad115bb593727716549a542496ddab5a638087a12373973dd007a53', previousIdentity: '7585967f5ef2c2e96bb4fbe7ce35ae54b41256a04d8203d8b3b276d6f923688b', reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/110', reason: 'Moving Clock-provider resolution out of the constructor into InitializingBean/lazy initialization keeps constructor signature, injected collaborator identity, and fail-fast startup semantics unchanged.' }]);
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
   const datapackDialectFixedIds = new Set([
     '9c070c102dff1479daea94f88fba0e4db51236d001260cf5c66bf40801dcacea',
     'fe9a3028ea2a5709ce89f544b7b646be5463540db2383cda5639699e31f759e0',
@@ -714,6 +741,13 @@ test('Backend #110 datapack projection is exact', () => {
     '1e00e0fd754697df89538b10e57706f3bd37317918d3d6b3b50ceec68fe62116',
     'c6080f9348f06acba7ae0f91ed4e2d8bcd6551580b235e6facb7403ec715af34',
   ]);
+  const datapackPackagePrivateCtorFixedIds = new Set([
+    'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3',
+    'c4e00d9742438ea15a82cb799a7f35ba2edff4c7b57dc732e1f4900aa63062e6',
+    '6b884331c2cc8351ecfbac47b0cc72a68ba364ed90cc9574caf7d680fe71c63f',
+    'ce33a7798594ac2d368fa2d42bc1c41ba9e1d03b8321f7b5092e0a4fb14e8dcd',
+    'd77d3ffb3ac29f0b4c0e32fc10bc85401d006af9e707f7a57ac808205eadd6d7',
+  ]);
   const fixed = datapack.filter(({ disposition }) => disposition === 'FIXED');
   assert.deepEqual(fixed.map(({ identity }) => identity), [
     '30367077cf83fee1701731d5fbcfb719c0bed1d3193637bc82c085ddb2d23c27',
@@ -728,20 +762,25 @@ test('Backend #110 datapack projection is exact', () => {
     '20f57710c70f578826127d148bcb6fff9ddf182b5a0919da897fdbada2e20546',
     '90c28725d7010af274f86071b28b259a19b6e2102d211ad03450a5ef289aa0dc',
     '88f27add2b0c71b6264374eb8f6f314760f1d9a5d49b7c32956335b21b2958be',
+    'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3',
     'e231b531573266eb3ed325ea1cf71fdefef85266875d3f74c561f28603bd070b',
+    'c4e00d9742438ea15a82cb799a7f35ba2edff4c7b57dc732e1f4900aa63062e6',
     'c078e6294723c32cec693ab0cf498adfa6fbd8961c50e8a48eab4da6b500f267',
     'f42d19dcdeb36138b6af96ed1ff5c0fe6ffcee6b42cb19ae17094b4c328a7870',
+    '6b884331c2cc8351ecfbac47b0cc72a68ba364ed90cc9574caf7d680fe71c63f',
     '14f3b68bbc1aac47345b3b6eaf8666d0611a6038f7278d30edd51ff3f30ffb40',
+    'ce33a7798594ac2d368fa2d42bc1c41ba9e1d03b8321f7b5092e0a4fb14e8dcd',
     '7d35089a4af71cbee7da97424cb69e9addbec5368e4c31ff1a9ab596cc262a38',
     '4941a4608478119880533d617f893754458f13e5b371e6cfd075ca9cca760159',
     '5f5ec41ebe3aec475b10f2d06339d94d0ef9dd8d4602f410a4479c63bd8f54ab',
     'a4c881309cc261b54512ebbf8f7db18afe62315ab39243e7644372c4274fbf74',
     '7c6a0f5f702611cb911dd551d68158e6680b3bd981557ea2fd51c3a0d937b110',
+    'd77d3ffb3ac29f0b4c0e32fc10bc85401d006af9e707f7a57ac808205eadd6d7',
   ]);
   const ct = datapack.filter(({ bugPattern, disposition }) => bugPattern === 'CT_CONSTRUCTOR_THROW' && disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION');
   const di = datapack.filter(({ bugPattern, disposition }) => bugPattern === 'EI_EXPOSE_REP2' && disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION');
   assert.equal(ct.length, 0);
-  assert.equal(di.length, 5);
+  assert.equal(di.length, 0);
   for (const finding of datapack) {
     assert.equal(finding.ownerIssueUrl, 'https://github.com/AquilaXk/easysubway-backend/issues/110');
     assert.equal(finding.ownerIssueTitle, '[Build][Backend][P1] datapack domain SpotBugs remediation');
@@ -761,6 +800,10 @@ test('Backend #110 datapack projection is exact', () => {
       assert.equal(finding.reason, 'Backend #110 removed this exact constructor finding by moving Clock-provider resolution into InitializingBean lifecycle initialization.');
       assert.equal(finding.removalCondition, 'Reopen Backend #110 if this exact finding or a source-equivalent replacement reappears.');
       assert.equal(finding.reviewTrigger, 'Review this terminal decision when the exact source, datapack constructor lifecycle contract, analyzer, or Backend #110 evidence changes.');
+    } else if (datapackPackagePrivateCtorFixedIds.has(finding.identity)) {
+      assert.equal(finding.reason, 'Backend #110 removed this exact datapack-domain finding by narrowing the injected Spring service constructor to package-private while preserving CGLIB transactional proxy compatibility.');
+      assert.equal(finding.removalCondition, 'Reopen Backend #110 if this exact finding or a source-equivalent replacement reappears.');
+      assert.equal(finding.reviewTrigger, 'Review this terminal decision when the exact source, datapack contract, analyzer, or Backend #110 evidence changes.');
     } else if (finding.identity === '7c6a0f5f702611cb911dd551d68158e6680b3bd981557ea2fd51c3a0d937b110') {
       assert.equal(finding.reason, 'Backend #110 removed this exact datapack-domain finding by snapshotting the ObjectMapper reader in the constructor instead of retaining the mutable mapper.');
       assert.equal(finding.removalCondition, 'Reopen Backend #110 if this exact finding or a source-equivalent replacement reappears.');
@@ -795,7 +838,7 @@ test('Backend #110 datapack projection is exact', () => {
     assert.equal(finding.suppression.className, finding.className);
     assert.equal(finding.suppression.methodName, finding.methodName);
   }
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 6);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 1);
 });
 
 test('Backend #113 admin operator quality projection is exact', () => {
@@ -886,7 +929,7 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
   assert.equal(digest(`${JSON.stringify(partition.map(({ identity }) => identity))}\n`), 'b52b62018b6048f5f0a3f2c452c4f28f4437670c6738930123f78eb92cdce0cf');
   assert.equal(partition.filter(({ disposition }) => disposition === 'FIXED').length, 34);
   assert.equal(partition.filter(({ disposition }) => disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION').length, 0);
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
   const transitFix = partition.find(({ identity }) => identity === '95314f1f0a737e7d376b637c207324ddc186225d02584b6b3e3a03d274994f30');
   assert.deepEqual([transitFix.ownerIssueUrl, transitFix.ownerIssueTitle, transitFix.disposition, transitFix.suppression], [
     'https://github.com/AquilaXk/easysubway-backend/issues/151',
@@ -986,7 +1029,7 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
     if (!exactMatches.some((current) => JSON.stringify(current) === JSON.stringify(entry))) exactMatches.push(entry);
   }
   assert.deepEqual(exactMatches, []);
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 6);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 1);
 });
 
 test('Backend #4 final enforcement is atomic and fail closed', () => {
@@ -1244,31 +1287,48 @@ test('exclude filter is exactly the one policy-owned Class matcher', () => {
 
 test('terminal suppression filters require one ordered exact method Match', () => {
   const terminal = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
-  const finding = terminal.findings.find(({ suppression }) => suppression !== null);
   const filter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.equal(validatePolicy(terminal, { today: '2026-08-10' }), true);
   assert.equal(validateExcludeFilter(terminal, filter), true);
-  assert.deepEqual(reconcileLedger(terminal, terminal.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 190, falsePositiveExactSuppression: 5, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(terminal, terminal.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  const activeTerminal = structuredClone(terminal);
+  const finding = activeTerminal.findings.find(({ identity }) => identity === 'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3');
+  finding.disposition = 'FALSE_POSITIVE_EXACT_SUPPRESSION';
+  finding.suppression = {
+    kind: 'EXCLUDE_FILTER_EXACT_METHOD',
+    bugPattern: finding.bugPattern,
+    className: finding.className,
+    methodName: finding.methodName,
+    params: 'com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider',
+    returns: 'void',
+    reason: 'Backend #110 exact injected-collaborator identity contract.',
+  };
+  const selectedMethod = `<Method name="${finding.suppression.methodName === '<init>' ? '&lt;init&gt;' : finding.suppression.methodName}" params="${finding.suppression.params}" returns="${finding.suppression.returns}"/>`;
+  const activeFilter = filter.replace(
+    '</FindBugsFilter>',
+    `\t<Match>\n\t\t<Bug pattern="${finding.suppression.bugPattern}"/>\n\t\t<Class name="${finding.suppression.className}"/>\n\t\t${selectedMethod}\n\t</Match>\n</FindBugsFilter>`,
+  );
+  assert.equal(validatePolicy(activeTerminal, { today: '2026-08-10' }), true);
+  assert.equal(validateExcludeFilter(activeTerminal, activeFilter), true);
   for (const mutate of [
     (value) => { value.suppression.params = 'java.lang.String,java.util.List'; },
     (value) => { value.suppression.returns = 'java.lang.Void'; }
-  ]) { const invalid = structuredClone(terminal); mutate(invalid.findings.find(({ identity }) => identity === finding.identity)); assert.throws(() => validatePolicy(invalid, { today: '2026-08-10' }), /descriptor mismatch/); }
-  const selectedMethod = `<Method name="${finding.suppression.methodName === '<init>' ? '&lt;init&gt;' : finding.suppression.methodName}" params="${finding.suppression.params}" returns="${finding.suppression.returns}"/>`;
+  ]) { const invalid = structuredClone(activeTerminal); mutate(invalid.findings.find(({ identity }) => identity === finding.identity)); assert.throws(() => validatePolicy(invalid, { today: '2026-08-10' }), /descriptor mismatch/); }
   const selectedMatch = `<Match><Bug pattern="${finding.suppression.bugPattern}"/><Class name="${finding.suppression.className}"/>${selectedMethod}</Match>`;
   for (const [index, invalid] of [
-    filter.replace(finding.suppression.bugPattern, `${finding.suppression.bugPattern},OTHER`),
-    filter.replace(finding.suppression.bugPattern, `~${finding.suppression.bugPattern}`),
-    filter.replace(finding.suppression.className, `${finding.suppression.className}*`),
-    filter.replace(/\t<Match>\n\t\t<Bug[\s\S]*?\n\t<\/Match>\n/, ''),
-    filter.replace('</FindBugsFilter>', `${selectedMatch}</FindBugsFilter>`),
-    filter.replace('<Match>\n\t\t<Class name="com.easysubway.EasySubwayBackendApplication"/>\n\t</Match>', selectedMatch),
-    filter.replace(selectedMethod, ''),
-    filter.replace(selectedMethod, selectedMethod.replace(/ name="[^"]+"/, '')),
-    filter.replace(selectedMethod, selectedMethod.replace(/ params="[^"]+"/, '')),
-    filter.replace(selectedMethod, selectedMethod.replace(/ returns="[^"]+"/, '')),
-    filter.replace(`returns="${finding.suppression.returns}"`, 'returns="java.lang.Void"')
+    activeFilter.replace(finding.suppression.bugPattern, `${finding.suppression.bugPattern},OTHER`),
+    activeFilter.replace(finding.suppression.bugPattern, `~${finding.suppression.bugPattern}`),
+    activeFilter.replace(finding.suppression.className, `${finding.suppression.className}*`),
+    activeFilter.replace(/\t<Match>\n\t\t<Bug[\s\S]*?\n\t<\/Match>\n/, ''),
+    activeFilter.replace('</FindBugsFilter>', `${selectedMatch}</FindBugsFilter>`),
+    activeFilter.replace('<Match>\n\t\t<Class name="com.easysubway.EasySubwayBackendApplication"/>\n\t</Match>', selectedMatch),
+    activeFilter.replace(selectedMethod, ''),
+    activeFilter.replace(selectedMethod, selectedMethod.replace(/ name="[^"]+"/, '')),
+    activeFilter.replace(selectedMethod, selectedMethod.replace(/ params="[^"]+"/, '')),
+    activeFilter.replace(selectedMethod, selectedMethod.replace(/ returns="[^"]+"/, '')),
+    activeFilter.replace(`returns="${finding.suppression.returns}"`, 'returns="java.lang.Void"')
   ].entries()) assert.throws(
-    () => validateExcludeFilter(terminal, invalid),
+    () => validateExcludeFilter(activeTerminal, invalid),
     index >= 6 && index <= 9 ? /exclude filter terminal Match/ : /XML|exact|Match/,
     `invalid filter mutation ${index}`,
   );
@@ -1392,6 +1452,32 @@ const REBINDING_TODAY = { today: '2026-08-10' };
 const rebindingIdentity = (finding) => digest(`${JSON.stringify(Object.fromEntries(REBINDING_IDENTITY_FIELDS.map((field) => [field, finding[field]])))}\n`);
 const trackedLedger = () => JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
 const ledgerFoundation = (finding) => finding.rebinding?.foundationIdentity ?? finding.identity;
+const rebindingFixtureLedger = () => {
+  const ledger = trackedLedger();
+  const index = ledger.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
+  const target = ledger.findings[index];
+  target.disposition = 'FALSE_POSITIVE_EXACT_SUPPRESSION';
+  target.reason = 'Backend #110 verified that this constructor intentionally retains the injected collaborator identity; it is behavior infrastructure, not caller-owned value data.';
+  target.removalCondition = 'Remove this exact suppression when the constructor no longer retains this collaborator or the dependency becomes a copyable value contract.';
+  target.reviewTrigger = 'Review this decision on collaborator type/identity/mutability, constructor wiring, source/member, analyzer, or Backend #110 owner-state change.';
+  target.suppression = {
+    kind: 'EXCLUDE_FILTER_EXACT_METHOD',
+    bugPattern: target.bugPattern,
+    className: target.className,
+    methodName: target.methodName,
+    params: 'com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider',
+    returns: 'void',
+    reason: 'Backend #110 exact injected-collaborator identity contract.',
+  };
+  return ledger;
+};
+const rebindingFixtureFilter = () => {
+  const base = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
+  return base.replace(
+    '</FindBugsFilter>',
+    '\t<Match>\n\t\t<Bug pattern="EI_EXPOSE_REP2"/>\n\t\t<Class name="com.easysubway.datapack.application.service.DatapackAliasQuarantineCommandService"/>\n\t\t<Method name="&lt;init&gt;" params="com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider" returns="void"/>\n\t</Match>\n</FindBugsFilter>',
+  );
+};
 const rebindEntry = (entry, changes, rebinding = {}) => {
   const next = { ...structuredClone(entry), ...changes };
   delete next.rebinding;
@@ -1413,7 +1499,7 @@ const reboundLedger = (prior, index, changes, rebinding) => {
 const canonicalLedgerBytes = (policy) => `${JSON.stringify({ ...policy, findings: [] }, null, 2).replace('"findings": []', `"findings": [\n${policy.findings.map((finding) => `    ${JSON.stringify(finding)}`).join(',\n')}\n  ]`)}\n`;
 
 test('Backend #413 reviewed rebinding keeps the frozen foundation lineage and passes the prior ledger', () => {
-  const prior = trackedLedger();
+  const prior = rebindingFixtureLedger();
   const index = prior.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
   assert.equal(index, 40);
   const current = reboundLedger(prior, index, { sourceSha256: 'e'.repeat(64), startLine: 63, endLine: 63 });
@@ -1428,11 +1514,11 @@ test('Backend #413 reviewed rebinding keeps the frozen foundation lineage and pa
   assert.equal(second.findings[index].rebinding.previousIdentity, current.findings[index].identity);
   assert.equal(validatePolicy(second, REBINDING_TODAY), true);
   assert.equal(validatePriorLedger(second, current), true);
-  assert.equal(validateExcludeFilter(current, readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8')), true);
+  assert.equal(validateExcludeFilter(current, rebindingFixtureFilter()), true);
 });
 
 test('Backend #413 source binding change without a reviewed rebinding fails closed', () => {
-  const prior = trackedLedger();
+  const prior = rebindingFixtureLedger();
   const index = prior.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
   const bare = structuredClone(prior);
   delete bare.findings[index].rebinding;
@@ -1447,7 +1533,7 @@ test('Backend #413 source binding change without a reviewed rebinding fails clos
 });
 
 test('Backend #413 rebinding is limited to suppression dispositions and FIXED preserves prior rebinding fail-closed', () => {
-  const prior = trackedLedger();
+  const prior = rebindingFixtureLedger();
   const fixedIndex = prior.findings.findIndex(({ disposition }) => disposition === 'FIXED');
   const fixed = reboundLedger(prior, fixedIndex, { sourceSha256: 'e'.repeat(64) });
   assert.throws(() => validatePriorLedger(fixed, prior), /rebinding requires a suppression disposition/);
@@ -1503,7 +1589,7 @@ test('Backend #413 rebinding is limited to suppression dispositions and FIXED pr
 });
 
 test('Backend #413 rebinding cannot change the reviewed member, pattern, disposition, or suppression', () => {
-  const prior = trackedLedger();
+  const prior = rebindingFixtureLedger();
   const index = prior.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
   const entry = prior.findings[index];
   for (const changes of [
@@ -1524,7 +1610,7 @@ test('Backend #413 rebinding cannot change the reviewed member, pattern, disposi
 });
 
 test('Backend #413 rebinding lineage fields are exact', () => {
-  const prior = trackedLedger();
+  const prior = rebindingFixtureLedger();
   const index = prior.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
   const changes = { sourceSha256: 'e'.repeat(64) };
   assert.throws(() => validatePriorLedger(reboundLedger(prior, index, changes, { previousIdentity: 'a'.repeat(64) }), prior), /rebinding previousIdentity does not match the prior ledger/);
@@ -1555,13 +1641,13 @@ test('Backend #413 rebind command recomputes the binding with the gate identity 
   try {
     const policyPath = join(directory, 'backend/quality/spotbugs-suppression-policy.json');
     mkdirSync(dirname(policyPath), { recursive: true });
-    const baseBytes = readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8');
+    const base = rebindingFixtureLedger();
+    const baseBytes = canonicalLedgerBytes(base);
     writeFileSync(policyPath, baseBytes);
     const git = (...args) => execFileSync('git', ['-c', 'user.email=ci@example.invalid', '-c', 'user.name=ci', ...args], { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     git('init', '-q');
     git('add', 'backend/quality/spotbugs-suppression-policy.json');
     git('commit', '-q', '-m', 'base');
-    const base = JSON.parse(baseBytes);
     const index = base.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
     const entry = base.findings[index];
     const sourceFile = join(directory, entry.sourcePath);

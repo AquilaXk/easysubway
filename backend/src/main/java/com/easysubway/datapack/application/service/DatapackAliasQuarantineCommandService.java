@@ -17,7 +17,7 @@ public class DatapackAliasQuarantineCommandService implements InitializingBean {
 	private final Supplier<Clock> clockSupplier;
 	private volatile Clock clock;
 
-	public DatapackAliasQuarantineCommandService(
+	DatapackAliasQuarantineCommandService(
 		JdbcAliasQuarantineQueueRepository repository,
 		ObjectProvider<Clock> clockProvider
 	) {

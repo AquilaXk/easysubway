@@ -21,7 +21,7 @@ public class DatapackReleaseChannelCommandService implements InitializingBean {
 	private final Supplier<Clock> clockSupplier;
 	private volatile Clock clock;
 
-	public DatapackReleaseChannelCommandService(
+	DatapackReleaseChannelCommandService(
 		DatapackReleaseChannelCommandPort repository,
 		ObjectProvider<Clock> clockProvider
 	) {

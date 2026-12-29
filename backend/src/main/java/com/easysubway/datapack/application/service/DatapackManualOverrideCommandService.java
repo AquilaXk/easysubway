@@ -18,7 +18,7 @@ public class DatapackManualOverrideCommandService implements InitializingBean {
 	private final Supplier<Clock> clockSupplier;
 	private volatile Clock clock;
 
-	public DatapackManualOverrideCommandService(
+	DatapackManualOverrideCommandService(
 		JdbcManualOverrideLedgerRepository repository,
 		ObjectProvider<Clock> clockProvider
 	) {
