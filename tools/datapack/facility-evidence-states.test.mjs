@@ -222,13 +222,14 @@ test("#3036 에스컬레이터 원천은 에스컬레이터 증거만 내고 시
   });
   const rowHashes = query.rows.map((row) => sha256(JSON.stringify(row))).sort();
   assert.deepEqual(statusEvidence, []);
-  assert.deepEqual(facilities.map(({ id, type, name, providerFacilityRef, floorFrom, description }) => ({ id, type, name, providerFacilityRef, floorFrom, description })),
+  assert.deepEqual(facilities.map(({ id, type, name, providerFacilityRef, floorFrom, floorTo, description }) => ({ id, type, name, providerFacilityRef, floorFrom, floorTo, description })),
     rowHashes.map((rowHash, index) => ({
       id: `facility-station-listed-escalator-kric-escalator-${rowHash.slice(0, 16)}`,
       type: "ESCALATOR",
       name: `리스트역 ESCALATOR ${index + 1}`,
       providerFacilityRef: `S1:1:104:ES:${rowHash}`,
-      floorFrom: "",
+      floorFrom: "B1",
+      floorTo: "B2",
       description: query.rows.find((row) => sha256(JSON.stringify(row)) === rowHash).dtlLoc,
     })));
   for (const facility of facilities) {
