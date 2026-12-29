@@ -22,6 +22,7 @@ import {
   requestIdFor,
   summarizeResponse,
   swapFlipBundle,
+  warmupMaxWindowMs,
   warmupP95,
   warmupReady,
 } from './journey-load-contract.mjs';
@@ -88,6 +89,21 @@ test('summaries ignore per-request fields and keep identity, facility status and
   assert.notEqual(first.fingerprint, summarizeResponse(200, success({ journeys: [] })).fingerprint);
   assert.notEqual(first.fingerprint, summarizeResponse(200, success({ timetable: SHA_B })).fingerprint);
   assert.equal(first.fingerprint, summarizeResponse(200, success({ facilityStatus: 'UNOBSERVED' })).fingerprint, 'facility status is compared separately');
+});
+
+test('summaries support injecting a faster hash function while keeping field stripping intact', () => {
+  const seen = [];
+  const customHash = (text) => {
+    seen.push(text);
+    return `custom:${text.length}`;
+  };
+  const first = summarizeResponse(200, success({ requestId: 'x1', facilityStatus: 'APPLIED' }), customHash);
+  const second = summarizeResponse(200, success({ requestId: 'x2', facilityStatus: 'UNOBSERVED' }), customHash);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0], seen[1], 'per-request fields and facilityStatus must be stripped before hashing');
+  assert.equal(first.fingerprint, second.fingerprint);
+  assert.match(first.fingerprint, /^custom:\d+$/);
+  assert.notEqual(first.facilityStatus, second.facilityStatus);
 });
 
 test('error responses summarize to status and machine code; unreadable bodies are marked', () => {
@@ -199,17 +215,26 @@ test('distillation reads the per-phase counters and latency trends from the k6 s
   assert.equal(distilled.phases.swap.latencyMs, null);
 });
 
-test('warmup readiness waits for a full window whose p95 is inside the limit', () => {
+test('warmup readiness waits for a full window whose p95 and achieved throughput are both inside limits', () => {
   assert.equal(warmupP95([]), null);
   assert.equal(warmupP95([7]), 7);
   assert.equal(warmupP95(Array.from({ length: 100 }, (_, index) => index + 1)), 95);
   const fullWindow = (value) => Array.from({ length: LOAD_WARMUP.windowSize }, () => value);
-  assert.equal(warmupReady(fullWindow(LOAD_WARMUP.p95LimitMs)), true, 'the limit itself is accepted');
-  assert.equal(warmupReady(fullWindow(LOAD_WARMUP.p95LimitMs + 0.1)), false);
-  assert.equal(warmupReady(fullWindow(10).slice(1)), false, 'a window shorter than windowSize is not enough');
-  assert.equal(warmupReady([...fullWindow(1000), ...fullWindow(10)]), true, 'only the latest window counts');
+  const expectedWindowMs = LOAD_WARMUP.windowSize * LOAD_WARMUP.batchIntervalMs / LOAD_WARMUP.batchSize;
+  const maxWindowMs = warmupMaxWindowMs(LOAD_WARMUP);
+  assert.equal(warmupReady(fullWindow(LOAD_WARMUP.p95LimitMs), LOAD_WARMUP, expectedWindowMs), true, 'the limit itself is accepted at target rate');
+  assert.equal(warmupReady(fullWindow(LOAD_WARMUP.p95LimitMs), LOAD_WARMUP, maxWindowMs), true, 'the minimum sustained rate boundary is accepted');
+  assert.equal(warmupReady(fullWindow(LOAD_WARMUP.p95LimitMs + 0.1), LOAD_WARMUP, expectedWindowMs), false, 'p95 over the limit must fail warmup');
+  assert.equal(warmupReady(fullWindow(10), LOAD_WARMUP, maxWindowMs + 1), false, 'sub-target warmup throughput must fail even when individual request p95 is low');
+  for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(warmupReady(fullWindow(10), LOAD_WARMUP, invalid), false, `invalid elapsed ${invalid} must be rejected`);
+  }
+  assert.equal(warmupReady(fullWindow(10).slice(1), LOAD_WARMUP, expectedWindowMs), false, 'a window shorter than windowSize is not enough');
+  assert.equal(warmupReady([...fullWindow(1000), ...fullWindow(10)], LOAD_WARMUP, expectedWindowMs), true, 'only the latest window counts');
   assert.ok(LOAD_WARMUP.maxSeconds > 0 && LOAD_WARMUP.stableBatches > 1);
+  assert.equal(LOAD_WARMUP.windowSize % LOAD_WARMUP.batchSize, 0, 'windowSize must span whole batches');
   assert.equal(LOAD_WARMUP.batchIntervalMs, LOAD_WARMUP.batchSize * 1000 / LOAD_PLAN.requestsPerSecond);
+  assert.ok(LOAD_WARMUP.minRatePercent >= 90 && LOAD_WARMUP.minRatePercent <= 100);
 });
 
 test('metric names stay valid k6 identifiers', () => {

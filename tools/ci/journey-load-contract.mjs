@@ -157,16 +157,18 @@ export const swapWindowMetricName = (index) => `phase_swap_window_${index}`;
 
 /**
  * 측정 단계 전에 서버와 k6의 실행 경로를 목표 도착률까지 올리며 안정될 때까지 기다리는 예열 창이다.
- * 예열 요청은 batchSize건을 목표 도착률 간격(batchIntervalMs)마다 보내고, 마지막 windowSize건의 p95가 p95LimitMs 이하인
- * 상태가 stableBatches번 연속 이어져야 측정 단계를 시작한다. 차가운 JVM의 steady 지연(p95 229~288ms)과 예열된 실행(p95 15~50ms)을
- * 가르는 값이며, maxSeconds 안에 안정되지 않으면 기준을 낮추지 않고 실행을 실패한다.
+ * 예열 요청은 batchSize건을 목표 도착률 간격(batchIntervalMs)마다 동시 발송하고(k6 options.batch·batchPerHost >= batchSize),
+ * 마지막 windowSize건의 p95가 p95LimitMs 이하이고 창 실측 처리율이 목표의 minRatePercent% 이상인 상태가
+ * stableBatches번 연속 이어져야 측정 단계를 시작한다. batchSize=16은 서버 작업 공간 풀(ScanWorkspacePool 16개)을
+ * 측정 전에 모두 채우고 과도한 동시 버스트 왜곡을 피하기 위한 값이다. maxSeconds 안에 안정되지 않으면 기준을 낮추지 않고 실패한다.
  */
 export const LOAD_WARMUP = Object.freeze({
-  batchSize: 64,
-  batchIntervalMs: 320,
-  windowSize: 192,
-  stableBatches: 3,
-  p95LimitMs: 100,
+  batchSize: 16,
+  batchIntervalMs: 80,
+  windowSize: 800,
+  stableBatches: 10,
+  p95LimitMs: 60,
+  minRatePercent: 95,
   maxSeconds: 60,
 });
 
@@ -178,10 +180,21 @@ export function warmupP95(durations) {
   return sorted[rank - 1];
 }
 
-/** 예열 창이 측정을 시작할 만큼 충분히 길고 지연 한도 안에 있는가. */
-export function warmupReady(durations, warmup = LOAD_WARMUP) {
+/** 예열 창이 목표 처리율의 minRatePercent% 이상을 유지했을 때 허용되는 최대 창 경과 시간(ms). */
+export function warmupMaxWindowMs(warmup = LOAD_WARMUP) {
+  const expectedWindowMs = warmup.windowSize * warmup.batchIntervalMs / warmup.batchSize;
+  return expectedWindowMs * 100 / warmup.minRatePercent;
+}
+
+/** 예열 창이 측정을 시작할 만큼 충분히 길고 지연 한도와 목표 도착률을 모두 충족하는가. */
+export function warmupReady(durations, warmup = LOAD_WARMUP, windowElapsedMs = null) {
   if (durations.length < warmup.windowSize) return false;
-  return warmupP95(durations.slice(-warmup.windowSize)) <= warmup.p95LimitMs;
+  if (warmupP95(durations.slice(-warmup.windowSize)) > warmup.p95LimitMs) return false;
+  if (windowElapsedMs !== null) {
+    if (!Number.isFinite(windowElapsedMs) || windowElapsedMs <= 0) return false;
+    if (windowElapsedMs > warmupMaxWindowMs(warmup)) return false;
+  }
+  return true;
 }
 
 /**
@@ -272,8 +285,9 @@ const unreadable = (status) => ({ status, code: UNREADABLE_BODY, bundleSha: null
 /**
  * 응답을 비교용 요약으로 줄인다. 성공이면 팩 식별자와 시설 상태, 그리고 그 둘과 요청별 필드를 뺀 나머지 전체의 지문이다.
  * 시설 상태는 장애 단계에서만 달라져야 하므로 지문과 따로 비교한다. 실패면 HTTP 상태와 기계 코드다.
+ * k6 런타임은 Go 네이티브 해시(k6/crypto)를 hash 인자로 넘겨 Goja 문자 루프 CPU 병목을 피한다.
  */
-export function summarizeResponse(status, bodyText) {
+export function summarizeResponse(status, bodyText, hash = fingerprintOf) {
   let body;
   try {
     body = JSON.parse(bodyText);
@@ -285,7 +299,7 @@ export function summarizeResponse(status, bodyText) {
   const facilityStatus = body.stairFreeAlternative?.facilityStatus ?? null;
   const stable = { ...body, stairFreeAlternative: { ...body.stairFreeAlternative, facilityStatus: undefined } };
   for (const field of PER_REQUEST_FIELDS) delete stable[field];
-  return { status, code: null, bundleSha: body.sourceIdentity?.routeBundleSha256 ?? null, facilityStatus, fingerprint: fingerprintOf(JSON.stringify(stable)) };
+  return { status, code: null, bundleSha: body.sourceIdentity?.routeBundleSha256 ?? null, facilityStatus, fingerprint: hash(JSON.stringify(stable)) };
 }
 
 const explicitOutage = () => ({ status: STATUS_SERVICE_UNAVAILABLE, code: FACILITY_OUTAGE_CODE, bundleSha: null, facilityStatus: null, fingerprint: '' });

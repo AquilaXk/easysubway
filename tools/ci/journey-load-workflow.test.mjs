@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { K6_OUTPUT_FILES } from './journey-load-contract.mjs';
+import { K6_OUTPUT_FILES, LOAD_WARMUP } from './journey-load-contract.mjs';
+import { CLEAN_PHASE_P95_LIMIT_MS } from './journey-load-verdict.mjs';
 import { jobBlock, stepNames, step, withoutComments } from './workflow-structure.mjs';
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8');
@@ -100,12 +101,24 @@ test('Backend #520 runs both server configurations in one nightly run and keeps 
   assert.match(k6Script, /const MAX_VUS = 128;/);
 });
 
-test('Backend #520 warms the server at the target rate and refuses to start measuring before latency settles', () => {
+test('Backend #520 warms the server at the target rate and refuses to start measuring before latency and throughput settle', () => {
+  assert.ok(LOAD_WARMUP.p95LimitMs <= CLEAN_PHASE_P95_LIMIT_MS, 'warmup p95 gate must not be looser than the clean-phase limit');
+  assert.match(k6Script, /batch:\s*LOAD_WARMUP\.batchSize\b/, 'k6 batch limit must not silently throttle http.batch below batchSize');
+  assert.match(k6Script, /batchPerHost:\s*LOAD_WARMUP\.batchSize\b/, 'k6 batchPerHost must not silently cap localhost warmup concurrency at the default 6');
   assert.match(k6Script, /http\.batch\(/);
-  assert.match(k6Script, /warmupReady\(durations\)/);
+  assert.match(k6Script, /warmupReady\(durations,\s*LOAD_WARMUP,\s*lastWindowElapsedMs\)/, 'warmup must verify sustained rate as well as p95');
   assert.match(k6Script, /warmup did not stabilize within/);
   const warmupCall = k6Script.indexOf('warmUp(corpus, expected, fixture.bundles, setupSequence)');
   assert.ok(warmupCall > 0, 'setup must run the warmup barrier');
   assert.ok(warmupCall < k6Script.indexOf('return { corpus, expected, bundles: fixture.bundles };'), 'the barrier must finish before scenarios start');
   assert.match(k6Script, /sleep\(remaining \/ MILLIS_PER_SECOND\)/);
+});
+
+test('Backend #520 k6 script avoids Goja hashing overhead and 30s default gracefulStop VU over-allocation', () => {
+  assert.match(k6Script, /import crypto from 'k6\/crypto';/);
+  assert.match(k6Script, /crypto\.sha256\(/, 'response fingerprinting must use native Go crypto instead of an interpreted JS character loop');
+  assert.match(k6Script, /summarizeResponse\(response\.status,\s*response\.body,\s*nativeFingerprint\)/);
+  assert.match(k6Script, /gracefulStop:\s*PHASE_GRACEFUL_STOP\b/, 'non-overlapping phases must bound gracefulStop so k6 does not pre-allocate 3x VUs');
+  const gracefulStopMatch = /const PHASE_GRACEFUL_STOP = '(\d+)s';/.exec(k6Script);
+  assert.ok(gracefulStopMatch && Number(gracefulStopMatch[1]) > 0 && Number(gracefulStopMatch[1]) <= 2, 'gracefulStop must stay within the 2s point search deadline');
 });

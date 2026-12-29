@@ -4,6 +4,7 @@
 // 단계(steady → swap → outage → recovered)는 constant-arrival-rate 시나리오이고, 장애 주입은 단계 사이의 제어 호출이 한다.
 // 응답 판정은 journey-load-contract.mjs, 합격 판정은 journey-load-verdict.mjs가 한다. 이 스크립트는 지표만 모은다.
 // 참고: https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/
+import crypto from 'k6/crypto';
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { sleep } from 'k6';
@@ -46,6 +47,8 @@ const BUNDLE_LABELS = [FIRST_BUNDLE, SECOND_BUNDLE];
 const SEARCH_PATH = '/api/v3/journeys/search';
 const PRE_ALLOCATED_VUS = 64;
 const MAX_VUS = 128;
+/** 서버 점 탐색 마감(2s)에 맞춘 단계 종료 유예. 기본값 30s를 그대로 두면 겹치지 않는 단계들이 VU를 3배로 선점한다. */
+const PHASE_GRACEFUL_STOP = '2s';
 const SETUP_WARMUP_PASSES = 3;
 const SETUP_TIMEOUT = '180s';
 const MILLIS_PER_SECOND = 1000;
@@ -56,6 +59,8 @@ const SETUP_ID_BASE = LOAD_PLAN.phases.length * REQUESTS_PER_PHASE_ID_BLOCK;
 const MAX_LOGGED_VIOLATIONS_PER_VU = 3;
 let loggedViolations = 0;
 const JSON_HEADERS = { Authorization: 'Bearer load-session', 'Content-Type': 'application/json' };
+/** k6 Goja 인터프리터의 문자 단위 해시 루프 대신 Go 네이티브 SHA-256으로 응답 지문을 만든다. */
+const nativeFingerprint = (text) => `${text.length}:${crypto.sha256(text, 'base64')}`;
 
 const phaseScenario = ({ name, startSeconds, durationSeconds }) => [name, {
   executor: 'constant-arrival-rate',
@@ -63,6 +68,7 @@ const phaseScenario = ({ name, startSeconds, durationSeconds }) => [name, {
   timeUnit: '1s',
   duration: `${durationSeconds}s`,
   startTime: `${startSeconds}s`,
+  gracefulStop: PHASE_GRACEFUL_STOP,
   preAllocatedVUs: PRE_ALLOCATED_VUS,
   maxVUs: MAX_VUS,
   exec: 'searchPhase',
@@ -72,6 +78,8 @@ const controlScenario = (execName, startSeconds) => ({ executor: 'shared-iterati
 
 export const options = {
   setupTimeout: SETUP_TIMEOUT,
+  batch: LOAD_WARMUP.batchSize,
+  batchPerHost: LOAD_WARMUP.batchSize,
   summaryTrendStats: ['p(50)', 'p(95)', 'p(99)', 'max'],
   thresholds: droppedIterationsThresholds(LOAD_PLAN),
   scenarios: {
@@ -96,7 +104,7 @@ function post(path, body = null) {
 
 function search(entry, sequence) {
   const response = post(SEARCH_PATH, requestBody(entry, requestIdFor(sequence)));
-  return { response, summary: summarizeResponse(response.status, response.body) };
+  return { response, summary: summarizeResponse(response.status, response.body, nativeFingerprint) };
 }
 
 /** 두 팩과 정상 시설 상태에서 질의 목록 전체를 보내 "단독 응답" 기준을 만들고 C2 JIT·하한 캐시를 예열한다. 서버가 건강하지 않으면 시작하지 않는다. */
@@ -132,18 +140,24 @@ export function setup() {
 }
 
 /**
- * 순차 예열만으로 끝내면 백그라운드 JIT 컴파일이 덜 끝난 서버가 측정 단계에 들어가 steady 지연이 치솟는다.
- * 목표 도착률로 배치를 보내며 최근 창의 p95가 한도 안에서 연속으로 유지될 때까지 기다리고, 판정 경로까지 미리 실행한다.
+ * 순차 예열만으로 끝내면 작업 공간 풀·Tomcat 스레드·백그라운드 C2 JIT 컴파일이 덜 끝난 서버가 측정 단계에 들어가 steady 지연이 치솟는다.
+ * 목표 도착률과 동시성(batchPerHost = batchSize)으로 배치를 보내며 최근 창의 p95와 실측 처리율이 모두 기준 안에서 연속으로 유지될 때까지
+ * 기다리고, 판정 경로까지 미리 실행한다.
  */
 function warmUp(corpus, expected, bundles, startSequence) {
-  const { batchSize, batchIntervalMs, windowSize, stableBatches, p95LimitMs, maxSeconds } = LOAD_WARMUP;
+  const { batchSize, batchIntervalMs, windowSize, stableBatches, p95LimitMs, minRatePercent, maxSeconds } = LOAD_WARMUP;
+  const windowBatches = windowSize / batchSize;
   const deadline = Date.now() + maxSeconds * MILLIS_PER_SECOND;
   let sequence = startSequence;
   let cursor = 0;
   let durations = [];
+  const batchStarts = [];
+  let lastWindowElapsedMs = null;
   let stable = 0;
+  let nextBatchAt = Date.now();
   while (Date.now() < deadline) {
-    const startedAt = Date.now();
+    batchStarts.push(Date.now());
+    if (batchStarts.length > windowBatches) batchStarts.shift();
     const entries = Array.from({ length: batchSize }, (_, offset) => corpus[(cursor + offset) % corpus.length]);
     cursor = (cursor + batchSize) % corpus.length;
     const responses = http.batch(entries.map((entry) => ({
@@ -156,7 +170,7 @@ function warmUp(corpus, expected, bundles, startSequence) {
       const verdict = judgeResponse({
         phase: 'steady',
         entry: entries[offset],
-        actual: summarizeResponse(response.status, response.body),
+        actual: summarizeResponse(response.status, response.body, nativeFingerprint),
         expected: expected[entries[offset].index],
         bundles,
         facilityMode,
@@ -165,13 +179,19 @@ function warmUp(corpus, expected, bundles, startSequence) {
       durations.push(response.timings.duration);
     });
     durations = durations.slice(-windowSize);
-    stable = warmupReady(durations) ? stable + 1 : 0;
+    const finishedAt = Date.now();
+    nextBatchAt += batchIntervalMs;
+    const remaining = nextBatchAt - finishedAt;
+    if (remaining < -batchIntervalMs) nextBatchAt = finishedAt;
+    lastWindowElapsedMs = batchStarts.length === windowBatches ? Math.max(finishedAt, nextBatchAt) - batchStarts[0] : null;
+    stable = warmupReady(durations, LOAD_WARMUP, lastWindowElapsedMs) ? stable + 1 : 0;
     if (stable >= stableBatches) return;
-    const remaining = batchIntervalMs - (Date.now() - startedAt);
     if (remaining > 0) sleep(remaining / MILLIS_PER_SECOND);
   }
   const p95 = warmupP95(durations.slice(-windowSize));
-  throw new Error(`warmup did not stabilize within ${maxSeconds}s: p95 ${p95 === null ? '-' : p95.toFixed(1)}ms exceeds ${p95LimitMs}ms`);
+  const achievedRps = lastWindowElapsedMs ? (windowSize * MILLIS_PER_SECOND / lastWindowElapsedMs).toFixed(1) : '-';
+  const minRps = (LOAD_PLAN.requestsPerSecond * minRatePercent / 100).toFixed(1);
+  throw new Error(`warmup did not stabilize within ${maxSeconds}s: p95 ${p95 === null ? '-' : p95.toFixed(1)}ms (limit ${p95LimitMs}ms), rate ${achievedRps} rps (min ${minRps} rps)`);
 }
 
 function requireOk(response, what) {
