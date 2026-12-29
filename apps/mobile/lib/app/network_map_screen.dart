@@ -479,6 +479,8 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
               ),
               bottomNavigationBar: _searchMode || _nearbyPanelVisible
                   ? null
+                  : kReleaseMode
+                  ? null
                   : Visibility(
                       visible: !_isMenuOpen,
                       maintainSize: true,

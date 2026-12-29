@@ -195,16 +195,20 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
     final mapInset = overlayHeight == null
         ? const NetworkMapTopInsetUnmeasured()
         : NetworkMapTopInsetMeasured(math.max(0.0, overlayHeight - mapTop));
+    final mapBottom = (!inSearchMode && !widget.nearbyPanelVisible)
+        ? bottomSafePadding
+        : 0.0;
     final bottomInset = inSearchMode
         ? 0.0
         : (widget.nearbyPanelVisible && !widget.nearbyPanelExpanded)
         ? math.max(_bottomPanelHeight ?? 0.0, bottomSafePadding)
-        : bottomSafePadding;
+        : 0.0;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
           top: mapTop,
+          bottom: mapBottom,
           // ClipRect를 쓰면 가장자리 draft 핀의 soft drop·✕가 잘린다.
           child: inSearchMode
               ? widget.searchBody!

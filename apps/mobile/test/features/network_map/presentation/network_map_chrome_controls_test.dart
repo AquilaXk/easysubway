@@ -1235,13 +1235,18 @@ void main() {
   });
 
   testWidgets(
-    '하단 시스템 안전영역이 있으면 NetworkMapChrome이 obscuredBottom과 우하단 버튼·토스트를 위로 올린다',
+    '하단 시스템 안전영역이 있으면 NetworkMapChrome이 지도 캔버스와 우하단 버튼·토스트를 내비게이션 바 위로 올린다',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       double? measuredBottom;
       Widget buildWithBottomPadding(
         double bottomPadding, {
         double bottomViewPadding = 0,
         bool reserveBottomSafeArea = false,
+        bool nearbyPanelVisible = false,
       }) {
         return MaterialApp(
           home: MediaQuery(
@@ -1261,9 +1266,9 @@ void main() {
                 disruptionBanner: null,
                 searchMode: false,
                 searchBody: null,
-                nearbyPanelVisible: false,
+                nearbyPanelVisible: nearbyPanelVisible,
                 nearbyPanelExpanded: false,
-                nearbyPanel: const SizedBox.shrink(),
+                nearbyPanel: const SizedBox(height: 180),
                 nearbyLookupMessage: '주변 역을 찾고 있어요',
                 reserveBottomSafeArea: reserveBottomSafeArea,
                 onCurrentLocationTap: _noop,
@@ -1272,7 +1277,9 @@ void main() {
                 child: Builder(
                   builder: (context) {
                     measuredBottom = NetworkMapObscuredBottom.of(context);
-                    return const SizedBox.expand();
+                    return const SizedBox.expand(
+                      key: Key('safeAreaMapCanvasBody'),
+                    );
                   },
                 ),
               ),
@@ -1283,6 +1290,9 @@ void main() {
 
       await tester.pumpWidget(buildWithBottomPadding(0));
       await tester.pumpAndSettle();
+      final zeroMapBottom = tester
+          .getBottomRight(find.byKey(const Key('safeAreaMapCanvasBody')))
+          .dy;
       final zeroFabBottom = tester
           .getBottomRight(find.byKey(const Key('nearbyStationButton')))
           .dy;
@@ -1294,10 +1304,14 @@ void main() {
             find.byKey(const Key('networkMapNearbyLookupMessage')),
           )
           .dy;
+      expect(zeroMapBottom, 844);
       expect(measuredBottom, 0);
 
       await tester.pumpWidget(buildWithBottomPadding(48));
       await tester.pumpAndSettle();
+      final paddedMapBottom = tester
+          .getBottomRight(find.byKey(const Key('safeAreaMapCanvasBody')))
+          .dy;
       final paddedFabBottom = tester
           .getBottomRight(find.byKey(const Key('nearbyStationButton')))
           .dy;
@@ -1309,12 +1323,15 @@ void main() {
             find.byKey(const Key('networkMapNearbyLookupMessage')),
           )
           .dy;
-      expect(measuredBottom, 48);
+      // 지도 본문 자체가 시스템 내비게이션 바 위(844 - 48 = 796)에서 끝나 역명이
+      // 반투명 내비게이션 바 뒤로 깔리지 않고, obscuredBottom 이중 차감도 없다.
+      expect(paddedMapBottom, 796);
+      expect(measuredBottom, 0);
       expect(zeroFabBottom - paddedFabBottom, 48);
       expect(zeroZoomBottom - paddedZoomBottom, 48);
       expect(zeroToastBottom - paddedToastBottom, 48);
 
-      // release에서 광고가 접혀 Scaffold가 padding.bottom을 0으로 지워도 viewPadding.bottom을 유지한다.
+      // reserveBottomSafeArea가 켜지면 viewPadding.bottom(iOS 홈 인디케이터 34dp)도 보존한다.
       await tester.pumpWidget(
         buildWithBottomPadding(
           0,
@@ -1323,7 +1340,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(measuredBottom, 34);
+      expect(
+        tester
+            .getBottomRight(find.byKey(const Key('safeAreaMapCanvasBody')))
+            .dy,
+        810,
+      );
+      expect(measuredBottom, 0);
       expect(
         zeroFabBottom -
             tester
@@ -1331,6 +1354,19 @@ void main() {
                 .dy,
         34,
       );
+
+      // 주변 역 패널이 열리면 패널 자체 SafeArea가 하단을 덮고 지도는 패널 높이를 obscuredBottom으로 받는다.
+      await tester.pumpWidget(
+        buildWithBottomPadding(48, nearbyPanelVisible: true),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getBottomRight(find.byKey(const Key('safeAreaMapCanvasBody')))
+            .dy,
+        844,
+      );
+      expect(measuredBottom, 180);
       expect(tester.takeException(), isNull);
     },
   );
