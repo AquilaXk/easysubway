@@ -36,6 +36,48 @@ const FORBIDDEN_REQUEST_FIELDS = [
   "routePreference",
 ];
 
+const FORBIDDEN_CHECKLIST_PATTERNS = [
+  /\bRoute\s+V2\b/i,
+  /route-v2-contract-report/i,
+];
+
+const E1_NETWORK_MAP_SOURCES = [
+  "apps/mobile/lib/app/network_map_screen.dart",
+  "apps/mobile/lib/features/network_map/presentation/network_map_chrome_controls.dart",
+];
+const E1_FORBIDDEN_TOGGLE_MARKER = "networkMapServicePatternToggle";
+const E1_TEST_FILE = "apps/mobile/test/widget_test.dart";
+const E1_TEST_NAMES = [
+  "노선도 첫 화면은 하단 광고 위에 지도 조작을 유지한다",
+  "노선도는 일반 급행 선택 없이 모든 노선을 함께 표시한다",
+];
+
+const SERVICE_PATTERN_BADGE_FILE = "apps/mobile/lib/features/stations/presentation/service_pattern_badge.dart";
+
+const E7_BADGE_MARKERS = [
+  /const\s+ServicePatternBadge\.express\(/,
+  /Key\(\s*'servicePatternExpressBadge'/,
+];
+const E7_TIMETABLE_FILE =
+  "apps/mobile/lib/features/stations/presentation/station_timetable_departure_list.dart";
+const E7_TIMETABLE_MARKERS = [
+  /departure\.isExpress/,
+  /Key\(\s*'servicePatternExpressBadge'/,
+];
+const E7_TEST_GROUPS = [
+  [
+    "apps/mobile/test/widget_test.dart",
+    [
+      "급행 운행 정보는 선택 UI 없이 시간표에 표시된다",
+      "역 시간표 화면은 일반·급행을 한 목록에 시각순으로 표시하고 급행 행에만 배지를 단다",
+    ],
+  ],
+  [
+    "apps/mobile/test/features/journey/presentation/journey_search_screen_test.dart",
+    ["(9) 경로 탭: 첫 후보를 기본 선택하고 탭을 바꾸면 상세가 바뀐다"],
+  ],
+];
+
 const E8_REQUEST_SOURCES = [
   ["apps/mobile/lib/generated/journey_v3/journey_v3_models.dart", "class JourneySearchRequest {"],
   ["apps/mobile/lib/features/journey/domain/journey_profile_models.dart", "class JourneyProfileRequest {"],
@@ -43,7 +85,6 @@ const E8_REQUEST_SOURCES = [
 const E8_TEST_FILE = "apps/mobile/test/features/journey/data/journey_api_repository_test.dart";
 const E8_TEST_NAME = "session과 search는 exact V3 direct JSON으로 각각 한 번만 호출한다";
 
-const E9_BADGE_FILE = "apps/mobile/lib/features/stations/presentation/service_pattern_badge.dart";
 const E9_BADGE_MARKERS = [
   /const\s+ServicePatternBadge\.itxCheongchun\(/,
   /Key\(\s*'servicePatternItxCheongchunBadge'/,
@@ -71,14 +112,32 @@ function assertRequiredFileExists(rootDir, relativePath) {
   assert.equal(existsIn(rootDir, relativePath), true, `${relativePath} must exist`);
 }
 
-function assertDartTestDeclared(rootDir, testFile, testName) {
-  assertRequiredFileExists(rootDir, testFile);
-  const pattern = new RegExp(`\\btest(Widgets)?\\(\\s*'${escapeRegExp(testName)}'`);
+function readDartSourceWithParts(rootDir, relativePath, visited = new Set()) {
+  const normalized = path.posix.normalize(relativePath);
   assert.equal(
-    pattern.test(stripDartComments(readFrom(rootDir, testFile))),
-    true,
-    `${testFile}: ${testName}`,
+    normalized.startsWith("..") || path.posix.isAbsolute(normalized),
+    false,
+    `unsafe Dart part path: ${relativePath}`,
   );
+  if (visited.has(normalized)) return "";
+  assertRequiredFileExists(rootDir, normalized);
+  visited.add(normalized);
+  const source = stripDartComments(readFrom(rootDir, normalized));
+  let combined = source;
+  const partPattern = /^\s*part\s+(['"])([^'"]+)\1\s*;/gm;
+  for (const match of source.matchAll(partPattern)) {
+    const partPath = path.posix.join(path.posix.dirname(normalized), match[2]);
+    combined += `\n${readDartSourceWithParts(rootDir, partPath, visited)}`;
+  }
+  return combined;
+}
+
+function assertDartTestsDeclared(rootDir, testFile, testNames) {
+  const source = readDartSourceWithParts(rootDir, testFile);
+  for (const testName of testNames) {
+    const pattern = new RegExp(`\\btest(Widgets)?\\(\\s*'${escapeRegExp(testName)}'`);
+    assert.equal(pattern.test(source), true, `${testFile}: ${testName}`);
+  }
 }
 
 function assertRetiredMobileEvidence(rootDir) {
@@ -102,6 +161,44 @@ function assertRetiredMobileEvidence(rootDir) {
   for (const forbiddenRef of forbiddenReferences) {
     assert.equal(checklist.includes(forbiddenRef), false, `RELEASE_CHECKLIST.md references retired ${forbiddenRef}`);
   }
+  for (const pattern of FORBIDDEN_CHECKLIST_PATTERNS) {
+    assert.equal(
+      pattern.test(checklist),
+      false,
+      `RELEASE_CHECKLIST.md references retired pattern ${pattern.source}`,
+    );
+  }
+}
+
+function assertJourneyV3E1Evidence(rootDir) {
+  for (const file of E1_NETWORK_MAP_SOURCES) {
+    assertRequiredFileExists(rootDir, file);
+    const source = stripDartComments(readFrom(rootDir, file));
+    assert.equal(
+      source.includes(E1_FORBIDDEN_TOGGLE_MARKER),
+      false,
+      `${file}: forbidden route-map toggle ${E1_FORBIDDEN_TOGGLE_MARKER}`,
+    );
+  }
+  assertDartTestsDeclared(rootDir, E1_TEST_FILE, E1_TEST_NAMES);
+}
+
+function assertJourneyV3E7Evidence(rootDir) {
+  assertRequiredFileExists(rootDir, SERVICE_PATTERN_BADGE_FILE);
+  const badgeSource = stripDartComments(readFrom(rootDir, SERVICE_PATTERN_BADGE_FILE));
+  for (const marker of E7_BADGE_MARKERS) {
+    assert.equal(marker.test(badgeSource), true, `${SERVICE_PATTERN_BADGE_FILE}: ${marker.source}`);
+  }
+
+  assertRequiredFileExists(rootDir, E7_TIMETABLE_FILE);
+  const timetableSource = stripDartComments(readFrom(rootDir, E7_TIMETABLE_FILE));
+  for (const marker of E7_TIMETABLE_MARKERS) {
+    assert.equal(marker.test(timetableSource), true, `${E7_TIMETABLE_FILE}: ${marker.source}`);
+  }
+
+  for (const [testFile, testNames] of E7_TEST_GROUPS) {
+    assertDartTestsDeclared(rootDir, testFile, testNames);
+  }
 }
 
 function assertJourneyV3E8Evidence(rootDir) {
@@ -117,14 +214,14 @@ function assertJourneyV3E8Evidence(rootDir) {
       assert.equal(body.includes(field), false, `${file}: forbidden request field ${field}`);
     }
   }
-  assertDartTestDeclared(rootDir, E8_TEST_FILE, E8_TEST_NAME);
+  assertDartTestsDeclared(rootDir, E8_TEST_FILE, [E8_TEST_NAME]);
 }
 
 function assertJourneyV3E9Evidence(rootDir) {
-  assertRequiredFileExists(rootDir, E9_BADGE_FILE);
-  const badgeSource = stripDartComments(readFrom(rootDir, E9_BADGE_FILE));
+  assertRequiredFileExists(rootDir, SERVICE_PATTERN_BADGE_FILE);
+  const badgeSource = stripDartComments(readFrom(rootDir, SERVICE_PATTERN_BADGE_FILE));
   for (const marker of E9_BADGE_MARKERS) {
-    assert.equal(marker.test(badgeSource), true, `${E9_BADGE_FILE}: ${marker.source}`);
+    assert.equal(marker.test(badgeSource), true, `${SERVICE_PATTERN_BADGE_FILE}: ${marker.source}`);
   }
 
   assertRequiredFileExists(rootDir, E9_STEP_FILE);
@@ -139,9 +236,7 @@ function assertJourneyV3E9Evidence(rootDir) {
     assert.equal(arb.serviceClassItxCheongchun, expectedLabel, `${arbFile}: serviceClassItxCheongchun`);
   }
 
-  for (const testName of E9_TEST_NAMES) {
-    assertDartTestDeclared(rootDir, E9_TEST_FILE, testName);
-  }
+  assertDartTestsDeclared(rootDir, E9_TEST_FILE, E9_TEST_NAMES);
 }
 
 function withTempFixture(files, callback) {
@@ -168,12 +263,122 @@ test("폐기한 모바일 소비 증거 생산기와 route 통합 판정 생산�
   assertRetiredMobileEvidence(repoRoot);
 });
 
+test("현행 노선도 소스와 위젯 테스트가 E1 근거를 유지한다", () => {
+  assertJourneyV3E1Evidence(repoRoot);
+});
+
+test("현행 시간표·경로 소스와 위젯 테스트가 E7 근거를 유지한다", () => {
+  assertJourneyV3E7Evidence(repoRoot);
+});
+
 test("현행 Journey V3 요청 모델과 테스트가 E8 근거를 유지한다", () => {
   assertJourneyV3E8Evidence(repoRoot);
 });
 
 test("현행 Journey V3 타임라인과 테스트가 E9 ITX-청춘 배지 근거를 유지한다", () => {
   assertJourneyV3E9Evidence(repoRoot);
+});
+
+test("E1 검증은 소스 부재·운행종별 토글 재유입·part 누락·주석 위장을 fail-closed로 거부한다", () => {
+  const validScreen = "class NetworkMapScreen {}\n";
+  const validChrome = "class NetworkMapChromeControls {}\n";
+  const validWidgetEntry = [
+    "part 'support/widget_test_app_shell.dart';",
+    "part 'support/widget_test_network_map.dart';",
+  ].join("\n");
+  const validAppShellPart = `void _register() { testWidgets('${E1_TEST_NAMES[0]}', (tester) async {}); }\n`;
+  const validMapPart = `void _register() { testWidgets('${E1_TEST_NAMES[1]}', (tester) async {}); }\n`;
+
+  withTempFixture(
+    {
+      [E1_NETWORK_MAP_SOURCES[0]]: validScreen,
+      [E1_NETWORK_MAP_SOURCES[1]]: validChrome,
+      [E1_TEST_FILE]: validWidgetEntry,
+      "apps/mobile/test/support/widget_test_app_shell.dart": validAppShellPart,
+      "apps/mobile/test/support/widget_test_network_map.dart": validMapPart,
+    },
+    (tmpDir) => {
+      assert.doesNotThrow(() => assertJourneyV3E1Evidence(tmpDir));
+
+      rmSync(path.join(tmpDir, E1_NETWORK_MAP_SOURCES[0]));
+      assert.throws(() => assertJourneyV3E1Evidence(tmpDir), /network_map_screen\.dart must exist/);
+      writeFixtureFile(tmpDir, E1_NETWORK_MAP_SOURCES[0], validScreen);
+
+      writeFixtureFile(
+        tmpDir,
+        E1_NETWORK_MAP_SOURCES[1],
+        `class NetworkMapChromeControls { static const key = Key('${E1_FORBIDDEN_TOGGLE_MARKER}'); }\n`,
+      );
+      assert.throws(
+        () => assertJourneyV3E1Evidence(tmpDir),
+        /forbidden route-map toggle networkMapServicePatternToggle/,
+      );
+      writeFixtureFile(tmpDir, E1_NETWORK_MAP_SOURCES[1], validChrome);
+
+      rmSync(path.join(tmpDir, "apps/mobile/test/support/widget_test_network_map.dart"));
+      assert.throws(() => assertJourneyV3E1Evidence(tmpDir), /widget_test_network_map\.dart must exist/);
+      writeFixtureFile(tmpDir, "apps/mobile/test/support/widget_test_network_map.dart", `// ${validMapPart}`);
+      assert.throws(() => assertJourneyV3E1Evidence(tmpDir), /widget_test\.dart/);
+      writeFixtureFile(tmpDir, "apps/mobile/test/support/widget_test_network_map.dart", validMapPart);
+
+      writeFixtureFile(tmpDir, E1_TEST_FILE, "part 'support/widget_test_app_shell.dart';\n");
+      assert.throws(() => assertJourneyV3E1Evidence(tmpDir), /widget_test\.dart/);
+    },
+  );
+});
+
+test("E7 검증은 배지·시간표 소스·위젯 테스트 부재와 주석 위장을 fail-closed로 거부한다", () => {
+  const validBadge = [
+    "class ServicePatternBadge {",
+    "  const ServicePatternBadge.express();",
+    "  static const key = Key('servicePatternExpressBadge');",
+    "}",
+  ].join("\n");
+  const validTimetable = [
+    "class StationTimetableDepartureList {",
+    "  void render(dynamic departure) {",
+    "    if (departure.isExpress) { const k = Key('servicePatternExpressBadge'); }",
+    "  }",
+    "}",
+  ].join("\n");
+  const validWidgetEntry = [
+    "part 'support/widget_test_gps_realtime.dart';",
+    "part 'support/widget_test_station_detail.dart';",
+  ].join("\n");
+  const validGpsPart = `void _register() { testWidgets('${E7_TEST_GROUPS[0][1][0]}', (tester) async {}); }\n`;
+  const validDetailPart = `void _register() { testWidgets('${E7_TEST_GROUPS[0][1][1]}', (tester) async {}); }\n`;
+  const validSearchTest = `void main() { testWidgets('${E7_TEST_GROUPS[1][1][0]}', (tester) async {}); }\n`;
+
+  withTempFixture(
+    {
+      [SERVICE_PATTERN_BADGE_FILE]: validBadge,
+      [E7_TIMETABLE_FILE]: validTimetable,
+      [E7_TEST_GROUPS[0][0]]: validWidgetEntry,
+      "apps/mobile/test/support/widget_test_gps_realtime.dart": validGpsPart,
+      "apps/mobile/test/support/widget_test_station_detail.dart": validDetailPart,
+      [E7_TEST_GROUPS[1][0]]: validSearchTest,
+    },
+    (tmpDir) => {
+      assert.doesNotThrow(() => assertJourneyV3E7Evidence(tmpDir));
+
+      rmSync(path.join(tmpDir, SERVICE_PATTERN_BADGE_FILE));
+      assert.throws(() => assertJourneyV3E7Evidence(tmpDir), /service_pattern_badge\.dart must exist/);
+      writeFixtureFile(tmpDir, SERVICE_PATTERN_BADGE_FILE, validBadge);
+
+      rmSync(path.join(tmpDir, E7_TIMETABLE_FILE));
+      assert.throws(() => assertJourneyV3E7Evidence(tmpDir), /station_timetable_departure_list\.dart must exist/);
+      writeFixtureFile(tmpDir, E7_TIMETABLE_FILE, `// ${validTimetable.replace(/\n/g, "\n// ")}`);
+      assert.throws(() => assertJourneyV3E7Evidence(tmpDir), /station_timetable_departure_list\.dart/);
+      writeFixtureFile(tmpDir, E7_TIMETABLE_FILE, validTimetable);
+
+      writeFixtureFile(tmpDir, "apps/mobile/test/support/widget_test_station_detail.dart", `// ${validDetailPart}`);
+      assert.throws(() => assertJourneyV3E7Evidence(tmpDir), /widget_test\.dart/);
+      writeFixtureFile(tmpDir, "apps/mobile/test/support/widget_test_station_detail.dart", validDetailPart);
+
+      rmSync(path.join(tmpDir, E7_TEST_GROUPS[1][0]));
+      assert.throws(() => assertJourneyV3E7Evidence(tmpDir), /journey_search_screen_test\.dart must exist/);
+    },
+  );
 });
 
 test("E8 검증은 파일 부재·금지 필드·주석 위장을 fail-closed로 거부하고 인접 sealed class 경계를 존중한다", () => {
@@ -254,7 +459,7 @@ test("E9 검증은 소스·ARB·위젯 테스트 부재와 마커 누락을 fail
   ].join("\n");
   const validTest = E9_TEST_NAMES.map((name) => `testWidgets('${name}', (tester) async {});`).join("\n");
   const validFiles = {
-    [E9_BADGE_FILE]: validBadge,
+    [SERVICE_PATTERN_BADGE_FILE]: validBadge,
     [E9_STEP_FILE]: validTimeline,
     [E9_TEST_FILE]: validTest,
     ...Object.fromEntries(
@@ -265,9 +470,9 @@ test("E9 검증은 소스·ARB·위젯 테스트 부재와 마커 누락을 fail
   withTempFixture(validFiles, (tmpDir) => {
     assert.doesNotThrow(() => assertJourneyV3E9Evidence(tmpDir));
 
-    rmSync(path.join(tmpDir, E9_BADGE_FILE));
+    rmSync(path.join(tmpDir, SERVICE_PATTERN_BADGE_FILE));
     assert.throws(() => assertJourneyV3E9Evidence(tmpDir), /service_pattern_badge\.dart must exist/);
-    writeFixtureFile(tmpDir, E9_BADGE_FILE, validBadge);
+    writeFixtureFile(tmpDir, SERVICE_PATTERN_BADGE_FILE, validBadge);
 
     rmSync(path.join(tmpDir, E9_STEP_FILE));
     assert.throws(() => assertJourneyV3E9Evidence(tmpDir), /journey_timeline\.dart must exist/);
@@ -313,6 +518,8 @@ test("폐기 가드는 폐기 생산기 부활과 삭제된 route_search 참조 
 
     writeFixtureFile(tmpDir, "RELEASE_CHECKLIST.md", `Check ${LEGACY_ROUTE_PATHS[1]}\n`);
     assert.throws(() => assertRetiredMobileEvidence(tmpDir), /RELEASE_CHECKLIST\.md references retired/);
+    writeFixtureFile(tmpDir, "RELEASE_CHECKLIST.md", "- [ ] Route V2 계약 보고서 확인\n");
+    assert.throws(() => assertRetiredMobileEvidence(tmpDir), /RELEASE_CHECKLIST\.md references retired pattern/);
     rmSync(path.join(tmpDir, "RELEASE_CHECKLIST.md"));
     assert.throws(() => assertRetiredMobileEvidence(tmpDir), /RELEASE_CHECKLIST\.md must exist/);
   });
