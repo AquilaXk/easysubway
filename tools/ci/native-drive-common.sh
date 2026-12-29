@@ -88,6 +88,9 @@ failed_line_suffix=' \[E\][[:space:]]*$'
 failure_signal="Some tests failed|[0-9]{2}:[0-9]{2} \\+[0-9]+ -[1-9][0-9]*: |${failed_line_suffix}|Failure Details:"
 retried=()
 drive_reuse_args=()
+last_drive_log=""
+# 임의(휴리스틱) 실패 로그 발췌 상한: Actions step 로그 가독성과 Gradle/Flutter 오류 스택 보존 사이의 균형.
+failure_log_tail_lines=80
 
 # NATIVE_TARGETS 항목과 같은 순서의 판정. 값은 PASS, FAIL, NOT_RUN.
 read -r -a specs <<< "${NATIVE_TARGETS:?NATIVE_TARGETS가 필요합니다}"
@@ -129,10 +132,25 @@ report_verdicts() {
   return 0
 }
 
+emit_failure_excerpt() {
+  local target="$1" step="$2" reason="${3:-}"
+  echo "::error::${lane} failed at step=${step} target=${target}${reason:+ reason=${reason}}"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "- Failure: step=${step}, target=${target}${reason:+, reason=${reason}}${last_drive_log:+, log=$(basename "${last_drive_log}")}" >> "${GITHUB_STEP_SUMMARY}"
+  fi
+  if [ -n "${last_drive_log}" ] && [ -s "${last_drive_log}" ]; then
+    echo "::group::Failure drive log tail ($(basename "${last_drive_log}"))"
+    tail -n "${failure_log_tail_lines}" "${last_drive_log}"
+    echo "::endgroup::"
+  fi
+  return 0
+}
+
 # fail <대상> <단계> [사유]
 fail() {
   platform_collect_failure_log
   report_verdicts
+  emit_failure_excerpt "$1" "$2" "${3:-}"
   write_receipt FAIL ",\"target\":\"$1\",\"step\":\"$2\"${3:+,\"reason\":\"$3\"}"
   exit 1
 }
@@ -245,6 +263,7 @@ scale_applied() {
 # host driver가 쓰는 구조화 결과는 배율별 파일로 옮겨 남긴다.
 run_drive() {
   local scale="$1" log="$2" outputs="${evidence}/outputs-$1" status
+  last_drive_log="${log}"
   rm -rf "${outputs}" "$(scale_results "${scale}")"
   platform_set_font_scale "${scale}" > "${log}" 2>&1 || return 1
   FLUTTER_TEST_OUTPUTS_DIR="${outputs}" platform_drive >> "${log}" 2>&1
@@ -323,6 +342,7 @@ drive_scale() {
   results="$(scale_results "${scale}")"
   # shellcheck disable=SC2034 # 어댑터의 platform_drive가 쓴다.
   drive_timeout_seconds="$(drive_timeout_for_scale "${scale}")"
+  last_drive_log=""
   ensure_device "${label}"
   if [ "${scale_index}" -gt 0 ]; then
     platform_before_scale_drive "${scale}" "${label}"
@@ -342,6 +362,7 @@ drive_scale() {
     fi
   fi
   settle_drive "${scale}" "${exit_code}" "${log}" "${results}"
+  last_drive_log=""
 }
 
 # 첫 drive가 만든 앱 산출물을 나머지 배율이나 후속 런타임의 drive가 재사용하도록 한다. 산출물이 없으면 빌드 실패로 끝낸다.

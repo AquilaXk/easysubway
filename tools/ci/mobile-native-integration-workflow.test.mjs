@@ -1903,3 +1903,41 @@ test("iOS failure collects simulator log, failure screenshot, and recent Runner 
   assert.match(run.read("ios-crash.log"), /CRASH REPORT BODY/u);
   assert.doesNotMatch(run.read("ios-crash.log"), /IGNORED OTHER APP/u);
 });
+
+test("drive failure surfaces an error annotation and log tail in stdout without retrying non-device Gradle network errors", () => {
+  const gradleTimeoutLog = [
+    "Running Gradle task 'assembleDebug'...",
+    "FAILURE: Build failed with an exception.",
+    "* What went wrong:",
+    "Execution failed for task ':app:mergeDebugAssets'.",
+    "> Could not resolve com.kakao.maps.open:android:2.15.2.",
+    "   > Connect to devrepo.kakao.com:443 [devrepo.kakao.com/121.53.91.3] failed: Connect timed out",
+    "Gradle task assembleDebug failed with exit code 1",
+    "",
+  ].join("\n");
+  const summary = path.join(mkdtempSync(path.join(tmpdir(), "summary-fail-")), "summary.md");
+  const run = runDriveScript({
+    drives: [{ log: gradleTimeoutLog, exit: 1 }, passDrive()],
+    env: { GITHUB_STEP_SUMMARY: summary },
+  });
+  assert.equal(run.status, 1);
+  assert.deepEqual(run.receipt, failedReceipt({ target: "native_test", step: "drive" }, { native_test: "NOT_RUN" }));
+  assert.equal(run.driveCalls, 1);
+  assert.equal(run.reconnects, 0);
+  assert.match(run.stdout, /^::error::android-native failed at step=drive target=native_test$/mu);
+  assert.match(run.stdout, /^::group::Failure drive log tail \(flutter-drive-scale-1\.0\.log\)$/mu);
+  assert.match(run.stdout, /Connect to devrepo\.kakao\.com:443 \[devrepo\.kakao\.com\/121\.53\.91\.3\] failed: Connect timed out/u);
+  assert.match(run.stdout, /^::endgroup::$/mu);
+  assert.match(readFileSync(summary, "utf8"), /Failure: step=drive, target=native_test, log=flutter-drive-scale-1\.0\.log/u);
+});
+
+test("boot failure on a later scale does not dump the earlier passing scale's drive log as failure evidence", () => {
+  const run = runDriveScript({
+    boot: ["1", "1", "0"],
+    targets: "native_test core_screen_a11y_smoke_test:2.0",
+    drives: [passDrive(), passA11y("2.0")],
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /^::error::android-native failed at step=boot target=core_screen_a11y_smoke_test:2\.0$/mu);
+  assert.doesNotMatch(run.stdout, /Failure drive log tail/u);
+});
