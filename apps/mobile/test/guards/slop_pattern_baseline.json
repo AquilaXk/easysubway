@@ -56,7 +56,6 @@
       "lib/features/onboarding/onboarding.dart": 1,
       "lib/features/stations/presentation/service_pattern_badge.dart": 1,
       "lib/features/stations/presentation/station_exit_map_preview.dart": 4,
-      "lib/features/stations/presentation/station_layout_summary.dart": 1,
       "lib/features/stations/presentation/station_line_badges.dart": 1,
       "lib/features/stations/presentation/station_search_body.dart": 1,
       "lib/features/stations/presentation/station_timetable_controls.dart": 1,

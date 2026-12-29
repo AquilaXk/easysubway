@@ -416,10 +416,11 @@ void main() {
 
       expect(find.text('시설정보'), findsOneWidget);
       expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
-      expect(find.text('편의시설'), findsOneWidget);
       expect(find.text('출구정보'), findsOneWidget);
+      expect(find.text('편의시설'), findsNothing);
+      expect(find.text('교통약자정보'), findsNothing);
       expect(find.text('시설 상세 및 고장 신고'), findsNothing);
-      expect(find.text('역 안 이동'), findsOneWidget);
+      expect(find.text('역 안 이동'), findsNothing);
     },
   );
 }

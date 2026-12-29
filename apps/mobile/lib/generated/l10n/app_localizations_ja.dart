@@ -509,9 +509,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get stationDetailOtherFacilities => 'その他の施設';
 
   @override
-  String get stationDetailInsideMove => '駅構内の移動';
-
-  @override
   String get stationDetailScrollToTop => '一番上へ移動';
 
   @override
@@ -1027,7 +1024,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get facilityStatusCautionLabel => '工事・点検';
 
   @override
-  String get facilityStatusCautionTitle => '工事中';
+  String get facilityStatusCautionTitle => '点検中';
 
   @override
   String get facilityStatusCautionAction => '駅員に確認';
@@ -1180,7 +1177,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get facilityStatusBrokenShort => '故障';
 
   @override
-  String get facilityStatusUnderConstruction => '工事中';
+  String get facilityStatusUnderConstruction => '点検中';
 
   @override
   String get facilityStatusClosed => '閉鎖';
@@ -1210,27 +1207,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get facilityLabelDocumentKiosk => '証明書発行機';
 
   @override
-  String get facilityLabelWheelchairCharging => '車いす充電';
+  String get facilityLabelWheelchair => '車いす';
 
   @override
-  String get facilityLabelNursingFacility => '授乳室';
+  String get facilityLabelTouristCenter => '観光案内所';
+
+  @override
+  String get facilityLabelTrainOffice => '乗車券売場';
 
   @override
   String get stationInfoFacilityTitle => '施設情報';
 
   @override
-  String get stationInfoAmenitiesTitle => '設備';
-
-  @override
-  String get stationInfoAccessibilityTitle => 'バリアフリー情報';
-
-  @override
   String get stationInfoExitTitle => '出口情報';
-
-  @override
-  String stationInfoFacilityAccessibilitySemantic(String label, String value) {
-    return '$label、$value';
-  }
 
   @override
   String get stationTagPlatform => 'ホーム';
@@ -1339,11 +1328,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get stationDetailLoadFailed => '駅案内を読み込めませんでした。';
-
-  @override
-  String stationLayoutSemantic(String items) {
-    return '駅構内の移動案内、$items';
-  }
 
   @override
   String get stationVerifiedToday => '今日';

@@ -1435,52 +1435,6 @@ void main() {
     expect(state.facilityAttentionSemanticLabel, '');
   });
 
-  test('역 상세 상태는 쉬운 역 안 이동 안내 요약을 만든다', () {
-    final state = StationDetailState(
-      status: StationDetailStatus.success,
-      detail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      exits: [
-        _stationExit(
-          id: 'exit-sangnoksu-1',
-          name: '1번 출구',
-          hasElevatorConnection: true,
-        ),
-        _stationExit(
-          id: 'exit-sangnoksu-2',
-          name: '2번 출구',
-          hasElevatorConnection: false,
-          hasStairOnlyPath: StairOnlyPathStatus.present,
-        ),
-      ],
-      facilities: [
-        _stationFacility(
-          id: 'facility-sangnoksu-elevator-1',
-          name: '1번 출구 엘리베이터',
-          type: 'ELEVATOR',
-          exitId: 'exit-sangnoksu-1',
-        ),
-        _stationFacility(
-          id: 'facility-sangnoksu-toilet-1',
-          name: '장애인 화장실',
-          type: 'ACCESSIBLE_TOILET',
-          exitId: '',
-          status: 'BROKEN',
-        ),
-      ],
-    );
-
-    expect(state.layoutSummaryItems.map((item) => item.text), [
-      '1번 출구',
-      '엘리베이터',
-      '장애인 화장실',
-      '승강장',
-    ]);
-    expect(
-      state.layoutSummarySemanticLabel,
-      '역 안 이동 안내, 1번 출구, 엘리베이터, 장애인 화장실, 승강장',
-    );
-  });
-
   test('역 상세 즐겨찾기 컨트롤러는 저장과 해제를 순서대로 처리한다', () async {
     final repository = FakeFavoriteStationRepository();
     final controller = StationFavoriteToggleController(
@@ -1558,14 +1512,14 @@ void main() {
       );
 
       expect(ramp.typeLabel, '경사로');
-      expect(ramp.statusLabel, '공사 중');
+      expect(ramp.statusLabel, '점검 중');
       expect(ramp.severityLabel, '공사·점검');
       expect(ramp.nextActionLabel, '역무원 문의');
       expect(ramp.confidenceLabel, '');
-      expect(ramp.statusTitle, '공사 중');
+      expect(ramp.statusTitle, '점검 중');
       expect(ramp.displayName, '1번 출구 경사로');
       expect(ramp.typeLabel, '경사로');
-      expect(ramp.statusTitle, '공사 중');
+      expect(ramp.statusTitle, '점검 중');
       expect(ramp.locationLabel, '1F-B1');
       expect(ramp.nextActionLabel, '역무원 문의');
       expect(customerCenter.typeLabel, '고객센터');

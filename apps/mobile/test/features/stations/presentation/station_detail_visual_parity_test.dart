@@ -158,9 +158,7 @@ Future<void> _pumpBody(
 }
 
 void main() {
-  testWidgets('역 상세는 방향 문맥·실시간·액션·출구·시설·주소·전화·안내·역 안 이동 순으로 읽힌다', (
-    tester,
-  ) async {
+  testWidgets('역 상세는 방향 문맥·실시간·액션·출구·시설정보·주소·전화·안내 순으로 읽힌다', (tester) async {
     await _pumpBody(
       tester,
       detail: _stationWithGuides,
@@ -190,23 +188,24 @@ void main() {
         .getTopLeft(find.byKey(const Key('stationDetailActionRow')))
         .dy;
     final exitTop = tester.getTopLeft(find.text('출구정보')).dy;
-    final infoTop = tester.getTopLeft(find.text('편의시설')).dy;
+    final infoTop = tester.getTopLeft(find.text('시설정보')).dy;
     final contactTop = tester.getTopLeft(find.text('주소 및 전화번호')).dy;
     final guideTop = tester.getTopLeft(find.text('안내')).dy;
-    final layoutTop = tester.getTopLeft(find.text('역 안 이동')).dy;
     expect(directionTop, lessThan(realtimeTop));
     expect(realtimeTop, lessThan(actionTop));
     expect(actionTop, lessThan(exitTop));
     expect(exitTop, lessThan(infoTop));
     expect(infoTop, lessThan(contactTop));
     expect(contactTop, lessThan(guideTop));
-    expect(guideTop, lessThan(layoutTop));
+    expect(find.text('편의시설'), findsNothing);
+    expect(find.text('교통약자정보'), findsNothing);
+    expect(find.text('역 안 이동'), findsNothing);
     expect(find.text('그 밖의 시설'), findsNothing);
     expect(find.text('지금 열차'), findsNothing);
     expect(find.text('역정보'), findsNothing);
   });
 
-  testWidgets('시설 그리드 항목은 정적 목록이고 탭해도 상세 시트나 제보로 이어지지 않는다', (tester) async {
+  testWidgets('시설 쉼표 나열 목록은 정적 텍스트이고 탭해도 상세 시트나 제보로 이어지지 않는다', (tester) async {
     FacilityReportTarget? reported;
     await _pumpBody(
       tester,
@@ -217,26 +216,26 @@ void main() {
       },
     );
 
-    final gridItem = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
+    final summary = find.byKey(const Key('stationFacilitySummary'));
     await tester.scrollUntilVisible(
-      gridItem,
+      summary,
       120,
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pumpAndSettle();
-    expect(gridItem, findsOneWidget);
+    expect(summary, findsOneWidget);
     expect(
-      find.descendant(of: gridItem, matching: find.byType(InkWell)),
+      find.descendant(of: summary, matching: find.byType(InkWell)),
       findsNothing,
     );
     expect(
       tester
-          .getSemantics(gridItem)
+          .getSemantics(summary)
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
       isFalse,
     );
-    await tester.tap(gridItem);
+    await tester.tap(summary);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('stationFacilityDetailSheet')), findsNothing);
@@ -279,7 +278,7 @@ void main() {
     }
   });
 
-  testWidgets('개별 시설은 카드·유형 목록 없이 편의시설 묶음 항목 하나로만 보여 준다', (tester) async {
+  testWidgets('개별 시설은 카드·유형 목록 없이 시설정보 쉼표 나열 목록 하나로만 보여 준다', (tester) async {
     final facilities = [
       _facility('ev-2', name: '2번 출구 엘리베이터', description: '2번 출구 앞'),
       _facility('ev-1', name: '1번 출구 엘리베이터', description: '1번 출구 앞'),
@@ -294,22 +293,30 @@ void main() {
     await _pumpBody(tester, detail: _station, facilities: facilities);
 
     final exitTop = tester.getTopLeft(find.text('출구정보')).dy;
-    final summaryItem = find.byKey(
-      const Key('stationFacilitySummaryItem-엘리베이터'),
-    );
+    final summary = find.byKey(const Key('stationFacilitySummary'));
     await tester.scrollUntilVisible(
-      summaryItem,
+      summary,
       120,
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pumpAndSettle();
-    expect(exitTop, lessThan(tester.getTopLeft(summaryItem).dy));
+    expect(exitTop, lessThan(tester.getTopLeft(summary).dy));
+    expect(
+      tester
+          .widget<Text>(summary)
+          .textSpan!
+          .toPlainText()
+          .replaceAll('\u2060', ''),
+      '엘리베이터',
+    );
+    expect(find.text('편의시설'), findsNothing);
+    expect(find.text('교통약자정보'), findsNothing);
     expect(find.text('그 밖의 시설'), findsNothing);
     for (final id in ['ev-1', 'ev-2', 'toilet-0']) {
       expect(find.byKey(Key('stationFacilityCard-$id')), findsNothing);
     }
 
-    await tester.tap(summaryItem);
+    await tester.tap(summary);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stationFacilityListScreen')), findsNothing);
     expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);

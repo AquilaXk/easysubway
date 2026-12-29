@@ -367,7 +367,6 @@
   "stationDetailFacilityReportUnavailable": "시설 제보 화면을 열 수 없어요. 잠시 후 다시 시도해 주세요.",
   "stationDetailInfoTitle": "안내",
   "stationDetailOtherFacilities": "그 밖의 시설",
-  "stationDetailInsideMove": "역 안 이동",
   "stationDetailScrollToTop": "맨위로 이동",
   "stationExitMapOpened": "지도 앱을 열었어요.",
   "stationExitCoordinatesCopied": "좌표를 복사했습니다. 지도 앱에서 붙여넣어 주세요.",
@@ -832,7 +831,7 @@
   "facilityStatusBlockedAction": "다른 출구 보기",
   "facilityStatusBlockedDescription": "다른 출구로 이동하세요.",
   "facilityStatusCautionLabel": "공사·점검",
-  "facilityStatusCautionTitle": "공사 중",
+  "facilityStatusCautionTitle": "점검 중",
   "facilityStatusCautionAction": "역무원 문의",
   "facilityStatusCautionDescription": "역무원에게 문의하세요.",
   "facilityStatusNormalLabel": "정상",
@@ -1001,7 +1000,7 @@
   "facilityTypeCustomerCenter": "고객센터",
   "facilityTypeStationOffice": "역무실",
   "facilityStatusBrokenShort": "고장",
-  "facilityStatusUnderConstruction": "공사 중",
+  "facilityStatusUnderConstruction": "점검 중",
   "facilityStatusClosed": "폐쇄",
   "facilityStatusUserReported": "제보됨",
   "facilityStatusAdminVerified": "확인 완료",
@@ -1010,24 +1009,12 @@
   "facilityLabelBicycleStorage": "자전거보관소",
   "facilityLabelMeetingPoint": "만남의장소",
   "facilityLabelCultureSpace": "문화공간",
-  "facilityLabelDocumentKiosk": "민원발급기",
-  "facilityLabelWheelchairCharging": "휠체어 충전",
-  "facilityLabelNursingFacility": "수유시설",
+  "facilityLabelDocumentKiosk": "무인민원발급기",
+  "facilityLabelWheelchair": "휠체어",
+  "facilityLabelTouristCenter": "관광안내소",
+  "facilityLabelTrainOffice": "기차표예매소",
   "stationInfoFacilityTitle": "시설정보",
-  "stationInfoAmenitiesTitle": "편의시설",
-  "stationInfoAccessibilityTitle": "교통약자정보",
   "stationInfoExitTitle": "출구정보",
-  "stationInfoFacilityAccessibilitySemantic": "{label}, {value}",
-  "@stationInfoFacilityAccessibilitySemantic": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      },
-      "value": {
-        "type": "String"
-      }
-    }
-  },
   "stationTagPlatform": "승강장",
   "stationTagDoor": "내리는 문",
   "stationTagOpposite": "반대편",
@@ -1105,14 +1092,6 @@
   "stationFavoriteCheckFailed": "즐겨찾기를 확인하지 못했어요.",
   "stationFavoriteChangeFailed": "즐겨찾기를 바꾸지 못했어요.",
   "stationDetailLoadFailed": "역 안내를 불러오지 못했어요.",
-  "stationLayoutSemantic": "역 안 이동 안내, {items}",
-  "@stationLayoutSemantic": {
-    "placeholders": {
-      "items": {
-        "type": "String"
-      }
-    }
-  },
   "stationVerifiedToday": "오늘",
   "stationVerifiedYesterday": "어제",
   "stationVerifiedDaysAgo": "{days, plural, other{{days}일 전}}",

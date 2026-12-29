@@ -155,9 +155,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('StationDetailBody 편의시설 현장 확인 항목은 어두운 테마에서도 렌더한다', (
-    tester,
-  ) async {
+  testWidgets('StationDetailBody 시설정보 요약 목록은 어두운 테마에서도 렌더한다', (tester) async {
     const station = StationDetail(
       id: 'station-sangnoksu',
       nameKo: '상록수',
@@ -199,10 +197,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-      findsOneWidget,
-    );
+    expect(find.text('시설정보'), findsOneWidget);
+    expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
+    expect(find.text('엘리베이터'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

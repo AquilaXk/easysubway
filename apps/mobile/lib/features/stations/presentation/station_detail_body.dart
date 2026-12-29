@@ -27,7 +27,6 @@ import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 import 'station_detail_route_actions.dart';
 import 'station_exit_section.dart';
-import 'station_layout_summary.dart';
 import 'station_line_badges.dart';
 import 'station_realtime_summary.dart';
 
@@ -99,8 +98,8 @@ class StationDetailNeighbor {
 ///
 /// 특정 역에 하드코딩되지 않고 [StationDetail], [StationFacilityInfo], [StationExitInfo]
 /// 도메인 데이터에 기반하여 방향 문맥, 실시간 도착, 액션 줄([출발], [도착],
-/// [시간표], 즐겨찾기), 출구정보, 시설 정보(2열 태그·설치 시설 요약),
-/// 주소·전화·안내·그 밖의 시설·역 안 이동을 표준 규격으로 렌더링한다.
+/// [시간표], 즐겨찾기), 출구정보, 시설정보(2열 태그·구분선·설치 시설 쉼표 나열 목록),
+/// 주소·전화·안내를 표준 규격으로 렌더링한다.
 class StationDetailBody extends StatelessWidget {
   const StationDetailBody({
     required this.state,
@@ -161,18 +160,12 @@ class StationDetailBody extends StatelessWidget {
         detail: state.detail!,
         exits: state.exits,
         facilities: state.prioritizedFacilities,
-        layoutSummaryItems: state.layoutSummaryItemsOf(context.l10n),
-        layoutSummarySemanticLabel: state.layoutSummarySemanticLabelOf(
-          context.l10n,
-        ),
         realtimeSnapshot: state.realtimeSnapshot,
         realtimeLineSnapshots: state.realtimeLineSnapshots,
         realtimeDirectionContexts: state.realtimeDirectionContexts,
         realtimeStationNamesByKo: state.realtimeStationNamesByKo,
         onRetryRealtime: onRetryRealtime,
-        onOpenFacilityReport: onOpenFacilityReport,
         favoriteController: favoriteController,
-        favoriteFacilityRepository: favoriteFacilityRepository,
         bottomAdBuilder: bottomAdBuilder,
         routeDraftController: routeDraftController,
         mapLauncher: mapLauncher,
@@ -218,16 +211,12 @@ class _StationDetailContent extends StatelessWidget {
     required this.detail,
     required this.exits,
     required this.facilities,
-    required this.layoutSummaryItems,
-    required this.layoutSummarySemanticLabel,
     required this.realtimeSnapshot,
     required this.realtimeLineSnapshots,
     required this.realtimeDirectionContexts,
     required this.realtimeStationNamesByKo,
     required this.onRetryRealtime,
-    required this.onOpenFacilityReport,
     required this.favoriteController,
-    required this.favoriteFacilityRepository,
     required this.bottomAdBuilder,
     required this.routeDraftController,
     required this.mapLauncher,
@@ -246,16 +235,12 @@ class _StationDetailContent extends StatelessWidget {
   final StationDetail detail;
   final List<StationExitInfo> exits;
   final List<StationFacilityInfo> facilities;
-  final List<StationLayoutSummaryItem> layoutSummaryItems;
-  final String layoutSummarySemanticLabel;
   final RealtimeSnapshot realtimeSnapshot;
   final Map<String, RealtimeSnapshot> realtimeLineSnapshots;
   final Map<String, StationDirectionContext> realtimeDirectionContexts;
   final Map<String, StationNameRecord> realtimeStationNamesByKo;
   final VoidCallback onRetryRealtime;
-  final Future<void> Function(FacilityReportTarget target) onOpenFacilityReport;
   final StationFavoriteToggleController? favoriteController;
-  final FavoriteFacilityRepository? favoriteFacilityRepository;
   final WidgetBuilder? bottomAdBuilder;
   final RouteDraftPort? routeDraftController;
   final KakaoMapLauncher mapLauncher;
@@ -433,8 +418,6 @@ class _StationDetailContent extends StatelessWidget {
         ),
       if (stationInfo.hasFacilityInfo)
         _StationInfoSection(content: stationInfo),
-      if (stationInfo.hasAccessibility)
-        _StationAccessibilitySection(entries: stationInfo.accessibility),
       if (detail.contacts.isNotEmpty)
         _StationOfficeContactSection(detail: detail),
       if (detail.nameSub.trim().isNotEmpty)
@@ -451,20 +434,6 @@ class _StationDetailContent extends StatelessWidget {
                 color: EasySubwayPalette.of(context).secondaryText,
                 height: 1.2,
               ),
-            ),
-          ],
-        ),
-      if (layoutSummaryItems.isNotEmpty)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _StationDetailSectionTitle(
-              title: context.l10n.stationDetailInsideMove,
-            ),
-            const SizedBox(height: 12),
-            StationLayoutSummary(
-              items: layoutSummaryItems,
-              semanticLabel: layoutSummarySemanticLabel,
             ),
           ],
         ),

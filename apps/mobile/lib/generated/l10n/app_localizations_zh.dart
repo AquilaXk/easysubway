@@ -506,9 +506,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stationDetailOtherFacilities => '其他设施';
 
   @override
-  String get stationDetailInsideMove => '站内通行';
-
-  @override
   String get stationDetailScrollToTop => '回到顶部';
 
   @override
@@ -1016,7 +1013,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get facilityStatusCautionLabel => '施工·检查';
 
   @override
-  String get facilityStatusCautionTitle => '施工中';
+  String get facilityStatusCautionTitle => '检修中';
 
   @override
   String get facilityStatusCautionAction => '询问工作人员';
@@ -1169,7 +1166,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get facilityStatusBrokenShort => '故障';
 
   @override
-  String get facilityStatusUnderConstruction => '施工中';
+  String get facilityStatusUnderConstruction => '检修中';
 
   @override
   String get facilityStatusClosed => '关闭';
@@ -1199,27 +1196,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get facilityLabelDocumentKiosk => '自助办证机';
 
   @override
-  String get facilityLabelWheelchairCharging => '轮椅充电';
+  String get facilityLabelWheelchair => '轮椅';
 
   @override
-  String get facilityLabelNursingFacility => '母婴室';
+  String get facilityLabelTouristCenter => '旅游咨询处';
+
+  @override
+  String get facilityLabelTrainOffice => '火车票售票处';
 
   @override
   String get stationInfoFacilityTitle => '设施信息';
 
   @override
-  String get stationInfoAmenitiesTitle => '便民设施';
-
-  @override
-  String get stationInfoAccessibilityTitle => '无障碍信息';
-
-  @override
   String get stationInfoExitTitle => '出口信息';
-
-  @override
-  String stationInfoFacilityAccessibilitySemantic(String label, String value) {
-    return '$label，$value';
-  }
 
   @override
   String get stationTagPlatform => '站台';
@@ -1328,11 +1317,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get stationDetailLoadFailed => '无法加载车站信息。';
-
-  @override
-  String stationLayoutSemantic(String items) {
-    return '站内换乘引导，$items';
-  }
 
   @override
   String get stationVerifiedToday => '今天';

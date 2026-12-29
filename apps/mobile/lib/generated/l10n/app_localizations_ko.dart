@@ -509,9 +509,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get stationDetailOtherFacilities => '그 밖의 시설';
 
   @override
-  String get stationDetailInsideMove => '역 안 이동';
-
-  @override
   String get stationDetailScrollToTop => '맨위로 이동';
 
   @override
@@ -1026,7 +1023,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get facilityStatusCautionLabel => '공사·점검';
 
   @override
-  String get facilityStatusCautionTitle => '공사 중';
+  String get facilityStatusCautionTitle => '점검 중';
 
   @override
   String get facilityStatusCautionAction => '역무원 문의';
@@ -1179,7 +1176,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get facilityStatusBrokenShort => '고장';
 
   @override
-  String get facilityStatusUnderConstruction => '공사 중';
+  String get facilityStatusUnderConstruction => '점검 중';
 
   @override
   String get facilityStatusClosed => '폐쇄';
@@ -1206,30 +1203,22 @@ class AppLocalizationsKo extends AppLocalizations {
   String get facilityLabelCultureSpace => '문화공간';
 
   @override
-  String get facilityLabelDocumentKiosk => '민원발급기';
+  String get facilityLabelDocumentKiosk => '무인민원발급기';
 
   @override
-  String get facilityLabelWheelchairCharging => '휠체어 충전';
+  String get facilityLabelWheelchair => '휠체어';
 
   @override
-  String get facilityLabelNursingFacility => '수유시설';
+  String get facilityLabelTouristCenter => '관광안내소';
+
+  @override
+  String get facilityLabelTrainOffice => '기차표예매소';
 
   @override
   String get stationInfoFacilityTitle => '시설정보';
 
   @override
-  String get stationInfoAmenitiesTitle => '편의시설';
-
-  @override
-  String get stationInfoAccessibilityTitle => '교통약자정보';
-
-  @override
   String get stationInfoExitTitle => '출구정보';
-
-  @override
-  String stationInfoFacilityAccessibilitySemantic(String label, String value) {
-    return '$label, $value';
-  }
 
   @override
   String get stationTagPlatform => '승강장';
@@ -1338,11 +1327,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get stationDetailLoadFailed => '역 안내를 불러오지 못했어요.';
-
-  @override
-  String stationLayoutSemantic(String items) {
-    return '역 안 이동 안내, $items';
-  }
 
   @override
   String get stationVerifiedToday => '오늘';

@@ -499,12 +499,19 @@ void main() {
     expect(find.text(keepWordsWholeIfSpaced('내리는 문 오른쪽')), findsOneWidget);
     expect(find.text(keepWordsWholeIfSpaced('화장실 개찰구 밖')), findsOneWidget);
     expect(find.text(keepWordsWholeIfSpaced('반대편 이동 불가능')), findsOneWidget);
+    expect(find.byKey(const Key('stationFacilityDivider')), findsOneWidget);
     expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
-    expect(find.text('편의시설'), findsOneWidget);
     expect(
-      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-      findsOneWidget,
+      tester
+          .widget<Text>(find.byKey(const Key('stationFacilitySummary')))
+          .textSpan!
+          .toPlainText()
+          .replaceAll('\u2060', ''),
+      '엘리베이터',
     );
+    expect(find.text('편의시설'), findsNothing);
+    expect(find.text('교통약자정보'), findsNothing);
+    expect(find.text('역 안 이동'), findsNothing);
   });
 
   testWidgets('공식 platformInfo 응답의 승강장·내리는 문·반대편·화장실을 시설정보에 채운다', (

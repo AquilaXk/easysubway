@@ -979,12 +979,6 @@ abstract class AppLocalizations {
   /// **'그 밖의 시설'**
   String get stationDetailOtherFacilities;
 
-  /// No description provided for @stationDetailInsideMove.
-  ///
-  /// In ko, this message translates to:
-  /// **'역 안 이동'**
-  String get stationDetailInsideMove;
-
   /// No description provided for @stationDetailScrollToTop.
   ///
   /// In ko, this message translates to:
@@ -1784,7 +1778,7 @@ abstract class AppLocalizations {
   /// No description provided for @facilityStatusCautionTitle.
   ///
   /// In ko, this message translates to:
-  /// **'공사 중'**
+  /// **'점검 중'**
   String get facilityStatusCautionTitle;
 
   /// No description provided for @facilityStatusCautionAction.
@@ -2022,7 +2016,7 @@ abstract class AppLocalizations {
   /// No description provided for @facilityStatusUnderConstruction.
   ///
   /// In ko, this message translates to:
-  /// **'공사 중'**
+  /// **'점검 중'**
   String get facilityStatusUnderConstruction;
 
   /// No description provided for @facilityStatusClosed.
@@ -2076,20 +2070,26 @@ abstract class AppLocalizations {
   /// No description provided for @facilityLabelDocumentKiosk.
   ///
   /// In ko, this message translates to:
-  /// **'민원발급기'**
+  /// **'무인민원발급기'**
   String get facilityLabelDocumentKiosk;
 
-  /// No description provided for @facilityLabelWheelchairCharging.
+  /// No description provided for @facilityLabelWheelchair.
   ///
   /// In ko, this message translates to:
-  /// **'휠체어 충전'**
-  String get facilityLabelWheelchairCharging;
+  /// **'휠체어'**
+  String get facilityLabelWheelchair;
 
-  /// No description provided for @facilityLabelNursingFacility.
+  /// No description provided for @facilityLabelTouristCenter.
   ///
   /// In ko, this message translates to:
-  /// **'수유시설'**
-  String get facilityLabelNursingFacility;
+  /// **'관광안내소'**
+  String get facilityLabelTouristCenter;
+
+  /// No description provided for @facilityLabelTrainOffice.
+  ///
+  /// In ko, this message translates to:
+  /// **'기차표예매소'**
+  String get facilityLabelTrainOffice;
 
   /// No description provided for @stationInfoFacilityTitle.
   ///
@@ -2097,29 +2097,11 @@ abstract class AppLocalizations {
   /// **'시설정보'**
   String get stationInfoFacilityTitle;
 
-  /// No description provided for @stationInfoAmenitiesTitle.
-  ///
-  /// In ko, this message translates to:
-  /// **'편의시설'**
-  String get stationInfoAmenitiesTitle;
-
-  /// No description provided for @stationInfoAccessibilityTitle.
-  ///
-  /// In ko, this message translates to:
-  /// **'교통약자정보'**
-  String get stationInfoAccessibilityTitle;
-
   /// No description provided for @stationInfoExitTitle.
   ///
   /// In ko, this message translates to:
   /// **'출구정보'**
   String get stationInfoExitTitle;
-
-  /// No description provided for @stationInfoFacilityAccessibilitySemantic.
-  ///
-  /// In ko, this message translates to:
-  /// **'{label}, {value}'**
-  String stationInfoFacilityAccessibilitySemantic(String label, String value);
 
   /// No description provided for @stationTagPlatform.
   ///
@@ -2312,12 +2294,6 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'역 안내를 불러오지 못했어요.'**
   String get stationDetailLoadFailed;
-
-  /// No description provided for @stationLayoutSemantic.
-  ///
-  /// In ko, this message translates to:
-  /// **'역 안 이동 안내, {items}'**
-  String stationLayoutSemantic(String items);
 
   /// No description provided for @stationVerifiedToday.
   ///

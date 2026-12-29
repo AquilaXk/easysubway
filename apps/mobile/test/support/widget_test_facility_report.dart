@@ -322,7 +322,7 @@ void _registerFacilityReportWidgetTests() {
 
     // 유효 유형만 노출한다.
     expect(find.text('고장'), findsOneWidget);
-    expect(find.text('공사 중'), findsOneWidget);
+    expect(find.text('점검 중'), findsOneWidget);
     expect(find.text('폐쇄'), findsOneWidget);
     expect(find.text('위치가 달라요'), findsOneWidget);
     expect(find.text('정보가 달라요'), findsOneWidget);
@@ -347,7 +347,7 @@ void _registerFacilityReportWidgetTests() {
         (
           option: FacilityReportTypeOption.underConstruction,
           reportType: 'UNDER_CONSTRUCTION',
-          label: '공사 중',
+          label: '점검 중',
           svgIconName: 'tool',
         ),
         (

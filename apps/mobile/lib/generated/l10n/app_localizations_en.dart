@@ -521,9 +521,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stationDetailOtherFacilities => 'Other facilities';
 
   @override
-  String get stationDetailInsideMove => 'Getting around the station';
-
-  @override
   String get stationDetailScrollToTop => 'Back to top';
 
   @override
@@ -1053,7 +1050,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get facilityStatusCautionLabel => 'Maintenance';
 
   @override
-  String get facilityStatusCautionTitle => 'Under construction';
+  String get facilityStatusCautionTitle => 'Under maintenance';
 
   @override
   String get facilityStatusCautionAction => 'Ask station staff';
@@ -1209,7 +1206,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get facilityStatusBrokenShort => 'Broken';
 
   @override
-  String get facilityStatusUnderConstruction => 'Under construction';
+  String get facilityStatusUnderConstruction => 'Under maintenance';
 
   @override
   String get facilityStatusClosed => 'Closed';
@@ -1239,27 +1236,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get facilityLabelDocumentKiosk => 'Document kiosk';
 
   @override
-  String get facilityLabelWheelchairCharging => 'Wheelchair charging';
+  String get facilityLabelWheelchair => 'Wheelchair';
 
   @override
-  String get facilityLabelNursingFacility => 'Nursing room';
+  String get facilityLabelTouristCenter => 'Tourist info';
+
+  @override
+  String get facilityLabelTrainOffice => 'Train ticket office';
 
   @override
   String get stationInfoFacilityTitle => 'Facility info';
 
   @override
-  String get stationInfoAmenitiesTitle => 'Amenities';
-
-  @override
-  String get stationInfoAccessibilityTitle => 'Accessibility';
-
-  @override
   String get stationInfoExitTitle => 'Exits';
-
-  @override
-  String stationInfoFacilityAccessibilitySemantic(String label, String value) {
-    return '$label, $value';
-  }
 
   @override
   String get stationTagPlatform => 'Platform';
@@ -1368,11 +1357,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stationDetailLoadFailed => 'Couldn\'t load station info.';
-
-  @override
-  String stationLayoutSemantic(String items) {
-    return 'Station layout, $items';
-  }
 
   @override
   String get stationVerifiedToday => 'Today';

@@ -142,21 +142,23 @@ void _registerStationDetailWidgetTests() {
         );
 
         await tester.scrollUntilVisible(
-          find.text('편의시설'),
+          find.text('시설정보'),
           120,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('시설정보'), findsNothing);
-        expect(find.text('편의시설'), findsOneWidget);
-        final elevatorSummary = find.byKey(
-          const Key('stationFacilitySummaryItem-엘리베이터'),
-        );
-        expect(elevatorSummary, findsOneWidget);
-        expect(
-          find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
-          findsNothing,
-        );
+        expect(find.text('시설정보'), findsOneWidget);
+        expect(find.text('편의시설'), findsNothing);
+        expect(find.text('교통약자정보'), findsNothing);
+        final summary = find.byKey(const Key('stationFacilitySummary'));
+        expect(summary, findsOneWidget);
+        final summaryText = tester
+            .widget<Text>(summary)
+            .textSpan!
+            .toPlainText()
+            .replaceAll('\u2060', '');
+        expect(summaryText, '엘리베이터 고장');
+        expect(summaryText, isNot(contains('에스컬레이터')));
 
         // 참조 앱처럼 개별 시설 카드 목록이나 시설 상세·제보 진입을 두지 않는다.
         expect(find.text('그 밖의 시설'), findsNothing);
@@ -168,8 +170,8 @@ void _registerStationDetailWidgetTests() {
           expect(find.byKey(Key('stationFacilityCard-$id')), findsNothing);
         }
         expect(find.text('시설 제보'), findsNothing);
-        expect(tester.getSemantics(elevatorSummary).label, contains('고장'));
-        await tester.tap(elevatorSummary);
+        expect(tester.getSemantics(summary).label, '엘리베이터 고장');
+        await tester.tap(summary);
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('stationFacilityListScreen')),
@@ -186,31 +188,11 @@ void _registerStationDetailWidgetTests() {
         expect(find.text('상세 보기'), findsNothing);
         expect(find.widgetWithText(TextButton, '시설 제보'), findsNothing);
 
-        // 빈 안내 섹션과 상시 마지막 확인은 그리지 않는다(B-02).
-        await tester.scrollUntilVisible(
-          find.text('역 안 이동'),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
+        // 빈 안내 섹션, 상시 마지막 확인, 역 안 이동은 그리지 않는다.
         expect(find.text('안내'), findsNothing);
         expect(find.text('마지막 확인'), findsNothing);
         expect(find.text('2일 전'), findsNothing);
-        expect(find.text('역 안 이동'), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.text('승강장'),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('승강장'), findsOneWidget);
-        final platformText = tester.widget<Text>(find.text('승강장'));
-        expect(platformText.maxLines, isNot(2));
-        expect(platformText.overflow, isNot(TextOverflow.ellipsis));
-        expect(
-          find.bySemanticsLabel('역 안 이동 안내, 1번 출구, 엘리베이터, 승강장'),
-          findsOneWidget,
-        );
+        expect(find.text('역 안 이동'), findsNothing);
         // 중복 "지도 위치 목록" 섹션은 제거됐다(#1497).
         expect(find.text('지도 위치 목록'), findsNothing);
         expect(
@@ -227,7 +209,9 @@ void _registerStationDetailWidgetTests() {
     });
   });
 
-  testWidgets('역 상세 두 host는 시설 상세·제보 진입 없이 편의시설 항목만 보여준다', (tester) async {
+  testWidgets('역 상세 두 host는 시설 상세·제보 진입 없이 시설정보 쉼표 나열 목록만 보여준다', (
+    tester,
+  ) async {
     final repository = FakeStationSearchRepository(
       stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
       stationFacilities: const [
@@ -250,7 +234,7 @@ void _registerStationDetailWidgetTests() {
     Future<void> expectStatic(Widget host) async {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: host)));
       await tester.pumpAndSettle();
-      final summary = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
+      final summary = find.byKey(const Key('stationFacilitySummary'));
       await tester.scrollUntilVisible(
         summary,
         120,
@@ -258,6 +242,14 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
       expect(summary, findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(summary)
+            .textSpan!
+            .toPlainText()
+            .replaceAll('\u2060', ''),
+        '엘리베이터',
+      );
       await tester.tap(summary);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
@@ -342,10 +334,7 @@ void _registerStationDetailWidgetTests() {
       ),
       findsNothing,
     );
-    expect(
-      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
 
     final primaryRect = tester.getRect(
       find.byKey(const Key('stationDetailPrimaryColumn')),
@@ -354,7 +343,7 @@ void _registerStationDetailWidgetTests() {
       find.byKey(const Key('stationDetailDetailColumn')),
     );
     final facilityRect = tester.getRect(
-      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+      find.byKey(const Key('stationFacilitySummary')),
     );
 
     expect(primaryRect.right, lessThan(detailRect.left));
@@ -430,32 +419,27 @@ void _registerStationDetailWidgetTests() {
         find.byKey(const Key('stationDetailLargeScreenLayout')),
         findsNothing,
       );
-      // 정상 시설은 조용히, 문제(고장·주의)만 상태 필로 렌더링.
-      final brokenItem = find.byKey(
-        const Key('stationFacilitySummaryItem-엘리베이터'),
-      );
+      // 정상 시설은 조용히, 문제(고장·점검 중)만 이름 뒤에 표시한다.
+      final summary = find.byKey(const Key('stationFacilitySummary'));
       await tester.scrollUntilVisible(
-        brokenItem,
+        summary,
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(brokenItem, findsOneWidget);
-      expect(find.text('고장'), findsOneWidget);
+      expect(summary, findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(summary)
+            .textSpan!
+            .toPlainText()
+            .replaceAll('\u2060', ''),
+        '엘리베이터 고장, 자전거보관소 점검 중',
+      );
       expect(find.text('이용 가능'), findsNothing);
       expect(find.text('1번 출구 엘리베이터'), findsNothing);
       expect(find.text('정상'), findsNothing);
-      final cautionItem = find.byKey(
-        const Key('stationFacilitySummaryItem-자전거보관소'),
-      );
-      await tester.scrollUntilVisible(
-        cautionItem,
-        120,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      expect(cautionItem, findsOneWidget);
-      expect(find.text(keepWordsWholeIfSpaced('공사 중')), findsOneWidget);
+      expect(find.textContaining('공사 중'), findsNothing);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     } finally {
@@ -494,7 +478,7 @@ void _registerStationDetailWidgetTests() {
         repository: repository,
         reportRepository: FakeFacilityReportRepository(),
       );
-      final summary = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
+      final summary = find.byKey(const Key('stationFacilitySummary'));
       await tester.scrollUntilVisible(
         summary,
         120,
@@ -502,8 +486,15 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('고장'), findsOneWidget);
-      expect(tester.getSemantics(summary).label, contains('고장'));
+      expect(
+        tester
+            .widget<Text>(summary)
+            .textSpan!
+            .toPlainText()
+            .replaceAll('\u2060', ''),
+        '엘리베이터 고장',
+      );
+      expect(tester.getSemantics(summary).label, '엘리베이터 고장');
       expectNoForbiddenUserCopy(tester);
 
       await tester.tap(summary);
@@ -587,13 +578,10 @@ void _registerStationDetailWidgetTests() {
       expect(find.text('시설 안내를 준비 중이에요.'), findsNothing);
       expect(find.text('확인 필요 없음'), findsNothing);
       expect(find.bySemanticsLabel('다시 볼 시설 없음'), findsNothing);
-      expect(find.text(keepWordsWholeIfSpaced('1번 출구')), findsWidgets);
+      expect(find.text('번 출구'), findsOneWidget);
       expect(find.text('출구정보'), findsOneWidget);
       expect(find.text('시설정보'), findsNothing);
-      expect(
-        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('stationFacilitySummary')), findsNothing);
     } finally {
       semanticsHandle.dispose();
     }
@@ -631,19 +619,26 @@ void _registerStationDetailWidgetTests() {
         reportRepository: FakeFacilityReportRepository(),
       );
 
-      // 출구가 없으면 출구정보 섹션을 숨기고 편의시설 섹션만 그린다.
+      // 출구가 없으면 출구정보 섹션을 숨기고 시설정보 섹션만 그린다.
       expect(find.text('출구 안내를 준비 중이에요.'), findsNothing);
       expect(find.text('출구정보'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('편의시설'),
+        find.text('시설정보'),
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(find.text('편의시설'), findsOneWidget);
+      expect(find.text('시설정보'), findsOneWidget);
+      expect(find.text('편의시설'), findsNothing);
+      final summary = find.byKey(const Key('stationFacilitySummary'));
+      expect(summary, findsOneWidget);
       expect(
-        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-        findsOneWidget,
+        tester
+            .widget<Text>(summary)
+            .textSpan!
+            .toPlainText()
+            .replaceAll('\u2060', ''),
+        '엘리베이터',
       );
       expect(
         find.byKey(
@@ -1442,17 +1437,18 @@ void _registerStationDetailWidgetTests() {
     expect(find.textContaining('내리는 문'), findsNothing);
     expect(find.textContaining('반대편'), findsNothing);
 
-    // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 목록에서 뺀다.
-    expect(find.text('편의시설'), findsOneWidget);
-    expect(find.text('자전거보관소'), findsNothing);
+    // 원천에 행이 없는 시설은 없음으로 단정하지 않고 쉼표 나열 목록에서 뺀다.
+    expect(find.text('편의시설'), findsNothing);
     expect(find.text('교통약자정보'), findsNothing);
-    final summaryItem = find.byKey(
-      const Key('stationFacilitySummaryItem-엘리베이터'),
-    );
-    expect(summaryItem, findsOneWidget);
+    final summary = find.byKey(const Key('stationFacilitySummary'));
+    expect(summary, findsOneWidget);
     expect(
-      find.descendant(of: summaryItem, matching: find.text('엘리베이터')),
-      findsOneWidget,
+      tester
+          .widget<Text>(summary)
+          .textSpan!
+          .toPlainText()
+          .replaceAll('\u2060', ''),
+      '엘리베이터',
     );
   });
 

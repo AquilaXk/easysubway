@@ -15,8 +15,6 @@ import 'package:easysubway_mobile/features/mobility_profile/mobility_preset_labe
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_direction_title.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_timetable_panel.dart';
-import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
-import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -1255,31 +1253,6 @@ void main() {
     }
     for (final option in FacilityReportTypeOption.values) {
       referenced.add(option.svgIconName);
-    }
-    for (final type in const [
-      'ELEVATOR',
-      'WHEELCHAIR_LIFT',
-      'RAMP',
-      'ACCESSIBLE_TOILET',
-      'NURSING_ROOM',
-      'CUSTOMER_CENTER',
-      'STATION_OFFICE',
-      'OTHER',
-    ]) {
-      final info = StationFacilityInfo(
-        id: 'id-$type',
-        stationId: 'station-1',
-        exitId: '',
-        type: type,
-        name: type,
-        floorFrom: 'B1',
-        floorTo: '1F',
-        description: '',
-        status: 'NORMAL',
-        dataConfidence: 'HIGH',
-        lastUpdatedAt: '2026-11-28T00:00:00Z',
-      );
-      referenced.add(info.layoutSummarySvgIconName);
     }
     expect(referenced, isNotEmpty);
     final missing = <String>[];

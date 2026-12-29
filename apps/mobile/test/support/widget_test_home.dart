@@ -401,7 +401,7 @@ void _registerHomeWidgetTests() {
     await tester.pumpAndSettle();
 
     expect(find.text('상록수역 1번 출구 엘리베이터'), findsOneWidget);
-    expect(find.text('공사·점검 · 엘리베이터 공사 중'), findsOneWidget);
+    expect(find.text('공사·점검 · 엘리베이터 점검 중'), findsOneWidget);
     expect(find.text('역무원 문의'), findsOneWidget);
     expect(find.text('반려됨'), findsOneWidget);
     expect(find.text('중복 제보'), findsOneWidget);

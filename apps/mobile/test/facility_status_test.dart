@@ -1,3 +1,4 @@
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/stations/domain/facility_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,7 +32,28 @@ void main() {
         caution.severityLabel,
         caution.statusTitle,
       ),
-      (FacilityStatusSeverity.caution, 20, '공사·점검', '공사 중'),
+      (FacilityStatusSeverity.caution, 20, '공사·점검', '점검 중'),
+    );
+    expect(
+      facilityStatusPresentation(
+        'UNDER_CONSTRUCTION',
+        lookupAppLocalizations(const Locale('en')),
+      ).statusTitle,
+      'Under maintenance',
+    );
+    expect(
+      facilityStatusPresentation(
+        'UNDER_CONSTRUCTION',
+        lookupAppLocalizations(const Locale('ja')),
+      ).statusTitle,
+      '点検中',
+    );
+    expect(
+      facilityStatusPresentation(
+        'UNDER_CONSTRUCTION',
+        lookupAppLocalizations(const Locale('zh')),
+      ).statusTitle,
+      '检修中',
     );
     expect(
       (needsInfo.severity, needsInfo.priority, needsInfo.statusTitle),

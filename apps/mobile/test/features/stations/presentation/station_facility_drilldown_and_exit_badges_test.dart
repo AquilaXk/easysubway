@@ -198,7 +198,7 @@ void main() {
         findsNothing,
       );
 
-      // 3번 출구: 엘리베이터 공사중(caution) 경고
+      // 3번 출구: 엘리베이터 점검 중(caution) 경고
       await tester.tap(find.bySemanticsLabel('2번 출구, 출구 목록 열기'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('3번 출구').last);
@@ -211,6 +211,7 @@ void main() {
         find.byKey(const Key('stationExitOutageAlert-exit-gangnam-3')),
         findsOneWidget,
       );
+      expect(find.text('출구 승강기: 점검 중'), findsOneWidget);
     },
   );
 
@@ -273,26 +274,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
-      findsNothing,
-    );
-    expect(find.byKey(const Key('stationAccessibilityItem-경사로')), findsNothing);
+    final summary = find.byKey(const Key('stationFacilitySummary'));
+    expect(summary, findsOneWidget);
+    final summaryText = tester
+        .widget<Text>(summary)
+        .textSpan!
+        .toPlainText()
+        .replaceAll('\u2060', '');
+    expect(summaryText, '엘리베이터 고장');
+    expect(summaryText, isNot(contains('에스컬레이터')));
+    expect(summaryText, isNot(contains('경사로')));
+    expect(find.text('편의시설'), findsNothing);
+    expect(find.text('교통약자정보'), findsNothing);
+    expect(find.text('역 안 이동'), findsNothing);
 
-    final elevatorSummary = find.byKey(
-      const Key('stationFacilitySummaryItem-엘리베이터'),
-    );
     await tester.scrollUntilVisible(
-      elevatorSummary,
+      summary,
       120,
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pumpAndSettle();
-    await tester.tap(elevatorSummary);
+    await tester.tap(summary);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('stationFacilityDetailSheet')), findsNothing);
