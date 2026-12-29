@@ -229,9 +229,15 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.throws(() => validatePolicy(expiredActiveLedger, { today: '2026-08-10' }), /finding policy is expired/);
   const pastFixedLedger = structuredClone(tracked);
   pastFixedLedger.findings[validationIndex].expiresAt = '2026-01-01';
-  assert.equal(validatePolicy(pastFixedLedger, { today: '2026-08-10' }), true);
-  assert.equal(validatePolicy(tracked, { today: '2027-02-05' }), true);
+  assert.throws(() => validatePolicy(pastFixedLedger, { today: '2026-08-10' }), /finding policy is expired/);
+  assert.equal(validatePolicy(tracked, { today: '2027-02-04' }), true);
+  assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
   assert.throws(() => validatePolicy(withSyntheticActiveSuppression(tracked), { today: '2027-02-05' }), /finding policy is expired/);
+  const currentDate = new Date().toISOString().slice(0, 10);
+  assert.equal(validatePolicy(tracked), true);
+  const expiredOnCurrentDate = structuredClone(tracked);
+  expiredOnCurrentDate.findings[validationIndex].expiresAt = currentDate;
+  assert.throws(() => validatePolicy(expiredOnCurrentDate), /finding policy is expired/);
 });
 
 test('active suppression expiry baseline has zero active suppressions and still enforces per-finding expiry', () => {
@@ -239,7 +245,8 @@ test('active suppression expiry baseline has zero active suppressions and still 
   const active = tracked.findings.filter(({ disposition }) => disposition !== 'FIXED');
   assert.deepEqual(active, []);
   assert.equal(tracked.findings.every(({ disposition, suppression }) => disposition === 'FIXED' && suppression === null), true);
-  assert.equal(validatePolicy(tracked, { today: '2027-02-05' }), true);
+  assert.equal(validatePolicy(tracked, { today: '2027-02-04' }), true);
+  assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
   const syntheticActive = structuredClone(tracked);
   const sample = syntheticActive.findings.find(({ identity }) => identity === 'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3');
   sample.disposition = 'FALSE_POSITIVE_EXACT_SUPPRESSION';

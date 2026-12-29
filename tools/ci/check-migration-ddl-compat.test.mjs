@@ -151,6 +151,33 @@ test("fails closed for a multi-statement file and malformed policy", () => {
   ]) assert.throws(() => validatePolicy(broken, files, new Date("2029-01-01T00:00:00.000Z")));
 });
 
+test("allowlist expiry defaults to the current clock and fails closed at the expiry instant", () => {
+  const files = [{ name: "V67__safe.sql", version: [67], content: "CREATE TABLE x (id BIGINT);", sha256: sha("CREATE TABLE x (id BIGINT);") }];
+  const inventory = { "V67__safe.sql": files[0].sha256 };
+  const entry = (expiresAt) => ({
+    file: "V67__safe.sql",
+    reason: "approved",
+    approval: "https://github.com/AquilaXk/easysubway/issues/1",
+    expiresAt,
+    sha256: files[0].sha256,
+  });
+  const valid = policy(inventory, [entry("2030-01-01T00:00:00.000Z")]);
+  validatePolicy(valid, files, new Date("2029-12-31T23:59:59.999Z"));
+  assert.throws(
+    () => validatePolicy(valid, files, new Date("2030-01-01T00:00:00.000Z")),
+    /unsupported \/ allowlist mismatch/,
+  );
+  validatePolicy(policy(inventory, [entry(new Date(Date.now() + 60_000).toISOString())]), files);
+  assert.throws(
+    () => validatePolicy(policy(inventory, [entry(new Date(Date.now() - 60_000).toISOString())]), files),
+    /unsupported \/ allowlist mismatch/,
+  );
+  assert.throws(
+    () => validatePolicy(policy(inventory, [entry(new Date().toISOString())]), files),
+    /unsupported \/ allowlist mismatch/,
+  );
+});
+
 test("reads only canonical regular migration files", () => {
   const dir = mkdtempSync(join(tmpdir(), "backend-ddl-gate-"));
   try {
@@ -200,6 +227,7 @@ test("requires inventory coverage and exact SHA for repeatable and callback migr
 test("current V67-V74 inventory validates and V74 is byte-pinned", () => {
   const files = loadMigrationFiles(resolve(ROOT, "backend/src/main/resources/db/migration/postgresql"));
   const current = JSON.parse(readFileSync(resolve(ROOT, "backend/quality/migration-ddl-gate.json"), "utf8"));
+  validatePolicy(current, files);
   validatePolicy(current, files, new Date("2029-01-01T00:00:00.000Z"));
   assert.equal(evaluateMigrationSet(files, current).length, 0);
   const v74 = files.find((file) => file.name.startsWith("V74__"));
