@@ -1133,6 +1133,126 @@ void main() {
     );
   });
 
+  testWidgets('열차종·출발 시각 선택 시트는 옵션의 버튼·선택 semantics와 읽기 순서를 유지한다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrainSearchScreen(
+            repository: _FakeTrainSearchRepository(),
+            now: () => DateTime.utc(2026, 7, 19, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('trainSearchTrainTypeField')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(
+          find.byKey(const Key('trainSearchTrainTypeOption-ALL')),
+        ),
+        isSemantics(
+          label: '전체 열차',
+          isButton: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(
+        tester.getSemantics(
+          find.byKey(const Key('trainSearchTrainTypeOption-KTX')),
+        ),
+        isSemantics(
+          label: 'KTX',
+          isButton: true,
+          isSelected: false,
+          hasTapAction: true,
+        ),
+      );
+      const typeOptionOrder = [
+        '전체 열차',
+        'KTX',
+        'KTX-산천',
+        'ITX-마음',
+        'ITX-새마을',
+        '새마을호',
+        '무궁화호',
+        '누리로',
+      ];
+      final typeLabels = [
+        for (final node in tester.semantics.simulatedAccessibilityTraversal())
+          if (typeOptionOrder.contains(node.label)) node.label,
+      ];
+      expect(typeLabels, orderedEquals(typeOptionOrder));
+      expect(
+        tester.getSemantics(
+          find.byKey(const Key('trainSearchTrainTypeCloseButton')),
+        ),
+        isSemantics(tooltip: '닫기', isButton: true, hasTapAction: true),
+      );
+
+      await tester.tap(find.byKey(const Key('trainSearchTrainTypeOption-KTX')));
+      await tester.pumpAndSettle();
+      expect(find.text('KTX'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('trainSearchTrainTypeField')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(
+          find.byKey(const Key('trainSearchTrainTypeOption-KTX')),
+        ),
+        isSemantics(
+          label: 'KTX',
+          isButton: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      await tester.tap(
+        find.byKey(const Key('trainSearchTrainTypeCloseButton')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(
+          find.byKey(const Key('trainSearchDepartureTimeOption-ALL')),
+        ),
+        isSemantics(
+          label: '전체 시간',
+          isButton: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+      await tester.tap(
+        find.byKey(const Key('trainSearchDepartureTimeOption-01')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('01:00 이후'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(
+          find.byKey(const Key('trainSearchDepartureTimeOption-01')),
+        ),
+        isSemantics(
+          label: '01:00 이후',
+          isButton: true,
+          isSelected: true,
+          hasTapAction: true,
+        ),
+      );
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('열차종류 탭 시 바텀시트가 열리고 열차종을 선택하면 조건에 반영된다', (tester) async {
     final repository = _FakeTrainSearchRepository();
     await tester.pumpWidget(

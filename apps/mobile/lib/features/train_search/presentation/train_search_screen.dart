@@ -615,37 +615,46 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     required Color selectedColor,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return Semantics(
       key: key,
+      container: true,
+      button: true,
+      selected: selected,
+      label: label,
       onTap: onTap,
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      splashFactory: NoSplash.splashFactory,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: EasySubwayTouchTarget.general,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: selected
-                        ? EasySubwayFontWeight.emphasis
-                        : EasySubwayFontWeight.regular,
-                    color: selected
-                        ? selectedColor
-                        : EasySubwayPalette.of(context).contentPrimary,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: EasySubwayTouchTarget.general,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: selected
+                            ? EasySubwayFontWeight.emphasis
+                            : EasySubwayFontWeight.regular,
+                        color: selected
+                            ? selectedColor
+                            : EasySubwayPalette.of(context).contentPrimary,
+                      ),
+                    ),
                   ),
-                ),
+                  if (selected)
+                    AppSvgIcon.tabler('check', size: 20, color: selectedColor),
+                ],
               ),
-              if (selected)
-                AppSvgIcon.tabler('check', size: 20, color: selectedColor),
-            ],
+            ),
           ),
         ),
       ),

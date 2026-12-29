@@ -502,6 +502,84 @@ void main() {
     expect(find.byType(EasySubwayRegionMenuPanel), findsNothing);
     semantics.dispose();
   });
+
+  testWidgets('지역 메뉴 행은 버튼·선택 상태와 읽기 순서를 유지하고 선택 시 트리거로 초점을 복귀한다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final triggerFocus = FocusNode();
+    addTearDown(triggerFocus.dispose);
+    String? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(
+              key: const Key('openRegionMenuButton'),
+              focusNode: triggerFocus,
+              onPressed: () {
+                unawaited(
+                  showEasySubwayRegionMenu(
+                    triggerContext: ctx,
+                    regions: _fiveMetroRegions,
+                    selectedRegion: '수도권',
+                    onRegionSelected: (value) => selected = value,
+                  ),
+                );
+              },
+              child: const Text('수도권 ⌵'),
+            ),
+          ),
+        ),
+      ),
+    );
+    triggerFocus.requestFocus();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('openRegionMenuButton')));
+    await tester.pumpAndSettle();
+
+    final selectedRow = find.byKey(
+      const ValueKey('networkMapRegionMenuRow_수도권'),
+    );
+    final unselectedRow = find.byKey(
+      const ValueKey('networkMapRegionMenuRow_부산'),
+    );
+    expect(
+      tester.getSemantics(selectedRow),
+      isSemantics(
+        label: '수도권',
+        isButton: true,
+        isSelected: true,
+        hasTapAction: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(unselectedRow),
+      isSemantics(
+        label: '부산',
+        isButton: true,
+        isSelected: false,
+        hasTapAction: true,
+      ),
+    );
+
+    final labels = [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal())
+        if (_fiveMetroRegions.any((region) => region.label == node.label))
+          node.label,
+    ];
+    expect(
+      labels,
+      orderedEquals([for (final region in _fiveMetroRegions) region.label]),
+    );
+
+    await tester.tap(unselectedRow);
+    await tester.pumpAndSettle();
+    expect(selected, '부산');
+    expect(find.byType(EasySubwayRegionMenuPanel), findsNothing);
+    expect(triggerFocus.hasFocus, isTrue);
+    semantics.dispose();
+  });
 }
 
 /// 세로 방향 기준 휴대폰 화면(dp).

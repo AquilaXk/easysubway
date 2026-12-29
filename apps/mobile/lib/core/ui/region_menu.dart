@@ -122,65 +122,79 @@ class EasySubwayRegionMenuPanel extends StatelessWidget {
     final tiles = <Widget>[];
     for (final region in availableRegions) {
       final isSelected = _isSelected(region);
+      void handleTap() {
+        unawaited(HapticFeedback.lightImpact());
+        Navigator.of(context).pop();
+        onRegionSelected(region.id);
+      }
 
       tiles.add(
         Material(
           color: Colors.transparent,
           elevation: 0,
-          child: InkWell(
+          child: Semantics(
             key: ValueKey('networkMapRegionMenuRow_${region.id}'),
-            borderRadius: const BorderRadius.only(
-              topRight: Radius.circular(6),
-              bottomRight: Radius.circular(6),
-            ),
-            onTap: () {
-              unawaited(HapticFeedback.lightImpact());
-              Navigator.of(context).pop();
-              onRegionSelected(region.id);
-            },
-            // #404: 고정 높이는 큰 글자에서 줄바꿈된 권역명을 잘랐다. 최소 터치
-            // 타깃만 보장하고 내용에 맞춰 자란다. 텍스트 목록 행이지만 승인된 기본
-            // 레이아웃(행 48)을 지키려고 EasySubwayTouchTarget.general(56) 대신
-            // Material 최소 상호작용 크기(48)를 쓴다. 상하 8 패딩은 기본 배율의
-            // 글자 줄(32 이하)에서 행 높이를 정확히 48로 유지한다.
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: kMinInteractiveDimension,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
+            container: true,
+            button: true,
+            selected: isSelected,
+            label: region.label,
+            onTap: handleTap,
+            child: ExcludeSemantics(
+              child: InkWell(
+                borderRadius: const BorderRadius.only(
+                  topRight: Radius.circular(6),
+                  bottomRight: Radius.circular(6),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        region.label,
-                        style: TextStyle(
-                          color: isSelected
-                              ? EasySubwayPalette.of(context).interactionPrimary
-                              : EasySubwayPalette.of(context).listRowText,
-                          fontSize: 16,
-                          fontWeight: isSelected
-                              ? EasySubwayFontWeight.emphasis
-                              : EasySubwayFontWeight.regular,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
+                onTap: handleTap,
+                // #404: 고정 높이는 큰 글자에서 줄바꿈된 권역명을 잘랐다. 최소 터치
+                // 타깃만 보장하고 내용에 맞춰 자란다. 텍스트 목록 행이지만 승인된 기본
+                // 레이아웃(행 48)을 지키려고 EasySubwayTouchTarget.general(56) 대신
+                // Material 최소 상호작용 크기(48)를 쓴다. 상하 8 패딩은 기본 배율의
+                // 글자 줄(32 이하)에서 행 높이를 정확히 48로 유지한다.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: kMinInteractiveDimension,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
                     ),
-                    if (isSelected) ...[
-                      // #404: 큰 글자에서 권역명이 행 폭을 다 채워도 체크 아이콘과
-                      // 붙지 않도록 선택 행에만 간격을 둔다.
-                      const SizedBox(width: EasySubwaySpacing.sm),
-                      AppSvgIcon.tabler(
-                        'check',
-                        key: const Key('regionSelectedCheckmark'),
-                        color: EasySubwayPalette.of(context).interactionPrimary,
-                        size: 20,
-                      ),
-                    ],
-                  ],
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            region.label,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? EasySubwayPalette.of(
+                                      context,
+                                    ).interactionPrimary
+                                  : EasySubwayPalette.of(context).listRowText,
+                              fontSize: 16,
+                              fontWeight: isSelected
+                                  ? EasySubwayFontWeight.emphasis
+                                  : EasySubwayFontWeight.regular,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                        if (isSelected) ...[
+                          // #404: 큰 글자에서 권역명이 행 폭을 다 채워도 체크 아이콘과
+                          // 붙지 않도록 선택 행에만 간격을 둔다.
+                          const SizedBox(width: EasySubwaySpacing.sm),
+                          AppSvgIcon.tabler(
+                            'check',
+                            key: const Key('regionSelectedCheckmark'),
+                            color: EasySubwayPalette.of(
+                              context,
+                            ).interactionPrimary,
+                            size: 20,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
