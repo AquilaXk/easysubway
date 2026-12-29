@@ -104,11 +104,11 @@ void main() {
       timetableRepository: fake,
     );
 
-    for (final (locale, expected) in const [
-      (Locale('ko'), ['사당 방면', '미번역 방면']),
-      (Locale('en'), ['To Sadang', 'To 미번역']),
-      (Locale('ja'), ['サダン方面', '미번역方面']),
-      (Locale('zh'), ['开往舍堂方向', '开往미번역方向']),
+    for (final (locale, expectedDirs, expectedStation, expectedLine) in const [
+      (Locale('ko'), ['사당 방면', '미번역 방면'], '사당', '수도권 4호선'),
+      (Locale('en'), ['To Sadang', 'To 미번역'], 'Sadang', 'Line 4'),
+      (Locale('ja'), ['サダン方面', '미번역方面'], 'サダン', '首都圏電鉄4号線'),
+      (Locale('zh'), ['开往舍堂方向', '开往미번역方向'], '舍堂', '首都圈电铁4号线'),
     ]) {
       final data = await serverRepository.load(
         _sadangLine4,
@@ -117,8 +117,18 @@ void main() {
       );
       expect(
         data.directions.map((item) => item.name),
-        expected,
-        reason: locale.toLanguageTag(),
+        expectedDirs,
+        reason: '${locale.toLanguageTag()} directions',
+      );
+      expect(
+        data.selection.stationName,
+        expectedStation,
+        reason: '${locale.toLanguageTag()} stationName',
+      );
+      expect(
+        data.selection.lineName,
+        expectedLine,
+        reason: '${locale.toLanguageTag()} lineName',
       );
     }
   });
@@ -431,9 +441,9 @@ Future<void> _seedStations(CatalogDatabase database) async {
   ''');
   await database.customStatement('''
     INSERT INTO stations (
-      id, name_ko, name_en, name_sub, normalized_name, region,
+      id, name_ko, name_en, name_ja, name_zh_hans, name_sub, normalized_name, region,
       data_quality_level, data_source_type
-    ) VALUES ('station-sadang', '사당', 'Sadang', '', '사당', '수도권',
+    ) VALUES ('station-sadang', '사당', 'Sadang', 'サダン', '舍堂', '', '사당', '수도권',
       'LEVEL_2', 'OFFICIAL_FILE')
   ''');
   await database.customStatement('''

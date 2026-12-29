@@ -7,6 +7,7 @@ import 'package:easysubway_mobile/features/network_map/presentation/nearby_timet
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
+import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,8 +31,12 @@ const _station = StationSearchResult(
 const _adjacent = NearbyAdjacentStations(
   leftName: '건대입구',
   leftNameEn: 'Konkuk Univ.',
+  leftNameJa: 'コンデイック',
+  leftNameZhHans: '建大入口',
   rightName: '한양대',
   rightNameEn: 'Hanyang Univ.',
+  rightNameJa: 'ハニャンデ',
+  rightNameZhHans: '汉阳大',
   leftStationId: 'station-left',
   rightStationId: 'station-right',
 );
@@ -59,21 +64,43 @@ const _timetable = StationTimetable(
   directions: [
     StationTimetableDirection(
       name: '한양대 방면',
+      nameEn: 'Hanyang Univ.',
+      nameJa: 'ハニャンデ',
+      nameZhHans: '汉阳大',
       departures: [
         StationTimetableDeparture(
           directionName: '한양대 방면',
+          directionNameEn: 'Hanyang Univ.',
+          directionNameJa: 'ハニャンデ',
+          directionNameZhHans: '汉阳大',
           seconds: 11 * 3600,
           destination: '성수',
+          destinationEn: 'Seongsu',
+          destinationJa: 'ソンス',
+          destinationZhHans: '圣水',
+        ),
+        StationTimetableDeparture(
+          directionName: '한양대 방면',
+          directionNameEn: 'Hanyang Univ.',
+          directionNameJa: 'ハニャンデ',
+          directionNameZhHans: '汉阳大',
+          seconds: 11 * 3600 + 300,
+          destination: '미번역역',
         ),
       ],
     ),
   ],
 );
 
-Future<void> _pumpPanel(WidgetTester tester, Widget panel) async {
+Future<void> _pumpPanel(
+  WidgetTester tester,
+  Widget panel, {
+  Locale locale = const Locale('en'),
+}) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      key: ValueKey('nearby-panel-${locale.languageCode}'),
+      locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Scaffold(body: panel),
@@ -131,4 +158,94 @@ void main() {
       lessThan(tester.getTopLeft(find.text(toRight)).dx),
     );
   });
+
+  for (final (locale, expectedDest, expectedFallback) in const [
+    (Locale('ko'), '성수', '미번역역'),
+    (Locale('en'), 'Seongsu', '미번역역'),
+    (Locale('ja'), 'ソンス', '미번역역'),
+    (Locale('zh'), '圣水', '미번역역'),
+  ]) {
+    testWidgets(
+      '${locale.languageCode} 주변역 실시간 패널은 행선지 역명을 선택 언어로 표시하고 미번역은 폴백한다',
+      (tester) async {
+        final l10n = lookupAppLocalizations(locale);
+        const snapshot = RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '2026-12-29T00:01:00Z',
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-2',
+              stationName: '가운데',
+              destination: '성수',
+              direction: '한양대 방면',
+              trainNo: '2121',
+              message: '',
+              etaSeconds: 180,
+            ),
+            RealtimeArrival(
+              lineId: 'seoul-2',
+              stationName: '가운데',
+              destination: '미번역역',
+              direction: '한양대 방면',
+              trainNo: '2122',
+              message: '',
+              etaSeconds: 300,
+            ),
+          ],
+        );
+        final content = buildNetworkMapNearbyPanelSuccessContent(
+          results: const [_station],
+          realtime: snapshot,
+          l10n: l10n,
+          selectedLineId: 'seoul-2',
+          dataSource: NetworkMapNearbyPanelDataSource.realtime,
+          timetable: null,
+          adjacentStations: _adjacent,
+          realtimeStationNamesByKo: const {
+            '성수': StationNameRecord(
+              nameKo: '성수',
+              nameEn: 'Seongsu',
+              nameJa: 'ソンス',
+              nameZhHans: '圣水',
+            ),
+          },
+        );
+        await _pumpPanel(tester, content.dataPanel, locale: locale);
+
+        expect(find.text(expectedDest), findsOneWidget);
+        expect(find.text(expectedFallback), findsOneWidget);
+        if (locale.languageCode != 'ko') {
+          expect(find.text('성수'), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '${locale.languageCode} 주변역 시간표 패널은 행선지 역명을 선택 언어로 표시하고 미번역은 폴백한다',
+      (tester) async {
+        final l10n = lookupAppLocalizations(locale);
+        final content = buildNetworkMapNearbyPanelSuccessContent(
+          results: const [_station],
+          realtime: const RealtimeSnapshot(
+            status: RealtimeSnapshotStatus.loading,
+          ),
+          l10n: l10n,
+          selectedLineId: 'seoul-2',
+          dataSource: NetworkMapNearbyPanelDataSource.timetable,
+          timetable: _timetable,
+          adjacentStations: _adjacent,
+          now: DateTime.utc(2026, 12, 22, 1),
+        );
+        await _pumpPanel(tester, content.dataPanel, locale: locale);
+
+        expect(find.text(expectedDest), findsOneWidget);
+        expect(find.text(expectedFallback), findsOneWidget);
+        if (locale.languageCode != 'ko') {
+          expect(find.text('성수'), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

@@ -523,7 +523,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                       button: true,
                       label: [
                         context.l10n.realtimeTrainLabel(
-                          marker.train.lineName,
+                          marker.train.localizedLineNameOf(context.l10n),
                           marker.train.trainNo,
                         ),
                         marker.train.statusSummaryOf(context.l10n),

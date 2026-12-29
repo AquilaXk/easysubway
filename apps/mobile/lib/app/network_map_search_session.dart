@@ -209,12 +209,17 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
   }
 
   void _searchRecentStationSelected(RecentStationSearchEntry entry) {
-    final query = entry.query;
+    final displayQuery = entry.localizedDisplayNameOf(context.l10n);
     _queryController.value = TextEditingValue(
-      text: query,
-      selection: TextSelection.collapsed(offset: query.length),
+      text: displayQuery,
+      selection: TextSelection.collapsed(offset: displayQuery.length),
     );
-    submitSearch(query);
+    if (entry.stationId != null && displayQuery != entry.query) {
+      _searchDebounce?.cancel();
+      unawaited(_runInPlaceSearch(displayQuery, recordHistory: false));
+      return;
+    }
+    submitSearch(displayQuery);
   }
 
   /// 최근 경로 항목을 탭하면 draft에 출발·경유·도착을 채운다. draft가 채워지면

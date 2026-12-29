@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:clock/clock.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/application/realtime_train_controller.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_labels_cache.dart';
@@ -1868,6 +1869,73 @@ void main() {
     }
     handle.dispose();
   });
+
+  for (final (locale, expectedLine, expectedDest, expectedStatus) in const [
+    (
+      Locale('en'),
+      'Line 4',
+      'To Sadang · Downbound',
+      'Seoul Station Arrived (stopped)',
+    ),
+    (Locale('ja'), '首都圏4号線', 'サダン行き · 下り', 'ソウル駅 到着（停車）'),
+    (Locale('zh'), '首都圈4号线', '开往舍堂 · 下行', '首尔站 到站（停车）'),
+  ]) {
+    testWidgets('${locale.languageCode} 실시간 열차 팝오버는 노선명·행선지·역 상태를 번역 표시한다', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      const train = ProjectedRealtimeTrain(
+        id: 'seoul-4|4801',
+        canonicalLineId: 'seoul-4',
+        lineName: '수도권 4호선',
+        lineNameEn: 'Line 4',
+        lineNameJa: '首都圏4号線',
+        lineNameZhHans: '首都圈4号线',
+        lineBadgeLabel: '4',
+        lineColor: Color(0xFF00A5DE),
+        trainNo: '4801',
+        stationId: 'st-seoul',
+        stationName: '서울역',
+        stationNameEn: 'Seoul Station',
+        stationNameJa: 'ソウル駅',
+        stationNameZhHans: '首尔站',
+        destination: '사당',
+        destinationEn: 'Sadang',
+        destinationJa: 'サダン',
+        destinationZhHans: '舍堂',
+        direction: RealtimeTrainDirection.down,
+        motionState: RealtimeTrainMotionState.arrived,
+        sourcePosition: Offset(100, 100),
+        headingRadians: 0,
+        providerReceivedAt: '2026-12-29T05:14:00Z',
+        sourceNotice: '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey('train-popover-${locale.languageCode}'),
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 340,
+              child: RealtimeTrainPopover(train: train, onClose: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel(RegExp(expectedLine)), findsOneWidget);
+      expect(find.text(expectedDest), findsOneWidget);
+      expect(find.text(expectedStatus), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('수도권 4호선')), findsNothing);
+      expect(find.text('사당행 · 하행'), findsNothing);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  }
 }
 
 class _DynamicTrainPositionRepository

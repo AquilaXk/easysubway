@@ -234,6 +234,8 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
 
   /// 성공한 실시간만 stationId+lineId 키로 보관. unavailable/loading/empty로 덮지 않는다.
   NetworkMapNearbyRealtimeDisplay<RealtimeSnapshot>? _nearbyRealtimeDisplay;
+  Map<String, StationNameRecord> _nearbyRealtimeStationNamesByKo =
+      const <String, StationNameRecord>{};
 
   /// 성공한 시간표만 stationId+lineId 키로 보관. 실패로 성공 캐시를 지우지 않는다.
   NetworkMapNearbyTimetableDisplay<StationTimetable>? _nearbyTimetableDisplay;
@@ -749,6 +751,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
           timetable: _nearbyTimetableForDisplay,
           timetableLoading: _nearbyTimetableLoading,
           adjacentStations: adjacentStations,
+          realtimeStationNamesByKo: _nearbyRealtimeStationNamesByKo,
           onOpenStationDetail: canExpandDetail
               ? null
               : _nearbyStationDetailAction,

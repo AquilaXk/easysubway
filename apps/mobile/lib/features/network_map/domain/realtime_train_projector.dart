@@ -5,6 +5,7 @@ import 'dart:ui' show Color, Offset, Rect, Size;
 
 import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../realtime/realtime_repository.dart';
 import 'map_camera.dart';
 import 'network_map_models.dart';
@@ -177,12 +178,23 @@ class ProjectedRealtimeTrain {
     required this.id,
     required this.canonicalLineId,
     required this.lineName,
+    this.lineNameEn = '',
+    this.lineNameJa = '',
+    this.lineNameZhHans = '',
     required this.lineBadgeLabel,
     required this.lineColor,
     required this.trainNo,
     required this.stationId,
     required this.stationName,
+    this.stationNameEn = '',
+    this.stationNameJa = '',
+    this.stationNameZhHans = '',
+    this.stationNameZhHant = '',
     required this.destination,
+    this.destinationEn = '',
+    this.destinationJa = '',
+    this.destinationZhHans = '',
+    this.destinationZhHant = '',
     required this.direction,
     required this.motionState,
     required this.sourcePosition,
@@ -197,12 +209,23 @@ class ProjectedRealtimeTrain {
   final String id;
   final String canonicalLineId;
   final String lineName;
+  final String lineNameEn;
+  final String lineNameJa;
+  final String lineNameZhHans;
   final String lineBadgeLabel;
   final Color lineColor;
   final String trainNo;
   final String stationId;
   final String stationName;
+  final String stationNameEn;
+  final String stationNameJa;
+  final String stationNameZhHans;
+  final String stationNameZhHant;
   final String destination;
+  final String destinationEn;
+  final String destinationJa;
+  final String destinationZhHans;
+  final String destinationZhHant;
   final RealtimeTrainDirection direction;
   final RealtimeTrainMotionState motionState;
 
@@ -215,6 +238,15 @@ class ProjectedRealtimeTrain {
   final String sourceNotice;
   final bool isCircularLine;
   final bool isExpress;
+
+  String localizedLineNameOf(AppLocalizations l10n) => localizedLineName(
+    l10n,
+    lineName,
+    lineId: canonicalLineId,
+    nameEn: lineNameEn,
+    nameJa: lineNameJa,
+    nameZhHans: lineNameZhHans,
+  );
 
   String get directionLabel =>
       directionLabelOf(lookupAppLocalizations(const Locale('ko')));
@@ -243,19 +275,64 @@ class ProjectedRealtimeTrain {
       }
       return '$display · $labels';
     }
-    if (display.endsWith('지선') || display.endsWith('행')) {
+    if (display.endsWith('지선')) {
       return '$display · $labels';
     }
-    return '${l10n.realtimeDirectionBound(display)} · $labels';
+    if (display.endsWith('행') && display.length > 1) {
+      final base = display.substring(0, display.length - 1);
+      final localized = localizedStationName(
+        l10n,
+        base,
+        nameEn: destinationEn,
+        nameJa: destinationJa,
+        nameZhHans: destinationZhHans,
+        nameZhHant: destinationZhHant,
+      );
+      if (l10n.localeName == 'ko') {
+        return '$display · $labels';
+      }
+      return '${l10n.realtimeDirectionBound(localized)} · $labels';
+    }
+    final localized = localizedStationName(
+      l10n,
+      display,
+      nameEn: destinationEn,
+      nameJa: destinationJa,
+      nameZhHans: destinationZhHans,
+      nameZhHant: destinationZhHant,
+    );
+    return '${l10n.realtimeDirectionBound(localized)} · $labels';
   }
 
   String get statusSummary =>
       statusSummaryOf(lookupAppLocalizations(const Locale('ko')));
 
   String statusSummaryOf(AppLocalizations l10n) {
-    final stationBase = stationName.endsWith('역')
-        ? stationName.substring(0, stationName.length - 1)
-        : stationName;
+    final localized = localizedStationName(
+      l10n,
+      stationName,
+      nameEn: stationNameEn,
+      nameJa: stationNameJa,
+      nameZhHans: stationNameZhHans,
+      nameZhHant: stationNameZhHant,
+    );
+    final stationBase = switch (l10n.localeName) {
+      'ko' =>
+        localized.endsWith('역') && localized.length > 1
+            ? localized.substring(0, localized.length - 1)
+            : localized,
+      'ja' =>
+        (localized.endsWith('駅') || localized.endsWith('역')) &&
+                localized.length > 1
+            ? localized.substring(0, localized.length - 1)
+            : localized,
+      'zh' =>
+        (localized.endsWith('站') || localized.endsWith('역')) &&
+                localized.length > 1
+            ? localized.substring(0, localized.length - 1)
+            : localized,
+      _ => localized,
+    };
     return l10n.realtimeTrainStatusSummary(
       stationBase,
       motionState.labelOf(l10n),
@@ -270,12 +347,23 @@ class ProjectedRealtimeTrain {
       id: id,
       canonicalLineId: canonicalLineId,
       lineName: lineName,
+      lineNameEn: lineNameEn,
+      lineNameJa: lineNameJa,
+      lineNameZhHans: lineNameZhHans,
       lineBadgeLabel: lineBadgeLabel,
       lineColor: lineColor,
       trainNo: trainNo,
       stationId: stationId,
       stationName: stationName,
+      stationNameEn: stationNameEn,
+      stationNameJa: stationNameJa,
+      stationNameZhHans: stationNameZhHans,
+      stationNameZhHant: stationNameZhHant,
       destination: destination,
+      destinationEn: destinationEn,
+      destinationJa: destinationJa,
+      destinationZhHans: destinationZhHans,
+      destinationZhHant: destinationZhHant,
       direction: direction,
       motionState: motionState,
       sourcePosition: sourcePosition ?? this.sourcePosition,
@@ -313,7 +401,7 @@ class RealtimeTrainProjector {
       );
     }
 
-    final lineNameById = {for (final line in data.lines) line.id: line.name};
+    final lineById = {for (final line in data.lines) line.id: line};
     final polylinesByLineId = <String, List<_MeasuredPolyline>>{
       for (final geom in structuredMap.lines)
         geom.lineId: [
@@ -424,10 +512,14 @@ class RealtimeTrainProjector {
         adjacency: adjacency,
         cycleStationIds: cycleStationIds,
       );
+      final lineMeta = lineById[lineId];
       lineIndices[lineId] = _LineIndex(
         lineId: lineId,
         providerLineId: covered.providerLineId,
-        lineName: lineNameById[lineId] ?? covered.providerLineName,
+        lineName: lineMeta?.name ?? covered.providerLineName,
+        lineNameEn: lineMeta?.nameEn ?? '',
+        lineNameJa: lineMeta?.nameJa ?? '',
+        lineNameZhHans: lineMeta?.nameZhHans ?? '',
         lineBadgeLabel: covered.badgeShortLabel,
         lineColor:
             lineColors[lineId] ?? EasySubwayAccessibleColors.contentMuted,
@@ -536,17 +628,39 @@ class RealtimeTrainProjector {
         motion: motion,
       );
 
+      final rawDestination = raw.destination.trim();
+      final destinationLookupKey =
+          rawDestination.endsWith('종착') && rawDestination.length > 2
+          ? rawDestination.substring(0, rawDestination.length - 2)
+          : (rawDestination.endsWith('행') && rawDestination.length > 1
+                ? rawDestination.substring(0, rawDestination.length - 1)
+                : rawDestination);
+      final destinationStation = destinationLookupKey.isEmpty
+          ? null
+          : lineIndex.resolveStation(destinationLookupKey);
+
       projected.add(
         ProjectedRealtimeTrain(
           id: id,
           canonicalLineId: canonicalLineId,
           lineName: lineIndex.lineName,
+          lineNameEn: lineIndex.lineNameEn,
+          lineNameJa: lineIndex.lineNameJa,
+          lineNameZhHans: lineIndex.lineNameZhHans,
           lineBadgeLabel: lineIndex.lineBadgeLabel,
           lineColor: lineIndex.lineColor,
           trainNo: trainNo,
           stationId: station.id,
           stationName: station.nameKo,
-          destination: raw.destination.trim(),
+          stationNameEn: station.nameEn,
+          stationNameJa: station.nameJa,
+          stationNameZhHans: station.nameZhHans,
+          stationNameZhHant: station.nameZhHant,
+          destination: rawDestination,
+          destinationEn: destinationStation?.nameEn ?? '',
+          destinationJa: destinationStation?.nameJa ?? '',
+          destinationZhHans: destinationStation?.nameZhHans ?? '',
+          destinationZhHant: destinationStation?.nameZhHant ?? '',
           direction: direction,
           motionState: motion,
           sourcePosition: placement.position,

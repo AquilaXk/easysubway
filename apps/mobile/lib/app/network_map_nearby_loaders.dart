@@ -254,12 +254,27 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
         return;
       }
       if (_isCacheableNearbyRealtime(snapshot)) {
+        final stationNamesByKo = await _resolveNearbyRealtimeStationNamesByKo(
+          station,
+          snapshot,
+        );
+        if (!_isCurrentNearbyRequest(request)) {
+          _clearNearbyRealtimeInFlightState(request);
+          return;
+        }
         _updateState(() {
           _nearbyRealtimeDisplay = NetworkMapNearbyRealtimeDisplay(
             stationId: request.stationId,
             lineId: request.lineId,
             snapshot: snapshot,
           );
+          if (stationNamesByKo.isNotEmpty) {
+            _nearbyRealtimeStationNamesByKo =
+                Map<String, StationNameRecord>.unmodifiable({
+                  ..._nearbyRealtimeStationNamesByKo,
+                  ...stationNamesByKo,
+                });
+          }
           _clearNearbyRealtimeInFlightIf(request);
         });
         return;
@@ -397,5 +412,44 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
       _updateState(() => _nearbyPanelExpanded = true);
     }
     _openNearbyStationPanel(match, preferredLine: preferredLine);
+  }
+
+  Future<Map<String, StationNameRecord>> _resolveNearbyRealtimeStationNamesByKo(
+    StationSearchResult station,
+    RealtimeSnapshot snapshot,
+  ) async {
+    final lookup = _effectiveStationSearchRepository;
+    if (lookup is! StationLocalizedNameByKoreanRepository ||
+        snapshot.arrivals.isEmpty) {
+      return const <String, StationNameRecord>{};
+    }
+    final rawNames = <String>{};
+    for (final arrival in snapshot.arrivals) {
+      final destination = arrival.destination.trim();
+      if (destination.isNotEmpty) {
+        rawNames.add(destination);
+      }
+      final direction = arrival.direction.trim();
+      if (direction.isNotEmpty) {
+        rawNames.add(direction);
+      }
+    }
+    if (rawNames.isEmpty) {
+      return const <String, StationNameRecord>{};
+    }
+    try {
+      return await (lookup as StationLocalizedNameByKoreanRepository)
+          .findStationNameRecordsByKoreanNames(
+            rawNames,
+            preferredRegion: station.region,
+          );
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '노선도 주변 역 실시간 행선지 다국어 조회 중 예외가 발생했습니다.',
+      );
+      return const <String, StationNameRecord>{};
+    }
   }
 }

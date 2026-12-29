@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
@@ -1106,6 +1107,88 @@ void main() {
     expect(searchHistoryRepository.recordedQueries, contains('상록수'));
     expect(searchHistoryRepository.recordedQueries, isNot(contains('1')));
   });
+
+  for (final (locale, expectedLabel) in const [
+    (Locale('en'), 'Gangnam'),
+    (Locale('ja'), 'カンナム'),
+    (Locale('zh'), '江南'),
+  ]) {
+    testWidgets(
+      '${locale.languageCode} 역 검색 화면에서 최근 역을 탭하면 선택 언어 역명으로 입력·검색하고 중복 기록을 만들지 않는다',
+      (tester) async {
+        const gangnamResult = StationSearchResult(
+          id: 'station-gangnam',
+          nameKo: '강남',
+          nameEn: 'Gangnam',
+          nameJa: 'カンナム',
+          nameZhHans: '江南',
+          region: '수도권',
+          dataQualityLevel: 'LEVEL_1',
+          lastVerifiedAt: '2026-12-29',
+          lines: [
+            StationSearchLine(
+              id: 'seoul-2',
+              name: '수도권 2호선',
+              nameEn: 'Line 2',
+              nameJa: '首都圏2号線',
+              nameZhHans: '首都圈2号线',
+              color: '#00A84D',
+              stationCode: '222',
+            ),
+          ],
+        );
+        final repository = _EmptyStationSearchRepository(
+          queryResults: {
+            expectedLabel: [gangnamResult],
+          },
+        );
+        final historyRepo = _MemorySearchHistoryRepository(const []);
+        historyRepo.seedLocalizedStation(
+          RecentStationSearchEntry(
+            query: '강남',
+            region: '수도권',
+            searchedAt: DateTime.utc(2026, 12, 29, 12),
+            stationId: 'station-gangnam',
+            nameKo: '강남',
+            nameEn: 'Gangnam',
+            nameJa: 'カンナム',
+            nameZhHans: '江南',
+            lines: gangnamResult.lines,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: StationSearchScreen(
+              repository: repository,
+              reportRepository: const UnavailableFacilityReportRepository(),
+              searchHistoryRepository: historyRepo,
+              regionLabel: '수도권',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(expectedLabel), findsOneWidget);
+        await tester.tap(find.byKey(const Key('stationRecentSearchQuery-강남')));
+        await tester.pumpAndSettle();
+
+        final textField = tester.widget<TextField>(
+          find.byKey(const Key('stationSearchInput')),
+        );
+        expect(textField.controller?.text, expectedLabel);
+        expect(repository.requestedQueries, contains(expectedLabel));
+        expect(
+          find.byKey(const Key('stationSearchResult-station-gangnam-seoul-2')),
+          findsOneWidget,
+        );
+        expect(historyRepo.recordedQueries, isEmpty);
+      },
+    );
+  }
 }
 
 Future<void> _openPickSearch(
@@ -1263,6 +1346,10 @@ class _MemorySearchHistoryRepository implements SearchHistoryRepository {
         lines: lines,
       ),
     );
+  }
+
+  void seedLocalizedStation(RecentStationSearchEntry entry) {
+    _stations.insert(0, entry);
   }
 
   void seedRoute(RecentRouteSearchEntry entry) {

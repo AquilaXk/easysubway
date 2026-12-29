@@ -21,36 +21,61 @@ class NearbyTimetableDirectionData {
   const NearbyTimetableDirectionData({
     required this.name,
     required this.departures,
+    this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
   });
 
   final String name;
   final List<NearbyTimetableDepartureData> departures;
+  final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
 }
 
 class NearbyTimetableDepartureData {
   const NearbyTimetableDepartureData({
     required this.directionName,
+    this.directionNameEn = '',
+    this.directionNameJa = '',
+    this.directionNameZhHans = '',
+    this.directionNameZhHant = '',
     required this.seconds,
     required this.timeLabel,
     required this.semanticLabel,
     required this.isExpress,
     this.destination = '',
+    this.destinationEn = '',
+    this.destinationJa = '',
+    this.destinationZhHans = '',
+    this.destinationZhHant = '',
     this.isFirstTrain = false,
   });
 
   final String directionName;
+  final String directionNameEn;
+  final String directionNameJa;
+  final String directionNameZhHans;
+  final String directionNameZhHant;
   final int seconds;
   final String timeLabel;
   final String semanticLabel;
   final bool isExpress;
   final String destination;
+  final String destinationEn;
+  final String destinationJa;
+  final String destinationZhHans;
+  final String destinationZhHant;
   final bool isFirstTrain;
 
   /// 열차 종착역 행선지 라벨 (예: '사당행', '진접행').
   String get destinationLabel =>
       destinationLabelOf(lookupAppLocalizations(const Locale('ko')));
 
-  String destinationLabelOf(AppLocalizations l10n) {
+  /// 좁은 주변역 카드 1줄 표시에 쓰는 순수 종착역 이름 (예: '사당', 'Sadang', 'サダン', '舍堂').
+  String destinationNameOf(AppLocalizations l10n) {
     final trimmed = destination.trim();
     if (trimmed.isEmpty) {
       return '';
@@ -61,11 +86,36 @@ class NearbyTimetableDepartureData {
     final base = trimmed.endsWith('행')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;
-    return l10n.realtimeDirectionBound(base);
+    return localizedStationName(
+      l10n,
+      base,
+      nameEn: destinationEn,
+      nameJa: destinationJa,
+      nameZhHans: destinationZhHans,
+      nameZhHant: destinationZhHant,
+    );
+  }
+
+  String destinationLabelOf(AppLocalizations l10n) {
+    final localizedBase = destinationNameOf(l10n);
+    if (localizedBase.isEmpty) {
+      return '';
+    }
+    if (localizedBase.contains('순환')) {
+      return localizedBase;
+    }
+    return l10n.realtimeDirectionBound(localizedBase);
   }
 
   String localizedDirectionNameOf(AppLocalizations l10n) =>
-      localizedStationTimetableDirectionName(directionName, l10n);
+      localizedStationTimetableDirectionName(
+        directionName,
+        l10n,
+        nameEn: directionNameEn,
+        nameJa: directionNameJa,
+        nameZhHans: directionNameZhHans,
+        nameZhHant: directionNameZhHant,
+      );
 }
 
 class NearbyTimetablePanel extends StatefulWidget {
@@ -289,6 +339,10 @@ class _NextTimetableDeparture {
 String _localizedTimetableDirectionLabel(
   String rawDirection,
   AppLocalizations l10n, {
+  String nameEn = '',
+  String nameJa = '',
+  String nameZhHans = '',
+  String nameZhHant = '',
   String? leftName,
   String? rightName,
   String? leftRawName,
@@ -309,7 +363,15 @@ String _localizedTimetableDirectionLabel(
     );
   }
   final cleanDirection = rawDirection.replaceAll('방면', '').trim();
-  return l10n.realtimeDirectionToward(cleanDirection);
+  final localizedDirection = localizedStationName(
+    l10n,
+    cleanDirection,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+  return l10n.realtimeDirectionToward(localizedDirection);
 }
 
 List<_NextTimetableDeparture> _nextTimetableDepartures(
@@ -338,12 +400,26 @@ List<_NextTimetableDeparture> _nextTimetableDepartures(
     if (direction.departures.isEmpty) {
       continue;
     }
-    final rawDirection = direction.name.trim().isEmpty
-        ? direction.departures.first.directionName.trim()
-        : direction.name.trim();
+    final firstDeparture = direction.departures.first;
+    final hasDirectionName = direction.name.trim().isNotEmpty;
+    final rawDirection = hasDirectionName
+        ? direction.name.trim()
+        : firstDeparture.directionName.trim();
     final label = _localizedTimetableDirectionLabel(
       rawDirection,
       l10n,
+      nameEn: hasDirectionName
+          ? direction.nameEn
+          : firstDeparture.directionNameEn,
+      nameJa: hasDirectionName
+          ? direction.nameJa
+          : firstDeparture.directionNameJa,
+      nameZhHans: hasDirectionName
+          ? direction.nameZhHans
+          : firstDeparture.directionNameZhHans,
+      nameZhHant: hasDirectionName
+          ? direction.nameZhHant
+          : firstDeparture.directionNameZhHant,
       leftName: leftName,
       rightName: rightName,
       leftRawName: leftRawName,
@@ -454,11 +530,11 @@ class _NearbyTimetableDepartureView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final departure = data.departure!;
-    final destinationLabel = departure.destinationLabelOf(l10n);
+    final destinationName = departure.destinationNameOf(l10n);
     final leading = data.isFirstTrain
         ? l10n.nearbyTimetableFirstTrain(departure.timeLabel)
-        : (destinationLabel.isNotEmpty
-              ? nearbyDestinationName(destinationLabel)
+        : (destinationName.isNotEmpty
+              ? nearbyDestinationName(destinationName)
               : departure.timeLabel);
     final diffSeconds = _departureCountdownSeconds(departure, now);
     final isUrgent = diffSeconds <= 180;

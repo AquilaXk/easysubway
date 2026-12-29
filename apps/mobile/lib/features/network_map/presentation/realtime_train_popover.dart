@@ -16,7 +16,10 @@ class RealtimeTrainPopover extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final destinationText = train.destinationLabelOf(l10n);
-    final trainLabel = l10n.realtimeTrainLabel(train.lineName, train.trainNo);
+    final trainLabel = l10n.realtimeTrainLabel(
+      train.localizedLineNameOf(l10n),
+      train.trainNo,
+    );
     final cars = congestion?.status == RealtimeSnapshotStatus.fresh
         ? congestion!.cars
         : const <RealtimeTrainCarCongestion>[];

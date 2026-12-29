@@ -169,33 +169,71 @@ class NextTrainWidgetRepository {
       if (canonicalStationId == null) {
         return NextTrainWidgetData.unavailable(selection, now, labels);
       }
-      final canonicalSelection = canonicalStationId == selection.stationId
+      final stationLineRow = await catalogDatabase
+          .customSelect(
+            '''
+            SELECT
+              s.name_ko AS station_name,
+              s.name_en AS station_name_en,
+              s.name_ja AS station_name_ja,
+              s.name_zh_hans AS station_name_zh_hans,
+              s.name_zh_hant AS station_name_zh_hant,
+              l.name_ko AS line_name,
+              l.name_en AS line_name_en,
+              l.name_ja AS line_name_ja,
+              l.name_zh_hans AS line_name_zh_hans
+            FROM station_lines sl
+            JOIN stations s ON s.id = sl.station_id
+            JOIN lines l ON l.id = sl.line_id
+            WHERE sl.station_id = ? AND sl.line_id = ?
+            LIMIT 1
+            ''',
+            variables: [
+              Variable.withString(canonicalStationId),
+              Variable.withString(selection.lineId),
+            ],
+          )
+          .getSingleOrNull();
+      if (stationLineRow == null) {
+        return NextTrainWidgetData.unavailable(selection, now, labels);
+      }
+      final catalogSelection = WidgetStationSelection(
+        stationId: canonicalStationId,
+        lineId: selection.lineId,
+        stationName: stationLineRow.read<String>('station_name'),
+        stationNameEn: stationLineRow.read<String?>('station_name_en') ?? '',
+        stationNameJa: stationLineRow.read<String?>('station_name_ja') ?? '',
+        stationNameZhHans:
+            stationLineRow.read<String?>('station_name_zh_hans') ?? '',
+        stationNameZhHant:
+            stationLineRow.read<String?>('station_name_zh_hant') ?? '',
+        lineName: stationLineRow.read<String>('line_name'),
+        lineNameEn: stationLineRow.read<String?>('line_name_en') ?? '',
+        lineNameJa: stationLineRow.read<String?>('line_name_ja') ?? '',
+        lineNameZhHans: stationLineRow.read<String?>('line_name_zh_hans') ?? '',
+      );
+      final localizedStationName = catalogSelection.stationDisplayNameOf(
+        labels,
+      );
+      final localizedLineName = catalogSelection.lineDisplayNameOf(labels);
+      final canonicalSelection =
+          canonicalStationId == selection.stationId &&
+              localizedStationName == selection.stationName &&
+              localizedLineName == selection.lineName
           ? selection
           : WidgetStationSelection(
               stationId: canonicalStationId,
               lineId: selection.lineId,
-              stationName: selection.stationName,
-              stationNameEn: selection.stationNameEn,
-              stationNameJa: selection.stationNameJa,
-              stationNameZhHans: selection.stationNameZhHans,
-              stationNameZhHant: selection.stationNameZhHant,
-              lineName: selection.lineName,
-              lineNameEn: selection.lineNameEn,
-              lineNameJa: selection.lineNameJa,
-              lineNameZhHans: selection.lineNameZhHans,
+              stationName: localizedStationName,
+              stationNameEn: catalogSelection.stationNameEn,
+              stationNameJa: catalogSelection.stationNameJa,
+              stationNameZhHans: catalogSelection.stationNameZhHans,
+              stationNameZhHant: catalogSelection.stationNameZhHant,
+              lineName: localizedLineName,
+              lineNameEn: catalogSelection.lineNameEn,
+              lineNameJa: catalogSelection.lineNameJa,
+              lineNameZhHans: catalogSelection.lineNameZhHans,
             );
-      final hasStationLine = await catalogDatabase
-          .customSelect(
-            'SELECT 1 FROM station_lines WHERE station_id = ? AND line_id = ? LIMIT 1',
-            variables: [
-              Variable.withString(canonicalSelection.stationId),
-              Variable.withString(canonicalSelection.lineId),
-            ],
-          )
-          .getSingleOrNull();
-      if (hasStationLine == null) {
-        return NextTrainWidgetData.unavailable(canonicalSelection, now, labels);
-      }
       final timetable = await timetableRepository.loadNextStationTimetable(
         stationId: canonicalSelection.stationId,
         lineId: canonicalSelection.lineId,

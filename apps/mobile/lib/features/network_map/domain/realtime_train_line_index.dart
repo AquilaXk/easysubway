@@ -5,6 +5,9 @@ class _LineIndex {
     required this.lineId,
     required this.providerLineId,
     required this.lineName,
+    this.lineNameEn = '',
+    this.lineNameJa = '',
+    this.lineNameZhHans = '',
     required this.lineBadgeLabel,
     required this.lineColor,
     required this.isCircular,
@@ -23,6 +26,9 @@ class _LineIndex {
   final String lineId;
   final String providerLineId;
   final String lineName;
+  final String lineNameEn;
+  final String lineNameJa;
+  final String lineNameZhHans;
   final String lineBadgeLabel;
   final Color lineColor;
   final bool isCircular;

@@ -13,6 +13,7 @@ import '../features/network_map/presentation/nearby_timetable_panel.dart';
 import '../features/realtime/realtime_repository.dart';
 import '../features/stations/domain/station_line.dart';
 import '../features/stations/domain/station_models.dart';
+import '../features/stations/domain/station_repositories.dart';
 import '../features/stations/presentation/service_pattern_badge.dart';
 import '../features/stations/presentation/station_detail_body.dart';
 import '../features/stations/presentation/station_line_badges.dart';
@@ -76,6 +77,8 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
   required NetworkMapNearbyPanelDataSource dataSource,
   required StationTimetable? timetable,
   required NearbyAdjacentStations adjacentStations,
+  Map<String, StationNameRecord> realtimeStationNamesByKo =
+      const <String, StationNameRecord>{},
   bool timetableLoading = false,
   VoidCallback? onOpenStationDetail,
   ValueChanged<StationDetailNeighbor>? onSelectNeighbor,
@@ -150,13 +153,23 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
               },
               arrivals: [
                 for (final arrival in realtime.arrivals)
-                  NearbyArrivalData(
-                    direction: arrival.direction,
-                    destination: arrival.destination,
-                    etaSeconds: arrival.etaSeconds,
-                    message: arrival.message,
-                    positionMessage: arrival.positionMessage,
-                  ),
+                  () {
+                    final destRecord = resolveStationNameRecordByKoreanName(
+                      arrival.destination,
+                      realtimeStationNamesByKo,
+                    );
+                    return NearbyArrivalData(
+                      direction: arrival.direction,
+                      destination: arrival.destination,
+                      destinationEn: destRecord?.nameEn ?? '',
+                      destinationJa: destRecord?.nameJa ?? '',
+                      destinationZhHans: destRecord?.nameZhHans ?? '',
+                      destinationZhHant: destRecord?.nameZhHant ?? '',
+                      etaSeconds: arrival.etaSeconds,
+                      message: arrival.message,
+                      positionMessage: arrival.positionMessage,
+                    );
+                  }(),
               ],
             ),
             leftName: leftName,
@@ -167,7 +180,7 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
             now: now,
           )
         : NearbyTimetablePanel(
-            data: _networkMapNearbyTimetablePanelData(timetable),
+            data: _networkMapNearbyTimetablePanelData(timetable, labels),
             loading: timetableLoading,
             leftName: leftName,
             rightName: rightName,
@@ -219,6 +232,7 @@ Color _networkMapNearbySelectedLineColor(StationSearchLine? line) {
 
 NearbyTimetablePanelData? _networkMapNearbyTimetablePanelData(
   StationTimetable? timetable,
+  AppLocalizations l10n,
 ) {
   if (timetable == null) {
     return null;
@@ -228,15 +242,27 @@ NearbyTimetablePanelData? _networkMapNearbyTimetablePanelData(
       for (final direction in timetable.directions)
         NearbyTimetableDirectionData(
           name: direction.name,
+          nameEn: direction.nameEn,
+          nameJa: direction.nameJa,
+          nameZhHans: direction.nameZhHans,
+          nameZhHant: direction.nameZhHant,
           departures: [
             for (final departure in direction.departures)
               NearbyTimetableDepartureData(
                 directionName: departure.directionName,
+                directionNameEn: departure.directionNameEn,
+                directionNameJa: departure.directionNameJa,
+                directionNameZhHans: departure.directionNameZhHans,
+                directionNameZhHant: departure.directionNameZhHant,
                 seconds: departure.seconds,
                 timeLabel: departure.timeLabel,
-                semanticLabel: departure.semanticLabel,
+                semanticLabel: departure.semanticLabelOf(l10n),
                 isExpress: departure.isExpress,
                 destination: departure.destination,
+                destinationEn: departure.destinationEn,
+                destinationJa: departure.destinationJa,
+                destinationZhHans: departure.destinationZhHans,
+                destinationZhHant: departure.destinationZhHant,
               ),
           ],
         ),

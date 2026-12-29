@@ -64,6 +64,35 @@ extension _DriftStationSearch on DriftStationRepository {
           normalizedQuery: normalizedQuery,
           ranked: ranked,
         );
+        final strippedQuery = _stripLocalizedStationQuerySuffix(
+          normalizedQuery,
+        );
+        if (strippedQuery != null && !ranked.any((entry) => entry.rank == 0)) {
+          void acceptStrippedStationIndex(int idx) {
+            _acceptIndexedStationCandidate(
+              idx,
+              stations: stations,
+              regionBitset: filters.regionBitset,
+              lineBitset: filters.lineBitset,
+              normalizedQuery: strippedQuery,
+              ranked: ranked,
+            );
+          }
+
+          prepared.index.collectNamePrefixIndices(
+            strippedQuery,
+            visited,
+            acceptStrippedStationIndex,
+          );
+          _appendSubstringSearchCandidates(
+            stations: stations,
+            prepared: prepared,
+            regionBitset: filters.regionBitset,
+            lineBitset: filters.lineBitset,
+            normalizedQuery: strippedQuery,
+            ranked: ranked,
+          );
+        }
       }
       final results = _sortAndLimitRankedStations(ranked);
       if (ranked.length >= _fuzzyFallbackTriggerCount) {

@@ -45,6 +45,21 @@ void main() {
         (query: 'sang', region: null, lineId: null),
         (query: 'seoul', region: null, lineId: null),
         (query: '서울역', region: null, lineId: null),
+        // 다국어 역명(영문·일본어·중국어 및 접미사 포함/단독 질의)
+        (query: 'Gangnam', region: null, lineId: null),
+        (query: 'Gangnam Station', region: null, lineId: null),
+        (query: 'Seoul Station', region: null, lineId: null),
+        (query: 'カンナム', region: null, lineId: null),
+        (query: 'カンナム駅', region: null, lineId: null),
+        (query: 'ソウル', region: null, lineId: null),
+        (query: 'ソウル駅', region: null, lineId: null),
+        (query: '江南', region: null, lineId: null),
+        (query: '江南站', region: null, lineId: null),
+        (query: '首尔', region: null, lineId: null),
+        (query: '首尔站', region: null, lineId: null),
+        (query: 'station', region: null, lineId: null),
+        (query: '駅', region: null, lineId: null),
+        (query: '站', region: null, lineId: null),
         // 초성 질의
         (query: 'ㅅ', region: null, lineId: null),
         (query: 'ㅅㅂ', region: null, lineId: null),
@@ -259,9 +274,8 @@ Future<List<_OracleStation>> _loadOracleStations(
         final terms = <String>[
           ..._koreanTerms(nameKo),
           ..._englishTerms(nameEn),
-          if (_norm(nameJa).isNotEmpty) _norm(nameJa),
-          if (_norm(nameZhHans).isNotEmpty) _norm(nameZhHans),
-          if (_norm(nameZhHant).isNotEmpty) _norm(nameZhHant),
+          ..._japaneseTerms(nameJa),
+          ..._chineseTerms(nameZhHans, nameZhHant),
           if (nameSub.isNotEmpty && _norm(nameSub).isNotEmpty) _norm(nameSub),
           ..._aliasTerms(aliasesByStation[id] ?? const []),
         ];
@@ -317,38 +331,50 @@ List<String> _oracleSearch(
   final isJamoOnly = _isJamoOnly(normalizedQuery);
   final queryChosung = _chosung(normalizedQuery);
   final ranked = <({_OracleStation station, int rank})>[];
-  for (final s in stations) {
-    if (!matchesFilter(s)) continue;
-    int? rank;
-    if (isJamoOnly) {
-      if (queryChosung.isNotEmpty) {
-        var prefix = false;
-        for (final tc in s.chosungTerms) {
-          if (tc == queryChosung) {
-            rank = 0;
+  final rankedIds = <String>{};
+  void collectForQuery(String targetQuery, {required bool useJamo}) {
+    for (final s in stations) {
+      if (!matchesFilter(s) || rankedIds.contains(s.id)) continue;
+      int? rank;
+      if (useJamo) {
+        if (queryChosung.isNotEmpty) {
+          var prefix = false;
+          for (final tc in s.chosungTerms) {
+            if (tc == queryChosung) {
+              rank = 0;
+              break;
+            }
+            if (tc.startsWith(queryChosung)) prefix = true;
+          }
+          rank ??= prefix ? 1 : null;
+        }
+      } else {
+        var best = 3;
+        for (final t in s.normalizedTerms) {
+          if (t == targetQuery) {
+            best = 0;
             break;
           }
-          if (tc.startsWith(queryChosung)) prefix = true;
+          if (t.startsWith(targetQuery)) {
+            best = 1;
+          } else if (best > 2 && t.contains(targetQuery)) {
+            best = 2;
+          }
         }
-        rank ??= prefix ? 1 : null;
+        if (best < 3) rank = best;
       }
-    } else {
-      var best = 3;
-      for (final t in s.normalizedTerms) {
-        if (t == normalizedQuery) {
-          best = 0;
-          break;
-        }
-        if (t.startsWith(normalizedQuery)) {
-          best = 1;
-        } else if (best > 2 && t.contains(normalizedQuery)) {
-          best = 2;
-        }
+      if (rank != null) {
+        rankedIds.add(s.id);
+        ranked.add((station: s, rank: rank));
       }
-      if (best < 3) rank = best;
     }
-    if (rank != null) {
-      ranked.add((station: s, rank: rank));
+  }
+
+  collectForQuery(normalizedQuery, useJamo: isJamoOnly);
+  if (!isJamoOnly) {
+    final strippedQuery = _stripLocalizedQuerySuffix(normalizedQuery);
+    if (strippedQuery != null && !ranked.any((e) => e.rank == 0)) {
+      collectForQuery(strippedQuery, useJamo: false);
     }
   }
   ranked.sort((a, b) {
@@ -441,6 +467,41 @@ List<String> _englishTerms(String nameEn) {
     if (base.isNotEmpty) return [n, base];
   }
   return [n];
+}
+
+List<String> _japaneseTerms(String nameJa) {
+  final n = _norm(nameJa);
+  if (n.isEmpty) return const [];
+  if (n.endsWith('駅') && n.length > 1) {
+    return [n, n.substring(0, n.length - 1)];
+  }
+  return [n];
+}
+
+List<String> _chineseTerms(String nameZhHans, String nameZhHant) {
+  final out = <String>[];
+  final seen = <String>{};
+  for (final raw in [nameZhHans, nameZhHant]) {
+    final n = _norm(raw);
+    if (n.isEmpty) continue;
+    if (seen.add(n)) out.add(n);
+    if ((n.endsWith('站') || n.endsWith('驛')) && n.length > 1) {
+      final base = n.substring(0, n.length - 1);
+      if (seen.add(base)) out.add(base);
+    }
+  }
+  return out;
+}
+
+String? _stripLocalizedQuerySuffix(String n) {
+  const englishSuffix = 'station';
+  if (n.length > englishSuffix.length && n.endsWith(englishSuffix)) {
+    return n.substring(0, n.length - englishSuffix.length);
+  }
+  if (n.length > 1 && (n.endsWith('駅') || n.endsWith('站') || n.endsWith('驛'))) {
+    return n.substring(0, n.length - 1);
+  }
+  return null;
 }
 
 List<String> _aliasTerms(List<String> aliases) {

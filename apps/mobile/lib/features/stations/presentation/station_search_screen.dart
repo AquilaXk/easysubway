@@ -349,12 +349,17 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
   }
 
   void _searchRecentEntry(RecentStationSearchEntry entry) {
-    final query = entry.query;
+    final displayQuery = entry.localizedDisplayNameOf(context.l10n);
     _queryController.value = TextEditingValue(
-      text: query,
-      selection: TextSelection.collapsed(offset: query.length),
+      text: displayQuery,
+      selection: TextSelection.collapsed(offset: displayQuery.length),
     );
-    _submit(query);
+    if (entry.stationId != null && displayQuery != entry.query) {
+      _searchDebounce?.cancel();
+      unawaited(_runSearch(displayQuery, recordHistory: false));
+      return;
+    }
+    _submit(displayQuery);
   }
 
   /// 최근 경로 항목을 탭하면 draft에 출발·경유·도착을 채우고 화면을 닫는다.

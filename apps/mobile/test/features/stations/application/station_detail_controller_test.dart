@@ -980,6 +980,113 @@ void main() {
       );
     },
   );
+
+  test(
+    'StationDetailController.selectLine은 새로 선택한 호선 실시간 도착 행선지의 다국어 역명도 해석한다',
+    () async {
+      final searchRepo = _LocalizedTransferSearchRepo(
+        lines: const [
+          StationSearchLine(
+            id: 'seoul-2',
+            name: '수도권 2호선',
+            color: '#00A84D',
+            stationCode: '226',
+          ),
+          StationSearchLine(
+            id: 'seoul-4',
+            name: '수도권 4호선',
+            color: '#00A5DE',
+            stationCode: '433',
+          ),
+        ],
+        recordsByKo: const {
+          '성수': StationNameRecord(
+            nameKo: '성수',
+            nameEn: 'Seongsu',
+            nameJa: 'ソンス',
+            nameZhHans: '圣水',
+          ),
+          '당고개': StationNameRecord(
+            nameKo: '당고개',
+            nameEn: 'Danggogae',
+            nameJa: 'タンゴゲ',
+            nameZhHans: '堂岭',
+          ),
+        },
+      );
+      var line4Calls = 0;
+      var currentTime = DateTime.utc(2026, 12, 29, 12, 0);
+      final realtimeRepo = _ControllableRealtimeRepo((query) async {
+        if (query.lineId == 'seoul-2') {
+          return const RealtimeSnapshot(
+            status: RealtimeSnapshotStatus.fresh,
+            receivedAt: '12:00:00',
+            arrivals: [
+              RealtimeArrival(
+                lineId: 'seoul-2',
+                stationName: '사당',
+                destination: '성수',
+                direction: '내선',
+                trainNo: '2001',
+                message: '2분 후',
+                etaSeconds: 120,
+              ),
+            ],
+          );
+        }
+        line4Calls++;
+        if (line4Calls == 1) {
+          return const RealtimeSnapshot.unavailable();
+        }
+        return const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '12:01:00',
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-4',
+              stationName: '사당',
+              destination: '당고개',
+              direction: '상행',
+              trainNo: '4001',
+              message: '4분 후',
+              etaSeconds: 240,
+            ),
+          ],
+        );
+      });
+      final controller = StationDetailController(
+        repository: searchRepo,
+        realtimeRepository: realtimeRepo,
+        enableRealtimePolling: false,
+        now: () => currentTime,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.load('station-sadang', initialLineId: 'seoul-2');
+      expect(
+        controller.state.realtimeStationNamesByKo['성수']?.nameEn,
+        'Seongsu',
+      );
+      expect(
+        controller.state.realtimeStationNamesByKo.containsKey('당고개'),
+        isFalse,
+      );
+
+      // 캐시 TTL 이후 4호선을 선택하면 단일 호선 재조회 경로가 새 행선지 다국어 역명을 해석한다.
+      currentTime = currentTime.add(const Duration(seconds: 30));
+      await controller.selectLine('seoul-4');
+      expect(controller.selectedLineId, 'seoul-4');
+      expect(
+        controller.state.realtimeStationNamesByKo['당고개']?.nameEn,
+        'Danggogae',
+      );
+      expect(controller.state.realtimeStationNamesByKo['당고개']?.nameJa, 'タンゴゲ');
+      expect(
+        controller.state.realtimeStationNamesByKo['당고개']?.nameZhHans,
+        '堂岭',
+      );
+    },
+  );
 }
 
 class _ControllableRealtimeRepo implements RealtimeRepository {
@@ -1284,6 +1391,27 @@ class _TransferStationSearchRepo implements StationSearchRepository {
     int radiusMeters = 2000,
     int limit = 10,
   }) async => [];
+}
+
+class _LocalizedTransferSearchRepo extends _TransferStationSearchRepo
+    implements StationLocalizedNameByKoreanRepository {
+  _LocalizedTransferSearchRepo({
+    required List<StationSearchLine> lines,
+    required this.recordsByKo,
+  }) : super(lines);
+
+  final Map<String, StationNameRecord> recordsByKo;
+
+  @override
+  Future<Map<String, StationNameRecord>> findStationNameRecordsByKoreanNames(
+    Iterable<String> koreanNames, {
+    String? preferredRegion,
+  }) async {
+    return {
+      for (final name in koreanNames)
+        if (recordsByKo.containsKey(name)) name: recordsByKo[name]!,
+    };
+  }
 }
 
 class _PerLineRealtimeRepo implements RealtimeRepository {

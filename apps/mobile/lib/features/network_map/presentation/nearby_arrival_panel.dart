@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import 'nearby_direction_columns.dart';
 import 'nearby_direction_title.dart';
 
@@ -17,6 +18,10 @@ class NearbyArrivalData {
   const NearbyArrivalData({
     required this.direction,
     required this.destination,
+    this.destinationEn = '',
+    this.destinationJa = '',
+    this.destinationZhHans = '',
+    this.destinationZhHant = '',
     required this.etaSeconds,
     required this.message,
     this.positionMessage = '',
@@ -24,6 +29,10 @@ class NearbyArrivalData {
 
   final String direction;
   final String destination;
+  final String destinationEn;
+  final String destinationJa;
+  final String destinationZhHans;
+  final String destinationZhHant;
   final int? etaSeconds;
   final String message;
   final String positionMessage;
@@ -245,7 +254,22 @@ bool _isLocalizedNearbyDirectionWord(String value, AppLocalizations l10n) {
 String _destinationOf(NearbyArrivalData arrival, AppLocalizations l10n) {
   final destination = arrival.destination.trim();
   if (destination.isNotEmpty) {
-    return _localizedNearbyDirectionWord(destination, l10n) ?? destination;
+    final localizedWord = _localizedNearbyDirectionWord(destination, l10n);
+    if (localizedWord != null) {
+      return localizedWord;
+    }
+    final base = destination.endsWith('행') && destination.length > 1
+        ? destination.substring(0, destination.length - 1)
+        : destination;
+    final localized = localizedStationName(
+      l10n,
+      base,
+      nameEn: arrival.destinationEn,
+      nameJa: arrival.destinationJa,
+      nameZhHans: arrival.destinationZhHans,
+      nameZhHant: arrival.destinationZhHant,
+    );
+    return l10n.localeName == 'ko' ? destination : localized;
   }
   return _fallbackDestination(arrival.direction, l10n);
 }
@@ -388,5 +412,15 @@ String _resolveNearbyArrivalDirection(
   if (rawTitle.isNotEmpty) {
     return rawTitle;
   }
-  return towardCleaned(cleanDest);
+  final localizedDest = cleanDest.isEmpty
+      ? ''
+      : localizedStationName(
+          l10n,
+          cleanDest,
+          nameEn: arrival.destinationEn,
+          nameJa: arrival.destinationJa,
+          nameZhHans: arrival.destinationZhHans,
+          nameZhHant: arrival.destinationZhHant,
+        );
+  return towardCleaned(localizedDest);
 }

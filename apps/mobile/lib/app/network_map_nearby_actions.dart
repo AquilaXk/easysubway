@@ -93,6 +93,7 @@ extension _NetworkMapNearbyActions on _NetworkMapScreenState {
     _nearbyPanelData =
         const NetworkMapNearbyPanelData<StationSearchResult>.idle();
     _nearbyRealtimeDisplay = null;
+    _nearbyRealtimeStationNamesByKo = const <String, StationNameRecord>{};
     _nearbyDataSource = NetworkMapNearbyPanelDataSource.realtime;
     _nearbyTimetableDisplay = null;
     _nearbyRealtimeRequestInFlight = false;

@@ -310,8 +310,22 @@ class StationDetailController extends ChangeNotifier {
     if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
       return;
     }
+    final extraNames =
+        (snapshot.status == RealtimeSnapshotStatus.fresh ||
+                snapshot.status == RealtimeSnapshotStatus.stale) &&
+            snapshot.arrivals.isNotEmpty
+        ? await _resolveRealtimeStationNamesByKo(detail, [snapshot])
+        : const <String, StationNameRecord>{};
+    if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
+      return;
+    }
     _lineSnapshotFetchedAt[targetLine.id] = _now();
-    _applySingleLineRealtimeSnapshot(detail, targetLine.id, snapshot);
+    _applySingleLineRealtimeSnapshot(
+      detail,
+      targetLine.id,
+      snapshot,
+      extraStationNamesByKo: extraNames,
+    );
   }
 
   Future<void> _pollRealtimeSnapshot(

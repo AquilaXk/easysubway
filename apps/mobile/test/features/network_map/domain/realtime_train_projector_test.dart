@@ -1,6 +1,7 @@
 import 'dart:math' as math;
-import 'dart:ui' show Color, Offset, Rect, Size;
+import 'dart:ui' show Color, Locale, Offset, Rect, Size;
 
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/network_map/domain/realtime_train_projector.dart';
@@ -2740,6 +2741,120 @@ void main() {
         );
         expect(rejected, isEmpty);
       }
+    });
+
+    test('투영된 실시간 열차는 4개 언어 역명·행선지·노선명을 제공하고 중복 접미사를 막는다', () {
+      const i18nData = NetworkMapData(
+        regions: [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: [
+          NetworkMapLine(
+            id: 'seoul-4',
+            name: '수도권 4호선',
+            nameEn: 'Line 4',
+            nameJa: '首都圏4号線',
+            nameZhHans: '首都圈4号线',
+            color: '#00A5DE',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          NetworkMapStation(
+            id: 'st-seoul',
+            nameKo: '서울역',
+            nameEn: 'Seoul Station',
+            nameJa: 'ソウル駅',
+            nameZhHans: '首尔站',
+            nameZhHant: '首爾驛',
+            region: '수도권',
+            lineId: 'seoul-4',
+            stationCode: '426',
+            sequence: 1,
+            position: NetworkMapPosition(
+              x: 100,
+              y: 100,
+              labelDx: 0,
+              labelDy: 0,
+              upPath: '',
+              downPath: '',
+              sourceId: 'test',
+            ),
+          ),
+          NetworkMapStation(
+            id: 'st-sadang',
+            nameKo: '사당',
+            nameEn: 'Sadang',
+            nameJa: 'サダン',
+            nameZhHans: '舍堂',
+            region: '수도권',
+            lineId: 'seoul-4',
+            stationCode: '433',
+            sequence: 2,
+            position: NetworkMapPosition(
+              x: 200,
+              y: 100,
+              labelDx: 0,
+              labelDy: 0,
+              upPath: '',
+              downPath: '',
+              sourceId: 'test',
+            ),
+          ),
+        ],
+        edges: [
+          NetworkMapEdge(
+            id: 'e-seoul-sadang',
+            lineId: 'seoul-4',
+            fromStationId: 'st-seoul',
+            toStationId: 'st-sadang',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: [],
+      );
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: i18nData,
+        structuredMap: i18nData.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: 'seoul-4',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '서울역',
+              trainNo: '4801',
+              trainStatus: '1',
+              direction: '1',
+              destination: '사당',
+            ),
+          ],
+        ),
+      );
+      final train = trains.single;
+      final ko = lookupAppLocalizations(const Locale('ko'));
+      final en = lookupAppLocalizations(const Locale('en'));
+      final ja = lookupAppLocalizations(const Locale('ja'));
+      final zh = lookupAppLocalizations(const Locale('zh'));
+
+      expect(train.localizedLineNameOf(ko), '수도권 4호선');
+      expect(train.localizedLineNameOf(en), 'Line 4');
+      expect(train.localizedLineNameOf(ja), '首都圏4号線');
+      expect(train.localizedLineNameOf(zh), '首都圈4号线');
+
+      expect(train.statusSummaryOf(ko), '서울역 도착(정차)');
+      expect(train.statusSummaryOf(en), 'Seoul Station Arrived (stopped)');
+      expect(train.statusSummaryOf(ja), 'ソウル駅 到着（停車）');
+      expect(train.statusSummaryOf(zh), '首尔站 到站（停车）');
+
+      expect(train.destinationLabelOf(ko), '사당행 · 하행');
+      expect(train.destinationLabelOf(en), 'To Sadang · Downbound');
+      expect(train.destinationLabelOf(ja), 'サダン行き · 下り');
+      expect(train.destinationLabelOf(zh), '开往舍堂 · 下行');
     });
   });
 }

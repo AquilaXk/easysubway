@@ -72,14 +72,8 @@ class _LocalStationSummary {
   StationSearchIndexStationRow primeAndBuildIndexRow() {
     final korean = _koreanNameSearchTerms(nameKo);
     final english = _englishNameSearchTerms(nameEn);
-    final normJa = _normalize(nameJa);
-    final japanese = normJa.isEmpty ? const <String>[] : <String>[normJa];
-    final normZhHans = _normalize(nameZhHans);
-    final normZhHant = _normalize(nameZhHant);
-    final chinese = <String>[
-      if (normZhHans.isNotEmpty) normZhHans,
-      if (normZhHant.isNotEmpty) normZhHant,
-    ];
+    final japanese = _japaneseNameSearchTerms(nameJa);
+    final chinese = _chineseNameSearchTerms(nameZhHans, nameZhHant);
     final normSub = nameSub.isEmpty ? '' : _normalize(nameSub);
     final subname = normSub.isEmpty ? const <String>[] : <String>[normSub];
     final aliasTerms = _aliasSearchTerms(aliases);
@@ -317,6 +311,63 @@ List<String> _englishNameSearchTerms(String nameEn) {
     }
   }
   return [normalized];
+}
+
+/// 일본어 역명 검색 term. 끝의 `駅`을 뗀 기본 이름도 함께 둬
+/// `ソウル駅`이 `ソウル` 정확 일치로 최상위에 오게 한다.
+List<String> _japaneseNameSearchTerms(String nameJa) {
+  final normalized = _normalize(nameJa);
+  if (normalized.isEmpty) {
+    return const [];
+  }
+  if (normalized.endsWith('駅') && normalized.length > 1) {
+    return [normalized, normalized.substring(0, normalized.length - 1)];
+  }
+  return [normalized];
+}
+
+/// 중국어(간체·번체) 역명 검색 term. 끝의 `站`·`驛`을 뗀 기본 이름도 함께 둬
+/// `首尔站`·`首爾驛`이 `首尔`·`首爾` 정확 일치로 최상위에 오게 한다.
+List<String> _chineseNameSearchTerms(String nameZhHans, String nameZhHant) {
+  final terms = <String>[];
+  final seen = <String>{};
+  for (final raw in [nameZhHans, nameZhHant]) {
+    final normalized = _normalize(raw);
+    if (normalized.isEmpty) {
+      continue;
+    }
+    if (seen.add(normalized)) {
+      terms.add(normalized);
+    }
+    if ((normalized.endsWith('站') || normalized.endsWith('驛')) &&
+        normalized.length > 1) {
+      final base = normalized.substring(0, normalized.length - 1);
+      if (seen.add(base)) {
+        terms.add(base);
+      }
+    }
+  }
+  return terms;
+}
+
+/// 화면 표시 접미사(`Station`·`駅`·`站`·`驛`)가 붙은 외국어 역명 질의에서
+/// 기본 역명만 떼어낸다. 접미사 단독 질의(`station` 등)는 비어 있으므로 null이다.
+String? _stripLocalizedStationQuerySuffix(String normalizedQuery) {
+  const englishSuffix = 'station';
+  if (normalizedQuery.length > englishSuffix.length &&
+      normalizedQuery.endsWith(englishSuffix)) {
+    return normalizedQuery.substring(
+      0,
+      normalizedQuery.length - englishSuffix.length,
+    );
+  }
+  if (normalizedQuery.length > 1 &&
+      (normalizedQuery.endsWith('駅') ||
+          normalizedQuery.endsWith('站') ||
+          normalizedQuery.endsWith('驛'))) {
+    return normalizedQuery.substring(0, normalizedQuery.length - 1);
+  }
+  return null;
 }
 
 /// 공식 별칭·구 역명·약칭 검색 term. 한글 별칭 끝의 `역`을 뗀 형태도 함께 색인해
