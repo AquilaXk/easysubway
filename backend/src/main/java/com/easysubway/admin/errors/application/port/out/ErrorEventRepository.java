@@ -5,9 +5,7 @@ import com.easysubway.admin.errors.domain.ErrorEvent;
 import com.easysubway.common.domain.PageResult;
 import java.time.Instant;
 
-public interface ErrorEventRepository {
-
-	void upsertOccurrence(ErrorEvent event);
+public interface ErrorEventRepository extends ErrorEventOccurrenceWriter {
 
 	PageResult<ErrorEvent> search(ErrorEventQuery query);
 

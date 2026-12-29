@@ -6,12 +6,13 @@ import com.easysubway.health.domain.HealthStatus;
 import com.easysubway.transit.application.port.out.LoadTransitMasterPort;
 import com.easysubway.transit.application.port.out.MasterDataCapability;
 import com.easysubway.transit.application.port.out.MasterDataCapabilityPort;
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -19,7 +20,7 @@ public class HealthCheckService implements CheckHealthUseCase {
 
 	private static final String SERVICE_NAME = "easysubway-backend";
 
-	private final DataSource dataSource;
+	private final JdbcTemplate jdbcTemplate;
 	private final LoadTransitMasterPort loadTransitMasterPort;
 
 	@Autowired
@@ -31,7 +32,7 @@ public class HealthCheckService implements CheckHealthUseCase {
 	}
 
 	public HealthCheckService(DataSource dataSource, LoadTransitMasterPort loadTransitMasterPort) {
-		this.dataSource = dataSource;
+		this.jdbcTemplate = dataSource == null ? null : new JdbcTemplate(dataSource);
 		this.loadTransitMasterPort = loadTransitMasterPort;
 	}
 
@@ -55,11 +56,13 @@ public class HealthCheckService implements CheckHealthUseCase {
 	}
 
 	private HealthComponent databaseHealth() {
-		if (dataSource == null) {
+		if (jdbcTemplate == null) {
 			return new HealthComponent("database", "DOWN", "데이터베이스", "DataSource가 구성되지 않았습니다.");
 		}
-		try (Connection connection = dataSource.getConnection()) {
-			boolean valid = connection.isValid(2);
+		try {
+			boolean valid = Boolean.TRUE.equals(
+				jdbcTemplate.execute((ConnectionCallback<Boolean>) connection -> connection.isValid(2))
+			);
 			return new HealthComponent(
 				"database",
 				valid ? "UP" : "DOWN",

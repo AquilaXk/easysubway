@@ -1,6 +1,6 @@
 package com.easysubway.admin.errors.application.service;
 
-import com.easysubway.admin.errors.application.port.out.ErrorEventRepository;
+import com.easysubway.admin.errors.application.port.out.ErrorEventOccurrenceWriter;
 import com.easysubway.admin.errors.domain.ErrorEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,9 +13,9 @@ public class ErrorEventAsyncWriter {
 
 	private static final Logger log = LoggerFactory.getLogger(ErrorEventAsyncWriter.class);
 
-	private final ErrorEventRepository repository;
+	private final ErrorEventOccurrenceWriter repository;
 
-	public ErrorEventAsyncWriter(ErrorEventRepository repository) {
+	public ErrorEventAsyncWriter(ErrorEventOccurrenceWriter repository) {
 		this.repository = repository;
 	}
 
