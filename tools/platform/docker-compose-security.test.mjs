@@ -191,6 +191,11 @@ test("docker-runtime-probe 최소 권한 및 Alloy 개인정보 마스킹이 적
   // Fail-Closed backend env_file, mem_limit, Alloy loopback HTTP, Loki ingestion/ruler bounds
   assert.doesNotMatch(compose, /\.\.\/\.env\.example/, "docker-compose.yml은 .env.example로 폴백하면 안 된다");
   assert.match(compose, /\$\{EASYSUBWAY_BACKEND_ENV_FILE:\?set backend env file\}/);
+  for (const svc of ["backend", "backend-standby"]) {
+    const svcBlock = compose.match(new RegExp(`^ {2}${svc}:\\n([\\s\\S]*?)(?=^ {2}[a-zA-Z0-9_-]+:)`, "m"));
+    assert.ok(svcBlock, `${svc} 서비스 블록이 있어야 한다`);
+    assert.match(svcBlock[1], /EASYSUBWAY_JOURNEY_FACILITY_STATUS_REQUIRED: "true"/, `${svc}는 시설 상태 필수 모드를 명시해야 한다`);
+  }
   assert.doesNotMatch(compose, /--server\.http\.listen-addr=0\.0\.0\.0:12345/, "Alloy HTTP는 0.0.0.0에 바인딩되면 안 된다");
   assert.match(compose, /--server\.http\.listen-addr=127\.0\.0\.1:12345/);
   for (const svc of ["postgres", "object-storage", "backend", "backend-standby", "prometheus", "loki", "grafana", "alloy"]) {

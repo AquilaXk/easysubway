@@ -284,3 +284,55 @@ tests:
       - eval_time: 37h
         alertname: HomeserverReportPhotoBackupStale
         exp_alerts: []
+
+  - interval: 1m
+    name: ElevatorFeedStale fires after five minutes without a successful collection
+    input_series:
+      - series: 'easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics",feed="SEOUL_METRO_ELEVATOR"}'
+        values: '301x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ElevatorFeedStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-facility-status
+              feed: SEOUL_METRO_ELEVATOR
+            exp_annotations:
+              summary: Elevator operational status feed is stale
+              description: "Facility status feed SEOUL_METRO_ELEVATOR has not completed a successful collection for more than 5 minutes."
+              title_ko: "엘리베이터 가동 상태 수집 지연"
+              impact_ko: "교통약자 무단차 경로 탐색에서 실시간 엘리베이터 고장 반영이 중단되거나 Fail-Closed로 거부될 수 있습니다."
+              action_ko: "백엔드 로그와 서울교통공사 getFcElvtr 응답·인증키·네트워크 egress를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#ElevatorFeedStale"
+
+  - interval: 1m
+    name: ElevatorFeedStale fires when collection has never succeeded (NaN)
+    input_series:
+      - series: 'easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics",feed="SEOUL_METRO_ELEVATOR"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ElevatorFeedStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-facility-status
+              feed: SEOUL_METRO_ELEVATOR
+            exp_annotations:
+              summary: Elevator operational status feed is stale
+              description: "Facility status feed SEOUL_METRO_ELEVATOR has not completed a successful collection for more than 5 minutes."
+              title_ko: "엘리베이터 가동 상태 수집 지연"
+              impact_ko: "교통약자 무단차 경로 탐색에서 실시간 엘리베이터 고장 반영이 중단되거나 Fail-Closed로 거부될 수 있습니다."
+              action_ko: "백엔드 로그와 서울교통공사 getFcElvtr 응답·인증키·네트워크 egress를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#ElevatorFeedStale"
+
+  - interval: 1m
+    name: ElevatorFeedStale stays silent while collections succeed
+    input_series:
+      - series: 'easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics",feed="SEOUL_METRO_ELEVATOR"}'
+        values: '30x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ElevatorFeedStale
+        exp_alerts: []

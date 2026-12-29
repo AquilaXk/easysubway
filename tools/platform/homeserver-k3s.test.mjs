@@ -403,6 +403,7 @@ test("백엔드 Deployment는 자가복구 기동·무중단 롤링·불변 Secr
   assert.match(backend, /"__BACKEND_ENV_SHA256__"/);
   assert.match(backend, /EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_AUTO_ACTIVATE_ON_STARTUP, value: "true"/);
   assert.match(backend, /EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ALLOW_DEGRADED_STARTUP, value: "true"/);
+  assert.match(backend, /EASYSUBWAY_JOURNEY_FACILITY_STATUS_REQUIRED, value: "true"/);
   assert.match(backend, /httpGet: \{path: \/actuator\/health\/readiness, port: http\}/);
   // 번들 만료 시 단일 레플리카가 Service Endpoints에서 빠져 /admin/**까지 중단되지 않도록 readinessProbe에서 active 경로를 분리한다.
   assert.doesNotMatch(backend, /readinessProbe:[\s\S]*\/internal\/v1\/journey\/readiness\/active/);

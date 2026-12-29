@@ -203,7 +203,14 @@ groups:
           runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#Backend5xxBurnRateTicket"
 
       - alert: ElevatorFeedStale
-        expr: max by (feed) (easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}) > 300
+        expr: |
+          max by (feed) (easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}) > 300
+          or
+          count by (feed) (
+            easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}
+            !=
+            easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}
+          ) > 0
         for: 5m
         labels:
           severity: warning

@@ -182,7 +182,25 @@ groups:
           impact_ko: "장기 창에서 오류 예산이 소진되고 있어 추적·개선 작업이 필요합니다."
           action_ko: "Grafana '오류 조회' 대시보드에서 5xx 비율·버짓 소진과 ERROR 로그를 확인한 뒤, /admin/api/errors로 동일 구간 오류를 대조 확인하세요."
 
-
+      - alert: ElevatorFeedStale
+        expr: |
+          max by (feed) (easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}) > 300
+          or
+          count by (feed) (
+            easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}
+            !=
+            easysubway_facility_status_feed_seconds_since_last_success{job="backend_app_metrics"}
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: aquila-facility-status
+        annotations:
+          summary: Elevator operational status feed is stale
+          description: "Facility status feed {{ $labels.feed }} has not completed a successful collection for more than 5 minutes."
+          title_ko: "엘리베이터 가동 상태 수집 지연"
+          impact_ko: "교통약자 무단차 경로 탐색에서 실시간 엘리베이터 고장 반영이 중단되거나 Fail-Closed로 거부될 수 있습니다."
+          action_ko: "백엔드 로그와 서울교통공사 getFcElvtr 응답·인증키·네트워크 egress를 확인하세요."
 
   # Journey V3 검색 지연 SLO(Platform Issue #235, backend#494 지표 계약).
   # SLO = 모드별로 28일 동안 ok·no_route 검색의 99%가 임계 시간 안에 끝난다(오류 예산 0.01). 28일 준수율은 Prometheus가

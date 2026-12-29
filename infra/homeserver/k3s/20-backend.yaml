@@ -79,6 +79,7 @@ spec:
             - {name: SPRING_PROFILES_ACTIVE, value: prod}
             - {name: EASYSUBWAY_REPORT_OBJECT_STORAGE_INTERNAL_ENDPOINT, value: "http://object-storage:9000"}
             - {name: EASYSUBWAY_PUSH_DELIVERY_ENABLED, value: "false"}
+            - {name: EASYSUBWAY_JOURNEY_FACILITY_STATUS_REQUIRED, value: "true"}
             - {name: EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_PATH, value: /etc/easysubway/journey-profile-resource-policy.json}
             - {name: EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_SHA256, value: 6fdecdfb0f7f00ff1987969b63045186e08bf43917757643ceda670394e6a4a2}
             - {name: EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES, value: "65536"}
