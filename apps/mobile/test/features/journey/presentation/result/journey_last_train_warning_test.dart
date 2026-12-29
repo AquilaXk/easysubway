@@ -469,6 +469,17 @@ void main() {
       expect(at30s.remainingMinutes, 0);
       expect(at30s.body, '23:55 마지막 출발 · 곧 출발');
       expect(at30s.semanticsLabel, '막차 임박. 오후 11시 55분 마지막 출발, 곧 출발');
+
+      final atExactZero = evaluateJourneyLastTrainWarning(
+        lastConnection: lastInfo,
+        referenceTime: _kst(23, 23, 55),
+        selectedJourneyDeparture: _kst(23, 23, 55),
+        responseServiceDate: '2026-10-23',
+      );
+      expect(atExactZero, isNotNull);
+      expect(atExactZero!.urgency, JourneyLastTrainUrgency.urgent);
+      expect(atExactZero.remainingMinutes, 0);
+      expect(atExactZero.body, '23:55 마지막 출발 · 곧 출발');
     });
 
     test('자정 이후 심야 운행일(00:05 → 00:18 막차)과 4개 언어 로컬라이제이션을 지원한다', () {
@@ -521,6 +532,8 @@ void main() {
         l10n: lookupAppLocalizations(const Locale('ja')),
       );
       expect(ja!.title, '終電まもなく');
+      expect(ja.body, '最終出発 00:18・残り13分');
+      expect(ja.semanticsLabel, '終電まもなく。最終出発 午前12時18分、残り13分');
 
       final zh = evaluateJourneyLastTrainWarning(
         lastConnection: postMidnightInfo,
@@ -530,6 +543,8 @@ void main() {
         l10n: lookupAppLocalizations(const Locale('zh')),
       );
       expect(zh!.title, '末班车临近');
+      expect(zh.body, '末班出发 00:18 · 剩余13分钟');
+      expect(zh.semanticsLabel, '末班车临近。末班出发 上午12时18分，剩余13分钟');
     });
   });
 
@@ -1173,6 +1188,94 @@ void main() {
       expect(find.text('10\u00A0min left'), findsOneWidget);
       expect(find.text('10\u2060min left'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('일본어·중국어 2.0배 좁은 화면(360dp)에서 막차 배너가 넘침 없이 절 단위로 줄바꿈된다', (
+      tester,
+    ) async {
+      final now = _kst(23, 23, 45);
+      final cases = <({Locale locale, String firstLine, String secondLine})>[
+        (
+          locale: const Locale('ja'),
+          firstLine: '最終出発 23:55',
+          secondLine: '残り10\u2060分',
+        ),
+        (
+          locale: const Locale('zh'),
+          firstLine: '末班出发 23:55',
+          secondLine: '剩余10\u2060分钟',
+        ),
+      ];
+
+      for (final c in cases) {
+        final repo = FixtureJourneyRepository(
+          now: now,
+          journeys: [_lateNightJourney(departure: _kst(23, 23, 48))],
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+          enableProfile: true,
+          profileJourneysResult: [
+            _lateNightJourney(id: 'j-last', departure: _kst(23, 23, 55)),
+          ],
+        );
+
+        await _pumpScreen(
+          tester,
+          repository: repo,
+          now: now,
+          textScale: 2.0,
+          width: 360,
+          locale: c.locale,
+        );
+        await _tapSearch(tester);
+
+        expect(
+          find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsOneWidget,
+        );
+        expect(find.text(c.firstLine), findsOneWidget);
+        expect(find.text(c.secondLine), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('공휴일 단축 시간표(2026-10-09 23:25 막차) 응답 시 해당 운행일로 임박 경고를 표시한다', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final holidayNow = _kst(9, 23, 10);
+      final repo = FixtureJourneyRepository(
+        now: holidayNow,
+        journeys: [_lateNightJourney(departure: _kst(9, 23, 13))],
+        serviceDate: '2026-10-09',
+        stairFreeAlternative: null,
+        enableProfile: true,
+        profileJourneysResult: [
+          _lateNightJourney(id: 'j-holiday-last', departure: _kst(9, 23, 25)),
+        ],
+      );
+
+      await _pumpScreen(tester, repository: repo, now: holidayNow);
+      await _tapSearch(tester);
+
+      expect(repo.profileRequests, hasLength(1));
+      expect(
+        (repo.profileRequests.single.temporalQuery
+                as JourneyLastConnectionQuery)
+            .serviceDate,
+        '2026-10-09',
+      );
+      expect(
+        find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsOneWidget,
+      );
+      expect(find.text('23:25 마지막 출발 · 15분 남음'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('막차 임박. 오후 11시 25분 마지막 출발, 15분 남음'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
     });
   });
 
