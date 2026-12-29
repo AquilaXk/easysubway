@@ -9,6 +9,7 @@
 - [ ] 데이터팩 발행 체인과 production receipt가 최신 후보·release sequence로 성공했다.
 - [ ] `npm run check:contracts`와 계약·경계 검사가 success다.
 - [ ] 모바일 AAB 16KB page size 검사와 versionCode 단조 증가 검사가 success다.
+- [ ] 홈 위젯(다음 열차) 회귀 게이트(`tools/mobile/run-home-widget-regression-gate.sh`)가 success다.
 - [ ] 릴리즈 서명 메타데이터·checksum·THIRD_PARTY_NOTICES가 릴리즈 산출물에 포함됐다.
 - [ ] 공개 문구가 `release/product-gates/production-datapack-scope.json`과 `release/product-gates/forbidden-release-claims.json` 검사를 통과했다.
 - [ ] 스토어 개인정보·제출 문구 일관성 테스트가 success다.

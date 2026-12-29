@@ -722,8 +722,17 @@ export function createChecks({
       args: [
         "tools/ci/mobile-gradle-ci.test.mjs",
         "tools/ci/mobile-ci-parallel-lanes.test.mjs",
+        "tools/ci/mobile-home-widget-release-gate.test.mjs",
       ],
-      pathPrefixes: ["apps/mobile/", ".github/workflows/mobile-ci.yml", "tools/ci/mobile-"],
+      pathPrefixes: [
+        "apps/mobile/",
+        ".github/workflows/mobile-ci.yml",
+        ".github/workflows/mobile-release-artifacts.yml",
+        ".github/workflows/mobile-signing-reusable.yml",
+        ".github/workflows/release-artifacts.yml",
+        "tools/mobile/run-home-widget-regression-gate.sh",
+        "tools/ci/mobile-",
+      ],
       ...shared,
     }),
     nodeCommandCheck({
