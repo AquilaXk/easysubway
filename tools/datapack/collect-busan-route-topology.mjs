@@ -6,7 +6,14 @@ import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 
 import { scanXmlStructure } from "./lib/source-candidate-evidence-collector.mjs";
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
-import { fetchBytesWithSourceRetry, HUMETRO_REQUEST_INTERVAL_MS, isTransientDataGoKrResultCode, transportFailureWithCode, withRequestInterval } from "./lib/source-collection-retry.mjs";
+import {
+  classifyDataGoProviderFailure,
+  fetchBytesWithSourceRetry,
+  HUMETRO_REQUEST_INTERVAL_MS,
+  isTransientDataGoKrResultCode,
+  transportFailureWithCode,
+  withRequestInterval,
+} from "./lib/source-collection-retry.mjs";
 import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -160,7 +167,7 @@ async function collectResponse({ key, stationCode, fetchImpl, sleepImpl, retryBu
   if (providerResultCode !== "00") {
     const resultMessage = envelope.resultMessage;
     throw new Error(`Busan route topology provider resultCode ${safeToken(providerResultCode || "missing")}; `
-      + `classification=${classifyProviderFailure(resultMessage)}; ${rawEvidence}`);
+      + `classification=${classifyDataGoProviderFailure(providerResultCode, resultMessage)}; ${rawEvidence}`);
   }
   let parsed;
   try {
@@ -515,18 +522,19 @@ function validateNormalizedEdges(edges) {
   return edges;
 }
 
-// 부산교통공사 envelope도 data.go.kr 코드 체계라 일시 오류 코드(01·02·04·05·30·99)만 재시도한다. 쿼터(22·23) 등은 재시도하지 않는다.
-function isTransientProviderBody(rawBytes) {
+// 부산교통공사 envelope도 data.go.kr 코드 체계라 일시 오류 코드(01·02·04·05·30·99)만 재시도한다.
+// 서비스 부재·폐기(12: NO_OPENAPI_SERVICE_ERROR)와 쿼터(22·23)·파라미터(10·11)·권한/기한(20·21·31·32·33)은 재시도하지 않는다.
+function providerResultCodeOf(rawBytes) {
   try {
-    return isTransientDataGoKrResultCode(parseXmlEnvelope(decodeXmlBytes(rawBytes, BUSAN_TOPOLOGY_XML_DECODE_OPTIONS).raw).resultCode);
+    return parseXmlEnvelope(decodeXmlBytes(rawBytes, BUSAN_TOPOLOGY_XML_DECODE_OPTIONS).raw).resultCode;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 // 요청과 본문 읽기를 한 번의 시도로 묶어 원천 수집 표준 정책으로 재시도한다(lib/source-collection-retry.mjs, #1099, #1334).
 // 200 응답이어도 data.go.kr 코드 체계(부산교통공사 게이트웨이도 같은 이름을 쓴다)의 envelope resultCode가 일시 오류 코드(01·02·04·05·30·99)면 다시 보낸다.
-// 인증·형식 오류는 재시도하지 않는다. 한도를 다 쓰면 마지막 응답(HTTP 오류·provider 오류)이나 전송 오류를 기존 오류와 원본 증거로 드러낸다.
+// 인증·형식·서비스 폐기(12) 오류는 재시도하지 않는다. 한도를 다 쓰면 마지막 응답(HTTP 오류·provider 오류)이나 전송 오류를 기존 오류와 원본 증거로 드러낸다.
 function fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, recordTelemetry = true) {
   return fetchBytesWithSourceRetry({
     url,
@@ -534,7 +542,8 @@ function fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, reco
     accept: "application/xml,text/xml",
     label: "Busan route topology",
     sourceId: SOURCE_ID,
-    isTransientResult: ({ response, bytes }) => response.ok && isTransientProviderBody(bytes),
+    resultCodeOf: ({ bytes }) => providerResultCodeOf(bytes),
+    isTransientResult: ({ response, bytes }) => response.ok && isTransientDataGoKrResultCode(providerResultCodeOf(bytes)),
     transportFailure: transportFailureWithCode("Busan route topology"),
     recordTelemetry,
     sleep: sleepImpl,
@@ -625,15 +634,6 @@ export function busanRouteTopologyContentHash(edges, scope) {
 
 function safeToken(value) {
   return /^[A-Za-z0-9._/+:-]{1,64}$/.test(value) ? value : "UNKNOWN";
-}
-
-function classifyProviderFailure(message) {
-  if (/(?:authorization|auth(?:entication)?|service\s*key|api\s*key|서비스\s*키|인증|권한|등록되지\s*않)/i.test(message)) {
-    return "authorization";
-  }
-  if (/(?:parameter|param|파라미터|매개변수|요청\s*(?:값|변수).*잘못)/i.test(message)) return "invalid-parameter";
-  if (/(?:no[\s_-]*data|데이터.*없|결과.*없|조회.*없)/i.test(message)) return "no-data";
-  return "unknown";
 }
 
 function parseArgs(argv) {

@@ -9,6 +9,7 @@ import {
   RESULT_CODE_TABLE,
   RETRY_AFTER_EXCEEDS_CAP,
   SOURCE_COLLECTION_RETRY_POLICY,
+  classifyDataGoProviderFailure,
   classifyDataGoResultCode,
   classifySeoulOpenDataResultCode,
   fetchBytesWithSourceRetry,
@@ -359,8 +360,32 @@ test("RESULT_CODE_TABLE.seoulOpenData는 불변으로 동결되고 서울 열린
   assert.equal(classifyDataGoResultCode("00"), "success");
   assert.equal(classifyDataGoResultCode("03"), "empty");
   assert.equal(classifyDataGoResultCode("05"), "transient");
+  assert.equal(classifyDataGoResultCode("12"), "terminal");
   assert.equal(classifyDataGoResultCode("20"), "terminal");
   assert.equal(classifyDataGoResultCode("999"), "unknown");
+
+  assert.equal(classifyDataGoProviderFailure("12", "NO OPENAPI SERVICE ERROR."), "no-openapi-service");
+  assert.equal(classifyDataGoProviderFailure("12", ""), "no-openapi-service");
+  assert.equal(classifyDataGoProviderFailure("03", "NO DATA"), "no-data");
+  assert.equal(classifyDataGoProviderFailure("10", "INVALID REQUEST PARAMETER ERROR."), "invalid-parameter");
+  assert.equal(classifyDataGoProviderFailure("11", "x"), "invalid-parameter");
+  assert.equal(classifyDataGoProviderFailure("20", "x"), "authorization");
+  assert.equal(classifyDataGoProviderFailure("21", "x"), "authorization");
+  assert.equal(classifyDataGoProviderFailure("22", "x"), "quota-exceeded");
+  assert.equal(classifyDataGoProviderFailure("30", "SERVICE KEY IS NOT REGISTERED ERROR."), "authorization");
+  assert.equal(classifyDataGoProviderFailure("31", "x"), "authorization");
+  assert.equal(classifyDataGoProviderFailure("32", "x"), "authorization");
+  assert.equal(classifyDataGoProviderFailure("33", "x"), "authorization");
+  for (const code of ["01", "02", "04", "05", "99"]) {
+    assert.equal(classifyDataGoProviderFailure(code, "x"), "transient", code);
+  }
+  for (const row of RESULT_CODE_TABLE) {
+    assert.notEqual(classifyDataGoProviderFailure(row.code, ""), "unknown", row.code);
+  }
+  assert.equal(classifyDataGoProviderFailure("23", "x"), "unknown");
+  assert.equal(classifyDataGoProviderFailure("999", "NO OPENAPI SERVICE ERROR."), "no-openapi-service");
+  assert.equal(classifyDataGoProviderFailure("", "인증 정보가 없습니다"), "authorization");
+  assert.equal(classifyDataGoProviderFailure(null, ""), "unknown");
 });
 
 test("수동 CLI 수집기(collectSeoulPlatformGap·collectSeoulStationContact·collectSeoulMetroCongestion·defaultHttpGetBuffer)는 일시 오류만 재시도하고 영구 오류는 즉시 실패한다", async () => {

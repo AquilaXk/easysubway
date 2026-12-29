@@ -14,6 +14,7 @@ import {
   validateBusanRouteTopologySnapshot,
 } from "./collect-busan-route-topology.mjs";
 import { defineCliRequestIntervalTests, defineDataGoKrResultCodeRetryTests, defineRequestIntervalTests, defineSourceCollectionRetryTests, defineTelemetrySourceIdTests } from "./lib/source-collection-retry-test-support.mjs";
+import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./lib/source-fetch-telemetry.mjs";
 import { createTransientRetryBudget } from "./lib/transient-retry.mjs";
 
 // #1099·#1334: 일시 오류는 같은 요청을 full jitter(base 2초·cap 20초)로 최대 2번 다시 보낸다. 난수 0.5로 대기는 1·2초다. 재시도 대기와 예산은 테스트마다 격리한다.
@@ -661,4 +662,79 @@ test("부산 topology collector는 전송 실패 시 시크릿 없이 안전한 
       });
     },
   }), /Busan route topology transport failure; code=UND_ERR_CONNECT_TIMEOUT$/);
+});
+
+test("부산 topology collector는 resultCode 12(NO OPENAPI SERVICE ERROR.)와 영구 오류를 재시도 없이 정확히 분류해 fail-closed하고, 정상(00)은 1회로 통과한다", async () => {
+  const realResultCode12Payload = '<?xml version="1.0" encoding="UTF-8"?>\n\n\n\n\n\n<response>\n\t<header>\n\t<resultCode>12</resultCode>\n\t<resultMsg>NO OPENAPI SERVICE ERROR.</resultMsg>\n\t</header>\n</response>';
+  let calls12 = 0;
+  await assert.rejects(
+    collect({ ...retryFast(), fetchImpl: async () => { calls12 += 1; return response(realResultCode12Payload); } }),
+    /Busan route topology provider resultCode 12; classification=no-openapi-service; rawBytes=166; rawSha256=6d8f55537e584aa6772e9ebe4fe114152757f05224c144971dd56d5608547f20$/,
+  );
+  assert.equal(calls12, 1, "resultCode 12는 결정적 서비스 부재·폐기 오류이므로 재시도하지 않는다");
+
+  let callsOk = 0;
+  const okSnapshot = await collect({ ...retryFast(), fetchImpl: async () => { callsOk += 1; return response(XML); } });
+  assert.equal(callsOk, 1);
+  assert.equal(okSnapshot.edgeCount, 4);
+
+  const permanentCases = [
+    ["03", "NO DATA", "no-data"],
+    ["10", "INVALID REQUEST PARAMETER ERROR.", "invalid-parameter"],
+    ["11", "NO MANDATORY REQUEST PARAMETERS ERROR.", "invalid-parameter"],
+    ["20", "SERVICE ACCESS DENIED ERROR.", "authorization"],
+    ["22", "LIMITED NUMBER OF SERVICE REQUESTS EXCEEDS ERROR.", "quota-exceeded"],
+    ["31", "DEADLINE HAS EXPIRED ERROR.", "authorization"],
+    ["23", "UNLISTED CODE", "unknown"],
+  ];
+  for (const [code, msg, expectedClassification] of permanentCases) {
+    let calls = 0;
+    const body = `<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>${code}</resultCode><resultMsg>${msg}</resultMsg></header></response>`;
+    await assert.rejects(
+      collect({ ...retryFast(), fetchImpl: async () => { calls += 1; return response(body); } }),
+      new RegExp(`Busan route topology provider resultCode ${code}; classification=${expectedClassification}; rawBytes=\\d+; rawSha256=[a-f0-9]{64}$`),
+    );
+    assert.equal(calls, 1, `영구 오류 resultCode ${code}는 재시도하지 않는다`);
+  }
+
+  let calls99 = 0;
+  const body99 = '<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>99</resultCode><resultMsg>UNKNOWN ERROR.</resultMsg></header></response>';
+  await assert.rejects(
+    collect({ ...retryFast(), fetchImpl: async () => { calls99 += 1; return response(body99); } }),
+    /Busan route topology provider resultCode 99; classification=transient; rawBytes=\d+; rawSha256=[a-f0-9]{64}$/,
+  );
+  assert.equal(calls99, 3, "일시 오류 resultCode 99는 최대 3회 시도 후 실패한다");
+});
+
+test("부산 topology collector는 일시 resultCode 재시도 시 시도별 계측에 resultCode를 남긴다", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "busan-topology-rc-telemetry-"));
+  const telemetryPath = path.join(dir, "telemetry.jsonl");
+  const previous = process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+  t.after(async () => {
+    if (previous === undefined) delete process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+    else process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+  await writeFile(telemetryPath, "");
+  process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = telemetryPath;
+
+  const body99 = '<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>99</resultCode><resultMsg>UNKNOWN ERROR.</resultMsg></header></response>';
+  let calls = 0;
+  const snapshot = await collect({
+    ...retryFast(),
+    fetchImpl: async () => {
+      calls += 1;
+      return calls === 1 ? response(body99) : response(XML);
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(snapshot.edgeCount, 4);
+  const records = (await readFile(telemetryPath, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(
+    records.map(({ sourceId, attempt, outcome, resultCode }) => ({ sourceId, attempt, outcome, resultCode })),
+    [
+      { sourceId: "busan-transportation-route-topology", attempt: 1, outcome: "retryable_result", resultCode: "99" },
+      { sourceId: "busan-transportation-route-topology", attempt: 2, outcome: "success", resultCode: undefined },
+    ],
+  );
 });

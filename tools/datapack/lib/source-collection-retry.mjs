@@ -102,11 +102,31 @@ export const RESULT_CODE_TABLE = Object.freeze(Object.assign([
 //   - 부산교통공사 OpenAPI(data.humetro.busan.kr)도 dataGoKr 열을 쓴다. 별도 오류코드 문서는 없지만 실패 응답이 data.go.kr 표준 이름(SERVICE_KEY_IS_NOT_REGISTERED_ERROR)으로
 //     resultCode 30을 내려 같은 코드 체계로 본다(근거: source-reverification run 39119028493, 2026-10-18T10:23Z, https://github.com/AquilaXk/easysubway-data/issues/1333 코멘트).
 //     같은 key로 02:23·04:47·06:23 run은 통과했다. 간헐 30 관측은 1건뿐이므로 추가 표본이 생기면 재검토한다. 키가 실제 미등록이면 3회 모두 30이라 소진 뒤 resultCode 30으로 실패한다.
+//     2026-12-28~30 실측(runs 52244289004·52402094285·52604419627 및 3개 엔드포인트 직접 호출)에서도 data.humetro.busan.kr이 data.go.kr 표준 코드 12("NO OPENAPI SERVICE ERROR.", 166B)와
+//     키 누락 시 코드 10("INVALID REQUEST PARAMETER ERROR.", 173B)을 반환함을 확인했다. 12는 해당 오픈API 서비스 부재·폐기를 뜻하는 결정적(fatal) 오류이므로 재시도하지 않는다.
 const transientCodesOf = (origin) => new Set(RESULT_CODE_TABLE.filter((row) => row[origin] === "transient").map(({ code }) => code));
 const fatalCodesOf = (origin) => new Set(RESULT_CODE_TABLE.filter((row) => row[origin] === "fatal").map(({ code }) => code));
 const TRANSIENT_DATA_GO_KR_RESULT_CODES = transientCodesOf("dataGoKr");
 const FATAL_DATA_GO_KR_RESULT_CODES = fatalCodesOf("dataGoKr");
 const TRANSIENT_KRIC_RESULT_CODES = transientCodesOf("kric");
+const DATA_GO_KR_FAILURE_CLASSIFICATIONS = Object.freeze({
+  "01": "transient",
+  "02": "transient",
+  "03": "no-data",
+  "04": "transient",
+  "05": "transient",
+  "10": "invalid-parameter",
+  "11": "invalid-parameter",
+  "12": "no-openapi-service",
+  "20": "authorization",
+  "21": "authorization",
+  "22": "quota-exceeded",
+  "30": "authorization",
+  "31": "authorization",
+  "32": "authorization",
+  "33": "authorization",
+  "99": "transient",
+});
 const SEOUL_SUCCESS_CODES = new Set(SEOUL_OPEN_DATA_RESULT_CODES.success);
 const SEOUL_EMPTY_CODES = new Set(SEOUL_OPEN_DATA_RESULT_CODES.empty);
 const SEOUL_TRANSIENT_CODES = new Set(SEOUL_OPEN_DATA_RESULT_CODES.transient);
@@ -120,6 +140,28 @@ export function classifyDataGoResultCode(code) {
   if (normalized === "03") return "empty";
   if (TRANSIENT_DATA_GO_KR_RESULT_CODES.has(normalized)) return "transient";
   if (FATAL_DATA_GO_KR_RESULT_CODES.has(normalized)) return "terminal";
+  return "unknown";
+}
+
+const FAILURE_AUTHORIZATION_PATTERN = /(?:authorization|auth(?:entication)?|service\s*key|api\s*key|서비스\s*키|인증|권한|등록되지\s*않)/i;
+const FAILURE_INVALID_PARAMETER_PATTERN = /(?:parameter|param|파라미터|매개변수|요청\s*(?:값|변수)[^<]{0,40}잘못)/i;
+const FAILURE_NO_OPENAPI_SERVICE_PATTERN = /(?:no[\s_-]*openapi[\s_-]*service|오픈\s*api\s*서비스[^<]{0,40}(?:없|폐기))/i;
+const FAILURE_NO_DATA_PATTERN = /(?:no[\s_-]*data|(?:데이터|결과|조회)[^<]{0,40}없)/i;
+
+/**
+ * 공공데이터포털 계열(data.go.kr·부산교통공사 게이트웨이) 비정상 resultCode·resultMsg의 원인 분류를 반환한다.
+ * 표준 오류코드(RESULT_CODE_TABLE·03)를 우선 적용하고, 표에 없는 코드만 메시지 패턴으로 보조 분류한다.
+ */
+export function classifyDataGoProviderFailure(code, message = "") {
+  const normalizedCode = typeof code === "string" ? code.trim() : "";
+  if (Object.hasOwn(DATA_GO_KR_FAILURE_CLASSIFICATIONS, normalizedCode)) {
+    return DATA_GO_KR_FAILURE_CLASSIFICATIONS[normalizedCode];
+  }
+  const text = typeof message === "string" ? message : "";
+  if (FAILURE_AUTHORIZATION_PATTERN.test(text)) return "authorization";
+  if (FAILURE_INVALID_PARAMETER_PATTERN.test(text)) return "invalid-parameter";
+  if (FAILURE_NO_OPENAPI_SERVICE_PATTERN.test(text)) return "no-openapi-service";
+  if (FAILURE_NO_DATA_PATTERN.test(text)) return "no-data";
   return "unknown";
 }
 
