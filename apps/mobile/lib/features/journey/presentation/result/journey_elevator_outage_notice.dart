@@ -52,40 +52,31 @@ JourneyElevatorOutageNotice? journeyElevatorOutageNotice(
   final destinationOut = reasonCodes.contains(
     journeyReasonDestinationElevatorOutOfService,
   );
-  if (!originOut && !transferOut && !destinationOut) {
+  final scope = switch ((originOut, transferOut, destinationOut)) {
+    (false, false, false) => null,
+    (true, true, true) => JourneyElevatorOutageScope.all,
+    (true, true, false) => JourneyElevatorOutageScope.originTransfer,
+    (false, true, true) => JourneyElevatorOutageScope.transferDestination,
+    (true, false, true) => JourneyElevatorOutageScope.both,
+    (true, false, false) => JourneyElevatorOutageScope.origin,
+    (false, true, false) => JourneyElevatorOutageScope.transfer,
+    (false, false, true) => JourneyElevatorOutageScope.destination,
+  };
+  if (scope == null) {
     return null;
   }
   final t = l10n ?? lookupAppLocalizations(const Locale('ko'));
-  final (scope, title) = switch ((originOut, transferOut, destinationOut)) {
-    (true, true, true) => (
-      JourneyElevatorOutageScope.all,
-      t.journeyElevatorOutageAllTitle,
-    ),
-    (true, true, false) => (
-      JourneyElevatorOutageScope.originTransfer,
+  final title = switch (scope) {
+    JourneyElevatorOutageScope.all => t.journeyElevatorOutageAllTitle,
+    JourneyElevatorOutageScope.originTransfer =>
       t.journeyElevatorOutageOriginTransferTitle,
-    ),
-    (false, true, true) => (
-      JourneyElevatorOutageScope.transferDestination,
+    JourneyElevatorOutageScope.transferDestination =>
       t.journeyElevatorOutageTransferDestinationTitle,
-    ),
-    (true, false, true) => (
-      JourneyElevatorOutageScope.both,
-      t.journeyElevatorOutageBothTitle,
-    ),
-    (true, false, false) => (
-      JourneyElevatorOutageScope.origin,
-      t.journeyElevatorOutageOriginTitle,
-    ),
-    (false, true, false) => (
-      JourneyElevatorOutageScope.transfer,
-      t.journeyElevatorOutageTransferTitle,
-    ),
-    (false, false, true) => (
-      JourneyElevatorOutageScope.destination,
+    JourneyElevatorOutageScope.both => t.journeyElevatorOutageBothTitle,
+    JourneyElevatorOutageScope.origin => t.journeyElevatorOutageOriginTitle,
+    JourneyElevatorOutageScope.transfer => t.journeyElevatorOutageTransferTitle,
+    JourneyElevatorOutageScope.destination =>
       t.journeyElevatorOutageDestinationTitle,
-    ),
-    (false, false, false) => throw StateError('unreachable'),
   };
   return JourneyElevatorOutageNotice._(
     scope: scope,

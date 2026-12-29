@@ -219,6 +219,50 @@ void main() {
       ])!;
       expect(all.scope, JourneyElevatorOutageScope.all);
       expect(all.title, '출발·환승·도착역 엘리베이터 점검 중이에요');
+      expect(all.body, '출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.');
+      expect(all.semanticsLabel, '${all.title}. ${all.body}');
+    });
+
+    test('중복·무관·대소문자 불일치 코드가 섞여도 정확한 조합만 판정한다', () {
+      expect(
+        journeyElevatorOutageNotice(const [
+          'origin_elevator_out_of_service',
+          'TRANSFER_ELEVATOR_OUT_OF_SERVICE_V2',
+          'DESTINATION_ELEVATOR',
+        ]),
+        isNull,
+      );
+
+      final deduplicated = journeyElevatorOutageNotice(const [
+        'ACCESSIBILITY_VERIFIED',
+        journeyReasonDestinationElevatorOutOfService,
+        journeyReasonOriginElevatorOutOfService,
+        journeyReasonTransferElevatorOutOfService,
+        journeyReasonTransferElevatorOutOfService,
+        'UNKNOWN_REASON_CODE',
+      ])!;
+      expect(deduplicated.scope, JourneyElevatorOutageScope.all);
+      expect(deduplicated.title, '출발·환승·도착역 엘리베이터 점검 중이에요');
+      expect(
+        deduplicated.semanticsLabel,
+        '출발·환승·도착역 엘리베이터 점검 중이에요. 출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.',
+      );
+
+      final originTransfer = journeyElevatorOutageNotice(const [
+        journeyReasonTransferElevatorOutOfService,
+        'OTHER_CODE',
+        journeyReasonOriginElevatorOutOfService,
+      ])!;
+      expect(originTransfer.scope, JourneyElevatorOutageScope.originTransfer);
+
+      final transferDestination = journeyElevatorOutageNotice(const [
+        journeyReasonDestinationElevatorOutOfService,
+        journeyReasonTransferElevatorOutOfService,
+      ])!;
+      expect(
+        transferDestination.scope,
+        JourneyElevatorOutageScope.transferDestination,
+      );
     });
 
     test('en/ja/zh 4개 언어 문구를 7개 조합 빠짐없이 제공한다', () {
@@ -307,13 +351,16 @@ void main() {
           ], l10n: l10n)!.title,
           c.transferDest,
         );
+        final allNotice = journeyElevatorOutageNotice(const [
+          journeyReasonOriginElevatorOutOfService,
+          journeyReasonTransferElevatorOutOfService,
+          journeyReasonDestinationElevatorOutOfService,
+        ], l10n: l10n)!;
+        expect(allNotice.title, c.all);
+        expect(allNotice.body, l10n.journeyElevatorOutageBody);
         expect(
-          journeyElevatorOutageNotice(const [
-            journeyReasonOriginElevatorOutOfService,
-            journeyReasonTransferElevatorOutOfService,
-            journeyReasonDestinationElevatorOutOfService,
-          ], l10n: l10n)!.title,
-          c.all,
+          allNotice.semanticsLabel,
+          '${c.all}. ${l10n.journeyElevatorOutageBody}',
         );
       }
     });
@@ -462,6 +509,71 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(banner, findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('출발·환승 및 환승·도착 복합 고장 코드 배너와 시맨틱을 노출한다', (tester) async {
+      final now = _kst(10, 5);
+      final semantics = tester.ensureSemantics();
+      try {
+        final repo = FixtureJourneyRepository(
+          now: now,
+          journeys: [
+            _journeyWithReasonCodes(
+              id: 'j-origin-transfer',
+              durationMinutes: 18,
+              adultCardWon: 2450,
+              reasonCodes: const [
+                journeyReasonOriginElevatorOutOfService,
+                journeyReasonTransferElevatorOutOfService,
+              ],
+              categories: const [JourneyAlternativeCategory.fastest],
+            ),
+            _journeyWithReasonCodes(
+              id: 'j-transfer-dest',
+              durationMinutes: 22,
+              adultCardWon: 1450,
+              reasonCodes: const [
+                journeyReasonTransferElevatorOutOfService,
+                journeyReasonDestinationElevatorOutOfService,
+              ],
+              categories: const [JourneyAlternativeCategory.fewestTransfers],
+            ),
+          ],
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+        );
+
+        await _pumpScreen(tester, repository: repo, now: now);
+        await _tapSearch(tester);
+
+        final banner = find.byKey(const Key('journey-elevator-outage-banner'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.byKey(const Key('journey-elevator-outage-originTransfer')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(banner).label,
+          '출발·환승역 엘리베이터 점검 중이에요. 출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.',
+        );
+
+        await tester.tap(
+          find.byKey(const Key('journey-candidate-card-j-transfer-dest')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('journey-elevator-outage-transferDestination')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(banner).label,
+          '환승·도착역 엘리베이터 점검 중이에요. 출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.',
+        );
         expect(tester.takeException(), isNull);
       } finally {
         semantics.dispose();
