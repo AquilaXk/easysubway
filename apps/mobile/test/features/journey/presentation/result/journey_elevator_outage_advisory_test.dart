@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
 import 'package:easysubway_mobile/features/journey/presentation/journey_search_screen.dart';
 import 'package:easysubway_mobile/features/journey/presentation/result/journey_elevator_outage_notice.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
@@ -104,10 +105,26 @@ RouteDraft _draft(DateTime now) => RouteDraft(
   lastModifiedAt: now,
 );
 
+class _RejectingJourneyRepository extends FixtureJourneyRepository {
+  _RejectingJourneyRepository({required super.now, required this.searchError});
+
+  final Object searchError;
+
+  @override
+  Future<JourneySearchSuccess> searchJourneys(
+    JourneySearchRequest request, {
+    required String sessionToken,
+  }) async {
+    requests.add(request);
+    throw searchError;
+  }
+}
+
 Future<void> _pumpScreen(
   WidgetTester tester, {
   required FixtureJourneyRepository repository,
   required DateTime now,
+  String mobilityType = 'STANDARD',
   Locale locale = const Locale('ko'),
   ThemeMode themeMode = ThemeMode.light,
   double width = 360,
@@ -142,7 +159,7 @@ Future<void> _pumpScreen(
         repository: repository,
         attestor: const FixtureIntegrityAttestor(),
         draft: _draft(now),
-        mobilityType: 'STANDARD',
+        mobilityType: mobilityType,
         onShellBackToHome: () {},
         journeyNow: () => now,
         stationNameResolver: _stationName,
@@ -637,6 +654,120 @@ void main() {
         );
         semantics.dispose();
         expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets(
+      '무단차(WHEELCHAIR) 요청이 503 FACILITY_STATUS_UNAVAILABLE를 받으면 fail-closed 문구를 노출하고 일반 경로 폴백을 제공하지 않는다',
+      (tester) async {
+        final now = _kst(10, 5);
+        final disposition = JourneyErrorDispositions.lookup(
+          JourneyOperation.searchJourneys,
+          503,
+          JourneyErrorCode.facilityStatusUnavailable,
+        );
+        final repo = _RejectingJourneyRepository(
+          now: now,
+          searchError: JourneyRejectedFailure(
+            JourneyOperation.searchJourneys,
+            statusCode: 503,
+            error: JourneyV3Error(
+              contractVersion: JourneyErrorContractVersion.journeyErrorV1,
+              requestId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+              code: JourneyErrorCode.facilityStatusUnavailable,
+              retryable: true,
+              occurredAt: now,
+            ),
+            disposition: disposition,
+          ),
+        );
+
+        await _pumpScreen(
+          tester,
+          repository: repo,
+          now: now,
+          mobilityType: 'WHEELCHAIR',
+        );
+        await _tapSearch(tester);
+
+        expect(repo.requests, hasLength(1));
+        expect(repo.requests.single.mobilityProfile, MobilityProfile.stepFree);
+        expect(
+          repo.requests.single.constraintMode,
+          ConstraintMode.requireStepFree,
+        );
+        expect(find.text('시설 가동 정보를 확인할 수 없어요.'), findsOneWidget);
+        expect(find.text('일반 경로 보기'), findsNothing);
+        expect(
+          find.byKey(const Key('journey-elevator-outage-banner')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('프로필 검색(막차) 응답의 출발·환승 엘리베이터 고장 코드도 배너와 시맨틱으로 노출된다', (
+      tester,
+    ) async {
+      final now = _kst(10, 5);
+      final semantics = tester.ensureSemantics();
+      try {
+        final repo = FixtureJourneyRepository(
+          now: now,
+          enableProfile: true,
+          journeys: [
+            _journeyWithReasonCodes(id: 'j-point-clear', reasonCodes: const []),
+          ],
+          profileJourneysResult: [
+            _journeyWithReasonCodes(
+              id: 'j-last-outage',
+              reasonCodes: const [
+                journeyReasonOriginElevatorOutOfService,
+                journeyReasonTransferElevatorOutOfService,
+              ],
+            ),
+          ],
+          serviceDate: '2026-10-23',
+          stairFreeAlternative: null,
+        );
+
+        await _pumpScreen(
+          tester,
+          repository: repo,
+          now: now,
+          mobilityType: 'WHEELCHAIR',
+        );
+        await _tapSearch(tester);
+        expect(
+          find.byKey(const Key('journey-elevator-outage-banner')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const Key('journey-last-train-tab')));
+        await tester.pumpAndSettle();
+
+        expect(repo.profileRequests, hasLength(1));
+        expect(
+          repo.profileRequests.single.mobilityProfile,
+          MobilityProfile.stepFree,
+        );
+        expect(
+          repo.profileRequests.single.constraintMode,
+          ConstraintMode.requireStepFree,
+        );
+        final banner = find.byKey(const Key('journey-elevator-outage-banner'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.byKey(const Key('journey-elevator-outage-originTransfer')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(banner).label,
+          '출발·환승역 엘리베이터 점검 중이에요. 출발 전 역 상세에서 다른 출구와 승강기 상태를 확인해 주세요.',
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
       }
     });
   });

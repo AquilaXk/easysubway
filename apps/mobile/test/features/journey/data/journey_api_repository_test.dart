@@ -719,6 +719,7 @@ void main() {
         (503, 'TIMETABLE_STALE'),
         (503, 'REALTIME_REQUIRED_UNAVAILABLE'),
         (503, 'ROUTING_IDENTITY_MISMATCH'),
+        (503, 'FACILITY_STATUS_UNAVAILABLE'),
         (503, 'ROUTE_SERVICE_UNAVAILABLE'),
         (504, 'JOURNEY_SEARCH_TIMEOUT'),
         (401, 'ROUTE_SESSION_REQUIRED'),
@@ -784,6 +785,48 @@ void main() {
           ),
         );
       }
+
+      final profileFacilityUnavailable = JourneyApiRepository(
+        _StubApiClient([
+          ApiResponse(
+            statusCode: 503,
+            jsonBody: _errorJson('FACILITY_STATUS_UNAVAILABLE'),
+          ),
+        ]),
+      );
+      await expectLater(
+        profileFacilityUnavailable.profileJourneys(
+          JourneyProfileRequest(
+            requestId: _searchRequest.requestId,
+            originStationId: _searchRequest.originStationId,
+            destinationStationId: _searchRequest.destinationStationId,
+            temporalQuery: const JourneyLastConnectionQuery(
+              serviceDate: '2026-08-11',
+            ),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.stepFree,
+            constraintMode: ConstraintMode.requireStepFree,
+            maxTransfers: 2,
+            alternativeCount: 3,
+          ),
+          sessionToken: 'token',
+        ),
+        throwsA(
+          isA<JourneyRejectedFailure>()
+              .having(
+                (value) => value.operation,
+                'operation',
+                JourneyOperation.profileJourneys,
+              )
+              .having((value) => value.statusCode, 'status', 503)
+              .having(
+                (value) => value.error.code,
+                'code',
+                JourneyErrorCode.facilityStatusUnavailable,
+              ),
+        ),
+      );
     },
   );
 

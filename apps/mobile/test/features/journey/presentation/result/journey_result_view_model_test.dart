@@ -1137,4 +1137,42 @@ void main() {
       }
     },
   );
+
+  test(
+    '503 FACILITY_STATUS_UNAVAILABLE는 search/profile 모두 4개 언어 fail-closed 문구를 반환한다',
+    () {
+      const expectedByLocale = <String, String>{
+        'ko': '시설 가동 정보를 확인할 수 없어요.',
+        'en': "Couldn't check facility operating status.",
+        'ja': '施設の稼働情報を確認できません。',
+        'zh': '无法确认设施运行信息。',
+      };
+
+      for (final operation in const [
+        JourneyOperation.searchJourneys,
+        JourneyOperation.profileJourneys,
+      ]) {
+        final disposition = JourneyErrorDispositions.lookup(
+          operation,
+          503,
+          JourneyErrorCode.facilityStatusUnavailable,
+        );
+        expect(disposition, isNotNull, reason: operation.name);
+
+        for (final entry in expectedByLocale.entries) {
+          final copy = journeyFailureCopy(
+            disposition,
+            l10n: lookupAppLocalizations(Locale(entry.key)),
+          );
+          expect(
+            copy.message,
+            entry.value,
+            reason: '${operation.name}/${entry.key}',
+          );
+          expect(copy.detail, isNull);
+          expect(copy.offersStandardRoutes, isFalse);
+        }
+      }
+    },
+  );
 }
