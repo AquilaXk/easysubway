@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:easysubway_mobile/app/app_dependencies.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart';
 import 'package:easysubway_mobile/core/datapack/bundled_data_pack_freshness.dart';
@@ -48,6 +49,16 @@ Future<void> _closeServiceInfoToHome(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('settingsBackButton')));
   await tester.pumpAndSettle();
+}
+
+class _ToggleableFreshness extends BundledDataPackFreshness {
+  _ToggleableFreshness({required super.freshnessExpiresAt})
+    : super(status: 'FRESH', reasonCode: 'NONE', labelKo: '');
+
+  bool stale = false;
+
+  @override
+  bool isStaleAt(DateTime evaluationAt) => stale;
 }
 
 class _UnreachableServerTimetableRepository
@@ -153,6 +164,180 @@ void main() {
 
     await _openServiceInfo(tester);
     expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+  });
+
+  testWidgets('번들 신선도 listenable이 교체되면 이전 구독을 해제하고 새 구독을 따른다', (tester) async {
+    final now = DateTime.now().toUtc();
+    final stale = BundledDataPackFreshness(
+      status: 'STALE',
+      freshnessExpiresAt: now.subtract(const Duration(minutes: 1)),
+      reasonCode: 'BUNDLED_PACK_EXPIRED',
+      labelKo: BundledDataPackFreshness.staleLabelKo,
+    );
+    final fresh = BundledDataPackFreshness.fromExpiry(
+      freshnessExpiresAt: now.add(const Duration(days: 7)),
+      staleReasonCode: 'PACK_PUBLISH_FRESHNESS_EXPIRED',
+    );
+    final first = ValueNotifier<BundledDataPackFreshness?>(stale);
+    final second = ValueNotifier<BundledDataPackFreshness?>(fresh);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    final dependencies = AppDependencies.resolve(
+      enablePushNotifications: false,
+    );
+
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        dependencies: dependencies,
+        bundledDataPackFreshness: first.value,
+        bundledDataPackFreshnessListenable: first,
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
+    await _closeServiceInfoToHome(tester);
+
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        dependencies: dependencies,
+        bundledDataPackFreshness: second.value,
+        bundledDataPackFreshnessListenable: second,
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+    await _closeServiceInfoToHome(tester);
+
+    first.value = BundledDataPackFreshness(
+      status: 'STALE',
+      freshnessExpiresAt: now.subtract(const Duration(minutes: 2)),
+      reasonCode: 'BUNDLED_PACK_EXPIRED',
+      labelKo: BundledDataPackFreshness.staleLabelKo,
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+    await _closeServiceInfoToHome(tester);
+
+    second.value = BundledDataPackFreshness(
+      status: 'STALE',
+      freshnessExpiresAt: now.subtract(const Duration(minutes: 3)),
+      reasonCode: 'BUNDLED_PACK_EXPIRED',
+      labelKo: BundledDataPackFreshness.staleLabelKo,
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
+  });
+
+  testWidgets('번들 신선도 값이 바뀌면 didUpdateWidget에서 상태를 동기화한다', (tester) async {
+    final now = DateTime.now().toUtc();
+    final stale = BundledDataPackFreshness(
+      status: 'STALE',
+      freshnessExpiresAt: now.subtract(const Duration(minutes: 1)),
+      reasonCode: 'BUNDLED_PACK_EXPIRED',
+      labelKo: BundledDataPackFreshness.staleLabelKo,
+    );
+    final fresh = BundledDataPackFreshness.fromExpiry(
+      freshnessExpiresAt: now.add(const Duration(days: 7)),
+      staleReasonCode: 'PACK_PUBLISH_FRESHNESS_EXPIRED',
+    );
+    final dependencies = AppDependencies.resolve(
+      enablePushNotifications: false,
+    );
+
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        dependencies: dependencies,
+        bundledDataPackFreshness: stale,
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
+    await _closeServiceInfoToHome(tester);
+
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        dependencies: dependencies,
+        bundledDataPackFreshness: fresh,
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+  });
+
+  testWidgets('앱이 resumed되면 현재 번들 신선도를 다시 반영한다', (tester) async {
+    final freshness = _ToggleableFreshness(
+      freshnessExpiresAt: DateTime.now().toUtc().add(const Duration(days: 7)),
+    );
+
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        bundledDataPackFreshness: freshness,
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+    await _closeServiceInfoToHome(tester);
+
+    freshness.stale = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
+    await _closeServiceInfoToHome(tester);
+
+    freshness.stale = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+  });
+
+  testWidgets('번들 신선도 listenable이 null이 되면 stale 상태와 lifecycle 관찰을 해제한다', (
+    tester,
+  ) async {
+    final stale = BundledDataPackFreshness(
+      status: 'STALE',
+      freshnessExpiresAt: DateTime.now().toUtc().subtract(
+        const Duration(minutes: 1),
+      ),
+      reasonCode: 'BUNDLED_PACK_EXPIRED',
+      labelKo: BundledDataPackFreshness.staleLabelKo,
+    );
+    final notifier = ValueNotifier<BundledDataPackFreshness?>(stale);
+    addTearDown(notifier.dispose);
+
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        bundledDataPackFreshnessListenable: notifier,
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
+    await _closeServiceInfoToHome(tester);
+
+    notifier.value = null;
+    await tester.pumpAndSettle();
+    await _openServiceInfo(tester);
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+    await _closeServiceInfoToHome(tester);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   group('번들 nationwide.sqlite.gz 연말(2026-12-31 → 2027-01-01) 전환 Fail-Closed 동작', () {

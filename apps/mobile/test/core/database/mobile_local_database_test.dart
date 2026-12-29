@@ -1773,6 +1773,37 @@ void main() {
     );
   });
 
+  test('앱 부트스트랩 초기화가 실패하면 자원을 정리하고 예외를 전파한다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-bootstrap-init-failure-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+
+    await expectLater(
+      AppBootstrap.initialize(
+        databaseDirectory: directory,
+        assetBundle: _ThrowingAssetBundle(),
+        enablePushNotifications: false,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final bootstrap = await AppBootstrap.initialize(
+      databaseDirectory: directory,
+      assetBundle: rootBundle,
+      dataPackUpdateRunner:
+          ({
+            required supportDirectory,
+            required userDatabase,
+            required trigger,
+          }) async {},
+      enablePushNotifications: false,
+    );
+    addTearDown(bootstrap.close);
+
+    expect(bootstrap.isUsingBundledDataPack, isTrue);
+  });
+
   test('앱 부트스트랩은 API와 데이터팩 base가 없어도 HTTP request를 열지 않는다', () async {
     final directory = await Directory.systemTemp.createTemp(
       'easysubway-bootstrap-no-network-',
@@ -2149,6 +2180,13 @@ final class _CloseTrackingUserDatabase extends UserDatabase {
   Future<void> close() async {
     closeCount += 1;
     await super.close();
+  }
+}
+
+final class _ThrowingAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) {
+    throw StateError('asset bundle unavailable: $key');
   }
 }
 

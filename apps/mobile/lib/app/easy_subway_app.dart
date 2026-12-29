@@ -458,15 +458,7 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
         WidgetsBinding.instance.removeObserver(this);
         _observingLifecycle = false;
       }
-      if (_bundledDataPackStale) {
-        if (updateState && mounted) {
-          setState(() {
-            _bundledDataPackStale = false;
-          });
-        } else {
-          _bundledDataPackStale = false;
-        }
-      }
+      _setBundledDataPackStale(false, updateState: updateState);
       return;
     }
     if (!_observingLifecycle) {
@@ -474,17 +466,24 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
       _observingLifecycle = true;
     }
     final now = DateTime.now().toUtc();
-    final stale = freshness.isStaleAt(now);
-    if (stale != _bundledDataPackStale) {
-      if (updateState && mounted) {
-        setState(() {
-          _bundledDataPackStale = stale;
-        });
-      } else {
-        _bundledDataPackStale = stale;
-      }
-    }
+    _setBundledDataPackStale(
+      freshness.isStaleAt(now),
+      updateState: updateState,
+    );
     _scheduleBundledFreshnessExpiry(freshness, now);
+  }
+
+  void _setBundledDataPackStale(bool stale, {required bool updateState}) {
+    if (_bundledDataPackStale == stale) {
+      return;
+    }
+    if (updateState && mounted) {
+      setState(() {
+        _bundledDataPackStale = stale;
+      });
+    } else {
+      _bundledDataPackStale = stale;
+    }
   }
 
   void _scheduleBundledFreshnessExpiry(
@@ -497,10 +496,6 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
       return;
     }
     final delay = freshness.freshnessExpiresAt.toUtc().difference(now);
-    if (delay <= Duration.zero) {
-      _syncBundledFreshness(updateState: true);
-      return;
-    }
     _bundledFreshnessTimer = Timer(delay, () {
       if (!mounted || _bundledDataPackStale) {
         return;
