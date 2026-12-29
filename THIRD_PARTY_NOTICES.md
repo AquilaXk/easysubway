@@ -11,7 +11,7 @@ This monorepo incorporates or adapts components, architectural patterns, and alg
 - **License**: Apache License, Version 2.0
 - **Notice**:
   - In-memory bounded cache structure (`CacheBuilder`) and concurrent map view with strict capacity bounds.
-  - Applied in `com.easysubway.realtime.application.RealtimeGatewayService`.
+  - Applied in `com.easysubway.realtime.application.RealtimeGatewayService` and `com.easysubway.usage.adapter.in.web.UserActivityTrackingFilter`.
 
 ```text
                                  Apache License
@@ -794,6 +794,7 @@ SOFTWARE.
 - **Embedded In**:
   - Route-map canonical SVGs (compiled into distributed `.vec` basemaps under `apps/mobile/assets/datapacks/metro_map_pack/basemap/`): `tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg`, `tools/route-map/route-map-defs/svg-sources/easy-subway-busan-v3.svg`
   - Test fixture metadata: `tools/route-map/fixtures/geometry-fixture.svg`
+- **Attribution Registration**: `apps/mobile/lib/main.dart` (`registerBundledAssetLicenses`, package `bootstrap-icons`), asserted in `apps/mobile/test/app_dependencies_test.dart`
 
 ```text
 The MIT License (MIT)
@@ -826,6 +827,7 @@ THE SOFTWARE.
 - **Upstream**: https://github.com/google/material-design-icons (`src/maps/directions_subway/materialicons/24px.svg`)
 - **License**: Apache License, Version 2.0 (full license text in Section 1 above; upstream `LICENSE`: https://github.com/google/material-design-icons/blob/master/LICENSE)
 - **Bundled In**: `apps/mobile/assets/icons/journey_subway_front.svg` (recolored with `currentColor` and removed empty background path)
+- **Attribution Registration**: `apps/mobile/lib/main.dart` (`registerBundledAssetLicenses`, package `material-design-icons`, including the full Apache License 2.0 text), asserted in `apps/mobile/test/app_dependencies_test.dart`
 
 ---
 

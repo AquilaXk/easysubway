@@ -7,6 +7,7 @@ import { checkThirdPartyNotices } from "./check-third-party-notices.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const noticesText = readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), "utf8");
+const mainDartText = readFileSync(path.join(root, "apps/mobile/lib/main.dart"), "utf8");
 
 test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and locked versions", () => {
   const result = checkThirdPartyNotices({ root, noticesText });
@@ -20,6 +21,13 @@ test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and l
     vector_graphics_codec: "1.1.13",
     vector_graphics_compiler: "1.3.4",
   });
+  assert.deepEqual(result.mobileLicenseRegistryPackages, [
+    "empty-recent-search-warning-illustration",
+    "bootstrap-icons",
+    "material-design-icons",
+    "flatbush",
+    "tabler-icons",
+  ]);
 });
 
 test("checkThirdPartyNotices fails closed on missing license text, stale icon, missing referenced path, and locked version drift", () => {
@@ -62,5 +70,14 @@ test("checkThirdPartyNotices fails closed on missing license text, stale icon, m
   assert.throws(
     () => checkThirdPartyNotices({ root, noticesText: noticesText.replace("`vector_graphics` 1.2.3", "`vector_graphics` 9.9.9") }),
     /locked version not documented for vector_graphics: 1\.2\.3/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText,
+        mainDartText: mainDartText.replace("['material-design-icons']", "['other-license']"),
+      }),
+    /mobile license registry entry missing: material-design-icons/,
   );
 });

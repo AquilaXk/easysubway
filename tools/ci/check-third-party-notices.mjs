@@ -78,7 +78,19 @@ const VECTOR_GRAPHICS_PACKAGES = [
   "vector_graphics_compiler",
 ];
 
-export function checkThirdPartyNotices({ root = defaultRoot, noticesText = null } = {}) {
+const MOBILE_LICENSE_REGISTRY_PACKAGES = [
+  "empty-recent-search-warning-illustration",
+  "bootstrap-icons",
+  "material-design-icons",
+  "flatbush",
+  "tabler-icons",
+];
+
+export function checkThirdPartyNotices({
+  root = defaultRoot,
+  noticesText = null,
+  mainDartText = null,
+} = {}) {
   const noticesPath = path.join(root, "THIRD_PARTY_NOTICES.md");
   const notices = noticesText ?? readFileSync(noticesPath, "utf8");
   const prose = notices.replace(/```[\s\S]*?```/gu, "");
@@ -224,6 +236,14 @@ export function checkThirdPartyNotices({ root = defaultRoot, noticesText = null 
     failures.push("Flutter SDK BSD-3-Clause notice missing from THIRD_PARTY_NOTICES.md");
   }
 
+  const mobileMainDart =
+    mainDartText ?? readFileSync(path.join(root, "apps/mobile/lib/main.dart"), "utf8");
+  for (const packageName of MOBILE_LICENSE_REGISTRY_PACKAGES) {
+    if (!mobileMainDart.includes(`['${packageName}']`)) {
+      failures.push(`mobile license registry entry missing: ${packageName}`);
+    }
+  }
+
   const pubspecLock = readFileSync(path.join(root, "apps/mobile/pubspec.lock"), "utf8");
   const lockedVersions = {};
   for (const packageName of VECTOR_GRAPHICS_PACKAGES) {
@@ -257,6 +277,7 @@ export function checkThirdPartyNotices({ root = defaultRoot, noticesText = null 
     embeddedSvgIconSources: [...embeddedIconSources].sort(codepointCompare),
     flutterPatches: checkedFlutterPatches,
     vectorGraphicsVersions: lockedVersions,
+    mobileLicenseRegistryPackages: [...MOBILE_LICENSE_REGISTRY_PACKAGES],
   };
 }
 

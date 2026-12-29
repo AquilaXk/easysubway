@@ -33,7 +33,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    '최근 검색 빈 상태 경고 일러스트 및 번들 오픈소스(Flatbush·Tabler Icons) 출처를 라이선스 화면에 등록한다',
+    '최근 검색 빈 상태 경고 일러스트 및 번들 오픈소스(Bootstrap·Material·Flatbush·Tabler Icons) 출처를 라이선스 화면에 등록한다',
     () async {
       app.registerBundledAssetLicenses();
 
@@ -58,6 +58,46 @@ void main() {
         contains('Permission is hereby granted, free of charge'),
       );
 
+      final bootstrapEntry = licenses.firstWhere(
+        (entry) => entry.packages.contains('bootstrap-icons'),
+      );
+      final bootstrapText = bootstrapEntry.paragraphs
+          .map((paragraph) => paragraph.text)
+          .join('\n');
+      expect(bootstrapText, contains('Bootstrap Icons (airplane-fill)'));
+      expect(bootstrapText, contains('https://github.com/twbs/icons'));
+      expect(
+        bootstrapText,
+        contains('Copyright (c) 2019-2024 The Bootstrap Authors'),
+      );
+      expect(
+        bootstrapText,
+        contains('Permission is hereby granted, free of charge'),
+      );
+
+      final materialEntry = licenses.firstWhere(
+        (entry) => entry.packages.contains('material-design-icons'),
+      );
+      final materialText = materialEntry.paragraphs
+          .map((paragraph) => paragraph.text)
+          .join('\n');
+      expect(
+        materialText,
+        contains('Material Design Icons (directions_subway)'),
+      );
+      expect(
+        materialText,
+        contains('https://github.com/google/material-design-icons'),
+      );
+      expect(materialText, contains('Apache License'));
+      expect(materialText, contains('Version 2.0, January 2004'));
+      expect(
+        materialText,
+        contains(
+          'TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION',
+        ),
+      );
+
       final flatbushEntry = licenses.firstWhere(
         (entry) => entry.packages.contains('flatbush'),
       );
@@ -73,6 +113,18 @@ void main() {
       expect(notices, isNot(contains('Copyright (c) 2018 Vladimir Agafonkin')));
       expect(notices, contains('Copyright (c) 2015 Instructure, Inc.'));
       expect(notices, contains('Permission is hereby granted, free of charge'));
+      expect(
+        notices,
+        contains('Copyright (c) 2019-2024 The Bootstrap Authors'),
+      );
+      expect(notices, contains('material-design-icons'));
+      expect(notices, contains('bootstrap-icons'));
+      expect(
+        notices,
+        contains(
+          'com.easysubway.usage.adapter.in.web.UserActivityTrackingFilter',
+        ),
+      );
 
       final tablerEntry = licenses.firstWhere(
         (entry) => entry.packages.contains('tabler-icons'),
