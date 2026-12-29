@@ -261,6 +261,8 @@ Future<void> main() async {
           onDataPackMeteredConsent: bootstrap.acceptMeteredDataPackUpdate,
           dataPackUpdate: bootstrap.dataPackUpdate,
           bundledDataPackFreshness: bootstrap.bundledDataPackFreshness,
+          bundledDataPackFreshnessListenable:
+              bootstrap.bundledDataPackFreshnessListenable,
           isUsingBundledDataPack: bootstrap.isUsingBundledDataPack,
           localePreferenceStore: bootstrap.localePreferenceStore,
           initialLocaleMode: bootstrap.initialLocaleMode,

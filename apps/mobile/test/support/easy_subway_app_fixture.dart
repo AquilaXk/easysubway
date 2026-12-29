@@ -22,6 +22,7 @@ import 'package:easysubway_mobile/features/onboarding/onboarding.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:easysubway_mobile/features/train_search/domain/train_search_models.dart';
 import 'package:easysubway_mobile/features/account/user_data_deletion.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -74,6 +75,8 @@ EasySubwayApp buildEasySubwayTestApp({
   Future<void> Function()? onDataPackMeteredConsent,
   Future<void>? dataPackUpdate,
   BundledDataPackFreshness? bundledDataPackFreshness,
+  ValueListenable<BundledDataPackFreshness?>?
+  bundledDataPackFreshnessListenable,
   OnboardingState initialOnboardingState = const OnboardingState.initial(),
   bool enablePushNotifications = false,
   bool isUsingBundledDataPack = false,
@@ -129,6 +132,7 @@ EasySubwayApp buildEasySubwayTestApp({
     onDataPackMeteredConsent: onDataPackMeteredConsent,
     dataPackUpdate: dataPackUpdate,
     bundledDataPackFreshness: bundledDataPackFreshness,
+    bundledDataPackFreshnessListenable: bundledDataPackFreshnessListenable,
     isUsingBundledDataPack: isUsingBundledDataPack,
     systemLocalesProvider: systemLocalesProvider ?? _defaultTestSystemLocales,
     initialOnboardingState: initialOnboardingState,

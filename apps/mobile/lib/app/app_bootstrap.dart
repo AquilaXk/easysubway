@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
@@ -48,6 +49,7 @@ class AppBootstrap {
     required this.resumeDataPackUpdate,
     required this.acceptMeteredDataPackUpdate,
     required this.bundledDataPackFreshness,
+    this.bundledDataPackFreshnessListenable,
     this.isUsingBundledDataPack = false,
     this.closeDataPackUpdater,
     this.localePreferenceStore,
@@ -65,6 +67,8 @@ class AppBootstrap {
   final Future<void> Function() resumeDataPackUpdate;
   final Future<void> Function() acceptMeteredDataPackUpdate;
   final BundledDataPackFreshness? bundledDataPackFreshness;
+  final ValueListenable<BundledDataPackFreshness?>?
+  bundledDataPackFreshnessListenable;
   final bool isUsingBundledDataPack;
   final Future<void> Function()? closeDataPackUpdater;
   final AppLocalePreferenceStore? localePreferenceStore;
@@ -113,6 +117,16 @@ class AppBootstrap {
 
     Future<void>? dataPackUpdate;
     DataPackUpdater? ownedUpdater;
+    ValueNotifier<BundledDataPackFreshness?>? bundledDataPackFreshnessNotifier;
+    var freshnessNotifierDisposed = false;
+    void disposeFreshnessNotifierOnce() {
+      if (freshnessNotifierDisposed) {
+        return;
+      }
+      freshnessNotifierDisposed = true;
+      bundledDataPackFreshnessNotifier?.dispose();
+    }
+
     try {
       final catalogDatabaseOpener = CatalogDatabaseOpener(
         databaseDirectory: supportDirectory,
@@ -134,8 +148,13 @@ class AppBootstrap {
             () async => catalogDatabaseOpener.openedBundledDataPack
                 ? catalogDatabaseOpener.openedBundledDataPackFreshness ??
                       await BundledDataPackFreshness.read(supportDirectory)
-                : await _installedDataPackFreshness(userDatabase),
+                : await _installedDataPackFreshness(
+                    userDatabase,
+                    endpoints: endpoints,
+                  ),
           );
+      bundledDataPackFreshnessNotifier =
+          ValueNotifier<BundledDataPackFreshness?>(bundledDataPackFreshness);
       final dependencies = AppDependencies.resolve(
         repository: repository,
         reportRepository: reportRepository,
@@ -178,7 +197,18 @@ class AppBootstrap {
             if (updater == null) {
               return;
             }
-            await updater.checkForUpdates(trigger: trigger);
+            final results = await updater.checkForUpdates(trigger: trigger);
+            if (results.any(
+              (result) => result.status == DataPackInstallStatus.installed,
+            )) {
+              final refreshed = await _installedDataPackFreshness(
+                userDatabase,
+                endpoints: endpoints,
+              );
+              if (refreshed != null && !freshnessNotifierDisposed) {
+                bundledDataPackFreshnessNotifier?.value = refreshed;
+              }
+            }
           });
 
       final pendingDataPackUpdates = <Future<void>>{};
@@ -210,6 +240,7 @@ class AppBootstrap {
         acceptMeteredDataPackUpdate: () =>
             trackDataPackUpdate(UpdateTrigger.userConsent),
         bundledDataPackFreshness: bundledDataPackFreshness,
+        bundledDataPackFreshnessListenable: bundledDataPackFreshnessNotifier,
         isUsingBundledDataPack: catalogDatabaseOpener.openedBundledDataPack,
         localePreferenceStore: localePreferenceStore,
         initialLocaleMode: initialLocaleMode,
@@ -218,11 +249,13 @@ class AppBootstrap {
             await Future.wait(pendingDataPackUpdates.toList(growable: false));
           }
           ownedUpdater?.close();
+          disposeFreshnessNotifierOnce();
         },
       );
     } catch (error, stackTrace) {
       await initialLocaleModeFuture;
       await dataPackUpdate;
+      disposeFreshnessNotifierOnce();
       await userDatabase.close();
       Error.throwWithStackTrace(error, stackTrace);
     }
@@ -292,11 +325,12 @@ DataPackUpdateStateRepository createDataPackUpdateStateRepository({
 }
 
 Future<BundledDataPackFreshness?> _installedDataPackFreshness(
-  UserDatabase userDatabase,
-) async {
+  UserDatabase userDatabase, {
+  AppEndpoints? endpoints,
+}) async {
   final cache = await createDataPackUpdateStateRepository(
     userDatabase: userDatabase,
-    endpoints: AppEndpoints.fromEnvironment(),
+    endpoints: endpoints ?? AppEndpoints.fromEnvironment(),
   ).readManifestCache();
   final expiresAt = cache?.expiresAt;
   if (expiresAt == null) {

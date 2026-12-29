@@ -1453,6 +1453,14 @@ void main() {
             );
             expect(bootstrap.catalogDatabaseHandle!.generation, greaterThan(0));
             expect(identical(bootstrap.catalogDatabase, initialDb), isFalse);
+            final refreshedFreshness =
+                bootstrap.bundledDataPackFreshnessListenable?.value;
+            expect(refreshedFreshness, isNotNull);
+            expect(refreshedFreshness!.status, 'FRESH');
+            expect(
+              refreshedFreshness.freshnessExpiresAt,
+              DateTime.utc(2027, 1, 27),
+            );
           },
         );
       },

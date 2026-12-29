@@ -60,6 +60,8 @@ class EasySubwayApp extends StatefulWidget {
     Future<void> Function()? onDataPackMeteredConsent,
     Future<void>? dataPackUpdate,
     BundledDataPackFreshness? bundledDataPackFreshness,
+    ValueListenable<BundledDataPackFreshness?>?
+    bundledDataPackFreshnessListenable,
     bool isUsingBundledDataPack = false,
     OnboardingState initialOnboardingState = const OnboardingState.initial(),
     bool initialOnboardingResolved = false,
@@ -89,6 +91,7 @@ class EasySubwayApp extends StatefulWidget {
          onDataPackMeteredConsent: onDataPackMeteredConsent,
          dataPackUpdate: dataPackUpdate,
          bundledDataPackFreshness: bundledDataPackFreshness,
+         bundledDataPackFreshnessListenable: bundledDataPackFreshnessListenable,
          isUsingBundledDataPack: isUsingBundledDataPack,
          localePreferenceStore: localePreferenceStore,
          initialLocaleMode: initialLocaleMode,
@@ -120,6 +123,7 @@ class EasySubwayApp extends StatefulWidget {
     required this.onDataPackMeteredConsent,
     required this.dataPackUpdate,
     required this.bundledDataPackFreshness,
+    this.bundledDataPackFreshnessListenable,
     this.isUsingBundledDataPack = false,
     required this.localePreferenceStore,
     required this.initialLocaleMode,
@@ -147,6 +151,8 @@ class EasySubwayApp extends StatefulWidget {
   final Future<void> Function()? onDataPackMeteredConsent;
   final Future<void>? dataPackUpdate;
   final BundledDataPackFreshness? bundledDataPackFreshness;
+  final ValueListenable<BundledDataPackFreshness?>?
+  bundledDataPackFreshnessListenable;
   final bool isUsingBundledDataPack;
   final AppLocalePreferenceStore? localePreferenceStore;
   final AppLocaleMode initialLocaleMode;
@@ -238,6 +244,8 @@ class _EasySubwayAppState extends State<EasySubwayApp> {
                   supportAccessLauncher: widget.supportAccessLauncher,
                   recentRoutesFuture: widget.recentRoutesFuture,
                   bundledDataPackFreshness: widget.bundledDataPackFreshness,
+                  bundledDataPackFreshnessListenable:
+                      widget.bundledDataPackFreshnessListenable,
                   isUsingBundledDataPack: widget.isUsingBundledDataPack,
                   journeyDeepLinkNotifier: widget.journeyDeepLinkNotifier,
                 ),
@@ -262,6 +270,7 @@ class _EasySubwayHome extends StatefulWidget {
     required this.supportAccessLauncher,
     required this.recentRoutesFuture,
     required this.bundledDataPackFreshness,
+    this.bundledDataPackFreshnessListenable,
     this.isUsingBundledDataPack = false,
     this.journeyDeepLinkNotifier,
     this.clearHomeWidgetData,
@@ -280,6 +289,8 @@ class _EasySubwayHome extends StatefulWidget {
   final SupportAccessLauncher supportAccessLauncher;
   final Future<List<FavoriteRoute>>? recentRoutesFuture;
   final BundledDataPackFreshness? bundledDataPackFreshness;
+  final ValueListenable<BundledDataPackFreshness?>?
+  bundledDataPackFreshnessListenable;
   final bool isUsingBundledDataPack;
   final ValueNotifier<JourneyDeepLinkRequest?>? journeyDeepLinkNotifier;
 
@@ -306,18 +317,45 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
   UserDataDeletionResult? _dataDeletionResult;
   Timer? _bundledFreshnessTimer;
   bool _bundledDataPackStale = false;
+  bool _observingLifecycle = false;
 
   void _updateHomeState(VoidCallback fn) => setState(fn);
+
+  BundledDataPackFreshness? get _currentBundledFreshness =>
+      widget.bundledDataPackFreshnessListenable?.value ??
+      widget.bundledDataPackFreshness;
 
   @override
   void initState() {
     super.initState();
-    _initializeBundledFreshness();
+    widget.bundledDataPackFreshnessListenable?.addListener(
+      _handleBundledFreshnessChanged,
+    );
+    _syncBundledFreshness(updateState: false);
     unawaited(_clearLegacyCredentialsOnStartup());
     if (_loadingOnboardingState) {
       unawaited(_restoreOnboardingState());
     }
     _schedulePendingFacilityReportPhotoRecovery();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EasySubwayHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bundledDataPackFreshnessListenable !=
+        widget.bundledDataPackFreshnessListenable) {
+      oldWidget.bundledDataPackFreshnessListenable?.removeListener(
+        _handleBundledFreshnessChanged,
+      );
+      widget.bundledDataPackFreshnessListenable?.addListener(
+        _handleBundledFreshnessChanged,
+      );
+    }
+    if (oldWidget.bundledDataPackFreshnessListenable !=
+            widget.bundledDataPackFreshnessListenable ||
+        oldWidget.bundledDataPackFreshness != widget.bundledDataPackFreshness) {
+      _syncBundledFreshness(updateState: true);
+    }
   }
 
   @override
@@ -390,41 +428,61 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _refreshBundledFreshness();
+      _syncBundledFreshness(updateState: true);
     }
   }
 
   @override
   void dispose() {
     _bundledFreshnessTimer?.cancel();
-    if (widget.bundledDataPackFreshness != null) {
+    widget.bundledDataPackFreshnessListenable?.removeListener(
+      _handleBundledFreshnessChanged,
+    );
+    if (_observingLifecycle) {
       WidgetsBinding.instance.removeObserver(this);
+      _observingLifecycle = false;
     }
     super.dispose();
   }
 
-  void _initializeBundledFreshness() {
-    final freshness = widget.bundledDataPackFreshness;
-    if (freshness == null) {
-      return;
-    }
-    WidgetsBinding.instance.addObserver(this);
-    final now = DateTime.now().toUtc();
-    _bundledDataPackStale = freshness.isStaleAt(now);
-    _scheduleBundledFreshnessExpiry(freshness, now);
+  void _handleBundledFreshnessChanged() {
+    _syncBundledFreshness(updateState: true);
   }
 
-  void _refreshBundledFreshness() {
-    final freshness = widget.bundledDataPackFreshness;
+  void _syncBundledFreshness({required bool updateState}) {
+    final freshness = _currentBundledFreshness;
     if (freshness == null) {
+      _bundledFreshnessTimer?.cancel();
+      _bundledFreshnessTimer = null;
+      if (_observingLifecycle) {
+        WidgetsBinding.instance.removeObserver(this);
+        _observingLifecycle = false;
+      }
+      if (_bundledDataPackStale) {
+        if (updateState && mounted) {
+          setState(() {
+            _bundledDataPackStale = false;
+          });
+        } else {
+          _bundledDataPackStale = false;
+        }
+      }
       return;
+    }
+    if (!_observingLifecycle) {
+      WidgetsBinding.instance.addObserver(this);
+      _observingLifecycle = true;
     }
     final now = DateTime.now().toUtc();
     final stale = freshness.isStaleAt(now);
-    if (stale != _bundledDataPackStale && mounted) {
-      setState(() {
+    if (stale != _bundledDataPackStale) {
+      if (updateState && mounted) {
+        setState(() {
+          _bundledDataPackStale = stale;
+        });
+      } else {
         _bundledDataPackStale = stale;
-      });
+      }
     }
     _scheduleBundledFreshnessExpiry(freshness, now);
   }
@@ -434,12 +492,13 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
     DateTime now,
   ) {
     _bundledFreshnessTimer?.cancel();
+    _bundledFreshnessTimer = null;
     if (_bundledDataPackStale) {
       return;
     }
     final delay = freshness.freshnessExpiresAt.toUtc().difference(now);
     if (delay <= Duration.zero) {
-      _refreshBundledFreshness();
+      _syncBundledFreshness(updateState: true);
       return;
     }
     _bundledFreshnessTimer = Timer(delay, () {
