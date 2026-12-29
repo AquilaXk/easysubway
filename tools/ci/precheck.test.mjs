@@ -16,6 +16,7 @@ import {
   parsePrecheckArgs,
   resolveDartExecutable,
   resolveFlutterExecutable,
+  resolvePrecheckCoverageEnv,
   runPrecheck,
   runPrecheckAsync,
 } from "./precheck.mjs";
@@ -1011,6 +1012,27 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     () => filterChecksByNames(checks, ["boundaries", "nonexistent-check"]),
     /unknown precheck name\(s\): nonexistent-check/,
   );
+
+  const defaultCoverageEnv = resolvePrecheckCoverageEnv(
+    ["--only", "coverage-ratchet"],
+    parsePrecheckArgs(["--only", "coverage-ratchet"]),
+    {},
+  );
+  assert.equal(defaultCoverageEnv.PRECHECK_COVERAGE_BASE_REF, undefined);
+
+  const cliBaseEnv = resolvePrecheckCoverageEnv(
+    ["--base", "9ac8a6063", "--only", "coverage-ratchet"],
+    parsePrecheckArgs(["--base", "9ac8a6063", "--only", "coverage-ratchet"]),
+    {},
+  );
+  assert.equal(cliBaseEnv.PRECHECK_COVERAGE_BASE_REF, "9ac8a6063");
+
+  const explicitEnvOverride = resolvePrecheckCoverageEnv(
+    ["--base", "9ac8a6063", "--only", "coverage-ratchet"],
+    parsePrecheckArgs(["--base", "9ac8a6063", "--only", "coverage-ratchet"]),
+    { PRECHECK_COVERAGE_BASE_REF: "HEAD~2" },
+  );
+  assert.equal(explicitEnvOverride.PRECHECK_COVERAGE_BASE_REF, "HEAD~2");
 });
 
 test("runPrecheckAsync streams completed check output immediately when stream is enabled", async () => {

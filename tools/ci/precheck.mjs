@@ -1019,10 +1019,24 @@ export async function runPrecheckAsync({
   return { ok: true, results, durationMs: totalMs };
 }
 
+export function resolvePrecheckCoverageEnv(argv, options, env = process.env) {
+  if (
+    typeof env.PRECHECK_COVERAGE_BASE_REF === "string" &&
+    env.PRECHECK_COVERAGE_BASE_REF.trim().length > 0
+  ) {
+    return env;
+  }
+  if (Array.isArray(argv) && argv.includes("--base") && options?.base) {
+    return { ...env, PRECHECK_COVERAGE_BASE_REF: options.base };
+  }
+  return env;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const cliArgv = process.argv.slice(2);
   let options;
   try {
-    options = parsePrecheckArgs(process.argv.slice(2));
+    options = parsePrecheckArgs(cliArgv);
   } catch (error) {
     process.stderr.write(`precheck: ${error.message}\n`);
     process.exitCode = 2;
@@ -1032,7 +1046,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       "Usage: node tools/ci/precheck.mjs [--changed-only] [--gates-only] [--base <ref>] [--only <name1,name2>] [--concurrency <1..16>] [--sequential] [--stream] [--no-timings]\n",
     );
   } else if (options) {
-    let checks = options.gatesOnly ? createNodeGateChecks() : createChecks();
+    const coverageEnv = resolvePrecheckCoverageEnv(cliArgv, options, process.env);
+    let checks = options.gatesOnly ? createNodeGateChecks() : createChecks({ env: coverageEnv });
     if (options.changedOnly && !options.gatesOnly) {
       const changed = collectChangedFilesSinceBase(REPOSITORY_ROOT, options.base);
       if (changed !== null) {
