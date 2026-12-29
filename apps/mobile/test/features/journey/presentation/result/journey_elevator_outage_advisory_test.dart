@@ -339,22 +339,13 @@ void main() {
     ) async {
       final now = _kst(10, 5);
       const locales = <({Locale locale, String expectedTitle})>[
-        (
-          locale: Locale('ko'),
-          expectedTitle: '출발·도착역 엘리베이터 점검 중이에요',
-        ),
+        (locale: Locale('ko'), expectedTitle: '출발·도착역 엘리베이터 점검 중이에요'),
         (
           locale: Locale('en'),
           expectedTitle: 'Origin and destination elevators out of service',
         ),
-        (
-          locale: Locale('ja'),
-          expectedTitle: '出発・到着駅のエレベーターが点検中です',
-        ),
-        (
-          locale: Locale('zh'),
-          expectedTitle: '出发站和到达站电梯正在检修',
-        ),
+        (locale: Locale('ja'), expectedTitle: '出発・到着駅のエレベーターが点検中です'),
+        (locale: Locale('zh'), expectedTitle: '出发站和到达站电梯正在检修'),
       ];
 
       for (final c in locales) {

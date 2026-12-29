@@ -1,6 +1,4 @@
-import 'dart:ui' show Locale;
-
-import '../../../../generated/l10n/app_localizations.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// 출발역 실시간 엘리베이터 고장 안내 코드(backend `JourneyCandidate.Accessibility`).
 const String journeyReasonOriginElevatorOutOfService =
