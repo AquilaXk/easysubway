@@ -603,6 +603,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stationTimetableSundayHoliday => 'Sundays & holidays';
 
   @override
+  String stationTimetableDirectionToward(String station) {
+    return 'To $station';
+  }
+
+  @override
   String get weekdayShortMon => 'Mon';
 
   @override

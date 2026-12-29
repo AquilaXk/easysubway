@@ -17,7 +17,6 @@ import '../data/server_station_timetable_repository.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
-import 'service_pattern_badge.dart';
 
 part 'station_timetable_controls.dart';
 part 'station_timetable_departure_list.dart';
@@ -38,7 +37,6 @@ class StationTimetableScreen extends StatefulWidget {
     this.previousStationDisplayName,
     this.nextStationDisplayName,
     this.now,
-    this.initialFilterFirstLast = false,
     this.initialLineId,
     super.key,
   });
@@ -60,7 +58,6 @@ class StationTimetableScreen extends StatefulWidget {
   final String? previousStationDisplayName;
   final String? nextStationDisplayName;
   final DateTime? now;
-  final bool initialFilterFirstLast;
 
   /// 환승역에서 선택한 호선으로 시간표를 바로 연다.
   final String? initialLineId;
@@ -78,14 +75,9 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
   /// 그 날짜가 어떤 시간표로 운행하는지 알린다.
   late StationTimetableDayType _requestedDayType;
   StationTimetable? _timetable;
-  String? _directionName;
-  String? _selectedDirectionFilter;
-  bool _filterFirstLast = false;
   bool _filterExpress = false;
-  int _selectedHour = 5;
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _hourKeys = {};
-  final Map<int, GlobalKey> _hourPillKeys = {};
   var _didScheduleInitialHourScroll = false;
   var _loading = false;
   var _requestId = 0;
@@ -103,13 +95,11 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _filterFirstLast = widget.initialFilterFirstLast;
     _lineId = _initialLineId();
     final now = widget.now ?? clock.now();
     _initClockNow = now;
     _dayType = _todayTimetableDayType(now);
     _requestedDayType = _dayType;
-    _selectedHour = _initSelectedHour(now);
     if (widget.repository != null && _lineId != null) {
       unawaited(_loadInitialAvailableLine(now));
     }
@@ -125,13 +115,12 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       if (widget.stationId != oldWidget.stationId) {
         _didSelectOrLoadLine = false;
       }
-      _selectedDirectionFilter = null;
+      _filterExpress = false;
       _lineId = _initialLineId();
       final now = widget.now ?? clock.now();
       _initClockNow = now;
       _dayType = _todayTimetableDayType(now);
       _requestedDayType = _dayType;
-      _selectedHour = _initSelectedHour(now);
       if (widget.repository != null && _lineId != null) {
         unawaited(_loadInitialAvailableLine(now));
       }
@@ -192,13 +181,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     return currentClock;
   }
 
-  int _initSelectedHour(DateTime now) {
-    final h = journeySeoulWallTime(now).hour;
-    if (h >= 5 && h <= 23) return h;
-    if (h < 5) return 24;
-    return 5;
-  }
-
   Future<void> _loadInitialAvailableLine(DateTime date) async {
     final repository = widget.repository;
     if (repository == null) return;
@@ -246,7 +228,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       final unreachable = serverException is ServerUnreachableException;
       setState(() {
         _timetable = null;
-        _directionName = null;
         _loading = false;
         _isNetworkError = unreachable;
         _isServerError = !unreachable;
@@ -263,7 +244,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       if (!mounted || requestId != _requestId) return;
       setState(() {
         _timetable = null;
-        _directionName = null;
         _loading = false;
         _isNetworkError = false;
       });
@@ -273,7 +253,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     if (!mounted || requestId != _requestId) return;
     setState(() {
       _timetable = unavailable;
-      _directionName = null;
       _loading = false;
       _isNetworkError = false;
     });
@@ -312,7 +291,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       if (!mounted || requestId != _requestId) return;
       setState(() {
         _timetable = null;
-        _directionName = null;
         _loading = false;
         _isNetworkError = false;
         _isServerError = !_isNoTimetable(error);
@@ -324,7 +302,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       final unreachable = error is ServerUnreachableException;
       setState(() {
         _timetable = null;
-        _directionName = null;
         _loading = false;
         _isNetworkError = unreachable;
         _isServerError = !unreachable;
@@ -336,7 +313,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       }
       setState(() {
         _timetable = null;
-        _directionName = null;
         _loading = false;
         _isNetworkError = false;
       });
@@ -362,9 +338,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
   }
 
   void _applyTimetable(StationTimetable timetable) {
-    final directionNames = timetable.directions
-        .map((direction) => direction.name)
-        .toSet();
     setState(() {
       _timetable = timetable;
       _lineId = timetable.lineId;
@@ -372,12 +345,8 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       _didSelectOrLoadLine = true;
       _isNetworkError = false;
       _isServerError = false;
-      _directionName = directionNames.contains(_directionName)
-          ? _directionName
-          : timetable.directions.firstOrNull?.name;
-      if (_selectedDirectionFilter != null &&
-          !directionNames.contains(_selectedDirectionFilter)) {
-        _selectedDirectionFilter = null;
+      if (!_hasExpressDepartures(timetable)) {
+        _filterExpress = false;
       }
       _loading = false;
     });
@@ -409,29 +378,21 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     final currentLine =
         widget.lines.where((l) => l.id == _lineId).firstOrNull ??
         widget.lines.firstOrNull;
-    final lineColor = lineInkOnSurface(
-      _parseLineColor(currentLine?.color),
-      colors.surface,
-    );
     final lineDisplayName = currentLine != null
         ? _formatLineName(currentLine.displayNameOf(l10n))
         : '';
+    final titleText = lineDisplayName.isNotEmpty
+        ? '$stationDisplayName $lineDisplayName'
+        : stationDisplayName;
 
     final effectiveNow = _effectiveNow;
     final isToday = _dayType == _todayTimetableDayType(effectiveNow);
-    final availableHours = _buildAvailableHours(timetable);
+    final showExpressFilter = _hasExpressDepartures(timetable);
 
-    final List<StationTimetableDirection> visibleDirections;
-    if (timetable == null || !timetable.isAvailable) {
-      visibleDirections = const [];
-    } else if (_selectedDirectionFilter != null) {
-      final filtered = timetable.directions
-          .where((d) => d.name == _selectedDirectionFilter)
-          .toList();
-      visibleDirections = filtered.isNotEmpty ? filtered : timetable.directions;
-    } else {
-      visibleDirections = timetable.directions;
-    }
+    final List<StationTimetableDirection> visibleDirections =
+        (timetable == null || !timetable.isAvailable)
+        ? const []
+        : timetable.directions;
     final renderedHours = _getSortedDeparturesHours(visibleDirections);
 
     // 로딩·오류·빈 상태 프레임에서는 예약하지 않고 실제 시간표 콘텐츠가
@@ -449,68 +410,38 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     }
 
     return Scaffold(
-      backgroundColor: EasySubwayPalette.of(context).surface,
+      backgroundColor: colors.surface,
       appBar: AppBar(
-        backgroundColor: EasySubwayPalette.of(context).surface,
+        backgroundColor: colors.surface,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
         automaticallyImplyLeading: false,
+        leading: IconButton(
+          key: const Key('stationTimetableBackButton'),
+          tooltip: l10n.commonBack,
+          icon: AppSvgIcon.tabler('chevron-left', size: 24, color: colors.text),
+          onPressed: () => unawaited(Navigator.maybePop(context)),
+        ),
         title: Semantics(
           header: true,
           label: l10n.stationTimetableTitleSemantics(stationLocalizedName),
           child: ExcludeSemantics(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    stationDisplayName,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: EasySubwayPalette.of(context).text,
-                      fontWeight: EasySubwayFontWeight.emphasis,
-                      fontSize: 18,
-                    ),
-                  ),
-                ),
-                if (lineDisplayName.isNotEmpty) ...[
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      lineDisplayName,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: lineColor,
-                        fontWeight: EasySubwayFontWeight.emphasis,
-                        fontSize: 18,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+            child: Text(
+              titleText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colors.text,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                fontSize: 18,
+              ),
             ),
           ),
         ),
-        actions: [
-          IconButton(
-            key: const Key('stationTimetableCloseButton'),
-            tooltip: l10n.commonClose,
-            icon: AppSvgIcon.tabler(
-              'x',
-              size: 22,
-              color: EasySubwayPalette.of(context).secondaryText,
-            ),
-            onPressed: () => unawaited(Navigator.maybePop(context)),
-          ),
-        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1.0),
-          child: Divider(
-            height: 1,
-            thickness: 1,
-            color: EasySubwayPalette.of(context).line,
-          ),
+          child: Divider(height: 1, thickness: 1, color: colors.line),
         ),
       ),
       body: SafeArea(
@@ -519,7 +450,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
           children: [
             if (widget.lines.length > 1) ...[
               Container(
-                color: EasySubwayPalette.of(context).surface,
+                color: colors.surface,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 8,
@@ -551,16 +482,10 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                             selectedColor: lineInkOnWhite(
                               _parseLineColor(line.color),
                             ),
-                            backgroundColor: EasySubwayPalette.of(
-                              context,
-                            ).surfaceSubtle,
+                            backgroundColor: colors.surfaceSubtle,
                             side: _lineId == line.id
                                 ? BorderSide.none
-                                : BorderSide(
-                                    color: EasySubwayPalette.of(
-                                      context,
-                                    ).borderSubtle,
-                                  ),
+                                : BorderSide(color: colors.borderSubtle),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(
                                 EasySubwayRadius.sheet,
@@ -570,7 +495,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                               setState(() {
                                 _lineId = line.id;
                                 _didSelectOrLoadLine = true;
-                                _selectedDirectionFilter = null;
+                                _filterExpress = false;
                               });
                               unawaited(_load());
                             },
@@ -580,27 +505,12 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                   ),
                 ),
               ),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: EasySubwayPalette.of(context).line,
-              ),
+              Divider(height: 1, thickness: 1, color: colors.line),
             ],
 
-            _buildDayAndFilterBar(),
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: EasySubwayPalette.of(context).line,
-            ),
+            _buildDayAndFilterBar(showExpressFilter: showExpressFilter),
+            Divider(height: 1, thickness: 1, color: colors.line),
             ?_buildServiceDayNote(timetable),
-
-            _buildHourSelector(availableHours, renderedHours),
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: EasySubwayPalette.of(context).line,
-            ),
 
             if (_loading)
               const Expanded(child: Center(child: CircularProgressIndicator()))
@@ -635,18 +545,13 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
               )
             else ...[
               _buildDirectionHeader(directions: visibleDirections),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: EasySubwayPalette.of(context).line,
-              ),
+              Divider(height: 1, thickness: 1, color: colors.line),
 
               Expanded(
                 child: SingleChildScrollView(
                   controller: _scrollController,
                   child: _buildDepartureList(
                     visibleDirections: visibleDirections,
-                    availableHours: availableHours,
                     effectiveNow: effectiveNow,
                     isToday: isToday,
                   ),

@@ -163,7 +163,7 @@ void main() {
         find.byKey(const Key('station-timetable-server-retry-button')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('역삼 방면'), findsWidgets);
+      expect(find.text('역삼 방향'), findsWidgets);
 
       repository.failNext = true;
       await tester.tap(find.byKey(const Key('stationTimetableDay-saturday')));
@@ -175,7 +175,7 @@ void main() {
         find.byKey(const Key('station-timetable-server-retry-button')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('역삼 방면'), findsWidgets);
+      expect(find.text('역삼 방향'), findsWidgets);
       expect(repository.dayTypeCalls, [
         StationTimetableDayType.saturday,
         StationTimetableDayType.saturday,

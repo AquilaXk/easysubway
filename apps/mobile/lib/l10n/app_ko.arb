@@ -425,6 +425,14 @@
   "stationTimetableWeekday": "평일",
   "stationTimetableSaturday": "토요일",
   "stationTimetableSundayHoliday": "공휴일",
+  "stationTimetableDirectionToward": "{station} 방향",
+  "@stationTimetableDirectionToward": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      }
+    }
+  },
   "weekdayShortMon": "월",
   "weekdayShortTue": "화",
   "weekdayShortWed": "수",

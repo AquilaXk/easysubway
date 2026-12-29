@@ -167,6 +167,7 @@
   "stationTimetableWeekday": "平日",
   "stationTimetableSaturday": "土曜日",
   "stationTimetableSundayHoliday": "日曜・祝日",
+  "stationTimetableDirectionToward": "{station}方面",
   "weekdayShortMon": "月",
   "weekdayShortTue": "火",
   "weekdayShortWed": "水",

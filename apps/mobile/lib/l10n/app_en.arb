@@ -167,6 +167,7 @@
   "stationTimetableWeekday": "Weekday",
   "stationTimetableSaturday": "Saturday",
   "stationTimetableSundayHoliday": "Sundays & holidays",
+  "stationTimetableDirectionToward": "To {station}",
   "weekdayShortMon": "Mon",
   "weekdayShortTue": "Tue",
   "weekdayShortWed": "Wed",

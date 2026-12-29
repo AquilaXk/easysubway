@@ -167,6 +167,7 @@
   "stationTimetableWeekday": "工作日",
   "stationTimetableSaturday": "周六",
   "stationTimetableSundayHoliday": "周日及节假日",
+  "stationTimetableDirectionToward": "开往{station}方向",
   "weekdayShortMon": "周一",
   "weekdayShortTue": "周二",
   "weekdayShortWed": "周三",

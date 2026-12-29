@@ -582,6 +582,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stationTimetableSundayHoliday => '周日及节假日';
 
   @override
+  String stationTimetableDirectionToward(String station) {
+    return '开往$station方向';
+  }
+
+  @override
   String get weekdayShortMon => '周一';
 
   @override

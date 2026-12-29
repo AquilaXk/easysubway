@@ -363,31 +363,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    for (final (
-          locale,
-          expectedLeft,
-          expectedRight,
-          expectWrappedRight,
-        )
+    for (final (locale, expectedLeft, expectedRight, expectWrappedRight)
         in const [
           (
             Locale('en'),
             'To Yeoksam',
-            "To Seoul Nat'l Univ. of Education(Court & Prosecutors’ Office)",
+            "To Seoul Nat'l Univ. of Education",
             true,
           ),
-          (Locale('zh'), '开往驿三方向', '开往首尔教育大学(法院·检察厅)方向', true),
+          (Locale('zh'), '开往驿三方向', '开往首尔教育大学方向', false),
           (Locale('ja'), 'ヨッサム方面', 'キョデ方面', false),
-          (Locale('ko'), '역삼 방면', '교대 방면', false),
+          (Locale('ko'), '역삼 방향', '교대 방향', false),
         ]) {
       testWidgets(
-        '${locale.languageCode} 방면 ChoiceChip은 긴 다국어 역명을 줄바꿈해 자르지 않고 짧은 역명은 1줄 중앙 정렬을 유지한다',
+        '${locale.languageCode} 정적 방면 헤더는 괄호 부기명을 제외해 1줄로 정렬하고 초장문 영문만 줄바꿈으로 자름을 막는다',
         (tester) async {
           tester.view.physicalSize = const Size(411, 820);
           tester.view.devicePixelRatio = 1.0;
           addTearDown(tester.view.reset);
 
-          final baseDate = DateTime.utc(2026, 8, 10, 15, 0); // 2026-08-11 00:00 KST
+          final baseDate = DateTime.utc(
+            2026,
+            8,
+            10,
+            15,
+            0,
+          ); // 2026-08-11 00:00 KST
           final timetable = StationTimetable(
             stationId: 'station-gangnam',
             lineId: 'seoul-2',
@@ -469,36 +470,47 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final leftChipFinder = find.byKey(
+          final leftHeaderFinder = find.byKey(
             const Key('stationTimetableDirection-역삼 방면'),
           );
-          final rightChipFinder = find.byKey(
+          final rightHeaderFinder = find.byKey(
             const Key('stationTimetableDirection-교대 방면'),
           );
+          expect(find.byType(ChoiceChip), findsNothing);
           expect(
             find.descendant(
-              of: leftChipFinder,
+              of: leftHeaderFinder,
               matching: find.text(expectedLeft),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
-              of: rightChipFinder,
+              of: rightHeaderFinder,
               matching: find.text(expectedRight),
             ),
             findsOneWidget,
           );
 
+          // 양쪽 정적 헤더의 글자 굵기와 색상이 동일하다.
+          final leftText = tester.widget<Text>(
+            find.descendant(of: leftHeaderFinder, matching: find.byType(Text)),
+          );
+          final rightText = tester.widget<Text>(
+            find.descendant(of: rightHeaderFinder, matching: find.byType(Text)),
+          );
+          expect(leftText.style?.color, rightText.style?.color);
+          expect(leftText.style?.fontWeight, rightText.style?.fontWeight);
+
           final leftParagraph = tester.renderObject<RenderParagraph>(
             find.descendant(
-              of: leftChipFinder,
+              of: leftHeaderFinder,
               matching: find.byType(RichText),
             ),
           );
           final rightParagraph = tester.renderObject<RenderParagraph>(
             find.descendant(
-              of: rightChipFinder,
+              of: rightHeaderFinder,
               matching: find.byType(RichText),
             ),
           );
@@ -506,7 +518,6 @@ void main() {
           for (final paragraph in [leftParagraph, rightParagraph]) {
             expect(paragraph.maxLines, isNull);
             expect(paragraph.softWrap, isTrue);
-            expect(paragraph.overflow, TextOverflow.clip);
             expect(paragraph.didExceedMaxLines, isFalse);
           }
 
@@ -516,15 +527,20 @@ void main() {
           final rightBoxes = rightParagraph.getBoxesForSelection(
             TextSelection(baseOffset: 0, extentOffset: expectedRight.length),
           );
-          final leftLineCount = leftBoxes.map((b) => b.top.round()).toSet().length;
-          final rightLineCount =
-              rightBoxes.map((b) => b.top.round()).toSet().length;
+          final leftLineCount = leftBoxes
+              .map((b) => b.top.round())
+              .toSet()
+              .length;
+          final rightLineCount = rightBoxes
+              .map((b) => b.top.round())
+              .toSet()
+              .length;
           expect(leftLineCount, 1);
 
-          final leftRect = tester.getRect(leftChipFinder);
-          final rightRect = tester.getRect(rightChipFinder);
-          expect(leftRect.height, greaterThanOrEqualTo(48.0));
-          expect(rightRect.height, greaterThanOrEqualTo(48.0));
+          final leftRect = tester.getRect(leftHeaderFinder);
+          final rightRect = tester.getRect(rightHeaderFinder);
+          expect(leftRect.height, greaterThanOrEqualTo(40.0));
+          expect(rightRect.height, greaterThanOrEqualTo(40.0));
           expect(leftRect.center.dy, closeTo(rightRect.center.dy, 1.0));
 
           if (expectWrappedRight) {
@@ -536,7 +552,11 @@ void main() {
               final glyphBoxes = rightParagraph.getBoxesForSelection(
                 TextSelection(baseOffset: i, extentOffset: i + 1),
               );
-              expect(glyphBoxes, isNotEmpty, reason: 'glyph[$i]="${expectedRight[i]}"');
+              expect(
+                glyphBoxes,
+                isNotEmpty,
+                reason: 'glyph[$i]="${expectedRight[i]}"',
+              );
               for (final box in glyphBoxes) {
                 expect(
                   box.left,
@@ -555,29 +575,83 @@ void main() {
                 );
               }
             }
-            expect(rightRect.height, greaterThan(48.0));
-
-            // 단일 방면 필터 전환 후에도 긴 방면명이 잘리지 않고 선택 상태를 유지한다.
-            await tester.tap(rightChipFinder);
-            await tester.pumpAndSettle();
-            expect(tester.widget<ChoiceChip>(rightChipFinder).selected, isTrue);
-            final singleParagraph = tester.renderObject<RenderParagraph>(
-              find.descendant(
-                of: rightChipFinder,
-                matching: find.byType(RichText),
-              ),
-            );
-            expect(singleParagraph.didExceedMaxLines, isFalse);
           } else {
             expect(rightLineCount, 1);
-            expect(leftRect.height, closeTo(48.0, 0.5));
-            expect(rightRect.height, closeTo(48.0, 0.5));
+            expect(leftRect.height, closeTo(40.0, 0.5));
+            expect(rightRect.height, closeTo(40.0, 0.5));
           }
 
+          // 정적 헤더는 탭해도 1열 필터로 바뀌지 않고 양쪽 2열을 유지한다.
+          await tester.tap(rightHeaderFinder);
+          await tester.pumpAndSettle();
+          expect(leftHeaderFinder, findsOneWidget);
+          expect(rightHeaderFinder, findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
     }
+
+    testWidgets('한국어 괄호 부기명(총신대입구(이수))과 최장 역명(동대문역사문화공원)이 1줄 고정 헤더로 표시된다', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(384, 832);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      const timetable = StationTimetable(
+        stationId: 'station-sadang',
+        lineId: 'seoul-4',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '총신대입구(이수) 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '총신대입구(이수) 방면',
+                seconds: 14 * 3600,
+                destination: '불암산',
+              ),
+            ],
+          ),
+          StationTimetableDirection(
+            name: '동대문역사문화공원 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '동대문역사문화공원 방면',
+                seconds: 14 * 3600 + 180,
+                destination: '오이도',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _localizedApp(
+          const Locale('ko'),
+          StationTimetableScreen(
+            stationId: 'station-sadang',
+            stationName: '사당',
+            lines: const [
+              StationSearchLine(
+                id: 'seoul-4',
+                name: '수도권 4호선',
+                color: '#00A5DE',
+                stationCode: '433',
+              ),
+            ],
+            repository: const _StaticTimetableRepository(timetable),
+            now: DateTime.utc(2026, 8, 10, 5, 0),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('총신대입구 방향'), findsOneWidget);
+      expect(find.text('동대문역사문화공원 방향'), findsOneWidget);
+      expect(find.textContaining('(이수)'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('StationRealtimeSummary·DriftStationRepository 다국어 표시', () {

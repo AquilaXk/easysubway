@@ -757,12 +757,15 @@ void _registerStationDetailWidgetTests() {
         expect(find.text('막차'), findsNWidgets(2));
         expect(find.bySemanticsLabel('사당 방면, 00시 25분 출발'), findsOneWidget);
 
+        // 정적 2열 헤더이므로 탭해도 1열 필터로 접히지 않고 양쪽 열차를 유지한다.
+        expect(find.text('사당 방향'), findsOneWidget);
+        expect(find.text('오이도 방향'), findsOneWidget);
         await tester.tap(
           find.byKey(const Key('stationTimetableDirection-오이도 방면')),
         );
         await tester.pump();
         expect(find.text('05:50'), findsOneWidget);
-        expect(find.text('00:25'), findsNothing);
+        expect(find.text('00:25'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('stationTimetableDay-saturday')));
         await tester.pumpAndSettle();
@@ -844,11 +847,11 @@ void _registerStationDetailWidgetTests() {
       expect(find.text('첫차'), findsOneWidget);
       expect(find.text('막차'), findsOneWidget);
 
-      // 급행 행에만 배지 1회, 일반 행에는 배지 없음.
+      // 급행 행에만 인라인 (급행) 표기 1회, 일반 행에는 표기 없음.
       expect(
         find.descendant(
           of: find.byKey(const Key('servicePatternExpressBadge')),
-          matching: find.text('급행'),
+          matching: find.text('(급행)'),
         ),
         findsOneWidget,
       );
@@ -858,7 +861,11 @@ void _registerStationDetailWidgetTests() {
       );
       expect(find.text('일반'), findsNothing);
 
-      // 급행/일반은 실제 운행 정보다 — 선택 컨트롤(칩·필터)로 노출하지 않는다.
+      // 급행 체크박스는 노출하되 ChoiceChip/FilterChip 형태는 쓰지 않는다.
+      expect(
+        find.byKey(const Key('stationTimetableFilter-급행')),
+        findsOneWidget,
+      );
       expect(find.widgetWithText(ChoiceChip, '급행'), findsNothing);
       expect(find.widgetWithText(ChoiceChip, '일반'), findsNothing);
       expect(find.widgetWithText(FilterChip, '급행'), findsNothing);
@@ -1029,7 +1036,7 @@ void _registerStationDetailWidgetTests() {
     expect(reportedErrors, hasLength(1));
   });
 
-  testWidgets('시간표 운행일 변경은 사라진 방향 선택을 새 첫 방향으로 초기화한다', (tester) async {
+  testWidgets('시간표 운행일 변경은 새 요일의 방면 정적 헤더를 갱신해 표시한다', (tester) async {
     await withClock(Clock.fixed(DateTime.utc(2026, 7, 6)), () async {
       const line = StationSearchLine(
         id: 'seoul-4',
@@ -1111,29 +1118,37 @@ void _registerStationDetailWidgetTests() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('stationTimetableDirection-하행')));
+      expect(
+        find.byKey(const Key('stationTimetableDirection-상행')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('stationTimetableDirection-하행')),
+        findsOneWidget,
+      );
+
       await tester.tap(
         find.byKey(const Key('stationTimetableDay-sundayHoliday')),
       );
       await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<ChoiceChip>(
-              find.byKey(const Key('stationTimetableDirection-하행')),
-            )
-            .selected,
-        isTrue,
+        find.byKey(const Key('stationTimetableDirection-하행')),
+        findsOneWidget,
       );
+      expect(
+        find.byKey(const Key('stationTimetableDirection-상행')),
+        findsNothing,
+      );
+
       await tester.tap(find.byKey(const Key('stationTimetableDay-saturday')));
       await tester.pumpAndSettle();
-
       expect(
-        tester
-            .widget<ChoiceChip>(
-              find.byKey(const Key('stationTimetableDirection-주말 상행')),
-            )
-            .selected,
-        isTrue,
+        find.byKey(const Key('stationTimetableDirection-주말 상행')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('stationTimetableDirection-하행')),
+        findsNothing,
       );
     });
   });

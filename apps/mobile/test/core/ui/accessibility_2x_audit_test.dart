@@ -1,4 +1,4 @@
-import 'dart:ui' show Tristate;
+import 'dart:ui' show CheckedState, Tristate;
 
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
 import 'package:easysubway_mobile/features/journey/presentation/journey_search_screen.dart';
@@ -171,20 +171,34 @@ void main() {
       _expectMinTouchTarget(
         tester,
         find.byKey(const Key('stationTimetableDay-sundayHoliday')),
-        '공휴일 탭',
+        '공휴일 라디오',
       );
       _expectMinTouchTarget(
         tester,
-        find.byKey(const Key('stationTimetableDirection-인천공항2터미널·서울역 방면')),
-        '방면 칩',
+        find.byKey(const Key('stationTimetableBackButton')),
+        '뒤로가기 버튼',
       );
       _expectMinTouchTarget(
         tester,
         find.byKey(const Key('stationTimetableLine-gyeongui')),
         '노선 칩',
       );
-      _expectMinTouchTarget(tester, find.bySemanticsLabel('5시'), '5시 알약 버튼');
-      _expectMinTouchTarget(tester, find.bySemanticsLabel('7시'), '7시 알약 버튼');
+      _expectMinTouchTarget(
+        tester,
+        find.byKey(const Key('stationTimetableFilter-급행')),
+        '급행 체크박스',
+      );
+      // 정적 방면 헤더가 존재하고 시간 칩·첫·막차 버튼은 없다.
+      expect(
+        find.byKey(const Key('stationTimetableDirection-인천공항2터미널·서울역 방면')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('stationTimetableFilter-첫·막차')),
+        findsNothing,
+      );
+      expect(find.text('5시'), findsNothing);
+      expect(find.text('7시'), findsNothing);
 
       final weekdaySemantics = tester
           .getSemantics(find.bySemanticsLabel('평일'))
@@ -192,37 +206,28 @@ void main() {
       expect(weekdaySemantics.flagsCollection.isButton, isTrue);
       expect(weekdaySemantics.flagsCollection.isSelected, Tristate.isTrue);
 
-      final sevenSemantics = tester
-          .getSemantics(find.bySemanticsLabel('7시'))
+      final expressSemantics = tester
+          .getSemantics(find.byKey(const Key('stationTimetableFilter-급행')))
           .getSemanticsData();
-      expect(sevenSemantics.flagsCollection.isButton, isTrue);
-      expect(sevenSemantics.flagsCollection.isSelected, Tristate.isFalse);
+      expect(expressSemantics.flagsCollection.isButton, isTrue);
+      expect(expressSemantics.flagsCollection.isChecked, CheckedState.isFalse);
 
-      await tester.tap(find.bySemanticsLabel('7시'));
+      await tester.tap(find.byKey(const Key('stationTimetableFilter-급행')));
       await tester.pumpAndSettle();
       expect(
         tester
-            .getSemantics(find.bySemanticsLabel('7시'))
+            .getSemantics(find.byKey(const Key('stationTimetableFilter-급행')))
             .getSemanticsData()
             .flagsCollection
-            .isSelected,
-        Tristate.isTrue,
+            .isChecked,
+        CheckedState.isTrue,
       );
-
-      final firstLastRect2x = tester.getRect(
-        find.byKey(const Key('stationTimetableFilter-첫·막차')),
-      );
-      final expressRect2x = tester.getRect(
-        find.byKey(const Key('stationTimetableFilter-급행')),
-      );
-      expect(firstLastRect2x.center.dy, closeTo(expressRect2x.center.dy, 1.0));
-      expect(expressRect2x.left, greaterThan(firstLastRect2x.right));
     } finally {
       semantics.dispose();
     }
   });
 
-  testWidgets('역 시간표 1.0x에서는 요일 탭과 필터 칩이 한 줄에 가로로 놓인다', (tester) async {
+  testWidgets('역 시간표 1.0x에서는 요일 라디오와 급행 체크박스가 한 줄에 가로로 놓인다', (tester) async {
     tester.view.physicalSize = const Size(412, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -250,15 +255,16 @@ void main() {
     final weekdayRect = tester.getRect(
       find.byKey(const Key('stationTimetableDay-weekday')),
     );
-    final firstLastRect = tester.getRect(
-      find.byKey(const Key('stationTimetableFilter-첫·막차')),
+    final holidayRect = tester.getRect(
+      find.byKey(const Key('stationTimetableDay-sundayHoliday')),
     );
     final expressRect = tester.getRect(
       find.byKey(const Key('stationTimetableFilter-급행')),
     );
-    expect(firstLastRect.center.dy, closeTo(weekdayRect.center.dy, 4.0));
-    expect(expressRect.center.dy, closeTo(firstLastRect.center.dy, 1.0));
-    expect(expressRect.left, greaterThan(firstLastRect.right));
+    expect(find.byKey(const Key('stationTimetableFilter-첫·막차')), findsNothing);
+    expect(holidayRect.center.dy, closeTo(weekdayRect.center.dy, 2.0));
+    expect(expressRect.center.dy, closeTo(weekdayRect.center.dy, 2.0));
+    expect(expressRect.left, greaterThan(holidayRect.right));
   });
 
   testWidgets('경로 탐색 화면은 2.0x 글자 확대 360dp 폭에서 overflow 없이 48dp 터치 영역을 지킨다', (

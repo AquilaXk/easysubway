@@ -3,10 +3,10 @@ part of 'station_timetable_screen.dart';
 extension _StationTimetableDepartureList on _StationTimetableScreenState {
   Widget _buildDepartureList({
     required List<StationTimetableDirection> visibleDirections,
-    required List<int> availableHours,
     required DateTime effectiveNow,
     required bool isToday,
   }) {
+    final palette = EasySubwayPalette.of(context);
     if (visibleDirections.length == 2) {
       final leftDirection = visibleDirections[0];
       final rightDirection = visibleDirections[1];
@@ -34,23 +34,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
         isToday: isToday,
         effectiveNow: effectiveNow,
       );
-      final leftPastDepartures = _findPastDepartures(
-        direction: leftDirection,
-        isToday: isToday,
-        effectiveNow: effectiveNow,
-        nextDeparture: leftNextDeparture,
-      );
-
       final rightNextDeparture = _findNextDeparture(
         direction: rightDirection,
         isToday: isToday,
         effectiveNow: effectiveNow,
-      );
-      final rightPastDepartures = _findPastDepartures(
-        direction: rightDirection,
-        isToday: isToday,
-        effectiveNow: effectiveNow,
-        nextDeparture: rightNextDeparture,
       );
 
       final hoursWithDeps = <int>{...leftByHour.keys, ...rightByHour.keys};
@@ -62,10 +49,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
           child: Center(
             child: Text(
               context.l10n.stationTimetableNoTrains,
-              style: TextStyle(
-                color: EasySubwayPalette.of(context).secondaryText,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: palette.secondaryText, fontSize: 14),
             ),
           ),
         );
@@ -74,52 +58,19 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
       return Column(
         children: [
           for (int idx = 0; idx < sortedHours.length; idx++) ...[
-            if (idx > 0)
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: EasySubwayPalette.of(context).line,
-              ),
+            if (idx > 0) Divider(height: 1, thickness: 1, color: palette.line),
             () {
               final hour = sortedHours[idx];
               final leftList = leftByHour[hour] ?? const [];
               final rightList = rightByHour[hour] ?? const [];
-
               final rowCount = math.max(leftList.length, rightList.length);
-              final palette = EasySubwayPalette.of(context);
 
               return Container(
                 key: _hourKeys.putIfAbsent(hour, GlobalKey.new),
                 child: Column(
                   children: [
-                    for (int i = 0; i < rowCount; i++) ...[
-                      if (i > 0)
-                        SizedBox(
-                          height: 1,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: ColoredBox(
-                                  color: i < leftList.length
-                                      ? palette.surfaceSubtle
-                                      : Colors.transparent,
-                                ),
-                              ),
-                              SizedBox(
-                                width: 1,
-                                child: ColoredBox(color: palette.line),
-                              ),
-                              Expanded(
-                                child: ColoredBox(
-                                  color: i < rightList.length
-                                      ? palette.surfaceSubtle
-                                      : Colors.transparent,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    if (idx > 0) _buildTwoColumnSpacer(palette, height: 8),
+                    for (int i = 0; i < rowCount; i++)
                       IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -140,11 +91,6 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                                       isNext:
                                           isToday &&
                                           leftList[i] == leftNextDeparture,
-                                      isPast:
-                                          isToday &&
-                                          leftPastDepartures.contains(
-                                            leftList[i],
-                                          ),
                                       effectiveNow: effectiveNow,
                                     )
                                   : const SizedBox.shrink(),
@@ -170,11 +116,6 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                                       isNext:
                                           isToday &&
                                           rightList[i] == rightNextDeparture,
-                                      isPast:
-                                          isToday &&
-                                          rightPastDepartures.contains(
-                                            rightList[i],
-                                          ),
                                       effectiveNow: effectiveNow,
                                     )
                                   : const SizedBox.shrink(),
@@ -182,7 +123,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                           ],
                         ),
                       ),
-                    ],
+                    _buildTwoColumnSpacer(palette, height: 8),
                   ],
                 ),
               );
@@ -208,12 +149,6 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
       isToday: isToday,
       effectiveNow: effectiveNow,
     );
-    final pastDepartures = _findPastDepartures(
-      direction: direction,
-      isToday: isToday,
-      effectiveNow: effectiveNow,
-      nextDeparture: nextDeparture,
-    );
 
     final hoursWithDeps = byHour.keys.toSet();
     final sortedHours = _sortSubwayHours(hoursWithDeps);
@@ -224,10 +159,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
         child: Center(
           child: Text(
             context.l10n.stationTimetableNoTrains,
-            style: TextStyle(
-              color: EasySubwayPalette.of(context).secondaryText,
-              fontSize: 14,
-            ),
+            style: TextStyle(color: palette.secondaryText, fontSize: 14),
           ),
         ),
       );
@@ -236,12 +168,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
     return Column(
       children: [
         for (int idx = 0; idx < sortedHours.length; idx++) ...[
-          if (idx > 0)
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: EasySubwayPalette.of(context).line,
-            ),
+          if (idx > 0) Divider(height: 1, thickness: 1, color: palette.line),
           () {
             final hour = sortedHours[idx];
             final list = byHour[hour] ?? const [];
@@ -249,29 +176,21 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
             return Container(
               key: _hourKeys.putIfAbsent(hour, GlobalKey.new),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (int i = 0; i < list.length; i++) ...[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: EasySubwayPalette.of(context).surfaceSubtle,
-                      ),
+                  if (idx > 0) const SizedBox(height: 8),
+                  for (final dep in list)
                     _buildDepartureItem(
-                      departure: list[i],
+                      departure: dep,
                       direction: direction,
                       isFirst:
-                          list[i] == singleFirst ||
-                          list[i] == direction.firstDeparture,
+                          dep == singleFirst || dep == direction.firstDeparture,
                       isLast:
-                          list[i] == singleLast ||
-                          list[i] == direction.lastDeparture,
-                      isNext: isToday && list[i] == nextDeparture,
-                      isPast: isToday && pastDepartures.contains(list[i]),
+                          dep == singleLast || dep == direction.lastDeparture,
+                      isNext: isToday && dep == nextDeparture,
                       effectiveNow: effectiveNow,
                     ),
-                  ],
+                  const SizedBox(height: 8),
                 ],
               ),
             );
@@ -282,31 +201,46 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
     );
   }
 
+  Widget _buildTwoColumnSpacer(
+    EasySubwayPalette palette, {
+    required double height,
+  }) {
+    return SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Expanded(child: SizedBox.shrink()),
+          SizedBox(width: 1, child: ColoredBox(color: palette.line)),
+          const Expanded(child: SizedBox.shrink()),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDepartureItem({
     required StationTimetableDeparture departure,
     required StationTimetableDirection direction,
     required bool isFirst,
     required bool isLast,
     required bool isNext,
-    required bool isPast,
     required DateTime effectiveNow,
   }) {
     final l10n = context.l10n;
+    final palette = EasySubwayPalette.of(context);
     final dest = _formatDestinationLabel(departure, direction, l10n);
 
     return Semantics(
       label: departure.semanticLabelOf(l10n),
       child: ExcludeSemantics(
         child: ColoredBox(
-          color: isNext
-              ? EasySubwayPalette.of(context).surfaceBrandChrome
-              : EasySubwayPalette.of(context).surface,
+          color: isNext ? palette.statusInfoSurface : palette.surface,
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: MediaQuery.textScalerOf(context).scale(13) > 18
                   ? 10
                   : 16,
-              vertical: 11,
+              vertical: 9,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -320,17 +254,35 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                       departure.timeLabel,
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: isNext
-                            ? EasySubwayFontWeight.emphasis
-                            : EasySubwayFontWeight.regular,
+                        fontWeight: EasySubwayFontWeight.regular,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: isNext
-                            ? EasySubwayPalette.of(context).primary
-                            : isPast
-                            ? EasySubwayPalette.of(context).mutedText
-                            : EasySubwayPalette.of(context).text,
+                        color: palette.text,
                       ),
                     ),
+                    if (departure.isItxCheongchun)
+                      KeyedSubtree(
+                        key: const Key('servicePatternItxCheongchunBadge'),
+                        child: Text(
+                          '(${l10n.serviceClassItxCheongchun})',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: EasySubwayFontWeight.regular,
+                            color: palette.danger,
+                          ),
+                        ),
+                      )
+                    else if (departure.isExpress)
+                      KeyedSubtree(
+                        key: const Key('servicePatternExpressBadge'),
+                        child: Text(
+                          '(${l10n.stationTimetableFilterExpress})',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: EasySubwayFontWeight.regular,
+                            color: palette.danger,
+                          ),
+                        ),
+                      ),
                     if (isFirst)
                       SubwayBadge.primary(
                         label: l10n.stationTimetableFirstTrainBadge,
@@ -349,10 +301,6 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                           vertical: 2,
                         ),
                       ),
-                    if (departure.isItxCheongchun)
-                      const ServicePatternBadge.itxCheongchun()
-                    else if (departure.isExpress)
-                      ServicePatternBadge(departure: departure),
                   ],
                 ),
                 if (isNext)
@@ -372,14 +320,8 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                                 l10n.stationTimetableCountdownMinutes(minute),
                           );
                       final Color countdownColor = isImminent
-                          ? EasySubwayColorPrimitives.statusDanger
-                          : (isWarning
-                                ? EasySubwayPalette.of(context).amber
-                                : EasySubwayPalette.of(context).primary);
-                      final FontWeight countdownWeight =
-                          (isImminent || isWarning)
-                          ? EasySubwayFontWeight.emphasis
-                          : EasySubwayFontWeight.emphasis;
+                          ? palette.danger
+                          : (isWarning ? palette.amber : palette.primary);
                       return Padding(
                         padding: const EdgeInsets.only(top: 3),
                         child: Align(
@@ -393,7 +335,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                               style: TextStyle(
                                 color: countdownColor,
                                 fontSize: 13,
-                                fontWeight: countdownWeight,
+                                fontWeight: EasySubwayFontWeight.emphasis,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],
@@ -407,12 +349,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                 const SizedBox(height: 3),
                 Text(
                   dest,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isPast
-                        ? EasySubwayPalette.of(context).mutedText
-                        : EasySubwayPalette.of(context).secondaryText,
-                  ),
+                  style: TextStyle(fontSize: 13, color: palette.secondaryText),
                 ),
               ],
             ),

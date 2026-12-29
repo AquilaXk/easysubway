@@ -232,8 +232,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 방면 칩이 먼 종점 '진접 방면' 대신 인접역 '반월 방면'으로 정규화되어 노출됨
-      expect(find.text('반월 방면'), findsOneWidget);
+      // 방면 헤더가 먼 종점 '진접 방면' 대신 인접역 '반월 방향'으로 정규화되어 노출됨
+      expect(find.text('반월 방향'), findsOneWidget);
 
       // 각 출발 열차의 행선지 '사당행', '진접행'이 빠짐없이 명확하게 표시됨
       expect(find.text('사당행'), findsOneWidget);
@@ -334,18 +334,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('회현 방면'), findsOneWidget);
-      expect(find.text('숙대입구 방면'), findsOneWidget);
+      expect(find.text('회현 방향'), findsOneWidget);
+      expect(find.text('숙대입구 방향'), findsOneWidget);
 
       await tester.tap(
         find.byKey(const Key('stationTimetableLine-seoul-airport')),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('공덕 방면'), findsOneWidget);
-      expect(find.text('인천공항1터미널 방면'), findsOneWidget);
-      expect(find.text('회현 방면'), findsNothing);
-      expect(find.text('숙대입구 방면'), findsNothing);
+      expect(find.text('공덕 방향'), findsOneWidget);
+      expect(find.text('인천공항1터미널 방향'), findsOneWidget);
+      expect(find.text('회현 방향'), findsNothing);
+      expect(find.text('숙대입구 방향'), findsNothing);
     });
   });
 
@@ -535,8 +535,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // 좌우 2열에서 이전역/다음역 기준 정규화 검증
-      expect(find.text('부전 방면'), findsOneWidget);
-      expect(find.text('범내골 방면'), findsOneWidget);
+      expect(find.text('부전 방향'), findsOneWidget);
+      expect(find.text('범내골 방향'), findsOneWidget);
       expect(find.text('노포행'), findsOneWidget);
       expect(find.text('다대포해수욕장행'), findsOneWidget);
 
@@ -604,14 +604,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('중앙로 방면'), findsOneWidget);
-      expect(find.text('명덕 방면'), findsOneWidget);
+      expect(find.text('중앙로 방향'), findsOneWidget);
+      expect(find.text('명덕 방향'), findsOneWidget);
       expect(find.text('안심행'), findsWidgets);
       expect(find.text('설화명곡행'), findsWidgets);
     });
   });
 
-  testWidgets('첫·막차 및 급행 필터 토글 시 첫/막 뱃지가 유지되고 필터된 시간대 알약 탭이 안정적으로 스크롤된다', (
+  testWidgets('급행 노선은 체크박스 필터를 노출하고 비급행 노선은 숨기며 첫·막차 버튼과 시간 칩은 제거된다', (
     tester,
   ) async {
     await withClock(Clock.fixed(_kst(2026, 7, 6, 6, 0, 0)), () async {
@@ -681,61 +681,180 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 전체 열차 4편 노출 확인
+      // 첫·막차 버튼과 시간 칩은 노출하지 않는다.
+      expect(
+        find.byKey(const Key('stationTimetableFilter-첫·막차')),
+        findsNothing,
+      );
+      expect(find.text('첫·막차'), findsNothing);
+      expect(find.text('8시'), findsNothing);
+
+      // 전체 열차 4편과 첫차/막차 행 배지, 급행 인라인 표기 확인.
       expect(find.text('06:10'), findsOneWidget);
       expect(find.text('07:20'), findsOneWidget);
+      expect(find.text('(급행)'), findsNWidgets(2));
       expect(find.text('첫차'), findsOneWidget);
       expect(find.text('막차'), findsOneWidget);
 
-      // '첫·막차' 필터 캡슐 탭
-      await tester.tap(find.byKey(const Key('stationTimetableFilter-첫·막차')));
+      // 급행 노선에서는 '급행' 체크박스가 노출되고 토글로 급행 열차만 필터링된다.
+      final expressCheckbox = find.byKey(
+        const Key('stationTimetableFilter-급행'),
+      );
+      expect(expressCheckbox, findsOneWidget);
+      await tester.tap(expressCheckbox);
       await tester.pumpAndSettle();
 
-      // 첫차(06:10)와 막차(23:40)만 노출되고 중간 열차(07:20, 08:30)는 숨겨짐
-      expect(find.text('06:10'), findsOneWidget);
-      expect(find.text('23:40'), findsOneWidget);
-      expect(find.text('07:20'), findsNothing);
-      expect(find.text('08:30'), findsNothing);
-      expect(find.text('첫차'), findsOneWidget);
-      expect(find.text('막차'), findsOneWidget);
-
-      // '첫·막차' 필터 해제
-      await tester.tap(find.byKey(const Key('stationTimetableFilter-첫·막차')));
-      await tester.pumpAndSettle();
-
-      // '급행' 필터 캡슐 탭
-      await tester.tap(find.byKey(const Key('stationTimetableFilter-급행')));
-      await tester.pumpAndSettle();
-
-      // 급행 2편(07:20, 08:30)만 노출됨
       expect(find.text('07:20'), findsOneWidget);
       expect(find.text('08:30'), findsOneWidget);
       expect(find.text('06:10'), findsNothing);
       expect(find.text('23:40'), findsNothing);
 
-      // 급행 필터 상태에서 8시 알약 탭 시 오류 없이 안정적으로 동작
-      expect(find.text('8시'), findsWidgets);
-      await tester.tap(find.text('8시').first);
+      // 다시 탭하면 전체 열차로 복귀한다.
+      await tester.tap(expressCheckbox);
       await tester.pumpAndSettle();
+      expect(find.text('06:10'), findsOneWidget);
+      expect(find.text('23:40'), findsOneWidget);
+
+      // 비급행 노선(일반 열차만 존재)에서는 '급행' 체크박스를 숨긴다.
+      const localLine = StationSearchLine(
+        id: 'seoul-2',
+        name: '2호선',
+        color: '#00A84D',
+        stationCode: '222',
+      );
+      const localTimetable = StationTimetable(
+        stationId: 'station-gangnam',
+        lineId: 'seoul-2',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '역삼 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '역삼 방면',
+                destination: '성수',
+                seconds: 22200,
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StationTimetableScreen(
+            stationId: 'station-gangnam',
+            stationName: '강남',
+            lines: const [localLine],
+            repository: _FakeTimetableRepo({
+              StationTimetableDayType.weekday: localTimetable,
+            }),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('stationTimetableFilter-급행')), findsNothing);
+      expect(find.text('급행'), findsNothing);
     });
   });
 
-  test('formatStationDirectionName은 다양한 인접역, 토큰, 인덱스 조건에 따라 방면명을 정규화한다', () {
+  testWidgets('상단바는 뒤로가기 버튼과 단색 중앙 제목을 쓰고 현재 행은 연한 파랑 배경으로 강조한다', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(_kst(2026, 7, 6, 14, 18, 0)), () async {
+      const line = StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '222',
+      );
+      const timetable = StationTimetable(
+        stationId: 'station-gangnam',
+        lineId: 'seoul-2',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '역삼 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '역삼 방면',
+                destination: '성수',
+                seconds: 14 * 3600 + 15 * 60,
+              ),
+              StationTimetableDeparture(
+                directionName: '역삼 방면',
+                destination: '성수',
+                seconds: 14 * 3600 + 19 * 60,
+              ),
+              StationTimetableDeparture(
+                directionName: '역삼 방면',
+                destination: '성수',
+                seconds: 14 * 3600 + 24 * 60,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StationTimetableScreen(
+            stationId: 'station-gangnam',
+            stationName: '강남',
+            lines: const [line],
+            repository: _FakeTimetableRepo({
+              StationTimetableDayType.weekday: timetable,
+            }),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 상단바: 좌측 뒤로가기 + 단색 중앙 제목 '강남역 2호선', 우측 X 닫기 버튼 없음.
+      expect(
+        find.byKey(const Key('stationTimetableBackButton')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('stationTimetableCloseButton')),
+        findsNothing,
+      );
+      final titleText = tester.widget<Text>(find.text('강남역 2호선'));
+      expect(titleText.style?.color, EasySubwayPalette.light.text);
+
+      // 현재 다음 열차(14:19)만 연한 파랑(statusInfoSurface) 배경으로 강조한다.
+      final nextBg = tester.widget<ColoredBox>(
+        find
+            .ancestor(of: find.text('14:19'), matching: find.byType(ColoredBox))
+            .first,
+      );
+      expect(nextBg.color, EasySubwayPalette.light.statusInfoSurface);
+
+      final pastBg = tester.widget<ColoredBox>(
+        find
+            .ancestor(of: find.text('14:15'), matching: find.byType(ColoredBox))
+            .first,
+      );
+      expect(pastBg.color, EasySubwayPalette.light.surface);
+    });
+  });
+
+  test('formatStationDirectionName은 다양한 인접역, 토큰, 괄호 부기명 조건에 따라 방면명을 정규화한다', () {
     // 1. Direct match with adjacent
     expect(
       formatStationDirectionName('제기동 방면', previousStation: '제기동'),
-      '제기동 방면',
+      '제기동 방향',
     );
-    expect(formatStationDirectionName('회기 방면', nextStation: '회기'), '회기 방면');
+    expect(formatStationDirectionName('회기 방면', nextStation: '회기'), '회기 방향');
 
     // 2. Generic tokens
-    expect(formatStationDirectionName('상행', previousStation: '제기동'), '제기동 방면');
+    expect(formatStationDirectionName('상행', previousStation: '제기동'), '제기동 방향');
     expect(
       formatStationDirectionName('내선순환', previousStation: '제기동'),
-      '제기동 방면',
+      '제기동 방향',
     );
-    expect(formatStationDirectionName('하행', nextStation: '회기'), '회기 방면');
-    expect(formatStationDirectionName('외선순환', nextStation: '회기'), '회기 방면');
+    expect(formatStationDirectionName('하행', nextStation: '회기'), '회기 방향');
+    expect(formatStationDirectionName('외선순환', nextStation: '회기'), '회기 방향');
 
     // 3. Direction index fallback
     expect(
@@ -744,28 +863,38 @@ void main() {
         previousStation: '제기동',
         directionIndex: 0,
       ),
-      '제기동 방면',
+      '제기동 방향',
     );
     expect(
       formatStationDirectionName('방면', nextStation: '회기', directionIndex: 1),
-      '회기 방면',
+      '회기 방향',
     );
 
     // 4. Terminal station
     expect(
       formatStationDirectionName('임의', previousStation: '제기동', nextStation: ''),
-      '제기동 방면',
+      '제기동 방향',
     );
     expect(
       formatStationDirectionName('임의', nextStation: '회기', previousStation: ''),
-      '회기 방면',
+      '회기 방향',
     );
 
-    // 5. Fallback
-    expect(formatStationDirectionName('미정 방면'), '미정 방면');
-    expect(formatStationDirectionName('미정'), '미정 방면');
-    expect(formatStationDirectionName('역삼 방면 (내선)'), '역삼 방면 (내선)');
-    expect(formatStationDirectionName('교대 방면 (외선)'), '교대 방면 (외선)');
+    // 5. Fallback & parenthetical sub-name stripping
+    expect(formatStationDirectionName('미정 방면'), '미정 방향');
+    expect(formatStationDirectionName('미정'), '미정 방향');
+    expect(formatStationDirectionName('총신대입구(이수) 방면'), '총신대입구 방향');
+    expect(formatStationDirectionName('총신대입구(이수)'), '총신대입구 방향');
+    expect(
+      formatStationDirectionName(
+        '역삼 방면',
+        previousStation: '총신대입구(이수)',
+        directionIndex: 0,
+      ),
+      '총신대입구 방향',
+    );
+    expect(formatStationDirectionName('역삼 방면 (내선)'), '역삼 방향 (내선)');
+    expect(formatStationDirectionName('교대 방면 (외선)'), '교대 방향 (외선)');
   });
 
   test('formatStationDirectionName은 비한국어 로케일에서 원천 방면 접미를 통과시키지 않고 번역한다', () {
@@ -803,7 +932,7 @@ void main() {
     expect(formatStationDirectionName('내선순환', l10n: en), 'To Inner loop');
     expect(formatStationDirectionName('외선순환', l10n: ja), '外回り方面');
     expect(formatStationDirectionName('외선순환', l10n: zh), '开往外圈方向');
-    expect(formatStationDirectionName('외선순환'), '외선순환 방면');
+    expect(formatStationDirectionName('외선순환'), '외선순환 방향');
     expect(formatStationDirectionName('상선', l10n: en), 'To Upbound');
     expect(formatStationDirectionName('하선', l10n: en), 'To Downbound');
     expect(formatStationDirectionName('방면 (내선)', l10n: en), 'To Inner loop');
@@ -1114,8 +1243,8 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
 
-      // 2. 닫기 버튼 탭
-      await tester.tap(find.byKey(const Key('stationTimetableCloseButton')));
+      // 2. 뒤로가기 버튼 탭
+      await tester.tap(find.byKey(const Key('stationTimetableBackButton')));
       await tester.pumpAndSettle();
 
       // 3. 다중 노선 ChoiceChip 탭
@@ -1680,7 +1809,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('소요산 방면'), findsOneWidget);
+      expect(find.text('소요산 방향'), findsOneWidget);
 
       // Now set error on line 2 and select line 2
       repo.lineErrors = {
@@ -1699,9 +1828,9 @@ void main() {
       await tester.tap(find.byKey(const Key('station-timetable-retry-button')));
       await tester.pumpAndSettle();
 
-      // Should reload line 2 (외선순환), NOT reset to line 1 (소요산 방면)
+      // Should reload line 2 (외선순환), NOT reset to line 1 (소요산 방향)
       expect(find.text('외선순환'), findsOneWidget);
-      expect(find.text('소요산 방면'), findsNothing);
+      expect(find.text('소요산 방향'), findsNothing);
     });
   });
 

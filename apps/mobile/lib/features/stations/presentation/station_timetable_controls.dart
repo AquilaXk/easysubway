@@ -11,60 +11,37 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     };
   }
 
-  /// 요일 탭과 필터 칩. 큰 글자에서 한 줄에 다 들어가지 않으면 필터 칩이 다음
-  /// 줄로 내려가 잘리지 않고 위쪽 선택 밑줄과도 간격을 둔다.
-  Widget _buildDayAndFilterBar() {
-    final l10n = context.l10n;
+  /// 요일 라디오(평일·토요일·공휴일)와 조건부 급행 체크박스 바.
+  /// 큰 글자 배율에서 한 줄에 다 들어가지 않으면 자연스럽게 다음 줄로 내린다.
+  Widget _buildDayAndFilterBar({required bool showExpressFilter}) {
+    final colors = EasySubwayPalette.of(context);
     return ColoredBox(
-      color: EasySubwayPalette.of(context).surface,
+      color: colors.scaffold,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: EasySubwaySpacing.sm,
-          runSpacing: EasySubwaySpacing.sm,
+          runSpacing: 0,
           children: [
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 2,
               children: [
                 for (final dayType in StationTimetableDayType.values)
-                  _buildDayTab(dayType),
+                  _buildDayRadio(dayType),
               ],
             ),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              children: [
-                _buildFilterCapsule(
-                  label: l10n.stationTimetableFilterFirstLast,
-                  semanticLabel: l10n.stationTimetableFilterFirstLastSemantics,
-                  isSelected: _filterFirstLast,
-                  onTap: () {
-                    _updateState(() {
-                      _filterFirstLast = !_filterFirstLast;
-                    });
-                  },
-                ),
-                _buildFilterCapsule(
-                  label: l10n.stationTimetableFilterExpress,
-                  semanticLabel: l10n.stationTimetableFilterExpressSemantics,
-                  isSelected: _filterExpress,
-                  onTap: () {
-                    _updateState(() {
-                      _filterExpress = !_filterExpress;
-                    });
-                  },
-                ),
-              ],
-            ),
+            if (showExpressFilter) _buildExpressCheckbox(),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildDayTab(StationTimetableDayType dayType) {
+  Widget _buildDayRadio(StationTimetableDayType dayType) {
+    final colors = EasySubwayPalette.of(context);
     final isSelected = _dayType == dayType;
     final label = _dayTypeLabel(dayType);
     void onTap() {
@@ -76,13 +53,15 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     }
 
     return Semantics(
+      inMutuallyExclusiveGroup: true,
       button: true,
       selected: isSelected,
       label: label,
       onTap: onTap,
       excludeSemantics: true,
-      child: InkWell(
+      child: GestureDetector(
         key: Key('stationTimetableDay-${dayType.name}'),
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -90,38 +69,41 @@ extension _StationTimetableControls on _StationTimetableScreenState {
             minHeight: EasySubwayTouchTarget.iconOnly,
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: IntrinsicWidth(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14, bottom: 8),
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: isSelected ? 16 : 15,
-                        fontWeight: isSelected
-                            ? EasySubwayFontWeight.emphasis
-                            : EasySubwayFontWeight.regular,
-                        color: isSelected
-                            ? EasySubwayPalette.of(context).primary
-                            : EasySubwayPalette.of(context).secondaryText,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 8,
+                  height: 8,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: isSelected ? colors.text : Colors.transparent,
+                      shape: CircleBorder(
+                        side: isSelected
+                            ? BorderSide.none
+                            : BorderSide(
+                                color: colors.secondaryText,
+                                width: 1.5,
+                              ),
                       ),
                     ),
                   ),
-                  SizedBox(
-                    height: 2.5,
-                    child: ColoredBox(
-                      color: isSelected
-                          ? EasySubwayPalette.of(context).primary
-                          : Colors.transparent,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: isSelected
+                          ? EasySubwayFontWeight.emphasis
+                          : EasySubwayFontWeight.regular,
+                      color: isSelected ? colors.text : colors.secondaryText,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -129,17 +111,21 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     );
   }
 
-  Widget _buildFilterCapsule({
-    required String label,
-    required String semanticLabel,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
+  Widget _buildExpressCheckbox() {
+    final colors = EasySubwayPalette.of(context);
+    final l10n = context.l10n;
+    final label = l10n.stationTimetableFilterExpress;
+    void onTap() {
+      _updateState(() {
+        _filterExpress = !_filterExpress;
+      });
+    }
+
     return Semantics(
       key: Key('stationTimetableFilter-$label'),
       button: true,
-      toggled: isSelected,
-      label: semanticLabel,
+      checked: _filterExpress,
+      label: l10n.stationTimetableFilterExpressSemantics,
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
@@ -150,60 +136,51 @@ extension _StationTimetableControls on _StationTimetableScreenState {
             minWidth: EasySubwayTouchTarget.iconOnly,
             minHeight: EasySubwayTouchTarget.iconOnly,
           ),
-          child: Center(
-            widthFactor: 1.0,
-            heightFactor: 1.0,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: isSelected
-                    ? EasySubwayPalette.of(context).surfaceBrandChrome
-                    : EasySubwayPalette.of(context).surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                  side: BorderSide(
-                    color: isSelected
-                        ? EasySubwayPalette.of(context).primary
-                        : EasySubwayPalette.of(context).line,
-                    width: 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 15,
+                  height: 15,
+                  decoration: BoxDecoration(
+                    color: _filterExpress ? colors.text : colors.surface,
+                    borderRadius: BorderRadius.circular(2),
+                    border: Border.all(
+                      color: _filterExpress
+                          ? colors.text
+                          : colors.secondaryText,
+                      width: 1.2,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: _filterExpress
+                      ? AppSvgIcon.tabler(
+                          'check',
+                          size: 11,
+                          color: colors.surface,
+                        )
+                      : null,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: _filterExpress
+                          ? EasySubwayFontWeight.emphasis
+                          : EasySubwayFontWeight.regular,
+                      color: _filterExpress
+                          ? colors.text
+                          : colors.secondaryText,
+                    ),
                   ),
                 ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: isSelected
-                        ? EasySubwayPalette.of(context).primary
-                        : EasySubwayPalette.of(context).secondaryText,
-                    fontSize: 13,
-                    fontWeight: isSelected
-                        ? EasySubwayFontWeight.emphasis
-                        : EasySubwayFontWeight.regular,
-                  ),
-                ),
-              ),
+              ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHourSelector(List<int> availableHours, List<int> renderedHours) {
-    return Container(
-      color: EasySubwayPalette.of(context).surface,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            for (final hour in availableHours)
-              _buildHourPill(hour, renderedHours),
-          ],
         ),
       ),
     );
@@ -222,124 +199,37 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     return _sortSubwayHours(set);
   }
 
-  Widget _buildHourPill(int hour, List<int> sortedDepHours) {
-    final isSelected = _selectedHour == hour;
-    final label = context.l10n.stationTimetableHourLabel(hour);
-    void onTap() => _scrollToHour(hour, sortedDepHours);
-    return Padding(
-      key: _hourPillKeys.putIfAbsent(hour, GlobalKey.new),
-      padding: const EdgeInsets.only(right: 8),
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        label: label,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: EasySubwayTouchTarget.iconOnly,
-              minHeight: EasySubwayTouchTarget.iconOnly,
-            ),
-            child: Center(
-              widthFactor: 1.0,
-              heightFactor: 1.0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? EasySubwayPalette.of(context).surfaceBrandChrome
-                      : EasySubwayPalette.of(context).surface,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isSelected
-                        ? EasySubwayPalette.of(context).primary
-                        : EasySubwayPalette.of(context).line,
-                    width: isSelected ? 1.2 : 1.0,
-                  ),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: isSelected
-                        ? EasySubwayPalette.of(context).primary
-                        : EasySubwayPalette.of(context).secondaryText,
-                    fontSize: 14,
-                    fontWeight: isSelected
-                        ? EasySubwayFontWeight.emphasis
-                        : EasySubwayFontWeight.regular,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 방면 칩과 종착역 라벨은 서로 겹치지 않는 48dp 높이를 각자 가져 두 줄이 96dp이다.
-  /// 이전 시각 높이(72dp)에는 들어가지 않으므로 위아래 여백은 두지 않고 그 높이를 그대로
-  /// 쓴다. 라벨은 선택지가 아니므로 방면 칩과 같은 기준선·중심 Y를 유지하도록 최소
-  /// 크기만 맞춘다.
+  /// 정적 방면 헤더. 탭 필터 없이 2열 균등 분할과 중앙 1px 구분선을 유지하며
+  /// 양쪽 열이 같은 글자 굵기·색을 쓴다.
   Widget _buildDirectionHeader({
     required List<StationTimetableDirection> directions,
   }) {
     if (directions.isEmpty) return const SizedBox.shrink();
+    final colors = EasySubwayPalette.of(context);
 
     if (directions.length == 1) {
-      final direction = directions.first;
-      final origIndex = _timetable?.directions.indexOf(direction) ?? 0;
-      return Container(
-        color: EasySubwayPalette.of(context).surfaceSubtle,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Center(
-          child: _buildDirectionTitleChip(
-            direction,
-            origIndex >= 0 ? origIndex : 0,
-          ),
-        ),
+      return ColoredBox(
+        color: colors.surface,
+        child: _buildDirectionHeaderCell(directions.first, 0),
       );
     }
 
-    final left = directions[0];
-    final right = directions[1];
-
-    return Container(
-      color: EasySubwayPalette.of(context).surfaceSubtle,
+    return ColoredBox(
+      color: colors.surface,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Center(child: _buildDirectionTitleChip(left, 0)),
-              ),
-            ),
-            VerticalDivider(
-              width: 1,
-              thickness: 1,
-              color: EasySubwayPalette.of(context).line,
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Center(child: _buildDirectionTitleChip(right, 1)),
-              ),
-            ),
+            Expanded(child: _buildDirectionHeaderCell(directions[0], 0)),
+            VerticalDivider(width: 1, thickness: 1, color: colors.line),
+            Expanded(child: _buildDirectionHeaderCell(directions[1], 1)),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildDirectionTitleChip(
+  Widget _buildDirectionHeaderCell(
     StationTimetableDirection direction,
     int index,
   ) {
@@ -347,11 +237,14 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     // 시간표 노선이 처음 열린 노선과 같을 때만 그 인접역 문맥을 보조 이름으로 쓰고,
     // 다른 노선에서는 해당 시간표가 준 노선별 방면 이름을 그대로 유지한다.
     final l10n = context.l10n;
+    final colors = EasySubwayPalette.of(context);
     final sameLineAsDetailNeighbors = _lineId == _initialLineId();
     final directionBase = direction.localizedDirectionBaseOf(l10n);
-    final rawDirectionBase = direction.name.endsWith('방면')
-        ? direction.name.substring(0, direction.name.length - 2).trim()
-        : direction.name.trim();
+    final trimmedName = direction.name.trim();
+    final rawDirectionBase =
+        (trimmedName.endsWith('방면') || trimmedName.endsWith('방향'))
+        ? trimmedName.substring(0, trimmedName.length - 2).trim()
+        : trimmedName;
     final displayName = formatStationDirectionName(
       direction.name,
       previousStation: sameLineAsDetailNeighbors
@@ -371,90 +264,21 @@ extension _StationTimetableControls on _StationTimetableScreenState {
       directionIndex: index,
       l10n: l10n,
     );
-    final isSelected =
-        _selectedDirectionFilter == direction.name ||
-        (_selectedDirectionFilter == null && _directionName == direction.name);
 
-    return Theme(
-      data: Theme.of(context).copyWith(
-        canvasColor: EasySubwayPalette.of(context).surfaceSubtle,
-        chipTheme: Theme.of(context).chipTheme.copyWith(
-          backgroundColor: EasySubwayPalette.of(context).surfaceSubtle,
-          selectedColor: EasySubwayPalette.of(context).surfaceSubtle,
-          surfaceTintColor: Colors.transparent,
+    return Container(
+      key: Key('stationTimetableDirection-${direction.name}'),
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      alignment: Alignment.center,
+      child: Text(
+        displayName,
+        textAlign: TextAlign.center,
+        softWrap: true,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: EasySubwayFontWeight.emphasis,
+          color: colors.text,
         ),
-      ),
-      child: ChoiceChip(
-        key: Key('stationTimetableDirection-${direction.name}'),
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        label: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: EasySubwayTouchTarget.iconOnly,
-            minHeight: EasySubwayTouchTarget.iconOnly,
-          ),
-          child: Align(
-            alignment: Alignment.center,
-            widthFactor: 1.0,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: EasySubwaySpacing.xs,
-                vertical: EasySubwaySpacing.sm,
-              ),
-              child: Builder(
-                builder: (labelContext) {
-                  // ChoiceChip(RawChip)은 label을 DefaultTextStyle(maxLines: 1,
-                  // softWrap: false, overflow: fade)로 감싼다. 줄 수 제한을
-                  // 풀어 긴 다국어 방면명이 잘리지 않고 자연 줄바꿈되게 한다.
-                  final parentStyle = DefaultTextStyle.of(labelContext);
-                  return DefaultTextStyle(
-                    style: parentStyle.style,
-                    textAlign: TextAlign.center,
-                    softWrap: true,
-                    overflow: TextOverflow.clip,
-                    textWidthBasis: parentStyle.textWidthBasis,
-                    textHeightBehavior: parentStyle.textHeightBehavior,
-                    child: Text(
-                      displayName,
-                      textAlign: TextAlign.center,
-                      softWrap: true,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: isSelected
-                            ? EasySubwayFontWeight.emphasis
-                            : EasySubwayFontWeight.regular,
-                        color: isSelected
-                            ? EasySubwayPalette.of(context).text
-                            : EasySubwayPalette.of(context).secondaryText,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-        selected: isSelected,
-        onSelected: (_) {
-          _updateState(() {
-            _directionName = direction.name;
-            _selectedDirectionFilter =
-                _selectedDirectionFilter == direction.name
-                ? null
-                : direction.name;
-          });
-        },
-        color: WidgetStatePropertyAll(
-          EasySubwayPalette.of(context).surfaceSubtle,
-        ),
-        backgroundColor: EasySubwayPalette.of(context).surfaceSubtle,
-        selectedColor: EasySubwayPalette.of(context).surfaceSubtle,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        pressElevation: 0,
-        side: BorderSide.none,
-        padding: EdgeInsets.zero,
-        labelPadding: EdgeInsets.zero,
-        showCheckmark: false,
       ),
     );
   }

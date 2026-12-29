@@ -588,6 +588,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get stationTimetableSundayHoliday => '日曜・祝日';
 
   @override
+  String stationTimetableDirectionToward(String station) {
+    return '$station方面';
+  }
+
+  @override
   String get weekdayShortMon => '月';
 
   @override

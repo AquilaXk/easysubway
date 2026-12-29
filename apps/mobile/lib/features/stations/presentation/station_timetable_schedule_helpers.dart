@@ -19,57 +19,13 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     return list;
   }
 
-  List<int> _buildAvailableHours(StationTimetable? timetable) {
-    const defaultHours = [
-      5,
-      6,
-      7,
-      8,
-      9,
-      10,
-      11,
-      12,
-      13,
-      14,
-      15,
-      16,
-      17,
-      18,
-      19,
-      20,
-      21,
-      22,
-      23,
-      24,
-    ];
-    final hours = <int>{...defaultHours};
-    if (timetable != null) {
-      for (final dir in timetable.directions) {
-        for (final dep in dir.departures) {
-          hours.add(_departureToHour(dep));
-        }
-      }
-    }
-    return _sortSubwayHours(hours);
-  }
-
-  void _scrollToHour(int targetHour, List<int> sortedHours) {
-    _updateState(() => _selectedHour = targetHour);
-    if (sortedHours.isEmpty) return;
-
-    final bestHour = targetHour;
-
-    final key = _hourKeys[bestHour];
-    if (key?.currentContext != null) {
-      unawaited(
-        Scrollable.ensureVisible(
-          key!.currentContext!,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          alignment: 0.0,
-        ),
-      );
-    }
+  bool _hasExpressDepartures(StationTimetable? timetable) {
+    if (timetable == null || !timetable.isAvailable) return false;
+    return timetable.directions.any(
+      (direction) => direction.departures.any(
+        (departure) => departure.isExpress || departure.isItxCheongchun,
+      ),
+    );
   }
 
   /// 첫 진입 시 스크롤할 시간대. 현재 시간대에 출발이 있으면 그대로 쓰고,
@@ -87,13 +43,6 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     if (!mounted) return;
     final currentHour = journeySeoulWallTime(effectiveNow).hour;
     final targetHour = _resolveInitialHour(currentHour, sortedHours);
-    if (targetHour != _selectedHour) {
-      _updateState(() => _selectedHour = targetHour);
-    }
-    final pillContext = _hourPillKeys[targetHour]?.currentContext;
-    if (pillContext != null) {
-      unawaited(Scrollable.ensureVisible(pillContext, alignment: 0.0));
-    }
     final hourContext = _hourKeys[targetHour]?.currentContext;
     if (hourContext != null) {
       unawaited(Scrollable.ensureVisible(hourContext, alignment: 0.0));
@@ -106,11 +55,7 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     var list = direction.departures;
 
     if (_filterExpress) {
-      list = list.where((dep) => dep.isExpress).toList();
-    }
-
-    if (_filterFirstLast && list.isNotEmpty) {
-      list = {list.first, list.last}.toList();
+      list = list.where((dep) => dep.isExpress || dep.isItxCheongchun).toList();
     }
 
     return list;
@@ -144,18 +89,6 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
 
     if (nextIndex == -1) return null;
     return direction.departures[nextIndex];
-  }
-
-  Set<StationTimetableDeparture> _findPastDepartures({
-    required StationTimetableDirection direction,
-    required bool isToday,
-    required DateTime effectiveNow,
-    required StationTimetableDeparture? nextDeparture,
-  }) {
-    if (!isToday || nextDeparture == null) return const {};
-    final nextIndex = direction.departures.indexOf(nextDeparture);
-    if (nextIndex <= 0) return const {};
-    return direction.departures.sublist(0, nextIndex).toSet();
   }
 
   String _formatDestinationLabel(
@@ -281,15 +214,19 @@ String formatStationDirectionName(
   final clean = rawName.trim();
   final prev = previousStation?.trim();
   final next = nextStation?.trim();
-  final prevDisplay = _displayStationName(previousStationDisplayName, prev);
-  final nextDisplay = _displayStationName(nextStationDisplayName, next);
+  final prevDisplay = _stripParentheticalSubName(
+    _displayStationName(previousStationDisplayName, prev),
+  );
+  final nextDisplay = _stripParentheticalSubName(
+    _displayStationName(nextStationDisplayName, next),
+  );
 
   // 1. Direct match with adjacent station names
   if (prev != null && prev.isNotEmpty && clean.contains(prev)) {
-    return labels.realtimeDirectionToward(prevDisplay ?? prev);
+    return labels.stationTimetableDirectionToward(prevDisplay ?? prev);
   }
   if (next != null && next.isNotEmpty && clean.contains(next)) {
-    return labels.realtimeDirectionToward(nextDisplay ?? next);
+    return labels.stationTimetableDirectionToward(nextDisplay ?? next);
   }
 
   // 2. Generic transit tokens (상행/상선/내선 vs 하행/하선/외선)
@@ -306,10 +243,10 @@ String formatStationDirectionName(
       clean.contains('외선순환');
 
   if (isUpboundToken && prev != null && prev.isNotEmpty) {
-    return labels.realtimeDirectionToward(prevDisplay ?? prev);
+    return labels.stationTimetableDirectionToward(prevDisplay ?? prev);
   }
   if (isDownboundToken && next != null && next.isNotEmpty) {
-    return labels.realtimeDirectionToward(nextDisplay ?? next);
+    return labels.stationTimetableDirectionToward(nextDisplay ?? next);
   }
 
   // 3. Fallback based on 2-column index (0 = Upbound / Previous, 1 = Downbound / Next)
@@ -317,13 +254,13 @@ String formatStationDirectionName(
       prev != null &&
       prev.isNotEmpty &&
       !isDownboundToken) {
-    return labels.realtimeDirectionToward(prevDisplay ?? prev);
+    return labels.stationTimetableDirectionToward(prevDisplay ?? prev);
   }
   if (directionIndex == 1 &&
       next != null &&
       next.isNotEmpty &&
       !isUpboundToken) {
-    return labels.realtimeDirectionToward(nextDisplay ?? next);
+    return labels.stationTimetableDirectionToward(nextDisplay ?? next);
   }
 
   // 4. Terminal stations where only one neighbor station exists
@@ -331,13 +268,13 @@ String formatStationDirectionName(
       prev.isNotEmpty &&
       (next == null || next.isEmpty) &&
       !isDownboundToken) {
-    return labels.realtimeDirectionToward(prevDisplay ?? prev);
+    return labels.stationTimetableDirectionToward(prevDisplay ?? prev);
   }
   if (next != null &&
       next.isNotEmpty &&
       (prev == null || prev.isEmpty) &&
       !isUpboundToken) {
-    return labels.realtimeDirectionToward(nextDisplay ?? next);
+    return labels.stationTimetableDirectionToward(nextDisplay ?? next);
   }
 
   if (clean.isEmpty) {
@@ -348,10 +285,13 @@ String formatStationDirectionName(
   if (base.isEmpty) {
     return '';
   }
-  final localizedBase =
-      _displayStationName(fallbackStationDisplayName, base) ?? base;
-  final toward = labels.realtimeDirectionToward(
-    _localizeDirectionToken(localizedBase, labels),
+  final resolvedBase =
+      _stripParentheticalSubName(
+        _displayStationName(fallbackStationDisplayName, base),
+      ) ??
+      base;
+  final toward = labels.stationTimetableDirectionToward(
+    _localizeDirectionToken(resolvedBase, labels),
   );
   if (qualifier != null) {
     return '$toward (${_localizeDirectionToken(qualifier, labels)})';
@@ -372,7 +312,8 @@ const _timetableDirectionTokens = {
 };
 
 final _directionQualifierPattern = RegExp(r'^(.*?)(?:\s*\(([^()]+)\))?$');
-final _towardTokenPattern = RegExp(r'\s*방면\s*');
+final _towardTokenPattern = RegExp(r'\s*(?:방면|방향)\s*');
+final _parentheticalSubNamePattern = RegExp(r'\s*(?:\([^()]*\)|（[^（）]*）)');
 
 ({String base, String? qualifier}) _parseDirectionParts(String raw) {
   final trimmed = raw.trim();
@@ -387,13 +328,31 @@ final _towardTokenPattern = RegExp(r'\s*방면\s*');
       ?.group(2)
       ?.replaceAll(_towardTokenPattern, ' ')
       .trim();
-  final qualifier = (rawQualifier != null && rawQualifier.isNotEmpty)
+  final qualifier =
+      (rawQualifier != null &&
+          rawQualifier.isNotEmpty &&
+          _timetableDirectionTokens.contains(rawQualifier))
       ? rawQualifier
       : null;
   if (head.isEmpty && qualifier != null) {
     return (base: qualifier, qualifier: null);
   }
   return (base: head, qualifier: qualifier);
+}
+
+/// 역명에서 괄호 부기명(예: `총신대입구(이수)` → `총신대입구`,
+/// `Seoul Nat'l Univ. of Education(Court & Prosecutors’ Office)` →
+/// `Seoul Nat'l Univ. of Education`)을 제외한다.
+String? _stripParentheticalSubName(String? name) {
+  if (name == null) {
+    return null;
+  }
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) {
+    return trimmed;
+  }
+  final stripped = trimmed.replaceAll(_parentheticalSubNamePattern, '').trim();
+  return stripped.isEmpty ? trimmed : stripped;
 }
 
 String _formatBoundDestinationLabel(String raw, AppLocalizations l10n) {

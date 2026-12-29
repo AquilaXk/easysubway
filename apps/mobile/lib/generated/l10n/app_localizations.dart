@@ -1110,6 +1110,12 @@ abstract class AppLocalizations {
   /// **'공휴일'**
   String get stationTimetableSundayHoliday;
 
+  /// No description provided for @stationTimetableDirectionToward.
+  ///
+  /// In ko, this message translates to:
+  /// **'{station} 방향'**
+  String stationTimetableDirectionToward(String station);
+
   /// No description provided for @weekdayShortMon.
   ///
   /// In ko, this message translates to:

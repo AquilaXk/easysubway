@@ -588,6 +588,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get stationTimetableSundayHoliday => '공휴일';
 
   @override
+  String stationTimetableDirectionToward(String station) {
+    return '$station 방향';
+  }
+
+  @override
   String get weekdayShortMon => '월';
 
   @override

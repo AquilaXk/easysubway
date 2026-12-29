@@ -140,8 +140,8 @@ void main() {
               find.byKey(const Key('servicePatternExpressBadge')),
               findsOneWidget,
             );
-            expect(find.text(expectedItx), findsNWidgets(2));
-            expect(find.text(expectedExpress), findsWidgets);
+            expect(find.text('($expectedItx)'), findsNWidgets(2));
+            expect(find.text('($expectedExpress)'), findsOneWidget);
 
             final localDep = _mixedTimetable().directions[0].departures[0];
             final expressDep = _mixedTimetable().directions[0].departures[1];
@@ -222,7 +222,7 @@ void main() {
         find.byKey(const Key('servicePatternItxCheongchunBadge')),
         findsNWidgets(2),
       );
-      expect(find.text('ITX-Cheongchun'), findsNWidgets(2));
+      expect(find.text('(ITX-Cheongchun)'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     });
   });
