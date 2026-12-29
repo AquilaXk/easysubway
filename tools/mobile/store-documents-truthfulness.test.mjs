@@ -155,3 +155,22 @@ test('Data safety 필수·선택·삭제 값이 인벤토리, 계약, 제출 문
     );
   }
 });
+
+test('스토어 개인정보 인벤토리와 제출 선언은 폐기된 Route V2 식별자 대신 Journey V3 명칭을 쓴다', async () => {
+  const inventoryRaw = await readFile('apps/mobile/release/store-privacy-inventory.json', 'utf8');
+  assert.doesNotMatch(inventoryRaw, /routeV2|route_v2|\bRoute\s+V2\b/i, 'store-privacy-inventory.json has stale Route V2 reference');
+
+  const inventory = JSON.parse(inventoryRaw);
+  assert.equal(inventory.googlePlayDataSafetyPolicy.journeyV3StoredDataIsEphemeral, false);
+  assert.ok(inventory.edgeGatewayRateLimit, 'edgeGatewayRateLimit must exist');
+  const ids = new Set(inventory.dataTypes.map((entry) => entry.id));
+  assert.equal(ids.has('edge_gateway_abuse_rate_limit_state'), true);
+  assert.equal(ids.has('journey_v3_session_integrity'), true);
+
+  const content = await readJson('apps/mobile/release/play-store-submission-content.json');
+  assert.equal('routeV2Itx' in content.dataSafetyDeclarations, false);
+  assert.ok(content.dataSafetyDeclarations.journeyV3Session, 'journeyV3Session declaration must exist');
+  for (const key of Object.keys(content.dataSafetyDeclarations)) {
+    assert.doesNotMatch(key, /routeV2|route_v2/i, `stale Route V2 key in dataSafetyDeclarations: ${key}`);
+  }
+});

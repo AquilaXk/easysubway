@@ -43,7 +43,7 @@ const DEFAULT_ROOT = join(HERE, '..', '..');
 // 상태 요약 voice 신호. 이 중 하나라도 포함한 리터럴만 인벤토리 후보다.
 const SIGNAL = /확인하고 있어요|확인 중|불러오는 중|조회 중|준비\s?중|미확인/;
 
-// route_search.dart 등 일부 소스에 섞인 NUL 바이트 제거용. 정규식 리터럴에
+// 일부 Dart 소스에 섞인 NUL 바이트 제거용. 정규식 리터럴에
 // 제어문자 코드포인트를 직접 담지 않도록 String.fromCharCode로 만든다.
 const NUL_CHARACTER = String.fromCharCode(0);
 
@@ -357,7 +357,7 @@ export function buildInventory(root = DEFAULT_ROOT) {
   const files = listDartFiles(libDir, []);
   const entries = [];
   for (const file of files) {
-    // NUL 바이트가 섞인 소스도 있어(route_search.dart) 제거 후 읽는다. 정규식에
+    // NUL 바이트가 섞인 소스도 있어 제거 후 읽는다. 정규식에
     // 제어문자를 담지 않도록 String.fromCharCode로 문자를 만들어 전역 치환한다.
     const content = readFileSync(file, 'utf8').replaceAll(NUL_CHARACTER, '');
     const relFile = relative(root, file).split(sep).join('/');

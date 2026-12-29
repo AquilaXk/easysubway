@@ -110,7 +110,7 @@ test('allowlist에 없는 새 확인하고 있어요 계열도 review로 떨어�
 
 test("'준비 중'은 #2078 out-of-scope로 소유권만 표시한다", () => {
   withFixture(
-    { 'route_search.dart': "const p = '실시간 도착정보 준비 중';\n" },
+    { 'journey_search_screen.dart': "const p = '실시간 도착정보 준비 중';\n" },
     (report) => {
       const e = entryFor(report, '실시간 도착정보 준비 중');
       assert.equal(e.owner, '#2078');

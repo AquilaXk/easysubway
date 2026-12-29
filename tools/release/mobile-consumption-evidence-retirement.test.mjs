@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -39,6 +40,35 @@ const FORBIDDEN_REQUEST_FIELDS = [
 const FORBIDDEN_CHECKLIST_PATTERNS = [
   /\bRoute\s+V2\b/i,
   /route-v2-contract-report/i,
+];
+
+const RESIDUAL_ROUTE_V2_GUARD_TARGETS = [
+  [
+    "apps/mobile/release/store-privacy-inventory.json",
+    [/routeV2/i, /route_v2/i, /\bRoute\s+V2\b/i],
+  ],
+  [
+    ".github/workflows/release-artifacts.yml",
+    [/EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED/],
+  ],
+  [
+    "tools/ops/post-deploy-smoke-contract.json",
+    [/acceptedStatusesByIngress/, /expectedJsonFieldsByIngress/],
+  ],
+  [
+    "tools/ops/post-deploy-smoke.mjs",
+    [/routeV2IngressEnabled/],
+  ],
+  [
+    "tools/ops/verify-production-timetable-snapshot.sh",
+    [
+      /route_v2_sessions/,
+      /route_v2_states/,
+      /EASYSUBWAY_ROUTE_V2_ORIGIN_SECRET/,
+      /\/api\/v2\/routes\/search/,
+      /route V2 timetable cache/i,
+    ],
+  ],
 ];
 
 const E1_NETWORK_MAP_SOURCES = [
@@ -239,6 +269,30 @@ function assertJourneyV3E9Evidence(rootDir) {
   assertDartTestsDeclared(rootDir, E9_TEST_FILE, E9_TEST_NAMES);
 }
 
+function assertNoResidualRouteV2References(rootDir) {
+  for (const [relativePath, patterns] of RESIDUAL_ROUTE_V2_GUARD_TARGETS) {
+    assertRequiredFileExists(rootDir, relativePath);
+    const content = readFrom(rootDir, relativePath);
+    for (const pattern of patterns) {
+      assert.equal(
+        pattern.test(content),
+        false,
+        `${relativePath} references retired Route V2 pattern ${pattern.source}`,
+      );
+    }
+  }
+
+  const submissionPath = "apps/mobile/release/play-store-submission-content.json";
+  assertRequiredFileExists(rootDir, submissionPath);
+  const submission = JSON.parse(readFrom(rootDir, submissionPath));
+  const declarations = submission?.dataSafetyDeclarations ?? {};
+  assert.equal("routeV2Itx" in declarations, false, `${submissionPath} references retired dataSafetyDeclarations.routeV2Itx`);
+  assert.ok(declarations.journeyV3Session, `${submissionPath} must declare dataSafetyDeclarations.journeyV3Session`);
+  for (const key of Object.keys(declarations)) {
+    assert.equal(/routeV2|route_v2/i.test(key), false, `${submissionPath} has retired dataSafetyDeclarations key ${key}`);
+  }
+}
+
 function withTempFixture(files, callback) {
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), "mobile-evidence-guard-"));
   try {
@@ -261,6 +315,44 @@ function writeFixtureFile(rootDir, relativePath, content) {
 
 test("폐기한 모바일 소비 증거 생산기와 route 통합 판정 생산기는 되살아나지 않는다", () => {
   assertRetiredMobileEvidence(repoRoot);
+});
+
+test("정합된 스토어·릴리스·운영 파일에 폐기된 Route V2 참조가 재유입되지 않는다", () => {
+  assertNoResidualRouteV2References(repoRoot);
+});
+
+test("validate-release-dart-defines.sh는 폐기된 Route V2 플래그를 거부하고 Journey V3 Play Integrity 번호를 검증한다", () => {
+  const scriptPath = path.join(repoRoot, "tools/mobile/validate-release-dart-defines.sh");
+  const baseDefines = [
+    "--dart-define=EASYSUBWAY_API_BASE_URL=https://easysubway-api.aquilaxk.site",
+    "--dart-define=EASYSUBWAY_KAKAO_MAP_NATIVE_APP_KEY=ci-preflight",
+  ];
+
+  const preflight = spawnSync("bash", [scriptPath, ...baseDefines], { encoding: "utf8" });
+  assert.equal(preflight.status, 0, preflight.stderr);
+
+  const withIntegrity = spawnSync(
+    "bash",
+    [scriptPath, ...baseDefines, "--dart-define=EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=123456789012"],
+    { encoding: "utf8" },
+  );
+  assert.equal(withIntegrity.status, 0, withIntegrity.stderr);
+
+  const emptyIntegrity = spawnSync(
+    "bash",
+    [scriptPath, ...baseDefines, "--dart-define=EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER="],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(emptyIntegrity.status, 0);
+  assert.match(emptyIntegrity.stderr, /EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER must be a positive integer/);
+
+  const retiredFlag = spawnSync(
+    "bash",
+    [scriptPath, ...baseDefines, "--dart-define=EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED=true"],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(retiredFlag.status, 0);
+  assert.match(retiredFlag.stderr, /EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED is retired/);
 });
 
 test("현행 노선도 소스와 위젯 테스트가 E1 근거를 유지한다", () => {
@@ -522,5 +614,67 @@ test("폐기 가드는 폐기 생산기 부활과 삭제된 route_search 참조 
     assert.throws(() => assertRetiredMobileEvidence(tmpDir), /RELEASE_CHECKLIST\.md references retired pattern/);
     rmSync(path.join(tmpDir, "RELEASE_CHECKLIST.md"));
     assert.throws(() => assertRetiredMobileEvidence(tmpDir), /RELEASE_CHECKLIST\.md must exist/);
+  });
+});
+
+test("잔여 Route V2 재유입 가드는 스토어·릴리스·운영 파일의 파일 누락과 폐기 패턴을 fail-closed로 거부한다", () => {
+  const validFiles = {
+    "apps/mobile/release/store-privacy-inventory.json": JSON.stringify({
+      googlePlayDataSafetyPolicy: { journeyV3StoredDataIsEphemeral: false },
+      edgeGatewayRateLimit: {},
+      dataTypes: [{ id: "edge_gateway_abuse_rate_limit_state" }, { id: "journey_v3_session_integrity" }],
+    }),
+    "apps/mobile/release/play-store-submission-content.json": JSON.stringify({
+      dataSafetyDeclarations: { journeyV3Session: { optionalUserTriggered: true } },
+    }),
+    ".github/workflows/release-artifacts.yml": "run: flutter build appbundle --release\n",
+    "tools/ops/post-deploy-smoke-contract.json": JSON.stringify({ axes: { routeApiClosure: { endpoints: [] } } }),
+    "tools/ops/post-deploy-smoke.mjs": "export const smoke = true;\n",
+    "tools/ops/verify-production-timetable-snapshot.sh": "#!/usr/bin/env bash\nexit 0\n",
+  };
+
+  withTempFixture(validFiles, (tmpDir) => {
+    assert.doesNotThrow(() => assertNoResidualRouteV2References(tmpDir));
+
+    writeFixtureFile(
+      tmpDir,
+      "apps/mobile/release/store-privacy-inventory.json",
+      JSON.stringify({ routeV2GatewayRateLimit: {} }),
+    );
+    assert.throws(() => assertNoResidualRouteV2References(tmpDir), /store-privacy-inventory\.json references retired Route V2/);
+    writeFixtureFile(tmpDir, "apps/mobile/release/store-privacy-inventory.json", validFiles["apps/mobile/release/store-privacy-inventory.json"]);
+
+    writeFixtureFile(
+      tmpDir,
+      "apps/mobile/release/play-store-submission-content.json",
+      JSON.stringify({ dataSafetyDeclarations: { routeV2Itx: {} } }),
+    );
+    assert.throws(() => assertNoResidualRouteV2References(tmpDir), /dataSafetyDeclarations\.routeV2Itx/);
+    writeFixtureFile(tmpDir, "apps/mobile/release/play-store-submission-content.json", validFiles["apps/mobile/release/play-store-submission-content.json"]);
+
+    writeFixtureFile(
+      tmpDir,
+      ".github/workflows/release-artifacts.yml",
+      "--dart-define=EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED=true\n",
+    );
+    assert.throws(() => assertNoResidualRouteV2References(tmpDir), /release-artifacts\.yml references retired Route V2/);
+    writeFixtureFile(tmpDir, ".github/workflows/release-artifacts.yml", validFiles[".github/workflows/release-artifacts.yml"]);
+
+    writeFixtureFile(
+      tmpDir,
+      "tools/ops/post-deploy-smoke.mjs",
+      "const routeV2IngressEnabled = true;\n",
+    );
+    assert.throws(() => assertNoResidualRouteV2References(tmpDir), /post-deploy-smoke\.mjs references retired Route V2/);
+    writeFixtureFile(tmpDir, "tools/ops/post-deploy-smoke.mjs", validFiles["tools/ops/post-deploy-smoke.mjs"]);
+
+    writeFixtureFile(
+      tmpDir,
+      "tools/ops/verify-production-timetable-snapshot.sh",
+      "DELETE FROM route_v2_sessions;\n",
+    );
+    assert.throws(() => assertNoResidualRouteV2References(tmpDir), /verify-production-timetable-snapshot\.sh references retired Route V2/);
+    rmSync(path.join(tmpDir, "tools/ops/verify-production-timetable-snapshot.sh"));
+    assert.throws(() => assertNoResidualRouteV2References(tmpDir), /verify-production-timetable-snapshot\.sh must exist/);
   });
 });

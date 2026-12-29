@@ -3,7 +3,6 @@ set -euo pipefail
 
 api_base_url=""
 api_base_url_seen=false
-route_v2_online_enabled=false
 play_integrity_cloud_project_number=""
 play_integrity_cloud_project_number_seen=false
 kakao_map_native_app_key=""
@@ -15,6 +14,10 @@ for arg in "$@"; do
       printf 'EASYSUBWAY_DEMO_HOME_DATA is not allowed in release.\n' >&2
       exit 1
       ;;
+    --dart-define=EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED=*)
+      printf 'EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED is retired; Journey V3 is the sole routing transport.\n' >&2
+      exit 1
+      ;;
     --dart-define=EASYSUBWAY_API_BASE_URL=*)
       if [[ "${api_base_url_seen}" == "true" ]]; then
         printf 'EASYSUBWAY_API_BASE_URL must be defined exactly once.\n' >&2
@@ -22,9 +25,6 @@ for arg in "$@"; do
       fi
       api_base_url_seen=true
       api_base_url="${arg#--dart-define=EASYSUBWAY_API_BASE_URL=}"
-      ;;
-    --dart-define=EASYSUBWAY_ROUTE_V2_ONLINE_FIRST_ENABLED=true)
-      route_v2_online_enabled=true
       ;;
     --dart-define=EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=*)
       if [[ "${play_integrity_cloud_project_number_seen}" == "true" ]]; then
@@ -45,9 +45,9 @@ for arg in "$@"; do
   esac
 done
 
-if [[ "${route_v2_online_enabled}" == "true" &&
+if [[ "${play_integrity_cloud_project_number_seen}" == "true" &&
   ! "${play_integrity_cloud_project_number}" =~ ^[1-9][0-9]*$ ]]; then
-  printf 'EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER must be a positive integer when Route V2 online transport is enabled.\n' >&2
+  printf 'EASYSUBWAY_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER must be a positive integer for Journey V3 Play Integrity attestation.\n' >&2
   exit 1
 fi
 

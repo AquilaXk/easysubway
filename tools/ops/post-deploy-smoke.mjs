@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Post-deploy smoke: verifies the deployed backend and the independent datapack
-// URL after a deploy (issue #1688). The route axis proves that production route
-// v1/refresh stay closed and Route V2 matches the deployed ingress toggle; it
-// must never retry an observed 2xx or mismatched ingress status into a later PASS.
+// URL after a deploy (issue #1688). The route axis proves that retired Route
+// V1/V2 endpoints stay closed (403/404) and live Journey V3 endpoints fail
+// closed on invalid attestation or missing bearer sessions; it must never retry
+// an observed 2xx or mismatched status into a later PASS.
 //
 // Design constraints (see issue #1688):
 // - The datapack axis is a DIFFERENT failure domain than the backend deploy; the
@@ -82,7 +83,7 @@ async function checkHealth(baseUrl, axis, timeoutMs) {
   }
 }
 
-async function checkRouteApiClosure(baseUrl, axis, timeoutMs, routeV2IngressEnabled) {
+async function checkRouteApiClosure(baseUrl, axis, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   for (const endpoint of axis.endpoints) {
     const context = `${endpoint.method} ${endpoint.path}`;
@@ -100,13 +101,11 @@ async function checkRouteApiClosure(baseUrl, axis, timeoutMs, routeV2IngressEnab
     } catch (error) {
       throw new Error(`${context} check failed: ${error.message}`, { cause: error });
     }
-    const acceptedStatuses = endpoint.acceptedStatusesByIngress?.[String(routeV2IngressEnabled)]
-      ?? endpoint.acceptedStatuses
-      ?? axis.acceptedStatuses;
+    const acceptedStatuses = endpoint.acceptedStatuses ?? axis.acceptedStatuses;
     if (!acceptedStatuses.includes(status)) {
       throw new Error(`${context} returned HTTP ${status}`);
     }
-    const expectedJsonFields = endpoint.expectedJsonFieldsByIngress?.[String(routeV2IngressEnabled)];
+    const expectedJsonFields = endpoint.expectedJsonFields;
     if (expectedJsonFields) {
       const body = parseJson(text, context);
       for (const [field, expected] of Object.entries(expectedJsonFields)) {
@@ -290,11 +289,9 @@ async function main() {
   const args = process.argv.slice(2);
   const baseUrl = argValue(args, "--base-url");
   if (!baseUrl) throw new Error("--base-url is required");
-  const routeV2IngressEnabledRaw = argValue(args, "--route-v2-ingress-enabled");
-  if (routeV2IngressEnabledRaw !== "true" && routeV2IngressEnabledRaw !== "false") {
-    throw new Error("--route-v2-ingress-enabled must be true or false");
+  if (args.some((arg) => arg === "--route-v2-ingress-enabled" || arg.startsWith("--route-v2-ingress-enabled="))) {
+    throw new Error("--route-v2-ingress-enabled is retired; legacy Route V2 endpoints must stay closed and Journey V3 fail-closed checks are always active");
   }
-  const routeV2IngressEnabled = routeV2IngressEnabledRaw === "true";
 
   const contractPath = argValue(args, "--contract", DEFAULT_CONTRACT);
   const contract = JSON.parse(await readFile(contractPath, "utf8"));
@@ -315,7 +312,7 @@ async function main() {
   }, globalDeadline));
   axes.push(await runAxisOnce(
     routeApiClosure,
-    (t) => checkRouteApiClosure(baseUrl, routeApiClosure, t, routeV2IngressEnabled),
+    (t) => checkRouteApiClosure(baseUrl, routeApiClosure, t),
     Math.min(10000, Math.max(2000, budgetMs * 0.2)),
     globalDeadline,
   ));
@@ -356,7 +353,6 @@ async function main() {
     generatedAt: new Date().toISOString(),
     baseUrl,
     datapackBaseUrl: datapackBaseUrl || null,
-    routeV2IngressEnabled,
     overall: axes.some((axis) => axis.result === "FAIL") ? "FAIL" : "PASS",
     axes,
   };

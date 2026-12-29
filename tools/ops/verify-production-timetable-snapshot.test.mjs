@@ -203,3 +203,16 @@ test("verify-production-timetable-snapshot.sh mounts PostgreSQL 18 clone volume 
   assert.match(scriptContent, /-v "\$\{volume\}:\/var\/lib\/postgresql"/u);
   assert.doesNotMatch(scriptContent, /\/var\/lib\/postgresql\/data\b/u);
 });
+
+test("verify-production-timetable-snapshot.sh does not reference retired Route V2 tables, secrets, or endpoints", () => {
+  const scriptContent = readFileSync(SCRIPT, "utf8");
+  for (const forbidden of [
+    /route_v2_sessions/u,
+    /route_v2_states/u,
+    /EASYSUBWAY_ROUTE_V2_ORIGIN_SECRET/u,
+    /\/api\/v2\/routes\/search/u,
+    /route V2 timetable cache/u,
+  ]) {
+    assert.doesNotMatch(scriptContent, forbidden, `retired Route V2 pattern found: ${forbidden}`);
+  }
+});

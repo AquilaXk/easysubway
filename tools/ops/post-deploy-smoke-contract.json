@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "gate": "post-deploy-smoke",
   "issue": 1688,
-  "descriptionKo": "매 백엔드 배포 직후 핵심 6축이 배포 URL에서 실제 동작하는지 확인하는 경량 스모크 계약. 경로검색 공개 API는 production에서 폐쇄 상태를 검증한다.",
+  "descriptionKo": "매 백엔드 배포 직후 핵심 6축이 배포 URL에서 실제 동작하는지 확인하는 경량 스모크 계약. 폐기된 Route V1/V2 경로는 폐쇄 상태를, 현행 Journey V3 경로는 인증·무결성 fail-closed 응답을 검증한다.",
   "axes": {
     "liveness": {
       "id": "liveness",
@@ -22,7 +22,7 @@
     },
     "routeApiClosure": {
       "id": "route-api-closure",
-      "titleKo": "경로검색 공개 API 폐쇄",
+      "titleKo": "폐기 경로 API 폐쇄 및 Journey V3 인증 경계",
       "deploymentAttributed": true,
       "acceptedStatuses": [403, 404],
       "endpoints": [
@@ -38,16 +38,6 @@
         {
           "method": "POST",
           "path": "/api/v2/routes/session",
-          "acceptedStatusesByIngress": {
-            "true": [403],
-            "false": [403, 404]
-          },
-          "expectedJsonFieldsByIngress": {
-            "true": {
-              "success": false,
-              "code": "ROUTE_SESSION_ATTESTATION_REJECTED"
-            }
-          },
           "request": {
             "integrityToken": "deployment-smoke-invalid-integrity-token",
             "clientNonce": "AAAAAAAAAAAAAAAAAAAAAA"
@@ -56,10 +46,6 @@
         {
           "method": "POST",
           "path": "/api/v2/routes/search",
-          "acceptedStatusesByIngress": {
-            "true": [401],
-            "false": [403, 404]
-          },
           "request": {
             "originStationId": "closure-probe",
             "destinationStationId": "closure-probe",
@@ -75,6 +61,50 @@
           "method": "POST",
           "path": "/api/v2/routes/closure-probe/refresh",
           "request": {}
+        },
+        {
+          "method": "POST",
+          "path": "/api/v3/journeys/session",
+          "acceptedStatuses": [403],
+          "expectedJsonFields": {
+            "contractVersion": "JOURNEY_ERROR_V1",
+            "code": "ROUTE_SESSION_ATTESTATION_REJECTED",
+            "retryable": false
+          },
+          "request": {
+            "integrityToken": "deployment-smoke-invalid-integrity-token",
+            "clientNonce": "AAAAAAAAAAAAAAAAAAAAAA"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v3/journeys/search",
+          "acceptedStatuses": [401],
+          "expectedJsonFields": {
+            "contractVersion": "JOURNEY_ERROR_V1",
+            "code": "ROUTE_SESSION_REQUIRED",
+            "retryable": false
+          },
+          "request": {
+            "requestId": "01J00000000000000000000000",
+            "originStationId": "closure-probe",
+            "destinationStationId": "closure-probe"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v3/journeys/profile",
+          "acceptedStatuses": [401],
+          "expectedJsonFields": {
+            "contractVersion": "JOURNEY_ERROR_V1",
+            "code": "ROUTE_SESSION_REQUIRED",
+            "retryable": false
+          },
+          "request": {
+            "requestId": "01J00000000000000000000000",
+            "originStationId": "closure-probe",
+            "destinationStationId": "closure-probe"
+          }
         }
       ]
     },

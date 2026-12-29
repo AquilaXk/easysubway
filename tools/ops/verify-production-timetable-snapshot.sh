@@ -158,39 +158,14 @@ done
 run_id="${GITHUB_RUN_ID:-$$}"
 run_attempt="${GITHUB_RUN_ATTEMPT:-1}"
 [[ "${run_id}" =~ ^[0-9]+$ && "${run_attempt}" =~ ^[0-9]+$ ]] || { echo 'run identity is invalid' >&2; exit 2; }
-session_tokens=()
-session_hashes=()
-for _ in 1 2; do
-	session_token="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
-	[[ "${session_token}" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo 'session token is invalid' >&2; exit 1; }
-	if command -v sha256sum >/dev/null 2>&1; then
-		session_hash="$(printf '%s' "${session_token}" | sha256sum | cut -d ' ' -f 1)"
-	else
-		session_hash="$(printf '%s' "${session_token}" | shasum -a 256 | cut -d ' ' -f 1)"
-	fi
-	[[ "${session_hash}" =~ ^[0-9a-f]{64}$ ]] || { echo 'session hash is invalid' >&2; exit 1; }
-	session_tokens+=("${session_token}")
-	session_hashes+=("${session_hash}")
-done
-[[ "${session_hashes[0]}" != "${session_hashes[1]}" ]] || { echo 'session hashes must be unique' >&2; exit 1; }
-unset session_token session_hash
 
 work_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/issue-2145-evidence.XXXXXX")"
 network="easysubway-2145-${run_id}-${run_attempt}"
 volume="${network}"
 clone_db="${network}-db"
 candidate_app="${network}-candidate"
-cache_app="${network}-cache"
-sessions_created=false
-route_state_ids=()
 cleanup() {
-	if [[ "${sessions_created}" == true ]]; then
-		production_psql "DELETE FROM route_v2_sessions WHERE token_sha256 IN ('${session_hashes[0]}', '${session_hashes[1]}');" >/dev/null 2>&1 || true
-	fi
-	for route_state_id in "${route_state_ids[@]}"; do
-		production_psql "DELETE FROM route_v2_states WHERE route_state_id = '${route_state_id}';" >/dev/null 2>&1 || true
-	done
-	docker rm -f "${cache_app}" "${candidate_app}" "${clone_db}" >/dev/null 2>&1 || true
+	docker rm -f "${candidate_app}" "${clone_db}" >/dev/null 2>&1 || true
 	docker volume rm "${volume}" >/dev/null 2>&1 || true
 	docker network rm "${network}" >/dev/null 2>&1 || true
 	rm -rf "${work_dir}"
@@ -233,94 +208,6 @@ run_backend_clone() (
 	(( ${#backend_env_args[@]} > 0 )) || { echo 'backend environment is empty' >&2; exit 1; }
 	"${timeout_cli}" "${timeout_seconds}" "${docker_cli}" run "${backend_env_args[@]}" "$@"
 )
-production_network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' easysubway-backend | head -n 1)"
-[[ "${production_network}" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo 'production Docker network is invalid' >&2; exit 1; }
-
-run_backend_clone 30 -d --name "${cache_app}" --network "${production_network}" \
-	--cpus 1 --memory 1g --memory-swap 1g --pids-limit 256 \
-	--publish 127.0.0.1::8080 \
-	-e EASYSUBWAY_SCHEDULING_ENABLED=false \
-	-e EASYSUBWAY_PUSH_EXTERNAL_ENABLED=false \
-	-e EASYSUBWAY_PUSH_DELIVERY_ENABLED=false \
-	"${backend_image}" >/dev/null
-cache_binding="$(docker port "${cache_app}" 8080/tcp)"
-[[ "${cache_binding}" =~ ^127\.0\.0\.1:[0-9]+$ ]] || { echo 'controlled cache application port binding is invalid' >&2; exit 1; }
-cache_base_url="http://${cache_binding}" # NOSONAR -- 로컬 루프백(127.0.0.1) 컨테이너 전용 평문 HTTP 프로브로 외부 노출이 없다.
-origin_secret="$(node -e '
-const entries = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-const entry = entries.find((value) => value.startsWith("EASYSUBWAY_ROUTE_V2_ORIGIN_SECRET="));
-if (!entry) throw new Error("route V2 origin secret is missing");
-process.stdout.write(entry.slice(entry.indexOf("=") + 1));
-' "${backend_env_json}")"
-[[ "${origin_secret}" =~ ^[A-Za-z0-9_-]{43,128}$ ]] \
-	|| { echo 'route V2 origin secret is invalid' >&2; exit 1; }
-cache_ready=false
-for _ in $(seq 1 90); do
-	if [[ "$(docker inspect --format '{{.State.Running}}' "${cache_app}" 2>/dev/null || true)" != true ]]; then
-		echo 'controlled cache application stopped before readiness' >&2
-		exit 1
-	fi
-	if [[ "$(curl -sS --noproxy '*' --connect-timeout 1 --max-time 2 -o /dev/null -w '%{http_code}' "${cache_base_url}/actuator/health/readiness" 2>/dev/null || true)" == 200 ]]; then # NOSONAR
-		cache_ready=true
-		break
-	fi
-	sleep 1
-done
-[[ "${cache_ready}" == true ]] || { echo 'controlled cache application readiness timed out' >&2; exit 1; }
-
-production_psql "
-INSERT INTO route_v2_sessions (token_sha256, scope, issued_at, expires_at, request_count)
-VALUES
-  ('${session_hashes[0]}', 'route:v2:itx', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '10 minutes', 0),
-  ('${session_hashes[1]}', 'route:v2:itx', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '10 minutes', 0);" >/dev/null
-sessions_created=true
-
-request_body='{"originStationId":"station-sangnoksu","destinationStationId":"station-sadang","departureTime":"2026-07-16T15:00:00+09:00","mobilityType":"SENIOR","constraintMode":"ALLOW_WITH_WARNINGS","useRealtime":false,"maxTransfers":3,"alternativeCount":1}'
-
-for attempt in 0 1; do
-	response_file="${work_dir}/cache-response-${attempt}.json"
-	curl_config="${work_dir}/cache-request-${attempt}.curl-config"
-	{
-		printf 'header = "X-EasySubway-Origin-Verify: %s"\n' "${origin_secret}"
-		printf 'header = "Authorization: Bearer %s"\n' "${session_tokens[${attempt}]}"
-	} > "${curl_config}"
-	chmod 600 "${curl_config}"
-	status="$(curl --config "${curl_config}" -sS --noproxy '*' --connect-timeout 2 --max-time 10 --output "${response_file}" --write-out '%{http_code}' \
-		--request POST --header 'content-type: application/json' \
-		--data-binary "${request_body}" "${cache_base_url}/api/v2/routes/search")" # NOSONAR
-	rm -f "${curl_config}"
-	route_state_id="$(node -e '
-const response = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-process.stdout.write(response?.data?.itineraries?.[0]?.itineraryId ?? "");
-' "${response_file}")"
-	if [[ -n "${route_state_id}" ]]; then
-		[[ "${route_state_id}" =~ ^route-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-primary$ ]] \
-			|| { echo 'controlled route state ID is invalid' >&2; exit 1; }
-		route_state_ids+=("${route_state_id}")
-	fi
-	if [[ "${status}" != 503 ]]; then
-		if [[ -n "${route_state_id}" ]]; then
-			deleted_route_state_count="$(production_psql "WITH deleted AS (DELETE FROM route_v2_states WHERE route_state_id = '${route_state_id}' RETURNING 1) SELECT COUNT(*) FROM deleted;")"
-			[[ "${deleted_route_state_count}" == 1 ]] || { echo 'controlled route state was not deleted exactly' >&2; exit 1; }
-			route_state_ids=()
-		fi
-		echo "controlled timetable request returned ${status}, expected 503" >&2
-		exit 1
-	fi
-done
-unset session_tokens origin_secret
-
-session_uses="$(production_psql "SELECT STRING_AGG(request_count::text, ',' ORDER BY token_sha256) FROM route_v2_sessions WHERE token_sha256 IN ('${session_hashes[0]}', '${session_hashes[1]}');")"
-[[ "${session_uses}" == 1,1 ]] || { echo 'controlled timetable sessions were not consumed exactly once each' >&2; exit 1; }
-cache_logs="$(docker logs "${cache_app}" 2>&1)"
-grep -Fq 'route V2 timetable cache result=miss' <<< "${cache_logs}" \
-	|| { echo 'controlled cache miss evidence is missing' >&2; exit 1; }
-grep -Fq 'route V2 timetable cache result=hit' <<< "${cache_logs}" \
-	|| { echo 'controlled cache hit evidence is missing' >&2; exit 1; }
-
-deleted_session_count="$(production_psql "WITH deleted AS (DELETE FROM route_v2_sessions WHERE token_sha256 IN ('${session_hashes[0]}', '${session_hashes[1]}') RETURNING 1) SELECT COUNT(*) FROM deleted;")"
-[[ "${deleted_session_count}" == 2 ]] || { echo 'controlled timetable sessions were not deleted exactly' >&2; exit 1; }
-sessions_created=false
 
 available_bytes() {
 	local path="${1:?filesystem path is required}"
@@ -478,9 +365,8 @@ fi
 	echo "- schema/fresh until: \`${schema_identity}\` / \`${fresh_until}\`"
 	echo "- calendar/route/trip/stop-time rows: \`${calendar_count}/${route_count}/${trip_count}/${stop_time_count}\`"
 	echo "- subway/ITX trips and stop times: \`${subway_trip_count}/${subway_stop_time_count}/${itx_trip_count}/${itx_stop_time_count}\`"
-	echo '- controlled cache: `miss=1+, hit=1+`, two random sessions consumed once each, responses `503/503`'
 	echo '- rollback: production backup isolated restore, injected SQL failure, active identity and aggregate fingerprint unchanged'
-	echo '- production mutation: synthetic sessions inserted and removed; any synthetic route state is tracked and removed; timetable rows read-only'
+	echo '- production mutation: none (timetable rows read-only)'
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 echo 'production timetable snapshot evidence completed'

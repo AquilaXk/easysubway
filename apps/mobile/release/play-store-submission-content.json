@@ -348,7 +348,7 @@
     ],
     "binaryTraceMatchRequired": true,
     "linkedInventory": "apps/mobile/release/store-privacy-inventory.json",
-    "routeV2Itx": {
+    "journeyV3Session": {
       "optionalUserTriggered": true,
       "tracking": false,
       "backendLinkedToUserDeviceOrAccountId": false,
