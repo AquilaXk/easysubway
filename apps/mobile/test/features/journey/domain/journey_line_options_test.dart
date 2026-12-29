@@ -1,4 +1,7 @@
 import 'package:easysubway_mobile/features/journey/domain/journey_line_options.dart';
+import 'package:easysubway_mobile/features/journey/presentation/result/journey_result_view_model.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -155,5 +158,46 @@ void main() {
       'line-8604048b6430',
     ]);
     expect(journeyWireExcludeLines(const {'line-custom'}), ['line-custom']);
+  });
+
+  test('모든 제외 노선 옵션과 journeyLineName이 en/ja/zh 로케일로 현지화된다', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final ja = lookupAppLocalizations(const Locale('ja'));
+    final zh = lookupAppLocalizations(const Locale('zh'));
+
+    expect(journeyLineLabelForKey('1-express', l10n: en), 'Line 1 Express');
+    expect(journeyLineLabelForKey('9-express', l10n: en), 'Line 9 Express');
+    expect(journeyLineLabelForKey('1-express', l10n: ja), '1号線 急行');
+    expect(journeyLineLabelForKey('9-express', l10n: zh), '9号线 急行');
+
+    expect(
+      journeyLineLabelForKey('gyeongui-jungang', l10n: en),
+      'Gyeongui–Jungang Line',
+    );
+    expect(journeyLineLabelForKey('airport', l10n: en), 'Airport Railroad');
+    expect(journeyLineLabelForKey('shinbundang', l10n: en), 'Shinbundang Line');
+    expect(journeyLineLabelForKey('airport', l10n: ja), '空港鉄道');
+    expect(journeyLineLabelForKey('airport', l10n: zh), '机场铁路');
+
+    expect(journeyLineName('shinbundang', l10n: en), 'Shinbundang Line');
+    expect(journeyLineName('line-e9e9a5b520a4', l10n: en), 'Airport Railroad');
+    expect(journeyLineName('line-472a81add377', l10n: en), 'Line 1');
+    expect(journeyLineName('line-8604048b6430', l10n: en), 'GTX-A');
+
+    // 비한국어 로케일에서 한국어 문자가 남는 옵션이 없다.
+    final hangul = RegExp(r'[\uAC00-\uD7A3]');
+    for (final l10n in [en, ja, zh]) {
+      for (final option in [
+        ...journeyExpressLineOptions,
+        ...journeyLineOptions,
+      ]) {
+        final localized = option.displayLabelOf(l10n);
+        expect(
+          hangul.hasMatch(localized),
+          isFalse,
+          reason: '${l10n.localeName} ${option.key} -> $localized',
+        );
+      }
+    }
   });
 }

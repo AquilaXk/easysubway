@@ -831,6 +831,7 @@
   "journeyExcludedLinesLocal": "一般列車",
   "journeyExcludedLinesExclude": "除外する",
   "journeyExcludedLinesUnexclude": "除外を解除",
+  "journeyExcludedLineExpressName": "{number}号線 急行",
   "errorReferenceAction": "参照番号",
   "errorReferenceTitle": "お問い合わせ時の参照番号",
   "errorReferenceCopyTooltip": "参照番号をコピー",

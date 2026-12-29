@@ -2987,6 +2987,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get journeyExcludedLinesUnexclude => '除外を解除';
 
   @override
+  String journeyExcludedLineExpressName(String number) {
+    return '$number号線 急行';
+  }
+
+  @override
   String get errorReferenceAction => '参照番号';
 
   @override

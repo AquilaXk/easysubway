@@ -2957,6 +2957,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyExcludedLinesUnexclude => '取消排除';
 
   @override
+  String journeyExcludedLineExpressName(String number) {
+    return '$number号线 急行';
+  }
+
+  @override
   String get errorReferenceAction => '参考编号';
 
   @override

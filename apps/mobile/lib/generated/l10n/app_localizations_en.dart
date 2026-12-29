@@ -3085,6 +3085,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get journeyExcludedLinesUnexclude => 'Stop excluding';
 
   @override
+  String journeyExcludedLineExpressName(String number) {
+    return 'Line $number Express';
+  }
+
+  @override
   String get errorReferenceAction => 'Reference number';
 
   @override

@@ -137,6 +137,7 @@ class _JourneyExcludedLinesScreenState
 
   Widget _buildOptionRow(JourneyLineOption option) {
     final selected = _excluded.contains(option.key);
+    final optionLabel = option.displayLabelOf(context.l10n);
     return ColoredBox(
       key: Key('excludedLine-${option.key}'),
       color: EasySubwayPalette.of(context).surface,
@@ -152,7 +153,7 @@ class _JourneyExcludedLinesScreenState
                 child: Semantics(
                   container: true,
                   child: Text(
-                    option.label,
+                    optionLabel,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).text,
                       fontSize: 17,
@@ -165,7 +166,7 @@ class _JourneyExcludedLinesScreenState
               ),
               _ExcludeLineButton(
                 controlKey: Key('excludedLineToggle-${option.key}'),
-                label: option.label,
+                label: optionLabel,
                 selected: selected,
                 onTap: () => _toggle(option.key),
               ),

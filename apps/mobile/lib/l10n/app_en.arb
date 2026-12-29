@@ -831,6 +831,7 @@
   "journeyExcludedLinesLocal": "Local trains",
   "journeyExcludedLinesExclude": "Exclude",
   "journeyExcludedLinesUnexclude": "Stop excluding",
+  "journeyExcludedLineExpressName": "Line {number} Express",
   "errorReferenceAction": "Reference number",
   "errorReferenceTitle": "Reference number for inquiries",
   "errorReferenceCopyTooltip": "Copy reference number",

@@ -902,7 +902,7 @@ String journeyLineName(String lineId, {AppLocalizations? l10n}) {
   final key =
       journeyLineCanonicalKey(trimmed) ?? journeyLineCanonicalKey(clean);
   if (key != null) {
-    if (journeyLineLabelForKey(key) case final label?) return label;
+    if (journeyLineLabelForKey(key, l10n: t) case final label?) return label;
   }
   return t.journeyLineUnknown;
 }

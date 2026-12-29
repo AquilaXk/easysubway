@@ -831,6 +831,7 @@
   "journeyExcludedLinesLocal": "普通列车",
   "journeyExcludedLinesExclude": "排除",
   "journeyExcludedLinesUnexclude": "取消排除",
+  "journeyExcludedLineExpressName": "{number}号线 急行",
   "errorReferenceAction": "参考编号",
   "errorReferenceTitle": "咨询时参考编号",
   "errorReferenceCopyTooltip": "复制参考编号",

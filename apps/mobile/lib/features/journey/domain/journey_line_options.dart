@@ -1,9 +1,13 @@
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/line_name_l10n.dart';
+
 class JourneyLineOption {
   const JourneyLineOption({
     required this.key,
     required this.label,
     required this.aliases,
     this.bundleLineId,
+    this.nameEn,
   });
 
   final String key;
@@ -12,6 +16,29 @@ class JourneyLineOption {
 
   /// 서버 경로 번들이 사용하는 정규 `lineId`. 급행 전용 옵션(`1-express`, `9-express`)은 null이다.
   final String? bundleLineId;
+
+  /// 비번호 노선의 공식 영문 명칭. 번호 노선과 급행 옵션은 `l10n` 패턴으로 조합한다.
+  final String? nameEn;
+
+  /// 현재 앱 언어로 표시할 노선명.
+  String displayLabelOf(AppLocalizations l10n) {
+    if (key.endsWith('-express')) {
+      final number = key.substring(0, key.length - '-express'.length);
+      if (int.tryParse(number) != null) {
+        return l10n.journeyExcludedLineExpressName(number);
+      }
+    }
+    if (int.tryParse(key) != null) {
+      return l10n.journeyLineNumber(key);
+    }
+    return switch (l10n.localeName) {
+      'en' => nameEn ?? label,
+      'ja' => officialLineI18nNamesForId(bundleLineId ?? key)?.nameJa ?? label,
+      'zh' =>
+        officialLineI18nNamesForId(bundleLineId ?? key)?.nameZhHans ?? label,
+      _ => label,
+    };
+  }
 }
 
 /// 활성 수도권 토폴로지의 일반 노선 카탈로그(22개).
@@ -73,6 +100,7 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: 'suin-bundang',
     label: '수인분당선',
+    nameEn: 'Suin–Bundang Line',
     aliases: [
       'suin-bundang',
       'suinbundang',
@@ -84,6 +112,7 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: 'gyeongui-jungang',
     label: '경의중앙선',
+    nameEn: 'Gyeongui–Jungang Line',
     aliases: [
       'gyeongui-jungang',
       'gyeongui',
@@ -96,66 +125,77 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: 'gyeongchun',
     label: '경춘선',
+    nameEn: 'Gyeongchun Line',
     aliases: ['gyeongchun', '경춘', 'line-54a7b980b7c3', 'line-gyeongchun'],
     bundleLineId: 'line-54a7b980b7c3',
   ),
   JourneyLineOption(
     key: 'airport',
     label: '공항철도',
+    nameEn: 'Airport Railroad',
     aliases: ['airport', 'arex', '공항', 'line-e9e9a5b520a4', 'line-airport'],
     bundleLineId: 'line-e9e9a5b520a4',
   ),
   JourneyLineOption(
     key: 'gyeonggang',
     label: '경강선',
+    nameEn: 'Gyeonggang Line',
     aliases: ['gyeonggang', '경강', 'line-e4939a4b4713', 'line-gyeonggang'],
     bundleLineId: 'line-e4939a4b4713',
   ),
   JourneyLineOption(
     key: 'seohae',
     label: '서해선',
+    nameEn: 'Seohae Line',
     aliases: ['seohae', 'line-051552e50435', 'line-seohae'],
     bundleLineId: 'line-051552e50435',
   ),
   JourneyLineOption(
     key: 'shinbundang',
     label: '신분당선',
+    nameEn: 'Shinbundang Line',
     aliases: ['shinbundang', 'shin-bundang', 'line-shinbundang'],
     bundleLineId: 'shinbundang',
   ),
   JourneyLineOption(
     key: 'sillim',
     label: '신림선',
+    nameEn: 'Sillim Line',
     aliases: ['sillim', 'line-aefa08ccc0a9', 'line-sillim'],
     bundleLineId: 'line-aefa08ccc0a9',
   ),
   JourneyLineOption(
     key: 'ui-sinseol',
     label: '우이신설선',
+    nameEn: 'Ui-Sinseol LRT',
     aliases: ['ui-sinseol', 'ui', 'line-30886152e4f8', 'line-ui-sinseol'],
     bundleLineId: 'line-30886152e4f8',
   ),
   JourneyLineOption(
     key: 'everline',
     label: '에버라인',
+    nameEn: 'Everline',
     aliases: ['everline', 'line-828f04afc588', 'line-everline'],
     bundleLineId: 'line-828f04afc588',
   ),
   JourneyLineOption(
     key: 'gimpo-gold',
     label: '김포골드라인',
+    nameEn: 'Gimpo Goldline',
     aliases: ['gimpo-gold', 'gimpo', 'line-5500c1600f71'],
     bundleLineId: 'line-5500c1600f71',
   ),
   JourneyLineOption(
     key: 'gtxa',
     label: 'GTX-A',
+    nameEn: 'GTX-A',
     aliases: ['gtxa', 'gtx-a', 'gtx', 'line-8604048b6430'],
     bundleLineId: 'line-8604048b6430',
   ),
   JourneyLineOption(
     key: 'uijeongbu',
     label: '의정부경전철',
+    nameEn: 'Uijeongbu LRT',
     aliases: ['uijeongbu', '의정부', 'line-62096860ab09'],
     bundleLineId: 'line-62096860ab09',
   ),
@@ -227,8 +267,13 @@ String? journeyLineCanonicalKey(String lineId) {
   return null;
 }
 
-String? journeyLineLabelForKey(String key) =>
-    journeyLineOptionForKey(key)?.label;
+String? journeyLineLabelForKey(String key, {AppLocalizations? l10n}) {
+  final option = journeyLineOptionForKey(key);
+  if (option == null) {
+    return null;
+  }
+  return l10n == null ? option.label : option.displayLabelOf(l10n);
+}
 
 JourneyLineOption? journeyLineOptionForKey(String key) {
   for (final option in journeyLineOptions) {

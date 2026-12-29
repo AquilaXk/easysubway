@@ -2317,6 +2317,14 @@
   "journeyExcludedLinesLocal": "일반열차",
   "journeyExcludedLinesExclude": "제외하기",
   "journeyExcludedLinesUnexclude": "제외 해제",
+  "journeyExcludedLineExpressName": "{number}호선 급행",
+  "@journeyExcludedLineExpressName": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "errorReferenceAction": "참조 번호",
   "errorReferenceTitle": "문의 시 참조 번호",
   "errorReferenceCopyTooltip": "참조 번호 복사",

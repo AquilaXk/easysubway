@@ -2984,6 +2984,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journeyExcludedLinesUnexclude => '제외 해제';
 
   @override
+  String journeyExcludedLineExpressName(String number) {
+    return '$number호선 급행';
+  }
+
+  @override
   String get errorReferenceAction => '참조 번호';
 
   @override

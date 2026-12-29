@@ -5144,6 +5144,12 @@ abstract class AppLocalizations {
   /// **'제외 해제'**
   String get journeyExcludedLinesUnexclude;
 
+  /// No description provided for @journeyExcludedLineExpressName.
+  ///
+  /// In ko, this message translates to:
+  /// **'{number}호선 급행'**
+  String journeyExcludedLineExpressName(String number);
+
   /// No description provided for @errorReferenceAction.
   ///
   /// In ko, this message translates to:

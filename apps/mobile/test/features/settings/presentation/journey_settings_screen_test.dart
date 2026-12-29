@@ -2,6 +2,7 @@ import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:easysubway_mobile/features/settings/presentation/journey_excluded_lines_screen.dart';
 import 'package:easysubway_mobile/features/settings/presentation/transfer_walk_time_screen.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -264,5 +265,106 @@ void main() {
       Tristate.isFalse,
     );
     semantics.dispose();
+  });
+
+  testWidgets('제외 노선 화면은 en/ja/zh 로케일에서 모든 노선명·시맨틱을 현지화하고 키 영속성을 유지한다', (
+    tester,
+  ) async {
+    final cases =
+        <
+          ({
+            Locale locale,
+            List<String> expectedLabels,
+            String airportSemantics,
+          })
+        >[
+          (
+            locale: const Locale('en'),
+            expectedLabels: const [
+              'Line 1 Express',
+              'Line 9 Express',
+              'Gyeongui–Jungang Line',
+              'Gyeongchun Line',
+              'Airport Railroad',
+              'Shinbundang Line',
+              'GTX-A',
+            ],
+            airportSemantics: 'Airport Railroad, Exclude',
+          ),
+          (
+            locale: const Locale('ja'),
+            expectedLabels: const [
+              '1号線 急行',
+              '9号線 急行',
+              '京義・中央線',
+              '京春線',
+              '空港鉄道',
+              '新盆唐線',
+              'GTX-A線',
+            ],
+            airportSemantics: '空港鉄道, 除外する',
+          ),
+          (
+            locale: const Locale('zh'),
+            expectedLabels: const [
+              '1号线 急行',
+              '9号线 急行',
+              '京义·中央线',
+              '京春线',
+              '机场铁路',
+              '新盆唐线',
+              'GTX-A线',
+            ],
+            airportSemantics: '机场铁路, 排除',
+          ),
+        ];
+
+    for (final testCase in cases) {
+      final semantics = tester.ensureSemantics();
+      final changes = <List<String>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          locale: testCase.locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 720),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: JourneyExcludedLinesScreen(
+              excludedLineIds: const ['1-express'],
+              onChanged: (ids) async {
+                changes.add(ids);
+                return true;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final label in testCase.expectedLabels) {
+        await tester.scrollUntilVisible(find.text(label), 160);
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('공항철도'), findsNothing);
+      expect(find.text('1호선 급행'), findsNothing);
+
+      final airportToggle = find.byKey(const Key('excludedLineToggle-airport'));
+      await tester.scrollUntilVisible(airportToggle, 160);
+      expect(
+        tester.getSemantics(airportToggle).label,
+        testCase.airportSemantics,
+      );
+      await tester.tap(airportToggle);
+      await tester.pumpAndSettle();
+      expect(changes, [
+        const ['1-express', 'airport'],
+      ]);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    }
   });
 }
