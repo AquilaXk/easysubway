@@ -130,6 +130,34 @@ test("readCanonicalStationExitRows는 production 승인 없는 station_exits 원
   }
 });
 
+test("readCanonicalStationExitRows는 미등록 station_exits 원천을 거부하고 내부 baseline만 허용한다", async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "station-exit-source-unknown-"));
+  try {
+    const canonicalPath = path.join(directory, "canonical.json");
+    const inventoryPath = path.join(directory, "inventory.json");
+    writeFileSync(inventoryPath, JSON.stringify({ sources: [] }));
+    writeFileSync(canonicalPath, JSON.stringify({
+      packs: [{ id: "nationwide", stationExits: [exitRow({ sourceId: "unknown-exit-source" })] }],
+    }));
+    await assert.rejects(
+      readCanonicalStationExitRows({ canonicalPath, inventoryPath }),
+      /not in the source inventory/,
+    );
+    writeFileSync(canonicalPath, JSON.stringify({
+      packs: [{
+        id: "nationwide",
+        stationExits: [exitRow({
+          sourceId: "baseline-exit-source-capital",
+          sourceSnapshotId: "baseline-exit-source-capital-20260619",
+        })],
+      }],
+    }));
+    await assert.doesNotReject(readCanonicalStationExitRows({ canonicalPath, inventoryPath }));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("tracked bundled pack station_exits는 canonical production pack과 같다", () => {
   execFileSync(
     process.execPath,

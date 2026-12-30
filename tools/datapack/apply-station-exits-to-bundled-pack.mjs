@@ -64,11 +64,14 @@ export function canonicalStationExitRows(pack) {
   }).sort(compareKeys);
 }
 
+const INTERNAL_STATION_EXIT_SOURCE_IDS = new Set(["baseline-exit-source-capital"]);
+
 function assertApprovedStationExitSources(rows, sourceInventory) {
   const sources = new Map((sourceInventory?.sources ?? []).map((source) => [source.id, source]));
   for (const sourceId of new Set(rows.map(({ sourceId }) => sourceId))) {
+    if (INTERNAL_STATION_EXIT_SOURCE_IDS.has(sourceId)) continue;
     const source = sources.get(sourceId);
-    if (!source) continue;
+    if (!source) throw new Error(`station exit source is not in the source inventory: ${sourceId}`);
     if (source.productionUseAllowed !== true
       || !source.coverageScope?.sourceDomains?.includes("station_exits")
       || (sourceId === DAEGU_STATION_EXIT_SOURCE_ID && source.stationExitAdmissionEvidence == null)) {
