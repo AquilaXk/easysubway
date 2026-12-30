@@ -63,16 +63,16 @@ test("원천 조기 경고는 새 워크플로 없이 같은 4시간 만료 점�
   assert.equal(workflow.jobs["provider-approval-expiry"].steps.some(({ name }) => name === check.name), false);
 });
 
-test("원천 조기 경고는 FIRING이면 기존 Slack 채널로 원천명·만료일·남은 기간을 보낸다", () => {
+test("원천 조기 경고는 FIRING이면 기존 Slack 채널로 이스케이프된 JSON payload를 보낸다", () => {
   const notify = step("Data Pack Expiry Alert / Notify Slack on source freshness warnings");
   assert.ok(notify, "source freshness Slack step");
   assert.equal(notify.if, "${{ steps.source-warnings.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL != '' }}");
   assert.equal(notify.uses, "slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d");
+  assert.equal(notify.env.SLACK_PAYLOAD, "${{ steps.source-warnings.outputs.payload }}");
   assert.equal(notify.with.webhook, "${{ env.SLACK_RELEASE_WEBHOOK_URL }}");
   assert.equal(notify.with["webhook-type"], "incoming-webhook");
-  assert.match(notify.with.payload, /steps\.source-warnings\.outputs\.severity/u);
-  assert.match(notify.with.payload, /steps\.source-warnings\.outputs\.summary/u);
-  assert.match(notify.with.payload, /steps\.source-warnings\.outputs\.details/u);
+  assert.equal(notify.with.payload, "${{ env.SLACK_PAYLOAD }}");
+  assert.doesNotMatch(notify.block, /steps\.source-warnings\.outputs\.(?:severity|summary|details)/u);
   const skip = step("Data Pack Expiry Alert / Skip missing Slack webhook for source warnings");
   assert.ok(skip, "source freshness missing webhook notice step");
   assert.equal(skip.if, "${{ steps.source-warnings.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL == '' }}");

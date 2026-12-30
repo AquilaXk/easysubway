@@ -20,7 +20,7 @@ function snapshot(sourceId, offsetDays) {
   };
 }
 
-async function runCli(ledger, extraArgs = []) {
+async function runCli(ledger, extraArgs = [], env = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "source-freshness-warnings-"));
   try {
     const ledgerPath = path.join(dir, "ledger.json");
@@ -36,7 +36,7 @@ async function runCli(ledger, extraArgs = []) {
         "--github-output", githubOutputPath,
         "--now", NOW.toISOString(),
         ...extraArgs,
-      ], { cwd: root });
+      ], { cwd: root, env: { ...process.env, ...env } });
     } catch (failure) {
       error = failure;
     }
@@ -94,4 +94,30 @@ test("경고 대상이 없으면 status OK와 details none을 남긴다", async 
   assert.equal(evidence.alert.severity, "none");
   assert.match(githubOutput, /^status=OK$/mu);
   assert.match(githubOutput, /^details<<EOF_SOURCE_FRESHNESS_WARNINGS\n• none\nEOF_SOURCE_FRESHNESS_WARNINGS$/mu);
+});
+
+test("GitHub output payload는 줄바꿈과 특수문자를 JSON 문자열로 이스케이프한다", async () => {
+  const sourceId = 'quoted-"source"\\path';
+  const { githubOutput } = await runCli([
+    snapshot(sourceId, 3),
+    snapshot("notice-source", 20),
+  ], [], {
+    GITHUB_REPOSITORY: "AquilaXk/easysubway",
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_RUN_ID: "52789358694",
+  });
+  const payloadLine = githubOutput.split("\n").find((line) => line.startsWith("payload="));
+  assert.ok(payloadLine, "payload github output line");
+  assert.doesNotMatch(payloadLine, /\r|\n/u);
+  assert.match(payloadLine, /quoted-\\"source\\"\\\\path/u);
+  const payload = JSON.parse(payloadLine.slice("payload=".length));
+  assert.equal(payload.text, "EasySubway source freshness warning warning");
+  assert.equal(payload.blocks.length, 1);
+  assert.equal(payload.blocks[0].type, "section");
+  assert.equal(payload.blocks[0].text.type, "mrkdwn");
+  const body = payload.blocks[0].text.text;
+  assert.match(body, /• \[warning\] quoted-"source"\\path — expires /u);
+  assert.match(body, /• repo: `AquilaXk\/easysubway`/u);
+  assert.match(body, /• run: <https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/52789358694\|GitHub Actions 열기>/u);
+  assert.equal(body.split("\n").filter((line) => line.startsWith("• [")).length, 2);
 });

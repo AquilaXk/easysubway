@@ -7,7 +7,7 @@
 //   [--ledger tools/datapack/release/source-snapshots.json] \
 //   [--output <evidence.json>] [--github-output <path>] [--now <ISO date-time>] \
 //   [--notice-days 30] [--warning-days 7] [--critical-days 1]
-// --github-output는 알림 workflow가 읽는 status·severity·firing·summary·details를 append한다.
+// --github-output는 알림 workflow가 읽는 status·severity·firing·summary·details와 유효한 JSON payload를 append한다.
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,15 +45,60 @@ export function formatSourceFreshnessWarningDetails(evidence) {
   return lines.join("\n");
 }
 
-export function formatSourceFreshnessWarningGithubOutput(evidence) {
+function formatSourceFreshnessWarningSummary(evidence) {
+  return `${evidence.summary.notice} notice, ${evidence.summary.warning} warning, ` +
+    `${evidence.summary.critical} critical of ${evidence.summary.total} sources`;
+}
+
+function githubRunContext(env = process.env) {
+  const serverUrl = env.GITHUB_SERVER_URL;
+  const repository = env.GITHUB_REPOSITORY ?? "";
+  const runId = env.GITHUB_RUN_ID;
+  const runUrl = serverUrl && repository && runId
+    ? `${serverUrl}/${repository}/actions/runs/${runId}`
+    : "";
+  return { repository, runUrl };
+}
+
+export function buildSourceFreshnessWarningSlackPayload({
+  evidence,
+  repository = "",
+  runUrl = "",
+}) {
+  const lines = [
+    "*EasySubway Source Freshness Warnings*",
+    `• status: \`${evidence.alert.status}\``,
+    `• severity: \`${evidence.alert.severity}\``,
+    `• summary: ${formatSourceFreshnessWarningSummary(evidence)}`,
+    formatSourceFreshnessWarningDetails(evidence),
+    `• repo: \`${repository}\``,
+    `• run: <${runUrl}|GitHub Actions 열기>`,
+  ];
+  return {
+    text: `EasySubway source freshness warning ${evidence.alert.severity}`,
+    blocks: [
+      {
+        type: "section",
+        text: {
+          type: "mrkdwn",
+          text: lines.join("\n"),
+        },
+      },
+    ],
+  };
+}
+
+export function formatSourceFreshnessWarningGithubOutput(evidence, context = githubRunContext()) {
+  const payload = buildSourceFreshnessWarningSlackPayload({ evidence, ...context });
   return [
     `status=${evidence.alert.status}`,
     `severity=${evidence.alert.severity}`,
     `firing=${evidence.alert.firingCount}`,
-    `summary=${evidence.summary.notice} notice, ${evidence.summary.warning} warning, ${evidence.summary.critical} critical of ${evidence.summary.total} sources`,
+    `summary=${formatSourceFreshnessWarningSummary(evidence)}`,
     "details<<EOF_SOURCE_FRESHNESS_WARNINGS",
     formatSourceFreshnessWarningDetails(evidence),
     "EOF_SOURCE_FRESHNESS_WARNINGS",
+    `payload=${JSON.stringify(payload)}`,
   ].join("\n");
 }
 
