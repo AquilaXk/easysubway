@@ -34,6 +34,10 @@ import { promisify } from "node:util";
 
 import { evaluateLedgerChange, parseLedgerChangePolicy } from "../ci/source-ledger-gate.mjs";
 import { ledgerHead } from "../ci/decide-source-reverification.mjs";
+import {
+  PROVIDER_CIRCUIT_POLICY, classifyKnownProviderFailure, parseHealthState, planProviderCircuitAction,
+  providerOfRecipe, recordProviderCircuitOutcome,
+} from "../ci/scheduled-automation-health.mjs";
 import { isSourceReverificationAllowedPath, isSourceReverificationInPlaceOutput, SOURCE_EXPECTATION_CHANGED } from "../ci/source-reverification-paths.mjs";
 import { DAEGU_LINES } from "./collect-daegu-datapack-sources.mjs";
 import {
@@ -771,49 +775,83 @@ async function runGroup({ group, common, steps, ledgerPolicy, ledgerPath, verify
   const results = [];
   const evidenceSources = [];
   const failures = [];
+  const degraded = [];
+  const skipped = [];
   let failedId = null;
+  let failedDegraded = false;
   for (const recipe of group) {
     if (failedId !== null) {
       // 묶음 안에서 실패가 났으면 나머지는 실행하지 않는다. 실패한 recipe에 의존하면 그 사실을 이유로 남긴다.
-      failures.push(dependencySkipped(recipe, failedId));
+      const entry = dependencySkipped(recipe, failedId);
+      if (failedDegraded) skipped.push(entry); else failures.push(entry);
       continue;
+    }
+    const provider = providerOfRecipe(recipe.id);
+    if (!common.replay) {
+      const plan = planProviderCircuitAction({ circuit: common.providers[provider], now: common.now(), policy: common.providerCircuitPolicy });
+      if (plan.action === "skip") {
+        degraded.push({
+          recipeId: recipe.id, code: "REVERIFICATION_PROVIDER_CIRCUIT_OPEN", detail: `${provider} provider circuit is open; call skipped`,
+          reason: "provider-circuit-open", provider,
+        });
+        failedId = recipe.id;
+        failedDegraded = true;
+        continue;
+      }
+      common.providers[provider] = plan.circuit;
     }
     const recipeSteps = stepsOf({ recipe, steps, replay: common.replay });
     const ctx = recipeContext({ recipe, ...base });
     try {
       await mkdir(ctx.operationDir, { recursive: true }); // NOSONAR -- recipe는 앞 recipe의 커밋 위에서 순서대로 실행한다
       const { result, evidenceRows } = await runRecipe({ recipe, recipeSteps, ctx, policy: ledgerPolicy, ledgerPath, verify }); // NOSONAR -- 등록·게이트·커밋이 앞 recipe가 쌓은 HEAD와 작업 트리를 이어받으므로 순서대로 실행한다
+      if (!common.replay) {
+        common.providers[provider] = recordProviderCircuitOutcome({ circuit: common.providers[provider], outcome: "success", now: common.now(), policy: common.providerCircuitPolicy });
+      }
       results.push(result);
       evidenceSources.push(...evidenceRows);
     } catch (error) {
       await rollbackTo(repositoryRoot, groupStart); // NOSONAR -- 실패한 recipe의 변경은 다음 recipe 전에 되돌린다
+      const failure = failureOf(recipe, error);
+      const known = !common.replay && failure.code === "SOURCE_FETCH_FAILED" ? classifyKnownProviderFailure(failure.detail) : null;
+      if (!common.replay && failure.code === "SOURCE_FETCH_FAILED") {
+        common.providers[provider] = recordProviderCircuitOutcome({ circuit: common.providers[provider], outcome: "failure", now: common.now(), policy: common.providerCircuitPolicy });
+      }
       for (const done of results) {
-        failures.push({ recipeId: done.id, code: GROUP_ROLLED_BACK, detail: `${done.id} was registered but its dependent ${recipe.id} failed, so the whole group was rolled back` });
+        const rolledBack = { recipeId: done.id, code: GROUP_ROLLED_BACK, detail: `${done.id} was registered but its dependent ${recipe.id} failed, so the whole group was rolled back` };
+        if (known) skipped.push(rolledBack); else failures.push(rolledBack);
       }
       results.length = 0;
       evidenceSources.length = 0;
-      failures.push(failureOf(recipe, error));
+      if (known) degraded.push({ ...failure, reason: known, provider });
+      else failures.push(failure);
       failedId = recipe.id;
+      failedDegraded = Boolean(known);
     }
   }
-  return { results, evidenceSources, failures };
+  return { results, evidenceSources, failures, degraded, skipped };
 }
 
 async function runGroups({ groups, ...groupContext }) {
   const results = [];
   const evidenceSources = [];
   const failures = [];
+  const degraded = [];
+  const skipped = [];
   for (const group of groups) {
     const done = await runGroup({ group, ...groupContext }); // NOSONAR -- 묶음은 앞 묶음이 쌓은 커밋 위에서 시작하므로 순서대로 실행한다
     results.push(...done.results);
     evidenceSources.push(...done.evidenceSources);
     failures.push(...done.failures);
+    degraded.push(...done.degraded);
+    skipped.push(...done.skipped);
   }
-  return { results, evidenceSources, failures };
+  return { results, evidenceSources, failures, degraded, skipped };
 }
 
-async function finishRun({ operationRoot, results, failures }) {
+async function finishRun({ operationRoot, results, failures, degraded = [] }) {
   if (failures.length > 0) await writeFile(path.join(operationRoot, FAILURES_FILE), jsonText(failures.map(({ recipeId, code }) => ({ recipeId, code }))));
+  if (degraded.length > 0) await writeFile(path.join(operationRoot, "degraded.json"), jsonText(degraded));
   if (results.length === 0 && failures.length > 0) throw stopError(failures);
 }
 
@@ -911,33 +949,47 @@ function verifyReplayed({ repositoryRoot, ledgerPath, entries }) {
 export async function runSourceReverification({
   repositoryRoot = ROOT, operationRoot, recipeIds, recipes = REVERIFICATION_RECIPES, steps = RECIPE_STEPS, env = process.env,
   policy = null, ledgerPath = LEDGER_PATH, now = () => new Date(), execute = null, lib = defaultLib, replayBundle = null,
+  providerState = null, providerCircuitPolicy = PROVIDER_CIRCUIT_POLICY,
 } = {}) {
   assertRoots(repositoryRoot, operationRoot);
   const ordered = orderedRecipes(recipeIds, recipes);
   const { ledgerPolicy, common } = await prepareRun({ repositoryRoot, operationRoot, policy, env, lib, now, execute, replay: false });
-  const { results, evidenceSources, failures } = await runGroups({ groups: dependencyGroups(ordered), common, steps, ledgerPolicy, ledgerPath });
-  await finishRun({ operationRoot, results, failures });
+  common.providers = providerState ?? {};
+  common.providerCircuitPolicy = providerCircuitPolicy;
+  const { results, evidenceSources, failures, degraded, skipped } = await runGroups({ groups: dependencyGroups(ordered), common, steps, ledgerPolicy, ledgerPath });
+  await finishRun({ operationRoot, results, failures, degraded });
   await writeReplayBundle({ bundleRoot: replayBundle, operationRoot, repositoryRoot, ledgerPath, ran: ordered, results, steps });
-  return { steps: results, evidenceSources, failures };
+  return {
+    steps: results, evidenceSources, failures,
+    ...(degraded.length > 0 ? { degraded } : {}),
+    ...(skipped.length > 0 ? { skipped } : {}),
+  };
 }
 
 /** 재생 묶음(replayFrom)의 수집 출력으로 공급자 호출 없이 다시 등록하고, main이 이미 같거나 더 새 snapshot을 가진 묶음은 dropped로 돌려준다. */
 export async function replaySourceReverification({
   repositoryRoot = ROOT, operationRoot, replayFrom, recipes = REVERIFICATION_RECIPES, steps = RECIPE_STEPS, env = process.env,
   policy = null, ledgerPath = LEDGER_PATH, now = () => new Date(), execute = null, lib = defaultLib, replayBundle = null,
+  providerState = null, providerCircuitPolicy = PROVIDER_CIRCUIT_POLICY,
 } = {}) {
   assertRoots(repositoryRoot, operationRoot);
   if (!path.isAbsolute(replayFrom ?? "")) fail("REVERIFICATION_ARGUMENTS: the replay bundle must be absolute");
   const entries = await readReplayManifest(replayFrom, recipes, steps);
   const ordered = orderedRecipes([...entries.keys()], recipes);
   const { ledgerPolicy, common } = await prepareRun({ repositoryRoot, operationRoot, policy, env, lib, now, execute, replay: true });
+  common.providers = providerState ?? {};
+  common.providerCircuitPolicy = providerCircuitPolicy;
   const { replay, dropped } = planReplay({ ordered, entries, ledger: JSON.parse(await readFile(path.join(repositoryRoot, ledgerPath), "utf8")) });
   await restoreRetainedFiles({ replayFrom, operationRoot, entries: replay.map(({ id }) => entries.get(id)) });
   const verify = verifyReplayed({ repositoryRoot, ledgerPath, entries });
-  const { results, evidenceSources, failures } = await runGroups({ groups: dependencyGroups(replay), common, steps, ledgerPolicy, ledgerPath, verify });
-  await finishRun({ operationRoot, results, failures });
+  const { results, evidenceSources, failures, degraded, skipped } = await runGroups({ groups: dependencyGroups(replay), common, steps, ledgerPolicy, ledgerPath, verify });
+  await finishRun({ operationRoot, results, failures, degraded });
   await writeReplayBundle({ bundleRoot: replayBundle, operationRoot, repositoryRoot, ledgerPath, ran: replay, results, steps });
-  return { steps: results, evidenceSources, failures, dropped };
+  return {
+    steps: results, evidenceSources, failures, dropped,
+    ...(degraded.length > 0 ? { degraded } : {}),
+    ...(skipped.length > 0 ? { skipped } : {}),
+  };
 }
 
 const USAGE = "REVERIFICATION_ARGUMENTS: usage: run-source-reverification.mjs --operation-root <absolute directory> (--recipes <id,id,...> | --replay-from <absolute bundle directory>) [--replay-bundle <absolute directory>]";
@@ -956,13 +1008,33 @@ function parseArgs(argv) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+async function readProviderStateFile(file) {
+  if (typeof file !== "string" || file === "") return {};
+  let text;
   try {
-    const options = parseArgs(process.argv.slice(2));
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return {};
+    throw error;
+  }
+  const parsed = JSON.parse(text);
+  if (parsed === null) return {};
+  const state = parseHealthState(parsed, "source-reverification.yml");
+  return { ...state.providers };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const providerState = await readProviderStateFile(process.env.REVERIFICATION_STATE_INPUT);
+  try {
+    const options = { ...parseArgs(process.argv.slice(2)), providerState };
     const result = options.replayFrom === undefined ? await runSourceReverification(options) : await replaySourceReverification(options);
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
+  } finally {
+    if (typeof process.env.REVERIFICATION_STATE_OUTPUT === "string" && process.env.REVERIFICATION_STATE_OUTPUT !== "") {
+      await writeFile(process.env.REVERIFICATION_STATE_OUTPUT, `${JSON.stringify(providerState, null, 2)}\n`, { mode: 0o644 });
+    }
   }
 }

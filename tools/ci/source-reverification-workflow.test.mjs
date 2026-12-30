@@ -345,3 +345,20 @@ test("예산·시도 상한에 막힌 묶음은 main 반영 뒤 이름 있는 �
   before("Verify the reverification is based on the current main and push to main", blocked.name);
   before(blocked.name, "Report refresh failure summary");
 });
+
+test("기지 격하와 상태 전이 알림은 상태를 artifact로 남기고 전이 때만 warning을 낸다", () => {
+  const read = step("Read scheduled automation health state");
+  assert.match(read.run, /scheduled-automation-health\.mjs read --workflow source-reverification\.yml/u);
+  const record = step("Record scheduled automation health state");
+  assert.equal(ifCondition(record), "${{ always() }}");
+  assert.equal(record.id, "health");
+  assert.match(record.run, /--result "\$\{REVERIFICATION_RESULT:-\}"/u);
+  const alert = step("Notify on scheduled automation state transition");
+  assert.equal(ifCondition(alert), "${{ steps.health.outputs.notify == 'true' }}");
+  assert.match(alert.run, /::warning title=Scheduled automation degraded::/u);
+  const upload = step("Upload scheduled automation health state");
+  assert.equal(ifCondition(upload), "${{ always() && steps.health.outcome == 'success' }}");
+  assert.equal(upload.with.name, "scheduled-automation-state-${{ github.run_id }}");
+  before("Read scheduled automation health state", "Decide which P7D sources are due");
+  before(record.name, "Report refresh failure summary");
+});

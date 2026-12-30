@@ -28,18 +28,29 @@ const annotationText = (value) => value.replaceAll(CONTROL, " ").replaceAll("%",
 /**
  * controller 결과에서 등록하지 못한 recipe를 읽는다. 없으면 { annotations: [] }, 있으면 annotations를 단 오류를 던진다.
  */
+const DEPENDENCY_FAILED = "REVERIFICATION_DEPENDENCY_FAILED";
+
+function validatedEntry(entry, label) {
+  if (!isObject(entry) || typeof entry.recipeId !== "string" || !RECIPE_ID.test(entry.recipeId)
+    || typeof entry.code !== "string" || !CODE.test(entry.code) || typeof entry.detail !== "string" || entry.detail === "") throw invalid(label);
+  return entry;
+}
+
 export function reportReverificationFailures(result) {
   if (!isObject(result) || !Array.isArray(result.steps) || !Array.isArray(result.failures)) throw invalid("steps and failures must be arrays");
-  const annotations = result.failures.map((entry) => {
-    if (!isObject(entry) || typeof entry.recipeId !== "string" || !RECIPE_ID.test(entry.recipeId)
-      || typeof entry.code !== "string" || !CODE.test(entry.code) || typeof entry.detail !== "string" || entry.detail === "") throw invalid("failure entry");
-    return `::error title=Source reverification::${entry.recipeId}: ${entry.code}: ${annotationText(entry.detail)}`;
-  });
-  if (annotations.length === 0) return { annotations };
-  const recipes = result.failures.map(({ recipeId }) => recipeId).join(", ");
+  if (result.degraded !== undefined && !Array.isArray(result.degraded)) throw invalid("degraded must be an array");
+  const failures = result.failures.map((entry) => validatedEntry(entry, "failure entry"));
+  const degraded = (result.degraded ?? []).map((entry) => validatedEntry(entry, "degraded entry"));
+  const blocking = failures.filter(({ code }) => code !== DEPENDENCY_FAILED);
+  const annotations = blocking.map((entry) => `::error title=Source reverification::${entry.recipeId}: ${entry.code}: ${annotationText(entry.detail)}`);
+  const notices = degraded.map((entry) => `::notice title=Source reverification degraded::${entry.recipeId}: ${entry.code}: ${annotationText(entry.detail)}`);
+  const collapsed = failures.length - blocking.length;
+  if (annotations.length === 0) return { annotations, ...(notices.length > 0 ? { notices } : {}) };
+  const recipes = blocking.map(({ recipeId }) => recipeId).join(", ");
+  const suffix = collapsed > 0 ? `; ${collapsed} dependency failure(s) collapsed` : "";
   throw Object.assign(
-    new Error(`REVERIFICATION_RECIPES_FAILED: ${annotations.length} recipe(s) were not registered (${result.steps.length} registered): ${recipes}`),
-    { annotations },
+    new Error(`REVERIFICATION_RECIPES_FAILED: ${annotations.length} recipe(s) were not registered (${result.steps.length} registered): ${recipes}${suffix}`),
+    { annotations, ...(notices.length > 0 ? { notices } : {}) },
   );
 }
 
@@ -55,8 +66,11 @@ export async function main(argv, { log = console.log } = {}) {
     throw error;
   }
   try {
-    return reportReverificationFailures(result);
+    const report = reportReverificationFailures(result);
+    for (const line of report.notices ?? []) log(line);
+    return report;
   } catch (error) {
+    for (const line of error.notices ?? []) log(line);
     for (const line of error.annotations ?? []) log(line);
     throw error;
   }

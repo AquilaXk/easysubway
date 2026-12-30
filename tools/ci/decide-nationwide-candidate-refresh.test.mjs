@@ -265,3 +265,14 @@ test("CLI는 git에서 읽은 브랜치 커밋 시각으로 상한을 적용하�
     /CANDIDATE_REFRESH_ACTOR_MISMATCH/u,
   );
 });
+
+test("ITX topology source artifact 만료는 기지 격하 상태로 후보 갱신을 건너뛰고 실패로 만들지 않는다", async () => {
+  const stale = { readLocal: reader({ ...FILES, "a.json": "A2" }) };
+  assert.deepEqual(await run({ ...stale, itxTopologyExpired: true }), {
+    state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths: ["a.json"], reason: "itx-topology-expired", cleanupBranches: [],
+  });
+  assert.deepEqual(await run({ itxTopologyExpired: true }), {
+    state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths: [], reason: "itx-topology-expired", cleanupBranches: [],
+  });
+  assert.equal((await run({ itxTopologyExpired: false })).state, "CURRENT");
+});

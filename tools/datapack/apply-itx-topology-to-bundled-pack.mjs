@@ -138,6 +138,21 @@ export async function readAdmittedItxRideEdgeSetSha256(
   return deriveAdmittedItxRideEdgeSetSha256(source);
 }
 
+export async function classifyAdmittedItxTopology(
+  repositoryRoot = root,
+  { buildNow = candidateBuildNow() } = {},
+) {
+  try {
+    await readAdmittedItxRideEdgeSetSha256(repositoryRoot, { buildNow });
+    return { status: "ADMITTED" };
+  } catch (error) {
+    if (error instanceof Error && error.message === "ITX topology source artifact is expired") {
+      return { status: "EXPIRED", reason: "itx-topology-expired" };
+    }
+    throw error;
+  }
+}
+
 function validateAdmittedSourceReference(contract, reference) {
   const artifactId = reference?.artifactId;
   const sourcePath = `tools/datapack/sources/${artifactId}.json`;

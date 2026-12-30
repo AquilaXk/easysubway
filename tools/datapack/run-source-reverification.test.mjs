@@ -635,3 +635,63 @@ test("실행 기록은 recipe 결과를 그대로 증거 단계로 돌려준다(
   const text = await readFile(path.join(root, "tools/datapack/sources/a.json"), "utf8");
   assert.equal(text, "{}\n");
 });
+
+test("기지 provider no-openapi-service 실패는 degraded로 기록하고 연쇄 dependency failed는 실행하지 않은 skip으로 접는다", async (t) => {
+  const root = await fixtureRepository(t);
+  const recipes = [meta("busan-topology"), meta("busan-accessibility", ["busan-topology"]), meta("busan-timetable", ["busan-topology"])];
+  const ran = [];
+  const steps = {
+    "busan-topology": stepsOf("collect", async () => {
+      ran.push("busan-topology");
+      throw new Error(`Busan route topology provider resultCode 12; classification=no-openapi-service; rawBytes=166; rawSha256=${SHA("a")}`);
+    }),
+    "busan-accessibility": stepsOf("register", async () => { ran.push("busan-accessibility"); }),
+    "busan-timetable": stepsOf("register", async () => { ran.push("busan-timetable"); }),
+  };
+  const providerState = {};
+  const result = await runSourceReverification(options(root, {
+    recipes, steps, recipeIds: ["busan-topology", "busan-accessibility", "busan-timetable"], providerState,
+  }));
+  assert.deepEqual(ran, ["busan-topology"]);
+  assert.deepEqual(result.steps, []);
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.degraded.length, 1);
+  assert.equal(result.degraded[0].recipeId, "busan-topology");
+  assert.equal(result.degraded[0].reason, "provider-no-openapi-service");
+  assert.equal(result.degraded[0].provider, "busan");
+  assert.deepEqual(result.skipped.map(({ recipeId, code }) => [recipeId, code]), [
+    ["busan-accessibility", "REVERIFICATION_DEPENDENCY_FAILED"],
+    ["busan-timetable", "REVERIFICATION_DEPENDENCY_FAILED"],
+  ]);
+  assert.equal(providerState.busan.status, "closed");
+  assert.equal(providerState.busan.consecutiveFailures, 1);
+  const report = reportReverificationFailures(result);
+  assert.equal(report.annotations.length, 0);
+  assert.equal(report.notices.length, 1);
+  assert.match(report.notices[0], /busan-topology: SOURCE_FETCH_FAILED: .*classification=no-openapi-service/u);
+});
+
+test("provider circuit breaker는 연속 실패 뒤 호출을 건너뛰고 일정 간격 뒤 trial 1회로 회복을 판정한다", async (t) => {
+  const root = await fixtureRepository(t);
+  const providerState = {};
+  let calls = 0;
+  const recipes = [meta("busan-topology")];
+  const failingSteps = { "busan-topology": stepsOf("collect", async () => { calls += 1; throw new Error("Busan route topology provider resultCode 12; classification=no-openapi-service"); }) };
+  const run = (steps, now) => runSourceReverification(options(root, { recipes, steps, recipeIds: ["busan-topology"], providerState, now }));
+  const first = await run(failingSteps, new Date("2026-12-30T00:00:00Z"));
+  assert.equal(calls, 1);
+  assert.equal(first.degraded[0].reason, "provider-no-openapi-service");
+  assert.equal(providerState.busan.status, "closed");
+  await run(failingSteps, new Date("2026-12-30T01:00:00Z"));
+  assert.equal(calls, 2);
+  assert.equal(providerState.busan.status, "open");
+  const skipped = await run(failingSteps, new Date("2026-12-30T02:00:00Z"));
+  assert.equal(calls, 2, "열린 circuit은 공급자를 부르지 않는다");
+  assert.equal(skipped.degraded[0].reason, "provider-circuit-open");
+  assert.equal(skipped.degraded[0].code, "REVERIFICATION_PROVIDER_CIRCUIT_OPEN");
+  const successSteps = { "busan-topology": stepsOf("register", async (ctx) => { calls += 1; await writeFile(path.join(ctx.repositoryRoot, "tools/datapack/sources/busan-topology.json"), "{}\n"); }) };
+  const recovered = await run(successSteps, new Date("2026-12-30T08:00:00Z"));
+  assert.equal(calls, 3, "간격이 지난 trial 1회만 허용한다");
+  assert.equal(providerState.busan.status, "closed");
+  assert.equal(recovered.steps.length, 1);
+});

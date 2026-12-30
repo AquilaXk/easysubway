@@ -71,3 +71,26 @@ test("CLI는 result 파일을 읽어 주석을 출력하고 실패가 있으면 
   await assert.rejects(main(["--result"]), /REVERIFICATION_ARGUMENTS/u);
   await assert.rejects(main(["--output", clean]), /REVERIFICATION_ARGUMENTS/u);
 });
+
+test("연쇄 dependency failed는 차단 지점 1건으로 축약하고 degraded는 실패가 아닌 notice로 남긴다", () => {
+  const result = {
+    steps: [], evidenceSources: [],
+    failures: [
+      failure("topology", "SOURCE_FETCH_FAILED", "topology/only: HTTP 503"),
+      failure("accessibility", "REVERIFICATION_DEPENDENCY_FAILED", "accessibility was not run because its dependency topology failed"),
+    ],
+  };
+  assert.throws(() => reportReverificationFailures(result), (error) => {
+    assert.equal(error.annotations.length, 1);
+    assert.match(error.message, /REVERIFICATION_RECIPES_FAILED: 1 recipe\(s\).*topology; 1 dependency failure\(s\) collapsed/u);
+    return true;
+  });
+  const degraded = {
+    steps: [], evidenceSources: [], failures: [],
+    degraded: [failure("busan-topology", "SOURCE_FETCH_FAILED", "classification=no-openapi-service")],
+  };
+  assert.deepEqual(reportReverificationFailures(degraded), {
+    annotations: [],
+    notices: ["::notice title=Source reverification degraded::busan-topology: SOURCE_FETCH_FAILED: classification=no-openapi-service"],
+  });
+});

@@ -47,6 +47,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pinned
+      - name: Read scheduled automation health state
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          health_root="${RUNNER_TEMP}/scheduled-automation-health"
+          mkdir -p "${health_root}"
+          echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json" >> "${GITHUB_ENV}"
+          echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json" >> "${GITHUB_ENV}"
+          echo "REVERIFICATION_STATE_INPUT=${health_root}/previous.json" >> "${GITHUB_ENV}"
+          echo "REVERIFICATION_STATE_OUTPUT=${health_root}/providers.json" >> "${GITHUB_ENV}"
+          node tools/ci/scheduled-automation-health.mjs read --workflow source-reverification.yml --output "${health_root}/previous.json"
       - name: Record source fetch attempts for the job summary
         run: |
           # 원천 수집기가 시도마다 JSON 한 줄(원천 id·호스트·결과·오류 코드·소요)을 이 파일에 덧붙인다. URL·serviceKey·헤더는 기록하지 않는다.
@@ -208,6 +220,37 @@ jobs:
         run: |
           echo "::error title=Source reverification::${BUDGET_BLOCKED} not collected today: ${BUDGET_BLOCKED_REASON}"
           exit 1
+      - name: Record scheduled automation health state
+        id: health
+        if: ${{ always() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          node tools/ci/scheduled-automation-health.mjs record \
+            --workflow source-reverification.yml \
+            --previous "${SCHEDULED_AUTOMATION_HEALTH_PREVIOUS}" \
+            --providers "${REVERIFICATION_STATE_OUTPUT}" \
+            --result "${REVERIFICATION_RESULT:-}" \
+            --job-status "${JOB_STATUS}" \
+            --state-output "${SCHEDULED_AUTOMATION_HEALTH_STATE}" \
+            --github-output "${GITHUB_OUTPUT}"
+      - name: Notify on scheduled automation state transition
+        if: ${{ steps.health.outputs.notify == 'true' }}
+        env:
+          HEALTH_STATE: ${{ steps.health.outputs.state }}
+          HEALTH_REASON: ${{ steps.health.outputs.reason }}
+        run: |
+          echo "::warning title=Scheduled automation degraded::source-reverification.yml is ${HEALTH_STATE}: ${HEALTH_REASON}"
+          printf '### Scheduled automation health transition\n\n- workflow: `source-reverification.yml`\n- state: `%s`\n- reason: `%s`\n' "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
+      - name: Upload scheduled automation health state
+        if: ${{ always() && steps.health.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: scheduled-automation-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/scheduled-automation-health/state.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Summarize source fetch attempts
         # 관측 표일 뿐이다. 이 step이 실패해도 job 결과를 바꾸지 않고, 수집 실패는 위 step들이 이미 드러낸다.
         if: ${{ always() }}

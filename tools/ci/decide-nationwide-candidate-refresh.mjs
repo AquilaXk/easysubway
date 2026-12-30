@@ -28,10 +28,12 @@
 //
 // 사용: node tools/ci/decide-nationwide-candidate-refresh.mjs --event <schedule|workflow_dispatch> [--actor <login>] --repository <owner/repo>
 //   --prs <gh pr list JSON> --branches <git ls-remote 출력> --automation-branches <git ls-remote "automation/*" 출력> [--manifest <path>] [--github-output <path>]
+import { existsSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { classifyAdmittedItxTopology } from "../datapack/apply-itx-topology-to-bundled-pack.mjs";
 import { CANDIDATE_INPUT_MANIFEST_PATH, assertCandidateInputsCurrent, parseCandidateInputManifest } from "../datapack/lib/candidate-input-bundle.mjs";
 import { SCHEDULER_APP_LOGIN } from "../datapack/lib/scheduled-release-authority.mjs";
 import { capitalTopologyRegistrationState } from "./decide-capital-topology-registration.mjs";
@@ -89,7 +91,7 @@ export function summarizeActiveReleaseRuns(runs, { now = new Date(), maxAgeMs = 
   return { active, stale };
 }
 
-export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration, releaseActive = false, releaseRuns, now, releaseMaxAgeMs, senderType } = {}) {
+export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration, releaseActive = false, releaseRuns, now, releaseMaxAgeMs, senderType, itxTopologyExpired = false } = {}) {
   if (!Array.isArray(pullRequests) || !Array.isArray(branches) || !Array.isArray(automationBranches) || typeof readLocal !== "function"
     || !validRepository(repository) || !EVENTS.includes(event)) fail("CANDIDATE_REFRESH_INPUT_INVALID");
   if (event === "workflow_dispatch" && triggeringActor !== undefined && triggeringActor !== "" && actor !== triggeringActor) {
@@ -126,6 +128,9 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
   }
   // 사람(sender.type == User) dispatch만 명시 요청이다. 스케줄러 App·봇 dispatch는 정기 실행이라 입력이 같으면 후보를 만들지 않는다.
   const explicitRequest = event === "workflow_dispatch" && senderType === "User" && actor !== SCHEDULER_APP_LOGIN;
+  if (itxTopologyExpired === true) {
+    return finish({ state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths, reason: "itx-topology-expired", cleanupBranches });
+  }
   if (stalePaths.length === 0) return finish(explicitRequest ? { state: "FORCED", cleanupBranches } : { state: "CURRENT", cleanupBranches });
   // 릴리즈 체인이 진행 중이면 정기 갱신은 새 후보를 만들지 않고 다음 tick으로 미룬다(single-flight).
   // 사람 명시 요청만 예외로 진행한다.
@@ -194,11 +199,15 @@ export async function main(argv, { repositoryRoot = ROOT, log = console.log, run
       fail("CANDIDATE_REFRESH_INPUT_INVALID", `--active-release-runs: ${String(error?.message ?? error)}`);
     }
   }
+  let itxTopologyExpired = false;
+  if (existsSync(path.resolve(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"))) {
+    itxTopologyExpired = (await classifyAdmittedItxTopology(repositoryRoot, { buildNow: now() })).status === "EXPIRED";
+  }
   const result = await decideNationwideCandidateRefresh({
     manifest, readLocal: (relative) => readFile(path.resolve(repositoryRoot, relative)),
     pullRequests, branches: parseCandidateRefreshBranches(await readFile(values.branches, "utf8")), automationBranches,
     repository: values.repository, event: values.event, actor: values.actor, triggeringActor: values.triggeringActor, senderType: values.senderType,
-    ledgerWriterWait, registration, releaseActive: values.releaseActive === "true", releaseRuns, now: now(),
+    ledgerWriterWait, registration, releaseActive: values.releaseActive === "true", releaseRuns, now: now(), itxTopologyExpired,
   });
   log(JSON.stringify(result));
   if (values.githubOutput) {
@@ -206,6 +215,9 @@ export async function main(argv, { repositoryRoot = ROOT, log = console.log, run
       `state=${result.state}`, `branch=${result.branch ?? ""}`, `stale_paths=${(result.stalePaths ?? []).join(",")}`, `cleanup_branches=${(result.cleanupBranches ?? []).join(",")}`, `blocked_by=${(result.blockedBy ?? []).join(",")}`,
       `expired_blockers=${(result.expiredBlockers ?? []).map(({ blocker }) => blocker).join(",")}`, `registration_snapshot=${result.registrationSnapshotId ?? ""}`,
     ];
+    if (typeof result.reason === "string" && result.reason !== "") {
+      lines.push(`degradation_reason=${result.reason}`);
+    }
     if ((result.ignoredStaleReleaseRuns ?? []).length > 0) {
       lines.push(`ignored_stale_release_runs=${result.ignoredStaleReleaseRuns.map((run) => `${run.id}:${run.name}:${run.status}:${run.created_at}`).join(",")}`);
     }
