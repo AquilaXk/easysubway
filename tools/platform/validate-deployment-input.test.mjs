@@ -11,12 +11,15 @@ const gitSha = "a".repeat(40);
 const digest = `sha256:${"b".repeat(64)}`;
 const runtimeInventory = new URL("../../contracts/release/platform-deployment-runtime-input-inventory.json", import.meta.url);
 
-test("legacy fixed-host and OCI preflight workflows remain retired", () => {
+test("retired legacy deployment and repository artifacts remain retired", () => {
   const root = new URL("../..", import.meta.url);
   for (const retiredPath of [
     ".github/workflows/cd.yml",
     ".github/workflows/origin-certificate-renew.yml",
     ".github/workflows/source-free-journey-deploy.yml",
+    "docker-compose.yml",
+    "tools/repo/sync-component-mirrors.mjs",
+    "tools/repo/sync-component-mirrors.test.mjs",
   ]) {
     assert.equal(existsSync(new URL(retiredPath, root)), false, `${retiredPath} must remain retired`);
   }
