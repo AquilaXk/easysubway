@@ -74,7 +74,7 @@ function instant(value, label) {
 }
 
 function one(items, predicate, label) {
-  const matches = Array.isArray(items) ? items.filter(predicate) : [];
+  const matches = Array.isArray(items) ? items.filter((item) => predicate(item)) : [];
   if (matches.length !== 1) fail(`${label}_MISSING_OR_AMBIGUOUS`);
   return matches[0];
 }

@@ -13,6 +13,8 @@ config evaluates to "configured". Uses only Python stdlib so it runs cleanly on
 the homeserver host without third-party YAML packages.
 """
 
+from __future__ import annotations
+
 import argparse
 import ipaddress
 import json
@@ -28,12 +30,97 @@ INTEGRATION_RE = re.compile(
 )
 # Safety limit: incoming webhook URLs are short (<512B); cap file read to fail closed.
 MAX_WEBHOOK_FILE_BYTES = 4096
+MAX_ALERTMANAGER_CONFIG_BYTES = 1024 * 1024
 HOSTNAME_RE = re.compile(
     r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
 K8S_SECRET_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
 K8S_NAMESPACE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 FORBIDDEN_URL_CHARS_RE = re.compile(r'[\s\x00-\x1f\x7f"\'\\<>`]')
+
+
+def resolve_regular_file(raw_path: str | Path, code: str, label: str) -> Path:
+    raw = str(raw_path)
+    if not raw or "\x00" in raw or ".." in Path(raw).parts:
+        raise ValueError(f"{code}: {label} path must not contain traversal or NUL bytes")
+    candidate = Path(raw)
+    if candidate.is_symlink() or not candidate.is_file():
+        raise ValueError(f"{code}: {label} must be a regular non-symlink file")
+    parent_dir = candidate.parent.resolve(strict=True)
+    resolved = candidate.resolve(strict=True)
+    if not resolved.is_relative_to(parent_dir) or resolved.parent != parent_dir:
+        raise ValueError(f"{code}: {label} escapes its parent directory")
+    return resolved
+
+
+def resolve_directory(
+    raw_path: str | Path,
+    label: str,
+    *,
+    allowed_root: Path | None = None,
+) -> Path:
+    raw = str(raw_path)
+    if not raw or "\x00" in raw or ".." in Path(raw).parts:
+        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} path must not contain traversal or NUL bytes")
+    candidate = Path(raw)
+    if allowed_root is not None:
+        if allowed_root.is_symlink() or not allowed_root.is_dir():
+            raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} output root must be a regular directory")
+        root = allowed_root.resolve(strict=True)
+        target = candidate if candidate.is_absolute() else root / candidate
+        if target.is_symlink():
+            raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} must not be a symlink")
+        resolved = target.resolve(strict=False)
+        if not resolved.is_relative_to(root):
+            raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} escapes allowed output root")
+    else:
+        if candidate.is_symlink():
+            raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} must not be a symlink")
+        resolved = candidate.resolve(strict=False)
+    if resolved.is_symlink() or not resolved.is_dir():
+        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} must be a regular directory")
+    return resolved.resolve(strict=True)
+
+
+def resolve_scoped_child(base_dir: Path, filename: str, label: str) -> Path:
+    if not filename or "/" in filename or "\\" in filename or "\x00" in filename or filename in (".", ".."):
+        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} filename is invalid")
+    target = base_dir / filename
+    if target.is_symlink():
+        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: refusing to write through symlink: {filename}")
+    resolved = target.resolve(strict=False)
+    if not resolved.is_relative_to(base_dir) or resolved.parent != base_dir:
+        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: {label} escapes its base directory")
+    return resolved
+
+
+def read_regular_text(
+    raw_path: str | Path,
+    code: str,
+    label: str,
+    max_bytes: int,
+    *,
+    allow_empty: bool = False,
+) -> str:
+    resolved = resolve_regular_file(raw_path, code, label)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(resolved, flags)
+    except OSError as exc:
+        raise ValueError(f"{code}: cannot open {label}: {exc.strerror or exc}") from exc
+    with os.fdopen(fd, "rb") as handle:
+        size = os.fstat(handle.fileno()).st_size
+        if (not allow_empty and size == 0) or size > max_bytes:
+            raise ValueError(f"{code}: {label} is empty or exceeds size limit")
+        data = handle.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"{code}: {label} exceeds size limit ({max_bytes} bytes)")
+    if not allow_empty and len(data) == 0:
+        raise ValueError(f"{code}: {label} is empty")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{code}: {label} is not valid UTF-8") from exc
 
 
 def strip_comment(line: str) -> str:
@@ -75,7 +162,13 @@ def non_empty_flow_list(rest: str) -> bool:
 
 
 def inspect_alertmanager_receiver(config_path: Path) -> str:
-    raw = config_path.read_text(encoding="utf-8")
+    raw = read_regular_text(
+        config_path,
+        "E_ALERTMANAGER_CONFIG_FILE",
+        "alertmanager config",
+        MAX_ALERTMANAGER_CONFIG_BYTES,
+        allow_empty=True,
+    )
     lines = []
     for raw_line in raw.splitlines():
         cleaned = strip_comment(raw_line)
@@ -216,12 +309,12 @@ def validate_slack_webhook_url(raw_value: str) -> str:
 
 
 def read_regular_webhook_file(webhook_path: Path) -> str:
-    if webhook_path.is_symlink() or not webhook_path.is_file():
-        raise ValueError("E_ALERTMANAGER_WEBHOOK_FILE: webhook file must be a regular non-symlink file")
-    st = webhook_path.lstat()
-    if st.st_size == 0 or st.st_size > MAX_WEBHOOK_FILE_BYTES:
-        raise ValueError("E_ALERTMANAGER_WEBHOOK_FILE: webhook file is empty or exceeds size limit")
-    raw = webhook_path.read_text(encoding="utf-8")
+    raw = read_regular_text(
+        webhook_path,
+        "E_ALERTMANAGER_WEBHOOK_FILE",
+        "webhook file",
+        MAX_WEBHOOK_FILE_BYTES,
+    )
     return validate_slack_webhook_url(raw)
 
 
@@ -285,13 +378,13 @@ def render_slack_alertmanager_yaml(webhook_url: str) -> str:
     )
 
 
-def write_private_text(path: Path, content: str) -> None:
-    if path.is_symlink():
-        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: refusing to write through symlink: {path.name}")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
-    fd = os.open(str(path), flags, 0o600)
+def write_scoped_text(base_dir: Path, filename: str, label: str, content: str) -> None:
+    target = resolve_scoped_child(base_dir, filename, label)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(target, flags, 0o600)
+    except OSError as exc:
+        raise ValueError(f"E_ALERTMANAGER_OUTPUT_PATH: cannot write {label}: {exc.strerror or exc}") from exc
     try:
         os.fchmod(fd, 0o600)
         handle = os.fdopen(fd, "w", encoding="utf-8")
@@ -310,10 +403,13 @@ def handle_render_slack_secret(args: argparse.Namespace) -> int:
         sys.stderr.write("E_ALERTMANAGER_NAMESPACE: invalid Kubernetes namespace\n")
         return 2
     try:
+        output_root = resolve_directory(args.output_root, "output-root")
         webhook_url = read_regular_webhook_file(Path(args.webhook_file))
         am_yaml = render_slack_alertmanager_yaml(webhook_url)
-        am_out = Path(args.alertmanager_out)
-        write_private_text(am_out, am_yaml)
+        am_target = Path(args.alertmanager_out)
+        am_dir = resolve_directory(am_target.parent, "alertmanager-out directory", allowed_root=output_root)
+        write_scoped_text(am_dir, am_target.name, "alertmanager output", am_yaml)
+        am_out = resolve_scoped_child(am_dir, am_target.name, "alertmanager output")
         status = inspect_alertmanager_receiver(am_out)
         if status != "configured":
             sys.stderr.write(f"E_ALERTMANAGER_SYNTHESIS_INVALID: expected configured, got {status}\n")
@@ -335,8 +431,10 @@ def handle_render_slack_secret(args: argparse.Namespace) -> int:
                 "alertmanager.yml": am_yaml,
             },
         }
-        write_private_text(Path(args.secret_out), json.dumps(secret_obj, indent=2) + "\n")
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        secret_target = Path(args.secret_out)
+        secret_dir = resolve_directory(secret_target.parent, "secret-out directory", allowed_root=output_root)
+        write_scoped_text(secret_dir, secret_target.name, "secret output", json.dumps(secret_obj, indent=2) + "\n")
+    except (OSError, ValueError) as exc:
         sys.stderr.write(f"{exc}\n")
         return 2
     print("configured")
@@ -347,6 +445,7 @@ def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[1] == "--render-slack-secret":
         parser = argparse.ArgumentParser(prog="inspect-alertmanager-receiver.py --render-slack-secret")
         parser.add_argument("--webhook-file", required=True)
+        parser.add_argument("--output-root", required=True)
         parser.add_argument("--alertmanager-out", required=True)
         parser.add_argument("--secret-out", required=True)
         parser.add_argument("--secret-name", default="alertmanager-receiver-config")
@@ -356,8 +455,12 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         sys.stderr.write("usage: inspect-alertmanager-receiver.py <alertmanager.yml>\n")
         return 2
-    print(inspect_alertmanager_receiver(Path(argv[1])))
-    return 0
+    try:
+        print(inspect_alertmanager_receiver(Path(argv[1])))
+        return 0
+    except (OSError, ValueError) as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
 
 
 if __name__ == "__main__":

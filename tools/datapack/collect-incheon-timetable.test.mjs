@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -240,6 +240,23 @@ test("인천 timetable collector CLI는 topology basename pin과 absolute output
       "--output-dir", directory,
       "--captured-at", "2026-07-24T08:00:00.000Z",
     ]), /invalid Incheon topology snapshot/);
+
+    const sourceTopology = path.join(root, "tools/datapack/sources/incheon-transit-station-info-20260724.json");
+    await assert.rejects(() => runIncheonTimetableCollector([
+      "--input-dir", RAW_DIR,
+      "--topology-snapshot", `${root}/tools/datapack/sources/../sources/incheon-transit-station-info-20260724.json`,
+      "--output-dir", directory,
+      "--captured-at", "2026-07-24T08:00:00.000Z",
+    ]), /Incheon topology snapshot path is invalid/);
+
+    const symlinkTopology = path.join(directory, "incheon-transit-station-info-20260725.json");
+    await symlink(sourceTopology, symlinkTopology);
+    await assert.rejects(() => runIncheonTimetableCollector([
+      "--input-dir", RAW_DIR,
+      "--topology-snapshot", symlinkTopology,
+      "--output-dir", directory,
+      "--captured-at", "2026-07-24T08:00:00.000Z",
+    ]), /regular non-symlink file/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

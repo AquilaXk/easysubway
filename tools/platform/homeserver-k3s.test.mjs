@@ -656,7 +656,8 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /kc apply -f "\$\{WORKDIR\}\/60-backup-cronjobs\.yaml"/);
   assert.doesNotMatch(script, /kc apply -f "\$\{K8S_DIR\}\/60-backup-cronjobs\.yaml"/);
   assert.match(script, /render-k8s-secrets/);
-  assert.equal((script.match(/--output-root "\$\{WORKDIR\}"/gu) ?? []).length, 2);
+  assert.equal((script.match(/--output-root "\$\{WORKDIR\}"/gu) ?? []).length, 3);
+  assert.match(script, /--render-slack-secret \\\n\s+--webhook-file[\s\S]*?--output-root "\$\{WORKDIR\}"/);
   assert.match(script, /kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "\$\{WORKDIR\}\/mutable-secrets\.json"/);
   assert.match(script, /kc create -f "\$\{WORKDIR\}\/immutable-backend-secret\.json"/);
   assert.doesNotMatch(script, /kc delete -f "\$\{WORKDIR\}\/secrets\.json"/);

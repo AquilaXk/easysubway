@@ -8,7 +8,8 @@
 //
 // 빈 시각 칸은 해당 열차가 정차하지 않음(단기·미정차)으로 해석하고 시간을 발명하지 않는다.
 // 7호선 FILE/행은 범위 밖이다.
-import { access, readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, lstat, open, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -24,6 +25,7 @@ import { writeSnapshotWithDedup } from "./lib/source-snapshot-dedup.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const TOPOLOGY_SOURCE_ID = "incheon-transit-station-info";
+const MAX_TOPOLOGY_SNAPSHOT_BYTES = 16 * 1024 * 1024;
 const ARTIFACT_KIND = "incheon-train-timetable-snapshot";
 const FRESHNESS_MILLIS = 24 * 60 * 60 * 1_000;
 const DAY_CODES = Object.freeze(["WEEK", "HOLI"]);
@@ -497,16 +499,45 @@ function usage() {
     + "--output-dir <abs-dir> [--captured-at <iso> --date-stamp YYYYMMDD] [--line 1|2] [--dedup-on-write] [--dedup-dir <abs-dir>]";
 }
 
-export async function runIncheonTimetableCollector(argv, { fetchImpl = fetch, now = () => new Date(), sleepImpl, randomImpl } = {}) {
-  const args = parseArgs(argv);
-  const stamp = args["date-stamp"];
-  const topologyPath = args["topology-snapshot"];
-  const topologySnapshotId = path.basename(topologyPath, ".json");
+async function readRegularTopologySnapshot(rawPath) {
+  if (typeof rawPath !== "string" || rawPath.length === 0 || rawPath.includes("\0")
+    || rawPath.split(/[\\/]/u).includes("..")) {
+    throw new Error("Incheon topology snapshot path is invalid");
+  }
+  const topologySnapshotId = path.basename(rawPath, ".json");
   if (!/^incheon-transit-station-info-\d{8}$/u.test(topologySnapshotId)) {
     throw new Error("Incheon topology snapshot path is invalid");
   }
+  const candidate = path.resolve(rawPath);
+  const parentDir = await realpath(path.dirname(candidate));
+  const linkStat = await lstat(candidate).catch(() => null);
+  if (!linkStat || linkStat.isSymbolicLink() || !linkStat.isFile()) {
+    throw new Error("Incheon topology snapshot must be a regular non-symlink file");
+  }
+  const resolved = await realpath(candidate);
+  const topologyPath = path.join(parentDir, `${topologySnapshotId}.json`);
+  if (resolved !== topologyPath || path.dirname(resolved) !== parentDir) {
+    throw new Error("Incheon topology snapshot escapes its parent directory");
+  }
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+  const handle = await open(topologyPath, flags);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size < 1 || stat.size > MAX_TOPOLOGY_SNAPSHOT_BYTES) {
+      throw new Error("Incheon topology snapshot must be a regular file within size limit");
+    }
+    return { topologySnapshotId, bytes: await handle.readFile() };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function runIncheonTimetableCollector(argv, { fetchImpl = fetch, now = () => new Date(), sleepImpl, randomImpl } = {}) {
+  const args = parseArgs(argv);
+  const stamp = args["date-stamp"];
+  const { topologySnapshotId, bytes: topologyBytes } = await readRegularTopologySnapshot(args["topology-snapshot"]);
   const topologySnapshot = {
-    ...JSON.parse(await readFile(topologyPath, "utf8")),
+    ...JSON.parse(topologyBytes.toString("utf8")),
     snapshotId: topologySnapshotId,
   };
   const lines = args.line

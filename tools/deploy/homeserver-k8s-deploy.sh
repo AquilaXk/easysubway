@@ -578,6 +578,7 @@ if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 		python3 "${ALERTMANAGER_INSPECTOR_PY}" \
 			--render-slack-secret \
 			--webhook-file "${AM_WEBHOOK_SRC}" \
+			--output-root "${WORKDIR}" \
 			--alertmanager-out "${WORKDIR}/alertmanager-slack.yml" \
 			--secret-out "${WORKDIR}/alertmanager-receiver-secret.json" \
 			--secret-name alertmanager-receiver-config \

@@ -7,7 +7,7 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -1014,6 +1014,7 @@ test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-rece
 
   const inspectorPath = fileURLToPath(new URL("tools/deploy/lib/inspect-alertmanager-receiver.py", root));
   const dir = mkdtempSync(join(tmpdir(), "homeserver-am-slack-"));
+  const outsideDir = mkdtempSync(join(tmpdir(), "homeserver-am-slack-outside-"));
   try {
     const secretToken = "T00000000/B00000000/SUPERSECRETWEBHOOKTOKEN12345";
     const webhookUrl = `https://hooks.slack.com/services/${secretToken}`;
@@ -1029,6 +1030,8 @@ test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-rece
         "--render-slack-secret",
         "--webhook-file",
         webhookFile,
+        "--output-root",
+        dir,
         "--alertmanager-out",
         amOut,
         "--secret-out",
@@ -1081,6 +1084,8 @@ test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-rece
           "--render-slack-secret",
           "--webhook-file",
           badFile,
+          "--output-root",
+          dir,
           "--alertmanager-out",
           join(dir, "should-not-exist.yml"),
           "--secret-out",
@@ -1102,6 +1107,8 @@ test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-rece
         "--render-slack-secret",
         "--webhook-file",
         symWebhook,
+        "--output-root",
+        dir,
         "--alertmanager-out",
         join(dir, "sym-out.yml"),
         "--secret-out",
@@ -1111,6 +1118,38 @@ test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-rece
     );
     assert.equal(symRes.status, 2);
     assert.match(symRes.stderr, /E_ALERTMANAGER_WEBHOOK_FILE/);
+
+    const symlinkTarget = join(dir, "symlink-target.yml");
+    writeFileSync(symlinkTarget, "sentinel\n");
+    const symlinkOutput = join(dir, "sym-output.yml");
+    symlinkSync(symlinkTarget, symlinkOutput);
+    for (const [label, alertmanagerOut, expected] of [
+      ["output outside root", join(outsideDir, "escaped.yml"), /escapes allowed output root/],
+      ["output traversal", `${dir}/../${basename(dir)}/traversed.yml`, /traversal or NUL bytes/],
+      ["output symlink", symlinkOutput, /refusing to write through symlink/],
+    ]) {
+      const res = spawnSync(
+        "python3",
+        [
+          inspectorPath,
+          "--render-slack-secret",
+          "--webhook-file",
+          webhookFile,
+          "--output-root",
+          dir,
+          "--alertmanager-out",
+          alertmanagerOut,
+          "--secret-out",
+          join(dir, "should-not-exist.json"),
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(res.status, 2, `expected exit 2 for ${label}`);
+      assert.match(res.stderr, expected, label);
+    }
+    assert.equal(readFileSync(symlinkTarget, "utf8"), "sentinel\n");
+    assert.equal(existsSync(join(outsideDir, "escaped.yml")), false);
+    assert.equal(existsSync(join(dir, "should-not-exist.json")), false);
 
     // Execute the Alertmanager Slack provisioning + strict enforcement block from homeserver-k8s-deploy.sh directly
     const deployScript = read("tools/deploy/homeserver-k8s-deploy.sh");
@@ -1181,5 +1220,6 @@ test("Alertmanager Slack webhook auto-provisioning synthesizes alertmanager-rece
     assert.doesNotMatch(`${badEnv.result.stdout}\n${badEnv.result.stderr}`, /LEAKME/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(outsideDir, { recursive: true, force: true });
   }
 });

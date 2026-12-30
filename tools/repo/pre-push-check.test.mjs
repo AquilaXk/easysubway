@@ -234,3 +234,12 @@ test("runPrePushChecks requires local critical backend coverage evidence for pus
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("pre-push check pins git executable and sorts with codepoint comparator", () => {
+  const source = readFileSync(path.join(REPO_ROOT, "tools/repo/pre-push-check.mjs"), "utf8");
+  assert.doesNotMatch(source, /(?:execFileSync|exec)\(\s*["']git["']/u);
+  assert.doesNotMatch(source, /\.sort\(\s*\)/u);
+  assert.match(source, /const GIT_EXECUTABLE = "\/usr\/bin\/git";/u);
+  assert.match(source, /import \{ codepointCompare \} from "\.\.\/lib\/codepoint-compare\.mjs";/u);
+  assert.match(source, /\.sort\(codepointCompare\)/u);
+});

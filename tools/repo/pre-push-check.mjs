@@ -5,8 +5,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { checkDocumentationFragmentSync } from "../ci/check-documentation-fragment-sync.mjs";
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { refreshDocumentationFragment } from "./refresh-documentation-fragment.mjs";
 
+const GIT_EXECUTABLE = "/usr/bin/git";
 const ZERO_SHA = "0".repeat(40);
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const CANDIDATE_RELEASE_FILES = Object.freeze([
@@ -37,7 +39,7 @@ export function parsePrePushStdin(stdinText) {
 }
 
 function defaultExecGit(args, cwd) {
-  return execFileSync("git", args, {
+  return execFileSync(GIT_EXECUTABLE, args, {
     cwd,
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
@@ -46,7 +48,7 @@ function defaultExecGit(args, cwd) {
 
 function resolveRepositoryRoot(repoRoot, exec = execFileSync) {
   if (repoRoot) return path.resolve(repoRoot);
-  return exec("git", ["rev-parse", "--show-toplevel"], {
+  return exec(GIT_EXECUTABLE, ["rev-parse", "--show-toplevel"], {
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
   }).trim();
@@ -57,11 +59,11 @@ function readChangedFilesBetween(root, remoteSha, localSha, exec) {
     return null;
   }
   try {
-    exec("git", ["-C", root, "cat-file", "-e", `${remoteSha}^{commit}`], {
+    exec(GIT_EXECUTABLE, ["-C", root, "cat-file", "-e", `${remoteSha}^{commit}`], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
     });
-    const output = exec("git", ["-C", root, "diff", "--name-only", remoteSha, localSha], {
+    const output = exec(GIT_EXECUTABLE, ["-C", root, "diff", "--name-only", remoteSha, localSha], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -76,7 +78,7 @@ function readChangedFilesForRef(root, ref, exec) {
   if (direct !== null) return direct;
   for (const baseRef of ["origin/main", "main"]) {
     try {
-      const output = exec("git", ["-C", root, "diff", "--name-only", `${baseRef}...${ref.localSha}`], {
+      const output = exec(GIT_EXECUTABLE, ["-C", root, "diff", "--name-only", `${baseRef}...${ref.localSha}`], {
         encoding: "utf8",
         stdio: ["pipe", "pipe", "pipe"],
       });
@@ -100,7 +102,7 @@ export async function runPrePushChecks({
 
   let targetRefs = Array.isArray(refs) ? refs : null;
   if (targetRefs === null) {
-    const headSha = exec("git", ["-C", root, "rev-parse", "HEAD"], {
+    const headSha = exec(GIT_EXECUTABLE, ["-C", root, "rev-parse", "HEAD"], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
     }).trim();
@@ -225,7 +227,7 @@ export async function runPrePushChecks({
       const { checkBackendCriticalCoverageLocal } = await import(pathToFileURL(guardPath).href);
       const result = checkBackendCriticalCoverageLocal({
         repositoryRoot: root,
-        changedFiles: [...changedForPush].sort(),
+        changedFiles: [...changedForPush].sort(codepointCompare),
       });
       if (!result.ok) {
         failures.push({ name: "backend-critical-coverage", detail: result.detail });
