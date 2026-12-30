@@ -450,6 +450,7 @@ extension _DriftStationDetails on DriftStationRepository {
     String stationId,
   ) async {
     stationId = await database.resolveCanonicalStationId(stationId);
+    final realtimeStatuses = await _activeFacilityStatusOverrides(stationId);
     final stationVariable = Variable.withString(stationId);
     final rows = await database
         .customSelect(
@@ -502,8 +503,17 @@ extension _DriftStationDetails on DriftStationRepository {
         .map((row) {
           final fieldQualityLevel = row.read<String?>('field_quality_level');
           final fieldCheckedAt = row.read<int?>('field_checked_at_value');
+          final facilityId = row.read<String>('id');
+          final realtimeStatus = realtimeStatuses[facilityId];
+          final status =
+              _effectiveRealtimeFacilityStatus(
+                status: realtimeStatus?.status,
+                operationalStatus: realtimeStatus?.operationalStatus,
+              ) ??
+              row.read<String?>('status') ??
+              '';
           return StationFacilityInfo(
-            id: row.read<String>('id'),
+            id: facilityId,
             stationId: row.read<String>('station_id'),
             exitId: row.read<String?>('exit_id') ?? '',
             type: row.read<String?>('type') ?? '',
@@ -511,7 +521,7 @@ extension _DriftStationDetails on DriftStationRepository {
             floorFrom: row.read<String?>('floor_from') ?? '',
             floorTo: row.read<String?>('floor_to') ?? '',
             description: row.read<String?>('description') ?? '',
-            status: row.read<String?>('status') ?? '',
+            status: status,
             dataConfidence: _fieldValidationConfidence(
               fieldQualityLevel,
               fieldCheckedAt,
@@ -527,6 +537,61 @@ extension _DriftStationDetails on DriftStationRepository {
           );
         })
         .toList(growable: false);
+  }
+
+  Future<Map<String, ({String status, String operationalStatus})>>
+  _activeFacilityStatusOverrides(String stationId) async {
+    if (!await _hasTable('facility_status_snapshots')) {
+      return const {};
+    }
+    final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    final rows = await database
+        .customSelect(
+          '''
+          WITH ranked AS (
+            SELECT
+              s.facility_id,
+              s.status,
+              s.operational_status,
+              ROW_NUMBER() OVER (
+                PARTITION BY s.facility_id
+                ORDER BY
+                  CASE
+                    WHEN UPPER(REPLACE(TRIM(s.provider_id), '-', '_'))
+                      IN ('OPERATOR_OVERRIDE', 'MANUAL_OVERRIDE')
+                    THEN 1
+                    ELSE 0
+                  END DESC,
+                  CAST(s.observed_at AS INTEGER) DESC,
+                  CAST(s.confidence AS INTEGER) DESC,
+                  s.id DESC
+              ) AS rn
+            FROM facility_status_snapshots s
+            JOIN facilities f ON f.id = s.facility_id
+            WHERE f.station_id = ?
+              AND (
+                s.expires_at IS NULL
+                OR s.expires_at <= 0
+                OR s.expires_at > ?
+              )
+          )
+          SELECT facility_id, status, operational_status
+          FROM ranked
+          WHERE rn = 1
+          ''',
+          variables: [
+            Variable.withString(stationId),
+            Variable.withInt(nowSeconds),
+          ],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('facility_id'): (
+          status: row.read<String?>('status') ?? '',
+          operationalStatus: row.read<String?>('operational_status') ?? '',
+        ),
+    };
   }
 }
 
@@ -570,6 +635,47 @@ String _fieldValidationConfidence(String? qualityLevel, int? checkedAt) {
       ? 'HIGH'
       : 'LOW';
 }
+
+String? _effectiveRealtimeFacilityStatus({
+  String? status,
+  String? operationalStatus,
+}) {
+  final normalizedStatus = status?.trim().toUpperCase() ?? '';
+  final normalizedOperationalStatus =
+      operationalStatus?.trim().toUpperCase() ?? '';
+  return _blockedFacilityStatus(normalizedOperationalStatus) ??
+      _blockedFacilityStatus(normalizedStatus) ??
+      _cautionFacilityStatus(normalizedOperationalStatus) ??
+      _cautionFacilityStatus(normalizedStatus) ??
+      _availableFacilityStatus(normalizedOperationalStatus) ??
+      _availableFacilityStatus(normalizedStatus);
+}
+
+String? _blockedFacilityStatus(String value) => switch (value) {
+  'BROKEN' || 'OUT_OF_SERVICE' || 'UNAVAILABLE' || 'FAULT' => 'OUT_OF_SERVICE',
+  'CLOSED' => 'CLOSED',
+  _ => null,
+};
+
+String? _cautionFacilityStatus(String value) => switch (value) {
+  'UNDER_CONSTRUCTION' ||
+  'CONSTRUCTION' ||
+  'MAINTENANCE' ||
+  'UNDER_MAINTENANCE' => 'UNDER_CONSTRUCTION',
+  'USER_REPORTED' => 'USER_REPORTED',
+  _ => null,
+};
+
+String? _availableFacilityStatus(String value) => switch (value) {
+  'OPERATING' ||
+  'NORMAL' ||
+  'AVAILABLE' ||
+  'OPERATIONAL' ||
+  'IN_SERVICE' ||
+  'OPEN' ||
+  'ADMIN_VERIFIED' => 'NORMAL',
+  _ => null,
+};
 
 typedef _DirectionStationInfo = ({
   String id,

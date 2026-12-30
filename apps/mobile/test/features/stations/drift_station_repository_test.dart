@@ -811,6 +811,207 @@ void main() {
     expect(elevator.statusTitle, isNot(contains('최신 상태를 준비 중이에요')));
   });
 
+  test('활성 시설 상태 스냅샷의 고장 상태가 역 상세 시설에 반영된다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-sangnoksu-elevator-outage',
+      facilityId: 'facility-sangnoksu-elevator-1',
+      status: 'BROKEN',
+      operationalStatus: 'OUT_OF_SERVICE',
+      observedAt: nowSeconds - 60,
+      expiresAt: nowSeconds + 3600,
+    );
+    final repository = DriftStationRepository(database: database);
+
+    final facilities = await repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+
+    final elevator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+    );
+    expect(elevator.status, 'OUT_OF_SERVICE');
+    expect(elevator.needsAttention, isTrue);
+    final escalator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-escalator-1',
+    );
+    expect(escalator.status, 'UNKNOWN');
+    expect(escalator.needsAttention, isFalse);
+  });
+
+  test('활성 시설 상태 스냅샷이 정적 고장 상태를 정상으로 되돌린다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement('''
+      UPDATE facilities
+      SET status = 'BROKEN'
+      WHERE id = 'facility-sangnoksu-elevator-1'
+    ''');
+    final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-sangnoksu-elevator-operating',
+      facilityId: 'facility-sangnoksu-elevator-1',
+      status: 'NORMAL',
+      operationalStatus: 'OPERATING',
+      observedAt: nowSeconds - 60,
+      expiresAt: nowSeconds + 3600,
+    );
+    final repository = DriftStationRepository(database: database);
+
+    final elevator =
+        (await repository.listStationFacilities(
+          'station-sangnoksu',
+        )).singleWhere(
+          (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+        );
+
+    expect(elevator.status, 'NORMAL');
+    expect(elevator.needsAttention, isFalse);
+  });
+
+  test('만료된 시설 상태 스냅샷은 정적 상태로 폴백한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-sangnoksu-elevator-expired',
+      facilityId: 'facility-sangnoksu-elevator-1',
+      status: 'BROKEN',
+      operationalStatus: 'OUT_OF_SERVICE',
+      observedAt: nowSeconds - 7200,
+      expiresAt: nowSeconds - 3600,
+    );
+    final repository = DriftStationRepository(database: database);
+
+    final elevator =
+        (await repository.listStationFacilities(
+          'station-sangnoksu',
+        )).singleWhere(
+          (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+        );
+
+    expect(elevator.status, 'NORMAL');
+    expect(elevator.needsAttention, isFalse);
+  });
+
+  test('알 수 없는 시설 상태 스냅샷은 기존 정적 주의 상태를 지우지 않는다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement('''
+      UPDATE facilities
+      SET status = 'BROKEN', operational_status = 'UNAVAILABLE'
+      WHERE id = 'facility-sangnoksu-elevator-1'
+    ''');
+    final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-sangnoksu-elevator-unknown',
+      facilityId: 'facility-sangnoksu-elevator-1',
+      status: 'UNKNOWN',
+      operationalStatus: 'CHECK_REQUIRED',
+      observedAt: nowSeconds - 60,
+      expiresAt: nowSeconds + 3600,
+    );
+    final repository = DriftStationRepository(database: database);
+
+    final elevator =
+        (await repository.listStationFacilities(
+          'station-sangnoksu',
+        )).singleWhere(
+          (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+        );
+
+    expect(elevator.status, 'BROKEN');
+    expect(elevator.needsAttention, isTrue);
+  });
+
+  test('시설 상태 스냅샷은 운영자 확인과 최신 관측 시각 순으로 선택한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-elevator-operator-override',
+      facilityId: 'facility-sangnoksu-elevator-1',
+      providerId: 'OPERATOR_OVERRIDE',
+      status: 'NORMAL',
+      operationalStatus: 'OPERATING',
+      observedAt: nowSeconds - 300,
+      expiresAt: nowSeconds + 3600,
+    );
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-elevator-newer-outage',
+      facilityId: 'facility-sangnoksu-elevator-1',
+      status: 'BROKEN',
+      operationalStatus: 'OUT_OF_SERVICE',
+      observedAt: nowSeconds - 60,
+      expiresAt: nowSeconds + 3600,
+    );
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-escalator-older-outage',
+      facilityId: 'facility-sangnoksu-escalator-1',
+      status: 'BROKEN',
+      operationalStatus: 'OUT_OF_SERVICE',
+      observedAt: nowSeconds - 300,
+      expiresAt: nowSeconds + 3600,
+    );
+    await _insertFacilityStatusSnapshot(
+      database,
+      id: 'snapshot-escalator-newer-normal',
+      facilityId: 'facility-sangnoksu-escalator-1',
+      status: 'NORMAL',
+      operationalStatus: 'OPERATING',
+      observedAt: nowSeconds - 60,
+      expiresAt: nowSeconds + 3600,
+    );
+    final repository = DriftStationRepository(database: database);
+
+    final facilities = await repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+    final elevator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+    );
+    final escalator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-escalator-1',
+    );
+
+    expect(elevator.status, 'NORMAL');
+    expect(elevator.needsAttention, isFalse);
+    expect(escalator.status, 'NORMAL');
+    expect(escalator.needsAttention, isFalse);
+  });
+
+  test('시설 상태 스냅샷 테이블이 없으면 정적 시설 상태를 유지한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement('DROP TABLE facility_status_snapshots');
+    final repository = DriftStationRepository(database: database);
+
+    final elevator =
+        (await repository.listStationFacilities(
+          'station-sangnoksu',
+        )).singleWhere(
+          (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+        );
+
+    expect(elevator.status, 'NORMAL');
+    expect(elevator.needsAttention, isFalse);
+  });
+
   test('존재하지 않는 역 상세 조회는 역 검색 예외를 던진다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);
@@ -1501,6 +1702,32 @@ void main() {
       });
     },
   );
+}
+
+Future<void> _insertFacilityStatusSnapshot(
+  CatalogDatabase database, {
+  required String id,
+  required String facilityId,
+  String providerId = 'SEOUL_METRO_FEED',
+  required String status,
+  required String operationalStatus,
+  int confidence = 90,
+  required int observedAt,
+  int? expiresAt,
+}) {
+  final expiresAtSql = expiresAt == null ? 'NULL' : '$expiresAt';
+  return database.customStatement('''
+    INSERT INTO facility_status_snapshots (
+      id, facility_id, provider_id, source_id, source_snapshot_id,
+      provider_record_hash, evidence_hash, status, operational_status,
+      confidence, observed_at, expires_at
+    )
+    VALUES (
+      '$id', '$facilityId', '$providerId', 'source-seoul-metro',
+      'source-snapshot-1', 'provider-hash', 'evidence-hash', '$status',
+      '$operationalStatus', $confidence, $observedAt, $expiresAtSql
+    )
+  ''');
 }
 
 class _StationSqlRecordingInterceptor extends QueryInterceptor {
