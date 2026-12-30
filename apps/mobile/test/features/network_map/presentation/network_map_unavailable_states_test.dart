@@ -12,11 +12,18 @@ void main() {
   testWidgets('load failure는 exact accessible state와 retry action을 보존한다', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     var retryCount = 0;
     await tester.pumpWidget(
       _host(NetworkMapLoadFailure(onRetry: () => retryCount += 1)),
     );
 
+    expect(
+      find.bySemanticsLabel(
+        '노선도를 불러오지 못했어요, 네트워크 상태를 확인한 뒤 다시 시도하거나 역명으로 검색해 주세요.',
+      ),
+      findsOneWidget,
+    );
     final stateCard = tester.widget<AccessibleStateCard>(
       find.byType(AccessibleStateCard),
     );
@@ -35,6 +42,10 @@ void main() {
     final retry = find.byKey(const Key('networkMapRetryButton'));
     expect(retry, findsOneWidget);
     expect(
+      tester.getSemantics(retry),
+      isSemantics(label: '다시 시도', isButton: true, hasTapAction: true),
+    );
+    expect(
       find.byWidgetPredicate(
         (w) =>
             w is AppSvgIcon && w.assetPath == 'assets/icons/tabler/refresh.svg',
@@ -44,6 +55,7 @@ void main() {
     expect(find.text('다시 시도'), findsOneWidget);
     await tester.tap(retry);
     expect(retryCount, 1);
+    semantics.dispose();
   });
 
   testWidgets('original map unavailable은 exact neutral surface를 보존한다', (

@@ -65,14 +65,16 @@ class RealtimeTrainPopover extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final bounded = constraints.hasBoundedWidth;
-                  final trainNumberText = Text(
-                    l10n.realtimeTrainNumberLabel(train.trainNo),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: EasySubwayPopoverColors.onSurface,
-                      fontSize: 13,
-                      fontWeight: EasySubwayFontWeight.emphasis,
+                  final trainNumberText = ExcludeSemantics(
+                    child: Text(
+                      l10n.realtimeTrainNumberLabel(train.trainNo),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: EasySubwayPopoverColors.onSurface,
+                        fontSize: 13,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                      ),
                     ),
                   );
                   return Row(
@@ -91,13 +93,15 @@ class RealtimeTrainPopover extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               child: Padding(
                                 padding: const EdgeInsets.all(2),
-                                child: Text(
-                                  train.lineBadgeLabel,
-                                  style: const TextStyle(
-                                    color:
-                                        EasySubwayColorPrimitives.neutralWhite,
-                                    fontSize: 10,
-                                    fontWeight: EasySubwayFontWeight.emphasis,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    train.lineBadgeLabel,
+                                    style: const TextStyle(
+                                      color: EasySubwayColorPrimitives
+                                          .neutralWhite,
+                                      fontSize: 10,
+                                      fontWeight: EasySubwayFontWeight.emphasis,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -122,13 +126,15 @@ class RealtimeTrainPopover extends StatelessWidget {
                               horizontal: 4,
                               vertical: 1.5,
                             ),
-                            child: Text(
-                              l10n.realtimeExpressBadgeShort,
-                              style: const TextStyle(
-                                color: EasySubwayColorPrimitives.neutralWhite,
-                                fontSize: 10,
-                                fontWeight: EasySubwayFontWeight.emphasis,
-                                height: 1.1,
+                            child: ExcludeSemantics(
+                              child: Text(
+                                l10n.realtimeExpressBadgeShort,
+                                style: const TextStyle(
+                                  color: EasySubwayColorPrimitives.neutralWhite,
+                                  fontSize: 10,
+                                  fontWeight: EasySubwayFontWeight.emphasis,
+                                  height: 1.1,
+                                ),
                               ),
                             ),
                           ),
@@ -168,26 +174,30 @@ class RealtimeTrainPopover extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 4),
-              Text(
-                destinationText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: EasySubwayPopoverColors.onSurface,
-                  fontSize: 12,
-                  fontWeight: EasySubwayFontWeight.regular,
+              ExcludeSemantics(
+                child: Text(
+                  destinationText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: EasySubwayPopoverColors.onSurface,
+                    fontSize: 12,
+                    fontWeight: EasySubwayFontWeight.regular,
+                  ),
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                train.statusSummaryOf(l10n),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: EasySubwayPopoverColors.onSurface.withValues(
-                    alpha: 0.85,
+              ExcludeSemantics(
+                child: Text(
+                  train.statusSummaryOf(l10n),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: EasySubwayPopoverColors.onSurface.withValues(
+                      alpha: 0.85,
+                    ),
+                    fontSize: 12,
                   ),
-                  fontSize: 12,
                 ),
               ),
               if (cars.isNotEmpty) ...[
@@ -203,29 +213,33 @@ class RealtimeTrainPopover extends StatelessWidget {
                 runSpacing: 2,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    l10n.realtimeTrainPositionNote,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: EasySubwayPopoverColors.onSurface.withValues(
-                        alpha: 0.65,
-                      ),
-                      fontSize: 10,
-                    ),
-                  ),
-                  if (observedVisible != null)
-                    Text(
-                      observedVisible,
-                      key: const Key('realtimeTrainPopoverReceivedAt'),
+                  ExcludeSemantics(
+                    child: Text(
+                      l10n.realtimeTrainPositionNote,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: EasySubwayPopoverColors.onSurface.withValues(
-                          alpha: 0.78,
+                          alpha: 0.65,
                         ),
                         fontSize: 10,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  if (observedVisible != null)
+                    ExcludeSemantics(
+                      child: Text(
+                        observedVisible,
+                        key: const Key('realtimeTrainPopoverReceivedAt'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: EasySubwayPopoverColors.onSurface.withValues(
+                            alpha: 0.78,
+                          ),
+                          fontSize: 10,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                 ],

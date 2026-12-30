@@ -648,40 +648,46 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: EasySubwayPalette.of(context).surfaceSubtle,
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: AppSvgIcon.tabler(
-                'wifi-off',
-                size: 26,
-                color: EasySubwayPalette.of(context).secondaryText,
+          ExcludeSemantics(
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: EasySubwayPalette.of(context).surfaceSubtle,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: AppSvgIcon.tabler(
+                  'wifi-off',
+                  size: 26,
+                  color: EasySubwayPalette.of(context).secondaryText,
+                ),
               ),
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            l10n.stationTimetableNetworkTitle,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: EasySubwayFontWeight.emphasis,
-              color: EasySubwayPalette.of(context).text,
+          ExcludeSemantics(
+            child: Text(
+              l10n.stationTimetableNetworkTitle,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                color: EasySubwayPalette.of(context).text,
+              ),
+              textAlign: TextAlign.center,
             ),
-            textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
-          Text(
-            l10n.stationTimetableNetworkBody,
-            style: TextStyle(
-              fontSize: 14,
-              color: EasySubwayPalette.of(context).secondaryText,
-              height: 1.4,
+          ExcludeSemantics(
+            child: Text(
+              l10n.stationTimetableNetworkBody,
+              style: TextStyle(
+                fontSize: 14,
+                color: EasySubwayPalette.of(context).secondaryText,
+                height: 1.4,
+              ),
+              textAlign: TextAlign.center,
             ),
-            textAlign: TextAlign.center,
           ),
           const SizedBox(height: 20),
           OutlinedButton.icon(

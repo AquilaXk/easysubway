@@ -1827,6 +1827,11 @@ void main() {
     );
     expect(find.text('오후 2:15 기준'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('오후 2시 14분 기준')), findsOneWidget);
+    final popoverLabel = tester
+        .getSemantics(find.bySemanticsLabel(RegExp('^수도권 4호선 4612열차, ')))
+        .getSemanticsData()
+        .label;
+    expect('운행 정보 기준 위치'.allMatches(popoverLabel), hasLength(1));
 
     // stale·unsupported·unavailable·loading 혼잡도는 Fail-Closed로 숨긴다.
     for (final status in const [

@@ -61,6 +61,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
 
   final _departureController = TextEditingController();
   final _arrivalController = TextEditingController();
+  final _departureDateFocusNode = FocusNode();
+  final _returnDateFocusNode = FocusNode();
+  final _departureTimeFocusNode = FocusNode();
+  final _trainTypeFocusNode = FocusNode();
   TrainStation? _departure;
   TrainStation? _arrival;
   _StationSlot? _suggestionSlot;
@@ -92,6 +96,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     _stationDebounce?.cancel();
     _departureController.dispose();
     _arrivalController.dispose();
+    _departureDateFocusNode.dispose();
+    _returnDateFocusNode.dispose();
+    _departureTimeFocusNode.dispose();
+    _trainTypeFocusNode.dispose();
     super.dispose();
   }
 
@@ -184,6 +192,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                     label: l10n.trainSearchOutboundDate,
                     value: _formatDateWithWeekday(_departureDate),
                     highContrast: highContrast,
+                    focusNode: _departureDateFocusNode,
                     onTap: () => _pickDate(returnDate: false),
                   ),
                   if (_roundTrip) ...[
@@ -196,6 +205,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                         _returnDate ?? _departureDate,
                       ),
                       highContrast: highContrast,
+                      focusNode: _returnDateFocusNode,
                       onTap: () => _pickDate(returnDate: true),
                     ),
                   ],
@@ -206,6 +216,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                     label: l10n.trainSearchDepartureTime,
                     value: _formatMinHour(_departureMinHour, l10n),
                     highContrast: highContrast,
+                    focusNode: _departureTimeFocusNode,
                     onTap: _pickDepartureTime,
                   ),
                   _insetDivider(borderColor),
@@ -217,6 +228,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                         _trainType?.labelOf(l10n) ??
                         l10n.trainSearchAllTrainTypes,
                     highContrast: highContrast,
+                    focusNode: _trainTypeFocusNode,
                     onTap: _pickTrainType,
                   ),
                   const SizedBox(height: 4),
@@ -387,7 +399,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
       lastDate: lastDate,
       initialEntryMode: DatePickerEntryMode.calendarOnly,
     );
-    if (selected == null || !mounted) return;
+    if (!mounted) return;
+    (returnDate ? _returnDateFocusNode : _departureDateFocusNode)
+        .requestFocus();
+    if (selected == null) return;
     setState(() {
       if (returnDate) {
         _returnDate = selected;
@@ -484,7 +499,9 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         );
       },
     );
-    if (!mounted || result == null || !result.chosen) return;
+    if (!mounted) return;
+    _departureTimeFocusNode.requestFocus();
+    if (result == null || !result.chosen) return;
     setState(() {
       _departureMinHour = result.hour;
     });
@@ -561,7 +578,9 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
             );
           },
         );
-    if (!mounted || result == null || !result.chosen) return;
+    if (!mounted) return;
+    _trainTypeFocusNode.requestFocus();
+    if (result == null || !result.chosen) return;
     setState(() {
       _trainType = result.type;
       _clearResult();
@@ -579,12 +598,15 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                color: EasySubwayPalette.of(context).contentPrimary,
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  color: EasySubwayPalette.of(context).contentPrimary,
+                ),
               ),
             ),
           ),

@@ -47,13 +47,16 @@ class _TrainTimetableModalContent extends StatelessWidget {
                 children: [
                   const SizedBox(width: EasySubwayTouchTarget.iconOnly),
                   Expanded(
-                    child: Text(
-                      l10n.trainSearchTrainDetailTitle,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: EasySubwayFontWeight.emphasis,
-                        color: EasySubwayPalette.of(context).contentPrimary,
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.trainSearchTrainDetailTitle,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                          color: EasySubwayPalette.of(context).contentPrimary,
+                        ),
                       ),
                     ),
                   ),

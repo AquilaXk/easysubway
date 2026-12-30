@@ -581,17 +581,22 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          context.l10n.journeyStationPlatformSemantics(
-                            stationName,
-                            isBoarding
-                                ? context.l10n.journeyBoardingWord
-                                : context.l10n.journeyAlightingWord,
-                          ),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: EasySubwayFontWeight.emphasis,
-                            color: EasySubwayPalette.of(context).text,
+                        Flexible(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              context.l10n.journeyStationPlatformSemantics(
+                                stationName,
+                                isBoarding
+                                    ? context.l10n.journeyBoardingWord
+                                    : context.l10n.journeyAlightingWord,
+                              ),
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: EasySubwayFontWeight.emphasis,
+                                color: EasySubwayPalette.of(context).text,
+                              ),
+                            ),
                           ),
                         ),
                         IconButton(

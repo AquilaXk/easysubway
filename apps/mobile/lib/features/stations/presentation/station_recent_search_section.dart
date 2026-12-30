@@ -281,6 +281,7 @@ class _RecentSearchEmptyState extends StatelessWidget {
     return Semantics(
       key: const Key('stationRecentSearchEmptyState'),
       container: true,
+      excludeSemantics: true,
       label: message,
       child: SizedBox(
         width: double.infinity,

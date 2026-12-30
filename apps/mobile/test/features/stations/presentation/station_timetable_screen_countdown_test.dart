@@ -1483,6 +1483,7 @@ void main() {
   testWidgets(
     'StationTimetableScreen displays network error view and retries successfully when ServerConnectionException occurs',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final reportedErrors = <FlutterErrorDetails>[];
       const line = StationSearchLine(
         id: 'seoul-2',
@@ -1535,6 +1536,16 @@ void main() {
           findsOneWidget,
         );
         expect(
+          find.bySemanticsLabel('네트워크 연결 불안정, 시간표 정보를 불러오지 못했습니다. 다시 시도해 주세요.'),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(
+            find.byKey(const Key('station-timetable-retry-button')),
+          ),
+          isSemantics(label: '다시 시도', isButton: true, hasTapAction: true),
+        );
+        expect(
           find.byKey(const Key('station-timetable-retry-button')),
           findsOneWidget,
         );
@@ -1555,6 +1566,7 @@ void main() {
         );
         expect(find.text('외선순환'), findsOneWidget);
       });
+      semantics.dispose();
     },
   );
 

@@ -1151,6 +1151,13 @@ void main() {
       await tester.tap(find.byKey(const Key('trainSearchTrainTypeField')));
       await tester.pumpAndSettle();
       expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('열차종류 선택'))
+            .flagsCollection
+            .isHeader,
+        isTrue,
+      );
+      expect(
         tester.getSemantics(
           find.byKey(const Key('trainSearchTrainTypeOption-ALL')),
         ),
@@ -1215,9 +1222,23 @@ void main() {
         find.byKey(const Key('trainSearchTrainTypeCloseButton')),
       );
       await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<InkWell>(find.byKey(const Key('trainSearchTrainTypeField')))
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
 
       await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
       await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('출발 시각 선택'))
+            .flagsCollection
+            .isHeader,
+        isTrue,
+      );
       expect(
         tester.getSemantics(
           find.byKey(const Key('trainSearchDepartureTimeOption-ALL')),
@@ -1234,6 +1255,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('01:00 이후'), findsOneWidget);
+      expect(
+        tester
+            .widget<InkWell>(
+              find.byKey(const Key('trainSearchDepartureTimeField')),
+            )
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
 
       await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
       await tester.pumpAndSettle();
@@ -1735,6 +1765,13 @@ void main() {
       summaryNode.owner!.performAction(summaryNode.id, SemanticsAction.tap);
       await tester.pumpAndSettle();
       expect(find.text('열차 상세'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('열차 상세'))
+            .flagsCollection
+            .isHeader,
+        isTrue,
+      );
     } finally {
       semantics.dispose();
     }

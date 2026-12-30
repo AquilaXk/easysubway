@@ -66,6 +66,7 @@ Future<void> _pump(WidgetTester tester, TransferGuideRepository? guides) async {
 
 void main() {
   testWidgets('환승 이동 안내의 출처 표기를 다른 자료와 같은 목록에 보여 준다', (tester) async {
+    final semantics = tester.ensureSemantics();
     await _pump(
       tester,
       _Guides(const [
@@ -80,6 +81,13 @@ void main() {
     expect(find.text('국토교통부 철도역 환승 이동경로'), findsOneWidget);
     expect(find.text('출처 표기'), findsOneWidget);
     expect(find.text('국토교통부 철도역 환승 이동경로(공공데이터포털 15130556)'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        '국토교통부 철도역 환승 이동경로, 출처 표기: 국토교통부 철도역 환승 이동경로(공공데이터포털 15130556)',
+      ),
+      findsOneWidget,
+    );
+    semantics.dispose();
   });
 
   testWidgets('출처 행이 없으면 아무 카드도 더하지 않는다', (tester) async {

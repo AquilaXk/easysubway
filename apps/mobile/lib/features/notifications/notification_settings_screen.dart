@@ -663,6 +663,7 @@ class _NotificationSettingsFailure extends StatelessWidget {
       children: [
         Semantics(
           liveRegion: true,
+          excludeSemantics: true,
           label: message,
           child: Text(
             message,

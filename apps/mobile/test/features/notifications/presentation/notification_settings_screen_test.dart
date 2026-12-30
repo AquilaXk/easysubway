@@ -227,6 +227,7 @@ void main() {
   });
 
   testWidgets('초기 조회 실패(도메인 예외·일반 예외) 시 오류 화면과 다시 시도가 동작한다', (tester) async {
+    final semantics = tester.ensureSemantics();
     final reported = <FlutterErrorDetails>[];
     await runWithMobileErrorReporter(reported.add, () async {
       final repository = _InMemoryNotificationSettingsRepository()
@@ -240,6 +241,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('일시적으로 불러오지 못했어요.'), findsOneWidget);
+      expect(find.bySemanticsLabel('일시적으로 불러오지 못했어요.'), findsOneWidget);
       expect(
         find.byKey(const Key('notificationSettingsRetryButton')),
         findsOneWidget,
@@ -266,6 +268,7 @@ void main() {
         findsOneWidget,
       );
     });
+    semantics.dispose();
   });
 
   testWidgets('개별 스위치 변경 시 300ms 디바운스 후 자동 저장된다', (tester) async {

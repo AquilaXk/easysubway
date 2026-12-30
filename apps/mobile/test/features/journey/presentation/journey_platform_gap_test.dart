@@ -387,6 +387,15 @@ void main() {
     await tester.tap(alightingTarget);
     await tester.pumpAndSettle();
 
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('platform-gap-bottomsheet-boundary')),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.header == true,
+        ),
+      ),
+      findsOneWidget,
+    );
     // 바텀시트 행 Semantics 검증
     expect(
       find.bySemanticsLabel('3호차 2번 문, 틈 넓음, 높이차 보통, 곡선 승강장'),

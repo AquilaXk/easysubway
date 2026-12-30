@@ -152,6 +152,7 @@ class _StationSearchEmptyState extends StatelessWidget {
       key: const Key('stationSearchEmptyState'),
       container: true,
       liveRegion: liveRegion,
+      excludeSemantics: true,
       label: message,
       child: SizedBox(
         width: double.infinity,

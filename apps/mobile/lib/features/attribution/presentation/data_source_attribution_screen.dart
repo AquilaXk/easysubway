@@ -288,6 +288,7 @@ class _AttributionCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Semantics(
+        excludeSemantics: true,
         label: semanticLabel,
         child: AppCard(
           child: Column(

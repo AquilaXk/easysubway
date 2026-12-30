@@ -472,6 +472,7 @@ void main() {
   });
 
   testWidgets('최근 검색이 없으면 빈 상태 안내를 보여준다', (tester) async {
+    final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       MaterialApp(
         home: StationSearchScreen(
@@ -489,6 +490,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('최근 검색 내역이 없습니다.'), findsOneWidget);
+    expect(find.bySemanticsLabel('최근 검색 내역이 없습니다.'), findsOneWidget);
     expect(
       find.byKey(const Key('stationRecentSearchEmptyImage')),
       findsOneWidget,
@@ -500,6 +502,28 @@ void main() {
       find.byKey(const Key('stationRecentSearchClearAllButton')),
       findsNothing,
     );
+    semantics.dispose();
+  });
+
+  testWidgets('역 검색 결과가 없으면 빈 상태 안내를 한 번만 읽는다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationSearchScreen(
+          repository: _EmptyStationSearchRepository(),
+          reportRepository: const UnavailableFacilityReportRepository(),
+          regionLabel: '수도권',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('stationSearchInput')), '없는역');
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('stationSearchEmptyState')), findsOneWidget);
+    expect(find.bySemanticsLabel('검색 결과가 없습니다.'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('역 검색 화면 상단바 입력 필드는 시스템 글자 크기를 키워도 잘리지 않는다', (tester) async {

@@ -391,6 +391,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     required String value,
     required bool highContrast,
     required VoidCallback onTap,
+    required FocusNode focusNode,
   }) {
     final iconColor = highContrast
         ? EasySubwayPalette.of(context).highContrastText
@@ -402,6 +403,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
       label: '$label $value',
       child: InkWell(
         key: key,
+        focusNode: focusNode,
         onTap: _loading ? null : onTap,
         splashColor: Colors.transparent,
         highlightColor: Colors.transparent,
