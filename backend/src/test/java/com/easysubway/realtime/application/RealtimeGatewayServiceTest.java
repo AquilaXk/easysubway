@@ -31,6 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -449,12 +450,16 @@ class RealtimeGatewayServiceTest {
 				() -> service.arrivals(sangnoksuQuery()),
 				executor
 			);
-			assertThat(provider.arrivalEntered.await(1, TimeUnit.SECONDS)).isTrue();
+			assertThat(provider.arrivalEntered.await(5, TimeUnit.SECONDS)).isTrue();
+			AtomicReference<Thread> secondThread = new AtomicReference<>();
 			CompletableFuture<RealtimeArrivalResult> second = CompletableFuture.supplyAsync(
-				() -> service.arrivals(sangnoksuQuery()),
+				() -> {
+					secondThread.set(Thread.currentThread());
+					return service.arrivals(sangnoksuQuery());
+				},
 				executor
 			);
-			Thread.sleep(100);
+			awaitWaitingIn(secondThread, RealtimeGatewayService.class);
 
 			assertThat(provider.arrivalCalls).hasValue(1);
 			provider.releaseArrivals.countDown();
@@ -481,12 +486,16 @@ class RealtimeGatewayServiceTest {
 				() -> service.trainPositions(line4Query()),
 				executor
 			);
-			assertThat(provider.trainPositionEntered.await(1, TimeUnit.SECONDS)).isTrue();
+			assertThat(provider.trainPositionEntered.await(5, TimeUnit.SECONDS)).isTrue();
+			AtomicReference<Thread> secondThread = new AtomicReference<>();
 			CompletableFuture<RealtimeTrainPositionResult> second = CompletableFuture.supplyAsync(
-				() -> service.trainPositions(line4Query()),
+				() -> {
+					secondThread.set(Thread.currentThread());
+					return service.trainPositions(line4Query());
+				},
 				executor
 			);
-			Thread.sleep(100);
+			awaitWaitingIn(secondThread, RealtimeGatewayService.class);
 
 			assertThat(provider.trainPositionCalls).hasValue(1);
 			provider.releaseTrainPositions.countDown();
@@ -2218,6 +2227,26 @@ class RealtimeGatewayServiceTest {
 		}
 	}
 
+	private static void awaitWaitingIn(AtomicReference<Thread> threadRef, Class<?> owner)
+		throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (System.nanoTime() < deadline) {
+			Thread thread = threadRef.get();
+			if (thread != null && thread.getState() == Thread.State.WAITING) {
+				boolean inOwner = Arrays.stream(thread.getStackTrace())
+					.anyMatch(frame -> frame.getClassName().equals(owner.getName()));
+				if (inOwner) {
+					return;
+				}
+			}
+			Thread.sleep(1);
+		}
+		Thread thread = threadRef.get();
+		throw new AssertionError("caller did not wait in " + owner.getSimpleName()
+			+ ": thread=" + thread + " state=" + (thread == null ? "null" : thread.getState())
+			+ " stack=" + (thread == null ? "null" : Arrays.toString(thread.getStackTrace())));
+	}
+
 	private static final class CapturingExecutor implements Executor {
 		private Runnable pending;
 
@@ -2276,7 +2305,7 @@ class RealtimeGatewayServiceTest {
 
 		private void awaitRelease(CountDownLatch latch) {
 			try {
-				if (!latch.await(1, TimeUnit.SECONDS)) {
+				if (!latch.await(5, TimeUnit.SECONDS)) {
 					throw new IllegalStateException("Provider release latch timed out.");
 				}
 			} catch (InterruptedException exception) {

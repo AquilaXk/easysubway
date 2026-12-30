@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -21,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -156,24 +158,42 @@ class TrainCongestionGatewayServiceTest {
 	void coalescesConcurrentLineRequests() throws Exception {
 		FakeProvider provider = new FakeProvider();
 		provider.rows.put(TrainCongestionLine.LINE_4, List.of(train("4016", 10)));
-		provider.delay = Duration.ofMillis(50);
+		provider.onEnter = new CountDownLatch(1);
+		provider.onRelease = new CountDownLatch(1);
 		TrainCongestionGatewayService service = new TrainCongestionGatewayService(
 			provider,
 			Clock.fixed(Instant.parse("2026-12-22T13:00:00Z"), ZoneOffset.UTC)
 		);
-		List<Thread> threads = new ArrayList<>();
 		List<RealtimeTrainCongestionResult> results = java.util.Collections.synchronizedList(new ArrayList<>());
-		for (int i = 0; i < 4; i++) {
-			Thread thread = new Thread(() -> results.add(service.trainCongestion(
-				new TrainCongestionQuery("seoul-4", null, null, "4016")
-			)));
-			threads.add(thread);
-			thread.start();
-		}
-		for (Thread thread : threads) {
-			thread.join();
-		}
+		Thread leader = new Thread(() -> results.add(service.trainCongestion(
+			new TrainCongestionQuery("seoul-4", null, null, "4016")
+		)));
+		leader.start();
+		assertThat(provider.onEnter.await(5, TimeUnit.SECONDS)).isTrue();
 
+		List<Thread> followers = new ArrayList<>();
+		List<AtomicReference<Thread>> followerRefs = new ArrayList<>();
+		for (int i = 0; i < 3; i++) {
+			AtomicReference<Thread> followerRef = new AtomicReference<>();
+			followerRefs.add(followerRef);
+			Thread follower = new Thread(() -> {
+				followerRef.set(Thread.currentThread());
+				results.add(service.trainCongestion(new TrainCongestionQuery("seoul-4", null, null, "4016")));
+			});
+			followers.add(follower);
+			follower.start();
+		}
+		for (AtomicReference<Thread> followerRef : followerRefs) {
+			awaitWaitingIn(followerRef, TrainCongestionGatewayService.class);
+		}
+		provider.onRelease.countDown();
+
+		leader.join(5_000);
+		for (Thread follower : followers) {
+			follower.join(5_000);
+		}
+		assertThat(leader.isAlive()).isFalse();
+		assertThat(followers).noneMatch(Thread::isAlive);
 		assertThat(results).hasSize(4).allMatch(result -> result.status() == RealtimeStatus.FRESH);
 		assertThat(provider.callsByLine.get(TrainCongestionLine.LINE_4)).hasValue(1);
 	}
@@ -378,6 +398,26 @@ class TrainCongestionGatewayServiceTest {
 			dataUpdatedAt,
 			cars
 		);
+	}
+
+	private static void awaitWaitingIn(AtomicReference<Thread> threadRef, Class<?> owner)
+		throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (System.nanoTime() < deadline) {
+			Thread thread = threadRef.get();
+			if (thread != null && thread.getState() == Thread.State.WAITING) {
+				boolean inOwner = Arrays.stream(thread.getStackTrace())
+					.anyMatch(frame -> frame.getClassName().equals(owner.getName()));
+				if (inOwner) {
+					return;
+				}
+			}
+			Thread.sleep(1);
+		}
+		Thread thread = threadRef.get();
+		throw new AssertionError("caller did not wait in " + owner.getSimpleName()
+			+ ": thread=" + thread + " state=" + (thread == null ? "null" : thread.getState())
+			+ " stack=" + (thread == null ? "null" : Arrays.toString(thread.getStackTrace())));
 	}
 
 	private static final class FakeProvider implements TrainCongestionProvider {

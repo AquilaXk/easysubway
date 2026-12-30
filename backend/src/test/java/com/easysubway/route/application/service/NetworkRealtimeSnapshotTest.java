@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -76,8 +77,18 @@ class NetworkRealtimeSnapshotTest {
 		try {
 			Future<RealtimeObservation> first = pool.submit(() -> adapter.requireFresh(req, activeSnapshot, EFFECTIVE));
 			assertThat(enteredResolver.await(5, TimeUnit.SECONDS)).isTrue();
-			Future<RealtimeObservation> second = pool.submit(() -> adapter.requireFresh(req, activeSnapshot, EFFECTIVE));
-			Future<RealtimeObservation> third = pool.submit(() -> adapter.requireFresh(req, activeSnapshot, EFFECTIVE));
+			AtomicReference<Thread> secondThread = new AtomicReference<>();
+			Future<RealtimeObservation> second = pool.submit(() -> {
+				secondThread.set(Thread.currentThread());
+				return adapter.requireFresh(req, activeSnapshot, EFFECTIVE);
+			});
+			AtomicReference<Thread> thirdThread = new AtomicReference<>();
+			Future<RealtimeObservation> third = pool.submit(() -> {
+				thirdThread.set(Thread.currentThread());
+				return adapter.requireFresh(req, activeSnapshot, EFFECTIVE);
+			});
+			awaitWaitingInSingleFlight(secondThread);
+			awaitWaitingInSingleFlight(thirdThread);
 			releaseResolver.countDown();
 
 			RealtimeObservation obs1 = first.get(5, TimeUnit.SECONDS);
@@ -93,6 +104,26 @@ class NetworkRealtimeSnapshotTest {
 		} finally {
 			pool.shutdownNow();
 		}
+	}
+
+	private static void awaitWaitingInSingleFlight(AtomicReference<Thread> threadRef)
+		throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (System.nanoTime() < deadline) {
+			Thread thread = threadRef.get();
+			if (thread != null && thread.getState() == Thread.State.WAITING) {
+				boolean inSingleFlight = Arrays.stream(thread.getStackTrace())
+					.anyMatch(frame -> frame.getClassName().equals(NetworkRealtimeSnapshotStore.class.getName()));
+				if (inSingleFlight) {
+					return;
+				}
+			}
+			Thread.sleep(1);
+		}
+		Thread thread = threadRef.get();
+		throw new AssertionError("caller did not wait in single-flight: thread=" + thread
+			+ " state=" + (thread == null ? "null" : thread.getState())
+			+ " stack=" + (thread == null ? "null" : Arrays.toString(thread.getStackTrace())));
 	}
 
 	@Test
