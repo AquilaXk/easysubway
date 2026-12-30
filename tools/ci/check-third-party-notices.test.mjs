@@ -8,6 +8,10 @@ import { checkThirdPartyNotices } from "./check-third-party-notices.mjs";
 const root = path.resolve(import.meta.dirname, "../..");
 const noticesText = readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), "utf8");
 const mainDartText = readFileSync(path.join(root, "apps/mobile/lib/main.dart"), "utf8");
+const manifestText = readFileSync(
+  path.join(root, "apps/mobile/assets/datapacks/metro_map_pack/manifest.json"),
+  "utf8",
+);
 
 test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and locked versions", () => {
   const result = checkThirdPartyNotices({ root, noticesText });
@@ -28,6 +32,7 @@ test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and l
     "flatbush",
     "tabler-icons",
   ]);
+  assert.equal(result.manifestExcludedThirdPartyContent, 2);
 });
 
 test("checkThirdPartyNotices fails closed on missing license text, stale icon, missing referenced path, and locked version drift", () => {
@@ -79,5 +84,26 @@ test("checkThirdPartyNotices fails closed on missing license text, stale icon, m
         mainDartText: mainDartText.replace("['material-design-icons']", "['other-license']"),
       }),
     /mobile license registry entry missing: material-design-icons/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText,
+        manifestText: manifestText.replace(
+          "Bootstrap Icons airplane-fill (The Bootstrap Authors, MIT)",
+          "Font Awesome Free plane icon (FortAwesome, CC BY 4.0)",
+        ),
+      }),
+    /manifest excludedThirdPartyContent icon source mismatch for busan: Font Awesome is not embedded/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText,
+        manifestText: manifestText.replace("KTX and other brand marks", "KTX/SRT and other brand marks"),
+      }),
+    /manifest excludedThirdPartyContent brand mark mismatch for busan: SRT is not embedded/,
   );
 });

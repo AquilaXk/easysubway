@@ -86,10 +86,25 @@ const MOBILE_LICENSE_REGISTRY_PACKAGES = [
   "tabler-icons",
 ];
 
+const ROUTE_MAP_MANIFEST_PATH = "apps/mobile/assets/datapacks/metro_map_pack/manifest.json";
+
+const MANIFEST_EXCLUDED_ICON_SOURCE_FAMILIES = [
+  { label: "Font Awesome", pattern: /font\s*awesome|fortawesome/iu, sourcePrefix: "Font Awesome" },
+  { label: "Bootstrap Icons", pattern: /bootstrap\s*icons/iu, sourcePrefix: "Bootstrap Icons" },
+  { label: "Material Design Icons", pattern: /material\s*(?:design\s*)?icons/iu, sourcePrefix: "Material Design Icons" },
+  { label: "Tabler Icons", pattern: /tabler\s*icons/iu, sourcePrefix: "Tabler Icons" },
+];
+
+const MANIFEST_EXCLUDED_BRAND_MARKS = [
+  { label: "KTX", pattern: /\bKTX\b/u, svgPattern: /logo-ktx|data-logo="KTX"|aria-label="[^"]*KTX/iu },
+  { label: "SRT", pattern: /\bSRT\b/u, svgPattern: /logo-srt|data-logo="SRT"|aria-label="[^"]*SRT/iu },
+];
+
 export function checkThirdPartyNotices({
   root = defaultRoot,
   noticesText = null,
   mainDartText = null,
+  manifestText = null,
 } = {}) {
   const noticesPath = path.join(root, "THIRD_PARTY_NOTICES.md");
   const notices = noticesText ?? readFileSync(noticesPath, "utf8");
@@ -220,6 +235,61 @@ export function checkThirdPartyNotices({
     }
   }
 
+  const routeMapManifest = JSON.parse(
+    manifestText ?? readFileSync(path.join(root, ROUTE_MAP_MANIFEST_PATH), "utf8"),
+  );
+  let checkedManifestExcludedThirdPartyContent = 0;
+  for (const map of Array.isArray(routeMapManifest.maps) ? routeMapManifest.maps : []) {
+    const excluded = map?.license?.excludedThirdPartyContent;
+    if (excluded === undefined) continue;
+    const mapId = map?.id ?? "(unknown)";
+    if (!Array.isArray(excluded)) {
+      failures.push(`manifest excludedThirdPartyContent must be an array: ${mapId}`);
+      continue;
+    }
+    const sourceUrl = map?.source_url;
+    let sourceRelativePath = null;
+    let sourceSvgText = null;
+    if (typeof sourceUrl === "string" && sourceUrl.startsWith("internal:")) {
+      const suffix = sourceUrl.slice("internal:".length);
+      if (suffix.length > 0 && !path.isAbsolute(suffix) && !suffix.split(/[\\/]/u).includes("..")) {
+        sourceRelativePath = path.posix.join("tools", suffix);
+        const absoluteSourcePath = path.join(root, sourceRelativePath);
+        if (existsSync(absoluteSourcePath)) {
+          sourceSvgText = readFileSync(absoluteSourcePath, "utf8");
+        }
+      }
+    }
+    if (sourceSvgText === null) {
+      failures.push(`manifest map source SVG not found for ${mapId}: ${sourceUrl ?? "(missing source_url)"}`);
+      continue;
+    }
+    const iconSources = [...sourceSvgText.matchAll(/data-icon-source="([^"]+)"/gu)].map((match) => match[1]);
+    for (const entry of excluded) {
+      if (typeof entry !== "string" || entry.trim() === "") {
+        failures.push(`manifest excludedThirdPartyContent entry must be a non-empty string: ${mapId}`);
+        continue;
+      }
+      checkedManifestExcludedThirdPartyContent += 1;
+      for (const family of MANIFEST_EXCLUDED_ICON_SOURCE_FAMILIES) {
+        if (!family.pattern.test(entry)) continue;
+        if (!iconSources.some((source) => source.startsWith(family.sourcePrefix))) {
+          failures.push(
+            `manifest excludedThirdPartyContent icon source mismatch for ${mapId}: ${family.label} is not embedded in ${sourceRelativePath}`,
+          );
+        }
+      }
+      for (const brand of MANIFEST_EXCLUDED_BRAND_MARKS) {
+        if (!brand.pattern.test(entry)) continue;
+        if (!brand.svgPattern.test(sourceSvgText)) {
+          failures.push(
+            `manifest excludedThirdPartyContent brand mark mismatch for ${mapId}: ${brand.label} is not embedded in ${sourceRelativePath}`,
+          );
+        }
+      }
+    }
+  }
+
   const flutterPatchesRoot = path.join(root, "tools/ci/flutter-patches");
   let checkedFlutterPatches = 0;
   if (existsSync(flutterPatchesRoot)) {
@@ -278,6 +348,7 @@ export function checkThirdPartyNotices({
     flutterPatches: checkedFlutterPatches,
     vectorGraphicsVersions: lockedVersions,
     mobileLicenseRegistryPackages: [...MOBILE_LICENSE_REGISTRY_PACKAGES],
+    manifestExcludedThirdPartyContent: checkedManifestExcludedThirdPartyContent,
   };
 }
 
