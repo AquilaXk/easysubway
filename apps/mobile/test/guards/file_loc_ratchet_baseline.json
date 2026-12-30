@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "maxLinesPerFile": 900,
   "legacyGrandfathered": {
-    "lib/accessible_design.dart": 921,
     "lib/core/database/catalog/catalog_tables.dart": 906,
     "lib/core/datapack/data_pack_installer.dart": 1026,
     "lib/features/favorites/data/drift_favorite_repositories.dart": 1000,
