@@ -802,6 +802,19 @@ export function createChecks({
       runCommand,
     }),
     nodeCommandCheck({
+      name: "root-import-ratchet",
+      script: "tools/ci/mobile-root-import-ratchet.mjs",
+      args: ["check"],
+      pathPrefixes: [
+        "apps/mobile/",
+        "tools/ci/mobile-root-import-ratchet",
+        "tools/ci/mobile-root-import-policy.json",
+        "tools/ci/mobile-root-import-baseline.json",
+        "tools/ci/lib/mobile-dart-source-graph",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "golden-parity",
       script: "tools/ci/mobile-golden-parity.mjs",
       pathPrefixes: ["apps/mobile/", "tools/ci/mobile-golden-parity"],

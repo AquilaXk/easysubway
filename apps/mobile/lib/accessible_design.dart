@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'core/ui/app_svg_icon.dart';
 
-part 'accessible_design_widgets.dart';
+part 'core/ui/accessible_design_widgets.dart';
 
 abstract final class EasySubwayColorPrimitives {
   static const brand50 = Color(0xFFF8F9FF);

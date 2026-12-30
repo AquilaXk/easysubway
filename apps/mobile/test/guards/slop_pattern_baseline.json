@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "rules": {
     "gradient": {
-      "lib/accessible_design_widgets.dart": 1
+      "lib/core/ui/accessible_design_widgets.dart": 1
     },
     "blur": {
       "lib/features/network_map/presentation/network_map_draft_pin.dart": 4
@@ -40,7 +40,7 @@
       "lib/features/stations/domain/station_line.dart": 1
     },
     "box_decoration": {
-      "lib/accessible_design_widgets.dart": 1,
+      "lib/core/ui/accessible_design_widgets.dart": 1,
       "lib/core/ui/line_mark.dart": 2,
       "lib/core/ui/nearby_station_line_bar.dart": 2,
       "lib/core/ui/selectable_option_row.dart": 1,

@@ -734,8 +734,24 @@ function parseArgs(argv, command) {
   return values;
 }
 
+export function checkLocalHead({ repositoryRoot = process.cwd(), gitApi = defaultGit(repositoryRoot) } = {}) {
+  const head = gitApi.text(["rev-parse", "HEAD"]);
+  const contract = readProductionContract();
+  const tree = loadImmutableMobileTree(head, { repositoryRoot, gitApi });
+  const graph = buildImmutableDartSourceGraph({ files: tree.files, packageName: tree.packageName });
+  const decision = classifyRootImportGraph({ graph, files: tree.files, policy: contract.policy, baseline: contract.baseline });
+  if (decision.outcome !== "PASS") fail(`local root import gate failed: ${decision.reasons.join(", ")}`);
+  return decision;
+}
+
 export async function runCli(argv, { analyzeFn = analyze, verifyFn = verifyArtifactDirectory, environment = process.env } = {}) {
   const command = argv[0];
+  if (command === "check") {
+    if (argv.length !== 1) fail("invalid arguments", 2);
+    const decision = checkLocalHead();
+    process.stdout.write(`mobile root import ratchet: PASS (rootTargets=${decision.rootTargets.length}, currentEdges=${decision.currentEdges.length}, wrapperFindings=${decision.wrapperFindings.length})\n`);
+    return decision;
+  }
   if (command === "analyze") {
     const values = parseArgs(argv.slice(1), command);
     return analyzeFn({ event: values.event, baseSha: values["base-sha"], headSha: values["head-sha"], testedMergeSha: values["tested-merge-sha"], eventRef: values["event-ref"], pullRequestNumber: values["pull-request-number"] }, { environment });

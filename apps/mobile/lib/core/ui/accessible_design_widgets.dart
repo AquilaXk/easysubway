@@ -1,4 +1,4 @@
-part of 'accessible_design.dart';
+part of '../../accessible_design.dart';
 
 class EasySubwayTouchTarget {
   const EasySubwayTouchTarget._();
