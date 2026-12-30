@@ -412,6 +412,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
       camera: camera,
       sourceOrigin: geometry.origin,
       markerSize: markerSize,
+      transferBadges: _realtimeTrainProjectorCache?.transferBadges ?? const [],
     );
     final hit = hitTestRealtimeTrainMarker(
       viewportPoint: viewportPoint,
@@ -499,6 +500,8 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
               camera: camera,
               sourceOrigin: geometry.origin,
               markerSize: markerSize,
+              transferBadges:
+                  _realtimeTrainProjectorCache?.transferBadges ?? const [],
             );
             if (visible.isEmpty) {
               return const SizedBox.shrink();
@@ -584,6 +587,8 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
               camera: camera,
               designScale: designScale,
             ),
+            transferBadges:
+                _realtimeTrainProjectorCache?.transferBadges ?? const [],
           );
           final textScale = MediaQuery.textScalerOf(
             context,

@@ -482,6 +482,176 @@ void main() {
       expect(upDisplaySource.dy, closeTo(100, 1e-6));
     });
 
+    test('사선 구간 반대 방향 쌍 마커는 오른편 규칙을 지키며 환승 배지를 피한다', () {
+      const transferId = 'st-transfer';
+      final data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: 'seoul-4',
+            name: '수도권 4호선',
+            color: '#00A5DE',
+            region: '수도권',
+          ),
+          NetworkMapLine(
+            id: 'seoul-2',
+            name: '수도권 2호선',
+            color: '#00A84D',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'st-prev',
+            nameKo: '이전',
+            lineId: 'seoul-4',
+            sequence: 1,
+            x: 160,
+            y: 240,
+          ),
+          _station(
+            id: transferId,
+            nameKo: '환승',
+            lineId: 'seoul-4',
+            sequence: 2,
+            x: 200,
+            y: 200,
+          ),
+          _station(
+            id: 'st-next',
+            nameKo: '다음',
+            lineId: 'seoul-4',
+            sequence: 3,
+            x: 240,
+            y: 160,
+          ),
+          _station(
+            id: transferId,
+            nameKo: '환승',
+            lineId: 'seoul-2',
+            sequence: 1,
+            x: 200,
+            y: 200,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'diag-e1',
+            lineId: 'seoul-4',
+            fromStationId: 'st-prev',
+            toStationId: transferId,
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'diag-e2',
+            lineId: 'seoul-4',
+            fromStationId: transferId,
+            toStationId: 'st-next',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+        lineTracks: const [
+          NetworkMapLineTrack(
+            lineId: 'seoul-4',
+            paths: ['M 160 240 L 200 200 L 240 160'],
+          ),
+        ],
+      );
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+      expect(projector.transferBadges, hasLength(1));
+      expect(projector.transferBadges.single.center, const Offset(200, 200));
+      expect(projector.transferBadges.single.radius, greaterThan(0));
+
+      final projected = projector.projectLine(
+        canonicalLineId: 'seoul-4',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '환승',
+              trainNo: '5101',
+              trainStatus: '1',
+              direction: '0',
+              destination: '이전',
+            ),
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '환승',
+              trainNo: '5102',
+              trainStatus: '1',
+              direction: '1',
+              destination: '다음',
+            ),
+          ],
+        ),
+      );
+      expect(projected, hasLength(2));
+      final camera = _cameraAtScale(1.2);
+      const designScale = 1.34;
+      final markerSize = realtimeTrainMarkerSize(
+        camera: camera,
+        designScale: designScale,
+      );
+      final badge = projector.transferBadges.single;
+      final badgeScreenCenter = camera.sourceToViewportPoint(badge.center);
+      final clearance =
+          badge.radius * camera.scale + kRealtimeTrainTransferBadgeGapDp;
+      final clearedCenters = <Offset>[];
+      for (final train in projected) {
+        final base = realtimeTrainRightLaneScreenCenter(
+          sourcePosition: train.sourcePosition,
+          headingRadians: train.headingRadians,
+          camera: camera,
+          sourceOrigin: Offset.zero,
+          markerSize: markerSize,
+        );
+        final cleared = realtimeTrainRightLaneScreenCenter(
+          sourcePosition: train.sourcePosition,
+          headingRadians: train.headingRadians,
+          camera: camera,
+          sourceOrigin: Offset.zero,
+          markerSize: markerSize,
+          transferBadges: projector.transferBadges,
+        );
+        clearedCenters.add(cleared);
+        final normal = realtimeTrainRightNormal(train.headingRadians);
+        final shift = cleared - base;
+        expect(shift.dx * normal.dx + shift.dy * normal.dy, greaterThan(0));
+        expect(shift.dx * normal.dy - shift.dy * normal.dx, closeTo(0, 1e-6));
+        // 마커 몸체(회전 사각형)와 환승 배지 원의 최단 거리가 여백 이상이다.
+        final cosHeading = math.cos(train.headingRadians);
+        final sinHeading = math.sin(train.headingRadians);
+        final delta = badgeScreenCenter - cleared;
+        final localX = delta.dx * cosHeading + delta.dy * sinHeading;
+        final localY = -delta.dx * sinHeading + delta.dy * cosHeading;
+        final dx =
+            localX -
+            localX.clamp(-markerSize.width * 0.5, markerSize.width * 0.5);
+        final dy =
+            localY -
+            localY.clamp(-markerSize.height * 0.5, markerSize.height * 0.5);
+        expect(
+          math.sqrt(dx * dx + dy * dy),
+          greaterThanOrEqualTo(clearance - 1e-6),
+        );
+      }
+      expect(
+        (clearedCenters[0] - clearedCenters[1]).distance,
+        greaterThan(
+          (projected[0].sourcePosition - projected[1].sourcePosition).distance,
+        ),
+      );
+    });
+
     test('같은 역·같은 방향 열차 2대가 겹치면 선로 진행 방향으로 분리된다', () {
       final data = _sampleLine4Data();
       final projector = RealtimeTrainProjector.fromMapData(

@@ -35,6 +35,7 @@ List<VisibleRealtimeTrainMarker> cullRealtimeTrainsForViewport({
   required MapCameraState camera,
   required Offset sourceOrigin,
   required Size markerSize,
+  List<RealtimeTrainTransferBadge> transferBadges = const [],
 }) {
   if (trains.isEmpty || camera.viewportSize.isEmpty) {
     return const [];
@@ -68,6 +69,7 @@ List<VisibleRealtimeTrainMarker> cullRealtimeTrainsForViewport({
       camera: camera,
       sourceOrigin: sourceOrigin,
       markerSize: markerSize,
+      transferBadges: transferBadges,
     );
     visible.add(
       VisibleRealtimeTrainMarker(train: train, screenCenter: screenCenter),
@@ -114,6 +116,7 @@ class RealtimeTrainOverlayLayer extends StatefulWidget {
     required this.designScale,
     required this.sourceOrigin,
     required this.selectedTrainId,
+    this.transferBadges = const [],
     super.key,
   });
 
@@ -122,6 +125,9 @@ class RealtimeTrainOverlayLayer extends StatefulWidget {
   final double designScale;
   final Offset sourceOrigin;
   final String? selectedTrainId;
+
+  /// 실시간 열차 마커가 가리지 않도록 비워 둘 환승 배지 원 목록(source 좌표).
+  final List<RealtimeTrainTransferBadge> transferBadges;
 
   @override
   State<RealtimeTrainOverlayLayer> createState() =>
@@ -144,6 +150,7 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
   MapCameraState? _cachedCamera;
   Offset? _cachedSourceOrigin;
   Size? _cachedMarkerSize;
+  List<RealtimeTrainTransferBadge>? _cachedTransferBadges;
 
   @override
   void initState() {
@@ -296,7 +303,8 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
                 _cachedProgress == progress &&
                 _cachedCamera == widget.camera &&
                 _cachedSourceOrigin == widget.sourceOrigin &&
-                _cachedMarkerSize == markerSize) {
+                _cachedMarkerSize == markerSize &&
+                _cachedTransferBadges == widget.transferBadges) {
               visible = _cachedVisible;
             } else {
               final trains = widget.controller.evaluateAt(progress);
@@ -305,12 +313,14 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
                 camera: widget.camera,
                 sourceOrigin: widget.sourceOrigin,
                 markerSize: markerSize,
+                transferBadges: widget.transferBadges,
               );
               _cachedGeneration = generation;
               _cachedProgress = progress;
               _cachedCamera = widget.camera;
               _cachedSourceOrigin = widget.sourceOrigin;
               _cachedMarkerSize = markerSize;
+              _cachedTransferBadges = widget.transferBadges;
               _cachedVisible = visible;
             }
             if (visible.isEmpty) {

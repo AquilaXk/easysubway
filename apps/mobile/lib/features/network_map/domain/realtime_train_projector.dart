@@ -11,7 +11,10 @@ import 'map_camera.dart';
 import 'network_map_models.dart';
 import 'realtime_train_coverage.dart';
 import 'route_map_design_space.dart';
+import 'realtime_train_lane_clearance.dart';
 import 'structured_route_map.dart';
+
+export 'realtime_train_lane_clearance.dart';
 
 part 'realtime_train_geometry.dart';
 part 'realtime_train_graph.dart';
@@ -36,51 +39,6 @@ const Size kRealtimeTrainMarkerMaxSize = Size(44.0, 18.5);
 /// 마커 크기가 [kRealtimeTrainMarkerMinSize]에서 [kRealtimeTrainMarkerMaxSize]로
 /// 선형 확장되는 상한 역 간격(dp).
 const double kRealtimeTrainMaxScaleStationSpacingDp = 120.0;
-
-/// 실시간 열차 마커 근접 모서리와 선로 중심선 사이의 목표 여백(dp).
-///
-/// 참조 앱 실기기 실측(1.5~4dp) 범위 안에서, 차체 외곽 스트로크·정차/선택 링
-/// (최대 +2.4dp)이 선로를 침범하지 않도록 3.0dp로 잡는다.
-const double kRealtimeTrainRightLaneGapDp = 3.0;
-
-/// 진행 방향(heading) 기준 오른편 단위 법선 벡터.
-/// +X 오른쪽·+Y 아래쪽 좌표계에서 (cos θ, sin θ)의 오른쪽 법선은 (-sin θ, cos θ).
-Offset realtimeTrainRightNormal(double headingRadians) =>
-    Offset(-math.sin(headingRadians), math.cos(headingRadians));
-
-/// 마커 중심에서 선로 중심선까지의 화면 오프셋(dp) = 마커 두께 절반 + 여백.
-double realtimeTrainRightLaneOffsetDp({required Size markerSize}) =>
-    markerSize.height * 0.5 + kRealtimeTrainRightLaneGapDp;
-
-/// 현재 카메라 배율에서 마커 중심을 진행 방향 오른편으로 옮긴 source 좌표.
-Offset realtimeTrainRightLaneSourcePosition({
-  required Offset sourcePosition,
-  required double headingRadians,
-  required MapCameraState camera,
-  required Size markerSize,
-}) {
-  if (!camera.scale.isFinite || camera.scale <= 0) {
-    return sourcePosition;
-  }
-  final offsetSource =
-      realtimeTrainRightLaneOffsetDp(markerSize: markerSize) / camera.scale;
-  return sourcePosition +
-      realtimeTrainRightNormal(headingRadians) * offsetSource;
-}
-
-/// 현재 카메라 배율에서 마커 중심을 진행 방향 오른편으로 옮긴 화면 좌표(dp).
-Offset realtimeTrainRightLaneScreenCenter({
-  required Offset sourcePosition,
-  required double headingRadians,
-  required MapCameraState camera,
-  required Offset sourceOrigin,
-  required Size markerSize,
-}) {
-  final base = camera.sourceToViewportPoint(sourcePosition - sourceOrigin);
-  return base +
-      realtimeTrainRightNormal(headingRadians) *
-          realtimeTrainRightLaneOffsetDp(markerSize: markerSize);
-}
 
 /// 제공기관 `updnLine=0(상행)`이 `station_lines.line_sequence` 증가 방향과 일치하는 노선.
 /// (일반 노선과 2호선 본선은 `0(상행·내선)`=sequence 감소, `1(하행·외선)`=sequence 증가.)
@@ -432,7 +390,11 @@ double lerpAngleRadians(double a, double b, double t) {
 
 /// 노선도 데이터에서 1회 구축해 재사용하는 실시간 열차 투영 인덱스.
 class RealtimeTrainProjector {
-  RealtimeTrainProjector._(this._lineIndices, {required this.selectedRegion});
+  RealtimeTrainProjector._(
+    this._lineIndices, {
+    required this.selectedRegion,
+    this.transferBadges = const [],
+  });
 
   factory RealtimeTrainProjector.fromMapData({
     required NetworkMapData data,
@@ -443,6 +405,7 @@ class RealtimeTrainProjector {
       return RealtimeTrainProjector._(
         const {},
         selectedRegion: data.selectedRegion,
+        transferBadges: _buildTransferBadges(structuredMap),
       );
     }
 
@@ -585,11 +548,15 @@ class RealtimeTrainProjector {
     return RealtimeTrainProjector._(
       lineIndices,
       selectedRegion: data.selectedRegion,
+      transferBadges: _buildTransferBadges(structuredMap),
     );
   }
 
   final String selectedRegion;
   final Map<String, _LineIndex> _lineIndices;
+
+  /// 실시간 열차 마커가 가리지 않도록 피해야 할 환승 배지 원 목록(source 좌표).
+  final List<RealtimeTrainTransferBadge> transferBadges;
 
   bool get hasCoverage => _lineIndices.isNotEmpty;
 
@@ -621,6 +588,35 @@ class RealtimeTrainProjector {
       }
     }
     return result;
+  }
+
+  static List<RealtimeTrainTransferBadge> _buildTransferBadges(
+    StructuredRouteMap structuredMap,
+  ) {
+    if (structuredMap.transferGroups.isEmpty) {
+      return const [];
+    }
+    final designScale = routeMapDesignSpaceFor(structuredMap).designScale;
+    if (!designScale.isFinite || designScale <= 0) {
+      return const [];
+    }
+    final baseRadius =
+        kRealtimeTrainTransferBadgeClearanceDesignPx / designScale;
+    final badges = <RealtimeTrainTransferBadge>[];
+    for (final group in structuredMap.transferGroups) {
+      final center = group.centroid;
+      var spread = 0.0;
+      for (final position in group.memberPositions) {
+        final distance = (position - center).distance;
+        if (distance > spread) {
+          spread = distance;
+        }
+      }
+      badges.add(
+        RealtimeTrainTransferBadge(center: center, radius: baseRadius + spread),
+      );
+    }
+    return List<RealtimeTrainTransferBadge>.unmodifiable(badges);
   }
 
   /// 단일 노선의 실시간 열차 목록을 노선도 좌표와 진행 각도로 투영한다.

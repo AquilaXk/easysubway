@@ -644,6 +644,9 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
                     designScale: _structuredDesignScaleCache ?? 1.0,
                     sourceOrigin: geometry.origin,
                     selectedTrainId: _selectedTrainId,
+                    transferBadges:
+                        _realtimeTrainProjectorCache?.transferBadges ??
+                        const [],
                   ),
                 ),
               Positioned.fill(

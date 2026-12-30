@@ -369,6 +369,23 @@ void main() {
       culled.single.screenCenter,
       Offset(baseScreenCenter.dx, baseScreenCenter.dy + expectedRightOffset),
     );
+
+    final withBadge = cullRealtimeTrainsForViewport(
+      trains: const [onScreenTrain, offScreenTrain],
+      camera: camera,
+      sourceOrigin: Offset.zero,
+      markerSize: markerSize,
+      transferBadges: const [
+        RealtimeTrainTransferBadge(center: Offset(200, 200), radius: 9.0),
+      ],
+    );
+    final clearedCenter = withBadge.single.screenCenter;
+    expect(clearedCenter.dx, closeTo(baseScreenCenter.dx, 1e-6));
+    expect(clearedCenter.dy, greaterThan(culled.single.screenCenter.dy));
+    final clearance = 9.0 * camera.scale + kRealtimeTrainTransferBadgeGapDp;
+    final edgeGap =
+        clearedCenter.dy - baseScreenCenter.dy - markerSize.height * 0.5;
+    expect(edgeGap, greaterThanOrEqualTo(clearance - 1e-6));
   });
 
   testWidgets('확대 배율에서 열차 오버레이를 표시하고 탭 시 운행 정보 팝오버를 열고 닫는다', (tester) async {
