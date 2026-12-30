@@ -8,6 +8,7 @@ on:
       - "contracts/api/journey-v3.openapi.yaml"
       - "contracts/api/realtime-api.openapi.yaml"
       - "contracts/api/report-api.openapi.yaml"
+      - "contracts/api/station-facility-status-api.openapi.yaml"
       - "contracts/api/train-api.openapi.yaml"
 
 permissions: {}
@@ -30,6 +31,7 @@ jobs:
           - journey-v3
           - realtime-api
           - report-api
+          - station-facility-status-api
           - train-api
     steps:
       - name: Checkout base
