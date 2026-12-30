@@ -336,7 +336,7 @@ const NATIONWIDE_ROUTE_EDGE_INPUT = "tools/datapack/release/nationwide-route-edg
 const ITX_CONTRACT = "tools/datapack/itx-cheongchun-coverage-contract.json";
 const STEPS = [
   "five-region fan-in", "ownership ledger", "nationwide candidate preparation", "nationwide candidate build",
-  "route edge policy sync", "bundled facility evidence sync",
+  "route edge policy sync", "bundled facility evidence sync", "bundled service calendar sync",
 ];
 // #942: 결속 검증을 통과한 뒤에만 후보 입력 매니페스트를 기록하고 OCI에 올린다.
 const INPUT_STEPS = ["candidate input record", "candidate input publish"];
@@ -531,7 +531,7 @@ test("#866 route-edge 정책 sync가 실패하면 정책을 포함한 모든 출
       if (context.name === "route edge policy sync") await runNationwideCandidateRefreshStep(context);
     },
   }), /전국 후보 갱신 실패 \(route edge policy sync\): .*hash mismatch/s);
-  assert.deepEqual(steps, STEPS.slice(0, -1));
+  assert.deepEqual(steps, STEPS.slice(0, -2));
   const after = await Promise.all(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.map((relative) => readFile(path.join(repositoryRoot, relative))));
   NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.forEach((relative, index) => assert.deepEqual(after[index], before[index], relative));
   assert.deepEqual(await readFile(path.join(repositoryRoot, ROUTE_EDGE_POLICY)), await readFile(path.join(root, ROUTE_EDGE_POLICY)));
@@ -579,6 +579,58 @@ test("전국 후보 갱신은 번들 팩 시설 근거를 정본 팩에 동기�
     assertCleanWorktree: async () => {},
     runStep: async (context) => {
       if (context.name === "bundled facility evidence sync") await runNationwideCandidateRefreshStep(context);
+      if (context.name === "candidate input publish") throw new Error("injected publish failure");
+    },
+  }), /전국 후보 갱신 실패 \(candidate input publish\): injected publish failure/);
+  assert.deepEqual(await readFile(packPath), stalePack);
+  assert.deepEqual(await readFile(indexPath), indexBeforeFailure);
+});
+
+test("전국 후보 갱신은 번들 팩 달력을 정본 팩에 동기화하고 실패 시 번들 팩까지 되돌린다", async (t) => {
+  assert.ok(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.includes(BUNDLED_DATAPACK_PATH));
+  const repositoryRoot = await copiedRepository(t);
+  const packPath = path.join(repositoryRoot, BUNDLED_DATAPACK_PATH);
+  const indexPath = path.join(repositoryRoot, BUNDLED_DATAPACK_INDEX_PATH);
+  const originalPack = await readFile(packPath);
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bundled-calendar-sync-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const sqlitePath = path.join(directory, "nationwide.sqlite");
+  await writeFile(sqlitePath, gunzipSync(originalPack));
+  const database = new DatabaseSync(sqlitePath);
+  database.exec("UPDATE service_calendars SET end_date = '20261231'; UPDATE transit_feed_info SET feed_end_date = '20261231';");
+  database.close();
+  const stalePack = gzipBundledPack(await readFile(sqlitePath));
+  await writeFile(packPath, stalePack);
+  await assert.rejects(
+    runNodeScript(repositoryRoot, "apply-service-calendar-to-bundled-pack.mjs", ["--root", repositoryRoot, "--check"]),
+    /bundled nationwide service calendars are stale/,
+  );
+
+  const fanIn = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/current-five-region-source-fan-in.json")));
+  const request = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/release-request.json")));
+  const buildSpec = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/candidate-build-spec.json")));
+  const steps = [];
+  await refreshNationwideCandidate({
+    repositoryRoot,
+    ...(await committedCandidateArgs(t, { fanIn, request, buildSpec })),
+    assertCleanWorktree: async () => {},
+    runStep: async (context) => {
+      steps.push(context.name);
+      if (context.name === "bundled service calendar sync") await runNationwideCandidateRefreshStep(context);
+    },
+  });
+  assert.deepEqual(steps, [...STEPS, ...INPUT_STEPS]);
+  assert.notDeepEqual(await readFile(packPath), stalePack);
+  await runNodeScript(repositoryRoot, "apply-service-calendar-to-bundled-pack.mjs", ["--root", repositoryRoot, "--check"]);
+
+  await writeFile(packPath, stalePack);
+  const indexBeforeFailure = await readFile(indexPath);
+  await assert.rejects(refreshNationwideCandidate({
+    repositoryRoot,
+    ...(await committedCandidateArgs(t, { fanIn, request, buildSpec })),
+    assertCleanWorktree: async () => {},
+    runStep: async (context) => {
+      if (context.name === "bundled service calendar sync") await runNationwideCandidateRefreshStep(context);
       if (context.name === "candidate input publish") throw new Error("injected publish failure");
     },
   }), /전국 후보 갱신 실패 \(candidate input publish\): injected publish failure/);
@@ -641,7 +693,7 @@ test("#866 F1 후보 시계가 ITX freshUntil 이후면 벽시계가 신선해�
       if (context.name === "route edge policy sync") await runNationwideCandidateRefreshStep(context);
     },
   }), /전국 후보 갱신 실패 \(route edge policy sync\): ITX topology source artifact is expired/);
-  assert.deepEqual(steps, STEPS.slice(0, -1));
+  assert.deepEqual(steps, STEPS.slice(0, -2));
   const after = await Promise.all(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.map((relative) => readFile(path.join(repositoryRoot, relative))));
   NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.forEach((relative, index) => assert.deepEqual(after[index], before[index], relative));
 });
