@@ -86,6 +86,10 @@ class _MeasuredPolyline {
         hi = mid;
       }
     }
+    if (!forward && lo > 0 && clamped <= cumulativeDistances[lo] + 1e-9) {
+      hi = lo;
+      lo -= 1;
+    }
     final ax = xs[lo];
     final ay = ys[lo];
     final dx = xs[hi] - ax;

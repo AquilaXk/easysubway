@@ -652,6 +652,138 @@ void main() {
       );
     });
 
+    test('대각선 구간 heading은 선로 접선 방향과 일치한다', () {
+      // 수도권 4호선 한성대입구(2052,929) 인접 구간(성신여대입구 2106,868 /
+      // 혜화 2004,984)과 같은 기울기의 대각선 트랙.
+      final data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: 'seoul-4',
+            name: '수도권 4호선',
+            color: '#00A5DE',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'st-seongsin',
+            nameKo: '성신여대입구',
+            lineId: 'seoul-4',
+            sequence: 1,
+            x: 2106,
+            y: 868,
+          ),
+          _station(
+            id: 'st-hanseong',
+            nameKo: '한성대입구',
+            lineId: 'seoul-4',
+            sequence: 2,
+            x: 2052,
+            y: 929,
+          ),
+          _station(
+            id: 'st-hyehwa',
+            nameKo: '혜화',
+            lineId: 'seoul-4',
+            sequence: 3,
+            x: 2004,
+            y: 984,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'diag-4-e1',
+            lineId: 'seoul-4',
+            fromStationId: 'st-seongsin',
+            toStationId: 'st-hanseong',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'diag-4-e2',
+            lineId: 'seoul-4',
+            fromStationId: 'st-hanseong',
+            toStationId: 'st-hyehwa',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+        lineTracks: const [
+          NetworkMapLineTrack(
+            lineId: 'seoul-4',
+            paths: ['M 2106 868 L 2052 929 L 2004 984'],
+          ),
+        ],
+      );
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+      final trains = projector.projectLine(
+        canonicalLineId: 'seoul-4',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '한성대입구',
+              trainNo: '4401',
+              trainStatus: '1',
+              direction: '1',
+              destination: '혜화',
+            ),
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '한성대입구',
+              trainNo: '4402',
+              trainStatus: '1',
+              direction: '0',
+              destination: '성신여대입구',
+            ),
+          ],
+        ),
+      );
+      expect(trains, hasLength(2));
+      final byNo = {for (final t in trains) t.trainNo: t};
+
+      const toHyehwa = Offset(2004 - 2052, 984 - 929);
+      const toSeongsin = Offset(2106 - 2052, 868 - 929);
+      final expectedToHyehwa = math.atan2(toHyehwa.dy, toHyehwa.dx);
+      final expectedToSeongsin = math.atan2(toSeongsin.dy, toSeongsin.dx);
+      final headingToHyehwa = byNo['4401']!.headingRadians;
+      final headingToSeongsin = byNo['4402']!.headingRadians;
+
+      expect(headingToHyehwa, closeTo(expectedToHyehwa, 1e-6));
+      expect(headingToSeongsin, closeTo(expectedToSeongsin, 1e-6));
+
+      // heading 단위벡터가 트랙 접선과 나란하고(내적 1), 법선과 수직(내적 0)이다.
+      for (final (heading, tangent) in [
+        (headingToHyehwa, toHyehwa),
+        (headingToSeongsin, toSeongsin),
+      ]) {
+        final headingUnit = Offset(math.cos(heading), math.sin(heading));
+        final tangentUnit = tangent / tangent.distance;
+        expect(
+          headingUnit.dx * tangentUnit.dx + headingUnit.dy * tangentUnit.dy,
+          closeTo(1.0, 1e-6),
+        );
+        expect(
+          headingUnit.dx * (-tangentUnit.dy) + headingUnit.dy * tangentUnit.dx,
+          closeTo(0.0, 1e-6),
+        );
+      }
+
+      // 반대 방향 두 열차의 마커 장축은 각자의 인접 선분 접선과 나란하다.
+      expect(
+        math.cos(headingToHyehwa - headingToSeongsin),
+        closeTo(math.cos(expectedToHyehwa - expectedToSeongsin), 1e-6),
+      );
+    });
+
     test('같은 역·같은 방향 열차 2대가 겹치면 선로 진행 방향으로 분리된다', () {
       final data = _sampleLine4Data();
       final projector = RealtimeTrainProjector.fromMapData(
