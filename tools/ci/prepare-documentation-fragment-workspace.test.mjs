@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -177,6 +177,103 @@ test("documentation repository clone uses fixed public no-checkout single-branch
     "/tmp/documentation-fragments/easysubway",
   ]);
   assert.equal(calls[0].options.shell, false);
-  assert.deepEqual(calls[0].options.stdio, ["ignore", "ignore", "ignore"]);
+  assert.deepEqual(calls[0].options.stdio, ["ignore", "ignore", "pipe"]);
   assert.equal(calls[0].options.env.GIT_TERMINAL_PROMPT, "0");
+});
+
+test("documentation repository clone retries transient failures with bounded backoff", () => {
+  const directory = mkdtempSync(join(tmpdir(), "documentation-fragment-clone-retry-"));
+  try {
+    const destination = join(directory, "easysubway");
+    const sleeps = [];
+    let attempts = 0;
+    cloneDocumentationRepository({
+      repository: REPOSITORY,
+      defaultBranch: "main",
+      destination,
+    }, {
+      runGit: () => {
+        attempts += 1;
+        if (attempts > 1) assert.equal(existsSync(destination), false);
+        if (attempts < 3) {
+          mkdirSync(destination, { recursive: true });
+          writeFileSync(join(destination, "partial"), "partial\n");
+          const error = new Error("Command failed");
+          error.status = 128;
+          error.stderr = "fatal: unable to access remote: Could not resolve host";
+          throw error;
+        }
+      },
+      sleep: (milliseconds) => sleeps.push(milliseconds),
+    });
+    assert.equal(attempts, 3);
+    assert.deepEqual(sleeps, [1000, 2000]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("documentation repository clone fails closed with diagnostics after retry exhaustion", () => {
+  const directory = mkdtempSync(join(tmpdir(), "documentation-fragment-clone-fail-"));
+  try {
+    const destination = join(directory, "easysubway");
+    const sleeps = [];
+    let attempts = 0;
+    let thrown;
+    try {
+      cloneDocumentationRepository({
+        repository: REPOSITORY,
+        defaultBranch: "main",
+        destination,
+      }, {
+        runGit: () => {
+          attempts += 1;
+          const error = new Error("Command failed");
+          error.status = 128;
+          error.stderr = "fatal: unable to access https://user:secret@github.com/AquilaXk/easysubway.git: Could not resolve host";
+          throw error;
+        },
+        sleep: (milliseconds) => sleeps.push(milliseconds),
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    assert.equal(thrown?.message, "DOCUMENTATION_FRAGMENT_WORKSPACE_CLONE_FAILED");
+    assert.equal(attempts, 3);
+    assert.deepEqual(sleeps, [1000, 2000]);
+    assert.match(thrown.diagnostics, /repository=AquilaXk\/easysubway attempts=3 status=128/);
+    assert.match(thrown.diagnostics, /Could not resolve host/);
+    assert.match(thrown.diagnostics, /https:\/\/\*\*\*@github\.com/);
+    assert.doesNotMatch(thrown.diagnostics, /secret/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("documentation fragment workspace preparer preserves clone diagnostics on failure", () => {
+  const directory = mkdtempSync(join(tmpdir(), "documentation-fragment-clone-diagnostic-"));
+  try {
+    const repository = createRepository(directory);
+    const inputs = writeInputs(directory, repository.outerSha);
+    let thrown;
+    try {
+      prepareDocumentationFragmentWorkspace({
+        ...inputs,
+        rootDirectory: join(directory, "prepared"),
+        outputPath: join(directory, "workspace.json"),
+      }, {
+        cloneRepository: () => {
+          const error = new Error("DOCUMENTATION_FRAGMENT_WORKSPACE_CLONE_FAILED");
+          error.diagnostics = "repository=AquilaXk/easysubway attempts=3 status=128 fatal: clone failed";
+          throw error;
+        },
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    assert.equal(thrown?.message, "DOCUMENTATION_FRAGMENT_WORKSPACE_CLONE_FAILED");
+    assert.match(thrown?.diagnostics ?? "", /attempts=3 status=128 fatal: clone failed/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

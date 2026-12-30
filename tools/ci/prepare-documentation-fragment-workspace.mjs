@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -25,6 +26,9 @@ const SHA = /^[0-9a-f]{40}$/;
 const ZERO_SHA = "0".repeat(40);
 const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*[?#])[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const FIXED_REPOSITORIES = new Set(DOCUMENTATION_REPOSITORIES);
+const CLONE_MAX_ATTEMPTS = 3;
+const CLONE_RETRY_DELAYS_MS = Object.freeze([1000, 2000]);
+const CLONE_DIAGNOSTIC_LIMIT = 400;
 const GIT_ENV = Object.freeze({
   GIT_ATTR_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: "/dev/null",
@@ -80,13 +84,34 @@ function git(root, args, { runGit = execFileSync, encoding = "utf8" } = {}) {
   });
 }
 
+function sleepSync(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
+function summarizeCloneError(error) {
+  const rawStderr = Buffer.isBuffer(error?.stderr)
+    ? error.stderr.toString("utf8")
+    : typeof error?.stderr === "string"
+      ? error.stderr
+      : "";
+  const message = rawStderr.trim() || String(error?.message ?? "unknown error");
+  const redacted = message
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1***@")
+    .replace(/\s+/g, " ");
+  const snippet = redacted.length > CLONE_DIAGNOSTIC_LIMIT
+    ? `${redacted.slice(0, CLONE_DIAGNOSTIC_LIMIT)}...`
+    : redacted;
+  return `status=${error?.status ?? "none"} signal=${error?.signal ?? "none"} ${snippet}`;
+}
+
 export function cloneDocumentationRepository({ repository, defaultBranch, destination }, {
   runGit = execFileSync,
+  sleep = sleepSync,
 } = {}) {
   if (!FIXED_REPOSITORIES.has(repository) || defaultBranch !== "main" || !isAbsolute(destination)) {
     fail("DOCUMENTATION_FRAGMENT_WORKSPACE_INPUT_INVALID");
   }
-  runGit("/usr/bin/git", [
+  const args = [
     "clone",
     "--no-checkout",
     "--single-branch",
@@ -95,11 +120,27 @@ export function cloneDocumentationRepository({ repository, defaultBranch, destin
     "--no-tags",
     `https://github.com/${repository}.git`,
     destination,
-  ], {
-    env: gitEnvironment(),
-    shell: false,
-    stdio: ["ignore", "ignore", "ignore"],
-  });
+  ];
+  let lastError;
+  for (let attempt = 1; attempt <= CLONE_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      runGit("/usr/bin/git", args, {
+        encoding: "utf8",
+        env: gitEnvironment(),
+        shell: false,
+        stdio: ["ignore", "ignore", "pipe"],
+      });
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt === CLONE_MAX_ATTEMPTS) break;
+      rmSync(destination, { recursive: true, force: true });
+      sleep(CLONE_RETRY_DELAYS_MS[attempt - 1]);
+    }
+  }
+  const failure = new Error("DOCUMENTATION_FRAGMENT_WORKSPACE_CLONE_FAILED");
+  failure.diagnostics = `repository=${repository} attempts=${CLONE_MAX_ATTEMPTS} ${summarizeCloneError(lastError)}`;
+  throw failure;
 }
 
 function validateInputs(catalog, scope) {
@@ -233,6 +274,9 @@ if (isMainModule(import.meta.url)) {
     const code = /^DOCUMENTATION_FRAGMENT_WORKSPACE_[A-Z_]+$/.test(error?.message ?? "")
       ? error.message
       : "DOCUMENTATION_FRAGMENT_WORKSPACE_FAILED";
+    if (typeof error?.diagnostics === "string" && error.diagnostics.length > 0) {
+      process.stderr.write(`DOCUMENTATION_FRAGMENT_WORKSPACE_CLONE_DIAGNOSTIC ${error.diagnostics}\n`);
+    }
     process.stderr.write(`${code}\n`);
     process.exitCode = 1;
   }
