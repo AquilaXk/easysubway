@@ -54,10 +54,12 @@ jobs:
           set -euo pipefail
           health_root="${RUNNER_TEMP}/scheduled-automation-health"
           mkdir -p "${health_root}"
-          echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json" >> "${GITHUB_ENV}"
-          echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json" >> "${GITHUB_ENV}"
-          echo "REVERIFICATION_STATE_INPUT=${health_root}/previous.json" >> "${GITHUB_ENV}"
-          echo "REVERIFICATION_STATE_OUTPUT=${health_root}/providers.json" >> "${GITHUB_ENV}"
+          {
+            echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json"
+            echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json"
+            echo "REVERIFICATION_STATE_INPUT=${health_root}/previous.json"
+            echo "REVERIFICATION_STATE_OUTPUT=${health_root}/providers.json"
+          } >> "${GITHUB_ENV}"
           node tools/ci/scheduled-automation-health.mjs read --workflow source-reverification.yml --output "${health_root}/previous.json"
       - name: Record source fetch attempts for the job summary
         run: |
@@ -242,6 +244,7 @@ jobs:
           HEALTH_REASON: ${{ steps.health.outputs.reason }}
         run: |
           echo "::warning title=Scheduled automation degraded::source-reverification.yml is ${HEALTH_STATE}: ${HEALTH_REASON}"
+          # shellcheck disable=SC2016 # Markdown backticks in the summary format are literal text.
           printf '### Scheduled automation health transition\n\n- workflow: `source-reverification.yml`\n- state: `%s`\n- reason: `%s`\n' "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
       - name: Upload scheduled automation health state
         if: ${{ always() && steps.health.outcome == 'success' }}

@@ -237,6 +237,7 @@ jobs:
           HEALTH_REASON: ${{ steps.health.outputs.reason }}
         run: |
           echo "::warning title=Scheduled automation degraded::nationwide-candidate-refresh.yml is ${HEALTH_STATE}: ${HEALTH_REASON}"
+          # shellcheck disable=SC2016 # Markdown backticks in the summary format are literal text.
           printf '### Scheduled automation health transition\n\n- workflow: `nationwide-candidate-refresh.yml`\n- state: `%s`\n- reason: `%s`\n' "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
       - name: Upload scheduled automation health state
         if: ${{ always() && steps.health.outcome == 'success' }}
