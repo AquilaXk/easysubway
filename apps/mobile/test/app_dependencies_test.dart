@@ -590,19 +590,60 @@ void main() {
     expect(apiBaseReads, 1);
   });
 
-  test('로컬 데이터베이스가 없으면 API 주소 없는 원격 fallback을 만들지 않는다', () {
-    expect(
-      () => AppDependencies.resolve(
-        apiBaseUri: () => null,
-        enablePushNotifications: false,
+  test('로컬 데이터베이스가 없으면 API 주소를 읽지 않고 unavailable 역 저장소로 닫는다', () async {
+    var apiBaseReads = 0;
+    final dependencies = AppDependencies.resolve(
+      apiBaseUri: () {
+        apiBaseReads += 1;
+        return null;
+      },
+      enablePushNotifications: false,
+    );
+    addTearDown(() => dependencies.close(force: true));
+
+    expect(apiBaseReads, 0);
+    expect(dependencies.repository, isA<UnavailableStationRepository>());
+    expect(dependencies.repository, isA<StationLineFilterRepository>());
+
+    final lineRepository =
+        dependencies.repository as StationLineFilterRepository;
+    final unavailable = throwsA(
+      isA<StationSearchException>().having(
+        (error) => error.message,
+        'message',
+        '역 정보를 불러오지 못했어요.',
       ),
-      throwsA(
-        isA<StateError>().having(
-          (error) => error.message,
-          'message',
-          'Release API base URL must be configured.',
+    );
+
+    await expectLater(
+      dependencies.repository.searchStations('서울'),
+      unavailable,
+    );
+    await expectLater(
+      lineRepository.searchStationsOnLine('서울', 'seoul-4'),
+      unavailable,
+    );
+    await expectLater(lineRepository.listLines(), unavailable);
+    await expectLater(
+      dependencies.repository.searchNearbyStations(
+        const station_models.CurrentLocation(
+          latitude: 37.3028,
+          longitude: 126.8665,
         ),
       ),
+      unavailable,
+    );
+    await expectLater(
+      dependencies.repository.getStationDetail('station-sangnoksu'),
+      unavailable,
+    );
+    await expectLater(
+      dependencies.repository.listStationExits('station-sangnoksu'),
+      unavailable,
+    );
+    await expectLater(
+      dependencies.repository.listStationFacilities('station-sangnoksu'),
+      unavailable,
     );
   });
 

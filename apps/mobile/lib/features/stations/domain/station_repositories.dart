@@ -613,6 +613,51 @@ class CurrentLocationException implements Exception {
   String toString() => message;
 }
 
+class UnavailableStationRepository
+    implements StationSearchRepository, StationLineFilterRepository {
+  const UnavailableStationRepository();
+
+  Never _unavailable() => throw StationSearchException(
+    _koStationRepositoryL10n.searchStationLoadFailed,
+  );
+
+  @override
+  Future<List<StationSearchResult>> searchStations(
+    String query, {
+    String? region,
+  }) async => _unavailable();
+
+  @override
+  Future<List<StationSearchResult>> searchStationsOnLine(
+    String query,
+    String lineId, {
+    String? region,
+  }) async => _unavailable();
+
+  @override
+  Future<List<SubwayLineOption>> listLines() async => _unavailable();
+
+  @override
+  Future<List<StationSearchResult>> searchNearbyStations(
+    CurrentLocation location, {
+    int radiusMeters = 2000,
+    int limit = 10,
+  }) async => _unavailable();
+
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async =>
+      _unavailable();
+
+  @override
+  Future<List<StationExitInfo>> listStationExits(String stationId) async =>
+      _unavailable();
+
+  @override
+  Future<List<StationFacilityInfo>> listStationFacilities(
+    String stationId,
+  ) async => _unavailable();
+}
+
 class StationSearchException implements Exception {
   const StationSearchException(this.message);
 

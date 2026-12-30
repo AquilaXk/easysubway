@@ -33,7 +33,6 @@ import '../features/service_notice/data/drift_notice_cache_store.dart';
 import '../features/service_notice/data/notice_repository.dart';
 import '../features/stations/data/drift_station_repository.dart';
 import '../features/stations/data/current_location_provider.dart';
-import '../features/stations/data/station_api_repository.dart';
 import '../features/stations/data/server_station_timetable_repository.dart';
 import '../features/stations/data/composite_station_timetable_repository.dart';
 import '../features/stations/data/drift_station_timetable_repository.dart';
@@ -194,15 +193,7 @@ class AppDependencies {
       ownedClosers.add(({bool force = false}) => catalogRepository.dispose());
     }
     final StationSearchRepository resolvedStationRepository =
-        repository ??
-        catalogRepository ??
-        (() {
-          final baseUri = requireBaseUri();
-          return StationSearchApiRepository(
-            baseUri: baseUri,
-            apiClient: ownApiClient(baseUri),
-          );
-        })();
+        repository ?? catalogRepository ?? const UnavailableStationRepository();
     final resolvedNetworkMapRepository =
         networkMapRepository ??
         catalogRepository ??
