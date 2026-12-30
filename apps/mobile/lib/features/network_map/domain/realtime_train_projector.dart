@@ -37,6 +37,51 @@ const Size kRealtimeTrainMarkerMaxSize = Size(44.0, 18.5);
 /// 선형 확장되는 상한 역 간격(dp).
 const double kRealtimeTrainMaxScaleStationSpacingDp = 120.0;
 
+/// 실시간 열차 마커 근접 모서리와 선로 중심선 사이의 목표 여백(dp).
+///
+/// 참조 앱 실기기 실측(1.5~4dp) 범위 안에서, 차체 외곽 스트로크·정차/선택 링
+/// (최대 +2.4dp)이 선로를 침범하지 않도록 3.0dp로 잡는다.
+const double kRealtimeTrainRightLaneGapDp = 3.0;
+
+/// 진행 방향(heading) 기준 오른편 단위 법선 벡터.
+/// +X 오른쪽·+Y 아래쪽 좌표계에서 (cos θ, sin θ)의 오른쪽 법선은 (-sin θ, cos θ).
+Offset realtimeTrainRightNormal(double headingRadians) =>
+    Offset(-math.sin(headingRadians), math.cos(headingRadians));
+
+/// 마커 중심에서 선로 중심선까지의 화면 오프셋(dp) = 마커 두께 절반 + 여백.
+double realtimeTrainRightLaneOffsetDp({required Size markerSize}) =>
+    markerSize.height * 0.5 + kRealtimeTrainRightLaneGapDp;
+
+/// 현재 카메라 배율에서 마커 중심을 진행 방향 오른편으로 옮긴 source 좌표.
+Offset realtimeTrainRightLaneSourcePosition({
+  required Offset sourcePosition,
+  required double headingRadians,
+  required MapCameraState camera,
+  required Size markerSize,
+}) {
+  if (!camera.scale.isFinite || camera.scale <= 0) {
+    return sourcePosition;
+  }
+  final offsetSource =
+      realtimeTrainRightLaneOffsetDp(markerSize: markerSize) / camera.scale;
+  return sourcePosition +
+      realtimeTrainRightNormal(headingRadians) * offsetSource;
+}
+
+/// 현재 카메라 배율에서 마커 중심을 진행 방향 오른편으로 옮긴 화면 좌표(dp).
+Offset realtimeTrainRightLaneScreenCenter({
+  required Offset sourcePosition,
+  required double headingRadians,
+  required MapCameraState camera,
+  required Offset sourceOrigin,
+  required Size markerSize,
+}) {
+  final base = camera.sourceToViewportPoint(sourcePosition - sourceOrigin);
+  return base +
+      realtimeTrainRightNormal(headingRadians) *
+          realtimeTrainRightLaneOffsetDp(markerSize: markerSize);
+}
+
 /// 제공기관 `updnLine=0(상행)`이 `station_lines.line_sequence` 증가 방향과 일치하는 노선.
 /// (일반 노선과 2호선 본선은 `0(상행·내선)`=sequence 감소, `1(하행·외선)`=sequence 증가.)
 const Set<String> _kReversedDirectionSequenceLineIds = {'line-30886152e4f8'};
@@ -724,7 +769,8 @@ class RealtimeTrainProjector {
   }
 
   /// 같은 역·구간에서 겹친 열차를 분리한다.
-  /// - 상/하행 반대 방향 열차는 진행 방향 오른편 선로로 좌우 분리한다.
+  /// - 모든 열차의 진행 방향 오른편 배치는 렌더 단계의
+  ///   [realtimeTrainRightLaneOffsetDp]가 마커 두께 절반 + 여백(dp)으로 담당한다.
   /// - 동일 방향 열차 2대 이상이 겹치면 선로 접선 방향으로 앞뒤 간격을 벌린다.
   List<ProjectedRealtimeTrain> _separateOverlappingTrains(
     List<ProjectedRealtimeTrain> trains,
@@ -733,7 +779,6 @@ class RealtimeTrainProjector {
       return trains;
     }
     const overlapDistanceSq = 16.0 * 16.0;
-    const rightLaneShiftSource = 5.5;
     const sameDirectionStaggerSource = 14.0;
     final adjusted = List<ProjectedRealtimeTrain>.of(trains);
     final visited = List<bool>.filled(trains.length, false);
@@ -773,8 +818,6 @@ class RealtimeTrainProjector {
           buckets.add([idx]);
         }
       }
-      final hasDistinctDirections = buckets.length >= 2;
-
       for (final bucket in buckets) {
         bucket.sort((a, b) => trains[a].trainNo.compareTo(trains[b].trainNo));
         final count = bucket.length;
@@ -782,15 +825,6 @@ class RealtimeTrainProjector {
           final idx = bucket[slot];
           final t = trains[idx];
           var delta = Offset.zero;
-          if (hasDistinctDirections) {
-            // +X 오른쪽, +Y 아래쪽 좌표계에서 진행 벡터 (cos θ, sin θ)의 오른편 법선은 (-sin θ, cos θ).
-            delta +=
-                Offset(
-                  -math.sin(t.headingRadians),
-                  math.cos(t.headingRadians),
-                ) *
-                rightLaneShiftSource;
-          }
           if (count >= 2) {
             final centered = slot - (count - 1) * 0.5;
             delta +=

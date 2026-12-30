@@ -62,13 +62,15 @@ List<VisibleRealtimeTrainMarker> cullRealtimeTrainsForViewport({
     if (relX.abs() > maxDx || relY.abs() > maxDy) {
       continue;
     }
-    final screenX = halfW + relX * scale;
-    final screenY = halfH + relY * scale;
+    final screenCenter = realtimeTrainRightLaneScreenCenter(
+      sourcePosition: train.sourcePosition,
+      headingRadians: train.headingRadians,
+      camera: camera,
+      sourceOrigin: sourceOrigin,
+      markerSize: markerSize,
+    );
     visible.add(
-      VisibleRealtimeTrainMarker(
-        train: train,
-        screenCenter: Offset(screenX, screenY),
-      ),
+      VisibleRealtimeTrainMarker(train: train, screenCenter: screenCenter),
     );
   }
   return visible;

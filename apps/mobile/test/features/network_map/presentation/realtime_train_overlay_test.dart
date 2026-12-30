@@ -354,6 +354,21 @@ void main() {
 
     expect(culled, hasLength(1));
     expect(culled.single.train.trainNo, '4001');
+    const markerSize = kRealtimeTrainMarkerMinSize;
+    final baseScreenCenter = camera.sourceToViewportPoint(
+      onScreenTrain.sourcePosition,
+    );
+    final expectedRightOffset = realtimeTrainRightLaneOffsetDp(
+      markerSize: markerSize,
+    );
+    expect(
+      expectedRightOffset - markerSize.height * 0.5,
+      inInclusiveRange(1.5, 4.0),
+    );
+    expect(
+      culled.single.screenCenter,
+      Offset(baseScreenCenter.dx, baseScreenCenter.dy + expectedRightOffset),
+    );
   });
 
   testWidgets('확대 배율에서 열차 오버레이를 표시하고 탭 시 운행 정보 팝오버를 열고 닫는다', (tester) async {

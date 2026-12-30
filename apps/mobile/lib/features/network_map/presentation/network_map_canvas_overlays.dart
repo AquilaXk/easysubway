@@ -575,8 +575,15 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
               : null;
           final hasCongestion =
               congestion != null && congestion.cars.isNotEmpty;
-          final anchor = camera.sourceToViewportPoint(
-            train.sourcePosition - geometry.origin,
+          final anchor = realtimeTrainRightLaneScreenCenter(
+            sourcePosition: train.sourcePosition,
+            headingRadians: train.headingRadians,
+            camera: camera,
+            sourceOrigin: geometry.origin,
+            markerSize: realtimeTrainMarkerSize(
+              camera: camera,
+              designScale: designScale,
+            ),
           );
           final textScale = MediaQuery.textScalerOf(
             context,

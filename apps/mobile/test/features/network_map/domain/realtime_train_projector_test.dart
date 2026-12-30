@@ -317,7 +317,7 @@ void main() {
       expect(busanProjector.hasCoverage, isFalse);
     });
 
-    test('같은 역에 상·하행 열차가 겹치면 진행 방향 오른편으로 분리된다', () {
+    test('같은 역에 상·하행 열차가 겹치면 각 진행 방향 오른편으로 분리된다', () {
       final data = _sampleLine4Data();
       final projector = RealtimeTrainProjector.fromMapData(
         data: data,
@@ -351,10 +351,135 @@ void main() {
       );
 
       expect(projected, hasLength(2));
-      expect(
-        (projected[0].sourcePosition - projected[1].sourcePosition).distance,
-        greaterThan(4.0),
+      final camera = _cameraAtScale(1.2);
+      const designScale = 1.34;
+      final markerSize = realtimeTrainMarkerSize(
+        camera: camera,
+        designScale: designScale,
       );
+      final expectedOffsetSource =
+          realtimeTrainRightLaneOffsetDp(markerSize: markerSize) / camera.scale;
+      final displayPositions = [
+        for (final train in projected)
+          realtimeTrainRightLaneSourcePosition(
+            sourcePosition: train.sourcePosition,
+            headingRadians: train.headingRadians,
+            camera: camera,
+            markerSize: markerSize,
+          ),
+      ];
+      expect(
+        (displayPositions[0] - displayPositions[1]).distance,
+        greaterThan(expectedOffsetSource),
+      );
+      for (var i = 0; i < projected.length; i += 1) {
+        final delta = displayPositions[i] - projected[i].sourcePosition;
+        final expectedNormal = realtimeTrainRightNormal(
+          projected[i].headingRadians,
+        );
+        expect(
+          delta.dx,
+          closeTo(expectedNormal.dx * expectedOffsetSource, 1e-6),
+        );
+        expect(
+          delta.dy,
+          closeTo(expectedNormal.dy * expectedOffsetSource, 1e-6),
+        );
+      }
+    });
+
+    test('단일 열차도 진행 방향 오른편에 배치되고 마커 모서리-선로 여백이 1.5~4dp다', () {
+      final data = _sampleLine4Data();
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+      final camera = _cameraAtScale(1.2);
+      const designScale = 1.34;
+      final markerSize = realtimeTrainMarkerSize(
+        camera: camera,
+        designScale: designScale,
+      );
+      final edgeGapDp =
+          realtimeTrainRightLaneOffsetDp(markerSize: markerSize) -
+          markerSize.height * 0.5;
+      expect(edgeGapDp, inInclusiveRange(1.5, 4.0));
+
+      // 도착(사당, 다음 역 남태령=아래 방향) 단일 열차: 오른편(왼쪽)으로 이동.
+      final verticalDown = projector
+          .projectLine(
+            canonicalLineId: 'seoul-4',
+            snapshot: const RealtimeTrainPositionSnapshot(
+              status: RealtimeSnapshotStatus.fresh,
+              trainPositions: [
+                RealtimeTrainPosition(
+                  lineId: '1004',
+                  stationName: '사당',
+                  trainNo: '4301',
+                  trainStatus: '1',
+                  direction: '1',
+                  destination: '남태령',
+                ),
+              ],
+            ),
+          )
+          .single;
+      final downDisplay = realtimeTrainRightLaneSourcePosition(
+        sourcePosition: verticalDown.sourcePosition,
+        headingRadians: verticalDown.headingRadians,
+        camera: camera,
+        markerSize: markerSize,
+      );
+      expect(downDisplay.dx, lessThan(verticalDown.sourcePosition.dx));
+      expect(downDisplay.dy, closeTo(verticalDown.sourcePosition.dy, 1e-6));
+
+      // 출발(사당 -> 남태령 아래)과 수평 오른쪽 진행: 선로 아래(+Y)로 이동.
+      final horizontalRight = projector
+          .projectLine(
+            canonicalLineId: 'seoul-4',
+            snapshot: const RealtimeTrainPositionSnapshot(
+              status: RealtimeSnapshotStatus.fresh,
+              trainPositions: [
+                RealtimeTrainPosition(
+                  lineId: '1004',
+                  stationName: '이수',
+                  trainNo: '4302',
+                  trainStatus: '2',
+                  direction: '1',
+                  destination: '사당',
+                ),
+              ],
+            ),
+          )
+          .single;
+      final rightDisplay = realtimeTrainRightLaneSourcePosition(
+        sourcePosition: horizontalRight.sourcePosition,
+        headingRadians: horizontalRight.headingRadians,
+        camera: camera,
+        markerSize: markerSize,
+      );
+      expect(rightDisplay.dy, greaterThan(horizontalRight.sourcePosition.dy));
+
+      // 반대 방향(왼쪽 진행): 진행 방향 오른편은 선로 위(-Y).
+      final leftDisplaySource = realtimeTrainRightLaneSourcePosition(
+        sourcePosition: const Offset(100, 100),
+        headingRadians: math.pi,
+        camera: camera,
+        markerSize: markerSize,
+      );
+      expect(leftDisplaySource.dy, lessThan(100));
+      expect(leftDisplaySource.dx, closeTo(100, 1e-6));
+
+      // 위쪽 진행: 오른편은 화면 오른쪽(+X).
+      final upDisplaySource = realtimeTrainRightLaneSourcePosition(
+        sourcePosition: const Offset(100, 100),
+        headingRadians: -math.pi / 2,
+        camera: camera,
+        markerSize: markerSize,
+      );
+      expect(upDisplaySource.dx, greaterThan(100));
+      expect(upDisplaySource.dy, closeTo(100, 1e-6));
     });
 
     test('같은 역·같은 방향 열차 2대가 겹치면 선로 진행 방향으로 분리된다', () {
