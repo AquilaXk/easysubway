@@ -133,6 +133,12 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REPLAY_RUN_ID}" > "${source_root}/run.json"
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REPLAY_RUN_ID}/jobs?filter=all&per_page=100" > "${source_root}/jobs.json"
           node tools/ci/restore-itx-replay-evidence.mjs --source-run-id "${REPLAY_RUN_ID}" --repository "${GITHUB_REPOSITORY}" --run "${source_root}/run.json" --jobs "${source_root}/jobs.json" --artifact-dir "${source_root}/artifact" --contract tools/datapack/itx-cheongchun-coverage-contract.json --output-root "${ITX_OPERATION_ROOT}"
+      - name: Check ITX major stop integrity
+        if: ${{ steps.decision.outputs.state == 'COLLECT' }}
+        run: |
+          set -euo pipefail
+          # 수집 직후(또는 보관 capture 복원 직후) 후보 원천 artifact에 승격 게이트와 같은 주요역 가드 규칙을 먼저 적용한다. BLOCK이면 종료 코드 1로 실패해 승격 단계로 진행하지 않는다.
+          node tools/datapack/check-itx-major-stop-integrity.mjs --artifact "${ITX_OPERATION_ROOT}/itx-result.json" --output "${ITX_OPERATION_ROOT}/itx-major-stop-integrity.json" --policy "${GITHUB_WORKSPACE}/tools/datapack/itx-promotion-gate-policy.json"
       - name: Replay retained capture offline
         if: ${{ steps.decision.outputs.state == 'COLLECT' }}
         run: |
@@ -272,6 +278,7 @@ jobs:
             ${{ runner.temp }}/itx-current-promotion/${{ github.run_id }}/itx-completeness.json
             ${{ runner.temp }}/itx-current-promotion/${{ github.run_id }}/provider-response-capture.json
             ${{ runner.temp }}/itx-current-promotion/${{ github.run_id }}/itx-replay.json
+            ${{ runner.temp }}/itx-current-promotion/${{ github.run_id }}/itx-major-stop-integrity.json
             ${{ runner.temp }}/itx-current-promotion/${{ github.run_id }}/itx-promotion-gate.json
           if-no-files-found: warn
           retention-days: 14

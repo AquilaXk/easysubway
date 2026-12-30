@@ -155,16 +155,33 @@ test("재생 요청은 공급자 키 형식 검사를 건너뛰고 평소 수집
   assert.match(prepare.run, /nonempty single line/u);
 });
 
-test("순서: 준비 -> 예산 가드 -> 수집 -> 오프라인 replay -> 게이트 -> fixture 확인·checkout·stage -> 승격(--rebind) -> 커밋·main push", () => {
+test("순서: 준비 -> 예산 가드 -> 수집 -> 주요역 무결성 검사 -> 오프라인 replay -> 게이트 -> fixture 확인·checkout·stage -> 승격(--rebind) -> 커밋·main push", () => {
   const names = steps().map(({ name }) => name);
   const order = [
-    DECISION, "Prepare current ITX promotion", "Guard KST quota window", "Collect current ITX timetable", ...RESTORE_STEPS, "Replay retained capture offline",
-    "Evaluate promotion gate", "Verify pinned Mobile fixture ref exists", "Checkout pinned Mobile input fixture", "Stage pinned Mobile input fixture",
-    "Promote the gated candidate", "Commit and push ITX promotion and rebinding outputs",
+    DECISION, "Prepare current ITX promotion", "Guard KST quota window", "Collect current ITX timetable", ...RESTORE_STEPS, "Check ITX major stop integrity",
+    "Replay retained capture offline", "Evaluate promotion gate", "Verify pinned Mobile fixture ref exists", "Checkout pinned Mobile input fixture",
+    "Stage pinned Mobile input fixture", "Promote the gated candidate", "Commit and push ITX promotion and rebinding outputs",
   ];
   const indexes = order.map((name) => names.indexOf(name));
   assert.ok(indexes.every((index) => index !== -1), indexes.join(","));
   assert.deepEqual([...indexes].sort((left, right) => left - right), indexes);
+});
+
+test("주요역 무결성 검사는 수집·복원 직후 후보 artifact에 돌고 BLOCK이면 승격 전에 실패한다", () => {
+  const integrity = step("Check ITX major stop integrity");
+  assert.equal(ifCondition(integrity), COLLECT);
+  assert.equal(integrity.continueOnError, null);
+  assert.match(integrity.run, /node tools\/datapack\/check-itx-major-stop-integrity\.mjs --artifact "\$\{ITX_OPERATION_ROOT\}\/itx-result\.json" --output "\$\{ITX_OPERATION_ROOT\}\/itx-major-stop-integrity\.json" --policy "\$\{GITHUB_WORKSPACE\}\/tools\/datapack\/itx-promotion-gate-policy\.json"/u);
+  assert.doesNotMatch(integrity.run, /continue-on-error|\|\| true|exit 0/u);
+  const names = steps().map(({ name }) => name);
+  const collectIndex = names.indexOf("Collect current ITX timetable");
+  const restoreIndex = names.indexOf(RESTORE_STEPS[1]);
+  const integrityIndex = names.indexOf("Check ITX major stop integrity");
+  assert.ok(collectIndex !== -1 && restoreIndex !== -1 && integrityIndex !== -1);
+  assert.ok(collectIndex < integrityIndex && restoreIndex < integrityIndex);
+  assert.ok(integrityIndex < names.indexOf("Replay retained capture offline"));
+  assert.ok(integrityIndex < names.indexOf("Evaluate promotion gate"));
+  assert.ok(integrityIndex < names.indexOf("Promote the gated candidate"));
 });
 
 test("공급자 키는 수집 step에서만 받고 형식을 먼저 검사한다. 키를 출력하지 않는다", () => {
@@ -245,7 +262,7 @@ test("증거 artifact는 수집을 시도한 실행에서 항상 올리고 비�
   assert.equal(ifCondition(upload), "${{ always() && steps.decision.outputs.state == 'COLLECT' }}");
   assert.equal(upload.uses, "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9");
   assert.equal(upload.with.name, "itx-current-promotion-${{ github.run_id }}");
-  for (const file of ["freshness.json", "itx-result.json", "itx-completeness.json", "provider-response-capture.json", "itx-replay.json", "itx-promotion-gate.json"]) {
+  for (const file of ["freshness.json", "itx-result.json", "itx-completeness.json", "provider-response-capture.json", "itx-replay.json", "itx-major-stop-integrity.json", "itx-promotion-gate.json"]) {
     assert.ok(upload.with.path.includes(`itx-current-promotion/\${{ github.run_id }}/${file}`) || upload.with.path.includes(`/${file}`), file);
   }
   assert.doesNotMatch(upload.with.path, /station-catalog-pack/u);

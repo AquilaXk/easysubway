@@ -5,9 +5,10 @@
 //
 // 실행: node tools/datapack/check-source-freshness-warnings.mjs \
 //   [--ledger tools/datapack/release/source-snapshots.json] \
-//   [--output <evidence.json>] [--now <ISO date-time>] \
+//   [--output <evidence.json>] [--github-output <path>] [--now <ISO date-time>] \
 //   [--notice-days 30] [--warning-days 7] [--critical-days 1]
-import { readFile, writeFile } from "node:fs/promises";
+// --github-output는 알림 workflow가 읽는 status·severity·firing·summary·details를 append한다.
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -17,6 +18,44 @@ import {
 } from "./lib/source-freshness-warning.mjs";
 
 const DEFAULT_LEDGER = "tools/datapack/release/source-snapshots.json";
+const MAX_DETAIL_CHARS = 2_400;
+
+function oneLine(value) {
+  return String(value).replace(/[\r\n]+/gu, " ").trim();
+}
+
+export function formatSourceFreshnessWarningDetails(evidence) {
+  const firing = evidence.sources.filter(({ severity }) => severity !== "none");
+  if (firing.length === 0) return "• none";
+  const ordered = [
+    ...firing.filter(({ severity }) => severity === "critical"),
+    ...firing.filter(({ severity }) => severity !== "critical"),
+  ];
+  const lines = [];
+  let chars = 0;
+  for (const row of ordered) {
+    const line = `• [${oneLine(row.severity)}] ${oneLine(row.sourceId)} — expires ${oneLine(row.freshnessExpiresAt)} ` +
+      `(remainingDays=${row.remainingDays}, tier=${oneLine(row.tierId ?? "none")})`;
+    if (lines.length > 0 && chars + line.length + 1 > MAX_DETAIL_CHARS) break;
+    lines.push(line);
+    chars += line.length + 1;
+  }
+  const omitted = firing.length - lines.length;
+  if (omitted > 0) lines.push(`• ... and ${omitted} more source(s); see source freshness warnings evidence`);
+  return lines.join("\n");
+}
+
+export function formatSourceFreshnessWarningGithubOutput(evidence) {
+  return [
+    `status=${evidence.alert.status}`,
+    `severity=${evidence.alert.severity}`,
+    `firing=${evidence.alert.firingCount}`,
+    `summary=${evidence.summary.notice} notice, ${evidence.summary.warning} warning, ${evidence.summary.critical} critical of ${evidence.summary.total} sources`,
+    "details<<EOF_SOURCE_FRESHNESS_WARNINGS",
+    formatSourceFreshnessWarningDetails(evidence),
+    "EOF_SOURCE_FRESHNESS_WARNINGS",
+  ].join("\n");
+}
 
 export function parseWarningArgs(argv) {
   const result = {};
@@ -57,6 +96,13 @@ export async function runSourceFreshnessWarningsCli({
   const output = { ...evidence, ledger: { path: ledgerPath } };
   if (typeof args.output === "string") {
     await writeFile(path.resolve(cwd, args.output), `${JSON.stringify(output, null, 2)}\n`, { mode: 0o644 });
+  }
+  if (typeof args["github-output"] === "string") {
+    await appendFile(
+      path.resolve(cwd, args["github-output"]),
+      `${formatSourceFreshnessWarningGithubOutput(evidence)}\n`,
+      { mode: 0o644 },
+    );
   }
   console.log(
     `source freshness warnings: status=${evidence.alert.status} severity=${evidence.alert.severity} ` +

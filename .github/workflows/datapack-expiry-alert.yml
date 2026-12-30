@@ -87,6 +87,8 @@ jobs:
     outputs:
       status: ${{ steps.check.outputs.status }}
       severity: ${{ steps.check.outputs.severity }}
+      source_warning_status: ${{ steps.source-warnings.outputs.status }}
+      source_warning_severity: ${{ steps.source-warnings.outputs.severity }}
     steps:
       - name: Data Pack Expiry Alert / Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -108,7 +110,26 @@ jobs:
             echo "EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST=${{ runner.temp }}/easysubway-datapack-expiry/current.json"
             echo "EASYSUBWAY_DATAPACK_EXPIRY_EVIDENCE=${{ runner.temp }}/easysubway-datapack-expiry/expiry-alert-evidence.json"
             echo "EASYSUBWAY_DATAPACK_EXPIRY_DECISION=${{ runner.temp }}/easysubway-datapack-expiry/release-decision.json"
+            echo "EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE=${{ runner.temp }}/easysubway-datapack-expiry/source-freshness-warnings.json"
           } >> "${GITHUB_ENV}"
+
+      - name: Data Pack Expiry Alert / Check source freshness warnings
+        id: source-warnings
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}")"
+          warning_status=0
+          node tools/datapack/check-source-freshness-warnings.mjs \
+            --ledger tools/datapack/release/source-snapshots.json \
+            --output "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}" \
+            --github-output "${GITHUB_OUTPUT}" || warning_status=$?
+          if [[ ! -f "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}" ]]; then
+            echo "source freshness warning evidence was not written" >&2
+            exit 1
+          fi
+          if [[ "${warning_status}" -ne 0 && "${warning_status}" -ne 1 ]]; then
+            exit "${warning_status}"
+          fi
 
       - name: Data Pack Expiry Alert / Restore GitHub Actions dotenv secret
         id: restore-env
@@ -172,8 +193,34 @@ jobs:
           path: |
             ${{ runner.temp }}/easysubway-datapack-expiry/expiry-alert-evidence.json
             ${{ runner.temp }}/easysubway-datapack-expiry/release-decision.json
+            ${{ runner.temp }}/easysubway-datapack-expiry/source-freshness-warnings.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Data Pack Expiry Alert / Skip missing Slack webhook for source warnings
+        if: ${{ steps.source-warnings.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL == '' }}
+        run: echo "::notice title=Source freshness warnings::SLACK_RELEASE_WEBHOOK_URL is not configured."
+
+      - name: Data Pack Expiry Alert / Notify Slack on source freshness warnings
+        if: ${{ steps.source-warnings.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL != '' }}
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
+        with:
+          webhook: ${{ env.SLACK_RELEASE_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: "EasySubway source freshness warning ${{ steps.source-warnings.outputs.severity }}"
+            blocks:
+              - type: section
+                text:
+                  type: mrkdwn
+                  text: |
+                    *EasySubway Source Freshness Warnings*
+                    • status: `${{ steps.source-warnings.outputs.status }}`
+                    • severity: `${{ steps.source-warnings.outputs.severity }}`
+                    • summary: ${{ steps.source-warnings.outputs.summary }}
+                    ${{ steps.source-warnings.outputs.details }}
+                    • repo: `${{ github.repository }}`
+                    • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>
 
       - name: Data Pack Expiry Alert / Skip missing Slack webhook
         if: ${{ steps.restore-env.outputs.enabled == 'true' && steps.check.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL == '' }}
@@ -202,4 +249,10 @@ jobs:
         if: ${{ steps.restore-env.outputs.enabled == 'true' && steps.check.outputs.severity == 'critical' }}
         run: |
           echo "Data pack manifest severity is critical (already expired or past expiry threshold)." >&2
+          exit 1
+
+      - name: Data Pack Expiry Alert / Fail run on critical source freshness
+        if: ${{ steps.source-warnings.outputs.severity == 'critical' }}
+        run: |
+          echo "One or more sources are expired or inside the critical freshness warning window." >&2
           exit 1

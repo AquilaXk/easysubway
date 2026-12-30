@@ -3,8 +3,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { parseWorkflowYaml } from "./refresh-workflow-contract-helpers.mjs";
+
 // #1001: workflow_dispatch로 수동 실행할 때 두 job이 모두 돌지 않도록 dispatch 입력 target으로 job을 고른다. 기본값 all은 두 job을 모두 실행한다.
 const yml = readFileSync(path.resolve(import.meta.dirname, "../../.github/workflows/datapack-expiry-alert.yml"), "utf8");
+const workflow = parseWorkflowYaml(yml);
+const datapackJob = workflow.jobs["datapack-expiry-alert"];
+const step = (name) => datapackJob.steps.find((candidate) => candidate.name === name);
 
 test("트리거: 정기 실행 둘과 dispatch, dispatch는 target 입력으로 job을 고르고 기본값은 all이다", () => {
   assert.match(yml, /^on:\n  schedule:\n    - cron: "23 \*\/4 \* \* \*"\n    - cron: "41 0 \* \* \*"\n  workflow_dispatch:\n    inputs:\n      target:\n/mu);
@@ -37,4 +42,44 @@ test("dispatch 입력은 job if 조건에서만 쓰고 셸 스크립트에 펼�
   const jobConditions = lines.filter((line) => line.startsWith("    if: "));
   assert.equal(jobConditions.length, 2);
   assert.equal(lines.length, 4, "두 job if, concurrency 그룹, run-name 말고는 쓰지 않는다");
+});
+
+test("원천 조기 경고는 새 워크플로 없이 같은 4시간 만료 점검 job에서 돌고 CLI 종료 코드 1을 critical 실패로 드러낸다", () => {
+  const check = step("Data Pack Expiry Alert / Check source freshness warnings");
+  assert.ok(check, "source freshness warning step");
+  assert.equal(check.id, "source-warnings");
+  assert.match(check.run, /node tools\/datapack\/check-source-freshness-warnings\.mjs/u);
+  assert.match(check.run, /--ledger tools\/datapack\/release\/source-snapshots\.json/u);
+  assert.match(check.run, /--output "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE\}"/u);
+  assert.match(check.run, /--github-output "\$\{GITHUB_OUTPUT\}" \|\| warning_status=\$\?/u);
+  assert.match(check.run, /if \[\[ ! -f "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE\}" \]\]; then[\s\S]*?exit 1/u);
+  assert.match(check.run, /if \[\[ "\$\{warning_status\}" -ne 0 && "\$\{warning_status\}" -ne 1 \]\]; then[\s\S]*?exit "\$\{warning_status\}"[\s\S]*?fi/u);
+  assert.equal(datapackJob.outputs.source_warning_status, "${{ steps.source-warnings.outputs.status }}");
+  assert.equal(datapackJob.outputs.source_warning_severity, "${{ steps.source-warnings.outputs.severity }}");
+  const fail = step("Data Pack Expiry Alert / Fail run on critical source freshness");
+  assert.ok(fail, "critical source freshness failure step");
+  assert.equal(fail.if, "${{ steps.source-warnings.outputs.severity == 'critical' }}");
+  assert.match(fail.run, /exit 1/u);
+  assert.equal(workflow.jobs["provider-approval-expiry"].steps.some(({ name }) => name === check.name), false);
+});
+
+test("원천 조기 경고는 FIRING이면 기존 Slack 채널로 원천명·만료일·남은 기간을 보낸다", () => {
+  const notify = step("Data Pack Expiry Alert / Notify Slack on source freshness warnings");
+  assert.ok(notify, "source freshness Slack step");
+  assert.equal(notify.if, "${{ steps.source-warnings.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL != '' }}");
+  assert.equal(notify.uses, "slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d");
+  assert.equal(notify.with.webhook, "${{ env.SLACK_RELEASE_WEBHOOK_URL }}");
+  assert.equal(notify.with["webhook-type"], "incoming-webhook");
+  assert.match(notify.with.payload, /steps\.source-warnings\.outputs\.severity/u);
+  assert.match(notify.with.payload, /steps\.source-warnings\.outputs\.summary/u);
+  assert.match(notify.with.payload, /steps\.source-warnings\.outputs\.details/u);
+  const skip = step("Data Pack Expiry Alert / Skip missing Slack webhook for source warnings");
+  assert.ok(skip, "source freshness missing webhook notice step");
+  assert.equal(skip.if, "${{ steps.source-warnings.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL == '' }}");
+});
+
+test("source freshness warning evidence는 같은 만료 점검 증거 artifact에 함께 올라간다", () => {
+  const upload = step("Data Pack Expiry Alert / Upload evidence artifact");
+  assert.ok(upload, "expiry evidence upload step");
+  assert.match(upload.with.path, /source-freshness-warnings\.json/u);
 });
