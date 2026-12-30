@@ -6,11 +6,11 @@ import 'package:flutter/services.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/region_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../search_field.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../domain/network_map_models.dart';
-import '../domain/route_map_min_scale.dart';
 import '../../../core/ui/route_role_dot.dart';
 import '../../../core/ui/region_menu.dart';
 import 'network_map_overlay_inset.dart';
@@ -432,7 +432,7 @@ class NetworkMapTopBar extends StatelessWidget {
 
   Widget _buildSearchRow(BuildContext context) {
     final colors = EasySubwayPalette.of(context);
-    final currentRegion = routeMapDisplayRegionName(selectedRegion);
+    final currentRegion = localizedRegionName(context.l10n, selectedRegion);
     final availableRegions = regions.isEmpty
         ? const [NetworkMapRegion(name: '수도권')]
         : regions;
@@ -583,11 +583,15 @@ class NetworkMapTopBar extends StatelessWidget {
     BuildContext triggerContext,
     List<NetworkMapRegion> availableRegions,
   ) {
+    final l10n = triggerContext.l10n;
     return showEasySubwayRegionMenu(
       triggerContext: triggerContext,
       regions: [
         for (final region in availableRegions)
-          EasySubwayRegionMenuItem(id: region.name, label: region.displayName),
+          EasySubwayRegionMenuItem(
+            id: region.name,
+            label: localizedRegionName(l10n, region.name),
+          ),
       ],
       selectedRegion: selectedRegion,
       onRegionSelected: onRegionSelected,

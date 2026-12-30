@@ -1,6 +1,7 @@
 import 'package:clock/clock.dart';
 import '../../../core/format/station_name_format.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/region_name_l10n.dart';
 import '../../../core/l10n/station_name_l10n.dart';
 import 'facility_status.dart';
 import 'station_line.dart';
@@ -84,16 +85,17 @@ class FavoriteStation {
 
   String semanticLabelOf(AppLocalizations l10n) {
     final lineLabel = lineLabelOf(l10n);
+    final regionLabel = localizedRegionName(l10n, region);
     if (lineLabel.isEmpty) {
       return [
         localizedNameOf(l10n),
-        region,
+        regionLabel,
       ].where((part) => part.trim().isNotEmpty).join(', ');
     }
     return l10n.favoriteStationSemantic(
       localizedNameOf(l10n),
       lineLabel,
-      region,
+      regionLabel,
     );
   }
 }

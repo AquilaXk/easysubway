@@ -4,6 +4,7 @@ import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/ads/ad_slot.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/ui/route_role_dot.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_chrome_controls.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_overlay_inset.dart';
@@ -424,6 +425,62 @@ void main() {
     expect(find.byKey(const Key('stationSearchButton')), findsNothing);
     semantics.dispose();
     draftChanges.dispose();
+  });
+
+  testWidgets('비한국어 로케일에서 지역 라벨과 메뉴 표시명을 번역한다', (tester) async {
+    final draftChanges = ValueNotifier<int>(0);
+    String? selectedRegion;
+    addTearDown(draftChanges.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 520,
+              child: NetworkMapTopBar(
+                regions: const [
+                  NetworkMapRegion(name: '수도권'),
+                  NetworkMapRegion(name: '부산권'),
+                ],
+                selectedRegion: '수도권',
+                onMenuTap: _noop,
+                onSearchTap: _noop,
+                onRegionSelected: (region) => selectedRegion = region,
+                routeDraftListenable: draftChanges,
+                routeDraft: () => const RouteDraft.empty(),
+                isWaypointRowVisible: () => false,
+                onOpenWaypointSlot: _noop,
+                onClearOrigin: _noop,
+                onClearDestination: _noop,
+                onClearWaypoint: _noop,
+                onReorderDraft: (_, _) {},
+                roleColorForSlot: (_) => Colors.black,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Capital Area'), findsOneWidget);
+    expect(find.text('수도권'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('networkMapRegionDropdown')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('networkMapRegionMenuRow_수도권')),
+      findsOneWidget,
+    );
+    expect(find.text('Capital Area'), findsWidgets);
+    expect(find.text('Busan'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('networkMapRegionMenuRow_부산권')));
+    await tester.pumpAndSettle();
+    expect(selectedRegion, '부산권');
   });
 
   testWidgets('top-bar는 실기기 Android 비선형 1.3x 배율에서 검색 버튼을 전폭 둘째 줄로 배치한다', (
