@@ -71,6 +71,23 @@ function readChangedFilesBetween(root, remoteSha, localSha, exec) {
   }
 }
 
+function readChangedFilesForRef(root, ref, exec) {
+  const direct = readChangedFilesBetween(root, ref.remoteSha, ref.localSha, exec);
+  if (direct !== null) return direct;
+  for (const baseRef of ["origin/main", "main"]) {
+    try {
+      const output = exec("git", ["-C", root, "diff", "--name-only", `${baseRef}...${ref.localSha}`], {
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      return output.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+    } catch {
+      // Try the next local base ref; a brand-new repository may not have one.
+    }
+  }
+  return null;
+}
+
 export async function runPrePushChecks({
   repoRoot = null,
   refs = null,
@@ -187,6 +204,39 @@ export async function runPrePushChecks({
       checks.push({ name: "candidate-source-binding", ok: false, detail });
     } else {
       checks.push({ name: "candidate-source-binding", ok: true, summary: "candidate build spec matches source inventory and ledger heads" });
+    }
+  }
+
+  const changedForPush = new Set();
+  for (const ref of targetRefs) {
+    const changed = readChangedFilesForRef(root, ref, exec);
+    if (changed !== null) for (const file of changed) changedForPush.add(file);
+  }
+  const backendJavaChanged = [...changedForPush].some((file) =>
+    /^backend\/src\/(?:main|test)\/java\/.*\.java$/u.test(file),
+  );
+  if (backendJavaChanged) {
+    const guardPath = path.join(root, "tools/ci/backend-coverage-local-guard.mjs");
+    if (!existsSync(guardPath)) {
+      const detail = "backend critical coverage guard script is missing";
+      failures.push({ name: "backend-critical-coverage", detail });
+      checks.push({ name: "backend-critical-coverage", ok: false, detail });
+    } else {
+      const { checkBackendCriticalCoverageLocal } = await import(pathToFileURL(guardPath).href);
+      const result = checkBackendCriticalCoverageLocal({
+        repositoryRoot: root,
+        changedFiles: [...changedForPush].sort(),
+      });
+      if (!result.ok) {
+        failures.push({ name: "backend-critical-coverage", detail: result.detail });
+        checks.push({ name: "backend-critical-coverage", ok: false, detail: result.detail });
+      } else {
+        checks.push({
+          name: "backend-critical-coverage",
+          ok: true,
+          summary: result.summary ?? "critical backend Java coverage check passed",
+        });
+      }
     }
   }
 

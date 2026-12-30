@@ -42,7 +42,12 @@ function setupTempRepoWithRemote() {
     "tools/repo/refresh-documentation-fragment.mjs",
     "tools/repo/install-git-hooks.mjs",
     "tools/ci/check-documentation-fragment-sync.mjs",
+    "tools/ci/backend-coverage-gate.mjs",
+    "tools/ci/backend-coverage-local-guard.mjs",
+    "tools/lib/codepoint-compare.mjs",
     "tools/lib/git-blob-hash.mjs",
+    "backend/quality/jacoco-coverage-policy.json",
+    "backend/quality/jacoco-coverage-baseline.json",
   ];
   for (const rel of filesToCopy) {
     const src = path.join(REPO_ROOT, rel);
@@ -196,4 +201,36 @@ test("installGitHooks configures core.hooksPath to .githooks and real git push b
 test("runPrePushChecks returns ok for deletion-only push", async () => {
   const result = await runPrePushChecks({ repoRoot: REPO_ROOT, refs: [] });
   assert.equal(result.ok, true);
+});
+
+test("runPrePushChecks requires local critical backend coverage evidence for pushed backend Java changes", async () => {
+  const { base, workDir, git } = setupTempRepoWithRemote();
+  try {
+    git(workDir, ["checkout", "-b", "work"]);
+    const criticalPath = "backend/src/main/java/com/easysubway/transit/domain/PushCoverageProbe.java";
+    mkdirSync(path.join(workDir, path.dirname(criticalPath)), { recursive: true });
+    writeFileSync(
+      path.join(workDir, criticalPath),
+      "package com.easysubway.transit.domain;\npublic final class PushCoverageProbe {}\n",
+    );
+    git(workDir, ["add", criticalPath]);
+    git(workDir, ["commit", "-m", "feat: probe critical source"]);
+
+    const headSha = git(workDir, ["rev-parse", "HEAD"]).trim();
+    const result = await runPrePushChecks({
+      repoRoot: workDir,
+      refs: [{
+        localRef: "refs/heads/work",
+        localSha: headSha,
+        remoteRef: "refs/heads/work",
+        remoteSha: "0".repeat(40),
+      }],
+    });
+    assert.equal(result.ok, false);
+    const failure = result.failures.find((item) => item.name === "backend-critical-coverage");
+    assert.ok(failure);
+    assert.match(failure.detail, /local JaCoCo report is missing/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
