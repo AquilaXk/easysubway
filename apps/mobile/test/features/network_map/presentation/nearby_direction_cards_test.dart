@@ -130,8 +130,8 @@ void main() {
     testWidgets('zh 긴 방면 제목은 둘째 줄에 한 글자만 남기지 않고 한 줄로 줄인다', (tester) async {
       await tester.pumpWidget(
         _localizedHost(
-          NearbyArrivalPanel(
-            data: const NearbyArrivalPanelData(
+          const NearbyArrivalPanel(
+            data: NearbyArrivalPanelData(
               status: NearbyArrivalPanelStatus.fresh,
               arrivals: [],
             ),
@@ -156,7 +156,7 @@ void main() {
       await tester.pumpWidget(
         _localizedHost(
           NearbyTimetablePanel(
-            data: NearbyTimetablePanelData(
+            data: const NearbyTimetablePanelData(
               directions: [
                 NearbyTimetableDirectionData(
                   name: '首尔教育大学 방면',
@@ -196,8 +196,8 @@ void main() {
     testWidgets('en 긴 방면 제목은 기존처럼 두 줄로 줄바꿈한다', (tester) async {
       await tester.pumpWidget(
         _localizedHost(
-          NearbyArrivalPanel(
-            data: const NearbyArrivalPanelData(
+          const NearbyArrivalPanel(
+            data: NearbyArrivalPanelData(
               status: NearbyArrivalPanelStatus.fresh,
               arrivals: [],
             ),
