@@ -113,6 +113,15 @@ test("raw SQL table catalog는 Hub issue reference와 기존 same-repo issue ref
   );
 });
 
+test("raw SQL table catalog는 drift_station_details의 ranked CTE를 오탐으로 등재한다", async () => {
+  const catalog = JSON.parse(await readFile(catalogPath, "utf8"));
+  const ranked = catalog.ignoredTokens.find(({ token }) => token === "ranked");
+
+  assert.ok(ranked, "ranked CTE alias must be registered");
+  assert.match(ranked.reason, /drift_station_details\.dart/);
+  assert.match(ranked.reason, /WITH CTE/);
+});
+
 test("uniqueItems는 key 순서만 다른 JSON 객체도 중복으로 거부한다", () => {
   const schema = {
     type: "array",

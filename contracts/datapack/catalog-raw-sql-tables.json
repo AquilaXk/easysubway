@@ -76,6 +76,10 @@
     {
       "token": "ranked_quality",
       "reason": "drift_favorite_repositories.dart 즐겨찾기 시설 품질 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+    },
+    {
+      "token": "ranked",
+      "reason": "drift_station_details.dart 시설 상태 오버라이드 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
     }
   ]
 }
