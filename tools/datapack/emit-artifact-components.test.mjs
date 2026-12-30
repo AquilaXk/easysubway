@@ -43,6 +43,7 @@ import { copySyntheticCurrentPublicRouteMapRepository } from "./test-fixtures/cu
 import { candidatePinnedJson, candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
 import { currentTopologyAdmissionClock } from "./test-fixtures/current-topology-admission-clock.mjs";
 import { createIndependentSourceGovernanceFixture } from "./test-fixtures/independent-source-governance.mjs";
+import { deriveRawRetentionExpiresAt } from "./source-governance-policy.mjs";
 
 const SCRIPT = path.resolve("tools/datapack/emit-artifact-components.mjs");
 const CURRENT_CAPITAL_BASE_SOURCE_IDS = Object.freeze([
@@ -270,20 +271,45 @@ test("server-route-bundle은 current #8/#9 evidence를 accessibility bytes에만
     await writeFile(inventoryPath, `${JSON.stringify(fixtureInventory, null, 2)}\n`);
     const snapshotsPath = path.join(fixtureRoot, "tools/datapack/release/source-snapshots.json");
     const fixtureSnapshots = JSON.parse(await readFile(snapshotsPath, "utf8"));
-    const molitSnapshot = (await candidatePinnedJson(readPinned, "tools/datapack/release/source-snapshots.json"))
-      .find(({ sourceId }) => sourceId === "molit-railway-transfer-movement");
+    const molitSnapshot = structuredClone((await candidatePinnedJson(readPinned, "tools/datapack/release/source-snapshots.json"))
+      .find(({ sourceId }) => sourceId === "molit-railway-transfer-movement"));
+    const fixtureGovernancePolicy = JSON.parse(await readFile(path.join(fixtureRoot, "tools/datapack/source-governance-policy.json"), "utf8"));
+    if (Date.parse(molitSnapshot.rawRetentionExpiresAt) <= Date.parse(CURRENT_EVALUATION_AT)) {
+      molitSnapshot.retrievedAt = CURRENT_EVALUATION_AT;
+      molitSnapshot.capturedAt = CURRENT_EVALUATION_AT;
+      molitSnapshot.rawRetentionExpiresAt = deriveRawRetentionExpiresAt({
+        policy: fixtureGovernancePolicy,
+        sourceId: molitSnapshot.sourceId,
+        retrievedAt: CURRENT_EVALUATION_AT,
+      });
+      if (molitSnapshot.rawReceipt && typeof molitSnapshot.rawReceipt === "object") {
+        molitSnapshot.rawReceipt.capturedAt = CURRENT_EVALUATION_AT;
+        molitSnapshot.rawReceipt.storedAt = CURRENT_EVALUATION_AT;
+        molitSnapshot.rawReceipt.rawRetentionExpiresAt = molitSnapshot.rawRetentionExpiresAt;
+      }
+    }
     const nextSnapshots = [...fixtureSnapshots.filter(({ sourceId }) => sourceId !== molitSnapshot.sourceId), molitSnapshot];
     await writeFile(snapshotsPath, `${JSON.stringify(nextSnapshots, null, 2)}\n`);
     const fixtureSpecPath = path.join(fixtureRoot, "tools/datapack/release/candidate-build-spec.json");
     const fixtureSpec = JSON.parse(await readFile(fixtureSpecPath, "utf8"));
-    const molitSpecEntry = JSON.parse(await readFile("tools/datapack/release/candidate-build-spec.json", "utf8")).sourceSnapshots
-      .find(({ sourceId }) => sourceId === "molit-railway-transfer-movement");
+    const molitSpecEntry = structuredClone(JSON.parse(await readFile("tools/datapack/release/candidate-build-spec.json", "utf8")).sourceSnapshots
+      .find(({ sourceId }) => sourceId === "molit-railway-transfer-movement"));
+    molitSpecEntry.rawRetentionExpiresAt = molitSnapshot.rawRetentionExpiresAt;
     fixtureSpec.sourceSnapshots = [...fixtureSpec.sourceSnapshots.filter(({ sourceId }) => sourceId !== molitSpecEntry.sourceId), molitSpecEntry];
     fixtureSpec.sourceSnapshotIds = fixtureSpec.sourceSnapshots.map(({ snapshotId }) => snapshotId);
     const selectedIds = new Set(fixtureSpec.sourceSnapshotIds);
     fixtureSpec.sourceSnapshotSetHash = hash(Buffer.from(JSON.stringify(nextSnapshots.filter(({ snapshotId }) => selectedIds.has(snapshotId)))));
     fixtureSpec.sourceInventorySha256 = hash(Buffer.from(JSON.stringify(fixtureInventory)));
     await writeFile(fixtureSpecPath, `${JSON.stringify(fixtureSpec, null, 2)}\n`);
+    for (const snapshot of nextSnapshots.filter(({ snapshotId }) => selectedIds.has(snapshotId))) {
+      const derivedRetention = deriveRawRetentionExpiresAt({
+        policy: fixtureGovernancePolicy,
+        sourceId: snapshot.sourceId,
+        retrievedAt: snapshot.retrievedAt,
+      });
+      assert.equal(snapshot.rawRetentionExpiresAt, derivedRetention, `fixture raw retention mismatch: ${snapshot.sourceId}`);
+      assert.ok(Date.parse(derivedRetention) > Date.parse(CURRENT_EVALUATION_AT), `fixture raw retention expired: ${snapshot.sourceId}`);
+    }
   }
   const transferStairAccess = await loadTransferStairAccessInputs({ repositoryRoot: fixtureRoot, evaluationAt: CURRENT_EVALUATION_AT });
   // emit 입력 결속은 current.json이 선택한 active pack을 따른다(#866 PR-B).

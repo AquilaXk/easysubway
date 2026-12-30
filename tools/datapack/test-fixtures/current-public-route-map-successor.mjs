@@ -1109,7 +1109,10 @@ export async function activateSyntheticCurrentPublicRouteMapSuccessor(root, { no
   if (!advanceCurrentPublicHead) {
     const refreshedAt = new Date(candidatePublishedAt - 60_000).toISOString();
     for (const [index, projection] of candidate.sourceSnapshots.entries()) {
-      if (Date.parse(projection.freshnessExpiresAt) > candidatePublishedAt) continue;
+      const freshnessValid = Date.parse(projection.freshnessExpiresAt) > candidatePublishedAt;
+      const retentionValid = typeof projection.rawRetentionExpiresAt !== "string"
+        || Date.parse(projection.rawRetentionExpiresAt) > candidatePublishedAt;
+      if (freshnessValid && retentionValid) continue;
       const row = snapshots.find(({ snapshotId }) => snapshotId === projection.snapshotId);
       const refreshedSourceClass = freshnessPolicy.sourceClasses.find(({ sourceIds }) =>
         sourceIds.includes(projection.sourceId));
