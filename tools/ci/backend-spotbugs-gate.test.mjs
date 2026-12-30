@@ -20,7 +20,7 @@ const policy = () => ({
   },
   analysis: { sourceSet: 'main', sourceRoot: 'backend/src/main/java', classOutputRoot: 'backend/build/classes/java/main', excludeFilter: 'backend/quality/spotbugs-exclude.xml', gradleIgnoreFailures: true },
   spotbugsTest: { disposition: 'NOT_REQUIRED_CURRENT', reason: 'test classes are not shipped runtime code', reviewTriggers: ['test output becomes packaged/runtime', 'custom source set mixes test and production outputs', 'bootJar or image admits test classes', 'Gradle source-set/classpath semantics change'] },
-  exclusions: [{ className: 'com.easysubway.EasySubwayBackendApplication', sourcePath: 'backend/src/main/java/com/easysubway/EasySubwayBackendApplication.java', sourceSha256: 'd0e6c8a5ab74a8c10fead9443573e9acb5b4c240e71f85246744a18b1601aa53', reason: 'bootstrap-only Spring Boot/scheduling entrypoint; product business logic 없음', ownerIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/4', ownerIssueTitle: '[Build][Backend][P1] current SpotBugs findings 정리·enforcement 전환', ownerIssueState: 'OPEN', removalCondition: 'Backend #4 reviews the class against the current report and either removes the filter or records the exact terminal justification.', reviewTriggers: ['source byte change', 'class/member/annotation or responsibility change', 'plugin/JDK/task/source-set change', 'broader class/package Match', 'Backend #4 remediation'] }],
+  exclusions: [],
   findingIdentity: { algorithm: 'sha256-canonical-json-v1', fields: ['bugPattern', 'category', 'priority', 'rank', 'className', 'methodName', 'methodSignature', 'sourcePath', 'startLine', 'endLine', 'sourceSha256', 'analyzerInstanceHash'] },
   allowedDispositions: ['FIX_REQUIRED', 'FIXED', 'FALSE_POSITIVE_EXACT_SUPPRESSION', 'ACCEPTED_BOUNDED_RISK', 'GENERATED_OR_NON_OWNED_EXCLUSION'], findings: [],
   transition: { phase: 'DISCOVERY_REMOTE_RED', foundationOwnerIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/35', finalOwnerIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/4', foundationFindingCount: 195, foundationFindingIdentitiesSha256: '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0', finalRequirements: ['ignoreFailures=false', 'FIX_REQUIRED count 0', 'every remaining finding has an exact terminal disposition'] }
@@ -36,7 +36,7 @@ test('tracked tests and policy are self-contained reviewed inventory evidence', 
   assert.doesNotMatch(testSource, new RegExp(['easysubway', 'backend', '35', '31323747558'].join('-')));
   assert.match(gateSource, /classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6'/);
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
-  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '0e107df42b9d84725e105dcb18aa5e4350811af242af0bbbe024376b23c3c5cf');
+  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '271b53c9c5e2775bb6f3c44e0e28eee493af52c27af411c0e2cbdb087f174e8c');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   assert.equal(tracked.findings[0].identity, '5994a5bb6b4c75a7ae92a4c62d5cb7d3b831c38f264e93c2699ed4e94ed2219e');
   assert.equal(tracked.findings.at(-1).identity, '33589339d5de1740438fbf4e4cd8c74505c776de053b876f93ffe140078bfae4');
@@ -49,10 +49,7 @@ test('policy fixed literals and captured JDK javap execution fail closed', () =>
     (value) => { value.toolchain.spotbugsGradlePlugin.buildScriptSha256 = null; },
     (value) => { value.spotbugsTest.reason = ''; },
     (value) => { value.spotbugsTest.reviewTriggers.reverse(); },
-    (value) => { value.exclusions[0].reason = 'wrong'; },
-    (value) => { value.exclusions[0].removalCondition = 'wrong'; },
-    (value) => { value.exclusions[0].reviewTriggers = []; },
-    (value) => { value.exclusions.push(structuredClone(value.exclusions[0])); },
+    (value) => { value.exclusions.push({ className: 'com.example.Unapproved' }); },
     (value) => { value.transition.finalRequirements.reverse(); }
   ]) { const invalid = structuredClone(tracked); mutate(invalid); assert.throws(() => validatePolicy(invalid, { today: '2026-08-10' })); }
   const dir = mkdtempSync(join(tmpdir(), 'spotbugs-javap-'));
@@ -419,7 +416,7 @@ test('Backend #216 RouteV2Metrics injected registry disposition is exact', () =>
   );
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.in\.web\.RouteV2Metrics/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 0);
   assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 195, falsePositiveExactSuppression: 0, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
@@ -527,7 +524,7 @@ test('Backend #226 route v2 access store constructor dispositions are exact', ()
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteV2AccessStore/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 0);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteV2AccessStore.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -563,7 +560,7 @@ test('Backend #230 route v2 planner dispositions are exact', () => {
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteV2Planner/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 0);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteV2Planner.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -609,7 +606,7 @@ test('Backend #234 route search service constructor dispositions are exact', () 
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteSearchService/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 0);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteSearchService.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -679,7 +676,7 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteSearchRepository/u);
   assert.doesNotMatch(excludeFilter, /NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 1);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 0);
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteSearchRepository.java', import.meta.url), 'utf8');
   assert.equal(digest(source), '25ca61bee975f544dab78d45614ab047385dd277d2e7ae57bbf72d0b54a304dd');
   assert.match(source, /JdbcDatabaseDialect\.detect\(jdbcTemplate\)/u);
@@ -845,7 +842,7 @@ test('Backend #110 datapack projection is exact', () => {
     assert.equal(finding.suppression.className, finding.className);
     assert.equal(finding.suppression.methodName, finding.methodName);
   }
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 1);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 0);
 });
 
 test('Backend #113 admin operator quality projection is exact', () => {
@@ -1036,7 +1033,7 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
     if (!exactMatches.some((current) => JSON.stringify(current) === JSON.stringify(entry))) exactMatches.push(entry);
   }
   assert.deepEqual(exactMatches, []);
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 1);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 0);
 });
 
 test('Backend #4 final enforcement is atomic and fail closed', () => {
@@ -1276,20 +1273,20 @@ test('XML accepts direct children only, nullable line locations, and makes phase
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('exclude filter is exactly the one policy-owned Class matcher', () => {
-  assert.equal(validateExcludeFilter(policy(), '<?xml version="1.0"?><FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>'), true);
+test('exclude filter is empty without policy-owned exclusions', () => {
+  assert.equal(validateExcludeFilter(policy(), '<?xml version="1.0"?><FindBugsFilter/>'), true);
   const trackedPolicy = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
   const tracked = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.equal(validateExcludeFilter(trackedPolicy, tracked), true);
-  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match><Class name="com.other.Unapproved"/></FindBugsFilter>'), /Match inventory/);
-  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match><Or><Class name="com.other.Unapproved"/></Or></FindBugsFilter>'), /Match inventory/);
-  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Package name="com.easysubway"/></Match></FindBugsFilter>'), /exact/);
-  for (const child of ['Bug', 'Class', 'Method', 'Package']) assert.throws(() => validateExcludeFilter(policy(), `<FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"><${child} name="com.easysubway"/></Class></Match></FindBugsFilter>`), /exact/);
-  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="com.easysubway.*"/></Match></FindBugsFilter>'), /exact/);
+  assert.deepEqual(trackedPolicy.exclusions, []);
+  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>'), /Match inventory/);
+  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="com.other.Unapproved"/></Match></FindBugsFilter>'), /Match inventory/);
+  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Or><Class name="com.other.Unapproved"/></Or></FindBugsFilter>'), /Match inventory/);
+  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Package name="com.easysubway"/></Match></FindBugsFilter>'), /Match inventory/);
   assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="&unknown;"/></Match></FindBugsFilter>'), /entity|malformed/);
-    assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><!-- broken -- comment --><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>'), /comment/);
-    assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>garbage'), /unconsumed/);
-    assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter/><FindBugsFilter/>'), /malformed/);
+  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><!-- broken -- comment --><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>'), /comment/);
+  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>garbage'), /unconsumed/);
+  assert.throws(() => validateExcludeFilter(policy(), '<FindBugsFilter/><FindBugsFilter/>'), /malformed/);
 });
 
 test('terminal suppression filters require one ordered exact method Match', () => {
@@ -1328,7 +1325,7 @@ test('terminal suppression filters require one ordered exact method Match', () =
     activeFilter.replace(finding.suppression.className, `${finding.suppression.className}*`),
     activeFilter.replace(/\t<Match>\n\t\t<Bug[\s\S]*?\n\t<\/Match>\n/, ''),
     activeFilter.replace('</FindBugsFilter>', `${selectedMatch}</FindBugsFilter>`),
-    activeFilter.replace('<Match>\n\t\t<Class name="com.easysubway.EasySubwayBackendApplication"/>\n\t</Match>', selectedMatch),
+    activeFilter.replace('</FindBugsFilter>', '<Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>'),
     activeFilter.replace(selectedMethod, ''),
     activeFilter.replace(selectedMethod, selectedMethod.replace(/ name="[^"]+"/, '')),
     activeFilter.replace(selectedMethod, selectedMethod.replace(/ params="[^"]+"/, '')),
@@ -1412,8 +1409,7 @@ test('PR-head provenance binds a distinct synthetic checkout head and rejects mi
     write('.github/actions/backend-setup/action.yml', setupComposite);
     write('backend/build.gradle', buildScript);
     write('backend/quality/spotbugs-suppression-policy.json', fixturePolicyBytes);
-    write('backend/quality/spotbugs-exclude.xml', '<?xml version="1.0"?><FindBugsFilter><Match><Class name="com.easysubway.EasySubwayBackendApplication"/></Match></FindBugsFilter>');
-    write('backend/src/main/java/com/easysubway/EasySubwayBackendApplication.java', readFileSync(new URL('../../backend/src/main/java/com/easysubway/EasySubwayBackendApplication.java', import.meta.url)));
+    write('backend/quality/spotbugs-exclude.xml', '<?xml version="1.0"?><FindBugsFilter/>');
     write(sourcePath, 'a\nb\nc\n'); write('backend/build/classes/java/main/com/example/Example.class', 'class'); write('backend/build/classes/java/main/com/example/Example$Nested.class', 'nested'); write('plugin.jar', 'plugin'); write('engine.jar', 'engine'); write('aux.jar', 'aux'); write('detector.jar', 'detector'); write('java-home/bin/java', 'java'); const currentEvidence = evidence(dir); currentEvidence.task.classes.push({ path: join(dir, 'backend/build/classes/java/main/com/example/Example$Nested.class'), repositoryPath: 'backend/build/classes/java/main/com/example/Example$Nested.class', sha256: digest('nested') }); currentEvidence.java.installationPath = join(dir, 'java-home'); currentEvidence.java.launcherPath = join(dir, 'java-home/bin/java'); currentEvidence.java.launcherSha256 = digest('java'); const rawXml = xml().replace('<BugCollection>', `<BugCollection><Project projectName="${currentEvidence.task.classes[1].path}"/>`), rawHtml = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html><body>${currentEvidence.engine.classpath[0].path}</body></html>`; assert.doesNotMatch(sanitizeReports({ rawXml, rawHtml, evidence: currentEvidence, root: dir }).xml, /\/tmp\//); for (const suffix of ['-extra', '/child', '.extra']) assert.throws(() => sanitizeReports({ rawXml, rawHtml: `<html>${currentEvidence.engine.classpath[0].path}${suffix}</html>`, evidence: currentEvidence, root: dir }), /partial token/); assert.throws(() => sanitizeReports({ rawXml, rawHtml: `<html>x${currentEvidence.engine.classpath[0].path}</html>`, evidence: currentEvidence, root: dir }), /partial token/); assert.throws(() => sanitizeReports({ rawXml, rawHtml: '<html>/home/unknown</html>', evidence: currentEvidence, root: dir }), /unmapped host path/); const sameIdentity = structuredClone(currentEvidence); sameIdentity.task.auxClassPaths = [{ ...sameIdentity.engine.classpath[0] }]; assert.equal(sanitizeReports({ rawXml, rawHtml, evidence: sameIdentity, root: dir }).html.includes('evidence-path:['), false); const crossRole = structuredClone(currentEvidence); crossRole.plugin.implementationPath = crossRole.engine.classpath[0].path; crossRole.plugin.implementationSha256 = digest('engine'); assert.equal(validateEvidence(crossRole, policy(), dir), true); assert.match(sanitizeReports({ rawXml, rawHtml, evidence: crossRole, root: dir }).html, new RegExp(`evidence-path:\\[dependency:x:y:1/engine\\.jar\\|gradle-plugin:com\\.github\\.spotbugs/${digest('engine')}\\]`)); write('raw.xml', rawXml); write('raw.html', rawHtml); write('evidence.json', JSON.stringify(currentEvidence));
     execFileSync('git', ['init', '-q'], { cwd: dir }); execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: dir }); execFileSync('git', ['config', 'user.name', 'SpotBugs fixture'], { cwd: dir }); execFileSync('git', ['add', '.'], { cwd: dir }); execFileSync('git', ['commit', '-qm', 'prior fixture'], { cwd: dir }); execFileSync('git', ['commit', '--allow-empty', '-qm', 'current fixture'], { cwd: dir });
     const sourceSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim(), prHeadSha = 'b'.repeat(40), output = join(dir, 'result.json'), summary = join(dir, 'summary.md');

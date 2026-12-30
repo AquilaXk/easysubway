@@ -177,25 +177,7 @@
       "Gradle source-set/classpath semantics change"
     ]
   },
-  "exclusions": [
-    {
-      "className": "com.easysubway.EasySubwayBackendApplication",
-      "sourcePath": "backend/src/main/java/com/easysubway/EasySubwayBackendApplication.java",
-      "sourceSha256": "d0e6c8a5ab74a8c10fead9443573e9acb5b4c240e71f85246744a18b1601aa53",
-      "reason": "bootstrap-only Spring Boot/scheduling entrypoint; product business logic 없음",
-      "ownerIssueUrl": "https://github.com/AquilaXk/easysubway-backend/issues/4",
-      "ownerIssueTitle": "[Build][Backend][P1] current SpotBugs findings 정리·enforcement 전환",
-      "ownerIssueState": "OPEN",
-      "removalCondition": "Backend #4 reviews the class against the current report and either removes the filter or records the exact terminal justification.",
-      "reviewTriggers": [
-        "source byte change",
-        "class/member/annotation or responsibility change",
-        "plugin/JDK/task/source-set change",
-        "broader class/package Match",
-        "Backend #4 remediation"
-      ]
-    }
-  ],
+  "exclusions": [],
   "findingIdentity": {
     "algorithm": "sha256-canonical-json-v1",
     "fields": [
