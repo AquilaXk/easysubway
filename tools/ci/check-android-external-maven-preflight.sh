@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Android 외부 Maven 레지스트리(devrepo.kakao.com) 도달성 사전 점검.
-# - Gradle 모듈 캐시에 잠긴 아티팩트(.pom 및 .aar)가 이미 있으면 원격 프로브를 건너뛰어
-#   따뜻한 캐시가 있는 러너(예: AWS us-west-2)에서 거짓 실패를 만들지 않는다.
-# - 캐시 미스(콜드/축출)일 때만 잠긴 버전의 POM HEAD 요청으로 빠르게 도달성을 확인하고,
+# Android 외부 Maven 레지스트리(devrepo.kakao.com) 아티팩트 사전 점검.
+# - 잠긴 아티팩트(.pom 및 .aar)가 저장소 로컬 Maven 미러에 vendoring되어 있으면 원격 프로브를 건너뛴다.
+# - 로컬 미러가 없고 Gradle 모듈 캐시에도 있으면 원격 프로브를 건너뛴다.
+# - 둘 다 없을 때만 잠긴 버전의 POM HEAD 요청으로 빠르게 도달성을 확인하고,
 #   도달 불가 시 NDK 설치·에뮬레이터 기동·Gradle 타임아웃 전에 즉시 실패 원인을 드러낸다.
 set -euo pipefail
 
 lockfile="${ANDROID_GRADLE_LOCKFILE:-apps/mobile/android/app/gradle.lockfile}"
+local_maven_root="${ANDROID_LOCAL_MAVEN_ROOT:-apps/mobile/android/local-maven}"
 gradle_user_home="${GRADLE_USER_HOME:-${HOME}/.gradle}"
 registry_base_url="${ANDROID_EXTERNAL_MAVEN_BASE_URL:-https://devrepo.kakao.com/nexus/repository/kakaomap-releases}"
 # 임의(휴리스틱) 실패 조기 차단 상한: Gradle 기본 타임아웃(~6분) 대신 15초 내 외부 연결 불가 판정.
@@ -50,6 +51,12 @@ fi
 version="${locked_versions[0]}"
 if ! [[ "${version}" =~ ^[0-9A-Za-z._-]+$ ]]; then
   fail_preflight "lockfile_invalid" "Invalid locked com.kakao.maps.open:android version: ${version}"
+fi
+
+local_artifact_dir="${local_maven_root}/com/kakao/maps/open/android/${version}"
+if [ -s "${local_artifact_dir}/android-${version}.pom" ] && [ -s "${local_artifact_dir}/android-${version}.aar" ]; then
+  echo "::notice::com.kakao.maps.open:android:${version} is vendored in ${local_maven_root}; skipping remote devrepo.kakao.com probe."
+  exit 0
 fi
 
 cache_dir="${gradle_user_home}/caches/modules-2/files-2.1/com.kakao.maps.open/android/${version}"

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "mirrorRoot": "apps/mobile/android/local-maven",
+  "provenance": {
+    "repository": "https://devrepo.kakao.com/nexus/repository/kakaomap-releases",
+    "identity": "official-kakao-maps-maven"
+  },
+  "artifacts": [
+    {
+      "path": "com/kakao/maps/open/android/2.15.2/android-2.15.2.pom",
+      "size": 614,
+      "sha256": "cc77da6de9aecacd7798c848071543799805fdb660d0b7e0e6128bd816958342",
+      "coordinate": "com.kakao.maps.open:android:2.15.2"
+    },
+    {
+      "path": "com/kakao/maps/open/android/2.15.2/android-2.15.2.aar",
+      "size": 15802640,
+      "sha256": "a399e828f9c4c3c9aff06d5893c006d8b47776d113ffba3cc692d15cf49da34a",
+      "coordinate": "com.kakao.maps.open:android:2.15.2"
+    }
+  ]
+}

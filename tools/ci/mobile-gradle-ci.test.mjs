@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -13,6 +14,7 @@ const read = (relativePath) => readFileSync(path.join(repositoryRoot, relativePa
 const PINNED_SETUP_JAVA = "actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad";
 const INIT_SCRIPT_PATH = "tools/ci/gradle/mobile-ci.init.gradle";
 const MAVEN_PREFLIGHT_SCRIPT_PATH = "tools/ci/check-android-external-maven-preflight.sh";
+const LOCAL_MAVEN_MIRROR_MANIFEST_PATH = "apps/mobile/android/local-maven-manifest.json";
 const GCS_MAVEN_CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/";
 
 const EXPECTED_MOBILE_CACHE_PATHS = [
@@ -54,6 +56,51 @@ function listJobIds(workflowText) {
     .filter((line) => /^ {2}[A-Za-z0-9_-]+:\s*$/u.test(line))
     .map((line) => line.trim().slice(0, -1));
 }
+
+test("mobile local Maven mirror contains the locked external Android artifact with verified provenance and digests", () => {
+  const manifest = JSON.parse(read(LOCAL_MAVEN_MIRROR_MANIFEST_PATH));
+  assert.equal(manifest.schemaVersion, 1);
+  assert.equal(manifest.mirrorRoot, "apps/mobile/android/local-maven");
+  assert.equal(manifest.provenance.repository, "https://devrepo.kakao.com/nexus/repository/kakaomap-releases");
+  const lockfile = read("apps/mobile/android/app/gradle.lockfile");
+  const locked = [...lockfile.matchAll(/^com\.kakao\.maps\.open:android:([^=]+)=/gmu)].map((match) => match[1]);
+  assert.deepEqual(locked, ["2.15.2"], "exactly one locked Kakao Maps Android version is expected");
+  assert.equal(manifest.artifacts.length, 2);
+  for (const artifact of manifest.artifacts) {
+    assert.equal(artifact.coordinate, `com.kakao.maps.open:android:${locked[0]}`);
+    const absolute = path.join(repositoryRoot, manifest.mirrorRoot, artifact.path);
+    const bytes = readFileSync(absolute);
+    assert.equal(bytes.length, artifact.size, `${artifact.path} size must match manifest`);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), artifact.sha256, `${artifact.path} digest must match manifest`);
+    assert.ok(statSync(absolute).isFile());
+    if (artifact.path.endsWith(".pom")) {
+      const pom = bytes.toString("utf8");
+      assert.match(pom, /<groupId>com\.kakao\.maps\.open<\/groupId>/u);
+      assert.match(pom, /<artifactId>android<\/artifactId>/u);
+      assert.match(pom, new RegExp(`<version>${locked[0]}</version>`, "u"));
+      assert.match(pom, /<dependencies\/>/u);
+    } else {
+      assert.equal(bytes.subarray(0, 2).toString("ascii"), "PK", "AAR must be a ZIP archive");
+    }
+  }
+  assert.deepEqual(
+    manifest.artifacts.map((artifact) => artifact.path).sort(),
+    [
+      "com/kakao/maps/open/android/2.15.2/android-2.15.2.aar",
+      "com/kakao/maps/open/android/2.15.2/android-2.15.2.pom",
+    ],
+  );
+});
+
+test("mobile-ci.init.gradle prepends the vendored local Maven repository for the locked Kakao Maps group", () => {
+  const initScript = read(INIT_SCRIPT_PATH);
+  assert.match(initScript, /LocalKakaoMapsMaven/u);
+  assert.match(initScript, /new File\(settings\.rootDir, 'local-maven'\)/u);
+  assert.match(initScript, /new File\(project\.rootDir, 'local-maven'\)/u);
+  assert.match(initScript, /includeGroup localKakaoMapsGroup/u);
+  assert.match(initScript, /repos\.add\(0, localRepo\)/u);
+  assert.ok((initScript.match(/ensureLocalKakaoMapsRepo\(/gu) ?? []).length >= 5);
+});
 
 test("mobile Gradle cache dependency paths exist, include lockfiles/init script, and exclude backend paths", () => {
   for (const relPath of EXPECTED_MOBILE_CACHE_PATHS) {
@@ -185,6 +232,8 @@ function runExternalMavenPreflight({
   lockfileContent = "com.kakao.maps.open:android:2.15.2=debugRuntimeClasspath\n",
   cachedPom = false,
   cachedAar = false,
+  localPom = false,
+  localAar = false,
   curlExit = 0,
   curlStderr = "",
   withPendingReceipt = false,
@@ -193,12 +242,14 @@ function runExternalMavenPreflight({
   try {
     const binDir = path.join(root, "bin");
     const gradleHome = path.join(root, "gradle-home");
+    const localMavenRoot = path.join(root, "local-maven");
     const lockfilePath = path.join(root, "gradle.lockfile");
     const curlCallsPath = path.join(root, "curl-calls.log");
     const summaryPath = path.join(root, "summary.md");
     const receiptPath = path.join(root, "receipt.json");
     mkdirSync(binDir, { recursive: true });
     mkdirSync(gradleHome, { recursive: true });
+    mkdirSync(localMavenRoot, { recursive: true });
     writeFileSync(summaryPath, "");
     if (lockfileContent !== null) writeFileSync(lockfilePath, lockfileContent);
     if (withPendingReceipt) {
@@ -214,6 +265,10 @@ function runExternalMavenPreflight({
       mkdirSync(aarDir, { recursive: true });
       writeFileSync(path.join(aarDir, "android-2.15.2.aar"), "ZIP");
     }
+    const localDir = path.join(localMavenRoot, "com/kakao/maps/open/android/2.15.2");
+    mkdirSync(localDir, { recursive: true });
+    if (localPom) writeFileSync(path.join(localDir, "android-2.15.2.pom"), "<project/>\n");
+    if (localAar) writeFileSync(path.join(localDir, "android-2.15.2.aar"), "ZIP");
     const curlStub = path.join(binDir, "curl");
     writeFileSync(
       curlStub,
@@ -231,6 +286,7 @@ function runExternalMavenPreflight({
       env: {
         PATH: `${binDir}:${process.env.PATH}`,
         GRADLE_USER_HOME: gradleHome,
+        ANDROID_LOCAL_MAVEN_ROOT: localMavenRoot,
         ANDROID_GRADLE_LOCKFILE: lockfilePath,
         GITHUB_STEP_SUMMARY: summaryPath,
         ...(withPendingReceipt ? { EVIDENCE_RECEIPT_PATH: receiptPath } : {}),
@@ -248,6 +304,24 @@ function runExternalMavenPreflight({
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+test("external Android Maven preflight skips remote probe when the locked artifact is present in the vendored local Maven mirror even with a cold Gradle cache", () => {
+  const run = runExternalMavenPreflight({
+    localPom: true,
+    localAar: true,
+    curlExit: 28,
+    curlStderr: "Connection timed out",
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(run.curlCalls, [], "vendored local mirror must never call remote curl");
+  assert.match(run.stdout, /com\.kakao\.maps\.open:android:2\.15\.2 is vendored in .*local-maven/u);
+});
+
+test("external Android Maven preflight still probes remote registry when the local mirror is incomplete", () => {
+  const run = runExternalMavenPreflight({ localPom: true, localAar: false, curlExit: 28, curlStderr: "Connection timed out" });
+  assert.equal(run.status, 1);
+  assert.equal(run.curlCalls.length, 1, "partial local mirror must not be treated as complete");
+});
 
 test("external Android Maven preflight skips remote probe when both locked pom and aar exist in local Gradle cache", () => {
   const run = runExternalMavenPreflight({ cachedPom: true, cachedAar: true, curlExit: 28, curlStderr: "Connection timed out" });
