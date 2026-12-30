@@ -369,6 +369,29 @@ class TransitMasterServiceTest {
 	}
 
 	@Test
+	@DisplayName("역 시설 상태 목록은 시설이 없는 역이면 빈 목록을 반환한다")
+	void listStationFacilityStatusesReturnsEmptyWhenStationHasNoFacilities() {
+		var repository = new InMemoryTransitMasterRepository();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(List.of(
+				new FacilityOperationalStatus(
+					"facility-sangnoksu-elevator-1",
+					FacilityOperationalState.OUT_OF_SERVICE,
+					FacilityStatusSource.SEOUL_METRO_FEED,
+					"2",
+					Instant.parse("2026-06-15T00:00:00Z"),
+					Instant.parse("2026-06-15T00:00:00Z")
+				)
+			)),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		assertThat(service.listStationFacilityStatuses("station-sadang")).isEmpty();
+	}
+
+	@Test
 	@DisplayName("역 시설 상태 목록은 실시간 저장소가 없거나 실패하면 정적 상태로 닫는다")
 	void listStationFacilityStatusesFallsBackToStaticStatus() {
 		var repository = new InMemoryTransitMasterRepository();
