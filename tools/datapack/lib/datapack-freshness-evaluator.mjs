@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { sha256 } from "../../lib/hash.mjs";
 import { deriveFreshnessExpiresAt } from "../freshness-policy.mjs";
 import { candidateBuildNow } from "./datapack-value-validators.mjs";
+import { INTERNAL_STATION_EXIT_SOURCE_IDS } from "./station-exit-sources.mjs";
 
 export const incheonAccessibilitySourceId = "incheon-transit-accessibility";
 
@@ -111,7 +112,7 @@ export function timetableFreshnessSkipReason({ productionScopeId, productionPack
 // 네트워크(topology·ITX·접근성) 창, 시간표 창, spec이 인용한 모든 원천의 정책 신선도(citedSources) 중 가장 이른 쪽을 팩 만료로 한다.
 // #913 후속: citedSources는 서버 번들 FINAL의 원천 신선도 cutoff와 같은 계산(validateSourceSnapshotFreshness 결과)이다.
 // 이 집합을 빼면 팩·번들 freshUntil이 인용 원천보다 늦어져 FINAL이 발행 단계에서 실패한다(seq126).
-export function candidateArtifactFreshness({ networkFreshUntil, timetable, citedSources }) {
+export function candidateArtifactFreshness({ networkFreshUntil, timetable, citedSources, stationExits }) {
   const network = Date.parse(networkFreshUntil);
   if (!Number.isFinite(network)) throw new Error("candidate network freshUntil is invalid");
   if (!Array.isArray(citedSources) || citedSources.length === 0
@@ -120,11 +121,17 @@ export function candidateArtifactFreshness({ networkFreshUntil, timetable, cited
   }
   const citedMillis = Math.min(...citedSources.map(({ freshnessExpiresAt }) => Date.parse(freshnessExpiresAt)));
   const timetableMillis = timetable?.freshUntil == null ? Number.POSITIVE_INFINITY : Date.parse(timetable.freshUntil);
-  const freshMillis = Math.min(network, timetableMillis, citedMillis);
+  const stationExitMillis = stationExits?.freshUntil == null ? Number.POSITIVE_INFINITY : Date.parse(stationExits.freshUntil);
+  if (stationExits?.freshUntil != null && !Number.isFinite(stationExitMillis)) {
+    throw new Error("STATION_EXIT_FRESHNESS_UNRESOLVED");
+  }
+  const freshMillis = Math.min(network, timetableMillis, stationExitMillis, citedMillis);
   const decidedBy = [
     ...(network === freshMillis ? [{ kind: "network" }] : []),
     ...(timetable?.sources ?? []).filter(({ freshnessExpiresAt }) => Date.parse(freshnessExpiresAt) === freshMillis)
       .map(({ sourceId, sourceSnapshotId }) => ({ kind: "timetable", sourceId, sourceSnapshotId })),
+    ...(stationExits?.sources ?? []).filter(({ freshnessExpiresAt }) => Date.parse(freshnessExpiresAt) === freshMillis)
+      .map(({ sourceId, sourceSnapshotId }) => ({ kind: "station-exit", sourceId, sourceSnapshotId })),
     ...citedSources.filter(({ freshnessExpiresAt }) => Date.parse(freshnessExpiresAt) === freshMillis)
       .map(({ snapshotId, sourceClassId }) => ({ kind: "cited-source", sourceSnapshotId: snapshotId, sourceClassId })),
   ];
@@ -134,6 +141,52 @@ export function candidateArtifactFreshness({ networkFreshUntil, timetable, cited
     citedSourceFreshUntil: new Date(citedMillis).toISOString(),
     decidedBy,
     timetableSources: structuredClone(timetable?.sources ?? []),
+    stationExitSources: structuredClone(stationExits?.sources ?? []),
+  };
+}
+
+// #2473: 출구 행의 원천 신선도. spec.sourceSnapshots에 없는 출구 원천(대구 등)도
+// production 팩의 stationExits가 인용하면 stationExitAdmissionEvidence로 만료를 계산한다.
+// 내부 기준 출구 원천은 승인 증거 대상이 아니므로 제외한다.
+export function productionStationExitFreshUntil(
+  packs,
+  inventory,
+  sourceSnapshots,
+  now = candidateBuildNow(),
+) {
+  if (!Array.isArray(packs) || !Array.isArray(inventory?.sources) || !Array.isArray(sourceSnapshots)
+    || !(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new TypeError("production station exit validation time is invalid");
+  }
+  const sources = new Map(inventory.sources.map((source) => [source.id, source]));
+  const snapshots = new Map(sourceSnapshots.map((snapshot) => [snapshot.sourceId, snapshot]));
+  const rows = packs.flatMap((pack) => pack.stationExits ?? []).filter(({ sourceId }) => sourceId);
+  const entries = new Map();
+  for (const row of rows) {
+    if (INTERNAL_STATION_EXIT_SOURCE_IDS.has(row.sourceId)) continue;
+    const evidence = sources.get(row.sourceId)?.stationExitAdmissionEvidence;
+    const projection = snapshots.get(row.sourceId);
+    if (!evidence
+      || evidence.snapshotId !== row.sourceSnapshotId
+      || !Number.isFinite(Date.parse(evidence.freshUntil))
+      || (projection != null && projection.snapshotId !== evidence.snapshotId)) {
+      throw new Error(`production station exit evidence mismatch: ${row.sourceId}`);
+    }
+    if (Date.parse(evidence.freshUntil) <= now.getTime()) {
+      throw new Error(`production station exit evidence is stale: ${row.sourceId}`);
+    }
+    entries.set(`${row.sourceId}\u0000${row.sourceSnapshotId}`, {
+      sourceId: row.sourceId,
+      sourceSnapshotId: row.sourceSnapshotId,
+      freshnessExpiresAt: evidence.freshUntil,
+    });
+  }
+  const sourcesList = [...entries.values()];
+  return {
+    freshUntil: sourcesList.length === 0
+      ? null
+      : new Date(Math.min(...sourcesList.map(({ freshnessExpiresAt }) => Date.parse(freshnessExpiresAt)))).toISOString(),
+    sources: sourcesList,
   };
 }
 

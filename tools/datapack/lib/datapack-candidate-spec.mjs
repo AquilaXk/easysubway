@@ -29,6 +29,7 @@ import {
 } from "./datapack-value-validators.mjs";
 import {
   candidateArtifactFreshness,
+  productionStationExitFreshUntil,
   productionTimetableFreshness,
   timetableFreshnessSkipReason,
 } from "./datapack-freshness-evaluator.mjs";
@@ -119,6 +120,12 @@ export async function resolveCandidateBuildFreshnessAndProvenance({
       evaluationAt: requiredUtcDateString(buildSpec.publishedAt, "buildSpec.publishedAt"),
       now: validationNow,
     }),
+    stationExits: productionStationExitFreshUntil(
+      productionPacks,
+      timetableInventory,
+      buildSpec.sourceSnapshots,
+      validationNow,
+    ),
   });
   const resolvedFreshUntil = artifactFreshness.freshUntil;
   return {

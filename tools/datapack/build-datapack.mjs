@@ -54,6 +54,7 @@ import { packFieldProvenance } from "./lib/datapack-field-provenance.mjs";
 import {
   candidateArtifactFreshness,
   productionAccessibilityFreshUntil,
+  productionStationExitFreshUntil,
   productionTimetableFreshness,
   timetableFreshnessSkipReason,
 } from "./lib/datapack-freshness-evaluator.mjs";
@@ -117,6 +118,7 @@ export {
   outOfStationTransferNetworkEdges,
   packFieldProvenance,
   productionAccessibilityFreshUntil,
+  productionStationExitFreshUntil,
   productionTimetableFreshness,
   projectCandidateFixtureForAccessibilityAuthority,
   projectCapitalTopologyIntoCanonicalFixture,

@@ -11,6 +11,7 @@ import { gzipBundledPack } from "./apply-accessibility-evidence-to-bundled-pack.
 import { boolFlag, optionalLatitude, optionalLongitude, requiredString, timestamp } from "./lib/datapack-value-validators.mjs";
 import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
 import { DAEGU_STATION_EXIT_SOURCE_ID } from "./lib/daegu-station-exit-mapping-ledger.mjs";
+import { INTERNAL_STATION_EXIT_SOURCE_IDS } from "./lib/station-exit-sources.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -63,8 +64,6 @@ export function canonicalStationExitRows(pack) {
     };
   }).sort(compareKeys);
 }
-
-const INTERNAL_STATION_EXIT_SOURCE_IDS = new Set(["baseline-exit-source-capital"]);
 
 function assertApprovedStationExitSources(rows, sourceInventory) {
   const sources = new Map((sourceInventory?.sources ?? []).map((source) => [source.id, source]));
