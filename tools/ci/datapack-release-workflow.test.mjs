@@ -11,6 +11,7 @@ import { canonicalJson } from "../datapack/lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { buildReleaseRequestBinding } from "../datapack/build-release-request-binding.mjs";
 import { evaluateGithubExpression } from "./github-expression.mjs";
+import { repositoryWorkflows } from "./workflow-secret-classification.mjs";
 import {
   MODE_ARGS_KEYS,
   assertExecutableProductionDecision,
@@ -518,6 +519,12 @@ test("map-catalog production publication은 current main·검증된 server-route
   assert.doesNotMatch(handoff.text, /upload-artifact|receipt\.json|descriptor\.json/i);
   const slack = yml.slice(yml.indexOf("  notify-slack-datapack-result:"));
   assert.match(slack, /mode != 'candidate-create' && github\.event\.inputs\.mode != 'map-catalog-publish'/);
+});
+
+test("퇴역한 OCI map-catalog 저장소 변수는 어떤 workflow에서도 참조하지 않는다", () => {
+  for (const [file, text] of Object.entries(repositoryWorkflows())) {
+    assert.doesNotMatch(text, /OCI_MAP_CATALOG_/, `${file} must not reference retired OCI_MAP_CATALOG_* variables`);
+  }
 });
 
 test("modeArgs 파싱 스텝이 개별 인자를 output으로 펼친다", () => {
