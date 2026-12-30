@@ -623,6 +623,17 @@ void main() {
           transferBadges: projector.transferBadges,
         );
         clearedCenters.add(cleared);
+        final clearedSource = realtimeTrainRightLaneSourcePosition(
+          sourcePosition: train.sourcePosition,
+          headingRadians: train.headingRadians,
+          camera: camera,
+          markerSize: markerSize,
+          transferBadges: projector.transferBadges,
+        );
+        expect(
+          (camera.sourceToViewportPoint(clearedSource) - cleared).distance,
+          closeTo(0, 1e-6),
+        );
         final normal = realtimeTrainRightNormal(train.headingRadians);
         final shift = cleared - base;
         expect(shift.dx * normal.dx + shift.dy * normal.dy, greaterThan(0));
