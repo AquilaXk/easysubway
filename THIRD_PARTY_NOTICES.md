@@ -868,6 +868,23 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
+## 16. KakaoMaps SDK for Android (`com.kakao.maps.open:android`) (`Proprietary`)
+
+- **Version**: `2.15.2` (`kakaomaps-java-api`)
+- **Vendor**: Kakao Corp.
+- **Upstream Maven**: https://devrepo.kakao.com/nexus/repository/kakaomap-releases/com/kakao/maps/open/android/2.15.2/android-2.15.2.pom
+- **License**: KakaoMaps SDK proprietary terms; Copyright © Kakao Corp. All rights reserved.
+- **Upstream OSS Notice**: https://apis.map.kakao.com/android_v2/license/ (full license texts for bundled third-party software)
+- **Vendored In**:
+  - `apps/mobile/android/local-maven/com/kakao/maps/open/android/2.15.2/android-2.15.2.pom`
+  - `apps/mobile/android/local-maven/com/kakao/maps/open/android/2.15.2/android-2.15.2.aar` (15,802,640 bytes, SHA-256 `a399e828f9c4c3c9aff06d5893c006d8b47776d113ffba3cc692d15cf49da34a`)
+- **Provenance**: `apps/mobile/android/local-maven-manifest.json` (digest-verified local Maven mirror for cold-cache CI builds; files redistributed unmodified)
+- **Bundled Third-Party Software** (as published by the vendor):
+  - Android platform frameworks base/support and NDK (Apache-2.0), Anti-Grain Geometry (AGG Public License), Asio and dlg (Boost Software License 1.0), clip2tri (MIT), Blowfish C++ implementation (Microsoft Public License), Brotli and JsonCpp (MIT), curl (curl License), FreeType (FreeType Project License), glslang, MoltenVK, Shaderc, SPIRV-Tools, SPIRV-Cross, Vulkan headers and Vulkan Memory Allocator (Apache-2.0), libjpeg (Independent JPEG Group License), libjpeg-turbo and WebP codec (BSD-3-Clause), libpng (libpng License), nghttp2 (MIT), Noto CJK (SIL OFL 1.1), OpenSSL (OpenSSL License), psimpl (MPL-1.1), Qt glExtension example (BSD-3-Clause), twemoji-colr (Apache-2.0 / CC BY 4.0), Vulkan C++ examples (MIT), zlib (zlib License)
+  - Embedded AAR runtime assets `assets/svc/fonts/Noto Sans KR Medium.otf` (Noto CJK, SIL OFL 1.1) and `assets/svc/fonts/TwemojiMozilla.ttf` (twemoji-colr, Apache-2.0 / CC BY 4.0)
+
+---
+
 ## Public Open Data Notices (공공누리 제1유형 / KOGL Type 1)
 
 This product uses Korean public open datasets published under the Korea Open Government License Type 1 (공공누리 제1유형: 출처표시, 상업적 이용 가능, 변경 가능).
