@@ -10,6 +10,7 @@ class NearbyDirectionTitle extends StatelessWidget {
   const NearbyDirectionTitle({
     required this.label,
     this.showChevron = false,
+    this.maxWidth,
     super.key,
   });
 
@@ -23,11 +24,24 @@ class NearbyDirectionTitle extends StatelessWidget {
   final String label;
   final bool showChevron;
 
+  /// 제목이 놓일 실제 가로 폭. 주어지면 두 줄로 나눴을 때 둘째 줄에 한 글자만
+  /// 남는지 재서 그런 경우 한 줄로 줄인다.
+  final double? maxWidth;
+
   @override
   Widget build(BuildContext context) {
     final colors = EasySubwayPalette.of(context);
     final style = NearbyDirectionTitle.style(colors);
-    final titleText = label.runes.length <= 8
+    final titleMaxWidth = maxWidth;
+    final titleText =
+        label.runes.length <= 8 ||
+            (titleMaxWidth != null &&
+                _wrapsWithSingleRuneOrphan(
+                  context,
+                  label,
+                  style,
+                  titleMaxWidth,
+                ))
         ? FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -46,6 +60,42 @@ class NearbyDirectionTitle extends StatelessWidget {
           AppSvgIcon.tabler('chevron-right', size: 18, color: colors.ink),
       ],
     );
+  }
+}
+
+bool _wrapsWithSingleRuneOrphan(
+  BuildContext context,
+  String label,
+  TextStyle style,
+  double maxWidth,
+) {
+  if (!maxWidth.isFinite || maxWidth <= 0) {
+    return false;
+  }
+  final effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: effectiveStyle),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    locale: Localizations.maybeLocaleOf(context),
+    maxLines: 2,
+  );
+  try {
+    painter.layout(maxWidth: maxWidth);
+    final metrics = painter.computeLineMetrics();
+    if (metrics.length < 2) {
+      return false;
+    }
+    final secondLine = metrics[1];
+    final secondLineTop = secondLine.baseline - secondLine.ascent;
+    final position = painter.getPositionForOffset(
+      Offset(0, secondLineTop + secondLine.height / 2),
+    );
+    final line = painter.getLineBoundary(position);
+    final text = label.substring(line.start, line.end).trim();
+    return text.runes.length == 1;
+  } finally {
+    painter.dispose();
   }
 }
 

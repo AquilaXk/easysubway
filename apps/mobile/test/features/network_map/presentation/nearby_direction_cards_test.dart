@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_arrival_panel.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_timetable_panel.dart';
@@ -17,6 +18,32 @@ Widget _host(Widget child, {double width = 390, double textScale = 1}) {
         size: Size(width, 800),
         textScaler: TextScaler.linear(textScale),
       ),
+      child: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: width,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _localizedHost(
+  Widget child, {
+  Locale locale = const Locale('zh'),
+  double width = 390,
+}) {
+  return MaterialApp(
+    locale: locale,
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    home: MediaQuery(
+      data: MediaQueryData(size: Size(width, 800)),
       child: Scaffold(
         body: Center(
           child: SizedBox(
@@ -98,6 +125,98 @@ void main() {
             _spanColors(widget.text).contains(_line3Orange),
       );
       expect(lineColored, findsNothing);
+    });
+
+    testWidgets('zh 긴 방면 제목은 둘째 줄에 한 글자만 남기지 않고 한 줄로 줄인다', (tester) async {
+      await tester.pumpWidget(
+        _localizedHost(
+          NearbyArrivalPanel(
+            data: const NearbyArrivalPanelData(
+              status: NearbyArrivalPanelStatus.fresh,
+              arrivals: [],
+            ),
+            leftName: '首尔教育大学',
+            rightName: '驿三',
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final titleFinder = find.text('开往首尔教育大学方向');
+      expect(titleFinder, findsOneWidget);
+      expect(tester.widget<Text>(titleFinder).maxLines, 1);
+      expect(
+        find.ancestor(of: titleFinder, matching: find.byType(FittedBox)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('zh 시간표 카드도 같은 제목 규칙으로 한 글자 고아 줄바꿈을 피한다', (tester) async {
+      await tester.pumpWidget(
+        _localizedHost(
+          NearbyTimetablePanel(
+            data: NearbyTimetablePanelData(
+              directions: [
+                NearbyTimetableDirectionData(
+                  name: '首尔教育大学 방면',
+                  departures: [
+                    NearbyTimetableDepartureData(
+                      directionName: '首尔教育大学 방면',
+                      seconds: 11 * 3600,
+                      timeLabel: '11:00',
+                      semanticLabel: '首尔教育大学 방면 출발',
+                      isExpress: false,
+                      destination: '首尔教育大学',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            leftName: '驿三',
+            rightName: '首尔教育大学',
+            expressBadgeBuilder: () => const ServicePatternBadge.express(),
+            now: DateTime.utc(2026, 12, 30, 1),
+            enableTicker: false,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final titleFinder = find.text('开往首尔教育大学方向');
+      expect(titleFinder, findsOneWidget);
+      expect(tester.widget<Text>(titleFinder).maxLines, 1);
+      expect(
+        find.ancestor(of: titleFinder, matching: find.byType(FittedBox)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('en 긴 방면 제목은 기존처럼 두 줄로 줄바꿈한다', (tester) async {
+      await tester.pumpWidget(
+        _localizedHost(
+          NearbyArrivalPanel(
+            data: const NearbyArrivalPanelData(
+              status: NearbyArrivalPanelStatus.fresh,
+              arrivals: [],
+            ),
+            leftName: "Seoul Nat'l Univ. of Education",
+            rightName: 'Yeoksam',
+          ),
+          locale: const Locale('en'),
+        ),
+      );
+      await tester.pump();
+
+      final titleFinder = find.text("To Seoul Nat'l Univ. of Education");
+      expect(titleFinder, findsOneWidget);
+      expect(tester.widget<Text>(titleFinder).maxLines, 2);
+      expect(
+        find.ancestor(of: titleFinder, matching: find.byType(FittedBox)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('카드를 누르면 그 방면을 연다. 콜백이 없으면 꺽쇠도 없다', (tester) async {

@@ -158,30 +158,51 @@ class NearbyPanelColumns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < columns.length; index++) ...[
-            if (index > 0) const SizedBox(width: EasySubwaySpacing.sm),
-            Expanded(
-              child: _NearbyDirectionCard(
-                column: columns[index],
-                onOpen: onOpenDirection,
-              ),
-            ),
-          ],
-        ],
-      ),
+    if (columns.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final count = columns.length;
+        final totalGap = EasySubwaySpacing.sm * (count - 1);
+        final cardWidth = constraints.hasBoundedWidth
+            ? (constraints.maxWidth - totalGap) / count
+            : null;
+        final titleMaxWidth = cardWidth == null
+            ? null
+            : cardWidth - 20 - (onOpenDirection != null ? 18 : 0);
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < columns.length; index++) ...[
+                if (index > 0) const SizedBox(width: EasySubwaySpacing.sm),
+                Expanded(
+                  child: _NearbyDirectionCard(
+                    column: columns[index],
+                    onOpen: onOpenDirection,
+                    titleMaxWidth: titleMaxWidth,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
 class _NearbyDirectionCard extends StatelessWidget {
-  const _NearbyDirectionCard({required this.column, required this.onOpen});
+  const _NearbyDirectionCard({
+    required this.column,
+    required this.onOpen,
+    this.titleMaxWidth,
+  });
 
   final NearbyPanelColumn column;
   final VoidCallback? onOpen;
+  final double? titleMaxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -218,6 +239,7 @@ class _NearbyDirectionCard extends StatelessWidget {
                   NearbyDirectionTitle(
                     label: title,
                     showChevron: onTap != null,
+                    maxWidth: titleMaxWidth,
                   ),
                   Divider(
                     height: EasySubwaySpacing.md,
