@@ -156,6 +156,7 @@ test("MOLIT transfer consumers do not pin an edition literal (#862)", async () =
     "collect-molit-railway-transfer-movement.mjs",
     "build-current-transfer-source-admission.mjs",
     "evaluate-current-molit-transfer-freshness.mjs",
+    "refresh-current-molit-transfer-raw-retention.mjs",
     "revalidate-current-molit-transfer-source.mjs",
     "build-transfer-topology-admission.mjs",
     "validate-source-inventory.mjs",
