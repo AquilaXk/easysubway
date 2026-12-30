@@ -222,6 +222,8 @@ test("인천 timetable collector는 topology snapshotId·contentSha256 변조를
 
 test("인천 timetable collector CLI는 topology basename pin과 absolute output을 강제한다", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "easysubway-incheon-timetable-"));
+  const previousOperationRoot = process.env.TOPOLOGY_OPERATION_ROOT;
+  process.env.TOPOLOGY_OPERATION_ROOT = directory;
   try {
     await assert.rejects(() => runIncheonTimetableCollector([
       "--input-dir", RAW_DIR,
@@ -249,6 +251,15 @@ test("인천 timetable collector CLI는 topology basename pin과 absolute output
       "--captured-at", "2026-07-24T08:00:00.000Z",
     ]), /Incheon topology snapshot path is invalid/);
 
+    const wrongNameTopology = path.join(directory, "incheon-station-export.json");
+    await writeFile(wrongNameTopology, await readFile(sourceTopology));
+    await assert.rejects(() => runIncheonTimetableCollector([
+      "--input-dir", RAW_DIR,
+      "--topology-snapshot", wrongNameTopology,
+      "--output-dir", directory,
+      "--captured-at", "2026-07-24T08:00:00.000Z",
+    ]), /Incheon topology snapshot path is invalid/);
+
     const symlinkTopology = path.join(directory, "incheon-transit-station-info-20260725.json");
     await symlink(sourceTopology, symlinkTopology);
     await assert.rejects(() => runIncheonTimetableCollector([
@@ -257,7 +268,23 @@ test("인천 timetable collector CLI는 topology basename pin과 absolute output
       "--output-dir", directory,
       "--captured-at", "2026-07-24T08:00:00.000Z",
     ]), /regular non-symlink file/);
+
+    const outsideDirectory = await mkdtemp(path.join(tmpdir(), "easysubway-incheon-timetable-outside-"));
+    try {
+      const outsideTopology = path.join(outsideDirectory, "incheon-transit-station-info-20260724.json");
+      await writeFile(outsideTopology, await readFile(sourceTopology));
+      await assert.rejects(() => runIncheonTimetableCollector([
+        "--input-dir", RAW_DIR,
+        "--topology-snapshot", outsideTopology,
+        "--output-dir", directory,
+        "--captured-at", "2026-07-24T08:00:00.000Z",
+      ]), /escapes its allowed directory/);
+    } finally {
+      await rm(outsideDirectory, { recursive: true, force: true });
+    }
   } finally {
+    if (previousOperationRoot === undefined) delete process.env.TOPOLOGY_OPERATION_ROOT;
+    else process.env.TOPOLOGY_OPERATION_ROOT = previousOperationRoot;
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -306,6 +333,8 @@ test("인천 timetable download mode는 canonical FILE 요청·raw provenance·a
 test("인천 timetable download mode는 malformed FILE link·restamp·stale topology 전에 fail-closed한다", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "easysubway-incheon-timetable-deny-"));
   const topologyPath = path.join(root, "tools/datapack/sources/incheon-transit-station-info-20260724.json");
+  const previousOperationRoot = process.env.TOPOLOGY_OPERATION_ROOT;
+  process.env.TOPOLOGY_OPERATION_ROOT = directory;
   try {
     await assert.rejects(() => runIncheonTimetableCollector([
       "--download", "--topology-snapshot", topologyPath, "--output-dir", directory,
@@ -333,6 +362,8 @@ test("인천 timetable download mode는 malformed FILE link·restamp·stale topo
       "--captured-at", "2026-07-25T06:00:00.000Z", "--line", "1",
     ]), /stale at capture time/);
   } finally {
+    if (previousOperationRoot === undefined) delete process.env.TOPOLOGY_OPERATION_ROOT;
+    else process.env.TOPOLOGY_OPERATION_ROOT = previousOperationRoot;
     await rm(directory, { recursive: true, force: true });
   }
 });

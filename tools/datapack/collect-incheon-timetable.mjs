@@ -9,7 +9,7 @@
 // 빈 시각 칸은 해당 열차가 정차하지 않음(단기·미정차)으로 해석하고 시간을 발명하지 않는다.
 // 7호선 FILE/행은 범위 밖이다.
 import { constants } from "node:fs";
-import { access, lstat, open, readFile, realpath, writeFile } from "node:fs/promises";
+import { access, lstat, open, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -25,6 +25,8 @@ import { writeSnapshotWithDedup } from "./lib/source-snapshot-dedup.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const TOPOLOGY_SOURCE_ID = "incheon-transit-station-info";
+const TOPOLOGY_SNAPSHOT_DIRECTORY = path.resolve(import.meta.dirname, "sources");
+const TOPOLOGY_OPERATION_ROOT_ENV = "TOPOLOGY_OPERATION_ROOT";
 const MAX_TOPOLOGY_SNAPSHOT_BYTES = 16 * 1024 * 1024;
 const ARTIFACT_KIND = "incheon-train-timetable-snapshot";
 const FRESHNESS_MILLIS = 24 * 60 * 60 * 1_000;
@@ -499,6 +501,24 @@ function usage() {
     + "--output-dir <abs-dir> [--captured-at <iso> --date-stamp YYYYMMDD] [--line 1|2] [--dedup-on-write] [--dedup-dir <abs-dir>]";
 }
 
+async function canonicalRegularDirectory(candidate) {
+  if (typeof candidate !== "string" || candidate.length === 0 || !path.isAbsolute(candidate)) return null;
+  try {
+    const resolved = await realpath(path.resolve(candidate));
+    const stat = await lstat(resolved);
+    return stat.isDirectory() && !stat.isSymbolicLink() ? resolved : null;
+  } catch {
+    return null;
+  }
+}
+
+async function allowedTopologySnapshotRoots() {
+  const configured = await canonicalRegularDirectory(process.env[TOPOLOGY_OPERATION_ROOT_ENV]);
+  const roots = [await canonicalRegularDirectory(TOPOLOGY_SNAPSHOT_DIRECTORY)];
+  if (configured) roots.push(configured);
+  return roots.filter((root) => root !== null);
+}
+
 async function readRegularTopologySnapshot(rawPath) {
   if (typeof rawPath !== "string" || rawPath.length === 0 || rawPath.includes("\0")
     || rawPath.split(/[\\/]/u).includes("..")) {
@@ -508,15 +528,26 @@ async function readRegularTopologySnapshot(rawPath) {
   if (!/^incheon-transit-station-info-\d{8}$/u.test(topologySnapshotId)) {
     throw new Error("Incheon topology snapshot path is invalid");
   }
-  const candidate = path.resolve(rawPath);
-  const parentDir = await realpath(path.dirname(candidate));
-  const linkStat = await lstat(candidate).catch(() => null);
+  const requestedParent = await realpath(path.dirname(path.resolve(rawPath))).catch(() => null);
+  const root = (await allowedTopologySnapshotRoots()).find((candidate) => candidate === requestedParent);
+  if (!root) {
+    throw new Error("Incheon topology snapshot escapes its allowed directory");
+  }
+  const expectedName = `${topologySnapshotId}.json`;
+  const entries = await readdir(root, { withFileTypes: true });
+  const entry = entries.find((candidate) => (
+    candidate.name === expectedName && candidate.isFile() && !candidate.isSymbolicLink()
+  ));
+  if (!entry) {
+    throw new Error("Incheon topology snapshot must be a regular non-symlink file");
+  }
+  const topologyPath = path.resolve(root, entry.name);
+  const linkStat = await lstat(topologyPath).catch(() => null);
   if (!linkStat || linkStat.isSymbolicLink() || !linkStat.isFile()) {
     throw new Error("Incheon topology snapshot must be a regular non-symlink file");
   }
-  const resolved = await realpath(candidate);
-  const topologyPath = path.join(parentDir, `${topologySnapshotId}.json`);
-  if (resolved !== topologyPath || path.dirname(resolved) !== parentDir) {
+  const resolved = await realpath(topologyPath);
+  if (resolved !== topologyPath || path.dirname(resolved) !== root) {
     throw new Error("Incheon topology snapshot escapes its parent directory");
   }
   const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
