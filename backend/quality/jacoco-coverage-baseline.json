@@ -21,11 +21,11 @@
     "testTask": "test",
     "reportTask": "jacocoTestReport",
     "policySha256": "78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b",
-    "sourceInventorySha256": "c9d4bf7cc8ec824e97708e79cf85da8a3214d1428850a11820181c34469daaf4"
+    "sourceInventorySha256": "5cb0d302e990a43e93b531025472bff53a14832de1a286ee6d1bdcf1b5f02c33"
   },
   "scope": {
-    "criticalSourceCount": 541,
-    "reportedSourceCount": 541,
+    "criticalSourceCount": 544,
+    "reportedSourceCount": 544,
     "missingSourceCount": 0,
     "excludedSourceCount": 1
   },
@@ -483,6 +483,7 @@
     {"path":"backend/src/main/java/com/easysubway/route/domain/TransferConnectionRisk.java","sha256":"d4d34fb89f284864148023c158f70e6799b21835c775bc5519548d17c4d4f52f","packageName":"com.easysubway.route.domain","sourceFileName":"TransferConnectionRisk.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":51,"total":51,"basisPoints":10000},"branch":{"missed":0,"covered":28,"total":28,"basisPoints":10000}},
     {"path":"backend/src/main/java/com/easysubway/transit/adapter/in/web/FacilityOperationalStatusAdminPageController.java","sha256":"4df37dea893c4e8909fa4a881db37aba031bcdb3e4946286332c7015a6e1a940","packageName":"com.easysubway.transit.adapter.in.web","sourceFileName":"FacilityOperationalStatusAdminPageController.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":56,"total":56,"basisPoints":10000},"branch":{"missed":0,"covered":6,"total":6,"basisPoints":10000}},
     {"path":"backend/src/main/java/com/easysubway/transit/adapter/in/web/FacilityStatusRow.java","sha256":"cbf7da9ee136af4569d2f6f69f25c1810836f260320d4186bd08e25ae12c01c3","packageName":"com.easysubway.transit.adapter.in.web","sourceFileName":"FacilityStatusRow.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":27,"total":27,"basisPoints":10000},"branch":{"missed":0,"covered":11,"total":11,"basisPoints":10000}},
+    {"path":"backend/src/main/java/com/easysubway/transit/adapter/in/web/StationFacilityStatusController.java","sha256":"3ca26755e4c90aee77a5d084207adc7df86ef2fe72baf32f8bc0e00f177b4ed0","packageName":"com.easysubway.transit.adapter.in.web","sourceFileName":"StationFacilityStatusController.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":16,"total":16,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/transit/adapter/in/web/TransitFacilityAdminApiController.java","sha256":"df4aea486ac7dd131ac4c3c5d954a8c42245825fa98536df63b42184289c3075","packageName":"com.easysubway.transit.adapter.in.web","sourceFileName":"TransitFacilityAdminApiController.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":4,"total":4,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/transit/adapter/in/web/TransitFacilityAdminPageController.java","sha256":"5e67164c119f5d92fed9ec77508b6a6f814cc69690305ee93f65dfc4132cac87","packageName":"com.easysubway.transit.adapter.in.web","sourceFileName":"TransitFacilityAdminPageController.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":4,"covered":96,"total":100,"basisPoints":9600},"branch":{"missed":20,"covered":19,"total":39,"basisPoints":4871}},
     {"path":"backend/src/main/java/com/easysubway/transit/adapter/in/web/TransitFacilityStatusAssembler.java","sha256":"384ede14f01a54fc824410a98a8e26c0cfe8995d916bc114734c990910ecac17","packageName":"com.easysubway.transit.adapter.in.web","sourceFileName":"TransitFacilityStatusAssembler.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":9,"total":9,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
@@ -558,6 +559,8 @@
     {"path":"backend/src/main/java/com/easysubway/transit/domain/SmrtElevatorFacilityIds.java","sha256":"c010055f2199c4127df3387734d70fb268de869abdc94507d887ac3824b9ccb8","packageName":"com.easysubway.transit.domain","sourceFileName":"SmrtElevatorFacilityIds.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":40,"total":40,"basisPoints":10000},"branch":{"missed":0,"covered":30,"total":30,"basisPoints":10000}},
     {"path":"backend/src/main/java/com/easysubway/transit/domain/Station.java","sha256":"14819c2420c48783d660dcf9647cb896229f8181d8fe9e8a87a8ef1d92b9a8a2","packageName":"com.easysubway.transit.domain","sourceFileName":"Station.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":1,"covered":18,"total":19,"basisPoints":9473},"branch":{"missed":4,"covered":14,"total":18,"basisPoints":7777}},
     {"path":"backend/src/main/java/com/easysubway/transit/domain/StationExit.java","sha256":"f37fcaa2f4e9a63bc6ae0509e6bb7b7c3b7f1ada2c2b017c3caac12400e0e611","packageName":"com.easysubway.transit.domain","sourceFileName":"StationExit.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":1,"total":1,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
+    {"path":"backend/src/main/java/com/easysubway/transit/domain/StationFacilityStatus.java","sha256":"851d2eb91ae7dfe3f1d66ae5351d4fe89d2aabd058baabe57e272521b2b70733","packageName":"com.easysubway.transit.domain","sourceFileName":"StationFacilityStatus.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":5,"total":5,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
+    {"path":"backend/src/main/java/com/easysubway/transit/domain/StationFacilityStatusOrigin.java","sha256":"17ddff0b027ae9f4f087ebedb6fa36df559d9f65c55d56d4c6b7ddc1118184fb","packageName":"com.easysubway.transit.domain","sourceFileName":"StationFacilityStatusOrigin.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":3,"total":3,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/transit/domain/StationLayoutSource.java","sha256":"a65fc4a5b0535bd1b6964cdf72a76359030bf2bdffa268bf92ca28f1d5e9795e","packageName":"com.easysubway.transit.domain","sourceFileName":"StationLayoutSource.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":1,"covered":16,"total":17,"basisPoints":9411},"branch":{"missed":3,"covered":7,"total":10,"basisPoints":7000}},
     {"path":"backend/src/main/java/com/easysubway/transit/domain/StationLayoutSourceNotFoundException.java","sha256":"8f22766a7e2bc3e3f898d4b5b95d47f42b13633959abc0acb7bd434da53dd8ce","packageName":"com.easysubway.transit.domain","sourceFileName":"StationLayoutSourceNotFoundException.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":2,"total":2,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
     {"path":"backend/src/main/java/com/easysubway/transit/domain/StationLayoutSourceType.java","sha256":"913fab8f07ad4d5e59fa14fe5d2dbccad735d63016711615c440b5bca9a64c11","packageName":"com.easysubway.transit.domain","sourceFileName":"StationLayoutSourceType.java","boundaryIds":["JOURNEY_ROUTE"],"reportPresence":"PRESENT","absenceDisposition":null,"line":{"missed":0,"covered":7,"total":7,"basisPoints":10000},"branch":{"missed":0,"covered":0,"total":0,"basisPoints":null}},
@@ -584,14 +587,14 @@
   "boundaries": [
     {
       "id": "JOURNEY_ROUTE",
-      "sourceCount": 311,
-      "reportedSourceCount": 311,
+      "sourceCount": 314,
+      "reportedSourceCount": 314,
       "missingSourceCount": 0,
       "line": {
         "missed": 760,
-        "covered": 19070,
-        "total": 19830,
-        "basisPoints": 9616
+        "covered": 19094,
+        "total": 19854,
+        "basisPoints": 9617
       },
       "branch": {
         "missed": 1515,
