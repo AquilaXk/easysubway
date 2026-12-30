@@ -340,7 +340,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('번들 nationwide.sqlite.gz 연말(2026-12-31 → 2027-01-01) 전환 Fail-Closed 동작', () {
+  group('번들 nationwide.sqlite.gz 피드 종료일 경계 Fail-Closed 동작', () {
     late Directory tempDir;
     late CatalogDatabase catalogDatabase;
     late UserDatabase userDatabase;
@@ -348,6 +348,18 @@ void main() {
     late String sampleLineId;
     late String sampleStationName;
     late String sampleLineName;
+    late String feedEndDateKey;
+    late DateTime feedEndDate;
+    late DateTime dayAfterFeedEndDate;
+
+    DateTime kstWallTime(DateTime seoulDate, int hour) {
+      return DateTime.utc(
+        seoulDate.year,
+        seoulDate.month,
+        seoulDate.day,
+        hour,
+      ).subtract(const Duration(hours: 9));
+    }
 
     setUpAll(() async {
       tempDir = await Directory.systemTemp.createTemp(
@@ -371,6 +383,35 @@ void main() {
       sampleLineId = row.read<String>('line_id');
       sampleStationName = row.read<String>('station_name');
       sampleLineName = row.read<String>('line_name');
+
+      final feedEndDateRow = await catalogDatabase.customSelect('''
+            SELECT feed_end_date
+            FROM transit_feed_info
+            WHERE feed_end_date GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+            ORDER BY feed_end_date DESC
+            LIMIT 1
+          ''').getSingleOrNull();
+      feedEndDateKey = feedEndDateRow?.read<String>('feed_end_date') ?? '';
+      expect(
+        feedEndDateKey,
+        matches(RegExp(r'^\d{8}$')),
+        reason: '번들 팩은 YYYYMMDD 형식의 transit_feed_info.feed_end_date를 제공해야 한다',
+      );
+      final calendarEndDateRow = await catalogDatabase.customSelect('''
+            SELECT MAX(end_date) AS max_end_date
+            FROM service_calendars
+          ''').getSingle();
+      expect(
+        calendarEndDateRow.read<String?>('max_end_date'),
+        feedEndDateKey,
+        reason: '번들 service_calendars 최종 종료일은 feed_end_date와 일치해야 한다',
+      );
+      feedEndDate = DateTime.utc(
+        int.parse(feedEndDateKey.substring(0, 4)),
+        int.parse(feedEndDateKey.substring(4, 6)),
+        int.parse(feedEndDateKey.substring(6, 8)),
+      );
+      dayAfterFeedEndDate = feedEndDate.add(const Duration(days: 1));
     });
 
     tearDownAll(() async {
@@ -382,25 +423,25 @@ void main() {
     });
 
     test(
-      '2026-12-31에는 번들 오프라인 시간표를 정상 조회하고 2027-01-01에는 TIMETABLE_NOT_COVERED로 Fail-Closed 거부한다',
+      '번들 피드 종료일 당일에는 오프라인 시간표를 정상 조회하고 다음 날에는 TIMETABLE_NOT_COVERED로 Fail-Closed 거부한다',
       () async {
         final repo = DriftStationTimetableRepository(database: catalogDatabase);
 
-        // 2026-12-31 12:00 KST (UTC 03:00) — feed_end_date(20261231) 이내
-        final dec31 = await repo.loadStationTimetableForDate(
+        // 피드 종료일 12:00 KST — feed_end_date 이내
+        final lastCoveredDay = await repo.loadStationTimetableForDate(
           stationId: sampleStationId,
           lineId: sampleLineId,
-          date: DateTime.utc(2026, 12, 31, 3, 0),
+          date: kstWallTime(feedEndDate, 12),
         );
-        expect(dec31.isAvailable, isTrue);
-        expect(dec31.isOfflineFallback, isTrue);
+        expect(lastCoveredDay.isAvailable, isTrue);
+        expect(lastCoveredDay.isOfflineFallback, isTrue);
 
-        // 2027-01-01 09:00 KST (UTC 00:00) — feed_end_date(20261231) 초과
+        // 피드 종료일 다음 날 09:00 KST — feed_end_date 초과
         await expectLater(
           () => repo.loadStationTimetableForDate(
             stationId: sampleStationId,
             lineId: sampleLineId,
-            date: DateTime.utc(2027, 1, 1, 0, 0),
+            date: kstWallTime(dayAfterFeedEndDate, 9),
           ),
           throwsA(
             isA<StationTimetableUnavailable>().having(
@@ -411,12 +452,12 @@ void main() {
           ),
         );
 
-        // 2027-01-01 03:00 KST (UTC 2026-12-31 18:00) — 다음 열차 조회도 2027-01-01 영업일이므로 거부
+        // 피드 종료일 다음 날 03:00 KST — 다음 열차 조회도 다음 날 영업일이므로 거부
         await expectLater(
           () => repo.loadNextStationTimetable(
             stationId: sampleStationId,
             lineId: sampleLineId,
-            asOf: DateTime.utc(2026, 12, 31, 18, 0),
+            asOf: kstWallTime(dayAfterFeedEndDate, 3),
           ),
           throwsA(
             isA<StationTimetableUnavailable>().having(
@@ -430,7 +471,7 @@ void main() {
     );
 
     test(
-      '오프라인 상태에서 2027-01-01 조회 시 Composite는 ServerUnreachableException을 재전파하고 홈 위젯은 unavailable로 마감한다',
+      '오프라인 상태에서 피드 종료일 다음 날 조회 시 Composite는 ServerUnreachableException을 재전파하고 홈 위젯은 unavailable로 마감한다',
       () async {
         final local = DriftStationTimetableRepository(
           database: catalogDatabase,
@@ -444,7 +485,7 @@ void main() {
           () => composite.loadStationTimetableForDate(
             stationId: sampleStationId,
             lineId: sampleLineId,
-            date: DateTime.utc(2027, 1, 1, 0, 0),
+            date: kstWallTime(dayAfterFeedEndDate, 9),
           ),
           throwsA(isA<ServerUnreachableException>()),
         );
@@ -461,7 +502,7 @@ void main() {
             stationName: sampleStationName,
             lineName: sampleLineName,
           ),
-          DateTime.utc(2027, 1, 1, 0, 0),
+          kstWallTime(dayAfterFeedEndDate, 9),
         );
         expect(widgetData.status, NextTrainWidgetStatus.timetableUnavailable);
         expect(widgetData.directions, isEmpty);
