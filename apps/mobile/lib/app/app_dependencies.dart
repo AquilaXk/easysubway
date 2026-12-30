@@ -32,6 +32,7 @@ import '../features/search_history/data/drift_search_history_repository.dart';
 import '../features/service_notice/data/drift_notice_cache_store.dart';
 import '../features/service_notice/data/notice_repository.dart';
 import '../features/stations/data/drift_station_repository.dart';
+import '../features/stations/data/station_facility_status_api_repository.dart';
 import '../features/stations/data/current_location_provider.dart';
 import '../features/stations/data/server_station_timetable_repository.dart';
 import '../features/stations/data/composite_station_timetable_repository.dart';
@@ -183,11 +184,16 @@ class AppDependencies {
 
     final hasCatalogDatabase =
         catalogDatabaseHandle != null || catalogDatabase != null;
+    final facilityStatusRepository = LazyDefaultStationFacilityStatusRepository(
+      optionalBaseUri,
+      ownApiClient,
+    );
     final catalogRepository = !hasCatalogDatabase
         ? null
         : DriftStationRepository(
             database: catalogDatabaseHandle == null ? catalogDatabase : null,
             databaseHandle: catalogDatabaseHandle,
+            facilityStatusRepository: facilityStatusRepository,
           );
     if (catalogRepository != null && catalogDatabaseHandle != null) {
       ownedClosers.add(({bool force = false}) => catalogRepository.dispose());

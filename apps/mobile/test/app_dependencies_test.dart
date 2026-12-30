@@ -241,6 +241,34 @@ void main() {
     expect(dependencies.repository, isA<DriftStationRepository>());
   });
 
+  test('시설 상태 공개 API 의존성은 시설 조회 시점에만 API 주소를 읽고 없으면 정적 상태를 유지한다', () async {
+    final catalogDatabase = CatalogDatabase.memory();
+    var apiBaseReads = 0;
+    addTearDown(catalogDatabase.close);
+    await catalogDatabase.seedBaselineIfEmpty();
+
+    final dependencies = AppDependencies.resolve(
+      catalogDatabase: catalogDatabase,
+      reportRepository: const UnavailableFacilityReportRepository(),
+      apiBaseUri: () {
+        apiBaseReads++;
+        return null;
+      },
+      enablePushNotifications: false,
+    );
+    addTearDown(() => dependencies.close(force: true));
+
+    expect(apiBaseReads, 0);
+    final facilities = await dependencies.repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+    expect(apiBaseReads, 1);
+    final elevator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+    );
+    expect(elevator.status, 'NORMAL');
+  });
+
   test(
     'enablePushNotifications가 false여도 userDatabase가 있으면 로컬 알림 설정과 운행 알림 발송기를 API 주소 없이 연결한다',
     () async {

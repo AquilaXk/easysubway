@@ -499,7 +499,7 @@ extension _DriftStationDetails on DriftStationRepository {
         )
         .get();
 
-    return rows
+    final facilities = rows
         .map((row) {
           final fieldQualityLevel = row.read<String?>('field_quality_level');
           final fieldCheckedAt = row.read<int?>('field_checked_at_value');
@@ -535,6 +535,50 @@ extension _DriftStationDetails on DriftStationRepository {
               fieldCheckedAt,
             ),
           );
+        })
+        .toList(growable: false);
+    return _applyRemoteFacilityStatuses(stationId, facilities);
+  }
+
+  Future<List<StationFacilityInfo>> _applyRemoteFacilityStatuses(
+    String stationId,
+    List<StationFacilityInfo> facilities,
+  ) async {
+    final statusRepository = facilityStatusRepository;
+    if (statusRepository == null || facilities.isEmpty) {
+      return facilities;
+    }
+    List<StationFacilityStatusInfo> remoteStatuses;
+    try {
+      remoteStatuses = await statusRepository.listStationFacilityStatuses(
+        stationId,
+      );
+    } catch (_) {
+      return facilities;
+    }
+    final realtimeStatuses = <String, String>{};
+    for (final remoteStatus in remoteStatuses) {
+      if (!remoteStatus.isRealtime) {
+        continue;
+      }
+      final normalizedStatus = _effectiveRealtimeFacilityStatus(
+        status: remoteStatus.status,
+      );
+      if (normalizedStatus == null) {
+        continue;
+      }
+      realtimeStatuses[remoteStatus.facilityId] = normalizedStatus;
+    }
+    if (realtimeStatuses.isEmpty) {
+      return facilities;
+    }
+    return facilities
+        .map((facility) {
+          final remoteStatus = realtimeStatuses[facility.id];
+          if (remoteStatus == null || remoteStatus == facility.status) {
+            return facility;
+          }
+          return _facilityWithStatus(facility, remoteStatus);
         })
         .toList(growable: false);
   }
@@ -634,6 +678,29 @@ String _fieldValidationConfidence(String? qualityLevel, int? checkedAt) {
   return normalizedLevel == 'FIELD_VERIFIED' && checkedAt != null
       ? 'HIGH'
       : 'LOW';
+}
+
+StationFacilityInfo _facilityWithStatus(
+  StationFacilityInfo facility,
+  String status,
+) {
+  return StationFacilityInfo(
+    id: facility.id,
+    stationId: facility.stationId,
+    exitId: facility.exitId,
+    type: facility.type,
+    name: facility.name,
+    floorFrom: facility.floorFrom,
+    floorTo: facility.floorTo,
+    latitude: facility.latitude,
+    longitude: facility.longitude,
+    description: facility.description,
+    status: status,
+    dataConfidence: facility.dataConfidence,
+    dataSourceType: facility.dataSourceType,
+    lastUpdatedAt: facility.lastUpdatedAt,
+    fieldValidationStatus: facility.fieldValidationStatus,
+  );
 }
 
 String? _effectiveRealtimeFacilityStatus({

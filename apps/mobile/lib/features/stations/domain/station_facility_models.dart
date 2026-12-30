@@ -377,6 +377,28 @@ class StationFacilityInfo {
   );
 }
 
+class StationFacilityStatusInfo {
+  const StationFacilityStatusInfo({
+    required this.facilityId,
+    required this.status,
+    required this.statusOrigin,
+  });
+
+  factory StationFacilityStatusInfo.fromJson(Map<String, Object?> json) {
+    return StationFacilityStatusInfo(
+      facilityId: _requiredString(json, 'facilityId'),
+      status: _requiredString(json, 'status'),
+      statusOrigin: _requiredString(json, 'statusOrigin'),
+    );
+  }
+
+  final String facilityId;
+  final String status;
+  final String statusOrigin;
+
+  bool get isRealtime => statusOrigin.trim().toUpperCase() == 'REALTIME';
+}
+
 /// 시설 유형을 참조 앱 편의시설 순서에 맞춘다.
 int facilityTypeSortOrder(String type) {
   return switch (type.trim().toUpperCase()) {

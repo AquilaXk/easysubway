@@ -26,6 +26,22 @@ abstract class StationSearchRepository {
   Future<List<StationFacilityInfo>> listStationFacilities(String stationId);
 }
 
+/// 역 시설의 실시간 상태 관측을 읽는 선택 계약.
+abstract interface class StationFacilityStatusRepository {
+  Future<List<StationFacilityStatusInfo>> listStationFacilityStatuses(
+    String stationId,
+  );
+}
+
+class StationFacilityStatusException implements Exception {
+  const StationFacilityStatusException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// 여러 역 ID의 표시 이름을 한 번의 조회로 해소하는 선택 계약.
 abstract interface class StationNameBatchRepository {
   Future<Map<String, String>> findStationNamesByIds(

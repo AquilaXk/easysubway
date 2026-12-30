@@ -32,6 +32,7 @@ class DriftStationRepository
   DriftStationRepository({
     CatalogDatabase? database,
     CatalogDatabaseHandle? databaseHandle,
+    this.facilityStatusRepository,
   }) : assert(database != null || databaseHandle != null),
        _database = database,
        _databaseHandle = databaseHandle {
@@ -43,6 +44,7 @@ class DriftStationRepository
 
   final CatalogDatabase? _database;
   final CatalogDatabaseHandle? _databaseHandle;
+  final StationFacilityStatusRepository? facilityStatusRepository;
   CatalogDatabase get database => _databaseHandle?.database ?? _database!;
   Future<List<_LocalStationSummary>>? _stationSummaryCache;
   Future<_PreparedStationSearchIndex>? _searchIndexFuture;

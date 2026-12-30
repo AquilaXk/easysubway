@@ -1012,6 +1012,82 @@ void main() {
     expect(elevator.needsAttention, isFalse);
   });
 
+  test('공개 API의 실시간 시설 상태가 정적 시설 상태를 덮어쓴다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final statusRepository = _FakeStationFacilityStatusRepository([
+      const StationFacilityStatusInfo(
+        facilityId: 'facility-sangnoksu-elevator-1',
+        status: 'BROKEN',
+        statusOrigin: 'REALTIME',
+      ),
+      const StationFacilityStatusInfo(
+        facilityId: 'facility-sangnoksu-escalator-1',
+        status: 'BROKEN',
+        statusOrigin: 'STATIC',
+      ),
+    ]);
+    final repository = DriftStationRepository(
+      database: database,
+      facilityStatusRepository: statusRepository,
+    );
+
+    final facilities = await repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+
+    expect(statusRepository.requestedStationId, 'station-sangnoksu');
+    final elevator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+    );
+    expect(elevator.status, 'OUT_OF_SERVICE');
+    expect(elevator.needsAttention, isTrue);
+    final escalator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-escalator-1',
+    );
+    expect(escalator.status, 'UNKNOWN');
+    expect(escalator.needsAttention, isFalse);
+  });
+
+  test('공개 API 호출 실패와 미확인 실시간 상태는 정적 시설 상태로 폴백한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final failingRepository = DriftStationRepository(
+      database: database,
+      facilityStatusRepository: _ThrowingStationFacilityStatusRepository(),
+    );
+    final unknownRepository = DriftStationRepository(
+      database: database,
+      facilityStatusRepository: _FakeStationFacilityStatusRepository([
+        const StationFacilityStatusInfo(
+          facilityId: 'facility-sangnoksu-elevator-1',
+          status: 'UNKNOWN',
+          statusOrigin: 'REALTIME',
+        ),
+      ]),
+    );
+
+    final failingElevator =
+        (await failingRepository.listStationFacilities(
+          'station-sangnoksu',
+        )).singleWhere(
+          (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+        );
+    final unknownElevator =
+        (await unknownRepository.listStationFacilities(
+          'station-sangnoksu',
+        )).singleWhere(
+          (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+        );
+
+    expect(failingElevator.status, 'NORMAL');
+    expect(failingElevator.needsAttention, isFalse);
+    expect(unknownElevator.status, 'NORMAL');
+    expect(unknownElevator.needsAttention, isFalse);
+  });
+
   test('존재하지 않는 역 상세 조회는 역 검색 예외를 던진다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);
@@ -1728,6 +1804,32 @@ Future<void> _insertFacilityStatusSnapshot(
       '$operationalStatus', $confidence, $observedAt, $expiresAtSql
     )
   ''');
+}
+
+class _FakeStationFacilityStatusRepository
+    implements StationFacilityStatusRepository {
+  _FakeStationFacilityStatusRepository(this.statuses);
+
+  final List<StationFacilityStatusInfo> statuses;
+  String? requestedStationId;
+
+  @override
+  Future<List<StationFacilityStatusInfo>> listStationFacilityStatuses(
+    String stationId,
+  ) async {
+    requestedStationId = stationId;
+    return statuses;
+  }
+}
+
+class _ThrowingStationFacilityStatusRepository
+    implements StationFacilityStatusRepository {
+  @override
+  Future<List<StationFacilityStatusInfo>> listStationFacilityStatuses(
+    String stationId,
+  ) async {
+    throw const StationFacilityStatusException('역 정보를 불러오지 못했어요.');
+  }
 }
 
 class _StationSqlRecordingInterceptor extends QueryInterceptor {
