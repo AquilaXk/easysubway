@@ -164,6 +164,9 @@ public class SecurityConfig {
 		"/api/v1/trains/stations",
 		"/api/v1/trains/search"
 	};
+	static final String[] PUBLIC_STATION_FACILITY_PATHS = {
+		"/api/v1/stations/*/facility-statuses"
+	};
 	static final String[] PUBLIC_ROOT_PATHS = {
 		"/",
 		"/index.html"
@@ -511,6 +514,8 @@ public class SecurityConfig {
 				).permitAll()
 				.requestMatchers(HttpMethod.GET, PUBLIC_TRAIN_PATHS).permitAll()
 				.requestMatchers(HttpMethod.HEAD, PUBLIC_TRAIN_PATHS).permitAll()
+				.requestMatchers(HttpMethod.GET, PUBLIC_STATION_FACILITY_PATHS).permitAll()
+				.requestMatchers(HttpMethod.HEAD, PUBLIC_STATION_FACILITY_PATHS).permitAll()
 				.requestMatchers(HttpMethod.GET, PUBLIC_ROOT_PATHS).permitAll()
 				.requestMatchers(PUBLIC_OPEN_PATHS).permitAll()
 				.requestMatchers(HttpMethod.GET, "/actuator/prometheus")

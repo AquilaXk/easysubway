@@ -50,6 +50,8 @@ import com.easysubway.transit.domain.RouteNode;
 import com.easysubway.transit.domain.RouteNodeNotFoundException;
 import com.easysubway.transit.domain.Station;
 import com.easysubway.transit.domain.StationExit;
+import com.easysubway.transit.domain.StationFacilityStatus;
+import com.easysubway.transit.domain.StationFacilityStatusOrigin;
 import com.easysubway.transit.domain.StationLayoutSource;
 import com.easysubway.transit.domain.StationLayoutSourceNotFoundException;
 import com.easysubway.transit.domain.StationLine;
@@ -326,12 +328,39 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 
 	@Override
 	public List<AccessibilityFacility> listStationFacilities(String stationId) {
+		return applyRealtimeOperationalStatuses(stationFacilities(stationId));
+	}
+
+	@Override
+	public List<StationFacilityStatus> listStationFacilityStatuses(String stationId) {
+		List<AccessibilityFacility> facilities = stationFacilities(stationId);
+		Map<String, FacilityOperationalState> realtimeStatuses = facilities.isEmpty()
+			? Map.of()
+			: loadRealtimeOperationalStatuses();
+		return facilities.stream()
+			.map(facility -> {
+				FacilityOperationalState realtimeState = realtimeStatuses.get(facility.id());
+				return realtimeState == null
+					? new StationFacilityStatus(
+						facility.id(),
+						facility.status(),
+						StationFacilityStatusOrigin.STATIC
+					)
+					: new StationFacilityStatus(
+						facility.id(),
+						toFacilityStatus(realtimeState),
+						StationFacilityStatusOrigin.REALTIME
+					);
+			})
+			.toList();
+	}
+
+	private List<AccessibilityFacility> stationFacilities(String stationId) {
 		loadActiveStation(stationId);
-		List<AccessibilityFacility> facilities = loadTransitMasterPort.loadAccessibilityFacilities()
+		return loadTransitMasterPort.loadAccessibilityFacilities()
 			.stream()
 			.filter(facility -> facility.stationId().equals(stationId))
 			.toList();
-		return applyRealtimeOperationalStatuses(facilities);
 	}
 
 	private List<AccessibilityFacility> applyRealtimeOperationalStatuses(List<AccessibilityFacility> facilities) {
@@ -353,6 +382,9 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 	}
 
 	private Map<String, FacilityOperationalState> loadRealtimeOperationalStatuses() {
+		if (facilityOperationalStatusStore == null) {
+			return Map.of();
+		}
 		List<FacilityOperationalStatus> statuses;
 		try {
 			statuses = facilityOperationalStatusStore.loadStatuses();

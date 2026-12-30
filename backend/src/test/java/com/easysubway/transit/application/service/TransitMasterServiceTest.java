@@ -2,6 +2,7 @@ package com.easysubway.transit.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +45,8 @@ import com.easysubway.transit.domain.RouteNodeNotFoundException;
 import com.easysubway.transit.domain.RouteNodeType;
 import com.easysubway.transit.domain.Station;
 import com.easysubway.transit.domain.StationExit;
+import com.easysubway.transit.domain.StationFacilityStatus;
+import com.easysubway.transit.domain.StationFacilityStatusOrigin;
 import com.easysubway.transit.domain.StationLine;
 import com.easysubway.transit.domain.StationLayoutSource;
 import com.easysubway.transit.domain.StationLayoutSourceNotFoundException;
@@ -319,6 +322,104 @@ class TransitMasterServiceTest {
 				AccessibilityFacilityStatus.NORMAL,
 				AccessibilityFacilityStatus.UNKNOWN
 			);
+	}
+
+	@Test
+	@DisplayName("역 시설 상태 목록은 실시간 관측 시설만 REALTIME 출처로 표시한다")
+	void listStationFacilityStatusesMarksOnlyRealtimeEntries() {
+		var repository = new InMemoryTransitMasterRepository();
+		var store = new FixedFacilityOperationalStatusStore(List.of(
+			new FacilityOperationalStatus(
+				"facility-sangnoksu-elevator-1",
+				FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED,
+				"2",
+				Instant.parse("2026-06-15T00:00:00Z"),
+				Instant.parse("2026-06-15T00:00:00Z")
+			)
+		));
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			store,
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var statuses = service.listStationFacilityStatuses("station-sangnoksu");
+
+		assertThat(statuses)
+			.extracting("facilityId", "status", "statusOrigin")
+			.containsExactly(
+				tuple(
+					"facility-sangnoksu-elevator-1",
+					AccessibilityFacilityStatus.BROKEN,
+					StationFacilityStatusOrigin.REALTIME
+				),
+				tuple(
+					"facility-sangnoksu-escalator-1",
+					AccessibilityFacilityStatus.NORMAL,
+					StationFacilityStatusOrigin.STATIC
+				),
+				tuple(
+					"facility-sangnoksu-accessible-toilet",
+					AccessibilityFacilityStatus.UNKNOWN,
+					StationFacilityStatusOrigin.STATIC
+				)
+			);
+	}
+
+	@Test
+	@DisplayName("역 시설 상태 목록은 실시간 저장소가 없거나 실패하면 정적 상태로 닫는다")
+	void listStationFacilityStatusesFallsBackToStaticStatus() {
+		var repository = new InMemoryTransitMasterRepository();
+		var withoutStore = TransitMasterTestFactory.create(repository, repository);
+		var failingStoreService = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(new IllegalStateException("query timeout")),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		assertThat(withoutStore.listStationFacilityStatuses("station-sangnoksu"))
+			.extracting(StationFacilityStatus::statusOrigin)
+			.containsOnly(StationFacilityStatusOrigin.STATIC);
+		assertThat(failingStoreService.listStationFacilityStatuses("station-sangnoksu"))
+			.extracting(StationFacilityStatus::statusOrigin)
+			.containsOnly(StationFacilityStatusOrigin.STATIC);
+	}
+
+	@Test
+	@DisplayName("역 시설 상태 목록은 만료된 실시간 상태를 적용하지 않는다")
+	void listStationFacilityStatusesIgnoresExpiredRealtimeStatus() {
+		var repository = new InMemoryTransitMasterRepository();
+		var store = new FixedFacilityOperationalStatusStore(List.of(
+			new FacilityOperationalStatus(
+				"facility-sangnoksu-elevator-1",
+				FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.ADMIN_VERIFIED,
+				null,
+				Instant.parse("2026-06-15T00:00:00Z"),
+				Instant.parse("2026-06-15T00:00:00Z"),
+				Instant.parse("2026-06-15T00:30:00Z")
+			)
+		));
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			store,
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		assertThat(service.listStationFacilityStatuses("station-sangnoksu"))
+			.extracting(StationFacilityStatus::statusOrigin)
+			.containsOnly(StationFacilityStatusOrigin.STATIC);
+	}
+
+	@Test
+	@DisplayName("역 시설 상태 목록은 없는 역이면 StationNotFoundException으로 닫는다")
+	void listStationFacilityStatusesRejectsUnknownStation() {
+		assertThatThrownBy(() -> service.listStationFacilityStatuses("missing"))
+			.isInstanceOf(StationNotFoundException.class);
 	}
 
 	@Test

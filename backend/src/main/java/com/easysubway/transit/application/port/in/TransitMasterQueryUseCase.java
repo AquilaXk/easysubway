@@ -6,6 +6,7 @@ import com.easysubway.transit.domain.RouteEdge;
 import com.easysubway.transit.domain.RouteNode;
 import com.easysubway.transit.domain.StationWithLines;
 import com.easysubway.transit.domain.StationExit;
+import com.easysubway.transit.domain.StationFacilityStatus;
 import com.easysubway.transit.domain.StationLayoutSource;
 import com.easysubway.transit.domain.SimplifiedStationLayout;
 import com.easysubway.transit.domain.SubwayLine;
@@ -36,6 +37,8 @@ public interface TransitMasterQueryUseCase {
 	List<StationExit> listStationExits(String stationId);
 
 	List<AccessibilityFacility> listStationFacilities(String stationId);
+
+	List<StationFacilityStatus> listStationFacilityStatuses(String stationId);
 
 	List<StationLayoutSource> listStationLayoutSources(String stationId);
 

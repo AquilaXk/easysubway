@@ -408,6 +408,13 @@ class SecurityConfigPathBoundaryTest extends SecurityPathBoundarySupport {
 			Case.of(ANONYMOUS, "POST", "/api/v1/trains/search", 403),
 			Case.of(ANONYMOUS, "GET", "/api/v1/trains/search/", 403),
 			Case.of(ANONYMOUS, "GET", "/api/v1/trains/Search", 403),
+			Case.of(ANONYMOUS, "GET", "/api/v1/stations/station-sangnoksu/facility-statuses", 200),
+			Case.of(ANONYMOUS, "HEAD", "/api/v1/stations/station-sangnoksu/facility-statuses", 200),
+			Case.of(ANONYMOUS, "POST", "/api/v1/stations/station-sangnoksu/facility-statuses", 403),
+			Case.of(ANONYMOUS, "GET", "/api/v1/stations/station-sangnoksu/facility-statuses/", 403),
+			Case.of(ANONYMOUS, "GET", "/api/v1/stations//facility-statuses", 400),
+			Case.of(ANONYMOUS, "GET", "/api/v1/stations/station-sangnoksu/facilities", 403),
+			Case.of(ANONYMOUS, "GET", "/api/v1/Stations/station-sangnoksu/facility-statuses", 403),
 			Case.of(ANONYMOUS, "GET", "/", 200),
 			Case.of(ANONYMOUS, "GET", "/index.html", 200),
 			Case.of(ANONYMOUS, "GET", "/Index.html", 403),
@@ -546,6 +553,8 @@ class SecurityConfigPathBoundaryTest extends SecurityPathBoundarySupport {
 		new PathGroup("REPORT_CHAIN_PATHS", null, SecurityConfig.REPORT_CHAIN_PATHS),
 		new PathGroup("PUBLIC_TRAIN_PATHS", "GET", SecurityConfig.PUBLIC_TRAIN_PATHS),
 		new PathGroup("PUBLIC_TRAIN_PATHS", "HEAD", SecurityConfig.PUBLIC_TRAIN_PATHS),
+		new PathGroup("PUBLIC_STATION_FACILITY_PATHS", "GET", SecurityConfig.PUBLIC_STATION_FACILITY_PATHS),
+		new PathGroup("PUBLIC_STATION_FACILITY_PATHS", "HEAD", SecurityConfig.PUBLIC_STATION_FACILITY_PATHS),
 		new PathGroup("PUBLIC_ROOT_PATHS", "GET", SecurityConfig.PUBLIC_ROOT_PATHS),
 		new PathGroup("PUBLIC_OPEN_PATHS", null, SecurityConfig.PUBLIC_OPEN_PATHS)
 	);

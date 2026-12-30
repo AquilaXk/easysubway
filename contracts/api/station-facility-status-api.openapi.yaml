@@ -1,0 +1,103 @@
+openapi: 3.0.3
+info:
+  title: EasySubway station facility status API
+  version: 1.0.0
+paths:
+  /api/v1/stations/{stationId}/facility-statuses:
+    get:
+      summary: List public facility statuses for a station
+      description: >-
+        Returns the effective status of each active station facility. Entries
+        whose status comes from a fresh realtime operational observation carry
+        statusOrigin REALTIME; entries without one keep the static master
+        status with statusOrigin STATIC. Expired or unavailable observations
+        fall back to the static status.
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Facility statuses for the station
+          headers:
+            Cache-Control:
+              description: Always no-store because realtime statuses are not cacheable.
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    required:
+                      - stationId
+                      - facilities
+                    properties:
+                      stationId:
+                        type: string
+                      facilities:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - facilityId
+                            - status
+                            - statusOrigin
+                          properties:
+                            facilityId:
+                              type: string
+                            status:
+                              type: string
+                              enum:
+                                - NORMAL
+                                - BROKEN
+                                - UNDER_CONSTRUCTION
+                                - CLOSED
+                                - UNKNOWN
+                                - USER_REPORTED
+                                - ADMIN_VERIFIED
+                            statusOrigin:
+                              type: string
+                              enum:
+                                - REALTIME
+                                - STATIC
+        "404":
+          description: The station does not exist or is not active
+          headers:
+            Cache-Control:
+              description: Error responses are not cacheable.
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - code
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  code:
+                    type: string
+                    example: RESOURCE_NOT_FOUND
+                  message:
+                    type: string
+                  correlationId:
+                    type: string

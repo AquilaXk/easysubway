@@ -90,7 +90,8 @@ class PublicOpenApiContractTest {
 		new SpecUnderTest("journey-v3.openapi.yaml", List.of("/api/v3/journeys/", "/api/v3/station-timetables/")),
 		new SpecUnderTest("realtime-api.openapi.yaml", List.of("/api/v1/realtime/")),
 		new SpecUnderTest("report-api.openapi.yaml", List.of("/api/v1/report-uploads", "/api/v1/reports")),
-		new SpecUnderTest("train-api.openapi.yaml", List.of("/api/v1/trains/"))
+		new SpecUnderTest("train-api.openapi.yaml", List.of("/api/v1/trains/")),
+		new SpecUnderTest("station-facility-status-api.openapi.yaml", List.of("/api/v1/stations/"))
 	);
 
 	/**
