@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 import {
   renderKustomize,
   scanGitopsTreeHygiene,
+  splitYamlDocuments,
   validateAllGitopsTargets,
+  validatePodVolumeDeclarations,
   validateRenderedOverlay,
 } from "./validate-gitops-manifests.mjs";
 
@@ -51,6 +53,78 @@ test("single-node and multi-node rendered overlays fail closed on plaintext secr
   const withClusterRole = `${validSingle}\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: excessive\n`;
   const rbacErrors = validateRenderedOverlay(withClusterRole, { overlayName: "fixture", mode: "single-node" });
   assert.ok(rbacErrors.some((e) => /cluster-scoped resource/.test(e)));
+});
+
+test("rendered pod volumes declare a single volume type, mounts resolve, and alertmanager mounts the receiver Secret", () => {
+  const validSingle = renderKustomize("infra/gitops/overlays/single-node", { repoRoot });
+  const alertmanagerDoc = splitYamlDocuments(validSingle).find(
+    (doc) => /^kind: Deployment$/m.test(doc) && /^  name: alertmanager$/m.test(doc),
+  );
+  assert.ok(alertmanagerDoc, "single-node overlay must render Deployment/alertmanager");
+  assert.match(
+    alertmanagerDoc,
+    /volumes:\n\s+- name: receiver-config\n\s+secret:\n\s+secretName: alertmanager-receiver-config/,
+  );
+  assert.match(alertmanagerDoc, /- mountPath: \/etc\/alertmanager\/config\n\s+name: receiver-config/);
+  assert.doesNotMatch(alertmanagerDoc, /\n\s+- name: config\n\s+(?:configMap|secret):/);
+
+  const dualVolumeDoc = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dual-volume
+  namespace: easysubway
+spec:
+  template:
+    spec:
+      containers:
+        - name: app
+          volumeMounts:
+            - mountPath: /etc/app
+              name: config
+      volumes:
+        - name: config
+          configMap:
+            name: legacy-config
+          secret:
+            secretName: receiver-config
+`;
+  const dualErrors = validatePodVolumeDeclarations(dualVolumeDoc, {
+    overlayName: "fixture",
+    kind: "Deployment",
+    name: "dual-volume",
+  });
+  assert.ok(dualErrors.some((e) => /declares multiple volume types: configMap, secret/.test(e)));
+
+  const danglingMountDoc = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dangling-mount
+  namespace: easysubway
+spec:
+  template:
+    spec:
+      containers:
+        - name: app
+          volumeMounts:
+            - mountPath: /etc/app
+              name: config
+      volumes:
+        - name: receiver-config
+          secret:
+            secretName: receiver-config
+`;
+  const danglingErrors = validatePodVolumeDeclarations(danglingMountDoc, {
+    overlayName: "fixture",
+    kind: "Deployment",
+    name: "dangling-mount",
+  });
+  assert.ok(danglingErrors.some((e) => /volumeMount references undefined volume config/.test(e)));
+
+  const overlayErrors = validateRenderedOverlay(`${validSingle}\n---\n${danglingMountDoc}`, {
+    overlayName: "fixture",
+    mode: "single-node",
+  });
+  assert.ok(overlayErrors.some((e) => /volumeMount references undefined volume config/.test(e)));
 });
 
 test("scanGitopsTreeHygiene rejects unencrypted tracked Secret YAML, remote kustomization URLs, and tracked Markdown", () => {

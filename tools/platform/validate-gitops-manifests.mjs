@@ -23,6 +23,8 @@ const PROTECTED_STATEFUL_PVCS = [
   "grafana-data",
 ];
 
+const POD_WORKLOAD_KINDS = new Set(["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"]);
+
 const EXPECTED_GENERATED_CONFIGMAP_PREFIXES = [
   "alertmanager-config-",
   "alertmanager-templates-",
@@ -73,6 +75,132 @@ export function extractDocHeader(doc) {
   return { apiVersion, kind, name, namespace, metaBlock };
 }
 
+function unquoteYamlScalar(raw) {
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+function collectListItemFields(doc, fieldName) {
+  const lines = doc.split("\n");
+  const itemLists = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const keyMatch = lines[i].match(/^(\s*)([A-Za-z0-9_.-]+):\s*$/);
+    if (!keyMatch || keyMatch[2] !== fieldName) continue;
+    const keyIndent = keyMatch[1].length;
+    const items = [];
+    let itemDashIndent = null;
+    let currentItem = null;
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const line = lines[j];
+      const trimmed = line.trim();
+      if (trimmed === "" || trimmed.startsWith("#")) continue;
+      const indent = line.length - line.trimStart().length;
+      const isDash = trimmed === "-" || trimmed.startsWith("- ");
+      if (indent < keyIndent) break;
+      if (indent === keyIndent && !isDash) break;
+      if (isDash && (itemDashIndent === null || indent === itemDashIndent)) {
+        if (itemDashIndent === null) itemDashIndent = indent;
+        currentItem = {};
+        items.push(currentItem);
+        const inline = trimmed.replace(/^-\s*/, "");
+        const inlineMatch = inline.match(/^([A-Za-z0-9_.-]+):\s*(.*)$/);
+        if (inlineMatch) currentItem[inlineMatch[1]] = unquoteYamlScalar(inlineMatch[2]);
+        continue;
+      }
+      if (currentItem && itemDashIndent !== null && indent === itemDashIndent + 2) {
+        const fieldMatch = trimmed.match(/^([A-Za-z0-9_.-]+):\s*(.*)$/);
+        if (fieldMatch) currentItem[fieldMatch[1]] = unquoteYamlScalar(fieldMatch[2]);
+      }
+    }
+    itemLists.push(items);
+  }
+  return itemLists;
+}
+
+function collectStatefulSetClaimTemplateNames(doc) {
+  const names = [];
+  const lines = doc.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const keyMatch = lines[i].match(/^(\s*)volumeClaimTemplates:\s*$/);
+    if (!keyMatch) continue;
+    const keyIndent = keyMatch[1].length;
+    let dashIndent = null;
+    let inMetadata = false;
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const line = lines[j];
+      const trimmed = line.trim();
+      if (trimmed === "" || trimmed.startsWith("#")) continue;
+      const indent = line.length - line.trimStart().length;
+      const isDash = trimmed === "-" || trimmed.startsWith("- ");
+      if (indent < keyIndent) break;
+      if (indent === keyIndent && !isDash) break;
+      if (isDash && (dashIndent === null || indent === dashIndent)) {
+        if (dashIndent === null) dashIndent = indent;
+        const inline = trimmed.replace(/^-\s*/, "");
+        inMetadata = /^metadata:\s*$/.test(inline);
+        continue;
+      }
+      if (dashIndent === null) continue;
+      if (indent === dashIndent + 2) {
+        inMetadata = /^metadata:\s*$/.test(trimmed);
+        continue;
+      }
+      if (inMetadata && indent === dashIndent + 4) {
+        const nameMatch = trimmed.match(/^name:\s*(.+)$/);
+        if (nameMatch) names.push(unquoteYamlScalar(nameMatch[1]));
+      }
+    }
+  }
+  return names;
+}
+
+// Rejects rendered pod templates that Kubernetes would refuse at apply time: a volume with
+// zero or multiple volume types (e.g. a ConfigMap->Secret patch that leaves both keys) or a
+// volumeMount whose name does not resolve to a declared volume.
+export function validatePodVolumeDeclarations(doc, { overlayName, kind, name }) {
+  const errors = [];
+  const volumeLists = collectListItemFields(doc, "volumes");
+  const mountLists = collectListItemFields(doc, "volumeMounts");
+  const volumeNames = new Set(kind === "StatefulSet" ? collectStatefulSetClaimTemplateNames(doc) : []);
+
+  for (const volumes of volumeLists) {
+    for (const volume of volumes) {
+      const volumeName = volume.name ?? "";
+      const declaredTypes = Object.keys(volume).filter((key) => key !== "name");
+      if (!volumeName) {
+        errors.push(`${overlayName}: ${kind}/${name} declares a volume without metadata.name`);
+      } else if (volumeNames.has(volumeName)) {
+        errors.push(`${overlayName}: ${kind}/${name} declares duplicate volume name ${volumeName}`);
+      }
+      if (volumeName) volumeNames.add(volumeName);
+      if (declaredTypes.length === 0) {
+        errors.push(`${overlayName}: ${kind}/${name} volume ${volumeName || "<unnamed>"} declares no volume type`);
+      } else if (declaredTypes.length > 1) {
+        errors.push(
+          `${overlayName}: ${kind}/${name} volume ${volumeName || "<unnamed>"} declares multiple volume types: ${declaredTypes.join(", ")}`,
+        );
+      }
+    }
+  }
+
+  for (const mounts of mountLists) {
+    for (const mount of mounts) {
+      const mountName = mount.name ?? "";
+      if (mountName && !volumeNames.has(mountName)) {
+        errors.push(`${overlayName}: ${kind}/${name} volumeMount references undefined volume ${mountName}`);
+      }
+    }
+  }
+
+  return errors;
+}
+
 export function validateRenderedOverlay(yamlText, { overlayName, mode = "single-node" }) {
   const errors = [];
   const docs = splitYamlDocuments(yamlText);
@@ -112,6 +240,10 @@ export function validateRenderedOverlay(yamlText, { overlayName, mode = "single-
       errors.push(`${overlayName}: duplicate resource ID ${resourceId}`);
     }
     seenIds.add(resourceId);
+
+    if (POD_WORKLOAD_KINDS.has(kind)) {
+      errors.push(...validatePodVolumeDeclarations(doc, { overlayName, kind, name }));
+    }
 
     if (kind === "Secret" && !/^sops:/m.test(doc)) {
       errors.push(`${overlayName}: plaintext Secret ${namespace}/${name} is forbidden (missing sops encryption metadata)`);
@@ -326,8 +458,20 @@ export function validateAllGitopsTargets({ repoRoot = DEFAULT_REPO_ROOT, kubectl
 
   // Legacy push-deploy index must continue to render cleanly.
   const legacyRendered = renderKustomize("infra/homeserver/k3s", { repoRoot, kubectlBin });
-  if (splitYamlDocuments(legacyRendered).length < 50) {
+  const legacyDocs = splitYamlDocuments(legacyRendered);
+  if (legacyDocs.length < 50) {
     errors.push("infra/homeserver/k3s: rendered fewer Kubernetes resources than expected");
+  }
+  for (const doc of legacyDocs) {
+    const hdr = extractDocHeader(doc);
+    if (!POD_WORKLOAD_KINDS.has(hdr.kind) || !hdr.name) continue;
+    errors.push(
+      ...validatePodVolumeDeclarations(doc, {
+        overlayName: "infra/homeserver/k3s",
+        kind: hdr.kind,
+        name: hdr.name,
+      }),
+    );
   }
 
   const baseRendered = renderKustomize("infra/gitops/base", { repoRoot, kubectlBin });

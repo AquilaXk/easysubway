@@ -3,6 +3,14 @@ kind: Component
 
 # Optional component: mount Alertmanager config from age-encrypted Secret
 # (alertmanager-receiver-config) instead of the fallback null-receiver ConfigMap.
+#
+# The volume uses a distinct name (receiver-config) instead of the legacy ConfigMap
+# volume name (config). PodSpec.volumes is a server-side-apply map list keyed by name:
+# when the live Deployment was last applied with client-side kubectl apply, keeping
+# the same key leaves the old configMap field owned by kubectl-client-side-apply,
+# merging into a volume with both configMap and secret and failing Flux dry-run.
+# Renaming the key lets the first Flux apply adopt the object; Flux then consolidates
+# managedFields ownership and removes the stale legacy volume on the same apply.
 patches:
   - target:
       group: apps
@@ -14,6 +22,9 @@ patches:
       - op: replace
         path: /spec/template/spec/volumes/0
         value:
-          name: config
+          name: receiver-config
           secret:
             secretName: alertmanager-receiver-config
+      - op: replace
+        path: /spec/template/spec/containers/0/volumeMounts/0/name
+        value: receiver-config
