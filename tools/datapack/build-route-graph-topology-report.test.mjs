@@ -497,6 +497,28 @@ test("route graph topology report CLI writes artifact json", async (context) => 
   assert.equal(report.summary.nonAdjacentExpressRideViolationCount, 0);
   assert.equal(report.summary.rideSpeedViolationCount, 0);
   assert.equal(report.summary.unreachableDirectedPairCount, 0);
+
+  // 홈 오브젝트 스토리지 URL은 content-addressed 파일 이름으로 배포되므로 staged 파일도 같은 이름에서 찾는다.
+  const compressedSha256 = sha256(gzipBytes);
+  const contentAddressedName = `capital-v1-${compressedSha256.slice(0, 16)}.sqlite.gz`;
+  await writeFile(path.join(dir, "catalog", contentAddressedName), gzipBytes);
+  const contentAddressedManifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  contentAddressedManifest.packs[0].url = `https://datapack.aquilaxk.site/catalog/${contentAddressedName}`;
+  contentAddressedManifest.packs[0].sha256 = compressedSha256;
+  await writeFile(manifestPath, `${JSON.stringify(contentAddressedManifest)}\n`);
+  const contentAddressedOutput = path.join(dir, "route-graph-topology-report-content-addressed.json");
+  await main([
+    "--manifest",
+    manifestPath,
+    "--root",
+    dir,
+    "--build-spec",
+    buildSpecPath,
+    "--output",
+    contentAddressedOutput,
+  ], { repositoryRoot: root });
+  const contentAddressedReport = JSON.parse(await readFile(contentAddressedOutput, "utf8"));
+  assert.equal(contentAddressedReport.summary.packCount, 1);
 });
 
 test("route graph topology report는 candidate build spec의 일치하는 pack bytes와 ITX 위상을 검증한다", async (context) => {

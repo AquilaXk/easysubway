@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
+import { stagedPackPath } from "./lib/manifest-validation.mjs";
 
 import { deriveTopology } from "./apply-itx-topology-to-bundled-pack.mjs";
 import { validateTrackedItxTopologyEvidence } from "./build-datapack.mjs";
@@ -451,7 +452,7 @@ function speed(distanceMeters, durationSeconds) {
 
 function localPackPathForUrl(root, pack) {
   if (/^https:\/\//.test(pack.url)) {
-    return path.join(root, "catalog", `${pack.id}-v${pack.version}.sqlite.gz`);
+    return path.join(root, stagedPackPath(pack));
   }
   return path.join(root, pack.url);
 }
