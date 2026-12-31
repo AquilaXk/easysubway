@@ -19,6 +19,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -194,6 +195,38 @@ class FacilityOperationalStatusAdminServiceTest {
 		assertThat(alerts).containsExactly(
 			new FacilityStatusChangedAlertCommand(EXIT_1, AccessibilityFacilityStatus.BROKEN)
 		);
+	}
+
+	@Test
+	@DisplayName("모든 운영 상태 전이에서 새 상태에 대응하는 알림 상태로 알린다")
+	void alertsWithMappedStatusForEveryStateTransition() {
+		Map<FacilityOperationalState, AccessibilityFacilityStatus> expectedAlerts = Map.of(
+			FacilityOperationalState.OPERATING, AccessibilityFacilityStatus.NORMAL,
+			FacilityOperationalState.OUT_OF_SERVICE, AccessibilityFacilityStatus.BROKEN
+		);
+		assertThat(expectedAlerts.keySet())
+			.containsExactlyInAnyOrder(FacilityOperationalState.values());
+
+		for (FacilityOperationalState previous : FacilityOperationalState.values()) {
+			for (FacilityOperationalState next : FacilityOperationalState.values()) {
+				if (previous == next) {
+					continue;
+				}
+				var alerts = new ArrayList<FacilityStatusChangedAlertCommand>();
+				store.result = new FacilityOperationalStatusStore.AdminVerifiedResult(
+					true, Optional.of(previous), Optional.empty()
+				);
+				var alertingService = new FacilityOperationalStatusAdminService(
+					store, () -> catalog, alerts::add, Clock.fixed(NOW, ZoneOffset.UTC)
+				);
+
+				alertingService.recordAdminVerified(EXIT_1, next);
+
+				assertThat(alerts).containsExactly(
+					new FacilityStatusChangedAlertCommand(EXIT_1, expectedAlerts.get(next))
+				);
+			}
+		}
 	}
 
 	@Test
