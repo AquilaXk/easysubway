@@ -147,6 +147,34 @@
           "This release does not include Play Store upload or testing rollout, and iOS physical-device attestation plus TalkBack and home widget checks remain ongoing."
         ]
       }
+    },
+    "1.2.2": {
+      "ko": {
+        "summary": "쉬운 지하철 1.2.2 업데이트에서는 실시간 시설 상태와 엘리베이터 운행 중단을 반영한 경로 안내, 역 시간표·시설 화면 정비, 다국어 표시와 화면 활자 체계를 개선했습니다.",
+        "changes": [
+          "경로 검색에 제외 노선과 운임 선호 설정을 넣었습니다. 실제 환승 도보 시간과 긴 환승 안내, 막차 임박 경고도 반영했습니다.",
+          "엘리베이터 운행 중단이 있는 환승역은 경로 안내에서 알려 줍니다. 운행 중단 엘리베이터가 필요한 환승은 경로에서 막습니다.",
+          "역사 시설 정보에 실시간 시설 상태를 표시합니다. 즐겨찾기한 시설의 운행 중단이 확인되면 알림을 보냅니다.",
+          "역 시간표 화면 구성을 정리하고 방향·행선지 이름과 긴 방향 라벨을 지원 언어로 표시합니다. 역사 시설 설명의 단어 띄어쓰기도 바로잡았습니다.",
+          "홈 위젯이 만료되거나 손상된 데이터를 표시하지 않도록 바꿨습니다. 홈 노선도 하단 안전영역과 실시간 열차 표시, 새 앱 로고도 반영했습니다.",
+          "화면 전체 글자 크기를 공통 계층으로 통일했습니다. 지역명·역명·노선 배지를 지원 언어로 표시합니다.",
+          "광주·대전 시간표와 전국 역사 시설·서울 접근성 데이터를 최신 데이터팩으로 갱신했습니다.",
+          "이번 릴리즈에는 Play 스토어 업로드를 포함하지 않습니다. 실기기 TalkBack·위젯·딥링크 수동 점검은 계속 진행합니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.2.2 improves route guidance with live facility status and elevator outage handling, refines station timetable and facility screens, and adds localized labels and a shared typography scale.",
+        "changes": [
+          "Adds excluded-line and fare preference controls to route search, and reflects measured transfer walking times, long-transfer notices, and late-night last-train warnings.",
+          "Warns about elevator outages at transfer stations in route guidance and blocks transfers that require an out-of-service elevator.",
+          "Shows live facility status in station facility information and sends alerts when an admin-verified outage is recorded for a favorited facility.",
+          "Aligns the station timetable layout and shows direction and destination names with long direction labels in supported languages, and fixes word spacing in station facility descriptions.",
+          "Stops the home widget from showing expired or corrupt data, and updates the home route map bottom safe area, real-time train display, and the new app logo.",
+          "Converges screen typography onto a shared hierarchy scale and localizes region names, station names, and line badges.",
+          "Refreshes Gwangju and Daejeon timetables, nationwide station facility data, and Seoul accessibility data with the latest data pack.",
+          "This release does not include Play Store upload, and physical-device TalkBack, home widget, and deep-link checks remain ongoing."
+        ]
+      }
     }
   }
 }
