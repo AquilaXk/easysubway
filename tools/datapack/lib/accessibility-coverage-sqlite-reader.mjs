@@ -70,6 +70,9 @@ function readAccessibilityArtifact(sqlitePath, artifactId, sqliteSha256) {
           return aliases;
         }, new Map())
       : new Map();
+    const stationSubNameColumn = tableHasColumns(database, "stations", ["name_sub"])
+      ? "stations.name_sub AS station_sub_name"
+      : "NULL AS station_sub_name";
     const stationLines = ["operators", "lines", "station_lines", "stations"].every((table) => tableExists(database, table))
       && tableHasColumns(database, "operators", ["id", "name_ko"])
       && tableHasColumns(database, "lines", ["id", "operator_id", "name_ko"])
@@ -77,7 +80,7 @@ function readAccessibilityArtifact(sqlitePath, artifactId, sqliteSha256) {
       && tableHasColumns(database, "stations", ["id", "name_ko", "region"])
       ? database.prepare(`
           SELECT station_lines.station_id AS station_id, stations.name_ko AS station_name,
-                 stations.region AS region_id,
+                 ${stationSubNameColumn}, stations.region AS region_id,
                  station_lines.line_id AS line_id, lines.name_ko AS line_name,
                  operators.id AS operator_id, operators.name_ko AS operator_name
           FROM station_lines
@@ -88,6 +91,7 @@ function readAccessibilityArtifact(sqlitePath, artifactId, sqliteSha256) {
         `).all().map((row) => ({
           stationId: row.station_id,
           stationName: row.station_name,
+          stationSubName: row.station_sub_name ?? "",
           stationAliases: stationAliases.get(row.station_id) ?? [],
           regionId: COVERAGE_REGION_IDS[row.region_id],
           lineId: row.line_id,

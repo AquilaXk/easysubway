@@ -499,8 +499,20 @@ function parseMolitOperator(value) {
   return { code: match[1], name: match[2].trim() };
 }
 
-export async function loadAccessibilityAdmissionSnapshots({ sources, referencedSourceIds, repositoryRoot }) {
-  return Promise.all(sources.filter(({ id }) => referencedSourceIds.has(id)).map(async (source) => {
+const SNAPSHOT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/u;
+
+function snapshotIdentity(snapshot) {
+  // 지역 원천 snapshot 파일에는 id가 없다. 등록 도구와 같은 규칙(내용 hash + 관측일)으로 유도해야
+  // inventory·policy의 snapshot id가 이 파일 내용에 결속된다.
+  return snapshot.snapshotId ?? (REGIONAL_ACCESSIBILITY_SNAPSHOTS.has(snapshot.artifactKind)
+    ? `${snapshot.sourceId}-${digest(JSON.stringify(snapshot))}-${compactSeoulDate(snapshot.capturedAt)}`
+    : undefined);
+}
+
+export async function loadAccessibilityAdmissionSnapshots({
+  sources, referencedSourceIds, repositoryRoot, referencedSnapshots = [],
+}) {
+  const loaded = await Promise.all(sources.filter(({ id }) => referencedSourceIds.has(id)).map(async (source) => {
     const reference = source.accessibilityAdmissionEvidence?.snapshotPath
       ? source.accessibilityAdmissionEvidence
       : source.registrationEvidence?.snapshotId && source.registrationEvidence?.snapshotFileSha256
@@ -513,11 +525,8 @@ export async function loadAccessibilityAdmissionSnapshots({ sources, referencedS
     if (!reference) return { sourceId: source.id };
     const bytes = await readFile(path.resolve(repositoryRoot, reference.snapshotPath));
     const snapshot = JSON.parse(bytes);
-    // 지역 원천 snapshot 파일에는 id가 없다. 등록 도구와 같은 규칙(내용 hash + 관측일)으로 유도해야
-    // inventory·policy의 snapshot id가 이 파일 내용에 결속된다.
-    const regionalSnapshotId = snapshot.snapshotId === undefined
-      && REGIONAL_ACCESSIBILITY_SNAPSHOTS.has(snapshot.artifactKind)
-      ? `${snapshot.sourceId}-${digest(JSON.stringify(snapshot))}-${compactSeoulDate(snapshot.capturedAt)}`
+    const regionalSnapshotId = snapshot.snapshotId === undefined && REGIONAL_ACCESSIBILITY_SNAPSHOTS.has(snapshot.artifactKind)
+      ? snapshotIdentity(snapshot)
       : undefined;
     return {
       ...snapshot,
@@ -527,6 +536,39 @@ export async function loadAccessibilityAdmissionSnapshots({ sources, referencedS
       snapshotFileSha256: digest(bytes),
     };
   }));
+  const byIdentity = new Map(loaded.filter(({ snapshotId }) => snapshotId)
+    .map((snapshot) => [`${snapshot.sourceId}\0${snapshot.snapshotId}`, snapshot]));
+  const sourceIds = new Set(sources.map(({ id }) => id));
+  // 팩의 claim이 현재 승인 head가 아닌 잠긴 과거 snapshot을 인용할 수 있다(서울 승강기 이전 probe 행 등).
+  // 그 파일은 같은 source의 저장소 snapshot 경로에만 있고, 파일 내용의 snapshotId가 claim과 정확히 같을 때만 쓴다.
+  for (const { sourceId, snapshotId } of referencedSnapshots) {
+    const key = `${sourceId}\0${snapshotId}`;
+    if (byIdentity.has(key) || !sourceIds.has(sourceId) || !SNAPSHOT_ID_PATTERN.test(snapshotId ?? "")) continue;
+    const relative = `tools/datapack/sources/${snapshotId}.json`;
+    let bytes;
+    try {
+      bytes = await readFile(path.resolve(repositoryRoot, relative));
+    } catch (error) {
+      if (error?.code === "ENOENT") continue;
+      throw error;
+    }
+    const snapshot = JSON.parse(bytes);
+    if (snapshot.sourceId !== sourceId) continue;
+    const regionalSnapshotId = snapshot.snapshotId === undefined && REGIONAL_ACCESSIBILITY_SNAPSHOTS.has(snapshot.artifactKind)
+      ? snapshotIdentity(snapshot)
+      : undefined;
+    if ((snapshot.snapshotId ?? regionalSnapshotId) !== snapshotId) continue;
+    const entry = {
+      ...snapshot,
+      ...(regionalSnapshotId ? { snapshotId: regionalSnapshotId } : {}),
+      sourceId: snapshot.sourceId,
+      snapshotPath: relative,
+      snapshotFileSha256: digest(bytes),
+    };
+    byIdentity.set(key, entry);
+    loaded.push(entry);
+  }
+  return loaded;
 }
 
 export async function loadMolitTransferSnapshot({
@@ -643,9 +685,13 @@ async function main(argv) {
   const referencedSourceIds = new Set(
     artifacts.flatMap(({ claims }) => claims).map(({ sourceId }) => sourceId).filter(Boolean),
   );
+  const referencedSnapshots = [...new Map(artifacts.flatMap(({ claims }) => claims ?? [])
+    .filter(({ sourceId, sourceSnapshotId }) => sourceId && sourceSnapshotId)
+    .map(({ sourceId, sourceSnapshotId }) => [`${sourceId}\0${sourceSnapshotId}`, { sourceId, snapshotId: sourceSnapshotId }])).values()];
   const snapshots = await loadAccessibilityAdmissionSnapshots({
     sources: inventory.sources,
     referencedSourceIds,
+    referencedSnapshots,
     repositoryRoot: path.resolve(path.dirname(args.inventory), "../.."),
   });
   let molitTransferSnapshot;

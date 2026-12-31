@@ -1937,3 +1937,134 @@ test("대전(DJ/1, 22역)·광주(GJ/1, 20역) KRIC WHEELCHAIR_LIFT 존재(중�
     `manifest-nationwide:${djQuery.stationId}|${djQuery.lineId}|WHEELCHAIR_LIFT|STATION_FACILITY_EVIDENCE:CLAIM_SNAPSHOT_BINDING_MISMATCH`,
   ]);
 });
+
+test("부산 공식 화장실 행은 toilet_gubun을 포함한 원문 해시로만 결속된다", () => {
+  const input = regionalBusanInput();
+  const snapshot = input.snapshots[0];
+  const row = snapshot.rows[0];
+  const toiletHash = (gubun) => hash(JSON.stringify({
+    stationCode: row.stationCode, lineId: row.lineId, type: "TOILET", count: row.toilet, toilet_gubun: gubun,
+  }));
+  input.artifacts[0].claims.push({
+    stationId: "station-busan-100", stationName: "동매", lineId: row.lineId, facilityType: "TOILET",
+    domain: "STATION_FACILITY_EVIDENCE", evidenceKind: "EXISTS", sourceId: snapshot.sourceId,
+    sourceSnapshotId: snapshot.snapshotId, providerRecordHash: toiletHash("분리"), evidenceHash: snapshot.rowsSha256,
+  });
+  assert.equal(buildAccessibilitySourceCoverageReport(input).decision, "GO");
+
+  const tampered = structuredClone(input);
+  tampered.artifacts[0].claims.at(-1).providerRecordHash = toiletHash("공용");
+  assert.equal(buildAccessibilitySourceCoverageReport(tampered).decision, "NO_GO");
+});
+
+test("대구 장애인화장실 행은 보존 원문 CSV의 count로만 결속된다", () => {
+  const daeguLineId = "line-5b8d9b05e7e6";
+  const rawCsv = Buffer.from("호선,역명,장애인화장실(개소)\n1,역,2\n");
+  const rows = [{ stationCode: "100", stationName: "역", lineId: daeguLineId, wheelchair_lift: 0, elevator: 4, escalator: 16 }];
+  const toiletHash = (count) => hash(JSON.stringify({
+    stationCode: "100", lineId: daeguLineId, type: "ACCESSIBLE_TOILET", count,
+  }));
+  const input = regionalSourceInput({
+    region: "daegu",
+    snapshotFields: {
+      rawSha256: hashBytes(rawCsv),
+      rawSources: [{ datasetId: "15149872", rawSha256: hashBytes(rawCsv), bytesBase64: rawCsv.toString("base64") }],
+    },
+    rows,
+    claims: ({ sourceId, snapshotId, rowsSha256 }) => [{
+      stationId: "station-daegu-100", stationName: "역", lineId: daeguLineId, facilityType: "ACCESSIBLE_TOILET",
+      domain: "STATION_FACILITY_EVIDENCE", evidenceKind: "EXISTS", sourceId, sourceSnapshotId: snapshotId,
+      providerRecordHash: toiletHash(2), evidenceHash: rowsSha256,
+    }],
+  });
+  assert.equal(buildAccessibilitySourceCoverageReport(input).decision, "GO");
+
+  const tampered = structuredClone(input);
+  tampered.artifacts[0].claims[0].providerRecordHash = toiletHash(3);
+  assert.equal(buildAccessibilitySourceCoverageReport(tampered).decision, "NO_GO");
+  const noRawSource = structuredClone(input);
+  delete noRawSource.snapshots[0].rawSources;
+  assert.equal(buildAccessibilitySourceCoverageReport(noRawSource).decision, "NO_GO");
+});
+
+test("서울 승강기 행은 부제 역명·노선 이름으로 stationId를 찾고 설치 위치 해시로 결속된다", () => {
+  const input = validInput();
+  input.artifacts = [input.artifacts[0]];
+  const sourceId = "seoul-metro-accessibility";
+  const snapshotId = "seoul-metro-accessibility-20260728";
+  Object.assign(input.inventory.sources[0], { id: sourceId });
+  Object.assign(input.inventory.sources[0].accessibilityAdmissionEvidence, { snapshotId });
+  Object.assign(input.snapshots[0], {
+    artifactKind: "seoul-accessibility-snapshot",
+    sourceId,
+    snapshotId,
+    stations: [
+      { stationName: "이수", lineName: "7호선", facilities: [{ pathDescription: "B" }, { pathDescription: "A" }] },
+      { stationName: "총신대입구", lineName: "4호선", facilities: [{ pathDescription: "C" }] },
+    ],
+  });
+  delete input.snapshots[0].claimBindings;
+  input.sourceSnapshotPolicies[0].sourceId = sourceId;
+  input.sourceSnapshotPolicies[0].snapshotId = snapshotId;
+  const stationLine = (lineId, lineName) => ({
+    stationId: "station-chongshin", stationName: "총신대입구", stationSubName: "이수", stationAliases: [],
+    regionId: "capital", lineId, lineName, operatorId: "seoul-metro", operatorName: "서울교통공사",
+  });
+  input.artifacts[0].stationLines = [stationLine("line-7", "수도권 7호선"), stationLine("seoul-4", "수도권 4호선")];
+  const providerHash = hash(JSON.stringify({ lineName: "7호선", stationName: "이수", pathDescription: "A", ordinal: 1 }));
+  const evidenceHash = hash(JSON.stringify({ snapshotId, stationId: "station-chongshin", lineId: "line-7", providerRecordHash: providerHash }));
+  input.artifacts[0].claims = [
+    {
+      stationId: "station-chongshin", stationName: "총신대입구", lineId: "", facilityType: "ELEVATOR", domain: "FACILITY",
+      evidenceKind: "EXISTS", sourceId, sourceSnapshotId: snapshotId, providerRecordHash: providerHash, evidenceHash,
+    },
+    {
+      stationId: "station-chongshin", stationName: "총신대입구", lineId: "line-7", facilityType: "ELEVATOR",
+      domain: "STATION_FACILITY_EVIDENCE", evidenceKind: "EXISTS", sourceId, sourceSnapshotId: snapshotId,
+      providerRecordHash: providerHash, evidenceHash,
+    },
+  ];
+  assert.equal(buildAccessibilitySourceCoverageReport(input).decision, "GO");
+
+  const wrongLine = structuredClone(input);
+  wrongLine.artifacts[0].claims[1].evidenceHash = hash(JSON.stringify({
+    snapshotId, stationId: "station-chongshin", lineId: "seoul-4", providerRecordHash: providerHash,
+  }));
+  assert.equal(buildAccessibilitySourceCoverageReport(wrongLine).decision, "NO_GO");
+});
+
+test("과거 snapshot을 인용한 claim은 referencedSnapshots로만 잠긴 파일에서 불러온다", async (t) => {
+  const repositoryRoot = await createTempDirectory(t, "easysubway-historical-snapshots-");
+  const sourceId = "seoul-metro-accessibility";
+  const currentId = "seoul-metro-accessibility-current";
+  const historicalId = "seoul-metro-accessibility-old";
+  const forgedId = "seoul-metro-accessibility-forged";
+  await mkdir(path.join(repositoryRoot, "tools/datapack/sources"), { recursive: true });
+  const writeSnapshot = (snapshotId, fileSnapshotId = snapshotId) => writeFile(
+    path.join(repositoryRoot, "tools/datapack/sources", `${snapshotId}.json`),
+    JSON.stringify({ schemaVersion: 1, artifactKind: "seoul-accessibility-snapshot", sourceId, snapshotId: fileSnapshotId, stations: [] }),
+  );
+  await Promise.all([writeSnapshot(currentId), writeSnapshot(historicalId), writeSnapshot(forgedId, currentId)]);
+  const sources = [{
+    id: sourceId,
+    accessibilityAdmissionEvidence: { snapshotId: currentId, snapshotPath: `tools/datapack/sources/${currentId}.json` },
+  }];
+  const current = await loadAccessibilityAdmissionSnapshots({
+    sources, referencedSourceIds: new Set([sourceId]), repositoryRoot,
+  });
+  assert.deepEqual(current.map(({ snapshotId }) => snapshotId), [currentId]);
+  const loaded = await loadAccessibilityAdmissionSnapshots({
+    sources,
+    referencedSourceIds: new Set([sourceId]),
+    referencedSnapshots: [{ sourceId, snapshotId: historicalId }, { sourceId, snapshotId: forgedId }],
+    repositoryRoot,
+  });
+  assert.deepEqual(loaded.map(({ snapshotId }) => snapshotId).sort(), [currentId, historicalId].sort());
+  const foreign = await loadAccessibilityAdmissionSnapshots({
+    sources,
+    referencedSourceIds: new Set([sourceId]),
+    referencedSnapshots: [{ sourceId: "other-source", snapshotId: historicalId }],
+    repositoryRoot,
+  });
+  assert.deepEqual(foreign.map(({ snapshotId }) => snapshotId), [currentId]);
+});

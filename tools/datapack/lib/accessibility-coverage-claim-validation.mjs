@@ -1,5 +1,7 @@
 import { sha256 as digest } from "../../lib/hash.mjs";
+import { codepointCompare } from "../../lib/codepoint-compare.mjs";
 import { observedBusanAccessibilityRows } from "../collect-busan-accessibility.mjs";
+import { observedDaeguAccessibleToiletRows } from "../collect-daegu-accessibility.mjs";
 import {
   KRIC_PRESENT_RESULT_CODE,
   kricFacilityStatusState,
@@ -21,14 +23,20 @@ export const ABSENCE_EVIDENCE_MODES = new Set([
 export const REGIONAL_ACCESSIBILITY_SNAPSHOTS = new Map([
   ["busan-accessibility-snapshot", {
     sourceId: "busan-transportation-accessibility",
-    facilityTypes: { ELEVATOR: ["el_i", "el_o"], ESCALATOR: ["es"], WHEELCHAIR_LIFT: ["wl_i", "wl_o"] },
+    facilityTypes: { ELEVATOR: ["el_i", "el_o"], ESCALATOR: ["es"], WHEELCHAIR_LIFT: ["wl_i", "wl_o"], TOILET: ["toilet"] },
     recordFields: ["wl_i", "wl_o", "el_i", "el_o", "es"],
+    // 편의시설 전용 행은 공식 원문의 별도 열(toilet_gubun)을 같은 규칙으로 해시한다.
+    typeHashSpec: { TOILET: { fields: ["toilet_gubun"], source: "observed" } },
     absenceEvidenceMode: "EXPLICIT_ZERO",
   }],
   ["daegu-accessibility-snapshot", {
     sourceId: "daegu-transportation-accessibility",
-    facilityTypes: { ELEVATOR: ["elevator"], ESCALATOR: ["escalator"], WHEELCHAIR_LIFT: ["wheelchair_lift"] },
+    facilityTypes: {
+      ELEVATOR: ["elevator"], ESCALATOR: ["escalator"], WHEELCHAIR_LIFT: ["wheelchair_lift"], ACCESSIBLE_TOILET: ["accessible_toilet"],
+    },
     recordFields: ["elevator", "escalator", "wheelchair_lift"],
+    // 장애인화장실은 보존 원문 CSV에서 재파싱한 count만 해시에 넣는다.
+    typeHashSpec: { ACCESSIBLE_TOILET: { fields: [], source: "row" } },
     absenceEvidenceMode: "EXPLICIT_ZERO",
   }],
   ["daejeon-accessibility-snapshot", {
@@ -210,7 +218,7 @@ function claimMatchesSnapshot(snapshot, claim, stationLines) {
     ].every((field) => binding[field] === claim[field]));
   }
   if (snapshot.artifactKind === "kric-accessibility-snapshot") return kricClaimMatchesSnapshot(snapshot, claim, stationLines);
-  if (snapshot.artifactKind === "seoul-accessibility-snapshot") return seoulClaimMatchesSnapshot(snapshot, claim);
+  if (snapshot.artifactKind === "seoul-accessibility-snapshot") return seoulClaimMatchesSnapshot(snapshot, claim, stationLines);
   return false;
 }
 
@@ -230,34 +238,105 @@ function kricClaimMatchesSnapshot(snapshot, claim, stationLines) {
   });
 }
 
-function seoulClaimMatchesSnapshot(snapshot, claim) {
-  const lineNumber = String(claim.lineId ?? "").match(/(\d+)$/)?.[1];
-  const lineName = lineNumber ? `${lineNumber}호선` : null;
-  const matchingStations = lineName && claim.stationName
+// 서울교통공사 승강기 행은 역 객체가 아니라 설치 위치(pathDescription)별 해시로 결속한다(후보 생성과 같은 정렬·서수 규칙).
+function seoulElevatorProviderRecordHashes(station) {
+  const sorted = (Array.isArray(station.facilities) ? station.facilities : [])
+    .map((item) => ({ pathDescription: String(item?.pathDescription ?? "").trim() }))
+    .sort((left, right) => codepointCompare(left.pathDescription, right.pathDescription));
+  const ordinals = new Map();
+  return sorted.map(({ pathDescription }) => {
+    const ordinal = (ordinals.get(pathDescription) ?? 0) + 1;
+    ordinals.set(pathDescription, ordinal);
+    return digest(JSON.stringify({
+      lineName: station.lineName,
+      stationName: station.stationName,
+      pathDescription,
+      ordinal,
+    }));
+  });
+}
+
+// 서울 노선 id는 seoul-4처럼 숫자로 끝나기도 하고 line-<해시>처럼 해시 끝자리가 숫자일 수도 있다.
+// 후보 생성은 노선 이름(4호선 등)으로 snapshot을 조인하므로, 팩의 stationLines에서 같은 노선 이름을 먼저 읽는다.
+function seoulLineNameForClaim(claim, stationLines) {
+  const fromPack = (stationLines ?? []).find((row) => row.lineId === claim.lineId)?.lineName?.match(/(\d+)호선/u)?.[0];
+  if (fromPack) return fromPack;
+  const lineNumber = String(claim.lineId ?? "").match(/^(?:seoul-)?(\d+)$/u)?.[1];
+  return lineNumber ? `${lineNumber}호선` : null;
+}
+
+// 후보 생성은 (stationId, lineId)마다 nameKo·name_sub로 snapshot 역을 찾는다.
+// FACILITY 행은 lineId를 비워 두므로 stationId의 stationLines 행 전체에서 lineName과 이름이 맞는 행을 찾는다.
+function seoulStationLineRows(claim, station, stationLines) {
+  const snapshotLineName = String(station.lineName ?? "");
+  return (stationLines ?? []).filter((row) => row.stationId === claim.stationId
+    && (claim.lineId === "" || claim.lineId == null || row.lineId === claim.lineId)
+    && typeof row.lineName === "string"
+    && row.lineName.endsWith(snapshotLineName));
+}
+
+function seoulNormalizeMetroStationName(rawName) {
+  const base = String(rawName ?? "").split("(")[0].trim();
+  return base.endsWith("역") && base.length > 2 ? base.slice(0, -1) : base;
+}
+
+function seoulStationMatchesClaim(claim, station, stationLines) {
+  const rows = seoulStationLineRows(claim, station, stationLines);
+  if (rows.length === 0) return false;
+  const snapshotName = String(station.stationName ?? "").trim();
+  const snapshotNorm = seoulNormalizeMetroStationName(snapshotName);
+  return rows.some((row) => [row.stationName, row.stationSubName]
+    .filter((value) => typeof value === "string" && value.trim() !== "")
+    .some((name) => {
+      const trimmed = name.trim();
+      return trimmed === snapshotName || seoulNormalizeMetroStationName(trimmed) === snapshotNorm;
+    }));
+}
+
+function seoulEvidenceLineIds(claim, station, stationLines) {
+  if (claim.lineId) return [claim.lineId];
+  return seoulStationLineRows(claim, station, stationLines).map((row) => row.lineId);
+}
+
+function seoulClaimMatchesSnapshot(snapshot, claim, stationLines) {
+  const lineName = seoulLineNameForClaim(claim, stationLines);
+  const matchingStations = claim.stationName
     ? (snapshot.stations ?? []).filter((station) => normalizeStationName(station.stationName) === normalizeStationName(claim.stationName)
-      && station.lineName === lineName)
+      && (lineName === null || station.lineName === lineName))
     : [];
-  const absentHash = lineNumber
-    ? digest(JSON.stringify({ stationId: claim.stationId, lineName, status: "NOT_COVERED" }))
-    : null;
   if (claim.evidenceKind === "NOT_EXISTS") {
+    const absentHash = lineName
+      ? digest(JSON.stringify({ stationId: claim.stationId, lineName, status: "NOT_COVERED" }))
+      : null;
     if (!claim.stationName || matchingStations.length > 0 || claim.providerRecordHash !== absentHash) return false;
-  } else if (!matchingStations.some((station) => digest(JSON.stringify(station)) === claim.providerRecordHash)) {
-    return false;
-  }
-  const expectedEvidenceHash = claim.domain === "NETWORK_EDGE"
-    ? digest(JSON.stringify({
-      edgeId: claim.claimId,
-      sourceSnapshotId: snapshot.snapshotId,
-      providerRecordHash: claim.providerRecordHash,
-    }))
-    : digest(JSON.stringify({
+    return digest(JSON.stringify({
       snapshotId: snapshot.snapshotId,
       stationId: claim.stationId,
       lineId: claim.lineId,
       providerRecordHash: claim.providerRecordHash,
-    }));
-  return expectedEvidenceHash === claim.evidenceHash;
+    })) === claim.evidenceHash;
+  }
+  return (snapshot.stations ?? [])
+    .filter((station) => seoulStationMatchesClaim(claim, station, stationLines))
+    .some((station) => {
+      const providerHashes = claim.domain !== "NETWORK_EDGE" && claim.facilityType === "ELEVATOR"
+        ? seoulElevatorProviderRecordHashes(station)
+        : [digest(JSON.stringify(station))];
+      if (!providerHashes.includes(claim.providerRecordHash)) return false;
+      if (claim.domain === "NETWORK_EDGE") {
+        return digest(JSON.stringify({
+          edgeId: claim.claimId,
+          sourceSnapshotId: snapshot.snapshotId,
+          providerRecordHash: claim.providerRecordHash,
+        })) === claim.evidenceHash;
+      }
+      return seoulEvidenceLineIds(claim, station, stationLines).some((lineId) => digest(JSON.stringify({
+        snapshotId: snapshot.snapshotId,
+        stationId: claim.stationId,
+        lineId,
+        providerRecordHash: claim.providerRecordHash,
+      })) === claim.evidenceHash);
+    });
 }
 
 export function absenceEvidenceModeFor(source, snapshot) {
@@ -323,7 +402,9 @@ function observedRegionalRows(snapshot) {
       try {
         observed = snapshot.artifactKind === "busan-accessibility-snapshot"
           ? observedBusanAccessibilityRows(snapshot)
-          : snapshot.rows;
+          : snapshot.artifactKind === "daegu-accessibility-snapshot"
+            ? withDaeguAccessibleToiletCounts(snapshot)
+            : snapshot.rows;
       } catch {
         observed = null;
       }
@@ -331,6 +412,15 @@ function observedRegionalRows(snapshot) {
     observedRegionalRowsCache.set(snapshot, observed);
   }
   return observedRegionalRowsCache.get(snapshot);
+}
+
+// 대구 snapshot.rows에는 없는 장애인화장실 count를 보존 원문 CSV에서 재파싱해 행 순서대로 붙인다.
+// 원문이 없으면 snapshot.rows만으로 이 시설 유형을 제외한 다른 유형은 그대로 검증한다.
+function withDaeguAccessibleToiletCounts(snapshot) {
+  if (!Array.isArray(snapshot.rawSources)) return snapshot.rows;
+  const toiletRows = observedDaeguAccessibleToiletRows(snapshot);
+  if (toiletRows.length !== snapshot.rows.length) return snapshot.rows;
+  return snapshot.rows.map((row, index) => ({ ...row, accessible_toilet: toiletRows[index].accessible_toilet }));
 }
 
 // claim의 provider record hash를 원천 row에서 다시 계산한다. 원문에 count가 명시되지 않은(null) 시설은
@@ -345,18 +435,22 @@ function regionalClaimMatchesSnapshot(snapshot, claim) {
   // claim의 정본 역(loader가 stationId에서 붙인 이름)이 원천 row의 역과 같아야 한다. 후보 생성과 같은 규칙이다.
   const claimStationName = cleanRegionalStationName(claim.stationName);
   if (!claimStationName) return false;
+  const typeHashSpec = regional.typeHashSpec?.[claim.facilityType];
+  const hashFields = typeHashSpec?.fields ?? regional.recordFields;
   return snapshot.rows.some((row, index) => {
     if (claim.lineId && row.lineId !== claim.lineId) return false;
     if (regionalProviderStationNameKey(row.stationName) !== claimStationName) return false;
-    const counts = fields.map((field) => observedRows[index][field]);
+    const observedRow = observedRows[index];
+    const counts = fields.map((field) => observedRow[field]);
     if (counts.some((count) => !Number.isInteger(count) || count < 0)) return false;
     const count = counts.reduce((total, value) => total + value, 0);
+    const hashSource = typeHashSpec?.source === "observed" ? observedRow : row;
     const providerRecordHash = digest(JSON.stringify({
       stationCode: row.stationCode,
       lineId: row.lineId,
       type: claim.facilityType,
       count,
-      ...Object.fromEntries(regional.recordFields.map((field) => [field, row[field]])),
+      ...Object.fromEntries(hashFields.map((field) => [field, hashSource[field]])),
     }));
     if (providerRecordHash !== claim.providerRecordHash) return false;
     // 존재는 관측 count ≥ 1, 부재는 원문에 명시된 0에서만 결속한다(FACILITY·evidence 공통).
