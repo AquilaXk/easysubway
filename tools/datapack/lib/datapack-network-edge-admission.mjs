@@ -516,7 +516,7 @@ async function validateAndApplyNetworkEdgeProvenance(
   const freshnessMillis = [
     Date.parse(topologyAdmission.freshUntil),
     Date.parse(incheonAdmission.freshUntil),
-    Date.parse(itxAdmission.freshUntil),
+    ...(itxAdmission.excludedFromFreshness === true ? [] : [Date.parse(itxAdmission.freshUntil)]),
     ...[...capitalAdmissions.values()].map(({ freshUntil }) => Date.parse(freshUntil)),
   ];
   if (includePackAccessibilityFreshness) {

@@ -22,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { readAdmittedItxRideEdgeSetSha256 } from "./apply-itx-topology-to-bundled-pack.mjs";
+import { readCandidateItxRideEdgeSetSha256 } from "./apply-itx-topology-to-bundled-pack.mjs";
 import { CURRENT_FIVE_REGION_SOURCE_FAN_IN_PATH } from "./build-current-five-region-source-fan-in.mjs";
 import { LEDGER_PATH as OWNERSHIP_LEDGER_PATH } from "./build-nationwide-requirement-ownership-ledger.mjs";
 import { exportLedgerHash } from "./export-ledger-hashes.mjs";
@@ -350,7 +350,7 @@ export async function runNationwideCandidateRefreshStep({ name, repositoryRoot, 
       inputPath: path.join(repositoryRoot, NATIONWIDE_ROUTE_EDGE_INPUT_PATH),
       policyPath: path.join(repositoryRoot, ROUTE_EDGE_POLICY_PATH),
       readAdmittedItxRideEdgeSetSha256Impl: (root) =>
-        readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date(evaluatedAt) }),
+        readCandidateItxRideEdgeSetSha256(root, { buildNow: new Date(evaluatedAt) }),
     });
     return;
   }

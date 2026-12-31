@@ -7,7 +7,11 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { expandExternalStopTimes } from "./lib/external-stop-times.mjs";
-import { loadItxFreshnessGracePolicy, resolveEffectiveItxFreshUntil } from "./lib/itx-freshness-grace.mjs";
+import {
+  isIsolatedItxBaseline,
+  loadItxFreshnessGracePolicy,
+  resolveEffectiveItxFreshUntil,
+} from "./lib/itx-freshness-grace.mjs";
 import { stagedPackPath } from "./lib/manifest-validation.mjs";
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
 import { candidatePinnedWorkspace } from "./test-fixtures/candidate-pinned-inputs.mjs";
@@ -333,12 +337,20 @@ test("candidate build spec release identity는 wall clock과 workflow run number
     .sort((left, right) => Date.parse(left.freshnessExpiresAt) - Date.parse(right.freshnessExpiresAt))[0];
   const itxContract = JSON.parse(await readFile(path.join(candidateRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
   const itxSource = JSON.parse(await readFile(path.join(candidateRoot, itxContract.sourceTimetableArtifact.artifactPath), "utf8"));
+  const itxGracePolicy = loadItxFreshnessGracePolicy(candidateRoot);
+  const itxIsolatedBaseline = isIsolatedItxBaseline({
+    artifactId: itxSource.artifactId,
+    artifactSha256: itxContract.sourceTimetableArtifact.sha256,
+    sourceFreshUntil: itxSource.freshUntil,
+    now: new Date(firstBuildNow),
+    policy: itxGracePolicy,
+  });
   const { effectiveFreshUntil: effectiveItxFreshUntil } = resolveEffectiveItxFreshUntil({
     artifactId: itxSource.artifactId,
     artifactSha256: itxContract.sourceTimetableArtifact.sha256,
     sourceFreshUntil: itxSource.freshUntil,
     now: new Date(firstBuildNow),
-    policy: loadItxFreshnessGracePolicy(candidateRoot),
+    policy: itxGracePolicy,
   });
   const itxFreshUntil = new Date(effectiveItxFreshUntil).toISOString();
   const freshnessPolicy = JSON.parse(await readFile(path.join(candidateRoot, "release/product-gates/datapack-freshness-sla.json"), "utf8"));
@@ -363,7 +375,10 @@ test("candidate build spec release identity는 wall clock과 workflow run number
   const stationLineInput = JSON.parse(await readFile(path.join(candidateRoot, "tools/datapack/release/nationwide-station-line-input.json"), "utf8"));
   assert.ok(stationLineInput.evidenceRows.length > 0, "accessibility evidence rows must exist");
   const accessibilityFreshUntil = stationLineInput.evidenceRows.map(({ freshUntil }) => freshUntil);
-  const independentNetworkMillis = [itxFreshUntil, topologyFreshUntil, incheonFreshUntil, ...capitalLineFreshUntil, ...accessibilityFreshUntil].map((value) => Date.parse(value));
+  const independentNetworkMillis = [
+    ...(itxIsolatedBaseline ? [] : [itxFreshUntil]),
+    topologyFreshUntil, incheonFreshUntil, ...capitalLineFreshUntil, ...accessibilityFreshUntil,
+  ].map((value) => Date.parse(value));
   assert.ok(independentNetworkMillis.every(Number.isFinite), "every network window input must be a valid time");
   const networkMillis = Math.min(...independentNetworkMillis);
   assert.equal(artifactFreshness.networkFreshUntil, new Date(networkMillis).toISOString());

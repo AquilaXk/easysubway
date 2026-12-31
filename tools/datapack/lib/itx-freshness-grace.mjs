@@ -133,9 +133,31 @@ export function loadItxFreshnessGracePolicy(repositoryRoot) {
 }
 
 /**
+ * 격리 정책이 정확히 지정한 오염 전 기준선(artifactId + sha256 + sourceFreshUntil)이고
+ * effectiveFrom 이후 시계라면 후보 파이프라인이 해당 원천을 신선도 판정에서 제외한다.
+ */
+export function isIsolatedItxBaseline({
+  artifactId,
+  artifactSha256,
+  sourceFreshUntil,
+  now,
+  policy,
+}) {
+  const nowMillis = now instanceof Date ? now.getTime() : typeof now === "number" ? now : Number.NaN;
+  const isolation = policy?.activeIsolation ?? null;
+  if (!isolation || !Number.isFinite(nowMillis)) return false;
+  if (artifactId !== isolation.isolatedArtifactId
+    || artifactSha256 !== isolation.isolatedArtifactSha256
+    || sourceFreshUntil !== isolation.isolatedSourceFreshUntil) {
+    return false;
+  }
+  return nowMillis >= Date.parse(isolation.effectiveFrom);
+}
+
+/**
  * 현재 시계(now)에서 ITX 원천의 유효 신선도 만료 시각을 계산한다.
  * 유예 정책이 정확히 일치하는 격리 기준선(artifactId + sha256 + sourceFreshUntil)이고
- * effectiveFrom <= now < graceUntil 일 때만 graceUntil을 적용하며, 그 외에는 원천의 freshUntil을 그대로 돌려준다.
+ * effectiveFrom <= now < graceUntil일 때만 graceUntil을 적용하며, 그 외에는 원천의 freshUntil을 그대로 돌려준다.
  */
 export function resolveEffectiveItxFreshUntil({
   artifactId,

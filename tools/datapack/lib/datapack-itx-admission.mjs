@@ -32,6 +32,7 @@ import {
   verifyCurrentItxPromotion,
 } from "./itx-promotion-authority.mjs";
 import {
+  isIsolatedItxBaseline,
   loadItxFreshnessGracePolicy,
   resolveEffectiveItxFreshUntil,
 } from "./itx-freshness-grace.mjs";
@@ -368,14 +369,22 @@ export async function admittedItxNetworkEdgeEvidence(
   }
   const observedAt = requiredUtcDateString(source.observedAt, "ITX network edge source observedAt");
   const freshUntil = requiredUtcDateString(source.freshUntil, "ITX network edge source freshUntil");
+  const gracePolicy = loadItxFreshnessGracePolicy(repositoryRoot);
+  const isolatedBaseline = currentAdmission == null && isIsolatedItxBaseline({
+    artifactId: source.artifactId,
+    artifactSha256: reference.sha256,
+    sourceFreshUntil: freshUntil,
+    now,
+    policy: gracePolicy,
+  });
   const { effectiveFreshUntil } = resolveEffectiveItxFreshUntil({
     artifactId: source.artifactId,
     artifactSha256: reference.sha256,
     sourceFreshUntil: freshUntil,
     now,
-    policy: loadItxFreshnessGracePolicy(repositoryRoot),
+    policy: gracePolicy,
   });
-  if (requireFresh && currentAdmission == null && Date.parse(effectiveFreshUntil) <= now.getTime()) {
+  if (requireFresh && currentAdmission == null && !isolatedBaseline && Date.parse(effectiveFreshUntil) <= now.getTime()) {
     throw new Error("ITX network edge admission is stale");
   }
   const legacyProjection = projectedItxDirectionalPairs(source.stationSequences);
@@ -395,7 +404,8 @@ export async function admittedItxNetworkEdgeEvidence(
         sourceSnapshotId: source.artifactId,
         evidenceHash: sourceEvidenceHash,
         verifiedAt: observedAt,
-        freshUntil: effectiveFreshUntil,
+        freshUntil: isolatedBaseline ? freshUntil : effectiveFreshUntil,
+        ...(isolatedBaseline ? { excludedFromFreshness: true } : {}),
         pairHashes: legacyProjection.pairHashes,
       }
     : validateItxCurrentTopologyAdmission(currentAdmission, {

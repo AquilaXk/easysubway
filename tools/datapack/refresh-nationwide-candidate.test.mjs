@@ -668,10 +668,14 @@ async function itxFreshUntilMillis() {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-test("#866 F1 후보 시계가 ITX freshUntil 이후면 벽시계가 신선해도 정책 단계가 expired로 실패하고 모든 출력을 되돌린다", async (t) => {
+test("#866 F1 격리 기준선이 아닌 ITX 원천은 후보 시계가 freshUntil 이후면 벽시계가 신선해도 정책 단계가 expired로 실패하고 모든 출력을 되돌린다", async (t) => {
   const repositoryRoot = await copiedRepository(t);
+  const policyPath = path.join(repositoryRoot, "tools/datapack/itx-freshness-grace-policy.json");
+  const policy = JSON.parse(await readFile(policyPath, "utf8"));
+  await writeFile(policyPath, `${JSON.stringify({ ...policy, activeIsolation: null }, null, 2)}\n`);
   const before = await Promise.all(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.map((relative) => readFile(path.join(repositoryRoot, relative))));
-  const freshUntil = await itxFreshUntilMillis();
+  const contract = JSON.parse(await readFile(path.join(repositoryRoot, ITX_CONTRACT), "utf8"));
+  const freshUntil = Date.parse(contract.sourceTimetableArtifact.freshUntil);
   const request = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/release-request.json")));
   const buildSpec = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/candidate-build-spec.json")));
   // 벽시계는 freshUntil 이전(신선)이다. 벽시계로 판정하면 sync가 성공해 이 테스트가 실패한다.
@@ -698,15 +702,14 @@ test("#866 F1 후보 시계가 ITX freshUntil 이후면 벽시계가 신선해�
   NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.forEach((relative, index) => assert.deepEqual(after[index], before[index], relative));
 });
 
-test("#866 F1 벽시계가 ITX freshUntil 이후여도 후보 시계가 신선하면 정책 단계는 후보 시계로 판정해 성공한다", async (t) => {
+test("#866 F1 벽시계가 ITX 유효 만료 이후여도 격리 기준선 route 정책 동기화는 후보 시계와 immutable digest로 성공한다", async (t) => {
   const repositoryRoot = await copiedRepository(t);
   const freshUntil = await itxFreshUntilMillis();
   const fanIn = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/current-five-region-source-fan-in.json")));
-  assert.ok(Date.parse(fanIn.evaluatedAt) < freshUntil, "committed candidate clock must precede ITX freshUntil");
   const request = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/release-request.json")));
   const buildSpec = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/candidate-build-spec.json")));
-  // 벽시계는 freshUntil 이후(만료)다. 벽시계로 판정하면 expired로 실패해 이 테스트가 실패한다.
-  await withWallClock(t, new Date(freshUntil + DAY_MS).toISOString());
+  // 벽시계는 후보 시계와 ITX 유효 만료 모두 이후다. 벽시계로 판정하면 expired로 실패해 이 테스트가 실패한다.
+  await withWallClock(t, new Date(Math.max(freshUntil, Date.parse(fanIn.evaluatedAt)) + DAY_MS).toISOString());
   await refreshNationwideCandidate({
     repositoryRoot,
     ...(await committedCandidateArgs(t, { fanIn, request, buildSpec })),

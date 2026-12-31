@@ -16,6 +16,7 @@ import {
   applyTopology,
   assertItxPackRuntime,
   readAdmittedItxRideEdgeSetSha256,
+  readCandidateItxRideEdgeSetSha256,
   readImmutableItxRideEdgeSetSha256,
   assertStoredTopology,
   bindItxTopologyEdgeProvenance,
@@ -1487,6 +1488,15 @@ test("C1 격리 기준선(20261217193012194)은 한시 유예 창 안에서 curr
   );
   await assert.rejects(
     readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
+    /ITX topology source artifact is expired/u,
+  );
+  // 후보 파이프라인은 승인된 격리 기준선을 벽시계 만료와 무관하게 immutable digest로 재사용한다.
+  assert.equal(
+    await readCandidateItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-31T01:30:00.000Z") }),
+    immutableDigest,
+  );
+  await assert.rejects(
+    readCandidateItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
     /ITX topology source artifact is expired/u,
   );
 });

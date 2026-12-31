@@ -15,7 +15,7 @@ import {
 import { canonicalRideEdgeSetSha256 } from "./evaluate-route-accessibility-edges.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { hasCurrentItxPromotionIdentity, isCurrentItxPromotionMode, verifyCurrentItxPromotion } from "./lib/itx-promotion-authority.mjs";
-import { loadItxFreshnessGracePolicy, resolveEffectiveItxFreshUntil } from "./lib/itx-freshness-grace.mjs";
+import { isIsolatedItxBaseline, loadItxFreshnessGracePolicy, resolveEffectiveItxFreshUntil } from "./lib/itx-freshness-grace.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import {
   applyTopology,
@@ -136,6 +136,31 @@ export async function readAdmittedItxRideEdgeSetSha256(
     { repositoryRoot: resolvedRoot, buildNow },
   );
   return deriveAdmittedItxRideEdgeSetSha256(source);
+}
+
+export async function readCandidateItxRideEdgeSetSha256(
+  repositoryRoot = root,
+  { buildNow = candidateBuildNow() } = {},
+) {
+  const resolvedRoot = path.resolve(repositoryRoot);
+  try {
+    return await readAdmittedItxRideEdgeSetSha256(resolvedRoot, { buildNow });
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "ITX topology source artifact is expired") throw error;
+    const contract = JSON.parse(await readFile(
+      path.join(resolvedRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"),
+      "utf8",
+    ));
+    const reference = contract?.sourceTimetableArtifact;
+    if (!isIsolatedItxBaseline({
+      artifactId: reference?.artifactId,
+      artifactSha256: reference?.sha256,
+      sourceFreshUntil: reference?.freshUntil,
+      now: buildNow,
+      policy: loadItxFreshnessGracePolicy(resolvedRoot),
+    })) throw error;
+    return readImmutableItxRideEdgeSetSha256(resolvedRoot);
+  }
 }
 
 export async function classifyAdmittedItxTopology(

@@ -36,7 +36,7 @@ test("#866 커밋된 route-edge 정책은 커밋된 전국 입력의 sync 결과
     policyPath,
     // 후보 시계(publishedAt)로 ITX 원천 승인을 본다. 벽시계에 따라 결과가 바뀌지 않게 한다.
     readAdmittedItxRideEdgeSetSha256Impl: (root) =>
-      itxTopology.readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date(buildSpec.publishedAt) }),
+      itxTopology.readCandidateItxRideEdgeSetSha256(root, { buildNow: new Date(buildSpec.publishedAt) }),
   });
   assert.deepEqual(await readFile(policyPath), committedBytes);
 });
