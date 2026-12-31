@@ -14,7 +14,11 @@ import { codepointCompare } from "../../lib/codepoint-compare.mjs";
 import { parseItxOwnerApprovalUrl } from "./itx-promotion-authority.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 import {
+  ITX_CORRIDOR,
+  ITX_MAJOR_STOP_FALLBACK_POLICY_VERSION,
+  ITX_MAJOR_STOP_FALLBACK_PROVENANCE,
   LINE_ID,
+  TRAVELER_TRAIN_RUN_INFO_ENDPOINT,
   completenessCatalogSnapshots,
   isPlainObject,
   snapshotStationCatalog,
@@ -26,6 +30,7 @@ import {
   canonicalJsonBytes,
   naturalCompare,
 } from "./korail-itx-common.mjs";
+import { ITX_MAJOR_STOP_GUARD_RULES } from "../itx-promotion-gate.mjs";
 
 export function evaluateItxSnapshotAnomaly({ serviceDays, previousArtifact = null }) {
   const currentSets = serviceDays.map((day) => ({ dayCd: day.dayCd, sets: snapshotSets(day) }));
@@ -142,6 +147,9 @@ export function buildItxSourceCandidatePayload({ completeness, now }) {
       code: "KORAIL_PLAN_NOT_AVAILABLE", dayCd, trainNumber,
     }))
   ));
+  const stopAugmentation = serviceDays.flatMap(({ timetable }) => (
+    timetable?.stopAugmentation ? [timetable.stopAugmentation] : []
+  ));
   return {
     schemaVersion: 1,
     artifactKind: "itx-cheongchun-source-timetable",
@@ -167,6 +175,7 @@ export function buildItxSourceCandidatePayload({ completeness, now }) {
     transitTrips,
     transitStopTimes,
     warnings,
+    ...(stopAugmentation.length > 0 ? { stopAugmentation } : {}),
     normalizedSnapshotSets: serviceDays.map((day) => ({ dayCd: day.dayCd, sets: snapshotSets(day) })),
     snapshotDiff: completeness.snapshotDiff,
     credentialRedacted: true,
@@ -293,8 +302,8 @@ export function hasClosedCandidateShape(candidate, historicalAudit = false) {
     "policyVersion", "validationStatus", "promotionStatus", "completenessEvidenceSha256",
     historicalAudit ? "canonicalPackIdentity" : "stationCatalogPackIdentity",
     "selectedServiceDates", "sourceLineage", "stationRosters", "stationSequences", "transitTrips",
-    "transitStopTimes", "warnings", "normalizedSnapshotSets", "snapshotDiff", "credentialRedacted",
-    "evidenceHash",
+    "transitStopTimes", "warnings", ...(historicalAudit ? [] : ["stopAugmentation"]),
+    "normalizedSnapshotSets", "snapshotDiff", "credentialRedacted", "evidenceHash",
   ];
   const stationKeys = [
     "providerStationId", "providerStationName", "canonicalStationId", "nameKo", "corridorSequence", "lineId",
@@ -321,6 +330,10 @@ export function hasClosedCandidateShape(candidate, historicalAudit = false) {
       && ["stationSetSha256", "payloadSha256", "manifestSha256"].every((key) => /^[a-f0-9]{64}$/.test(candidate.stationCatalogPackIdentity[key] ?? ""))
       && typeof candidate.stationCatalogPackIdentity.catalogPackId === "string" && candidate.stationCatalogPackIdentity.catalogPackId.trim() === candidate.stationCatalogPackIdentity.catalogPackId && candidate.stationCatalogPackIdentity.catalogPackId !== "";
   if (!allowed(candidate, topLevel) || !identityValid
+    || (candidate?.stopAugmentation !== undefined
+      && (!Array.isArray(candidate.stopAugmentation) || candidate.stopAugmentation.length === 0
+        || candidate.stopAugmentation.some((entry) => !isPlainObject(entry) || typeof entry.dayCd !== "string"
+          || !Array.isArray(entry.stops))))
     || !allowed(candidate?.selectedServiceDates, ["7", "8", "9"])
     || !Array.isArray(candidate?.sourceLineage)
     || candidate.sourceLineage.some((row) => !allowed(row, ["dayCd", "rosterEvidenceHash", "timetableEvidenceHash"]))
@@ -418,6 +431,156 @@ export function validateMaterializedProjection(source, dayCd, errorCode) {
   return { sequences, trips, stopTimes: source.transitStopTimes };
 }
 
+const STOP_AUGMENTATION_ENTRY_KEYS = [
+  "dayCd", "schemaVersion", "policyVersion", "provenance", "provider", "sourceOperation",
+  "sourceEndpoint", "targetServiceDate", "templateRunDate", "redatePolicy", "formationReconciliation",
+  "templateRawResponseSha256", "templateTrainNumbers", "trainCount", "stopCount", "stops",
+  "operations", "templateFetches", "evidenceHash",
+];
+const STOP_AUGMENTATION_STOP_KEYS = [
+  "trainNumber", "directionId", "triggerStationId", "stationId", "nameKo", "corridorSequence",
+  "reasonCode", "arrivalAt", "departureAt", "arrivalSeconds", "departureSeconds", "templateRunDate",
+  "templateArrivalTimestamp", "templateDepartureTimestamp", "templateAnchorStationId",
+  "templateAnchorNameKo", "templateAnchorRelation", "templateAnchorTimestamp", "templateAnchorSeconds",
+  "targetAnchorSeconds", "templateArrivalOffsetSeconds", "templateDepartureOffsetSeconds",
+  "tagoStopCount", "tagoObservedOdCount", "augmentedStopCount", "augmentedObservedOdCount",
+];
+const STOP_AUGMENTATION_FORMATION_KEYS = [
+  "sourceOperation", "planTrainCount", "templateTrainCount", "planTrainSetHash", "templateTrainSetHash", "matched",
+];
+const OPERATION_EVIDENCE_KEYS = [
+  "operation", "endpoint", "pageCount", "totalCount", "providerResultCode", "schemaStatus", "rawResponseSha256",
+];
+const TEMPLATE_FETCH_KEYS = [...OPERATION_EVIDENCE_KEYS, "runDate"];
+const CORRIDOR_STATION_BY_ID = new Map(ITX_CORRIDOR.map((station) => [station.canonicalStationId, station]));
+const SHA256_HEX = /^[a-f0-9]{64}$/u;
+const PROVIDER_TIMESTAMP_TEXT = /^(?:\d{14}|\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)$/u;
+const NORMALIZED_TRAIN_NUMBER_TEXT = /^[1-9]\d*$/u;
+
+const exactKeys = (value, keys) => isPlainObject(value)
+  && JSON.stringify(Object.keys(value).sort(codepointCompare)) === JSON.stringify([...keys].sort(codepointCompare));
+
+/**
+ * stopAugmentation 보강 출처를 검증한다. 보강이 없으면 통과한다.
+ * 각 보강 정차가 후보 정차열의 같은 열차·역·시각과 일치하고, 주요역 가드 규칙이 요구하는 방향·역이며,
+ * 편성 집합 대조(Plan2 ↔ 과거 템플릿)와 응답 해시·증거 해시가 맞아야 한다.
+ */
+export function validateStopAugmentationProvenance(source) {
+  if (!Object.hasOwn(source, "stopAugmentation")) return;
+  const entries = source.stopAugmentation;
+  const invalid = (detail) => {
+    throw new Error(`ITX_MAJOR_STOP_FALLBACK_PROVENANCE_INVALID: ${detail}`);
+  };
+  if (!Array.isArray(entries) || entries.length === 0) invalid("entries");
+  const seenDays = new Set();
+  for (const entry of entries) {
+    if (!exactKeys(entry, STOP_AUGMENTATION_ENTRY_KEYS)) invalid("entry keys");
+    if (!["7", "8", "9"].includes(entry.dayCd) || seenDays.has(entry.dayCd)) invalid("dayCd");
+    seenDays.add(entry.dayCd);
+    if (entry.schemaVersion !== 1
+      || entry.policyVersion !== ITX_MAJOR_STOP_FALLBACK_POLICY_VERSION
+      || entry.provenance !== ITX_MAJOR_STOP_FALLBACK_PROVENANCE
+      || entry.provider !== "한국철도공사"
+      || entry.sourceOperation !== "travelerTrainRunInfo2"
+      || entry.sourceEndpoint !== TRAVELER_TRAIN_RUN_INFO_ENDPOINT
+      || entry.redatePolicy !== "TEMPLATE_ADJACENT_ANCHOR_OFFSETS_ON_TARGET_DATE") invalid("identity");
+    if (entry.targetServiceDate !== source.selectedServiceDates?.[entry.dayCd]
+      || !/^\d{8}$/.test(entry.templateRunDate ?? "")
+      || entry.templateRunDate >= entry.targetServiceDate) invalid("service date");
+    if (!SHA256_HEX.test(entry.templateRawResponseSha256 ?? "")) invalid("templateRawResponseSha256");
+    const formation = entry.formationReconciliation;
+    if (!exactKeys(formation, STOP_AUGMENTATION_FORMATION_KEYS)
+      || formation.sourceOperation !== "travelerTrainRunPlan2" || formation.matched !== true
+      || !Number.isSafeInteger(formation.planTrainCount) || formation.planTrainCount <= 0
+      || formation.templateTrainCount !== formation.planTrainCount
+      || !SHA256_HEX.test(formation.planTrainSetHash ?? "")
+      || formation.planTrainSetHash !== formation.templateTrainSetHash) invalid("formation");
+    if (!Array.isArray(entry.templateTrainNumbers)
+      || entry.templateTrainNumbers.length !== formation.templateTrainCount
+      || new Set(entry.templateTrainNumbers).size !== entry.templateTrainNumbers.length
+      || entry.templateTrainNumbers.some((trainNumber) => (
+        typeof trainNumber !== "string" || !NORMALIZED_TRAIN_NUMBER_TEXT.test(trainNumber)
+        || normalizeTrainNumber(trainNumber) !== trainNumber
+      ))) invalid("templateTrainNumbers");
+    if (!Array.isArray(entry.operations) || entry.operations.length === 0
+      || entry.operations.some((operation) => !exactKeys(operation, OPERATION_EVIDENCE_KEYS)
+        || (operation.operation !== "codes2" && operation.operation !== "travelerTrainRunInfo2")
+        || !SHA256_HEX.test(operation.rawResponseSha256 ?? ""))) invalid("operations");
+    if (!Array.isArray(entry.templateFetches) || entry.templateFetches.length === 0
+      || entry.templateFetches.some((fetchRow) => !exactKeys(fetchRow, TEMPLATE_FETCH_KEYS)
+        || fetchRow.operation !== "travelerTrainRunInfo2"
+        || !/^\d{8}$/.test(fetchRow.runDate ?? "")
+        || !SHA256_HEX.test(fetchRow.rawResponseSha256 ?? ""))) invalid("templateFetches");
+    if (!Array.isArray(entry.stops) || entry.stops.length === 0 || entry.stopCount !== entry.stops.length) invalid("stops");
+    const trainSet = new Set();
+    for (const stop of entry.stops) {
+      if (!exactKeys(stop, STOP_AUGMENTATION_STOP_KEYS)) invalid("stop keys");
+      if (typeof stop.trainNumber !== "string" || !NORMALIZED_TRAIN_NUMBER_TEXT.test(stop.trainNumber)
+        || normalizeTrainNumber(stop.trainNumber) !== stop.trainNumber) invalid("stop train");
+      trainSet.add(stop.trainNumber);
+      const rule = ITX_MAJOR_STOP_GUARD_RULES.find(({ directionId, reasonCode }) => (
+        directionId === stop.directionId && reasonCode === stop.reasonCode
+      ));
+      const corridor = CORRIDOR_STATION_BY_ID.get(stop.stationId);
+      if (!rule || rule.triggerStationId !== stop.triggerStationId || rule.requiredStationId !== stop.stationId
+        || !corridor || corridor.nameKo !== stop.nameKo || corridor.corridorSequence !== stop.corridorSequence) {
+        invalid("stop rule");
+      }
+      if (stop.templateRunDate !== entry.templateRunDate
+        || !PROVIDER_TIMESTAMP_TEXT.test(String(stop.templateArrivalTimestamp ?? ""))
+        || !PROVIDER_TIMESTAMP_TEXT.test(String(stop.templateDepartureTimestamp ?? ""))) invalid("stop template");
+      const anchorStation = CORRIDOR_STATION_BY_ID.get(stop.templateAnchorStationId);
+      if (!anchorStation || anchorStation.nameKo !== stop.templateAnchorNameKo
+        || !["PRECEDING_DEPARTURE", "FOLLOWING_ARRIVAL"].includes(stop.templateAnchorRelation)
+        || !PROVIDER_TIMESTAMP_TEXT.test(String(stop.templateAnchorTimestamp ?? ""))
+        || ![stop.templateAnchorSeconds, stop.targetAnchorSeconds].every(Number.isSafeInteger)
+        || ![stop.templateArrivalOffsetSeconds, stop.templateDepartureOffsetSeconds].every(Number.isSafeInteger)) {
+        invalid("stop anchor");
+      }
+      if (stop.targetAnchorSeconds + stop.templateArrivalOffsetSeconds !== stop.arrivalSeconds
+        || stop.targetAnchorSeconds + stop.templateDepartureOffsetSeconds !== stop.departureSeconds
+        || stop.templateArrivalOffsetSeconds > stop.templateDepartureOffsetSeconds) {
+        invalid("stop anchor arithmetic");
+      }
+      if (!Number.isSafeInteger(stop.arrivalSeconds) || !Number.isSafeInteger(stop.departureSeconds)
+        || stop.arrivalSeconds > stop.departureSeconds) invalid("stop seconds");
+      if (![stop.tagoStopCount, stop.tagoObservedOdCount, stop.augmentedStopCount, stop.augmentedObservedOdCount]
+        .every((value) => Number.isSafeInteger(value) && value >= 0)
+        || stop.augmentedObservedOdCount !== stop.augmentedStopCount * (stop.augmentedStopCount - 1) / 2) invalid("stop counts");
+      const sequence = source.stationSequences.find((candidateSequence) => (
+        candidateSequence.dayCd === entry.dayCd && normalizeTrainNumber(candidateSequence.trainNumber) === stop.trainNumber
+      ));
+      if (!sequence) invalid("sequence");
+      const triggerIndex = sequence.stops.findIndex(({ stationId }) => stationId === stop.triggerStationId);
+      const requiredIndex = sequence.stops.findIndex(({ stationId }) => stationId === stop.stationId);
+      if (triggerIndex === -1 || requiredIndex <= triggerIndex) invalid("stop order");
+      const anchorIndex = sequence.stops.findIndex(({ stationId }) => stationId === stop.templateAnchorStationId);
+      if (anchorIndex === -1
+        || (stop.templateAnchorRelation === "PRECEDING_DEPARTURE"
+          ? anchorIndex >= requiredIndex
+          : anchorIndex <= requiredIndex)) invalid("stop anchor position");
+      const anchorStop = sequence.stops[anchorIndex];
+      const expectedAnchorSeconds = stop.templateAnchorRelation === "PRECEDING_DEPARTURE"
+        ? anchorStop.departureSeconds
+        : anchorStop.arrivalSeconds;
+      if (expectedAnchorSeconds !== stop.targetAnchorSeconds) invalid("stop anchor time");
+      const sequenceStop = sequence.stops[requiredIndex];
+      if (sequenceStop.nameKo !== stop.nameKo || sequenceStop.arrivalAt !== stop.arrivalAt
+        || sequenceStop.departureAt !== stop.departureAt || sequenceStop.arrivalSeconds !== stop.arrivalSeconds
+        || sequenceStop.departureSeconds !== stop.departureSeconds) invalid("stop match");
+      try {
+        if (isoServiceSeconds(stop.arrivalAt, entry.targetServiceDate, "arrivalAt") !== stop.arrivalSeconds
+          || isoServiceSeconds(stop.departureAt, entry.targetServiceDate, "departureAt") !== stop.departureSeconds) invalid("stop time");
+      } catch {
+        invalid("stop time");
+      }
+    }
+    if (entry.trainCount !== trainSet.size) invalid("trainCount");
+    const { evidenceHash, ...withoutEvidenceHash } = entry;
+    if (evidenceHash !== sha256(JSON.stringify(withoutEvidenceHash))) invalid("evidenceHash");
+  }
+}
+
 export function validateStationCatalogCorridorAuthority(source, catalog) {
   const canonical = catalog?.canonical;
   {
@@ -480,6 +643,7 @@ export function validateStationCatalogCorridorAuthority(source, catalog) {
       invalid();
     }
   }
+  validateStopAugmentationProvenance(source);
 }
 
 export function isCanonicalEqualSequencePair(directionId, left, right) {

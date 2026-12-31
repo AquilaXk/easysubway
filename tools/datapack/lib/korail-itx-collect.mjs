@@ -39,6 +39,7 @@ import {
   evaluateItxSnapshotAnomaly,
   validateMaterializedProjection,
 } from "./korail-itx-candidate-validation.mjs";
+import { resolveMajorStopFallback } from "./korail-itx-major-stop-fallback.mjs";
 
 export function buildCompletenessFailedDayEntry({ dayCd, serviceDate, error, roster, failureStage }) {
   if (!roster && error?.rosterEvidence?.schemaVersion === 2
@@ -358,6 +359,22 @@ export async function collectKorailItxCheongchunPlan({
     fetchImpl,
     materialized,
   });
+  // TAGO OD 정차열에 주요역 누락(백양리 뒤 남춘천/가평)이 있으면 코레일 과거 운행일 템플릿으로 그 정차만 보강한다.
+  // 누락이 없으면 요청도 하지 않는다. 실패하면 추정하지 않고 오류로 끝나 이 운행일이 MISSING이 된다(fail-closed).
+  const fallback = await resolveMajorStopFallback({
+    key,
+    fetchImpl,
+    runDate,
+    kricServiceDayCode,
+    stationSequences: materialized.stationSequences,
+    transitTrips: materialized.transitTrips,
+    transitStopTimes: materialized.transitStopTimes,
+    planRows: plans.rows,
+  });
+  if (fallback) {
+    materialized.stationSequences = fallback.stationSequences;
+    materialized.transitStopTimes = fallback.transitStopTimes;
+  }
   const tagoOdTrainSetHash = sha256(JSON.stringify(materialized.trainNumbers.map(normalizeTrainNumber).sort(naturalCompare)));
   const materializedTrainSetHash = sha256(JSON.stringify(
     materialized.stationSequences.map(({ trainNumber }) => normalizeTrainNumber(trainNumber)).sort(naturalCompare),
@@ -406,9 +423,11 @@ export async function collectKorailItxCheongchunPlan({
     legacyDaejeonRowCount: 0,
     legacyYongsanDaejeonTripCount: 0,
     materialization: { status: "SUPPORTED" },
+    ...(fallback ? { stopAugmentation: fallback.stopAugmentation } : {}),
     operations: [
       operationEvidence("travelerTrainRunPlan2", plans),
       ...(runInfo ? [operationEvidence("travelerTrainRunInfo2", runInfo)] : []),
+      ...(fallback ? fallback.operations : []),
     ],
     credentialRedacted: true,
   };
@@ -662,6 +681,8 @@ export function emptyReconstructionSummary() {
 
 export function completenessFailureReason(error) {
   const message = error instanceof Error ? error.message : "";
+  const fallback = /^(ITX_MAJOR_STOP_FALLBACK_[A-Z0-9_]+)(?::|$)/.exec(message);
+  if (fallback) return fallback[1];
   for (const code of [
     "TAGO_QUOTA_BUDGET_EXHAUSTED",
     "TAGO_RETRY_TIME_BUDGET_EXHAUSTED",

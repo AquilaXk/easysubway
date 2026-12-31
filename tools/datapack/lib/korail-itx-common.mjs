@@ -22,6 +22,9 @@ import { sha256 } from "../../lib/hash.mjs";
 
 export const API_ORIGIN = "https://apis.data.go.kr";
 export const DETAIL_URL = "https://www.data.go.kr/data/15125762/openapi.do";
+export const TRAVELER_TRAIN_RUN_INFO_ENDPOINT = "https://apis.data.go.kr/B551457/run/v2/travelerTrainRunInfo2";
+export const ITX_MAJOR_STOP_FALLBACK_POLICY_VERSION = "itx-major-stop-fallback-v1";
+export const ITX_MAJOR_STOP_FALLBACK_PROVENANCE = "KORAIL_TRAIN_RUN_INFO2_TEMPLATE_REDATED";
 export const LINE_ID = "line-54a7b980b7c3";
 export const CAPITAL_APPROACH_LINE_ID = "line-6e39be0cb6e2";
 export const TOPOLOGY_EVIDENCE_PATH = "tools/datapack/itx-cheongchun-topology-evidence.json";
