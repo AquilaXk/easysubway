@@ -33,6 +33,7 @@ test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and l
     "tabler-icons",
   ]);
   assert.equal(result.manifestExcludedThirdPartyContent, 2);
+  assert.equal(result.requiredNoticeMarkers, 5);
 });
 
 test("checkThirdPartyNotices fails closed on missing license text, stale icon, missing referenced path, and locked version drift", () => {
@@ -105,5 +106,21 @@ test("checkThirdPartyNotices fails closed on missing license text, stale icon, m
         manifestText: manifestText.replace("KTX and other brand marks", "KTX/SRT and other brand marks"),
       }),
     /manifest excludedThirdPartyContent brand mark mismatch for busan: SRT is not embedded/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replaceAll("Copyright (c) 2011 Google Inc. All rights reserved.", ""),
+      }),
+    /Skia Ganesh notice marker missing from THIRD_PARTY_NOTICES\.md/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replaceAll("https://www.svgrepo.com/svg/501793/warning", ""),
+      }),
+    /SVG Repo warning illustration notice marker missing from THIRD_PARTY_NOTICES\.md/,
   );
 });

@@ -86,6 +86,16 @@ const MOBILE_LICENSE_REGISTRY_PACKAGES = [
   "tabler-icons",
 ];
 
+// 저장소에 LICENSE 파일을 두지 않고 이식·번들한 항목의 최소 고지 표기(라이선스·출처·저작권).
+// 해당 항목이나 고지 문구를 바꿀 때 이 계약도 함께 갱신한다.
+const REQUIRED_NOTICE_MARKERS = [
+  { label: "vector_graphics", marker: "Copyright 2013 The Flutter Authors" },
+  { label: "Skia Ganesh", marker: "Copyright (c) 2011 Google Inc. All rights reserved." },
+  { label: "SVG Repo warning illustration", marker: "https://www.svgrepo.com/svg/501793/warning" },
+  { label: "SVG Repo warning illustration copyright", marker: "Copyright (c) 2015 Instructure, Inc." },
+  { label: "flatbush", marker: "Copyright (c) 2022, Vladimir Agafonkin" },
+];
+
 const ROUTE_MAP_MANIFEST_PATH = "apps/mobile/assets/datapacks/metro_map_pack/manifest.json";
 
 const MANIFEST_EXCLUDED_ICON_SOURCE_FAMILIES = [
@@ -206,6 +216,12 @@ export function checkThirdPartyNotices({
 
   if (!notices.includes("Material Design Icons")) {
     failures.push("Material Design Icons notice missing from THIRD_PARTY_NOTICES.md");
+  }
+
+  for (const { label, marker } of REQUIRED_NOTICE_MARKERS) {
+    if (!notices.includes(marker)) {
+      failures.push(`${label} notice marker missing from THIRD_PARTY_NOTICES.md: ${marker}`);
+    }
   }
 
   const svgSourcesRoot = path.join(root, "tools/route-map/route-map-defs/svg-sources");
@@ -348,6 +364,7 @@ export function checkThirdPartyNotices({
     flutterPatches: checkedFlutterPatches,
     vectorGraphicsVersions: lockedVersions,
     mobileLicenseRegistryPackages: [...MOBILE_LICENSE_REGISTRY_PACKAGES],
+    requiredNoticeMarkers: REQUIRED_NOTICE_MARKERS.length,
     manifestExcludedThirdPartyContent: checkedManifestExcludedThirdPartyContent,
   };
 }
