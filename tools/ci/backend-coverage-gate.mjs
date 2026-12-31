@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { codepointCompare } from '../lib/codepoint-compare.mjs';
 
 const POLICY_SHA256 = '78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b';
-const BASELINE_SHA256 = '82cd8f9642179d78c1fd776355d419b548e5746d2fc622a2e3f1aef2b07ebc2d';
+const BASELINE_SHA256 = 'c2d80f8db0537c3d63172b1aae43907d24f1a8bf1b7cab3f1029a576401c2b07';
 const POLICY_PHASE_A = 'DISCOVERY_REMOTE_RED';
 const POLICY_PHASE_B = 'ENFORCED_DECREASE_ONLY';
 const BASELINE_PHASE_A = 'UNREVIEWED_DISCOVERY';
