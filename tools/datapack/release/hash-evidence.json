@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "381287806dc928335a993fab5c8132cf793407b1",
+  "builderGitSha": "2b741184b5545b028a708527c61e89db36566c14",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,7 +12,7 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "4b7cb7ebf64162453178793b857881a0bd413e399faad9f60945fcc3aad43f9b",
+      "value": "ec09ee2519c3ce80df7852b67fd1c63a84ccc60f9cc37522960edff11835825b",
       "exporterKind": "facility-evidence",
       "rowCount": 2838,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "a5f7ce0e3a8b538cde67a60ee6af49872e3570c91f94c08ce0839918e129a307"
+    "value": "5701a5b17a8ca7b95ac26ed4059ab57da2bfcd6682d1e3d432d964e71d6cad06"
   },
   "sourceInventorySha256": {
-    "value": "aaaf0af2011f71f96462bdd434d70d0ccf5230f0533112da65a9452f9c300f87"
+    "value": "9e29bbacadedf6e8d2cdf0aa82c45e82b2af7eb58115f49c7105d82618cf4406"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "8253d1073ada5869bc5a28db0fa3407f5a9cba78275c54fb2bee54da72645aaf"
+    "sha256": "0f0b99e8829d04e1d2136e81b560e2ada2aa6a02e51ad78a437327c287f88fd1"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261231-seq253"
+      "value": "nationwide-candidate-20261231-seq254"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261231-seq253"
+      "value": "release-request-nationwide-candidate-20261231-seq254"
     }
   },
   "perSourceEvidence": [
@@ -331,20 +331,6 @@
       "perSourceSnapshotSetHash": "a8003165a5af2d82da1120d075c33f0f1cc46bf4d606cfee06f1d0fb5bd600ed"
     },
     {
-      "sourceId": "kric-station-convenience-standard",
-      "snapshotId": "kric-station-convenience-standard-20261230T064739710Z",
-      "rawSha256": "45d38d4e17a845d0bec0aad275f3a93f1822efbcdf28baed3c6355660c01526e",
-      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
-      "perSourceSnapshotSetHash": "156361c0d581ecd0c3bfece4c7be5d2e31cd24c0fe864d9f7c5900f4272e9a0e"
-    },
-    {
-      "sourceId": "seoul-metro-accessibility",
-      "snapshotId": "seoul-metro-accessibility-20261230T070708554Z",
-      "rawSha256": "9a503a5eb3c7c9ab44f8cc99a082d80e76546aebfa0352056a0f969892163166",
-      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
-      "perSourceSnapshotSetHash": "044ddfeb2b5d76265323ad42836339b60ed16cb73b6da5f90dd287122a4ff9a5"
-    },
-    {
       "sourceId": "kric-nationwide-timetable-file",
       "snapshotId": "kric-nationwide-timetable-file-4ecd5d3231a71f00683f939fb71bd0c735bc05d10e322039eca14fbeaebc3221",
       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
@@ -355,6 +341,20 @@
         }
       ],
       "perSourceSnapshotSetHash": "982214975d5ace6e5aea31361010336b49f50de45e9950eda6f709c054891eca"
+    },
+    {
+      "sourceId": "kric-station-convenience-standard",
+      "snapshotId": "kric-station-convenience-standard-20261231T064605851Z",
+      "rawSha256": "2a23058405588f9b8b432c535003cab5360ef0ca619c75a03420438f2f4a4bb5",
+      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
+      "perSourceSnapshotSetHash": "8b710584ae6bebcf013f211a1ab96090d06d3dc28f0a502d91fe34d3fa9a94fa"
+    },
+    {
+      "sourceId": "seoul-metro-accessibility",
+      "snapshotId": "seoul-metro-accessibility-20261231T071118281Z",
+      "rawSha256": "d62b2b38a239db495e939fbdcc3d846498e7b7b70fd1ee6727b5703e861e51ac",
+      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
+      "perSourceSnapshotSetHash": "92ddcdf8f1a54254a9c204cafa4ee443aa748304b37f8218c2140f9b185974e2"
     }
   ],
   "officialOdFareEvidence": {

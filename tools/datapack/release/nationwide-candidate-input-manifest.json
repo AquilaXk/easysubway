@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261231-seq253",
-  "candidateBuildSpecSha256": "d86d935d878e445ebefc1a8f6cd9b9ca3fb6ab4558c644cf3ad6910ff66a87f0",
-  "preparationSha256": "6d43e250777bf4d60c6a4e1a6aaf026b5ca7b84893775a57801b0aea85440d98",
-  "fanInSha256": "13b8357c0d1dda61cc0a8f992d8a66ca2e4191f76cd4fac70f49fd2b88d35206",
+  "candidateId": "nationwide-candidate-20261231-seq254",
+  "candidateBuildSpecSha256": "aae4cd4253267444e37ec459842c519a5ec05f02a17ac088de52ab19560e77c9",
+  "preparationSha256": "d411f8b3c6a41b1aeeaee2967ee53be0f35d6d6d903e442d6d27fe621bfb1e35",
+  "fanInSha256": "de6d77507e17a36e41a713d31bb27d3c1d20b77742ae50738402537501c6c99f",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "13b8357c0d1dda61cc0a8f992d8a66ca2e4191f76cd4fac70f49fd2b88d35206",
+      "sha256": "de6d77507e17a36e41a713d31bb27d3c1d20b77742ae50738402537501c6c99f",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "e003242efea2affc77b644bfed77864f4e12ff2be40ddbea913476267c184416",
-      "byteSize": 11043825
+      "sha256": "4065f49e797c5432d52d0773991858620b7f43fa6f51235270fc7058f4705654",
+      "byteSize": 11071009
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "12e0b36bc7e82f98530f656a317a25151e2f0067777ff32a4d1a175257fce0ba",
+      "sha256": "178f9083f0ab4a72157b74731bfa8ca1d6b54779c99a642e4db9033ea26ac291",
       "byteSize": 437772
     },
     {
@@ -213,13 +213,13 @@
       "byteSize": 29394372
     },
     {
-      "path": "tools/datapack/sources/kric-station-convenience-standard-20261230T064739710Z.json",
-      "sha256": "dc0cb21160c33341d67ffaf7344c73c5b5ae6b1e5f696294cd10f47a9edec9d9",
+      "path": "tools/datapack/sources/kric-station-convenience-standard-20261231T064605851Z.json",
+      "sha256": "99d38876b28eb48804939fabc77a7c56b2c1bbbbfbb58f677d201fb75332dd70",
       "byteSize": 938693
     },
     {
-      "path": "tools/datapack/sources/kric-station-escalator-detailed-20261230T194225617Z.json",
-      "sha256": "016b66e3bf217c77607baeed0aab50b05223e3f33a1d9a37edce047dfaf02b8c",
+      "path": "tools/datapack/sources/kric-station-escalator-detailed-20261231T195845979Z.json",
+      "sha256": "2128ab3154549d4dfebf8fcdd81bd82c6023cce4bf7ac603c532ae784b31a062",
       "byteSize": 797384
     },
     {
@@ -248,9 +248,9 @@
       "byteSize": 59978
     },
     {
-      "path": "tools/datapack/sources/seoul-metro-accessibility-20261230T070708554Z.json",
-      "sha256": "4d04471a5337b86a18beb7dc0225d80ac0c6a6735b9a65c5d787a54303bb337b",
-      "byteSize": 181032
+      "path": "tools/datapack/sources/seoul-metro-accessibility-20261231T071118281Z.json",
+      "sha256": "13ed72dc124357c815b040a4cbc7a64a236f8909682bf7b09fcc698b5c3e851a",
+      "byteSize": 181004
     },
     {
       "path": "tools/datapack/sources/seoul-metro-transfer-car-door-duration-296daef16e19656b8b9271131b19540f672e804da5588f2c564552704608b32d.json",
