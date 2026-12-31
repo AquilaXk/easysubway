@@ -163,6 +163,41 @@ export async function readCandidateItxRideEdgeSetSha256(
   }
 }
 
+// release-candidate의 current freshness 검사(--check)는 승인된 격리 기준선만 예외로 두고,
+// 신선도 대신 immutable 바이트와 저장된 ITX 증거 정합을 검증한다. 다른 만료 원천은 그대로 거부한다.
+export async function admittedItxSourceForCheck(contractPath, {
+  repositoryRoot = root,
+  buildNow = candidateBuildNow(),
+  currentAdmissionPath = null,
+} = {}) {
+  try {
+    return await admittedSource(contractPath, {
+      repositoryRoot,
+      buildNow,
+      currentAdmissionPath,
+      requireFresh: true,
+      verificationMode: CURRENT_VERIFICATION_MODE,
+    });
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "ITX topology source artifact is expired" || currentAdmissionPath != null) {
+      throw error;
+    }
+    const contract = JSON.parse(await readFile(contractPath, "utf8"));
+    const reference = contract?.sourceTimetableArtifact;
+    if (!isIsolatedItxBaseline({
+      artifactId: reference?.artifactId,
+      artifactSha256: reference?.sha256,
+      sourceFreshUntil: reference?.freshUntil,
+      now: buildNow,
+      policy: loadItxFreshnessGracePolicy(repositoryRoot),
+    })) throw error;
+    return admittedSource(contractPath, {
+      repositoryRoot,
+      verificationMode: IMMUTABLE_INTEGRITY_VERIFICATION_MODE,
+    });
+  }
+}
+
 export async function classifyAdmittedItxTopology(
   repositoryRoot = root,
   { buildNow = candidateBuildNow() } = {},
@@ -659,8 +694,9 @@ async function main() {
   if (process.argv.some((arg) => arg === "--require-fresh" || arg.startsWith("--require-fresh="))) {
     throw new Error("--require-fresh=false is forbidden by the current-only datapack contract");
   }
-  const { contract, reference, source, sourceBytes, currentAdmission, currentProjection } =
-    await admittedSource(contractPath, {
+  const admitted = check
+    ? await admittedItxSourceForCheck(contractPath, { currentAdmissionPath })
+    : await admittedSource(contractPath, {
       // fixture 파생(staging)은 시계에 묶이지 않는다: 만료된 원천이어도 고정 입력에서 같은 팩을 다시 만들어 커밋된 증거와 대조한다.
       verificationMode: immutableIntegrity || deriveFixtureRoot != null
         ? IMMUTABLE_INTEGRITY_VERIFICATION_MODE
@@ -668,6 +704,7 @@ async function main() {
       currentAdmissionPath,
       requireFresh: true,
     });
+  const { contract, reference, source, sourceBytes, currentAdmission, currentProjection } = admitted;
   const topologySource = await admittedTopologySource(reference, source, currentAdmission, contract);
   const topology = deriveTopology(source);
   if (fixtureProjectionPath != null) {

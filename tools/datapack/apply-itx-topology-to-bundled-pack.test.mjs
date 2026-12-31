@@ -12,6 +12,7 @@ import { gzipSync } from "node:zlib";
 import { sha256 } from "../lib/hash.mjs";
 import { createTempDirectory } from "../lib/test-helpers.mjs";
 import {
+  admittedItxSourceForCheck,
   admittedTopologySource,
   applyTopology,
   assertItxPackRuntime,
@@ -1497,6 +1498,19 @@ test("C1 격리 기준선(20261217193012194)은 한시 유예 창 안에서 curr
   );
   await assert.rejects(
     readCandidateItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
+    /ITX topology source artifact is expired/u,
+  );
+  // RC --check 게이트도 격리 기준선만 immutable 정합 검증으로 통과하고, 격리 시작 전·다른 만료는 계속 거부한다.
+  const checkAdmitted = await admittedItxSourceForCheck(
+    path.join(root, "tools/datapack/itx-cheongchun-coverage-contract.json"),
+    { repositoryRoot: root, buildNow: new Date("2026-12-31T01:30:00.000Z") },
+  );
+  assert.equal(checkAdmitted.source.artifactId, "itx-cheongchun-source-timetable-20261217193012194");
+  await assert.rejects(
+    admittedItxSourceForCheck(path.join(root, "tools/datapack/itx-cheongchun-coverage-contract.json"), {
+      repositoryRoot: root,
+      buildNow: new Date("2026-12-20T15:00:00.000Z"),
+    }),
     /ITX topology source artifact is expired/u,
   );
 });
