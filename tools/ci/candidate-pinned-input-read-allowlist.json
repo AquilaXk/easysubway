@@ -87,6 +87,13 @@
       "reason": "단위·계약 테스트가 임시 변조 픽스처 템플릿 또는 현재 작업 트리 계약 검증 입력으로 읽는다."
     },
     {
+      "testFile": "tools/datapack/build-datapack-station-exit-freshness.test.mjs",
+      "paths": [
+        "tools/datapack/source-inventory.json"
+      ],
+      "reason": "현재 inventory의 승인 station exit 스냅샷과 build spec 인용 원천의 만료 계산 계약을 직접 검증한다."
+    },
+    {
       "testFile": "tools/datapack/build-facility-source-admission.test.mjs",
       "paths": [
         "tools/datapack/release/source-snapshots.json"
