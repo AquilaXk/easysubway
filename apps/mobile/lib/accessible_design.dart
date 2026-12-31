@@ -57,6 +57,56 @@ abstract final class EasySubwayFontWeight {
   static const markGlyph = FontWeight.w700;
 }
 
+/// 글자 크기 위계 토큰. 카카오지하철 실화면의 위계(화면 제목 > 섹션 제목 > 항목 >
+/// 본문 > 보조 > 캡션)를 기준으로 화면마다 흩어져 있던 크기를 한 사다리로 모은다.
+///
+/// 굵기는 [EasySubwayFontWeight] 역할이 정한다. 제목·항목·선택 상태는 [emphasis],
+/// 본문·보조는 [regular]다. 색도 [EasySubwayPalette]의 기존 의미 색만 쓴다.
+///
+/// 참조 앱 실측에서 온 값은 상단바·메뉴 제목 [titleLarge](21), 역 상세 섹션 제목과
+/// 검색 입력 [title](17), 빈 상태 안내 [bodySmall](14)이다. 지도 위 글자는 지도
+/// 설계 px라 화면 글자와 섞지 않는다.
+abstract final class EasySubwayTypography {
+  /// 시작 화면 대표 문구.
+  static const display = 40.0;
+
+  /// 경로 결과 핵심 숫자(총 소요 시간).
+  static const hero = 32.0;
+
+  /// 온보딩 질문·큰 안내 제목.
+  static const headline = 26.0;
+
+  /// 온보딩 주 버튼 라벨.
+  static const action = 22.0;
+
+  /// 상단바·메뉴 패널 제목.
+  static const titleLarge = 21.0;
+
+  /// 화면 안 최상위 제목·역명·시트 제목·핵심 입력값.
+  static const title = 17.0;
+
+  /// 섹션 제목·목록 항목·주 버튼·폼 입력.
+  static const section = 16.0;
+
+  /// 본문·목록 내용·보조 정보.
+  static const body = 15.0;
+
+  /// 기본 본문·보조 행·빈 상태 안내.
+  static const bodySmall = 14.0;
+
+  /// 라벨·칩·필드 제목·작은 보조 정보.
+  static const label = 13.0;
+
+  /// 캡션·시각·메타데이터.
+  static const caption = 12.0;
+
+  /// 최소 주석·작은 태그.
+  static const micro = 11.0;
+
+  /// 지도·팝오버 배지.
+  static const badge = 10.0;
+}
+
 /// 노선도 화면을 기준으로 삼는 앱 공용 색 팔레트.
 ///
 /// 역할별로 상수를 묶어 화면마다 색이 섞이지 않게 한다.

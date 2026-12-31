@@ -28,7 +28,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: EasySubwayPalette.of(context).statusDangerContent,
-                    fontSize: 13,
+                    fontSize: EasySubwayTypography.label,
                     fontWeight: EasySubwayFontWeight.emphasis,
                   ),
                 ),

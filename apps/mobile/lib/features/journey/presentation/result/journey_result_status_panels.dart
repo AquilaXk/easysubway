@@ -12,7 +12,7 @@ class JourneyBasisRow extends StatelessWidget {
   final double horizontalPadding;
 
   static TextStyle _style(EasySubwayPalette colors) => TextStyle(
-    fontSize: 14,
+    fontSize: EasySubwayTypography.bodySmall,
     color: colors.inkMuted,
     fontFeatures: [const FontFeature.tabularFigures()],
   );
@@ -106,7 +106,7 @@ class JourneyLastTrainImminentBanner extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final titleLineHeight = scaler.scale(14) * 1.3;
     final bodyStyle = TextStyle(
-      fontSize: 13,
+      fontSize: EasySubwayTypography.label,
       color: colors.ink,
       height: 1.35,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -145,7 +145,7 @@ class JourneyLastTrainImminentBanner extends StatelessWidget {
                     Text(
                       warning.title,
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: EasySubwayTypography.bodySmall,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: accent,
                         height: 1.3,
@@ -258,7 +258,7 @@ class JourneyElevatorOutageBanner extends StatelessWidget {
                     Text(
                       keepWordsWholeIfSpaced(notice.title),
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: EasySubwayTypography.bodySmall,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: accent,
                         height: 1.3,
@@ -268,7 +268,7 @@ class JourneyElevatorOutageBanner extends StatelessWidget {
                     Text(
                       keepWordsWholeIfSpaced(notice.body),
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: EasySubwayTypography.label,
                         color: colors.ink,
                         height: 1.35,
                       ),
@@ -326,7 +326,7 @@ class JourneyStairStatusNotices extends StatelessWidget {
               Text(
                 notice.title,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: EasySubwayTypography.bodySmall,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   color: content,
                 ),
@@ -334,7 +334,10 @@ class JourneyStairStatusNotices extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 notice.body,
-                style: TextStyle(fontSize: 13, color: colors.inkSecondary),
+                style: TextStyle(
+                  fontSize: EasySubwayTypography.label,
+                  color: colors.inkSecondary,
+                ),
               ),
             ],
           ),
@@ -379,7 +382,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
                   copy.message,
                   key: const Key('journey-failure-message'),
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: EasySubwayTypography.body,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     color: EasySubwayPalette.of(context).text,
                   ),
@@ -389,7 +392,10 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
                   Text(
                     detail,
                     key: const Key('journey-failure-detail'),
-                    style: TextStyle(fontSize: 13, color: colors.inkSecondary),
+                    style: TextStyle(
+                      fontSize: EasySubwayTypography.label,
+                      color: colors.inkSecondary,
+                    ),
                   ),
                 ],
               ],
@@ -468,7 +474,7 @@ class JourneyTransferGuideSteps extends StatelessWidget {
                     child: Text(
                       label,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: EasySubwayTypography.label,
                         fontWeight: EasySubwayFontWeight.regular,
                         color: EasySubwayPalette.of(context).secondaryText,
                       ),
@@ -496,7 +502,7 @@ class JourneyTransferGuideSteps extends StatelessWidget {
                   child: Text(
                     step,
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: EasySubwayTypography.bodySmall,
                       height: 1.35,
                       color: EasySubwayPalette.of(context).text,
                     ),

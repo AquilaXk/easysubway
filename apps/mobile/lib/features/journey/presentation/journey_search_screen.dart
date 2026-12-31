@@ -734,7 +734,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                       child: Text(
                         context.l10n.journeySearchTitle,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: EasySubwayTypography.title,
                           fontWeight: EasySubwayFontWeight.emphasis,
                         ),
                       ),
@@ -824,7 +824,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                           copy.message,
                           key: const Key('journey-failure-message'),
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: EasySubwayTypography.label,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: Theme.of(context).colorScheme.error,
                           ),

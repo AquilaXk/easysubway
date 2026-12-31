@@ -23,7 +23,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
         child: Text(
           l10n.journeyOutOfStationPassApplied,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: EasySubwayTypography.micro,
             fontWeight: EasySubwayFontWeight.emphasis,
             color: EasySubwayPalette.of(context).statusInfoContent,
           ),
@@ -70,7 +70,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: EasySubwayTypography.micro,
           fontWeight: EasySubwayFontWeight.emphasis,
           color: textColor,
         ),
@@ -97,7 +97,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: EasySubwayTypography.micro,
               color: EasySubwayPalette.of(context).contentSecondary,
             ),
           ),
@@ -347,7 +347,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
         child: Text(
           context.l10n.journeyLongTransferBadge,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: EasySubwayTypography.micro,
             fontWeight: EasySubwayFontWeight.emphasis,
             color: colors.statusWarningContent,
           ),
@@ -529,7 +529,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                     child: Text(
                       text,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: EasySubwayTypography.caption,
                         fontWeight: EasySubwayFontWeight.regular,
                         color: EasySubwayPalette.of(context).text,
                       ),
@@ -592,7 +592,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                                     : context.l10n.journeyAlightingWord,
                               ),
                               style: TextStyle(
-                                fontSize: 16,
+                                fontSize: EasySubwayTypography.section,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 color: EasySubwayPalette.of(context).text,
                               ),
@@ -689,7 +689,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                                 child: Text(
                                   rowText,
                                   style: TextStyle(
-                                    fontSize: 14,
+                                    fontSize: EasySubwayTypography.bodySmall,
                                     color: EasySubwayPalette.of(context).text,
                                   ),
                                 ),
@@ -798,7 +798,7 @@ class _JourneyDuplicateStationEmptyState extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: EasySubwayPalette.of(context).contentPrimary,
-                  fontSize: 16,
+                  fontSize: EasySubwayTypography.section,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   height: 1.35,
                 ),
@@ -811,7 +811,7 @@ class _JourneyDuplicateStationEmptyState extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).contentSecondary,
-                      fontSize: 14,
+                      fontSize: EasySubwayTypography.bodySmall,
                       fontWeight: EasySubwayFontWeight.regular,
                       height: 1.35,
                     ),

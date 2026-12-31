@@ -109,7 +109,7 @@ class ServiceInfoScreen extends StatelessWidget {
                   l10n.serviceInfoFreshnessNotice,
                   style: TextStyle(
                     color: EasySubwayPalette.of(context).secondaryText,
-                    fontSize: 13,
+                    fontSize: EasySubwayTypography.label,
                     height: 1.35,
                   ),
                 ),
@@ -203,7 +203,7 @@ class _AppVersionFooterState extends State<_AppVersionFooter> {
             label,
             style: TextStyle(
               color: EasySubwayPalette.of(context).mutedText,
-              fontSize: 13,
+              fontSize: EasySubwayTypography.label,
               fontWeight: EasySubwayFontWeight.regular,
               height: 1.35,
             ),

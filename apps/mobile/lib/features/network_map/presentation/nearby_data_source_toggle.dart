@@ -179,7 +179,7 @@ class NearbyDataSourceToggle extends StatelessWidget {
     List<String> labels,
   ) {
     const textStyle = TextStyle(
-      fontSize: 13,
+      fontSize: EasySubwayTypography.label,
       fontWeight: EasySubwayFontWeight.emphasis,
       height: 1.2,
     );
@@ -325,7 +325,7 @@ class _SegmentVisual extends StatelessWidget {
             softWrap: false,
             style: TextStyle(
               color: foreground,
-              fontSize: 13,
+              fontSize: EasySubwayTypography.label,
               fontWeight: active
                   ? EasySubwayFontWeight.emphasis
                   : EasySubwayFontWeight.regular,

@@ -267,7 +267,7 @@ class NearbyPanelMessage extends StatelessWidget {
 
   static TextStyle style(EasySubwayPalette colors) => TextStyle(
     color: colors.inkMuted,
-    fontSize: 15,
+    fontSize: EasySubwayTypography.body,
     fontWeight: EasySubwayFontWeight.regular,
     height: 1.4,
   );
@@ -286,7 +286,9 @@ class NearbyPanelMessage extends StatelessWidget {
             Text(
               lines[i],
               textAlign: TextAlign.center,
-              style: i == 0 ? style : style.copyWith(fontSize: 12.5),
+              style: i == 0
+                  ? style
+                  : style.copyWith(fontSize: EasySubwayTypography.caption),
             ),
         ],
       ),

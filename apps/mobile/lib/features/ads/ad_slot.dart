@@ -114,7 +114,7 @@ class _AdBannerSlotDevPlaceholder extends StatelessWidget {
                     context.l10n.adDevPreview,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).mutedText,
-                      fontSize: 13,
+                      fontSize: EasySubwayTypography.label,
                       fontWeight: EasySubwayFontWeight.regular,
                     ),
                     maxLines: 1,
@@ -128,7 +128,7 @@ class _AdBannerSlotDevPlaceholder extends StatelessWidget {
                     context.l10n.adDevPlaceholder,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).mutedText,
-                      fontSize: 12,
+                      fontSize: EasySubwayTypography.caption,
                     ),
                     maxLines: 1,
                   ),

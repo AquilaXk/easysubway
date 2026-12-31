@@ -12,7 +12,7 @@ import 'station_line_badges.dart';
 /// 결과 행 최소 높이.
 const _rowMinHeight = 52.0;
 
-const _stationNameFontSize = 16.0;
+const _stationNameFontSize = EasySubwayTypography.section;
 
 typedef StationSearchResultTap =
     void Function(StationSearchResult result, StationSearchLine? line);
@@ -178,7 +178,7 @@ class _StationSearchEmptyState extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: emptyTone,
                   height: 1.35,
-                  fontSize: 16,
+                  fontSize: EasySubwayTypography.bodySmall,
                 ),
               ),
             ],

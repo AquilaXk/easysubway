@@ -23,7 +23,7 @@ class SubwayTileGroup extends StatelessWidget {
             child: Text(
               header!,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: EasySubwayTypography.label,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 color: EasySubwayPalette.of(context).contentSecondary,
               ),
@@ -227,7 +227,7 @@ class SubwayTile extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: EasySubwayTypography.body,
                       fontWeight: EasySubwayFontWeight.emphasis,
                       color: titleColor,
                       height: 1.3,
@@ -238,7 +238,7 @@ class SubwayTile extends StatelessWidget {
                     Text(
                       subtitle!,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: EasySubwayTypography.label,
                         fontWeight: EasySubwayFontWeight.regular,
                         color: subtitleColor,
                         height: 1.35,

@@ -48,7 +48,7 @@ class OriginalRouteMapUnavailable extends StatelessWidget {
         child: Text(
           context.l10n.networkMapLoadFailedTitle,
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: EasySubwayTypography.section,
             fontWeight: EasySubwayFontWeight.emphasis,
           ),
         ),

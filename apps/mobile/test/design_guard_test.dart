@@ -305,6 +305,20 @@ void main() {
     expectRatchet(actual, const {}, rule: '로컬 색 상수');
   });
 
+  test('화면 글자 크기는 EasySubwayTypography 토큰에서만 온다', () {
+    // 화면 코드는 타입 토큰 사다리만 쓴다. 지도 설계 px(부착 문구·범례 배지)는
+    // 지도 좌표계 값이라 화면 글자 위계와 섞지 않는다.
+    final actual = countPerFile(
+      RegExp(r'fontSize:\s*\d'),
+      exclude: {
+        'lib/accessible_design.dart',
+        'lib/features/network_map/presentation/structured_route_map_painter.dart',
+        'lib/features/network_map/presentation/route_map_basemap_view.dart',
+      },
+    );
+    expectRatchet(actual, const {}, rule: 'fontSize 리터럴');
+  });
+
   test('글자 굵기는 토큰 정의 밖에서 만들지 않는다', () {
     // 화면 코드는 EasySubwayFontWeight 역할만 쓴다(#503). 숫자 리터럴뿐 아니라
     // FontWeight.values[n]·FontWeight.lerp·가변 글꼴 축(FontVariation)으로 만든 굵기도

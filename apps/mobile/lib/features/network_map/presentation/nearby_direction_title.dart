@@ -16,7 +16,7 @@ class NearbyDirectionTitle extends StatelessWidget {
 
   static TextStyle style(EasySubwayPalette colors) => TextStyle(
     color: colors.ink,
-    fontSize: 16,
+    fontSize: EasySubwayTypography.section,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.3,
   );
@@ -112,27 +112,27 @@ class NearbyArrivalRow extends StatelessWidget {
 
   static TextStyle destinationStyle(EasySubwayPalette colors) => TextStyle(
     color: colors.inkSecondary,
-    fontSize: 14,
+    fontSize: EasySubwayTypography.bodySmall,
     fontWeight: EasySubwayFontWeight.regular,
     height: 1.4,
   );
   static TextStyle etaStyle(EasySubwayPalette colors) => TextStyle(
     color: colors.danger,
-    fontSize: 14,
+    fontSize: EasySubwayTypography.bodySmall,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.4,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
   static TextStyle staleEtaStyle(EasySubwayPalette colors) => TextStyle(
     color: colors.warn,
-    fontSize: 14,
+    fontSize: EasySubwayTypography.bodySmall,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.4,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
   static TextStyle calmEtaStyle(EasySubwayPalette colors) => TextStyle(
     color: colors.ink,
-    fontSize: 14,
+    fontSize: EasySubwayTypography.bodySmall,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.4,
     fontFeatures: const [FontFeature.tabularFigures()],

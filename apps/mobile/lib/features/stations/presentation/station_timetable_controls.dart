@@ -95,7 +95,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                   child: Text(
                     label,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: EasySubwayTypography.body,
                       fontWeight: isSelected
                           ? EasySubwayFontWeight.emphasis
                           : EasySubwayFontWeight.regular,
@@ -168,7 +168,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                   child: Text(
                     label,
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: EasySubwayTypography.bodySmall,
                       fontWeight: _filterExpress
                           ? EasySubwayFontWeight.emphasis
                           : EasySubwayFontWeight.regular,
@@ -275,7 +275,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
         textAlign: TextAlign.center,
         softWrap: true,
         style: TextStyle(
-          fontSize: 15,
+          fontSize: EasySubwayTypography.body,
           fontWeight: EasySubwayFontWeight.emphasis,
           color: colors.text,
         ),

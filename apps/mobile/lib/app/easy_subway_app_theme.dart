@@ -64,7 +64,7 @@ ThemeData _buildEasySubwayTheme({Brightness brightness = Brightness.light}) {
       ),
       titleTextStyle: baseTextTheme.titleLarge?.copyWith(
         color: palette.topBarForeground,
-        fontSize: 21,
+        fontSize: EasySubwayTypography.titleLarge,
         fontWeight: EasySubwayFontWeight.emphasis,
         letterSpacing: -0.3,
       ),
@@ -78,7 +78,7 @@ ThemeData _buildEasySubwayTheme({Brightness brightness = Brightness.light}) {
               borderRadius: mainThemeControlRadius,
             ),
             textStyle: baseTextTheme.labelLarge?.copyWith(
-              fontSize: 18,
+              fontSize: EasySubwayTypography.title,
               fontWeight: EasySubwayFontWeight.emphasis,
             ),
           ).copyWith(
@@ -100,7 +100,7 @@ ThemeData _buildEasySubwayTheme({Brightness brightness = Brightness.light}) {
           borderRadius: mainThemeControlRadius,
         ),
         textStyle: baseTextTheme.labelLarge?.copyWith(
-          fontSize: 16,
+          fontSize: EasySubwayTypography.section,
           fontWeight: EasySubwayFontWeight.regular,
         ),
       ),

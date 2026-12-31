@@ -49,7 +49,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
           child: Center(
             child: Text(
               context.l10n.stationTimetableNoTrains,
-              style: TextStyle(color: palette.secondaryText, fontSize: 14),
+              style: TextStyle(
+                color: palette.secondaryText,
+                fontSize: EasySubwayTypography.bodySmall,
+              ),
             ),
           ),
         );
@@ -159,7 +162,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
         child: Center(
           child: Text(
             context.l10n.stationTimetableNoTrains,
-            style: TextStyle(color: palette.secondaryText, fontSize: 14),
+            style: TextStyle(
+              color: palette.secondaryText,
+              fontSize: EasySubwayTypography.bodySmall,
+            ),
           ),
         ),
       );
@@ -253,8 +259,8 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                     Text(
                       departure.timeLabel,
                       style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: EasySubwayFontWeight.regular,
+                        fontSize: EasySubwayTypography.section,
+                        fontWeight: EasySubwayFontWeight.emphasis,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: palette.text,
                       ),
@@ -265,7 +271,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                         child: Text(
                           '(${l10n.serviceClassItxCheongchun})',
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: EasySubwayTypography.bodySmall,
                             fontWeight: EasySubwayFontWeight.regular,
                             color: palette.danger,
                           ),
@@ -277,7 +283,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                         child: Text(
                           '(${l10n.stationTimetableFilterExpress})',
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: EasySubwayTypography.bodySmall,
                             fontWeight: EasySubwayFontWeight.regular,
                             color: palette.danger,
                           ),
@@ -286,7 +292,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                     if (isFirst)
                       SubwayBadge.primary(
                         label: l10n.stationTimetableFirstTrainBadge,
-                        fontSize: 10,
+                        fontSize: EasySubwayTypography.badge,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
                           vertical: 2,
@@ -295,7 +301,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                     if (isLast)
                       SubwayBadge.danger(
                         label: l10n.stationTimetableLastTrainBadge,
-                        fontSize: 10,
+                        fontSize: EasySubwayTypography.badge,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
                           vertical: 2,
@@ -334,7 +340,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                               maxLines: 1,
                               style: TextStyle(
                                 color: countdownColor,
-                                fontSize: 13,
+                                fontSize: EasySubwayTypography.label,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
@@ -349,7 +355,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                 const SizedBox(height: 3),
                 Text(
                   dest,
-                  style: TextStyle(fontSize: 13, color: palette.secondaryText),
+                  style: TextStyle(
+                    fontSize: EasySubwayTypography.label,
+                    color: palette.secondaryText,
+                  ),
                 ),
               ],
             ),

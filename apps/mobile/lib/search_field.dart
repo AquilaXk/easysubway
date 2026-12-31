@@ -46,7 +46,7 @@ const easySubwaySearchFieldIconGap = 8.0;
 /// hint(placeholder) 텍스트 스타일. secondaryText·17·regular·height 미지정.
 TextStyle easySubwaySearchFieldHintStyle(EasySubwayPalette colors) => TextStyle(
   color: colors.inkSecondary,
-  fontSize: 17,
+  fontSize: EasySubwayTypography.title,
   fontWeight: EasySubwayFontWeight.regular,
 );
 
@@ -58,7 +58,7 @@ TextStyle easySubwaySearchFieldHintStyle(EasySubwayPalette colors) => TextStyle(
 TextStyle easySubwaySearchFieldInputStyle(EasySubwayPalette colors) =>
     TextStyle(
       color: colors.ink,
-      fontSize: 17,
+      fontSize: EasySubwayTypography.title,
       fontWeight: EasySubwayFontWeight.regular,
     );
 

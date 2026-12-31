@@ -148,9 +148,9 @@ class AccessibleShortcutButton extends StatelessWidget {
         foregroundColor: EasySubwayAccessibleColors.primary,
         minimumSize: const Size.fromHeight(EasySubwayTouchTarget.general),
         side: BorderSide(color: colorScheme.outlineVariant),
-        textStyle: Theme.of(
-          context,
-        ).textTheme.labelLarge?.copyWith(fontSize: 16),
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontSize: EasySubwayTypography.section,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       ),
       icon: IconTheme.merge(data: const IconThemeData(size: 22), child: icon),

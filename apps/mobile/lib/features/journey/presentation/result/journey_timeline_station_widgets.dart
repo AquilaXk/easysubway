@@ -19,7 +19,7 @@ class _StationHeading extends StatelessWidget {
   final VoidCallback? onTap;
 
   static TextStyle _style(EasySubwayPalette colors) => TextStyle(
-    fontSize: 17,
+    fontSize: EasySubwayTypography.title,
     fontWeight: EasySubwayFontWeight.emphasis,
     color: colors.ink,
   );
@@ -138,7 +138,10 @@ class _StationChip extends StatelessWidget {
                 ),
                 child: Text(
                   label,
-                  style: TextStyle(fontSize: 13, color: colors.ink),
+                  style: TextStyle(
+                    fontSize: EasySubwayTypography.label,
+                    color: colors.ink,
+                  ),
                 ),
               ),
             ),
@@ -186,7 +189,7 @@ class _TrainCard extends StatelessWidget {
                   Text(
                     context.l10n.journeyDepartureTimeShort(node.departureTime),
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: EasySubwayTypography.bodySmall,
                       fontWeight: EasySubwayFontWeight.emphasis,
                       color: colors.ink,
                       fontFeatures: [const FontFeature.tabularFigures()],
@@ -197,7 +200,7 @@ class _TrainCard extends StatelessWidget {
                       remaining,
                       key: Key('journey-train-remaining-${node.legIndex}'),
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: EasySubwayTypography.bodySmall,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: colors.danger,
                         fontFeatures: [const FontFeature.tabularFigures()],

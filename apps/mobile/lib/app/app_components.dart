@@ -80,7 +80,7 @@ AppBar buildEasySubwayColoredAppBar(
             IconThemeData(color: foregroundColor, size: 26))
       : IconThemeData(color: colors.topBarForeground, size: 26);
   final fallbackTitleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
-    fontSize: 21,
+    fontSize: EasySubwayTypography.titleLarge,
     fontWeight: EasySubwayFontWeight.emphasis,
     letterSpacing: -0.3,
   );
@@ -90,7 +90,7 @@ AppBar buildEasySubwayColoredAppBar(
       ) ??
       TextStyle(
         color: foregroundColor,
-        fontSize: 21,
+        fontSize: EasySubwayTypography.titleLarge,
         fontWeight: EasySubwayFontWeight.emphasis,
         letterSpacing: -0.3,
       );
@@ -186,7 +186,7 @@ class EasySubwayEmptyState extends StatelessWidget {
   static const iconSize = 36.0;
   static const iconTextGap = 12.0;
   static const topOffset = 124.0;
-  static const fontSize = 14.0;
+  static const fontSize = EasySubwayTypography.bodySmall;
 
   final String svgAssetPath;
   final String message;
@@ -349,8 +349,8 @@ class AppInfoRow extends StatelessWidget {
           title,
           style: TextStyle(
             color: EasySubwayPalette.of(context).text,
-            fontSize: 15,
-            fontWeight: EasySubwayFontWeight.regular,
+            fontSize: EasySubwayTypography.body,
+            fontWeight: EasySubwayFontWeight.emphasis,
             height: 1.25,
           ),
         ),
@@ -360,7 +360,7 @@ class AppInfoRow extends StatelessWidget {
             subtitle,
             style: TextStyle(
               color: EasySubwayPalette.of(context).mutedText,
-              fontSize: 12,
+              fontSize: EasySubwayTypography.caption,
               fontWeight: EasySubwayFontWeight.regular,
               height: 1.4,
             ),

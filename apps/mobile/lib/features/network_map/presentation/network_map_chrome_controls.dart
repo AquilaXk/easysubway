@@ -486,7 +486,7 @@ class NetworkMapTopBar extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: colors.topBarForeground,
-                              fontSize: 16,
+                              fontSize: EasySubwayTypography.section,
                               fontWeight: EasySubwayFontWeight.emphasis,
                               letterSpacing: -0.2,
                             ),

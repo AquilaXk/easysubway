@@ -125,7 +125,7 @@ class _NoticeHeader extends StatelessWidget {
             l10n.openSourceLicensesNoticeTitle,
             style: TextStyle(
               color: colors.onPrimary,
-              fontSize: 20,
+              fontSize: EasySubwayTypography.title,
               fontWeight: EasySubwayFontWeight.emphasis,
             ),
           ),
@@ -208,7 +208,7 @@ class _PackageLicenseTileState extends State<_PackageLicenseTile> {
                         .join('\n\n'),
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).secondaryText,
-                      fontSize: 14,
+                      fontSize: EasySubwayTypography.bodySmall,
                       height: 1.5,
                     ),
                   ),

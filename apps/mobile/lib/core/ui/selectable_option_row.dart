@@ -70,7 +70,7 @@ class AccessibleSelectableOptionRow extends StatelessWidget {
                             fontWeight: selected
                                 ? EasySubwayFontWeight.emphasis
                                 : EasySubwayFontWeight.regular,
-                            fontSize: 18,
+                            fontSize: EasySubwayTypography.title,
                             height: 1.25,
                           ),
                         ),

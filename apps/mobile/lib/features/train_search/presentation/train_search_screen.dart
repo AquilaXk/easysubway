@@ -179,7 +179,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                     child: Text(
                       l10n.trainSearchSectionSchedule,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: EasySubwayTypography.body,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: EasySubwayPalette.of(context).contentPrimary,
                         letterSpacing: -0.2,
@@ -260,7 +260,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                 child: Text(
                   l10n.trainSearchSubmit,
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: EasySubwayTypography.title,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     color: EasySubwayPalette.of(context).onPrimary,
                     letterSpacing: -0.2,
@@ -603,7 +603,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
               child: Text(
                 title,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: EasySubwayTypography.title,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   color: EasySubwayPalette.of(context).contentPrimary,
                 ),
@@ -662,7 +662,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                     child: Text(
                       label,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: EasySubwayTypography.section,
                         fontWeight: selected
                             ? EasySubwayFontWeight.emphasis
                             : EasySubwayFontWeight.regular,

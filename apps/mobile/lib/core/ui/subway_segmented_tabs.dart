@@ -180,7 +180,7 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: EasySubwayTypography.label,
                         fontWeight: selected
                             ? EasySubwayFontWeight.emphasis
                             : EasySubwayFontWeight.regular,

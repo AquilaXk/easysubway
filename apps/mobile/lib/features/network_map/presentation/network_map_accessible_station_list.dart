@@ -189,7 +189,7 @@ class _NetworkMapAccessibleStationListSheetState
                       child: Text(
                         l10n.networkMapStationListTitle,
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: EasySubwayTypography.title,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           color: colors.ink,
                         ),
@@ -253,7 +253,7 @@ class _NetworkMapAccessibleStationListSheetState
                         label: Text(
                           choice.displayNameOf(l10n),
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: EasySubwayTypography.bodySmall,
                             fontWeight: choice.lineId == selectedLineId
                                 ? EasySubwayFontWeight.emphasis
                                 : EasySubwayFontWeight.regular,
@@ -276,7 +276,7 @@ class _NetworkMapAccessibleStationListSheetState
                         l10n.networkMapStationListEmpty,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: EasySubwayTypography.body,
                           color: colors.secondaryText,
                         ),
                       ),
@@ -340,7 +340,8 @@ class _NetworkMapAccessibleStationListSheetState
                                             Text(
                                               name,
                                               style: TextStyle(
-                                                fontSize: 16,
+                                                fontSize: EasySubwayTypography
+                                                    .section,
                                                 fontWeight: EasySubwayFontWeight
                                                     .emphasis,
                                                 color: colors.ink,
@@ -498,7 +499,7 @@ class StationAccessibleActionSheet extends StatelessWidget {
                         child: Text(
                           stationName,
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: EasySubwayTypography.section,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: colors.ink,
                           ),

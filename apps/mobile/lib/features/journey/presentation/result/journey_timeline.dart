@@ -859,33 +859,35 @@ const _walkDotRadius = 2.2;
 const _walkDotGap = 8.5;
 const _stopDotRadius = 2.0;
 
-TextStyle _bodyStyle(EasySubwayPalette colors) =>
-    TextStyle(fontSize: 14, height: 1.4, color: colors.ink);
-TextStyle _emphasisBodyStyle(EasySubwayPalette colors) => TextStyle(
-  fontSize: 14,
+TextStyle _bodyTextStyle(Color color) => TextStyle(
+  fontSize: EasySubwayTypography.bodySmall,
   height: 1.4,
-  fontWeight: EasySubwayFontWeight.emphasis,
-  color: colors.ink,
-  fontFeatures: const [FontFeature.tabularFigures()],
+  color: color,
 );
+TextStyle _bodyStyle(EasySubwayPalette colors) => _bodyTextStyle(colors.ink);
+TextStyle _emphasisBodyStyle(EasySubwayPalette colors) =>
+    _bodyTextStyle(colors.ink).copyWith(
+      fontWeight: EasySubwayFontWeight.emphasis,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 TextStyle _secondaryStyle(EasySubwayPalette colors) =>
-    TextStyle(fontSize: 14, height: 1.4, color: colors.inkSecondary);
+    _bodyTextStyle(colors.inkSecondary);
 TextStyle _mutedDotStyle(EasySubwayPalette colors) =>
-    TextStyle(fontSize: 14, height: 1.4, color: colors.inkMuted);
+    _bodyTextStyle(colors.inkMuted);
 TextStyle _stopTimeStyle(EasySubwayPalette colors) => TextStyle(
-  fontSize: 13,
+  fontSize: EasySubwayTypography.label,
   height: 1.4,
   color: colors.inkSecondary,
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 TextStyle _expressStyle(EasySubwayPalette colors) => TextStyle(
-  fontSize: 14,
+  fontSize: EasySubwayTypography.bodySmall,
   height: 1.4,
   fontWeight: EasySubwayFontWeight.emphasis,
   color: colors.danger,
 );
 TextStyle _chipStyle(EasySubwayPalette colors) => TextStyle(
-  fontSize: 11,
+  fontSize: EasySubwayTypography.micro,
   height: 1.2,
   color: colors.inkSecondary,
   fontFeatures: const [FontFeature.tabularFigures()],

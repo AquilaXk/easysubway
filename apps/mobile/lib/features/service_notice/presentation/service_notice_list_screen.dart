@@ -175,8 +175,8 @@ class _NoticeItemState extends State<_NoticeItem> {
                                     notice.title,
                                     style: TextStyle(
                                       color: EasySubwayPalette.of(context).text,
-                                      fontSize: 16,
-                                      fontWeight: EasySubwayFontWeight.regular,
+                                      fontSize: EasySubwayTypography.section,
+                                      fontWeight: EasySubwayFontWeight.emphasis,
                                       height: 1.3,
                                     ),
                                   ),
@@ -187,7 +187,7 @@ class _NoticeItemState extends State<_NoticeItem> {
                               publishedLabel,
                               style: TextStyle(
                                 color: EasySubwayPalette.of(context).mutedText,
-                                fontSize: 11,
+                                fontSize: EasySubwayTypography.caption,
                                 fontWeight: EasySubwayFontWeight.regular,
                                 height: 1.3,
                               ),
@@ -227,7 +227,7 @@ class _NoticeItemState extends State<_NoticeItem> {
                           notice.body,
                           style: TextStyle(
                             color: EasySubwayPalette.of(context).text,
-                            fontSize: 15,
+                            fontSize: EasySubwayTypography.body,
                             fontWeight: EasySubwayFontWeight.regular,
                             height: 1.5,
                           ),

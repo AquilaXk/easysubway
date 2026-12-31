@@ -191,7 +191,7 @@ class _NetworkMapMenuHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).topBarForeground,
-                      fontSize: 21,
+                      fontSize: EasySubwayTypography.titleLarge,
                       fontWeight: EasySubwayFontWeight.emphasis,
                       letterSpacing: -0.2,
                     ),
@@ -268,7 +268,7 @@ class _NetworkMapMenuTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).listRowText,
-                        fontSize: 16,
+                        fontSize: EasySubwayTypography.section,
                         fontWeight: EasySubwayFontWeight.emphasis,
                       ),
                     ),

@@ -47,7 +47,7 @@ class _FacilityTagItem extends StatelessWidget {
                 child: Text(
                   keepWordsWholeIfSpaced(text),
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: EasySubwayTypography.body,
                     fontWeight: EasySubwayFontWeight.regular,
                     color: EasySubwayPalette.of(context).secondaryText,
                     height: 1.3,
@@ -77,7 +77,7 @@ class _FacilitySummaryList extends StatelessWidget {
     final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final baseStyle = TextStyle(
-      fontSize: 14,
+      fontSize: EasySubwayTypography.bodySmall,
       fontWeight: EasySubwayFontWeight.regular,
       color: colors.secondaryText,
       height: 1.55,

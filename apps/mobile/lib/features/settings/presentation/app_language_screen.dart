@@ -185,7 +185,7 @@ class _LanguageOptionTile extends StatelessWidget {
                           Text(
                             title,
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: EasySubwayTypography.body,
                               fontWeight: selected
                                   ? EasySubwayFontWeight.emphasis
                                   : EasySubwayFontWeight.regular,
@@ -198,7 +198,7 @@ class _LanguageOptionTile extends StatelessWidget {
                             Text(
                               subtitle,
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: EasySubwayTypography.label,
                                 fontWeight: EasySubwayFontWeight.regular,
                                 color: palette.contentSecondary,
                                 height: 1.35,

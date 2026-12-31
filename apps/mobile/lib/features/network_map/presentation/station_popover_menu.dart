@@ -138,19 +138,19 @@ class StationPopoverMenu extends StatelessWidget {
   final double? arrowCenterX;
 
   static const _headerStyle = TextStyle(
-    fontSize: 13.0,
+    fontSize: EasySubwayTypography.label,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.2,
   );
 
   static const _slotLabelStyle = TextStyle(
-    fontSize: 11.5,
+    fontSize: EasySubwayTypography.caption,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.15,
   );
 
   static const _actionLabelStyle = TextStyle(
-    fontSize: 13.0,
+    fontSize: EasySubwayTypography.label,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.15,
   );

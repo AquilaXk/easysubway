@@ -106,7 +106,7 @@ class _JourneyExcludedLinesScreenState
                 l10n.journeyExcludedLinesIntro,
                 style: TextStyle(
                   color: EasySubwayPalette.of(context).secondaryText,
-                  fontSize: 14,
+                  fontSize: EasySubwayTypography.bodySmall,
                   height: 1.5,
                 ),
               ),
@@ -156,7 +156,7 @@ class _JourneyExcludedLinesScreenState
                     optionLabel,
                     style: TextStyle(
                       color: EasySubwayPalette.of(context).text,
-                      fontSize: 17,
+                      fontSize: EasySubwayTypography.title,
                       fontWeight: selected
                           ? EasySubwayFontWeight.emphasis
                           : EasySubwayFontWeight.regular,
@@ -194,7 +194,7 @@ class _ExcludedLineSectionHeader extends StatelessWidget {
         label,
         style: TextStyle(
           color: EasySubwayPalette.of(context).mutedText,
-          fontSize: 13,
+          fontSize: EasySubwayTypography.label,
           fontWeight: EasySubwayFontWeight.emphasis,
         ),
       ),
@@ -262,7 +262,7 @@ class _ExcludeLineButton extends StatelessWidget {
                           color: selected
                               ? EasySubwayPalette.of(context).onPrimary
                               : EasySubwayPalette.of(context).mutedText,
-                          fontSize: 13,
+                          fontSize: EasySubwayTypography.label,
                           fontWeight: EasySubwayFontWeight.regular,
                         ),
                       ),

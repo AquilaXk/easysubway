@@ -245,7 +245,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                         key: const Key('stationRealtimeReceivedAtLabel'),
                         style: TextStyle(
                           color: palette.inkSecondary,
-                          fontSize: 12,
+                          fontSize: EasySubwayTypography.caption,
                           fontWeight: EasySubwayFontWeight.regular,
                           height: 1.25,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -350,7 +350,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                       key: const Key('stationRealtimeStaleLabel'),
                       style: TextStyle(
                         color: palette.warn,
-                        fontSize: 12,
+                        fontSize: EasySubwayTypography.caption,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         height: 1.25,
                       ),
@@ -361,7 +361,7 @@ class _StationRealtimeSummaryState extends State<StationRealtimeSummary> {
                       key: const Key('stationRealtimeReceivedAtLabel'),
                       style: TextStyle(
                         color: palette.inkSecondary,
-                        fontSize: 12,
+                        fontSize: EasySubwayTypography.caption,
                         fontWeight: EasySubwayFontWeight.regular,
                         height: 1.25,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -542,12 +542,12 @@ bool _fitsTwoColumns({
   }
   final baseStyle = DefaultTextStyle.of(context).style;
   final destStyle = baseStyle.copyWith(
-    fontSize: 16,
+    fontSize: EasySubwayTypography.section,
     fontWeight: EasySubwayFontWeight.regular,
     height: 1.3,
   );
   final etaStyle = baseStyle.copyWith(
-    fontSize: 16,
+    fontSize: EasySubwayTypography.section,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.3,
     fontFeatures: const [FontFeature.tabularFigures()],
@@ -621,7 +621,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
             ),
             style: TextStyle(
               color: palette.text,
-              fontSize: 16,
+              fontSize: EasySubwayTypography.section,
               fontWeight: EasySubwayFontWeight.regular,
               height: 1.3,
             ),
@@ -634,7 +634,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
             ),
             style: TextStyle(
               color: isStale ? palette.warn : palette.red,
-              fontSize: 16,
+              fontSize: EasySubwayTypography.section,
               fontWeight: EasySubwayFontWeight.emphasis,
               height: 1.3,
               fontFeatures: [const FontFeature.tabularFigures()],

@@ -171,7 +171,7 @@ class EasySubwayRegionMenuPanel extends StatelessWidget {
                                       context,
                                     ).interactionPrimary
                                   : EasySubwayPalette.of(context).listRowText,
-                              fontSize: 16,
+                              fontSize: EasySubwayTypography.section,
                               fontWeight: isSelected
                                   ? EasySubwayFontWeight.emphasis
                                   : EasySubwayFontWeight.regular,

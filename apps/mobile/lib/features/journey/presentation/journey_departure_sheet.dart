@@ -351,7 +351,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                 l10n.journeyDepartureSheetTitle,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: EasySubwayTypography.title,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   color: EasySubwayPalette.of(context).text,
                 ),
@@ -400,7 +400,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
       label: Text(
         label,
         style: TextStyle(
-          fontSize: 16,
+          fontSize: EasySubwayTypography.section,
           fontWeight: selected
               ? EasySubwayFontWeight.emphasis
               : EasySubwayFontWeight.regular,
@@ -411,7 +411,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
   }
 
   static TextStyle _wheelStyle(EasySubwayPalette colors) =>
-      TextStyle(fontSize: 20, color: colors.ink);
+      TextStyle(fontSize: EasySubwayTypography.title, color: colors.ink);
 
   Widget _wheel({
     required String key,
@@ -453,7 +453,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
       child: Text(
         label,
         style: const TextStyle(
-          fontSize: 18,
+          fontSize: EasySubwayTypography.title,
           fontWeight: EasySubwayFontWeight.emphasis,
         ),
       ),
@@ -518,7 +518,7 @@ class _Wheel extends StatelessWidget {
                     labels[index],
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 20,
+                      fontSize: EasySubwayTypography.title,
                       fontWeight: index == selected
                           ? EasySubwayFontWeight.emphasis
                           : EasySubwayFontWeight.regular,

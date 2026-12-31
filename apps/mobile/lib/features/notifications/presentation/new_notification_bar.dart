@@ -96,7 +96,7 @@ class NewNotificationBar extends StatelessWidget {
                                   : TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: colors.noticeBarText,
-                                fontSize: 15,
+                                fontSize: EasySubwayTypography.body,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                               ),
                             ),
@@ -111,7 +111,7 @@ class NewNotificationBar extends StatelessWidget {
                                   l10n.notificationNewBarAction,
                                   style: TextStyle(
                                     color: colors.noticeBarAccent,
-                                    fontSize: 13,
+                                    fontSize: EasySubwayTypography.label,
                                     fontWeight: EasySubwayFontWeight.emphasis,
                                   ),
                                 ),

@@ -295,14 +295,23 @@ class EasySubwayRoleColor {
   final Color pinEdge;
 }
 
-/// 타이포 위계는 크기·행간·색으로 만든다. 굵기는 Material 3 역할 기본값을
-/// 그대로 둔다(제목·본문 [EasySubwayFontWeight.regular], 소제목·라벨
-/// [EasySubwayFontWeight.emphasis]).
+/// 타이포 위계는 크기·행간·색으로 만든다. 크기는 [EasySubwayTypography] 토큰
+/// 사다리를 쓰고, 굵기는 Material 3 역할 기본값을 그대로 둔다(제목·본문
+/// [EasySubwayFontWeight.regular], 소제목·라벨 [EasySubwayFontWeight.emphasis]).
 TextTheme easySubwayTextTheme(TextTheme base) {
   return base.copyWith(
-    titleLarge: base.titleLarge?.copyWith(height: 1.25),
-    titleMedium: base.titleMedium?.copyWith(height: 1.3),
+    titleLarge: base.titleLarge?.copyWith(
+      fontSize: EasySubwayTypography.titleLarge,
+      height: 1.25,
+    ),
+    titleMedium: base.titleMedium?.copyWith(
+      fontSize: EasySubwayTypography.section,
+      height: 1.3,
+    ),
     bodyLarge: base.bodyLarge?.copyWith(height: 1.4),
-    bodyMedium: base.bodyMedium?.copyWith(height: 1.4),
+    bodyMedium: base.bodyMedium?.copyWith(
+      fontSize: EasySubwayTypography.bodySmall,
+      height: 1.4,
+    ),
   );
 }

@@ -318,7 +318,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
                       l10n.stationExitMapOpenInApp,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).text,
-                        fontSize: 11,
+                        fontSize: EasySubwayTypography.micro,
                         fontWeight: EasySubwayFontWeight.emphasis,
                       ),
                     ),
@@ -728,7 +728,7 @@ class _MapMessagePanel extends StatelessWidget {
                       softWrap: false,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: EasySubwayTypography.label,
                         fontWeight: EasySubwayFontWeight.regular,
                         color: EasySubwayPalette.of(context).text,
                       ),
@@ -739,7 +739,7 @@ class _MapMessagePanel extends StatelessWidget {
                     detail,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: EasySubwayTypography.caption,
                       color: EasySubwayPalette.of(context).secondaryText,
                     ),
                   ),

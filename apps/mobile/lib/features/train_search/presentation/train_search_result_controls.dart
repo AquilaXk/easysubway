@@ -126,7 +126,7 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
                   child: Text(
                     label,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: EasySubwayTypography.label,
                       fontWeight: isSelected
                           ? EasySubwayFontWeight.emphasis
                           : EasySubwayFontWeight.regular,
@@ -189,7 +189,7 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: fgColor,
-                  fontSize: 13,
+                  fontSize: EasySubwayTypography.label,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   height: 1.2,
                 ),

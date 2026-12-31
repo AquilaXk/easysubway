@@ -434,7 +434,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: colors.text,
                 fontWeight: EasySubwayFontWeight.emphasis,
-                fontSize: 18,
+                fontSize: EasySubwayTypography.title,
               ),
             ),
           ),
@@ -584,7 +584,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
             child: Text(
               l10n.stationTimetableUnavailableTitle,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: EasySubwayTypography.section,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 color: EasySubwayPalette.of(context).text,
               ),
@@ -596,7 +596,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
             child: Text(
               l10n.stationTimetableUnavailableBody,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: EasySubwayTypography.bodySmall,
                 color: EasySubwayPalette.of(context).secondaryText,
                 height: 1.4,
               ),
@@ -670,7 +670,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
             child: Text(
               l10n.stationTimetableNetworkTitle,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: EasySubwayTypography.section,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 color: EasySubwayPalette.of(context).text,
               ),
@@ -682,7 +682,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
             child: Text(
               l10n.stationTimetableNetworkBody,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: EasySubwayTypography.bodySmall,
                 color: EasySubwayPalette.of(context).secondaryText,
                 height: 1.4,
               ),
@@ -760,7 +760,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         ),
         key: const Key('station-timetable-service-day-note'),
         style: TextStyle(
-          fontSize: 13,
+          fontSize: EasySubwayTypography.label,
           fontWeight: EasySubwayFontWeight.regular,
           color: EasySubwayPalette.of(context).text,
         ),

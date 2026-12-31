@@ -212,7 +212,7 @@ class JourneyCandidateCards extends StatelessWidget {
                       Text(
                         title,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: EasySubwayTypography.label,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           color: selected
                               ? colors.interactionOnBrand
@@ -222,7 +222,7 @@ class JourneyCandidateCards extends StatelessWidget {
                       Text(
                         durationLabel,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: EasySubwayTypography.body,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           color: colors.ink,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -231,7 +231,7 @@ class JourneyCandidateCards extends StatelessWidget {
                       Text(
                         transferLabel,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: EasySubwayTypography.label,
                           color: colors.inkSecondary,
                         ),
                       ),
@@ -239,7 +239,7 @@ class JourneyCandidateCards extends StatelessWidget {
                         Text(
                           fareLabel,
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: EasySubwayTypography.label,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: colors.ink,
                             fontFeatures: const [FontFeature.tabularFigures()],
@@ -313,7 +313,7 @@ class JourneyCandidateCards extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: EasySubwayTypography.micro,
           fontWeight: EasySubwayFontWeight.emphasis,
           color: fg,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -340,7 +340,13 @@ class JourneyCandidateCards extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        Text(name, style: TextStyle(fontSize: 12, color: colors.inkSecondary)),
+        Text(
+          name,
+          style: TextStyle(
+            fontSize: EasySubwayTypography.caption,
+            color: colors.inkSecondary,
+          ),
+        ),
       ],
     );
   }

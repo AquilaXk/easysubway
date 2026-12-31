@@ -22,7 +22,7 @@ class NearbyPanelControlRow extends StatelessWidget {
 
   static TextStyle _timeStyle(EasySubwayPalette colors) => TextStyle(
     color: colors.inkSecondary,
-    fontSize: 14,
+    fontSize: EasySubwayTypography.bodySmall,
     fontWeight: EasySubwayFontWeight.regular,
     fontFeatures: const [FontFeature.tabularFigures()],
   );

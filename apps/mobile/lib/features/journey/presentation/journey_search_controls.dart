@@ -211,7 +211,9 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     final buttonStyle = compact
         ? _compactBarButtonStyle(colors)
         : _barButtonStyle(colors);
-    final labelFontSize = compact ? 14.0 : 16.0;
+    final labelFontSize = compact
+        ? EasySubwayTypography.bodySmall
+        : EasySubwayTypography.section;
     final isScaledUp =
         MediaQuery.textScalerOf(context).scale(labelFontSize) > 22;
     final departureWord = l10n.journeyDepartureWord;
@@ -471,7 +473,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: EasySubwayTypography.body,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           color: EasySubwayPalette.of(context).text,
                         ),
@@ -496,7 +498,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: EasySubwayTypography.body,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           color: EasySubwayPalette.of(context).text,
                         ),
@@ -512,7 +514,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 14,
+                    fontSize: EasySubwayTypography.bodySmall,
                     fontWeight: EasySubwayFontWeight.emphasis,
                   ),
                 ),
@@ -550,7 +552,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: EasySubwayTypography.bodySmall,
                         fontWeight: EasySubwayFontWeight.regular,
                         color: EasySubwayPalette.of(context).secondaryText,
                       ),
@@ -584,7 +586,9 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         : waypoint.displayNameOf(l10n);
     final canSwap =
         controlsEnabled && _draft.origin != null && _draft.destination != null;
-    final stationFontSize = compact ? 16.0 : 18.0;
+    final stationFontSize = compact
+        ? EasySubwayTypography.section
+        : EasySubwayTypography.title;
     final dividerPad = compact ? 2.0 : 6.0;
 
     return Container(
@@ -755,7 +759,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
             Text(
               l10n.journeyCheckStations,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: EasySubwayTypography.caption,
                 fontWeight: EasySubwayFontWeight.regular,
                 color: Theme.of(context).colorScheme.error,
               ),

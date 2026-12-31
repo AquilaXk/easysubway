@@ -168,7 +168,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: EasySubwayTypography.bodySmall,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   color: EasySubwayPalette.of(context).contentPrimary,
                   height: 1.2,
@@ -196,7 +196,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
             textAlign: compact ? TextAlign.center : TextAlign.start,
             textInputAction: TextInputAction.search,
             style: TextStyle(
-              fontSize: compact ? 19 : 18,
+              fontSize: EasySubwayTypography.title,
               fontWeight: EasySubwayFontWeight.emphasis,
               color: EasySubwayPalette.of(context).contentPrimary,
               letterSpacing: -0.3,
@@ -204,7 +204,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: TextStyle(
-                fontSize: 16,
+                fontSize: EasySubwayTypography.section,
                 fontWeight: EasySubwayFontWeight.regular,
                 color: EasySubwayPalette.of(context).contentMuted,
               ),
@@ -288,7 +288,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
                   Text(
                     error,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: EasySubwayTypography.label,
                       color: EasySubwayPalette.of(context).statusDangerContent,
                     ),
                   ),
@@ -358,7 +358,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
                             child: Text(
                               _suggestions[i].name,
                               style: TextStyle(
-                                fontSize: 16,
+                                fontSize: EasySubwayTypography.section,
                                 fontWeight: EasySubwayFontWeight.regular,
                                 color: EasySubwayPalette.of(
                                   context,
@@ -420,7 +420,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
                   Text(
                     label,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: EasySubwayTypography.label,
                       fontWeight: EasySubwayFontWeight.regular,
                       color: EasySubwayPalette.of(context).contentSecondary,
                       height: 1.25,
@@ -434,7 +434,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
                         child: Text(
                           value,
                           style: TextStyle(
-                            fontSize: 17,
+                            fontSize: EasySubwayTypography.title,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: EasySubwayPalette.of(context).contentPrimary,
                             letterSpacing: -0.2,

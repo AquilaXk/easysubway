@@ -294,7 +294,7 @@ class _ActiveAdBannerState extends State<ActiveAdBanner>
                             Text(
                               l10n.adLabel,
                               style: const TextStyle(
-                                fontSize: 11,
+                                fontSize: EasySubwayTypography.micro,
                                 fontWeight: EasySubwayFontWeight.regular,
                               ),
                             ),
@@ -305,7 +305,7 @@ class _ActiveAdBannerState extends State<ActiveAdBanner>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 14,
+                                  fontSize: EasySubwayTypography.bodySmall,
                                   fontWeight: EasySubwayFontWeight.regular,
                                 ),
                               ),
@@ -317,7 +317,9 @@ class _ActiveAdBannerState extends State<ActiveAdBanner>
                           creative.altText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
+                          style: const TextStyle(
+                            fontSize: EasySubwayTypography.caption,
+                          ),
                         ),
                       ],
                     ),

@@ -306,7 +306,7 @@ class _StartScreenState extends State<StartScreen>
                                   color: EasySubwayPalette.of(
                                     context,
                                   ).secondaryText,
-                                  fontSize: 40,
+                                  fontSize: EasySubwayTypography.display,
                                   fontWeight: EasySubwayFontWeight.emphasis,
                                   letterSpacing: -0.8,
                                   height: 1.20,
@@ -336,7 +336,7 @@ class _StartScreenState extends State<StartScreen>
                                     .textTheme
                                     .labelLarge
                                     ?.copyWith(
-                                      fontSize: 22,
+                                      fontSize: EasySubwayTypography.action,
                                       fontWeight: EasySubwayFontWeight.emphasis,
                                       letterSpacing: -0.3,
                                     ),
@@ -546,7 +546,7 @@ class _PermissionInfoRow extends StatelessWidget {
                     title,
                     style: textTheme.bodyLarge?.copyWith(
                       color: EasySubwayPalette.of(context).text,
-                      fontSize: 18,
+                      fontSize: EasySubwayTypography.title,
                       height: 1.25,
                     ),
                   ),
@@ -639,7 +639,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   foregroundColor: EasySubwayPalette.of(context).surface,
                   minimumSize: const Size.fromHeight(58),
                   textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 22,
+                    fontSize: EasySubwayTypography.action,
                     fontWeight: EasySubwayFontWeight.emphasis,
                   ),
                   shape: RoundedRectangleBorder(
@@ -675,7 +675,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           style: textTheme.titleLarge?.copyWith(
                             color: EasySubwayPalette.of(context).text,
                             fontWeight: EasySubwayFontWeight.emphasis,
-                            fontSize: 26,
+                            fontSize: EasySubwayTypography.headline,
                             height: 1.2,
                           ),
                         ),
@@ -769,7 +769,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ).text,
                                         fontWeight:
                                             EasySubwayFontWeight.emphasis,
-                                        fontSize: 26,
+                                        fontSize: EasySubwayTypography.headline,
                                         height: 1.2,
                                       ),
                                     ),
@@ -829,7 +829,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       ).onPrimary,
                                       minimumSize: const Size.fromHeight(58),
                                       textStyle: textTheme.labelLarge?.copyWith(
-                                        fontSize: 22,
+                                        fontSize: EasySubwayTypography.action,
                                         fontWeight:
                                             EasySubwayFontWeight.emphasis,
                                       ),
@@ -853,7 +853,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       ).text,
                                       minimumSize: const Size.fromHeight(48),
                                       textStyle: textTheme.labelLarge?.copyWith(
-                                        fontSize: 18,
+                                        fontSize: EasySubwayTypography.title,
                                         fontWeight:
                                             EasySubwayFontWeight.regular,
                                       ),

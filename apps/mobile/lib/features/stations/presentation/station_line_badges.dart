@@ -266,7 +266,7 @@ class _StationLineOverflowBadge extends StatelessWidget {
         style: Theme.of(context).textTheme.labelLarge?.copyWith(
           fontWeight: EasySubwayFontWeight.emphasis,
           color: EasySubwayPalette.of(context).mutedText,
-          fontSize: 13 * (markSize / 32),
+          fontSize: EasySubwayTypography.label * (markSize / 32),
           height: 1.0,
         ),
       ),

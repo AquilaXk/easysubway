@@ -116,7 +116,7 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
 
   final stackedHeaderTextH = hasStationName
       ? _measureSingleLineHeight(
-          fontSize: 13.0,
+          fontSize: EasySubwayTypography.label,
           lineHeight: 1.2,
           textScale: stackedScale,
           baseTextStyle: baseTextStyle,
@@ -129,7 +129,7 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
       : 0.0;
 
   final stackedRoleTextH = _measureSingleLineHeight(
-    fontSize: 11.5,
+    fontSize: EasySubwayTypography.caption,
     lineHeight: 1.15,
     textScale: stackedScale,
     baseTextStyle: baseTextStyle,
@@ -143,7 +143,7 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
 
   final stackedActionTextH = hasStationActions
       ? _measureSingleLineHeight(
-          fontSize: 13.0,
+          fontSize: EasySubwayTypography.label,
           lineHeight: 1.15,
           textScale: stackedScale,
           baseTextStyle: baseTextStyle,
@@ -189,7 +189,7 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
       compactStackedTargetWidth,
     );
     final compactStackedRoleTextH = _measureSingleLineHeight(
-      fontSize: 11.5,
+      fontSize: EasySubwayTypography.caption,
       lineHeight: 1.15,
       textScale: compactStackedScale,
       baseTextStyle: baseTextStyle,
@@ -200,7 +200,7 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
     );
     final compactStackedRoleSectionH = compactStackedRoleTileH + 8.0;
     final compactStackedActionTextH = _measureSingleLineHeight(
-      fontSize: 13.0,
+      fontSize: EasySubwayTypography.label,
       lineHeight: 1.15,
       textScale: compactStackedScale,
       baseTextStyle: baseTextStyle,
@@ -247,7 +247,7 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
 
   final compactHeaderTextH = hasStationName
       ? _measureSingleLineHeight(
-          fontSize: 13.0,
+          fontSize: EasySubwayTypography.label,
           lineHeight: 1.2,
           textScale: compactScale,
           baseTextStyle: baseTextStyle,
@@ -261,13 +261,13 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
 
   final compactTileTextH = hasStationActions
       ? _measureTwoLineHeight(
-          fontSize: 11.5,
+          fontSize: EasySubwayTypography.caption,
           lineHeight: 1.15,
           textScale: compactScale,
           baseTextStyle: baseTextStyle,
         )
       : _measureSingleLineHeight(
-          fontSize: 11.5,
+          fontSize: EasySubwayTypography.caption,
           lineHeight: 1.15,
           textScale: compactScale,
           baseTextStyle: baseTextStyle,

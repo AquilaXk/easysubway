@@ -68,7 +68,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
               key: const Key('journey-last-train-tab'),
               label: context.l10n.journeyLastTrainTab,
               svgIconName: 'clock',
-              fontSize: 14,
+              fontSize: EasySubwayTypography.bodySmall,
               selected: lastTrainSelected,
               onTap: onLastTrain,
             );
@@ -137,7 +137,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
     required bool selected,
     required VoidCallback? onTap,
     String? svgIconName,
-    double fontSize = 15,
+    double fontSize = EasySubwayTypography.body,
   }) {
     final colors = EasySubwayPalette.of(context);
     final color = selected ? colors.ink : colors.inkSecondary;
@@ -222,19 +222,19 @@ class JourneyResultSummaryView extends StatelessWidget {
   final Widget? trailing;
 
   static TextStyle _number(EasySubwayPalette colors) => TextStyle(
-    fontSize: 32,
+    fontSize: EasySubwayTypography.hero,
     height: 1.15,
     fontWeight: EasySubwayFontWeight.emphasis,
     color: colors.ink,
     fontFeatures: [const FontFeature.tabularFigures()],
   );
   static TextStyle _unit(EasySubwayPalette colors) => TextStyle(
-    fontSize: 16,
+    fontSize: EasySubwayTypography.section,
     fontWeight: EasySubwayFontWeight.regular,
     color: colors.ink,
   );
   static TextStyle _meta(EasySubwayPalette colors) => TextStyle(
-    fontSize: 15,
+    fontSize: EasySubwayTypography.body,
     height: 1.35,
     color: colors.ink,
     fontFeatures: [const FontFeature.tabularFigures()],
@@ -417,25 +417,25 @@ class JourneySegmentBar extends StatelessWidget {
   static const double _barHeight = 18;
 
   static const _minutesStyle = TextStyle(
-    fontSize: 11,
+    fontSize: EasySubwayTypography.micro,
     fontWeight: EasySubwayFontWeight.markGlyph,
     color: EasySubwayColorPrimitives.neutralWhite,
     fontFeatures: [FontFeature.tabularFigures()],
   );
   static TextStyle _walkMinutesStyle(EasySubwayPalette colors) => TextStyle(
-    fontSize: 11,
+    fontSize: EasySubwayTypography.micro,
     fontWeight: EasySubwayFontWeight.regular,
     color: colors.inkSecondary,
     fontFeatures: [const FontFeature.tabularFigures()],
   );
   static TextStyle _timeStyle(EasySubwayPalette colors) => TextStyle(
-    fontSize: 12,
+    fontSize: EasySubwayTypography.caption,
     height: 1.25,
     color: colors.inkSecondary,
     fontFeatures: [const FontFeature.tabularFigures()],
   );
   static const _stationStyle = TextStyle(
-    fontSize: 12,
+    fontSize: EasySubwayTypography.caption,
     height: 1.25,
     fontWeight: EasySubwayFontWeight.emphasis,
   );

@@ -75,7 +75,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: EasySubwayPopoverColors.onSurface,
-                        fontSize: 13,
+                        fontSize: EasySubwayTypography.label,
                         fontWeight: EasySubwayFontWeight.emphasis,
                       ),
                     ),
@@ -102,7 +102,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                                     style: const TextStyle(
                                       color: EasySubwayColorPrimitives
                                           .neutralWhite,
-                                      fontSize: 10,
+                                      fontSize: EasySubwayTypography.badge,
                                       fontWeight: EasySubwayFontWeight.emphasis,
                                     ),
                                   ),
@@ -134,7 +134,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                                 l10n.realtimeExpressBadgeShort,
                                 style: const TextStyle(
                                   color: EasySubwayColorPrimitives.neutralWhite,
-                                  fontSize: 10,
+                                  fontSize: EasySubwayTypography.badge,
                                   fontWeight: EasySubwayFontWeight.emphasis,
                                   height: 1.1,
                                 ),
@@ -184,7 +184,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: EasySubwayPopoverColors.onSurface,
-                    fontSize: 12,
+                    fontSize: EasySubwayTypography.caption,
                     fontWeight: EasySubwayFontWeight.regular,
                   ),
                 ),
@@ -199,7 +199,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                     color: EasySubwayPopoverColors.onSurface.withValues(
                       alpha: 0.85,
                     ),
-                    fontSize: 12,
+                    fontSize: EasySubwayTypography.caption,
                   ),
                 ),
               ),
@@ -225,7 +225,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                         color: EasySubwayPopoverColors.onSurface.withValues(
                           alpha: 0.65,
                         ),
-                        fontSize: 10,
+                        fontSize: EasySubwayTypography.badge,
                       ),
                     ),
                   ),
@@ -240,7 +240,7 @@ class RealtimeTrainPopover extends StatelessWidget {
                           color: EasySubwayPopoverColors.onSurface.withValues(
                             alpha: 0.78,
                           ),
-                          fontSize: 10,
+                          fontSize: EasySubwayTypography.badge,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -321,7 +321,7 @@ class _TrainCarCongestionSection extends StatelessWidget {
                     l10n.realtimeCarCongestionTitle,
                     style: const TextStyle(
                       color: EasySubwayPopoverColors.onSurface,
-                      fontSize: 11,
+                      fontSize: EasySubwayTypography.micro,
                       fontWeight: EasySubwayFontWeight.emphasis,
                       height: 1.1,
                     ),
@@ -335,7 +335,7 @@ class _TrainCarCongestionSection extends StatelessWidget {
                       color: EasySubwayPopoverColors.onSurface.withValues(
                         alpha: 0.78,
                       ),
-                      fontSize: 10,
+                      fontSize: EasySubwayTypography.badge,
                       height: 1.1,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -405,7 +405,7 @@ class _CongestionLegendItem extends StatelessWidget {
           grade.labelOf(context.l10n),
           style: TextStyle(
             color: EasySubwayPopoverColors.onSurface.withValues(alpha: 0.78),
-            fontSize: 8.5,
+            fontSize: EasySubwayTypography.badge,
             height: 1.0,
           ),
         ),
@@ -438,7 +438,7 @@ class _TrainCarCongestionCell extends StatelessWidget {
                 maxLines: 1,
                 style: TextStyle(
                   color: secondary,
-                  fontSize: 9,
+                  fontSize: EasySubwayTypography.badge,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   height: 1.1,
                 ),
@@ -466,7 +466,7 @@ class _TrainCarCongestionCell extends StatelessWidget {
                       maxLines: 1,
                       style: TextStyle(
                         color: palette.content,
-                        fontSize: 9,
+                        fontSize: EasySubwayTypography.badge,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         height: 1.0,
                       ),
@@ -485,7 +485,11 @@ class _TrainCarCongestionCell extends StatelessWidget {
               child: Text(
                 car.rateLabel,
                 maxLines: 1,
-                style: TextStyle(color: secondary, fontSize: 8.5, height: 1.0),
+                style: TextStyle(
+                  color: secondary,
+                  fontSize: EasySubwayTypography.badge,
+                  height: 1.0,
+                ),
               ),
             ),
           ),

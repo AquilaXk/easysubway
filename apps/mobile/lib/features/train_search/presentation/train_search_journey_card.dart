@@ -41,7 +41,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
 
     final focalRouteStyle = TextStyle(
       color: EasySubwayPalette.of(context).contentPrimary,
-      fontSize: 19,
+      fontSize: EasySubwayTypography.title,
       fontWeight: EasySubwayFontWeight.emphasis,
       letterSpacing: -0.4,
       fontFeatures: _tabularFigures,
@@ -92,7 +92,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                                 color: EasySubwayPalette.of(
                                   context,
                                 ).contentSecondary,
-                                fontSize: 14,
+                                fontSize: EasySubwayTypography.bodySmall,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 fontFeatures: _tabularFigures,
                               ),
@@ -108,7 +108,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                             l10n.networkMapPopoverDetail,
                             style: TextStyle(
                               color: EasySubwayPalette.of(context).contentMuted,
-                              fontSize: 12,
+                              fontSize: EasySubwayTypography.caption,
                               fontWeight: EasySubwayFontWeight.regular,
                             ),
                           ),
@@ -161,7 +161,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                               color: EasySubwayPalette.of(
                                 context,
                               ).contentSecondary,
-                              fontSize: 13,
+                              fontSize: EasySubwayTypography.label,
                               fontWeight: EasySubwayFontWeight.regular,
                               fontFeatures: _tabularFigures,
                             ),
@@ -212,7 +212,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).contentSecondary,
-                        fontSize: 12,
+                        fontSize: EasySubwayTypography.caption,
                         fontWeight: EasySubwayFontWeight.regular,
                         height: 1.2,
                       ),
@@ -223,7 +223,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).contentPrimary,
-                        fontSize: 16,
+                        fontSize: EasySubwayTypography.section,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         fontFeatures: _tabularFigures,
                         height: 1.25,
@@ -272,7 +272,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: EasySubwayPalette.of(context).contentSecondary,
-                        fontSize: 12,
+                        fontSize: EasySubwayTypography.caption,
                         fontWeight: EasySubwayFontWeight.regular,
                         height: 1.2,
                       ),
@@ -284,7 +284,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                         Text(
                           l10n.trainSearchBookAction,
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: EasySubwayTypography.title,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: bookingFgColor,
                             height: 1.25,

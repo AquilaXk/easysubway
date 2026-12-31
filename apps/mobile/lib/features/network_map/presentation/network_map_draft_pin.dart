@@ -56,7 +56,7 @@ class NetworkMapDraftPin extends StatelessWidget {
   /// ✕ soft drop: y 2 · blur 4 상당(sigma 2).
   static const _clearShadowOffsetY = 2.0;
   static const _clearShadowBlurSigma = 2.0;
-  static const _labelFontSize = 13.0;
+  static const _labelFontSize = EasySubwayTypography.label;
   static const _labelStrokeWidth = 3.0;
 
   final NetworkMapStation station;

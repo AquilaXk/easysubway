@@ -29,19 +29,19 @@ class StationExitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = EasySubwayPalette.of(context);
     final accessStyle = TextStyle(
-      fontSize: 15,
+      fontSize: EasySubwayTypography.body,
       fontWeight: EasySubwayFontWeight.emphasis,
       color: colors.ink,
       height: 1.4,
     );
     final bodyStyle = TextStyle(
-      fontSize: 16,
+      fontSize: EasySubwayTypography.body,
       fontWeight: EasySubwayFontWeight.regular,
       color: colors.ink,
       height: 1.5,
     );
     final titleStyle = TextStyle(
-      fontSize: 15,
+      fontSize: EasySubwayTypography.body,
       fontWeight: EasySubwayFontWeight.emphasis,
       color: colors.ink,
     );
@@ -155,7 +155,7 @@ class _ExitAccessBadge extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: EasySubwayTypography.label,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 color: colors.ink,
               ),
@@ -207,7 +207,7 @@ class _ExitOutageAlert extends StatelessWidget {
               child: Text(
                 l10n.stationExitElevatorAlert(facility.statusTitleOf(l10n)),
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: EasySubwayTypography.bodySmall,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   color: foreground,
                   height: 1.35,

@@ -44,7 +44,7 @@ class NetworkMapLookupToast extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: EasySubwayAccessibleColors.interactionOnPrimary,
-                  fontSize: 15,
+                  fontSize: EasySubwayTypography.body,
                   fontWeight: EasySubwayFontWeight.regular,
                   height: 1.2,
                 ),

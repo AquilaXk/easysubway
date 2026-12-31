@@ -416,7 +416,7 @@ class _NotificationInboxSummary extends StatelessWidget {
         key: const Key('notificationInboxSummary'),
         style: TextStyle(
           color: colors.inkMuted,
-          fontSize: 13,
+          fontSize: EasySubwayTypography.label,
           fontWeight: EasySubwayFontWeight.regular,
         ),
       ),
@@ -486,8 +486,8 @@ class _NotificationInboxRow extends StatelessWidget {
                         item.title,
                         style: TextStyle(
                           color: titleColor,
-                          fontSize: 16,
-                          fontWeight: EasySubwayFontWeight.regular,
+                          fontSize: EasySubwayTypography.section,
+                          fontWeight: EasySubwayFontWeight.emphasis,
                           height: 1.3,
                         ),
                       ),
@@ -497,7 +497,7 @@ class _NotificationInboxRow extends StatelessWidget {
                       kindLabel,
                       style: TextStyle(
                         color: colors.inkSecondary,
-                        fontSize: 12,
+                        fontSize: EasySubwayTypography.caption,
                         fontWeight: EasySubwayFontWeight.regular,
                       ),
                     ),
@@ -508,7 +508,7 @@ class _NotificationInboxRow extends StatelessWidget {
                   item.subtitle,
                   style: TextStyle(
                     color: accent.iconColor,
-                    fontSize: 13,
+                    fontSize: EasySubwayTypography.label,
                     fontWeight: EasySubwayFontWeight.regular,
                     height: 1.4,
                   ),
@@ -519,7 +519,7 @@ class _NotificationInboxRow extends StatelessWidget {
                     item.actionLabel,
                     style: TextStyle(
                       color: colors.ink,
-                      fontSize: 13,
+                      fontSize: EasySubwayTypography.label,
                       fontWeight: EasySubwayFontWeight.regular,
                       height: 1.3,
                     ),

@@ -187,7 +187,7 @@ class _StationActionLabel extends StatelessWidget {
       label,
       textAlign: TextAlign.center,
       style: TextStyle(
-        fontSize: 16,
+        fontSize: EasySubwayTypography.section,
         fontWeight: EasySubwayFontWeight.emphasis,
         color: color,
         height: 1.25,

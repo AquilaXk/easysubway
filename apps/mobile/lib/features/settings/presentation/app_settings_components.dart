@@ -66,7 +66,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayPalette.of(context).secondaryText,
-                  fontSize: 11.5,
+                  fontSize: EasySubwayTypography.label,
                 ),
               ),
               const SizedBox(height: 4),
@@ -123,7 +123,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                                     style: textTheme.titleMedium?.copyWith(
                                       fontWeight: EasySubwayFontWeight.emphasis,
                                       color: EasySubwayPalette.of(context).text,
-                                      fontSize: 16,
+                                      fontSize: EasySubwayTypography.section,
                                       height: 1.2,
                                     ),
                                   ),
@@ -138,7 +138,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                                       color: EasySubwayPalette.of(
                                         context,
                                       ).mutedText,
-                                      fontSize: 12,
+                                      fontSize: EasySubwayTypography.caption,
                                       height: 1.25,
                                     ),
                                   ),
@@ -168,7 +168,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayPalette.of(context).secondaryText,
-                  fontSize: 11.5,
+                  fontSize: EasySubwayTypography.label,
                 ),
               ),
               const SizedBox(height: 3),
@@ -213,7 +213,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayPalette.of(context).secondaryText,
-                  fontSize: 11.5,
+                  fontSize: EasySubwayTypography.label,
                 ),
               ),
               const SizedBox(height: 4),
@@ -382,7 +382,7 @@ class _SegmentButton extends StatelessWidget {
         fontWeight: selected
             ? EasySubwayFontWeight.emphasis
             : EasySubwayFontWeight.regular,
-        fontSize: 13.5,
+        fontSize: EasySubwayTypography.label,
         height: 1.2,
       ),
     );

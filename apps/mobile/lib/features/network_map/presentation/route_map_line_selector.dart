@@ -28,8 +28,8 @@ const _chipFadeWidth = 24.0;
 
 /// 시트 격자의 가장 큰 열 수. 이름이 한 줄에 안 들어가면 2열, 1열로 줄인다.
 const _maxSheetColumns = 3;
-const _sheetTitleFontSize = 18.0;
-const _sheetCellFontSize = 16.0;
+const _sheetTitleFontSize = EasySubwayTypography.title;
+const _sheetCellFontSize = EasySubwayTypography.section;
 
 /// 노선도 상단바 아래 가로로 넘기는 노선 칩 줄. 칩은 노선색 알약 위 흰 이름이고,
 /// 고른 칩은 같은 노선색의 옅은 테두리를 두른다. 오른쪽 원형 단추가 노선 선택 시트를

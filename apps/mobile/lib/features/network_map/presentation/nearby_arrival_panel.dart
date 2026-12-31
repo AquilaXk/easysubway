@@ -219,7 +219,7 @@ class _NearbyStaleNotice extends StatelessWidget {
       key: const Key('nearbyArrivalStaleNotice'),
       style: TextStyle(
         color: EasySubwayPalette.of(context).warn,
-        fontSize: 12,
+        fontSize: EasySubwayTypography.caption,
         fontWeight: EasySubwayFontWeight.emphasis,
       ),
     );

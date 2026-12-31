@@ -79,7 +79,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
                 l10n.transferWalkTimeIntro,
                 style: TextStyle(
                   color: EasySubwayPalette.of(context).secondaryText,
-                  fontSize: 14,
+                  fontSize: EasySubwayTypography.bodySmall,
                   height: 1.5,
                 ),
               ),
@@ -142,7 +142,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
                               color: selected
                                   ? EasySubwayPalette.of(context).primary
                                   : EasySubwayPalette.of(context).text,
-                              fontSize: 17,
+                              fontSize: EasySubwayTypography.title,
                               fontWeight: selected
                                   ? EasySubwayFontWeight.emphasis
                                   : EasySubwayFontWeight.regular,
@@ -152,7 +152,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
                             speedLabel,
                             style: TextStyle(
                               color: EasySubwayPalette.of(context).mutedText,
-                              fontSize: 15,
+                              fontSize: EasySubwayTypography.body,
                               fontWeight: EasySubwayFontWeight.regular,
                             ),
                           ),

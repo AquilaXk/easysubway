@@ -406,7 +406,7 @@ class _FavoriteHomeEmptyState extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: emptyTone,
                 height: 1.35,
-                fontSize: 16,
+                fontSize: EasySubwayTypography.bodySmall,
               ),
             ),
             const SizedBox(height: EasySubwaySpacing.lg),
@@ -527,6 +527,8 @@ class _FavoriteHomeStationRow extends StatelessWidget {
                           name,
                           style: textTheme.bodyLarge?.copyWith(
                             color: EasySubwayPalette.of(context).text,
+                            fontSize: EasySubwayTypography.section,
+                            fontWeight: EasySubwayFontWeight.emphasis,
                             height: 1.25,
                           ),
                         ),

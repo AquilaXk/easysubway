@@ -111,6 +111,43 @@ void main() {
     });
   });
 
+  group('EasySubwayTypography', () {
+    test('위계 사다리는 내림차순이고 참조 실측값을 지킨다', () {
+      const ladder = <double>[
+        EasySubwayTypography.display,
+        EasySubwayTypography.hero,
+        EasySubwayTypography.headline,
+        EasySubwayTypography.action,
+        EasySubwayTypography.titleLarge,
+        EasySubwayTypography.title,
+        EasySubwayTypography.section,
+        EasySubwayTypography.body,
+        EasySubwayTypography.bodySmall,
+        EasySubwayTypography.label,
+        EasySubwayTypography.caption,
+        EasySubwayTypography.micro,
+        EasySubwayTypography.badge,
+      ];
+      for (var i = 1; i < ladder.length; i++) {
+        expect(ladder[i], lessThan(ladder[i - 1]), reason: '단계 $i');
+      }
+      expect(EasySubwayTypography.titleLarge, 21.0);
+      expect(EasySubwayTypography.title, 17.0);
+      expect(EasySubwayTypography.bodySmall, 14.0);
+    });
+
+    testWidgets('테마의 제목·본문 역할 크기가 타입 토큰을 따른다', (tester) async {
+      await tester.pumpWidget(buildEasySubwayTestApp());
+      await tester.pumpAndSettle();
+      final textTheme = Theme.of(
+        tester.element(find.byType(Navigator).first),
+      ).textTheme;
+      expect(textTheme.titleLarge?.fontSize, EasySubwayTypography.titleLarge);
+      expect(textTheme.titleMedium?.fontSize, EasySubwayTypography.section);
+      expect(textTheme.bodyMedium?.fontSize, EasySubwayTypography.bodySmall);
+    });
+  });
+
   group('EasySubwaySpacing / EasySubwayRadius', () {
     test('간격·radius 스케일 고정', () {
       expect(EasySubwaySpacing.xs, 4.0);

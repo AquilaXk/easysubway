@@ -95,7 +95,7 @@ class _StationOfficeContactButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasLineName = lineName.isNotEmpty;
     final labelStyle = const TextStyle(
-      fontSize: 15,
+      fontSize: EasySubwayTypography.body,
       fontWeight: EasySubwayFontWeight.regular,
       color: EasySubwayAccessibleColors.secondaryText,
     );
@@ -128,7 +128,7 @@ class _StationOfficeContactButton extends StatelessWidget {
                       softWrap: false,
                       overflow: TextOverflow.visible,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: EasySubwayTypography.body,
                         fontWeight: EasySubwayFontWeight.regular,
                         color: EasySubwayPalette.of(context).secondaryText,
                       ),
@@ -153,7 +153,7 @@ class _StationOfficeContactButton extends StatelessWidget {
                       Text(
                         contact.phone,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: EasySubwayTypography.body,
                           fontWeight: EasySubwayFontWeight.regular,
                           color: EasySubwayPalette.of(context).primary,
                           decoration: TextDecoration.underline,
@@ -166,7 +166,7 @@ class _StationOfficeContactButton extends StatelessWidget {
                         Text(
                           lineName,
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: EasySubwayTypography.body,
                             fontWeight: EasySubwayFontWeight.regular,
                             color: EasySubwayPalette.of(context).secondaryText,
                           ),

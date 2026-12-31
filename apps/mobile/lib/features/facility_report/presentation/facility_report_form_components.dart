@@ -232,7 +232,7 @@ class FacilityReportSectionTitle extends StatelessWidget {
         child: Text(
           title,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: EasySubwayTypography.label,
             fontWeight: EasySubwayFontWeight.emphasis,
             color: EasySubwayPalette.of(context).contentSecondary,
             height: 1.25,

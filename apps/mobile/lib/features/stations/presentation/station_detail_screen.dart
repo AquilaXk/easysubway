@@ -502,7 +502,7 @@ class _StationDetailTopBar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: badgeColor,
-                        fontSize: 12,
+                        fontSize: EasySubwayTypography.caption,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         height: 1.0,
                       ),

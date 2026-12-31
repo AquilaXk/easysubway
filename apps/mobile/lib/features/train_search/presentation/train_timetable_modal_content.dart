@@ -53,7 +53,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                         l10n.trainSearchTrainDetailTitle,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: EasySubwayTypography.title,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           color: EasySubwayPalette.of(context).contentPrimary,
                         ),
@@ -93,7 +93,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                             dateFormatted,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: EasySubwayTypography.label,
                               fontWeight: EasySubwayFontWeight.regular,
                               color: EasySubwayPalette.of(
                                 context,
@@ -111,7 +111,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                               Text(
                                 journey.departureStationName,
                                 style: TextStyle(
-                                  fontSize: 18,
+                                  fontSize: EasySubwayTypography.title,
                                   fontWeight: EasySubwayFontWeight.emphasis,
                                   color: EasySubwayPalette.of(
                                     context,
@@ -129,7 +129,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                               Text(
                                 journey.arrivalStationName,
                                 style: TextStyle(
-                                  fontSize: 18,
+                                  fontSize: EasySubwayTypography.title,
                                   fontWeight: EasySubwayFontWeight.emphasis,
                                   color: EasySubwayPalette.of(
                                     context,
@@ -154,7 +154,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                               Text(
                                 '${journey.trainType.labelOf(l10n)} ${journey.trainNumber}',
                                 style: TextStyle(
-                                  fontSize: 20,
+                                  fontSize: EasySubwayTypography.titleLarge,
                                   fontWeight: EasySubwayFontWeight.emphasis,
                                   color: primaryColor,
                                   letterSpacing: -0.4,
@@ -212,7 +212,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                                       child: Text(
                                         label,
                                         style: TextStyle(
-                                          fontSize: 13,
+                                          fontSize: EasySubwayTypography.label,
                                           fontWeight:
                                               EasySubwayFontWeight.regular,
                                           color: EasySubwayPalette.of(
@@ -254,7 +254,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                             Text(
                               l10n.trainSearchAdultStandardClass,
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: EasySubwayTypography.bodySmall,
                                 fontWeight: EasySubwayFontWeight.regular,
                                 color: EasySubwayPalette.of(
                                   context,
@@ -264,7 +264,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                             Text(
                               fareLabel,
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: EasySubwayTypography.section,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 fontFeatures: _tabularFigures,
                                 color: highContrast
@@ -290,7 +290,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                   l10n.trainSearchBookingNotice,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: EasySubwayTypography.label,
                     fontWeight: EasySubwayFontWeight.regular,
                     color: EasySubwayPalette.of(context).contentSecondary,
                   ),
@@ -309,7 +309,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                       l10n.trainSearchBookOnKorail,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: EasySubwayTypography.title,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: EasySubwayPalette.of(context).onPrimary,
                       ),
@@ -375,7 +375,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                     Text(
                       stationName,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: EasySubwayTypography.section,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: EasySubwayPalette.of(context).contentPrimary,
                       ),
@@ -409,14 +409,14 @@ class _TrainTimetableModalContent extends StatelessWidget {
                         horizontal: 8,
                         vertical: highContrast ? 5 : 3,
                       ),
-                      fontSize: 12,
+                      fontSize: EasySubwayTypography.caption,
                     ),
                   ],
                 ),
                 Text(
                   timeLabel,
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: EasySubwayTypography.section,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     color: EasySubwayPalette.of(context).contentPrimary,
                     fontFeatures: _tabularFigures,

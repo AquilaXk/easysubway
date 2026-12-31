@@ -142,7 +142,7 @@ class _FavoriteStationItem extends StatelessWidget {
         ? l10n.recentSearchFavoriteSelect(name)
         : l10n.recentSearchFavoriteSelectWithLines(name, lineNames);
     final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
-      fontWeight: EasySubwayFontWeight.regular,
+      fontWeight: EasySubwayFontWeight.emphasis,
       color: EasySubwayPalette.of(context).text,
       height: 1.25,
     );
@@ -211,13 +211,13 @@ class _RecentSearchHeader extends StatelessWidget {
     final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final titleStyle = TextStyle(
-      fontSize: 16,
+      fontSize: EasySubwayTypography.section,
       fontWeight: EasySubwayFontWeight.emphasis,
       height: 1.0,
       color: colors.ink,
     );
     final clearStyle = TextStyle(
-      fontSize: 14,
+      fontSize: EasySubwayTypography.bodySmall,
       fontWeight: EasySubwayFontWeight.regular,
       height: 1.0,
       color: colors.accent,
@@ -308,7 +308,7 @@ class _RecentSearchEmptyState extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: emptyTone,
                   height: 1.35,
-                  fontSize: 16,
+                  fontSize: EasySubwayTypography.bodySmall,
                 ),
               ),
             ],
@@ -342,7 +342,7 @@ class _RecentSearchItem extends StatelessWidget {
     final colors = EasySubwayPalette.of(context);
     final dateStyle = TextStyle(
       color: colors.inkMuted,
-      fontSize: 14,
+      fontSize: EasySubwayTypography.bodySmall,
       fontWeight: EasySubwayFontWeight.regular,
     );
     final entry = this.entry;
@@ -496,7 +496,7 @@ class _RouteStationsLabel extends StatelessWidget {
     final colors = EasySubwayPalette.of(context);
     final arrowStyle = TextStyle(
       color: colors.inkMuted,
-      fontSize: 15,
+      fontSize: EasySubwayTypography.body,
       fontWeight: EasySubwayFontWeight.regular,
       height: 1.25,
     );

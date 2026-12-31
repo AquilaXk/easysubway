@@ -180,7 +180,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                           maxLength: _facilityReportDescriptionMaxLength,
                           textInputAction: TextInputAction.newline,
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: EasySubwayTypography.section,
                             color: EasySubwayPalette.of(context).text,
                             height: 1.4,
                           ),
@@ -191,7 +191,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                             hintMaxLines: 3,
                             hintStyle: TextStyle(
                               color: EasySubwayPalette.of(context).mutedText,
-                              fontSize: 16,
+                              fontSize: EasySubwayTypography.section,
                             ),
                             filled: true,
                             fillColor: EasySubwayPalette.of(
@@ -231,7 +231,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                             child: Text(
                               l10n.facilityReportPhotoOptional,
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: EasySubwayTypography.label,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 color: EasySubwayPalette.of(
                                   context,
@@ -246,7 +246,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                             ),
                             key: const Key('facilityReportPhotoCount'),
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: EasySubwayTypography.caption,
                               color: EasySubwayPalette.of(context).mutedText,
                               height: 1.25,
                             ),
@@ -300,7 +300,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                                 : l10n.facilityReportPhotoChange,
                             style: const TextStyle(
                               fontWeight: EasySubwayFontWeight.regular,
-                              fontSize: 15,
+                              fontSize: EasySubwayTypography.body,
                             ),
                           ),
                         ),
@@ -370,7 +370,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                       ),
                       textStyle: Theme.of(context).textTheme.labelLarge
                           ?.copyWith(
-                            fontSize: 17,
+                            fontSize: EasySubwayTypography.title,
                             fontWeight: EasySubwayFontWeight.emphasis,
                           ),
                     ),

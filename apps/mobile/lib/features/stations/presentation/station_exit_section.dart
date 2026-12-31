@@ -238,8 +238,8 @@ class _ExitSelector extends StatelessWidget {
       ),
     );
     final labelStyle = TextStyle(
-      fontSize: 16,
-      fontWeight: EasySubwayFontWeight.regular,
+      fontSize: EasySubwayTypography.section,
+      fontWeight: EasySubwayFontWeight.emphasis,
       color: colors.ink,
     );
     final l10n = context.l10n;
@@ -375,7 +375,7 @@ class _ExitNumberBadge extends StatelessWidget {
           maxLines: 1,
           textScaler: scaler,
           style: const TextStyle(
-            fontSize: 11,
+            fontSize: EasySubwayTypography.micro,
             fontWeight: EasySubwayFontWeight.emphasis,
             color: EasySubwayExitBadgeColors.ink,
           ),

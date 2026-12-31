@@ -200,7 +200,7 @@ void main() {
     );
     // 라벨을 키워 58px 버튼과 균형을 맞춘다.
     final textStyle = style.textStyle?.resolve(<WidgetState>{});
-    expect(textStyle?.fontSize, 22);
+    expect(textStyle?.fontSize, EasySubwayTypography.action);
     expect(textStyle?.fontWeight, EasySubwayFontWeight.emphasis);
   });
 
@@ -332,7 +332,7 @@ void main() {
       final doneButtonTextStyle = doneButton.style?.textStyle?.resolve(
         <WidgetState>{},
       );
-      expect(doneButtonTextStyle?.fontSize, 22);
+      expect(doneButtonTextStyle?.fontSize, EasySubwayTypography.action);
       expect(doneButtonTextStyle?.fontWeight, EasySubwayFontWeight.emphasis);
 
       await tester.tap(find.byKey(const Key('mobilityPresetRow-stepFree')));
@@ -510,7 +510,7 @@ void main() {
     final allowTextStyle = allowButton.style?.textStyle?.resolve(
       <WidgetState>{},
     );
-    expect(allowTextStyle?.fontSize, 22);
+    expect(allowTextStyle?.fontSize, EasySubwayTypography.action);
     expect(allowTextStyle?.fontWeight, EasySubwayFontWeight.emphasis);
 
     final skipButton = tester.widget<TextButton>(
@@ -518,7 +518,7 @@ void main() {
     );
     expect(skipButton.style?.minimumSize?.resolve(<WidgetState>{})?.height, 48);
     final skipTextStyle = skipButton.style?.textStyle?.resolve(<WidgetState>{});
-    expect(skipTextStyle?.fontSize, 18);
+    expect(skipTextStyle?.fontSize, EasySubwayTypography.title);
     expect(skipTextStyle?.fontWeight, EasySubwayFontWeight.regular);
 
     final locationSwitch = tester.widget<Switch>(find.byType(Switch));

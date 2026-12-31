@@ -155,7 +155,7 @@ class _MyReportEmpty extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: emptyTone,
                 height: 1.35,
-                fontSize: 16,
+                fontSize: EasySubwayTypography.bodySmall,
               ),
             ),
           ],

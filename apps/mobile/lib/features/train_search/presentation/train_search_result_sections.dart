@@ -96,7 +96,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 l10n.trainSearchEmptyResults,
                 key: const Key('trainSearchEmpty'),
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: EasySubwayTypography.bodySmall,
                   color: EasySubwayPalette.of(context).contentSecondary,
                   fontWeight: EasySubwayFontWeight.regular,
                 ),
@@ -154,7 +154,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         child: Text(
           l10n.trainSearchUnavailableNotice(labels),
           style: TextStyle(
-            fontSize: 13,
+            fontSize: EasySubwayTypography.label,
             color: EasySubwayPalette.of(context).contentPrimary,
             fontWeight: EasySubwayFontWeight.regular,
           ),
@@ -317,7 +317,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                                         maxLines: 1,
                                         softWrap: false,
                                         style: TextStyle(
-                                          fontSize: 17,
+                                          fontSize: EasySubwayTypography.title,
                                           fontWeight:
                                               EasySubwayFontWeight.emphasis,
                                           color: EasySubwayPalette.of(
@@ -401,7 +401,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                             Text(
                               fromName,
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: EasySubwayTypography.body,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 color: EasySubwayPalette.of(
                                   context,
@@ -424,7 +424,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                             Text(
                               toName,
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: EasySubwayTypography.body,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 color: EasySubwayPalette.of(
                                   context,
@@ -439,7 +439,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                             Text(
                               title,
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: EasySubwayTypography.label,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 color: _trainEmphasisColor(
                                   highContrast: highContrast,
@@ -453,7 +453,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                                 filteredJourneys.length,
                               ),
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: EasySubwayTypography.label,
                                 fontWeight: EasySubwayFontWeight.regular,
                                 color: EasySubwayPalette.of(
                                   context,
@@ -520,7 +520,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
             child: Text(
               l10n.trainSearchNoTrainsForFilter,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: EasySubwayTypography.bodySmall,
                 color: EasySubwayPalette.of(context).contentSecondary,
                 fontWeight: EasySubwayFontWeight.regular,
               ),

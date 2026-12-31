@@ -133,7 +133,10 @@ class NearbyStationLineBar extends StatelessWidget {
         final badgeSize = isLineMarkCircle(badgeText)
             ? badgeDiameter
             : math.min(badgeDiameter, lineMarkDefaultSize);
-        final stationNameSize = (capsuleHeight * 0.42).clamp(16.0, 20.0);
+        final stationNameSize = (capsuleHeight * 0.42).clamp(
+          EasySubwayTypography.section,
+          EasySubwayTypography.title,
+        );
         final openDetail = onStationNameTap;
         final currentLabel = l10n.nearbyStationCurrent(
           badgeText.isEmpty ? stationName : '$badgeText $stationName',
@@ -310,7 +313,7 @@ class _SideName extends StatelessWidget {
 
   static const _style = TextStyle(
     color: EasySubwayAccessibleColors.interactionOnPrimary,
-    fontSize: 14,
+    fontSize: EasySubwayTypography.bodySmall,
     fontWeight: EasySubwayFontWeight.boldForContrast,
   );
 
