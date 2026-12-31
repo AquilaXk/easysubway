@@ -629,6 +629,7 @@
     {"path":"tools/datapack/collect-incheon-station-info.test.mjs","semanticOwner":"data29","classes":["required-pr"],"durationMs":144},
     {"path":"tools/datapack/collect-incheon-timetable.test.mjs","semanticOwner":"data28","classes":["required-pr"],"durationMs":307},
     {"path":"tools/datapack/collect-korail-itx-cheongchun-timetable.test.mjs","semanticOwner":"data28","classes":["required-pr"],"durationMs":2835},
+    {"path":"tools/datapack/lib/korail-itx-major-stop-fallback.test.mjs","semanticOwner":"data28","classes":["required-pr"],"durationMs":400},
     {"path":"tools/datapack/collect-kric-accessibility-snapshots.test.mjs","semanticOwner":"data39","classes":["required-pr"],"durationMs":54},
     {"path":"tools/datapack/collect-kric-capital-light-rail-route-map-positions.test.mjs","semanticOwner":"data29","classes":["required-pr"],"durationMs":358},
     {"path":"tools/datapack/collect-kric-capital-wide-rail-route-map-positions.test.mjs","semanticOwner":"data29","classes":["required-pr"],"durationMs":91},
