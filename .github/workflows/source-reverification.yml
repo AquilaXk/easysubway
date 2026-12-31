@@ -185,6 +185,7 @@ jobs:
           body="${RUNNER_TEMP}/source-reverification/${GITHUB_RUN_ID}/summary-body.md"
           node tools/ci/automation-pr-evidence.mjs source-reverification-body --gate "${REVERIFICATION_GATE}" --result "${REVERIFICATION_RESULT}" --base-sha "${REVERIFICATION_MAIN_SHA}" --head-sha "${REVERIFICATION_HEAD_SHA}" --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --output "${body}"
           gh auth setup-git
+          node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
           cat "${body}" >> "${GITHUB_STEP_SUMMARY}"
           echo "pushed=true" >> "${GITHUB_OUTPUT}"

@@ -197,6 +197,7 @@ jobs:
             echo "KRIC refresh target main changed before push" >&2
             exit 1
           }
+          node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
 
       - name: KRIC current facility refresh / Upload sanitized evidence

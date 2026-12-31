@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import {
   CANDIDATE_INPUT_MANIFEST_PATH,
+  assertCandidateInputObjectsReadable,
   buildCandidateInputManifest,
   createRecordingReader,
   parseCandidateInputManifest,
@@ -13,6 +14,7 @@ import {
   serializeCandidateInputManifest,
 } from "./lib/candidate-input-bundle.mjs";
 import { prepareNationwideCandidate } from "./prepare-nationwide-candidate-run.mjs";
+import { HOME_MINIO_PUBLIC_BASE_URL } from "./lib/home-minio-endpoint.mjs";
 import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
 import { STATION_I18N_SNAPSHOT_PATH } from "./lib/station-i18n-names.mjs";
 import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
@@ -73,7 +75,9 @@ export async function recordNationwideCandidateInputs({ repositoryRoot = ROOT, p
   return manifest;
 }
 
-export async function publishNationwideCandidateInputs({ repositoryRoot = ROOT, env = process.env, client = null } = {}) {
+export async function publishNationwideCandidateInputs({
+  repositoryRoot = ROOT, env = process.env, client = null, baseUrl = HOME_MINIO_PUBLIC_BASE_URL, fetchImpl = fetch,
+} = {}) {
   const readLocal = (relative) => readFile(path.join(repositoryRoot, relative));
   const manifest = parseCandidateInputManifest(await readLocal(CANDIDATE_INPUT_MANIFEST_PATH));
   let storage = client;
@@ -81,7 +85,10 @@ export async function publishNationwideCandidateInputs({ repositoryRoot = ROOT, 
     requireOciParBaseUrl(env);
     storage = preauthenticatedObjectStorageClient(requireCurrentCapitalLiveChainOciParBaseUrl(env), { includeErrorBody: false });
   }
-  return publishCandidateInputObjects({ manifest, readLocal, client: storage });
+  const result = await publishCandidateInputObjects({ manifest, readLocal, client: storage });
+  // 발행 클라이언트가 실제 공개 읽기 저장소인지 확인한다. 레거시 저장소에만 올라가고 공개 읽기 경로에는 없는 상태를 발행 성공으로 끝내지 않는다.
+  await assertCandidateInputObjectsReadable({ manifest, baseUrl, fetchImpl });
+  return result;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

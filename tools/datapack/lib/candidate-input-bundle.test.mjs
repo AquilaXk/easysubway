@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,16 +9,21 @@ import test from "node:test";
 import {
   CANDIDATE_INPUT_FETCH_POLICY,
   CANDIDATE_INPUT_MANIFEST_PATH,
+  assertCandidateInputObjectsReadable,
   assertCandidateInputsCurrent,
   buildCandidateInputManifest,
   candidateInputFetchTimeoutMs,
   candidateInputObjectKey,
+  candidateInputObjectUrl,
+  candidateInputStaleEntries,
   createCandidateInputReader,
   createRecordingReader,
   parseCandidateInputManifest,
   publishCandidateInputObjects,
+  serializeCandidateInputManifest,
 } from "./candidate-input-bundle.mjs";
 import { preauthenticatedObjectStorageClient } from "../publish-object-storage.mjs";
+import { verifyCandidateInputObjects } from "../verify-candidate-input-objects.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 // #942: 후보가 만들어질 때 읽은 입력 바이트를 경로·sha256 매니페스트로 고정하고, 바이트는 OCI 공개 읽기 경로에서 받는다.
@@ -61,6 +66,7 @@ test("매니페스트는 후보가 읽은 입력을 경로 순서로 한 번씩 
   });
   assert.deepEqual(parseCandidateInputManifest(Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)), manifest);
   assert.equal(candidateInputObjectKey("d".repeat(64)), `candidate-inputs/sha256/${"d".repeat(64)}`);
+  assert.equal(candidateInputObjectUrl("https://datapack.example.test/", "d".repeat(64)), `https://datapack.example.test/candidate-inputs/sha256/${"d".repeat(64)}`);
   assert.throws(() => candidateInputObjectKey("../x"), /CANDIDATE_INPUT_MANIFEST_INVALID/);
 });
 
@@ -345,4 +351,66 @@ test("실제 OCI PAR 클라이언트와 결합한 발행은 404 JSON 오류 본�
   const readLocal = async (relative) => files.get(relative);
   assert.deepEqual(await publishCandidateInputObjects({ manifest, readLocal, client }), { uploaded: 2, verifiedExisting: 0 });
   assert.deepEqual(await publishCandidateInputObjects({ manifest, readLocal, client }), { uploaded: 0, verifiedExisting: 2 });
+});
+
+test("공개 읽기 점검은 고정 sha256 객체가 HEAD 200·같은 크기일 때만 통과하고 누락·크기 불일치·차단을 밝힌다", async () => {
+  const manifest = await recordedManifest();
+  const entry = manifest.files.find((file) => file.path === "tools/datapack/source-inventory.json");
+  const policy = { ...CANDIDATE_INPUT_FETCH_POLICY, attempts: 1, backoffMs: 0 };
+  const requests = [];
+  const ok = await assertCandidateInputObjectsReadable({
+    manifest, entries: [entry], baseUrl: BASE_URL, policy,
+    fetchImpl: async (url, init) => {
+      requests.push([init?.method, url]);
+      return new Response(null, { status: 200, headers: { "content-length": String(entry.byteSize) } });
+    },
+  });
+  assert.equal(ok, 1);
+  assert.deepEqual(requests, [["HEAD", candidateInputObjectUrl(BASE_URL, entry.sha256)]]);
+  await assert.rejects(assertCandidateInputObjectsReadable({
+    manifest, entries: [entry], baseUrl: BASE_URL, policy,
+    fetchImpl: async () => new Response(null, { status: 404 }),
+  }), /CANDIDATE_INPUT_OBJECTS_MISSING: tools\/datapack\/source-inventory\.json/);
+  await assert.rejects(assertCandidateInputObjectsReadable({
+    manifest, entries: [entry], baseUrl: BASE_URL, policy,
+    fetchImpl: async () => new Response(null, { status: 200, headers: { "content-length": String(entry.byteSize + 1) } }),
+  }), /CANDIDATE_INPUT_OBJECT_SIZE_MISMATCH: tools\/datapack\/source-inventory\.json/);
+  await assert.rejects(assertCandidateInputObjectsReadable({
+    manifest, entries: [entry], baseUrl: BASE_URL, policy,
+    fetchImpl: async () => new Response(null, { status: 403 }),
+  }), /CANDIDATE_INPUT_OBJECT_CHECK_FAILED: tools\/datapack\/source-inventory\.json.*HTTP 403/);
+  let attempts = 0;
+  assert.equal(await assertCandidateInputObjectsReadable({
+    manifest, entries: [entry], baseUrl: BASE_URL, policy: { ...policy, attempts: 2 },
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new TypeError("network reset");
+      return new Response(null, { status: 200 });
+    },
+  }), 1);
+  assert.equal(attempts, 2);
+});
+
+test("push 전 검사는 작업 트리와 달라진 고정 입력만 공개 읽기 경로에서 확인하고, 같으면 요청하지 않는다", async (t) => {
+  const manifest = await recordedManifest();
+  const root = await mkdtemp(path.join(os.tmpdir(), "candidate-input-verify-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  await mkdir(path.dirname(path.join(root, CANDIDATE_INPUT_MANIFEST_PATH)), { recursive: true });
+  await mkdir(path.dirname(path.join(root, "tools/datapack/source-inventory.json")), { recursive: true });
+  await writeFile(path.join(root, CANDIDATE_INPUT_MANIFEST_PATH), serializeCandidateInputManifest(manifest));
+  await writeFile(path.join(root, "tools/datapack/source-inventory.json"), files.get("tools/datapack/source-inventory.json"));
+  await writeFile(path.join(root, "tools/datapack/release/source-snapshots.json"), files.get("tools/datapack/release/source-snapshots.json"));
+  let requests = 0;
+  const fetchImpl = async () => { requests += 1; return new Response(null, { status: 200 }); };
+  assert.deepEqual(await verifyCandidateInputObjects({ repositoryRoot: root, baseUrl: BASE_URL, fetchImpl }), { stalePaths: [], verified: 0 });
+  assert.equal(requests, 0);
+  const changed = Buffer.from("[{\"row\":2}]\n");
+  await writeFile(path.join(root, "tools/datapack/release/source-snapshots.json"), changed);
+  assert.deepEqual(
+    await verifyCandidateInputObjects({ repositoryRoot: root, baseUrl: BASE_URL, fetchImpl }),
+    { stalePaths: ["tools/datapack/release/source-snapshots.json"], verified: 1 },
+  );
+  assert.equal(requests, 1);
+  assert.deepEqual(await candidateInputStaleEntries({ manifest, readLocal: async () => changed }),
+    manifest.files.map((entry) => ({ ...entry })));
 });

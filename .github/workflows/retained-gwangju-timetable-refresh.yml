@@ -117,6 +117,7 @@ jobs:
           gh auth setup-git
           git fetch --no-tags origin main
           [[ "$(git rev-parse origin/main)" == "${RETAINED_GWANGJU_MAIN_SHA}" ]] || { echo "retained timetable target main changed before push" >&2; exit 1; }
+          node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
       - name: Summarize source fetch attempts
         if: ${{ always() }}

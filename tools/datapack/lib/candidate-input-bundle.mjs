@@ -52,6 +52,10 @@ export function candidateInputObjectKey(digest) {
   return `${CANDIDATE_INPUT_OBJECT_PREFIX}${digest}`;
 }
 
+export function candidateInputObjectUrl(baseUrl, digest) {
+  return `${baseUrl.replace(/\/+$/u, "")}/${candidateInputObjectKey(digest)}`;
+}
+
 /** 읽기 함수를 감싸 읽은 경로마다 바이트 sha256·크기를 기록한다. 같은 경로를 다른 바이트로 다시 읽으면 실패한다. */
 export function createRecordingReader(read) {
   const recorded = new Map();
@@ -131,7 +135,7 @@ async function readCappedBody(response, entry) {
 }
 
 async function fetchPinnedObject({ entry, baseUrl, fetchImpl, policy, cacheDirectory = CANDIDATE_INPUT_CACHE_DIRECTORY }) {
-  const url = `${baseUrl.replace(/\/+$/u, "")}/${candidateInputObjectKey(entry.sha256)}`;
+  const url = candidateInputObjectUrl(baseUrl, entry.sha256);
   let lastReason = "unknown";
   for (let attempt = 1; attempt <= policy.attempts; attempt += 1) {
     const controller = new AbortController();
@@ -214,14 +218,80 @@ export function createCandidateInputReader({
   };
 }
 
-/** currency: 후보가 고정한 입력이 모두 지금 작업 트리 바이트와 같아야 한다. 다른 경로를 모두 밝힌다. */
-export async function assertCandidateInputsCurrent({ manifest, readLocal }) {
+/** 작업 트리 바이트가 고정값과 다른(또는 없는) 매니페스트 항목을 돌려준다. */
+export async function candidateInputStaleEntries({ manifest, readLocal }) {
   const stale = [];
   for (const entry of validateManifest(manifest).files) {
     const local = await readLocal(entry.path).then(toBuffer, () => null);
-    if (!local || local.length !== entry.byteSize || sha256(local) !== entry.sha256) stale.push(entry.path);
+    if (!local || local.length !== entry.byteSize || sha256(local) !== entry.sha256) stale.push(entry);
   }
-  if (stale.length > 0) throw new Error(`CANDIDATE_INPUT_STALE: ${stale.join(", ")}`);
+  return stale;
+}
+
+/** currency: 후보가 고정한 입력이 모두 지금 작업 트리 바이트와 같아야 한다. 다른 경로를 모두 밝힌다. */
+export async function assertCandidateInputsCurrent({ manifest, readLocal }) {
+  const stale = await candidateInputStaleEntries({ manifest, readLocal });
+  if (stale.length > 0) throw new Error(`CANDIDATE_INPUT_STALE: ${stale.map(({ path: relative }) => relative).join(", ")}`);
+}
+
+async function checkCandidateInputObject({ entry, baseUrl, fetchImpl, policy }) {
+  const url = candidateInputObjectUrl(baseUrl, entry.sha256);
+  let lastReason = "unknown";
+  for (let attempt = 1; attempt <= policy.attempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error("CANDIDATE_INPUT_OBJECT_CHECK_TIMEOUT")),
+      candidateInputFetchTimeoutMs(entry.byteSize, policy));
+    try {
+      const response = await fetchImpl(url, { method: "HEAD", signal: controller.signal, redirect: "error" });
+      if (response.status === 404) return { missing: true, url };
+      if (response.ok) {
+        const declared = response.headers.get("content-length");
+        if (declared !== null && Number(declared) !== entry.byteSize) {
+          throw Object.assign(new Error(`CANDIDATE_INPUT_OBJECT_SIZE_MISMATCH: ${entry.path} (url=${url})`), { final: true });
+        }
+        return { missing: false, url };
+      }
+      if (response.status < 500 && response.status !== 408 && response.status !== 429) {
+        throw Object.assign(
+          new Error(`CANDIDATE_INPUT_OBJECT_CHECK_FAILED: ${entry.path} (url=${url}, cause=HTTP ${response.status})`),
+          { final: true },
+        );
+      }
+      lastReason = `HTTP ${response.status}`;
+    } catch (error) {
+      if (error?.final) throw error;
+      const cause = error?.cause?.code || error?.cause?.message || error?.code || error?.message;
+      lastReason = cause ? String(cause) : "fetch error";
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt < policy.attempts && policy.backoffMs > 0) await sleep(policy.backoffMs * attempt);
+  }
+  throw new Error(`CANDIDATE_INPUT_OBJECT_CHECK_FAILED: ${entry.path} (url=${url}, cause=${lastReason})`);
+}
+
+/**
+ * 고정 입력 객체가 공개 읽기 경로에 실제로 있는지 확인한다(HEAD 요청, 본문 전송 없음).
+ * 발행 직후 대상 저장소가 공개 읽기 저장소와 다르면(레거시 저장소에 올린 경우 등) 여기서 실패한다.
+ * push 전 검사는 작업 트리와 달라진(stale) 항목만 넘겨 받는다.
+ */
+export async function assertCandidateInputObjectsReadable({
+  manifest, entries = manifest?.files, baseUrl, fetchImpl = fetch, policy = CANDIDATE_INPUT_FETCH_POLICY,
+} = {}) {
+  const pinned = new Map(validateManifest(manifest).files.map((entry) => [entry.path, entry]));
+  if (!Array.isArray(entries)) throw new Error("CANDIDATE_INPUT_OBJECT_CHECK_INVALID");
+  if (typeof baseUrl !== "string" || !/^https:\/\//u.test(baseUrl)) {
+    throw new Error("CANDIDATE_INPUT_BASE_URL_REQUIRED: provide the public candidate-input base URL");
+  }
+  const missing = [];
+  for (const candidate of entries) {
+    const entry = pinned.get(candidate?.path);
+    if (!entry) throw new Error(`CANDIDATE_INPUT_NOT_PINNED: ${candidate?.path}`);
+    const result = await checkCandidateInputObject({ entry, baseUrl, fetchImpl, policy });
+    if (result.missing) missing.push(`${entry.path} (${result.url})`);
+  }
+  if (missing.length > 0) throw new Error(`CANDIDATE_INPUT_OBJECTS_MISSING: ${missing.join(", ")}`);
+  return entries.length;
 }
 
 /** 고정 입력 바이트를 OCI에 올린다. 이미 있는 객체는 불필요한 대용량 PUT 없이 먼저 읽어 바이트·sha256 일치를 확인한다. */

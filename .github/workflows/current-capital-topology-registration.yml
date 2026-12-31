@@ -185,6 +185,7 @@ jobs:
             echo "::notice title=Capital topology registration::main moved from ${REGISTRATION_MAIN_SHA} while registration was running; nothing was pushed and the next run decides again."
             exit 0
           fi
+          node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
       - name: Detect retained publication receipt
         id: receipt

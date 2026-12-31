@@ -161,6 +161,7 @@ jobs:
             echo "pushed=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
+          node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
           echo "pushed=true" >> "${GITHUB_OUTPUT}"
       - name: Surface an expired refresh skipped by main movement

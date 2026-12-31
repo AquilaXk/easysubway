@@ -132,4 +132,5 @@ jobs:
           gh auth setup-git
           git fetch --no-tags origin main
           [[ "$(git rev-parse origin/main)" == "${COMPACTION_MAIN_SHA}" ]] || { echo "Ledger compaction target main changed before push" >&2; exit 1; }
+          node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
