@@ -180,3 +180,15 @@ test('parseJacocoLineCoverage keeps line-level counters', () => {
     mi: 0, ci: 1, mb: 1, cb: 1,
   });
 });
+
+test('parseJacocoLineCoverage does not let a self-closing sourcefile swallow the next sourcefile', () => {
+  const report = buildReport({ 6: { ci: 1 } }).replace(
+    '<sourcefile name="Probe.java">',
+    '<sourcefile name="Empty.java"/><sourcefile name="Probe.java">',
+  );
+  const coverage = parseJacocoLineCoverage(report);
+  assert.deepEqual(coverage.get('com/easysubway/transit/domain/Empty.java'), new Map());
+  assert.deepEqual(coverage.get('com/easysubway/transit/domain/Probe.java').get(6), {
+    mi: 0, ci: 1, mb: 0, cb: 0,
+  });
+});

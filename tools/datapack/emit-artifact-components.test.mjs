@@ -25,7 +25,7 @@ import {
 } from "./collect-seoul-accessibility-evidence.mjs";
 import { planKricExitPathCollection } from "./plan-kric-exit-path-collection.mjs";
 import { canonicalCurrentCapitalRouteEdgeInputJson } from "./current-capital-station-line-contract.mjs";
-import { GENERATED_ACCESSIBILITY_EVIDENCE_TABLE_DDL, emitArtifactComponents, hasItxRouteServiceEvidence, insertItxTimetableRows, insertTransferStairEvidence, nationwideTopologyEdgeStairColumns, populateNationwideTopologyEdges, projectTransferStairAccess, serializeArtifactComponents, validateInputBinding } from "./emit-artifact-components.mjs";
+import { GENERATED_ACCESSIBILITY_EVIDENCE_TABLE_DDL, applyTransitionEdgeFacilityLinks, emitArtifactComponents, hasItxRouteServiceEvidence, insertItxTimetableRows, insertTransferStairEvidence, nationwideTopologyEdgeStairColumns, populateNationwideTopologyEdges, projectTransferStairAccess, serializeArtifactComponents, validateInputBinding } from "./emit-artifact-components.mjs";
 import { loadTransferStairAccessInputs } from "./build-transfer-stair-access.mjs";
 import { candidateSelectedLedgerHeads } from "./test-fixtures/selected-source-head-clock.mjs";
 import { summarizeBundleEdgeProvenance } from "./lib/bundle-edge-provenance.mjs";
@@ -1516,5 +1516,44 @@ test("server-route-bundle timetable은 ITX route_service admission 증거가 있
     missingStationLineTarget.close();
   } finally {
     sourceDb.close();
+  }
+});
+
+test("applyTransitionEdgeFacilityLinks는 단일 고장 차단 시설만 topology network_edges.facility_id에 채우고 기존 값을 덮지 않는다", () => {
+  const routeEdges = [
+    { edgeId: "transfer-a-b", edgeType: "IN_STATION_TRANSFER", fromNodeId: "station-a:line-1", toNodeId: "station-b:line-1" },
+    { edgeId: "transfer-a-c", edgeType: "IN_STATION_TRANSFER", fromNodeId: "station-a:line-1", toNodeId: "station-c:line-1" },
+  ];
+  const pathId = "kric-mv:S1:1:100:101:1";
+  const stationElevatorPaths = {
+    facilities: [{ id: "smrt-elev:0100:1:1번 출입구" }],
+    paths: [{ path_id: pathId, station_id: "station-a", line_id: "line-1", next_station_id: "station-b" }],
+    pathFacilities: [
+      { path_id: pathId, group_kind: "EXIT", facility_id: "smrt-elev:0100:1:1번 출입구" },
+      { path_id: pathId, group_kind: "DIRECTION", facility_id: "smrt-elev:0100:1:1번 출입구" },
+    ],
+  };
+  const target = new DatabaseSync(":memory:");
+  try {
+    target.exec(`
+      CREATE TABLE network_edges (id TEXT PRIMARY KEY, edge_type TEXT NOT NULL,
+        from_node_id TEXT NOT NULL, to_node_id TEXT NOT NULL, facility_id TEXT);
+      INSERT INTO network_edges VALUES
+        ('transfer-a-b', 'IN_STATION_TRANSFER', 'station-a:line-1', 'station-b:line-1', NULL),
+        ('transfer-a-c', 'IN_STATION_TRANSFER', 'station-a:line-1', 'station-c:line-1', 'facility-old');
+    `);
+    const result = applyTransitionEdgeFacilityLinks(target, routeEdges, stationElevatorPaths);
+    assert.equal(result.linkedEdgeCount, 1);
+    assert.equal(result.counts.linkedEdgeCount, 2);
+    assert.deepEqual(
+      target.prepare("SELECT id, facility_id AS facilityId FROM network_edges ORDER BY id").all().map((row) => ({ ...row })),
+      [
+        { id: "transfer-a-b", facilityId: "smrt-elev:0100:1:1번 출입구" },
+        { id: "transfer-a-c", facilityId: "facility-old" },
+      ],
+    );
+    assert.deepEqual(applyTransitionEdgeFacilityLinks(target, routeEdges, undefined), { linkedEdgeCount: 0, counts: null });
+  } finally {
+    target.close();
   }
 });

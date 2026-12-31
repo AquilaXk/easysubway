@@ -1220,6 +1220,15 @@ class RouteBundleSqliteRuntimeCompilerTest {
 			.containsExactlyInAnyOrder("transfer-fast", "transfer-out");
 		assertThat(runtime.transitionEdgeIdsForFacility("smrt-elev:0201:2:2번"))
 			.containsExactly("transfer-other");
+		assertThat(runtime.transitionEdgeIdsForOutOfServiceFacilities(null)).isEmpty();
+		assertThat(runtime.transitionEdgeIdsForOutOfServiceFacilities(Set.of())).isEmpty();
+		var mixedFacilityIds = new java.util.LinkedHashSet<String>();
+		mixedFacilityIds.add("smrt-elev:0201:1:1번");
+		mixedFacilityIds.add(null);
+		mixedFacilityIds.add("   ");
+		assertThat(runtime.transitionEdgeIdsForOutOfServiceFacilities(mixedFacilityIds))
+			.containsExactlyInAnyOrder("transfer-fast", "transfer-out");
+		assertThat(runtime.transitionEdgeIdsForOutOfServiceFacilities(Set.of("   "))).isEmpty();
 		// ENTRY/EXIT 간선은 #454로 전환이 생성되지 않으므로 색인에서 제외되어야 한다.
 		assertThat(runtime.transitionEdgeIdsForFacility("smrt-elev:entry")).isEmpty();
 		assertThat(runtime.transitionEdgeIdsForFacility("smrt-elev:exit")).isEmpty();

@@ -125,6 +125,73 @@ export function evaluateStepFreeTransition(rows, isOperating) {
   return { passable: results.every(({ passable }) => passable), directions: results };
 }
 
+const TRANSITION_EDGE_TYPES = new Set(["IN_STATION_TRANSFER", "OUT_OF_STATION_TRANSFER"]);
+
+// network_edges.facility_id는 시설 한 개만 담는다. 요구 행이 있는 승강장 노드(transition_key)가 전환 간선의
+// 한쪽 끝일 때, 그 요구에서 단일 고장으로 전환이 막히게 하는 시설이 정확히 하나일 때만 그 시설을 잇는다.
+// 시설이 둘 이상이면 단일 칸에 대표를 고르지 않고 비워 둔다(요구 표를 백엔드가 직접 판정한다).
+export function deriveTransitionEdgeFacilityLinks({ requirements, routeEdges } = {}) {
+  const rows = requireRows(requirements, "transition_facility_requirement");
+  const edges = requireRows(routeEdges, "route edges");
+  const rowsByKey = new Map();
+  for (const row of rows) {
+    rowsByKey.set(row.transition_key, [...(rowsByKey.get(row.transition_key) ?? []), row]);
+  }
+  const uniqueBlockerByKey = new Map();
+  const requiredFacilityIds = new Set();
+  for (const [transitionKey, keyRows] of rowsByKey) {
+    const facilityIds = [...new Set(keyRows.map(({ facility_id: facilityId }) => facilityId))].sort(codepointCompare);
+    for (const facilityId of facilityIds) requiredFacilityIds.add(facilityId);
+    const blockers = facilityIds.filter((facilityId) =>
+      !evaluateStepFreeTransition(keyRows, (operatingId) => operatingId !== facilityId).passable);
+    if (blockers.length === 1) uniqueBlockerByKey.set(transitionKey, blockers[0]);
+  }
+  const links = [];
+  const counts = {
+    requirementRowCount: rows.length,
+    transitionKeyCount: rowsByKey.size,
+    requirementFacilityCount: requiredFacilityIds.size,
+    uniqueSingleOutageBlockerKeyCount: uniqueBlockerByKey.size,
+    routeEdgeCount: edges.length,
+    transitionEdgeCount: 0,
+    edgeWithoutRequirementEndpoint: 0,
+    edgeWithBothRequirementEndpoints: 0,
+    edgeWithSingleRequirementEndpoint: 0,
+    unresolvedSingleRequirementEdgeCount: 0,
+    preexistingFacilityEdgeCount: 0,
+    linkedEdgeCount: 0,
+    linkedFacilityCount: 0,
+  };
+  for (const edge of edges) {
+    if (!TRANSITION_EDGE_TYPES.has(edge?.edgeType)) continue;
+    counts.transitionEdgeCount += 1;
+    if (typeof edge.facilityId === "string" && edge.facilityId.trim() !== "") {
+      counts.preexistingFacilityEdgeCount += 1;
+      continue;
+    }
+    const requirementKeys = [...new Set([edge.fromNodeId, edge.toNodeId].filter((node) => rowsByKey.has(node)))];
+    if (requirementKeys.length === 0) {
+      counts.edgeWithoutRequirementEndpoint += 1;
+      continue;
+    }
+    if (requirementKeys.length > 1) {
+      counts.edgeWithBothRequirementEndpoints += 1;
+      continue;
+    }
+    counts.edgeWithSingleRequirementEndpoint += 1;
+    const blocker = uniqueBlockerByKey.get(requirementKeys[0]);
+    if (!blocker) {
+      counts.unresolvedSingleRequirementEdgeCount += 1;
+      continue;
+    }
+    links.push({ edgeId: edge.edgeId, facilityId: blocker });
+  }
+  links.sort((left, right) => codepointCompare(left.edgeId, right.edgeId));
+  counts.linkedEdgeCount = links.length;
+  counts.linkedFacilityCount = new Set(links.map(({ facilityId }) => facilityId)).size;
+  return { links, counts };
+}
+
 // 커버리지는 #834 입력(연결 완전 여부·질의 결과·제외 사유)과 실제 요구 행으로 역·노선 단위로 센다.
 // 과차단 노출: 시설 한 대 고장으로 전환 전체가 막히는데 다른 방향 경로는 여전히 통과하는 경우(반대 방향 이용자 과차단).
 export function buildStepFreeTransitionCoverageReport({ stationElevatorPaths, routeEdges } = {}) {

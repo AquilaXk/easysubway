@@ -74,9 +74,9 @@ export function parseJacocoLineCoverage(xml) {
   const coverage = new Map();
   for (const packageMatch of xml.matchAll(/<package\b[^>]*\bname="([^"]+)"[^>]*>([\s\S]*?)<\/package>/gu)) {
     const packageName = packageMatch[1];
-    for (const sourceMatch of packageMatch[2].matchAll(/<sourcefile\b[^>]*\bname="([^"]+)"[^>]*>([\s\S]*?)<\/sourcefile>/gu)) {
+    for (const sourceMatch of packageMatch[2].matchAll(/<sourcefile\b[^>]*\bname="([^"]+)"[^>]*?(\/>|>([\s\S]*?)<\/sourcefile>)/gu)) {
       const lines = new Map();
-      for (const lineMatch of sourceMatch[2].matchAll(/<line\b([^>]*)\/>/gu)) {
+      for (const lineMatch of (sourceMatch[3] ?? '').matchAll(/<line\b([^>]*)\/>/gu)) {
         const attributes = new Map();
         for (const attribute of lineMatch[1].matchAll(/(\w+)="(\d+)"/gu)) attributes.set(attribute[1], Number(attribute[2]));
         if (!attributes.has('nr')) throw new Error('JaCoCo line is missing nr');

@@ -2,6 +2,7 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyRaptorRuntimeView;
 import com.easysubway.journey.bundle.RouteBundleFacilityCatalog;
+import com.easysubway.journey.bundle.RouteBundleTransitionFacilityRequirements;
 import com.easysubway.journey.application.StationTimetableIndex;
 import com.easysubway.journey.application.StationTimetableSnapshotPort.StationLine;
 import com.easysubway.journey.bundle.RouteBundleRuntimeView;
@@ -35,6 +36,8 @@ public final class RaptorRouteBundleRuntimeView
 	private final FareCatalog fareCatalog;
 	private final Set<StationLine> canonicalStationLines;
 	private final Map<String, Set<String>> transitionEdgeIdsByFacility;
+	private final RouteBundleTransitionFacilityRequirements transitionFacilityRequirements;
+	private final Map<String, Set<String>> transitionEdgeIdsByTransitionKey;
 	private final Set<String> canonicalStationIds;
 	private final List<BundleFacility> bundleFacilities;
 	private final Map<String, List<String>> elevatorFacilityIdsByStation;
@@ -58,7 +61,9 @@ public final class RaptorRouteBundleRuntimeView
 		Map<String, Set<String>> candidateFacilityEdgeIds,
 		Set<String> canonicalStationIds,
 		List<BundleFacility> bundleFacilities,
-		List<BundleStationExit> bundleStationExits
+		List<BundleStationExit> bundleStationExits,
+		RouteBundleTransitionFacilityRequirements transitionFacilityRequirements,
+		Map<String, Set<String>> candidateTransitionEdgeIds
 	) {
 		this(
 			routeBundleSha256,
@@ -75,6 +80,8 @@ public final class RaptorRouteBundleRuntimeView
 			canonicalStationIds,
 			bundleFacilities,
 			bundleStationExits,
+			Objects.requireNonNull(transitionFacilityRequirements, "transitionFacilityRequirements"),
+			filterCompiledTransitionEdges(compiledTimetable, candidateTransitionEdgeIds),
 			true
 		);
 	}
@@ -94,6 +101,8 @@ public final class RaptorRouteBundleRuntimeView
 		Set<String> canonicalStationIds,
 		List<BundleFacility> bundleFacilities,
 		List<BundleStationExit> bundleStationExits,
+		RouteBundleTransitionFacilityRequirements transitionFacilityRequirements,
+		Map<String, Set<String>> transitionEdgeIdsByTransitionKey,
 		boolean alreadyFiltered
 	) {
 		this.routeBundleSha256 = requireSha256(routeBundleSha256);
@@ -129,6 +138,10 @@ public final class RaptorRouteBundleRuntimeView
 		this.transitionEdgeIdsByFacility = alreadyFiltered
 			? transitionEdgeIdsByFacility
 			: filterCompiledTransitionEdges(this.compiledTimetable, transitionEdgeIdsByFacility);
+		this.transitionFacilityRequirements = Objects.requireNonNull(
+			transitionFacilityRequirements, "transitionFacilityRequirements");
+		this.transitionEdgeIdsByTransitionKey = filterCompiledTransitionEdges(
+			this.compiledTimetable, transitionEdgeIdsByTransitionKey);
 		this.officialFareQuotes = officialFareQuotes instanceof BitPackedOdFareStore store
 			? store
 			: BitPackedOdFareStore.from(this.canonicalStationIds, officialFareQuotes);
@@ -296,6 +309,43 @@ public final class RaptorRouteBundleRuntimeView
 		SubwayFareTable subwayFareTable,
 		SubwayDistanceTable subwayDistances
 	) {
+		return compileWithFareTables(
+			routeBundleSha256,
+			generation,
+			timetable,
+			smrtElevatorFacilities,
+			officialFareQuotes,
+			itxFareQuotes,
+			canonicalStationLines,
+			candidateFacilityEdgeIds,
+			canonicalStationIds,
+			bundleFacilities,
+			bundleStationExits,
+			subwayFareTable,
+			subwayDistances,
+			RouteBundleTransitionFacilityRequirements.empty(),
+			Map.of()
+		);
+	}
+
+	/** 무단차 전환 요구 표와 승강장 노드별 전환 간선 색인까지 함께 싣는다. */
+	public static RaptorRouteBundleRuntimeView compileWithFareTables(
+		String routeBundleSha256,
+		long generation,
+		RouteTimetable timetable,
+		List<Facility> smrtElevatorFacilities,
+		Map<String, OfficialFareQuote> officialFareQuotes,
+		Map<String, OfficialFareQuote> itxFareQuotes,
+		Set<StationLine> canonicalStationLines,
+		Map<String, Set<String>> candidateFacilityEdgeIds,
+		Set<String> canonicalStationIds,
+		List<BundleFacility> bundleFacilities,
+		List<BundleStationExit> bundleStationExits,
+		SubwayFareTable subwayFareTable,
+		SubwayDistanceTable subwayDistances,
+		RouteBundleTransitionFacilityRequirements transitionFacilityRequirements,
+		Map<String, Set<String>> candidateTransitionEdgeIds
+	) {
 		RouteTimetable requiredTimetable = Objects.requireNonNull(timetable, "timetable");
 		return new RaptorRouteBundleRuntimeView(
 			routeBundleSha256,
@@ -311,11 +361,16 @@ public final class RaptorRouteBundleRuntimeView
 			candidateFacilityEdgeIds,
 			canonicalStationIds,
 			bundleFacilities,
-			bundleStationExits
+			bundleStationExits,
+			transitionFacilityRequirements,
+			candidateTransitionEdgeIds
 		);
 	}
 
-	/** 사전 컴파일된 바이너리 RAPTOR 인덱스({@code raptor-index.bin.zst} + SHA-256)에서 런타임을 직접 복원한다. */
+	/**
+	 * 사전 컴파일된 바이너리 RAPTOR 인덱스({@code raptor-index.bin.zst} + SHA-256)에서 런타임을 직접 복원한다.
+	 * 무단차 전환 요구 표와 승강장 노드별 전환 간선 색인도 함께 싣는다.
+	 */
 	public static RaptorRouteBundleRuntimeView fromBinaryIndex(
 		String routeBundleSha256,
 		long generation,
@@ -331,7 +386,9 @@ public final class RaptorRouteBundleRuntimeView
 		List<BundleFacility> bundleFacilities,
 		List<BundleStationExit> bundleStationExits,
 		SubwayFareTable subwayFareTable,
-		SubwayDistanceTable subwayDistances
+		SubwayDistanceTable subwayDistances,
+		RouteBundleTransitionFacilityRequirements transitionFacilityRequirements,
+		Map<String, Set<String>> candidateTransitionEdgeIds
 	) {
 		RaptorCompiledTimetable decoded = RaptorBinaryIndexCodec.decode(
 			binaryIndexBytes, expectedBinaryIndexSha256, routeBundleSha256, generation);
@@ -349,7 +406,9 @@ public final class RaptorRouteBundleRuntimeView
 			candidateFacilityEdgeIds,
 			canonicalStationIds,
 			bundleFacilities,
-			bundleStationExits
+			bundleStationExits,
+			transitionFacilityRequirements,
+			candidateTransitionEdgeIds
 		);
 		view.lazyTimetableSupplierForStationIndex = Objects.requireNonNull(
 			lazyStationTimetableSupplier, "lazyStationTimetableSupplier");
@@ -389,6 +448,8 @@ public final class RaptorRouteBundleRuntimeView
 			canonicalStationIds,
 			bundleFacilities,
 			bundleStationExits,
+			transitionFacilityRequirements,
+			transitionEdgeIdsByTransitionKey,
 			true
 		);
 		StationTimetableIndex cached = stationTimetableIndex.get();
@@ -423,7 +484,29 @@ public final class RaptorRouteBundleRuntimeView
 		if (facilityId == null || facilityId.isBlank()) {
 			return Set.of();
 		}
-		return transitionEdgeIdsByFacility.getOrDefault(facilityId, Set.of());
+		return transitionEdgeIdsForOutOfServiceFacilities(Set.of(facilityId));
+	}
+
+	@Override
+	public Set<String> transitionEdgeIdsForOutOfServiceFacilities(Set<String> facilityIds) {
+		if (facilityIds == null || facilityIds.isEmpty()) {
+			return Set.of();
+		}
+		LinkedHashSet<String> edgeIds = new LinkedHashSet<>();
+		for (String facilityId : facilityIds) {
+			if (facilityId == null || facilityId.isBlank()) {
+				continue;
+			}
+			edgeIds.addAll(transitionEdgeIdsByFacility.getOrDefault(facilityId, Set.of()));
+		}
+		if (!transitionFacilityRequirements.isEmpty() && transitionFacilityRequirements.affectsAny(facilityIds)) {
+			for (String transitionKey : transitionFacilityRequirements.transitionKeys()) {
+				if (!transitionFacilityRequirements.isPassable(transitionKey, facilityIds)) {
+					edgeIds.addAll(transitionEdgeIdsByTransitionKey.getOrDefault(transitionKey, Set.of()));
+				}
+			}
+		}
+		return edgeIds.isEmpty() ? Set.of() : Set.copyOf(edgeIds);
 	}
 
 	@Override

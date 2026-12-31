@@ -1,5 +1,6 @@
 package com.easysubway.journey.bundle;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -15,9 +16,27 @@ public interface RouteBundleFacilityCatalog {
 	/** 시설 id 바이트 순으로 정렬된 {@code smrt-elev:} 시설. */
 	List<Facility> smrtElevatorFacilities();
 
-	/** 지정한 시설 id에 연결되어 컴파일된 전환 간선 id 목록(없으면 빈 집합). */
+	/** 지정한 시설 id 하나가 고장일 때 차단되는 컴파일된 전환 간선 id 목록(없으면 빈 집합). */
 	default Set<String> transitionEdgeIdsForFacility(String facilityId) {
 		return Set.of();
+	}
+
+	/**
+	 * 고장 시설 집합 전체를 기준으로 차단되는 컴파일된 전환 간선 id 목록. 기본 구현은 시설별 목록을 합치고,
+	 * {@code transition_facility_requirement}를 가진 번들은 묶음·경로·방향 판정까지 반영해 덮어쓴다.
+	 */
+	default Set<String> transitionEdgeIdsForOutOfServiceFacilities(Set<String> facilityIds) {
+		if (facilityIds == null || facilityIds.isEmpty()) {
+			return Set.of();
+		}
+		var edgeIds = new LinkedHashSet<String>();
+		for (String facilityId : facilityIds) {
+			if (facilityId == null || facilityId.isBlank()) {
+				continue;
+			}
+			edgeIds.addAll(transitionEdgeIdsForFacility(facilityId));
+		}
+		return edgeIds.isEmpty() ? Set.of() : Set.copyOf(edgeIds);
 	}
 
 	/** 번들에 포함된 정본 역 id 집합(id 바이트 순, 없으면 빈 집합). */

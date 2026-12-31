@@ -121,7 +121,8 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			input.routeBundleSha256(), input.generation(), compiled.timetable(), compiled.smrtElevatorFacilities(),
 			compiled.fareQuotes(), compiled.itxFareQuotes(), compiled.canonicalStationLines(), compiled.facilityEdgeIds(),
 			compiled.canonicalStationIds(), compiled.bundleFacilities(), compiled.bundleStationExits(),
-			compiled.subwayFareTable(), compiled.subwayDistances());
+			compiled.subwayFareTable(), compiled.subwayDistances(),
+			compiled.transitionFacilityRequirements(), compiled.transitionEdgeIdsByTransitionKey());
 	}
 
 	/**
@@ -152,7 +153,9 @@ public final class RouteBundleSqliteRuntimeCompiler {
 					nonTimetable.bundleFacilities(),
 					nonTimetable.bundleStationExits(),
 					nonTimetable.subwayFareTable(),
-					nonTimetable.subwayDistances()
+					nonTimetable.subwayDistances(),
+					nonTimetable.transitionFacilityRequirements(),
+					nonTimetable.transitionEdgeIdsByTransitionKey()
 				);
 			} catch (RuntimeException exception) {
 				log.warn("Binary RAPTOR index rejected for bundle {} gen {}; falling back to SQLite compilation: {}",
@@ -242,6 +245,10 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			SubwayDistanceTable subwayDistances = loadSubwayDistances(topology);
 			var loadedFacilities = RouteBundleSqliteAccessibilityLoader.loadFacilities(accessibilityConn);
 			var bundleStationExits = RouteBundleSqliteAccessibilityLoader.loadStationExits(accessibilityConn);
+			var transitionFacilityRequirements =
+				RouteBundleSqliteAccessibilityLoader.loadTransitionFacilityRequirements(accessibilityConn);
+			var transitionEdgeIdsByTransitionKey = RouteBundleSqliteAccessibilityLoader.indexTransitionEdgeIds(
+				topology, transitionFacilityRequirements.transitionKeys());
 			RouteTimetable loadedTimetable = loadTimetablePayload
 				? loadTimetable(byPath.get(TIMETABLE_PATH).connection(), references, topology, evaluations, carDoorHints, platformGaps)
 				: null;
@@ -250,7 +257,8 @@ public final class RouteBundleSqliteRuntimeCompiler {
 				subwayFareTable, subwayDistances,
 				canonicalStationLines(references),
 				RouteBundleSqliteAccessibilityLoader.indexFacilityEdgeIds(topology), canonicalStationIds,
-				loadedFacilities.bundleFacilities(), bundleStationExits);
+				loadedFacilities.bundleFacilities(), bundleStationExits,
+				transitionFacilityRequirements, transitionEdgeIdsByTransitionKey);
 		} catch (IOException | SQLException exception) {
 			throw new IllegalArgumentException("route-bundle SQLite runtime compilation failed", exception);
 		} finally {
@@ -737,6 +745,8 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		Map<String, Set<String>> facilityEdgeIds,
 		Set<String> canonicalStationIds,
 		List<RouteBundleFacilityCatalog.BundleFacility> bundleFacilities,
-		List<RouteBundleFacilityCatalog.BundleStationExit> bundleStationExits) {
+		List<RouteBundleFacilityCatalog.BundleStationExit> bundleStationExits,
+		RouteBundleTransitionFacilityRequirements transitionFacilityRequirements,
+		Map<String, Set<String>> transitionEdgeIdsByTransitionKey) {
 	}
 }

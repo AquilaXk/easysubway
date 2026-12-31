@@ -20,6 +20,7 @@ import com.easysubway.journey.bundle.RouteBundleActivationRegistry;
 import com.easysubway.journey.bundle.RouteBundleFacilityCatalog;
 import com.easysubway.journey.bundle.RouteBundleRuntimeView;
 import com.easysubway.journey.bundle.RouteBundleSqliteRuntimeCompiler;
+import com.easysubway.journey.bundle.RouteBundleTransitionFacilityRequirements;
 import com.easysubway.route.application.service.JourneyProfileRaptorAdapter;
 import com.easysubway.route.application.service.JourneyRaptorAdapter;
 import com.easysubway.route.application.service.RaptorRouteBundleRuntimeView;
@@ -62,6 +63,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -430,6 +432,63 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 	}
 
 	@Test
+	void blocksTransitionEdgesFromTransitionFacilityRequirementsWhenNetworkEdgeFacilityIdIsAbsent() throws Exception {
+		var requirements = List.of(
+			new RouteBundleTransitionFacilityRequirements.Requirement(
+				"station-b:line-1", "kric-mv:S1:1:100:101:1", "station-c", "EXIT_ELEVATORS", FAST_ELEVATOR_ID),
+			new RouteBundleTransitionFacilityRequirements.Requirement(
+				"station-b:line-1", "kric-mv:S1:1:100:101:1", "station-c", "EXIT_ELEVATORS", ALT_ELEVATOR_ID),
+			new RouteBundleTransitionFacilityRequirements.Requirement(
+				"station-b:line-1", "kric-mv:S1:1:100:101:1", "station-c", "PLATFORM_DIRECTION_ELEVATORS", FAST_ELEVATOR_ID),
+			new RouteBundleTransitionFacilityRequirements.Requirement(
+				"station-b:line-1", "kric-mv:S1:1:100:101:1", "station-c", "PLATFORM_DIRECTION_ELEVATORS", ALT_ELEVATOR_ID));
+		RaptorRouteBundleRuntimeView runtime = compileRealBundle(false, requirements);
+		assertThat(runtime.transitionEdgeIdsForOutOfServiceFacilities(Set.of("unrelated-facility"))).isEmpty();
+		var clock = new MutableClock(DEPARTURE);
+		var registry = activatedRegistry(clock, runtime);
+		var statusStore = mock(FacilityOperationalStatusStore.class);
+		Instant heartbeat = DEPARTURE.minusSeconds(15);
+		when(statusStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
+			.thenReturn(Optional.of(heartbeat));
+
+		// 묶음 안에 가동 시설이 하나 남으면 전환은 통과하므로 차단 간선이 없다.
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat),
+			new FacilityOperationalStatus(ALT_ELEVATOR_ID, FacilityOperationalState.OPERATING,
+				FacilityStatusSource.SEOUL_METRO_FEED, "M", heartbeat, heartbeat)));
+		var partialView = new ActiveRouteBundleFacilityAvailabilityAdapter(registry, statusStore).currentView();
+		assertThat(partialView.blockedPathwayEdgeIds()).isEmpty();
+
+		// 묶음 시설이 모두 고장이면 승강장 노드에 붙은 전환 간선이 실제로 차단된다.
+		var adapter = new ActiveRouteBundleFacilityAvailabilityAdapter(registry, statusStore);
+		when(statusStore.loadStatuses()).thenReturn(List.of(
+			new FacilityOperationalStatus(FAST_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.SEOUL_METRO_FEED, "S", heartbeat, heartbeat),
+			new FacilityOperationalStatus(ALT_ELEVATOR_ID, FacilityOperationalState.OUT_OF_SERVICE,
+				FacilityStatusSource.ADMIN_VERIFIED, null, heartbeat, heartbeat)));
+		adapter.invalidateCache();
+		var blockedView = adapter.currentView();
+		assertThat(blockedView.blockedPathwayEdgeIds())
+			.containsExactlyInAnyOrder("transfer-fast-elev", "transfer-alt-elev", "transfer-stairs");
+		// 관리자 확인만 남긴 시설 집합(ALT 하나)만으로는 묶음에 가동 시설이 남으므로 내부 확정 차단은 없다.
+		assertThat(blockedView.internalBlockedPathwayEdgeIds()).isEmpty();
+
+		// 전환 간선이 모두 차단되면 무단차 요청은 환승역을 우회하지 못하고 후보가 비어 실패로 닫힌다.
+		var raptor = new JourneyRaptorAdapter(ScanWorkspacePool.shared(), adapter, true, clock);
+		var stepFreeRequest = new JourneyRequest(
+			REQUEST_ID, "station-a", "station-c",
+			new JourneyRequest.Departure.Scheduled(DEPARTURE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE,
+			JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			2, 1, () -> false);
+		var result = raptor.plan(stepFreeRequest, snapshot(runtime), DEPARTURE, null, new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(result.candidates()).isEmpty();
+	}
+
+	@Test
 	void throwsFacilityStatusUnavailableWhenFeedHeartbeatExceedsFiveMinutesUnderRequiredMode() throws Exception {
 		RaptorRouteBundleRuntimeView runtime = compileRealBundle();
 		var clock = new MutableClock(DEPARTURE);
@@ -554,6 +613,23 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 
 		RouteBundleFacilityCatalog minimalCatalog = List::of;
 		assertThat(minimalCatalog.transitionEdgeIdsForFacility(FAST_ELEVATOR_ID)).isEmpty();
+		assertThat(minimalCatalog.transitionEdgeIdsForOutOfServiceFacilities(null)).isEmpty();
+		assertThat(minimalCatalog.transitionEdgeIdsForOutOfServiceFacilities(Set.of())).isEmpty();
+		assertThat(minimalCatalog.transitionEdgeIdsForOutOfServiceFacilities(Set.of(" "))).isEmpty();
+		RouteBundleFacilityCatalog singleEdgeCatalog = new RouteBundleFacilityCatalog() {
+			@Override
+			public List<RouteBundleFacilityCatalog.Facility> smrtElevatorFacilities() {
+				return List.of();
+			}
+
+			@Override
+			public Set<String> transitionEdgeIdsForFacility(String facilityId) {
+				return FAST_ELEVATOR_ID.equals(facilityId) ? Set.of("transfer-fast-elev") : Set.of();
+			}
+		};
+		assertThat(singleEdgeCatalog.transitionEdgeIdsForOutOfServiceFacilities(
+			new java.util.LinkedHashSet<>(java.util.Arrays.asList(FAST_ELEVATOR_ID, null, " "))))
+			.containsExactly("transfer-fast-elev");
 		assertThat(minimalCatalog.canonicalStationIds()).isEmpty();
 		assertThat(minimalCatalog.bundleFacilities()).isEmpty();
 		assertThat(minimalCatalog.bundleStationExits()).isEmpty();
@@ -742,18 +818,25 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 	}
 
 	private RaptorRouteBundleRuntimeView compileRealBundle(boolean linkFacilityIdsOnEdges) throws Exception {
+		return compileRealBundle(linkFacilityIdsOnEdges, List.of());
+	}
+
+	private RaptorRouteBundleRuntimeView compileRealBundle(
+		boolean linkFacilityIdsOnEdges,
+		List<RouteBundleTransitionFacilityRequirements.Requirement> requirements
+	) throws Exception {
 		List<BundleEdge> edges = List.of(
 			new BundleEdge("entry-a", "station-a", "station-a:line-1:platform-a", 60, 60, "ENTRY", "", "SUBWAY",
 				0, "STEP_FREE", linkFacilityIdsOnEdges ? ENTRY_ELEVATOR_ID : null),
 			new BundleEdge("ride-a-b", "station-a:line-1:platform-a", "station-b:line-1:platform-b", 600, 1000,
 				"RIDE", "LOCAL", "SUBWAY", 0, "STEP_FREE", null),
-			new BundleEdge("transfer-fast-elev", "station-b:line-1:platform-b", "station-b:line-2:platform-b",
+			new BundleEdge("transfer-fast-elev", "station-b:line-1", "station-b:line-2",
 				60, 60, "IN_STATION_TRANSFER", "", "SUBWAY", 0, "STEP_FREE",
 				linkFacilityIdsOnEdges ? FAST_ELEVATOR_ID : null),
-			new BundleEdge("transfer-alt-elev", "station-b:line-1:platform-b", "station-b:line-2:platform-b",
+			new BundleEdge("transfer-alt-elev", "station-b:line-1", "station-b:line-2",
 				240, 300, "IN_STATION_TRANSFER", "", "SUBWAY", 0, "STEP_FREE",
 				linkFacilityIdsOnEdges ? ALT_ELEVATOR_ID : null),
-			new BundleEdge("transfer-stairs", "station-b:line-1:platform-b", "station-b:line-2:platform-b",
+			new BundleEdge("transfer-stairs", "station-b:line-1", "station-b:line-2",
 				180, 225, "IN_STATION_TRANSFER", "", "SUBWAY", 1, "STAIR_ONLY", null),
 			new BundleEdge("ride-b-c", "station-b:line-2:platform-b", "station-c:line-2:platform-c", 600, 1000,
 				"RIDE", "LOCAL", "SUBWAY", 0, "STEP_FREE", null),
@@ -851,6 +934,20 @@ class ActiveRouteBundleFacilityAvailabilityAdapterTest {
 			var evaluation = evaluation(edges, Map.of());
 			insert(connection, "INSERT INTO route_accessibility_edge_evidence VALUES(?,?,?)",
 				evaluation.path("evaluationDigest").textValue(), "c".repeat(64), canonical(evaluation));
+			if (!requirements.isEmpty()) {
+				execute(connection, """
+					CREATE TABLE transition_facility_requirement (
+					 transition_key TEXT NOT NULL, path_id TEXT NOT NULL,
+					 direction_next_station_id TEXT NOT NULL, group_kind TEXT NOT NULL,
+					 facility_id TEXT NOT NULL,
+					 PRIMARY KEY (transition_key, path_id, group_kind, facility_id))
+					""");
+				for (var requirement : requirements) {
+					insert(connection, "INSERT INTO transition_facility_requirement VALUES(?,?,?,?,?)",
+						requirement.transitionKey(), requirement.pathId(), requirement.directionNextStationId(),
+						requirement.groupKind(), requirement.facilityId());
+				}
+			}
 		});
 
 		byte[] fare = sqlite("fare", connection -> {

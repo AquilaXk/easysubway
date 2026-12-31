@@ -46,6 +46,10 @@ final class RouteBundleSqliteAccessibilityLoader {
 	private static final Set<String> VALID_EVALUATION_STATES = Set.of("PASS", "BLOCKED", "NOT_APPLICABLE");
 	private static final Set<String> VALID_PLATFORM_GAP_DIRECTIONS = Set.of("UP", "DOWN", "INNER", "OUTER");
 	private static final List<String> FACILITIES_REQUIRED_COLUMNS = List.of("id", "station_id", "type", "name");
+	private static final List<String> TRANSITION_REQUIREMENT_COLUMNS = List.of(
+		"transition_key", "path_id", "direction_next_station_id", "group_kind", "facility_id");
+	private static final Set<String> TRANSITION_REQUIREMENT_GROUP_KINDS = Set.of(
+		"EXIT_ELEVATORS", "PLATFORM_DIRECTION_ELEVATORS");
 	private static final List<String> STATION_EXITS_REQUIRED_COLUMNS = List.of("id", "station_id", "exit_number");
 	private static final List<String> CAR_DOOR_HINTS_COLUMNS = List.of(
 		"id", "station_id", "line_id", "direction", "target_facility_type", "car_number", "door_number",
@@ -217,6 +221,66 @@ final class RouteBundleSqliteAccessibilityLoader {
 			}
 		}
 		return new LoadedFacilities(List.copyOf(bundleFacilities), List.copyOf(smrtElevatorFacilities));
+	}
+
+	// #827/#873: 무단차 요구 행은 승강장 노드(transition_key)마다 시설 묶음을 지정한다. 이 표가 있으면
+	// 고장 시설 집합으로 전환 통과 여부를 판정해 해당 승강장 노드에 붙은 전환 간선을 차단한다.
+	static RouteBundleTransitionFacilityRequirements loadTransitionFacilityRequirements(Connection connection)
+		throws SQLException {
+		int tableCount = RouteBundleSqliteSchemaReader.querySingleInt(connection,
+			"SELECT count(*) FROM sqlite_master WHERE type='table' AND name='transition_facility_requirement'");
+		if (tableCount == 0) {
+			log.info("Accessibility bundle table transition_facility_requirement does not exist; loaded 0 requirements");
+			return RouteBundleTransitionFacilityRequirements.empty();
+		}
+		RouteBundleSqliteSchemaReader.requireColumns(
+			connection, "transition_facility_requirement", TRANSITION_REQUIREMENT_COLUMNS);
+		var requirements = new ArrayList<RouteBundleTransitionFacilityRequirements.Requirement>();
+		try (var statement = connection.createStatement();
+			 var rows = statement.executeQuery("""
+				SELECT transition_key, path_id, direction_next_station_id, group_kind, facility_id
+				FROM transition_facility_requirement
+				ORDER BY transition_key COLLATE BINARY, path_id COLLATE BINARY,
+				         direction_next_station_id COLLATE BINARY, group_kind COLLATE BINARY, facility_id COLLATE BINARY
+				""")) {
+			while (rows.next()) {
+				String groupKind = RouteBundleSqliteSchemaReader.requireText(
+					rows.getString(4), "transition_facility_requirement group_kind");
+				if (!TRANSITION_REQUIREMENT_GROUP_KINDS.contains(groupKind)) {
+					throw new IllegalArgumentException(
+						"invalid transition facility requirement group kind: " + groupKind);
+				}
+				requirements.add(new RouteBundleTransitionFacilityRequirements.Requirement(
+					RouteBundleSqliteSchemaReader.requireText(rows.getString(1), "transition_facility_requirement transition_key"),
+					RouteBundleSqliteSchemaReader.requireText(rows.getString(2), "transition_facility_requirement path_id"),
+					RouteBundleSqliteSchemaReader.requireText(rows.getString(3), "transition_facility_requirement direction_next_station_id"),
+					groupKind,
+					RouteBundleSqliteSchemaReader.requireText(rows.getString(5), "transition_facility_requirement facility_id")
+				));
+			}
+		}
+		log.info("Loaded {} transition facility requirements from accessibility bundle", requirements.size());
+		return RouteBundleTransitionFacilityRequirements.of(requirements);
+	}
+
+	static Map<String, Set<String>> indexTransitionEdgeIds(
+		Map<String, TopologyEdge> topology, Set<String> transitionKeys) {
+		if (transitionKeys == null || transitionKeys.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, Set<String>> grouped = new LinkedHashMap<>();
+		for (TopologyEdge edge : topology.values().stream().sorted(TOPOLOGY_EDGE_BY_ID).toList()) {
+			if (transitionKeys.contains(edge.fromNodeId())) {
+				grouped.computeIfAbsent(edge.fromNodeId(), ignored -> new LinkedHashSet<>()).add(edge.id());
+			}
+			if (transitionKeys.contains(edge.toNodeId())) {
+				grouped.computeIfAbsent(edge.toNodeId(), ignored -> new LinkedHashSet<>()).add(edge.id());
+			}
+		}
+		if (grouped.isEmpty()) return Map.of();
+		Map<String, Set<String>> immutable = new LinkedHashMap<>(grouped.size());
+		grouped.forEach((key, edgeIds) -> immutable.put(key, Set.copyOf(edgeIds)));
+		return Map.copyOf(immutable);
 	}
 
 	static List<RouteBundleFacilityCatalog.BundleStationExit> loadStationExits(Connection connection)

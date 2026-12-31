@@ -32,7 +32,11 @@ import {
 } from "./materialize-station-line-accessibility.mjs";
 import { validateSourceSnapshotFreshness } from "./validate-source-snapshot-freshness.mjs";
 import { FACILITY_SOURCE_ID, loadStationElevatorPathInputs } from "./build-station-elevator-paths.mjs";
-import { buildTransitionFacilityRequirements, readBundledStepFreeInputs } from "./build-step-free-path-transitions.mjs";
+import {
+  buildTransitionFacilityRequirements,
+  deriveTransitionEdgeFacilityLinks,
+  readBundledStepFreeInputs,
+} from "./build-step-free-path-transitions.mjs";
 import { bindStationPlatformGaps, loadStationPlatformGapInputs } from "./build-station-platform-gaps.mjs";
 import {
   deriveTransferStairAccess,
@@ -418,6 +422,7 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
       if (evidenceInput.skipSourceProjection && evidenceInput.routeEdgeInput?.routeEdges?.length) {
         populateNationwideTopologyEdges(target, sourceBackedRouteEdges(source, evidenceInput.routeEdgeInput.routeEdges));
       }
+      applyTransitionEdgeFacilityLinks(target, evidenceInput.routeEdgeInput?.routeEdges, evidenceInput.stationElevatorPaths);
       projectBlockedTopologyEdges(target, provisionalBlockedEdgeIds);
       projectedTransferStepFreeEdgeIds = projectTransferStairAccess(target, transferStepFreeEdgeIds);
     }
@@ -934,6 +939,41 @@ function insertStationElevatorRows(target, data) {
     target.exec("ROLLBACK");
     throw error;
   }
+}
+
+// #827/#873: 요구 표에서 단일 고장으로 전환이 막히는 시설이 하나뿐인 전환 간선에만 network_edges.facility_id를 채운다.
+// 시설 연결 정보가 없는 간선은 비워 둔다(추정 금지). 이미 원천 facility_id가 있는 행은 덮지 않는다.
+export function applyTransitionEdgeFacilityLinks(target, routeEdges, stationElevatorPaths) {
+  if (!Array.isArray(routeEdges) || !stationElevatorPaths
+    || !Array.isArray(stationElevatorPaths.facilities)
+    || !Array.isArray(stationElevatorPaths.paths)
+    || !Array.isArray(stationElevatorPaths.pathFacilities)) {
+    return { linkedEdgeCount: 0, counts: null };
+  }
+  const requirements = buildTransitionFacilityRequirements({
+    paths: stationElevatorPaths.paths,
+    pathFacilities: stationElevatorPaths.pathFacilities,
+    facilityIds: stationElevatorPaths.facilities.map(({ id }) => id),
+    routeEdges,
+  });
+  const { links, counts } = deriveTransitionEdgeFacilityLinks({ requirements, routeEdges });
+  if (links.length === 0) return { linkedEdgeCount: 0, counts };
+  const select = target.prepare("SELECT facility_id AS facilityId FROM network_edges WHERE id = ?");
+  const update = target.prepare("UPDATE network_edges SET facility_id = ? WHERE id = ? AND facility_id IS NULL");
+  let applied = 0;
+  target.exec("BEGIN");
+  try {
+    for (const { edgeId, facilityId } of links) {
+      const existing = select.get(edgeId);
+      if (!existing || existing.facilityId != null) continue;
+      applied += update.run(facilityId, edgeId).changes;
+    }
+    target.exec("COMMIT");
+  } catch (error) {
+    target.exec("ROLLBACK");
+    throw error;
+  }
+  return { linkedEdgeCount: applied, counts };
 }
 
 // #827: 방금 적재한 번들 경로·시설 묶음 테이블과 번들 topology와 같은 route edge의 승강장 노드(#873)로 무단차 요구 행을 만든다.

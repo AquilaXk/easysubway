@@ -439,6 +439,98 @@ class TransitMasterServiceTest {
 	}
 
 	@Test
+	@DisplayName("역 시설 상태 목록은 외부 피드 심장박동이 5분을 넘기면 마지막 수집 상태를 REALTIME으로 내보내지 않는다")
+	void listStationFacilityStatusesIgnoresStaleFeedHeartbeat() {
+		var repository = new InMemoryTransitMasterRepository();
+		var freshStatus = new FacilityOperationalStatus(
+			"facility-sangnoksu-elevator-1",
+			FacilityOperationalState.OUT_OF_SERVICE,
+			FacilityStatusSource.SEOUL_METRO_FEED,
+			"2",
+			Instant.parse("2026-06-15T00:59:00Z"),
+			Instant.parse("2026-06-15T00:59:00Z")
+		);
+		var staleStore = new FixedFacilityOperationalStatusStore(
+			List.of(freshStatus), Optional.of(Instant.parse("2026-06-15T00:54:59Z")));
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			staleStore,
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		assertThat(service.listStationFacilityStatuses("station-sangnoksu"))
+			.extracting(StationFacilityStatus::statusOrigin)
+			.containsOnly(StationFacilityStatusOrigin.STATIC);
+		assertThat(service.listStationFacilities("station-sangnoksu").getFirst().status())
+			.isEqualTo(AccessibilityFacilityStatus.NORMAL);
+	}
+
+	@Test
+	@DisplayName("역 시설 상태 목록은 외부 피드 심장박동이 없거나 미래 시각이거나 조회 실패면 마지막 수집 상태를 무시한다")
+	void listStationFacilityStatusesIgnoresFeedStatusWithoutFreshHeartbeat() {
+		var repository = new InMemoryTransitMasterRepository();
+		var status = new FacilityOperationalStatus(
+			"facility-sangnoksu-elevator-1",
+			FacilityOperationalState.OUT_OF_SERVICE,
+			FacilityStatusSource.SEOUL_METRO_FEED,
+			"2",
+			Instant.parse("2026-06-15T00:59:00Z"),
+			Instant.parse("2026-06-15T00:59:00Z")
+		);
+		var fixedClock = Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"));
+		var missing = TransitMasterTestFactory.create(
+			repository, repository,
+			new FixedFacilityOperationalStatusStore(List.of(status), Optional.empty()), fixedClock);
+		var nullHeartbeat = TransitMasterTestFactory.create(
+			repository, repository,
+			new FixedFacilityOperationalStatusStore(List.of(status), (Optional<Instant>) null), fixedClock);
+		var future = TransitMasterTestFactory.create(
+			repository, repository,
+			new FixedFacilityOperationalStatusStore(List.of(status), Optional.of(Instant.parse("2026-06-15T01:00:31Z"))),
+			fixedClock);
+		var failingHeartbeat = TransitMasterTestFactory.create(
+			repository, repository,
+			new FixedFacilityOperationalStatusStore(
+				List.of(status), new IllegalStateException("heartbeat query failed"), true),
+			fixedClock);
+
+		for (var service : List.of(missing, nullHeartbeat, future, failingHeartbeat)) {
+			assertThat(service.listStationFacilityStatuses("station-sangnoksu"))
+				.extracting(StationFacilityStatus::statusOrigin)
+				.containsOnly(StationFacilityStatusOrigin.STATIC);
+		}
+	}
+
+	@Test
+	@DisplayName("역 시설 상태 목록은 외부 피드가 오래돼도 관리자 확인 기록은 유지한다")
+	void listStationFacilityStatusesKeepsAdminVerifiedWhenFeedHeartbeatIsStale() {
+		var repository = new InMemoryTransitMasterRepository();
+		var adminVerified = new FacilityOperationalStatus(
+			"facility-sangnoksu-elevator-1",
+			FacilityOperationalState.OUT_OF_SERVICE,
+			FacilityStatusSource.ADMIN_VERIFIED,
+			null,
+			Instant.parse("2026-06-15T00:59:00Z"),
+			Instant.parse("2026-06-15T00:59:00Z")
+		);
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			new FixedFacilityOperationalStatusStore(List.of(adminVerified), Optional.empty()),
+			Clock.fixed(Instant.parse("2026-06-15T01:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		assertThat(service.listStationFacilityStatuses("station-sangnoksu"))
+			.extracting("facilityId", "status", "statusOrigin")
+			.contains(tuple(
+				"facility-sangnoksu-elevator-1",
+				AccessibilityFacilityStatus.BROKEN,
+				StationFacilityStatusOrigin.REALTIME
+			));
+	}
+
+	@Test
 	@DisplayName("역 시설 상태 목록은 없는 역이면 StationNotFoundException으로 닫는다")
 	void listStationFacilityStatusesRejectsUnknownStation() {
 		assertThatThrownBy(() -> service.listStationFacilityStatuses("missing"))
@@ -714,7 +806,7 @@ class TransitMasterServiceTest {
 				Instant.parse("2026-06-15T00:00:00Z"),
 				Instant.parse("2026-06-15T00:00:00Z")
 			)
-		));
+		), Optional.of(Instant.now()));
 		ObjectProvider<FacilityOperationalStatusStore> provider = mock(ObjectProvider.class);
 		when(provider.getIfAvailable()).thenReturn(store);
 		var service = new TransitMasterService(
@@ -2033,11 +2125,15 @@ class TransitMasterServiceTest {
 
 	private static final class FixedFacilityOperationalStatusStore implements FacilityOperationalStatusStore {
 
+		private static final Instant DEFAULT_HEARTBEAT = Instant.parse("2026-06-15T01:00:00Z");
+
 		private final List<FacilityOperationalStatus> statuses;
 		private final RuntimeException failure;
+		private final Optional<Instant> heartbeat;
+		private final RuntimeException heartbeatFailure;
 
 		private FixedFacilityOperationalStatusStore(List<FacilityOperationalStatus> statuses) {
-			this(statuses, null);
+			this(statuses, (RuntimeException) null);
 		}
 
 		private FixedFacilityOperationalStatusStore(RuntimeException failure) {
@@ -2048,8 +2144,34 @@ class TransitMasterServiceTest {
 			List<FacilityOperationalStatus> statuses,
 			RuntimeException failure
 		) {
+			this(statuses, failure, Optional.of(DEFAULT_HEARTBEAT), null);
+		}
+
+		private FixedFacilityOperationalStatusStore(
+			List<FacilityOperationalStatus> statuses,
+			Optional<Instant> heartbeat
+		) {
+			this(statuses, null, heartbeat, null);
+		}
+
+		private FixedFacilityOperationalStatusStore(
+			List<FacilityOperationalStatus> statuses,
+			RuntimeException heartbeatFailure,
+			boolean heartbeatFails
+		) {
+			this(statuses, null, Optional.empty(), heartbeatFails ? heartbeatFailure : null);
+		}
+
+		private FixedFacilityOperationalStatusStore(
+			List<FacilityOperationalStatus> statuses,
+			RuntimeException failure,
+			Optional<Instant> heartbeat,
+			RuntimeException heartbeatFailure
+		) {
 			this.statuses = statuses;
 			this.failure = failure;
+			this.heartbeat = heartbeat;
+			this.heartbeatFailure = heartbeatFailure;
 		}
 
 		@Override
@@ -2062,7 +2184,10 @@ class TransitMasterServiceTest {
 
 		@Override
 		public Optional<Instant> lastSuccessfulCollectionAt(String feed) {
-			return Optional.empty();
+			if (heartbeatFailure != null) {
+				throw heartbeatFailure;
+			}
+			return heartbeat;
 		}
 
 		@Override

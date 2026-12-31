@@ -37,6 +37,7 @@ import com.easysubway.transit.domain.DataSourceType;
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
 import com.easysubway.transit.domain.FacilityOperationalStatusPriority;
+import com.easysubway.transit.domain.FacilityStatusSource;
 import com.easysubway.transit.domain.InvalidAccessibilityFacilityException;
 import com.easysubway.transit.domain.InvalidRouteEdgeException;
 import com.easysubway.transit.domain.InvalidRouteNodeException;
@@ -66,6 +67,7 @@ import com.easysubway.transit.domain.SubwayLine;
 import com.easysubway.transit.domain.TransitOperator;
 import com.easysubway.transit.domain.TransitRegionSummary;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -74,6 +76,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -88,6 +91,9 @@ import org.springframework.stereotype.Service;
 public class TransitMasterService implements TransitMasterQueryUseCase, TransitMasterAdminUseCase {
 
 	private static final double EARTH_RADIUS_METERS = 6_371_000.0;
+	// 경로 오버레이(JourneyFacilityBlockOverlay)와 같은 외부 피드 신선도 기준.
+	private static final Duration REALTIME_FEED_MAX_AGE = Duration.ofMinutes(5);
+	private static final Duration REALTIME_FEED_MAX_FUTURE_SKEW = Duration.ofSeconds(30);
 	private static final Logger log = LoggerFactory.getLogger(TransitMasterService.class);
 
 	private final LoadTransitMasterPort loadTransitMasterPort;
@@ -396,14 +402,37 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 			return Map.of();
 		}
 		Instant now = clock.instant();
+		boolean externalFeedFresh = isExternalFeedHeartbeatFresh(now);
 		Map<String, FacilityOperationalState> statusesByFacilityId = new HashMap<>();
 		for (FacilityOperationalStatus status : statuses) {
 			if (status == null || FacilityOperationalStatusPriority.isExpiredAt(status, now)) {
 				continue;
 			}
+			// 외부 피드 심장박동이 5분을 넘기거나 없으면 마지막 수집 상태를 REALTIME으로 덮어쓰지 않는다.
+			// 관리자 확인(ADMIN_VERIFIED) 기록은 외부 피드와 무관하게 유지한다.
+			if (status.source() == FacilityStatusSource.SEOUL_METRO_FEED && !externalFeedFresh) {
+				continue;
+			}
 			statusesByFacilityId.put(status.facilityId(), status.status());
 		}
 		return statusesByFacilityId;
+	}
+
+	private boolean isExternalFeedHeartbeatFresh(Instant now) {
+		Optional<Instant> heartbeat;
+		try {
+			heartbeat = facilityOperationalStatusStore.lastSuccessfulCollectionAt(
+				FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED);
+		} catch (RuntimeException exception) {
+			log.warn("Failed to load facility feed heartbeat; external realtime statuses are ignored", exception);
+			return false;
+		}
+		if (heartbeat == null || heartbeat.isEmpty()) {
+			return false;
+		}
+		Instant observedAt = heartbeat.get();
+		return !observedAt.isBefore(now.minus(REALTIME_FEED_MAX_AGE))
+			&& !observedAt.isAfter(now.plus(REALTIME_FEED_MAX_FUTURE_SKEW));
 	}
 
 	private static AccessibilityFacilityStatus toFacilityStatus(FacilityOperationalState state) {

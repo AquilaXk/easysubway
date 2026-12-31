@@ -11,6 +11,7 @@ import {
   TRANSITION_REQUIREMENT_GROUP_KINDS,
   buildStepFreeTransitionCoverageReport,
   buildTransitionFacilityRequirements,
+  deriveTransitionEdgeFacilityLinks,
   evaluateStepFreeTransition,
   validateTransitionFacilityRequirements,
 } from "./build-step-free-path-transitions.mjs";
@@ -369,4 +370,50 @@ test("커버리지 리포트는 역·노선별 방향 근거, 근거 없는 방�
     stationLinesWithOverBlockingOutage: 1,
     overBlockingFacilityCount: 1,
   });
+});
+
+test("단일 고장으로 전환이 막히는 시설이 하나뿐인 전환 간선에만 facility_id 연결을 만든다", () => {
+  const PLATFORM_C = "station-c:line-4";
+  const E2 = "smrt-elev:0448:4:2번 출입구";
+  const requirements = [
+    // PLATFORM_A는 단일 시설 E1이 두 묶음을 모두 맡는다 -> E1만 단일 고장 차단 시설.
+    { transition_key: PLATFORM_A, path_id: P_UP, direction_next_station_id: "station-up", group_kind: "EXIT_ELEVATORS", facility_id: E1 },
+    { transition_key: PLATFORM_A, path_id: P_UP, direction_next_station_id: "station-up", group_kind: "PLATFORM_DIRECTION_ELEVATORS", facility_id: E1 },
+    // PLATFORM_B는 묶음마다 시설이 달라 고장 하나로는 막히지 않는다 -> 대표를 고르지 않는다.
+    { transition_key: PLATFORM_B, path_id: P_UP, direction_next_station_id: "station-b-up", group_kind: "EXIT_ELEVATORS", facility_id: E1 },
+    { transition_key: PLATFORM_B, path_id: P_UP, direction_next_station_id: "station-b-up", group_kind: "PLATFORM_DIRECTION_ELEVATORS", facility_id: E2 },
+  ];
+  const routeEdges = [
+    { edgeId: "transfer-a-to-c", edgeType: "IN_STATION_TRANSFER", fromNodeId: PLATFORM_A, toNodeId: PLATFORM_C },
+    { edgeId: "transfer-a-to-b", edgeType: "IN_STATION_TRANSFER", fromNodeId: PLATFORM_A, toNodeId: PLATFORM_B },
+    { edgeId: "transfer-b-to-c", edgeType: "IN_STATION_TRANSFER", fromNodeId: PLATFORM_B, toNodeId: PLATFORM_C },
+    { edgeId: "transfer-no-requirement", edgeType: "IN_STATION_TRANSFER", fromNodeId: "station-d:line-4", toNodeId: PLATFORM_C },
+    { edgeId: "ride-from-a", edgeType: "RIDE", fromNodeId: PLATFORM_A, toNodeId: PLATFORM_C },
+  ];
+
+  const { links, counts } = deriveTransitionEdgeFacilityLinks({ requirements, routeEdges });
+
+  assert.deepEqual(links, [{ edgeId: "transfer-a-to-c", facilityId: E1 }]);
+  assert.deepEqual(counts, {
+    requirementRowCount: 4,
+    transitionKeyCount: 2,
+    requirementFacilityCount: 2,
+    uniqueSingleOutageBlockerKeyCount: 1,
+    routeEdgeCount: 5,
+    transitionEdgeCount: 4,
+    edgeWithoutRequirementEndpoint: 1,
+    edgeWithBothRequirementEndpoints: 1,
+    edgeWithSingleRequirementEndpoint: 2,
+    unresolvedSingleRequirementEdgeCount: 1,
+    preexistingFacilityEdgeCount: 0,
+    linkedEdgeCount: 1,
+    linkedFacilityCount: 1,
+  });
+
+  const withExisting = deriveTransitionEdgeFacilityLinks({
+    requirements,
+    routeEdges: [{ ...routeEdges[0], facilityId: "facility-source" }],
+  });
+  assert.deepEqual(withExisting.links, []);
+  assert.equal(withExisting.counts.preexistingFacilityEdgeCount, 1);
 });

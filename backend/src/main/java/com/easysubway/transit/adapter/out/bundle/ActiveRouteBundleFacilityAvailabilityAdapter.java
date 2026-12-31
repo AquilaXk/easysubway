@@ -183,8 +183,6 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 		List<FacilityOperationalStatus> statuses,
 		Instant now
 	) {
-		Set<String> blockedEdgeIds = new LinkedHashSet<>();
-		Set<String> internalBlockedEdgeIds = new LinkedHashSet<>();
 		Set<String> outOfServiceFacilityIds = new LinkedHashSet<>();
 		Set<String> internalOutOfServiceFacilityIds = new LinkedHashSet<>();
 		for (FacilityOperationalStatus status : statuses) {
@@ -192,23 +190,20 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 				|| FacilityOperationalStatusPriority.isExpiredAt(status, now)) {
 				continue;
 			}
-			boolean adminVerified = status.source() == FacilityStatusSource.ADMIN_VERIFIED;
 			if (observed.isPresent()) {
 				outOfServiceFacilityIds.add(status.facilityId());
 			}
-			if (adminVerified) {
+			if (status.source() == FacilityStatusSource.ADMIN_VERIFIED) {
 				internalOutOfServiceFacilityIds.add(status.facilityId());
 			}
-			Set<String> edgeIds = catalog.transitionEdgeIdsForFacility(status.facilityId());
-			if (!edgeIds.isEmpty()) {
-				if (observed.isPresent()) {
-					blockedEdgeIds.addAll(edgeIds);
-				}
-				if (adminVerified) {
-					internalBlockedEdgeIds.addAll(edgeIds);
-				}
-			}
 		}
+		// 차단 간선은 고장 시설 집합 전체로 판정한다(시설 묶음의 OR·경로/방향의 AND 요구 반영).
+		Set<String> blockedEdgeIds = outOfServiceFacilityIds.isEmpty()
+			? Set.of()
+			: catalog.transitionEdgeIdsForOutOfServiceFacilities(Set.copyOf(outOfServiceFacilityIds));
+		Set<String> internalBlockedEdgeIds = internalOutOfServiceFacilityIds.isEmpty()
+			? Set.of()
+			: catalog.transitionEdgeIdsForOutOfServiceFacilities(Set.copyOf(internalOutOfServiceFacilityIds));
 		if (observed.isEmpty()) {
 			log.warn(
 				"Missing successful collection heartbeat for feed={} — external feed unavailable (internalBlocked={}, internalOutOfService={})",
