@@ -234,8 +234,9 @@ final _facilityPlatformSubBoundaryPattern = RegExp(
   r'(승강장)(?=(?:상선|하선|지하연결통로))',
 );
 final _facilityTrackDirectionNumberPattern = RegExp(r'(상선|하선)(?=\d)');
+// `표 내는 곳 내부`의 `내부`는 쪼개지 않고 `내` 뒤에 다른 말이 올 때만 띄운다.
 final _facilityTicketGateSpacedPattern = RegExp(
-  r'(표 내는 곳 내|표 내는 곳)\s*(?=[가-힣])',
+  r'(표 내는 곳 내(?!부)|표 내는 곳)\s*(?=[가-힣])',
 );
 final _facilityComplexNounBoundaryPattern = RegExp(
   r'(상가층|대합실|운임구역)(?=\d+호선|\d+층|\d+번|중앙|수유실|고객안내센터|고객센터|화장실|엘리베이터|에스컬레이터|계단|통로|안내|표|진입\s*후|시점|입구|출입문|좌측|우측|내(?=[)\s,.]|$))',
@@ -248,7 +249,16 @@ final _facilityActionAfterSuffixPattern = RegExp(r'(진입 후|통과 후)(?=[�
 final _facilityExitBeforeSidePattern = RegExp(r'(나가기)(전)(?=(?:좌측|우측))');
 final _facilityCenterBoundaryPattern = RegExp(r'(중앙)(?=표|\d+번)');
 final _facilityTransferCenterPattern = RegExp(r'(버스환승센터)(?=중앙)');
-final _facilityFreePassagePattern = RegExp(r'(자유통로)(?=\d+번)');
+final _facilityFreePassagePattern = RegExp(r'(자유통로)(?=\d+번|(?:상행|하행))');
+// `북측환승통로`, `동쪽표내는곳`, `자유통로하행표`, `내부하행`, `북부역사이동통로`처럼
+// 방향·구조 명사가 붙어 있는 원천 설명을 읽기 단위로 띄운다.
+final _facilitySideTransferPassagePattern = RegExp(r'(북측|남측|동측|서측)(?=환승통로)');
+final _facilityGateSidePattern = RegExp(r'(동쪽|서쪽|남쪽|북쪽)(?=표)');
+final _facilityDirectionBeforeGatePattern = RegExp(r'(상행|하행)(?=표)');
+final _facilityInteriorDirectionPattern = RegExp(r'(내부)(?=(?:상행|하행))');
+final _facilityStationBuildingPassagePattern = RegExp(
+  r'(북부|남부|동부|서부)역사(?=이동통로)',
+);
 final _facilityConcoursePassagePattern = RegExp(r'(맞이방)(?=통로|화장실|\d+번)');
 final _facilityPassageDirectionPattern = RegExp(r'(통로)(?=[가-힣]+역\s*방향|입구)');
 final _facilitySubBoundaryPattern = RegExp(
@@ -271,15 +281,16 @@ final _facilityDirectionSuffixPattern = RegExp(
 final _facilityNounsPattern = RegExp(
   r'([^\s(\[])\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구|출입구|출입문|표내는곳|맞이방)',
 );
-// 역명이 `앞`으로 끝나는 `한대앞 방면`·`동묘앞역`은 역명을 쪼개지 않는다.
+// 역명이 `앞`으로 끝나는 `한대앞 방면`·`동묘앞역`과 `북부역사이동통로`의 `역사`는
+// 쪼개지 않는다.
 final _facilitySideWordsPattern = RegExp(
-  r'([^\s(\[])\s*(사이|뒤|옆|근처|중간|안쪽|맞은편|앞(?!\s*(?:방면|방향|역)))',
+  r'([^\s(\[])\s*((?<!역)사이|뒤|옆|근처|중간|안쪽|맞은편|앞(?!\s*(?:방면|방향|역)))',
 );
 final _facilitySideDirectionPattern = RegExp(
   r'([^\s(\[좌우])(?=(?:좌측|우측)(?:[\s,.()]|$|벽면|방향))',
 );
 final _facilityAnchoredSuffixPattern = RegExp(r'(출입구|출구|계단)\s*(쪽|측)');
-final _facilityAfterSaiPattern = RegExp(r'사이\s*(?![에은는의로다])(?=[가-힣])');
+final _facilityAfterSaiPattern = RegExp(r'(?<!역)사이\s*(?![에은는의로다])(?=[가-힣])');
 // `옆판교역`, `안쪽양재시민의숲역`처럼 조사가 아닌 말이 바로 붙을 때만 띄운다.
 final _facilitySideWordSuffixPattern = RegExp(r'(안쪽|옆)(?![에은는의로다으])(?=[가-힣])');
 
@@ -293,6 +304,7 @@ String normalizeFacilityDescriptionSpacing(String label) {
   var value = label
       .replaceAll('표내는곳내', '표 내는 곳 내')
       .replaceAll('표내는곳', '표 내는 곳')
+      .replaceAll('표내는 곳', '표 내는 곳')
       .replaceAll(_facilityWhitespacePattern, ' ')
       .trim();
   for (var pass = 0; pass < 4; pass++) {
@@ -377,6 +389,26 @@ String _applyFacilityDescriptionSpacing(String label) {
   value = value.replaceAllMapped(
     _facilityFreePassagePattern,
     (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilitySideTransferPassagePattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityGateSidePattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityDirectionBeforeGatePattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityInteriorDirectionPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityStationBuildingPassagePattern,
+    (match) => '${match[1]} 역사 ',
   );
   value = value.replaceAllMapped(
     _facilityConcoursePassagePattern,
