@@ -609,6 +609,11 @@ export function createNodeGateChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "datapack-auto-publish-guards",
+      script: "tools/ci/precheck-datapack-auto-publish.mjs",
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "documentation-fragment-sync",
       script: "tools/repo/refresh-documentation-fragment.mjs",
       args: ["--worktree", "--check"],
@@ -773,6 +778,21 @@ export function createChecks({
         "tools/datapack/lib/candidate-bound-paths",
         "tools/datapack/release/nationwide-candidate-input-manifest.json",
         "tools/ci/sync-candidate-chain-trigger-paths",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "datapack-auto-publish-guards",
+      script: "tools/ci/precheck-datapack-auto-publish.mjs",
+      pathPrefixes: [
+        ".github/workflows/nationwide-candidate-refresh.yml",
+        ".github/workflows/datapack-release.yml",
+        "tools/ci/decide-nationwide-candidate-refresh",
+        "tools/ci/nationwide-candidate-refresh-workflow.test.mjs",
+        "tools/ci/datapack-release-workflow.test.mjs",
+        "tools/ci/datapack-release-steps.mjs",
+        "tools/ci/precheck-datapack-auto-publish",
+        "tools/datapack/lib/scheduled-release-authority",
       ],
       ...shared,
     }),

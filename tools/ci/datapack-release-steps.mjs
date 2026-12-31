@@ -182,6 +182,11 @@ export function validateReleaseBuildSpecAndRequest({
   sourceGovernanceEvaluationAt,
   eventName = process.env.GITHUB_EVENT_NAME,
 }) {
+  // 정기 schedule 이벤트는 발행 체인(datapack-release-candidate-chain → RC → cross-repo chain)만 통과한다.
+  // datapack-release.yml의 schedule 분기는 정적 run id 변수에 기대므로, 변수가 켜져 있어도 여기서 fail-closed로 막는다.
+  if (eventName === "schedule" && mode === "production-publish") {
+    throw new Error("scheduled data pack publication must run through the attested release candidate chain");
+  }
   const buildSpec = JSON.parse(fs.readFileSync(buildSpecPath, "utf8"));
   if (buildSpec.artifactKind !== "datapack-candidate-build-spec") {
     throw new Error("buildSpec.artifactKind must be datapack-candidate-build-spec");

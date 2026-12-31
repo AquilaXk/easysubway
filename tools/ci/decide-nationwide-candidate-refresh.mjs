@@ -21,13 +21,21 @@
 //                           않았다(#1032). 등록 전에 후보를 만들면 후보의 capitalTopologyAdmission(옛 reverification)이 inventory admission과 어긋나 PR CI의
 //                           후보 build 테스트가 실패하고, 그 후보 PR이 열려 있는 동안 후보 갱신이 막힌다. 등록 workflow가 끝나면 다음 판정이 진행한다.
 //                           등록이 멈추면 등록 workflow의 실패 보고와 admission 만료 경보가 사람에게 알린다.
-//   DEFERRED_RELEASE_IN_PROGRESS   STALE이지만 릴리즈 체인이 진행 중이다(single-flight). 새 후보를 만들지 않고 다음 tick이 다시 판정한다.
+//   DEFERRED_RELEASE_IN_PROGRESS   STALE이거나 만료 갱신 시점이지만 릴리즈 체인이 진행 중이다(single-flight). 새 후보를 만들지 않고 다음 tick이 다시 판정한다.
+//   RENEWAL_DUE             입력은 CURRENT이지만 운영 매니페스트가 신선도 정책 cadence(P1D) 안에 만료된다. 같은 입력·새 후보 시계로 후보를
+//                           다시 만들어 다음 sequence를 발행 체인에 넘긴다(만료 전 자동 갱신).
+//   CANDIDATE_AWAITING_PUBLISH  운영 매니페스트가 만료 임박인데 커밋된 후보(committedReleaseSequence)가 이미 운영 sequence보다 앞서 있다.
+//                           발행 체인이 그 후보를 처리하는 중이므로 중복 후보를 만들지 않고 기다린다(pnpm·uv 릴리스 plan의 완료분 skip과 같은 멱등 가드).
 //
+// 운영 매니페스트의 만료·sequence비교는 fail-closed다: 조회 결과가 없거나(404 → missing), 매니페스트가 잘못됐거나,
+// 커밋된 후보 sequence가 운영 sequence보다 뒤처지면 추정하지 않고 실패한다.
 // PR 없이 남았거나 닫힌 PR의 후보 브랜치는 이상이 아니라 정리 대상이다(cleanupBranches). 판정 불가 상태(중복 열린 PR, 브랜치 없는 열린 PR,
 // 잘못된 매니페스트)는 CANDIDATE_REFRESH_* 이상으로 실패한다.
 //
 // 사용: node tools/ci/decide-nationwide-candidate-refresh.mjs --event <schedule|workflow_dispatch> [--actor <login>] --repository <owner/repo>
-//   --prs <gh pr list JSON> --branches <git ls-remote 출력> --automation-branches <git ls-remote "automation/*" 출력> [--manifest <path>] [--github-output <path>]
+//   --prs <gh pr list JSON> --branches <git ls-remote 출력> --automation-branches <git ls-remote "automation/*" 출력>
+//   --production-manifest-state <present|missing> [--production-manifest <path>] --freshness-policy <path>
+//   [--manifest <path>] [--github-output <path>]
 import { existsSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -60,6 +68,50 @@ const EVENTS = Object.freeze(["schedule", "workflow_dispatch"]);
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SOURCE_INVENTORY_PATH = "tools/datapack/source-inventory.json";
 const SOURCE_SNAPSHOTS_PATH = "tools/datapack/release/source-snapshots.json";
+const CANDIDATE_BUILD_SPEC_PATH = "tools/datapack/release/candidate-build-spec.json";
+
+/** 신선도 정책의 고정 day/hour cadence(P1D·PT6H)를 밀리초 양의 정수로 바꾼다. */
+export function parseRenewalLeadMillis(cadence) {
+  const days = /^P([1-9][0-9]*)D$/u.exec(cadence ?? "");
+  if (days) return Number(days[1]) * 86_400_000;
+  const hours = /^PT([1-9][0-9]*)H$/u.exec(cadence ?? "");
+  if (hours) return Number(hours[1]) * 3_600_000;
+  throw new Error("CANDIDATE_REFRESH_FRESHNESS_POLICY_INVALID: scheduledPipeline.cadence must be a fixed day/hour duration");
+}
+
+/**
+ * 운영 매니페스트의 남은 수명으로 만료 전 자동 갱신 시점인지 판정한다.
+ * - null(운영 매니페스트 404)은 게시된 운영 매니페스트가 없다는 뜻이므로 갱신 대상이다.
+ * - 형식이 어긋난 매니페스트는 추정하지 않고 실패한다(fail-closed).
+ */
+export function evaluateProductionManifestRenewal({ manifest, now, renewBeforeMs } = {}) {
+  const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
+  if (!Number.isFinite(nowMs)) fail("CANDIDATE_REFRESH_INPUT_INVALID", "now");
+  if (!Number.isSafeInteger(renewBeforeMs) || renewBeforeMs <= 0) fail("CANDIDATE_REFRESH_INPUT_INVALID", "renewBeforeMs");
+  if (manifest === null) {
+    return { missing: true, renewalDue: true, expired: false, releaseSequence: null, expiresAt: null, remainingMs: null };
+  }
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    fail("CANDIDATE_REFRESH_PRODUCTION_MANIFEST_INVALID", "manifest must be an object");
+  }
+  if (manifest.channel !== "production") fail("CANDIDATE_REFRESH_PRODUCTION_MANIFEST_INVALID", `channel ${String(manifest.channel)}`);
+  if (!Number.isSafeInteger(manifest.releaseSequence) || manifest.releaseSequence < 1) {
+    fail("CANDIDATE_REFRESH_PRODUCTION_MANIFEST_INVALID", "releaseSequence must be a positive integer");
+  }
+  const expiresMs = typeof manifest.expiresAt === "string" ? Date.parse(manifest.expiresAt) : Number.NaN;
+  if (!Number.isFinite(expiresMs) || new Date(expiresMs).toISOString() !== manifest.expiresAt) {
+    fail("CANDIDATE_REFRESH_PRODUCTION_MANIFEST_INVALID", "expiresAt must be an exact UTC instant");
+  }
+  const remainingMs = expiresMs - nowMs;
+  return {
+    missing: false,
+    renewalDue: remainingMs <= renewBeforeMs,
+    expired: remainingMs <= 0,
+    releaseSequence: manifest.releaseSequence,
+    expiresAt: manifest.expiresAt,
+    remainingMs,
+  };
+}
 
 function fail(code, detail = "") {
   throw new Error(detail ? `${code}: ${detail}` : code);
@@ -91,16 +143,37 @@ export function summarizeActiveReleaseRuns(runs, { now = new Date(), maxAgeMs = 
   return { active, stale };
 }
 
-export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration, releaseActive = false, releaseRuns, now, releaseMaxAgeMs, senderType, itxTopologyExpired = false } = {}) {
+export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration, releaseActive = false, releaseRuns, now, releaseMaxAgeMs, senderType, itxTopologyExpired = false, productionManifest, renewBeforeMs, committedReleaseSequence } = {}) {
   if (!Array.isArray(pullRequests) || !Array.isArray(branches) || !Array.isArray(automationBranches) || typeof readLocal !== "function"
     || !validRepository(repository) || !EVENTS.includes(event)) fail("CANDIDATE_REFRESH_INPUT_INVALID");
   if (event === "workflow_dispatch" && triggeringActor !== undefined && triggeringActor !== "" && actor !== triggeringActor) {
     fail("CANDIDATE_REFRESH_ACTOR_MISMATCH", `actor=${String(actor)} triggering_actor=${String(triggeringActor)}`);
   }
+  const evaluationNow = now ?? new Date();
+  let production = null;
+  if (productionManifest !== undefined) {
+    if (!Number.isSafeInteger(committedReleaseSequence) || committedReleaseSequence < 1) {
+      fail("CANDIDATE_REFRESH_INPUT_INVALID", "committedReleaseSequence");
+    }
+    production = evaluateProductionManifestRenewal({ manifest: productionManifest, now: evaluationNow, renewBeforeMs });
+    if (production.releaseSequence !== null && committedReleaseSequence < production.releaseSequence) {
+      fail("CANDIDATE_REFRESH_SEQUENCE_BEHIND", `committed candidate ${committedReleaseSequence} is behind production ${production.releaseSequence}`);
+    }
+  }
+  const productionFields = production === null ? {} : {
+    renewalDue: production.renewalDue,
+    productionManifest: {
+      missing: production.missing,
+      releaseSequence: production.releaseSequence,
+      expiresAt: production.expiresAt,
+      remainingMs: production.remainingMs,
+      expired: production.expired,
+    },
+  };
   let activeRelease = releaseActive === true;
   let ignoredStaleReleaseRuns = [];
   if (releaseRuns !== undefined) {
-    const summary = summarizeActiveReleaseRuns(releaseRuns, { now: now ?? new Date(), maxAgeMs: releaseMaxAgeMs ?? RELEASE_ACTIVE_MAX_AGE_MS });
+    const summary = summarizeActiveReleaseRuns(releaseRuns, { now: evaluationNow, maxAgeMs: releaseMaxAgeMs ?? RELEASE_ACTIVE_MAX_AGE_MS });
     activeRelease = summary.active.length > 0;
     ignoredStaleReleaseRuns = summary.stale;
   }
@@ -129,18 +202,28 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
   // 사람(sender.type == User) dispatch만 명시 요청이다. 스케줄러 App·봇 dispatch는 정기 실행이라 입력이 같으면 후보를 만들지 않는다.
   const explicitRequest = event === "workflow_dispatch" && senderType === "User" && actor !== SCHEDULER_APP_LOGIN;
   if (itxTopologyExpired === true) {
-    return finish({ state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths, reason: "itx-topology-expired", cleanupBranches });
+    return finish({ state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths, reason: "itx-topology-expired", cleanupBranches, ...productionFields });
   }
-  if (stalePaths.length === 0) return finish(explicitRequest ? { state: "FORCED", cleanupBranches } : { state: "CURRENT", cleanupBranches });
+  const renewalDue = production?.renewalDue === true;
+  if (stalePaths.length === 0) {
+    if (!renewalDue) {
+      return finish(explicitRequest ? { state: "FORCED", cleanupBranches, ...productionFields } : { state: "CURRENT", cleanupBranches, ...productionFields });
+    }
+    // 만료 임박인데 커밋된 후보가 이미 운영 sequence보다 앞서 있으면 발행 체인이 그 후보를 처리 중이다. 중복 후보를 만들지 않는다.
+    if (!explicitRequest && production.releaseSequence !== null && committedReleaseSequence > production.releaseSequence) {
+      return finish({ state: "CANDIDATE_AWAITING_PUBLISH", stalePaths, candidateReleaseSequence: committedReleaseSequence, cleanupBranches, ...productionFields });
+    }
+  }
   // 릴리즈 체인이 진행 중이면 정기 갱신은 새 후보를 만들지 않고 다음 tick으로 미룬다(single-flight).
   // 사람 명시 요청만 예외로 진행한다.
   if (activeRelease && !explicitRequest) {
-    return finish({ state: "DEFERRED_RELEASE_IN_PROGRESS", stalePaths, cleanupBranches });
+    return finish({ state: "DEFERRED_RELEASE_IN_PROGRESS", stalePaths, cleanupBranches, ...productionFields });
   }
   // 열린 PR뿐 아니라 PR 전의 claim 브랜치도 원장을 쓰는 중이다(#974 리뷰 F2).
   const pending = pendingLedgerWriters({ pullRequests, automationBranches, repository, ...(ledgerWriterWait ?? {}) });
   const blockedBy = [...pending.pullRequests, ...pending.branches];
-  let decision = blockedBy.length > 0 ? { state: "BLOCKED_BY_PENDING_PR", stalePaths, blockedBy, cleanupBranches } : { state: "STALE", stalePaths, cleanupBranches };
+  const dueState = stalePaths.length > 0 ? "STALE" : "RENEWAL_DUE";
+  let decision = blockedBy.length > 0 ? { state: "BLOCKED_BY_PENDING_PR", stalePaths, blockedBy, cleanupBranches } : { state: dueState, stalePaths, cleanupBranches };
   // 기다릴 원장 쓰기 자동화가 없어도 보호 admission의 topology가 아직 등록되지 않았으면 후보를 만들지 않는다. registration을 주지 않으면 보지 않는다.
   if (decision.state === "STALE" && registration !== undefined) {
     const { registered, snapshotId, reviewedAt } = capitalTopologyRegistrationState(registration);
@@ -155,19 +238,55 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
       decision = { state: "BLOCKED_BY_PENDING_REGISTRATION", stalePaths, registrationSnapshotId: snapshotId, cleanupBranches };
     }
   }
-  return finish(pending.expired?.length > 0 ? { ...decision, expiredBlockers: pending.expired } : decision);
+  return finish({ ...decision, ...productionFields, ...(pending.expired?.length > 0 ? { expiredBlockers: pending.expired } : {}) });
 }
 
 function parseArgs(argv) {
-  const keys = new Map([["--event", "event"], ["--actor", "actor"], ["--triggering-actor", "triggeringActor"], ["--sender-type", "senderType"], ["--repository", "repository"], ["--prs", "prs"], ["--branches", "branches"], ["--automation-branches", "automationBranches"], ["--manifest", "manifest"], ["--release-active", "releaseActive"], ["--active-release-runs", "activeReleaseRuns"], ["--github-output", "githubOutput"]]);
+  const keys = new Map([
+    ["--event", "event"], ["--actor", "actor"], ["--triggering-actor", "triggeringActor"], ["--sender-type", "senderType"],
+    ["--repository", "repository"], ["--prs", "prs"], ["--branches", "branches"], ["--automation-branches", "automationBranches"],
+    ["--manifest", "manifest"], ["--release-active", "releaseActive"], ["--active-release-runs", "activeReleaseRuns"],
+    ["--production-manifest-state", "productionManifestState"], ["--production-manifest", "productionManifest"],
+    ["--freshness-policy", "freshnessPolicy"], ["--github-output", "githubOutput"],
+  ]);
   const values = {};
   for (let index = 0; index < argv.length; index += 2) {
     const key = keys.get(argv[index]);
     if (!key || Object.hasOwn(values, key) || typeof argv[index + 1] !== "string") fail("CANDIDATE_REFRESH_INPUT_INVALID", `argument ${String(argv[index])}`);
     values[key] = argv[index + 1];
   }
-  for (const key of ["event", "repository", "prs", "branches", "automationBranches"]) if (!Object.hasOwn(values, key)) fail("CANDIDATE_REFRESH_INPUT_INVALID", `missing --${key}`);
+  for (const key of ["event", "repository", "prs", "branches", "automationBranches", "productionManifestState", "freshnessPolicy"]) {
+    if (!Object.hasOwn(values, key)) fail("CANDIDATE_REFRESH_INPUT_INVALID", `missing --${key}`);
+  }
+  if (!["present", "missing"].includes(values.productionManifestState)) {
+    fail("CANDIDATE_REFRESH_INPUT_INVALID", "--production-manifest-state must be present or missing");
+  }
+  if (values.productionManifestState === "present" && !Object.hasOwn(values, "productionManifest")) {
+    fail("CANDIDATE_REFRESH_INPUT_INVALID", "--production-manifest is required when state is present");
+  }
   return values;
+}
+
+async function readProductionManifestForRenewal({ repositoryRoot, values }) {
+  if (values.productionManifestState === "missing") return null;
+  try {
+    return JSON.parse(await readFile(path.resolve(repositoryRoot, values.productionManifest), "utf8"));
+  } catch (error) {
+    fail("CANDIDATE_REFRESH_PRODUCTION_MANIFEST_INVALID", String(error?.message ?? error));
+  }
+}
+
+async function readCommittedCandidateSequence(repositoryRoot) {
+  let buildSpec;
+  try {
+    buildSpec = JSON.parse(await readFile(path.resolve(repositoryRoot, CANDIDATE_BUILD_SPEC_PATH), "utf8"));
+  } catch (error) {
+    fail("CANDIDATE_REFRESH_BUILD_SPEC_INVALID", String(error?.message ?? error));
+  }
+  if (!Number.isSafeInteger(buildSpec?.releaseSequence) || buildSpec.releaseSequence < 1) {
+    fail("CANDIDATE_REFRESH_BUILD_SPEC_INVALID", "releaseSequence must be a positive integer");
+  }
+  return buildSpec.releaseSequence;
 }
 
 export async function main(argv, { repositoryRoot = ROOT, log = console.log, runGit, now = () => new Date() } = {}) {
@@ -203,17 +322,30 @@ export async function main(argv, { repositoryRoot = ROOT, log = console.log, run
   if (existsSync(path.resolve(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"))) {
     itxTopologyExpired = (await classifyAdmittedItxTopology(repositoryRoot, { buildNow: now() })).status === "EXPIRED";
   }
+  const freshnessPolicy = await readJson(values.freshnessPolicy);
+  const renewBeforeMs = parseRenewalLeadMillis(freshnessPolicy?.scheduledPipeline?.cadence);
+  const [productionManifest, committedReleaseSequence] = await Promise.all([
+    readProductionManifestForRenewal({ repositoryRoot, values }),
+    readCommittedCandidateSequence(repositoryRoot),
+  ]);
   const result = await decideNationwideCandidateRefresh({
     manifest, readLocal: (relative) => readFile(path.resolve(repositoryRoot, relative)),
     pullRequests, branches: parseCandidateRefreshBranches(await readFile(values.branches, "utf8")), automationBranches,
     repository: values.repository, event: values.event, actor: values.actor, triggeringActor: values.triggeringActor, senderType: values.senderType,
     ledgerWriterWait, registration, releaseActive: values.releaseActive === "true", releaseRuns, now: now(), itxTopologyExpired,
+    productionManifest, renewBeforeMs, committedReleaseSequence,
   });
   log(JSON.stringify(result));
   if (values.githubOutput) {
+    const productionManifestResult = result.productionManifest;
     const lines = [
       `state=${result.state}`, `branch=${result.branch ?? ""}`, `stale_paths=${(result.stalePaths ?? []).join(",")}`, `cleanup_branches=${(result.cleanupBranches ?? []).join(",")}`, `blocked_by=${(result.blockedBy ?? []).join(",")}`,
       `expired_blockers=${(result.expiredBlockers ?? []).map(({ blocker }) => blocker).join(",")}`, `registration_snapshot=${result.registrationSnapshotId ?? ""}`,
+      `renewal_due=${result.renewalDue === true ? "true" : "false"}`,
+      `production_release_sequence=${productionManifestResult?.releaseSequence ?? ""}`,
+      `production_expires_at=${productionManifestResult?.expiresAt ?? ""}`,
+      `production_remaining_seconds=${productionManifestResult?.remainingMs == null ? "" : Math.floor(productionManifestResult.remainingMs / 1_000)}`,
+      `candidate_release_sequence=${result.candidateReleaseSequence ?? ""}`,
     ];
     if (typeof result.reason === "string" && result.reason !== "") {
       lines.push(`degradation_reason=${result.reason}`);

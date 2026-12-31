@@ -28,6 +28,10 @@ datapack-verify:
     node tools/ci/guard-datapack-anti-cheat.mjs
     node --test tools/datapack/*.test.mjs tools/datapack/lib/*.test.mjs
 
+# Run datapack auto-publish renewal guards and workflow contracts locally
+datapack-auto-precheck:
+    node tools/ci/precheck-datapack-auto-publish.mjs
+
 # Validate homeserver k3s manifests, Prometheus alert rules, and deploy scripts
 k3s-validate:
     promtool check rules infra/homeserver/k3s/alerts.yml

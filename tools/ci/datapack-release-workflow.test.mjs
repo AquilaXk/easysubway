@@ -1079,6 +1079,10 @@ test("scheduled publish는 명시적 opt-in과 승인된 입력 경로 없이는
   assert.doesNotMatch(yml, /SCHEDULED_SOURCE_GOVERNANCE_EVALUATION_AT/);
   assert.match(stepsSource, /scheduled production publish requires a fresh protection evidence pipeline/);
   assert.match(yml, /steps\.release-mode\.outputs\.release_request_id/);
+  // 정기 schedule 분기는 정적 run id 변수에 기대므로 변수가 켜져 있어도 production-publish를 fail-closed로 거부한다.
+  // 자동 발행은 후보 갱신 정기 실행(만료 갱신 포함) → push → 후보 체인 → RC → cross-repo 체인이 맡는다.
+  assert.match(stepsSource, /eventName === "schedule" && mode === "production-publish"/);
+  assert.match(stepsSource, /scheduled data pack publication must run through the attested release candidate chain/);
 });
 
 test("release build는 source snapshot freshness를 build 전에 fail closed로 검증한다", () => {
@@ -1479,6 +1483,19 @@ test("datapack-release-steps.mjs 단위 테스트: parseModeArgs·buildSpec·sch
           eventName: "workflow_dispatch",
         }),
       /releaseRequestId must match approvalId/,
+    );
+    assert.throws(
+      () =>
+        validateReleaseBuildSpecAndRequest({
+          buildSpecPath: validBuildSpecPath,
+          releaseRequestId: "approval-2026.11_01",
+          releaseRequestPath: requestPath,
+          targetChannel: "production",
+          mode: "production-publish",
+          sourceGovernanceEvaluationAt: "",
+          eventName: "schedule",
+        }),
+      /scheduled data pack publication must run through the attested release candidate chain/,
     );
 
     const decisionPath = path.join(tempDir, "decision.json");

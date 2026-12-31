@@ -33,6 +33,7 @@
     "guard:backend-coverage-lines": "node tools/ci/backend-changed-line-coverage-guard.mjs",
     "guard:bot-golden": "node tools/ci/guard-bot-golden-sync.mjs --current-only",
     "guard:datapack-anti-cheat": "node tools/ci/guard-datapack-anti-cheat.mjs",
+    "precheck:datapack-auto": "node tools/ci/precheck-datapack-auto-publish.mjs",
     "mobile:a11y:device": "bash tools/mobile/run-a11y-device-smoke.sh",
     "candidate:refresh-nationwide": "node tools/datapack/refresh-nationwide-candidate.mjs"
   }

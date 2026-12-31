@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { CANDIDATE_INPUT_MANIFEST_PATH, buildCandidateInputManifest } from "../datapack/lib/candidate-input-bundle.mjs";
-import { CANDIDATE_REFRESH_CLAIM_PREFIX, REGISTRATION_WAIT_LIMIT, REGISTRATION_WAIT_LIMIT_MS, RELEASE_ACTIVE_MAX_AGE_MS, decideNationwideCandidateRefresh, main, parseCandidateRefreshBranches, summarizeActiveReleaseRuns } from "./decide-nationwide-candidate-refresh.mjs";
+import { CANDIDATE_REFRESH_CLAIM_PREFIX, REGISTRATION_WAIT_LIMIT, REGISTRATION_WAIT_LIMIT_MS, RELEASE_ACTIVE_MAX_AGE_MS, decideNationwideCandidateRefresh, evaluateProductionManifestRenewal, main, parseCandidateRefreshBranches, parseRenewalLeadMillis, summarizeActiveReleaseRuns } from "./decide-nationwide-candidate-refresh.mjs";
 
 // #969 P5: 전국 후보 갱신은 입력이 바뀌었을 때만 한다. 후보가 읽은 입력 매니페스트가 지금 작업 트리와 같으면 CURRENT다.
 // 매일 무조건 sequence를 올려 후보 PR을 만들던 정기 실행을 변경 판정(STALE)·열린 PR(OPEN_PR)·원장 쓰기 PR 대기로 바꾼다.
@@ -232,21 +232,32 @@ test("CLI는 git에서 읽은 브랜치 커밋 시각으로 상한을 적용하�
   await writeFile(path.join(root, "tools/datapack/source-inventory.json"), JSON.stringify(REGISTERED_INVENTORY("capital-route-topology-20261007")));
   const writeLedger = (snapshotIds) => writeFile(path.join(root, "tools/datapack/release/source-snapshots.json"), JSON.stringify(snapshotIds.map((snapshotId) => ({ sourceId: "capital-route-topology", snapshotId }))));
   await writeLedger(["capital-route-topology-20261007"]);
+  await writeFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), JSON.stringify({ releaseSequence: 1 }));
+  await mkdir(path.join(root, "release/product-gates"), { recursive: true });
+  await writeFile(path.join(root, "release/product-gates/datapack-freshness-sla.json"), JSON.stringify({ scheduledPipeline: { cadence: "P1D" } }));
+  const productionExpiresAt = "2026-11-01T00:00:00.000Z";
   const sha40 = "d".repeat(40);
   const file = (name) => path.join(root, `args-${name}`);
+  await writeFile(file("production-current.json"), JSON.stringify({ channel: "production", releaseSequence: 1, expiresAt: productionExpiresAt }));
   await writeFile(file("prs.json"), JSON.stringify([GWANGJU_PR]));
   await writeFile(file("branches.txt"), "");
   await writeFile(file("automation.txt"), `${sha40}\trefs/heads/${GWANGJU_PR.headRefName}\n${sha40}\trefs/heads/${SEOUL_CLAIM}\n`);
   const times = { [GWANGJU_PR.headRefName]: "2026-10-07T19:19:20+00:00", [SEOUL_CLAIM]: "2026-10-07T19:16:40+00:00" };
   const runGit = async (args) => times[args.at(-1).replace("refs/remotes/origin/", "")] ?? "";
-  const args = ["--event", "workflow_dispatch", "--actor", "easysubway-release-chain[bot]", "--triggering-actor", "easysubway-release-chain[bot]", "--repository", REPOSITORY, "--prs", file("prs.json"), "--branches", file("branches.txt"), "--automation-branches", file("automation.txt"), "--github-output", file("out.txt")];
+  const productionArgs = ["--production-manifest-state", "present", "--production-manifest", file("production-current.json"), "--freshness-policy", "release/product-gates/datapack-freshness-sla.json"];
+  const baseArgs = ["--event", "workflow_dispatch", "--actor", "easysubway-release-chain[bot]", "--triggering-actor", "easysubway-release-chain[bot]", "--repository", REPOSITORY, "--prs", file("prs.json"), "--branches", file("branches.txt"), "--automation-branches", file("automation.txt"), ...productionArgs];
+  const args = [...baseArgs, "--github-output", file("out.txt")];
   const result = await main(args, { repositoryRoot: root, log: () => {}, runGit, now: () => NOW });
   assert.equal(result.state, "STALE");
   const output = Object.fromEntries((await readFile(file("out.txt"), "utf8")).split("\n").filter(Boolean).map((line) => line.split(/=(.*)/su).slice(0, 2)));
-  assert.deepEqual(output, { state: "STALE", branch: "", stale_paths: "a.json", cleanup_branches: "", blocked_by: "", expired_blockers: `1019,${SEOUL_CLAIM}`, registration_snapshot: "" });
+  assert.deepEqual(output, {
+    state: "STALE", branch: "", stale_paths: "a.json", cleanup_branches: "", blocked_by: "", expired_blockers: `1019,${SEOUL_CLAIM}`, registration_snapshot: "",
+    renewal_due: "false", production_release_sequence: "1", production_expires_at: productionExpiresAt,
+    production_remaining_seconds: String(Math.floor((Date.parse(productionExpiresAt) - NOW.getTime()) / 1_000)), candidate_release_sequence: "",
+  });
   // 방금 만든 대상은 상한 안이라 기다린다.
   times[GWANGJU_PR.headRefName] = "2026-10-07T22:45:00+00:00";
-  assert.deepEqual((await main(args.slice(0, -2), { repositoryRoot: root, log: () => {}, runGit, now: () => NOW })).blockedBy, [1019]);
+  assert.deepEqual((await main(baseArgs, { repositoryRoot: root, log: () => {}, runGit, now: () => NOW })).blockedBy, [1019]);
   // 등록되지 않은 admission은 상한을 넘긴 대상을 지나쳐도 후보를 막고 snapshot id를 출력한다.
   times[GWANGJU_PR.headRefName] = "2026-10-07T19:19:20+00:00";
   await writeLedger(["capital-route-topology-20261005"]);
@@ -258,10 +269,10 @@ test("CLI는 git에서 읽은 브랜치 커밋 시각으로 상한을 적용하�
   assert.equal(waitingOutput.registration_snapshot, "capital-route-topology-20261007");
   // #1040: 대기 상한(PT2H)을 넘긴 미등록 admission은 실패한다.
   await writeFile(path.join(root, "tools/datapack/source-inventory.json"), JSON.stringify(REGISTERED_INVENTORY("capital-route-topology-20261007", "2026-10-07T19:00:00.000Z")));
-  await assert.rejects(main(args.slice(0, -2), { repositoryRoot: root, log: () => {}, runGit, now: () => NOW }), /CANDIDATE_REFRESH_REGISTRATION_STUCK/u);
+  await assert.rejects(main(baseArgs, { repositoryRoot: root, log: () => {}, runGit, now: () => NOW }), /CANDIDATE_REFRESH_REGISTRATION_STUCK/u);
   // #1040: --actor와 --triggering-actor가 다르면 거부한다.
   await assert.rejects(
-    main(["--event", "workflow_dispatch", "--actor", "easysubway-release-chain[bot]", "--triggering-actor", "AquilaXk", "--repository", REPOSITORY, "--prs", file("prs.json"), "--branches", file("branches.txt"), "--automation-branches", file("automation.txt")], { repositoryRoot: root, log: () => {}, runGit, now: () => NOW }),
+    main(baseArgs.map((value, index) => (baseArgs[index - 1] === "--triggering-actor" ? "AquilaXk" : value)), { repositoryRoot: root, log: () => {}, runGit, now: () => NOW }),
     /CANDIDATE_REFRESH_ACTOR_MISMATCH/u,
   );
 });
@@ -275,4 +286,81 @@ test("ITX topology source artifact 만료는 기지 격하 상태로 후보 갱�
     state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths: [], reason: "itx-topology-expired", cleanupBranches: [],
   });
   assert.equal((await run({ itxTopologyExpired: false })).state, "CURRENT");
+});
+
+// ---------- 만료 전 자동 갱신(RENEWAL_DUE)과 fail-closed 가드 ----------
+const RENEW_NOW = new Date("2027-01-01T00:00:00.000Z");
+const RENEW_LEAD = 24 * HOUR;
+const RENEW_MANIFEST = Object.freeze({ channel: "production", releaseSequence: 253, expiresAt: "2027-01-02T00:00:00.000Z" });
+const renewalRun = (overrides = {}) => run({
+  now: RENEW_NOW, productionManifest: RENEW_MANIFEST, renewBeforeMs: RENEW_LEAD, committedReleaseSequence: 253, ...overrides,
+});
+
+test("운영 매니페스트 남은 수명이 갱신 리드 안이면 RENEWAL_DUE로 후보를 다시 만든다", async () => {
+  assert.deepEqual(await renewalRun(), {
+    state: "RENEWAL_DUE", stalePaths: [], cleanupBranches: [], renewalDue: true,
+    productionManifest: { missing: false, releaseSequence: 253, expiresAt: "2027-01-02T00:00:00.000Z", remainingMs: RENEW_LEAD, expired: false },
+  });
+  // 리드 밖이면 CURRENT, 이미 만료돼도 갱신 대상(expired=true), 운영 매니페스트 404(missing)도 갱신 대상이다.
+  assert.equal((await renewalRun({ productionManifest: { ...RENEW_MANIFEST, expiresAt: "2027-01-02T00:00:01.000Z" } })).state, "CURRENT");
+  const expired = await renewalRun({ productionManifest: { ...RENEW_MANIFEST, expiresAt: "2026-12-31T23:00:00.000Z" } });
+  assert.equal(expired.state, "RENEWAL_DUE");
+  assert.equal(expired.productionManifest.expired, true);
+  const missing = await renewalRun({ productionManifest: null });
+  assert.equal(missing.state, "RENEWAL_DUE");
+  assert.deepEqual(missing.productionManifest, { missing: true, releaseSequence: null, expiresAt: null, remainingMs: null, expired: false });
+});
+
+test("만료 임박 판정은 남은 수명 경계에서 결정적이고 cadence는 고정 day/hour만 받는다", () => {
+  assert.equal(parseRenewalLeadMillis("P1D"), 86_400_000);
+  assert.equal(parseRenewalLeadMillis("PT6H"), 6 * 3_600_000);
+  for (const bad of ["P1W", "PT0S", "daily", undefined]) {
+    assert.throws(() => parseRenewalLeadMillis(bad), /CANDIDATE_REFRESH_FRESHNESS_POLICY_INVALID/u, String(bad));
+  }
+  const due = evaluateProductionManifestRenewal({ manifest: RENEW_MANIFEST, now: RENEW_NOW, renewBeforeMs: RENEW_LEAD });
+  assert.equal(due.renewalDue, true);
+  const notDue = evaluateProductionManifestRenewal({
+    manifest: { ...RENEW_MANIFEST, expiresAt: "2027-01-02T00:00:01.000Z" }, now: RENEW_NOW, renewBeforeMs: RENEW_LEAD,
+  });
+  assert.equal(notDue.renewalDue, false);
+  assert.equal(notDue.remainingMs, RENEW_LEAD + 1_000);
+});
+
+test("매니페스트·sequence 가드가 어긋나면 추정하지 않고 실패한다", async () => {
+  for (const bad of [
+    { ...RENEW_MANIFEST, expiresAt: "not-a-date" },
+    { ...RENEW_MANIFEST, channel: "staging" },
+    { ...RENEW_MANIFEST, releaseSequence: 0 },
+    { ...RENEW_MANIFEST, releaseSequence: "253" },
+    [],
+  ]) {
+    await assert.rejects(renewalRun({ productionManifest: bad }), /CANDIDATE_REFRESH_PRODUCTION_MANIFEST_INVALID/u, JSON.stringify(bad));
+  }
+  // 커밋된 후보가 운영 sequence보다 뒤처지면 다음 sequence가 운영을 넘지 못할 수 있으므로 실패한다.
+  await assert.rejects(renewalRun({ committedReleaseSequence: 252 }), /CANDIDATE_REFRESH_SEQUENCE_BEHIND: committed candidate 252 is behind production 253/u);
+  await assert.rejects(renewalRun({ renewBeforeMs: 0 }), /CANDIDATE_REFRESH_INPUT_INVALID/u);
+  await assert.rejects(renewalRun({ committedReleaseSequence: undefined }), /CANDIDATE_REFRESH_INPUT_INVALID/u);
+});
+
+test("이미 앞선 후보가 있으면 중복 후보를 만들지 않고 CANDIDATE_AWAITING_PUBLISH로 기다린다", async () => {
+  assert.deepEqual(await renewalRun({ committedReleaseSequence: 254 }), {
+    state: "CANDIDATE_AWAITING_PUBLISH", candidateReleaseSequence: 254, stalePaths: [], cleanupBranches: [], renewalDue: true,
+    productionManifest: { missing: false, releaseSequence: 253, expiresAt: "2027-01-02T00:00:00.000Z", remainingMs: RENEW_LEAD, expired: false },
+  });
+  // 사람 명시 요청은 기다리지 않고 갱신한다. 입력이 바뀐 STALE이면 앞선 후보가 있어도 새 후보를 만든다.
+  assert.equal((await renewalRun({ committedReleaseSequence: 254, event: "workflow_dispatch", actor: "AquilaXk", senderType: "User" })).state, "RENEWAL_DUE");
+  assert.equal((await renewalRun({ committedReleaseSequence: 254, readLocal: reader({ ...FILES, "a.json": "A2" }) })).state, "STALE");
+});
+
+test("만료 갱신도 single-flight·원장 쓰기 대기·ITX 만료 가드를 그대로 따른다", async () => {
+  const deferred = await renewalRun({ releaseActive: true });
+  assert.equal(deferred.state, "DEFERRED_RELEASE_IN_PROGRESS");
+  assert.deepEqual(deferred.stalePaths, []);
+  assert.equal(deferred.renewalDue, true);
+  const blocked = await renewalRun({ pullRequests: [GWANGJU_PR] });
+  assert.equal(blocked.state, "BLOCKED_BY_PENDING_PR");
+  assert.deepEqual(blocked.blockedBy, [1019]);
+  assert.equal((await renewalRun({ itxTopologyExpired: true })).state, "DEGRADED_ITX_TOPOLOGY_EXPIRED");
+  // 사람 dispatch는 진행 중 릴리즈가 있어도 갱신한다.
+  assert.equal((await renewalRun({ releaseActive: true, event: "workflow_dispatch", actor: "AquilaXk", senderType: "User" })).state, "RENEWAL_DUE");
 });
