@@ -90,6 +90,30 @@ void main() {
     expect(tapped, isTrue);
   });
 
+  testWidgets('AccessibleShortcutButton은 라벨을 section 크기로 그리고 탭을 전달한다', (
+    tester,
+  ) async {
+    var tapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AccessibleShortcutButton(
+            onPressed: () => tapped = true,
+            icon: const Icon(Icons.search),
+            label: '역 검색',
+          ),
+        ),
+      ),
+    );
+    final button = tester.widget<OutlinedButton>(find.byType(OutlinedButton));
+    expect(
+      button.style?.textStyle?.resolve({})?.fontSize,
+      EasySubwayTypography.section,
+    );
+    await tester.tap(find.text('역 검색'));
+    expect(tapped, isTrue);
+  });
+
   testWidgets('SubwaySegmentedTabs는 Semantics selected와 2.0배 줄바꿈을 유지한다', (
     tester,
   ) async {

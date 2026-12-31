@@ -2,6 +2,7 @@ import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_arrival_panel.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/nearby_direction_columns.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_timetable_panel.dart';
 import 'package:easysubway_mobile/features/stations/presentation/service_pattern_badge.dart';
 import 'package:flutter/material.dart';
@@ -420,6 +421,21 @@ void main() {
       expect(find.text('시간표 정보 없음'), findsNWidgets(2));
       expect(find.text('-'), findsNothing);
     });
+  });
+
+  testWidgets('NearbyPanelMessage 둘째 줄은 caption 크기다', (tester) async {
+    await tester.pumpWidget(
+      _host(const NearbyPanelMessage(lines: ['실시간 정보 없음', '(시간표를 확인해 주세요.)'])),
+    );
+
+    expect(
+      _textWidget(tester, '실시간 정보 없음').style?.fontSize,
+      EasySubwayTypography.body,
+    );
+    expect(
+      _textWidget(tester, '(시간표를 확인해 주세요.)').style?.fontSize,
+      EasySubwayTypography.caption,
+    );
   });
 
   group('큰 글자와 대비', () {
