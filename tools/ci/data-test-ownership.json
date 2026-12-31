@@ -544,6 +544,7 @@
     {"path":"tools/datapack/build-current-transfer-topology-metrics.test.mjs","semanticOwner":"data339","classes":["required-pr"],"durationMs":153},
     {"path":"tools/datapack/build-data-component-manifest.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":660},
     {"path":"tools/datapack/build-datapack-accessibility-freshness.test.mjs","semanticOwner":"data28","classes":["required-pr"],"durationMs":4},
+    {"path":"tools/datapack/build-datapack-station-exit-freshness.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":10},
     {"path":"tools/datapack/build-datapack-timetable-freshness.test.mjs","semanticOwner":"data913","classes":["required-pr"],"durationMs":10},
     {"path":"tools/datapack/build-datapack-candidate-fixture-override.test.mjs","semanticOwner":"data396","classes":["required-pr"],"durationMs":1743},
     {"path":"tools/datapack/build-datapack-candidate-tuple.test.mjs","semanticOwner":"data529","classes":["required-pr"],"durationMs":692},
