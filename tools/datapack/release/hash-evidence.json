@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "8c106c1ff875e1594b585672fb7a257b76fb9cd7",
+  "builderGitSha": "381287806dc928335a993fab5c8132cf793407b1",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,9 +12,9 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "92e093d17d71729b1badfcceda0c448607d086eaf67d684f15e86e3f0883ee1e",
+      "value": "4b7cb7ebf64162453178793b857881a0bd413e399faad9f60945fcc3aad43f9b",
       "exporterKind": "facility-evidence",
-      "rowCount": 2529,
+      "rowCount": 2838,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "routeEvidenceLedgerHash": {
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "ff55c1a1aa1a721a93af1edd1b0d9a86f04fe9f44d08cd1cac5bbf09b8af7191"
+    "value": "a5f7ce0e3a8b538cde67a60ee6af49872e3570c91f94c08ce0839918e129a307"
   },
   "sourceInventorySha256": {
-    "value": "1cf3fd771b88ef7107b5c4719d548fe7267394a8928659d845a323395778f022"
+    "value": "aaaf0af2011f71f96462bdd434d70d0ccf5230f0533112da65a9452f9c300f87"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "c1cdccdb54046038a2a7c0be94f4566c908430cbef951511bf0234ac86a256c2"
+    "sha256": "8253d1073ada5869bc5a28db0fa3407f5a9cba78275c54fb2bee54da72645aaf"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261227-seq252"
+      "value": "nationwide-candidate-20261231-seq253"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261227-seq252"
+      "value": "release-request-nationwide-candidate-20261231-seq253"
     }
   },
   "perSourceEvidence": [
@@ -63,14 +63,14 @@
           "sha256": "3b5af900a560be9b711192e901ec7dbcc362dc11b1c55bb13bef59ecc7d325a1"
         }
       ],
-      "perSourceSnapshotSetHash": "ba8d3d3e7452664256dcd306f1cb23c614df34a9089c1c05f773b9a34752a477"
+      "perSourceSnapshotSetHash": "cad6ab1c7f98b797992af8d4af6fe64a7867602f1345ea9392460bb6a6bd9546"
     },
     {
       "sourceId": "seoul-metro-transfer-distance-duration",
       "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
       "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
       "adminReviewRecordHash": "f1636fbd2b36b2687fc8d728290158ca934461276936036606bc03a3156d594e",
-      "perSourceSnapshotSetHash": "88cac30af4d714f386f17f02da35ea25b20ad721e10eb643b4d5c92d2782f18c"
+      "perSourceSnapshotSetHash": "3a719ecdcfd40bfaa7dcec86a22d13a9acbcf21421aa8620e9e06f01cbeb7413"
     },
     {
       "sourceId": "incheon-transit-accessibility",
@@ -78,37 +78,6 @@
       "rawSha256": "2e2f0cd3ab20e347d807e848e90cf46eda8196bd5aee839d8baf15ca19c3c16f",
       "adminReviewRecordHash": "3c705c2f2d65bd171d2cd4125266c63d0c3dee506cd76405e727573955f580f4",
       "perSourceSnapshotSetHash": "9b6888976e49e2e7eea372a74246a652ca4b124e1745ca1a360f6236d0c3048d"
-    },
-    {
-      "sourceId": "kric-nationwide-timetable-file",
-      "snapshotId": "kric-nationwide-timetable-file-69a88775179bef257a1d1e715a46b6b92535983578558b40a3ab898a7bc410cb",
-      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "retainedScheduleAdmissionEvidence",
-          "sha256": "f557bd617e3ac1ef7b5684e8e84edbadb28c6b16ed36feb3c91580e6cdc23455"
-        }
-      ],
-      "perSourceSnapshotSetHash": "c6d0e7cbed3f7569411817e8241bd28a7a8f7019f71278c43d881c5ffe50137f"
-    },
-    {
-      "sourceId": "capital-route-topology",
-      "snapshotId": "capital-route-topology-20261226",
-      "rawSha256": "d37d94952e92bfd1000d26483ec741d06572b87d38cfeffc829e48bae52b5f99",
-      "admissionRecordSha256s": [
-        {
-          "kind": "capitalTopologyAdmissionEvidence",
-          "sha256": "336500881879f51ebc9d2f4bcef0452427f255cfba17f85eaf4fc012a5cfe749"
-        }
-      ],
-      "perSourceSnapshotSetHash": "7ef1ee0d1924288f9a04c55b992e2657d37ffdc399ed342b04ea763f9fedd893"
-    },
-    {
-      "sourceId": "kric-subway-timetable-station-lines",
-      "snapshotId": "kric-subway-timetable-station-lines-20261226",
-      "rawSha256": "3a24c659d81744387c4f313ecffacb41137999b1e964728e2e2b9b41361c0c1d",
-      "adminReviewRecordHash": "da17800ea0a5957348ba08dca927b7759f15ad7cc53def517ca29a09a690b215",
-      "perSourceSnapshotSetHash": "5ea532ebbe895e5b1e1566061f8ab91c7d48dfc23506cc6bb090c11a5a744aa6"
     },
     {
       "sourceId": "busan-transportation-route-topology",
@@ -147,214 +116,245 @@
       "perSourceSnapshotSetHash": "d136848ad89f50b8cc666033f144fc894e8b9a4a93449bef8f9dcb5599925cd3"
     },
     {
-      "sourceId": "seoulmetro-station-line-info",
-      "snapshotId": "seoulmetro-station-line-info-revalidated-20261226",
-      "rawSha256": "6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b",
-      "adminReviewRecordHash": "c64feb8bd9bf6db8be936f11d7fe3e8d5a867b16be6e037f13bf55da01e2be4d",
-      "perSourceSnapshotSetHash": "1255245b1db0944750aa73d77c65537569ab9ab5e38e9ab2d8e5e8d217c0204b"
+      "sourceId": "capital-route-topology",
+      "snapshotId": "capital-route-topology-20261227",
+      "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+      "admissionRecordSha256s": [
+        {
+          "kind": "capitalTopologyAdmissionEvidence",
+          "sha256": "4ea60e9a1862800d06cb3343aa2cabe9974048ac1b3df52926021f7a72641386"
+        }
+      ],
+      "perSourceSnapshotSetHash": "729353b76b68d6a9dce6a2f2d0b2698b7eed755f00f0488cefbe6fd5746402de"
     },
     {
-      "sourceId": "kric-subway-timetable",
-      "snapshotId": "kric-subway-timetable-line4-pilot-20261226",
-      "rawSha256": "aa8a524c29bfec91f0f80f5824327c55d09b9bab2c9969ad1e061b1f0f6e3cc7",
-      "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed",
-      "perSourceSnapshotSetHash": "c4e953bbc48f2a55f1e843420852956e98763091c6a8e6ed6c0e6ff28fa2e73f"
-    },
-    {
-      "sourceId": "seoul-metro-accessibility",
-      "snapshotId": "seoul-metro-accessibility-20261226T163516723Z",
-      "rawSha256": "a6d9e5ae28632ac3ebed750273e3ad70d6b0af6e28bfc1c73ed9069e3a955bef",
-      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
-      "perSourceSnapshotSetHash": "ede95de4c8086171e91d5f9c065dfd20be3a9580655fddaef833b354aeeb1470"
+      "sourceId": "kric-subway-timetable-station-lines",
+      "snapshotId": "kric-subway-timetable-station-lines-20261229",
+      "rawSha256": "df956747cd3cc7910680b60a24804949344617dbec041f14f154a5fd04b3546b",
+      "adminReviewRecordHash": "da17800ea0a5957348ba08dca927b7759f15ad7cc53def517ca29a09a690b215",
+      "perSourceSnapshotSetHash": "63066934575bc479588830e56989ad8c6fa107911d77af416a27f8321009ebc8"
     },
     {
       "sourceId": "korail-metropolitan-timetable-file",
-      "snapshotId": "korail-metropolitan-timetable-file-805e2f2ce7491a9b03b772b46d601aef7d68cef87b54517472efe05a0e49540f",
+      "snapshotId": "korail-metropolitan-timetable-file-b70a86f47c3668bb6aec40b53a763301f123ca9a225a9dd466077a105ca2726a",
       "rawSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
       "admissionRecordSha256s": [
         {
           "kind": "topologyAdmissionEvidence",
-          "sha256": "56b200bff9968f92814a822656792a91a04cfe72a284429dbbf79a6ddfda9f50"
+          "sha256": "c6e6d301078db1c6555d0f2b88da691418b5a405639c7d78edd381f75836d675"
         }
       ],
-      "perSourceSnapshotSetHash": "621f8f338d78e3fcc3fd231745e30d4cbe083ae0c7bff340757a8e33e871d930"
+      "perSourceSnapshotSetHash": "746f3418e605f72b2b467d7bd178ea4f357de497a6f92010bc4fc93062670f91"
     },
     {
       "sourceId": "korail-metropolitan-planned-timetable",
-      "snapshotId": "korail-metropolitan-planned-timetable-e4ec36fb0feb71884a268c71e936b2ae27091a2aaee2609654a18e8a7144f8fd",
+      "snapshotId": "korail-metropolitan-planned-timetable-90b442bd623e96c1b943b8e708793adea8af45c5c4759334cff2e8de631452b9",
       "rawSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
       "admissionRecordSha256s": [
         {
           "kind": "scheduleAdmissionEvidence",
-          "sha256": "bb3bf09f53a98cbd891276d76545d3f0b79eebdf9d2d296d325cb20cba59731a"
+          "sha256": "0db45e52600f5ce5b58b1038e5d83fddc206f67a15384bab684dcdd913777c14"
         }
       ],
-      "perSourceSnapshotSetHash": "215992046424733f3c207794ee7915d921b7eeb81173231c7644099f632866bd"
+      "perSourceSnapshotSetHash": "5a53fa5b9ed5c0dfd63b1339049cab77eb6891bb74bcc23fed43309071cc2294"
     },
     {
       "sourceId": "gwangju-transportation-route-topology",
-      "snapshotId": "gwangju-transportation-route-topology-f4ba22740392c500f925760f926e63a17c3de5cbb922ea8b31c9f02ac13c0828",
+      "snapshotId": "gwangju-transportation-route-topology-56a74b7ac4a947a1d3f8f7c26a7381e145050a366b2b3b162a4362e7da0a8934",
       "rawSha256": "6759e59ee4b980081cf3345b7164a52c02a990918a1211f0eed173c3faf97e9c",
       "admissionRecordSha256s": [
         {
           "kind": "topologyAdmissionEvidence",
-          "sha256": "a2a2d64e946612cce60b1752931abad2b684de63cce970422cb4ba1cbeb002b5"
+          "sha256": "f456c796f18b41aae7c92bbb0a1560000dc7202e40fb425bca5dd72f5f4d4c3b"
         }
       ],
-      "perSourceSnapshotSetHash": "40e207f6b872e80d21ebbe1b9864e0c118309a03ef6dd3a95780d9671b5e533c"
+      "perSourceSnapshotSetHash": "de6e990d37ccbbffd6d1fe835211dac24d86115b8e6066a03859d93a561a2a7d"
     },
     {
       "sourceId": "gwangju-transportation-accessibility",
-      "snapshotId": "gwangju-transportation-accessibility-5d80edd546927fc1f25c74b4716b2df43a61975c87e84b2ea13068e4a0310514-20261227",
+      "snapshotId": "gwangju-transportation-accessibility-a6ba85dc8a87cb6e51a7a8ea4d5565fad0f5999693cfaec784df92c64bff4c6d-20261230",
       "rawSha256": "7a5dbde8c1599b0a54b3d1aab2bdfa6dfe7b4f9446807a40fc38b2a1fb4cae9c",
       "admissionRecordSha256s": [
         {
           "kind": "accessibilityAdmissionEvidence",
-          "sha256": "d2c2281a6d837f45722430543e2431401330a37b27debdd8b41ff4c8b53c9b52"
+          "sha256": "53b47a8671de98d77e26062e671a0fdbc9d68c17b6b34d06998c7eb5de07c45d"
         }
       ],
-      "perSourceSnapshotSetHash": "6e76d8f7e502cec503a98be0f7caf6f804ea5553b0dc9fe7dcadaffe9c8a9108"
+      "perSourceSnapshotSetHash": "764dc50e5c82b77020de66c539729143a501cd85b03e860b3930dd30ee6834f3"
     },
     {
       "sourceId": "daejeon-station-distance-fare",
-      "snapshotId": "daejeon-station-distance-fare-4607aa482726fc8ed7543bfd43db296073f84f204c3b6c752383cb452f592cd2",
+      "snapshotId": "daejeon-station-distance-fare-cb2909db84e5e6e831b04c7f537dca6d2af548fb8a8be0f11068c2d3e9f2bad0",
       "rawSha256": "7d064dd28ff74cc43c91030307b55edb801caa2eff28ef09c69d2461c262d1d1",
       "admissionRecordSha256s": [
         {
           "kind": "topologyAdmissionEvidence",
-          "sha256": "7bf0464ec1af82597917830f2d65d65d76c8c54d1931366e0ecde609ddf80e02"
+          "sha256": "04807c100b7e4d63ba1137875c243223eddd7534c2fba21b07718ceb716e785d"
         }
       ],
-      "perSourceSnapshotSetHash": "85edb2e52957cdf13826049a43c833e816a352ee409b187e69c4853dd33f08dc"
+      "perSourceSnapshotSetHash": "2dce0642f46ac4577af26f4fa391a2075522a14dd9ace3305ffd09b820d07342"
     },
     {
       "sourceId": "daejeon-transportation-accessibility",
-      "snapshotId": "daejeon-transportation-accessibility-fcd0414330ef9cdb5396e1d448be3991889ff01a26dd8cf74de4651fe8b86738-20261227",
+      "snapshotId": "daejeon-transportation-accessibility-4fb5cc4f001fdd6a98a37db5d31cda57e430884499893e69924916fd029f9cad-20261230",
       "rawSha256": "6aa8ea16b0a78e395fd8fde4f1a947939ddf11cef7a871661af9b6cd6848edf7",
       "admissionRecordSha256s": [
         {
           "kind": "accessibilityAdmissionEvidence",
-          "sha256": "ba90c8d186b5b9a914676f1be59f7b3d19e94476434f8c82eacbbb887214d27a"
+          "sha256": "44d5cfa873980911af676965890525866aad350c6b2ccdc17fe4c723732f1e19"
         }
       ],
-      "perSourceSnapshotSetHash": "62cc8772fd5ed4d1290e92c42b865ec731b65f0be7d90e71fa0416ae881fa625"
+      "perSourceSnapshotSetHash": "975184c1baf2dacff4ca88cf131d99ae49ce9f8502193684520ed4e755d3ed7a"
     },
     {
       "sourceId": "daejeon-train-timetable",
-      "snapshotId": "daejeon-train-timetable-20261227",
+      "snapshotId": "daejeon-train-timetable-20261230",
       "rawSha256": "af47a698e7770e8fc709bb3dfa05b525f836b57b37cb9b716d6ca768e6723dbd",
       "admissionRecordSha256s": [
         {
           "kind": "scheduleAdmissionEvidence",
-          "sha256": "465ec1c9ad8ec3ad2bae66e4ac2981055b1804eff96014610f32fe7663f22c72"
+          "sha256": "ede101fd8f28b23f680ef3312af9ac912dfac98740e53d8115c0c869ab50cb18"
         }
       ],
-      "perSourceSnapshotSetHash": "41445ede9f1b06bc89a52e9156eb7d5486dd1f6d2be64cc3fc2e8db858bf83a0"
+      "perSourceSnapshotSetHash": "f589f9edb2434ded3c15ac81cc46be3f0e229ddf446ba270db22555b58f24805"
     },
     {
       "sourceId": "daegu-line1-route-topology",
-      "snapshotId": "daegu-line1-route-topology-40323de816c7618e11546e70924a7103b5d34eb191f29aaaaed9bad45450b7b9",
+      "snapshotId": "daegu-line1-route-topology-83f62efa7e3e47b64167122b50f0f4e31969398e41ec25c46010a10686e5c755",
       "rawSha256": "29398e8792899bc614c8e6563b0f4eaf1fec5182668b89d29045409395aae5c5",
       "admissionRecordSha256s": [
         {
           "kind": "topologyAdmissionEvidence",
-          "sha256": "102bb3c6465e2a8596881534cd214799dfcce3b5f1b34a2ec6e12c1872beef39"
+          "sha256": "2b1a635f52822d4b9551fbc26a4dcac58e68ed957fcfefdc9fdeba4a892e0e60"
         }
       ],
-      "perSourceSnapshotSetHash": "a8ff33b7a29343e5a317fadda1c5c26cffbe82f27f0b42f91c7f2882ca9cd714"
+      "perSourceSnapshotSetHash": "3a417f9e867b580d9d54d75b7a137df32a6a6dfcce811e418835beadd44f0caa"
     },
     {
       "sourceId": "daegu-line1-train-timetable",
-      "snapshotId": "daegu-line1-train-timetable-067be554facd097bb7048fac4ef1c058fc8218ab5fc7acdef899ec822cc4b3d4",
+      "snapshotId": "daegu-line1-train-timetable-d4d08d7c42d0a6c89305bbff4e209e275b511040c4110b8bb0f5d9cdce7017b3",
       "rawSha256": "98fcb58f09a9e4f57d25ec853de05f9911a0ba01e0d184e57fe9b209d2d8c671",
       "admissionRecordSha256s": [
         {
           "kind": "scheduleAdmissionEvidence",
-          "sha256": "d1c1f058f61068d3b52eb6aea4c4fef02132b5450651917eb2806c3248163eb7"
+          "sha256": "61888659fbd0a6d3bb8267e78b735bb1c4efe935f28fff886fa0b2bbdb7cd363"
         }
       ],
-      "perSourceSnapshotSetHash": "84dcacea2ab8dc9859ca6dc27d5389931b03d0cdf5a7e293f7bc4dc59a027767"
+      "perSourceSnapshotSetHash": "43c85344cf4c813cdcaa0b667fc66214afe93e98a3f2af80f9cbc59d661d17a1"
     },
     {
       "sourceId": "daegu-line2-route-topology",
-      "snapshotId": "daegu-line2-route-topology-147f616903d20f5e9a613061aa4f1e3cdb3ee7960fe8d6cd56137daeaf1866ea",
+      "snapshotId": "daegu-line2-route-topology-58a58291b5d48d65c5292b4e87e6fcb75677cf4d22c55fe301133d61d706a610",
       "rawSha256": "80ea59d739c3a327e1242c67ae9b400f4d393b8acd202ec4a26e9e737f1123c0",
       "admissionRecordSha256s": [
         {
           "kind": "topologyAdmissionEvidence",
-          "sha256": "5ed7ce53a07502eca9d65c8a7a66df5fd4f291eaa95f75d79bb9556ae8f6851b"
+          "sha256": "527ab5386e67b579812fe9eb117a1dc0e6f87ca6e89e36d3465d527b6192507d"
         }
       ],
-      "perSourceSnapshotSetHash": "5e8d8c3cb4631ecaf9564ca157a263974e85217315aea12e39462d06a4427b42"
+      "perSourceSnapshotSetHash": "cf752a325f744b60912850f1aaada8936daeea7873bc839c891b3ea37a3efb36"
     },
     {
       "sourceId": "daegu-line2-train-timetable",
-      "snapshotId": "daegu-line2-train-timetable-dcbcae406071d8230caf2299a5d7055794ed1e403739708c5c2c797910745add",
+      "snapshotId": "daegu-line2-train-timetable-f56a9faa350cb98afc2668d60f36f0b8eb77163f22321bf2809bcd6eb8b1ee18",
       "rawSha256": "1639bc648e4fbe02cfadc007a6c9c89801494bcc34eaefe28dd3aa5639080fcc",
       "admissionRecordSha256s": [
         {
           "kind": "scheduleAdmissionEvidence",
-          "sha256": "99b78b88e9cc6b96330db1b18fef9aab5ec3f7a3ae533a0fd64dfccb40858e9a"
+          "sha256": "6613d641efb896dc55bbbb892caafbb78892b508e2079445e1f4ba36bbdf21d1"
         }
       ],
-      "perSourceSnapshotSetHash": "6ca34f1d506d117c1c5ddd3576ea85d82c33c1f91782991571b69bee14484e17"
+      "perSourceSnapshotSetHash": "a4a7bd4c6a0bee0797bd151b34362967d2b8fe75a8731b5e2f179cba86af71b2"
     },
     {
       "sourceId": "daegu-line3-route-topology",
-      "snapshotId": "daegu-line3-route-topology-f62aeab6bc72a943f7ffc0f62a3037e31d2be88ed686728778ef911c232fb88a",
+      "snapshotId": "daegu-line3-route-topology-4da51b2d69f1856e44f5bda238ec5ce131b0a8c45ee7af97e5e032befcf756b4",
       "rawSha256": "844329649f860449b84e34e2af3841a16387fd39c9b313593bfc850f479eddf7",
       "admissionRecordSha256s": [
         {
           "kind": "topologyAdmissionEvidence",
-          "sha256": "ba7a0101696066a05c8f0fcc21e2dc800e8afe5eff1a740cddbd32af07ee0e9a"
+          "sha256": "549f456c920b7d204184bcf9aea16e0767260b45574fbef05351f63b7f2035e2"
         }
       ],
-      "perSourceSnapshotSetHash": "83145136262af26232dfab7b72dfbfb90f2aef6760976c2581e6b558c16660eb"
+      "perSourceSnapshotSetHash": "89aee33ed6a86dc981416b27c9a50323eac3fde01a96856b84b6a741565b94e4"
     },
     {
       "sourceId": "daegu-line3-train-timetable",
-      "snapshotId": "daegu-line3-train-timetable-e69f9def178e88d272dc75a3b35595fd8bc41a7eb6c5164454855c94191b6b54",
+      "snapshotId": "daegu-line3-train-timetable-ffde716602f5cbb48ad13ec0e194c41b174ff3cbc43e52d81d9f18e43f81ca8f",
       "rawSha256": "4d80acce97c2c474a2279561b1fc9662762f81e237b2dd02fb481fb2f30b2f61",
       "admissionRecordSha256s": [
         {
           "kind": "scheduleAdmissionEvidence",
-          "sha256": "d77419a61c536fcc08f325ef7315bc6102a925ac645791c258027b2d77e2dfd6"
+          "sha256": "bc744c43feb145bde9f2bcf6df92921b2dd0210fbdf6073e75a1086807a9fc4f"
         }
       ],
-      "perSourceSnapshotSetHash": "7461b1b29927db1bbe929a0995d67649e428af41df0152318c172c3debebb6ed"
+      "perSourceSnapshotSetHash": "04ca2b4322a97f007cfa541e4e3d2bbd2e9aafd72cd7131b1d60393909fdf2c5"
     },
     {
       "sourceId": "daegu-transportation-accessibility",
-      "snapshotId": "daegu-transportation-accessibility-9da07aea6b52b4afa5bf109b1b53f5b61cc84987860f03ca340f8eb1adf4009b-20261227",
+      "snapshotId": "daegu-transportation-accessibility-d5cbad3bb99f4bf8eec6daf0342ac889f5fcad60a5f806c607a7f7a83fd9c30b-20261230",
       "rawSha256": "c49fdbe199b9aae0ef52a4fa977be0d5d464b892abd1339d5a890c738bf3659e",
       "admissionRecordSha256s": [
         {
           "kind": "accessibilityAdmissionEvidence",
-          "sha256": "9372494970c4c904a5420135165175cb81cfb776652505af38bb581f5861365f"
+          "sha256": "bc3e683053d60abb7f1c981a03a5c50f63a465ead75aeb1ec35543f141ad071c"
         }
       ],
-      "perSourceSnapshotSetHash": "817199653178735c67681ffd364ea93a61bb29e29a704db22070a291bef44a64"
+      "perSourceSnapshotSetHash": "ea5fb01907a22bea3ea310b3464693f4486b04432e0430f1d6f145908b7d2dbe"
     },
     {
-      "sourceId": "kric-station-convenience-standard",
-      "snapshotId": "kric-station-convenience-standard-20261226T185107032Z",
-      "rawSha256": "aebaa1092d563743bae58a5cacae069f022226de8673bd5fd9e8905f428b1837",
-      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
-      "perSourceSnapshotSetHash": "1e19c961afb911b9a5c01a3d07024316a92c2fd7d8b82562028158d71b3f73f3"
+      "sourceId": "seoulmetro-station-line-info",
+      "snapshotId": "seoulmetro-station-line-info-revalidated-20261229",
+      "rawSha256": "6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b",
+      "adminReviewRecordHash": "c64feb8bd9bf6db8be936f11d7fe3e8d5a867b16be6e037f13bf55da01e2be4d",
+      "perSourceSnapshotSetHash": "bc71a768ba1de0be5cf2fc4a4f3757378bee784ef282c76fd893d7c524c74e9e"
+    },
+    {
+      "sourceId": "kric-subway-timetable",
+      "snapshotId": "kric-subway-timetable-line4-pilot-20261229",
+      "rawSha256": "ca1294f63a097687c8ad3bc1123c2f8f097506450b486f24b192dc34cc9ea864",
+      "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed",
+      "perSourceSnapshotSetHash": "0df17e9a95ad46069279bb242f7a9d2c810c4907454f9f5677c71ab6a24ea776"
     },
     {
       "sourceId": "seoul-metro-route-map-positions",
-      "snapshotId": "seoul-metro-route-map-positions-current-20261226T220522678Z",
+      "snapshotId": "seoul-metro-route-map-positions-current-20261229T202135498Z",
       "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
       "adminReviewRecordHash": "ffff63f1182addecce58f285b2d982931dec58d6e403ecac9437a2959ed3aea1",
-      "perSourceSnapshotSetHash": "2c39089a576dd20286cff45db307912be7edf535ac62eb7f71fb3190f3db023c"
+      "perSourceSnapshotSetHash": "7ac354f166192034bd6bc490e47f4c7ad431fc3242ca090ce92628ea63f0bb85"
     },
     {
       "sourceId": "molit-urban-rail-full-route",
-      "snapshotId": "molit-urban-rail-full-route-current-20261226T220522678Z",
+      "snapshotId": "molit-urban-rail-full-route-current-20261229T202135498Z",
       "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
       "adminReviewRecordHash": "deb0280494956f8ff72fabc34bec250ff17a30b702ac32c6a4589f3d1e302395",
-      "perSourceSnapshotSetHash": "8c69c99af0a9660ec45daa65503e956b3d46b03f74f7e1d1ebec2c45d94b3281"
+      "perSourceSnapshotSetHash": "a8003165a5af2d82da1120d075c33f0f1cc46bf4d606cfee06f1d0fb5bd600ed"
+    },
+    {
+      "sourceId": "kric-station-convenience-standard",
+      "snapshotId": "kric-station-convenience-standard-20261230T064739710Z",
+      "rawSha256": "45d38d4e17a845d0bec0aad275f3a93f1822efbcdf28baed3c6355660c01526e",
+      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
+      "perSourceSnapshotSetHash": "156361c0d581ecd0c3bfece4c7be5d2e31cd24c0fe864d9f7c5900f4272e9a0e"
+    },
+    {
+      "sourceId": "seoul-metro-accessibility",
+      "snapshotId": "seoul-metro-accessibility-20261230T070708554Z",
+      "rawSha256": "9a503a5eb3c7c9ab44f8cc99a082d80e76546aebfa0352056a0f969892163166",
+      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
+      "perSourceSnapshotSetHash": "044ddfeb2b5d76265323ad42836339b60ed16cb73b6da5f90dd287122a4ff9a5"
+    },
+    {
+      "sourceId": "kric-nationwide-timetable-file",
+      "snapshotId": "kric-nationwide-timetable-file-4ecd5d3231a71f00683f939fb71bd0c735bc05d10e322039eca14fbeaebc3221",
+      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "retainedScheduleAdmissionEvidence",
+          "sha256": "bcd4f9418eb35c751b88984b288a4fad1d0c7cf37bf168726095609cddaa00a5"
+        }
+      ],
+      "perSourceSnapshotSetHash": "982214975d5ace6e5aea31361010336b49f50de45e9950eda6f709c054891eca"
     }
   ],
   "officialOdFareEvidence": {
