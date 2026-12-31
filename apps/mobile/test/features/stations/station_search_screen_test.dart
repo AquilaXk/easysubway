@@ -1108,10 +1108,10 @@ void main() {
     expect(searchHistoryRepository.recordedQueries, isNot(contains('1')));
   });
 
-  for (final (locale, expectedLabel) in const [
-    (Locale('en'), 'Gangnam'),
-    (Locale('ja'), 'カンナム'),
-    (Locale('zh'), '江南'),
+  for (final (locale, expectedLabel, expectedResultLabel) in const [
+    (Locale('en'), 'Gangnam', 'Gangnam Station'),
+    (Locale('ja'), 'カンナム', 'カンナム駅'),
+    (Locale('zh'), '江南', '江南站'),
   ]) {
     testWidgets(
       '${locale.languageCode} 역 검색 화면에서 최근 역을 탭하면 선택 언어 역명으로 입력·검색하고 중복 기록을 만들지 않는다',
@@ -1184,6 +1184,11 @@ void main() {
         expect(
           find.byKey(const Key('stationSearchResult-station-gangnam-seoul-2')),
           findsOneWidget,
+        );
+        expect(
+          find.text(expectedResultLabel),
+          findsOneWidget,
+          reason: '검색 결과 행은 선택 언어 역명을 접미사와 함께 표시한다',
         );
         expect(historyRepo.recordedQueries, isEmpty);
       },
