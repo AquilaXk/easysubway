@@ -1,8 +1,11 @@
 package com.easysubway.transit.application.service;
 
+import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
+import com.easysubway.notification.application.port.in.FacilityStatusChangedAlertCommand;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.application.port.out.LoadBundleElevatorFacilitiesPort;
 import com.easysubway.transit.application.port.out.LoadBundleElevatorFacilitiesPort.BundleElevatorFacility;
+import com.easysubway.transit.domain.AccessibilityFacilityStatus;
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.SmrtElevatorFacilityIds;
 import java.time.Clock;
@@ -10,6 +13,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -20,21 +25,32 @@ import org.springframework.stereotype.Service;
  *
  * <p>우선순위({@link com.easysubway.transit.domain.FacilityOperationalStatusPriority}): 관리자 확인은 원천이 확인 당시와 같은
  * 코드를 되풀이하는 동안 유지되고, 확인 뒤 원천 값이 바뀐 것이 관측되면 원천 값으로 바뀐다. 확인 시각보다 새 관측이 이미 있으면
- * 기록하지 않는다.
+ * 기록하지 않는다. 기록으로 상태가 바뀌면 제보 승인과 같은 시설 알림을 보낸다.
  */
 @Service
 public class FacilityOperationalStatusAdminService {
 
+	private static final Logger log = LoggerFactory.getLogger(FacilityOperationalStatusAdminService.class);
+
 	private final FacilityOperationalStatusStore store;
 	private final LoadBundleElevatorFacilitiesPort bundleFacilities;
+	private final FacilityStatusAlertUseCase alertUseCase;
 	private final Clock clock;
 
 	@Autowired
 	public FacilityOperationalStatusAdminService(
 		FacilityOperationalStatusStore store,
+		LoadBundleElevatorFacilitiesPort bundleFacilities,
+		FacilityStatusAlertUseCase alertUseCase
+	) {
+		this(store, bundleFacilities, alertUseCase, Clock.systemUTC());
+	}
+
+	public FacilityOperationalStatusAdminService(
+		FacilityOperationalStatusStore store,
 		LoadBundleElevatorFacilitiesPort bundleFacilities
 	) {
-		this(store, bundleFacilities, Clock.systemUTC());
+		this(store, bundleFacilities, null, Clock.systemUTC());
 	}
 
 	FacilityOperationalStatusAdminService(
@@ -42,8 +58,18 @@ public class FacilityOperationalStatusAdminService {
 		LoadBundleElevatorFacilitiesPort bundleFacilities,
 		Clock clock
 	) {
+		this(store, bundleFacilities, null, clock);
+	}
+
+	FacilityOperationalStatusAdminService(
+		FacilityOperationalStatusStore store,
+		LoadBundleElevatorFacilitiesPort bundleFacilities,
+		FacilityStatusAlertUseCase alertUseCase,
+		Clock clock
+	) {
 		this.store = store;
 		this.bundleFacilities = bundleFacilities;
+		this.alertUseCase = alertUseCase;
 		this.clock = clock;
 	}
 
@@ -89,7 +115,46 @@ public class FacilityOperationalStatusAdminService {
 		}
 		Instant verifiedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		Instant expiresAt = ttl == null ? null : verifiedAt.plus(ttl).truncatedTo(ChronoUnit.MICROS);
-		return store.recordAdminVerified(facilityId, state, verifiedAt, expiresAt);
+		FacilityOperationalStatusStore.AdminVerifiedResult result =
+			store.recordAdminVerified(facilityId, state, verifiedAt, expiresAt);
+		notifyStatusChanged(facilityId, state, result);
+		return result;
+	}
+
+	// 제보 승인(FacilityReportService)과 같은 기준: 실제로 기록되고 상태가 바뀌었을 때만 즐겨찾기 사용자에게 알린다.
+	// 기존 상태가 없을 때는 고장 기록만 알린다.
+	private void notifyStatusChanged(
+		String facilityId,
+		FacilityOperationalState state,
+		FacilityOperationalStatusStore.AdminVerifiedResult result
+	) {
+		if (alertUseCase == null || !result.recorded()) {
+			return;
+		}
+		boolean changed = result.previousState()
+			.map(previous -> previous != state)
+			.orElse(state == FacilityOperationalState.OUT_OF_SERVICE);
+		if (!changed) {
+			return;
+		}
+		try {
+			alertUseCase.alertFacilityStatusChanged(
+				new FacilityStatusChangedAlertCommand(facilityId, alertStatus(state)));
+		} catch (RuntimeException exception) {
+			// 알림 실패가 이미 기록한 관리자 확인을 되돌리지 않게 수집기와 같은 방식으로 로그만 남긴다.
+			log.warn(
+				"Failed to dispatch facility status alert after admin verification: facilityId={}, cause={}",
+				facilityId,
+				exception.getClass().getSimpleName()
+			);
+		}
+	}
+
+	private static AccessibilityFacilityStatus alertStatus(FacilityOperationalState state) {
+		return switch (state) {
+			case OPERATING -> AccessibilityFacilityStatus.NORMAL;
+			case OUT_OF_SERVICE -> AccessibilityFacilityStatus.BROKEN;
+		};
 	}
 
 	/** 활성 경로 번들의 smrt-elev 시설 목록을 읽을 수 없다. 대신 쓸 목록은 없다. */

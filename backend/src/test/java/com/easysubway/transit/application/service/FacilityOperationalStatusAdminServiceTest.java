@@ -3,10 +3,13 @@ package com.easysubway.transit.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.notification.application.port.in.FacilityStatusAlertUseCase;
+import com.easysubway.notification.application.port.in.FacilityStatusChangedAlertCommand;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedApplyResult;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore.FeedObservation;
 import com.easysubway.transit.application.port.out.LoadBundleElevatorFacilitiesPort.BundleElevatorFacility;
+import com.easysubway.transit.domain.AccessibilityFacilityStatus;
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
 import java.time.Clock;
@@ -143,6 +146,90 @@ class FacilityOperationalStatusAdminServiceTest {
 		assertThat(ttlService.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, Duration.ofHours(2)).recorded())
 			.isTrue();
 		assertThat(expiringRecords).containsExactly(NOW.truncatedTo(ChronoUnit.MICROS).plus(Duration.ofHours(2)));
+	}
+
+	@Test
+	@DisplayName("기존 상태가 없을 때 고장을 기록하면 고장 시설 알림을 보낸다")
+	void alertsWhenFirstRecordedStateIsOutOfService() {
+		var alerts = new ArrayList<FacilityStatusChangedAlertCommand>();
+		store.result = new FacilityOperationalStatusStore.AdminVerifiedResult(true, Optional.empty(), Optional.empty());
+		var alertingService = new FacilityOperationalStatusAdminService(
+			store, () -> catalog, alerts::add, Clock.fixed(NOW, ZoneOffset.UTC)
+		);
+
+		alertingService.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE);
+
+		assertThat(alerts).containsExactly(
+			new FacilityStatusChangedAlertCommand(EXIT_1, AccessibilityFacilityStatus.BROKEN)
+		);
+	}
+
+	@Test
+	@DisplayName("기존 상태가 없을 때 정상을 기록하면 알리지 않는다")
+	void doesNotAlertWhenFirstRecordedStateIsOperating() {
+		var alerts = new ArrayList<FacilityStatusChangedAlertCommand>();
+		store.result = new FacilityOperationalStatusStore.AdminVerifiedResult(true, Optional.empty(), Optional.empty());
+		var alertingService = new FacilityOperationalStatusAdminService(
+			store, () -> catalog, alerts::add, Clock.fixed(NOW, ZoneOffset.UTC)
+		);
+
+		alertingService.recordAdminVerified(EXIT_1, FacilityOperationalState.OPERATING);
+
+		assertThat(alerts).isEmpty();
+	}
+
+	@Test
+	@DisplayName("관리자 확인으로 상태가 바뀌면 새 상태로 알린다")
+	void alertsWhenAdminVerifiedStatusChanges() {
+		var alerts = new ArrayList<FacilityStatusChangedAlertCommand>();
+		store.result = new FacilityOperationalStatusStore.AdminVerifiedResult(
+			true, Optional.of(FacilityOperationalState.OPERATING), Optional.empty()
+		);
+		var alertingService = new FacilityOperationalStatusAdminService(
+			store, () -> catalog, alerts::add, Clock.fixed(NOW, ZoneOffset.UTC)
+		);
+
+		alertingService.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE);
+
+		assertThat(alerts).containsExactly(
+			new FacilityStatusChangedAlertCommand(EXIT_1, AccessibilityFacilityStatus.BROKEN)
+		);
+	}
+
+	@Test
+	@DisplayName("상태가 그대로이거나 기록되지 않았으면 알리지 않는다")
+	void doesNotAlertWhenStatusUnchangedOrNotRecorded() {
+		var alerts = new ArrayList<FacilityStatusChangedAlertCommand>();
+		var alertingService = new FacilityOperationalStatusAdminService(
+			store, () -> catalog, alerts::add, Clock.fixed(NOW, ZoneOffset.UTC)
+		);
+		store.result = new FacilityOperationalStatusStore.AdminVerifiedResult(
+			true, Optional.of(FacilityOperationalState.OUT_OF_SERVICE), Optional.empty()
+		);
+		alertingService.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE);
+		store.result = new FacilityOperationalStatusStore.AdminVerifiedResult(
+			false, Optional.of(FacilityOperationalState.OPERATING), Optional.empty()
+		);
+		alertingService.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE);
+
+		assertThat(alerts).isEmpty();
+	}
+
+	@Test
+	@DisplayName("알림 발송이 실패해도 관리자 확인 기록은 유지한다")
+	void keepsRecordWhenAlertDispatchFails() {
+		store.result = new FacilityOperationalStatusStore.AdminVerifiedResult(true, Optional.empty(), Optional.empty());
+		FacilityStatusAlertUseCase failingAlerts = command -> {
+			throw new IllegalStateException("alert unavailable");
+		};
+		var alertingService = new FacilityOperationalStatusAdminService(
+			store, () -> catalog, failingAlerts, Clock.fixed(NOW, ZoneOffset.UTC)
+		);
+
+		var result = alertingService.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE);
+
+		assertThat(result.recorded()).isTrue();
+		assertThat(store.records).hasSize(1);
 	}
 
 	private record AdminRecord(String facilityId, FacilityOperationalState state, Instant verifiedAt) {
