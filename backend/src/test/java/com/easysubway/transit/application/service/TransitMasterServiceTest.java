@@ -482,9 +482,6 @@ class TransitMasterServiceTest {
 		var missing = TransitMasterTestFactory.create(
 			repository, repository,
 			new FixedFacilityOperationalStatusStore(List.of(status), Optional.empty()), fixedClock);
-		var nullHeartbeat = TransitMasterTestFactory.create(
-			repository, repository,
-			new FixedFacilityOperationalStatusStore(List.of(status), (Optional<Instant>) null), fixedClock);
 		var future = TransitMasterTestFactory.create(
 			repository, repository,
 			new FixedFacilityOperationalStatusStore(List.of(status), Optional.of(Instant.parse("2026-06-15T01:00:31Z"))),
@@ -495,7 +492,7 @@ class TransitMasterServiceTest {
 				List.of(status), new IllegalStateException("heartbeat query failed"), true),
 			fixedClock);
 
-		for (var service : List.of(missing, nullHeartbeat, future, failingHeartbeat)) {
+		for (var service : List.of(missing, future, failingHeartbeat)) {
 			assertThat(service.listStationFacilityStatuses("station-sangnoksu"))
 				.extracting(StationFacilityStatus::statusOrigin)
 				.containsOnly(StationFacilityStatusOrigin.STATIC);
@@ -1641,6 +1638,39 @@ class TransitMasterServiceTest {
 		assertThat(alertUseCase.commands)
 			.extracting(FacilityStatusChangedAlertCommand::facilityId)
 			.containsExactly("facility-sangnoksu-elevator-1");
+	}
+
+	@Test
+	@DisplayName("관리자는 접근성 시설 상태가 그대로면 상태 변경 알림을 요청하지 않는다")
+	void updateAccessibilityFacilityDoesNotRequestAlertWhenStatusIsUnchanged() {
+		var repository = new InMemoryTransitMasterRepository();
+		var alertUseCase = new RecordingFacilityStatusAlertUseCase();
+		var service = TransitMasterTestFactory.create(
+			repository,
+			repository,
+			alertUseCase,
+			Clock.fixed(Instant.parse("2026-06-15T00:00:00Z"), ZoneId.of("Asia/Seoul"))
+		);
+
+		var updated = service.updateAccessibilityFacility(new UpdateAccessibilityFacilityCommand(
+			"facility-sangnoksu-elevator-1",
+			"station-sangnoksu",
+			"exit-sangnoksu-1",
+			AccessibilityFacilityType.ELEVATOR,
+			"1번 출구 엘리베이터 설명 보정",
+			"지상",
+			"대합실",
+			new BigDecimal("37.302430"),
+			new BigDecimal("126.866230"),
+			"상태는 그대로 두고 설명만 보정했습니다.",
+			AccessibilityFacilityStatus.NORMAL,
+			DataConfidenceLevel.HIGH,
+			DataSourceType.ADMIN_VERIFIED,
+			"admin-user"
+		));
+
+		assertThat(updated.status()).isEqualTo(AccessibilityFacilityStatus.NORMAL);
+		assertThat(alertUseCase.commands).isEmpty();
 	}
 
 	@Test

@@ -427,7 +427,7 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 			log.warn("Failed to load facility feed heartbeat; external realtime statuses are ignored", exception);
 			return false;
 		}
-		if (heartbeat == null || heartbeat.isEmpty()) {
+		if (heartbeat.isEmpty()) {
 			return false;
 		}
 		Instant observedAt = heartbeat.get();
