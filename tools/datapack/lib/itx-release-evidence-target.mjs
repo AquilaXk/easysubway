@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { stagedPackPath } from "./manifest-validation.mjs";
 import { resolveMobileFixtureOrLegacyPath } from "./mobile-fixture-root.mjs";
 
 // ITX-청춘 station-catalog evidence 계약이 어떤 팩을 검사하는지 release mode별로 고정한다.
@@ -33,7 +34,7 @@ async function releaseCandidateTarget(output) {
   if (activePack.artifactKind !== "production") {
     throw new Error(`release-candidate ITX 검사 대상은 production 후보 팩이어야 한다: ${activePack.artifactKind}`);
   }
-  const packBytes = await readFile(path.join(output, "catalog", `${activePack.id}-v${activePack.version}.sqlite.gz`));
+  const packBytes = await readFile(path.join(output, stagedPackPath(activePack)));
   return {
     kind: "release-candidate-pack",
     label: `release-candidate 후보 팩 ${activePack.id}-v${activePack.version}`,

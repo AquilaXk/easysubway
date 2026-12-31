@@ -621,7 +621,25 @@ test("release-candidate 모드 후보 팩에 ITX_CHEONGCHUN station catalog evid
     repositoryRoot: root,
   });
   assert.equal(target.kind, "release-candidate-pack");
-  assert.deepEqual(target.packBytes, await readFile(path.join(candidateOutput, "catalog", "capital-v1.sqlite.gz")));
+  const candidatePackBytes = await readFile(path.join(candidateOutput, "catalog", "capital-v1.sqlite.gz"));
+  assert.deepEqual(target.packBytes, candidatePackBytes);
+  // 실제 production 후보는 content-addressed 파일 이름으로 URL을 바꿔 내보낸다.
+  const packSha256 = createHash("sha256").update(candidatePackBytes).digest("hex");
+  const contentAddressedName = `capital-v1-${packSha256.slice(0, 16)}.sqlite.gz`;
+  await writeFile(path.join(candidateOutput, "catalog", contentAddressedName), candidatePackBytes);
+  await writeFile(manifestPath, `${JSON.stringify({
+    ...manifest,
+    packs: manifest.packs.map((pack) => ({
+      ...pack,
+      url: `https://datapack.aquilaxk.site/catalog/${contentAddressedName}`,
+      sha256: packSha256,
+    })),
+  }, null, 2)}\n`);
+  const contentAddressedTarget = await resolveItxStationCatalogEvidenceTarget({
+    env: { EASYSUBWAY_DATAPACK_RELEASE_MODE: "release-candidate", EASYSUBWAY_DATAPACK_OUTPUT: candidateOutput },
+    repositoryRoot: root,
+  });
+  assert.deepEqual(contentAddressedTarget.packBytes, candidatePackBytes);
   await assert.rejects(
     assertCurrentItxStationCatalogEvidence(target, context),
     (error) => error instanceof assert.AssertionError
