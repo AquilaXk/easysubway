@@ -21,6 +21,18 @@ const STATIC_INPUT_PATHS = [
   "tools/datapack/source-inventory.json", "tools/datapack/release/source-snapshots.json",
   "tools/datapack/source-governance-policy.json", "release/product-gates/datapack-freshness-sla.json",
 ];
+const COPY_EXCLUDED_SEGMENTS = new Set([".git", "node_modules"]);
+
+// 테스트는 저장소 작업 트리만 필요하다. .git을 복사하면 병렬로 도는 worktree 조작이
+// .git/worktrees를 지우는 순간과 겹쳐 lstat ENOENT가 난다.
+function copyRepository(destination) {
+  return cp(repositoryRoot, destination, {
+    recursive: true,
+    filter: (source) => !path.relative(repositoryRoot, source)
+      .split(path.sep)
+      .some((segment) => COPY_EXCLUDED_SEGMENTS.has(segment)),
+  });
+}
 
 function currentCapitalTopologyAdmission(sourceInventory) {
   const admission = sourceInventory.sources.find(({ id }) => id === "seoul-metro-route-map-positions")
@@ -177,7 +189,7 @@ test("v2 registrar advances only the exact active V2 heads", async (t) => {
 test("v2 registrar rejects forged producer observations and stale or mismatched topology CAS inputs", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-v2-registrar-invariants-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(repositoryRoot, root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const inventoryPath = path.join(root, "tools/datapack/source-inventory.json");
   const baselineInventory = JSON.parse(await readFile(inventoryPath, "utf8"));
   for (const source of baselineInventory.sources) delete source.membershipAdmissionEvidence;
@@ -309,7 +321,7 @@ async function freePort() {
 test("registrar commits only the exact four source-output allowlist and rolls back an interrupted write", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-registrar-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const before = await readFile(path.join(root, "tools/datapack/source-inventory.json"));
   const approvedRequest = await readFile(path.join(root, "tools/datapack/release/release-request.json"));
   const approvedHashes = await readFile(path.join(root, "tools/datapack/release/hash-evidence.json"));
@@ -325,7 +337,7 @@ test("registrar commits only the exact four source-output allowlist and rolls ba
 test("registrar rejects a recovery journal whose four records are not the exact output allowlist", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-recovery-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const before = await readFile(path.join(root, "tools/datapack/source-inventory.json"));
   const record = { relative: "tools/datapack/source-inventory.json", before: before.toString("base64"), after: before.toString("base64"), beforeSha256: sha(before), afterSha256: sha(before) };
   await writeFile(path.join(root, "tools/datapack/.static-network-successors-transaction.json"), JSON.stringify({ state: "PREPARED", records: Array.from({ length: 7 }, () => record) }));
@@ -336,7 +348,7 @@ test("registrar rejects a recovery journal whose four records are not the exact 
 test("registrar rejects derivation input drift before staging any output", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-input-cas-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const outputs = await registrationOutputs(root);
   await writeFile(path.join(root, "tools/datapack/source-governance-policy.json"), "foreign input\n");
   await assert.rejects(commitStaticNetworkSuccessorOutputs({ repositoryRoot: root, outputs }), /preserves foreign replacement/);
@@ -346,7 +358,7 @@ test("registrar rejects derivation input drift before staging any output", async
 test("register API acquires the active owner lease before validating observations or reading inputs", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-lock-first-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const port = await leasePort(t);
   await writeFile(path.join(root, "tools/datapack/.static-network-successors.lock"), `${JSON.stringify({ schemaVersion: 1, host: "127.0.0.1", port, pid: process.pid, token: "00000000-0000-4000-8000-000000000000" }, null, 2)}\n`);
   await assert.rejects(registerPublicStaticNetworkV2Successors({ repositoryRoot: root, producerOutput: null, rawBytesBySource: {} }), /lock residue exists/);
@@ -355,7 +367,7 @@ test("register API acquires the active owner lease before validating observation
 test("registrar does not overwrite a foreign lock replacement after exclusively reclaiming a stale lease", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-lock-reclaim-race-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const lock = path.join(root, "tools/datapack/.static-network-successors.lock");
   const stalePort = await freePort();
   const stale = `${JSON.stringify({ schemaVersion: 1, host: "127.0.0.1", port: stalePort, pid: 99999999, token: "00000000-0000-4000-8000-000000000000" })}\n`;
@@ -373,7 +385,7 @@ test("registrar does not overwrite a foreign lock replacement after exclusively 
 test("registrar preserves a foreign fixed-output replacement that races the final publish", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-output-race-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const outputs = await registrationOutputs(root);
   const fixed = path.join(root, "tools/datapack/source-inventory.json");
   const foreign = Buffer.from("foreign replacement\n");
@@ -390,7 +402,7 @@ test("registrar preserves a foreign fixed-output replacement that races the fina
 test("registrar recovers a deterministic displaced fixed output after an interrupted publish", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-output-recovery-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const outputs = await registrationOutputs(root);
   const records = outputs.map(({ relative, prestateBytes: before, bytes: after }) => ({ relative, before: before?.toString("base64") ?? null, after: after.toString("base64"), beforeSha256: before == null ? null : sha(before), afterSha256: sha(after) }));
   await writeFile(path.join(root, "tools/datapack/.static-network-successors-transaction.json"), JSON.stringify({ state: "PREPARED", records }));
@@ -408,7 +420,7 @@ test("registrar recovers a deterministic displaced fixed output after an interru
 test("registrar commits an exact canonical COMMITTED journal and its displaced PREPARED predecessor together", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-journal-transition-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const outputs = await registrationOutputs(root);
   const records = outputs.map(({ relative, prestateBytes: before, bytes: after }) => ({ relative, before: before?.toString("base64") ?? null, after: after.toString("base64"), beforeSha256: before == null ? null : sha(before), afterSha256: sha(after) }));
   for (const { relative, bytes } of outputs) await writeFile(path.join(root, relative), bytes);
@@ -425,7 +437,7 @@ test("registrar commits an exact canonical COMMITTED journal and its displaced P
 test("registrar resumes predecessor cleanup before consuming its canonical COMMITTED journal", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-journal-cleanup-resume-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const outputs = await registrationOutputs(root);
   const records = outputs.map(({ relative, prestateBytes: before, bytes: after }) => ({ relative, before: before?.toString("base64") ?? null, after: after.toString("base64"), beforeSha256: before == null ? null : sha(before), afterSha256: sha(after) }));
   for (const { relative, bytes } of outputs) await writeFile(path.join(root, relative), bytes);
@@ -442,7 +454,7 @@ test("registrar resumes predecessor cleanup before consuming its canonical COMMI
 test("registrar recovers the actual journal transition state after COMMITTED publish cleanup fails", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-journal-publish-failure-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   const outputs = await registrationOutputs(root);
   const journal = path.join(root, "tools/datapack/.static-network-successors-transaction.json");
   const displaced = path.join(root, "tools/datapack/..static-network-successors-transaction.json.static-network-successors.before");
@@ -461,7 +473,7 @@ test("registrar recovers the actual journal transition state after COMMITTED pub
 test("registrar fails closed before acquiring when a prior lock displacement remains", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "static-network-lock-residue-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp(path.resolve(import.meta.dirname, "../.."), root, { recursive: true, filter: (source) => !source.includes("node_modules") });
+  await copyRepository(root);
   await writeFile(path.join(root, "tools/datapack/..static-network-successors.lock.static-network-successors.before"), "orphaned lock\n");
   await assert.rejects(commitStaticNetworkSuccessorOutputs({ repositoryRoot: root, outputs: await registrationOutputs(root) }), /lock residue exists/);
 });
