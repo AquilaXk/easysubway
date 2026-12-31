@@ -141,7 +141,8 @@ test("전국 후보 기준 팩 JSON에 다국어 역명을 적용하면 번들 a
     zhHant: stations.filter(({ nameZhHant }) => nameZhHant).length,
   });
 
-  assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 826, zhHans: 820, zhHant: 498 });
+  // seq253 후보 생성부터 정본 팩 JSON도 공용 정제를 거쳐 저장되므로 기준선과 적용 결과가 모두 825다.
+  assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 825, zhHans: 820, zhHant: 498 });
   applyStationI18nNamesToPack(pack, snapshot);
   assert.deepEqual(countNames(pack.stations), { total: 943, en: 943, ja: 825, zhHans: 820, zhHant: 498 });
   const seoul = pack.stations.find(({ id }) => id === "station-2af75c3d707b");
