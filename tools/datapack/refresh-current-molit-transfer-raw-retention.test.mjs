@@ -6,6 +6,7 @@ import test from "node:test";
 import { gunzipSync } from "node:zlib";
 
 import { sha256 } from "../lib/hash.mjs";
+import { nativeAdmissionRecordForHead } from "./build-current-five-region-source-fan-in.mjs";
 import { refreshCurrentMolitTransferRawRetention } from "./refresh-current-molit-transfer-raw-retention.mjs";
 import { validateLineage } from "./source-snapshot-policy.mjs";
 
@@ -164,6 +165,9 @@ test("same-edition FILE_DOWNLOAD revalidation refreshes raw retention in place a
   assert.equal(source.admissionEvidence.revalidatedAt, OBSERVED_AT);
   assert.equal(source.admissionEvidence.licenseEvidenceHash, fixtureData.source.admissionEvidence.licenseEvidenceHash);
   assert.deepEqual(source.rawSnapshotAdmission, fixtureData.binding);
+  const nativeRecord = nativeAdmissionRecordForHead({ source, head: row });
+  assert.equal(nativeRecord?.kind, "rawSnapshotAdmission");
+  assert.match(nativeRecord.sha256, /^[a-f0-9]{64}$/u);
   assert.deepEqual(await readFile(path.join(root, INPUTS[2])), before[INPUTS[2]]);
   assert.deepEqual(await readFile(path.join(root, INPUTS[3])), before[INPUTS[3]]);
 

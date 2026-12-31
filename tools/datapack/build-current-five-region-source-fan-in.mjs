@@ -137,14 +137,30 @@ function licenseEvidence(source, sourceId) {
   return evidence;
 }
 
+const NATIVE_ADMISSION_METADATA_KEYS = new Set([
+  "licenseEvidenceHash",
+  "retainedReceiptSourceId",
+  "snapshotId",
+  "revalidationEvidenceSha256",
+  "revalidatedAt",
+]);
+const UTC_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+
 function validNativeAdmissionMetadata(source) {
   if (source.admissionEvidence === undefined) return true;
   const metadata = source.admissionEvidence;
+  if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return false;
   if (metadata.adminReviewRecordHash !== undefined) return false;
-  const validKeys = Object.keys(metadata).every((k) => k === "licenseEvidenceHash" || k === "retainedReceiptSourceId");
+  const validKeys = Object.keys(metadata).every((k) => NATIVE_ADMISSION_METADATA_KEYS.has(k));
   return validKeys
     && SHA256.test(metadata.licenseEvidenceHash ?? "")
-    && source.license !== undefined;
+    && source.license !== undefined
+    && (metadata.snapshotId === undefined || (typeof metadata.snapshotId === "string" && metadata.snapshotId.length > 0))
+    && (metadata.revalidationEvidenceSha256 === undefined || SHA256.test(metadata.revalidationEvidenceSha256))
+    && (metadata.revalidatedAt === undefined
+      || (UTC_ISO_INSTANT.test(metadata.revalidatedAt)
+        && Number.isFinite(Date.parse(metadata.revalidatedAt))
+        && new Date(metadata.revalidatedAt).toISOString() === metadata.revalidatedAt));
 }
 
 function isProductionUseAllowed(source) {
@@ -443,6 +459,9 @@ export function nativeAdmissionRecord({ source, sourceId, snapshot, kind, eviden
 export function nativeAdmissionRecordForHead({ source, head }) {
   if (!source || !head || typeof head.sourceId !== "string" || source.id !== head.sourceId
     || !validNativeAdmissionMetadata(source)) return null;
+  if (source.admissionEvidence?.snapshotId !== undefined && source.admissionEvidence.snapshotId !== head.snapshotId) return null;
+  if (source.admissionEvidence?.revalidationEvidenceSha256 !== undefined
+    && source.admissionEvidence.revalidationEvidenceSha256 !== head.revalidationEvidenceSha256) return null;
   const records = admittedEvidence(source).map(([kind, evidence]) => {
     if (!NATIVE_ADMISSION_KINDS.includes(kind)) return null;
     return nativeAdmissionRecord({ source, sourceId: head.sourceId, snapshot: head, kind, evidence });
