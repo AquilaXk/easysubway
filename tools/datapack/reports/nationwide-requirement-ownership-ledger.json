@@ -19,7 +19,7 @@
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "178f9083f0ab4a72157b74731bfa8ca1d6b54779c99a642e4db9033ea26ac291"
+        "sha256": "84e2dbbb5f041a7386dc160550da977f379396d83f27331a536bd0ed88bb1356"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -27,14 +27,14 @@
       },
       "sourceSnapshots": {
         "path": "tools/datapack/release/source-snapshots.json",
-        "sha256": "4065f49e797c5432d52d0773991858620b7f43fa6f51235270fc7058f4705654"
+        "sha256": "1476656f9657fdcf70f1a5b941eabce4c1ecc09bd9fca60e8338a6ab31c38d19"
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "de6d77507e17a36e41a713d31bb27d3c1d20b77742ae50738402537501c6c99f",
-        "fanInSha256": "64aa46b3756e5b3bef564cac7aead84d485d8d073072c233be6bfcd3f76b506b",
+        "sha256": "c1edb3e6396270d328262ae610237fe9436be18746d00c4ed7c5ddb5d7aa07a1",
+        "fanInSha256": "f15ad6a9796baf7aea5ede1da90ecf56087cfb61d7366906c78ece894f071dbd",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
-        "sourceSetSha256": "c832d007eec43a8dcd9e9f8b4ee1b45887773eb357cab64e17b079a4e904a9bb",
+        "sourceSetSha256": "a9e5312ed359ea5c8d1ebb39e3f80fa580a0c14304db945b02f9f3346fd39873",
         "regionalMatrixSha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421"
       }
     }
@@ -115,8 +115,8 @@
               "admissionEvidence": [
                 {
                   "kind": "accessibilityAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z"
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -125,8 +125,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                "freshnessExpiresAt": "2027-03-26T11:12:04.157Z"
+                "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                "freshnessExpiresAt": "2027-04-01T01:39:09.054Z"
               }
             }
           ]
@@ -143,18 +143,18 @@
                   "issue": 2374,
                   "materializer": "tools/datapack/materialize-busan-accessibility.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-accessibility.test.mjs",
-                  "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226.json",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z",
+                  "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101.json",
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z",
                   "stationCount": 114,
                   "rowCount": 114,
                   "facilityCount": 336,
-                  "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
+                  "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
                   "rowsSha256": "206d096b8fd033fff4e8a80c53d524635b332be47f55287b52c2b7cb2a792a9a",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -169,9 +169,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-accessibility",
-              "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-              "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261226/deb164c2e3d332b6961e116505277c2f5c9e009b98418185fad1680dcf30add5.json"
+              "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+              "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20270101/7d0d637be03d26672dbfc27c53b443032d21ec70f8e3d61a011e6bc2741d3bdf.json"
             }
           ]
         },
@@ -375,13 +375,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -395,8 +395,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             }
           ]
@@ -413,23 +413,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -438,13 +438,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -459,9 +459,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             }
           ]
         },
@@ -597,13 +597,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z"
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -612,8 +612,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-timetable-20261226",
-                "freshnessExpiresAt": "2027-01-25T11:13:30.797Z"
+                "snapshotId": "busan-transportation-timetable-20270101",
+                "freshnessExpiresAt": "2027-01-31T01:41:07.170Z"
               }
             }
           ]
@@ -630,19 +630,19 @@
                   "issue": 2368,
                   "materializer": "tools/datapack/materialize-busan-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-timetable.test.mjs",
-                  "snapshotId": "busan-transportation-timetable-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20261226.json",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z",
+                  "snapshotId": "busan-transportation-timetable-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20270101.json",
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z",
                   "rowCount": 106828,
                   "departureCount": 106828,
                   "tripCount": 3733,
                   "stopTimeCount": 106828,
-                  "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-                  "rowsSha256": "bcf0961dfa122f5bd78259dbd250a9fb9537ec316437a48259c4d25281ab9f8b",
+                  "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+                  "rowsSha256": "654baf681c0f9ecc29d2e9521efcc9b68a7078fd2c58b9f239db71d9aec36127",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -657,9 +657,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "snapshotId": "busan-transportation-timetable-20261226",
-              "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261226/aae9a244fc38adea1dd565e8e450685452071e56cdcb0202193d793d6aac4a5a.json"
+              "snapshotId": "busan-transportation-timetable-20270101",
+              "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20270101/5b26f5bf681ccf859ec8a215825d8d1e8fb95b84510a82dcd5d6b64d2b97d960.json"
             }
           ]
         },
@@ -747,13 +747,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -767,8 +767,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             },
             {
@@ -801,23 +801,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -826,13 +826,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -887,9 +887,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             },
             {
               "sourceId": "molit-urban-rail-full-route",
@@ -968,8 +968,8 @@
               "admissionEvidence": [
                 {
                   "kind": "accessibilityAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z"
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -978,8 +978,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                "freshnessExpiresAt": "2027-03-26T11:12:04.157Z"
+                "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                "freshnessExpiresAt": "2027-04-01T01:39:09.054Z"
               }
             }
           ]
@@ -996,18 +996,18 @@
                   "issue": 2374,
                   "materializer": "tools/datapack/materialize-busan-accessibility.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-accessibility.test.mjs",
-                  "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226.json",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z",
+                  "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101.json",
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z",
                   "stationCount": 114,
                   "rowCount": 114,
                   "facilityCount": 336,
-                  "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
+                  "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
                   "rowsSha256": "206d096b8fd033fff4e8a80c53d524635b332be47f55287b52c2b7cb2a792a9a",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -1022,9 +1022,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-accessibility",
-              "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-              "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261226/deb164c2e3d332b6961e116505277c2f5c9e009b98418185fad1680dcf30add5.json"
+              "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+              "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20270101/7d0d637be03d26672dbfc27c53b443032d21ec70f8e3d61a011e6bc2741d3bdf.json"
             }
           ]
         },
@@ -1228,13 +1228,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -1248,8 +1248,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             }
           ]
@@ -1266,23 +1266,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -1291,13 +1291,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -1312,9 +1312,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             }
           ]
         },
@@ -1450,13 +1450,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z"
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -1465,8 +1465,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-timetable-20261226",
-                "freshnessExpiresAt": "2027-01-25T11:13:30.797Z"
+                "snapshotId": "busan-transportation-timetable-20270101",
+                "freshnessExpiresAt": "2027-01-31T01:41:07.170Z"
               }
             }
           ]
@@ -1483,19 +1483,19 @@
                   "issue": 2368,
                   "materializer": "tools/datapack/materialize-busan-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-timetable.test.mjs",
-                  "snapshotId": "busan-transportation-timetable-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20261226.json",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z",
+                  "snapshotId": "busan-transportation-timetable-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20270101.json",
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z",
                   "rowCount": 106828,
                   "departureCount": 106828,
                   "tripCount": 3733,
                   "stopTimeCount": 106828,
-                  "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-                  "rowsSha256": "bcf0961dfa122f5bd78259dbd250a9fb9537ec316437a48259c4d25281ab9f8b",
+                  "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+                  "rowsSha256": "654baf681c0f9ecc29d2e9521efcc9b68a7078fd2c58b9f239db71d9aec36127",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -1510,9 +1510,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "snapshotId": "busan-transportation-timetable-20261226",
-              "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261226/aae9a244fc38adea1dd565e8e450685452071e56cdcb0202193d793d6aac4a5a.json"
+              "snapshotId": "busan-transportation-timetable-20270101",
+              "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20270101/5b26f5bf681ccf859ec8a215825d8d1e8fb95b84510a82dcd5d6b64d2b97d960.json"
             }
           ]
         },
@@ -1600,13 +1600,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -1620,8 +1620,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             },
             {
@@ -1654,23 +1654,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -1679,13 +1679,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -1740,9 +1740,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             },
             {
               "sourceId": "molit-urban-rail-full-route",
@@ -1821,8 +1821,8 @@
               "admissionEvidence": [
                 {
                   "kind": "accessibilityAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z"
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -1831,8 +1831,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                "freshnessExpiresAt": "2027-03-26T11:12:04.157Z"
+                "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                "freshnessExpiresAt": "2027-04-01T01:39:09.054Z"
               }
             }
           ]
@@ -1849,18 +1849,18 @@
                   "issue": 2374,
                   "materializer": "tools/datapack/materialize-busan-accessibility.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-accessibility.test.mjs",
-                  "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226.json",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z",
+                  "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101.json",
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z",
                   "stationCount": 114,
                   "rowCount": 114,
                   "facilityCount": 336,
-                  "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
+                  "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
                   "rowsSha256": "206d096b8fd033fff4e8a80c53d524635b332be47f55287b52c2b7cb2a792a9a",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -1875,9 +1875,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-accessibility",
-              "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-              "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261226/deb164c2e3d332b6961e116505277c2f5c9e009b98418185fad1680dcf30add5.json"
+              "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+              "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20270101/7d0d637be03d26672dbfc27c53b443032d21ec70f8e3d61a011e6bc2741d3bdf.json"
             }
           ]
         },
@@ -2081,13 +2081,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -2101,8 +2101,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             }
           ]
@@ -2119,23 +2119,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -2144,13 +2144,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -2165,9 +2165,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             }
           ]
         },
@@ -2303,13 +2303,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z"
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -2318,8 +2318,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-timetable-20261226",
-                "freshnessExpiresAt": "2027-01-25T11:13:30.797Z"
+                "snapshotId": "busan-transportation-timetable-20270101",
+                "freshnessExpiresAt": "2027-01-31T01:41:07.170Z"
               }
             }
           ]
@@ -2336,19 +2336,19 @@
                   "issue": 2368,
                   "materializer": "tools/datapack/materialize-busan-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-timetable.test.mjs",
-                  "snapshotId": "busan-transportation-timetable-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20261226.json",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z",
+                  "snapshotId": "busan-transportation-timetable-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20270101.json",
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z",
                   "rowCount": 106828,
                   "departureCount": 106828,
                   "tripCount": 3733,
                   "stopTimeCount": 106828,
-                  "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-                  "rowsSha256": "bcf0961dfa122f5bd78259dbd250a9fb9537ec316437a48259c4d25281ab9f8b",
+                  "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+                  "rowsSha256": "654baf681c0f9ecc29d2e9521efcc9b68a7078fd2c58b9f239db71d9aec36127",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -2363,9 +2363,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "snapshotId": "busan-transportation-timetable-20261226",
-              "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261226/aae9a244fc38adea1dd565e8e450685452071e56cdcb0202193d793d6aac4a5a.json"
+              "snapshotId": "busan-transportation-timetable-20270101",
+              "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20270101/5b26f5bf681ccf859ec8a215825d8d1e8fb95b84510a82dcd5d6b64d2b97d960.json"
             }
           ]
         },
@@ -2453,13 +2453,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -2473,8 +2473,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             },
             {
@@ -2507,23 +2507,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -2532,13 +2532,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -2593,9 +2593,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             },
             {
               "sourceId": "molit-urban-rail-full-route",
@@ -2674,8 +2674,8 @@
               "admissionEvidence": [
                 {
                   "kind": "accessibilityAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z"
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -2684,8 +2684,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                "freshnessExpiresAt": "2027-03-26T11:12:04.157Z"
+                "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                "freshnessExpiresAt": "2027-04-01T01:39:09.054Z"
               }
             }
           ]
@@ -2702,18 +2702,18 @@
                   "issue": 2374,
                   "materializer": "tools/datapack/materialize-busan-accessibility.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-accessibility.test.mjs",
-                  "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226.json",
-                  "capturedAt": "2026-12-26T11:12:04.157Z",
-                  "freshUntil": "2026-12-27T11:12:04.157Z",
+                  "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101.json",
+                  "capturedAt": "2027-01-01T01:39:09.054Z",
+                  "freshUntil": "2027-01-02T01:39:09.054Z",
                   "stationCount": 114,
                   "rowCount": 114,
                   "facilityCount": 336,
-                  "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
+                  "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
                   "rowsSha256": "206d096b8fd033fff4e8a80c53d524635b332be47f55287b52c2b7cb2a792a9a",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -2728,9 +2728,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-accessibility",
-              "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-              "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261226/deb164c2e3d332b6961e116505277c2f5c9e009b98418185fad1680dcf30add5.json"
+              "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+              "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20270101/7d0d637be03d26672dbfc27c53b443032d21ec70f8e3d61a011e6bc2741d3bdf.json"
             }
           ]
         },
@@ -2934,13 +2934,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -2954,8 +2954,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             }
           ]
@@ -2972,23 +2972,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -2997,13 +2997,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -3018,9 +3018,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             }
           ]
         },
@@ -3156,13 +3156,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z"
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -3171,8 +3171,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-timetable-20261226",
-                "freshnessExpiresAt": "2027-01-25T11:13:30.797Z"
+                "snapshotId": "busan-transportation-timetable-20270101",
+                "freshnessExpiresAt": "2027-01-31T01:41:07.170Z"
               }
             }
           ]
@@ -3189,19 +3189,19 @@
                   "issue": 2368,
                   "materializer": "tools/datapack/materialize-busan-timetable.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-timetable.test.mjs",
-                  "snapshotId": "busan-transportation-timetable-20261226",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20261226.json",
-                  "capturedAt": "2026-12-26T11:13:30.797Z",
-                  "freshUntil": "2026-12-27T11:13:30.797Z",
+                  "snapshotId": "busan-transportation-timetable-20270101",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20270101.json",
+                  "capturedAt": "2027-01-01T01:41:07.170Z",
+                  "freshUntil": "2027-01-02T01:41:07.170Z",
                   "rowCount": 106828,
                   "departureCount": 106828,
                   "tripCount": 3733,
                   "stopTimeCount": 106828,
-                  "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-                  "rowsSha256": "bcf0961dfa122f5bd78259dbd250a9fb9537ec316437a48259c4d25281ab9f8b",
+                  "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+                  "rowsSha256": "654baf681c0f9ecc29d2e9521efcc9b68a7078fd2c58b9f239db71d9aec36127",
                   "topologySourceId": "busan-transportation-route-topology",
-                  "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -3216,9 +3216,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-timetable",
-              "snapshotId": "busan-transportation-timetable-20261226",
-              "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261226/aae9a244fc38adea1dd565e8e450685452071e56cdcb0202193d793d6aac4a5a.json"
+              "snapshotId": "busan-transportation-timetable-20270101",
+              "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20270101/5b26f5bf681ccf859ec8a215825d8d1e8fb95b84510a82dcd5d6b64d2b97d960.json"
             }
           ]
         },
@@ -3306,13 +3306,13 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "observedDataUpdatedAt": "2026-12-26",
-              "retrievedAt": "2026-12-26",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z"
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -3326,8 +3326,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                "freshnessExpiresAt": "2027-01-02T11:10:34.748Z"
+                "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                "freshnessExpiresAt": "2027-01-08T01:37:10.423Z"
               }
             },
             {
@@ -3360,23 +3360,23 @@
                   "issue": 2319,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-                  "capturedAt": "2026-12-26T11:10:34.748Z",
-                  "freshUntil": "2027-01-02T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "snapshotPath": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+                  "capturedAt": "2027-01-01T01:37:10.423Z",
+                  "freshUntil": "2027-01-08T01:37:10.423Z",
                   "stationCount": 114,
                   "edgeCount": 220,
-                  "excludedTransferCount": 18,
-                  "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-                  "contentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "excludedTransferCount": 19,
+                  "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+                  "contentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "membershipAdmissionEvidence",
                   "issue": 2363,
                   "materializer": "tools/datapack/materialize-busan-route-topology.mjs",
                   "verificationTest": "tools/datapack/materialize-busan-route-topology.test.mjs",
-                  "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "verifiedAt": "2026-12-26T11:10:34.748Z",
+                  "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "verifiedAt": "2027-01-01T01:37:10.423Z",
                   "stationCount": 114,
                   "lineIds": [
                     "line-ab1a041f6266",
@@ -3385,13 +3385,13 @@
                     "line-eb7b47920390"
                   ],
                   "membershipSourceId": "busan-transportation-route-topology",
-                  "membershipSourceRawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+                  "membershipSourceRawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
                   "membershipSourceSnapshotSha256": "bf0b275ec0c2c06f809a858eacbf60cfcb169025f08379be43ef8254fd0e7816",
                   "mappingSha256": "494648057aa006842743d4729b5118b33325283e45380b1703e25f543ed59d26",
                   "stationCodesSha256": "63545c48047eca5563c6c6f4f0e4c7eb19aa80e1ebf4766edfc82a357c2a2ebf",
                   "stationCodeSourceId": "busan-transportation-route-topology",
-                  "stationCodeSnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-                  "stationCodeContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+                  "stationCodeSnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+                  "stationCodeContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -3446,9 +3446,9 @@
           "refs": [
             {
               "sourceId": "busan-transportation-route-topology",
-              "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-              "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261226/c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json"
+              "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+              "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20270101/1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json"
             },
             {
               "sourceId": "molit-urban-rail-full-route",

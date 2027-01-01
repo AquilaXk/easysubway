@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "2b741184b5545b028a708527c61e89db36566c14",
+  "builderGitSha": "94b7bac302cde5d0f96fb2b273d5f50210f7e416",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "5701a5b17a8ca7b95ac26ed4059ab57da2bfcd6682d1e3d432d964e71d6cad06"
+    "value": "86798ec85b212ef8bf8c59ea309aba583f90e59f098f16724ecf315deedf3cc5"
   },
   "sourceInventorySha256": {
-    "value": "9e29bbacadedf6e8d2cdf0aa82c45e82b2af7eb58115f49c7105d82618cf4406"
+    "value": "87d54704a44d8414e2598cc2a4747da7b292152190ae714c6c2bb7b713de7c2f"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "0f0b99e8829d04e1d2136e81b560e2ada2aa6a02e51ad78a437327c287f88fd1"
+    "sha256": "6d411e46501d95d2f3b0f319e6a227ea4f7ad5b1c41581fbfc4f8a54519147a9"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261231-seq254"
+      "value": "nationwide-candidate-20270101-seq255"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261231-seq254"
+      "value": "release-request-nationwide-candidate-20270101-seq255"
     }
   },
   "perSourceEvidence": [
@@ -78,42 +78,6 @@
       "rawSha256": "2e2f0cd3ab20e347d807e848e90cf46eda8196bd5aee839d8baf15ca19c3c16f",
       "adminReviewRecordHash": "3c705c2f2d65bd171d2cd4125266c63d0c3dee506cd76405e727573955f580f4",
       "perSourceSnapshotSetHash": "9b6888976e49e2e7eea372a74246a652ca4b124e1745ca1a360f6236d0c3048d"
-    },
-    {
-      "sourceId": "busan-transportation-route-topology",
-      "snapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-      "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "556a44f661fb5c0994d389af4ce5991546f29c48a6c1bccbb6c1e25f12187ed0"
-        }
-      ],
-      "perSourceSnapshotSetHash": "e781e9bddac7bb3111270eb3f80418b65098e7f14c5fbef019f0990d6f0cebff"
-    },
-    {
-      "sourceId": "busan-transportation-accessibility",
-      "snapshotId": "busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226",
-      "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
-      "admissionRecordSha256s": [
-        {
-          "kind": "accessibilityAdmissionEvidence",
-          "sha256": "c4f6e512ea96db5894510ab0d2bc07854c1f4b194ba6a1cf6994ba24c18487f1"
-        }
-      ],
-      "perSourceSnapshotSetHash": "e51a34c9571bc9b34f4efeba7cabc1aebb98277ee16ea06bbef3ac64e606ef4e"
-    },
-    {
-      "sourceId": "busan-transportation-timetable",
-      "snapshotId": "busan-transportation-timetable-20261226",
-      "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "0defd28252cb11c1d8d67f74a01ef066262f0cc66ed5147c6f090e69fc4b8aa7"
-        }
-      ],
-      "perSourceSnapshotSetHash": "d136848ad89f50b8cc666033f144fc894e8b9a4a93449bef8f9dcb5599925cd3"
     },
     {
       "sourceId": "capital-route-topology",
@@ -355,6 +319,42 @@
       "rawSha256": "d62b2b38a239db495e939fbdcc3d846498e7b7b70fd1ee6727b5703e861e51ac",
       "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
       "perSourceSnapshotSetHash": "92ddcdf8f1a54254a9c204cafa4ee443aa748304b37f8218c2140f9b185974e2"
+    },
+    {
+      "sourceId": "busan-transportation-route-topology",
+      "snapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+      "rawSha256": "8ac2f8b35502868cd1abba2dc5dc6fc12012ef14f286dac957a96796b13b0fb8",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "07bc4839dd9a202fc18921a7b666e3ba0bdf40d67c5b7e4273f20943a824e9d4"
+        }
+      ],
+      "perSourceSnapshotSetHash": "6b67556e4aa299b4d2bea8a74efb351b4d598279d710164dd34f46f3b1b24d39"
+    },
+    {
+      "sourceId": "busan-transportation-accessibility",
+      "snapshotId": "busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101",
+      "rawSha256": "9d0c8dcc26b43224bcea85ccc377d1cea61f932fb6b02e7e7a99560c65f34721",
+      "admissionRecordSha256s": [
+        {
+          "kind": "accessibilityAdmissionEvidence",
+          "sha256": "c30402ec1e8da8067a7a3f49274612953cfeb67ea3c6060709fff49ae043ede9"
+        }
+      ],
+      "perSourceSnapshotSetHash": "b546de1f6dbd0a3bf862ad08ff6534397c9ce5a870a9bfa72450e134e6bd30de"
+    },
+    {
+      "sourceId": "busan-transportation-timetable",
+      "snapshotId": "busan-transportation-timetable-20270101",
+      "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "e801c503d67f7240f0778deff4844cda8c33975117a21b593c0036c17483ef83"
+        }
+      ],
+      "perSourceSnapshotSetHash": "54ec9fe3240a6bf8de15146652a6f33e6e03d4a3c40aa4cb6b3c0d322f8fd95d"
     }
   ],
   "officialOdFareEvidence": {

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-release-request",
-  "candidateId": "nationwide-candidate-20261231-seq254",
+  "candidateId": "nationwide-candidate-20270101-seq255",
   "scopeId": "nationwide_routing_android_v1",
-  "buildSpecSha256": "aae4cd4253267444e37ec459842c519a5ec05f02a17ac088de52ab19560e77c9",
-  "sourceSnapshotSetHash": "5701a5b17a8ca7b95ac26ed4059ab57da2bfcd6682d1e3d432d964e71d6cad06",
+  "buildSpecSha256": "fa86f288a711c9075df99d4b919337ac797e2ced25450cd5dbcac71fefd7d5fd",
+  "sourceSnapshotSetHash": "86798ec85b212ef8bf8c59ea309aba583f90e59f098f16724ecf315deedf3cc5",
   "approvedLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
   "requestedBy": "data-operator-lead",
   "approvedBy": "data-release-authority",
-  "approvalId": "release-request-nationwide-candidate-20261231-seq254",
+  "approvalId": "release-request-nationwide-candidate-20270101-seq255",
   "targetChannel": "production"
 }

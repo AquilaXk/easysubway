@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261231-seq254",
-  "candidateBuildSpecSha256": "aae4cd4253267444e37ec459842c519a5ec05f02a17ac088de52ab19560e77c9",
-  "preparationSha256": "d411f8b3c6a41b1aeeaee2967ee53be0f35d6d6d903e442d6d27fe621bfb1e35",
-  "fanInSha256": "de6d77507e17a36e41a713d31bb27d3c1d20b77742ae50738402537501c6c99f",
+  "candidateId": "nationwide-candidate-20270101-seq255",
+  "candidateBuildSpecSha256": "fa86f288a711c9075df99d4b919337ac797e2ced25450cd5dbcac71fefd7d5fd",
+  "preparationSha256": "4af727009222ff63d59760617b69eb80e9b598fc3160bd1dcf32fc8c27b09454",
+  "fanInSha256": "c1edb3e6396270d328262ae610237fe9436be18746d00c4ed7c5ddb5d7aa07a1",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -49,12 +49,12 @@
     },
     {
       "path": "tools/datapack/release/current-busan-transfer-metrics.json",
-      "sha256": "d8ce5bde9371e59b2affd77713e87d611492cf1e0bb9eb90ca512e2d89a92680",
-      "byteSize": 6452
+      "sha256": "63a8862c767cc9ae5a358db5dbbcae13414b437c11c7f175187ec9ac76ad6901",
+      "byteSize": 6677
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "de6d77507e17a36e41a713d31bb27d3c1d20b77742ae50738402537501c6c99f",
+      "sha256": "c1edb3e6396270d328262ae610237fe9436be18746d00c4ed7c5ddb5d7aa07a1",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "4065f49e797c5432d52d0773991858620b7f43fa6f51235270fc7058f4705654",
-      "byteSize": 11071009
+      "sha256": "1476656f9657fdcf70f1a5b941eabce4c1ecc09bd9fca60e8338a6ab31c38d19",
+      "byteSize": 11077534
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,23 +89,23 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "178f9083f0ab4a72157b74731bfa8ca1d6b54779c99a642e4db9033ea26ac291",
+      "sha256": "84e2dbbb5f041a7386dc160550da977f379396d83f27331a536bd0ed88bb1356",
       "byteSize": 437772
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-accessibility-dd990d7f4fc78abaf44855200cbbbbfce9279d978f49ddf1e1a43fb6a4773cf5-20261226.json",
-      "sha256": "deb164c2e3d332b6961e116505277c2f5c9e009b98418185fad1680dcf30add5",
-      "byteSize": 126191
+      "path": "tools/datapack/sources/busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101.json",
+      "sha256": "7d0d637be03d26672dbfc27c53b443032d21ec70f8e3d61a011e6bc2741d3bdf",
+      "byteSize": 95584
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151.json",
-      "sha256": "c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-      "byteSize": 224231
+      "path": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
+      "sha256": "1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+      "byteSize": 139318
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-timetable-20261226.json",
-      "sha256": "aae9a244fc38adea1dd565e8e450685452071e56cdcb0202193d793d6aac4a5a",
-      "byteSize": 33794168
+      "path": "tools/datapack/sources/busan-transportation-timetable-20270101.json",
+      "sha256": "5b26f5bf681ccf859ec8a215825d8d1e8fb95b84510a82dcd5d6b64d2b97d960",
+      "byteSize": 39278111
     },
     {
       "path": "tools/datapack/sources/capital-route-topology-20260724.json",
