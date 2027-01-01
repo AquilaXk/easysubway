@@ -5,6 +5,7 @@ void _registerPopoverSheetWidgetTests() {
     Future<_CountingRealtimeRepository> pumpGpsStation(
       WidgetTester tester, {
       bool hangRealtime = false,
+      double textScale = 1.0,
     }) async {
       tester.view.physicalSize = const Size(400, 1200);
       tester.view.devicePixelRatio = 1;
@@ -12,6 +13,10 @@ void _registerPopoverSheetWidgetTests() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
+      if (textScale != 1.0) {
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
       final realtime = _CountingRealtimeRepository(hang: hangRealtime);
       await _pumpNetworkMapForGpsTest(
         tester,
@@ -31,8 +36,8 @@ void _registerPopoverSheetWidgetTests() {
       return realtime;
     }
 
-    testWidgets('역 말풍선이 열린 동안 확대·현위치 버튼을 숨기고 닫으면 되돌린다', (tester) async {
-      await pumpGpsStation(tester);
+    testWidgets('큰 글씨에서 역 말풍선이 열린 동안 확대·현위치 버튼을 숨기고 닫으면 되돌린다', (tester) async {
+      await pumpGpsStation(tester, textScale: 1.5);
       expect(find.byType(StationPopoverMenu), findsOneWidget);
       expect(find.byKey(const Key('networkMapZoomInButton')), findsNothing);
       expect(find.byKey(const Key('nearbyStationButton')), findsNothing);

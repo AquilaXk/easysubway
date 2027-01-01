@@ -628,6 +628,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
   }) {
     final searchBody = _buildSearchBody();
     final inSearchMode = _searchMode && searchBody != null;
+    final largeTextScale = MediaQuery.textScalerOf(context).scale(1.0) > 1.01;
     return NetworkMapChrome(
       topBar: NetworkMapTopBar(
         regions: regions,
@@ -673,7 +674,8 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
       nearbyLookupMessage: _nearbyLookupMessage,
       reserveBottomSafeArea: kReleaseMode,
       hideFloatingControls:
-          _searchPopoverStationId != null || _canvasStationPopoverOpen,
+          _searchPopoverStationId != null ||
+          (_canvasStationPopoverOpen && largeTextScale),
       onCurrentLocationTap: _showNearestStationFanMenu,
       onZoomIn: _cameraController.zoomIn,
       onZoomOut: _cameraController.zoomOut,
