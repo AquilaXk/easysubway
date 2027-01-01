@@ -317,8 +317,8 @@
       "requiredForProductionPack": true,
       "productionUseAllowed": true,
       "updateFrequency": "daily admission refresh",
-      "observedDataUpdatedAt": "2026-12-26",
-      "retrievedAt": "2026-12-26",
+      "observedDataUpdatedAt": "2027-01-01",
+      "retrievedAt": "2027-01-01",
       "license": {
         "type": "KOGL-1",
         "name": "공공누리 제1유형(출처표시)",
@@ -362,19 +362,19 @@
         "issue": 2368,
         "materializer": "tools/datapack/materialize-busan-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-busan-timetable.test.mjs",
-        "snapshotId": "busan-transportation-timetable-20261226",
-        "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20261226.json",
-        "capturedAt": "2026-12-26T11:13:30.797Z",
-        "freshUntil": "2026-12-27T11:13:30.797Z",
+        "snapshotId": "busan-transportation-timetable-20270101",
+        "snapshotPath": "tools/datapack/sources/busan-transportation-timetable-20270101.json",
+        "capturedAt": "2027-01-01T01:41:07.170Z",
+        "freshUntil": "2027-01-02T01:41:07.170Z",
         "rowCount": 106828,
         "departureCount": 106828,
         "tripCount": 3733,
         "stopTimeCount": 106828,
-        "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-        "rowsSha256": "bcf0961dfa122f5bd78259dbd250a9fb9537ec316437a48259c4d25281ab9f8b",
+        "rawSha256": "2c1b7314ac3c43c1cec4fbf9dbeacac9559f729d028ad5a7cccf9b6951bf6a37",
+        "rowsSha256": "654baf681c0f9ecc29d2e9521efcc9b68a7078fd2c58b9f239db71d9aec36127",
         "topologySourceId": "busan-transportation-route-topology",
-        "topologySnapshotId": "busan-transportation-route-topology-c8a597155f6f2dd4303519abdf3bd111e5e2942123c50e333578c55e83d49151",
-        "topologyContentSha256": "9ec95ebb6d789457060e243f079ad371465d0e5e1a309504b18b9a78e00a24cc"
+        "topologySnapshotId": "busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
+        "topologyContentSha256": "3c25c18a7aed4579ac77f8f519fa1a2c496a090485b47dcc462e91af703fae0a"
       },
       "admissionEvidence": {
         "licenseEvidenceHash": "da99648cbd80d9263482ae707dfcf6cd11c19c50461bf60cbad85183ff45dec1"
