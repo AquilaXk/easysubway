@@ -41,7 +41,7 @@
     "itxCheongchunExpress": {
       "serviceClass": "ITX_CHEONGCHUN",
       "servicePattern": "EXPRESS",
-      "admittedEdgeSetSha256": "da771d5264efd198989b6e1c589c130620274f7c7d99c423909f3a1c5acf2b2f",
+      "admittedEdgeSetSha256": "98c9e9bd48e480f4061df6a468958203e36be107df991254b86c2d63b884bc26",
       "digestShape": "sqlite-route-graph-v1"
     }
   }

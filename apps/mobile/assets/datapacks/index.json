@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "builtAt": "2026-09-24T03:34:28.000Z",
   "qualityAsOf": "2026-09-09T03:16:08.098Z",
-  "freshnessExpiresAt": "2027-01-03T06:39:42.033Z",
+  "freshnessExpiresAt": "2027-01-05T20:17:31.099Z",
   "sourceSnapshotSetHash": "a7b44bed6999142d6b716814a22071f890af2b341e2f27d898ebeb2e55d5716f",
   "schemaIdentity": "catalog-schema-v1",
   "packs": [
     {
       "id": "nationwide",
       "asset": "assets/datapacks/nationwide.sqlite.gz",
-      "sha256": "540302763613c46a946da3b64e3a973a4d390a742941211e82e8071dbdff054c",
-      "sqliteSha256": "8b83c98370c47a7c0b43b25c07d6d95925bb5d1408d43cf782490acafc6605eb",
-      "byteSize": 7498585
+      "sha256": "98c74dd37ac0f070b2ab6eaf45c1b6463d7f339040d9c3da97ddc3420fd15856",
+      "sqliteSha256": "4da2a1aa9846addd6672d9486d5d93408331532cca5e86d89cda743d550544ad",
+      "byteSize": 7601729
     }
   ]
 }
