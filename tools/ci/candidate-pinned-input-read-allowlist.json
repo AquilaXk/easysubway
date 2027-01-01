@@ -63,9 +63,10 @@
     {
       "testFile": "tools/datapack/apply-itx-topology-to-bundled-pack.test.mjs",
       "paths": [
-        "tools/datapack/itx-cheongchun-coverage-contract.json"
+        "tools/datapack/itx-cheongchun-coverage-contract.json",
+        "tools/datapack/release/source-snapshots.json"
       ],
-      "reason": "ITX 청춘 커버리지 계약 및 승격 게이트 자체의 현재 작업 트리 계약을 검증하거나 변조 테스트 템플릿으로 읽는다."
+      "reason": "ITX 청춘 커버리지 계약 및 승격 게이트 자체의 현재 작업 트리 계약을 검증하거나 변조 테스트 템플릿으로 읽는다. 격리 기준선 재검증 픽스처는 현재 원장의 ITX 계보 행을 잘라 쓴다."
     },
     {
       "testFile": "tools/datapack/build-accessibility-source-coverage-report.test.mjs",
