@@ -1,0 +1,131 @@
+name: GitOps Runtime Refresh
+
+# 발행 체인의 홈서버 배포가 끝나면 그 배포가 검증한 Journey V3 공개 런타임(라우트 번들 디스크립터·릴리스 튜플·백엔드 이미지 다이제스트)을
+# GitOps 매니페스트(infra/gitops/base)에 자동 반영한다. 수동 sops 갱신을 없애고, 갱신 누락으로 파드 재시작 뒤 만료 번들이 남는 일을 막는다.
+# - 시작 경로는 홈서버 배포를 마친 체인(github-actions[bot])의 dispatch 또는 저장소 소유자의 수동 dispatch뿐이다. 행위자는 API로 다시 읽어 판정한다.
+# - 입력은 성공한 Home Server Deploy run id 하나다. 그 run이 올린 공개 런타임 artifact를 검증한 뒤에만 세 파일을 한 커밋으로 바꾼다.
+# - 공개 값만 다룬다. 자격증명·토큰은 artifact에 포함되지 않으며 Secret(sops)은 건드리지 않는다.
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_run_id:
+        description: Successful Home Server Deploy run ID whose verified runtime should be recorded in GitOps
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: gitops-runtime-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh the GitOps journey runtime descriptor
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-node-pinned
+
+      - name: Validate the dispatcher and the deployed runtime artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_RUN_ID: ${{ inputs.deploy_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "${DEPLOY_RUN_ID}" =~ ^[1-9][0-9]*$ ]] || { echo "deploy_run_id must be a positive decimal: ${DEPLOY_RUN_ID}" >&2; exit 1; }
+          starter="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.triggering_actor.login')"
+          case "${starter}" in
+            "github-actions[bot]"|"AquilaXk") ;;
+            *) echo "this workflow may only be dispatched by the release chain or the repository owner: ${starter}" >&2; exit 1 ;;
+          esac
+          record="${RUNNER_TEMP}/deploy-run.json"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${DEPLOY_RUN_ID}" > "${record}"
+          field() { jq -r "${1} // \"\"" "${record}"; }
+          [[ "$(field .path)" == ".github/workflows/homeserver-deploy.yml" && "$(field .event)" == "workflow_dispatch" \
+            && "$(field .head_branch)" == "main" && "$(field .head_repository.full_name)" == "${GITHUB_REPOSITORY}" \
+            && "$(field .status)" == "completed" && "$(field .conclusion)" == "success" && "$(field .run_attempt)" == "1" ]] \
+            || { echo "Home Server Deploy run ${DEPLOY_RUN_ID} is not a successful first-attempt main deploy of this repository" >&2; exit 1; }
+          deploy_actor="$(field .triggering_actor.login)"
+          case "${deploy_actor}" in
+            "github-actions[bot]"|"AquilaXk") ;;
+            *) echo "Home Server Deploy run ${DEPLOY_RUN_ID} was dispatched by an unauthorized actor: ${deploy_actor}" >&2; exit 1 ;;
+          esac
+          head_sha="$(field .head_sha)"
+          [[ "${head_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo "deploy run head_sha is invalid" >&2; exit 1; }
+          artifact_name="easysubway-homeserver-journey-runtime"
+          artifacts="${RUNNER_TEMP}/${artifact_name}.json"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${DEPLOY_RUN_ID}/artifacts?name=${artifact_name}&per_page=100" > "${artifacts}"
+          node tools/ci/require-workflow-artifact.mjs "${artifacts}" "${artifact_name}" "${DEPLOY_RUN_ID}" "${head_sha}"
+          rm -rf "${RUNNER_TEMP}/journey-runtime"
+          mkdir -p "${RUNNER_TEMP}/journey-runtime"
+          gh run download "${DEPLOY_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${artifact_name}" --dir "${RUNNER_TEMP}/journey-runtime" >/dev/null
+          found="$(find "${RUNNER_TEMP}/journey-runtime" -type f -name journey-runtime-public.json)"
+          [[ -n "${found}" && "${found}" != *$'\n'* ]] || { echo "expected exactly one journey-runtime-public.json in the deploy artifact" >&2; exit 1; }
+          printf 'RUNTIME_FILE=%s\n' "${found}" >> "${GITHUB_ENV}"
+          echo "verified deploy run ${DEPLOY_RUN_ID} (head ${head_sha}) runtime artifact"
+
+      - name: Apply the deployed runtime to the GitOps manifests
+        env:
+          RUNTIME_FILE: ${{ env.RUNTIME_FILE }}
+        run: |
+          set -euo pipefail
+          node tools/ci/refresh-gitops-journey-runtime.mjs --runtime-file "${RUNTIME_FILE}" --repo-root .
+
+      - name: Commit and push the GitOps runtime refresh
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
+          DEPLOY_RUN_ID: ${{ inputs.deploy_run_id }}
+        run: |
+          set -euo pipefail
+          expected=(
+            "infra/gitops/base/journey-runtime-configmap.yaml"
+            "infra/gitops/base/kustomization.yaml"
+            "infra/gitops/base/patch-backend-journey-runtime.yaml"
+          )
+          changed=()
+          while IFS= read -r line; do
+            [[ -n "${line}" ]] && changed+=("${line}")
+          done < <(git status --porcelain=v1 | sed -E 's/^.. //')
+          for file in "${changed[@]}"; do
+            found=false
+            for allowed in "${expected[@]}"; do
+              [[ "${file}" == "${allowed}" ]] && found=true
+            done
+            [[ "${found}" == "true" ]] || { echo "GitOps runtime refresh changed an unsupported path: ${file}" >&2; exit 1; }
+          done
+          if [[ "${#changed[@]}" -eq 0 ]]; then
+            echo "::notice title=GitOps runtime refresh::journey runtime manifests already match deploy run ${DEPLOY_RUN_ID}; nothing to commit."
+            exit 0
+          fi
+          git fetch --no-tags origin main
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main moved after checkout; nothing was pushed" >&2; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "${expected[@]}"
+          staged=()
+          while IFS= read -r line; do
+            [[ -n "${line}" ]] && staged+=("${line}")
+          done < <(git diff --cached --name-only)
+          [[ "${#staged[@]}" -gt 0 && "${#staged[@]}" -le "${#expected[@]}" ]] || { echo "unexpected staged path count for GitOps runtime refresh" >&2; exit 1; }
+          for file in "${staged[@]}"; do
+            found=false
+            for allowed in "${expected[@]}"; do
+              [[ "${file}" == "${allowed}" ]] && found=true
+            done
+            [[ "${found}" == "true" ]] || { echo "GitOps runtime refresh staged an unsupported path: ${file}" >&2; exit 1; }
+          done
+          [[ -z "$(git diff --name-only)" && -z "$(git ls-files --others --exclude-standard)" ]] || { echo "GitOps runtime refresh left unstaged or untracked changes" >&2; exit 1; }
+          git commit -m "chore(gitops): sync journey runtime descriptor for deploy ${DEPLOY_RUN_ID}"
+          gh auth setup-git
+          git push origin HEAD:main
+          echo "pushed GitOps journey runtime refresh for deploy ${DEPLOY_RUN_ID}"

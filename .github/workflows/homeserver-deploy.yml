@@ -386,6 +386,19 @@ jobs:
           EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="${AM_SLACK_WEBHOOK_FILE}" \
           bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
           REMOTE
+          if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
+            scp "${SSH_OPTS[@]}" -P "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${HOME_APP_DIR}/shared/journey-runtime-public.json" "${RUNNER_TEMP}/journey-runtime-public.json"
+            chmod 600 "${RUNNER_TEMP}/journey-runtime-public.json"
+          fi
+
+      - name: Upload the deployed journey runtime
+        if: ${{ steps.resolve.outputs.deploy_action == 'deploy' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: easysubway-homeserver-journey-runtime
+          path: ${{ runner.temp }}/journey-runtime-public.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Verify live production edge probe
         shell: bash

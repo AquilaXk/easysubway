@@ -2,6 +2,8 @@ name: Data Pack Release
 
 # run 목록 API는 workflow_dispatch 입력을 주지 않는다. mode를 run 이름에 남겨 RC·발행 run을 구분한다(data#1084).
 # 발행 체인(datapack-release-cross-repo-chain.yml)과 admin 자동화 상태가 display_title을 정확히 비교한다.
+# 정기(schedule) 자동 발행은 후보 갱신 정기 실행 → 후보 체인 → RC → cross-repo 체인이 맡는다.
+# DATAPACK_SCHEDULED_PUBLISH_ENABLED는 레거시 schedule 전환 스위치로만 남아 있고, true여도 schedule은 exploratory로 돈다.
 run-name: ${{ github.workflow }} (${{ inputs.mode || github.event_name }})
 
 on:
@@ -50,7 +52,7 @@ jobs:
       actions: read
       attestations: read
     environment:
-      name: ${{ (github.event.inputs.mode == 'production-publish' || github.event.inputs.mode == 'rollback' || github.event.inputs.mode == 'rollout-update' || (github.event_name == 'schedule' && vars.DATAPACK_SCHEDULED_PUBLISH_ENABLED == 'true')) && 'production-datapack' || 'datapack-release-check' }}
+      name: ${{ (github.event.inputs.mode == 'production-publish' || github.event.inputs.mode == 'rollback' || github.event.inputs.mode == 'rollout-update') && 'production-datapack' || 'datapack-release-check' }}
     env:
       NODE_OPTIONS: --disable-warning=ExperimentalWarning
       GH_TOKEN: ${{ github.token }}
@@ -131,12 +133,6 @@ jobs:
           CANDIDATE_RUN_ID_INPUT: ${{ steps.args.outputs.candidateRunId }}
           PROMOTION_RUN_ID_INPUT: ${{ steps.args.outputs.promotionRunId }}
           SCHEDULED_PUBLISH_ENABLED: ${{ vars.DATAPACK_SCHEDULED_PUBLISH_ENABLED }}
-          SCHEDULED_BUILD_SPEC_PATH: ${{ vars.DATAPACK_SCHEDULED_BUILD_SPEC_PATH }}
-          SCHEDULED_RELEASE_REQUEST_PATH: ${{ vars.DATAPACK_SCHEDULED_RELEASE_REQUEST_PATH }}
-          SCHEDULED_ANDROID_EVIDENCE_PATH: ${{ vars.DATAPACK_SCHEDULED_ANDROID_EVIDENCE_PATH }}
-          SCHEDULED_STRICT_ROUTE_REGRESSION_PATH: ${{ vars.DATAPACK_SCHEDULED_STRICT_ROUTE_REGRESSION_PATH }}
-          SCHEDULED_CANDIDATE_RUN_ID: ${{ vars.DATAPACK_SCHEDULED_CANDIDATE_RUN_ID }}
-          SCHEDULED_PROMOTION_RUN_ID: ${{ vars.DATAPACK_SCHEDULED_PROMOTION_RUN_ID }}
         run: |
           set -euo pipefail
           mode="${MODE_INPUT:-exploratory}"
@@ -170,30 +166,11 @@ jobs:
             node tools/ci/datapack-release-steps.mjs assert-release-build-spec-content "$1"
           }
 
+          # 정기 자동 발행은 후보 갱신 정기 실행 → 후보 체인 → RC → cross-repo 체인이 맡는다.
+          # 레거시 schedule 분기는 승인된 후보 run id에 기대므로 SCHEDULED_PUBLISH_ENABLED가 true여도
+          # production-publish로 전환하지 않는다(전환하더라도 아래 validate-release-build-spec-and-request가 fail-closed로 거부한다).
           if [[ "${GITHUB_EVENT_NAME}" == "schedule" && "${SCHEDULED_PUBLISH_ENABLED:-}" == "true" ]]; then
-            mode=production-publish
-            target_channel=production
-            allow_gaps=false
-            build_spec="${SCHEDULED_BUILD_SPEC_PATH:-}"
-            release_request_path="${SCHEDULED_RELEASE_REQUEST_PATH:-}"
-            android_evidence_path="${SCHEDULED_ANDROID_EVIDENCE_PATH:-}"
-            strict_route_regression_path="${SCHEDULED_STRICT_ROUTE_REGRESSION_PATH:-}"
-            candidate_run_id="${SCHEDULED_CANDIDATE_RUN_ID:-}"
-            promotion_run_id="${SCHEDULED_PROMOTION_RUN_ID:-}"
-            if [[ -z "${build_spec}" || -z "${release_request_path}" || -z "${android_evidence_path}" || -z "${strict_route_regression_path}" ]]; then
-              echo "scheduled production publish requires configured approval evidence" >&2
-              exit 1
-            fi
-            assert_release_request_path "${release_request_path}"
-            if [[ ! -f "${release_request_path}" ]]; then
-              echo "scheduled release request not found: ${release_request_path}" >&2
-              exit 1
-            fi
-            # release request의 단일 원본은 리포 파일이므로 승인 식별자도 그 파일에서 읽는다.
-            # 파생값은 아래에서 GITHUB_ENV·GITHUB_OUTPUT으로 흘러가므로 "Parse modeArgs"의 개행 가드와
-            # 같은 수준으로 단일 토큰만 허용한다 — 개행이 섞이면 후행 중복 키가 앞서 확정된
-            # mode·build spec 경로를 덮어써 release-mode 게이트를 우회시킬 수 있다.
-            release_request_id="$(node tools/ci/datapack-release-steps.mjs read-scheduled-release-request-id "${release_request_path}")"
+            echo "::notice title=Scheduled Data Pack Release::scheduled production publication runs through the attested release candidate chain; legacy scheduled branch stays exploratory."
           fi
 
           if [[ "${mode}" == "production-publish" ]]; then

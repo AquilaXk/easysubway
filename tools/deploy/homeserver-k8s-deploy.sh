@@ -466,6 +466,52 @@ JOURNEY_ARGS=(
 [[ -n "${ROUTE_BUNDLE_DESCRIPTOR_URL}" ]] && JOURNEY_ARGS+=(--descriptor-url "${ROUTE_BUNDLE_DESCRIPTOR_URL}")
 python3 "${HELPER_PY}" prepare-journey-env "${JOURNEY_ARGS[@]}"
 
+# GitOps 자동 갱신용 공개 런타임 스냅샷. 토큰·자격증명은 넣지 않고 공개 값(디스크립터·해시·이미지 다이제스트·리비전)만 남긴다.
+python3 - "${WORKDIR}/journey/journey-runtime.json" "${WORKDIR}/journey/journey-runtime-env.json" "${SHARED_DIR}/journey-runtime-public.json" <<'PY'
+import json, os, sys
+
+meta_path, env_path, out_path = sys.argv[1:4]
+public_keys = [
+    "EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256",
+    "EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST",
+    "EASYSUBWAY_JOURNEY_V3_READINESS_DEPLOYMENT_REVISION",
+    "EASYSUBWAY_JOURNEY_V3_READINESS_JOURNEY_CONTRACT_SHA256",
+    "EASYSUBWAY_JOURNEY_V3_READINESS_RELEASE_TUPLE_SHA256",
+    "EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION",
+    "EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ACTIVATION_REQUEST_IDENTITY",
+    "EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_KEY_ID",
+    "EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_PUBLIC_KEY_PEM",
+    "EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64",
+    "EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_TRUSTED_RAW_DESCRIPTOR_BASE_URL",
+]
+with open(meta_path, encoding="utf-8") as handle:
+    meta = json.load(handle)
+with open(env_path, encoding="utf-8") as handle:
+    runtime_env = json.load(handle)
+keys = {}
+for key in public_keys:
+    value = runtime_env.get(key)
+    if not isinstance(value, str) or not value:
+        raise SystemExit(f"journey runtime public key missing: {key}")
+    keys[key] = value
+document = {
+    "schemaVersion": 1,
+    "artifactKind": "homeserver-journey-runtime-public",
+    "releaseSequence": meta["releaseSequence"],
+    "descriptorSha256": meta["descriptorSha256"],
+    "freshUntil": meta["freshUntil"],
+    "releaseTupleSha256": meta["releaseTupleSha256"],
+    "trafficGeneration": meta["trafficGeneration"],
+    "keys": keys,
+}
+tmp_path = out_path + ".tmp"
+with open(tmp_path, "w", encoding="utf-8") as handle:
+    json.dump(document, handle, ensure_ascii=False, sort_keys=True, indent=2)
+    handle.write("\n")
+os.chmod(tmp_path, 0o600)
+os.replace(tmp_path, out_path)
+PY
+
 # 2. 임시 Compose 스택 정리(볼륨은 보존). k3s가 같은 터널·역할을 이어받는다.
 if command -v docker >/dev/null 2>&1; then
 	for legacy in easysubway-cloudflared easysubway-caddy easysubway-backend easysubway-backend-standby easysubway-postgres easysubway-object-storage easysubway-backend-logs-init; do

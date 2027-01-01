@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// 데이터팩 RC 이후 체인(호환성 → 승격 → 발행 → 홈서버 배포 → 검증)의 판정과 실행(data#1084, #870).
+// 데이터팩 RC 이후 체인(호환성 → 승격 → 발행 → 홈서버 배포 → GitOps 런타임 갱신 → 검증)의 판정과 실행(data#1084, #870).
 // - 판정(artifact digest 검증, 발행 manifest 확인)은 순수 함수다. 배포 실패의 롤백은 홈서버 배포 스크립트(rollout undo)가 한다.
-// - GitHub 호출은 주입 가능한 gh 객체({ api, dispatch, cancel })로만 한다. 테스트는 가짜 GitHub로 모든 분기를 고정한다.
+// - GitHub 호출은 주입 가능한 gh 객체({ api, dispatch, cancel, downloadArtifact })로만 한다. 테스트는 가짜 GitHub로 모든 분기를 고정한다.
 // - 모든 단계는 fail-closed다: 알 수 없거나 어긋나면 추정하지 않고 ChainError(코드)로 멈춘다. 실패를 성공·옛 값으로 덮지 않는다.
 // - 모노레포라 모든 dispatch는 워크플로의 GITHUB_TOKEN(actions: write, 행위자 github-actions[bot])으로 한다. 토큰은 로그·상태 파일에 남기지 않는다.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -35,6 +36,19 @@ export const MIN_MANIFEST_REMAINING_SECONDS = 12 * 3600;
 const ISSUE_REF_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/u;
 const MAX_HUB_ATTEMPTS = 3;
 const HOMESERVER_DEPLOY_WORKFLOW = "homeserver-deploy.yml";
+const GITOPS_REFRESH_WORKFLOW = "gitops-runtime-refresh.yml";
+const BACKEND_PRODUCER_WORKFLOW = "backend-release-artifacts.yml";
+const BACKEND_IMAGE_PATTERN = /^ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64}$/u;
+const BACKEND_PRODUCER_EXACT_PATHS = new Set([
+  ".github/workflows/backend-release-artifacts.yml",
+  ".trivyignore.yaml",
+  ".nvmrc",
+  "tools/ci/fetch-pinned-jdk.sh",
+  "tools/ci/gradle/backend-ci.init.gradle",
+]);
+const BACKEND_PRODUCER_PREFIXES = ["backend/", "contracts/api/"];
+const isBackendBuildPath = (filePath) => BACKEND_PRODUCER_EXACT_PATHS.has(filePath)
+  || BACKEND_PRODUCER_PREFIXES.some((prefix) => filePath.startsWith(prefix));
 
 export class ChainError extends Error {
   constructor(code, detail = "") {
@@ -147,6 +161,9 @@ export function createGh() {
     async cancel({ repo, runId, token }) {
       await execGh(["api", "--method", "POST", `repos/${repo}/actions/runs/${runId}/cancel`], token);
     },
+    async downloadArtifact({ repo, runId, name, dir, token }) {
+      await execGh(["run", "download", String(runId), "--repo", repo, "--name", name, "--dir", dir], token);
+    },
   };
 }
 
@@ -175,9 +192,9 @@ function normalizeExtraPaths(extraPaths) {
   });
 }
 
-// compare API의 files(최대 300개·rename·three-dot merge-base)에 의존하지 않고 두 커밋 트리의 결속 경로 blob을 직접 비교한다.
+// compare API의 files(최대 300개·rename·three-dot merge-base)에 의존하지 않고 두 커밋 트리의 경로 blob을 직접 비교한다.
 // 트리가 잘렸으면(truncated) 추정하지 않고 실패한다.
-async function candidateBoundTree(ctx, sha, isBound) {
+async function treeEntries(ctx, sha, keep) {
   const tree = await ctx.gh.api(`repos/${REPOSITORIES.data}/git/trees/${sha}?recursive=1`, { token: ctx.tokens.data });
   if (!Array.isArray(tree?.tree) || tree.truncated !== false) fail("GITHUB_RESPONSE_INVALID", `tree ${sha}`);
   const entries = [];
@@ -185,9 +202,100 @@ async function candidateBoundTree(ctx, sha, isBound) {
     if (!entry || typeof entry.path !== "string" || !SHA.test(entry.sha ?? "") || !TREE_ENTRY_TYPES.has(entry.type)) {
       fail("GITHUB_RESPONSE_INVALID", `tree ${sha}`);
     }
-    if (isBound(entry.path)) entries.push(`${entry.path}\0${entry.type}\0${entry.sha}`);
+    if (keep(entry.path)) entries.push(`${entry.path}\0${entry.type}\0${entry.sha}`);
   }
   return entries.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+async function candidateBoundTree(ctx, sha, isBound) {
+  return treeEntries(ctx, sha, isBound);
+}
+
+// ---------- 배포 backend 이미지 해석 ----------
+
+// 순수 데이터 후보 커밋은 backend-release-artifacts의 push path에 걸리지 않아 같은 커밋의 소비자 run이 없다.
+// 그때는 후보 커밋의 backend 빌드 입력 트리와 blob이 똑같은 가장 가까운 조상 커밋의 성공 producer artifact digest를
+// 명시 backend_image로 고정한다. 같은 커밋의 producer가 있으면 기존처럼 image_ref=sha-<후보>를 쓴다.
+async function listSuccessfulProducerRuns(ctx, query) {
+  const response = await ctx.gh.api(
+    `repos/${REPOSITORIES.data}/actions/workflows/${BACKEND_PRODUCER_WORKFLOW}/runs?branch=main&status=success&${query}`,
+    { token: ctx.tokens.data },
+  );
+  if (!response || !Array.isArray(response.workflow_runs)) fail("GITHUB_RESPONSE_INVALID", "backend producer runs");
+  return response.workflow_runs.map((run) => {
+    if (!run || !Number.isSafeInteger(run.id) || run.id < 1 || !SHA.test(run.head_sha ?? "")
+      || run.conclusion !== "success" || run.head_branch !== "main") {
+      fail("GITHUB_RESPONSE_INVALID", "backend producer run");
+    }
+    return run;
+  });
+}
+
+async function findUniqueFile(root, fileName) {
+  const found = [];
+  const visit = async (directory) => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) await visit(target);
+      else if (entry.isFile() && entry.name === fileName) found.push(target);
+    }
+  };
+  await visit(root);
+  if (found.length !== 1) fail("ARTIFACT_INVALID", `expected exactly one ${fileName} in the backend producer artifact`);
+  return found[0];
+}
+
+async function producerImageDigest(ctx, runId) {
+  const listing = await ctx.gh.api(`repos/${REPOSITORIES.data}/actions/runs/${runId}/artifacts?per_page=100`, { token: ctx.tokens.data });
+  if (!listing || !Number.isSafeInteger(listing.total_count) || !Array.isArray(listing.artifacts)
+    || listing.total_count !== listing.artifacts.length) {
+    fail("ARTIFACT_INVALID", `backend producer run ${runId} artifact listing`);
+  }
+  const matches = listing.artifacts.filter((art) => art && art.expired === false
+    && typeof art.name === "string" && art.name.startsWith("easysubway-backend-release-"));
+  if (matches.length !== 1) fail("ARTIFACT_INVALID", `backend producer run ${runId} must have exactly one release artifact`);
+  const [artifact] = matches;
+  if (artifact.workflow_run && Number(artifact.workflow_run.id) !== Number(runId)) {
+    fail("ARTIFACT_INVALID", "backend release artifact belongs to another run");
+  }
+  const dir = await mkdtemp(path.join(tmpdir(), "chain-backend-release-"));
+  try {
+    await ctx.gh.downloadArtifact({ repo: REPOSITORIES.data, runId, name: artifact.name, dir, token: ctx.tokens.data });
+    const metadataPath = await findUniqueFile(dir, "release-metadata.txt");
+    const metadata = await readFile(metadataPath, "utf8");
+    const images = [...metadata.matchAll(/^image=(ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64})$/gmu)].map((match) => match[1]);
+    if (images.length !== 1) fail("ARTIFACT_INVALID", "backend release metadata must contain exactly one image digest");
+    return images[0];
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+export async function resolveBackendImage(ctx, rcSha) {
+  if (!SHA.test(rcSha ?? "")) fail("CHAIN_STATE_INVALID", "release candidate sha is invalid");
+  const exactRuns = await listSuccessfulProducerRuns(ctx, `head_sha=${rcSha}&per_page=5`);
+  const exact = exactRuns.find((run) => run.head_sha === rcSha);
+  if (exact) return { kind: "commit", imageRef: `sha-${rcSha}`, producerRunId: exact.id };
+  const recent = await listSuccessfulProducerRuns(ctx, "per_page=30");
+  const seen = new Set();
+  let rcTree;
+  for (const run of recent) {
+    const producerSha = run.head_sha;
+    if (seen.has(producerSha)) continue;
+    seen.add(producerSha);
+    if (producerSha === rcSha) return { kind: "commit", imageRef: `sha-${rcSha}`, producerRunId: run.id };
+    const compare = await ctx.gh.api(`repos/${REPOSITORIES.data}/compare/${producerSha}...${rcSha}`, { token: ctx.tokens.data });
+    if (!compare || compare.base_commit?.sha !== producerSha) {
+      fail("GITHUB_RESPONSE_INVALID", `compare ${producerSha}...${rcSha}`);
+    }
+    if (compare.status !== "ahead" && compare.status !== "identical") continue;
+    rcTree ??= await treeEntries(ctx, rcSha, isBackendBuildPath);
+    const producerTree = await treeEntries(ctx, producerSha, isBackendBuildPath);
+    if (producerTree.length !== rcTree.length || producerTree.some((entry, index) => entry !== rcTree[index])) continue;
+    const image = await producerImageDigest(ctx, run.id);
+    return { kind: "digest", image, producerRunId: run.id };
+  }
+  fail("BACKEND_IMAGE_UNAVAILABLE", `no successful backend image producer run matches candidate ${rcSha}`);
 }
 
 export async function candidateFilesUnchanged(ctx, { from, to, extraPaths } = {}) {
@@ -361,11 +469,24 @@ const DESCRIPTOR_SHA256 = /^[0-9a-f]{64}$/u;
 export async function deployStage(ctx, state) {
   requireState(state, "rc.sha", "publish.runId", "publish.releaseSequence");
   if (!SHA.test(state.rc.sha)) fail("CHAIN_STATE_INVALID", "release candidate sha is invalid");
+  const backendImage = ctx.resolveBackendImage
+    ? await ctx.resolveBackendImage(state.rc.sha)
+    : { kind: "commit", imageRef: `sha-${state.rc.sha}` };
+  // 배포 backend 이미지도 발행한 후보 커밋(또는 backend 입력이 같은 조상 커밋)의 불변 digest로 고정한다.
+  // main이 발행 뒤 움직여도 다른 커밋의 이미지를 배포하지 않는다.
+  const inputs = {};
+  if (backendImage?.kind === "commit") {
+    if (backendImage.imageRef !== `sha-${state.rc.sha}`) fail("CHAIN_STATE_INVALID", "backend image ref is invalid");
+    inputs.image_ref = backendImage.imageRef;
+  } else if (backendImage?.kind === "digest") {
+    if (!BACKEND_IMAGE_PATTERN.test(backendImage.image ?? "")) fail("CHAIN_STATE_INVALID", "backend image digest is invalid");
+    inputs.backend_image = backendImage.image;
+  } else {
+    fail("CHAIN_STATE_INVALID", "backend image resolution is invalid");
+  }
   const descriptorSha256 = await ctx.readPublishedDescriptorSha();
   const noChange = descriptorSha256 === null;
   let descriptorUrl = null;
-  // 배포 backend 이미지도 발행한 후보 커밋으로 고정한다. main이 발행 뒤 움직여도 다른 커밋의 이미지를 배포하지 않는다.
-  const inputs = { image_ref: `sha-${state.rc.sha}` };
   if (!noChange) {
     if (!DESCRIPTOR_SHA256.test(descriptorSha256 ?? "")) fail("CHAIN_STATE_INVALID", "published descriptor sha256 is invalid");
     descriptorUrl = `${ctx.serverRoutePublicBaseUrl}/server-route-bundle-publication-descriptors/v2/${descriptorSha256}.json`;
@@ -379,7 +500,33 @@ export async function deployStage(ctx, state) {
   });
   const finished = await waitForRun(ctx, { repo: REPOSITORIES.data, runId: run.id, token, timeoutMs: ctx.timeouts.deploy });
   if (finished.conclusion !== "success") fail("DEPLOY_FAILED", `home server deploy run ${finished.id} concluded ${String(finished.conclusion)}`);
-  return { ...state, deploy: { runId: finished.id, descriptorSha256, descriptorUrl, persistedDescriptorReused: noChange, deployed: true } };
+  return {
+    ...state,
+    deploy: { runId: finished.id, descriptorSha256, descriptorUrl, persistedDescriptorReused: noChange, backendImage, deployed: true },
+  };
+}
+
+// ---------- 단계: GitOps 런타임 갱신 ----------
+
+// 성공한 홈서버 배포가 올린 공개 런타임 artifact를 GitOps 매니페스트에 반영한다.
+// 별도 workflow(자체 contents 권한 없음)가 검증·커밋·push를 맡고, 이 단계는 그 run이 성공했는지만 확인한다.
+export async function gitopsRefreshStage(ctx, state) {
+  requireState(state, "deploy.runId");
+  if (state.deploy.deployed !== true) fail("CHAIN_STATE_INVALID", "deploy stage is not complete");
+  const deployRunId = requirePositive(state.deploy.runId, "deploy.runId");
+  const token = ctx.tokens.hub;
+  const run = await dispatchAndFind(ctx, {
+    repo: REPOSITORIES.hub, workflow: GITOPS_REFRESH_WORKFLOW, token,
+    inputs: { deploy_run_id: deployRunId },
+    match: dispatchedByChain,
+  });
+  const finished = await waitForRun(ctx, {
+    repo: REPOSITORIES.hub, runId: run.id, token, timeoutMs: ctx.timeouts.gitops ?? 15 * 60_000,
+  });
+  if (finished.conclusion !== "success") {
+    fail("GITOPS_REFRESH_FAILED", `GitOps runtime refresh run ${finished.id} concluded ${String(finished.conclusion)}`);
+  }
+  return { ...state, gitops: { runId: finished.id, refreshed: true } };
 }
 
 // ---------- 단계: 검증 ----------
@@ -447,7 +594,7 @@ export async function buildContext(env, { repositoryRoot, gh = createGh(), issue
   const promotionIssueRef = resolvePromotionIssueRef({ issueRef, env });
   const context = {
     gh, tokens, now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), pollMs: 10_000,
-    timeouts: { compat: 30 * 60_000, promotion: 30 * 60_000, publish: 30 * 60_000, deploy: 30 * 60_000, discover: 120_000 },
+    timeouts: { compat: 30 * 60_000, promotion: 30 * 60_000, publish: 30 * 60_000, deploy: 30 * 60_000, gitops: 15 * 60_000, discover: 120_000 },
     readinessChecks: 3, readinessIntervalMs: 30_000,
     fetchJson: fetchJsonOrThrow, fetchStatus: fetchStatusOnly,
     apiBaseUrl: env.CHAIN_API_BASE_URL ? publicBase("CHAIN_API_BASE_URL") : undefined,
@@ -468,6 +615,7 @@ export async function buildContext(env, { repositoryRoot, gh = createGh(), issue
     const descriptor = JSON.parse(await readFile(env.PUBLISHED_DESCRIPTOR_FILE, "utf8"));
     return descriptor?.descriptorSha256;
   };
+  context.resolveBackendImage = (rcSha) => resolveBackendImage(context, rcSha);
   context.readModeArgs = async ({ candidateRunId, promotionRunId }) => {
     const request = JSON.parse(await readFile(`${repositoryRoot}/tools/datapack/release/release-request.json`, "utf8"));
     let gateRunRecord;
@@ -494,6 +642,7 @@ const STAGES = Object.freeze({
   "hub-gates": hubGatesStage,
   publish: publishStage,
   deploy: deployStage,
+  "gitops-refresh": gitopsRefreshStage,
   verify: verifyStage,
 });
 

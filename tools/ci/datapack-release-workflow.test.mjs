@@ -759,14 +759,10 @@ test("production-publish의 release request 입력은 리포 파일 전용이고
   assert.match(releaseModeStep, /\$1" == \/\* \|\| "\$1" == \*\.\.\*/);
   assert.match(releaseModeStep, /"\$1" =~ \(fixture\|debug\|demo\|sample\) \|\| "\$1" == tools\/datapack\/fixtures\/\*/);
   const guardCalls = releaseModeStep.match(/assert_release_request_path "\$\{release_request_path\}"/g) ?? [];
-  assert.equal(guardCalls.length, 2, "경로 가드는 스케줄 분기와 release 모드 양쪽에서 호출돼야 한다");
-  // 스케줄 분기는 파일을 읽기(-f·JSON 파싱) 전에 경로를 먼저 거절해야 한다.
-  const scheduledGuard = releaseModeStep.indexOf('assert_release_request_path "${release_request_path}"');
-  const scheduledExists = releaseModeStep.indexOf('scheduled release request not found');
-  assert.ok(
-    scheduledGuard >= 0 && scheduledExists > scheduledGuard,
-    "스케줄 분기의 경로 가드는 파일 존재 확인보다 앞서야 한다",
-  );
+  assert.equal(guardCalls.length, 1, "경로 가드는 release 모드 입력 검증에서 호출돼야 한다");
+  // 정기 schedule 분기는 release request를 읽거나 쓰지 않는다(자동 발행은 후보 체인 소관).
+  assert.doesNotMatch(releaseModeStep, /scheduled release request not found/);
+  assert.doesNotMatch(releaseModeStep, /SCHEDULED_RELEASE_REQUEST_PATH/);
 
   // Dedicated token은 production callback dotenv 주입과 rollback approval 조회에만 남는다.
   const tokenUses = yml.match(/EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN/g) ?? [];
@@ -1052,35 +1048,30 @@ test("production publish는 canonical decision의 write 허용 뒤에만 실행�
   assert.match(stepsSource, /decision\.outcome === "PUBLISH_REQUIRED" && decision\.productionWriteAllowed === true/);
 });
 
-test("scheduled publish는 명시적 opt-in과 승인된 입력 경로 없이는 exploratory로 남는다", () => {
+test("scheduled publish 스위치는 legacy 전환만 남기고 schedule은 exploratory로 돈다", () => {
   assert.match(yml, /DATAPACK_SCHEDULED_PUBLISH_ENABLED/);
-  assert.match(yml, /github\.event_name == 'schedule' && vars\.DATAPACK_SCHEDULED_PUBLISH_ENABLED == 'true'/);
+  assert.doesNotMatch(yml, /github\.event_name == 'schedule' && vars\.DATAPACK_SCHEDULED_PUBLISH_ENABLED == 'true'/);
+  assert.doesNotMatch(yml, /\bmode=production-publish\b/u);
+  // 레거시 스케줄 입력 변수는 더 이상 읽지 않는다.
+  for (const retired of [
+    "SCHEDULED_BUILD_SPEC_PATH", "SCHEDULED_RELEASE_REQUEST_PATH", "SCHEDULED_ANDROID_EVIDENCE_PATH",
+    "SCHEDULED_STRICT_ROUTE_REGRESSION_PATH", "SCHEDULED_CANDIDATE_RUN_ID", "SCHEDULED_PROMOTION_RUN_ID",
+  ]) {
+    assert.doesNotMatch(yml, new RegExp(`vars\\.DATAPACK_${retired}`, "u"), retired);
+  }
   assert.doesNotMatch(yml, /vars\.EASYSUBWAY_DATAPACK_SCHEDULED_/);
-  assert.match(yml, /SCHEDULED_BUILD_SPEC_PATH/);
-  // #2565: 스케줄 publish도 리포 파일을 읽는다 — API 조회를 전제한 ID 변수는 더 이상 참조하지 않는다.
-  assert.match(yml, /SCHEDULED_RELEASE_REQUEST_PATH: \$\{\{ vars\.DATAPACK_SCHEDULED_RELEASE_REQUEST_PATH \}\}/);
-  assert.doesNotMatch(yml, /DATAPACK_SCHEDULED_RELEASE_REQUEST_ID/);
-  assert.match(yml, /release_request_path="\$\{SCHEDULED_RELEASE_REQUEST_PATH:-\}"/);
-  // 승인 식별자는 그 파일의 approvalId에서 파생한다(별도 ID 입력 없음).
-  assert.match(yml, /scheduled release request not found: \$\{release_request_path\}"? >&2/);
-  assert.match(yml, /release_request_id="\$\(node tools\/ci\/datapack-release-steps\.mjs read-scheduled-release-request-id "\$\{release_request_path\}"\)"/);
-  assert.match(stepsSource, /scheduled release request approvalId is required/);
-  // 파생값은 GITHUB_ENV·GITHUB_OUTPUT으로 흘러가므로 개행 주입을 막는 단일 토큰 형식 검사가 필수다.
-  // (같은 파일 "Parse modeArgs"의 `must not contain newlines` 가드와 같은 수준)
-  assert.match(stepsSource, /!\/\^\[A-Za-z0-9\._-\]\+\\?\$\/\.test\(request\.approvalId\)/);
-  assert.match(stepsSource, /scheduled release request approvalId must be a single \[A-Za-z0-9\._-\] token/);
-  // 비-JSON 파일은 raw SyntaxError 스택·파일 내용 대신 한 줄 진단으로 종료한다.
-  assert.match(stepsSource, /scheduled release request is not valid JSON: ` \+ file|scheduled release request is not valid JSON: \$\{file\}/);
-  assert.match(stepsSource, /try \{\s*\n\s*request = JSON\.parse\(fs\.readFileSync\(file, "utf8"\)\);\s*\n\s*\} catch \{/);
-  assert.match(yml, /SCHEDULED_ANDROID_EVIDENCE_PATH/);
-  assert.match(yml, /SCHEDULED_STRICT_ROUTE_REGRESSION_PATH/);
-  // 변수군이 없으면 기존과 동일하게 fail-closed로 남는다(활성화는 별도 오너 결정).
-  assert.match(yml, /-z "\$\{release_request_path\}"[\s\S]*?scheduled production publish requires configured approval evidence/);
-  assert.doesNotMatch(yml, /SCHEDULED_SOURCE_GOVERNANCE_EVALUATION_AT/);
-  assert.match(stepsSource, /scheduled production publish requires a fresh protection evidence pipeline/);
-  assert.match(yml, /steps\.release-mode\.outputs\.release_request_id/);
-  // 정기 schedule 분기는 정적 run id 변수에 기대므로 변수가 켜져 있어도 production-publish를 fail-closed로 거부한다.
-  // 자동 발행은 후보 갱신 정기 실행(만료 갱신 포함) → push → 후보 체인 → RC → cross-repo 체인이 맡는다.
+  // schedule 실행은 production-datapack environment를 잡지 않는다.
+  assert.match(
+    yml,
+    /name: \$\{\{ \(github\.event\.inputs\.mode == 'production-publish' \|\| github\.event\.inputs\.mode == 'rollback' \|\| github\.event\.inputs\.mode == 'rollout-update'\) && 'production-datapack' \|\| 'datapack-release-check' \}\}/u,
+  );
+  const releaseModeStep = yml.match(
+    /- name: Data Pack Release \/ Validate release mode inputs[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(releaseModeStep, "release mode 해석 스텝을 찾지 못함");
+  assert.ok(releaseModeStep.includes('if [[ "${GITHUB_EVENT_NAME}" == "schedule" && "${SCHEDULED_PUBLISH_ENABLED:-}" == "true" ]]; then'));
+  assert.ok(releaseModeStep.includes("scheduled production publication runs through the attested release candidate chain; legacy scheduled branch stays exploratory"));
+  // 정기 schedule은 exploratory로 남고, production-publish로 들어가더라도 steps 가 fail-closed로 거부한다.
   assert.match(stepsSource, /eventName === "schedule" && mode === "production-publish"/);
   assert.match(stepsSource, /scheduled data pack publication must run through the attested release candidate chain/);
 });
@@ -1994,7 +1985,10 @@ test("후보 결속 경로는 단일 상수에서 workflow git diff로 공급되
     assert.doesNotMatch(source, /tools\/datapack\/release\/candidate-build-spec\.json tools\/datapack\/release\/release-request\.json/u);
   }
   assert.match(yml, /--candidate-commit-sha "\$\{EASYSUBWAY_DATAPACK_CANDIDATE_COMMIT_SHA\}"/u);
-  // 배포 image_ref는 체인 state의 rc.sha(=RC run head=manifest candidateCommitSha)를 쓴다.
+  // 배포 backend 이미지는 체인 state의 rc.sha(=RC run head=manifest candidateCommitSha)의 성공 producer가 있으면
+  // image_ref=sha-<rc>로, 없으면 backend 입력 트리가 같은 조상 producer의 불변 digest를 backend_image로 고정한다.
   const chainSource = readFileSync(path.join(root, "tools/ci/datapack-release-chain.mjs"), "utf8");
-  assert.match(chainSource, /image_ref: `sha-\$\{state\.rc\.sha\}`/u);
+  assert.match(chainSource, /return \{ kind: "commit", imageRef: `sha-\$\{rcSha\}`/u);
+  assert.match(chainSource, /backendImage\.imageRef !== `sha-\$\{state\.rc\.sha\}`/u);
+  assert.match(chainSource, /inputs\.backend_image = backendImage\.image/u);
 });

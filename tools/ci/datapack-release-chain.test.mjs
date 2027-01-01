@@ -17,11 +17,13 @@ import {
   CANDIDATE_BOUND_PREFIXES,
   buildContext,
   deployStage,
+  gitopsRefreshStage,
   isCandidateBoundPath,
   hubGatesStage,
   parseChainCliArgs,
   publishStage,
   requireReleaseArtifact,
+  resolveBackendImage,
   resolvePromotionIssueRef,
   runChainStage,
   verifyStage,
@@ -852,5 +854,199 @@ test("buildContext readModeArgs는 gateRun.repository가 현재 모노레포(Aqu
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// ---------- 배포 backend 이미지 해석·GitOps 런타임 갱신 ----------
+
+const PRODUCER_IMAGE = (char) => `ghcr.io/aquilaxk/easysubway-backend@sha256:${char.repeat(64)}`;
+
+function producerRun(id, sha) {
+  return { id, head_sha: sha, head_branch: "main", conclusion: "success", event: "push", path: ".github/workflows/backend-release-artifacts.yml" };
+}
+
+function resolverWorld({
+  exactRuns = [], recentRuns = [], compares = {}, trees = {}, artifacts = {}, images = {}, truncated = new Set(),
+} = {}) {
+  const calls = [];
+  const downloads = [];
+  const gh = {
+    async api(endpoint) {
+      calls.push(endpoint);
+      const [pathPart, query = ""] = endpoint.split("?");
+      if (pathPart.endsWith("/actions/workflows/backend-release-artifacts.yml/runs")) {
+        return { workflow_runs: query.includes("head_sha=") ? exactRuns : recentRuns };
+      }
+      let match;
+      if ((match = /^repos\/[^/]+\/[^/]+\/git\/trees\/([a-f0-9]+)$/u.exec(pathPart))) {
+        return { tree: trees[match[1]] ?? [], truncated: truncated.has(match[1]) };
+      }
+      if ((match = /^repos\/[^/]+\/[^/]+\/compare\/([a-f0-9]+)\.\.\.([a-f0-9]+)$/u.exec(pathPart))) {
+        return compares[`${match[1]}...${match[2]}`];
+      }
+      if ((match = /^repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)\/artifacts$/u.exec(pathPart))) {
+        return artifacts[match[1]] ?? { total_count: 0, artifacts: [] };
+      }
+      throw new Error(`unexpected resolver api call: ${endpoint}`);
+    },
+    async downloadArtifact({ runId, name, dir }) {
+      downloads.push({ runId, name });
+      await writeFile(path.join(dir, "release-metadata.txt"), `image=${images[runId]}\n`, "utf8");
+    },
+  };
+  const ctx = { gh, tokens: { data: "data-token", hub: "hub-token" } };
+  return { ctx, calls, downloads };
+}
+
+function treeEntry(filePath, content) {
+  return { path: filePath, type: "blob", sha: createHash("sha1").update(content).digest("hex") };
+}
+
+test("backend 이미지 해석: 같은 후보 커밋의 성공 producer가 있으면 기존 image_ref=sha-<후보> 경로를 쓴다", async () => {
+  const { ctx, calls, downloads } = resolverWorld({ exactRuns: [producerRun(41, RC_SHA)] });
+  const resolved = await resolveBackendImage(ctx, RC_SHA);
+  assert.deepEqual(resolved, { kind: "commit", imageRef: `sha-${RC_SHA}`, producerRunId: 41 });
+  assert.equal(downloads.length, 0);
+  assert.ok(calls[0].includes(`head_sha=${RC_SHA}`));
+});
+
+test("backend 이미지 해석: 데이터 후보 커밋은 backend 빌드 입력이 같은 조상 producer의 artifact digest를 backend_image로 고정한다", async () => {
+  const producerSha = "1".repeat(40);
+  const backendTree = [treeEntry("backend/src/App.java", "app"), treeEntry("contracts/api/openapi.yaml", "api")];
+  const artifact = (runId) => ({
+    id: 9, name: `easysubway-backend-release-${runId}`, expired: false, workflow_run: { id: runId },
+  });
+  const { ctx, calls, downloads } = resolverWorld({
+    exactRuns: [],
+    recentRuns: [producerRun(52, producerSha)],
+    compares: { [`${producerSha}...${RC_SHA}`]: { status: "ahead", base_commit: { sha: producerSha } } },
+    trees: { [producerSha]: backendTree, [RC_SHA]: [...backendTree, treeEntry("docs/notes.md", "ignore")] },
+    artifacts: { 52: { total_count: 1, artifacts: [artifact(52)] } },
+    images: { 52: PRODUCER_IMAGE("e") },
+  });
+  const resolved = await resolveBackendImage(ctx, RC_SHA);
+  assert.deepEqual(resolved, { kind: "digest", image: PRODUCER_IMAGE("e"), producerRunId: 52 });
+  assert.deepEqual(downloads, [{ runId: 52, name: "easysubway-backend-release-52" }]);
+  assert.ok(calls.some((call) => call.includes(`/compare/${producerSha}...${RC_SHA}`)));
+  assert.ok(calls.some((call) => call.includes(`/git/trees/${producerSha}?recursive=1`)));
+  assert.ok(calls.some((call) => call.includes(`/git/trees/${RC_SHA}?recursive=1`)));
+});
+
+test("backend 이미지 해석: backend 트리가 다르거나 조상이 아닌 producer는 건너뛰고, 맞는 조상이 없거나 응답이 불량하면 fail-closed다", async () => {
+  const newerSha = "2".repeat(40);
+  const olderSha = "3".repeat(40);
+  const rcTree = [treeEntry("backend/src/App.java", "current")];
+  const artifact = (runId) => ({ id: 9, name: `easysubway-backend-release-${runId}`, expired: false, workflow_run: { id: runId } });
+  const world = resolverWorld({
+    exactRuns: [],
+    recentRuns: [producerRun(61, newerSha), producerRun(62, olderSha)],
+    compares: {
+      [`${newerSha}...${RC_SHA}`]: { status: "ahead", base_commit: { sha: newerSha } },
+      [`${olderSha}...${RC_SHA}`]: { status: "ahead", base_commit: { sha: olderSha } },
+    },
+    trees: {
+      [RC_SHA]: rcTree,
+      [newerSha]: [treeEntry("backend/src/App.java", "changed")],
+      [olderSha]: rcTree,
+    },
+    artifacts: { 62: { total_count: 1, artifacts: [artifact(62)] } },
+    images: { 62: PRODUCER_IMAGE("7") },
+  });
+  assert.deepEqual(await resolveBackendImage(world.ctx, RC_SHA), { kind: "digest", image: PRODUCER_IMAGE("7"), producerRunId: 62 });
+  assert.ok(!world.calls.some((call) => call.includes("/actions/runs/61/artifacts")));
+
+  const diverged = resolverWorld({
+    exactRuns: [],
+    recentRuns: [producerRun(63, newerSha)],
+    compares: { [`${newerSha}...${RC_SHA}`]: { status: "diverged", base_commit: { sha: newerSha } } },
+  });
+  await rejectsWith(resolveBackendImage(diverged.ctx, RC_SHA), "BACKEND_IMAGE_UNAVAILABLE");
+
+  const noProducer = resolverWorld({ exactRuns: [], recentRuns: [] });
+  await rejectsWith(resolveBackendImage(noProducer.ctx, RC_SHA), "BACKEND_IMAGE_UNAVAILABLE");
+
+  const badCompare = resolverWorld({
+    exactRuns: [],
+    recentRuns: [producerRun(64, newerSha)],
+    compares: { [`${newerSha}...${RC_SHA}`]: { status: "ahead" } },
+  });
+  await rejectsWith(resolveBackendImage(badCompare.ctx, RC_SHA), "GITHUB_RESPONSE_INVALID");
+
+  const truncated = resolverWorld({
+    exactRuns: [],
+    recentRuns: [producerRun(65, newerSha)],
+    compares: { [`${newerSha}...${RC_SHA}`]: { status: "ahead", base_commit: { sha: newerSha } } },
+    trees: { [RC_SHA]: rcTree },
+    truncated: new Set([newerSha]),
+  });
+  await rejectsWith(resolveBackendImage(truncated.ctx, RC_SHA), "GITHUB_RESPONSE_INVALID");
+
+  const missingArtifact = resolverWorld({
+    exactRuns: [],
+    recentRuns: [producerRun(66, newerSha)],
+    compares: { [`${newerSha}...${RC_SHA}`]: { status: "ahead", base_commit: { sha: newerSha } } },
+    trees: { [RC_SHA]: rcTree, [newerSha]: rcTree },
+    artifacts: { 66: { total_count: 0, artifacts: [] } },
+  });
+  await rejectsWith(resolveBackendImage(missingArtifact.ctx, RC_SHA), "ARTIFACT_INVALID");
+
+  const ambiguousArtifact = resolverWorld({
+    exactRuns: [],
+    recentRuns: [producerRun(67, newerSha)],
+    compares: { [`${newerSha}...${RC_SHA}`]: { status: "ahead", base_commit: { sha: newerSha } } },
+    trees: { [RC_SHA]: rcTree, [newerSha]: rcTree },
+    artifacts: {
+      67: {
+        total_count: 2,
+        artifacts: [
+          { id: 1, name: "easysubway-backend-release-67", expired: false, workflow_run: { id: 67 } },
+          { id: 2, name: "easysubway-backend-release-extra", expired: false, workflow_run: { id: 67 } },
+        ],
+      },
+    },
+  });
+  await rejectsWith(resolveBackendImage(ambiguousArtifact.ctx, RC_SHA), "ARTIFACT_INVALID");
+});
+
+test("배포: 데이터 후보의 조상 producer digest가 있으면 backend_image로 고정해 dispatch하고 불량 digest는 거부한다", async () => {
+  const digestImage = PRODUCER_IMAGE("a");
+  const world = deployWorld();
+  const state = await deployStage(deployContext(world, {
+    resolveBackendImage: async () => ({ kind: "digest", image: digestImage, producerRunId: 52 }),
+  }), afterPublish());
+  assert.equal(world.dispatches.length, 1);
+  const [dispatched] = world.dispatches;
+  assert.deepEqual(dispatched.inputs, {
+    backend_image: digestImage,
+    route_bundle_descriptor_url: `${SERVER_ROUTE_BASE}/server-route-bundle-publication-descriptors/v2/${DESCRIPTOR_SHA}.json`,
+  });
+  assert.equal(state.deploy.backendImage.kind, "digest");
+
+  for (const bad of [null, {}, { kind: "digest", image: "ghcr.io/aquilaxk/easysubway-backend:main" }, { kind: "commit", imageRef: `sha-${"9".repeat(40)}` }]) {
+    const invalid = deployWorld();
+    await rejectsWith(deployStage(deployContext(invalid, { resolveBackendImage: async () => bad }), afterPublish()), "CHAIN_STATE_INVALID");
+    assert.equal(invalid.dispatches.length, 0);
+  }
+});
+
+test("GitOps 런타임 갱신: 배포 성공 뒤 gitops-runtime-refresh를 deploy_run_id로 dispatch하고 성공을 확인한다", async () => {
+  const world = deployWorld();
+  world.script(`${HUB}|gitops-runtime-refresh.yml`, () => ({}));
+  const deployed = await deployStage(deployContext(world), afterPublish());
+  const refreshed = await gitopsRefreshStage(world.context({}), deployed);
+  const refreshDispatch = world.dispatches.find((dispatch) => dispatch.workflow === "gitops-runtime-refresh.yml");
+  assert.ok(refreshDispatch, "GitOps refresh workflow was not dispatched");
+  assert.deepEqual(refreshDispatch.inputs, { deploy_run_id: String(deployed.deploy.runId) });
+  assert.equal(refreshDispatch.token, "hub-token");
+  assert.equal(refreshed.gitops.refreshed, true);
+  assert.ok(Number.isSafeInteger(refreshed.gitops.runId));
+
+  const failedWorld = deployWorld();
+  failedWorld.script(`${HUB}|gitops-runtime-refresh.yml`, () => ({ conclusion: "failure" }));
+  await rejectsWith(gitopsRefreshStage(failedWorld.context({}), deployed), "GITOPS_REFRESH_FAILED");
+
+  const missing = deployWorld();
+  missing.script(`${HUB}|gitops-runtime-refresh.yml`, () => ({}));
+  await rejectsWith(gitopsRefreshStage(missing.context({}), afterPublish()), "CHAIN_STATE_INVALID");
+  assert.equal(missing.dispatches.length, 0);
 });
 

@@ -83,6 +83,6 @@ test("every external GitHub Actions reference is pinned to a 40-hex commit", () 
       }
     }
   }
-  assert.equal(externalCount, 281, "external action reference count changed; verify the scanner covers every form");
-  assert.equal(localCount, 40, "local action reference count changed");
+  assert.equal(externalCount, 283, "external action reference count changed; verify the scanner covers every form");
+  assert.equal(localCount, 41, "local action reference count changed");
 });

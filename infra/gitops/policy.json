@@ -36,6 +36,14 @@
       ]
     }
   },
+  "journeyRuntimeDescriptor": {
+    "policy": "auto-refreshed-public-configmap",
+    "configMap": "infra/gitops/base/journey-runtime-configmap.yaml",
+    "backendPatch": "infra/gitops/base/patch-backend-journey-runtime.yaml",
+    "refreshWorkflow": ".github/workflows/gitops-runtime-refresh.yml",
+    "refreshProcedure": "A successful Home Server Deploy run uploads the verified public Journey V3 runtime artifact; gitops-runtime-refresh.yml updates the ConfigMap, backend image digest, and rollout hash annotation in one commit. The ConfigMap env overrides backend-env's static baked startup descriptor via configMapKeyRef.",
+    "manualFallback": "Run GitOps Runtime Refresh with deploy_run_id from a successful Home Server Deploy run instead of hand-editing sops descriptor values."
+  },
   "secretManagement": {
     "policy": "age-encrypted-manifests-only-no-plaintext-in-git",
     "creationRules": "infra/gitops/.sops.yaml",

@@ -15,6 +15,9 @@ export const GUARD_TESTS = Object.freeze([
   "tools/ci/decide-nationwide-candidate-refresh.test.mjs",
   "tools/ci/nationwide-candidate-refresh-workflow.test.mjs",
   "tools/ci/datapack-release-workflow.test.mjs",
+  "tools/ci/datapack-release-chain.test.mjs",
+  "tools/ci/refresh-gitops-journey-runtime.test.mjs",
+  "tools/ci/gitops-runtime-refresh-workflow.test.mjs",
 ]);
 const FRESHNESS_POLICY_PATH = "release/product-gates/datapack-freshness-sla.json";
 

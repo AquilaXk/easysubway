@@ -7,6 +7,9 @@ kind: Kustomization
 # remain owned by root bootstrap so the namespace-scoped reconciler never needs ClusterRole.
 resources:
   - ../../homeserver
+  # 발행 체인이 자동 갱신하는 공개 Journey V3 런타임(라우트 번들 디스크립터·릴리스 튜플·이미지 다이제스트).
+  # 자격증명은 sops Secret(backend-env)에만 두고, 이 ConfigMap 값이 backend-env의 같은 키를 덮어쓴다.
+  - journey-runtime-configmap.yaml
 
 components:
   - ../../loki
@@ -34,6 +37,9 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
         value: backend-env
+  # backend-env 정적 Secret의 baked descriptor를 공개 ConfigMap(journey-runtime)으로 덮어쓴다.
+  # 주석의 journey-runtime-sha256 해시가 바뀌면 Flux가 backend 파드를 새 값으로 롤링한다.
+  - path: patch-backend-journey-runtime.yaml
   - target:
       group: apps
       version: v1

@@ -205,6 +205,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/datapack-release-chain.mjs deploy --state "${RUNNER_TEMP}/chain-state.json"
+      # 배포가 검증한 공개 Journey V3 런타임(디스크립터·릴리스 튜플·이미지 다이제스트)을 GitOps 매니페스트에 자동 반영한다.
+      # 별도 workflow가 검증·커밋·push를 맡고, 이 단계는 그 run이 성공했는지만 확인한다.
+      - name: Refresh the GitOps journey runtime descriptor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/datapack-release-chain.mjs gitops-refresh --state "${RUNNER_TEMP}/chain-state.json"
       - name: Verify the public release
         id: verify
         run: node tools/ci/datapack-release-chain.mjs verify --state "${RUNNER_TEMP}/chain-state.json"
