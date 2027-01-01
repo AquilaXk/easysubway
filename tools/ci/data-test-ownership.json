@@ -686,6 +686,7 @@
     {"path":"tools/datapack/import-car-door-hints.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":7},
     {"path":"tools/datapack/import-transfer-baseline.test.mjs","semanticOwner":"data27","classes":["required-pr"],"durationMs":8},
     {"path":"tools/datapack/inject-production-callback-secrets.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":906},
+    {"path":"tools/datapack/inject-release-datapack-seed.test.mjs","semanticOwner":"data1084","classes":["required-pr"],"durationMs":100},
     {"path":"tools/datapack/inspect-itx-current-collection-evidence.test.mjs","semanticOwner":"data96","classes":["required-pr"],"durationMs":2959},
     {"path":"tools/datapack/itx-cheongchun-coverage-contract.test.mjs","semanticOwner":"data38","classes":["required-pr","deterministic-release"],"durationMs":79},
     {"path":"tools/datapack/itx-cheongchun-service-layer.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":1202},

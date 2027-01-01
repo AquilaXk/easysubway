@@ -9,6 +9,8 @@ class DataPackIndex {
     required this.sourceSnapshotSetHash,
     required this.schemaIdentity,
     required this.packs,
+    this.bundledReleaseSequence,
+    this.bundledManifestSha256,
   });
 
   factory DataPackIndex.fromJson(Map<String, Object?> json) {
@@ -34,6 +36,19 @@ class DataPackIndex {
     if (schemaIdentity != 'catalog-schema-v1') {
       throw const FormatException('Unsupported data pack schema identity.');
     }
+    final bundledReleaseSequence = _optionalPositiveInt(
+      json,
+      'bundledReleaseSequence',
+    );
+    final bundledManifestSha256 = _optionalSha256(
+      json,
+      'bundledManifestSha256',
+    );
+    if ((bundledReleaseSequence == null) != (bundledManifestSha256 == null)) {
+      throw const FormatException(
+        'Data pack index bundled seed identity must be complete.',
+      );
+    }
     return DataPackIndex(
       schemaVersion: schemaVersion,
       builtAt: _requiredUtcDateTime(json, 'builtAt'),
@@ -49,6 +64,8 @@ class DataPackIndex {
             return DataPackIndexEntry.fromJson(pack);
           })
           .toList(growable: false),
+      bundledReleaseSequence: bundledReleaseSequence,
+      bundledManifestSha256: bundledManifestSha256,
     );
   }
 
@@ -59,6 +76,11 @@ class DataPackIndex {
   final String sourceSnapshotSetHash;
   final String schemaIdentity;
   final List<DataPackIndexEntry> packs;
+  final int? bundledReleaseSequence;
+  final String? bundledManifestSha256;
+
+  bool get hasBundledSeedIdentity =>
+      bundledReleaseSequence != null && bundledManifestSha256 != null;
 }
 
 class DataPackIndexEntry {
@@ -115,6 +137,28 @@ String _requiredSha256(Map<String, Object?> json, String key) {
     throw FormatException('Invalid data pack index field: $key.');
   }
   return value;
+}
+
+int? _optionalPositiveInt(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null) {
+    return null;
+  }
+  if (value is int && value > 0) {
+    return value;
+  }
+  throw FormatException('Invalid data pack index field: $key.');
+}
+
+String? _optionalSha256(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null) {
+    return null;
+  }
+  if (value is String && isSha256Text(value)) {
+    return value;
+  }
+  throw FormatException('Invalid data pack index field: $key.');
 }
 
 DateTime _requiredUtcDateTime(Map<String, Object?> json, String key) {

@@ -41,6 +41,7 @@ class CatalogDatabaseOpener {
   int? _openedGeneration;
   String? _openedExpectedSha256;
   BundledDataPackFreshness? _openedBundledDataPackFreshness;
+  DataPackIndex? _openedBundledDataPackIndex;
   int _quickCheckCount = 0;
   int _sha256Count = 0;
 
@@ -50,6 +51,7 @@ class CatalogDatabaseOpener {
   int? get openedGeneration => _openedGeneration;
   BundledDataPackFreshness? get openedBundledDataPackFreshness =>
       _openedBundledDataPackFreshness;
+  DataPackIndex? get openedBundledDataPackIndex => _openedBundledDataPackIndex;
 
   @visibleForTesting
   int get debugQuickCheckCount => _quickCheckCount;
@@ -64,6 +66,7 @@ class CatalogDatabaseOpener {
     _openedGeneration = null;
     _openedExpectedSha256 = null;
     _openedBundledDataPackFreshness = null;
+    _openedBundledDataPackIndex = null;
     _quickCheckCount = 0;
     _sha256Count = 0;
     final installedDatabase = await _openInstalledCurrentDataPack();
@@ -141,6 +144,7 @@ class CatalogDatabaseOpener {
       datapackDirectory,
       index,
     );
+    _openedBundledDataPackIndex = index;
     _openedBundledDataPack = true;
     _openedArtifactIdentity = p.normalize(targetFile.absolute.path);
     return database;

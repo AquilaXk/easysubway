@@ -185,6 +185,17 @@ class AppBootstrap {
               bundledPackExpiresAt: catalogDatabaseOpener.openedBundledDataPack
                   ? bundledDataPackFreshness?.freshnessExpiresAt
                   : null,
+              bundledReleaseSequence:
+                  catalogDatabaseOpener.openedBundledDataPack
+                  ? catalogDatabaseOpener
+                        .openedBundledDataPackIndex
+                        ?.bundledReleaseSequence
+                  : null,
+              bundledManifestSha256: catalogDatabaseOpener.openedBundledDataPack
+                  ? catalogDatabaseOpener
+                        .openedBundledDataPackIndex
+                        ?.bundledManifestSha256
+                  : null,
               onCurrentPointerActivated: (pointer) =>
                   hotSwapCatalogDatabaseHandle(
                     handle: catalogDatabaseHandle,
@@ -372,6 +383,8 @@ DataPackUpdater? _createDefaultDataPackUpdater({
   required UserDatabase userDatabase,
   AppEndpoints? endpoints,
   DateTime? bundledPackExpiresAt,
+  int? bundledReleaseSequence,
+  String? bundledManifestSha256,
   Future<void> Function(InstalledDataPackPointer pointer)?
   onCurrentPointerActivated,
 }) {
@@ -416,6 +429,8 @@ DataPackUpdater? _createDefaultDataPackUpdater({
       userDatabase: userDatabase,
     ),
     bundledPackExpiresAt: bundledPackExpiresAt,
+    bundledReleaseSequence: bundledReleaseSequence,
+    bundledManifestSha256: bundledManifestSha256,
     networkConditionSource: ConnectivityNetworkConditionSource(),
     onCurrentPointerActivated: onCurrentPointerActivated,
   );

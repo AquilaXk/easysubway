@@ -141,6 +141,23 @@ export function validateDatapackIndex(index, valuePath, errors) {
       errors.push(`${valuePath}: ${field}은 유효한 UTC 시각이어야 한다`);
     }
   }
+  const hasBundledReleaseSequence = index.bundledReleaseSequence !== undefined;
+  const hasBundledManifestSha256 = index.bundledManifestSha256 !== undefined;
+  if (hasBundledReleaseSequence !== hasBundledManifestSha256) {
+    errors.push(`${valuePath}: bundledReleaseSequence와 bundledManifestSha256은 함께 있어야 한다`);
+  }
+  if (
+    hasBundledReleaseSequence &&
+    (!Number.isSafeInteger(index.bundledReleaseSequence) || index.bundledReleaseSequence < 1)
+  ) {
+    errors.push(`${valuePath}: bundledReleaseSequence는 양의 정수여야 한다`);
+  }
+  if (
+    hasBundledManifestSha256 &&
+    !/^[0-9a-f]{64}$/.test(String(index.bundledManifestSha256))
+  ) {
+    errors.push(`${valuePath}: bundledManifestSha256은 64자 소문자 sha256이어야 한다`);
+  }
 }
 
 export function validateDatapackManifest(manifest, valuePath, errors) {

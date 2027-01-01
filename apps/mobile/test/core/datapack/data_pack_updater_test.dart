@@ -11,6 +11,7 @@ import 'package:easysubway_mobile/core/database/user/user_database.dart'
 import 'package:easysubway_mobile/core/datapack/canonical_json.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_client.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_installer.dart';
+import 'package:easysubway_mobile/core/datapack/data_pack_manifest.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_update_state.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_updater.dart';
 import 'package:easysubway_mobile/core/datapack/emergency_override_repository.dart';
@@ -3092,6 +3093,335 @@ void main() {
       updater.checkForUpdates(),
       throwsA(isA<DataPackClientException>()),
     );
+  });
+
+  test('번들 시드와 같은 매니페스트는 팩을 다시 내려받지 않고 수락 상태만 기록한다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-datapack-seed-match-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final sqliteBytes = await _validCatalogSqliteBytes(directory);
+    final compressedBytes = gzip.encode(sqliteBytes);
+    final manifestJson = _signedV2PackManifest(
+      sequence: 114,
+      version: '18',
+      compressedBytes: compressedBytes,
+      sqliteBytes: sqliteBytes,
+    );
+    final parsed = DataPackManifest.fromJson(manifestJson);
+    var packHits = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      if (request.uri.path == '/datapacks/catalog/current.json') {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(manifestJson));
+      } else {
+        packHits += 1;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..add(compressedBytes);
+      }
+      await request.response.close();
+    });
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => DateTime.utc(2026, 7, 26, 10),
+    );
+    final installer = DataPackInstaller(
+      catalogDirectory: Directory('${directory.path}/catalog'),
+      userDatabase: userDatabase,
+    );
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+        ),
+        stateRepository: stateRepository,
+      ),
+      installer: installer,
+      bundledReleaseSequence: parsed.releaseSequence,
+      bundledManifestSha256: parsed.manifestHash,
+    );
+    addTearDown(() => updater.close(force: true));
+
+    final results = await updater.checkForUpdates();
+
+    expect(results, isEmpty);
+    expect(packHits, 0);
+    expect(await installer.readCurrentPointer(), isNull);
+    expect(
+      (await stateRepository.readAcceptedManifestState(
+        'production',
+      ))?.releaseSequence,
+      114,
+    );
+    expect(
+      (await stateRepository.readManifestCache())?.expiresAt,
+      DateTime.utc(2099),
+    );
+  });
+
+  test('원격 매니페스트가 번들 시드보다 새로우면 팩을 내려받아 설치한다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-datapack-seed-newer-remote-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final sqliteBytes = await _validCatalogSqliteBytes(directory);
+    final compressedBytes = gzip.encode(sqliteBytes);
+    final manifestJson = _signedV2PackManifest(
+      sequence: 114,
+      version: '18',
+      compressedBytes: compressedBytes,
+      sqliteBytes: sqliteBytes,
+    );
+    var packHits = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      if (request.uri.path == '/datapacks/catalog/current.json') {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(manifestJson));
+      } else {
+        packHits += 1;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..add(compressedBytes);
+      }
+      await request.response.close();
+    });
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => DateTime.utc(2026, 7, 26, 10),
+    );
+    final installer = DataPackInstaller(
+      catalogDirectory: Directory('${directory.path}/catalog'),
+      userDatabase: userDatabase,
+    );
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+        ),
+        stateRepository: stateRepository,
+      ),
+      installer: installer,
+      bundledReleaseSequence: 113,
+      bundledManifestSha256: 'a' * 64,
+    );
+    addTearDown(() => updater.close(force: true));
+
+    final results = await updater.checkForUpdates();
+
+    expect(results.single.status, DataPackInstallStatus.installed);
+    expect(packHits, 1);
+    expect((await installer.readCurrentPointer())?.version, '18');
+  });
+
+  test('원격 매니페스트 순번이 번들 시드보다 낮으면 다운로드하지 않는다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-datapack-seed-newer-seed-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final sqliteBytes = await _validCatalogSqliteBytes(directory);
+    final compressedBytes = gzip.encode(sqliteBytes);
+    final manifestJson = _signedV2PackManifest(
+      sequence: 114,
+      version: '18',
+      compressedBytes: compressedBytes,
+      sqliteBytes: sqliteBytes,
+    );
+    var packHits = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      if (request.uri.path == '/datapacks/catalog/current.json') {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(manifestJson));
+      } else {
+        packHits += 1;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..add(compressedBytes);
+      }
+      await request.response.close();
+    });
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => DateTime.utc(2026, 7, 26, 10),
+    );
+    final installer = DataPackInstaller(
+      catalogDirectory: Directory('${directory.path}/catalog'),
+      userDatabase: userDatabase,
+    );
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+        ),
+        stateRepository: stateRepository,
+      ),
+      installer: installer,
+      bundledReleaseSequence: 115,
+      bundledManifestSha256: 'a' * 64,
+    );
+    addTearDown(() => updater.close(force: true));
+
+    final results = await updater.checkForUpdates();
+
+    expect(results, isEmpty);
+    expect(packHits, 0);
+    expect(await installer.readCurrentPointer(), isNull);
+    expect(
+      await stateRepository.readAcceptedManifestState('production'),
+      isNull,
+    );
+    expect(await stateRepository.readManifestCache(), isNull);
+  });
+
+  test('시드와 순번이 같아도 매니페스트 해시가 다르면 일반 설치 경로를 탄다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-datapack-seed-hash-mismatch-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final sqliteBytes = await _validCatalogSqliteBytes(directory);
+    final compressedBytes = gzip.encode(sqliteBytes);
+    final manifestJson = _signedV2PackManifest(
+      sequence: 114,
+      version: '18',
+      compressedBytes: compressedBytes,
+      sqliteBytes: sqliteBytes,
+    );
+    var packHits = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      if (request.uri.path == '/datapacks/catalog/current.json') {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(manifestJson));
+      } else {
+        packHits += 1;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..add(compressedBytes);
+      }
+      await request.response.close();
+    });
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => DateTime.utc(2026, 7, 26, 10),
+    );
+    final installer = DataPackInstaller(
+      catalogDirectory: Directory('${directory.path}/catalog'),
+      userDatabase: userDatabase,
+    );
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+        ),
+        stateRepository: stateRepository,
+      ),
+      installer: installer,
+      bundledReleaseSequence: 114,
+      bundledManifestSha256: 'a' * 64,
+    );
+    addTearDown(() => updater.close(force: true));
+
+    final results = await updater.checkForUpdates();
+
+    expect(results.single.status, DataPackInstallStatus.installed);
+    expect(packHits, 1);
+    expect((await installer.readCurrentPointer())?.version, '18');
+  });
+
+  test('이미 설치된 current pointer가 있으면 번들 시드 일치로 건너뛰지 않는다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-datapack-seed-installed-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final catalogDirectory = Directory('${directory.path}/catalog');
+    await catalogDirectory.create(recursive: true);
+    final oldPack = File('${catalogDirectory.path}/nationwide-v17.sqlite');
+    await oldPack.writeAsString('old pack');
+    await File('${catalogDirectory.path}/current.json').writeAsString(
+      jsonEncode({
+        'id': 'nationwide',
+        'version': '17',
+        'path': oldPack.path,
+        'sha256': 'old-sha',
+      }),
+    );
+    final sqliteBytes = await _validCatalogSqliteBytes(directory);
+    final compressedBytes = gzip.encode(sqliteBytes);
+    final manifestJson = _signedV2PackManifest(
+      sequence: 114,
+      version: '18',
+      compressedBytes: compressedBytes,
+      sqliteBytes: sqliteBytes,
+    );
+    final parsed = DataPackManifest.fromJson(manifestJson);
+    var packHits = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      if (request.uri.path == '/datapacks/catalog/current.json') {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(manifestJson));
+      } else {
+        packHits += 1;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..add(compressedBytes);
+      }
+      await request.response.close();
+    });
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => DateTime.utc(2026, 7, 26, 10),
+    );
+    final installer = DataPackInstaller(
+      catalogDirectory: catalogDirectory,
+      userDatabase: userDatabase,
+    );
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+        ),
+        stateRepository: stateRepository,
+      ),
+      installer: installer,
+      bundledReleaseSequence: parsed.releaseSequence,
+      bundledManifestSha256: parsed.manifestHash,
+    );
+    addTearDown(() => updater.close(force: true));
+
+    final results = await updater.checkForUpdates();
+
+    expect(results.single.status, DataPackInstallStatus.installed);
+    expect(packHits, 1);
+    expect((await installer.readCurrentPointer())?.version, '18');
   });
 }
 

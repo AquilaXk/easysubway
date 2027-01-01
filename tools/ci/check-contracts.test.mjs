@@ -3070,6 +3070,30 @@ test("번들 datapack index는 실재하지 않는 UTC 시각을 거부한다", 
   ]);
 });
 
+test("번들 datapack index 시드 정체성은 두 필드가 함께 있고 값이 유효해야 한다", () => {
+  const schema = loadJson("contracts/datapack/datapack-index.schema.json");
+  const base = loadJson("apps/mobile/assets/datapacks/index.json");
+
+  const valid = { ...base, bundledReleaseSequence: 114, bundledManifestSha256: "a".repeat(64) };
+  assert.deepEqual(validateSchema(schema, valid).errors, []);
+  assert.deepEqual((() => {
+    const errors = [];
+    validateDatapackIndex(valid, "index.json", errors);
+    return errors;
+  })(), []);
+
+  for (const invalid of [
+    { ...base, bundledReleaseSequence: 114 },
+    { ...base, bundledManifestSha256: "a".repeat(64) },
+    { ...base, bundledReleaseSequence: 0, bundledManifestSha256: "a".repeat(64) },
+    { ...base, bundledReleaseSequence: 114, bundledManifestSha256: "not-a-sha256" },
+  ]) {
+    const errors = [];
+    validateDatapackIndex(invalid, "index.json", errors);
+    assert.ok(errors.length > 0);
+  }
+});
+
 test("번들 datapack index semantic 검증은 비객체 입력에서 schema 오류를 가리지 않는다", () => {
   const directory = mkdtempSync(join(tmpdir(), "datapack-index-invalid-"));
   for (const [name, invalid] of [["null", null], ["array", []], ["string", "invalid"]]) {

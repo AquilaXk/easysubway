@@ -35,6 +35,8 @@ class DataPackUpdater {
     ),
     this.policy = DataPackUpdatePolicyDefaults.policy,
     this.bundledPackExpiresAt,
+    this.bundledReleaseSequence,
+    this.bundledManifestSha256,
     this.isReleaseMode = kReleaseMode,
     this.downloadTimeout = _dataPackDownloadTimeout,
     this.streamIdleTimeout = _dataPackStreamIdleTimeout,
@@ -56,6 +58,8 @@ class DataPackUpdater {
   final NetworkConditionSource networkConditionSource;
   final DataPackUpdatePolicy policy;
   final DateTime? bundledPackExpiresAt;
+  final int? bundledReleaseSequence;
+  final String? bundledManifestSha256;
   final bool isReleaseMode;
   final Duration downloadTimeout;
   final Duration streamIdleTimeout;
@@ -129,6 +133,27 @@ class DataPackUpdater {
     if (manifest == null) {
       return const [];
     }
+    final preUpdateCurrentPointer = await _readCurrentPointerSafely();
+    final seedDecision = _bundledSeedDecision(manifest);
+    if (seedDecision != null && preUpdateCurrentPointer == null) {
+      developer.log(
+        'seedSync=$seedDecision '
+        'seed=${bundledReleaseSequence ?? 0} '
+        'manifest=${manifest.releaseSequence ?? 0}',
+        name: 'DataPackUpdater',
+      );
+      if (seedDecision == _BundledSeedDecision.matchesSeed) {
+        await client.saveManifestCache(manifestResult);
+      }
+      await client.stateRepository.savePolicyState(
+        policyState.copyWith(
+          clearBackoff: true,
+          clearPendingConsent: true,
+          clearLastFailure: true,
+        ),
+      );
+      return const [];
+    }
 
     // rollout 버킷 판정 — salt + seed → sha256 → bucket % 100
     final rollout = manifest.rollout;
@@ -144,7 +169,6 @@ class DataPackUpdater {
         : 'heldOut';
     developer.log('rolloutDecision=$rolloutDecision', name: 'DataPackUpdater');
 
-    final preUpdateCurrentPointer = await _readCurrentPointerSafely();
     final override = manifest.emergencyOverride;
     final protectedVersionsByPackId = <String, Set<String>>{};
     if (preUpdateCurrentPointer != null) {
@@ -355,6 +379,29 @@ class DataPackUpdater {
     } on Object {
       return null;
     }
+  }
+
+  _BundledSeedDecision? _bundledSeedDecision(DataPackManifest manifest) {
+    final seedSequence = bundledReleaseSequence;
+    final seedManifestSha256 = bundledManifestSha256;
+    if (seedSequence == null || seedManifestSha256 == null) {
+      return null;
+    }
+    if (!manifest.hasReplayProtection) {
+      return null;
+    }
+    final sequence = manifest.releaseSequence;
+    final hash = manifest.manifestHash;
+    if (sequence == null || hash == null) {
+      return null;
+    }
+    if (sequence == seedSequence && hash == seedManifestSha256) {
+      return _BundledSeedDecision.matchesSeed;
+    }
+    if (sequence < seedSequence) {
+      return _BundledSeedDecision.seedNewer;
+    }
+    return null;
   }
 
   List<DataPackManifestEntry> _packsToInstall(
@@ -782,6 +829,8 @@ class DataPackUpdater {
 }
 
 enum UpdateTrigger { appStart, foregroundResume, userConsent }
+
+enum _BundledSeedDecision { matchesSeed, seedNewer }
 
 Future<void> _closeSinkQuietly(IOSink sink) async {
   try {
