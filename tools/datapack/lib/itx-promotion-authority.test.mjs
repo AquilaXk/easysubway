@@ -1041,11 +1041,40 @@ test("주요역 가드 위반 후보를 PASS 영수증으로 위조해도 verify
   }
 });
 
+async function committedGateReference(artifactId) {
+  const receiptPath = itxPromotionReceiptPath(artifactId);
+  const receiptBytes = await readFile(path.join(repositoryRoot, receiptPath));
+  const receipt = JSON.parse(receiptBytes);
+  assert.equal(receipt.candidate.artifactId, artifactId);
+  const completenessEvidencePath = `tools/datapack/sources/${artifactId}-completeness-evidence.json`;
+  const completenessEvidenceSha256 = sha256(await readFile(path.join(repositoryRoot, completenessEvidencePath)));
+  return {
+    status: "ADMITTED",
+    admissionEligible: true,
+    artifactId,
+    artifactPath: `tools/datapack/sources/${artifactId}.json`,
+    sha256: receipt.candidate.sha256,
+    completenessEvidencePath,
+    completenessEvidenceSha256,
+    schemaVersion: 1,
+    freshUntil: receipt.candidate.freshUntil,
+    policyVersion: "itx-snapshot-anomaly-v1",
+    promotion: {
+      mode: ITX_PROMOTION_MODE_GATE_PASSED,
+      previousArtifactPath: `tools/datapack/sources/${receipt.previous.artifactId}.json`,
+      previousArtifactSha256: receipt.previous.sha256,
+      baselineArtifactPath: `tools/datapack/sources/${receipt.baseline.artifactId}.json`,
+      baselineArtifactSha256: receipt.baseline.sha256,
+      gatedArtifactSha256: receipt.candidate.sha256,
+      gate: { policyId: receipt.policyId, receiptPath, receiptSha256: sha256(receiptBytes) },
+    },
+  };
+}
+
 test("리스크3: 컷오버 이전 이력 영수증(MAJOR_STOP_INTEGRITY 미기록)은 후보 재계산 PASS 시 호환하고, 오염 후보·컷오버 이후 누락·버전 불일치·부분 기록은 거부한다", async () => {
   // 1. 실제 커밋된 이력 영수증(20261217193012194)이 재검증을 통과한다.
-  const contract = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
-  assert.equal(contract.sourceTimetableArtifact.artifactId, "itx-cheongchun-source-timetable-20261217193012194");
-  const realReceipt = verifyItxGatePromotion({ reference: contract.sourceTimetableArtifact, repositoryRoot });
+  const historicalReference = await committedGateReference("itx-cheongchun-source-timetable-20261217193012194");
+  const realReceipt = verifyItxGatePromotion({ reference: historicalReference, repositoryRoot });
   assert.equal(realReceipt.status, "PASS");
   assert.equal(Object.hasOwn(realReceipt, "majorStopGuardPolicyVersion"), false);
   assert.equal(realReceipt.checks.some(({ id }) => id === ITX_MAJOR_STOP_GUARD_CHECK_ID), false);
@@ -1151,9 +1180,7 @@ test("리스크3: 컷오버 이전 이력 영수증(MAJOR_STOP_INTEGRITY 미기�
 test("리스크2: 정상 기준선(20261217193012194)의 무변동 다음 주 승격은 신규 게이트·원장 결속·재검증을 모두 통과한다", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "itx-unchanged-rebind-gate-"));
   try {
-    const contract = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
-    const prevRef = contract.sourceTimetableArtifact;
-    assert.equal(prevRef.artifactId, "itx-cheongchun-source-timetable-20261217193012194");
+    const prevRef = await committedGateReference("itx-cheongchun-source-timetable-20261217193012194");
 
     const sourceDir = path.join(dir, "tools/datapack/sources");
     await mkdir(sourceDir, { recursive: true });
@@ -1330,9 +1357,17 @@ test("C1 한시 신선도 유예·격리 정책: 격리 기준선·유예 창에
 
   // 5. 2026-12-27 09:00 KST 재확인 시점에도 decideItxCurrentPromotion은 자연 만료 기준으로 COLLECT를 반환해 재수집을 막지 않는다.
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
+  const isolatedContract = {
+    ...contract,
+    sourceTimetableArtifact: {
+      ...contract.sourceTimetableArtifact,
+      status: "ADMITTED",
+      freshUntil: isolation.isolatedSourceFreshUntil,
+    },
+  };
   const decision = decideItxCurrentPromotion({
     now: new Date("2026-12-27T09:00:00+09:00"),
-    contract,
+    contract: isolatedContract,
     pullRequests: [],
     branches: [],
     repository: "AquilaXk/easysubway",

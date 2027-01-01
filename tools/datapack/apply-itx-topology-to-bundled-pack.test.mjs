@@ -1478,39 +1478,125 @@ test("reversed down direction, missing U/D, incomplete stops, disconnected compo
 });
 
 test("C1 격리 기준선(20261217193012194)은 한시 유예 창 안에서 current 검증을 통과하고 유예 종료 시각에는 fail-closed로 만료된다", async () => {
-  const immutableDigest = await readImmutableItxRideEdgeSetSha256(root);
-  const duringGrace = await readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-26T01:30:00.000Z") });
-  const atRecheck = await readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-27T00:00:00.000Z") });
-  assert.equal(duringGrace, immutableDigest);
-  assert.equal(atRecheck, immutableDigest);
-  await assert.rejects(
-    readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-27T15:00:00.000Z") }),
-    /ITX topology source artifact is expired/u,
-  );
-  await assert.rejects(
-    readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
-    /ITX topology source artifact is expired/u,
-  );
-  // 후보 파이프라인은 승인된 격리 기준선을 벽시계 만료와 무관하게 immutable digest로 재사용한다.
-  assert.equal(
-    await readCandidateItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-31T01:30:00.000Z") }),
-    immutableDigest,
-  );
-  await assert.rejects(
-    readCandidateItxRideEdgeSetSha256(root, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
-    /ITX topology source artifact is expired/u,
-  );
-  // RC --check 게이트도 격리 기준선만 immutable 정합 검증으로 통과하고, 격리 시작 전·다른 만료는 계속 거부한다.
-  const checkAdmitted = await admittedItxSourceForCheck(
-    path.join(root, "tools/datapack/itx-cheongchun-coverage-contract.json"),
-    { repositoryRoot: root, buildNow: new Date("2026-12-31T01:30:00.000Z") },
-  );
-  assert.equal(checkAdmitted.source.artifactId, "itx-cheongchun-source-timetable-20261217193012194");
-  await assert.rejects(
-    admittedItxSourceForCheck(path.join(root, "tools/datapack/itx-cheongchun-coverage-contract.json"), {
-      repositoryRoot: root,
-      buildNow: new Date("2026-12-20T15:00:00.000Z"),
-    }),
-    /ITX topology source artifact is expired/u,
-  );
+  const artifactId = "itx-cheongchun-source-timetable-20261217193012194";
+  const dir = await mkdtemp(path.join(os.tmpdir(), "itx-isolated-baseline-"));
+  try {
+    const receiptRelativePath = `tools/datapack/sources/${artifactId}-promotion-gate.json`;
+    const receiptBytes = await readFile(path.join(root, receiptRelativePath));
+    const receipt = JSON.parse(receiptBytes);
+    assert.equal(receipt.candidate.artifactId, artifactId);
+    const completenessRelativePath = `tools/datapack/sources/${artifactId}-completeness-evidence.json`;
+    const completenessSha256 = sha256(await readFile(path.join(root, completenessRelativePath)));
+    const copy = async (relativePath) => {
+      await mkdir(path.dirname(path.join(dir, relativePath)), { recursive: true });
+      await writeFile(path.join(dir, relativePath), await readFile(path.join(root, relativePath)));
+    };
+    for (const relativePath of [
+      receiptRelativePath,
+      `tools/datapack/sources/${artifactId}.json`,
+      completenessRelativePath,
+      `tools/datapack/sources/${receipt.previous.artifactId}.json`,
+      `tools/datapack/sources/${receipt.baseline.artifactId}.json`,
+      "tools/datapack/itx-promotion-gate-policy.json",
+    ]) {
+      await copy(relativePath);
+    }
+    const itxSourceId = "itx-cheongchun-source-timetable";
+    const liveLedger = JSON.parse(await readFile(path.join(root, "tools/datapack/release/source-snapshots.json"), "utf8"));
+    const itxRows = liveLedger.filter(({ sourceId }) => sourceId === itxSourceId);
+    const targetIndex = itxRows.findIndex(({ snapshotId }) => snapshotId === artifactId);
+    assert.ok(targetIndex >= 0, "isolated baseline ledger row must exist");
+    const keptItx = new Set(itxRows.slice(0, targetIndex + 1).map(({ snapshotId }) => snapshotId));
+    const ledger = liveLedger.filter(({ sourceId, snapshotId }) => (
+      sourceId !== itxSourceId || keptItx.has(snapshotId)
+    ));
+    await mkdir(path.join(dir, "tools/datapack/release"), { recursive: true });
+    await writeFile(path.join(dir, "tools/datapack/release/source-snapshots.json"), `${JSON.stringify(ledger, null, 2)}\n`);
+    await mkdir(path.join(dir, "tools/datapack"), { recursive: true });
+    const gracePolicy = {
+      schemaVersion: 1,
+      artifactKind: "itx-freshness-grace-policy",
+      policyId: "itx-freshness-grace-v1",
+      activeIsolation: {
+        incidentId: "itx-tago-major-stop-omission-20261226",
+        decisionRef: "QA C1 approval 2026-12-26 09:59 KST",
+        reason: "격리 기준선 한시 유예 픽스처",
+        isolatedArtifactId: artifactId,
+        isolatedArtifactSha256: receipt.candidate.sha256,
+        isolatedSourceFreshUntil: "2026-12-21T00:00:00+09:00",
+        effectiveFrom: "2026-12-26T00:00:00+09:00",
+        graceUntil: "2026-12-28T00:00:00+09:00",
+        quarantinedArtifactIds: [
+          "itx-cheongchun-source-timetable-20261220184248623",
+          "itx-cheongchun-source-timetable-20261225181612172",
+        ],
+        recheckScheduledAt: "2026-12-27T09:00:00+09:00",
+        autoDeactivationRule: "격리 기준선 교체 시 자동 해제(픽스처)",
+        manualCleanupProcedure: "격리 기준선 정리(픽스처)",
+      },
+    };
+    await writeFile(path.join(dir, "tools/datapack/itx-freshness-grace-policy.json"), `${JSON.stringify(gracePolicy, null, 2)}\n`);
+    const contract = JSON.parse(await readFile(path.join(root, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8"));
+    contract.sourceTimetableArtifact = {
+      status: "ADMITTED",
+      admissionEligible: true,
+      artifactId,
+      artifactPath: `tools/datapack/sources/${artifactId}.json`,
+      sha256: receipt.candidate.sha256,
+      completenessEvidencePath: completenessRelativePath,
+      completenessEvidenceSha256: completenessSha256,
+      schemaVersion: 1,
+      freshUntil: receipt.candidate.freshUntil,
+      policyVersion: "itx-snapshot-anomaly-v1",
+      promotion: {
+        mode: "CURRENT_CANDIDATE_GATE_PASSED",
+        previousArtifactPath: `tools/datapack/sources/${receipt.previous.artifactId}.json`,
+        previousArtifactSha256: receipt.previous.sha256,
+        baselineArtifactPath: `tools/datapack/sources/${receipt.baseline.artifactId}.json`,
+        baselineArtifactSha256: receipt.baseline.sha256,
+        gatedArtifactSha256: receipt.candidate.sha256,
+        gate: { policyId: receipt.policyId, receiptPath: receiptRelativePath, receiptSha256: sha256(receiptBytes) },
+      },
+    };
+    const contractPath = path.join(dir, "tools/datapack/itx-cheongchun-coverage-contract.json");
+    await writeFile(contractPath, `${JSON.stringify(contract, null, 2)}\n`);
+
+    const immutableDigest = await readImmutableItxRideEdgeSetSha256(dir);
+    const duringGrace = await readAdmittedItxRideEdgeSetSha256(dir, { buildNow: new Date("2026-12-26T01:30:00.000Z") });
+    const atRecheck = await readAdmittedItxRideEdgeSetSha256(dir, { buildNow: new Date("2026-12-27T00:00:00.000Z") });
+    assert.equal(duringGrace, immutableDigest);
+    assert.equal(atRecheck, immutableDigest);
+    await assert.rejects(
+      readAdmittedItxRideEdgeSetSha256(dir, { buildNow: new Date("2026-12-27T15:00:00.000Z") }),
+      /ITX topology source artifact is expired/u,
+    );
+    await assert.rejects(
+      readAdmittedItxRideEdgeSetSha256(dir, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
+      /ITX topology source artifact is expired/u,
+    );
+    // 후보 파이프라인은 승인된 격리 기준선을 벽시계 만료와 무관하게 immutable digest로 재사용한다.
+    assert.equal(
+      await readCandidateItxRideEdgeSetSha256(dir, { buildNow: new Date("2026-12-31T01:30:00.000Z") }),
+      immutableDigest,
+    );
+    await assert.rejects(
+      readCandidateItxRideEdgeSetSha256(dir, { buildNow: new Date("2026-12-20T15:00:00.000Z") }),
+      /ITX topology source artifact is expired/u,
+    );
+    // RC --check 게이트도 격리 기준선만 immutable 정합 검증으로 통과하고, 격리 시작 전·다른 만료는 계속 거부한다.
+    const checkAdmitted = await admittedItxSourceForCheck(
+      contractPath,
+      { repositoryRoot: dir, buildNow: new Date("2026-12-31T01:30:00.000Z") },
+    );
+    assert.equal(checkAdmitted.source.artifactId, artifactId);
+    await assert.rejects(
+      admittedItxSourceForCheck(contractPath, {
+        repositoryRoot: dir,
+        buildNow: new Date("2026-12-20T15:00:00.000Z"),
+      }),
+      /ITX topology source artifact is expired/u,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
