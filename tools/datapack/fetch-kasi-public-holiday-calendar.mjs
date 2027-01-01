@@ -273,7 +273,7 @@ export const KASI_TRANSIENT_NETWORK_CATEGORIES = Object.freeze(new Set([
   "NETWORK_UNKNOWN",
 ]));
 export const KASI_TRANSIENT_HTTP_STATUSES = Object.freeze(new Set([429, 500, 502, 503, 504]));
-const KASI_TRANSIENT_PROVIDER_RESULT_CODE = /^KASI public holiday provider resultCode (?:01|02|04|05|99)$/u;
+const KASI_TRANSIENT_PROVIDER_RESULT_CODE = /^KASI public holiday provider resultCode (?:01|02|04|05|23|99)$/u;
 
 /** KASI 공휴일 수집 실패가 같은 요청 재시도로 풀릴 수 있는 일시적 공급자·네트워크 장애인가. */
 export function isTransientKasiFailure(error) {
@@ -301,7 +301,7 @@ function readKasiMonthResponse({ response, raw, attemptCount }, { year, month })
     return { raw, xml, dates };
 }
 
-// data.go.kr 공통 오류 envelope의 resultCode 중 일시 오류 코드(isTransientDataGoKrResultCode: 99·30 등)는 다시 요청한다. 쿼터(22)·권한(20)·기한(31) 등은 재시도하지 않는다.
+// data.go.kr 공통 오류 envelope의 resultCode 중 일시 오류 코드(isTransientDataGoKrResultCode: 99·30·23 등)는 다시 요청한다. 쿼터(22)·권한(20)·기한(31) 등은 재시도하지 않는다.
 function providerResultCodeOf(raw) {
   try {
     return scalar(singleElement(new TextDecoder("utf-8", { fatal: true }).decode(raw), "header"), "resultCode");

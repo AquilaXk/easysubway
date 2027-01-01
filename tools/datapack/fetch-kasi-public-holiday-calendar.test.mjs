@@ -605,14 +605,13 @@ test("KASI calendar는 connect timeout이 끝까지 이어지면 세 번째 시�
   assert.equal(calls, 3);
 });
 
-test("KASI calendar는 권한·형식 오류를 재시도하지 않는다(HTTP 401·403·501, resultCode 20·22·23·31, XML 형식)", async () => {
+test("KASI calendar는 권한·형식 오류를 재시도하지 않는다(HTTP 401·403·501, resultCode 20·22·31, XML 형식)", async () => {
   const envelope = (code) => new Response(`<response><header><resultCode>${code}</resultCode></header></response>`);
   const cases = [
     [async () => new Response("denied", { status: 401 }), /HTTP_401/],
     [async () => new Response("denied", { status: 403 }), /HTTP_403/],
     [async () => new Response("boom", { status: 501 }), /HTTP_501/],
     [async () => envelope("22"), /provider resultCode 22/],
-    [async () => envelope("23"), /provider resultCode 23/],
     [async () => envelope("20"), /provider resultCode 20/],
     [async () => envelope("31"), /provider resultCode 31/],
     [async () => new Response("not xml"), /response schema is invalid/],
@@ -879,6 +878,7 @@ test("KASI 일시 실패 분류는 네트워크·재시도 대상 HTTP·일시 r
   assert.equal(isTransientKasiFailure({ failureCategory: "KASI_HTTP", httpStatus: 429 }), true);
   assert.equal(isTransientKasiFailure({ failureCategory: "KASI_HTTP", httpStatus: 403 }), false);
   assert.equal(isTransientKasiFailure({ failureCategory: "KASI_SCHEMA", message: "KASI public holiday provider resultCode 99" }), true);
+  assert.equal(isTransientKasiFailure({ failureCategory: "KASI_SCHEMA", message: "KASI public holiday provider resultCode 23" }), true);
   assert.equal(isTransientKasiFailure({ failureCategory: "KASI_SCHEMA", message: "KASI public holiday response schema is invalid" }), false);
   assert.equal(isTransientKasiFailure({ code: "RETRY_AFTER_EXCEEDS_CAP" }), false);
   assert.equal(isTransientKasiFailure(null), false);
