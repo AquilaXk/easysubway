@@ -16,6 +16,16 @@ function shiftIsoDate(value, days) {
   return new Date(Date.UTC(year, month - 1, day) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
+// stopAugmentation 항목은 날짜 문자열이 위 shift 치환에 맞춰 바뀌므로, 보강 증거 해시도 원문 규칙(evidenceHash 제거 후 JSON 해시)으로 다시 계산한다.
+function refreshStopAugmentationEvidenceHashes(completeness) {
+  for (const day of completeness.serviceDays ?? []) {
+    const augmentation = day.timetable?.stopAugmentation;
+    if (!augmentation || typeof augmentation !== "object") continue;
+    const { evidenceHash: _previous, ...withoutEvidenceHash } = augmentation;
+    augmentation.evidenceHash = sha256(JSON.stringify(withoutEvidenceHash));
+  }
+}
+
 // 한 시나리오가 바꾼 정차역(이름)을 돌려주기 위한 값. 호출 간 공유하지 않도록 함수 안에서 선언한다.
 export async function synthesizeNextItxCollection({ repositoryRoot, outputDirectory, shiftDays = 7, observedAtOverride = null, topologyChange = null }) {
   if (shiftDays % 7 !== 0 || shiftDays <= 0) throw new Error("shiftDays must be a positive multiple of 7 to keep weekday identities");
@@ -46,6 +56,7 @@ export async function synthesizeNextItxCollection({ repositoryRoot, outputDirect
     // 운행역이 바뀐 수집은 자동 게이트가 막고(역·정차 순서 한도 0) 사람 승인 경로로만 승격된다.
     topologyChangeSummary = applyTopologyChange(next, topologyChange);
   }
+  refreshStopAugmentationEvidenceHashes(next);
   // 현재 승인 원천이 소유자 승인 개정(CHANGE_REVIEW_REQUIRED)이었더라도 다음 합성 수집의 diff·상태는 직전 원천 기준으로 다시 계산한다.
   const previousSource = JSON.parse(await readFile(path.join(repositoryRoot, reference.artifactPath), "utf8"));
   next.snapshotDiff = evaluateItxSnapshotAnomaly({ serviceDays: next.serviceDays, previousArtifact: previousSource });
