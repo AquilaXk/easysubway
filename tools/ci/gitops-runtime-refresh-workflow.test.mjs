@@ -53,7 +53,7 @@ test("행위자와 배포 run·artifact를 API 기록으로 검증하고 공개 
   assert.doesNotMatch(runBlock("Validate the dispatcher and the deployed runtime artifact"), /\$\{\{/u);
 });
 
-test("검증된 런타임을 적용한 뒤 허용한 세 GitOps 파일만 한 커밋으로 CAS push한다", () => {
+test("검증된 런타임을 적용한 뒤 허용한 두 GitOps 파일만 한 커밋으로 CAS push한다", () => {
   const apply = stepBody("Apply the deployed runtime to the GitOps manifests");
   const push = stepBody("Commit and push the GitOps runtime refresh");
   assert.match(apply, /node tools\/ci\/refresh-gitops-journey-runtime\.mjs --runtime-file "\$\{RUNTIME_FILE\}" --repo-root \./u);
@@ -63,11 +63,10 @@ test("검증된 런타임을 적용한 뒤 허용한 세 GitOps 파일만 한 �
   for (const relative of [
     "infra/gitops/base/journey-runtime-configmap.yaml",
     "infra/gitops/base/kustomization.yaml",
-    "infra/gitops/base/patch-backend-journey-runtime.yaml",
   ]) {
     assert.ok(push.includes(relative), relative);
   }
-  assert.match(push, /expected=\(\n\s+"infra\/gitops\/base\/journey-runtime-configmap\.yaml"\n\s+"infra\/gitops\/base\/kustomization\.yaml"\n\s+"infra\/gitops\/base\/patch-backend-journey-runtime\.yaml"\n\s+\)/u);
+  assert.match(push, /expected=\(\n\s+"infra\/gitops\/base\/journey-runtime-configmap\.yaml"\n\s+"infra\/gitops\/base\/kustomization\.yaml"\n\s+\)/u);
   assert.match(push, /GitOps runtime refresh changed an unsupported path/u);
   assert.match(push, /if \[\[ "\$\{#changed\[@\]\}" -eq 0 \]\]; then[\s\S]*?nothing to commit/u);
   assert.match(push, /git fetch --no-tags origin main/u);

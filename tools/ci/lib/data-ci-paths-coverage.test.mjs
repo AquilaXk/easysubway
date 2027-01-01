@@ -216,7 +216,7 @@ test('live repository .github/workflows/data-ci.yml paths cover all owned tests,
 
   assert.equal(result.ok, true, JSON.stringify(result.issues, null, 2));
   assert.deepEqual(result.pullRequestPaths, result.pushPaths);
-  assert.equal(result.pullRequestPaths.length, 16);
+  assert.equal(result.pullRequestPaths.length, 17);
   for (const rootPattern of EXPECTED_CONSOLIDATED_ROOT_PATTERNS) {
     assert.equal(
       result.pullRequestPaths.includes(rootPattern),

@@ -15,7 +15,6 @@ import { isMainModule } from "../lib/is-main-module.mjs";
 
 export const RUNTIME_ARTIFACT_KIND = "homeserver-journey-runtime-public";
 export const GITOPS_CONFIGMAP_PATH = "infra/gitops/base/journey-runtime-configmap.yaml";
-export const GITOPS_PATCH_PATH = "infra/gitops/base/patch-backend-journey-runtime.yaml";
 export const GITOPS_KUSTOMIZATION_PATH = "infra/gitops/base/kustomization.yaml";
 export const RUNTIME_KEYS = Object.freeze([
   "EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256",
@@ -38,7 +37,7 @@ const KEY_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const POSITIVE_DECIMAL = /^[1-9][0-9]{0,8}$/u;
 const HTTPS_URL = /^https:\/\/[^\s]+$/u;
 const MAX_DESCRIPTOR_BYTES = 1024 * 1024;
-const RUNTIME_HASH_ANNOTATION = /easysubway\.io\/journey-runtime-sha256: "[a-f0-9]{64}"/u;
+const RUNTIME_HASH_ANNOTATION = /(\n          easysubway\.io\/journey-runtime-sha256: )"[a-f0-9]{64}"/u;
 const BACKEND_IMAGE_DIGEST_LINE = /(  - name: __BACKEND_IMAGE__\n    newName: ghcr\.io\/aquilaxk\/easysubway-backend\n    digest: )sha256:[a-f0-9]{64}/u;
 
 function fail(code, detail = "") {
@@ -227,24 +226,22 @@ export function renderRuntimeConfigMap(keys) {
   return `${lines.join("\n")}\n`;
 }
 
-export function updateKustomization(text, { backendImageDigest }) {
+export function updateKustomization(text, { backendImageDigest, runtimeHash }) {
   if (!IMAGE_DIGEST.test(backendImageDigest ?? "")) fail("GITOPS_RUNTIME_INVALID", "backendImageDigest is invalid");
-  const matches = text.match(new RegExp(BACKEND_IMAGE_DIGEST_LINE.source, "gu")) ?? [];
-  if (matches.length !== 1) fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", "expected exactly one backend image digest pin");
-  return text.replace(BACKEND_IMAGE_DIGEST_LINE, `$1${backendImageDigest}`);
-}
-
-export function updateBackendRuntimePatch(text, { runtimeHash }) {
   if (!SHA256_HEX.test(runtimeHash ?? "")) fail("GITOPS_RUNTIME_INVALID", "runtimeHash is invalid");
-  const matches = text.match(new RegExp(RUNTIME_HASH_ANNOTATION.source, "gu")) ?? [];
-  if (matches.length !== 1) fail("GITOPS_PATCH_SHAPE_INVALID", "expected exactly one journey runtime hash annotation");
+  const digestMatches = text.match(new RegExp(BACKEND_IMAGE_DIGEST_LINE.source, "gu")) ?? [];
+  if (digestMatches.length !== 1) fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", "expected exactly one backend image digest pin");
+  const hashMatches = text.match(new RegExp(RUNTIME_HASH_ANNOTATION.source, "gu")) ?? [];
+  if (hashMatches.length !== 1) fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", "expected exactly one journey runtime hash annotation");
   for (const name of RUNTIME_KEYS) {
-    if (!text.includes(`key: ${name}`)) fail("GITOPS_PATCH_SHAPE_INVALID", `missing configMapKeyRef for ${name}`);
+    if (!text.includes(`key: ${name}`)) fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", `missing configMapKeyRef for ${name}`);
   }
-  return text.replace(RUNTIME_HASH_ANNOTATION, `easysubway.io/journey-runtime-sha256: "${runtimeHash}"`);
+  return text
+    .replace(BACKEND_IMAGE_DIGEST_LINE, `$1${backendImageDigest}`)
+    .replace(RUNTIME_HASH_ANNOTATION, `$1"${runtimeHash}"`);
 }
 
-/** 검증된 런타임 값으로 GitOps 세 파일을 갱신한다. 값이 같으면 파일을 다시 쓰지 않는다. */
+/** 검증된 런타임 값으로 GitOps ConfigMap과 kustomization(이미지 digest·롤아웃 해시·env 패치)을 갱신한다. */
 export async function writeGitopsRuntime({ repoRoot, runtime, now = new Date() } = {}) {
   const root = path.resolve(repoRoot ?? ".");
   const validated = validateRuntimePublic({ runtime, now });
@@ -252,11 +249,7 @@ export async function writeGitopsRuntime({ repoRoot, runtime, now = new Date() }
     [GITOPS_CONFIGMAP_PATH, renderRuntimeConfigMap(validated.keys)],
     [GITOPS_KUSTOMIZATION_PATH, updateKustomization(
       await readFile(path.join(root, GITOPS_KUSTOMIZATION_PATH), "utf8"),
-      { backendImageDigest: validated.backendImageDigest },
-    )],
-    [GITOPS_PATCH_PATH, updateBackendRuntimePatch(
-      await readFile(path.join(root, GITOPS_PATCH_PATH), "utf8"),
-      { runtimeHash: validated.runtimeHash },
+      { backendImageDigest: validated.backendImageDigest, runtimeHash: validated.runtimeHash },
     )],
   ];
   const changed = [];

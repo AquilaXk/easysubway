@@ -34,12 +34,101 @@ patches:
     patch: |-
       - op: remove
         path: /spec/template/metadata/annotations
+      - op: add
+        path: /spec/template/metadata/annotations
+        value:
+          easysubway.io/journey-runtime-sha256: "6844372769caf3337c92ade58f7c2d2eb9e25452f832910a9c44d724fb526fd5"
       - op: replace
         path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
         value: backend-env
-  # backend-env 정적 Secret의 baked descriptor를 공개 ConfigMap(journey-runtime)으로 덮어쓴다.
-  # 주석의 journey-runtime-sha256 해시가 바뀌면 Flux가 backend 파드를 새 값으로 롤링한다.
-  - path: patch-backend-journey-runtime.yaml
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_READINESS_DEPLOYMENT_REVISION
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_READINESS_DEPLOYMENT_REVISION
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_READINESS_JOURNEY_CONTRACT_SHA256
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_READINESS_JOURNEY_CONTRACT_SHA256
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_READINESS_RELEASE_TUPLE_SHA256
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_READINESS_RELEASE_TUPLE_SHA256
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ACTIVATION_REQUEST_IDENTITY
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ACTIVATION_REQUEST_IDENTITY
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_KEY_ID
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_KEY_ID
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_PUBLIC_KEY_PEM
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_PUBLIC_KEY_PEM
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_TRUSTED_RAW_DESCRIPTOR_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: journey-runtime
+              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_TRUSTED_RAW_DESCRIPTOR_BASE_URL
   - target:
       group: apps
       version: v1

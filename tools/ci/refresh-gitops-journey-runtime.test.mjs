@@ -10,12 +10,10 @@ import { fileURLToPath } from "node:url";
 import {
   GITOPS_CONFIGMAP_PATH,
   GITOPS_KUSTOMIZATION_PATH,
-  GITOPS_PATCH_PATH,
   RUNTIME_ARTIFACT_KIND,
   RUNTIME_KEYS,
   canonicalJson,
   renderRuntimeConfigMap,
-  updateBackendRuntimePatch,
   updateKustomization,
   validateRuntimePublic,
   writeGitopsRuntime,
@@ -131,35 +129,38 @@ test("ConfigMap 렌더링은 공개 키 11개를 정렬·따옴표 이스케이�
   assert.equal(rendered, renderRuntimeConfigMap(keys));
 });
 
-test("kustomization digest와 backend 런타임 패치 해시만 바꾸고 configMapKeyRef 11개는 유지한다", () => {
+test("kustomization은 backend 이미지 digest·롤아웃 해시 주석만 바꾸고 configMapKeyRef 11개를 유지한다", () => {
   const { keys } = makeRuntime();
   const runtimeHash = sha256(canonicalJson(keys));
-  const kustomization = updateKustomization(
-    "images:\n  - name: __BACKEND_IMAGE__\n    newName: ghcr.io/aquilaxk/easysubway-backend\n    digest: sha256:74a27c7be5583a68670836cb2990aa9a0499fd73fed4024927264b24719373e6\n",
-    { backendImageDigest: keys.EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST },
-  );
+  const template = `images:\n  - name: __BACKEND_IMAGE__\n    newName: ghcr.io/aquilaxk/easysubway-backend\n    digest: sha256:74a27c7be5583a68670836cb2990aa9a0499fd73fed4024927264b24719373e6\npatches:\n  - patch: |-\n      - op: add\n        path: /spec/template/metadata/annotations\n        value:\n          easysubway.io/journey-runtime-sha256: "${"0".repeat(64)}"\n${RUNTIME_KEYS.map((name) => `      - op: add\n        path: /spec/template/spec/containers/0/env/-\n        value:\n          name: ${name}\n          valueFrom:\n            configMapKeyRef:\n              name: journey-runtime\n              key: ${name}`).join("\n")}\n`;
+  const kustomization = updateKustomization(template, {
+    backendImageDigest: keys.EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST,
+    runtimeHash,
+  });
   assert.match(kustomization, /digest: sha256:c{64}/u);
-  assert.throws(() => updateKustomization("no digest pin here\n", { backendImageDigest: `sha256:${"c".repeat(64)}` }), /GITOPS_KUSTOMIZATION_SHAPE_INVALID/u);
-  const patch = updateBackendRuntimePatch(
-    `annotations:\n  easysubway.io/journey-runtime-sha256: "${"0".repeat(64)}"\nenv:\n${RUNTIME_KEYS.map((name) => `  - name: ${name}\n    valueFrom:\n      configMapKeyRef:\n        name: journey-runtime\n        key: ${name}`).join("\n")}\n`,
-    { runtimeHash },
-  );
-  assert.match(patch, new RegExp(`easysubway\\.io/journey-runtime-sha256: "${runtimeHash}"`, "u"));
-  for (const name of RUNTIME_KEYS) assert.ok(patch.includes(`key: ${name}`), name);
+  assert.match(kustomization, new RegExp(`easysubway\\.io/journey-runtime-sha256: "${runtimeHash}"`, "u"));
+  for (const name of RUNTIME_KEYS) assert.ok(kustomization.includes(`key: ${name}`), name);
   assert.throws(
-    () => updateBackendRuntimePatch('easysubway.io/journey-runtime-sha256: "0".repeat(64)\n', { runtimeHash }),
-    /GITOPS_PATCH_SHAPE_INVALID/u,
+    () => updateKustomization("no digest pin here\n", { backendImageDigest: `sha256:${"c".repeat(64)}`, runtimeHash }),
+    /GITOPS_KUSTOMIZATION_SHAPE_INVALID/u,
+  );
+  assert.throws(
+    () => updateKustomization(template.replace(`key: ${RUNTIME_KEYS[0]}`, "key: MISSING"), {
+      backendImageDigest: `sha256:${"c".repeat(64)}`,
+      runtimeHash,
+    }),
+    /GITOPS_KUSTOMIZATION_SHAPE_INVALID/u,
   );
 });
 
 async function copyGitopsFiles(dir) {
-  for (const relative of [GITOPS_CONFIGMAP_PATH, GITOPS_KUSTOMIZATION_PATH, GITOPS_PATCH_PATH]) {
+  for (const relative of [GITOPS_CONFIGMAP_PATH, GITOPS_KUSTOMIZATION_PATH]) {
     await mkdir(path.dirname(path.join(dir, relative)), { recursive: true });
     await cp(path.join(repoRoot, relative), path.join(dir, relative));
   }
 }
 
-test("writeGitopsRuntime은 세 파일을 갱신하고 같은 입력의 재실행은 변경 없음으로 끝난다", async () => {
+test("writeGitopsRuntime은 ConfigMap과 kustomization을 갱신하고 같은 입력의 재실행은 변경 없음으로 끝난다", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "gitops-runtime-"));
   try {
     await copyGitopsFiles(dir);
@@ -167,14 +168,13 @@ test("writeGitopsRuntime은 세 파일을 갱신하고 같은 입력의 재실�
     const first = await writeGitopsRuntime({ repoRoot: dir, runtime, now: NOW });
     assert.deepEqual(
       [...first.changedPaths].sort(),
-      [GITOPS_CONFIGMAP_PATH, GITOPS_KUSTOMIZATION_PATH, GITOPS_PATCH_PATH].sort(),
+      [GITOPS_CONFIGMAP_PATH, GITOPS_KUSTOMIZATION_PATH].sort(),
     );
     const configMap = await readFile(path.join(dir, GITOPS_CONFIGMAP_PATH), "utf8");
     assert.equal(configMap, renderRuntimeConfigMap(runtime.keys));
     const kustomization = await readFile(path.join(dir, GITOPS_KUSTOMIZATION_PATH), "utf8");
     assert.match(kustomization, new RegExp(`digest: ${runtime.keys.EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST}`, "u"));
-    const patch = await readFile(path.join(dir, GITOPS_PATCH_PATH), "utf8");
-    assert.match(patch, new RegExp(`journey-runtime-sha256: "${first.runtimeHash}"`, "u"));
+    assert.match(kustomization, new RegExp(`journey-runtime-sha256: "${first.runtimeHash}"`, "u"));
     const second = await writeGitopsRuntime({ repoRoot: dir, runtime, now: NOW });
     assert.deepEqual(second.changedPaths, []);
   } finally {
@@ -198,7 +198,7 @@ test("CLI는 검증된 artifact 파일로 GitOps를 갱신하고 잘못된 입�
     const summary = JSON.parse(ok.stdout);
     assert.equal(summary.artifactKind, "gitops-journey-runtime-refresh");
     assert.equal(summary.releaseSequence, 257);
-    assert.equal(summary.changedPaths.length, 3);
+    assert.equal(summary.changedPaths.length, 2);
 
     const expired = structuredClone(makeRuntime().runtime);
     expired.freshUntil = "2027-01-01T00:00:00.000Z";

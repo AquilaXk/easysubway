@@ -90,7 +90,6 @@ jobs:
           expected=(
             "infra/gitops/base/journey-runtime-configmap.yaml"
             "infra/gitops/base/kustomization.yaml"
-            "infra/gitops/base/patch-backend-journey-runtime.yaml"
           )
           changed=()
           while IFS= read -r line; do

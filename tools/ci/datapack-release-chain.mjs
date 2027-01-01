@@ -38,17 +38,8 @@ const MAX_HUB_ATTEMPTS = 3;
 const HOMESERVER_DEPLOY_WORKFLOW = "homeserver-deploy.yml";
 const GITOPS_REFRESH_WORKFLOW = "gitops-runtime-refresh.yml";
 const BACKEND_PRODUCER_WORKFLOW = "backend-release-artifacts.yml";
+const BACKEND_PRODUCER_WORKFLOW_PATH = `.github/workflows/${BACKEND_PRODUCER_WORKFLOW}`;
 const BACKEND_IMAGE_PATTERN = /^ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64}$/u;
-const BACKEND_PRODUCER_EXACT_PATHS = new Set([
-  ".github/workflows/backend-release-artifacts.yml",
-  ".trivyignore.yaml",
-  ".nvmrc",
-  "tools/ci/fetch-pinned-jdk.sh",
-  "tools/ci/gradle/backend-ci.init.gradle",
-]);
-const BACKEND_PRODUCER_PREFIXES = ["backend/", "contracts/api/"];
-const isBackendBuildPath = (filePath) => BACKEND_PRODUCER_EXACT_PATHS.has(filePath)
-  || BACKEND_PRODUCER_PREFIXES.some((prefix) => filePath.startsWith(prefix));
 
 export class ChainError extends Error {
   constructor(code, detail = "") {
@@ -231,6 +222,88 @@ async function listSuccessfulProducerRuns(ctx, query) {
   });
 }
 
+// producer workflow의 push.paths를 단일 정본으로 읽어 빌드 입력 경로 matcher를 만든다(경로 목록을 코드에 중복하지 않는다).
+function compileProducerPathPattern(pattern) {
+  if (typeof pattern !== "string" || pattern.length === 0 || pattern.startsWith("/")
+    || pattern.includes("\\") || pattern.split("/").includes("..") || /[!{}\[\]]/u.test(pattern)) {
+    fail("GITHUB_RESPONSE_INVALID", `backend producer path pattern ${String(pattern)}`);
+  }
+  let source = "^";
+  for (let index = 0; index < pattern.length;) {
+    if (pattern.startsWith("**/", index)) {
+      source += "(?:.*/)?";
+      index += 3;
+    } else if (pattern.startsWith("**", index)) {
+      source += ".*";
+      index += 2;
+    } else if (pattern[index] === "*") {
+      source += "[^/]*";
+      index += 1;
+    } else if (pattern[index] === "?") {
+      source += "[^/]";
+      index += 1;
+    } else {
+      source += pattern[index].replace(/[.+^${}()|[\]\\]/gu, "\\$&");
+      index += 1;
+    }
+  }
+  return new RegExp(`${source}$`, "u");
+}
+
+export function parseProducerPushPaths(source) {
+  if (typeof source !== "string") fail("GITHUB_RESPONSE_INVALID", "backend producer workflow source");
+  const lines = source.replace(/^[ \t]*#.*$/gmu, "").split("\n");
+  const onIndex = lines.findIndex((line) => line.trimEnd() === "on:");
+  if (onIndex === -1) fail("GITHUB_RESPONSE_INVALID", "backend producer workflow on:");
+  let pushIndex = -1;
+  for (let index = onIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^[A-Za-z0-9_-]+:/u.test(line)) break;
+    if (line.trimEnd() === "  push:") {
+      pushIndex = index;
+      break;
+    }
+  }
+  if (pushIndex === -1) fail("GITHUB_RESPONSE_INVALID", "backend producer workflow push trigger");
+  let pathsIndex = -1;
+  for (let index = pushIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^  [A-Za-z0-9_-]+:/u.test(line)) break;
+    if (line.trimEnd() === "    paths:") {
+      pathsIndex = index;
+      break;
+    }
+  }
+  if (pathsIndex === -1) fail("GITHUB_RESPONSE_INVALID", "backend producer workflow push paths");
+  const patterns = [];
+  for (let index = pathsIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.trim() === "") continue;
+    if (/^ {0,4}[A-Za-z0-9_-]+:/u.test(line)) break;
+    const match = /^      -\s+(.+)$/u.exec(line);
+    if (!match) fail("GITHUB_RESPONSE_INVALID", `backend producer push path line: ${line.trim()}`);
+    let value = match[1].trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    patterns.push(value);
+  }
+  if (patterns.length === 0) fail("GITHUB_RESPONSE_INVALID", "backend producer workflow push paths are empty");
+  return patterns;
+}
+
+async function backendBuildMatcher(ctx) {
+  const repositoryRoot = ctx.repositoryRoot ?? process.cwd();
+  let source;
+  try {
+    source = await readFile(path.join(repositoryRoot, BACKEND_PRODUCER_WORKFLOW_PATH), "utf8");
+  } catch {
+    fail("CHAIN_ENV_INVALID", `cannot read ${BACKEND_PRODUCER_WORKFLOW_PATH}`);
+  }
+  const matchers = parseProducerPushPaths(source).map(compileProducerPathPattern);
+  return (filePath) => matchers.some((matcher) => matcher.test(filePath));
+}
+
 async function findUniqueFile(root, fileName) {
   const found = [];
   const visit = async (directory) => {
@@ -279,6 +352,7 @@ export async function resolveBackendImage(ctx, rcSha) {
   const recent = await listSuccessfulProducerRuns(ctx, "per_page=30");
   const seen = new Set();
   let rcTree;
+  let isBackendBuildPath;
   for (const run of recent) {
     const producerSha = run.head_sha;
     if (seen.has(producerSha)) continue;
@@ -289,6 +363,7 @@ export async function resolveBackendImage(ctx, rcSha) {
       fail("GITHUB_RESPONSE_INVALID", `compare ${producerSha}...${rcSha}`);
     }
     if (compare.status !== "ahead" && compare.status !== "identical") continue;
+    isBackendBuildPath ??= await backendBuildMatcher(ctx);
     rcTree ??= await treeEntries(ctx, rcSha, isBackendBuildPath);
     const producerTree = await treeEntries(ctx, producerSha, isBackendBuildPath);
     if (producerTree.length !== rcTree.length || producerTree.some((entry, index) => entry !== rcTree[index])) continue;

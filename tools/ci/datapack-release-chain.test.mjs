@@ -893,7 +893,11 @@ function resolverWorld({
       await writeFile(path.join(dir, "release-metadata.txt"), `image=${images[runId]}\n`, "utf8");
     },
   };
-  const ctx = { gh, tokens: { data: "data-token", hub: "hub-token" } };
+  const ctx = {
+    gh,
+    tokens: { data: "data-token", hub: "hub-token" },
+    repositoryRoot: path.resolve(import.meta.dirname, "../.."),
+  };
   return { ctx, calls, downloads };
 }
 
