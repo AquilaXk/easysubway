@@ -304,7 +304,13 @@ async function replayRetainedSnapshot(snapshot, scope) {
     || snapshot.rawResponses.length !== snapshot.requestCount) {
     throw new Error("Busan timetable retained raw responses are required");
   }
-  let cursor = 0;
+  const retained = new Map();
+  for (const response of snapshot.rawResponses) {
+    const key = `${response?.stationCode}\0${response?.pageNo}`;
+    if (retained.has(key)) throw new Error("Busan timetable retained raw response is duplicated");
+    retained.set(key, response);
+  }
+  const used = new Set();
   const replay = await collectBusanTimetable({
     serviceKey: "retained-replay",
     stationScopes: scope,
@@ -312,18 +318,19 @@ async function replayRetainedSnapshot(snapshot, scope) {
     replay: true,
     recordTelemetry: false,
     fetchImpl: async (url) => {
-      const response = snapshot.rawResponses[cursor++];
-      const bytes = Buffer.from(response?.bytesBase64 ?? "", "base64");
       const request = new URL(url);
-      if (response?.stationCode !== request.searchParams.get("scode")
-        || (response?.pageNo != null && String(response.pageNo) !== request.searchParams.get("pageNo"))
-        || bytes.toString("base64") !== response.bytesBase64) {
+      const key = `${request.searchParams.get("scode")}\0${request.searchParams.get("pageNo")}`;
+      const response = retained.get(key);
+      if (!response || used.has(key)) throw new Error("Busan timetable retained raw response binding mismatch");
+      used.add(key);
+      const bytes = Buffer.from(response.bytesBase64, "base64");
+      if (bytes.toString("base64") !== response.bytesBase64) {
         throw new Error("Busan timetable retained raw response binding mismatch");
       }
       return new Response(bytes, { headers: { "content-type": "application/json" } });
     },
   });
-  if (cursor !== snapshot.rawResponses.length || !isDeepStrictEqual(snapshot, replay)) {
+  if (used.size !== snapshot.rawResponses.length || !isDeepStrictEqual(snapshot, replay)) {
     throw new Error("Busan timetable retained snapshot replay mismatch");
   }
 }
