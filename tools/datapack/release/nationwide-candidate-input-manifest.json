@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20270101-seq257",
-  "candidateBuildSpecSha256": "36f48172a71c2ce0f7d5b85cf1543b9ece0daf1de7506c8ea39dc0be5ff463e9",
-  "preparationSha256": "9ec08a4f2d6c37d719758bb172fbb07e0a46190b2d6b67fd65e903fce3160be9",
-  "fanInSha256": "7e87d880dcd070ee7befd979d6929a2f13a81f735cfaed71544e4c3fa04b1446",
+  "candidateId": "nationwide-candidate-20270101-seq258",
+  "candidateBuildSpecSha256": "34faa7633dd9f15fc342e6c4611596302a2564607d30c7e84217f2c186da08ab",
+  "preparationSha256": "181ac64a0d71bc406b8c122c6a353ad72d9c276f649774dc7392fe167d57247e",
+  "fanInSha256": "9fcdcc40ca37a983550c0dfad14d9cf97bc8010e7890b850f7def34073435b7a",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -39,8 +39,8 @@
     },
     {
       "path": "tools/datapack/release/capital-production-canonical-pack.json",
-      "sha256": "b1089b2d504a66c2900e1cec6e707fe2983e075a426f3554c69dfb72ece87e8d",
-      "byteSize": 27553055
+      "sha256": "98376eb50ef104c4a670aeab05edc729eea66bd00a9872363a6c43ad0c9e7ee0",
+      "byteSize": 27554687
     },
     {
       "path": "tools/datapack/release/capital-topology-reverification-20270101.json",
@@ -49,22 +49,22 @@
     },
     {
       "path": "tools/datapack/release/current-busan-transfer-metrics.json",
-      "sha256": "22fa422353d4ece49c2e56a54a3f1ed56e2d8687abfe8e2169b31da4d62fe455",
+      "sha256": "07ca8500aa263600bce5bca92eff459e17b78678392174926538270f177862d0",
       "byteSize": 6677
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "7e87d880dcd070ee7befd979d6929a2f13a81f735cfaed71544e4c3fa04b1446",
+      "sha256": "9fcdcc40ca37a983550c0dfad14d9cf97bc8010e7890b850f7def34073435b7a",
       "byteSize": 36816
     },
     {
       "path": "tools/datapack/release/current-seoul-measured-transfer-metrics.json",
-      "sha256": "fd3669df7a5583dc811f5b1edbc60e422896fb667030b3ac5b08875b1fa76abc",
+      "sha256": "7580896753f2da6d42bee36866891e0b92294b99e8ab3a5b55a4e906ee29cb77",
       "byteSize": 1162953
     },
     {
       "path": "tools/datapack/release/current-transfer-topology-metrics.json",
-      "sha256": "f714446104fffd737bd4595d682e0ecaf6696b2beb0e6edd44dc6c6943eb2fe7",
+      "sha256": "9c544504272c66fe2e08f4376377434fc8dbff8a9d6df4949f7f978e98b40ac4",
       "byteSize": 86578
     },
     {
@@ -74,7 +74,7 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "7a024699118be2efb61dcfc65d7b52a4d9bb157cfc559ff56fafa87b7d9d151c",
+      "sha256": "76798ba9d635198c2053cb757b7560bdc9b08b8bdaf738e3dc35ccc0f098382b",
       "byteSize": 11105314
     },
     {
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "606cfcfd33c6120a19b993228c8ca57c5989164a839e4aef7a3be1468740f91a",
+      "sha256": "4f0335da841bf45a1c3b526726b898d96f05d955347f9b7d909def936940ca3d",
       "byteSize": 438384
     },
     {
