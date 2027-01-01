@@ -57,16 +57,16 @@ test("local eGovFrame Maven mirror는 add-style direct dependency를 검증한�
 });
 
 for (const [name, mutate] of [
-  ["JAR one-byte mutation", (root) => mutateByte(join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.0.0/egovframe-rte-bat-core-5.0.0.jar"))],
-  ["POM one-byte mutation", (root) => mutateByte(join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.0.0/egovframe-rte-bat-core-5.0.0.pom"))],
-  ["missing artifact", (root) => unlinkSync(join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.0.0/egovframe-rte-bat-core-5.0.0.jar"))],
+  ["JAR one-byte mutation", (root) => mutateByte(join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.1.0/egovframe-rte-bat-core-5.1.0.jar"))],
+  ["POM one-byte mutation", (root) => mutateByte(join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.1.0/egovframe-rte-bat-core-5.1.0.pom"))],
+  ["missing artifact", (root) => unlinkSync(join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.1.0/egovframe-rte-bat-core-5.1.0.jar"))],
   ["extra artifact", (root) => writeFileSync(join(root, "unexpected.jar"), "x")],
-  ["non-regular artifact", (root) => { const path = join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.0.0/egovframe-rte-bat-core-5.0.0.jar"); unlinkSync(path); mkdirSync(path); }],
-  ["path-coordinate mismatch", (_root, fixture) => writeFileSync(fixture.manifest, readFileSync(fixture.manifest, "utf8").replace("egovframe-rte-bat-core-5.0.0.jar", "renamed.jar"))],
-  ["lock drift", (_root, fixture) => writeFileSync(fixture.lock, readFileSync(fixture.lock, "utf8").replace("org.egovframe.rte:egovframe-rte-bat-core:5.0.0", "org.egovframe.rte:egovframe-rte-bat-core:9.9.9"))],
+  ["non-regular artifact", (root) => { const path = join(root, "org/egovframe/rte/egovframe-rte-bat-core/5.1.0/egovframe-rte-bat-core-5.1.0.jar"); unlinkSync(path); mkdirSync(path); }],
+  ["path-coordinate mismatch", (_root, fixture) => writeFileSync(fixture.manifest, readFileSync(fixture.manifest, "utf8").replace("egovframe-rte-bat-core-5.1.0.jar", "renamed.jar"))],
+  ["lock drift", (_root, fixture) => writeFileSync(fixture.lock, readFileSync(fixture.lock, "utf8").replace("org.egovframe.rte:egovframe-rte-bat-core:5.1.0", "org.egovframe.rte:egovframe-rte-bat-core:9.9.9"))],
   ["build declaration drift", (_root, fixture) => writeFileSync(fixture.build, readFileSync(fixture.build, "utf8").replace("egovframe-rte-bat-core'", "egovframe-rte-bat-core:9.9.9'"))],
   ["direct coordinate without mirror artifacts", (_root, fixture) => {
-    const coordinate = "org.egovframe.rte:egovframe-rte-extra:5.0.0";
+    const coordinate = "org.egovframe.rte:egovframe-rte-extra:5.1.0";
     const value = JSON.parse(readFileSync(fixture.manifest, "utf8"));
     value.directBuildCoordinates.push(coordinate);
     writeFileSync(fixture.manifest, `${JSON.stringify(value, null, 2)}\n`);
@@ -86,21 +86,21 @@ for (const [name, mutate] of [
     writeFileSync(fixture.build, `${readFileSync(fixture.build, "utf8")}\ntestImplementation(\"org.egovframe.rte:egovframe-rte-psl-dataaccess\")\n`);
   }],
   ["unmirrored boot direct build coordinate", (_root, fixture) => {
-    const coordinate = "org.egovframe.boot:some-module:5.0.0";
+    const coordinate = "org.egovframe.boot:some-module:5.1.0";
     writeFileSync(fixture.build, `${readFileSync(fixture.build, "utf8")}\nimplementation '${coordinate}'\n`);
     writeFileSync(fixture.lock, `${readFileSync(fixture.lock, "utf8")}\n${coordinate}=compileClasspath\n`);
   }],
   ["classifier direct build coordinate", (_root, fixture) => {
-    writeFileSync(fixture.build, `${readFileSync(fixture.build, "utf8")}\nimplementation 'org.egovframe.rte:egovframe-rte-bat-core:5.0.0:sources'\n`);
+    writeFileSync(fixture.build, `${readFileSync(fixture.build, "utf8")}\nimplementation 'org.egovframe.rte:egovframe-rte-bat-core:5.1.0:sources'\n`);
   }],
   ["add-style versionless direct build coordinate", (_root, fixture) => {
     writeFileSync(fixture.build, `${readFileSync(fixture.build, "utf8")}\nadd('implementation', 'org.egovframe.rte:egovframe-rte-psl-dataaccess')\n`);
   }],
   ["add-style versioned direct build coordinate", (_root, fixture) => {
-    writeFileSync(fixture.build, `${readFileSync(fixture.build, "utf8")}\nadd(\"implementation\", \"org.egovframe.rte:egovframe-rte-psl-dataaccess:5.0.0\")\n`);
+    writeFileSync(fixture.build, `${readFileSync(fixture.build, "utf8")}\nadd(\"implementation\", \"org.egovframe.rte:egovframe-rte-psl-dataaccess:5.1.0\")\n`);
   }],
   ["unsupported eGovFrame lock version", (_root, fixture) => {
-    writeFileSync(fixture.lock, `${readFileSync(fixture.lock, "utf8")}\norg.egovframe.rte:egovframe-rte-bat-core:5.0.0-RC1=compileClasspath\n`);
+    writeFileSync(fixture.lock, `${readFileSync(fixture.lock, "utf8")}\norg.egovframe.rte:egovframe-rte-bat-core:5.1.0-RC1=compileClasspath\n`);
   }],
 ]) {
   test(`local eGovFrame Maven mirror rejects ${name}`, () => {

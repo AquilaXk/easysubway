@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "gateId": "egovframe-control-plane-adoption",
   "framework": {
-    "egovFrame": "5.0.0",
+    "egovFrame": "5.1.0",
     "springBoot": "3.5.x",
     "java": "21"
   },

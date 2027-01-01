@@ -1,63 +1,17 @@
 # Trivy 취약점·설정 오류 시간 제한 예외 목록 (backend/osv-scanner.toml과 동일 기준).
 # 새 예외는 반드시 ID·범위(paths)·만료일(expired_at)·사유(statement)를 모두 남긴다.
 vulnerabilities:
-  - id: CVE-2026-47884
-    purls:
-      - pkg:maven/org.springframework/spring-webmvc@6.2.19
-    expired_at: 2027-02-05
-    statement: "spring-webmvc 6.2.19 XsltView 경로 제한 취약점(GHSA-pc63-qcmh-9cmg) — XsltView 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-47890
-    purls:
-      - pkg:maven/org.springframework/spring-webmvc@6.2.19
-    expired_at: 2027-02-05
-    statement: "spring-webmvc 6.2.19 SSE fragment 렌더링 취약점(GHSA-j9f9-w8pj-32f8) — SseEmitter/FragmentsRendering 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-59281
-    purls:
-      - pkg:maven/org.springframework/spring-web@6.2.19
-    expired_at: 2027-02-05
-    statement: "spring-web 6.2.19 EscapedErrors XSS 취약점(GHSA-549f-4rpc-3rw9) — EscapedErrors/th:utext 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-47889
-    purls:
-      - pkg:maven/org.springframework/spring-web@6.2.19
-    expired_at: 2027-02-05
-    statement: "spring-web 6.2.19 Jetty 12 Core reactive adapter SameSite 응답 쿠키 누락 취약점(GHSA-53cv-4frm-9p27) — 백엔드는 servlet MVC·Tomcat만 쓰고 WebFlux·Jetty reactive adapter 미사용, Spring 6.2 OSS 패치 없음(7.0.9만 패치). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
   - id: CVE-2026-59414
     purls:
-      - pkg:maven/org.springframework.boot/spring-boot-autoconfigure@3.5.15
-      - pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.15
+      - pkg:maven/org.springframework.boot/spring-boot-autoconfigure@3.5.16
+      - pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.16
     expired_at: 2027-02-05
-    statement: "Spring Boot 3.5.15 spring-boot-autoconfigure·spring-boot-actuator-autoconfigure EndpointRequest·PathRequest trailing slash 경로 정규화 우회 취약점(GHSA-qrf8-rpgm-gx6r) — 명시적 requestMatchers만 쓰고 두 matcher 미사용, Boot 3.5 계열 OSS 패치 없음(4.0.10·4.1.3만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-47863
-    purls:
-      - pkg:maven/io.projectreactor/reactor-core@3.7.19
-    expired_at: 2027-02-05
-    statement: "reactor-core 3.7.19 Flux.bufferTimeout fair-backpressure 경합으로 파이프라인이 멈추는 취약점(GHSA-5jp2-w3vg-5w3x) — 백엔드 소스는 Reactor·Flux를 쓰지 않아 bufferTimeout 사용처가 없고 3.7 계열 OSS 패치 없음(3.8.7만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-47857
-    purls:
-      - pkg:maven/io.projectreactor/reactor-core@3.7.19
-    expired_at: 2027-02-05
-    statement: "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래프어라운드로 스트림이 멈추는 취약점(GHSA-p9xf-3946-vr35) — 백엔드 소스는 Reactor·Flux를 쓰지 않아 windowTimeout 사용처가 없고 3.7 계열 OSS 패치 없음(3.8.7만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-59313
-    purls:
-      - pkg:maven/org.springframework/spring-webmvc@6.2.19
-    expired_at: 2027-02-05
-    statement: "spring-webmvc 6.2.19 함수형 웹 프레임워크 SSE 스트림 손상 취약점(GHSA-cqhh-73qg-8434) — 운영 소스는 애노테이션 기반 MVC만 쓰고 RouterFunction·ServerResponse.sse()·text/event-stream 미사용(테스트 로드 서버의 RouterFunction은 SSE 미사용), Spring 6.2 OSS 패치 없음(7.0.9만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-59282
-    purls:
-      - pkg:maven/org.springframework/spring-beans@6.2.19
-    expired_at: 2027-02-05
-    statement: "spring-beans 6.2.19 데이터 바인딩 무제한 리스트 증가 DoS 취약점(GHSA-96vf-qc2m-7q49) — 백엔드 @ModelAttribute 폼에 on-demand 할당 List 구현이 없어 취약 조건 미충족, Spring 6.2 OSS 패치 없음(7.0.9만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
-  - id: CVE-2026-59276
-    purls:
-      - pkg:maven/org.springframework.security/spring-security-core@6.5.11
-      - pkg:maven/org.springframework.security/spring-security-web@6.5.11
-    expired_at: 2027-02-05
-    statement: "Spring Security 6.5.11 보안 민감 값 비상수 시간 비교 취약점(GHSA-vj7f-9q44-g5xv) — DigestAuthenticationFilter·KeyBasedPersistenceTokenService·InMemoryOAuth2AuthorizationService·password4j 인코더 미사용, 자체 토큰 비교는 MessageDigest.isEqual 사용, 6.5 계열 OSS 패치 없음(7.0.7·7.1.1만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+    statement: "Spring Boot 3.5.16 spring-boot-autoconfigure·spring-boot-actuator-autoconfigure EndpointRequest·PathRequest trailing slash 경로 정규화 우회 취약점(GHSA-qrf8-rpgm-gx6r) — 명시적 requestMatchers만 쓰고 두 matcher 미사용, Boot 3.5 계열 OSS 패치 없음(4.0.10·4.1.3만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
   - id: CVE-2026-59273
     purls:
-      - pkg:maven/org.springframework.security/spring-security-web@6.5.11
+      - pkg:maven/org.springframework.security/spring-security-web@6.5.11-egov.2
     expired_at: 2027-02-05
-    statement: "Spring Security 6.5.11 ELRequestMatcher 무제한 SpEL 평가 코드 실행 취약점(GHSA-jvvm-h938-83p5) — ELRequestMatcher 미사용, 명시적 requestMatchers만 사용하고 해당 타입 바인딩 경로 없음, 6.5 계열 OSS 패치 없음(7.0.9·7.1.3만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+    statement: "Spring Security 6.5.11-egov.2 ELRequestMatcher 무제한 SpEL 평가 코드 실행 취약점(GHSA-jvvm-h938-83p5) — eGovFrame 5.1.0 백포트에 수정 누락(OSS 6.5 계열 패치 없음, 7.0.9·7.1.3만 수정), ELRequestMatcher 미사용·명시적 requestMatchers만 사용하고 해당 타입 바인딩 경로 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
 
 misconfigurations:
   - id: KSV-0056

@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * 오류 이벤트 보존 삭제 Spring Batch Job (eGovFrame 5.0.0 {@code bat-core} 변수 리스너 적용).
+ * 오류 이벤트 보존 삭제 Spring Batch Job (eGovFrame 5.1.0 {@code bat-core} 변수 리스너 적용).
  */
 @Configuration
 class ErrorEventRetentionBatchConfig {

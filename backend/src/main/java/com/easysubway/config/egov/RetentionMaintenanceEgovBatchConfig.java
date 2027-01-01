@@ -35,7 +35,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Standardized eGovFrame 5.0.0 {@code bat-core} retention maintenance Spring Batch job.
+ * Standardized eGovFrame 5.1.0 {@code bat-core} retention maintenance Spring Batch job.
  *
  * <p>Wraps error event retention, Journey V3 search record cleanup, and facility report personal
  * data purge into an observable, idempotent Spring Batch job alongside existing schedulers.
@@ -59,7 +59,7 @@ public class RetentionMaintenanceEgovBatchConfig {
 	public static final String VAR_FACILITY_REPORT_PII_DAYS = "retention.facilityReportPersonalDataDays";
 	public static final String VAR_CORRELATION_ID = "retention.correlationId";
 
-	private static final String FRAMEWORK_LABEL = "eGovFrame-5.0.0";
+	private static final String FRAMEWORK_LABEL = "eGovFrame-5.1.0";
 	// Matches FacilityReportPersonalDataPurgeScheduler safety margin (7 days).
 	private static final Duration FACILITY_REPORT_PURGE_SAFETY_MARGIN = Duration.ofDays(7);
 	private static final Logger log = LoggerFactory.getLogger(RetentionMaintenanceEgovBatchConfig.class);

@@ -33,7 +33,7 @@ import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 
 @SpringBootTest
-@DisplayName("eGovFrame 5.0.0 공용 런타임 기반 구성")
+@DisplayName("eGovFrame 5.1.0 공용 런타임 기반 구성")
 class EgovStandardFrameworkConfigurationTest {
 
 	@Autowired

@@ -7,7 +7,7 @@ import org.egovframe.rte.fdl.cmmn.trace.LeaveaTrace;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Shared base class extending eGovFrame 5.0.0 {@link EgovAbstractServiceImpl}.
+ * Shared base class extending eGovFrame 5.1.0 {@link EgovAbstractServiceImpl}.
  *
  * <p>In a Spring Boot runtime, {@link EgovAbstractServiceImpl} receives {@code leaveaTrace} and
  * {@code messageSource} via {@code @Resource} and delegates {@link #leaveaTrace} to the standard

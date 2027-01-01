@@ -1,36 +1,165 @@
 {
   "schemaVersion": 1,
   "mirrorRoot": "backend/gradle/local-maven",
-  "provenance": { "repository": "https://maven.egovframe.go.kr/maven", "identity": "official-egovframe-maven" },
+  "provenance": {
+    "repository": "https://maven.egovframe.go.kr/maven",
+    "identity": "official-egovframe-maven"
+  },
   "directBuildCoordinates": [
-    "org.egovframe.boot:egovframe-boot-starter-parent:5.0.0",
-    "org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0",
-    "org.egovframe.rte:egovframe-rte-bat-core:5.0.0",
-    "org.egovframe.rte:egovframe-rte-fdl-property:5.0.0",
-    "org.egovframe.rte:egovframe-rte-fdl-idgnr:5.0.0",
-    "org.egovframe.rte:egovframe-rte-fdl-excel:5.0.0"
+    "org.egovframe.boot:egovframe-boot-starter-parent:5.1.0",
+    "org.egovframe.rte:egovframe-rte-ptl-mvc:5.1.0",
+    "org.egovframe.rte:egovframe-rte-bat-core:5.1.0",
+    "org.egovframe.rte:egovframe-rte-fdl-property:5.1.0",
+    "org.egovframe.rte:egovframe-rte-fdl-idgnr:5.1.0",
+    "org.egovframe.rte:egovframe-rte-fdl-excel:5.1.0"
   ],
   "artifacts": [
-    { "path": "org/egovframe/boot/egovframe-boot-starter-parent/5.0.0/egovframe-boot-starter-parent-5.0.0.pom", "size": 20807, "sha256": "c3e2bfb071ea9c85b88b282b441295638b3b8d6a6841c49b8b2f46831143a772", "coordinate": "org.egovframe.boot:egovframe-boot-starter-parent:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-bat-core/5.0.0/egovframe-rte-bat-core-5.0.0.jar", "size": 116841, "sha256": "c2ec8aff05c7f23e9986590c748aaa8d8b18e0d8be143fc61764b6ee9a595b85", "coordinate": "org.egovframe.rte:egovframe-rte-bat-core:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-bat-core/5.0.0/egovframe-rte-bat-core-5.0.0.pom", "size": 21218, "sha256": "361cebf4d3eaf12d94a06ef7a2725e2d8b8ef1724e535c31aa49c0f727a910b0", "coordinate": "org.egovframe.rte:egovframe-rte-bat-core:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-cmmn/5.0.0/egovframe-rte-fdl-cmmn-5.0.0.jar", "size": 29296, "sha256": "fc899a8411be73974f3db9c4ceff51500a433a62bcf469b62368703eed334c4f", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-cmmn:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-cmmn/5.0.0/egovframe-rte-fdl-cmmn-5.0.0.pom", "size": 12026, "sha256": "ff650abf8ee6b3142f39b24281b89eb6b41f90859695c2843448d9f1c9985a61", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-cmmn:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-excel/5.0.0/egovframe-rte-fdl-excel-5.0.0.jar", "size": 20316, "sha256": "60fe1b7d1061bc48a930b3845365367aff460c32ea4f560a3c527383a8dc12e4", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-excel:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-excel/5.0.0/egovframe-rte-fdl-excel-5.0.0.pom", "size": 12360, "sha256": "d867f33a1a0eb4273ef7efaab136e4658a453ca3bb67bf660ecdf4820ad087c5", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-excel:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-filehandling/5.0.0/egovframe-rte-fdl-filehandling-5.0.0.jar", "size": 10680, "sha256": "bb806cfe89cacf91d20b7ab09c440f9e7fefa34f5d5f3eb289ef40ee9dd383b7", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-filehandling:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-filehandling/5.0.0/egovframe-rte-fdl-filehandling-5.0.0.pom", "size": 9134, "sha256": "6d33e29fab5d6eefb52117e2524feae111bcea4c749f361198a447e75d90909b", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-filehandling:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-idgnr/5.0.0/egovframe-rte-fdl-idgnr-5.0.0.jar", "size": 27857, "sha256": "2a36afddaa83085e7a916bd864f358498def28eeeea8b31552c5f5fa80445945", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-idgnr:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-idgnr/5.0.0/egovframe-rte-fdl-idgnr-5.0.0.pom", "size": 10190, "sha256": "6750782f75c1f370a68910bcc22e7a9a4ad4ff9b84ba7dbc8e4968c1734b16da", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-idgnr:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-logging/5.0.0/egovframe-rte-fdl-logging-5.0.0.jar", "size": 8204, "sha256": "4ef5787b2c9da9ae726d32cf9989bf697d41af2288ac6c9325f9bfa41f033c8a", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-logging:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-logging/5.0.0/egovframe-rte-fdl-logging-5.0.0.pom", "size": 12652, "sha256": "0a61b11c2b4ba9701e34ca7b1020a1185d4776bbc564bff2da48e21ff7754f49", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-logging:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-property/5.0.0/egovframe-rte-fdl-property-5.0.0.jar", "size": 14665, "sha256": "9cd8c12fcb4392bd4f9b9b4831e72f15416f4303f96deb44d0eec2cc826f8058", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-property:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-property/5.0.0/egovframe-rte-fdl-property-5.0.0.pom", "size": 10279, "sha256": "14cdd7d162b0f10afe6de1c7eb3c3f95c02289367214261e43e073e03f27b066", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-property:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-string/5.0.0/egovframe-rte-fdl-string-5.0.0.jar", "size": 19018, "sha256": "1f922773c6f11c0e558260aa3f356ccdf81edd591e999485106e2129846be90c", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-string:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-fdl-string/5.0.0/egovframe-rte-fdl-string-5.0.0.pom", "size": 8437, "sha256": "b9674e1198990a081ea806f9c5f478984507687e01baa85d7964a232d56f8293", "coordinate": "org.egovframe.rte:egovframe-rte-fdl-string:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-psl-dataaccess/5.0.0/egovframe-rte-psl-dataaccess-5.0.0.jar", "size": 45984, "sha256": "c8ea1f667e677c55ec59f790aba9ffdce0746f73c01ad61f3e3e014ea0707890", "coordinate": "org.egovframe.rte:egovframe-rte-psl-dataaccess:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-psl-dataaccess/5.0.0/egovframe-rte-psl-dataaccess-5.0.0.pom", "size": 12215, "sha256": "502ea21194db674af2eb96720d7b26fa49bf572203902a77996e8d8c4680fc11", "coordinate": "org.egovframe.rte:egovframe-rte-psl-dataaccess:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-ptl-mvc/5.0.0/egovframe-rte-ptl-mvc-5.0.0.jar", "size": 20202, "sha256": "c9a5c9235571e78a781f793aa1a8fd695af6cc7f92422e824d236dfb1b91f19f", "coordinate": "org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0", "provenance": "official-egovframe-maven" },
-    { "path": "org/egovframe/rte/egovframe-rte-ptl-mvc/5.0.0/egovframe-rte-ptl-mvc-5.0.0.pom", "size": 11551, "sha256": "d77a3262af0aea50e84fc3b1ef0ed6fe64b8215e47f53c8c0c48587dd085ae9b", "coordinate": "org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0", "provenance": "official-egovframe-maven" }
+    {
+      "path": "org/egovframe/boot/egovframe-boot-starter-parent/5.1.0/egovframe-boot-starter-parent-5.1.0.pom",
+      "size": 17307,
+      "sha256": "2da57d81e234c8ce1de1def3970299d71d5d49712bcd3fb6bb02d52052c46c34",
+      "coordinate": "org.egovframe.boot:egovframe-boot-starter-parent:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-bat-core/5.1.0/egovframe-rte-bat-core-5.1.0.jar",
+      "size": 137754,
+      "sha256": "9e715dbcaf49255ab42397d83844e35c758d5a5e1762df8d236aad38d7da1008",
+      "coordinate": "org.egovframe.rte:egovframe-rte-bat-core:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-bat-core/5.1.0/egovframe-rte-bat-core-5.1.0.pom",
+      "size": 14493,
+      "sha256": "530c1b9caaa88429895f0b614666aaef28e28289bb2c93c9b2b2712ed3740964",
+      "coordinate": "org.egovframe.rte:egovframe-rte-bat-core:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-cmmn/5.1.0/egovframe-rte-fdl-cmmn-5.1.0.jar",
+      "size": 55457,
+      "sha256": "46d395024387bebd1f2a163d84801d5812b3a7af7e9b51f12514f766c3c8d7dd",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-cmmn:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-cmmn/5.1.0/egovframe-rte-fdl-cmmn-5.1.0.pom",
+      "size": 5011,
+      "sha256": "fa2d06890f779a7e458594908a178eee0304332508205eadb0910ae715a6c836",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-cmmn:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-excel/5.1.0/egovframe-rte-fdl-excel-5.1.0.jar",
+      "size": 25225,
+      "sha256": "8cc03486c42604da6104b67a6a2bb104b80a30bb81ed8699bc985bcde42d591f",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-excel:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-excel/5.1.0/egovframe-rte-fdl-excel-5.1.0.pom",
+      "size": 4372,
+      "sha256": "f7b6b45d92f91764d7d865f80e385f70078032ded4d4e09c0a9e4f2890d146cb",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-excel:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-filehandling/5.1.0/egovframe-rte-fdl-filehandling-5.1.0.jar",
+      "size": 48640,
+      "sha256": "846eb93fec0eb8905eb0e0fdcd4cf7e189cdf75ad455ac4bcc8462b0fda2c47d",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-filehandling:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-filehandling/5.1.0/egovframe-rte-fdl-filehandling-5.1.0.pom",
+      "size": 2866,
+      "sha256": "98b6548ccc206355b43525aa22c93e5cf8032dac29315c9951ab5f6e8864d051",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-filehandling:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-idgnr/5.1.0/egovframe-rte-fdl-idgnr-5.1.0.jar",
+      "size": 32079,
+      "sha256": "14dce47b0a789e6b307ac8d60469fa575a1301dafa80300253cc086b0f49226d",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-idgnr:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-idgnr/5.1.0/egovframe-rte-fdl-idgnr-5.1.0.pom",
+      "size": 3412,
+      "sha256": "ed460f1c68cf9be921710b43d283b65135767e04ec10950302ef84c7eae62ebc",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-idgnr:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-logging/5.1.0/egovframe-rte-fdl-logging-5.1.0.jar",
+      "size": 7971,
+      "sha256": "6c0139ca2c12b0fb39fe99dc4977c6437952862f13af87bb3a659e724e8bccc1",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-logging:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-logging/5.1.0/egovframe-rte-fdl-logging-5.1.0.pom",
+      "size": 4300,
+      "sha256": "0aba05f697c4027637e2c72b9e6c2e2eea8eb17ef4a30cfa79e342d7643afd25",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-logging:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-property/5.1.0/egovframe-rte-fdl-property-5.1.0.jar",
+      "size": 15807,
+      "sha256": "d109e895d6cfa616994f2a0ad9704c36103214ab6fd4ee3546f3e1c15489807e",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-property:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-property/5.1.0/egovframe-rte-fdl-property-5.1.0.pom",
+      "size": 3546,
+      "sha256": "da3457a0cde9fbd58ffc4f757937f9fd46e4f8ceae3c354b495fd3d9e9b07e7c",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-property:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-string/5.1.0/egovframe-rte-fdl-string-5.1.0.jar",
+      "size": 35474,
+      "sha256": "d4b70b6de4b53aa51eabae33fbdb68ec3d41d94fcd3936e15e8d7545f166b352",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-string:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-fdl-string/5.1.0/egovframe-rte-fdl-string-5.1.0.pom",
+      "size": 2307,
+      "sha256": "f0bccb176950148ed4d53d955b1b7017419499ec344e579bc6a46aa2fcf39175",
+      "coordinate": "org.egovframe.rte:egovframe-rte-fdl-string:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-psl-dataaccess/5.1.0/egovframe-rte-psl-dataaccess-5.1.0.jar",
+      "size": 46908,
+      "sha256": "d4507cbb06639370bce8cc1a5efbe1807c351b8aea47f5c819904352c1dcda29",
+      "coordinate": "org.egovframe.rte:egovframe-rte-psl-dataaccess:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-psl-dataaccess/5.1.0/egovframe-rte-psl-dataaccess-5.1.0.pom",
+      "size": 4265,
+      "sha256": "6b3457bfff6b4e28dd0422ed770adc8d561dc8d5452a86a8235a8b1d02cc4f52",
+      "coordinate": "org.egovframe.rte:egovframe-rte-psl-dataaccess:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-ptl-mvc/5.1.0/egovframe-rte-ptl-mvc-5.1.0.jar",
+      "size": 63743,
+      "sha256": "6b7bd0bbfd2a32aea4eba0a1e229873bbb4ac378b41b2e8fac408eb94449f512",
+      "coordinate": "org.egovframe.rte:egovframe-rte-ptl-mvc:5.1.0",
+      "provenance": "official-egovframe-maven"
+    },
+    {
+      "path": "org/egovframe/rte/egovframe-rte-ptl-mvc/5.1.0/egovframe-rte-ptl-mvc-5.1.0.pom",
+      "size": 5578,
+      "sha256": "ad9fa32acf4e56aaa13ea685afb0f9fb4a4c934663d13d893fceb84e25926df6",
+      "coordinate": "org.egovframe.rte:egovframe-rte-ptl-mvc:5.1.0",
+      "provenance": "official-egovframe-maven"
+    }
   ]
 }
