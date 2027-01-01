@@ -12,6 +12,10 @@ const manifestText = readFileSync(
   path.join(root, "apps/mobile/assets/datapacks/metro_map_pack/manifest.json"),
   "utf8",
 );
+const egovframeMirrorManifestText = readFileSync(
+  path.join(root, "backend/quality/egovframe-local-maven-mirror.json"),
+  "utf8",
+);
 
 test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and locked versions", () => {
   const result = checkThirdPartyNotices({ root, noticesText });
@@ -33,7 +37,8 @@ test("THIRD_PARTY_NOTICES.md matches vendored license texts, mobile icons, and l
     "tabler-icons",
   ]);
   assert.equal(result.manifestExcludedThirdPartyContent, 2);
-  assert.equal(result.requiredNoticeMarkers, 5);
+  assert.equal(result.egovframeArtifacts, 11);
+  assert.equal(result.requiredNoticeMarkers, 6);
 });
 
 test("checkThirdPartyNotices fails closed on missing license text, stale icon, missing referenced path, and locked version drift", () => {
@@ -122,5 +127,41 @@ test("checkThirdPartyNotices fails closed on missing license text, stale icon, m
         noticesText: noticesText.replaceAll("https://www.svgrepo.com/svg/501793/warning", ""),
       }),
     /SVG Repo warning illustration notice marker missing from THIRD_PARTY_NOTICES\.md/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replace("The eGovernment Standard Framework", ""),
+      }),
+    /eGovFrame notice marker missing from THIRD_PARTY_NOTICES\.md/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replace("org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0", ""),
+      }),
+    /eGovFrame artifact missing from THIRD_PARTY_NOTICES\.md: org\.egovframe\.rte:egovframe-rte-ptl-mvc:5\.0\.0/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText: noticesText.replace("backend/quality/egovframe-local-maven-mirror.json", ""),
+      }),
+    /noticed asset path missing from THIRD_PARTY_NOTICES\.md: backend\/quality\/egovframe-local-maven-mirror\.json/,
+  );
+  assert.throws(
+    () =>
+      checkThirdPartyNotices({
+        root,
+        noticesText,
+        egovframeMirrorManifestText: egovframeMirrorManifestText.replaceAll(
+          '"org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0"',
+          '"org.egovframe.rte:egovframe-rte-new-module:5.0.0"',
+        ),
+      }),
+    /eGovFrame artifact missing from THIRD_PARTY_NOTICES\.md: org\.egovframe\.rte:egovframe-rte-new-module:5\.0\.0/,
   );
 });

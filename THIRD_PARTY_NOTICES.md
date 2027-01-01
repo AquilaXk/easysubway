@@ -885,6 +885,29 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
+## 17. eGovFrame 5.0.0 Local Maven Mirror (`org.egovframe.boot` / `org.egovframe.rte`) (`Apache-2.0`)
+
+- **Version**: `5.0.0`
+- **Project**: The eGovernment Standard Framework (eGovFrame) — https://www.egovframe.go.kr
+- **Upstream Maven**: https://maven.egovframe.go.kr/maven
+- **License**: Apache License, Version 2.0 (declared in each artifact POM; full license text in Section 1 above)
+- **Vendored In**: `backend/gradle/local-maven` (digest-verified local Maven mirror for offline/CI backend builds; files redistributed unmodified), `backend/quality/egovframe-local-maven-mirror.json`
+- **Artifacts**:
+  - `org.egovframe.boot:egovframe-boot-starter-parent:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-bat-core:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-fdl-property:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-fdl-idgnr:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-fdl-excel:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-fdl-cmmn:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-fdl-filehandling:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-fdl-logging:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-fdl-string:5.0.0`
+  - `org.egovframe.rte:egovframe-rte-psl-dataaccess:5.0.0`
+- **Used By**: Spring Boot backend build and runtime (`backend/build.gradle`, `backend/gradle.lockfile`)
+
+---
+
 ## Public Open Data Notices (공공누리 제1유형 / KOGL Type 1)
 
 This product uses Korean public open datasets published under the Korea Open Government License Type 1 (공공누리 제1유형: 출처표시, 상업적 이용 가능, 변경 가능).

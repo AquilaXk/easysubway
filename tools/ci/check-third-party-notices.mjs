@@ -57,6 +57,8 @@ const REQUIRED_REFERENCED_PATHS = [
   "apps/mobile/assets/illustrations/empty_recent_search_warning.png",
   "apps/mobile/lib/main.dart",
   "apps/mobile/test/app_dependencies_test.dart",
+  "backend/gradle/local-maven",
+  "backend/quality/egovframe-local-maven-mirror.json",
   "tools/route-map/vec-codec.mjs",
   "tools/route-map/outline-basemap-text.mjs",
   "tools/route-map/merge-basemap-vec-draws.mjs",
@@ -94,9 +96,11 @@ const REQUIRED_NOTICE_MARKERS = [
   { label: "SVG Repo warning illustration", marker: "https://www.svgrepo.com/svg/501793/warning" },
   { label: "SVG Repo warning illustration copyright", marker: "Copyright (c) 2015 Instructure, Inc." },
   { label: "flatbush", marker: "Copyright (c) 2022, Vladimir Agafonkin" },
+  { label: "eGovFrame", marker: "The eGovernment Standard Framework" },
 ];
 
 const ROUTE_MAP_MANIFEST_PATH = "apps/mobile/assets/datapacks/metro_map_pack/manifest.json";
+const EGOVFRAME_MIRROR_MANIFEST_PATH = "backend/quality/egovframe-local-maven-mirror.json";
 
 const MANIFEST_EXCLUDED_ICON_SOURCE_FAMILIES = [
   { label: "Font Awesome", pattern: /font\s*awesome|fortawesome/iu, sourcePrefix: "Font Awesome" },
@@ -115,6 +119,7 @@ export function checkThirdPartyNotices({
   noticesText = null,
   mainDartText = null,
   manifestText = null,
+  egovframeMirrorManifestText = null,
 } = {}) {
   const noticesPath = path.join(root, "THIRD_PARTY_NOTICES.md");
   const notices = noticesText ?? readFileSync(noticesPath, "utf8");
@@ -352,6 +357,25 @@ export function checkThirdPartyNotices({
     failures.push("Guava notice missing from THIRD_PARTY_NOTICES.md");
   }
 
+  const egovframeMirrorManifest = JSON.parse(
+    egovframeMirrorManifestText ?? readFileSync(path.join(root, EGOVFRAME_MIRROR_MANIFEST_PATH), "utf8"),
+  );
+  const egovframeArtifacts = new Set();
+  for (const artifact of Array.isArray(egovframeMirrorManifest.artifacts) ? egovframeMirrorManifest.artifacts : []) {
+    const coordinate = artifact?.coordinate;
+    if (typeof coordinate !== "string" || coordinate.trim() === "") {
+      failures.push("eGovFrame local Maven mirror artifact coordinate missing");
+      continue;
+    }
+    egovframeArtifacts.add(coordinate);
+    if (!notices.includes(coordinate)) {
+      failures.push(`eGovFrame artifact missing from THIRD_PARTY_NOTICES.md: ${coordinate}`);
+    }
+  }
+  if (egovframeArtifacts.size === 0) {
+    failures.push("eGovFrame local Maven mirror manifest has no artifacts");
+  }
+
   if (failures.length > 0) {
     throw new Error(failures.join("\n"));
   }
@@ -365,6 +389,7 @@ export function checkThirdPartyNotices({
     vectorGraphicsVersions: lockedVersions,
     mobileLicenseRegistryPackages: [...MOBILE_LICENSE_REGISTRY_PACKAGES],
     requiredNoticeMarkers: REQUIRED_NOTICE_MARKERS.length,
+    egovframeArtifacts: egovframeArtifacts.size,
     manifestExcludedThirdPartyContent: checkedManifestExcludedThirdPartyContent,
   };
 }
