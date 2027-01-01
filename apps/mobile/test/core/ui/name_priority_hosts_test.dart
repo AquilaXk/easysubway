@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:easysubway_mobile/app/network_map_nearby_panel_composition.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
 import 'package:easysubway_mobile/features/network_map/application/network_map_nearby_panel_state.dart';
@@ -72,6 +73,10 @@ final _searchRowHeight = {
 };
 const _searchPillRowHeight320At2x = 92.0;
 
+/// 최근 검색 행은 `clock.now()`로 올해와 다른 해의 날짜 표기를 가른다. 실제 시계에
+/// 기대면 해가 바뀔 때 날짜에 연도가 붙어 행 폭이 달라지므로 시계를 고정한다.
+final _fixedNow = DateTime(2026, 10, 23, 12);
+
 Future<void> _pump360(
   WidgetTester tester,
   Widget home,
@@ -82,18 +87,20 @@ Future<void> _pump360(
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(
-    MaterialApp(
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(scale)),
-        child: child!,
+  await withClock(Clock.fixed(_fixedNow), () async {
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: home,
       ),
-      home: home,
-    ),
-  );
-  await tester.pumpAndSettle();
+    );
+    await tester.pumpAndSettle();
+  });
 }
 
 RenderParagraph _paragraph(WidgetTester tester, Finder text) =>

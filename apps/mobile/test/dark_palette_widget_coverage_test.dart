@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/app/app_components.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
@@ -206,34 +207,36 @@ void main() {
   testWidgets('StationRecentSearchSection은 노선 없는 즐겨찾기 역을 안내 아이콘으로 그린다', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme(),
-        home: Scaffold(
-          body: StationRecentSearchSection(
-            entries: const [],
-            favorites: const [
-              FavoriteStation(
-                userId: 'user',
-                stationId: 'station-1',
-                nameKo: '상록수',
-                nameEn: 'Sangnoksu',
-                region: '수도권',
-                dataQualityLevel: 'LEVEL_1',
-                lastVerifiedAt: '2026-09-27',
-                lines: [],
-                addedAt: '2026-09-27',
-              ),
-            ],
-            enabled: true,
-            onStationSelected: (_) {},
-            onRouteSelected: (_) {},
-            onRemove: (_) {},
-            onClearAll: () {},
+    await withClock(Clock.fixed(DateTime(2026, 10, 24)), () async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: Scaffold(
+            body: StationRecentSearchSection(
+              entries: const [],
+              favorites: const [
+                FavoriteStation(
+                  userId: 'user',
+                  stationId: 'station-1',
+                  nameKo: '상록수',
+                  nameEn: 'Sangnoksu',
+                  region: '수도권',
+                  dataQualityLevel: 'LEVEL_1',
+                  lastVerifiedAt: '2026-09-27',
+                  lines: [],
+                  addedAt: '2026-09-27',
+                ),
+              ],
+              enabled: true,
+              onStationSelected: (_) {},
+              onRouteSelected: (_) {},
+              onRemove: (_) {},
+              onClearAll: () {},
+            ),
           ),
         ),
-      ),
-    );
+      );
+    });
 
     expect(find.text('상록수역'), findsOneWidget);
     expect(tester.takeException(), isNull);
