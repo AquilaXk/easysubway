@@ -671,6 +671,79 @@ test("기지 provider no-openapi-service 실패는 degraded로 기록하고 연�
   assert.match(report.notices[0], /busan-topology: SOURCE_FETCH_FAILED: .*classification=no-openapi-service/u);
 });
 
+test("코레일 계획 시각표 달력은 KASI 일시 장애 때 보관 공식 원문으로 대체하고 격하를 남긴다", async () => {
+  const calendarStep = RECIPE_STEPS["korail-planned-timetable"][0];
+  const runWith = async (result) => {
+    const calls = [];
+    const degraded = [];
+    const ctx = {
+      recipeId: "korail-planned-timetable",
+      repositoryRoot: "/repo",
+      env: { DATA_GO_KR_SERVICE_KEY: "test-key" },
+      shared: new Map(),
+      now: () => new Date("2027-01-01T07:00:00.000Z"),
+      file: (name) => `/tmp/operation/korail-planned-timetable/${name}`,
+      lib: {
+        collectKasiHolidayCalendarWindowWithRetainedFallback: async (input) => {
+          calls.push(input);
+          return result;
+        },
+      },
+      degrade: (entry) => degraded.push(entry),
+    };
+    await calendarStep.run(ctx);
+    return { calls, degraded, shared: ctx.shared };
+  };
+  const fallback = await runWith({
+    holidayCalendarSource: "retained-official-archive",
+    archivedRetrievedAt: "2026-12-25T23:02:52.711Z",
+    liveFailure: { failureCategory: "NETWORK_CONNECT_TIMEOUT", attemptCount: 3 },
+  });
+  assert.equal(fallback.calls.length, 1);
+  assert.deepEqual(fallback.calls[0], {
+    outputDirectory: "/tmp/operation/korail-planned-timetable/calendar",
+    startDate: "20270101",
+    endDate: "20270131",
+    serviceKey: "test-key",
+    repositoryRoot: "/repo",
+    now: new Date("2027-01-01T07:00:00.000Z"),
+  });
+  assert.deepEqual(fallback.shared.get("korail-calendar"), {
+    directory: "/tmp/operation/korail-planned-timetable/calendar",
+    window: { startDate: "20270101", endDate: "20270131" },
+  });
+  assert.deepEqual(fallback.degraded, [{
+    recipeId: "korail-planned-timetable",
+    code: "KASI_RETAINED_OFFICIAL_HOLIDAY_FALLBACK",
+    detail: "live KASI request failed (NETWORK_CONNECT_TIMEOUT); used the retained official KASI archive retrieved 2026-12-25T23:02:52.711Z",
+    reason: "kasi-holiday-retained-archive-fallback",
+    provider: "kasi",
+    failureCategory: "NETWORK_CONNECT_TIMEOUT",
+    attemptCount: 3,
+    archivedRetrievedAt: "2026-12-25T23:02:52.711Z",
+  }]);
+  const live = await runWith({ holidayCalendarSource: "live", manifest: { months: [] } });
+  assert.deepEqual(live.degraded, []);
+});
+
+test("recipe가 남긴 격하는 result.degraded와 degraded.json에 남고 실패로 세지 않는다", async (t) => {
+  const root = await fixtureRepository(t);
+  const operationRoot = path.join(root, "..", `op-degrade-${path.basename(root)}`);
+  t.after(() => rm(operationRoot, { recursive: true, force: true }));
+  const entry = { recipeId: "first", code: "KASI_RETAINED_OFFICIAL_HOLIDAY_FALLBACK", detail: "fallback", reason: "kasi-holiday-retained-archive-fallback" };
+  const steps = {
+    first: stepsOf("register", async (ctx) => {
+      await writeFile(path.join(ctx.repositoryRoot, "tools/datapack/sources/first.json"), "{}\n");
+      ctx.degrade(entry);
+    }),
+  };
+  const result = await runSourceReverification(options(root, { recipes: [meta("first")], steps, recipeIds: ["first"], operationRoot }));
+  assert.deepEqual(result.degraded, [entry]);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(JSON.parse(await readFile(path.join(operationRoot, "degraded.json"), "utf8")), [entry]);
+  assert.deepEqual(reportReverificationFailures(result), { annotations: [], notices: ["::notice title=Source reverification degraded::first: KASI_RETAINED_OFFICIAL_HOLIDAY_FALLBACK: fallback"] });
+});
+
 test("provider circuit breaker는 연속 실패 뒤 호출을 건너뛰고 일정 간격 뒤 trial 1회로 회복을 판정한다", async (t) => {
   const root = await fixtureRepository(t);
   const providerState = {};

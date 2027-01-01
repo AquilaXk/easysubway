@@ -310,10 +310,26 @@ const KORAIL_TOPOLOGY_STEPS = [
 const KORAIL_PLANNED_STEPS = [
   step("calendar", "collect", async (ctx) => {
     // 계획 시각표의 달력 창은 오늘(KST)부터 30일이다. 그 창을 덮는 KASI 공휴일 월을 받는다.
+    // 라이브 요청이 일시 장애면 보관된 공식 KASI 원문으로 대체한다(창의 모든 월이 보관본에 있을 때만, fail-closed).
     const start = kstDate(ctx.now());
     const end = kstDate(new Date(ctx.now().getTime() + 30 * DAY_MS));
     ctx.shared.set("korail-calendar", { directory: ctx.file("calendar"), window: { startDate: start, endDate: end } });
-    await ctx.lib.collectKasiHolidayCalendarWindowFiles({ outputDirectory: ctx.file("calendar"), startDate: start, endDate: end, serviceKey: ctx.env[DATA_GO_CREDENTIAL_ENV] });
+    const holiday = await ctx.lib.collectKasiHolidayCalendarWindowWithRetainedFallback({
+      outputDirectory: ctx.file("calendar"), startDate: start, endDate: end,
+      serviceKey: ctx.env[DATA_GO_CREDENTIAL_ENV], repositoryRoot: ctx.repositoryRoot, now: ctx.now(),
+    });
+    if (holiday?.holidayCalendarSource === "retained-official-archive") {
+      ctx.degrade({
+        recipeId: "korail-planned-timetable",
+        code: "KASI_RETAINED_OFFICIAL_HOLIDAY_FALLBACK",
+        detail: `live KASI request failed (${String(holiday.liveFailure?.failureCategory)}); used the retained official KASI archive retrieved ${String(holiday.archivedRetrievedAt)}`,
+        reason: "kasi-holiday-retained-archive-fallback",
+        provider: "kasi",
+        failureCategory: String(holiday.liveFailure?.failureCategory),
+        attemptCount: Number.isSafeInteger(holiday.liveFailure?.attemptCount) ? holiday.liveFailure.attemptCount : 1,
+        archivedRetrievedAt: String(holiday.archivedRetrievedAt),
+      });
+    }
   }),
   step("source-input", "glue", async (ctx) => {
     const korail = ctx.shared.get("korail");
@@ -624,7 +640,7 @@ function orderedRecipes(recipeIds, recipes) {
 const defaultLib = Object.freeze({
   collectKricCurrentStationLineFile: async (input) => (await import("./collect-kric-nationwide-timetable-file.mjs")).collectKricCurrentStationLineFile(input),
   buildKricCurrentStationLineObservation: async (input) => (await import("./build-kric-current-station-line-observation.mjs")).buildKricCurrentStationLineObservation(input),
-  collectKasiHolidayCalendarWindowFiles: async (input) => (await import("./fetch-kasi-public-holiday-calendar.mjs")).collectKasiHolidayCalendarWindowFiles(input),
+  collectKasiHolidayCalendarWindowWithRetainedFallback: async (input) => (await import("./fetch-kasi-public-holiday-calendar.mjs")).collectKasiHolidayCalendarWindowWithRetainedFallback(input),
 });
 
 const OFFLINE_STEP_KINDS = new Set(["register", "glue"]);
@@ -705,10 +721,15 @@ async function runRecipe({ recipe, recipeSteps, ctx, policy, ledgerPath, verify 
   return { result: { id: recipe.id, changed: true, paths }, evidenceRows };
 }
 
-function recipeContext({ recipe, repositoryRoot, operationRoot, env, shared, lib, now, execute, replay }) {
+function recipeContext({ recipe, repositoryRoot, operationRoot, env, shared, lib, now, execute, replay, recipeDegraded }) {
   const operationDir = path.join(operationRoot, recipe.id);
   return {
     recipeId: recipe.id, repositoryRoot, operationDir, env, shared, lib, now, execute, replay,
+    degrade: (entry) => {
+      if (entry?.recipeId !== recipe.id || typeof entry.code !== "string" || !/^[A-Z][A-Z0-9_]{1,63}$/u.test(entry.code)
+        || typeof entry.detail !== "string" || entry.detail === "") fail("REVERIFICATION_DEGRADED_INVALID: a degraded entry needs the recipe id, an uppercase code and a detail");
+      recipeDegraded.push(entry);
+    },
     head: async () => (await git(repositoryRoot, ["rev-parse", "HEAD"])).trim(),
     originMain: async () => (await git(repositoryRoot, ["rev-parse", "origin/main"])).trim(),
     readJson: async (relative) => JSON.parse(await readFile(path.join(repositoryRoot, relative), "utf8")),
@@ -801,7 +822,8 @@ async function runGroup({ group, common, steps, ledgerPolicy, ledgerPath, verify
       common.providers[provider] = plan.circuit;
     }
     const recipeSteps = stepsOf({ recipe, steps, replay: common.replay });
-    const ctx = recipeContext({ recipe, ...base });
+    const recipeDegraded = [];
+    const ctx = recipeContext({ recipe, ...base, recipeDegraded });
     try {
       await mkdir(ctx.operationDir, { recursive: true }); // NOSONAR -- recipe는 앞 recipe의 커밋 위에서 순서대로 실행한다
       const { result, evidenceRows } = await runRecipe({ recipe, recipeSteps, ctx, policy: ledgerPolicy, ledgerPath, verify }); // NOSONAR -- 등록·게이트·커밋이 앞 recipe가 쌓은 HEAD와 작업 트리를 이어받으므로 순서대로 실행한다
@@ -810,6 +832,7 @@ async function runGroup({ group, common, steps, ledgerPolicy, ledgerPath, verify
       }
       results.push(result);
       evidenceSources.push(...evidenceRows);
+      degraded.push(...recipeDegraded);
     } catch (error) {
       await rollbackTo(repositoryRoot, groupStart); // NOSONAR -- 실패한 recipe의 변경은 다음 recipe 전에 되돌린다
       const failure = failureOf(recipe, error);
