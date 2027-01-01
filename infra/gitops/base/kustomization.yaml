@@ -17,7 +17,7 @@ components:
 images:
   - name: __BACKEND_IMAGE__
     newName: ghcr.io/aquilaxk/easysubway-backend
-    digest: sha256:fc06977588279d4d0741b250a31ffd99659a58d022b2353af208d3de7986b749
+    digest: sha256:74a27c7be5583a68670836cb2990aa9a0499fd73fed4024927264b24719373e6
 
 patches:
   - path: patch-bootstrap-owned-delete.yaml
