@@ -20,6 +20,7 @@ import {
   withTransientRetry,
 } from "./transient-retry.mjs";
 import { readResponseBytesWithLimit } from "./bounded-zlib.mjs";
+import { resolveCollectionFetch } from "./native-http-fetch.mjs";
 import { SourceFetchTelemetryWriteError, buildAttemptRecord, emitAttemptRecord, errorCodeOf, sourceIdFromLabel } from "./source-fetch-telemetry.mjs";
 
 export const SOURCE_COLLECTION_RETRY_POLICY = Object.freeze({
@@ -334,14 +335,16 @@ const requestIntervalWrappers = new WeakSet();
 
 /**
  * fetch 시작 사이를 intervalMs 이상 벌린다. 동시 worker가 같은 fetch를 써도 시작은 하나씩 차례로 열린다. 재시도도 같은 fetch를 지나므로 간격을 지킨다.
+ * 기본 fetch(또는 미지정)는 내장 HTTP 전송으로 바꾸고, 주입한 fetchImpl은 그대로 쓴다.
  * @param {Function} fetchImpl
- * @param {{ intervalMs: number, sleep?: (milliseconds: number) => Promise<void> }} options intervalMs 0이면 fetchImpl을 그대로 돌려준다.
+ * @param {{ intervalMs: number, sleep?: (milliseconds: number) => Promise<void> }} options intervalMs 0이면 (기본 fetch면 내장 전송을) 그대로 돌려준다.
  */
 export function withRequestInterval(fetchImpl, { intervalMs, sleep = defaultSleep }) {
   if (!Number.isSafeInteger(intervalMs) || intervalMs < 0 || intervalMs > MAX_REQUEST_INTERVAL_MS) {
     throw new Error(`SOURCE_COLLECTION_RETRY_ARGUMENTS: requestIntervalMs must be an integer from 0 to ${MAX_REQUEST_INTERVAL_MS}`);
   }
-  if (intervalMs === 0) return fetchImpl;
+  const transport = resolveCollectionFetch(fetchImpl);
+  if (intervalMs === 0) return transport;
   let turn = Promise.resolve();
   const wrapped = async (...args) => {
     const previous = turn;
@@ -352,7 +355,7 @@ export function withRequestInterval(fetchImpl, { intervalMs, sleep = defaultSlee
     if (typeof args[1]?.signal === "function") {
       args[1] = { ...args[1], signal: args[1].signal() };
     }
-    return fetchImpl(...args);
+    return transport(...args);
   };
   requestIntervalWrappers.add(wrapped);
   return wrapped;
@@ -380,12 +383,13 @@ export const transportFailureWithCode = (label) => (failure) => new Error(`${lab
 export async function fetchBytesWithSourceRetry({
   url, fetchImpl, accept, label, sourceId, transportFailure, isTransientResult, resultCodeOf, recordTelemetry = true, telemetry = true, replay = false, sleep, budget, random, timeoutMs = 15_000, headers = {}, maxBytes = 128 * 1024 * 1024,
 }) {
+  const transport = resolveCollectionFetch(fetchImpl);
   try {
     return await withSourceCollectionRetry(async () => {
       const signal = requestIntervalWrappers.has(fetchImpl)
         ? () => AbortSignal.timeout(timeoutMs)
         : AbortSignal.timeout(timeoutMs);
-      const response = await fetchImpl(url, { redirect: "error", signal, headers: { accept, ...headers } });
+      const response = await transport(url, { redirect: "error", signal, headers: { accept, ...headers } });
       return { response, bytes: await readResponseBytesWithLimit(response, { maxBytes, label }) };
     }, { label, sourceId, url, isTransientResult, resultCodeOf, recordTelemetry, telemetry, replay, sleep, budget, random });
   } catch (error) {

@@ -32,7 +32,7 @@ datapack-verify:
 datapack-auto-precheck:
     node tools/ci/precheck-datapack-auto-publish.mjs
 
-# Run scheduled source-refresh guards (main re-baseline and KASI holiday fail-closed) locally
+# Run scheduled source-refresh guards (main re-baseline, KASI holiday fallback, Seoul follow-up, timeout budget) locally
 schedule-refresh-precheck:
     node tools/ci/precheck-schedule-refresh.mjs
 

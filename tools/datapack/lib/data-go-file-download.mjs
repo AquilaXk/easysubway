@@ -4,6 +4,7 @@
 
 import { isRetryAfterExceedsCap, withSourceCollectionRetry } from "./source-collection-retry.mjs";
 import { errorCodeOf } from "./source-fetch-telemetry.mjs";
+import { resolveCollectionFetch } from "./native-http-fetch.mjs";
 import { readResponseTextWithLimit } from "./bounded-zlib.mjs";
 import { unwrapTransientRetryFailure } from "./transient-retry.mjs";
 import { isSafeToken } from "../../lib/safe-token.mjs";
@@ -129,6 +130,7 @@ async function requestGet(
 ) {
   const headerTimeout = requireTimeoutMs(headerTimeoutMs, "headerTimeoutMs");
   const bodyTimeout = requireTimeoutMs(bodyTimeoutMs, "bodyTimeoutMs");
+  const transport = resolveCollectionFetch(fetchImpl);
   let outcome;
   try {
     outcome = await withSourceCollectionRetry(async () => {
@@ -137,7 +139,7 @@ async function requestGet(
       headerTimer.unref?.();
       let response;
       try {
-        response = await fetchImpl(url, {
+        response = await transport(url, {
           method: "GET",
           redirect: "error",
           headers: { "User-Agent": USER_AGENT, ...headers },
