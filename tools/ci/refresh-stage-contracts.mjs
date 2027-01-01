@@ -637,8 +637,8 @@ function incheonTimetableFollowPackViolations({ base, head, follow }) {
   const reasons = [];
   for (const table of changedTables) {
     const identity = INCHEON_TIMETABLE_IDENTITY[table];
-    const beforeKeys = before.get(table).map(identity);
-    const afterKeys = after.get(table).map(identity);
+    const beforeKeys = before.get(table).map((row) => identity(row));
+    const afterKeys = after.get(table).map((row) => identity(row));
     if (!sameJson(beforeKeys, afterKeys)) reasons.push(`${table}의 행 신원 목록이 base와 head에서 다르다(행 추가·삭제·순서 변경)`);
   }
   const completeBase = new Map(changedTables.map((table) => {
