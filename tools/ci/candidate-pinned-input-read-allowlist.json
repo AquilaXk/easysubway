@@ -43,6 +43,13 @@
       "reason": "CI 자동화·재검증 정책 테스트가 작업 트리 설정·인벤토리·SLA 계약을 기본 템플릿으로 읽는다."
     },
     {
+      "testFile": "tools/ci/refresh-stage-contracts.test.mjs",
+      "paths": [
+        "tools/datapack/source-inventory.json"
+      ],
+      "reason": "수도권 topology 갱신 게이트 반증 테스트가 인천 시간표·역 정보·접근성 snapshot을 다시 투영하는 replay 세계의 base 인벤토리로 현재 작업 트리 inventory를 읽는다."
+    },
+    {
       "testFile": "tools/datapack/activate-current-source-set.test.mjs",
       "paths": [
         "tools/datapack/itx-cheongchun-coverage-contract.json",
