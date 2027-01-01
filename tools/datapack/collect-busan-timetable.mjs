@@ -5,13 +5,19 @@ import { pathToFileURL } from "node:url";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { fetchBytesWithSourceRetry, HUMETRO_REQUEST_INTERVAL_MS, isTransientDataGoKrResultCode, transportFailureWithCode, withRequestInterval } from "./lib/source-collection-retry.mjs";
-import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
 import { writeSnapshotWithDedup } from "./lib/source-snapshot-dedup.mjs";
 
-const ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_process.tnn"; // NOSONAR -- provider contract is HTTP-only
+const ENDPOINT = "https://apis.data.go.kr/B551542/trainTime/getTrainTime";
 const SOURCE_ID = "busan-transportation-timetable";
-const DETAIL_URL = "https://www.data.go.kr/data/15000522/openapi.do";
+const DETAIL_URL = "https://www.data.go.kr/data/15158990/openapi.do";
+const REQUEST_ACCEPT = "application/json";
+const PAGE_SIZE = 1000;
 const DAYS = Object.freeze(["1", "2", "3"]);
+// GW 응답 필드(실측): scode·sname·line·engname·trainno·arrtime(HH:MM:SS)·dayType·updown·endcode.
+// snapshot row는 기존 소비자 계약을 유지하려고 hour·time·day로 정규화한다.
+const PROVIDER_FIELDS = Object.freeze([
+  "scode", "sname", "line", "engname", "trainno", "arrtime", "dayType", "updown", "endcode",
+]);
 const RESPONSE_FIELDS = Object.freeze([
   "sname", "engname", "trainno", "hour", "time", "day", "updown", "endcode", "scode", "line",
 ]);
@@ -22,7 +28,7 @@ const LINE_CODES = Object.freeze({
   "line-d812a5bc1e5f": "4",
 });
 const EXPECTED_LINE_IDS = Object.keys(LINE_CODES).sort(compareText);
-const XML_CONTENT_TYPES = new Set(["application/xml", "text/xml"]);
+const JSON_CONTENT_TYPES = new Set(["application/json"]);
 const FRESHNESS_MILLIS = 24 * 60 * 60 * 1000;
 
 export function busanTimetableCounts(rows) {
@@ -50,7 +56,8 @@ export async function collectBusanTimetable({
   const scope = normalizeBusanTimetableScope(stationScopes);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) throw new Error("concurrency is invalid");
   const fetchImpl = withRequestInterval(providerFetch, { intervalMs: requestIntervalMs, sleep: sleepImpl });
-  const requests = scope.flatMap((station) => DAYS.map((day) => ({ station, day })));
+  // GW operation은 scode 하나로 그 역의 모든 요일(dayType 1·2·3)과 양방향 열차를 한 번에 준다.
+  const requests = scope.map((station) => ({ station }));
   const responses = new Array(requests.length);
   let next = 0;
   let failure;
@@ -69,10 +76,14 @@ export async function collectBusanTimetable({
   if (failure) throw failure;
   const rows = responses.flatMap(({ rows }) => rows).sort(compareRows);
   validateCompleteRows(rows, scope);
-  const rawSha256 = sha256(JSON.stringify(responses.map((response, index) => ({
+  const rawResponses = responses.flatMap((response, index) => response.pages.map((page) => ({
     stationCode: requests[index].station.stationCode,
-    day: requests[index].day,
-    rawSha256: response.rawSha256,
+    pageNo: page.pageNo,
+    rawSha256: page.rawSha256,
+    rawBytes: page.rawBytes,
+  })));
+  const rawSha256 = sha256(JSON.stringify(rawResponses.map(({ stationCode, pageNo, rawSha256: pageSha256 }) => ({
+    stationCode, pageNo, rawSha256: pageSha256,
   }))));
   return {
     schemaVersion: 1,
@@ -85,66 +96,161 @@ export async function collectBusanTimetable({
     official: true,
     fixture: false,
     credentialRedacted: true,
-    requestCount: requests.length,
+    requestCount: rawResponses.length,
     stationCount: scope.length,
     rowCount: rows.length,
     dayTypes: [...DAYS],
     lineIds: [...EXPECTED_LINE_IDS],
-    outputFields: [...RESPONSE_FIELDS],
+    outputFields: [...PROVIDER_FIELDS],
     fieldsProvided: ["service_calendar", "trip", "stop_time"],
-    responseEncodings: [...new Set(responses.map(({ responseEncoding }) => responseEncoding))].sort(compareText),
+    responseEncodings: [...new Set(responses.flatMap(({ pages }) => pages.map(({ responseEncoding }) => responseEncoding)))]
+      .sort(compareText),
     license: {
-      type: "KOGL-1",
-      attribution: "부산교통공사, 공공누리 제1유형(출처표시); 제3자 권리 포함 저작권 표시",
+      type: "PUBLIC_DATA_FREE_USE",
+      attribution: "부산교통공사 · 공공데이터포털 이용허락범위 제한 없음",
       redistributionAllowed: true,
       evidenceUrl: DETAIL_URL,
     },
     scope,
     scopeSha256: sha256(JSON.stringify(scope)),
     rawSha256,
-    rawResponses: responses.map((response, index) => ({
-      stationCode: requests[index].station.stationCode,
-      day: requests[index].day,
-      bytesBase64: response.rawBytes.toString("base64"),
+    rawResponses: rawResponses.map(({ stationCode, pageNo, rawBytes }) => ({
+      stationCode,
+      pageNo,
+      bytesBase64: rawBytes.toString("base64"),
     })),
     rowsSha256: sha256(JSON.stringify(rows)),
     rows,
   };
 }
 
-async function collectResponse({ station, day, key, fetchImpl, sleepImpl, randomImpl, recordTelemetry }) {
-  const url = new URL(ENDPOINT);
-  url.searchParams.set("serviceKey", key);
-  url.searchParams.set("act", "xml");
-  url.searchParams.set("scode", station.stationCode);
-  url.searchParams.set("day", day);
-  url.searchParams.set("pageNo", "1");
-  url.searchParams.set("numOfRows", "999");
-  const { response, bytes } = await fetchWithRetry(url, fetchImpl, sleepImpl, randomImpl, recordTelemetry);
-  const rawSha256 = sha256(bytes);
-  if (!response.ok) throw new Error(`Busan timetable HTTP ${response.status}; rawBytes=${bytes.length}; rawSha256=${rawSha256}`);
-  const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() ?? "";
-  if (!XML_CONTENT_TYPES.has(contentType)) {
-    throw new Error(`Busan timetable schema mismatch: content-type ${contentType || "missing"}; rawSha256=${rawSha256}`);
+async function collectResponse({ station, key, fetchImpl, sleepImpl, randomImpl, recordTelemetry }) {
+  const pages = [];
+  const rows = [];
+  let totalCount = null;
+  let pageNo = 1;
+  while (totalCount === null || (pageNo - 1) * PAGE_SIZE < totalCount) {
+    const url = new URL(ENDPOINT);
+    url.searchParams.set("serviceKey", key);
+    url.searchParams.set("act", "json");
+    url.searchParams.set("scode", station.stationCode);
+    url.searchParams.set("pageNo", String(pageNo));
+    url.searchParams.set("numOfRows", String(PAGE_SIZE));
+    const { response, bytes } = await fetchWithRetry(url, fetchImpl, sleepImpl, randomImpl, recordTelemetry);
+    const rawSha256 = sha256(bytes);
+    const providerFailure = providerFailureOf(bytes);
+    if (providerFailure != null) {
+      throw new Error(`Busan timetable provider resultCode ${safeToken(providerFailure.resultCode ?? "missing")}; rawSha256=${rawSha256}`);
+    }
+    if (!response.ok) throw new Error(`Busan timetable HTTP ${response.status}; rawBytes=${bytes.length}; rawSha256=${rawSha256}`);
+    const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() ?? "";
+    if (!JSON_CONTENT_TYPES.has(contentType)) {
+      throw new Error(`Busan timetable schema mismatch: content-type ${contentType || "missing"}; rawSha256=${rawSha256}`);
+    }
+    let raw;
+    try {
+      raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new Error(`Busan timetable schema mismatch: response encoding; rawSha256=${rawSha256}`);
+    }
+    let document;
+    try {
+      document = JSON.parse(raw);
+    } catch {
+      throw new Error(`Busan timetable schema mismatch: JSON response; rawSha256=${rawSha256}`);
+    }
+    if (!isPlainObject(document) || !isPlainObject(document.header) || document.header.resultCode !== "00"
+      || !isPlainObject(document.body) || !isPlainObject(document.body.items)) {
+      throw new Error(`Busan timetable schema mismatch: response envelope; rawSha256=${rawSha256}`);
+    }
+    const body = document.body;
+    const pageTotal = integerField(body.totalCount, rawSha256);
+    const numOfRows = integerField(body.numOfRows, rawSha256);
+    const responsePageNo = integerField(body.pageNo, rawSha256);
+    if (numOfRows !== PAGE_SIZE || responsePageNo !== pageNo
+      || (totalCount !== null && pageTotal !== totalCount)) {
+      throw new Error(`Busan timetable schema mismatch: response paging; rawSha256=${rawSha256}`);
+    }
+    totalCount = pageTotal;
+    const itemValue = body.items.item;
+    const items = itemValue == null ? []
+      : Array.isArray(itemValue) ? itemValue
+        : isPlainObject(itemValue) ? [itemValue]
+          : (() => { throw new Error(`Busan timetable schema mismatch: response items; rawSha256=${rawSha256}`); })();
+    const expectedItems = Math.max(0, Math.min(PAGE_SIZE, totalCount - (pageNo - 1) * PAGE_SIZE));
+    if (items.length !== expectedItems) {
+      throw new Error(`Busan timetable schema mismatch: truncated items; items=${items.length}; `
+        + `totalCount=${safeToken(totalCount)}; rawSha256=${rawSha256}`);
+    }
+    for (const [index, item] of items.entries()) {
+      rows.push(normalizeProviderRow(item, { station, pageNo, index }));
+    }
+    pages.push({ pageNo, rawBytes: bytes, rawSha256, responseEncoding: "utf-8" });
+    pageNo += 1;
   }
-  const { raw, responseEncoding } = decodeXmlBytes(bytes);
-  const resultCode = scalar(raw, "resultCode");
-  if (resultCode !== "00") throw new Error(`Busan timetable provider resultCode ${safeToken(resultCode ?? "missing")}; rawSha256=${rawSha256}`);
-  const body = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(raw)?.[1];
-  if (body == null) throw new Error(`Busan timetable schema mismatch: response body; rawSha256=${rawSha256}`);
-  const items = [...body.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((match) => match[1]);
-  if (items.length === 0) throw new Error(`Busan timetable schema mismatch: empty items; rawSha256=${rawSha256}`);
-  const totalCount = scalar(raw, "totalCount");
-  if (totalCount != null && (!/^\d+$/.test(totalCount) || Number(totalCount) !== items.length)) {
-    throw new Error(`Busan timetable schema mismatch: truncated items; items=${items.length}; `
-      + `totalCount=${safeToken(totalCount)}; rawSha256=${rawSha256}`);
+  return { rows, pages };
+}
+
+function normalizeProviderRow(item, { station, pageNo, index }) {
+  if (!isPlainObject(item) || JSON.stringify(Object.keys(item).sort(compareText)) !== JSON.stringify([...PROVIDER_FIELDS].sort(compareText))) {
+    throw new Error(`Busan timetable schema mismatch: item[${index}] fields; stationCode=${station.stationCode}; pageNo=${pageNo}`);
   }
-  const common = Object.fromEntries(["sname", "engname", "scode", "line"].map((field) => [field, scalar(body, field)]));
-  const rows = items.map((item, index) => validateRow(
-    Object.fromEntries(RESPONSE_FIELDS.map((field) => [field, common[field] ?? scalar(item, field)])),
-    { station, day, index },
-  ));
-  return { rows, rawBytes: bytes, rawSha256, responseEncoding };
+  for (const field of PROVIDER_FIELDS) {
+    if (typeof item[field] !== "string") {
+      throw new Error(`Busan timetable schema mismatch: item[${index}] fields; stationCode=${station.stationCode}; pageNo=${pageNo}`);
+    }
+  }
+  const arrtime = /^(\d{2}):(\d{2}):(\d{2})$/.exec(item.arrtime.trim());
+  const values = {
+    sname: item.sname,
+    engname: item.engname,
+    trainno: item.trainno,
+    hour: arrtime ? arrtime[1] : "",
+    time: arrtime ? arrtime[2] : "",
+    day: item.dayType,
+    updown: item.updown,
+    endcode: item.endcode,
+    scode: item.scode,
+    line: item.line,
+  };
+  if (!arrtime || Number(arrtime[3]) > 59) {
+    throw new Error(`Busan timetable schema mismatch: item[${index}] values=arrtime; `
+      + `stationCode=${station.stationCode}; day=${safeToken(item.dayType)}`);
+  }
+  return validateRow(values, { station, day: item.dayType, index, pageNo });
+}
+
+function integerField(value, rawSha256) {
+  const text = typeof value === "number" ? String(value) : value;
+  if (!/^\d+$/.test(text ?? "")) throw new Error(`Busan timetable schema mismatch: response totalCount; rawSha256=${rawSha256}`);
+  const number = Number(text);
+  if (!Number.isSafeInteger(number)) throw new Error(`Busan timetable schema mismatch: response totalCount; rawSha256=${rawSha256}`);
+  return number;
+}
+
+function providerFailureOf(bytes) {
+  let document;
+  try {
+    document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(document)) return null;
+  const gateway = document.OpenAPI_ServiceResponse;
+  if (isPlainObject(gateway)) {
+    const header = gateway.cmmMsgHeader;
+    const resultCode = isPlainObject(header) && typeof header.returnReasonCode === "string" ? header.returnReasonCode : "";
+    return { resultCode };
+  }
+  if (isPlainObject(document.header) && typeof document.header.resultCode === "string"
+    && document.header.resultCode !== "00") {
+    return { resultCode: document.header.resultCode };
+  }
+  return null;
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function validateRow(values, { station, day, index }) {
@@ -209,16 +315,17 @@ export function normalizeBusanTimetableScope(scope) {
 
 // 요청과 본문 읽기를 한 번의 시도로 묶어 원천 수집 표준 정책으로 재시도한다(lib/source-collection-retry.mjs).
 // 본문 수신 중 timeout도 같은 GET을 다시 보내고(#1333: 본문 timeout 한 번이 부산 그룹 3개 recipe를 롤백했다),
-// 200 응답이어도 data.go.kr 코드 체계(부산교통공사 게이트웨이도 같은 이름을 쓴다)의 envelope resultCode가 일시 오류 코드(01·02·04·05·30·99)면 다시 보낸다. 소진하면 마지막 응답이 아래 검증에서 resultCode와 함께 실패한다.
+// 200 응답이어도 data.go.kr 코드 체계의 envelope resultCode가 일시 오류 코드(01·02·04·05·30·99)면 다시 보낸다.
+// 소진하면 마지막 응답이 아래 검증에서 resultCode와 함께 실패한다.
 function fetchWithRetry(url, fetchImpl, sleepImpl, randomImpl, recordTelemetry = true) {
   return fetchBytesWithSourceRetry({
     url,
     fetchImpl,
-    accept: "application/xml,text/xml",
+    accept: REQUEST_ACCEPT,
     label: "Busan timetable",
     sourceId: SOURCE_ID,
     resultCodeOf: ({ bytes }) => providerResultCode(bytes),
-    isTransientResult: ({ response, bytes }) => response.ok && isTransientDataGoKrResultCode(providerResultCode(bytes)),
+    isTransientResult: ({ bytes }) => isTransientDataGoKrResultCode(providerResultCode(bytes)),
     transportFailure: transportFailureWithCode("Busan timetable"),
     recordTelemetry,
     sleep: sleepImpl,
@@ -227,16 +334,7 @@ function fetchWithRetry(url, fetchImpl, sleepImpl, randomImpl, recordTelemetry =
 }
 
 function providerResultCode(bytes) {
-  try {
-    return scalar(decodeXmlBytes(bytes).raw, "resultCode");
-  } catch {
-    return null;
-  }
-}
-
-function scalar(raw, field) {
-  const value = new RegExp(String.raw`<${field}\b[^>]*>([^<]{0,200})<\/${field}>`, "i").exec(raw)?.[1];
-  return value == null ? null : decodeXmlEntities(value.trim());
+  return providerFailureOf(bytes)?.resultCode ?? null;
 }
 
 function validDate(value, label) {

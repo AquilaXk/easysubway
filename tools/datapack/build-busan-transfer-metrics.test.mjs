@@ -35,10 +35,11 @@ const EXPECTED_OFFICIAL = [
   ["station-dbfe9e072d98", "동래", "125", "402", "line-ab1a041f6266", "line-d812a5bc1e5f", 300, 360],
   ["station-dbfe9e072d98", "동래", "402", "125", "line-d812a5bc1e5f", "line-ab1a041f6266", 300, 360],
 ];
-// 상대 역 코드가 부산교통공사 1~4호선 114역 범위 밖(8xx·9xx)이라 역 코드로 정본 역을 정할 수 없는 행이다.
+// 상대 역 코드가 부산교통공사 1~4호선 114역 범위 밖(7xx·8xx·9xx)이라 역 코드로 정본 역을 정할 수 없는 행이다.
 const EXPECTED_EXCLUDED = [
-  ["120", "801", "5", "480"], ["124", "804", "3", "240"], ["205", "810", "4", "360"],
-  ["227", "901", "0", "300"], ["306", "803", "3", "300"], ["317", "907", "0", "240"],
+  ["120", "801", "5", "480"], ["124", "804", "3", "240"], ["134", "701", "1", "100"],
+  ["205", "810", "4", "360"], ["227", "901", "0", "300"], ["306", "803", "3", "300"],
+  ["317", "907", "0", "240"],
 ];
 
 // #942: 커밋된 부산 환승 지표 재현은 후보가 고정한 입력으로 한다(원천만 등록한 PR에서도 같은 결과).
@@ -69,7 +70,7 @@ test("#872 S3 부산 환승 지표는 1~4호선 내부 환승 6역 12방향을 �
   assert.equal(new Set(built.metrics.map(({ sourceRecordSha256 }) => sourceRecordSha256)).size, 12);
 });
 
-test("#872 S3 범위 밖 역 코드(8xx·9xx) 환승 행은 매핑하지 않고 사유와 원천 값으로 고정해 남긴다", async () => {
+test("#872 S3 범위 밖 역 코드(7xx·8xx·9xx) 환승 행은 매핑하지 않고 사유와 원천 값으로 고정해 남긴다", async () => {
   const { built } = contextFor(await committedInputs());
   assert.deepEqual(built.excludedSourceRows.map(({ fromStationCode, toStationCode, dist, time, reason }) => [fromStationCode, toStationCode, dist, time, reason]),
     EXPECTED_EXCLUDED.map((row) => [...row, "STATION_CODE_OUTSIDE_ADMITTED_SCOPE"]));

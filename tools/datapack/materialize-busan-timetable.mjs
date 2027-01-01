@@ -126,7 +126,8 @@ export function materializedPackContentHash(pack, version) {
 function validateSnapshot(snapshot) {
   if (snapshot?.schemaVersion !== 1 || snapshot.artifactKind !== "busan-timetable-snapshot"
     || snapshot.sourceId !== SOURCE_ID || snapshot.official !== true || snapshot.fixture !== false
-    || snapshot.credentialRedacted !== true || snapshot.requestCount !== 342 || snapshot.stationCount !== 114
+    || snapshot.credentialRedacted !== true || !Number.isSafeInteger(snapshot.requestCount)
+    || snapshot.requestCount < snapshot.stationCount || snapshot.stationCount !== 114
     || !Array.isArray(snapshot.rows) || snapshot.rowCount !== snapshot.rows.length || snapshot.rows.length === 0
     || snapshot.rowsSha256 !== sha256(JSON.stringify(snapshot.rows))
     || !/^[a-f0-9]{64}$/.test(snapshot.rawSha256 ?? "")

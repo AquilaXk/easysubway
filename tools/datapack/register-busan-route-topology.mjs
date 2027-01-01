@@ -229,7 +229,8 @@ export async function publishAndRegisterBusanTopology({
 }
 
 async function replayRetainedSnapshot(snapshot, registrationNow) {
-  if (!Array.isArray(snapshot?.rawResponses) || snapshot.rawResponses.length !== snapshot.scope?.length) {
+  if (!Array.isArray(snapshot?.rawResponses) || snapshot.rawResponses.length === 0
+    || snapshot.rawResponses.length !== snapshot.requestCount) {
     throw new Error("Busan topology retained raw responses are required");
   }
   const admittedAt = snapshot.admission?.admittedAt;
@@ -247,11 +248,13 @@ async function replayRetainedSnapshot(snapshot, registrationNow) {
     fetchImpl: async (url) => {
       const response = snapshot.rawResponses[cursor++];
       const bytes = Buffer.from(response?.bytesBase64 ?? "", "base64");
-      if (response?.stationCode !== new URL(url).searchParams.get("scode")
+      const request = new URL(url);
+      if (response?.stationCode !== request.searchParams.get("scode")
+        || (response?.pageNo != null && String(response.pageNo) !== request.searchParams.get("pageNo"))
         || bytes.toString("base64") !== response.bytesBase64) {
         throw new Error("Busan topology retained raw response binding mismatch");
       }
-      return new Response(bytes, { headers: { "content-type": "application/xml" } });
+      return new Response(bytes, { headers: { "content-type": "application/json" } });
     },
   });
   const expected = {

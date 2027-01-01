@@ -23,9 +23,15 @@ const BUSAN_TOPOLOGY_XML_DECODE_OPTIONS = Object.freeze({
   errorPrefix: "Busan route topology schema mismatch: ",
 });
 
-const ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_distance.tnn"; // NOSONAR -- provider contract is HTTP-only
+const ENDPOINT = "https://apis.data.go.kr/B551542/distance/getDistance";
+const LEGACY_ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_distance.tnn"; // NOSONAR -- legacy locked snapshots only
 const SOURCE_ID = "busan-transportation-route-topology";
-const DETAIL_URL = "https://www.data.go.kr/data/15001019/openapi.do";
+const DETAIL_URL = "https://www.data.go.kr/data/15158989/openapi.do";
+const LEGACY_DETAIL_URL = "https://www.data.go.kr/data/15001019/openapi.do";
+const KNOWN_ENDPOINTS = Object.freeze(new Set([ENDPOINT, LEGACY_ENDPOINT]));
+const KNOWN_DETAIL_URLS = Object.freeze(new Set([DETAIL_URL, LEGACY_DETAIL_URL]));
+const REQUEST_ACCEPT = "application/json";
+const PAGE_SIZE = 1000;
 const FIELDS = ["startSn", "startSc", "endSn", "endSc", "dist", "time", "stoppingTime", "exchange"];
 const BUSAN_ROUTE_TOPOLOGY_FIELDS = Object.freeze([
   "network_edges", "duration_seconds", "distance_meters", "line", "station_name", "station_code",
@@ -47,6 +53,7 @@ const LINE_IDS = Object.freeze(Object.fromEntries(
 ));
 const EXPECTED_LINE_IDS = Object.values(LINE_IDS).sort((left, right) => left.localeCompare(right, "en"));
 const XML_CONTENT_TYPES = new Set(["application/xml", "text/xml"]);
+const JSON_CONTENT_TYPES = new Set(["application/json"]);
 
 export async function collectBusanRouteTopology({
   serviceKey,
@@ -70,6 +77,7 @@ export async function collectBusanRouteTopology({
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) throw new Error("concurrency is invalid");
   if (typeof sleepImpl !== "function") throw new TypeError("sleepImpl must be a function");
   const fetchImpl = withRequestInterval(providerFetch, { intervalMs: requestIntervalMs, sleep: sleepImpl });
+  const allowedScopeCodes = scope ? new Set(scope.map(({ stationCode: code }) => code)) : null;
   const requestCodes = scope ? scope.map(({ stationCode: code }) => code) : [stationCode];
   const responses = new Array(requestCodes.length);
   let next = 0;
@@ -80,7 +88,10 @@ export async function collectBusanRouteTopology({
       const index = next;
       next += 1;
       try {
-        responses[index] = await collectResponse({ key, stationCode: requestCodes[index], fetchImpl, sleepImpl, retryBudget, randomImpl, recordTelemetry: shouldRecordTelemetry });
+        responses[index] = await collectResponse({
+          key, stationCode: requestCodes[index], allowedScopeCodes, fetchImpl, sleepImpl, retryBudget, randomImpl,
+          recordTelemetry: shouldRecordTelemetry,
+        });
       } catch (error) {
         aborted = true;
         failures.push(error);
@@ -94,9 +105,14 @@ export async function collectBusanRouteTopology({
   validateNormalizedEdges(edges);
   if (scope) validateEdgesAgainstScope(edges, scope);
   const lineIds = [...new Set(edges.map(({ lineId }) => lineId))].sort((left, right) => left.localeCompare(right, "en"));
-  const rawSha256 = sha256(JSON.stringify(responses.map((response, index) => ({
+  const rawResponses = responses.flatMap((response, index) => response.pages.map((page) => ({
     stationCode: requestCodes[index],
-    rawSha256: response.rawSha256,
+    pageNo: page.pageNo,
+    rawBytes: page.rawBytes,
+    rawSha256: page.rawSha256,
+  })));
+  const rawSha256 = sha256(JSON.stringify(rawResponses.map(({ stationCode, pageNo, rawSha256: pageSha256 }) => ({
+    stationCode, pageNo, rawSha256: pageSha256,
   }))));
   if (JSON.stringify(lineIds) !== JSON.stringify(EXPECTED_LINE_IDS)) {
     throw new Error(`Busan route topology schema mismatch: line scope: lines=${lineIds.join(",") || "none"}; `
@@ -113,80 +129,236 @@ export async function collectBusanRouteTopology({
     official: true,
     fixture: false,
     credentialRedacted: true,
-    responseEncodings: [...new Set(responses.map(({ responseEncoding }) => responseEncoding))].sort(compareText),
-    requestCount: responses.length,
+    responseEncodings: [...new Set(responses.flatMap(({ pages }) => pages.map(({ responseEncoding }) => responseEncoding)))]
+      .sort(compareText),
+    requestCount: rawResponses.length,
     excludedTransferCount: responses.reduce((sum, response) => sum + response.excludedTransferCount, 0),
+    excludedOutOfScopeEdgeCount: responses.reduce((sum, response) => sum + response.excludedOutOfScopeEdgeCount, 0),
     stationCount: scope?.length ?? new Set(edges.flatMap(({ fromStationCode, toStationCode }) => [fromStationCode, toStationCode])).size,
     rowCount: edges.length,
     edgeCount: edges.length,
     lineIds,
     fieldsProvided: [...BUSAN_ROUTE_TOPOLOGY_FIELDS],
     license: {
-      type: "KOGL-1",
-      attribution: "부산교통공사, 공공누리 제1유형(출처표시); 제3자 권리 포함 저작권 표시",
+      type: "PUBLIC_DATA_FREE_USE",
+      attribution: "부산교통공사 · 공공데이터포털 이용허락범위 제한 없음",
       redistributionAllowed: true,
       evidenceUrl: DETAIL_URL,
     },
     scope,
     scopeSha256: scope ? sha256(JSON.stringify(scope)) : null,
     rawSha256,
-    rawResponses: responses.map((response, index) => ({
-      stationCode: requestCodes[index],
-      bytesBase64: response.rawBytes.toString("base64"),
+    rawResponses: rawResponses.map(({ stationCode, pageNo, rawBytes }) => ({
+      stationCode,
+      pageNo,
+      bytesBase64: rawBytes.toString("base64"),
     })),
     contentSha256: busanRouteTopologyContentHash(edges, scope),
     edges,
   };
 }
 
-async function collectResponse({ key, stationCode, fetchImpl, sleepImpl, retryBudget, randomImpl, recordTelemetry }) {
-  const url = new URL(ENDPOINT);
-  url.searchParams.set("serviceKey", key);
-  url.searchParams.set("act", "xml");
-  if (stationCode != null) {
-    if (!lineIdForStationCode(stationCode)) throw new Error("stationCode must be an admitted Busan station code");
-    url.searchParams.set("scode", stationCode);
+async function collectResponse({ key, stationCode, allowedScopeCodes, fetchImpl, sleepImpl, retryBudget, randomImpl, recordTelemetry }) {
+  const pages = [];
+  const edges = [];
+  let excludedTransferCount = 0;
+  let excludedOutOfScopeEdgeCount = 0;
+  let totalCount = null;
+  let pageNo = 1;
+  while (totalCount === null || (pageNo - 1) * PAGE_SIZE < totalCount) {
+    const url = new URL(ENDPOINT);
+    url.searchParams.set("serviceKey", key);
+    url.searchParams.set("act", "json");
+    if (stationCode != null) {
+      if (!lineIdForStationCode(stationCode)) throw new Error("stationCode must be an admitted Busan station code");
+      url.searchParams.set("scode", stationCode);
+    }
+    url.searchParams.set("pageNo", String(pageNo));
+    url.searchParams.set("numOfRows", String(PAGE_SIZE));
+    const { response, bytes: rawBytes } = await fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, recordTelemetry);
+    const rawSha256 = sha256(rawBytes);
+    const rawEvidence = `rawBytes=${rawBytes.length}; rawSha256=${rawSha256}`;
+    const providerFailure = providerFailureOf(rawBytes);
+    if (providerFailure != null) {
+      throw new Error(`Busan route topology provider resultCode ${safeToken(providerFailure.resultCode || "missing")}; `
+        + `classification=${classifyDataGoProviderFailure(providerFailure.resultCode, providerFailure.resultMessage)}; ${rawEvidence}`);
+    }
+    if (!response.ok) throw new Error(`Busan route topology HTTP ${response.status}; ${rawEvidence}`);
+    validateResponseContentType(response, rawEvidence);
+    let decoded;
+    let parsed;
+    try {
+      decoded = decodeJsonBytes(rawBytes);
+      const page = parseJsonPage(decoded.raw, { pageNo, pageSize: PAGE_SIZE, rawEvidence });
+      if (totalCount !== null && page.totalCount !== totalCount) {
+        throw new Error("Busan route topology schema mismatch: totalCount changed");
+      }
+      totalCount = page.totalCount;
+      parsed = parseJsonItems(page.items, { allowedScopeCodes });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Busan route topology schema mismatch";
+      throw new Error(`${message}; requestScope=${stationCode ?? "all"}; pageNo=${pageNo}; ${rawEvidence}`);
+    }
+    edges.push(...parsed.edges);
+    excludedTransferCount += parsed.transfers.length;
+    excludedOutOfScopeEdgeCount += parsed.excludedOutOfScopeEdgeCount;
+    pages.push({ pageNo, rawBytes, rawSha256, responseEncoding: decoded.responseEncoding });
+    pageNo += 1;
   }
-  const { response, bytes: rawBytes } = await fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, recordTelemetry);
-  const rawEvidence = `rawBytes=${rawBytes.length}; rawSha256=${sha256(rawBytes)}`;
-  if (!response.ok) throw new Error(`Busan route topology HTTP ${response.status}; ${rawEvidence}`);
-  validateResponseContentType(response, rawEvidence);
-  let raw;
-  let envelope;
+  if (stationCode != null && edges.some(({ fromStationCode }) => fromStationCode !== stationCode)) {
+    throw new Error(`Busan route topology schema mismatch: request scope ${stationCode}; pages=${pages.length}`);
+  }
+  return { edges, excludedTransferCount, excludedOutOfScopeEdgeCount, pages };
+}
+
+function decodeJsonBytes(bytes) {
   try {
-    const decoded = decodeXmlBytes(rawBytes, BUSAN_TOPOLOGY_XML_DECODE_OPTIONS);
-    raw = decoded.raw;
-    envelope = parseXmlEnvelope(raw);
-    envelope.responseEncoding = decoded.responseEncoding;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Busan route topology schema mismatch";
-    throw new Error(`${message}; requestScope=${stationCode ?? "all"}; structure=${xmlTagStructure(raw ?? "")}; `
-      + `tags=${scanXmlStructure(raw ?? "").tagSummary}; ${rawEvidence}`);
+    return { raw: new TextDecoder("utf-8", { fatal: true }).decode(bytes), responseEncoding: "utf-8" };
+  } catch {
+    throw new Error("Busan route topology schema mismatch: response encoding");
   }
-  const providerResultCode = envelope.resultCode;
-  if (providerResultCode !== "00") {
-    const resultMessage = envelope.resultMessage;
-    throw new Error(`Busan route topology provider resultCode ${safeToken(providerResultCode || "missing")}; `
-      + `classification=${classifyDataGoProviderFailure(providerResultCode, resultMessage)}; ${rawEvidence}`);
-  }
+}
+
+function providerFailureOf(bytes) {
   let parsed;
   try {
-    if (envelope.body == null) throw new Error("Busan route topology schema mismatch: response body");
-    parsed = parseEdges(envelope.body);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Busan route topology schema mismatch";
-    throw new Error(`${message}; requestScope=${stationCode ?? "all"}; stationPairs=${stationPairs(raw)}; `
-      + `tags=${scanXmlStructure(raw).tagSummary}; ${rawEvidence}`);
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
   }
-  if (stationCode != null && parsed.edges.some(({ fromStationCode }) => fromStationCode !== stationCode)) {
-    throw new Error(`Busan route topology schema mismatch: request scope ${stationCode}; ${rawEvidence}`);
+  return providerFailureFromDocument(parsed);
+}
+
+function providerFailureFromDocument(document) {
+  if (!isPlainObject(document)) return null;
+  const gateway = document.OpenAPI_ServiceResponse;
+  if (isPlainObject(gateway)) {
+    const header = gateway.cmmMsgHeader;
+    if (!isPlainObject(header)) return { resultCode: "missing", resultMessage: "" };
+    const resultCode = typeof header.returnReasonCode === "string" ? header.returnReasonCode : "";
+    const resultMessage = typeof header.returnAuthMsg === "string" ? header.returnAuthMsg
+      : typeof header.errMsg === "string" ? header.errMsg : "";
+    return { resultCode, resultMessage };
   }
-  return {
-    ...parsed,
-    rawBytes,
-    rawSha256: sha256(rawBytes),
-    responseEncoding: envelope.responseEncoding,
-  };
+  if (isPlainObject(document.header) && typeof document.header.resultCode === "string"
+    && document.header.resultCode !== "00") {
+    return { resultCode: document.header.resultCode,
+      resultMessage: typeof document.header.resultMsg === "string" ? document.header.resultMsg : "" };
+  }
+  return null;
+}
+
+function parseJsonPage(raw, { pageNo, pageSize, rawEvidence }) {
+  let document;
+  try {
+    document = JSON.parse(raw);
+  } catch {
+    throw new Error("Busan route topology schema mismatch: JSON response");
+  }
+  if (!isPlainObject(document) || !isPlainObject(document.header) || document.header.resultCode !== "00"
+    || typeof document.header.resultMsg !== "string" || !isPlainObject(document.body)) {
+    throw new Error("Busan route topology schema mismatch: response envelope");
+  }
+  const body = document.body;
+  const totalCount = integerField(body.totalCount, "response.totalCount");
+  const numOfRows = integerField(body.numOfRows, "response.numOfRows");
+  const responsePageNo = integerField(body.pageNo, "response.pageNo");
+  if (numOfRows !== pageSize || responsePageNo !== pageNo) {
+    throw new Error("Busan route topology schema mismatch: response paging");
+  }
+  const itemsContainer = body.items;
+  if (!isPlainObject(itemsContainer)) throw new Error("Busan route topology schema mismatch: response items");
+  const itemValue = itemsContainer.item;
+  const items = itemValue == null ? []
+    : Array.isArray(itemValue) ? itemValue
+      : isPlainObject(itemValue) ? [itemValue]
+        : (() => { throw new Error("Busan route topology schema mismatch: response items"); })();
+  const expectedItems = Math.max(0, Math.min(pageSize, totalCount - (pageNo - 1) * pageSize));
+  if (items.length !== expectedItems) {
+    throw new Error(`Busan route topology schema mismatch: truncated items; items=${items.length}; `
+      + `expected=${expectedItems}; totalCount=${totalCount}; rawSha256=${rawEvidence.split("rawSha256=")[1]}`);
+  }
+  return { items, totalCount };
+}
+
+function parseJsonItems(items, { allowedScopeCodes }) {
+  const seen = new Set();
+  const transfers = [];
+  let excludedOutOfScopeEdgeCount = 0;
+  const edges = items.map((item, index) => {
+    if (!isPlainObject(item) || JSON.stringify(Object.keys(item).sort(compareText)) !== JSON.stringify([...FIELDS].sort(compareText))) {
+      throw new Error(`Busan route topology schema mismatch: item[${index}] envelope`);
+    }
+    const values = Object.fromEntries(FIELDS.map((field) => {
+      if (typeof item[field] !== "string") {
+        throw new Error(`Busan route topology schema mismatch: item[${index}].${field}`);
+      }
+      return [field, item[field].trim()];
+    }));
+    const { startSc, endSc } = values;
+    if (!new Set(["", "Y", "N"]).has(values.exchange)) {
+      throw new Error(`Busan route topology schema mismatch: item[${index}].exchange`);
+    }
+    const lineId = lineIdForStationCode(startSc);
+    const endLineId = lineIdForStationCode(endSc);
+    if (values.exchange === "Y") {
+      const externalTransfer = /^[789]\d{2}$/.test(endSc);
+      if (!lineId || (!endLineId && !externalTransfer) || endLineId === lineId) {
+        throw new Error(`Busan route topology schema mismatch: item[${index}] transfer scope`);
+      }
+      transfers.push({
+        fromStationCode: startSc, toStationCode: endSc, dist: values.dist, time: values.time, stoppingTime: values.stoppingTime,
+      });
+      return null;
+    }
+    if (!lineId || endLineId !== lineId) {
+      throw new Error(`Busan route topology schema mismatch: item[${index}] station scope`);
+    }
+    const distanceUnits = unsignedInteger(values.dist, 1, 100_000, `item[${index}].dist`);
+    const durationSeconds = unsignedInteger(values.time, 1, 86_400, `item[${index}].time`);
+    const stoppingSeconds = unsignedInteger(values.stoppingTime, 0, 3_600, `item[${index}].stoppingTime`);
+    if (allowedScopeCodes && (!allowedScopeCodes.has(startSc) || !allowedScopeCodes.has(endSc))) {
+      excludedOutOfScopeEdgeCount += 1;
+      return null;
+    }
+    const lineCode = Object.keys(LINE_IDS).find((code) => LINE_IDS[code] === lineId);
+    const edgeId = `busan:${lineCode}:${startSc}:${endSc}`;
+    if (seen.has(edgeId)) throw new Error(`Busan route topology schema mismatch: duplicate edge ${edgeId}`);
+    seen.add(edgeId);
+    return {
+      edgeId,
+      lineId,
+      fromStationCode: startSc,
+      fromStationName: requiredText(values.startSn, `item[${index}].startSn`),
+      toStationCode: endSc,
+      toStationName: requiredText(values.endSn, `item[${index}].endSn`),
+      distanceMeters: distanceUnits * 100,
+      durationSeconds,
+      stoppingSeconds,
+      exchange: values.exchange || null,
+    };
+  }).filter(Boolean);
+  return { edges, transfers, excludedOutOfScopeEdgeCount };
+}
+
+function integerField(value, label) {
+  const text = typeof value === "number" ? String(value) : value;
+  if (!/^\d+$/.test(text ?? "")) throw new Error(`Busan route topology schema mismatch: ${label}`);
+  const number = Number(text);
+  if (!Number.isSafeInteger(number)) throw new Error(`Busan route topology schema mismatch: ${label}`);
+  return number;
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function looksLikeJson(bytes) {
+  for (const byte of bytes) {
+    if (byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d) continue;
+    return byte === 0x7b;
+  }
+  return false;
 }
 
 export function parseBusanRouteTopologyScope(html) {
@@ -306,7 +478,8 @@ export function admitBusanRouteTopology(snapshot, { now = new Date() } = {}) {
 export function validateBusanRouteTopologySnapshot(snapshot) {
   if (snapshot?.schemaVersion !== 1 || snapshot.artifactKind !== "busan-route-topology-snapshot"
     || snapshot.sourceId !== SOURCE_ID || snapshot.official !== true
-    || snapshot.detailUrl !== DETAIL_URL || snapshot.endpoint !== ENDPOINT || snapshot.credentialRedacted !== true) {
+    || !KNOWN_DETAIL_URLS.has(snapshot.detailUrl) || !KNOWN_ENDPOINTS.has(snapshot.endpoint)
+    || snapshot.credentialRedacted !== true) {
     throw new Error("Busan route topology admission identity is invalid");
   }
   if (snapshot.fixture !== false) throw new Error("Busan route topology admission rejects fixture evidence");
@@ -316,7 +489,8 @@ export function validateBusanRouteTopologySnapshot(snapshot) {
     || responseEncodings.some((encoding) => !new Set(["utf-8", "euc-kr", "euc-kr-after-invalid-utf8"]).has(encoding))) {
     throw new Error("Busan route topology admission response encoding is invalid");
   }
-  if (snapshot.license?.type !== "KOGL-1" || snapshot.license.redistributionAllowed !== true) {
+  if (!new Set(["KOGL-1", "PUBLIC_DATA_FREE_USE"]).has(snapshot.license?.type)
+    || snapshot.license.redistributionAllowed !== true) {
     throw new Error("Busan route topology admission license is invalid");
   }
   if (JSON.stringify(snapshot.lineIds) !== JSON.stringify(EXPECTED_LINE_IDS)) {
@@ -326,9 +500,14 @@ export function validateBusanRouteTopologySnapshot(snapshot) {
     throw new Error("Busan route topology admission fields are invalid");
   }
   const scope = validateStationScopes(snapshot.scope);
-  if (snapshot.stationCount !== scope.length || snapshot.requestCount !== scope.length
+  if (snapshot.stationCount !== scope.length || !Number.isSafeInteger(snapshot.requestCount)
+    || snapshot.requestCount < scope.length
     || snapshot.scopeSha256 !== sha256(JSON.stringify(scope))) {
     throw new Error("Busan route topology admission station scope is invalid");
+  }
+  if (snapshot.excludedOutOfScopeEdgeCount !== undefined
+    && (!Number.isSafeInteger(snapshot.excludedOutOfScopeEdgeCount) || snapshot.excludedOutOfScopeEdgeCount < 0)) {
+    throw new Error("Busan route topology admission excluded out-of-scope edge count is invalid");
   }
   if (!Array.isArray(snapshot.edges) || snapshot.edges.length === 0
     || snapshot.edgeCount !== snapshot.edges.length || snapshot.rowCount !== snapshot.edges.length
@@ -369,14 +548,37 @@ export function extractBusanTransferRows(snapshot) {
     if (typeof entry?.bytesBase64 !== "string") throw new Error("Busan route topology raw responses are required");
     const bytes = Buffer.from(entry.bytesBase64, "base64");
     if (bytes.toString("base64") !== entry.bytesBase64) throw new Error("Busan route topology raw response encoding is invalid");
-    return { stationCode: entry.stationCode ?? null, bytes, rawSha256: sha256(bytes) };
+    return {
+      stationCode: entry.stationCode ?? null,
+      pageNo: Number.isInteger(entry.pageNo) ? entry.pageNo : null,
+      bytes,
+      rawSha256: sha256(bytes),
+    };
   });
-  const rawSha256 = sha256(JSON.stringify(decoded.map(({ stationCode, rawSha256: responseSha256 }) => ({
-    stationCode,
-    rawSha256: responseSha256,
-  }))));
+  const rawSha256 = sha256(JSON.stringify(decoded.map(({ stationCode, pageNo, rawSha256: responseSha256 }) => (
+    pageNo === null ? { stationCode, rawSha256: responseSha256 } : { stationCode, pageNo, rawSha256: responseSha256 }
+  ))));
   if (rawSha256 !== snapshot.rawSha256) throw new Error("Busan route topology raw hash mismatch");
+  const allowedScopeCodes = Array.isArray(snapshot.scope)
+    ? new Set(snapshot.scope.map(({ stationCode }) => stationCode))
+    : null;
   const parsed = decoded.map(({ stationCode, bytes, rawSha256: responseSha256 }) => {
+    if (looksLikeJson(bytes)) {
+      const { raw } = decodeJsonBytes(bytes);
+      let document;
+      try { document = JSON.parse(raw); } catch { throw new Error("Busan route topology retained response is invalid JSON"); }
+      if (!isPlainObject(document) || !isPlainObject(document.header) || document.header.resultCode !== "00"
+        || !isPlainObject(document.body) || !isPlainObject(document.body.items)) {
+        throw new Error(`Busan route topology retained response is not a success: ${safeToken(stationCode ?? "all")}`);
+      }
+      const itemValue = document.body.items.item;
+      const items = itemValue == null ? []
+        : Array.isArray(itemValue) ? itemValue
+          : isPlainObject(itemValue) ? [itemValue]
+            : (() => { throw new Error("Busan route topology retained response items are invalid"); })();
+      const { edges: responseEdges, transfers } = parseJsonItems(items, { allowedScopeCodes });
+      return { stationCode, responseSha256, edges: responseEdges, transfers };
+    }
     const { raw } = decodeXmlBytes(bytes, BUSAN_TOPOLOGY_XML_DECODE_OPTIONS);
     const envelope = parseXmlEnvelope(raw);
     if (envelope.resultCode !== "00" || envelope.body == null) {
@@ -526,6 +728,9 @@ function validateNormalizedEdges(edges) {
 // 서비스 부재·폐기(12: NO_OPENAPI_SERVICE_ERROR)와 쿼터(22·23)·파라미터(10·11)·권한/기한(20·21·31·32·33)은 재시도하지 않는다.
 function providerResultCodeOf(rawBytes) {
   try {
+    if (looksLikeJson(rawBytes)) {
+      return providerFailureOf(rawBytes)?.resultCode;
+    }
     return parseXmlEnvelope(decodeXmlBytes(rawBytes, BUSAN_TOPOLOGY_XML_DECODE_OPTIONS).raw).resultCode;
   } catch {
     return undefined;
@@ -539,11 +744,11 @@ function fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, reco
   return fetchBytesWithSourceRetry({
     url,
     fetchImpl,
-    accept: "application/xml,text/xml",
+    accept: REQUEST_ACCEPT,
     label: "Busan route topology",
     sourceId: SOURCE_ID,
     resultCodeOf: ({ bytes }) => providerResultCodeOf(bytes),
-    isTransientResult: ({ response, bytes }) => response.ok && isTransientDataGoKrResultCode(providerResultCodeOf(bytes)),
+    isTransientResult: ({ bytes }) => isTransientDataGoKrResultCode(providerResultCodeOf(bytes)),
     transportFailure: transportFailureWithCode("Busan route topology"),
     recordTelemetry,
     sleep: sleepImpl,
@@ -617,7 +822,9 @@ function lineIdForStationCode(stationCode) {
   if (!/^\d{2,3}$/.test(stationCode ?? "")) return null;
   const code = Number(stationCode);
   if (code >= 95 && code <= 134) return LINE_IDS[1];
-  if (code >= 201 && code <= 243) return LINE_IDS[2];
+  // GW 원천은 2호선 양산중앙(244)까지 내려준다. 승인 scope(114역) 밖 역은 수집 범위에서 제외하고
+  // 같은 노선 역 코드로 인정해 scope 필터가 판단하게 둔다.
+  if (code >= 201 && code <= 244) return LINE_IDS[2];
   if (code >= 301 && code <= 317) return LINE_IDS[3];
   if (code >= 401 && code <= 414) return LINE_IDS[4];
   return null;
@@ -677,7 +884,7 @@ function requireScopeHtml(html) {
 
 function validateResponseContentType(response, rawEvidence) {
   const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() ?? "";
-  if (!XML_CONTENT_TYPES.has(contentType)) {
+  if (!JSON_CONTENT_TYPES.has(contentType)) {
     throw new Error(`Busan route topology schema mismatch: content-type ${safeToken(contentType || "missing")}; ${rawEvidence}`);
   }
 }

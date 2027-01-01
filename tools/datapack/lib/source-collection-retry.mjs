@@ -91,6 +91,9 @@ export const RESULT_CODE_TABLE = Object.freeze(Object.assign([
   { code: "20", name: "SERVICE_ACCESS_DENIED_ERROR", dataGoKr: "fatal", kric: "fatal" },
   { code: "21", name: "TEMPORARILY_DISABLE_THE_SERVICEKEY_ERROR", dataGoKr: "fatal", kric: "fatal" },
   { code: "22", name: "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR", dataGoKr: "fatal", kric: "fatal" },
+  // 부산교통공사 GW(apis.data.go.kr/B551542)가 초당 요청 한도를 넘으면 HTTP 400 + 코드 23을 돌려준다(2027-01-01 실측).
+  // 같은 키로 잠시 뒤 재요청하면 풀리므로 일시 코드로 본다.
+  { code: "23", name: "LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR", dataGoKr: "transient", kric: "fatal" },
   { code: "30", name: "SERVICE_KEY_IS_NOT_REGISTERED_ERROR", dataGoKr: "transient", kric: "fatal" },
   { code: "31", name: "DEADLINE_HAS_EXPIRED_ERROR", dataGoKr: "fatal", kric: "fatal" },
   { code: "32", name: "UNREGISTERED_IP_ERROR", dataGoKr: "fatal", kric: "fatal" },
@@ -121,6 +124,7 @@ const DATA_GO_KR_FAILURE_CLASSIFICATIONS = Object.freeze({
   "20": "authorization",
   "21": "authorization",
   "22": "quota-exceeded",
+  "23": "transient",
   "30": "authorization",
   "31": "authorization",
   "32": "authorization",
@@ -320,7 +324,9 @@ export function withSourceCollectionRetry(attempt, {
 
 // 부산교통공사 OpenAPI(data.humetro.busan.kr)는 한 runner가 동시 4건으로 몰아 보내면 약 170~210번째 요청에서 모든 연결이 끊긴 채 재시도 창(약 40초)을 넘긴다.
 // 평균 초당 2.8건으로 흩어진 run은 끊김이 없었으므로 시작을 초당 2건으로 늦춘다(data #1359에 run별 계측).
-export const HUMETRO_REQUEST_INTERVAL_MS = 500;
+// 부산교통공사 구 GW는 500ms 간격으로 운영했다. 새 GW(apis.data.go.kr/B551542)는 2회/초 부근에서
+// 초당 한도(resultCode 23)를 돌려주므로 1초 간격으로 낮춘다(2027-01-01 실측).
+export const HUMETRO_REQUEST_INTERVAL_MS = 1_000;
 const MAX_REQUEST_INTERVAL_MS = 60_000;
 const defaultSleep = (milliseconds) => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
 

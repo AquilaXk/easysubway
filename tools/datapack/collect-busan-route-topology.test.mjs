@@ -20,12 +20,13 @@ import { createTransientRetryBudget } from "./lib/transient-retry.mjs";
 // #1099·#1334: 일시 오류는 같은 요청을 full jitter(base 2초·cap 20초)로 최대 2번 다시 보낸다. 난수 0.5로 대기는 1·2초다. 재시도 대기와 예산은 테스트마다 격리한다.
 const retryFast = (delays = []) => ({ sleepImpl: async (delay) => { delays.push(delay); }, retryBudget: createTransientRetryBudget(), randomImpl: () => 0.5 });
 
-const XML_ITEMS = `
-  <item><startSn>신평</startSn><startSc>101</startSc><endSn>하단</endSn><endSc>102</endSc><dist>16</dist><time>140</time><stoppingTime>0</stoppingTime><exchange></exchange></item>
-  <item><startSn>장산</startSn><startSc>201</startSc><endSn>중동</endSn><endSc>202</endSc><dist>9</dist><time>90</time><stoppingTime>20</stoppingTime><exchange>N</exchange></item>
-  <item><startSn>수영</startSn><startSc>301</startSc><endSn>망미</endSn><endSc>302</endSc><dist>7</dist><time>80</time><stoppingTime>20</stoppingTime><exchange>N</exchange></item>
-  <item><startSn>미남</startSn><startSc>401</startSc><endSn>동래</endSn><endSc>402</endSc><dist>8</dist><time>85</time><stoppingTime>20</stoppingTime><exchange></exchange></item>`;
-const XML = successXml(XML_ITEMS);
+const ITEMS = Object.freeze([
+  { startSn: "신평", startSc: "101", endSn: "하단", endSc: "102", dist: "16", time: "140", stoppingTime: "0", exchange: "" },
+  { startSn: "장산", startSc: "201", endSn: "중동", endSc: "202", dist: "9", time: "90", stoppingTime: "20", exchange: "N" },
+  { startSn: "수영", startSc: "301", endSn: "망미", endSc: "302", dist: "7", time: "80", stoppingTime: "20", exchange: "N" },
+  { startSn: "미남", startSc: "401", endSn: "동래", endSc: "402", dist: "8", time: "85", stoppingTime: "20", exchange: "" },
+]);
+const JSON_BODY = successJson(ITEMS);
 
 test("부산 topology collector는 malformed credential로 provider를 호출하지 않는다", async () => {
   let calls = 0;
@@ -47,13 +48,23 @@ const SCOPE_HTML = `
 <div class="l401-402 l402-401 w-4"></div>
 <div class="s402 s-4"><a onclick="one_point('402', '4', '동래', event )"></a></div>`;
 
-function response(body = XML, { status = 200, contentType = "application/xml", headers = {} } = {}) {
-  return new Response(body, { status, headers: { "content-type": contentType, ...headers } });
+function response(body = JSON_BODY, { status = 200, contentType = "application/json", headers = {} } = {}) {
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": contentType, ...headers } });
 }
 
-function successXml(items) {
-  const count = [...items.matchAll(/<item\b/g)].length;
-  return `<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>00</resultCode><resultMsg>정상</resultMsg></header><body>${items}</body><numOfRows>${Math.max(1, count)}</numOfRows><pageNo>1</pageNo><totalCount>${Math.max(1, count)}</totalCount></response>`;
+function successJson(items, { pageNo = 1, numOfRows = 1000, totalCount = items.length } = {}) {
+  return {
+    header: { resultCode: "00", resultMsg: "정상" },
+    body: { items: { item: items }, numOfRows, pageNo, totalCount },
+  };
+}
+
+function errorJson(code, message = "x") {
+  return { header: { resultCode: code, resultMsg: message } };
+}
+
+function gatewayErrorJson(code, message = "x") {
+  return { OpenAPI_ServiceResponse: { cmmMsgHeader: { errMsg: message, returnAuthMsg: message, returnReasonCode: code } } };
 }
 
 function contentHash(edges, scope) {
@@ -64,28 +75,35 @@ function collect(options = {}) {
   return collectBusanRouteTopology({ serviceKey: "key", ...options });
 }
 
-test("부산 topology collector는 공식 XML operation을 4개 노선 edge로 정규화한다", async () => {
+test("부산 topology collector는 공식 GW JSON operation을 4개 노선 edge로 정규화한다", async () => {
   let requestUrl;
+  let acceptHeader;
   const secret = "never-print-service-key";
   const snapshot = await collect({
     serviceKey: secret,
     now: new Date("2026-07-20T00:00:00.000Z"),
     fetchImpl: async (url, init) => {
       requestUrl = new URL(url);
+      acceptHeader = init.headers.accept;
       assert.equal(init.redirect, "error");
-      assert.equal(init.headers.accept, "application/xml,text/xml");
       return response();
     },
   });
 
-  assert.equal(requestUrl.origin, "http://data.humetro.busan.kr");
-  assert.equal(requestUrl.pathname, "/voc/api/open_api_distance.tnn");
-  assert.deepEqual([...requestUrl.searchParams], [["serviceKey", secret], ["act", "xml"]]);
+  assert.equal(requestUrl.origin, "https://apis.data.go.kr");
+  assert.equal(requestUrl.pathname, "/B551542/distance/getDistance");
+  assert.equal(acceptHeader, "application/json");
+  assert.deepEqual([...requestUrl.searchParams], [
+    ["serviceKey", secret], ["act", "json"], ["pageNo", "1"], ["numOfRows", "1000"],
+  ]);
   assert.equal(snapshot.sourceId, "busan-transportation-route-topology");
+  assert.equal(snapshot.endpoint, "https://apis.data.go.kr/B551542/distance/getDistance");
+  assert.equal(snapshot.detailUrl, "https://www.data.go.kr/data/15158989/openapi.do");
   assert.equal(snapshot.capturedAt, "2026-07-20T00:00:00.000Z");
   assert.equal(snapshot.rowCount, 4);
   assert.deepEqual(snapshot.responseEncodings, ["utf-8"]);
   assert.equal(snapshot.edgeCount, 4);
+  assert.equal(snapshot.excludedOutOfScopeEdgeCount, 0);
   assert.deepEqual(snapshot.lineIds, [
     "line-ab1a041f6266",
     "line-d74614a04530",
@@ -114,15 +132,17 @@ test("부산 topology collector는 공식 XML operation을 4개 노선 edge로 �
       distanceMeters: 800, durationSeconds: 85, stoppingSeconds: 20, exchange: null,
     },
   ]);
-  assert.equal(snapshot.license.type, "KOGL-1");
+  assert.equal(snapshot.license.type, "PUBLIC_DATA_FREE_USE");
   assert.equal(snapshot.license.redistributionAllowed, true);
-  const originalBytes = Buffer.from(XML);
+  const originalBytes = Buffer.from(JSON.stringify(JSON_BODY));
   assert.deepEqual(snapshot.rawResponses, [{
     stationCode: null,
+    pageNo: 1,
     bytesBase64: originalBytes.toString("base64"),
   }]);
   assert.equal(snapshot.rawSha256, createHash("sha256").update(JSON.stringify([{
     stationCode: null,
+    pageNo: 1,
     rawSha256: createHash("sha256").update(originalBytes).digest("hex"),
   }])).digest("hex"));
   assert.equal(snapshot.scope, null);
@@ -132,7 +152,7 @@ test("부산 topology collector는 공식 XML operation을 4개 노선 edge로 �
 
 test("부산 topology collector는 공식 scode 필터만 추가로 허용한다", async () => {
   let requestUrl;
-  const firstItemOnly = successXml(XML.match(/<item>[\s\S]*?<\/item>/)[0]);
+  const firstItemOnly = successJson([ITEMS[0]]);
   await assert.rejects(collect({
     stationCode: "101",
     fetchImpl: async (url) => {
@@ -140,7 +160,9 @@ test("부산 topology collector는 공식 scode 필터만 추가로 허용한다
       return response(firstItemOnly);
     },
   }), /line scope: lines=line-ab1a041f6266; edges=1/);
-  assert.deepEqual([...requestUrl.searchParams], [["serviceKey", "key"], ["act", "xml"], ["scode", "101"]]);
+  assert.deepEqual([...requestUrl.searchParams], [
+    ["serviceKey", "key"], ["act", "json"], ["scode", "101"], ["pageNo", "1"], ["numOfRows", "1000"],
+  ]);
   await assert.rejects(collect({ stationCode: "10", fetchImpl: async () => response() }), /stationCode/);
   await assert.rejects(collectBusanRouteTopology({ fetchImpl: async () => response() }), /DATA_GO_KR_SERVICE_KEY/);
   await assert.rejects(
@@ -150,59 +172,77 @@ test("부산 topology collector는 공식 scode 필터만 추가로 허용한다
 });
 
 test("부산 topology collector는 1호선 95~99 두 자리 역 코드를 보존한다", async () => {
-  const body = XML.replace("<startSc>101</startSc>", "<startSc>100</startSc>")
-    .replace("<endSc>102</endSc>", "<endSc>99</endSc>");
-  const snapshot = await collect({ fetchImpl: async () => response(body) });
+  const items = ITEMS.map((item, index) => index === 0
+    ? { ...item, startSc: "100", endSc: "99" } : item);
+  const snapshot = await collect({ fetchImpl: async () => response(successJson(items)) });
   assert.equal(snapshot.edges[0].edgeId, "busan:1:100:99");
   assert.equal(snapshot.edges[0].lineId, "line-ab1a041f6266");
 });
 
-test("부산 topology collector는 UTF-8로 잘못 선언된 EUC-KR 역명을 손실 없이 디코딩한다", async () => {
-  const template = `<?xml version="1.0" encoding="UTF-8"?><response>
-    <header><resultCode>00</resultCode><resultMsg>OK</resultMsg></header><body>
-    <item><startSn>{START}</startSn><startSc>101</startSc><endSn>{END}</endSn><endSc>102</endSc><dist>16</dist><time>140</time><stoppingTime>0</stoppingTime><exchange>N</exchange></item>
-    <item><startSn>L2A</startSn><startSc>201</startSc><endSn>L2B</endSn><endSc>202</endSc><dist>9</dist><time>90</time><stoppingTime>20</stoppingTime><exchange>N</exchange></item>
-    <item><startSn>L3A</startSn><startSc>301</startSc><endSn>L3B</endSn><endSc>302</endSc><dist>7</dist><time>80</time><stoppingTime>20</stoppingTime><exchange>N</exchange></item>
-    <item><startSn>L4A</startSn><startSc>401</startSc><endSn>L4B</endSn><endSc>402</endSc><dist>8</dist><time>85</time><stoppingTime>20</stoppingTime><exchange>N</exchange></item>
-    </body><numOfRows>4</numOfRows><pageNo>1</pageNo><totalCount>4</totalCount></response>`;
-  const [beforeStart, afterStart] = template.split("{START}");
-  const [beforeEnd, afterEnd] = afterStart.split("{END}");
-  const bytes = Buffer.concat([
-    Buffer.from(beforeStart, "ascii"), Buffer.from("bdc5c6f2", "hex"),
-    Buffer.from(beforeEnd, "ascii"), Buffer.from("c7cfb4dc", "hex"), Buffer.from(afterEnd, "ascii"),
-  ]);
-  const snapshot = await collect({ fetchImpl: async () => response(bytes) });
-  assert.equal(snapshot.edges[0].fromStationName, "신평");
-  assert.equal(snapshot.edges[0].toStationName, "하단");
-  assert.deepEqual(snapshot.responseEncodings, ["euc-kr-after-invalid-utf8"]);
-  assert.doesNotMatch(JSON.stringify(snapshot), /�/);
+test("부산 topology collector는 잘못된 UTF-8 JSON 본문을 손실 없이 거부한다", async () => {
+  const prefix = Buffer.from('{"header":{"resultCode":"00","resultMsg":"OK"},"body":{"items":{"item":[{"startSn":"');
+  const suffix = Buffer.from('","startSc":"101","endSn":"x","endSc":"102","dist":"16","time":"140","stoppingTime":"0","exchange":"N"}]},"numOfRows":1000,"pageNo":1,"totalCount":1}}');
+  const bytes = Buffer.concat([prefix, Buffer.from("bdc5c6f2", "hex"), suffix]);
+  await assert.rejects(collect({ fetchImpl: async () => new Response(bytes, { headers: { "content-type": "application/json" } }) }), /response encoding/);
 });
 
 test("부산 topology collector는 exchange=Y인 범위 밖 환승 edge만 분리한다", async () => {
-  const transfer = "<item><startSn>부전</startSn><startSc>120</startSc><endSn>부전</endSn><endSc>801</endSc>"
-    + "<dist></dist><time></time><stoppingTime></stoppingTime><exchange>Y</exchange></item>";
-  const snapshot = await collect({ fetchImpl: async () => response(XML.replace("</body>", `${transfer}</body>`)) });
+  const transfer = { startSn: "부전", startSc: "120", endSn: "부전", endSc: "801", dist: "", time: "", stoppingTime: "", exchange: "Y" };
+  const snapshot = await collect({ fetchImpl: async () => response(successJson([...ITEMS, transfer])) });
   assert.equal(snapshot.edgeCount, 4);
   assert.equal(snapshot.excludedTransferCount, 1);
   await assert.rejects(collect({
-    fetchImpl: async () => response(XML.replace("</body>", `${transfer.replace("<exchange>Y", "<exchange>N")}</body>`)),
+    fetchImpl: async () => response(successJson([...ITEMS, { ...transfer, endSc: "501" }])),
+  }), /transfer scope/);
+  await assert.rejects(collect({
+    fetchImpl: async () => response(successJson([...ITEMS, { ...transfer, exchange: "N" }])),
   }), /station scope/);
+  // 7xx(부산김해) 외부 환승도 GW 응답에서는 환승 행으로 인정한다.
+  const external7xx = { startSn: "노포", startSc: "134", endSn: "노포", endSc: "701", dist: "1", time: "100", stoppingTime: "0", exchange: "Y" };
+  const with7xx = await collect({ fetchImpl: async () => response(successJson([...ITEMS, external7xx])) });
+  assert.equal(with7xx.excludedTransferCount, 1);
+});
+
+test("부산 topology collector는 승인 scope 밖 역(244 양산중앙) edge를 명시적으로 제외한다", async () => {
+  const scope = parseBusanRouteTopologyScope(SCOPE_HTML);
+  const names = new Map(scope.map(({ stationCode, stationName }) => [stationCode, stationName]));
+  const byCode = new Map(scope.map((entry) => [entry.stationCode, entry]));
+  const snapshot = await collect({
+    stationScopes: scope,
+    fetchImpl: async (url) => {
+      const stationCode = new URL(url).searchParams.get("scode");
+      const station = byCode.get(stationCode);
+      const items = station.neighborCodes.map((neighborCode) => ({
+        startSn: station.stationName, startSc: stationCode,
+        endSn: names.get(neighborCode), endSc: neighborCode,
+        dist: "10", time: "60", stoppingTime: "20", exchange: "N",
+      }));
+      if (stationCode === "201") {
+        items.push({
+          startSn: station.stationName, startSc: "201", endSn: "양산중앙", endSc: "244",
+          dist: "8", time: "120", stoppingTime: "30", exchange: "N",
+        });
+      }
+      return response(successJson(items));
+    },
+  });
+  assert.equal(snapshot.edgeCount, 8);
+  assert.equal(snapshot.excludedOutOfScopeEdgeCount, 1);
+  assert.equal(snapshot.edges.some(({ toStationCode }) => toStationCode === "244"), false);
 });
 
 // #872 S3: 수집기는 exchange=Y 환승 행을 세기만 하고 버렸다. 이제 원천 값(역 코드·dist·time·stoppingTime)을
-// 그대로 보존해 환승 지표 빌더가 쓰게 한다. 역명(EUC-KR)은 매핑에 쓰지 않으므로 보존 행에 넣지 않는다.
+// 그대로 보존해 환승 지표 빌더가 쓰게 한다. 역명은 매핑에 쓰지 않으므로 보존 행에 넣지 않는다.
 test("#872 S3 부산 topology collector는 exchange=Y 환승 행을 역 코드와 원천 값 그대로 보존한다", async () => {
-  const internal = "<item><startSn>서면</startSn><startSc>119</startSc><endSn>서면</endSn><endSc>219</endSc>"
-    + "<dist>1</dist><time>120</time><stoppingTime>0</stoppingTime><exchange>Y</exchange></item>";
-  const external = "<item><startSn>부전</startSn><startSc>120</startSc><endSn>부전</endSn><endSc>801</endSc>"
-    + "<dist></dist><time></time><stoppingTime></stoppingTime><exchange>Y</exchange></item>";
-  const body = XML.replace("</body>", `${internal}${external}</body>`);
+  const internal = { startSn: "서면", startSc: "119", endSn: "서면", endSc: "219", dist: "1", time: "120", stoppingTime: "0", exchange: "Y" };
+  const external = { startSn: "부전", startSc: "120", endSn: "부전", endSc: "801", dist: "", time: "", stoppingTime: "", exchange: "Y" };
+  const body = successJson([...ITEMS, internal, external]);
   const snapshot = await collect({ fetchImpl: async () => response(body) });
   assert.equal(snapshot.edgeCount, 4);
   assert.equal(snapshot.excludedTransferCount, 2);
 
   const rows = extractBusanTransferRows(snapshot);
-  const rawResponseSha256 = createHash("sha256").update(Buffer.from(body)).digest("hex");
+  const rawResponseSha256 = createHash("sha256").update(Buffer.from(JSON.stringify(body))).digest("hex");
   assert.deepEqual(rows, [
     { requestStationCode: null, rawResponseSha256, fromStationCode: "119", toStationCode: "219", dist: "1", time: "120", stoppingTime: "0" },
     { requestStationCode: null, rawResponseSha256, fromStationCode: "120", toStationCode: "801", dist: "", time: "", stoppingTime: "" },
@@ -235,6 +275,19 @@ test("#872 S3 커밋된 fan-in 선택 부산 snapshot의 raw 응답에서 환승
   assert.throws(() => extractBusanTransferRows(withoutRaw), /raw responses are required/);
 });
 
+test("부산 topology collector는 JSON raw 응답에서 환승 행을 다시 꺼내고 tamper를 거부한다", async () => {
+  const internal = { startSn: "서면", startSc: "119", endSn: "서면", endSc: "219", dist: "1", time: "120", stoppingTime: "0", exchange: "Y" };
+  const snapshot = await collect({ fetchImpl: async () => response(successJson([...ITEMS, internal])) });
+  const rows = extractBusanTransferRows(snapshot);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].fromStationCode, "119");
+  const tampered = structuredClone(snapshot);
+  tampered.rawResponses[0].bytesBase64 = Buffer.from(
+    Buffer.from(tampered.rawResponses[0].bytesBase64, "base64").toString("utf8").replace('"time":"120"', '"time":"060"'),
+  ).toString("base64");
+  assert.throws(() => extractBusanTransferRows(tampered), /raw hash mismatch/);
+});
+
 /** scope의 이웃 관계를 그대로 돌려주는 정상 응답 fetch. */
 function adjacencyFetch(scope) {
   const names = new Map(scope.map(({ stationCode, stationName }) => [stationCode, stationName]));
@@ -242,12 +295,12 @@ function adjacencyFetch(scope) {
   return async (url) => {
     const stationCode = new URL(url).searchParams.get("scode");
     const station = byCode.get(stationCode);
-    const items = station.neighborCodes.map((neighborCode) => `<item>
-        <startSn>${station.stationName}</startSn><startSc>${stationCode}</startSc>
-        <endSn>${names.get(neighborCode).replace(/역$/, "")}</endSn><endSc>${neighborCode}</endSc>
-        <dist>10</dist><time>60</time><stoppingTime>20</stoppingTime><exchange></exchange>
-      </item>`).join("");
-    return response(successXml(items));
+    const items = station.neighborCodes.map((neighborCode) => ({
+      startSn: station.stationName, startSc: stationCode,
+      endSn: names.get(neighborCode).replace(/역$/, ""), endSc: neighborCode,
+      dist: "10", time: "60", stoppingTime: "20", exchange: "",
+    }));
+    return response(successJson(items));
   };
 }
 
@@ -313,11 +366,10 @@ test("부산 topology collector는 공식 station/adjacency scope 전체를 boun
       const stationCode = new URL(url).searchParams.get("scode");
       const station = byCode.get(stationCode);
       const neighborCode = stationCode === "101" ? "103" : station.neighborCodes[0];
-      return response(successXml(`<item>
-        <startSn>${station.stationName}</startSn><startSc>${stationCode}</startSc>
-        <endSn>역</endSn><endSc>${neighborCode}</endSc><dist>10</dist><time>60</time>
-        <stoppingTime>20</stoppingTime><exchange></exchange>
-      </item>`));
+      return response(successJson([{
+        startSn: station.stationName, startSc: stationCode, endSn: "역", endSc: neighborCode,
+        dist: "10", time: "60", stoppingTime: "20", exchange: "",
+      }]));
     },
   }), /adjacency scope/);
 
@@ -327,9 +379,11 @@ test("부산 topology collector는 공식 station/adjacency scope 전체를 boun
       const stationCode = new URL(url).searchParams.get("scode");
       const station = byCode.get(stationCode);
       const neighborCode = station.neighborCodes[0];
-      return response(successXml(`<item><startSn>${station.stationName}</startSn><startSc>${stationCode}</startSc>
-        <endSn>${stationCode === "101" ? "완전다름" : names.get(neighborCode)}</endSn><endSc>${neighborCode}</endSc>
-        <dist>10</dist><time>60</time><stoppingTime>20</stoppingTime><exchange>N</exchange></item>`));
+      return response(successJson([{
+        startSn: station.stationName, startSc: stationCode,
+        endSn: stationCode === "101" ? "완전다름" : names.get(neighborCode), endSc: neighborCode,
+        dist: "10", time: "60", stoppingTime: "20", exchange: "N",
+      }]));
     },
   }), /station name mismatch/);
 });
@@ -341,14 +395,18 @@ test("부산 topology scope parser는 duplicate·cross-line·고립 station을 �
 });
 
 test("부산 topology collector는 실제 response/header/body envelope와 단일 field를 강제한다", async () => {
-  const item = XML.match(/<item>[\s\S]*?<\/item>/)[0];
+  const item = ITEMS[0];
   await assert.rejects(
-    collect({ fetchImpl: async () => response(`<?xml version="1.0"?><response>${item}</response>`) }),
-    /envelope/,
+    collect({ fetchImpl: async () => response({ message: "none" }) }),
+    /schema mismatch/,
   );
   await assert.rejects(
-    collect({ fetchImpl: async () => response(XML.replace("<dist>16</dist>", "<dist>16</dist><dist>17</dist>")) }),
-    /duplicate field/,
+    collect({ fetchImpl: async () => response(successJson([{ ...item, dist: null }])) }),
+    /item\[0\]\.dist/,
+  );
+  await assert.rejects(
+    collect({ fetchImpl: async () => response(successJson([{ ...item, extra: "x" }])) }),
+    /item\[0\] envelope/,
   );
 });
 
@@ -365,25 +423,22 @@ test("부산 topology scope parser는 보존된 공식 노선도에서 4개 노�
   ]);
 });
 
-test("부산 topology collector는 XML schema·숫자·노선 scope를 fail closed한다", async (context) => {
+test("부산 topology collector는 JSON schema·숫자·노선 scope를 fail closed한다", async (context) => {
   const invalidCases = [
-    ["missing field", XML.replace("<dist>16</dist>", "")],
-    ["invalid station code", XML.replace("<startSc>101</startSc>", "<startSc>501</startSc>")],
-    ["cross line", XML.replace("<endSc>102</endSc>", "<endSc>202</endSc>")],
-    ["invalid distance", XML.replace("<dist>16</dist>", "<dist>1.6</dist>")],
-    ["invalid duration", XML.replace("<time>140</time>", "<time>-1</time>")],
-    ["duplicate edge", XML.replace("</body>", `${XML.match(/<item>[\s\S]*?<\/item>/)[0]}</body>`) ],
-    ["unmatched node", "<response><message>none</message></response>"],
+    ["missing value", successJson([{ ...ITEMS[0], dist: undefined }]), /schema mismatch/],
+    ["invalid station code", successJson(ITEMS.map((item, index) => index === 0 ? { ...item, startSc: "501" } : item)), /schema mismatch/],
+    ["cross line", successJson(ITEMS.map((item, index) => index === 0 ? { ...item, endSc: "202" } : item)), /schema mismatch/],
+    ["invalid distance", successJson(ITEMS.map((item, index) => index === 0 ? { ...item, dist: "1.6" } : item)), /schema mismatch/],
+    ["invalid duration", successJson(ITEMS.map((item, index) => index === 0 ? { ...item, time: "-1" } : item)), /schema mismatch/],
+    ["duplicate edge", successJson([...ITEMS, ITEMS[1]]), /duplicate edge/],
+    ["unmatched document", "{\"distance\":{\"row\":{}}}", /schema mismatch/],
+    ["truncated items", successJson([ITEMS[0]], { totalCount: 2 }), /truncated items/],
   ];
-  for (const [name, body] of invalidCases) {
+  for (const [name, body, pattern] of invalidCases) {
     await context.test(name, async () => {
-      await assert.rejects(collect({ fetchImpl: async () => response(body) }), /schema mismatch/);
+      await assert.rejects(collect({ fetchImpl: async () => response(body) }), pattern);
     });
   }
-  await assert.rejects(
-    collect({ fetchImpl: async () => response("<?xml version=\"1.0\"?><distance><row/></distance>") }),
-    /tags=distance,row.*rawSha256=[a-f0-9]{64}/,
-  );
 });
 
 test("부산 topology collector는 HTTP/content-type/transport failure를 bounded 처리한다", async (context) => {
@@ -427,23 +482,22 @@ test("부산 topology collector는 HTTP/content-type/transport failure를 bounde
   });
   await context.test("content type", async () => {
     await assert.rejects(
-      collect({ fetchImpl: async () => response(XML, { contentType: "text/html" }) }),
+      collect({ fetchImpl: async () => response(JSON_BODY, { contentType: "text/html" }) }),
       /schema mismatch: content-type text\/html/,
     );
   });
   await context.test("provider error", async () => {
-    const body = "<?xml version=\"1.0\"?><response><header><resultCode>30</resultCode><resultMsg>인증 정보가 없습니다</resultMsg></header></response>";
     await assert.rejects(
-      collect({ ...retryFast(), fetchImpl: async () => response(body) }),
+      collect({ ...retryFast(), fetchImpl: async () => response(errorJson("30", "인증 정보가 없습니다")) }),
       /provider resultCode 30; classification=authorization.*rawSha256=[a-f0-9]{64}/,
     );
   });
   await context.test("provider success code", async () => {
     for (const resultCode of ["0", "SUCCESS", ""]) {
-      const body = XML.replace("<resultCode>00</resultCode>", `<resultCode>${resultCode}</resultCode>`);
+      const body = { ...JSON_BODY, header: { resultCode, resultMsg: "x" } };
       await assert.rejects(
         collect({ fetchImpl: async () => response(body) }),
-        /provider resultCode/,
+        /provider resultCode|schema mismatch/,
       );
     }
   });
@@ -451,7 +505,6 @@ test("부산 topology collector는 HTTP/content-type/transport failure를 bounde
 
 test("부산 topology는 컷오버(2026-10-03T00:00Z) 이후 수집분을 P7D 창으로 만들고 정확히 그 창만 허용한다", async () => {
   const scope = parseBusanRouteTopologyScope(SCOPE_HTML);
-  const names = new Map(scope.map(({ stationCode, stationName }) => [stationCode, stationName]));
   const byCode = new Map(scope.map((entry) => [entry.stationCode, entry]));
   const collectAt = (now) => collect({
     now,
@@ -459,12 +512,12 @@ test("부산 topology는 컷오버(2026-10-03T00:00Z) 이후 수집분을 P7D �
     fetchImpl: async (url) => {
       const stationCode = new URL(url).searchParams.get("scode");
       const station = byCode.get(stationCode);
-      const items = station.neighborCodes.map((neighborCode) => `<item>
-        <startSn>${station.stationName}</startSn><startSc>${stationCode}</startSc>
-        <endSn>${names.get(neighborCode)}</endSn><endSc>${neighborCode}</endSc>
-        <dist>10</dist><time>60</time><stoppingTime>20</stoppingTime><exchange></exchange>
-      </item>`).join("");
-      return response(successXml(items));
+      const items = station.neighborCodes.map((neighborCode) => ({
+        startSn: station.stationName, startSc: stationCode,
+        endSn: scope.find(({ stationCode: code }) => code === neighborCode).stationName,
+        endSc: neighborCode, dist: "10", time: "60", stoppingTime: "20", exchange: "",
+      }));
+      return response(successJson(items));
     },
   });
   const day = 86_400_000;
@@ -484,7 +537,6 @@ test("부산 topology는 컷오버(2026-10-03T00:00Z) 이후 수집분을 P7D �
 
 test("부산 topology admission은 4개 노선 full snapshot만 허용하고 stale·partial·fixture를 거부한다", async () => {
   const scope = parseBusanRouteTopologyScope(SCOPE_HTML);
-  const names = new Map(scope.map(({ stationCode, stationName }) => [stationCode, stationName]));
   const byCode = new Map(scope.map((entry) => [entry.stationCode, entry]));
   const snapshot = await collect({
     now: new Date("2026-07-20T00:00:00.000Z"),
@@ -492,12 +544,12 @@ test("부산 topology admission은 4개 노선 full snapshot만 허용하고 sta
     fetchImpl: async (url) => {
       const stationCode = new URL(url).searchParams.get("scode");
       const station = byCode.get(stationCode);
-      const items = station.neighborCodes.map((neighborCode) => `<item>
-        <startSn>${station.stationName}</startSn><startSc>${stationCode}</startSc>
-        <endSn>${names.get(neighborCode)}</endSn><endSc>${neighborCode}</endSc>
-        <dist>10</dist><time>60</time><stoppingTime>20</stoppingTime><exchange></exchange>
-      </item>`).join("");
-      return response(successXml(items));
+      const items = station.neighborCodes.map((neighborCode) => ({
+        startSn: station.stationName, startSc: stationCode,
+        endSn: scope.find(({ stationCode: code }) => code === neighborCode).stationName,
+        endSc: neighborCode, dist: "10", time: "60", stoppingTime: "20", exchange: "",
+      }));
+      return response(successJson(items));
     },
   });
   const admit = (candidate) => admitBusanRouteTopology(candidate, { now: new Date("2026-07-20T23:59:59.999Z") });
@@ -536,7 +588,7 @@ test("부산 topology admission은 4개 노선 full snapshot만 허용하고 sta
 });
 
 test("부산 topology collector는 503·resultCode 99·연결 timeout·본문 수신 오류 뒤 같은 요청이 성공하면 그 응답을 쓴다", async () => {
-  const unknownError = "<?xml version=\"1.0\"?><response><header><resultCode>99</resultCode><resultMsg>UNKNOWN_ERROR.</resultMsg></header></response>";
+  const unknownError = errorJson("99", "UNKNOWN_ERROR.");
   const outcomes = [
     () => response("busy", { status: 503, contentType: "text/plain" }),
     () => response(unknownError),
@@ -592,10 +644,9 @@ test("부산 topology collector는 인증·형식 오류(401·403·404·501)를 
     assert.equal(calls, expectedCalls, String(status));
     assert.equal(delays.length, expectedCalls - 1);
   }
-  for (const code of ["20", "22", "23", "31"]) {
+  for (const code of ["20", "22", "31"]) {
     let calls = 0;
-    const body = `<?xml version="1.0"?><response><header><resultCode>${code}</resultCode><resultMsg>x</resultMsg></header></response>`;
-    await assert.rejects(collect({ ...retryFast(), fetchImpl: async () => { calls += 1; return response(body); } }), new RegExp(`provider resultCode ${code}`));
+    await assert.rejects(collect({ ...retryFast(), fetchImpl: async () => { calls += 1; return response(errorJson(code, "x")); } }), new RegExp(`provider resultCode ${code}`));
     assert.equal(calls, 1, code);
   }
 });
@@ -613,7 +664,7 @@ defineSourceCollectionRetryTests({
   name: "부산 topology collector",
   httpError: /HTTP 403/,
   delegate: async () => response(),
-  headers: { "content-type": "application/xml" },
+  headers: { "content-type": "application/json" },
   run: ({ fetchImpl, sleepImpl }) => collect({ now: new Date("2026-07-20T00:00:00.000Z"), fetchImpl, sleepImpl, randomImpl: () => 0 }),
 });
 
@@ -626,11 +677,11 @@ test("부산 topology collector는 Retry-After가 cap(20초)을 넘으면 기다
   assert.equal(calls, 1);
 });
 
-// 부산교통공사 게이트웨이의 resultCode 분류(공용 isTransientDataGoKrResultCode): 01·02·04·05·30·99는 재시도하고 그 밖은 즉시 실패한다.
+// 부산교통공사 GW resultCode 분류(공용 isTransientDataGoKrResultCode): 01·02·04·05·23·30·99는 재시도하고 그 밖은 즉시 실패한다.
 defineDataGoKrResultCodeRetryTests({
   name: "부산 topology collector",
   delegate: async () => response(),
-  rejectedResponse: (code) => response(`<?xml version="1.0"?><response><header><resultCode>${code}</resultCode><resultMsg>x</resultMsg></header></response>`),
+  rejectedResponse: (code) => response(errorJson(code, "x")),
   run: ({ fetchImpl }) => collect({ ...retryFast(), fetchImpl }),
   assertRecovered: (snapshot) => assert.equal(snapshot.edgeCount, 4),
   assertFinal: (outcome, resultCode) => assert.rejects(outcome, new RegExp(`provider resultCode ${resultCode}`)),
@@ -665,16 +716,16 @@ test("부산 topology collector는 전송 실패 시 시크릿 없이 안전한 
 });
 
 test("부산 topology collector는 resultCode 12(NO OPENAPI SERVICE ERROR.)와 영구 오류를 재시도 없이 정확히 분류해 fail-closed하고, 정상(00)은 1회로 통과한다", async () => {
-  const realResultCode12Payload = '<?xml version="1.0" encoding="UTF-8"?>\n\n\n\n\n\n<response>\n\t<header>\n\t<resultCode>12</resultCode>\n\t<resultMsg>NO OPENAPI SERVICE ERROR.</resultMsg>\n\t</header>\n</response>';
+  const realResultCode12Payload = JSON.stringify(gatewayErrorJson("12", "해당 오픈API 서비스가 없거나 폐기됨"));
   let calls12 = 0;
   await assert.rejects(
-    collect({ ...retryFast(), fetchImpl: async () => { calls12 += 1; return response(realResultCode12Payload); } }),
-    /Busan route topology provider resultCode 12; classification=no-openapi-service; rawBytes=166; rawSha256=6d8f55537e584aa6772e9ebe4fe114152757f05224c144971dd56d5608547f20$/,
+    collect({ ...retryFast(), fetchImpl: async () => { calls12 += 1; return response(realResultCode12Payload, { status: 400 }); } }),
+    /Busan route topology provider resultCode 12; classification=no-openapi-service; rawBytes=\d+; rawSha256=[a-f0-9]{64}$/,
   );
   assert.equal(calls12, 1, "resultCode 12는 결정적 서비스 부재·폐기 오류이므로 재시도하지 않는다");
 
   let callsOk = 0;
-  const okSnapshot = await collect({ ...retryFast(), fetchImpl: async () => { callsOk += 1; return response(XML); } });
+  const okSnapshot = await collect({ ...retryFast(), fetchImpl: async () => { callsOk += 1; return response(JSON_BODY); } });
   assert.equal(callsOk, 1);
   assert.equal(okSnapshot.edgeCount, 4);
 
@@ -685,22 +736,19 @@ test("부산 topology collector는 resultCode 12(NO OPENAPI SERVICE ERROR.)와 �
     ["20", "SERVICE ACCESS DENIED ERROR.", "authorization"],
     ["22", "LIMITED NUMBER OF SERVICE REQUESTS EXCEEDS ERROR.", "quota-exceeded"],
     ["31", "DEADLINE HAS EXPIRED ERROR.", "authorization"],
-    ["23", "UNLISTED CODE", "unknown"],
   ];
   for (const [code, msg, expectedClassification] of permanentCases) {
     let calls = 0;
-    const body = `<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>${code}</resultCode><resultMsg>${msg}</resultMsg></header></response>`;
     await assert.rejects(
-      collect({ ...retryFast(), fetchImpl: async () => { calls += 1; return response(body); } }),
+      collect({ ...retryFast(), fetchImpl: async () => { calls += 1; return response(errorJson(code, msg)); } }),
       new RegExp(`Busan route topology provider resultCode ${code}; classification=${expectedClassification}; rawBytes=\\d+; rawSha256=[a-f0-9]{64}$`),
     );
     assert.equal(calls, 1, `영구 오류 resultCode ${code}는 재시도하지 않는다`);
   }
 
   let calls99 = 0;
-  const body99 = '<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>99</resultCode><resultMsg>UNKNOWN ERROR.</resultMsg></header></response>';
   await assert.rejects(
-    collect({ ...retryFast(), fetchImpl: async () => { calls99 += 1; return response(body99); } }),
+    collect({ ...retryFast(), fetchImpl: async () => { calls99 += 1; return response(errorJson("99", "UNKNOWN ERROR.")); } }),
     /Busan route topology provider resultCode 99; classification=transient; rawBytes=\d+; rawSha256=[a-f0-9]{64}$/,
   );
   assert.equal(calls99, 3, "일시 오류 resultCode 99는 최대 3회 시도 후 실패한다");
@@ -718,13 +766,13 @@ test("부산 topology collector는 일시 resultCode 재시도 시 시도별 계
   await writeFile(telemetryPath, "");
   process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = telemetryPath;
 
-  const body99 = '<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>99</resultCode><resultMsg>UNKNOWN ERROR.</resultMsg></header></response>';
+  const body99 = errorJson("99", "UNKNOWN ERROR.");
   let calls = 0;
   const snapshot = await collect({
     ...retryFast(),
     fetchImpl: async () => {
       calls += 1;
-      return calls === 1 ? response(body99) : response(XML);
+      return calls === 1 ? response(body99) : response(JSON_BODY);
     },
   });
   assert.equal(calls, 2);

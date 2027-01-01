@@ -821,11 +821,11 @@
         ]
       },
       "displayName": "부산교통공사_부산도시철도 장애인 편의시설 정보",
-      "detailUrl": "https://www.data.go.kr/data/15001020/openapi.do",
-      "requestUrl": "http://data.humetro.busan.kr/voc/api/open_api_convenience.tnn",
+      "detailUrl": "https://www.data.go.kr/data/15158993/openapi.do",
+      "requestUrl": "https://apis.data.go.kr/B551542/AccessibleFacilities/getConvenience",
       "operation": {
         "method": "GET",
-        "endpoint": "http://data.humetro.busan.kr/voc/api/open_api_convenience.tnn",
+        "endpoint": "https://apis.data.go.kr/B551542/AccessibleFacilities/getConvenience",
         "auth": {
           "env": "DATA_GO_KR_SERVICE_KEY",
           "placement": "query",
@@ -838,21 +838,24 @@
           "scode"
         ],
         "fixedParameters": {
-          "act": "xml"
+          "act": "json",
+          "pageNo": "1",
+          "numOfRows": "1000"
         },
-        "responseEnvelope": "response.header + response.body",
+        "responseEnvelope": "header + body.items.item[] (JSON)",
         "responseFields": [
+          "scode",
           "sname",
-          "wl_i",
-          "wl_o",
-          "el_i",
-          "el_o",
+          "wlI",
+          "wlO",
+          "elI",
+          "elO",
           "es",
           "blindroad",
           "ourbridge",
           "helptake",
           "toilet",
-          "toilet_gubun"
+          "toiletGubun"
         ],
         "runner": {
           "command": "node tools/datapack/collect-busan-accessibility.mjs",
@@ -876,23 +879,24 @@
       "mobileEmbeddingAllowed": false,
       "evidence": {
         "retrievedAt": "2026-07-24",
-        "endpoint": "http://data.humetro.busan.kr/voc/api/open_api_convenience.tnn",
-        "usePermissionRange": "공공누리 제1유형(출처표시), 제3자 권리 포함 저작권 표시",
+        "endpoint": "https://apis.data.go.kr/B551542/AccessibleFacilities/getConvenience",
+        "usePermissionRange": "공공데이터포털 이용허락범위 제한 없음",
         "formats": [
-          "XML"
+          "JSON"
         ],
         "outputFields": [
+          "scode",
           "sname",
-          "wl_i",
-          "wl_o",
-          "el_i",
-          "el_o",
+          "wlI",
+          "wlO",
+          "elI",
+          "elO",
           "es",
           "blindroad",
           "ourbridge",
           "helptake",
           "toilet",
-          "toilet_gubun"
+          "toiletGubun"
         ],
         "applicationStatus": "approved_development_account",
         "developmentQuota": 1000,
@@ -1093,11 +1097,11 @@
         ]
       },
       "displayName": "부산교통공사_도시철도 역간 거리·소요시간",
-      "detailUrl": "https://www.data.go.kr/data/15001019/openapi.do",
-      "requestUrl": "http://data.humetro.busan.kr/voc/api/open_api_distance.tnn",
+      "detailUrl": "https://www.data.go.kr/data/15158989/openapi.do",
+      "requestUrl": "https://apis.data.go.kr/B551542/distance/getDistance",
       "operation": {
         "method": "GET",
-        "endpoint": "http://data.humetro.busan.kr/voc/api/open_api_distance.tnn",
+        "endpoint": "https://apis.data.go.kr/B551542/distance/getDistance",
         "auth": {
           "env": "DATA_GO_KR_SERVICE_KEY",
           "placement": "query",
@@ -1109,12 +1113,14 @@
           "serviceKey"
         ],
         "fixedParameters": {
-          "act": "xml"
+          "act": "json",
+          "pageNo": "1",
+          "numOfRows": "1000"
         },
         "optionalParameters": [
           "scode"
         ],
-        "responseEnvelope": "response.header + response.body.item[]",
+        "responseEnvelope": "header + body.items.item[] (JSON)",
         "responseFields": [
           "startSn",
           "startSc",
@@ -1171,10 +1177,10 @@
       "mobileEmbeddingAllowed": false,
       "evidence": {
         "retrievedAt": "2026-07-20",
-        "endpoint": "http://data.humetro.busan.kr/voc/api/open_api_distance.tnn",
-        "usePermissionRange": "공공누리 제1유형(출처표시), 제3자 권리 포함 저작권 표시",
+        "endpoint": "https://apis.data.go.kr/B551542/distance/getDistance",
+        "usePermissionRange": "공공데이터포털 이용허락범위 제한 없음",
         "formats": [
-          "XML"
+          "JSON"
         ],
         "outputFields": [
           "startSn",
@@ -1260,11 +1266,11 @@
         ]
       },
       "displayName": "부산교통공사_부산 도시철도 열차시각표 조회 서비스",
-      "detailUrl": "https://www.data.go.kr/data/15000522/openapi.do",
-      "requestUrl": "http://data.humetro.busan.kr/voc/api/open_api_process.tnn",
+      "detailUrl": "https://www.data.go.kr/data/15158990/openapi.do",
+      "requestUrl": "https://apis.data.go.kr/B551542/trainTime/getTrainTime",
       "operation": {
         "method": "GET",
-        "endpoint": "http://data.humetro.busan.kr/voc/api/open_api_process.tnn",
+        "endpoint": "https://apis.data.go.kr/B551542/trainTime/getTrainTime",
         "auth": {
           "env": "DATA_GO_KR_SERVICE_KEY",
           "placement": "query",
@@ -1277,9 +1283,9 @@
           "scode"
         ],
         "fixedParameters": {
-          "act": "xml",
+          "act": "json",
           "pageNo": "1",
-          "numOfRows": "999"
+          "numOfRows": "1000"
         },
         "optionalParameters": [
           "day",
@@ -1288,18 +1294,17 @@
           "etime",
           "enum"
         ],
-        "responseEnvelope": "response.header + response.body.item[]",
+        "responseEnvelope": "header + body.items.item[] (JSON)",
         "responseFields": [
+          "scode",
           "sname",
+          "line",
           "engname",
           "trainno",
-          "hour",
-          "time",
-          "day",
+          "arrtime",
+          "dayType",
           "updown",
-          "endcode",
-          "scode",
-          "line"
+          "endcode"
         ],
         "runner": {
           "command": "node tools/datapack/collect-busan-timetable.mjs",
@@ -1322,22 +1327,21 @@
       "mobileEmbeddingAllowed": false,
       "evidence": {
         "retrievedAt": "2026-07-20",
-        "endpoint": "http://data.humetro.busan.kr/voc/api/open_api_process.tnn",
-        "usePermissionRange": "공공누리 제1유형(출처표시), 제3자 권리 포함 저작권 표시",
+        "endpoint": "https://apis.data.go.kr/B551542/trainTime/getTrainTime",
+        "usePermissionRange": "공공데이터포털 이용허락범위 제한 없음",
         "formats": [
-          "XML"
+          "JSON"
         ],
         "outputFields": [
+          "scode",
           "sname",
+          "line",
           "engname",
           "trainno",
-          "hour",
-          "time",
-          "day",
+          "arrtime",
+          "dayType",
           "updown",
-          "endcode",
-          "scode",
-          "line"
+          "endcode"
         ],
         "applicationStatus": "owner_approved",
         "developmentQuota": 1000,

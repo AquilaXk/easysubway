@@ -80,8 +80,8 @@ export const KRIC_RESULT_CODE_ROWS = Object.freeze([
 ]);
 // 공공데이터포털 OpenAPI 게이트웨이: 30(SERVICE_KEY_IS_NOT_REGISTERED_ERROR)은 키 동기화 지연으로 간헐 발생해 일시로 본다. 23은 표에 없는 코드라 즉시 실패한다.
 export const DATA_GO_KR_RESULT_CODE_ROWS = Object.freeze([
-  ["01", true], ["02", true], ["04", true], ["05", true], ["30", true], ["99", true],
-  ["10", false], ["11", false], ["12", false], ["20", false], ["21", false], ["22", false], ["23", false], ["31", false], ["32", false], ["33", false],
+  ["01", true], ["02", true], ["04", true], ["05", true], ["23", true], ["30", true], ["99", true],
+  ["10", false], ["11", false], ["12", false], ["20", false], ["21", false], ["22", false], ["31", false], ["32", false], ["33", false],
 ]);
 const EXHAUSTED_TRANSIENT_RESULT_CODE = "99";
 

@@ -25,24 +25,37 @@ const topology = JSON.parse(await readFile(
   "utf8",
 ));
 
-const FIELDS = {
+// GW 응답 필드(실측): scode·sname·wlI·wlO·elI·elO·es·blindroad·ourbridge·helptake·toilet·toiletGubun.
+const PROVIDER_FIELDS = {
+  wlI: "0", wlO: "0", elI: "2", elO: "1", es: "3", blindroad: "1",
+  ourbridge: "1", helptake: "2", toilet: "1", toiletGubun: "분리",
+};
+const CANONICAL_FIELDS = {
   wl_i: "0", wl_o: "0", el_i: "2", el_o: "1", es: "3", blindroad: "1",
   ourbridge: "1", helptake: "2", toilet: "1", toilet_gubun: "분리",
 };
+
+function jsonResponse(item, { status = 200, contentType = "application/json", resultCode = "00", resultMsg = "NORMAL SERVICE." } = {}) {
+  const body = resultCode === "00"
+    ? { header: { resultCode, resultMsg }, body: { items: { item: item == null ? [] : [item] }, numOfRows: 1000, pageNo: 1, totalCount: item == null ? 0 : 1 } }
+    : { header: { resultCode, resultMsg } };
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": contentType } });
+}
+
+function response(station, values = PROVIDER_FIELDS, options = {}) {
+  return jsonResponse({ scode: station.stationCode, sname: station.stationName, ...values }, options);
+}
+
+function stationFromUrl(url) {
+  const stationCode = new URL(url).searchParams.get("scode");
+  return topology.scope.find((station) => station.stationCode === stationCode);
+}
 
 test("부산 accessibility collector는 malformed credential로 provider를 호출하지 않는다", async () => {
   let calls = 0;
   await assert.rejects(collectBusanAccessibility({ serviceKey: "invalid%ZZ", stationScopes: topology.scope, fetchImpl: async () => { calls += 1; } }), /DATA_GO_KR_SERVICE_KEY is invalid/);
   assert.equal(calls, 0);
 });
-
-function response(stationName, values = FIELDS) {
-  const fields = Object.entries({ sname: stationName, ...values })
-    .map(([name, value]) => `<${name}>${value}</${name}>`).join("");
-  return new Response(`<?xml version="1.0" encoding="UTF-8"?><response>
-    <header><resultCode>00</resultCode><resultMsg>정상</resultMsg></header>
-    <body>${fields}</body></response>`, { headers: { "content-type": "application/xml" } });
-}
 
 test("부산 accessibility collector는 topology 114개 역을 bounded fan-out한다", async () => {
   const requested = [];
@@ -56,7 +69,7 @@ test("부산 accessibility collector는 topology 114개 역을 bounded fan-out�
       const request = new URL(url);
       requested.push(request);
       const station = topology.scope.find(({ stationCode }) => stationCode === request.searchParams.get("scode"));
-      const result = response(station.stationName);
+      const result = response(station);
       originalBytes.set(station.stationCode, Buffer.from(await result.clone().arrayBuffer()));
       return result;
     },
@@ -66,11 +79,16 @@ test("부산 accessibility collector는 topology 114개 역을 bounded fan-out�
   assert.equal(snapshot.requestCount, 114);
   assert.equal(snapshot.stationCount, 114);
   assert.equal(snapshot.rowCount, 114);
+  assert.equal(snapshot.endpoint, "https://apis.data.go.kr/B551542/AccessibleFacilities/getConvenience");
+  assert.equal(snapshot.detailUrl, "https://www.data.go.kr/data/15158993/openapi.do");
   assert.deepEqual([...requested[0].searchParams], [
-    ["serviceKey", secret], ["act", "xml"], ["scode", topology.scope[0].stationCode],
+    ["serviceKey", secret], ["act", "json"], ["scode", topology.scope[0].stationCode],
+    ["pageNo", "1"], ["numOfRows", "1000"],
   ]);
   assert.deepEqual(snapshot.lineIds, topology.lineIds);
   assert.equal(snapshot.credentialRedacted, true);
+  assert.equal(snapshot.license.type, "PUBLIC_DATA_FREE_USE");
+  assert.deepEqual(snapshot.responseEncodings, ["utf-8"]);
   assert.match(snapshot.rowsSha256, /^[a-f0-9]{64}$/);
   assert.match(snapshot.rawSha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(snapshot.rawResponses.map(({ stationCode }) => stationCode), snapshot.scope.map(({ stationCode }) => stationCode));
@@ -90,7 +108,7 @@ test("부산 accessibility collector는 topology 114개 역을 bounded fan-out�
     stationCode: topology.scope[0].stationCode,
     stationName: topology.scope[0].stationName,
     lineId: topology.scope[0].lineId,
-    ...Object.fromEntries(Object.entries(FIELDS).map(([name, value]) => [name, name === "toilet_gubun" ? value : Number(value)])),
+    ...Object.fromEntries(Object.entries(CANONICAL_FIELDS).map(([name, value]) => [name, name === "toilet_gubun" ? value : Number(value)])),
   });
 });
 
@@ -98,35 +116,42 @@ test("부산 accessibility collector는 누락·음수 시설 값을 fail closed
   await assert.rejects(collectBusanAccessibility({
     serviceKey: "key",
     stationScopes: topology.scope,
-    fetchImpl: async () => response("역", { ...FIELDS, el_i: "-1" }),
+    fetchImpl: async (url) => response(stationFromUrl(url), { ...PROVIDER_FIELDS, elI: "-1" }),
   }), /values=el_i/);
-  const { toilet: _toilet, ...missing } = FIELDS;
+  const { toilet: _toilet, ...missing } = PROVIDER_FIELDS;
   await assert.rejects(collectBusanAccessibility({
     serviceKey: "key",
     stationScopes: topology.scope,
-    fetchImpl: async () => response("역", missing),
+    fetchImpl: async (url) => response(stationFromUrl(url), missing),
   }), /fields=toilet/);
+  await assert.rejects(collectBusanAccessibility({
+    serviceKey: "key",
+    stationScopes: topology.scope,
+    fetchImpl: async () => jsonResponse(null),
+  }), /fields=item/);
 });
 
 test("부산 accessibility collector는 빈 count 필드를 0이 아닌 미관측(null)으로 남긴다", async () => {
-  const snapshot = await collectBusanAccessibility({
-    serviceKey: "key",
-    stationScopes: topology.scope,
-    now: new Date("2026-07-24T00:00:00.000Z"),
-    fetchImpl: async () => response("다대포해수욕장", {
-      ...FIELDS,
-      wl_i: "",
-      wl_o: "",
-      ourbridge: "",
-      helptake: "",
-    }),
-  });
-  assert.equal(snapshot.rows[0].wl_i, null);
-  assert.equal(snapshot.rows[0].wl_o, null);
-  assert.equal(snapshot.rows[0].ourbridge, null);
-  assert.equal(snapshot.rows[0].helptake, null);
-  assert.equal(snapshot.rows[0].el_i, 2);
-  assert.equal(snapshot.rows[0].es, 3);
+  for (const emptyValue of [null, ""]) {
+    const snapshot = await collectBusanAccessibility({
+      serviceKey: "key",
+      stationScopes: topology.scope,
+      now: new Date("2026-07-24T00:00:00.000Z"),
+      fetchImpl: async (url) => response(stationFromUrl(url), {
+        ...PROVIDER_FIELDS,
+        wlI: emptyValue,
+        wlO: emptyValue,
+        ourbridge: emptyValue,
+        helptake: emptyValue,
+      }),
+    });
+    assert.equal(snapshot.rows[0].wl_i, null);
+    assert.equal(snapshot.rows[0].wl_o, null);
+    assert.equal(snapshot.rows[0].ourbridge, null);
+    assert.equal(snapshot.rows[0].helptake, null);
+    assert.equal(snapshot.rows[0].el_i, 2);
+    assert.equal(snapshot.rows[0].es, 3);
+  }
 });
 
 test("부산 보존 원문 재판정은 명시적 0과 빈 필드를 구분하고 저장 row 변조를 거부한다", async () => {
@@ -134,7 +159,7 @@ test("부산 보존 원문 재판정은 명시적 0과 빈 필드를 구분하�
     serviceKey: "key",
     stationScopes: topology.scope,
     now: new Date("2026-07-24T00:00:00.000Z"),
-    fetchImpl: async () => response("다대포해수욕장", { ...FIELDS, wl_i: "", wl_o: "" }),
+    fetchImpl: async (url) => response(stationFromUrl(url), { ...PROVIDER_FIELDS, wlI: null, wlO: null }),
   });
   const observed = observedBusanAccessibilityRows(snapshot);
   assert.equal(observed[0].wl_i, null);
@@ -159,9 +184,7 @@ test("부산 accessibility collector는 credential 없는 provider·transport �
   await assert.rejects(collectBusanAccessibility({
     serviceKey: secret,
     stationScopes: topology.scope,
-    fetchImpl: async () => new Response((await response("역").text()).replace("정상", secret), {
-      headers: { "content-type": "application/xml" },
-    }),
+    fetchImpl: async (url) => jsonResponse({ ...PROVIDER_FIELDS, scode: stationFromUrl(url).stationCode, sname: secret }, { resultMsg: `정상 ${secret}` }),
   }), (error) => {
     assert.match(error.message, /credential echo/);
     assert.doesNotMatch(error.message, new RegExp(secret));
@@ -171,10 +194,7 @@ test("부산 accessibility collector는 credential 없는 provider·transport �
     serviceKey: secret,
     stationScopes: topology.scope,
     sleepImpl: async () => {},
-    fetchImpl: async () => new Response(`<?xml version="1.0"?><response>
-      <header><resultCode>30</resultCode><resultMsg>${providerDetail}</resultMsg></header></response>`, {
-      headers: { "content-type": "application/xml" },
-    }),
+    fetchImpl: async () => jsonResponse(null, { resultCode: "30", resultMsg: providerDetail }),
   }), (error) => {
     assert.match(error.message, /provider resultCode 30/);
     assert.doesNotMatch(error.message, new RegExp(secret));
@@ -194,7 +214,10 @@ test("부산 accessibility collector는 credential 없는 provider·transport �
   });
 });
 
-const stationResponse = (url) => response(topology.scope.find(({ stationCode }) => stationCode === new URL(url).searchParams.get("scode")).stationName);
+const stationResponse = (url) => {
+  const station = topology.scope.find(({ stationCode }) => stationCode === new URL(url).searchParams.get("scode"));
+  return response(station);
+};
 defineRequestIntervalTests({
   name: "부산 accessibility collector",
   delegate: stationResponse,
@@ -241,16 +264,13 @@ defineSourceCollectionRetryTests({
   name: "부산 accessibility collector",
   httpError: /Busan accessibility HTTP 403/,
   delegate: stationResponse,
-  headers: { "content-type": "application/xml" },
+  headers: { "content-type": "application/json" },
   run: ({ fetchImpl, sleepImpl }) => collectWith({ fetchImpl, sleepImpl }),
 });
 
-const envelopeResponse = (code) => new Response(
-  `<?xml version="1.0"?><response><header><resultCode>${code}</resultCode><resultMsg>x</resultMsg></header></response>`,
-  { headers: { "content-type": "application/xml" } },
-);
+const envelopeResponse = (code) => jsonResponse(null, { resultCode: code, resultMsg: "x" });
 
-// 부산교통공사 게이트웨이도 data.go.kr 코드 체계라 resultCode 01·02·04·05·30·99를 일시로 본다.
+// 부산교통공사 GW도 data.go.kr 코드 체계라 resultCode 01·02·04·05·23·30·99를 일시로 본다.
 defineDataGoKrResultCodeRetryTests({
   name: "부산 accessibility collector",
   delegate: stationResponse,
@@ -280,12 +300,12 @@ test("부산 accessibility collector는 소진된 재시도 오류에 인증키�
   const echoed = (url) => new Response(`busy ${url}`, { status: 503 });
   const exhaustedStatus = await collectWith({ serviceKey, fetchImpl: async (url) => echoed(url) }).catch((error) => error);
   assert.match(exhaustedStatus.message, /Busan accessibility HTTP 503; rawBytes=\d+; rawSha256=[a-f0-9]{64}/);
-  assertErrorOmitsSecrets(exhaustedStatus, [serviceKey, encodeURIComponent(serviceKey), "data.humetro.busan.kr"]);
+  assertErrorOmitsSecrets(exhaustedStatus, [serviceKey, encodeURIComponent(serviceKey), "apis.data.go.kr"]);
 
   const leaky = async (url) => { throw Object.assign(new Error(`connect failed ${url}`), { code: "ECONNRESET", cause: { url: String(url) } }); };
   const exhaustedTransport = await collectWith({ serviceKey, fetchImpl: leaky }).catch((error) => error);
   assert.match(exhaustedTransport.message, /transport failure; code=ECONNRESET/);
-  assertErrorOmitsSecrets(exhaustedTransport, [serviceKey, encodeURIComponent(serviceKey), "data.humetro.busan.kr"]);
+  assertErrorOmitsSecrets(exhaustedTransport, [serviceKey, encodeURIComponent(serviceKey), "apis.data.go.kr"]);
 });
 
 // 하루 호출 예산(Refs AquilaXk/easysubway#3036): 원천 재확인이 이 수집기의 요청을 inventory 원천 id로 센다.

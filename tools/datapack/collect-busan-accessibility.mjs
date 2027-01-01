@@ -10,17 +10,33 @@ import { sha256 } from "../lib/hash.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { decodeXmlBytes, extractXmlScalar } from "./lib/xml-decode.mjs";
 
-const ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_convenience.tnn"; // NOSONAR -- provider contract is HTTP-only
+const ENDPOINT = "https://apis.data.go.kr/B551542/AccessibleFacilities/getConvenience";
+const LEGACY_ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_convenience.tnn"; // NOSONAR -- legacy locked snapshots only
 const SOURCE_ID = "busan-transportation-accessibility";
-const DETAIL_URL = "https://www.data.go.kr/data/15001020/openapi.do";
+const DETAIL_URL = "https://www.data.go.kr/data/15158993/openapi.do";
+const LEGACY_DETAIL_URL = "https://www.data.go.kr/data/15001020/openapi.do";
+const KNOWN_ENDPOINTS = Object.freeze(new Set([ENDPOINT, LEGACY_ENDPOINT]));
+const KNOWN_DETAIL_URLS = Object.freeze(new Set([DETAIL_URL, LEGACY_DETAIL_URL]));
+const REQUEST_ACCEPT = "application/json";
+const PAGE_SIZE = 1000;
 const COUNT_FIELDS = Object.freeze([
   "wl_i", "wl_o", "el_i", "el_o", "es", "blindroad", "ourbridge", "helptake", "toilet",
 ]);
+// GW 응답 필드(실측): scode·sname·wlI·wlO·elI·elO·es·blindroad·ourbridge·helptake·toilet·toiletGubun.
+// snapshot row는 기존 소비자 계약을 유지하려고 snake_case 필드로 정규화한다.
+const PROVIDER_FIELDS = Object.freeze([
+  "scode", "sname", "wlI", "wlO", "elI", "elO", "es", "blindroad", "ourbridge", "helptake", "toilet", "toiletGubun",
+]);
+const PROVIDER_COUNT_FIELDS = Object.freeze({
+  wl_i: "wlI", wl_o: "wlO", el_i: "elI", el_o: "elO", es: "es",
+  blindroad: "blindroad", ourbridge: "ourbridge", helptake: "helptake", toilet: "toilet",
+});
 const RESPONSE_FIELDS = Object.freeze(["sname", ...COUNT_FIELDS, "toilet_gubun"]);
 const LINE_IDS = Object.freeze([
   "line-ab1a041f6266", "line-d74614a04530", "line-d812a5bc1e5f", "line-eb7b47920390",
 ]);
 const XML_CONTENT_TYPES = new Set(["application/xml", "text/xml"]);
+const JSON_CONTENT_TYPES = new Set(["application/json"]);
 const FRESHNESS_MILLIS = 24 * 60 * 60 * 1_000;
 
 export async function collectBusanAccessibility({
@@ -103,8 +119,8 @@ function buildBusanAccessibilitySnapshot({ scope, responses, capturedAt }) {
     responseEncodings: [...new Set(responses.map(({ responseEncoding }) => responseEncoding))]
       .sort((left, right) => left.localeCompare(right, "en")),
     license: {
-      type: "PUBLIC-DOMAIN",
-      attribution: "부산교통공사",
+      type: "PUBLIC_DATA_FREE_USE",
+      attribution: "부산교통공사 · 공공데이터포털 이용허락범위 제한 없음",
       redistributionAllowed: true,
       evidenceUrl: DETAIL_URL,
     },
@@ -127,18 +143,29 @@ function buildBusanAccessibilitySnapshot({ scope, responses, capturedAt }) {
 async function collectResponse({ station, key, fetchImpl, retry }) {
   const url = new URL(ENDPOINT);
   url.searchParams.set("serviceKey", key);
-  url.searchParams.set("act", "xml");
+  url.searchParams.set("act", "json");
   url.searchParams.set("scode", station.stationCode);
+  url.searchParams.set("pageNo", "1");
+  url.searchParams.set("numOfRows", String(PAGE_SIZE));
   const { response, bytes } = await fetchWithRetry(url, fetchImpl, retry);
   const rawSha256 = sha256(bytes);
+  const providerFailure = providerFailureOf(bytes);
+  if (providerFailure != null) {
+    throw new Error(`Busan accessibility provider resultCode ${safeToken(providerFailure.resultCode ?? "missing")}; rawSha256=${rawSha256}`);
+  }
   if (!response.ok) {
     throw new Error(`Busan accessibility HTTP ${response.status}; rawBytes=${bytes.length}; rawSha256=${rawSha256}`);
   }
   const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() ?? "";
-  if (!XML_CONTENT_TYPES.has(contentType)) {
+  if (!JSON_CONTENT_TYPES.has(contentType)) {
     throw new Error(`Busan accessibility schema mismatch: content-type ${contentType || "missing"}; rawSha256=${rawSha256}`);
   }
-  const { raw } = decodeXmlBytes(bytes);
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(`Busan accessibility schema mismatch: response encoding; rawSha256=${rawSha256}`);
+  }
   // 원문 보존 시 응답에 반사된 인증키까지 발행하지 않도록 차단한다.
   if (raw.includes(key)) throw new Error("Busan accessibility credential echo in response");
   let parsed;
@@ -153,8 +180,65 @@ async function collectResponse({ station, key, fetchImpl, retry }) {
   };
 }
 
-/** Parses one already-authenticated official XML response for offline retained-raw replay. */
+/** Parses one already-authenticated official response (GW JSON or retained legacy XML) for offline raw replay. */
 export function parseBusanAccessibilityResponse({ bytes, station } = {}) {
+  if (looksLikeJson(bytes)) return parseBusanAccessibilityJson({ bytes, station });
+  return parseBusanAccessibilityXml({ bytes, station });
+}
+
+function parseBusanAccessibilityJson({ bytes, station }) {
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("Busan accessibility schema mismatch: response encoding");
+  }
+  let document;
+  try {
+    document = JSON.parse(raw);
+  } catch {
+    throw new Error("Busan accessibility schema mismatch: response body");
+  }
+  if (!isPlainObject(document) || !isPlainObject(document.header) || document.header.resultCode !== "00"
+    || !isPlainObject(document.body) || !isPlainObject(document.body.items)) {
+    throw new Error("Busan accessibility schema mismatch: response body");
+  }
+  const totalCount = integerField(document.body.totalCount);
+  const itemValue = document.body.items.item;
+  const items = itemValue == null ? []
+    : Array.isArray(itemValue) ? itemValue
+      : isPlainObject(itemValue) ? [itemValue]
+        : (() => { throw new Error("Busan accessibility schema mismatch: response items"); })();
+  if (items.length !== 1 || totalCount !== 1) {
+    throw new Error(`Busan accessibility schema mismatch: fields=item; stationCode=${station.stationCode}; totalCount=${totalCount}`);
+  }
+  const item = items[0];
+  if (!isPlainObject(item)) {
+    throw new Error(`Busan accessibility schema mismatch: fields=item; stationCode=${station.stationCode}`);
+  }
+  const missingFields = PROVIDER_FIELDS.filter((field) => !Object.hasOwn(item, field));
+  if (missingFields.length > 0) {
+    throw new Error(`Busan accessibility schema mismatch: fields=${missingFields.join(",")}; stationCode=${station.stationCode}`);
+  }
+  if (Object.keys(item).some((key) => !PROVIDER_FIELDS.includes(key))) {
+    throw new Error(`Busan accessibility schema mismatch: fields=item; stationCode=${station.stationCode}`);
+  }
+  if (item.scode !== station.stationCode || typeof item.sname !== "string" || typeof item.toiletGubun !== "string") {
+    throw new Error(`Busan accessibility schema mismatch: fields=scode,sname,toilet_gubun; stationCode=${station.stationCode}`);
+  }
+  const values = {
+    sname: item.sname.trim(),
+    toilet_gubun: item.toiletGubun.trim(),
+    ...Object.fromEntries(COUNT_FIELDS.map((field) => {
+      const value = item[PROVIDER_COUNT_FIELDS[field]];
+      return [field, value == null ? "" : typeof value === "string" ? value.trim() : null];
+    })),
+  };
+  return buildParsedAccessibilityRow({ values, station, responseEncoding: "utf-8", nonStringCountField: (field) =>
+    item[PROVIDER_COUNT_FIELDS[field]] != null && typeof item[PROVIDER_COUNT_FIELDS[field]] !== "string" ? field : null });
+}
+
+function parseBusanAccessibilityXml({ bytes, station }) {
   const { raw, responseEncoding } = decodeXmlBytes(bytes);
   const resultCode = scalar(raw, "resultCode");
   if (resultCode !== "00") {
@@ -165,11 +249,16 @@ export function parseBusanAccessibilityResponse({ bytes, station } = {}) {
   const values = Object.fromEntries(RESPONSE_FIELDS.map((field) => [field, scalar(body, field)]));
   const missing = RESPONSE_FIELDS.filter((field) => values[field] == null);
   if (missing.length > 0) throw new Error(`Busan accessibility schema mismatch: fields=${missing.join(",")}`);
-  // 공식 API는 일부 역에서 count 필드를 빈 문자열로 내려준다. 빈 값은 0이 아니라 미관측(null)이다.
+  return buildParsedAccessibilityRow({ values, station, responseEncoding });
+}
+
+function buildParsedAccessibilityRow({ values, station, responseEncoding, nonStringCountField = () => null }) {
+  // 공식 API는 일부 역에서 count 필드를 빈 문자열·null로 내려준다. 빈 값은 0이 아니라 미관측(null)이다.
   // 원문에 명시적으로 적힌 숫자만 count로 쓴다(QA 승인 2026-10-02, Fallback 금지).
   const invalid = [];
   for (const field of COUNT_FIELDS) {
-    if (values[field] !== "" && !/^\d{1,4}$/.test(values[field])) invalid.push(field);
+    if (nonStringCountField(field) != null) invalid.push(field);
+    else if (values[field] !== null && values[field] !== "" && !/^\d{1,4}$/.test(values[field])) invalid.push(field);
   }
   if (values.sname.trim() === "" || values.sname.length > 100) invalid.push("sname");
   if (values.toilet_gubun.trim() === "" || values.toilet_gubun.length > 20) invalid.push("toilet_gubun");
@@ -182,11 +271,55 @@ export function parseBusanAccessibilityResponse({ bytes, station } = {}) {
       lineId: station.lineId,
       ...Object.fromEntries(COUNT_FIELDS.map((field) => [
         field,
-        values[field] === "" ? null : Number(values[field]),
+        values[field] === "" || values[field] === null ? null : Number(values[field]),
       ])),
       toilet_gubun: values.toilet_gubun,
     },
   };
+}
+
+function providerFailureOf(bytes) {
+  let document;
+  try {
+    document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(document)) return null;
+  const gateway = document.OpenAPI_ServiceResponse;
+  if (isPlainObject(gateway)) {
+    const header = gateway.cmmMsgHeader;
+    const resultCode = isPlainObject(header) && typeof header.returnReasonCode === "string" ? header.returnReasonCode : "";
+    return { resultCode };
+  }
+  if (isPlainObject(document.header) && typeof document.header.resultCode === "string"
+    && document.header.resultCode !== "00") {
+    return { resultCode: document.header.resultCode };
+  }
+  return null;
+}
+
+function integerField(value) {
+  const text = typeof value === "number" ? String(value) : value;
+  if (!/^\d+$/.test(text ?? "")) return NaN;
+  const number = Number(text);
+  return Number.isSafeInteger(number) ? number : NaN;
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function looksLikeJson(bytes) {
+  for (const byte of bytes) {
+    if (byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d) continue;
+    return byte === 0x7b;
+  }
+  return false;
+}
+
+function compareText(left, right) {
+  return left.localeCompare(right, "en");
 }
 
 /**
@@ -248,11 +381,11 @@ function fetchWithRetry(url, fetchImpl, { sleepImpl, randomImpl }) {
   return fetchBytesWithSourceRetry({
     url,
     fetchImpl,
-    accept: "application/xml,text/xml",
+    accept: REQUEST_ACCEPT,
     label: "Busan accessibility",
     sourceId: SOURCE_ID,
     resultCodeOf: ({ bytes }) => providerResultCode(bytes),
-    isTransientResult: ({ response, bytes }) => response.ok && isTransientDataGoKrResultCode(providerResultCode(bytes)),
+    isTransientResult: ({ bytes }) => isTransientDataGoKrResultCode(providerResultCode(bytes)),
     transportFailure: transportFailureWithCode("Busan accessibility"),
     sleep: sleepImpl,
     random: randomImpl,
@@ -260,11 +393,7 @@ function fetchWithRetry(url, fetchImpl, { sleepImpl, randomImpl }) {
 }
 
 function providerResultCode(bytes) {
-  try {
-    return scalar(decodeXmlBytes(bytes).raw, "resultCode");
-  } catch {
-    return null;
-  }
+  return providerFailureOf(bytes)?.resultCode ?? null;
 }
 
 function scalar(raw, field) {

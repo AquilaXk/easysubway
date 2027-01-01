@@ -223,7 +223,7 @@ function requiredSource(inventory, snapshot, topologySnapshot) {
   const topologyEvidence = inventory?.sources?.find(({ id }) => id === TOPOLOGY_SOURCE_ID)
     ?.topologyAdmissionEvidence;
   if (source?.productionUseAllowed !== true || source.license?.redistributionAllowed !== true
-    || source.license?.type !== "KOGL-1"
+    || !new Set(["KOGL-1", "PUBLIC_DATA_FREE_USE"]).has(source.license?.type)
     || source.capabilities?.facility?.productionUseAllowed !== true
     || source.capabilities?.facility?.status !== "SUPPORTED"
     || evidence?.issue !== 2374

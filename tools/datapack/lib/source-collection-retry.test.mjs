@@ -145,9 +145,9 @@ test("대기 합계가 시간 예산을 넘으면 TRANSIENT_RETRY_BUDGET_EXHAUST
 });
 
 // 공공데이터포털 오류코드 표: https://www.data.go.kr/data/15029183/openapi.do
-test("공공데이터포털 resultCode 분류: 일시(01·02·04·05·30·99)만 재시도하고 쿼터·권한·기한·요청 오류는 즉시 실패한다", () => {
-  for (const code of ["01", "02", "04", "05", "30", "99"]) assert.equal(isTransientDataGoKrResultCode(code), true, code);
-  for (const code of ["00", "03", "10", "11", "12", "20", "21", "22", "23", "31", "32", "33", "", null, undefined, 99]) assert.equal(isTransientDataGoKrResultCode(code), false, String(code));
+test("공공데이터포털 resultCode 분류: 일시(01·02·04·05·23·30·99)만 재시도하고 쿼터·권한·기한·요청 오류는 즉시 실패한다", () => {
+  for (const code of ["01", "02", "04", "05", "23", "30", "99"]) assert.equal(isTransientDataGoKrResultCode(code), true, code);
+  for (const code of ["00", "03", "10", "11", "12", "20", "21", "22", "31", "32", "33", "", null, undefined, 99]) assert.equal(isTransientDataGoKrResultCode(code), false, String(code));
 });
 
 test("minDelayMs는 재시도 대기의 하한이고, 백오프·Retry-After가 더 길면 그대로 따른다", async () => {
@@ -376,13 +376,12 @@ test("RESULT_CODE_TABLE.seoulOpenData는 불변으로 동결되고 서울 열린
   assert.equal(classifyDataGoProviderFailure("31", "x"), "authorization");
   assert.equal(classifyDataGoProviderFailure("32", "x"), "authorization");
   assert.equal(classifyDataGoProviderFailure("33", "x"), "authorization");
-  for (const code of ["01", "02", "04", "05", "99"]) {
+  for (const code of ["01", "02", "04", "05", "23", "99"]) {
     assert.equal(classifyDataGoProviderFailure(code, "x"), "transient", code);
   }
   for (const row of RESULT_CODE_TABLE) {
     assert.notEqual(classifyDataGoProviderFailure(row.code, ""), "unknown", row.code);
   }
-  assert.equal(classifyDataGoProviderFailure("23", "x"), "unknown");
   assert.equal(classifyDataGoProviderFailure("999", "NO OPENAPI SERVICE ERROR."), "no-openapi-service");
   assert.equal(classifyDataGoProviderFailure("", "인증 정보가 없습니다"), "authorization");
   assert.equal(classifyDataGoProviderFailure(null, ""), "unknown");

@@ -22,6 +22,36 @@ const FROZEN_TOPOLOGY_BYTES = await readFile(
   new URL("./sources/busan-transportation-route-topology-20260720.json", import.meta.url),
 );
 
+// GW 응답 필드(실측): scode·sname·line·engname·trainno·arrtime(HH:MM:SS)·dayType·updown·endcode.
+function providerItem({ station, line, trainno, arrtime, dayType, updown, endcode }) {
+  return {
+    scode: station.stationCode, sname: station.stationName, line, engname: `Station ${station.stationCode}`,
+    trainno, arrtime, dayType, updown, endcode,
+  };
+}
+
+function stationItems({ station, line, endcode = station.stationCode }) {
+  return ["1", "2", "3"].flatMap((dayType) => ["0", "1"].map((updown) => providerItem({
+    station, line, trainno: `${line}${dayType}0${updown}`,
+    arrtime: `05:01:${updown === "0" ? "00" : "30"}`, dayType, updown, endcode,
+  })));
+}
+
+function jsonResponse(items, { stationCode, captureRaw = null, totalCount = items.length, pageNo = 1, numOfRows = 1000, resultCode = "00", resultMsg = "정상" } = {}) {
+  const body = resultCode === "00"
+    ? { header: { resultCode, resultMsg }, body: { items: { item: items.map((item) => item.scode === undefined && stationCode ? { scode: stationCode, ...item } : item) }, numOfRows, pageNo, totalCount } }
+    : { header: { resultCode, resultMsg } };
+  const raw = JSON.stringify(body);
+  captureRaw?.(Buffer.from(raw));
+  return new Response(raw, { headers: { "content-type": "application/json" } });
+}
+
+function response({ stationName, stationCode, line, items, captureRaw = null, totalCount = items.length, pageNo = 1, numOfRows = 1000 }) {
+  return jsonResponse(items.map((item) => ({
+    scode: stationCode, sname: stationName, line, engname: `Station ${stationCode}`, ...item,
+  })), { stationCode, captureRaw, totalCount, pageNo, numOfRows });
+}
+
 test("Busan timetable counts retain distinct opaque destination groups", () => {
   const rows = [
     { line: "1", day: "1", trainno: "10", updown: "0", endcode: "318", scode: "100" },
@@ -42,19 +72,6 @@ test("부산 timetable collector는 malformed credential로 provider를 호출�
   assert.equal(calls, 0);
 });
 
-function response({ stationName, stationCode, line, items, captureRaw = null }) {
-  const body = items.map((item) => `<item>${item}</item>`).join("");
-  const raw = `<?xml version="1.0" encoding="UTF-8"?><response>
-    <header><resultCode>00</resultCode><resultMsg>정상</resultMsg></header>
-    <body><scode>${stationCode}</scode><line>${line}</line><sname>${stationName}</sname>
-    <engname>Station ${stationCode}</engname>${body}</body>
-    <numOfRows>${items.length}</numOfRows><pageNo>1</pageNo><totalCount>${items.length}</totalCount></response>`;
-  captureRaw?.(Buffer.from(raw));
-  return new Response(raw, {
-    headers: { "content-type": "application/xml" },
-  });
-}
-
 test("Busan timetable registration replays retained responses through the source transaction", async (context) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "busan-timetable-register-"));
   context.after(() => rm(root, { recursive: true, force: true }));
@@ -68,15 +85,11 @@ test("Busan timetable registration replays retained responses through the source
       const request = new URL(url);
       const station = topology.scope.find(({ stationCode }) => stationCode === request.searchParams.get("scode"));
       const line = lineCode(station.lineId);
-      const day = request.searchParams.get("day");
       return response({
         stationName: station.stationName,
         stationCode: station.stationCode,
         line,
-        items: ["0", "1"].map((updown) => [
-          `<trainno>${line}${day}${updown}</trainno><hour>05</hour><time>01</time>`,
-          `<day>${day}</day><updown>${updown}</updown><endcode>${station.stationCode}</endcode>`,
-        ].join("")),
+        items: stationItems({ station, line }).map(({ scode: _scode, sname: _sname, line: _line, engname: _engname, ...item }) => item),
       });
     },
   });
@@ -181,7 +194,7 @@ test("Busan timetable registration replays retained responses through the source
   assert.deepEqual(await readFile(path.join(root, registered.scheduleAdmissionEvidence.snapshotPath)), snapshotBytes);
 });
 
-test("부산 timetable collector는 114개 역과 3개 요일을 bounded fan-out한다", async () => {
+test("부산 timetable collector는 114개 역의 모든 요일·방향을 bounded fan-out한다", async () => {
   const requested = [];
   const originalBytes = new Map();
   const secret = "never-print-service-key";
@@ -194,46 +207,48 @@ test("부산 timetable collector는 114개 역과 3개 요일을 bounded fan-out
       const request = new URL(url);
       requested.push(request);
       const station = topology.scope.find(({ stationCode }) => stationCode === request.searchParams.get("scode"));
-      const line = ({
-        "line-ab1a041f6266": "1",
-        "line-eb7b47920390": "2",
-        "line-d74614a04530": "3",
-        "line-d812a5bc1e5f": "4",
-      })[station.lineId];
-      const day = request.searchParams.get("day");
+      const line = lineCode(station.lineId);
       const stationName = station.stationCode === "205" ? "벡스코 공식별칭" : station.stationName;
-      return response({ stationName, stationCode: station.stationCode, line, items: ["0", "1"].map((updown) => [
-        `<trainno>${line}${day}0${updown}</trainno>`,
-        "<hour>05</hour><time>01</time>",
-        `<day>${day}</day><updown>${updown}</updown>`,
-        `<endcode>${station.stationCode === topology.scope[0].stationCode
-          ? opaqueDestinationCode : station.stationCode}</endcode>`,
-      ].join("")), captureRaw: (bytes) => originalBytes.set(`${station.stationCode}\0${day}`, bytes) });
+      return response({
+        stationName,
+        stationCode: station.stationCode,
+        line,
+        items: stationItems({
+          station,
+          line,
+          endcode: station.stationCode === topology.scope[0].stationCode
+            ? opaqueDestinationCode : station.stationCode,
+        }).map(({ scode: _scode, sname: _sname, line: _line, engname: _engname, ...item }) => item),
+        captureRaw: (bytes) => originalBytes.set(station.stationCode, bytes),
+      });
     },
   });
 
-  assert.equal(requested.length, 342);
-  assert.equal(snapshot.requestCount, 342);
+  assert.equal(requested.length, 114);
+  assert.equal(snapshot.requestCount, 114);
   assert.equal(snapshot.stationCount, 114);
   assert.equal(snapshot.rowCount, 684);
+  assert.equal(snapshot.endpoint, "https://apis.data.go.kr/B551542/trainTime/getTrainTime");
+  assert.equal(snapshot.detailUrl, "https://www.data.go.kr/data/15158990/openapi.do");
   assert.deepEqual(snapshot.dayTypes, ["1", "2", "3"]);
   assert.deepEqual(snapshot.lineIds, topology.lineIds);
   assert.deepEqual([...requested[0].searchParams], [
-    ["serviceKey", secret], ["act", "xml"], ["scode", topology.scope[0].stationCode], ["day", "1"],
-    ["pageNo", "1"], ["numOfRows", "999"],
+    ["serviceKey", secret], ["act", "json"], ["scode", topology.scope[0].stationCode],
+    ["pageNo", "1"], ["numOfRows", "1000"],
   ]);
   assert.equal(snapshot.credentialRedacted, true);
+  assert.equal(snapshot.license.type, "PUBLIC_DATA_FREE_USE");
+  assert.deepEqual(snapshot.responseEncodings, ["utf-8"]);
   assert.match(snapshot.rowsSha256, /^[a-f0-9]{64}$/);
-  const rawResponseScope = topology.scope.flatMap(({ stationCode }) => ["1", "2", "3"].map((day) => ({ stationCode, day })));
-  assert.deepEqual(snapshot.rawResponses, rawResponseScope.map(({ stationCode, day }) => ({
+  assert.deepEqual(snapshot.rawResponses, topology.scope.map(({ stationCode }) => ({
     stationCode,
-    day,
-    bytesBase64: originalBytes.get(`${stationCode}\0${day}`).toString("base64"),
+    pageNo: 1,
+    bytesBase64: originalBytes.get(stationCode).toString("base64"),
   })));
-  assert.equal(snapshot.rawSha256, createHash("sha256").update(JSON.stringify(rawResponseScope.map(({ stationCode, day }) => ({
+  assert.equal(snapshot.rawSha256, createHash("sha256").update(JSON.stringify(topology.scope.map(({ stationCode }) => ({
     stationCode,
-    day,
-    rawSha256: createHash("sha256").update(originalBytes.get(`${stationCode}\0${day}`)).digest("hex"),
+    pageNo: 1,
+    rawSha256: createHash("sha256").update(originalBytes.get(stationCode)).digest("hex"),
   })))).digest("hex"));
   assert.deepEqual(snapshot.scope, topology.scope.map(({ stationCode, stationName, lineId }) => ({
     stationCode, stationName, lineId,
@@ -251,23 +266,51 @@ test("부산 timetable collector는 역·요일별 양방향 누락을 fail clos
     fetchImpl: async (url) => {
       const request = new URL(url);
       const station = topology.scope.find(({ stationCode }) => stationCode === request.searchParams.get("scode"));
-      const line = ({
-        "line-ab1a041f6266": "1", "line-eb7b47920390": "2",
-        "line-d74614a04530": "3", "line-d812a5bc1e5f": "4",
-      })[station.lineId];
-      const day = request.searchParams.get("day");
-      const directions = station.stationCode === topology.scope[0].stationCode && day === "1" ? ["0"] : ["0", "1"];
-      return response({
-        stationName: station.stationName,
-        stationCode: station.stationCode,
-        line,
-        items: directions.map((updown) => [
-          `<trainno>${line}${day}0${updown}</trainno><hour>05</hour><time>01</time>`,
-          `<day>${day}</day><updown>${updown}</updown><endcode>${station.stationCode}</endcode>`,
-        ].join("")),
-      });
+      const line = lineCode(station.lineId);
+      const items = stationItems({ station, line })
+        .filter((item) => !(station.stationCode === topology.scope[0].stationCode
+          && item.dayType === "1" && item.updown === "1"))
+        .map(({ scode: _scode, sname: _sname, line: _line, engname: _engname, ...item }) => item);
+      return response({ stationName: station.stationName, stationCode: station.stationCode, line, items });
     },
   }), /station\/day\/direction scope incomplete/);
+});
+
+test("부산 timetable collector는 페이지 경계를 넘는 응답을 끝까지 모은다", async () => {
+  const station = topology.scope[0];
+  const line = lineCode(station.lineId);
+  const days = ["1", "2", "3"];
+  const directions = ["0", "1"];
+  const items = Array.from({ length: 1_005 }, (_, index) => providerItem({
+    station, line, trainno: String(10_000 + index),
+    arrtime: `05:${String(Math.floor(index / 60) % 60).padStart(2, "0")}:${String(index % 60).padStart(2, "0")}`,
+    dayType: days[index % 3], updown: directions[Math.floor(index / 3) % 2], endcode: station.stationCode,
+  }));
+  const snapshot = await collectBusanTimetable({
+    serviceKey: "key",
+    concurrency: 1,
+    stationScopes: topology.scope,
+    fetchImpl: async (url) => {
+      const request = new URL(url);
+      const requestedStation = topology.scope.find(({ stationCode }) => stationCode === request.searchParams.get("scode"));
+      const requestedLine = lineCode(requestedStation.lineId);
+      if (requestedStation.stationCode !== station.stationCode) {
+        return response({
+          stationName: requestedStation.stationName, stationCode: requestedStation.stationCode, line: requestedLine,
+          items: stationItems({ station: requestedStation, line: requestedLine })
+            .map(({ scode: _scode, sname: _sname, line: _line, engname: _engname, ...item }) => item),
+        });
+      }
+      const pageNo = Number(request.searchParams.get("pageNo"));
+      return jsonResponse(pageNo === 1 ? items.slice(0, 1000) : items.slice(1000), {
+        stationCode: station.stationCode, totalCount: items.length, pageNo, numOfRows: 1000,
+      });
+    },
+  });
+  assert.equal(snapshot.rows.filter(({ scode }) => scode === station.stationCode).length, items.length);
+  assert.equal(snapshot.requestCount, topology.scope.length + 1);
+  assert.deepEqual(snapshot.rawResponses.filter(({ stationCode }) => stationCode === station.stationCode)
+    .map(({ pageNo }) => pageNo), [1, 2]);
 });
 
 test("부산 timetable collector는 credential 없는 transport code만 진단한다", async () => {
@@ -288,13 +331,9 @@ test("부산 timetable collector는 pagination mismatch count만 진단한다", 
   await assert.rejects(collectBusanTimetable({
     serviceKey: "key",
     stationScopes: topology.scope,
-    fetchImpl: async () => new Response(`<?xml version="1.0"?><response>
-      <header><resultCode>00</resultCode></header><body><item>
-      <sname>역</sname><engname>Station</engname><trainno>101</trainno><hour>05</hour><time>01</time>
-      <day>1</day><updown>0</updown><endcode>100</endcode><scode>100</scode><line>1</line>
-      </item></body><totalCount>2</totalCount></response>`, {
-      headers: { "content-type": "application/xml" },
-    }),
+    fetchImpl: async () => jsonResponse([providerItem({
+      station: topology.scope[0], line: "1", trainno: "101", arrtime: "05:01:00", dayType: "1", updown: "0",
+    })], { totalCount: 2 }),
   }), /truncated items; items=1; totalCount=2; rawSha256=[a-f0-9]{64}/);
 });
 
@@ -306,23 +345,30 @@ test("부산 timetable collector는 값 대신 실패 field만 진단한다", as
     fetchImpl: async (url) => {
       const request = new URL(url);
       const station = topology.scope.find(({ stationCode }) => stationCode === request.searchParams.get("scode"));
-      const line = ({
-        "line-ab1a041f6266": "1", "line-eb7b47920390": "2",
-        "line-d74614a04530": "3", "line-d812a5bc1e5f": "4",
-      })[station.lineId];
-      const day = request.searchParams.get("day");
-      return response({ stationName: station.stationName, stationCode: station.stationCode, line, items: [[
-        "<trainno>INVALID</trainno><hour>05</hour><time>01</time>",
-        `<day>${day}</day><updown>0</updown><endcode>${station.stationCode}</endcode>`,
-      ].join("")] });
+      const line = lineCode(station.lineId);
+      return response({
+        stationName: station.stationName, stationCode: station.stationCode, line,
+        items: [{
+          trainno: "INVALID", arrtime: "05:01:00", dayType: "1", updown: "0", endcode: station.stationCode,
+        }],
+      });
     },
   }), (error) => {
     assert.match(error.message, /item\[0\] values=trainno/);
     assert.match(error.message, new RegExp(`stationCode=${topology.scope[0].stationCode}; day=1`));
-    assert.doesNotMatch(error.message, /endcodeState=(MATCHED|UNKNOWN_STATION|OTHER_LINE)/);
     assert.doesNotMatch(error.message, /INVALID|never-print-service-key/);
     return true;
   });
+  await assert.rejects(collectBusanTimetable({
+    serviceKey: "key",
+    stationScopes: topology.scope,
+    fetchImpl: async (url) => {
+      const station = topology.scope.find(({ stationCode }) => stationCode === new URL(url).searchParams.get("scode"));
+      return jsonResponse([providerItem({
+        station, line: lineCode(station.lineId), trainno: "101", arrtime: "5:1", dayType: "1", updown: "0", endcode: station.stationCode,
+      })]);
+    },
+  }), /values=arrtime/);
 });
 
 function lineCode(lineId) {
@@ -406,15 +452,10 @@ const stationTimetableFetch = async (url) => {
   const request = new URL(url);
   const station = topology.scope.find(({ stationCode }) => stationCode === request.searchParams.get("scode"));
   const line = lineCode(station.lineId);
-  const day = request.searchParams.get("day");
   return response({
-    stationName: station.stationName,
-    stationCode: station.stationCode,
-    line,
-    items: ["0", "1"].map((updown) => [
-      `<trainno>${line}${day}${updown}</trainno><hour>05</hour><time>01</time>`,
-      `<day>${day}</day><updown>${updown}</updown><endcode>${station.stationCode}</endcode>`,
-    ].join("")),
+    stationName: station.stationName, stationCode: station.stationCode, line,
+    items: stationItems({ station, line })
+      .map(({ scode: _scode, sname: _sname, line: _line, engname: _engname, ...item }) => item),
   });
 };
 
@@ -422,7 +463,7 @@ defineSourceCollectionRetryTests({
   name: "부산 timetable collector",
   httpError: /HTTP 403/,
   delegate: stationTimetableFetch,
-  headers: { "content-type": "application/xml" },
+  headers: { "content-type": "application/json" },
   run: ({ fetchImpl, sleepImpl }) => collectBusanTimetable({
     serviceKey: "fixture-key",
     stationScopes: topology.scope,
@@ -465,11 +506,8 @@ defineCliRequestIntervalTests({
   },
 });
 
-// 부산교통공사 envelope resultCode 분류(공용 isTransientDataGoKrResultCode): 일시 코드(01·02·04·05·30·99)는 재시도하고, 그 밖은 즉시 실패한다.
-const envelopeResponse = (code) => new Response(
-  `<?xml version="1.0"?><response><header><resultCode>${code}</resultCode><resultMsg>x</resultMsg></header></response>`,
-  { headers: { "content-type": "application/xml" } },
-);
+// 부산교통공사 GW envelope resultCode 분류(공용 isTransientDataGoKrResultCode): 일시 코드(01·02·04·05·23·30·99)는 재시도하고, 그 밖은 즉시 실패한다.
+const envelopeResponse = (code) => jsonResponse([], { resultCode: code, resultMsg: "x" });
 const collectWithEnvelopes = async (codes) => {
   let calls = 0;
   const collection = collectBusanTimetable({
@@ -500,7 +538,7 @@ defineDataGoKrResultCodeRetryTests({
     randomImpl: () => 0,
     fetchImpl,
   }),
-  assertRecovered: (snapshot) => assert.equal(snapshot.requestCount, 342),
+  assertRecovered: (snapshot) => assert.equal(snapshot.requestCount, 114),
   assertFinal: (outcome, resultCode) => assert.rejects(outcome, new RegExp(`provider resultCode ${resultCode}; rawSha256=[a-f0-9]{64}`)),
 });
 
@@ -546,7 +584,7 @@ test("부산 timetable collector는 retained-replay·replay=true·telemetry=fals
       randomImpl: () => 0,
       ...extra,
     });
-    assert.equal(replayed.requestCount, 342);
+    assert.equal(replayed.requestCount, 114);
   }
   assert.equal(await readFile(telemetryPath, "utf8"), "");
 });

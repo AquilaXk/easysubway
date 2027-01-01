@@ -300,7 +300,8 @@ export async function publishAndRegisterBusanTimetable({
 }
 
 async function replayRetainedSnapshot(snapshot, scope) {
-  if (!Array.isArray(snapshot?.rawResponses) || snapshot.rawResponses.length !== scope.length * 3) {
+  if (!Array.isArray(snapshot?.rawResponses) || snapshot.rawResponses.length === 0
+    || snapshot.rawResponses.length !== snapshot.requestCount) {
     throw new Error("Busan timetable retained raw responses are required");
   }
   let cursor = 0;
@@ -313,12 +314,13 @@ async function replayRetainedSnapshot(snapshot, scope) {
     fetchImpl: async (url) => {
       const response = snapshot.rawResponses[cursor++];
       const bytes = Buffer.from(response?.bytesBase64 ?? "", "base64");
-      if (response?.stationCode !== new URL(url).searchParams.get("scode")
-        || response?.day !== new URL(url).searchParams.get("day")
+      const request = new URL(url);
+      if (response?.stationCode !== request.searchParams.get("scode")
+        || (response?.pageNo != null && String(response.pageNo) !== request.searchParams.get("pageNo"))
         || bytes.toString("base64") !== response.bytesBase64) {
         throw new Error("Busan timetable retained raw response binding mismatch");
       }
-      return new Response(bytes, { headers: { "content-type": "application/xml" } });
+      return new Response(bytes, { headers: { "content-type": "application/json" } });
     },
   });
   if (cursor !== snapshot.rawResponses.length || !isDeepStrictEqual(snapshot, replay)) {

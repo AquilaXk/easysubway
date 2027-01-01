@@ -30,12 +30,14 @@ test("register retained Busan topology through source transaction", async (t) =>
     fetchImpl: async (url) => {
       const from = scope.find(({ stationCode }) => stationCode === new URL(url).searchParams.get("scode"));
       const to = scope.find(({ stationCode }) => stationCode === from.neighborCodes[0]);
-      return new Response(`<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>00</resultCode><resultMsg>OK</resultMsg></header><body><item>`
-        + `<startSn>${from.stationName}</startSn><startSc>${from.stationCode}</startSc>`
-        + `<endSn>${to.stationName}</endSn><endSc>${to.stationCode}</endSc>`
-        + `<dist>10</dist><time>90</time><stoppingTime>20</stoppingTime><exchange>N</exchange>`
-        + `</item></body><numOfRows>1</numOfRows><pageNo>1</pageNo><totalCount>1</totalCount></response>`,
-      { headers: { "content-type": "application/xml" } });
+      return new Response(JSON.stringify({ header: { resultCode: "00", resultMsg: "OK" }, body: {
+        items: { item: [{
+          startSn: from.stationName, startSc: from.stationCode,
+          endSn: to.stationName, endSc: to.stationCode,
+          dist: "10", time: "90", stoppingTime: "20", exchange: "N",
+        }] },
+        numOfRows: 1000, pageNo: 1, totalCount: 1,
+      } }), { headers: { "content-type": "application/json" } });
     } });
   const snapshot = {
     ...collectedSnapshot,
@@ -115,12 +117,14 @@ test("register retained Busan topology through source transaction", async (t) =>
     fetchImpl: async (url) => {
       const from = scope.find(({ stationCode }) => stationCode === new URL(url).searchParams.get("scode"));
       const to = scope.find(({ stationCode }) => stationCode === from.neighborCodes[0]);
-      return new Response(`<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>00</resultCode><resultMsg>OK</resultMsg></header><body><item>`
-        + `<startSn>${from.stationName}</startSn><startSc>${from.stationCode}</startSc>`
-        + `<endSn>${to.stationName}</endSn><endSc>${to.stationCode}</endSc>`
-        + `<dist>10</dist><time>90</time><stoppingTime>20</stoppingTime><exchange>N</exchange>`
-        + `</item></body><numOfRows>1</numOfRows><pageNo>1</pageNo><totalCount>1</totalCount></response>`,
-      { headers: { "content-type": "application/xml" } });
+      return new Response(JSON.stringify({ header: { resultCode: "00", resultMsg: "OK" }, body: {
+        items: { item: [{
+          startSn: from.stationName, startSc: from.stationCode,
+          endSn: to.stationName, endSc: to.stationCode,
+          dist: "10", time: "90", stoppingTime: "20", exchange: "N",
+        }] },
+        numOfRows: 1000, pageNo: 1, totalCount: 1,
+      } }), { headers: { "content-type": "application/json" } });
     },
   });
   let receiptPath = path.join(root, "receipt.json");

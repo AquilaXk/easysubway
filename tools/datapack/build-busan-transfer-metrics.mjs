@@ -32,10 +32,11 @@ const VALUE_PRECISION = Object.freeze({
   noteKo: "부산교통공사 원천 값이다. 환승 거리는 100m 단위, 환승 시간은 분 단위로 반올림된 운영 기준값이며 실측 보행 거리·시간이 아니다.",
 });
 const EXCLUSION_REASON = "STATION_CODE_OUTSIDE_ADMITTED_SCOPE";
-// 2026-10-01 수집(snapshot 31fc…) 기준. 상대 역 코드가 부산교통공사 1~4호선 114역 scope 밖이다.
+// 2027-01-01 GW 수집 기준. 상대 역 코드가 부산교통공사 1~4호선 114역 scope 밖(7xx·8xx·9xx)이다.
 const PINNED_EXCLUSIONS = new Map([
   ["120:801", { dist: "5", time: "480", stoppingTime: "0" }],
   ["124:804", { dist: "3", time: "240", stoppingTime: "0" }],
+  ["134:701", { dist: "1", time: "100", stoppingTime: "0" }],
   ["205:810", { dist: "4", time: "360", stoppingTime: "0" }],
   ["227:901", { dist: "0", time: "300", stoppingTime: "0" }],
   ["306:803", { dist: "3", time: "300", stoppingTime: "0" }],

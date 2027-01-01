@@ -283,8 +283,17 @@ async function registrarWrite(recipeId, sourceId) {
         serviceKey: "a".repeat(40), stationScopes: topology.scope, now,
         fetchImpl: async (url) => {
           const station = topology.scope.find(({ stationCode }) => stationCode === new URL(url).searchParams.get("scode"));
-          const fields = Object.entries({ sname: station.stationName, ...BUSAN_ACCESSIBILITY_FIELDS }).map(([name, value]) => `<${name}>${value}</${name}>`).join("");
-          return new Response(`<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>00</resultCode><resultMsg>정상</resultMsg></header><body>${fields}</body></response>`, { headers: { "content-type": "application/xml" } });
+          return new Response(JSON.stringify({ header: { resultCode: "00", resultMsg: "정상" }, body: {
+            items: { item: [{
+              scode: station.stationCode, sname: station.stationName,
+              wlI: BUSAN_ACCESSIBILITY_FIELDS.wl_i, wlO: BUSAN_ACCESSIBILITY_FIELDS.wl_o,
+              elI: BUSAN_ACCESSIBILITY_FIELDS.el_i, elO: BUSAN_ACCESSIBILITY_FIELDS.el_o,
+              es: BUSAN_ACCESSIBILITY_FIELDS.es, blindroad: BUSAN_ACCESSIBILITY_FIELDS.blindroad,
+              ourbridge: BUSAN_ACCESSIBILITY_FIELDS.ourbridge, helptake: BUSAN_ACCESSIBILITY_FIELDS.helptake,
+              toilet: BUSAN_ACCESSIBILITY_FIELDS.toilet, toiletGubun: BUSAN_ACCESSIBILITY_FIELDS.toilet_gubun,
+            }] },
+            numOfRows: 1000, pageNo: 1, totalCount: 1,
+          } }), { headers: { "content-type": "application/json" } });
         },
       });
       await writeFile(snapshotPath, JSON.stringify(snapshot));
