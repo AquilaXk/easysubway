@@ -175,6 +175,30 @@
           "This release does not include Play Store upload, and physical-device TalkBack, home widget, and deep-link checks remain ongoing."
         ]
       }
+    },
+    "1.2.3": {
+      "ko": {
+        "summary": "쉬운 지하철 1.2.3 업데이트에서는 막차 시간대 경로 검색 안정성을 높이고, 지도·시간표·알림·홈 위젯 사용성을 개선했습니다.",
+        "changes": [
+          "막차 시간대 경로 검색에서 서비스일 기준 시간표 신선도 판정을 바로잡아, 막차 임박 시간에도 경로 안내가 실패하지 않도록 했습니다.",
+          "지도 화면의 GPS 위치 버튼이 기본 글자 크기에서도 항상 보이도록 수정하고, 지도와 역 시간표 화면의 큰 글자 배치를 정리했습니다.",
+          "경로 검색 오류 처리를 개선하고 음성 안내용 시간 표기를 바로잡았습니다.",
+          "시설 알림을 켤 때 알림 권한을 함께 요청하도록 바꿨습니다.",
+          "홈 위젯 새로고침이 앱 내부 수신 경로를 거치도록 정리해 위젯 갱신이 안정적으로 동작하게 했습니다.",
+          "이번 릴리즈에는 Play 스토어 업로드를 포함하지 않습니다. 실기기 TalkBack·위젯·딥링크 수동 점검은 계속 진행합니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.2.3 improves last-train route search reliability and refines the map, timetable, alerts, and home widget experience.",
+        "changes": [
+          "Fixes timetable freshness handling for last-train route search so guidance remains available during late-night service hours.",
+          "Keeps the map GPS control visible at the default text size and aligns large-text layouts on the map and station timetable screens.",
+          "Improves route search error handling and corrects spoken time labels.",
+          "Requests notification permission when enabling local facility alerts.",
+          "Routes home widget refresh through an internal receiver so widget updates run reliably.",
+          "This release does not include Play Store upload, and physical-device TalkBack, home widget, and deep-link checks remain ongoing."
+        ]
+      }
     }
   }
 }

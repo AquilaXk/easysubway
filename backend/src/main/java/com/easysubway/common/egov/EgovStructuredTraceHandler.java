@@ -9,7 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
 /**
- * Structured SLF4J {@link TraceHandler} for eGovFrame 5.0.0 {@code LeaveaTrace}.
+ * Structured SLF4J {@link TraceHandler} for eGovFrame 5.1.0 {@code LeaveaTrace}.
  *
  * <p>Enriches every trace event with Wave 1 {@link TraceContext} ({@code traceId}, {@code spanId})
  * and {@link CorrelationId} ({@code correlationId}) MDC values while neutralizing control characters

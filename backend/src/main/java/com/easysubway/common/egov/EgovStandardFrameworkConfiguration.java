@@ -18,7 +18,7 @@ import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 
 /**
- * Shared eGovFrame 5.0.0 runtime foundation exposing official public-standard framework beans.
+ * Shared eGovFrame 5.1.0 runtime foundation exposing official public-standard framework beans.
  *
  * <p>Registers:
  * <ul>

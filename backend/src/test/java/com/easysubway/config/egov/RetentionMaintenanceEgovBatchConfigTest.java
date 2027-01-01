@@ -30,7 +30,7 @@ import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@DisplayName("eGovFrame 5.0.0 보존 정리 표준 배치 잡")
+@DisplayName("eGovFrame 5.1.0 보존 정리 표준 배치 잡")
 class RetentionMaintenanceEgovBatchConfigTest {
 
 	@Autowired
@@ -96,7 +96,7 @@ class RetentionMaintenanceEgovBatchConfigTest {
 			);
 
 		assertThat(firstRun.getExecutionContext().getString(RetentionMaintenanceEgovBatchConfig.VAR_FRAMEWORK))
-			.isEqualTo("eGovFrame-5.0.0");
+			.isEqualTo("eGovFrame-5.1.0");
 		assertThat(firstRun.getExecutionContext().getString(RetentionMaintenanceEgovBatchConfig.VAR_BATCH_SIZE))
 			.isEqualTo("500");
 		assertThat(firstRun.getExecutionContext().getString(RetentionMaintenanceEgovBatchConfig.VAR_ERROR_EVENT_DAYS))
@@ -112,7 +112,7 @@ class RetentionMaintenanceEgovBatchConfigTest {
 
 		for (StepExecution stepExecution : firstRun.getStepExecutions()) {
 			assertThat(stepExecution.getExecutionContext().getString(RetentionMaintenanceEgovBatchConfig.VAR_FRAMEWORK))
-				.isEqualTo("eGovFrame-5.0.0");
+				.isEqualTo("eGovFrame-5.1.0");
 			assertThat(stepExecution.getExecutionContext().getString(RetentionMaintenanceEgovBatchConfig.VAR_BATCH_SIZE))
 				.isEqualTo("500");
 		}

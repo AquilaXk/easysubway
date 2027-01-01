@@ -20,7 +20,7 @@ components:
 images:
   - name: __BACKEND_IMAGE__
     newName: ghcr.io/aquilaxk/easysubway-backend
-    digest: sha256:74a27c7be5583a68670836cb2990aa9a0499fd73fed4024927264b24719373e6
+    digest: sha256:6fd84a7cbdac76cd998d10a2d8699af19dece3c6e08fa686416dad6f826a2138
 
 patches:
   - path: patch-bootstrap-owned-delete.yaml
@@ -37,7 +37,7 @@ patches:
       - op: add
         path: /spec/template/metadata/annotations
         value:
-          easysubway.io/journey-runtime-sha256: "4004fec811fcdc41e402817e391804c00d91126a938bdb77681e9df35e96956c"
+          easysubway.io/journey-runtime-sha256: "3f573e2404e82b302640f5665aa122acbdfd1e2619a61080ae5284d8d789996e"
       - op: replace
         path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
         value: backend-env

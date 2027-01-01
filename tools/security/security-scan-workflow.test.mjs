@@ -134,14 +134,9 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   const entries = vulnSection.split(/\n  - id: /).slice(1);
   assert.ok(entries.length >= 1, "expected audited lockfile dependency entries");
   const allowedPurls = new Set([
-    "pkg:maven/org.springframework/spring-webmvc@6.2.19",
-    "pkg:maven/org.springframework/spring-web@6.2.19",
-    "pkg:maven/org.springframework.boot/spring-boot-autoconfigure@3.5.15",
-    "pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.15",
-    "pkg:maven/io.projectreactor/reactor-core@3.7.19",
-    "pkg:maven/org.springframework.security/spring-security-core@6.5.11",
-    "pkg:maven/org.springframework.security/spring-security-web@6.5.11",
-    "pkg:maven/org.springframework/spring-beans@6.2.19",
+    "pkg:maven/org.springframework.boot/spring-boot-autoconfigure@3.5.16",
+    "pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.16",
+    "pkg:maven/org.springframework.security/spring-security-web@6.5.11-egov.2",
   ]);
   for (const entry of entries) {
     const purls = [...entry.matchAll(/^      - (pkg:maven\/\S+)$/gmu)].map((match) => match[1]);
@@ -153,14 +148,22 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
     assert.match(entry, /statement: "[^"]{20,}"/);
   }
   assert.match(osv, /ignoreUntil = 2027-02-05/);
-  assert.match(ignore, /CVE-2026-47884[\s\S]*?GHSA-pc63-qcmh-9cmg/);
-  assert.match(ignore, /CVE-2026-47890[\s\S]*?GHSA-j9f9-w8pj-32f8/);
-  assert.match(ignore, /CVE-2026-47863[\s\S]*?GHSA-5jp2-w3vg-5w3x/);
-  assert.match(ignore, /CVE-2026-47857[\s\S]*?GHSA-p9xf-3946-vr35/);
-  assert.match(ignore, /CVE-2026-59276[\s\S]*?GHSA-vj7f-9q44-g5xv/);
+  assert.match(ignore, /CVE-2026-59414[\s\S]*?GHSA-qrf8-rpgm-gx6r/);
   assert.match(ignore, /CVE-2026-59273[\s\S]*?GHSA-jvvm-h938-83p5/);
-  assert.match(ignore, /CVE-2026-59282[\s\S]*?GHSA-96vf-qc2m-7q49/);
-  assert.match(ignore, /CVE-2026-59313[\s\S]*?GHSA-cqhh-73qg-8434/);
+  for (const resolved of [
+    "CVE-2026-47884",
+    "CVE-2026-47890",
+    "CVE-2026-47889",
+    "CVE-2026-47863",
+    "CVE-2026-47857",
+    "CVE-2026-59281",
+    "CVE-2026-59276",
+    "CVE-2026-59282",
+    "CVE-2026-59313",
+  ]) {
+    assert.doesNotMatch(ignore, new RegExp(resolved));
+    assert.doesNotMatch(osv, new RegExp(resolved));
+  }
   assert.doesNotMatch(ignore, /KSV-0118/);
   assert.doesNotMatch(ignore, /CVE-2026-9704[4-9]|CVE-2026-97053/);
   assert.doesNotMatch(ignore, /CVE-2026-150246/);
@@ -264,7 +267,7 @@ test("backend configuration resources keep reviewed unused APIs absent", () => {
 test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, and unique", () => {
   const osv = read("backend/osv-scanner.toml");
   const blocks = osv.split("[[IgnoredVulns]]").slice(1);
-  assert.ok(blocks.length >= 5, "expected current backend exception entries");
+  assert.ok(blocks.length >= 1, "expected current backend exception entries");
   const ids = new Set();
   for (const block of blocks) {
     const id = /^id = "(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})"$/mu.exec(block)?.[1];
@@ -279,15 +282,22 @@ test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, a
   }
   for (const id of [
     "GHSA-qrf8-rpgm-gx6r",
+    "GHSA-jvvm-h938-83p5",
+  ]) {
+    assert.equal(ids.has(id), true, `${id} must remain explicitly reviewed`);
+  }
+  for (const resolvedId of [
     "GHSA-53cv-4frm-9p27",
     "GHSA-5jp2-w3vg-5w3x",
     "GHSA-p9xf-3946-vr35",
     "GHSA-vj7f-9q44-g5xv",
-    "GHSA-jvvm-h938-83p5",
     "GHSA-96vf-qc2m-7q49",
     "GHSA-cqhh-73qg-8434",
+    "GHSA-j9f9-w8pj-32f8",
+    "GHSA-pc63-qcmh-9cmg",
+    "GHSA-549f-4rpc-3rw9",
   ]) {
-    assert.equal(ids.has(id), true, `${id} must remain explicitly reviewed`);
+    assert.equal(ids.has(resolvedId), false, `${resolvedId} is fixed by eGovFrame 5.1.0 and must not be ignored`);
   }
 });
 
@@ -422,13 +432,13 @@ test("security ignore expiry guard rejects missing, malformed, or expired dates 
   const osv = read("backend/osv-scanner.toml");
 
   const parsedTrivy = validateTrivyIgnoreExpiry(ignore);
-  assert.equal(parsedTrivy.get("vulnerabilities").length, 11);
+  assert.equal(parsedTrivy.get("vulnerabilities").length, 2);
   assert.equal(parsedTrivy.get("misconfigurations").length, 2);
   assert.equal(parsedTrivy.get("secrets").length, 0);
   assert.equal(parsedTrivy.get("licenses").length, 0);
 
   const parsedOsv = validateOsvScannerExpiry(osv);
-  assert.equal(parsedOsv.length, 11);
+  assert.equal(parsedOsv.length, 2);
 
   const today = currentUtcDate();
   assert.throws(

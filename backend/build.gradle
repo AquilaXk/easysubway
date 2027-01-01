@@ -5,7 +5,7 @@ plugins {
 	id 'java'
 	id 'jacoco'
 	id 'com.github.spotbugs' version '6.2.2'
-	id 'org.springframework.boot' version '3.5.15'
+	id 'org.springframework.boot' version '3.5.16'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -51,16 +51,25 @@ repositories {
 		content {
 			includeGroup 'org.egovframe.boot'
 			includeGroup 'org.egovframe.rte'
+			// eGovFrame 5.1.0의 -egov.2 백포팅 Spring/Reactor/Micrometer artifact.
+			includeGroup 'org.springframework'
+			includeGroup 'org.springframework.security'
+			includeGroup 'org.springframework.batch'
+			includeGroup 'org.springframework.data'
+			includeGroup 'org.springframework.integration'
+			includeGroup 'io.projectreactor'
+			includeGroup 'io.micrometer'
 		}
 	}
 }
 
 dependencyManagement {
 	imports {
-		mavenBom 'org.egovframe.boot:egovframe-boot-starter-parent:5.0.0'
+		// 먼저 선언된 BOM을 뒤 import가 덮어쓴다. Boot BOM이 eGovFrame의 -egov.2 백포팅 버전을 OSS 버전으로 되돌리지 않도록 eGovFrame BOM을 나중에 선언한다.
 		mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
-		// Jackson 2.21.7 — GHSA-5jmj-h7xm-6q6v(CVE-2026-54515) 패치(#2459), CVE-2026-68497·83557·19032 패치(#488), CVE-2026-91776·91777·89407·89425 패치.
-		mavenBom 'com.fasterxml.jackson:jackson-bom:2.21.7'
+		mavenBom 'org.egovframe.boot:egovframe-boot-starter-parent:5.1.0'
+		// Jackson 2.21.8 — eGovFrame 5.1.0 기준이며 기존 보안 패치를 포함한다.
+		mavenBom 'com.fasterxml.jackson:jackson-bom:2.21.8'
 	}
 	dependencies {
 		// Tomcat 10.1.62 — CVE-2026-65905·65182·68525·101296·101356·88041·93446 패치.
@@ -69,6 +78,8 @@ dependencyManagement {
 		dependency 'org.apache.tomcat.embed:tomcat-embed-websocket:10.1.62'
 		// PostgreSQL JDBC 42.7.14 — CVE-2026-107314·107315 패치.
 		dependency 'org.postgresql:postgresql:42.7.14'
+		// Reactor Core 3.7.19-egov.2 — GHSA-5jp2-w3vg-5w3x(CVE-2026-47863)·GHSA-p9xf-3946-vr35(CVE-2026-47857) 백포트.
+		dependency 'io.projectreactor:reactor-core:3.7.19-egov.2'
 		// Spring Boot BOM이 더 낮게 고정하는 공통 라이브러리는 기존 eGovFrame 기준 보안 패치 버전을 유지한다.
 		// fdl-property가 끌어오는 commons-configuration2 2.11.0은 GHSA-337m-mw94-2v6g(Medium)라 2.15.0으로 상향(#1821).
 		dependency 'org.apache.commons:commons-configuration2:2.15.0'
@@ -113,7 +124,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	// 관리자 콘솔 htmx 부분 응답 규약: @HxRequest 매핑 분리와 hx: dialect의 CSRF 헤더 자동 주입.
-	// 4.0.x는 Spring Boot 3.5 기준으로 빌드된 계열이라 현재 BOM(3.5.15)과 정합한다(5.x는 Spring Boot 4.0 기준).
+	// 4.0.x는 Spring Boot 3.5 기준으로 빌드된 계열이라 현재 BOM(3.5.16)과 정합한다(5.x는 Spring Boot 4.0 기준).
 	implementation 'io.github.wimdeblauwe:htmx-spring-boot-thymeleaf:4.0.3'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'com.google.auth:google-auth-library-oauth2-http:1.48.0'

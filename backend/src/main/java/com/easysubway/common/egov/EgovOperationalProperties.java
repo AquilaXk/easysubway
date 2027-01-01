@@ -8,7 +8,7 @@ import org.egovframe.rte.fdl.string.EgovStringUtil;
 import org.springframework.core.env.Environment;
 
 /**
- * Immutable operational configuration resolved from eGovFrame 5.0.0 {@link EgovPropertyService}
+ * Immutable operational configuration resolved from eGovFrame 5.1.0 {@link EgovPropertyService}
  * with Spring {@link Environment} override precedence.
  *
  * <p>Environment overrides are checked in order: {@code easysubway.egov.<key>}, then {@code <key>},

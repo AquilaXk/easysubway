@@ -3,56 +3,11 @@
 # 새 ignore는 ignoreUntil + reason + tracking 이슈가 필요하다 / New ignores need ignoreUntil + reason + tracking.
 
 [[IgnoredVulns]]
-id = "GHSA-j9f9-w8pj-32f8"
-ignoreUntil = 2027-02-05
-reason = "spring-webmvc 6.2.19 SSE fragment 렌더링 취약점(CVE-2026-47890)이나 SseEmitter·ServerSentEvent·FragmentsRendering·text/event-stream 사용처가 없고 Spring 6.2 계열 OSS 수정이 없다. Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-pc63-qcmh-9cmg"
-ignoreUntil = 2027-02-05
-reason = "spring-webmvc 6.2.19 XsltView 경로 제한 취약점(CVE-2026-47884)이나 XsltView 사용처가 없고 Spring 6.2 계열 OSS 수정이 없다. Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-549f-4rpc-3rw9"
-ignoreUntil = 2027-02-05
-reason = "spring-web 6.2.19 EscapedErrors XSS 취약점(CVE-2026-59281)이나 EscapedErrors·RequestContext.getErrors·BindStatus·th:utext 사용처가 없고(Thymeleaf th:text 자동 이스케이프 및 JSON API 응답만 사용) Spring 6.2 계열 OSS 수정이 없다(7.0.9 OSS / 6.2.20 Enterprise 전용). Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
 id = "GHSA-qrf8-rpgm-gx6r"
 ignoreUntil = 2027-02-05
-reason = "Spring Boot 3.5.15의 spring-boot-autoconfigure·spring-boot-actuator-autoconfigure advisory(CVE-2026-59414)는 EndpointRequest·PathRequest의 trailing slash 경로 정규화 우회 취약점이나 백엔드는 명시적 requestMatchers만 쓰고 두 matcher를 쓰지 않는다. 수정본은 Boot 4.0.10·4.1.3뿐이고 3.5 계열 OSS 패치가 없다(3.5.16도 영향). Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-53cv-4frm-9p27"
-ignoreUntil = 2027-02-05
-reason = "spring-web 6.2.19 Jetty 12 Core reactive adapter SameSite 응답 쿠키 누락 취약점(CVE-2026-47889)이나 백엔드는 servlet MVC·Tomcat만 쓰고 WebFlux·Jetty reactive adapter를 쓰지 않는다. Spring 6.2 계열 OSS 수정은 없고 7.0.9만 패치됐다. Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-5jp2-w3vg-5w3x"
-ignoreUntil = 2027-02-05
-reason = "reactor-core 3.7.19 Flux.bufferTimeout fair-backpressure 경합으로 파이프라인이 멈추는 취약점(CVE-2026-47863)이나 백엔드 소스는 Reactor·Flux를 쓰지 않아 bufferTimeout 사용처가 없다. 3.7 계열 OSS 패치가 없고 3.8.7만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-p9xf-3946-vr35"
-ignoreUntil = 2027-02-05
-reason = "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래프어라운드로 스트림이 멈추는 취약점(CVE-2026-47857)이나 백엔드 소스는 Reactor·Flux를 쓰지 않아 windowTimeout 사용처가 없다. 3.7 계열 OSS 패치가 없고 3.8.7만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-cqhh-73qg-8434"
-ignoreUntil = 2027-02-05
-reason = "spring-webmvc 6.2.19 함수형 웹 프레임워크 SSE 스트림 손상 취약점(CVE-2026-59313)이나 운영 소스는 애노테이션 기반 MVC만 쓰고 RouterFunction·ServerResponse.sse()·text/event-stream 사용처가 없다(테스트 로드 서버의 RouterFunction은 SSE 미사용). 6.2 계열 OSS 패치는 없고 7.0.9만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-96vf-qc2m-7q49"
-ignoreUntil = 2027-02-05
-reason = "spring-beans 6.2.19 데이터 바인딩 무제한 리스트 증가 DoS 취약점(CVE-2026-59282)이나 백엔드 @ModelAttribute 폼은 스칼라 필드만 쓰고 on-demand 할당 List 구현(LazyList·커스텀 List)이 없어 취약 조건을 만족하지 않는다. 6.2 계열 OSS 패치는 없고 7.0.9만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
-
-[[IgnoredVulns]]
-id = "GHSA-vj7f-9q44-g5xv"
-ignoreUntil = 2027-02-05
-reason = "Spring Security 6.5.11 보안 민감 값 비상수 시간 비교 취약점(CVE-2026-59276)이나 백엔드는 DigestAuthenticationFilter·KeyBasedPersistenceTokenService·InMemoryOAuth2AuthorizationService·password4j 인코더를 쓰지 않고 자체 토큰 비교에는 MessageDigest.isEqual을 쓴다. 6.5 계열 OSS 패치가 없고 7.0.7·7.1.1만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
+reason = "Spring Boot 3.5.16의 spring-boot-autoconfigure·spring-boot-actuator-autoconfigure advisory(CVE-2026-59414)는 EndpointRequest·PathRequest의 trailing slash 경로 정규화 우회 취약점이나 백엔드는 명시적 requestMatchers만 쓰고 두 matcher를 쓰지 않는다. 수정본은 Boot 4.0.10·4.1.3뿐이고 3.5 계열 OSS 패치가 없다(3.5.16도 영향). Spring Boot 4 이전 전 재검토(#551)."
 
 [[IgnoredVulns]]
 id = "GHSA-jvvm-h938-83p5"
 ignoreUntil = 2027-02-05
-reason = "Spring Security 6.5.11 ELRequestMatcher가 제한 없는 SpEL 평가로 코드 실행을 허용하는 취약점(CVE-2026-59273)이나 백엔드는 ELRequestMatcher를 쓰지 않고 명시적 requestMatchers만 쓰며 해당 타입에 대한 데이터 바인딩 경로도 없다. 6.5 계열 OSS 패치가 없고 7.0.9·7.1.3만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
+reason = "Spring Security 6.5.11-egov.2의 ELRequestMatcher가 제한 없는 SpEL 평가로 코드 실행을 허용하는 취약점(CVE-2026-59273)으로 eGovFrame 5.1.0 백포트에 수정이 누락됐으나(OSS 6.5 계열 패치 없음, 7.0.9·7.1.3만 수정) 백엔드는 ELRequestMatcher를 쓰지 않고 명시적 requestMatchers만 쓰며 해당 타입에 대한 데이터 바인딩 경로도 없다. Spring Boot 4 이전 전 재검토(#551)."
