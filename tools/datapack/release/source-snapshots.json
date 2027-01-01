@@ -320978,5 +320978,52 @@
         "sha256": "f847ab021f15e0e20fbbe4488cbbc81ae00ec307d2731f314c321d85b96cea89"
       }
     ]
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "snapshotId": "kric-station-escalator-detailed-20270101T200009811Z",
+    "sourceId": "kric-station-escalator-detailed",
+    "provider": "국가철도공단",
+    "retrievedAt": "2027-01-01T20:00:09.811Z",
+    "sourceUpdatedAt": "2027-01-01T20:00:09.811Z",
+    "rowCount": 1866,
+    "coverageCount": 255,
+    "rawSha256": "51a26834a6f3275be44c4bd5ba64290b80e430826878f26f9a91d2b024dd34a7",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-station-escalator-detailed/20270101/51a26834a6f3275be44c4bd5ba64290b80e430826878f26f9a91d2b024dd34a7.json",
+    "rawReceipt": {
+      "sourceId": "kric-station-escalator-detailed",
+      "snapshotId": "kric-station-escalator-detailed-20270101T200009811Z",
+      "snapshotRawSha256": "e087e7ebb4ca81e98325d7af4c4308025e5e3d00a8a263f5fa3c93a882a9fec2",
+      "capturedAt": "2027-01-01T20:00:09.811Z",
+      "snapshotFileSha256": "a7de450ff1776c52f33cbad146c6f342dec935c61f2127f9dc4eaeb062db1dc9",
+      "rawObjectSha256": "51a26834a6f3275be44c4bd5ba64290b80e430826878f26f9a91d2b024dd34a7",
+      "byteSize": 598685,
+      "storedAt": "2027-01-01T20:02:13.767Z"
+    },
+    "contentSha256": "f798bb152272b909c9a36ba4334dafe1dda484a79b782aa84585595a8eb215bb",
+    "redactedRequestFingerprint": "5b5f67113131354f2b46994b897e9c976741c71c95a7787202c6304df400b5d5",
+    "schemaFingerprint": "bf492f17cab7aa5ff8bb4ca4426162d6833bb6de639d1c3613d4ec2e47f892ab",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "previousSnapshotId": "kric-station-escalator-detailed-20261231T195845979Z",
+    "freshnessExpiresAt": "2027-04-01T20:00:09.811Z",
+    "rawRetentionExpiresAt": "2027-04-01T20:00:09.811Z",
+    "adminReviewRecordHash": "c665271c6ffa6ca4ff43e50f259b77580bbdfe8531d7a11925aba7a62da9a38b",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "governancePolicyVersion": "2026-08-29",
+    "diffSummary": {
+      "status": "CHANGED",
+      "rawHashChanged": true,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": true,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
