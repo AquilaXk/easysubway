@@ -8,8 +8,10 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:meta/meta.dart';
 
 import 'atomic_file_replace.dart';
+import 'bundled_seed_decision.dart';
 import 'data_pack_client.dart';
 import 'data_pack_delta_applier.dart';
+import 'data_pack_download_support.dart';
 import 'data_pack_installer.dart';
 import 'data_pack_manifest.dart';
 import 'data_pack_update_policy.dart';
@@ -22,7 +24,6 @@ const _dataPackDownloadTimeout = Duration(seconds: 20);
 const _dataPackStreamIdleTimeout = Duration(seconds: 15);
 const _defaultMaxDownloadResumeAttempts = 2;
 const _maxDataPackDownloadBytes = 250 * 1024 * 1024;
-final _contentRangePattern = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$');
 
 class DataPackUpdater {
   DataPackUpdater({
@@ -134,7 +135,11 @@ class DataPackUpdater {
       return const [];
     }
     final preUpdateCurrentPointer = await _readCurrentPointerSafely();
-    final seedDecision = _bundledSeedDecision(manifest);
+    final seedDecision = decideBundledSeed(
+      seedSequence: bundledReleaseSequence,
+      seedManifestSha256: bundledManifestSha256,
+      manifest: manifest,
+    );
     if (seedDecision != null && preUpdateCurrentPointer == null) {
       developer.log(
         'seedSync=$seedDecision '
@@ -142,7 +147,7 @@ class DataPackUpdater {
         'manifest=${manifest.releaseSequence ?? 0}',
         name: 'DataPackUpdater',
       );
-      if (seedDecision == _BundledSeedDecision.matchesSeed) {
+      if (seedDecision == BundledSeedDecision.matchesSeed) {
         await client.saveManifestCache(manifestResult);
       }
       await client.stateRepository.savePolicyState(
@@ -381,29 +386,6 @@ class DataPackUpdater {
     }
   }
 
-  _BundledSeedDecision? _bundledSeedDecision(DataPackManifest manifest) {
-    final seedSequence = bundledReleaseSequence;
-    final seedManifestSha256 = bundledManifestSha256;
-    if (seedSequence == null || seedManifestSha256 == null) {
-      return null;
-    }
-    if (!manifest.hasReplayProtection) {
-      return null;
-    }
-    final sequence = manifest.releaseSequence;
-    final hash = manifest.manifestHash;
-    if (sequence == null || hash == null) {
-      return null;
-    }
-    if (sequence == seedSequence && hash == seedManifestSha256) {
-      return _BundledSeedDecision.matchesSeed;
-    }
-    if (sequence < seedSequence) {
-      return _BundledSeedDecision.seedNewer;
-    }
-    return null;
-  }
-
   List<DataPackManifestEntry> _packsToInstall(
     DataPackManifest manifest, {
     bool rolloutApplies = true,
@@ -555,11 +537,11 @@ class DataPackUpdater {
 
     for (var attempt = 0; ; attempt++) {
       var existingBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
-      var storedValidator = _readResumeValidator(metaFile);
+      var storedValidator = readResumeValidator(metaFile);
       if (existingBytes > maxBytes ||
           (existingBytes > 0 && storedValidator == null)) {
-        await _deleteIfExists(partFile);
-        await _deleteIfExists(metaFile);
+        await deleteIfExists(partFile);
+        await deleteIfExists(metaFile);
         existingBytes = 0;
         storedValidator = null;
       }
@@ -575,8 +557,8 @@ class DataPackUpdater {
       final response = await request.close().timeout(downloadTimeout);
       if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
         await response.drain<void>().timeout(downloadTimeout);
-        await _deleteIfExists(partFile);
-        await _deleteIfExists(metaFile);
+        await deleteIfExists(partFile);
+        await deleteIfExists(metaFile);
         if (attempt < maxDownloadResumeAttempts) {
           continue;
         }
@@ -586,19 +568,19 @@ class DataPackUpdater {
       final FileMode fileMode;
       var received = 0;
       if (response.statusCode == HttpStatus.partialContent) {
-        final range = _parseContentRange(
+        final range = parseContentRange(
           response.headers.value(HttpHeaders.contentRangeHeader),
         );
         if (!resuming || range == null || range.start != existingBytes) {
           await response.drain<void>().timeout(downloadTimeout);
-          await _deleteIfExists(partFile);
-          await _deleteIfExists(metaFile);
+          await deleteIfExists(partFile);
+          await deleteIfExists(metaFile);
           throw const DataPackClientException('이동 정보를 내려받지 못했어요.');
         }
         if (range.total > maxBytes || range.total > _maxDataPackDownloadBytes) {
           await response.drain<void>().timeout(downloadTimeout);
-          await _deleteIfExists(partFile);
-          await _deleteIfExists(metaFile);
+          await deleteIfExists(partFile);
+          await deleteIfExists(metaFile);
           throw const DataPackClientException('이동 정보 파일이 너무 큽니다.');
         }
         fileMode = FileMode.append;
@@ -608,15 +590,15 @@ class DataPackUpdater {
         if (contentLength > maxBytes ||
             contentLength > _maxDataPackDownloadBytes) {
           await response.drain<void>().timeout(downloadTimeout);
-          await _deleteIfExists(partFile);
-          await _deleteIfExists(metaFile);
+          await deleteIfExists(partFile);
+          await deleteIfExists(metaFile);
           throw const DataPackClientException('이동 정보 파일이 너무 큽니다.');
         }
-        final validator = _extractResumeValidator(response.headers);
+        final validator = extractResumeValidator(response.headers);
         if (validator != null) {
           await metaFile.writeAsString(validator);
         } else {
-          await _deleteIfExists(metaFile);
+          await deleteIfExists(metaFile);
         }
         fileMode = FileMode.write;
       } else {
@@ -638,21 +620,21 @@ class DataPackUpdater {
         await sink.flush();
         await sink.close();
       } on Object catch (primaryError) {
-        await _closeSinkQuietly(sink);
+        await closeSinkQuietly(sink);
         final canPreservePartial =
             !exceededLimit &&
-            _isResumableStreamError(primaryError) &&
+            isResumableStreamError(primaryError) &&
             partFile.existsSync() &&
             partFile.lengthSync() > 0 &&
-            _readResumeValidator(metaFile) != null;
+            readResumeValidator(metaFile) != null;
         if (canPreservePartial) {
           if (attempt < maxDownloadResumeAttempts) {
             continue;
           }
           rethrow;
         }
-        await _deleteIfExists(partFile);
-        await _deleteIfExists(metaFile);
+        await deleteIfExists(partFile);
+        await deleteIfExists(metaFile);
         rethrow;
       }
 
@@ -660,7 +642,7 @@ class DataPackUpdater {
           received < expectedSizeBytes &&
           attempt < maxDownloadResumeAttempts &&
           received > 0 &&
-          _readResumeValidator(metaFile) != null) {
+          readResumeValidator(metaFile) != null) {
         continue;
       }
 
@@ -668,7 +650,7 @@ class DataPackUpdater {
         '${directory.path}/${pack.id}-v${pack.version}.${uniqueTempToken()}.sqlite.gz.downloading',
       );
       await partFile.rename(temporary.path);
-      await _deleteIfExists(metaFile);
+      await deleteIfExists(metaFile);
       return temporary;
     }
   }
@@ -759,8 +741,8 @@ class DataPackUpdater {
       );
       return null;
     } finally {
-      await _deleteIfExists(patchFile);
-      await _deleteIfExists(patchedSqliteFile);
+      await deleteIfExists(patchFile);
+      await deleteIfExists(patchedSqliteFile);
     }
   }
 
@@ -813,7 +795,7 @@ class DataPackUpdater {
       await for (final chunk in response.timeout(streamIdleTimeout)) {
         received += chunk.length;
         if (received > maxBytes) {
-          await _closeSinkQuietly(sink);
+          await closeSinkQuietly(sink);
           return false;
         }
         sink.add(chunk);
@@ -822,74 +804,13 @@ class DataPackUpdater {
       await sink.close();
       return received == delta.patchSizeBytes;
     } on Object {
-      await _closeSinkQuietly(sink);
+      await closeSinkQuietly(sink);
       return false;
     }
   }
 }
 
 enum UpdateTrigger { appStart, foregroundResume, userConsent }
-
-enum _BundledSeedDecision { matchesSeed, seedNewer }
-
-Future<void> _closeSinkQuietly(IOSink sink) async {
-  try {
-    await sink.flush();
-  } catch (_) {}
-  try {
-    await sink.close();
-  } catch (_) {}
-}
-
-String? _extractResumeValidator(HttpHeaders headers) {
-  final etag = headers.value(HttpHeaders.etagHeader)?.trim();
-  if (etag != null && etag.isNotEmpty) {
-    return etag;
-  }
-  final lastModified = headers.value(HttpHeaders.lastModifiedHeader)?.trim();
-  if (lastModified != null && lastModified.isNotEmpty) {
-    return lastModified;
-  }
-  return null;
-}
-
-String? _readResumeValidator(File metaFile) {
-  if (!metaFile.existsSync()) {
-    return null;
-  }
-  final value = metaFile.readAsStringSync().trim();
-  return value.isEmpty ? null : value;
-}
-
-({int start, int end, int total})? _parseContentRange(String? rawValue) {
-  final trimmed = rawValue?.trim();
-  if (trimmed == null) {
-    return null;
-  }
-  final match = _contentRangePattern.firstMatch(trimmed);
-  if (match == null) {
-    return null;
-  }
-  final start = int.parse(match.group(1)!);
-  final end = int.parse(match.group(2)!);
-  final total = int.parse(match.group(3)!);
-  if (end < start || end >= total) {
-    return null;
-  }
-  return (start: start, end: end, total: total);
-}
-
-bool _isResumableStreamError(Object error) {
-  return error is TimeoutException ||
-      error is SocketException ||
-      error is HttpException;
-}
-
-Future<void> _deleteIfExists(File file) async {
-  if (file.existsSync()) {
-    await file.delete();
-  }
-}
 
 int _versionNumber(String version) {
   return int.tryParse(version) ?? 0;
