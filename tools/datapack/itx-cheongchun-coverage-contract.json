@@ -348,7 +348,7 @@
   },
   "freshness": {
     "status": "MISSING",
-    "nextReviewAt": "2026-12-21T00:00:00+09:00",
+    "nextReviewAt": "2027-01-05T00:00:00+09:00",
     "eventTrigger": "Korail station row 시각 값 제공 또는 다른 공식 station-level timetable 발견"
   },
   "claimGate": {
@@ -365,26 +365,20 @@
   "sourceTimetableArtifact": {
     "status": "ADMITTED",
     "admissionEligible": true,
-    "artifactId": "itx-cheongchun-source-timetable-20261217193012194",
-    "artifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json",
-    "sha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
-    "completenessEvidencePath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194-completeness-evidence.json",
-    "completenessEvidenceSha256": "fd5191262be49f91f9fdb1fa909d5aa30fa6d86b378178c3e2514eb2bf799363",
+    "artifactId": "itx-cheongchun-source-timetable-20261231231229754",
+    "artifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261231231229754.json",
+    "sha256": "1152d1b4630990cf9b7fe8deecb6defb96808726d17f2599fca3c535a55a59da",
+    "completenessEvidencePath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261231231229754-completeness-evidence.json",
+    "completenessEvidenceSha256": "ccbf72f3af55412d29dee26395c8ef07f8420518942d1fcec53a6d34748faf74",
     "schemaVersion": 1,
-    "freshUntil": "2026-12-21T00:00:00+09:00",
+    "freshUntil": "2027-01-05T00:00:00+09:00",
     "policyVersion": "itx-snapshot-anomaly-v1",
     "promotion": {
-      "mode": "CURRENT_CANDIDATE_GATE_PASSED",
-      "previousArtifactSha256": "3fab1836a34142bf90e1dd3bba7005810173038d3eb99cedc3c2940b7f2ddaa1",
-      "previousArtifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261213110952305.json",
-      "gate": {
-        "policyId": "itx-promotion-gate-v1",
-        "receiptPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194-promotion-gate.json",
-        "receiptSha256": "98c400e34507fcde19a4ccd44339dfcdbef14ece72c1f41dc930d4d0eaa0e8a1"
-      },
-      "gatedArtifactSha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
-      "baselineArtifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261004151519524.json",
-      "baselineArtifactSha256": "32ad533e0c5d66794b2626cf6616c826e446f0120de7e4989eb961ee59fe5189"
+      "mode": "CURRENT_CANDIDATE_OWNER_APPROVED",
+      "previousArtifactSha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
+      "previousArtifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json",
+      "approvalUrl": "https://github.com/AquilaXk/easysubway/issues/3059#issuecomment-8281967097",
+      "approvedArtifactSha256": "1152d1b4630990cf9b7fe8deecb6defb96808726d17f2599fca3c535a55a59da"
     }
   }
 }

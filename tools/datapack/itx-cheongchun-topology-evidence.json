@@ -12,10 +12,10 @@
     "manifestSha256": "5328c25ffaf78085707a3e296993228f3cc3453706420a163ef4b539cb0973b9"
   },
   "sourceArtifact": {
-    "id": "itx-cheongchun-source-timetable-20261217193012194",
-    "sha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
-    "completenessEvidenceSha256": "fd5191262be49f91f9fdb1fa909d5aa30fa6d86b378178c3e2514eb2bf799363",
-    "freshUntil": "2026-12-21T00:00:00+09:00",
+    "id": "itx-cheongchun-source-timetable-20261231231229754",
+    "sha256": "1152d1b4630990cf9b7fe8deecb6defb96808726d17f2599fca3c535a55a59da",
+    "completenessEvidenceSha256": "ccbf72f3af55412d29dee26395c8ef07f8420518942d1fcec53a6d34748faf74",
+    "freshUntil": "2027-01-05T00:00:00+09:00",
     "stationCatalogPackIdentity": {
       "artifactKind": "station-catalog-pack",
       "manifestVersion": 1,
@@ -27,15 +27,15 @@
   },
   "topology": {
     "stationMembershipCount": 18,
-    "servedStationCount": 14,
-    "edgeCount": 48,
+    "servedStationCount": 15,
+    "edgeCount": 52,
     "directions": [
       "up",
       "down"
     ],
     "connectedComponentCount": 1,
     "isolatedServedStationCount": 0,
-    "sha256": "d9afca0a844a5967ca19768b8b13fe2ccf83947a7d18c9cb8406ccb7aa4babff",
+    "sha256": "272d41c4b0394deffa9639ef97dbe9007ac8b594a5a8e9d42b32d27149af4090",
     "durationSecondsEmbedded": false,
     "fareEmbedded": false
   },
@@ -44,9 +44,9 @@
     "inputSha256": "609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a",
     "inputSqliteSha256": "bba39f717671c82278a44d0be731801c41d90b7a92dd11a9f184e6ec0f55da98",
     "inputByteSize": 388623,
-    "outputSha256": "f6cbde0580ea15687e48f53afe563fda7e131dfdf7bb3775991ff39e94dc8d3f",
-    "outputSqliteSha256": "7fac8cc0b800b6b79ae310be3537b5d09ed51902638219be6ca9b416616915e2",
-    "byteSize": 390488,
-    "byteSizeDelta": 1865
+    "outputSha256": "0ce521ab3226f51776780f86a22d02b46bc3da951cac0589c854a0a3c4d5bd80",
+    "outputSqliteSha256": "46c15cb7f627429668653d19f9d5f8705e3099906be045a3779ab4f0a395090d",
+    "byteSize": 390735,
+    "byteSizeDelta": 2112
   }
 }
