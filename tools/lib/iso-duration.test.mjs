@@ -51,6 +51,7 @@ test("check-datapack-expiry-alert는 공용 duration 파서로 경보 임계치�
   const dir = await mkdtemp(path.join(tmpdir(), "expiry-alert-test-"));
   try {
     const manifestPath = path.join(dir, "manifest.json");
+    const bundledIndexPath = path.join(dir, "bundled-index.json");
     const outputPath = path.join(dir, "evidence.json");
     const badPolicyPath = path.join(dir, "bad-policy.json");
     await writeFile(manifestPath, JSON.stringify({
@@ -59,9 +60,14 @@ test("check-datapack-expiry-alert는 공용 duration 파서로 경보 임계치�
       publishedAt: "2026-07-01T18:00:00.000Z",
       expiresAt: "2026-07-02T05:30:00.000Z",
     }));
+    await writeFile(bundledIndexPath, JSON.stringify({
+      schemaVersion: 1,
+      freshnessExpiresAt: "2026-08-01T00:00:00.000Z",
+    }));
     await execFileAsync(process.execPath, [
       "tools/datapack/check-datapack-expiry-alert.mjs",
       "--manifest", manifestPath,
+      "--bundled-index", bundledIndexPath,
       "--output", outputPath,
       "--now", "2026-07-02T00:00:00.000Z",
     ], { cwd: root });
@@ -74,6 +80,7 @@ test("check-datapack-expiry-alert는 공용 duration 파서로 경보 임계치�
     await assert.rejects(execFileAsync(process.execPath, [
       "tools/datapack/check-datapack-expiry-alert.mjs",
       "--manifest", manifestPath,
+      "--bundled-index", bundledIndexPath,
       "--policy", badPolicyPath,
       "--output", outputPath,
       "--now", "2026-07-02T00:00:00.000Z",

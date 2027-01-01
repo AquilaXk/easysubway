@@ -171,6 +171,7 @@ jobs:
           set -euo pipefail
           node tools/datapack/check-datapack-expiry-alert.mjs \
             --manifest "${EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST}" \
+            --bundled-index "apps/mobile/assets/datapacks/index.json" \
             --output "${EASYSUBWAY_DATAPACK_EXPIRY_EVIDENCE}" \
             --policy "${EASYSUBWAY_DATAPACK_FRESHNESS_POLICY}"
           node tools/datapack/decide-datapack-release.mjs \

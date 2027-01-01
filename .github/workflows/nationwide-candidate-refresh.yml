@@ -5,11 +5,12 @@ name: Nationwide Candidate Refresh
 # - 원천 수집·등록은 하지 않는다(저장소 파일만 읽는다).
 # - 사람 dispatch는 2인 역할을 입력으로만 받는다. 정기 실행은 정기 전용 고정 역할과 다음 sequence를 쓰고,
 #   저장소 변수 DATAPACK_SCHEDULED_CANDIDATE_REFRESH가 true일 때만 돈다.
-# - 정기 실행은 6시간마다 돌며, 후보 입력 매니페스트가 작업 트리와 다를 때(STALE)와 운영 매니페스트가 신선도 정책 cadence(P1D) 안에
-#   만료될 때(RENEWAL_DUE) 후보를 만든다. 사람 dispatch는 CURRENT여도 진행한다(FORCED).
-# - 운영 매니페스트는 공개 URL에서 직접 읽는다. 조회 실패(200·404 외, 네트워크 오류)나 매니페스트 검증 실패는 재시도로 덮지 않고
-#   판정 전에 job을 실패시킨다(fail-closed). 만료 임박인데 커밋된 후보가 이미 운영 sequence보다 앞서 있으면 중복 후보를 만들지 않고
-#   기다린다(CANDIDATE_AWAITING_PUBLISH).
+# - 정기 실행은 6시간마다 돌며, 후보 입력 매니페스트가 작업 트리와 다를 때(STALE)와 운영 매니페스트 또는 번들 데이터팩
+#   (apps/mobile/assets/datapacks/index.json) freshnessExpiresAt이 신선도 정책 cadence(P1D) 안에 만료될 때(RENEWAL_DUE) 후보를 만든다.
+#   사람 dispatch는 CURRENT여도 진행한다(FORCED).
+# - 운영 매니페스트는 공개 URL에서 직접 읽는다. 조회 실패(200·404 외, 네트워크 오류)나 매니페스트 검증 실패, 번들 index 읽기·검증 실패는
+#   재시도로 덮지 않고 판정 전에 job을 실패시킨다(fail-closed). 만료 임박인데 커밋된 후보가 이미 운영 sequence보다 앞서 있으면 중복 후보를
+#   만들지 않고 기다린다(CANDIDATE_AWAITING_PUBLISH).
 # - 보호 admission의 수도권 topology snapshot이 아직 원장에 등록되지 않았으면 기다린다(BLOCKED_BY_PENDING_REGISTRATION).
 on:
   schedule:
@@ -120,16 +121,19 @@ jobs:
         env:
           PRODUCTION_RELEASE_SEQUENCE: ${{ steps.decision.outputs.production_release_sequence }}
           PRODUCTION_EXPIRES_AT: ${{ steps.decision.outputs.production_expires_at }}
+          BUNDLED_EXPIRES_AT: ${{ steps.decision.outputs.bundled_expires_at }}
           CANDIDATE_RELEASE_SEQUENCE: ${{ steps.decision.outputs.candidate_release_sequence }}
         run: |
-          echo "::notice title=Nationwide candidate refresh::production manifest ${PRODUCTION_RELEASE_SEQUENCE} expires at ${PRODUCTION_EXPIRES_AT}, and the committed candidate sequence ${CANDIDATE_RELEASE_SEQUENCE} is already ahead of it; the release chain owns publishing it, so no duplicate candidate was built."
+          echo "::notice title=Nationwide candidate refresh::production manifest ${PRODUCTION_RELEASE_SEQUENCE} expires at ${PRODUCTION_EXPIRES_AT} and bundled datapack freshness expires at ${BUNDLED_EXPIRES_AT}, and the committed candidate sequence ${CANDIDATE_RELEASE_SEQUENCE} is already ahead of it; the release chain owns publishing it, so no duplicate candidate was built."
       - name: Note candidate refresh due to expiry renewal
         if: ${{ steps.decision.outputs.state == 'RENEWAL_DUE' }}
         env:
           PRODUCTION_RELEASE_SEQUENCE: ${{ steps.decision.outputs.production_release_sequence }}
           PRODUCTION_EXPIRES_AT: ${{ steps.decision.outputs.production_expires_at }}
+          BUNDLED_EXPIRES_AT: ${{ steps.decision.outputs.bundled_expires_at }}
+          BUNDLED_RENEWAL_DUE: ${{ steps.decision.outputs.bundled_renewal_due }}
         run: |
-          echo "::notice title=Nationwide candidate refresh::production manifest ${PRODUCTION_RELEASE_SEQUENCE} expires at ${PRODUCTION_EXPIRES_AT} within the freshness cadence; refreshing the candidate before expiry so the release chain republishes it."
+          echo "::notice title=Nationwide candidate refresh::production manifest ${PRODUCTION_RELEASE_SEQUENCE} expires at ${PRODUCTION_EXPIRES_AT} and bundled datapack freshness expires at ${BUNDLED_EXPIRES_AT} (bundled renewal due: ${BUNDLED_RENEWAL_DUE}) within the freshness cadence; refreshing the candidate before expiry so the release chain republishes it."
       - name: Note candidate refresh waiting on capital topology registration
         if: ${{ steps.decision.outputs.state == 'BLOCKED_BY_PENDING_REGISTRATION' }}
         env:
@@ -142,9 +146,10 @@ jobs:
           STALE_PATHS: ${{ steps.decision.outputs.stale_paths }}
           RENEWAL_DUE: ${{ steps.decision.outputs.renewal_due }}
           PRODUCTION_EXPIRES_AT: ${{ steps.decision.outputs.production_expires_at }}
+          BUNDLED_EXPIRES_AT: ${{ steps.decision.outputs.bundled_expires_at }}
         run: |
           if [[ "${RENEWAL_DUE}" == "true" ]]; then
-            echo "::notice title=Nationwide candidate refresh::a data pack release is in progress; the expiry renewal for the production manifest expiring at ${PRODUCTION_EXPIRES_AT} is deferred to the next run (single-flight)."
+            echo "::notice title=Nationwide candidate refresh::a data pack release is in progress; the expiry renewal for the production manifest expiring at ${PRODUCTION_EXPIRES_AT} and bundled datapack expiring at ${BUNDLED_EXPIRES_AT} is deferred to the next run (single-flight)."
           else
             echo "::notice title=Nationwide candidate refresh::a data pack release is in progress; candidate refresh for ${STALE_PATHS} is deferred to the next run (single-flight)."
           fi
@@ -234,6 +239,7 @@ jobs:
           STALE_PATHS: ${{ steps.decision.outputs.stale_paths }}
           DECISION_STATE: ${{ steps.decision.outputs.state }}
           PRODUCTION_EXPIRES_AT: ${{ steps.decision.outputs.production_expires_at }}
+          BUNDLED_EXPIRES_AT: ${{ steps.decision.outputs.bundled_expires_at }}
           EVALUATED_AT: ${{ steps.plan.outputs.evaluated_at }}
           RELEASE_SEQUENCE: ${{ steps.plan.outputs.release_sequence }}
           REQUESTED_BY: ${{ steps.plan.outputs.requested_by }}
@@ -257,7 +263,7 @@ jobs:
           if [[ -n "${STALE_PATHS}" ]]; then
             reason="후보 입력 변경(${STALE_PATHS})"
           elif [[ "${DECISION_STATE}" == "RENEWAL_DUE" ]]; then
-            reason="운영 manifest 만료 임박 자동 갱신(만료 ${PRODUCTION_EXPIRES_AT})"
+            reason="운영 manifest 만료 임박 자동 갱신(운영 만료 ${PRODUCTION_EXPIRES_AT}, 번들 만료 ${BUNDLED_EXPIRES_AT})"
           else
             reason="사람 dispatch(명시 요청)"
           fi

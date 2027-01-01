@@ -22,13 +22,16 @@
 //                           후보 build 테스트가 실패하고, 그 후보 PR이 열려 있는 동안 후보 갱신이 막힌다. 등록 workflow가 끝나면 다음 판정이 진행한다.
 //                           등록이 멈추면 등록 workflow의 실패 보고와 admission 만료 경보가 사람에게 알린다.
 //   DEFERRED_RELEASE_IN_PROGRESS   STALE이거나 만료 갱신 시점이지만 릴리즈 체인이 진행 중이다(single-flight). 새 후보를 만들지 않고 다음 tick이 다시 판정한다.
-//   RENEWAL_DUE             입력은 CURRENT이지만 운영 매니페스트가 신선도 정책 cadence(P1D) 안에 만료된다. 같은 입력·새 후보 시계로 후보를
-//                           다시 만들어 다음 sequence를 발행 체인에 넘긴다(만료 전 자동 갱신).
-//   CANDIDATE_AWAITING_PUBLISH  운영 매니페스트가 만료 임박인데 커밋된 후보(committedReleaseSequence)가 이미 운영 sequence보다 앞서 있다.
+//   RENEWAL_DUE             입력은 CURRENT이지만 운영 매니페스트 또는 번들 데이터팩(apps/mobile/assets/datapacks/index.json)의
+//                           freshnessExpiresAt이 신선도 정책 cadence(P1D) 안에 만료된다. 같은 입력·새 후보 시계로 후보를 다시 만들어
+//                           다음 sequence를 발행 체인에 넘긴다(만료 전 자동 갱신). 번들도 후보 갱신 산출물이므로 운영 매니페스트가
+//                           아직 신선해도 번들 만료가 임박하면 후보를 다시 만들어 번들 index의 만료 시각을 함께 갱신한다.
+//   CANDIDATE_AWAITING_PUBLISH  운영 매니페스트 또는 번들 만료가 임박인데 커밋된 후보(committedReleaseSequence)가 이미 운영 sequence보다 앞서 있다.
 //                           발행 체인이 그 후보를 처리하는 중이므로 중복 후보를 만들지 않고 기다린다(pnpm·uv 릴리스 plan의 완료분 skip과 같은 멱등 가드).
 //
 // 운영 매니페스트의 만료·sequence비교는 fail-closed다: 조회 결과가 없거나(404 → missing), 매니페스트가 잘못됐거나,
-// 커밋된 후보 sequence가 운영 sequence보다 뒤처지면 추정하지 않고 실패한다.
+// 커밋된 후보 sequence가 운영 sequence보다 뒤처지면 추정하지 않고 실패한다. 번들 index도 읽지 못하거나 freshnessExpiresAt이
+// 정확한 UTC instant가 아니면 추정하지 않고 실패한다.
 // PR 없이 남았거나 닫힌 PR의 후보 브랜치는 이상이 아니라 정리 대상이다(cleanupBranches). 판정 불가 상태(중복 열린 PR, 브랜치 없는 열린 PR,
 // 잘못된 매니페스트)는 CANDIDATE_REFRESH_* 이상으로 실패한다.
 //
@@ -44,6 +47,7 @@ import { pathToFileURL } from "node:url";
 import { classifyAdmittedItxTopology } from "../datapack/apply-itx-topology-to-bundled-pack.mjs";
 import { CANDIDATE_INPUT_MANIFEST_PATH, assertCandidateInputsCurrent, parseCandidateInputManifest } from "../datapack/lib/candidate-input-bundle.mjs";
 import { SCHEDULER_APP_LOGIN } from "../datapack/lib/scheduled-release-authority.mjs";
+import { BUNDLED_DATAPACK_INDEX_PATH } from "../datapack/refresh-nationwide-candidate.mjs";
 import { capitalTopologyRegistrationState } from "./decide-capital-topology-registration.mjs";
 import {
   LEDGER_WRITER_WAIT_LIMIT, branchCommitTimes, ownPullRequestsByBranch, parseAutomationBranches, parsePrefixedBranches, pendingLedgerWriterBranches, pendingLedgerWriters, validRepository,
@@ -113,6 +117,31 @@ export function evaluateProductionManifestRenewal({ manifest, now, renewBeforeMs
   };
 }
 
+/**
+ * 번들 데이터팩 index의 freshnessExpiresAt으로 만료 전 자동 갱신 시점인지 판정한다.
+ * - 번들은 후보 갱신 산출물이라 운영 매니페스트와 별개로 만료될 수 있으므로 따로 본다.
+ * - index를 읽지 못했거나 freshnessExpiresAt이 정확한 UTC instant가 아니면 추정하지 않고 실패한다(fail-closed).
+ */
+export function evaluateBundledDatapackRenewal({ index, now, renewBeforeMs } = {}) {
+  const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
+  if (!Number.isFinite(nowMs)) fail("CANDIDATE_REFRESH_INPUT_INVALID", "now");
+  if (!Number.isSafeInteger(renewBeforeMs) || renewBeforeMs <= 0) fail("CANDIDATE_REFRESH_INPUT_INVALID", "renewBeforeMs");
+  if (!index || typeof index !== "object" || Array.isArray(index)) {
+    fail("CANDIDATE_REFRESH_BUNDLED_INDEX_INVALID", "bundled datapack index must be an object");
+  }
+  const expiresMs = typeof index.freshnessExpiresAt === "string" ? Date.parse(index.freshnessExpiresAt) : Number.NaN;
+  if (!Number.isFinite(expiresMs) || new Date(expiresMs).toISOString() !== index.freshnessExpiresAt) {
+    fail("CANDIDATE_REFRESH_BUNDLED_INDEX_INVALID", "freshnessExpiresAt must be an exact UTC instant");
+  }
+  const remainingMs = expiresMs - nowMs;
+  return {
+    renewalDue: remainingMs <= renewBeforeMs,
+    expired: remainingMs <= 0,
+    freshnessExpiresAt: index.freshnessExpiresAt,
+    remainingMs,
+  };
+}
+
 function fail(code, detail = "") {
   throw new Error(detail ? `${code}: ${detail}` : code);
 }
@@ -143,7 +172,7 @@ export function summarizeActiveReleaseRuns(runs, { now = new Date(), maxAgeMs = 
   return { active, stale };
 }
 
-export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration, releaseActive = false, releaseRuns, now, releaseMaxAgeMs, senderType, itxTopologyExpired = false, productionManifest, renewBeforeMs, committedReleaseSequence } = {}) {
+export async function decideNationwideCandidateRefresh({ manifest, readLocal, pullRequests, branches, automationBranches, repository, event, actor, triggeringActor, ledgerWriterWait, registration, releaseActive = false, releaseRuns, now, releaseMaxAgeMs, senderType, itxTopologyExpired = false, productionManifest, bundledIndex, renewBeforeMs, committedReleaseSequence } = {}) {
   if (!Array.isArray(pullRequests) || !Array.isArray(branches) || !Array.isArray(automationBranches) || typeof readLocal !== "function"
     || !validRepository(repository) || !EVENTS.includes(event)) fail("CANDIDATE_REFRESH_INPUT_INVALID");
   if (event === "workflow_dispatch" && triggeringActor !== undefined && triggeringActor !== "" && actor !== triggeringActor) {
@@ -160,15 +189,27 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
       fail("CANDIDATE_REFRESH_SEQUENCE_BEHIND", `committed candidate ${committedReleaseSequence} is behind production ${production.releaseSequence}`);
     }
   }
-  const productionFields = production === null ? {} : {
-    renewalDue: production.renewalDue,
-    productionManifest: {
-      missing: production.missing,
-      releaseSequence: production.releaseSequence,
-      expiresAt: production.expiresAt,
-      remainingMs: production.remainingMs,
-      expired: production.expired,
-    },
+  const bundled = bundledIndex === undefined ? null : evaluateBundledDatapackRenewal({ index: bundledIndex, now: evaluationNow, renewBeforeMs });
+  const renewalDue = production?.renewalDue === true || bundled?.renewalDue === true;
+  const renewalFields = {
+    ...(production === null && bundled === null ? {} : { renewalDue }),
+    ...(production === null ? {} : {
+      productionManifest: {
+        missing: production.missing,
+        releaseSequence: production.releaseSequence,
+        expiresAt: production.expiresAt,
+        remainingMs: production.remainingMs,
+        expired: production.expired,
+      },
+    }),
+    ...(bundled === null ? {} : {
+      bundledIndex: {
+        freshnessExpiresAt: bundled.freshnessExpiresAt,
+        remainingMs: bundled.remainingMs,
+        renewalDue: bundled.renewalDue,
+        expired: bundled.expired,
+      },
+    }),
   };
   let activeRelease = releaseActive === true;
   let ignoredStaleReleaseRuns = [];
@@ -202,22 +243,21 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
   // 사람(sender.type == User) dispatch만 명시 요청이다. 스케줄러 App·봇 dispatch는 정기 실행이라 입력이 같으면 후보를 만들지 않는다.
   const explicitRequest = event === "workflow_dispatch" && senderType === "User" && actor !== SCHEDULER_APP_LOGIN;
   if (itxTopologyExpired === true) {
-    return finish({ state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths, reason: "itx-topology-expired", cleanupBranches, ...productionFields });
+    return finish({ state: "DEGRADED_ITX_TOPOLOGY_EXPIRED", stalePaths, reason: "itx-topology-expired", cleanupBranches, ...renewalFields });
   }
-  const renewalDue = production?.renewalDue === true;
   if (stalePaths.length === 0) {
     if (!renewalDue) {
-      return finish(explicitRequest ? { state: "FORCED", cleanupBranches, ...productionFields } : { state: "CURRENT", cleanupBranches, ...productionFields });
+      return finish(explicitRequest ? { state: "FORCED", cleanupBranches, ...renewalFields } : { state: "CURRENT", cleanupBranches, ...renewalFields });
     }
     // 만료 임박인데 커밋된 후보가 이미 운영 sequence보다 앞서 있으면 발행 체인이 그 후보를 처리 중이다. 중복 후보를 만들지 않는다.
-    if (!explicitRequest && production.releaseSequence !== null && committedReleaseSequence > production.releaseSequence) {
-      return finish({ state: "CANDIDATE_AWAITING_PUBLISH", stalePaths, candidateReleaseSequence: committedReleaseSequence, cleanupBranches, ...productionFields });
+    if (!explicitRequest && production !== null && production.releaseSequence !== null && committedReleaseSequence > production.releaseSequence) {
+      return finish({ state: "CANDIDATE_AWAITING_PUBLISH", stalePaths, candidateReleaseSequence: committedReleaseSequence, cleanupBranches, ...renewalFields });
     }
   }
   // 릴리즈 체인이 진행 중이면 정기 갱신은 새 후보를 만들지 않고 다음 tick으로 미룬다(single-flight).
   // 사람 명시 요청만 예외로 진행한다.
   if (activeRelease && !explicitRequest) {
-    return finish({ state: "DEFERRED_RELEASE_IN_PROGRESS", stalePaths, cleanupBranches, ...productionFields });
+    return finish({ state: "DEFERRED_RELEASE_IN_PROGRESS", stalePaths, cleanupBranches, ...renewalFields });
   }
   // 열린 PR뿐 아니라 PR 전의 claim 브랜치도 원장을 쓰는 중이다(#974 리뷰 F2).
   const pending = pendingLedgerWriters({ pullRequests, automationBranches, repository, ...(ledgerWriterWait ?? {}) });
@@ -238,7 +278,7 @@ export async function decideNationwideCandidateRefresh({ manifest, readLocal, pu
       decision = { state: "BLOCKED_BY_PENDING_REGISTRATION", stalePaths, registrationSnapshotId: snapshotId, cleanupBranches };
     }
   }
-  return finish({ ...decision, ...productionFields, ...(pending.expired?.length > 0 ? { expiredBlockers: pending.expired } : {}) });
+  return finish({ ...decision, ...renewalFields, ...(pending.expired?.length > 0 ? { expiredBlockers: pending.expired } : {}) });
 }
 
 function parseArgs(argv) {
@@ -273,6 +313,14 @@ async function readProductionManifestForRenewal({ repositoryRoot, values }) {
     return JSON.parse(await readFile(path.resolve(repositoryRoot, values.productionManifest), "utf8"));
   } catch (error) {
     fail("CANDIDATE_REFRESH_PRODUCTION_MANIFEST_INVALID", String(error?.message ?? error));
+  }
+}
+
+async function readBundledIndexForRenewal(repositoryRoot) {
+  try {
+    return JSON.parse(await readFile(path.resolve(repositoryRoot, BUNDLED_DATAPACK_INDEX_PATH), "utf8"));
+  } catch (error) {
+    fail("CANDIDATE_REFRESH_BUNDLED_INDEX_INVALID", String(error?.message ?? error));
   }
 }
 
@@ -324,8 +372,9 @@ export async function main(argv, { repositoryRoot = ROOT, log = console.log, run
   }
   const freshnessPolicy = await readJson(values.freshnessPolicy);
   const renewBeforeMs = parseRenewalLeadMillis(freshnessPolicy?.scheduledPipeline?.cadence);
-  const [productionManifest, committedReleaseSequence] = await Promise.all([
+  const [productionManifest, bundledIndex, committedReleaseSequence] = await Promise.all([
     readProductionManifestForRenewal({ repositoryRoot, values }),
+    readBundledIndexForRenewal(repositoryRoot),
     readCommittedCandidateSequence(repositoryRoot),
   ]);
   const result = await decideNationwideCandidateRefresh({
@@ -333,11 +382,12 @@ export async function main(argv, { repositoryRoot = ROOT, log = console.log, run
     pullRequests, branches: parseCandidateRefreshBranches(await readFile(values.branches, "utf8")), automationBranches,
     repository: values.repository, event: values.event, actor: values.actor, triggeringActor: values.triggeringActor, senderType: values.senderType,
     ledgerWriterWait, registration, releaseActive: values.releaseActive === "true", releaseRuns, now: now(), itxTopologyExpired,
-    productionManifest, renewBeforeMs, committedReleaseSequence,
+    productionManifest, bundledIndex, renewBeforeMs, committedReleaseSequence,
   });
   log(JSON.stringify(result));
   if (values.githubOutput) {
     const productionManifestResult = result.productionManifest;
+    const bundledIndexResult = result.bundledIndex;
     const lines = [
       `state=${result.state}`, `branch=${result.branch ?? ""}`, `stale_paths=${(result.stalePaths ?? []).join(",")}`, `cleanup_branches=${(result.cleanupBranches ?? []).join(",")}`, `blocked_by=${(result.blockedBy ?? []).join(",")}`,
       `expired_blockers=${(result.expiredBlockers ?? []).map(({ blocker }) => blocker).join(",")}`, `registration_snapshot=${result.registrationSnapshotId ?? ""}`,
@@ -345,6 +395,9 @@ export async function main(argv, { repositoryRoot = ROOT, log = console.log, run
       `production_release_sequence=${productionManifestResult?.releaseSequence ?? ""}`,
       `production_expires_at=${productionManifestResult?.expiresAt ?? ""}`,
       `production_remaining_seconds=${productionManifestResult?.remainingMs == null ? "" : Math.floor(productionManifestResult.remainingMs / 1_000)}`,
+      `bundled_expires_at=${bundledIndexResult?.freshnessExpiresAt ?? ""}`,
+      `bundled_remaining_seconds=${bundledIndexResult?.remainingMs == null ? "" : Math.floor(bundledIndexResult.remainingMs / 1_000)}`,
+      `bundled_renewal_due=${bundledIndexResult?.renewalDue === true ? "true" : "false"}`,
       `candidate_release_sequence=${result.candidateReleaseSequence ?? ""}`,
     ];
     if (typeof result.reason === "string" && result.reason !== "") {

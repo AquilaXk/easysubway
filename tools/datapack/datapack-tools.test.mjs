@@ -3802,8 +3802,13 @@ test("데이터팩 만료 알림 evidence는 SLA 임박 manifest를 FIRING으로
   await rm(outputDir, { recursive: true, force: true });
   await mkdir(outputDir, { recursive: true });
   const manifestPath = path.join(outputDir, "current.json");
+  const bundledIndexPath = path.join(outputDir, "bundled-index.json");
   const outputPath = path.join(outputDir, "expiry-alert-evidence.json");
 
+  await writeFile(
+    bundledIndexPath,
+    `${JSON.stringify({ schemaVersion: 1, freshnessExpiresAt: "2026-08-01T00:00:00.000Z", packs: [] })}\n`,
+  );
   await writeFile(
     manifestPath,
     `${JSON.stringify(
@@ -3827,6 +3832,8 @@ test("데이터팩 만료 알림 evidence는 SLA 임박 manifest를 FIRING으로
       "tools/datapack/check-datapack-expiry-alert.mjs",
       "--manifest",
       manifestPath,
+      "--bundled-index",
+      bundledIndexPath,
       "--output",
       outputPath,
       "--now",
@@ -3843,6 +3850,9 @@ test("데이터팩 만료 알림 evidence는 SLA 임박 manifest를 FIRING으로
   assert.equal(evidence.alert.status, "FIRING");
   assert.equal(evidence.alert.severity, "warning");
   assert.equal(evidence.alert.secondsUntilExpiry, 19800);
+  assert.equal(evidence.manifest.alert.status, "FIRING");
+  assert.equal(evidence.bundledDatapack.freshnessExpiresAt, "2026-08-01T00:00:00.000Z");
+  assert.equal(evidence.bundledDatapack.alert.status, "OK");
 });
 
 // TODO: --current-manifest 발산 경로 (currentManifestBytes !== manifestBytes)는 #1692로 의도적 미연기 → 미커버

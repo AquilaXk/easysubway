@@ -84,3 +84,12 @@ test("source freshness warning evidence는 같은 만료 점검 증거 artifact�
   assert.ok(upload, "expiry evidence upload step");
   assert.match(upload.with.path, /source-freshness-warnings\.json/u);
 });
+
+test("데이터팩 만료 점검은 운영 manifest와 함께 번들 데이터팩 index 만료도 검사한다", () => {
+  const check = step("Data Pack Expiry Alert / Check expiry alert");
+  assert.ok(check, "expiry alert check step");
+  assert.match(check.run, /--manifest "\$\{EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST\}"/u);
+  assert.match(check.run, /--bundled-index "apps\/mobile\/assets\/datapacks\/index\.json"/u);
+  assert.match(check.run, /--output "\$\{EASYSUBWAY_DATAPACK_EXPIRY_EVIDENCE\}"/u);
+  assert.match(check.run, /--policy "\$\{EASYSUBWAY_DATAPACK_FRESHNESS_POLICY\}"/u);
+});

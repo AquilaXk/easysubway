@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 
 import { CANDIDATE_INPUT_MANIFEST_PATH, buildCandidateInputManifest } from "../datapack/lib/candidate-input-bundle.mjs";
-import { CANDIDATE_REFRESH_CLAIM_PREFIX, REGISTRATION_WAIT_LIMIT, REGISTRATION_WAIT_LIMIT_MS, RELEASE_ACTIVE_MAX_AGE_MS, decideNationwideCandidateRefresh, evaluateProductionManifestRenewal, main, parseCandidateRefreshBranches, parseRenewalLeadMillis, summarizeActiveReleaseRuns } from "./decide-nationwide-candidate-refresh.mjs";
+import { BUNDLED_DATAPACK_INDEX_PATH } from "../datapack/refresh-nationwide-candidate.mjs";
+import { CANDIDATE_REFRESH_CLAIM_PREFIX, REGISTRATION_WAIT_LIMIT, REGISTRATION_WAIT_LIMIT_MS, RELEASE_ACTIVE_MAX_AGE_MS, decideNationwideCandidateRefresh, evaluateBundledDatapackRenewal, evaluateProductionManifestRenewal, main, parseCandidateRefreshBranches, parseRenewalLeadMillis, summarizeActiveReleaseRuns } from "./decide-nationwide-candidate-refresh.mjs";
 
 // #969 P5: 전국 후보 갱신은 입력이 바뀌었을 때만 한다. 후보가 읽은 입력 매니페스트가 지금 작업 트리와 같으면 CURRENT다.
 // 매일 무조건 sequence를 올려 후보 PR을 만들던 정기 실행을 변경 판정(STALE)·열린 PR(OPEN_PR)·원장 쓰기 PR 대기로 바꾼다.
@@ -233,6 +234,9 @@ test("CLI는 git에서 읽은 브랜치 커밋 시각으로 상한을 적용하�
   const writeLedger = (snapshotIds) => writeFile(path.join(root, "tools/datapack/release/source-snapshots.json"), JSON.stringify(snapshotIds.map((snapshotId) => ({ sourceId: "capital-route-topology", snapshotId }))));
   await writeLedger(["capital-route-topology-20261007"]);
   await writeFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), JSON.stringify({ releaseSequence: 1 }));
+  const bundledExpiresAt = "2026-11-01T00:00:00.000Z";
+  await mkdir(path.join(root, "apps/mobile/assets/datapacks"), { recursive: true });
+  await writeFile(path.join(root, BUNDLED_DATAPACK_INDEX_PATH), JSON.stringify({ schemaVersion: 1, freshnessExpiresAt: bundledExpiresAt }));
   await mkdir(path.join(root, "release/product-gates"), { recursive: true });
   await writeFile(path.join(root, "release/product-gates/datapack-freshness-sla.json"), JSON.stringify({ scheduledPipeline: { cadence: "P1D" } }));
   const productionExpiresAt = "2026-11-01T00:00:00.000Z";
@@ -253,7 +257,9 @@ test("CLI는 git에서 읽은 브랜치 커밋 시각으로 상한을 적용하�
   assert.deepEqual(output, {
     state: "STALE", branch: "", stale_paths: "a.json", cleanup_branches: "", blocked_by: "", expired_blockers: `1019,${SEOUL_CLAIM}`, registration_snapshot: "",
     renewal_due: "false", production_release_sequence: "1", production_expires_at: productionExpiresAt,
-    production_remaining_seconds: String(Math.floor((Date.parse(productionExpiresAt) - NOW.getTime()) / 1_000)), candidate_release_sequence: "",
+    production_remaining_seconds: String(Math.floor((Date.parse(productionExpiresAt) - NOW.getTime()) / 1_000)),
+    bundled_expires_at: bundledExpiresAt, bundled_remaining_seconds: String(Math.floor((Date.parse(bundledExpiresAt) - NOW.getTime()) / 1_000)),
+    bundled_renewal_due: "false", candidate_release_sequence: "",
   });
   // 방금 만든 대상은 상한 안이라 기다린다.
   times[GWANGJU_PR.headRefName] = "2026-10-07T22:45:00+00:00";
@@ -363,4 +369,44 @@ test("만료 갱신도 single-flight·원장 쓰기 대기·ITX 만료 가드를
   assert.equal((await renewalRun({ itxTopologyExpired: true })).state, "DEGRADED_ITX_TOPOLOGY_EXPIRED");
   // 사람 dispatch는 진행 중 릴리즈가 있어도 갱신한다.
   assert.equal((await renewalRun({ releaseActive: true, event: "workflow_dispatch", actor: "AquilaXk", senderType: "User" })).state, "RENEWAL_DUE");
+});
+
+// ---------- 번들 데이터팩 만료 갱신 편입 ----------
+const BUNDLED_FRESH = Object.freeze({ schemaVersion: 1, freshnessExpiresAt: "2027-01-02T00:00:00.000Z" });
+const bundledRun = (overrides = {}) => renewalRun({
+  productionManifest: { ...RENEW_MANIFEST, expiresAt: "2027-01-31T00:00:00.000Z" }, bundledIndex: BUNDLED_FRESH, ...overrides,
+});
+
+test("운영 매니페스트가 아직 신선해도 번들 만료가 임박하면 RENEWAL_DUE로 후보를 다시 만든다", async () => {
+  assert.deepEqual(await bundledRun(), {
+    state: "RENEWAL_DUE", stalePaths: [], cleanupBranches: [], renewalDue: true,
+    productionManifest: { missing: false, releaseSequence: 253, expiresAt: "2027-01-31T00:00:00.000Z", remainingMs: 30 * RENEW_LEAD, expired: false },
+    bundledIndex: { freshnessExpiresAt: "2027-01-02T00:00:00.000Z", remainingMs: RENEW_LEAD, renewalDue: true, expired: false },
+  });
+  // 운영 매니페스트가 신선하고 번들도 리드 밖이면 CURRENT다.
+  const current = await bundledRun({ bundledIndex: { ...BUNDLED_FRESH, freshnessExpiresAt: "2027-01-02T00:00:01.000Z" } });
+  assert.equal(current.state, "CURRENT");
+  assert.equal(current.renewalDue, false);
+  assert.equal(current.bundledIndex.renewalDue, false);
+  // 번들만 만료돼도 갱신 대상이다.
+  const expired = await bundledRun({ bundledIndex: { ...BUNDLED_FRESH, freshnessExpiresAt: "2026-12-31T23:00:00.000Z" } });
+  assert.equal(expired.state, "RENEWAL_DUE");
+  assert.equal(expired.bundledIndex.expired, true);
+});
+
+test("번들 index가 없거나 잘못되면 추정하지 않고 실패한다(fail-closed)", async () => {
+  for (const bad of [
+    null, [], {}, { freshnessExpiresAt: "not-a-date" }, { freshnessExpiresAt: "2027-01-02T00:00:00Z" }, { freshnessExpiresAt: 1 },
+  ]) {
+    await assert.rejects(bundledRun({ bundledIndex: bad }), /CANDIDATE_REFRESH_BUNDLED_INDEX_INVALID/u, JSON.stringify(bad));
+  }
+  assert.throws(() => evaluateBundledDatapackRenewal({ index: BUNDLED_FRESH, now: RENEW_NOW, renewBeforeMs: 0 }), /CANDIDATE_REFRESH_INPUT_INVALID/u);
+  assert.equal(evaluateBundledDatapackRenewal({ index: BUNDLED_FRESH, now: RENEW_NOW, renewBeforeMs: RENEW_LEAD }).renewalDue, true);
+});
+
+test("번들 만료 갱신도 앞선 후보 대기·single-flight 가드를 따른다", async () => {
+  const awaiting = await bundledRun({ committedReleaseSequence: 254 });
+  assert.equal(awaiting.state, "CANDIDATE_AWAITING_PUBLISH");
+  assert.equal(awaiting.renewalDue, true);
+  assert.equal((await bundledRun({ releaseActive: true })).state, "DEFERRED_RELEASE_IN_PROGRESS");
 });
