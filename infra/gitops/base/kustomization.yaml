@@ -37,7 +37,7 @@ patches:
       - op: add
         path: /spec/template/metadata/annotations
         value:
-          easysubway.io/journey-runtime-sha256: "4004fec811fcdc41e402817e391804c00d91126a938bdb77681e9df35e96956c"
+          easysubway.io/journey-runtime-sha256: "3f573e2404e82b302640f5665aa122acbdfd1e2619a61080ae5284d8d789996e"
       - op: replace
         path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
         value: backend-env
