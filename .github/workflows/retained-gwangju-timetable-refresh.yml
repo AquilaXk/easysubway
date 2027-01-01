@@ -101,7 +101,7 @@ jobs:
             if (fallback === null) {
               await appendFile(process.env.GITHUB_OUTPUT, "degradation_state=\ndegradation_reason=\n");
             } else {
-              console.log(`::warning title=Retained Gwangju timetable refresh degraded::KASI holiday calendar live request unavailable (${String(fallback.failureCategory)}); the refresh used the retained official KASI archive retrieved ${String(fallback.archivedRetrievedAt)}.`);
+              console.log("::warning title=Retained Gwangju timetable refresh degraded::KASI holiday calendar live request unavailable (" + String(fallback.failureCategory) + "); the refresh used the retained official KASI archive retrieved " + String(fallback.archivedRetrievedAt) + ".");
               await appendFile(process.env.GITHUB_OUTPUT, "degradation_state=DEGRADED_KASI_RETAINED_HOLIDAY_FALLBACK\ndegradation_reason=kasi-holiday-retained-archive-fallback\n");
             }
           '

@@ -160,6 +160,7 @@ jobs:
             : > "${redecision}"
             node tools/ci/decide-source-reverification.mjs --inventory tools/datapack/source-inventory.json --ledger tools/datapack/release/source-snapshots.json --policy release/product-gates/datapack-freshness-sla.json --prs "${decision_root}/prs.json" --automation-branches "${decision_root}/automation-branches.txt" --runs "${decision_root}/runs.json" --issues "${decision_root}/issues.json" --repository "${GITHUB_REPOSITORY}" --pr-limit 1000 --run-limit 200 --issue-limit 1000 --call-budget release/product-gates/provider-daily-call-budget.json --provider-call-ledger "${decision_root}/provider-call-ledger.json" --replay-run-id "${REPLAY_RUN_ID}" --allow-same-day-budget-retry "${ALLOW_SAME_DAY_BUDGET_RETRY}" --github-output "${redecision}"
             decision_value() {
+              # shellcheck disable=SC2016 # awk 프로그램의 $0/$1은 awk 필드 참조다.
               awk -v key="$1" -F= 'index($0, key "=") == 1 { print substr($0, length(key) + 2); exit }' "${redecision}"
             }
             new_state="$(decision_value state)"
