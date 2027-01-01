@@ -59,6 +59,7 @@ class NetworkMapChrome extends StatefulWidget {
     required this.nearbyPanel,
     required this.nearbyLookupMessage,
     this.reserveBottomSafeArea = false,
+    this.hideFloatingControls = false,
     required this.onCurrentLocationTap,
     this.onZoomIn,
     this.onZoomOut,
@@ -82,6 +83,10 @@ class NetworkMapChrome extends StatefulWidget {
   /// 하단 광고 슬롯이 접혀(release) `Scaffold.bottomNavigationBar`가 0px일 때도
   /// `viewPadding.bottom` 시스템 안전영역을 유지해 하단 역명·출처·버튼 잘림을 막는다.
   final bool reserveBottomSafeArea;
+
+  /// 역 말풍선/액션 시트가 열려 있으면 우측 확대·현위치 버튼을 숨긴다.
+  /// 큰 글자에서 말풍선·시트와 버튼이 겹치거나 액션을 가리지 않게 한다.
+  final bool hideFloatingControls;
   final VoidCallback onCurrentLocationTap;
   final VoidCallback? onZoomIn;
   final VoidCallback? onZoomOut;
@@ -256,8 +261,10 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ..._floatingControls(),
-                      const SizedBox(height: _floatingControlGap),
+                      if (!widget.hideFloatingControls) ...[
+                        ..._floatingControls(),
+                        const SizedBox(height: _floatingControlGap),
+                      ],
                       NetworkMapMeasuredHeight(
                         onHeight: _onBottomPanelHeight,
                         child: widget.nearbyPanel,
@@ -274,7 +281,9 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
             bottom: 132 + bottomSafePadding,
             child: NetworkMapLookupToast(message: widget.nearbyLookupMessage!),
           ),
-        if (!widget.nearbyPanelVisible && !inSearchMode)
+        if (!widget.nearbyPanelVisible &&
+            !inSearchMode &&
+            !widget.hideFloatingControls)
           Positioned(
             right: 20,
             bottom: 32 + bottomSafePadding,

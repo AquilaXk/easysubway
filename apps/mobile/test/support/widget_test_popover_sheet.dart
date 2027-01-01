@@ -31,6 +31,21 @@ void _registerPopoverSheetWidgetTests() {
       return realtime;
     }
 
+    testWidgets('역 말풍선이 열린 동안 확대·현위치 버튼을 숨기고 닫으면 되돌린다', (tester) async {
+      await pumpGpsStation(tester);
+      expect(find.byType(StationPopoverMenu), findsOneWidget);
+      expect(find.byKey(const Key('networkMapZoomInButton')), findsNothing);
+      expect(find.byKey(const Key('nearbyStationButton')), findsNothing);
+
+      await tester.dragFrom(const Offset(20, 400), const Offset(80, 0));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(StationPopoverMenu), findsNothing);
+      expect(find.byKey(const Key('networkMapZoomInButton')), findsOneWidget);
+      expect(find.byKey(const Key('nearbyStationButton')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('말풍선의 전체 시간표는 역 시간표 화면을 열고 말풍선을 닫는다', (tester) async {
       await pumpGpsStation(tester);
       expect(find.byType(StationPopoverMenu), findsOneWidget);

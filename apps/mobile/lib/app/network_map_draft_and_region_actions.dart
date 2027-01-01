@@ -67,10 +67,13 @@ extension _NetworkMapDraftAndRegionActions on _NetworkMapScreenState {
   /// 화면이 들고 있는 대상 역 id도 비운다. 그러지 않으면 canvas의
   /// selectedStationId prop이 계속 역 말풍선을 다시 띄운다.
   void _dismissSearchPopover() {
-    if (_searchPopoverStationId == null) {
+    if (_searchPopoverStationId == null && !_canvasStationPopoverOpen) {
       return;
     }
-    _updateState(() => _searchPopoverStationId = null);
+    _updateState(() {
+      _searchPopoverStationId = null;
+      _canvasStationPopoverOpen = false;
+    });
   }
 
   /// 상단바 편집 필드의 제출(엔터/검색 액션)을 검색 세션으로 위임한다.
@@ -203,6 +206,7 @@ extension _NetworkMapDraftAndRegionActions on _NetworkMapScreenState {
     _updateState(() {
       _canvasTapPanelToken++;
       _searchPopoverStationId = null;
+      _canvasStationPopoverOpen = false;
       _resetNearbyPanelState();
     });
   }

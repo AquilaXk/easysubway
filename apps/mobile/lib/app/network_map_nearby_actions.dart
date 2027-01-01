@@ -303,6 +303,7 @@ extension _NetworkMapNearbyActions on _NetworkMapScreenState {
             stationNameZhHans: station.nameZhHans,
             stationNameZhHant: station.nameZhHant,
             lines: station.lines,
+            initialLineId: _nearbySelectedLineId,
             repository: widget.timetableRepository,
             previousStation: adjacent.leftName,
             nextStation: adjacent.rightName,
@@ -343,6 +344,7 @@ extension _NetworkMapNearbyActions on _NetworkMapScreenState {
     _updateState(() {
       _nearbyPanelExpanded = true;
       _searchPopoverStationId = null;
+      _canvasStationPopoverOpen = false;
       _selectionClearRevision++;
     });
   }

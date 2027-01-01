@@ -233,6 +233,116 @@ void main() {
       );
     },
   );
+
+  testWidgets('공휴일 당일 노선 탭을 바꿔도 같은 날짜의 공휴일 시간표를 조회한다', (tester) async {
+    final repo = _HolidayLineSwitchRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationTimetableScreen(
+          stationId: 'station-gangnam',
+          stationName: '강남',
+          lines: const [
+            StationSearchLine(
+              id: 'shinbundang',
+              name: '신분당선',
+              color: '#D4003B',
+              stationCode: 'D07',
+            ),
+            StationSearchLine(
+              id: 'seoul-2',
+              name: '2호선',
+              color: '#00A84D',
+              stationCode: '222',
+            ),
+          ],
+          repository: repo,
+          now: DateTime.utc(2027, 1, 1, 13), // 2027-01-01 22:00 KST (금 신정)
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1월 1일(금)은 공휴일 시간표로 운행해요'), findsOneWidget);
+    expect(repo.requestedDateLines, [('shinbundang', '2027-01-01')]);
+
+    await tester.tap(find.byKey(const Key('stationTimetableLine-seoul-2')));
+    await tester.pumpAndSettle();
+
+    expect(repo.requestedDateLines, [
+      ('shinbundang', '2027-01-01'),
+      ('seoul-2', '2027-01-01'),
+    ]);
+    expect(repo.requestedDayTypes, isEmpty);
+    expect(find.text('1월 1일(금)은 공휴일 시간표로 운행해요'), findsOneWidget);
+    expect(find.textContaining('1월 3일'), findsNothing);
+  });
+}
+
+class _HolidayLineSwitchRepository implements StationTimetableRepository {
+  final requestedDateLines = <(String, String)>[];
+  final requestedDayTypes = <StationTimetableDayType>[];
+
+  StationTimetable _holiday(String lineId, String serviceDate) =>
+      StationTimetable(
+        stationId: 'station-gangnam',
+        lineId: lineId,
+        dayType: StationTimetableDayType.sundayHoliday,
+        serviceDate: serviceDate,
+        directions: const [
+          StationTimetableDirection(
+            name: '역삼 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '역삼 방면',
+                seconds: 36000,
+                destination: '성수',
+              ),
+            ],
+          ),
+        ],
+      );
+
+  @override
+  Future<StationTimetable> loadStationTimetable({
+    required String stationId,
+    required String lineId,
+    required StationTimetableDayType dayType,
+    required DateTime referenceDate,
+  }) async {
+    requestedDayTypes.add(dayType);
+    final nextSunday = DateTime.utc(2027, 1, 3);
+    final iso =
+        '${nextSunday.year.toString().padLeft(4, '0')}-'
+        '${nextSunday.month.toString().padLeft(2, '0')}-'
+        '${nextSunday.day.toString().padLeft(2, '0')}';
+    return _holiday(lineId, iso);
+  }
+
+  @override
+  Future<StationTimetable> loadStationTimetableForDate({
+    required String stationId,
+    required String lineId,
+    required DateTime date,
+  }) async {
+    final iso =
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+    requestedDateLines.add((lineId, iso));
+    return _holiday(lineId, iso);
+  }
+
+  @override
+  Future<StationTimetable> loadNextStationTimetable({
+    required String stationId,
+    required String lineId,
+    required DateTime asOf,
+    int horizonDays = 1,
+  }) => loadStationTimetableForDate(
+    stationId: stationId,
+    lineId: lineId,
+    date: asOf,
+  );
 }
 
 class _WeekdayHolidayProbeRepository extends _SaturdayHolidayRepository {

@@ -325,6 +325,120 @@ void _primeCaches() {
   });
 }
 
+const _sbdLine = StationSearchLine(
+  id: 'seoul-sbd',
+  name: '신분당선',
+  color: '#D4003B',
+  stationCode: 'D07',
+);
+
+const _stationGangnamTwoLines = StationSearchResult(
+  id: 'station-gangnam',
+  nameKo: '강남',
+  nameEn: 'Gangnam',
+  region: '수도권',
+  dataQualityLevel: 'VERIFIED_PUBLIC_DATA',
+  lastVerifiedAt: '2026-09-09',
+  lines: [_sbdLine, _seoulLine],
+);
+
+NetworkMapStation _mapStation(
+  String id,
+  String name,
+  String lineId,
+  int x, {
+  int sequence = 1,
+}) => NetworkMapStation(
+  id: id,
+  nameKo: name,
+  nameEn: name,
+  region: '수도권',
+  lineId: lineId,
+  stationCode: '',
+  sequence: sequence,
+  position: NetworkMapPosition(
+    x: x,
+    y: 100,
+    labelDx: 0,
+    labelDy: 0,
+    upPath: '',
+    downPath: '',
+    sourceId: 'test-src',
+  ),
+);
+
+NetworkMapEdge _mapEdge(
+  String id,
+  String fromStationId,
+  String toStationId,
+  String lineId,
+) => NetworkMapEdge(
+  id: id,
+  fromStationId: fromStationId,
+  toStationId: toStationId,
+  lineId: lineId,
+  accessibilityStatus: 'VERIFIED',
+  reliabilityScore: 100,
+);
+
+class _TwoLineNetworkMapRepository implements NetworkMapRepository {
+  @override
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
+    return NetworkMapData(
+      regions: const [NetworkMapRegion(name: '수도권')],
+      selectedRegion: '수도권',
+      lines: const [
+        NetworkMapLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          region: '수도권',
+        ),
+        NetworkMapLine(
+          id: 'seoul-sbd',
+          name: '신분당선',
+          color: '#D4003B',
+          region: '수도권',
+        ),
+      ],
+      stations: [
+        _mapStation('station-gangnam', '강남', 'seoul-2', 100, sequence: 2),
+        _mapStation('station-gyodae', '교대', 'seoul-2', 20, sequence: 1),
+        _mapStation('station-yeoksam', '역삼', 'seoul-2', 180, sequence: 3),
+        _mapStation('station-sinnonhyeon', '신논현', 'seoul-sbd', 20),
+        _mapStation('station-yangjae', '양재', 'seoul-sbd', 180),
+      ],
+      edges: [
+        _mapEdge(
+          'edge-gyodae-gangnam',
+          'station-gyodae',
+          'station-gangnam',
+          'seoul-2',
+        ),
+        _mapEdge(
+          'edge-gangnam-yeoksam',
+          'station-gangnam',
+          'station-yeoksam',
+          'seoul-2',
+        ),
+        _mapEdge(
+          'edge-sinnonhyeon-gangnam',
+          'station-sinnonhyeon',
+          'station-gangnam',
+          'seoul-sbd',
+        ),
+        _mapEdge(
+          'edge-gangnam-yangjae',
+          'station-gangnam',
+          'station-yangjae',
+          'seoul-sbd',
+        ),
+      ],
+      positionSources: const [],
+    );
+  }
+}
+
 void main() {
   group('주변역 위치 버튼 오류·차단·권역 가드', () {
     testWidgets('위치 제공자 없이 현재 위치 버튼을 누르면 안내 메시지를 표시한다', (tester) async {
@@ -1143,6 +1257,65 @@ void main() {
         );
         expect(find.textContaining('성수'), findsNothing);
       });
+    });
+
+    testWidgets('주변역 패널에서 고른 노선 탭을 전체 시간표 초기 노선으로 넘긴다', (tester) async {
+      _primeCaches();
+      final draft = RouteDraftController();
+      addTearDown(draft.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NetworkMapScreen(
+            repository: _TwoLineNetworkMapRepository(),
+            stationSearchRepository: _ConfigurableStationSearchRepository(
+              onSearchNearby: (_) async => const [_stationGangnamTwoLines],
+            ),
+            locationProvider: _ConfigurableLocationProvider(
+              needsPermission: false,
+            ),
+            timetableRepository: _ConfigurableTimetableRepository(
+              ({required stationId, required lineId, required date}) async =>
+                  StationTimetable(
+                    stationId: stationId,
+                    lineId: lineId,
+                    dayType: StationTimetableDayType.weekday,
+                    directions: const [
+                      StationTimetableDirection(
+                        name: '상행',
+                        departures: [
+                          StationTimetableDeparture(
+                            directionName: '상행',
+                            seconds: 36000,
+                            destination: '성수',
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+            ),
+            routeDraftController: draft,
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(NetworkMapCurrentLocationButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('상행 방면'), findsOneWidget);
+
+      await tester.tap(find.text('상행 방면'));
+      await tester.pumpAndSettle();
+
+      final selectedTab = tester.widget<ChoiceChip>(
+        find.byKey(const Key('stationTimetableLine-seoul-2')),
+      );
+      expect(selectedTab.selected, isTrue);
+      expect(find.text('교대 방향'), findsOneWidget);
+      expect(find.text('신논현 방향'), findsNothing);
     });
   });
 }

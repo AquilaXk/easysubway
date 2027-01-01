@@ -35,6 +35,13 @@ class NetworkMapNearbyPanelShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final detail = expandedDetail;
     final viewportHeight = MediaQuery.sizeOf(context).height;
+    // 큰 글씨일수록 방면 카드·전환 토글이 세로로 커지므로 접힌 패널 상한을
+    // 배율에 맞춰 넓힌다. 하단 시스템 안전영역은 상한에 더해 콘텐츠 높이를
+    // 내비게이션 바가 잡아먹지 않게 한다.
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final scaleBeyondBase = (textScale - 1.0).clamp(0.0, 1.0).toDouble();
+    final collapsedCapFraction = 0.45 + 0.15 * scaleBeyondBase;
+    final bottomSafeInset = MediaQuery.paddingOf(context).bottom;
     final capCollapsedHeight = !expanded && viewportHeight >= 640;
     final panelBody = capCollapsedHeight
         ? Flexible(
@@ -117,7 +124,10 @@ class NetworkMapNearbyPanelShell extends StatelessWidget {
             )
           : capCollapsedHeight
           ? ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: viewportHeight * 0.45),
+              constraints: BoxConstraints(
+                maxHeight:
+                    viewportHeight * collapsedCapFraction + bottomSafeInset,
+              ),
               child: panel,
             )
           : panel,

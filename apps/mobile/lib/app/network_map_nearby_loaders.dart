@@ -25,6 +25,7 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
     _updateState(() {
       _nearbyLookupMessage = null;
       _searchPopoverStationId = null;
+      _canvasStationPopoverOpen = false;
       _selectionClearRevision++;
       _resetNearbyPanelState();
       _nearbyPanelData =

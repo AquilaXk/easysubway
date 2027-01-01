@@ -168,7 +168,7 @@ void main() {
   });
 
   testWidgets(
-    '390x844 포트레이트 2.0x에서 미확장 shell 높이는 화면 높이의 45% 이하로 상한되어 본문이 스크롤된다',
+    '390x844 포트레이트 2.0x에서 미확장 shell 높이는 화면 높이의 60% 이하로 상한되어 본문이 스크롤된다',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -206,7 +206,7 @@ void main() {
       final panelSize = tester.getSize(
         find.byKey(const Key('networkMapNearbyStationPanel')),
       );
-      expect(panelSize.height, lessThanOrEqualTo(844 * 0.45 + 0.01));
+      expect(panelSize.height, lessThanOrEqualTo(844 * 0.60 + 0.01));
       expect(
         find.descendant(
           of: find.byKey(const Key('networkMapNearbyStationPanel')),
@@ -218,6 +218,64 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '390x844 2.0x와 하단 안전영역 48dp에서 방면 카드 높이 본문은 상한 안에 들어가 스크롤 없이 모두 보인다',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              padding: EdgeInsets.only(bottom: 48),
+              viewPadding: EdgeInsets.only(bottom: 48),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: NetworkMapNearbyPanelShell(
+                  expanded: false,
+                  lineTabs: const [
+                    SizedBox(key: Key('lineTab1'), width: 48, height: 48),
+                  ],
+                  onClose: () {},
+                  body: const SizedBox(key: Key('nearbyBodyFits'), height: 403),
+                  surfaceColor: EasySubwayAccessibleColors.surfaceDefault,
+                  borderColor: EasySubwayAccessibleColors.borderSubtle,
+                  contentPrimaryColor:
+                      EasySubwayAccessibleColors.contentPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final panelSize = tester.getSize(
+        find.byKey(const Key('networkMapNearbyStationPanel')),
+      );
+      expect(panelSize.height, lessThanOrEqualTo(844 * 0.60 + 48 + 0.01));
+      expect(panelSize.height, greaterThanOrEqualTo(403 + 48));
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyStationPanel')),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, 0);
       expect(tester.takeException(), isNull);
     },
   );

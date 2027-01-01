@@ -213,6 +213,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
   // #2109: 인플레이스 검색 결과 탭으로 연 역 말풍선의 대상 역 id. 캔버스의
   // selectedStationId(역 말풍선)와 focusedStationId(카메라 이동)에 함께 실린다.
   String? _searchPopoverStationId;
+  bool _canvasStationPopoverOpen = false;
   bool _preserveFocusedStationScale = false;
   String? _nearbyLookupMessage;
   Timer? _nearbyLookupMessageTimer;
@@ -671,6 +672,8 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
       nearbyPanel: _buildNetworkMapNearbyStationPanel(adjacentStations),
       nearbyLookupMessage: _nearbyLookupMessage,
       reserveBottomSafeArea: kReleaseMode,
+      hideFloatingControls:
+          _searchPopoverStationId != null || _canvasStationPopoverOpen,
       onCurrentLocationTap: _showNearestStationFanMenu,
       onZoomIn: _cameraController.zoomIn,
       onZoomOut: _cameraController.zoomOut,

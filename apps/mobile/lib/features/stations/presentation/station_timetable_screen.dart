@@ -197,7 +197,11 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     Object? otherException;
     StackTrace otherStackTrace = StackTrace.empty;
 
-    for (final line in widget.lines) {
+    final orderedLines = [
+      ...widget.lines.where((line) => line.id == _lineId),
+      ...widget.lines.where((line) => line.id != _lineId),
+    ];
+    for (final line in orderedLines) {
       try {
         final timetable = await repository.loadStationTimetableForDate(
           stationId: widget.stationId,
@@ -497,7 +501,16 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                                 _didSelectOrLoadLine = true;
                                 _filterExpress = false;
                               });
-                              unawaited(_load());
+                              // 같은 운행일의 다른 노선 시간표를 보여 준다. 요일 종류로 다시
+                              // 조회하면 공휴일 당일 평일 탭의 날짜가 다음 공휴일로 밀린다.
+                              final serviceDate = DateTime.tryParse(
+                                _timetable?.serviceDate ?? '',
+                              );
+                              unawaited(
+                                serviceDate == null
+                                    ? _load()
+                                    : _load(date: serviceDate),
+                              );
                             },
                           ),
                         ),

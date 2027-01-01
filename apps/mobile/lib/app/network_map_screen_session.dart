@@ -75,6 +75,7 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
     _updateState(() {
       _nearestStationRequestToken++;
       _selectionClearRevision++;
+      _canvasStationPopoverOpen = false;
       _nearbyPanelVisible = true;
       _nearbySelectedStationId = station.id;
       _nearbySelectedLineId = selectedLine?.id;
@@ -106,6 +107,9 @@ extension _NetworkMapScreenSession on _NetworkMapScreenState {
   /// canvas가 띄운 역 말풍선만 유지한다. 신원 해석 await는 허용되며, 해석 후
   /// 데이터 로드는 fire-and-forget이다.
   Future<void> _handleCanvasStationTapped(NetworkMapStation station) async {
+    if (!_canvasStationPopoverOpen) {
+      _updateState(() => _canvasStationPopoverOpen = true);
+    }
     final repository = _effectiveStationSearchRepository;
     if (repository == null) {
       return;

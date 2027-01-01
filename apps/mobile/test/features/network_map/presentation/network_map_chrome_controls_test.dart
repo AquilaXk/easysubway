@@ -1427,6 +1427,65 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('역 말풍선이 열려 hideFloatingControls가 켜지면 확대·현위치 버튼을 숨기고 패널은 유지한다', (
+    tester,
+  ) async {
+    Widget build({required bool hideFloatingControls, required bool panel}) {
+      return MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            padding: EdgeInsets.only(top: 24, bottom: 48),
+            viewPadding: EdgeInsets.only(top: 24, bottom: 48),
+          ),
+          child: Scaffold(
+            body: NetworkMapChrome(
+              topBar: const SizedBox(height: 56),
+              disruptionBanner: null,
+              searchMode: false,
+              searchBody: null,
+              nearbyPanelVisible: panel,
+              nearbyPanelExpanded: false,
+              nearbyPanel: const SizedBox(
+                key: Key('nearbyPanelProbe'),
+                height: 180,
+              ),
+              nearbyLookupMessage: null,
+              hideFloatingControls: hideFloatingControls,
+              onCurrentLocationTap: _noop,
+              onZoomIn: _noop,
+              onZoomOut: _noop,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(build(hideFloatingControls: false, panel: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('networkMapZoomInButton')), findsOneWidget);
+    expect(find.byKey(const Key('nearbyStationButton')), findsOneWidget);
+    expect(find.byKey(const Key('nearbyPanelProbe')), findsOneWidget);
+
+    await tester.pumpWidget(build(hideFloatingControls: true, panel: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('networkMapZoomInButton')), findsNothing);
+    expect(find.byKey(const Key('nearbyStationButton')), findsNothing);
+    expect(find.byKey(const Key('nearbyPanelProbe')), findsOneWidget);
+
+    await tester.pumpWidget(build(hideFloatingControls: true, panel: false));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('networkMapZoomInButton')), findsNothing);
+    expect(find.byKey(const Key('nearbyStationButton')), findsNothing);
+
+    await tester.pumpWidget(build(hideFloatingControls: false, panel: false));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('networkMapZoomInButton')), findsOneWidget);
+    expect(find.byKey(const Key('nearbyStationButton')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 void _noop() {}
