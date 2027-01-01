@@ -178,9 +178,14 @@ class AppDependencies {
                       createApiClient: ownApiClient,
                     )
                   : null));
-    final resolvedNotificationPermissionProvider = pushNotificationsEnabled
-        ? notificationPermissionProvider
-        : null;
+    // 로컬 전용 알림(운행 알림·하차 알림)도 Android 13+ 런타임 권한이 필요하므로
+    // 원격 푸시 플래그와 무관하게 기기 로컬 저장소를 쓰면 권한 제공자를 연결한다.
+    final resolvedNotificationPermissionProvider =
+        (pushNotificationsEnabled ? notificationPermissionProvider : null) ??
+        (resolvedNotificationRepository
+                is LocalOnlyNotificationSettingsRepository
+            ? MethodChannelNotificationPermissionProvider()
+            : null);
 
     final hasCatalogDatabase =
         catalogDatabaseHandle != null || catalogDatabase != null;

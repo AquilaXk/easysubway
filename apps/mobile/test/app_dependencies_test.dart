@@ -298,7 +298,7 @@ void main() {
         isA<DriftNotificationSettingsRepository>(),
       );
       expect(dependencies.serviceDisruptionAlertDispatcher, isNotNull);
-      expect(dependencies.notificationPermissionProvider, isNull);
+      expect(dependencies.notificationPermissionProvider, isNotNull);
     },
   );
 
@@ -323,7 +323,7 @@ void main() {
         dependencies.notificationRepository,
         isA<DriftNotificationSettingsRepository>(),
       );
-      expect(dependencies.notificationPermissionProvider, isNull);
+      expect(dependencies.notificationPermissionProvider, isNotNull);
 
       final initial = await dependencies.notificationRepository!
           .getNotificationSettings();

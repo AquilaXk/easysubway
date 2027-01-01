@@ -415,7 +415,7 @@ void main() {
         isA<LocalOnlyNotificationSettingsRepository>(),
       );
       expect(dependencies.serviceDisruptionAlertDispatcher, isNotNull);
-      expect(dependencies.notificationPermissionProvider, isNull);
+      expect(dependencies.notificationPermissionProvider, isNotNull);
 
       await tester.pumpWidget(
         _wrap(
@@ -456,6 +456,10 @@ void main() {
 
       expect(
         find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('notificationPermissionButton')),
         findsOneWidget,
       );
       expect(
@@ -529,11 +533,16 @@ void main() {
       findsOneWidget,
     );
 
-    // 운행 알림 토글 켜기 -> 디바운스 후 저장
+    // 운행 알림 토글 켜기 -> 권한 확인 대화상자 -> 허용 -> 디바운스 후 저장
     await tester.tap(
       find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
     );
     await tester.pumpAndSettle();
+    expect(find.text('알림 받기'), findsOneWidget);
+    expect(permissionRequested, 0);
+    await tester.tap(find.text('켜기'));
+    await tester.pumpAndSettle();
+    expect(permissionRequested, 1);
     expect(find.bySemanticsLabel('운행 알림 켜짐'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -567,8 +576,94 @@ void main() {
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
 
-    expect(permissionRequested, 1);
+    expect(permissionRequested, 2);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('운행 알림 스위치를 켜다 권한을 거부하면 스위치를 끈 상태로 안내 문구를 보여 준다', (tester) async {
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final localRepository = DriftNotificationSettingsRepository(
+      userDatabase: userDatabase,
+    );
+    var permissionRequested = 0;
+
+    await tester.pumpWidget(
+      _wrap(
+        NotificationSettingsScreen(
+          repository: localRepository,
+          notificationPermissionProvider:
+              _ScriptedNotificationPermissionProvider(
+                onRequest: () async {
+                  permissionRequested += 1;
+                  return NotificationPermissionStatus.denied;
+                },
+              ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('켜기'));
+    await tester.pumpAndSettle();
+
+    expect(permissionRequested, 1);
+    expect(find.bySemanticsLabel('운행 알림 꺼짐'), findsOneWidget);
+    expect(find.text('휴대전화 설정에서 알림을 허용해 주세요.'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(
+      (await localRepository.getNotificationSettings()).serviceDisruptionAlerts,
+      isFalse,
+    );
+  });
+
+  testWidgets('운행 알림 스위치를 끌 때는 알림 권한을 요청하지 않는다', (tester) async {
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final localRepository = DriftNotificationSettingsRepository(
+      userDatabase: userDatabase,
+    );
+    final initial = await localRepository.getNotificationSettings();
+    await localRepository.saveNotificationSettings(
+      initial.copyWith(serviceDisruptionAlerts: true),
+    );
+    var permissionRequested = 0;
+
+    await tester.pumpWidget(
+      _wrap(
+        NotificationSettingsScreen(
+          repository: localRepository,
+          notificationPermissionProvider:
+              _ScriptedNotificationPermissionProvider(
+                onRequest: () async {
+                  permissionRequested += 1;
+                  return NotificationPermissionStatus.denied;
+                },
+              ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('운행 알림 켜짐'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const Key('notificationSwitch-serviceDisruptionAlerts')),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    expect(permissionRequested, 0);
+    expect(find.bySemanticsLabel('운행 알림 꺼짐'), findsOneWidget);
+    expect(
+      (await localRepository.getNotificationSettings()).serviceDisruptionAlerts,
+      isFalse,
+    );
   });
 }
 

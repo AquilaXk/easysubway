@@ -85,7 +85,7 @@ class _NotificationSettingsScreenState
                 notificationPermissionMessage: _notificationPermissionMessage,
                 onRequestNotificationPermission: _requestNotificationPermission,
                 onServiceDisruptionAlertsChanged:
-                    _controller.updateServiceDisruptionAlerts,
+                    _setLocalServiceDisruptionAlerts,
               );
             }
             return _NotificationSettingsContent(
@@ -114,13 +114,8 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Future<void> _requestNotificationPermission() async {
-    final provider = widget.notificationPermissionProvider;
-    if (provider == null || _isRequestingNotificationPermission) {
-      return;
-    }
+  Future<bool> _confirmNotificationPermission() async {
     final l10n = context.l10n;
-
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -138,29 +133,34 @@ class _NotificationSettingsScreenState
         ],
       ),
     );
-    if (!mounted || confirmed != true) {
-      return;
-    }
+    return confirmed == true;
+  }
 
+  Future<bool> _performNotificationPermissionRequest() async {
+    final provider = widget.notificationPermissionProvider;
+    if (provider == null || _isRequestingNotificationPermission) {
+      return false;
+    }
+    final l10n = context.l10n;
     setState(() {
       _isRequestingNotificationPermission = true;
       _notificationPermissionMessage = '';
     });
-
+    var granted = false;
     try {
       final status = await provider.requestNotificationPermission();
       if (!mounted) {
-        return;
+        return false;
       }
+      granted = status == NotificationPermissionStatus.granted;
       setState(() {
-        _notificationPermissionMessage =
-            status == NotificationPermissionStatus.granted
+        _notificationPermissionMessage = granted
             ? l10n.notificationPermissionGranted
             : l10n.notificationPermissionDeniedHint;
       });
     } on NotificationSettingsException catch (error) {
       if (!mounted) {
-        return;
+        return false;
       }
       setState(() {
         _notificationPermissionMessage = error.messageOf(l10n);
@@ -172,7 +172,7 @@ class _NotificationSettingsScreenState
         context: '알림 켜기 화면 처리 중 예외가 발생했습니다.',
       );
       if (!mounted) {
-        return;
+        return false;
       }
       setState(() {
         _notificationPermissionMessage = _notificationPermissionErrorMessage(
@@ -186,6 +186,80 @@ class _NotificationSettingsScreenState
         });
       }
     }
+    return granted;
+  }
+
+  Future<void> _requestNotificationPermission() async {
+    final provider = widget.notificationPermissionProvider;
+    if (provider == null || _isRequestingNotificationPermission) {
+      return;
+    }
+    final confirmed = await _confirmNotificationPermission();
+    if (!mounted || !confirmed) {
+      return;
+    }
+    await _performNotificationPermissionRequest();
+  }
+
+  Future<void> _setLocalServiceDisruptionAlerts(bool next) async {
+    if (!next) {
+      _controller.updateServiceDisruptionAlerts(false);
+      return;
+    }
+    final provider = widget.notificationPermissionProvider;
+    if (provider == null) {
+      _controller.updateServiceDisruptionAlerts(true);
+      return;
+    }
+    if (_isRequestingNotificationPermission) {
+      return;
+    }
+    final l10n = context.l10n;
+    NotificationPermissionStatus currentStatus;
+    try {
+      currentStatus = await provider.notificationPermissionStatus();
+    } on NotificationSettingsException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _notificationPermissionMessage = error.messageOf(l10n);
+      });
+      return;
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '운행 알림 권한 확인 중 예외가 발생했습니다.',
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _notificationPermissionMessage = _notificationPermissionErrorMessage(
+          l10n,
+        );
+      });
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (currentStatus != NotificationPermissionStatus.granted) {
+      final confirmed = await _confirmNotificationPermission();
+      if (!mounted || !confirmed) {
+        return;
+      }
+      final granted = await _performNotificationPermissionRequest();
+      if (!mounted || !granted) {
+        return;
+      }
+    } else if (_notificationPermissionMessage.isNotEmpty) {
+      setState(() {
+        _notificationPermissionMessage = '';
+      });
+    }
+    _controller.updateServiceDisruptionAlerts(true);
   }
 }
 
