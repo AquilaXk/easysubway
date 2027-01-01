@@ -516,6 +516,7 @@
     {"path":"tools/ci/sync-datapack-release-check-secrets.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":265},
     {"path":"tools/datapack/activate-current-source-set.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":14329},
     {"path":"tools/datapack/admit-reviewed-incheon-accessibility.test.mjs","semanticOwner":"data622","classes":["required-pr"],"durationMs":1986},
+    {"path":"tools/datapack/manifest-hash-cross-language.test.mjs","semanticOwner":"data1084","classes":["required-pr"],"durationMs":100},
     {"path":"tools/datapack/register-reviewed-incheon-accessibility.test.mjs","semanticOwner":"data622","classes":["required-pr"],"durationMs":31865},
     {"path":"tools/datapack/validate-candidate-source-set.test.mjs","semanticOwner":"data456","classes":["required-pr"],"durationMs":43},
     {"path":"tools/datapack/register-current-capital-route-topology.test.mjs","semanticOwner":"data456","classes":["required-pr"],"durationMs":1259},

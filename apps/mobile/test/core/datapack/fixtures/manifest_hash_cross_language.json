@@ -1,0 +1,173 @@
+{
+  "$comment": "Node 주입 도구(bundledManifestSha256)와 Dart DataPackManifest.manifestHash 교차 해시 fixture. 기대 해시·서명은 tools/datapack/inject-release-datapack-seed.mjs와 node:crypto가 만든 값이다. 서명 키는 이 fixture만을 위해 한 번 만들고 개인키는 폐기한 일회용 키이며 운영 키와 무관하다. 손으로 고치지 말 것.",
+  "rsaPublicKey": {
+    "keyId": "datapack-hash-cross-v1",
+    "modulusBase64Url": "rvYO41kgsIf8FYulhPhjesNgygsJhMJz5-FZFHJ3KhBlFkjyKlCQtMqK3l8z4lVzZsxPK3g036nuOEE3KlPJrG1_cPwRgVSUL4aCPuSr9HAWCgXRs0We1gBuJnb5t9eJxZUDiMk2TOCo3NYgBcA3ByQZH2dRAhs06IV75GMShLcWCdW9gk8S3RlMHeSNsiQibntddkCrNm0juuK-XpVNPVvyghnWq1q2t6eAIImg4QmUnTkXvNAEY8AVaDFJGV2N5D_7vVzV552PW4QfKTNH1CV5X4UgVws6lARdQohuSS_mR-kVm9yUR3Lo2xFhxFXjSVLRs7xqHOtFMC6QlIshTw",
+    "exponentBase64Url": "AQAB"
+  },
+  "productionSeedIndex": {
+    "schemaVersion": 1,
+    "builtAt": "2026-07-01T00:00:00.000Z",
+    "qualityAsOf": "2026-06-30T00:00:00.000Z",
+    "freshnessExpiresAt": "2026-07-02T00:00:00.000Z",
+    "sourceSnapshotSetHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "schemaIdentity": "catalog-schema-v1",
+    "bundledReleaseSequence": 42,
+    "bundledManifestSha256": "aac237aee00295466ff3a5cda30526cc54c7d6b69bf3cbb6079a1232dbf134f7",
+    "packs": [
+      {
+        "id": "capital",
+        "asset": "assets/datapacks/capital.sqlite.gz",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sqliteSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "byteSize": 1024
+      }
+    ]
+  },
+  "syntheticSeedIndex": {
+    "schemaVersion": 1,
+    "builtAt": "2027-01-02T06:39:42.033Z",
+    "qualityAsOf": "2027-01-01T00:00:00.000Z",
+    "freshnessExpiresAt": "2027-01-03T06:39:42.033Z",
+    "sourceSnapshotSetHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "schemaIdentity": "catalog-schema-v1",
+    "bundledReleaseSequence": 256,
+    "bundledManifestSha256": "68c91bada8712395d3cd13402ab23cd8e47097f48a10b4c49bfaeba17e735e04",
+    "packs": [
+      {
+        "id": "nationwide",
+        "asset": "assets/datapacks/nationwide.sqlite.gz",
+        "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "sqliteSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "byteSize": 1024
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "baseline-self-hash",
+      "description": "본문 기준. 자기해시 봉투 서명.",
+      "verifier": "selfHash",
+      "invariantOf": null,
+      "expectedManifestSha256": "68c91bada8712395d3cd13402ab23cd8e47097f48a10b4c49bfaeba17e735e04",
+      "manifest": {
+        "ttlSeconds": 3600,
+        "rollout": {
+          "seed": "시드-é- ",
+          "percentage": 100
+        },
+        "keyId": "datapack-hash-cross-v1",
+        "expiresAt": "2027-01-03T06:39:42.033Z",
+        "publishedAt": "2027-01-02T06:39:42.033Z",
+        "releaseSequence": 256,
+        "channel": "production",
+        "manifestVersion": 2,
+        "packs": [],
+        "signature": {
+          "algorithm": "sha256-manifest-v2",
+          "value": "68c91bada8712395d3cd13402ab23cd8e47097f48a10b4c49bfaeba17e735e04"
+        }
+      }
+    },
+    {
+      "id": "signature-replaced-rsa",
+      "description": "본문 동일, 서명 알고리즘·값만 RSA 봉투로 교체. 해시 불변.",
+      "verifier": "rsa",
+      "invariantOf": "baseline-self-hash",
+      "expectedManifestSha256": "68c91bada8712395d3cd13402ab23cd8e47097f48a10b4c49bfaeba17e735e04",
+      "manifest": {
+        "ttlSeconds": 3600,
+        "rollout": {
+          "seed": "시드-é- ",
+          "percentage": 100
+        },
+        "keyId": "datapack-hash-cross-v1",
+        "expiresAt": "2027-01-03T06:39:42.033Z",
+        "publishedAt": "2027-01-02T06:39:42.033Z",
+        "releaseSequence": 256,
+        "channel": "production",
+        "manifestVersion": 2,
+        "packs": [],
+        "signature": {
+          "algorithm": "rsa-sha256-manifest-v2",
+          "value": "YdL5gO62CuNRiLX-LMusgjgb4q_k58Rz_nm7LYKpk8xFPdDs3ak0g5NGQQ9_gnKcTMjZnjsZlYd5tdK1O1H53AXfJvKweEIB3oIO34rBG5pm64QXtxCsErbCWjrGTC94FXUfTYopNRUFwbz4U4Iu_ymV5NGvpMMKWarsCg1BUbF5fYTfVx9QP4YpulwBZ6NNeZcHN8jHTfEULBgJYmLEeRmYfIE25S71zTA9gAHN1qCOsCMmpeVfUG3hfeF20yisoLgq5AFVA5SI-4Jezk6D6BNPnGvqmzvQme5stsa589P2MPvGTxEVxCCmald5XryadhzeUHZZjqliJZy4ZzdwYw"
+        }
+      }
+    },
+    {
+      "id": "body-release-sequence",
+      "description": "releaseSequence만 257로 변경. 해시 변경.",
+      "verifier": "selfHash",
+      "invariantOf": null,
+      "expectedManifestSha256": "4b349781d55e41e961dc9d3c102ecaba785fc6d536d6b0cfd3010b26906df172",
+      "manifest": {
+        "ttlSeconds": 3600,
+        "rollout": {
+          "seed": "시드-é- ",
+          "percentage": 100
+        },
+        "keyId": "datapack-hash-cross-v1",
+        "expiresAt": "2027-01-03T06:39:42.033Z",
+        "publishedAt": "2027-01-02T06:39:42.033Z",
+        "releaseSequence": 257,
+        "channel": "production",
+        "manifestVersion": 2,
+        "packs": [],
+        "signature": {
+          "algorithm": "sha256-manifest-v2",
+          "value": "4b349781d55e41e961dc9d3c102ecaba785fc6d536d6b0cfd3010b26906df172"
+        }
+      }
+    },
+    {
+      "id": "body-rollout-percentage",
+      "description": "rollout.percentage만 50으로 변경. 해시 변경.",
+      "verifier": "selfHash",
+      "invariantOf": null,
+      "expectedManifestSha256": "a03b0979eb1e5867617dfcf9ea193a5c61edf31b497f81ca887e2495ffb89b32",
+      "manifest": {
+        "ttlSeconds": 3600,
+        "rollout": {
+          "seed": "시드-é- ",
+          "percentage": 50
+        },
+        "keyId": "datapack-hash-cross-v1",
+        "expiresAt": "2027-01-03T06:39:42.033Z",
+        "publishedAt": "2027-01-02T06:39:42.033Z",
+        "releaseSequence": 256,
+        "channel": "production",
+        "manifestVersion": 2,
+        "packs": [],
+        "signature": {
+          "algorithm": "sha256-manifest-v2",
+          "value": "a03b0979eb1e5867617dfcf9ea193a5c61edf31b497f81ca887e2495ffb89b32"
+        }
+      }
+    },
+    {
+      "id": "body-key-id",
+      "description": "keyId만 변경. 해시 변경.",
+      "verifier": "selfHash",
+      "invariantOf": null,
+      "expectedManifestSha256": "ceef959e833247b540fd0b5198f8a2220204d2e8851dac470155bcaa1c421fa4",
+      "manifest": {
+        "ttlSeconds": 3600,
+        "rollout": {
+          "seed": "시드-é- ",
+          "percentage": 100
+        },
+        "keyId": "datapack-hash-cross-v2",
+        "expiresAt": "2027-01-03T06:39:42.033Z",
+        "publishedAt": "2027-01-02T06:39:42.033Z",
+        "releaseSequence": 256,
+        "channel": "production",
+        "manifestVersion": 2,
+        "packs": [],
+        "signature": {
+          "algorithm": "sha256-manifest-v2",
+          "value": "ceef959e833247b540fd0b5198f8a2220204d2e8851dac470155bcaa1c421fa4"
+        }
+      }
+    }
+  ]
+}
