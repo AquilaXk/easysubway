@@ -2465,7 +2465,7 @@
         "type": "int"
       },
       "minute": {
-        "type": "int"
+        "type": "String"
       }
     }
   },

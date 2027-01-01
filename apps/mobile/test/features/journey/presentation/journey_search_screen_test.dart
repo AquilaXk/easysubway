@@ -19,6 +19,7 @@ import 'package:easysubway_mobile/features/journey/presentation/result/journey_r
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
@@ -1190,6 +1191,48 @@ void main() {
     expect(clearWaypointCount, 2);
     expect(repository.requests, hasLength(3));
     expect(find.byKey(const Key('journey-route-dot-waypoint')), findsNothing);
+  });
+
+  testWidgets('영어 긴 역명도 결과 경로 머리글에서 두 줄까지 줄바꿈해 잘리지 않는다', (tester) async {
+    await tester.runAsync(loadKoreanTestFont);
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final repository = _Repository();
+    final draft = RouteDraft(
+      origin: const RouteDraftStation(
+        id: 'station-origin',
+        nameKo: '강남역',
+        nameEn: 'Gangnam Station',
+      ),
+      destination: const RouteDraftStation(
+        id: 'station-destination',
+        nameKo: '서울역',
+        nameEn: 'Seoul Station',
+      ),
+      lastModifiedAt: DateTime.utc(2026, 8, 12),
+    );
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      draft: draft,
+      locale: const Locale('en'),
+      theme: ThemeData(fontFamily: koreanTestFontFamily),
+    );
+
+    await tester.tap(find.byKey(const Key('journey-search-submit-button')));
+    await tester.pumpAndSettle();
+
+    final header = find.byKey(const Key('journey-result-route-header'));
+    expect(header, findsOneWidget);
+    for (final name in ['Gangnam Station', 'Seoul Station']) {
+      final label = find.descendant(of: header, matching: find.text(name));
+      expect(label, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      expect(paragraph.maxLines, 2);
+      expect(paragraph.didExceedMaxLines, isFalse);
+    }
   });
 
   testWidgets('결과 화면 별표로 경로를 저장·해제하고 스낵바를 보여 준다', (tester) async {
@@ -3001,9 +3044,19 @@ Future<void> _pumpScreen(
   TransferGuideRepository? transferGuideRepository,
   WalkingPace? initialWalkingPace,
   Set<String> excludedLineIds = const <String>{},
+  Locale? locale,
+  ThemeData? theme,
 }) {
   return tester.pumpWidget(
     MaterialApp(
+      locale: locale,
+      localizationsDelegates: locale == null
+          ? null
+          : AppLocalizations.localizationsDelegates,
+      supportedLocales: locale == null
+          ? const <Locale>[Locale('en')]
+          : AppLocalizations.supportedLocales,
+      theme: theme,
       home: JourneySearchScreen(
         repository: repository,
         attestor: const FixtureIntegrityAttestor(),

@@ -830,6 +830,59 @@ void main() {
     },
   );
 
+  test(
+    'profileJourneys 503 ROUTE_SERVICE_UNAVAILABLE은 기본 문구 대신 전용 처분으로 닫는다',
+    () async {
+      final repository = JourneyApiRepository(
+        _StubApiClient([
+          ApiResponse(
+            statusCode: 503,
+            jsonBody: _errorJson('ROUTE_SERVICE_UNAVAILABLE'),
+          ),
+        ]),
+      );
+
+      await expectLater(
+        repository.profileJourneys(
+          JourneyProfileRequest(
+            requestId: _searchRequest.requestId,
+            originStationId: _searchRequest.originStationId,
+            destinationStationId: _searchRequest.destinationStationId,
+            temporalQuery: const JourneyLastConnectionQuery(
+              serviceDate: '2026-08-11',
+            ),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 2,
+            alternativeCount: 2,
+          ),
+          sessionToken: 'token',
+        ),
+        throwsA(
+          isA<JourneyRejectedFailure>()
+              .having(
+                (value) => value.operation,
+                'operation',
+                JourneyOperation.profileJourneys,
+              )
+              .having((value) => value.statusCode, 'status', 503)
+              .having(
+                (value) => value.disposition.mobileResourceKey,
+                'mobileResourceKey',
+                'journeyErrorRouteServiceUnavailable',
+              )
+              .having(
+                (value) => value.disposition.operation,
+                'disposition operation',
+                'profileJourneys',
+              ),
+        ),
+      );
+    },
+  );
+
   test('malformed response matrix는 protocol failure로 fail closed한다', () async {
     final malformedSession = Map<String, Object?>.of(_sessionJson())
       ..['unexpected'] = true;

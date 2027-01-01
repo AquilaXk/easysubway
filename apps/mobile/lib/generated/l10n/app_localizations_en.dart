@@ -3249,7 +3249,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String spokenClockHourMinute(String period, int hour, int minute) {
+  String spokenClockHourMinute(String period, int hour, String minute) {
     return '$hour:$minute $period';
   }
 

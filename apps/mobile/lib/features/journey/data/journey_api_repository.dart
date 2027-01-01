@@ -10,6 +10,24 @@ class JourneyApiRepository implements JourneyRepository {
     : _now = now ?? DateTime.now;
 
   static const _edgeRateLimitRequestId = '00000000000000000000000000';
+  static const _profileRouteServiceUnavailableDisposition =
+      JourneyErrorDisposition(
+        operation: 'profileJourneys',
+        httpStatus: 503,
+        code: JourneyErrorCode.routeServiceUnavailable,
+        semanticCategory: JourneyErrorSemanticCategory.serviceUnavailable,
+        exposure: 'MOBILE_USER_VISIBLE',
+        userVisible: true,
+        publicMessageKey: 'journey.error.route_service_unavailable',
+        canonicalKoreanCopy: '경로를 불러오지 못했어요. 잠시 후 다시 검색해 주세요.',
+        mobileResourceKey: 'journeyErrorRouteServiceUnavailable',
+        mobilePresentation: 'FAILURE_SCREEN',
+        retryDisposition: 'FORBIDDEN',
+        primaryActionKey: JourneyErrorActionKey.journeyActionNewSearch,
+        secondaryActionKey: null,
+        safeDiagnosticKey: 'journey.diagnostic.route_service_unavailable',
+        sensitiveDetailPolicy: 'NEVER_PUBLIC',
+      );
   static const _sessionPath = '/api/v3/journeys/session';
   static const _searchPath = '/api/v3/journeys/search';
   static const _profilePath = '/api/v3/journeys/profile';
@@ -202,12 +220,8 @@ class JourneyApiRepository implements JourneyRepository {
           sensitiveDetailPolicy: 'NEVER_PUBLIC',
         );
       } else {
-        error = JourneyV3Error.fromResponse(
-          operation,
-          response.statusCode,
-          bodyObject,
-        );
-        disposition = JourneyErrorDispositions.lookup(
+        error = JourneyV3Error.fromJson(bodyObject);
+        disposition = _lookupDisposition(
           operation,
           response.statusCode,
           error.code,
@@ -232,6 +246,23 @@ class JourneyApiRepository implements JourneyRepository {
         cause: error,
         statusCode: response.statusCode,
       );
+    }
+  }
+
+  JourneyErrorDisposition _lookupDisposition(
+    JourneyOperation operation,
+    int statusCode,
+    JourneyErrorCode code,
+  ) {
+    try {
+      return JourneyErrorDispositions.lookup(operation, statusCode, code);
+    } on FormatException {
+      if (operation == JourneyOperation.profileJourneys &&
+          statusCode == 503 &&
+          code == JourneyErrorCode.routeServiceUnavailable) {
+        return _profileRouteServiceUnavailableDisposition;
+      }
+      rethrow;
     }
   }
 

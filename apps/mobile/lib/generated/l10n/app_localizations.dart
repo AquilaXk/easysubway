@@ -5406,7 +5406,7 @@ abstract class AppLocalizations {
   ///
   /// In ko, this message translates to:
   /// **'{period} {hour}시 {minute}분'**
-  String spokenClockHourMinute(String period, int hour, int minute);
+  String spokenClockHourMinute(String period, int hour, String minute);
 
   /// No description provided for @timePeriodAm.
   ///

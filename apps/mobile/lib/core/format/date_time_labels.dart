@@ -125,7 +125,14 @@ String kstSpokenClock(DateTime instant) =>
 
 String kstSpokenClockOf(AppLocalizations l10n, DateTime instant) {
   final (half, hour) = _halfDayHour(instant, l10n);
-  return l10n.spokenClockHourMinute(half, hour, _kst(instant).minute);
+  final minute = _kst(instant).minute;
+  return l10n.spokenClockHourMinute(
+    half,
+    hour,
+    l10n.localeName.startsWith('en')
+        ? minute.toString().padLeft(2, '0')
+        : '$minute',
+  );
 }
 
 /// 실시간 수신 시각 문자열을 KST 12시간제 표시·낭독 라벨로 바꾼다.

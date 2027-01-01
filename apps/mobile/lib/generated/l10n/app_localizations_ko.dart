@@ -3131,7 +3131,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String spokenClockHourMinute(String period, int hour, int minute) {
+  String spokenClockHourMinute(String period, int hour, String minute) {
     return '$period $hour시 $minute분';
   }
 

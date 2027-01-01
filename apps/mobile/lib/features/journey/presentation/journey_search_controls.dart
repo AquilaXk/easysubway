@@ -470,7 +470,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                       flex: originName.length.clamp(1, 24),
                       child: Text(
                         originName,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: EasySubwayTypography.body,
@@ -495,7 +495,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                       flex: destinationName.length.clamp(1, 24),
                       child: Text(
                         destinationName,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: EasySubwayTypography.body,

@@ -3102,7 +3102,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String spokenClockHourMinute(String period, int hour, int minute) {
+  String spokenClockHourMinute(String period, int hour, String minute) {
     return '$period$hour时$minute分';
   }
 

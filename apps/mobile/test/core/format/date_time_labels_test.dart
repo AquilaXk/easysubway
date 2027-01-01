@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/core/format/date_time_labels.dart';
+import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -129,6 +130,18 @@ void main() {
       expect(
         tryFormatServerDateTime('2026-06-13T01:00:00', now: now),
         tryFormatServerDateTime('2026-06-13T10:00:00+09:00', now: now),
+      );
+    });
+  });
+
+  group('kstSpokenClockOf', () {
+    test('영어 낭독 시각은 분을 두 자리로 채운다', () {
+      final en = lookupAppLocalizations(const Locale('en'));
+
+      expect(kstSpokenClockOf(en, DateTime.utc(2026, 12, 17, 4, 5)), '1:05 PM');
+      expect(
+        kstSpokenClockOf(en, DateTime.utc(2026, 12, 17, 13, 9)),
+        '10:09 PM',
       );
     });
   });
