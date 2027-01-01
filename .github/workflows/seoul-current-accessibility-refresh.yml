@@ -16,7 +16,7 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     permissions:
-      actions: read
+      actions: write
       contents: write
     environment: datapack-release-check
     timeout-minutes: 45
@@ -164,6 +164,33 @@ jobs:
           node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
           echo "pushed=true" >> "${GITHUB_OUTPUT}"
+      - name: Dispatch a follow-up refresh when an expired refresh is skipped by main movement
+        id: followup
+        if: ${{ steps.decision.outputs.state == 'EXPIRED' && (steps.main_guard.outputs.current == 'false' || steps.publish.outputs.published == 'false' || steps.push.outputs.pushed == 'false') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # 만료된 갱신이 main 이동 때문에 건너뛰어졌을 때 다음 정기 실행(6시간 뒤)까지 방치하지 않는다.
+          # 최신 main에 이미 진행 중이거나 성공한 실행이 있으면 중복 dispatch하지 않는다(릴리스 체인 재큐잉과 같은 방식).
+          remote_main="$(git ls-remote origin refs/heads/main | cut -f1)"
+          [[ "${remote_main}" =~ ^[0-9a-f]{40}$ ]] || { echo "failed to resolve origin refs/heads/main" >&2; exit 1; }
+          if [[ "${remote_main}" == "${SEOUL_REFRESH_MAIN_SHA}" ]]; then
+            echo "::notice title=Seoul accessibility refresh::main did not move from ${SEOUL_REFRESH_MAIN_SHA}; no follow-up refresh was dispatched."
+            echo "dispatched=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          active_or_succeeded="$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/seoul-current-accessibility-refresh.yml/runs" -f branch=main -f per_page=20 \
+            | jq -r --arg sha "${remote_main}" --argjson self "${GITHUB_RUN_ID}" '[.workflow_runs[] | select(.id != $self and (.status != "completed" or (.head_sha == $sha and .conclusion == "success")))] | length')"
+          [[ "${active_or_succeeded}" =~ ^[0-9]+$ ]] || { echo "Seoul refresh run list is invalid" >&2; exit 1; }
+          if [[ "${active_or_succeeded}" -gt 0 ]]; then
+            echo "::notice title=Seoul accessibility refresh::main moved to ${remote_main}; another refresh run is already active or succeeded there, so no follow-up was dispatched."
+            echo "dispatched=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "::notice title=Seoul accessibility refresh::main moved to ${remote_main} while an EXPIRED refresh was skipped; dispatching a follow-up refresh on the latest main."
+          gh workflow run seoul-current-accessibility-refresh.yml --repo "${GITHUB_REPOSITORY}" --ref main
+          echo "dispatched=true" >> "${GITHUB_OUTPUT}"
       - name: Surface an expired refresh skipped by main movement
         if: ${{ steps.decision.outputs.state == 'EXPIRED' && (steps.main_guard.outputs.current == 'false' || steps.publish.outputs.published == 'false' || steps.push.outputs.pushed == 'false') }}
         run: |

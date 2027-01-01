@@ -76,7 +76,9 @@ test("Seoul refresh workflow is due-only, main-only, collector-retry, OCI regist
   assert.match(yml, /source-inventory\.json/);
   assert.match(yml, /source-snapshots\.json/);
   assert.match(yml, /capital-pilot-production-source-input\.json/);
-  assert.doesNotMatch(yml, /aws|s3:|fallback|automerge|pull-requests:\s*write|issues:\s*write|create-github-app-token|gh pr create|automation\/|gh workflow run|git add -A|git add \./i);
+  assert.doesNotMatch(yml, /aws|s3:|fallback|automerge|pull-requests:\s*write|issues:\s*write|create-github-app-token|gh pr create|automation\/|git add -A|git add \./i);
+  assert.equal((yml.match(/gh workflow run /g) ?? []).length, 1, "the only workflow dispatch is the expired-refresh follow-up");
+  assert.match(yml, /gh workflow run seoul-current-accessibility-refresh\.yml --repo "\$\{GITHUB_REPOSITORY\}" --ref main\n/u);
 });
 
 test("pending full fan-in cannot reach a Seoul refresh side effect", () => {
@@ -109,7 +111,7 @@ test("Seoul refresh workflow ends at ledger registration and never commits candi
 
 test("Seoul refresh uses solo permissions and runs failure summary last", () => {
   const yml = readFileSync(workflowPath, "utf8");
-  assert.match(yml, /\n    permissions:\n      actions: read\n      contents: write\n/);
+  assert.match(yml, /\n    permissions:\n      actions: write\n      contents: write\n/);
   const step = (name) => {
     const start = yml.indexOf(`      - name: ${name}\n`);
     assert.notEqual(start, -1, `missing workflow step: ${name}`);
@@ -228,6 +230,44 @@ test("Seoul refresh guards main movement before collection, publish, and push wi
   const stepNames = steps().map(({ name }) => name);
   assert.ok(stepNames.indexOf("Commit and push Seoul accessibility refresh") < stepNames.indexOf(expiredSurface.name));
   assert.ok(stepNames.indexOf(expiredSurface.name) < stepNames.indexOf("Upload sanitized evidence"));
+});
+
+test("만료된 갱신이 main 이동으로 건너뛰어지면 최신 main에 후속 실행을 dispatch하고 중복 실행은 피한다", () => {
+  const yml = readFileSync(workflowPath, "utf8");
+  const { step } = loadWorkflow(root, "seoul-current-accessibility-refresh.yml");
+  const followup = step("Dispatch a follow-up refresh when an expired refresh is skipped by main movement");
+  assert.equal(followup.id, "followup");
+  const condition = ifCondition(followup);
+  assert.equal(
+    condition,
+    "${{ steps.decision.outputs.state == 'EXPIRED' && (steps.main_guard.outputs.current == 'false' || steps.publish.outputs.published == 'false' || steps.push.outputs.pushed == 'false') }}",
+  );
+  for (const [label, outputs] of [
+    ["main moved before collection", { decision: { outputs: { state: "EXPIRED" } }, main_guard: { outputs: { current: "false" } }, publish: { outputs: {} }, push: { outputs: {} } }],
+    ["main moved before publish", { decision: { outputs: { state: "EXPIRED" } }, main_guard: { outputs: { current: "true" } }, publish: { outputs: { published: "false" } }, push: { outputs: {} } }],
+    ["main moved before push", { decision: { outputs: { state: "EXPIRED" } }, main_guard: { outputs: { current: "true" } }, publish: { outputs: { published: "true" } }, push: { outputs: { pushed: "false" } } }],
+  ]) assert.equal(evaluateGithubExpression(condition, { steps: outputs }), true, label);
+  assert.equal(
+    evaluateGithubExpression(condition, { steps: { decision: { outputs: { state: "EXPIRED" } }, main_guard: { outputs: { current: "true" } }, publish: { outputs: { published: "true" } }, push: { outputs: { pushed: "true" } } } }),
+    false,
+    "EXPIRED가 실제로 갱신되면 후속 실행을 띄우지 않는다",
+  );
+  assert.equal(
+    evaluateGithubExpression(condition, { steps: { decision: { outputs: { state: "DUE" } }, main_guard: { outputs: { current: "false" } }, publish: { outputs: {} }, push: { outputs: {} } } }),
+    false,
+    "DUE는 다음 정기 실행에 맡긴다",
+  );
+  assert.equal(followup.env.GH_TOKEN, "${{ github.token }}");
+  assert.match(followup.run, /git ls-remote origin refs\/heads\/main \| cut -f1/u);
+  assert.match(followup.run, /\[\[ "\$\{remote_main\}" =~ \^\[0-9a-f\]\{40\}\$ \]\]/u);
+  assert.match(followup.run, /actions\/workflows\/seoul-current-accessibility-refresh\.yml\/runs/u);
+  assert.match(followup.run, /select\(\.id != \$self and \(\.status != "completed" or \(\.head_sha == \$sha and \.conclusion == "success"\)\)\)/u);
+  assert.match(followup.run, /gh workflow run seoul-current-accessibility-refresh\.yml --repo "\$\{GITHUB_REPOSITORY\}" --ref main\necho "dispatched=true" >> "\$\{GITHUB_OUTPUT\}"/u);
+  assert.doesNotMatch(followup.run, /gh workflow run[^\n]+\s-f\s/u, "후속 실행은 입력 없이 최신 main 그대로 돈다");
+  assert.match(followup.run, /echo "dispatched=false" >> "\$\{GITHUB_OUTPUT\}"/u);
+  assert.match(followup.run, /::notice title=Seoul accessibility refresh::/u);
+  const expiredSurfaceName = "Surface an expired refresh skipped by main movement";
+  assert.ok(yml.indexOf(`      - name: ${followup.name}\n`) < yml.indexOf(`      - name: ${expiredSurfaceName}\n`), "후속 실행 dispatch는 만료 실패 표시 직전에 돈다");
 });
 
 const WORST_CASE_PAGES = 10;
