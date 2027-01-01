@@ -55673,8 +55673,8 @@
     },
     "transferTopology": {
       "canonicalPackSha256": "a41f63c12b7539aa89e15f5b488cb0960e90b3286b011a0775247361db336d52",
-      "metricsArtifactSha256": "fbf0cf52c6ab78e1ab8e0350e3becf2b58d886e81c5e19dcd2e684b49de01931",
-      "applicabilityArtifactSha256": "ac22ac40b2a261ef68d30b9da33730ea9a724dc528e4d3673dd7b571b10948ca",
+      "metricsArtifactSha256": "adf86ea85ed9ffbc7a212a7c26f10c6690d78f918f5aed404e976e3f36ba0dd3",
+      "applicabilityArtifactSha256": "d62321eb1bd29651e80a779bf36c2dbe14f2ab0bdfed09e0b21f76c37b3d7429",
       "stationLineCount": 698,
       "stationCount": 567,
       "physicalPairCount": 102,
