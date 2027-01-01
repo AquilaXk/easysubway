@@ -1384,6 +1384,7 @@ const incheonTimetableIdentity = {
   transitTrips: (row) => row.id,
   transitStopTimes: (row) => `${row.tripId}\u0000${row.stopSequence}`,
 };
+const INCHEON_REPLAY_TIME_SHIFT_SECONDS = 60;
 
 function incheonTimetableReplayWorld() {
   const run = topologyRun;
@@ -1409,13 +1410,26 @@ function incheonTimetableReplayWorld() {
   const headTimetables = {};
   const headLineTexts = {};
   const newLinePaths = {};
+  const replayTargetKeys = [];
   for (const [lineNumber, sourceId, baseDoc] of lineConfigs) {
     const config = INCHEON_TIMETABLE_LINES.find((line) => line.sourceId === sourceId);
     const headDoc = structuredClone(baseDoc);
+    const rolloverTrip = baseDoc.trips.find((trip) => trip.stops.some((stop) => stop.a >= 86_400));
+    const rolloverStopIndex = rolloverTrip?.stops.findIndex((stop) => stop.a >= 86_400) ?? -1;
+    const daytimeTrip = baseDoc.trips.find((trip) => trip.stops.every((stop) => stop.a >= 10_800 && stop.a < 80_000));
+    const daytimeStopIndex = daytimeTrip?.stops.findIndex((stop) => stop.a >= 10_800) ?? -1;
+    assert.ok(rolloverTrip && rolloverStopIndex >= 0, "기준 시간표에 자정 넘은 행이 있다");
+    assert.ok(daytimeTrip && daytimeStopIndex >= 0, "기준 시간표에 자정 전 행이 있다");
+    replayTargetKeys.push(
+      `${rolloverTrip.id}\u0000${rolloverStopIndex + 1}`,
+      `${daytimeTrip.id}\u0000${daytimeStopIndex + 1}`,
+    );
+    const shiftedTripIds = new Set([rolloverTrip.id, daytimeTrip.id]);
     for (const trip of headDoc.trips) {
+      if (!shiftedTripIds.has(trip.id)) continue;
       for (const stop of trip.stops) {
-        if (stop.a < 10_800) stop.a += 86_400;
-        if (stop.d < 10_800) stop.d += 86_400;
+        stop.a += INCHEON_REPLAY_TIME_SHIFT_SECONDS;
+        stop.d += INCHEON_REPLAY_TIME_SHIFT_SECONDS;
       }
     }
     headDoc.rolloverTripCount = config.rolloverTripCount;
@@ -1479,13 +1493,11 @@ function incheonTimetableReplayWorld() {
   const pick = (pack, baseStops = null) => {
     const stops = pack.transitStopTimes.filter((row) => INCHEON_TIMETABLE_REPLAY_IDS.includes(row.sourceId));
     const key = incheonTimetableIdentity.transitStopTimes;
-    const early = baseStops === null
-      ? stops.find((row) => row.arrivalSeconds < 10_800)
-      : stops.find((row) => key(row) === key(baseStops[0]));
+    const earlyKey = baseStops === null ? replayTargetKeys[0] : key(baseStops[0]);
+    const normalKey = baseStops === null ? replayTargetKeys[1] : key(baseStops[1]);
+    const early = stops.find((row) => key(row) === earlyKey);
     assert.ok(early, "시간표에 대응하는 자정 넘은 행이 있다");
-    const normal = baseStops === null
-      ? stops.find((row) => row !== early && row.arrivalSeconds >= 10_800)
-      : stops.find((row) => key(row) === key(baseStops[1]));
+    const normal = stops.find((row) => key(row) === normalKey);
     assert.ok(normal, "시간표에 대응하는 자정 전 행이 있다");
     return {
       serviceCalendars: pack.serviceCalendars.filter((row) => INCHEON_TIMETABLE_REPLAY_IDS.includes(row.sourceId)),
@@ -1571,11 +1583,11 @@ test("인천 시간표 후속 반영: topology 갱신이 새 snapshot으로 5표
   const baseEarly = world.basePack.packs[0].transitStopTimes[0];
   const headEarly = world.headPack.packs[0].transitStopTimes[0];
   assert.equal(key(baseEarly), key(headEarly));
-  assert.equal(headEarly.arrivalSeconds, baseEarly.arrivalSeconds + 86_400, "자정 넘은 정차 시각이 다음 날로 넘어간다");
+  assert.equal(headEarly.arrivalSeconds, baseEarly.arrivalSeconds + INCHEON_REPLAY_TIME_SHIFT_SECONDS, "자정 넘은 정차 시각이 생산자 재계산대로 이동한다");
   const baseNormal = world.basePack.packs[0].transitStopTimes[1];
   const headNormal = world.headPack.packs[0].transitStopTimes[1];
   assert.equal(key(baseNormal), key(headNormal));
-  assert.equal(headNormal.arrivalSeconds, baseNormal.arrivalSeconds, "자정 전 정차 시각은 그대로다");
+  assert.equal(headNormal.arrivalSeconds, baseNormal.arrivalSeconds + INCHEON_REPLAY_TIME_SHIFT_SECONDS, "자정 전 정차 시각도 생산자 재계산대로 이동한다");
   assert.notEqual(headNormal.evidenceHash, baseNormal.evidenceHash, "표식은 새 snapshot으로 바뀐다");
 });
 
