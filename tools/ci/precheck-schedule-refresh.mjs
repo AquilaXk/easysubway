@@ -13,6 +13,7 @@ const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 export const GUARD_TESTS = Object.freeze([
   "tools/ci/decide-source-reverification.test.mjs",
   "tools/ci/source-reverification-workflow.test.mjs",
+  "tools/ci/refresh-stage-contracts.test.mjs",
   "tools/ci/scheduled-automation-health.test.mjs",
   "tools/ci/retained-gwangju-timetable-refresh-workflow.test.mjs",
   "tools/ci/seoul-current-accessibility-refresh-workflow.test.mjs",

@@ -129,23 +129,23 @@ test("ConfigMap 렌더링은 공개 키 11개를 정렬·따옴표 이스케이�
   assert.equal(rendered, renderRuntimeConfigMap(keys));
 });
 
-test("kustomization은 backend 이미지 digest·롤아웃 해시 주석만 바꾸고 configMapKeyRef 11개를 유지한다", () => {
+test("kustomization은 backend 이미지 digest·롤아웃 해시 주석만 바꾸고 journey-runtime envFrom configMapRef를 유지한다", () => {
   const { keys } = makeRuntime();
   const runtimeHash = sha256(canonicalJson(keys));
-  const template = `images:\n  - name: __BACKEND_IMAGE__\n    newName: ghcr.io/aquilaxk/easysubway-backend\n    digest: sha256:74a27c7be5583a68670836cb2990aa9a0499fd73fed4024927264b24719373e6\npatches:\n  - patch: |-\n      - op: add\n        path: /spec/template/metadata/annotations\n        value:\n          easysubway.io/journey-runtime-sha256: "${"0".repeat(64)}"\n${RUNTIME_KEYS.map((name) => `      - op: add\n        path: /spec/template/spec/containers/0/env/-\n        value:\n          name: ${name}\n          valueFrom:\n            configMapKeyRef:\n              name: journey-runtime\n              key: ${name}`).join("\n")}\n`;
+  const template = `images:\n  - name: __BACKEND_IMAGE__\n    newName: ghcr.io/aquilaxk/easysubway-backend\n    digest: sha256:74a27c7be5583a68670836cb2990aa9a0499fd73fed4024927264b24719373e6\npatches:\n  - patch: |-\n      - op: add\n        path: /spec/template/metadata/annotations\n        value:\n          easysubway.io/journey-runtime-sha256: "${"0".repeat(64)}"\n      - op: add\n        path: /spec/template/spec/containers/0/envFrom/-\n        value:\n          configMapRef:\n            name: journey-runtime\n`;
   const kustomization = updateKustomization(template, {
     backendImageDigest: keys.EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST,
     runtimeHash,
   });
   assert.match(kustomization, /digest: sha256:c{64}/u);
   assert.match(kustomization, new RegExp(`easysubway\\.io/journey-runtime-sha256: "${runtimeHash}"`, "u"));
-  for (const name of RUNTIME_KEYS) assert.ok(kustomization.includes(`key: ${name}`), name);
+  assert.match(kustomization, /path: \/spec\/template\/spec\/containers\/0\/envFrom\/-\n\s+value:\n\s+configMapRef:\n\s+name: journey-runtime/u);
   assert.throws(
     () => updateKustomization("no digest pin here\n", { backendImageDigest: `sha256:${"c".repeat(64)}`, runtimeHash }),
     /GITOPS_KUSTOMIZATION_SHAPE_INVALID/u,
   );
   assert.throws(
-    () => updateKustomization(template.replace(`key: ${RUNTIME_KEYS[0]}`, "key: MISSING"), {
+    () => updateKustomization(template.replace("path: /spec/template/spec/containers/0/envFrom/-", "path: /spec/template/spec/containers/0/env/-"), {
       backendImageDigest: `sha256:${"c".repeat(64)}`,
       runtimeHash,
     }),

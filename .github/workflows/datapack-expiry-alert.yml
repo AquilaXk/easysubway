@@ -121,6 +121,7 @@ jobs:
           warning_status=0
           node tools/datapack/check-source-freshness-warnings.mjs \
             --ledger tools/datapack/release/source-snapshots.json \
+            --coverage-contract tools/datapack/itx-cheongchun-coverage-contract.json \
             --output "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}" \
             --github-output "${GITHUB_OUTPUT}" || warning_status=$?
           if [[ ! -f "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}" ]]; then

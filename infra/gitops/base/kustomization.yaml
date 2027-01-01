@@ -41,94 +41,14 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/envFrom/0/secretRef/name
         value: backend-env
+      # envFrom 목록은 나중 항목이 같은 키를 덮어쓴다. secretRef(자격증명·기본값) 뒤에 journey-runtime ConfigMap을 두어
+      # 공개 런타임 값이 이기게 하되, 홈서버 배포 스크립트가 배포 중 envFrom을 새 content-addressed Secret 하나로 교체하면
+      # 그 Secret의 새 런타임 값이 우선한다(낡은 ConfigMap이 배포 활성화 검증을 가로막지 않는다).
       - op: add
-        path: /spec/template/spec/containers/0/env/-
+        path: /spec/template/spec/containers/0/envFrom/-
         value:
-          name: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_READINESS_DEPLOYMENT_REVISION
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_READINESS_DEPLOYMENT_REVISION
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_READINESS_JOURNEY_CONTRACT_SHA256
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_READINESS_JOURNEY_CONTRACT_SHA256
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_READINESS_RELEASE_TUPLE_SHA256
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_READINESS_RELEASE_TUPLE_SHA256
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ACTIVATION_REQUEST_IDENTITY
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ACTIVATION_REQUEST_IDENTITY
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_KEY_ID
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_KEY_ID
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_PUBLIC_KEY_PEM
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_PUBLIC_KEY_PEM
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_TRUSTED_RAW_DESCRIPTOR_BASE_URL
-          valueFrom:
-            configMapKeyRef:
-              name: journey-runtime
-              key: EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_TRUSTED_RAW_DESCRIPTOR_BASE_URL
+          configMapRef:
+            name: journey-runtime
   - target:
       group: apps
       version: v1

@@ -50,6 +50,7 @@ test("원천 조기 경고는 새 워크플로 없이 같은 4시간 만료 점�
   assert.equal(check.id, "source-warnings");
   assert.match(check.run, /node tools\/datapack\/check-source-freshness-warnings\.mjs/u);
   assert.match(check.run, /--ledger tools\/datapack\/release\/source-snapshots\.json/u);
+  assert.match(check.run, /--coverage-contract tools\/datapack\/itx-cheongchun-coverage-contract\.json/u);
   assert.match(check.run, /--output "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE\}"/u);
   assert.match(check.run, /--github-output "\$\{GITHUB_OUTPUT\}" \|\| warning_status=\$\?/u);
   assert.match(check.run, /if \[\[ ! -f "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE\}" \]\]; then[\s\S]*?exit 1/u);

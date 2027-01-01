@@ -19,7 +19,7 @@
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "1b57f2ab282d7ac930bd7b8cea3388d8d5675bc44a39669d04535635feed2624"
+        "sha256": "4f0335da841bf45a1c3b526726b898d96f05d955347f9b7d909def936940ca3d"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -27,14 +27,14 @@
       },
       "sourceSnapshots": {
         "path": "tools/datapack/release/source-snapshots.json",
-        "sha256": "d849224e93e5214533a4ebaed8730db30fcb3c6260bb13fce6ed3d13748d0540"
+        "sha256": "76798ba9d635198c2053cb757b7560bdc9b08b8bdaf738e3dc35ccc0f098382b"
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "dc4928e5f41a6136cf9e4cf2ded278dc1d5136a307cc04eacf96b7672936b57e",
-        "fanInSha256": "61d11be5dd448bbbb1c9e92ff288b08881bf2bb924c347dd1ba8fed7a43d8123",
+        "sha256": "9fcdcc40ca37a983550c0dfad14d9cf97bc8010e7890b850f7def34073435b7a",
+        "fanInSha256": "7ffa4daa8bfc8e33473ab3e5f0b2a18d12af602dc3f6c2a729d15b44a6d61fd0",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
-        "sourceSetSha256": "afb192655a50117b6cc22b1ed4e709d6eaaa622a009d5bbb7ce9197359428911",
+        "sourceSetSha256": "d7f1b6d83273de03876514d97fa18524d315c7ac53af45dcf6baf175f2eef6d2",
         "regionalMatrixSha256": "860bd6fd0b5e11dc63dbe677d7a981fa05d487020489b22ea248804b10f0d421"
       }
     }
@@ -4954,7 +4954,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -4963,13 +4963,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -5062,7 +5062,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -5071,13 +5071,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -5258,7 +5258,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -5267,13 +5267,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -5650,7 +5650,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -5659,13 +5659,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -5758,7 +5758,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -5767,13 +5767,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -5861,12 +5861,27 @@
           ]
         },
         "freshnessLineage": {
-          "state": "PENDING",
-          "reason": "CURRENT_SOURCE_SNAPSHOT_HEAD_REQUIRED",
-          "owner": {
-            "issue": 459,
-            "issueUrl": "https://github.com/AquilaXk/easysubway-data/issues/459"
-          }
+          "state": "EVIDENCED",
+          "refs": [
+            {
+              "sourceId": "incheon-line2-train-timetable",
+              "observedDataUpdatedAt": "2025-06-30",
+              "retrievedAt": "2027-01-01",
+              "admissionEvidence": [
+                {
+                  "kind": "scheduleAdmissionEvidence",
+                  "capturedAt": "2027-01-01T15:15:43.501Z",
+                  "freshUntil": "2027-01-02T15:15:43.501Z"
+                },
+                {
+                  "kind": "admissionEvidence",
+                  "capturedAt": null,
+                  "freshUntil": null
+                }
+              ],
+              "currentHead": null
+            }
+          ]
         },
         "admissionLineage": {
           "state": "PENDING",
@@ -5969,7 +5984,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -5978,13 +5993,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -6361,7 +6376,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -6370,13 +6385,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -6469,7 +6484,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -6478,13 +6493,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -6572,12 +6587,27 @@
           ]
         },
         "freshnessLineage": {
-          "state": "PENDING",
-          "reason": "CURRENT_SOURCE_SNAPSHOT_HEAD_REQUIRED",
-          "owner": {
-            "issue": 459,
-            "issueUrl": "https://github.com/AquilaXk/easysubway-data/issues/459"
-          }
+          "state": "EVIDENCED",
+          "refs": [
+            {
+              "sourceId": "incheon-line1-train-timetable",
+              "observedDataUpdatedAt": "2025-04-12",
+              "retrievedAt": "2027-01-01",
+              "admissionEvidence": [
+                {
+                  "kind": "scheduleAdmissionEvidence",
+                  "capturedAt": "2027-01-01T15:15:43.501Z",
+                  "freshUntil": "2027-01-02T15:15:43.501Z"
+                },
+                {
+                  "kind": "admissionEvidence",
+                  "capturedAt": null,
+                  "freshUntil": null
+                }
+              ],
+              "currentHead": null
+            }
+          ]
         },
         "admissionLineage": {
           "state": "PENDING",
@@ -6680,7 +6710,7 @@
             {
               "sourceId": "incheon-transit-station-info",
               "observedDataUpdatedAt": "2026-06-30",
-              "retrievedAt": "2026-12-27",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "membershipAdmissionEvidence",
@@ -6689,13 +6719,13 @@
                 },
                 {
                   "kind": "topologyAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-01-03T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2027-01-08T15:15:21.955Z"
                 },
                 {
                   "kind": "routeMapAdmissionEvidence",
-                  "capturedAt": "2026-12-27T06:39:58.129Z",
-                  "freshUntil": "2027-12-27T06:39:58.129Z"
+                  "capturedAt": "2027-01-01T15:15:21.955Z",
+                  "freshUntil": "2028-01-01T15:15:21.955Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -19783,8 +19813,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -19798,8 +19828,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -19822,10 +19852,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -19839,16 +19869,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -19860,9 +19890,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -20000,57 +20030,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -20584,8 +20614,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -20599,8 +20629,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -20623,10 +20653,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -20640,16 +20670,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -20661,9 +20691,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -20801,57 +20831,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -21385,8 +21415,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -21400,8 +21430,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -21424,10 +21454,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -21441,16 +21471,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -21462,9 +21492,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -21602,57 +21632,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -22186,8 +22216,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -22201,8 +22231,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -22225,10 +22255,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -22242,16 +22272,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -22263,9 +22293,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -22403,57 +22433,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -22987,8 +23017,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -23002,8 +23032,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -23026,10 +23056,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -23043,16 +23073,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -23064,9 +23094,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -23204,57 +23234,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -23788,8 +23818,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -23803,8 +23833,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -23827,10 +23857,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -23844,16 +23874,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -23865,9 +23895,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -24005,57 +24035,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -24589,8 +24619,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -24604,8 +24634,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -24628,10 +24658,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -24645,16 +24675,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -24666,9 +24696,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -24806,57 +24836,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -25390,8 +25420,8 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "observedDataUpdatedAt": "2026-12-27",
-              "retrievedAt": "2026-12-27",
+              "observedDataUpdatedAt": "2027-01-01",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "admissionEvidence",
@@ -25405,8 +25435,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "capital-route-topology-20261227",
-                "freshnessExpiresAt": "2027-01-03T06:39:42.033Z"
+                "snapshotId": "capital-route-topology-20270101",
+                "freshnessExpiresAt": "2027-01-08T15:15:06.584Z"
               }
             }
           ]
@@ -25429,10 +25459,10 @@
                   "status": "APPROVED",
                   "issue": 456,
                   "sourceId": "capital-route-topology",
-                  "snapshotId": "capital-route-topology-20261227",
-                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20261227.json",
-                  "snapshotFileSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-                  "snapshotRawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "snapshotId": "capital-route-topology-20270101",
+                  "snapshotPath": "tools/datapack/sources/capital-route-topology-20270101.json",
+                  "snapshotFileSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+                  "snapshotRawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                   "lineIds": [
                     "line-472a81add377",
@@ -25446,16 +25476,16 @@
                   ],
                   "orderedScopeSha256": "93925de2014fe87c5a0003fcb6294f6675147c7c856992551e97b2386ff7dc75",
                   "operationSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534",
-                  "rawReceiptSha256": "e0c2d8a65ba1575acb9c3f6dffc40f23bf1c9fe1c43c07aecdef4cd0e06a4357",
-                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json",
-                  "rawObjectSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
+                  "rawReceiptSha256": "0a434762f6bbca9b8630c26e1aad1d1625d50acd62a47fd7e25521d499b2346a",
+                  "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json",
+                  "rawObjectSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
                   "byteSize": 260470,
                   "licenseSha256": "8af4d3c1d50cfa78ba2be42b46ffcfeba5366f91e07592dae863b9a76e98bd54",
                   "governanceRecordSha256": "3503994e3944841f4c2feab3bf5a60f0c2acff715286afff119de809092dc9a2",
                   "freshnessClassSha256": "ae80ea00dd156483c41423f42b039e21e88985d4750d8406e9231c1c33b90b6b",
-                  "evaluatedAt": "2026-12-27T17:58:42.616Z",
+                  "evaluatedAt": "2027-01-01T15:17:06.499Z",
                   "predecessorSnapshotIds": [
-                    "capital-route-topology-20261226"
+                    "capital-route-topology-20261227"
                   ]
                 }
               ]
@@ -25467,9 +25497,9 @@
           "refs": [
             {
               "sourceId": "capital-route-topology",
-              "snapshotId": "capital-route-topology-20261227",
-              "rawSha256": "339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261227/339511d864a2f74e8dd2572b13e8495aff4e5c7b204eaa80b43c8151a902e66d.json"
+              "snapshotId": "capital-route-topology-20270101",
+              "rawSha256": "23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20270101/23442271dde4a82ffff6d1e00abc9fc1508e3793d27bbf286a2218cd60ce3541.json"
             }
           ]
         },
@@ -25607,57 +25637,57 @@
                     "artifactKind": "capital-route-map-current-topology-admission",
                     "issue": 2776,
                     "status": "ADMITTED",
-                    "topologySnapshotId": "capital-route-topology-20261227",
+                    "topologySnapshotId": "capital-route-topology-20270101",
                     "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                     "positionSnapshotSha256": "9a03c5c45f89bcf514bc6dc793714adb9a23dbe519d037b3184e0473a428eaa1",
-                    "reviewedAt": "2026-12-27T06:39:42.033Z",
-                    "freshUntil": "2027-01-03T06:39:42.033Z",
+                    "reviewedAt": "2027-01-01T15:15:06.584Z",
+                    "freshUntil": "2027-01-08T15:15:06.584Z",
                     "topologyLineages": [
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-15b3b8a93259"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-2b2d9eaa53d0"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-3f41718e0833"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-41a8c75ec9d8"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-472a81add377"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "line-80fc4d5350d4"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-2"
                       },
                       {
                         "sourceId": "capital-route-topology",
-                        "snapshotId": "capital-route-topology-20261227",
+                        "snapshotId": "capital-route-topology-20270101",
                         "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
                         "lineId": "seoul-4"
                       }
@@ -30775,7 +30805,7 @@
             {
               "sourceId": "kric-nationwide-timetable-file",
               "observedDataUpdatedAt": "2026-07-06",
-              "retrievedAt": "2026-12-30",
+              "retrievedAt": "2027-01-01",
               "admissionEvidence": [
                 {
                   "kind": "retainedScheduleAdmissionEvidence",
@@ -30799,8 +30829,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-nationwide-timetable-file-4ecd5d3231a71f00683f939fb71bd0c735bc05d10e322039eca14fbeaebc3221",
-                "freshnessExpiresAt": "2027-01-06T19:53:40.717Z"
+                "snapshotId": "kric-nationwide-timetable-file-ad22bda52ba95b4f86dad10e604dc9a72e04ea2948296212e048472bfbc70d21",
+                "freshnessExpiresAt": "2027-01-08T07:37:00.037Z"
               }
             }
           ]
@@ -30814,13 +30844,13 @@
               "admissions": [
                 {
                   "kind": "retainedScheduleAdmissionEvidence",
-                  "snapshotId": "kric-nationwide-timetable-file-4ecd5d3231a71f00683f939fb71bd0c735bc05d10e322039eca14fbeaebc3221",
+                  "snapshotId": "kric-nationwide-timetable-file-ad22bda52ba95b4f86dad10e604dc9a72e04ea2948296212e048472bfbc70d21",
                   "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
                   "recordsSha256": "a0cb4d3f89bdcb2710d3bf54691a1a2854e82affe18b764f30f4d2454fdc0a7c",
-                  "observationIdentitySha256": "4ecd5d3231a71f00683f939fb71bd0c735bc05d10e322039eca14fbeaebc3221",
-                  "receiptSha256": "fedfda955b0a62a1e2b93d43f510eb15401a1c084bd4a3265a3a6a48208e8d1f",
-                  "observedAt": "2026-12-30T19:53:40.717Z",
-                  "retainedContractSha256": "d5d4c5282b8a39f785ba7f4ef43a2e3a0d7165b34cf032a6bfc27d4f32ac1933",
+                  "observationIdentitySha256": "ad22bda52ba95b4f86dad10e604dc9a72e04ea2948296212e048472bfbc70d21",
+                  "receiptSha256": "46d3d93960299139bea971df37bf4f55ff12b42bd96d36e07c3d802408a63f7e",
+                  "observedAt": "2027-01-01T07:37:00.037Z",
+                  "retainedContractSha256": "0715513f54ecb6fdd37c7b17e08fdb677809fe4ccc37b7f71ec93970a6f842c8",
                   "topologySourceId": "gwangju-transportation-route-topology",
                   "topologySnapshotId": "gwangju-transportation-route-topology-56a74b7ac4a947a1d3f8f7c26a7381e145050a366b2b3b162a4362e7da0a8934",
                   "topologyContentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a"
@@ -30984,7 +31014,7 @@
                       "schedule_timetable"
                     ]
                   },
-                  "observedAt": "2026-12-29T20:13:52.355Z",
+                  "observedAt": "2027-01-01T07:21:10.393Z",
                   "reverifications": [
                     {
                       "observedAt": "2026-10-02T15:57:05.773Z",
@@ -31215,6 +31245,11 @@
                       "observedAt": "2026-12-29T20:13:52.355Z",
                       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
                       "collectionReceiptSha256": "619c20e3e0d490d993128e5d09945e7ee062fa61a7a510c34809b6d3ba779d01"
+                    },
+                    {
+                      "observedAt": "2027-01-01T07:21:10.393Z",
+                      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+                      "collectionReceiptSha256": "09170852fddb9f6252512ccf4ac4e58c1846e13964e70596180e522f3a5f5441"
                     }
                   ]
                 },
@@ -31303,7 +31338,7 @@
                       "schedule_timetable"
                     ]
                   },
-                  "observedAt": "2026-12-29T20:13:52.355Z",
+                  "observedAt": "2027-01-01T07:21:10.393Z",
                   "reverifications": [
                     {
                       "observedAt": "2026-10-03T00:11:32.831Z",
@@ -31529,6 +31564,11 @@
                       "observedAt": "2026-12-29T20:13:52.355Z",
                       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
                       "collectionReceiptSha256": "619c20e3e0d490d993128e5d09945e7ee062fa61a7a510c34809b6d3ba779d01"
+                    },
+                    {
+                      "observedAt": "2027-01-01T07:21:10.393Z",
+                      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+                      "collectionReceiptSha256": "09170852fddb9f6252512ccf4ac4e58c1846e13964e70596180e522f3a5f5441"
                     }
                   ]
                 }
@@ -31541,9 +31581,9 @@
           "refs": [
             {
               "sourceId": "kric-nationwide-timetable-file",
-              "snapshotId": "kric-nationwide-timetable-file-4ecd5d3231a71f00683f939fb71bd0c735bc05d10e322039eca14fbeaebc3221",
+              "snapshotId": "kric-nationwide-timetable-file-ad22bda52ba95b4f86dad10e604dc9a72e04ea2948296212e048472bfbc70d21",
               "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/sources/kric-nationwide-timetable-file/4bb6639f13ef218dcb3d179e6073c45c6fd6e51758197ba5e6d04244a6b5049a/observation.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/sources/kric-nationwide-timetable-file/26425392b808496341fe8bb1c7be194cb282dbe70fdbc88c7e541b5627f6a5ef/observation.json"
             }
           ]
         },

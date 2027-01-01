@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { CANONICAL_PACK_PATH, COVERAGE_GOLDEN_PATH, INPUT_PATH, INVENTORY_PATH, LEDGER_PATH, PACK_STAMP_KEYS, POLICY, RECORDED, REPLAY, REVIEWED_PACK_PATH, buildCapitalSnapshot, packSourcesOf, filenames, recordedTrees, replayMutations, runsOf, sourceInputOf } from "../datapack/test-fixtures/refresh-recorded-runs.mjs";
+import { INCHEON_TIMETABLE_LINES } from "../datapack/collect-incheon-timetable.mjs";
+import { activateCurrentIncheonSourceAdmissions } from "../datapack/lib/current-source-incheon-admission.mjs";
 import { projectIncheonAccessibilityFixtureRows } from "../datapack/materialize-incheon-accessibility.mjs";
+import { admittedIncheonTimetableEvidence, materializeIncheonTimetable } from "../datapack/materialize-incheon-timetable.mjs";
 import { buildSnapshotDiff } from "../datapack/source-snapshot-policy.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -1353,4 +1357,280 @@ test("인천 접근성 후속 반영 반증: 행 내용·계보·등록 증거·
     },
   });
   assert.ok(codes(await evaluate(topologyRun, rollback)).includes("PACK_CONTENT"), "인천 접근성 snapshot 되돌림 차단");
+});
+
+
+// ---------------------------------------------------------------------------
+// 인천 1·2호선 시간표 후속 반영: 수도권 topology 갱신이 새 시간표·역 정보 snapshot을 등록하고 canonical pack의
+// serviceCalendars·serviceCalendarDates·transitRoutes·transitTrips·transitStopTimes 5표를 생산자(materializeIncheonTimetable)로 다시 투영한다.
+// pack 행은 출처 표식만이 아니라 생산자 재계산 행 전체와 신원별로 정확히 같아야 한다(base·head snapshot 파일 바이트도 서로 같아야 한다).
+// ---------------------------------------------------------------------------
+const INCHEON_TIMETABLE_REPLAY_IDS = ["incheon-transit-station-info", "incheon-line1-train-timetable", "incheon-line2-train-timetable"];
+const INCHEON_TIMETABLE_REPLAY_TABLES = ["serviceCalendars", "serviceCalendarDates", "transitRoutes", "transitTrips", "transitStopTimes"];
+
+function nextDayIso(iso) {
+  return new Date(Date.parse(iso) + 86_400_000).toISOString();
+}
+function nextSnapshotId(snapshotId) {
+  const match = /^(.*-)(\d{4})(\d{2})(\d{2})$/u.exec(snapshotId);
+  assert.ok(match, `snapshotId 형식: ${snapshotId}`);
+  const date = new Date(Date.UTC(Number(match[2]), Number(match[3]) - 1, Number(match[4]) + 1));
+  return `${match[1]}${date.toISOString().slice(0, 10).replaceAll("-", "")}`;
+}
+const incheonTimetableIdentity = {
+  serviceCalendars: (row) => row.serviceId,
+  serviceCalendarDates: (row) => `${row.serviceId}\u0000${row.date}`,
+  transitRoutes: (row) => row.id,
+  transitTrips: (row) => row.id,
+  transitStopTimes: (row) => `${row.tripId}\u0000${row.stopSequence}`,
+};
+const INCHEON_REPLAY_TIME_SHIFT_SECONDS = 60;
+
+function incheonTimetableReplayWorld() {
+  const run = topologyRun;
+  const repoInventory = JSON.parse(readFileSync(new URL("../../tools/datapack/source-inventory.json", import.meta.url), "utf8"));
+  const baseEntries = Object.fromEntries(INCHEON_TIMETABLE_REPLAY_IDS.map((id) => [id, structuredClone(repoInventory.sources.find((entry) => entry.id === id))]));
+  const basePaths = {
+    topo: baseEntries["incheon-transit-station-info"].topologyAdmissionEvidence.snapshotPath,
+    l1: baseEntries["incheon-line1-train-timetable"].scheduleAdmissionEvidence.snapshotPath,
+    l2: baseEntries["incheon-line2-train-timetable"].scheduleAdmissionEvidence.snapshotPath,
+  };
+  const baseTexts = Object.fromEntries(Object.entries(basePaths).map(([key, path]) => [key, readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")]));
+  const baseDocs = {
+    topo: JSON.parse(baseTexts.topo), l1: JSON.parse(baseTexts.l1), l2: JSON.parse(baseTexts.l2),
+  };
+  const newTopoId = nextSnapshotId(baseEntries["incheon-transit-station-info"].topologyAdmissionEvidence.snapshotId);
+  const newTopoCaptured = nextDayIso(baseDocs.topo.capturedAt);
+  const headTopo = {
+    ...structuredClone(baseDocs.topo),
+    capturedAt: newTopoCaptured,
+    freshUntil: new Date(Date.parse(newTopoCaptured) + 7 * 86_400_000).toISOString(),
+  };
+  const lineConfigs = [[1, "incheon-line1-train-timetable", baseDocs.l1, baseTexts.l1], [2, "incheon-line2-train-timetable", baseDocs.l2, baseTexts.l2]];
+  const headTimetables = {};
+  const headLineTexts = {};
+  const newLinePaths = {};
+  const replayTargetKeys = [];
+  for (const [lineNumber, sourceId, baseDoc] of lineConfigs) {
+    const config = INCHEON_TIMETABLE_LINES.find((line) => line.sourceId === sourceId);
+    const headDoc = structuredClone(baseDoc);
+    const rolloverTrip = baseDoc.trips.find((trip) => trip.stops.some((stop) => stop.a >= 86_400));
+    const rolloverStopIndex = rolloverTrip?.stops.findIndex((stop) => stop.a >= 86_400) ?? -1;
+    const daytimeTrip = baseDoc.trips.find((trip) => trip.stops.every((stop) => stop.a >= 10_800 && stop.a < 80_000));
+    const daytimeStopIndex = daytimeTrip?.stops.findIndex((stop) => stop.a >= 10_800) ?? -1;
+    assert.ok(rolloverTrip && rolloverStopIndex >= 0, "기준 시간표에 자정 넘은 행이 있다");
+    assert.ok(daytimeTrip && daytimeStopIndex >= 0, "기준 시간표에 자정 전 행이 있다");
+    replayTargetKeys.push(
+      `${rolloverTrip.id}\u0000${rolloverStopIndex + 1}`,
+      `${daytimeTrip.id}\u0000${daytimeStopIndex + 1}`,
+    );
+    const shiftedTripIds = new Set([rolloverTrip.id, daytimeTrip.id]);
+    for (const trip of headDoc.trips) {
+      if (!shiftedTripIds.has(trip.id)) continue;
+      for (const stop of trip.stops) {
+        stop.a += INCHEON_REPLAY_TIME_SHIFT_SECONDS;
+        stop.d += INCHEON_REPLAY_TIME_SHIFT_SECONDS;
+      }
+    }
+    headDoc.rolloverTripCount = config.rolloverTripCount;
+    headDoc.capturedAt = nextDayIso(baseDoc.capturedAt);
+    headDoc.freshUntil = new Date(Date.parse(headDoc.capturedAt) + 86_400_000).toISOString();
+    headDoc.topologySnapshotId = newTopoId;
+    headDoc.topologyContentSha256 = headTopo.contentSha256;
+    headDoc.topologyLineages = headDoc.topologyLineages.map((line) => ({ ...line, snapshotId: newTopoId, contentSha256: headTopo.contentSha256 }));
+    headDoc.tripsSha256 = sha256(JSON.stringify(headDoc.trips));
+    headDoc.rowsSha256 = headDoc.tripsSha256;
+    headDoc.contentSha256 = sha256(JSON.stringify({ tripsSha256: headDoc.tripsSha256, stopTimeCount: headDoc.stopTimeCount, stationCount: headDoc.stationCount }));
+    const newLineId = nextSnapshotId(baseEntries[sourceId].scheduleAdmissionEvidence.snapshotId);
+    headTimetables[lineNumber] = headDoc;
+    headLineTexts[lineNumber] = `${JSON.stringify(headDoc)}\n`;
+    newLinePaths[lineNumber] = `tools/datapack/sources/${newLineId}.json`;
+  }
+  const headTexts = { topo: `${JSON.stringify(headTopo)}\n`, l1: headLineTexts[1], l2: headLineTexts[2] };
+  const headPaths = { topo: `tools/datapack/sources/${newTopoId}.json`, l1: newLinePaths[1], l2: newLinePaths[2] };
+
+  const accEntry = repoInventory.sources.find((entry) => entry.id === "incheon-transit-accessibility");
+  const accSnapshotId = accEntry.registrationEvidence.snapshotId;
+  const accPath = `tools/datapack/sources/${accSnapshotId}.json`;
+  const accText = readFileSync(new URL(`../../${accPath}`, import.meta.url), "utf8");
+  const nowMs = Math.max(Date.parse(newTopoCaptured), Date.parse(headTimetables[1].capturedAt), Date.parse(headTimetables[2].capturedAt)) + 1;
+  const activated = activateCurrentIncheonSourceAdmissions({
+    sourceInventory: repoInventory,
+    topologySnapshot: headTopo, topologySnapshotBytes: Buffer.from(headTexts.topo), topologySnapshotPath: headPaths.topo,
+    accessibilitySnapshot: JSON.parse(accText), accessibilitySnapshotBytes: Buffer.from(accText), accessibilitySnapshotPath: accPath,
+    timetableSnapshots: { 1: headTimetables[1], 2: headTimetables[2] },
+    timetableSnapshotBytes: { 1: Buffer.from(headTexts.l1), 2: Buffer.from(headTexts.l2) },
+    timetableSnapshotPaths: { 1: headPaths.l1, 2: headPaths.l2 },
+    now: new Date(nowMs).toISOString(),
+  });
+  const headEntries = Object.fromEntries(INCHEON_TIMETABLE_REPLAY_IDS.map((id) => [id, structuredClone(activated.sources.find((entry) => entry.id === id))]));
+
+  const replay = (inventory, topologyDoc, topologySnapshotId, timetableSnapshots) => {
+    const topologySnapshot = { ...topologyDoc, snapshotId: topologySnapshotId };
+    const capturedAt = Math.max(...Object.values(timetableSnapshots).map((snapshot) => Date.parse(snapshot.capturedAt)));
+    const admission = admittedIncheonTimetableEvidence({ inventory, topologySnapshot, timetableSnapshots, now: new Date(capturedAt + 1), requireFresh: false });
+    const lineIds = INCHEON_TIMETABLE_LINES.map(({ lineId }) => lineId);
+    const scope = topologySnapshot.scope.filter((station) => lineIds.includes(station.lineId));
+    const stations = new Map(scope.map((station) => [station.stationId, station.stationName]));
+    const emptyPack = {
+      id: "capital", version: "1", artifactKind: "production", schemaVersion: 1,
+      operators: [{ id: "incheon-transit" }], lines: lineIds.map((id) => ({ id })),
+      sourceInventory: [{ id: "incheon-transit-station-info" }],
+      stations: [...stations].map(([id, nameKo]) => ({ id, nameKo })),
+      stationLines: scope.map(({ stationId, lineId, stationCode, lineSequence }) => ({ stationId, lineId, stationCode, lineSequence, sourceId: "incheon-transit-station-info" })),
+      serviceCalendars: [], serviceCalendarDates: [], transitRoutes: [], transitTrips: [], transitStopTimes: [],
+      transitFrequencies: [], transitFeedInfo: [], minimumTableRows: {},
+    };
+    const materialized = materializeIncheonTimetable({
+      baseFixture: { manifest: { activePack: null }, packs: [emptyPack] },
+      topologySnapshot, timetableSnapshots, inventory, now: new Date(capturedAt + 1),
+    }).packs[0];
+    assert.ok(admission);
+    return materialized;
+  };
+  const baseExpected = replay(repoInventory, baseDocs.topo, baseEntries["incheon-transit-station-info"].topologyAdmissionEvidence.snapshotId, { 1: baseDocs.l1, 2: baseDocs.l2 });
+  const headExpected = replay(activated, headTopo, newTopoId, { 1: headTimetables[1], 2: headTimetables[2] });
+  const pick = (pack, baseStops = null) => {
+    const stops = pack.transitStopTimes.filter((row) => INCHEON_TIMETABLE_REPLAY_IDS.includes(row.sourceId));
+    const key = incheonTimetableIdentity.transitStopTimes;
+    const earlyKey = baseStops === null ? replayTargetKeys[0] : key(baseStops[0]);
+    const normalKey = baseStops === null ? replayTargetKeys[1] : key(baseStops[1]);
+    const early = stops.find((row) => key(row) === earlyKey);
+    assert.ok(early, "시간표에 대응하는 자정 넘은 행이 있다");
+    const normal = stops.find((row) => key(row) === normalKey);
+    assert.ok(normal, "시간표에 대응하는 자정 전 행이 있다");
+    return {
+      serviceCalendars: pack.serviceCalendars.filter((row) => INCHEON_TIMETABLE_REPLAY_IDS.includes(row.sourceId)),
+      serviceCalendarDates: pack.serviceCalendarDates.filter((row) => INCHEON_TIMETABLE_REPLAY_IDS.includes(row.sourceId)).slice(0, 3),
+      transitRoutes: pack.transitRoutes.filter((row) => INCHEON_TIMETABLE_REPLAY_IDS.includes(row.sourceId)),
+      transitTrips: pack.transitTrips.filter((row) => INCHEON_TIMETABLE_REPLAY_IDS.includes(row.sourceId)).slice(0, 2),
+      transitStopTimes: [early, normal],
+    };
+  };
+  const packOfRows = (rows, entries) => ({
+    packs: [{
+      id: "capital",
+      sourceInventory: [
+        { id: "incheon-line1-train-timetable", owner: "인천교통공사", updatedAt: entries["incheon-line1-train-timetable"].scheduleAdmissionEvidence.capturedAt },
+        { id: "incheon-line2-train-timetable", owner: "인천교통공사", updatedAt: entries["incheon-line2-train-timetable"].scheduleAdmissionEvidence.capturedAt },
+      ],
+      metadata: { note: "인천 시간표 재투영" },
+      ...rows,
+    }],
+  });
+  const baseRows = pick(baseExpected);
+  const headRows = pick(headExpected, baseRows.transitStopTimes);
+  const basePack = packOfRows(baseRows, baseEntries);
+  const headPack = packOfRows(headRows, headEntries);
+  const paths = [
+    CANONICAL_PACK_PATH,
+    "tools/datapack/release/capital-topology-reverification-20261005.json",
+    INVENTORY_PATH,
+    "tools/datapack/sources/capital-route-topology-20261005.json",
+    headPaths.topo, headPaths.l1, headPaths.l2,
+  ].sort();
+  return {
+    run, baseEntries, headEntries, basePaths, headPaths, baseTexts, headTexts,
+    basePack, headPack, paths, baseTopologyId: baseEntries["incheon-transit-station-info"].topologyAdmissionEvidence.snapshotId,
+  };
+}
+
+function incheonTimetableReplayMutations({
+  basePack = () => {},
+  headPack = () => {},
+  baseInventory = () => {},
+  headInventory = () => {},
+  filesMutate = () => {},
+} = {}) {
+  const world = incheonTimetableReplayWorld();
+  const replacePack = (pack, fixture) => {
+    for (const key of Object.keys(pack)) delete pack[key];
+    Object.assign(pack, structuredClone(fixture));
+  };
+  const setEntries = (inventory, entries) => {
+    inventory.sources = inventory.sources.filter((entry) => !INCHEON_TIMETABLE_REPLAY_IDS.includes(entry.id));
+    for (const id of INCHEON_TIMETABLE_REPLAY_IDS) inventory.sources.push(structuredClone(entries[id]));
+  };
+  return {
+    mutateBaseInventory: (inventory) => { setEntries(inventory, world.baseEntries); baseInventory(inventory); },
+    mutateInventory: (inventory) => { setEntries(inventory, world.headEntries); headInventory(inventory); },
+    mutateBasePack: (pack) => { replacePack(pack, world.basePack); basePack(pack); },
+    mutatePack: (pack) => { replacePack(pack, world.headPack); headPack(pack); },
+    mutateFiles: (head, base) => {
+      for (const key of ["topo", "l1", "l2"]) {
+        base.set(world.basePaths[key], world.baseTexts[key]);
+        head.set(world.basePaths[key], world.baseTexts[key]);
+      }
+      head.set(world.headPaths.topo, world.headTexts.topo);
+      head.set(world.headPaths.l1, world.headTexts.l1);
+      head.set(world.headPaths.l2, world.headTexts.l2);
+      filesMutate(head, base, world);
+    },
+  };
+}
+
+const evaluateIncheonTimetable = (options = {}) => evaluate(topologyRun, incheonTimetableReplayMutations(options), { paths: incheonTimetableReplayWorld().paths });
+const markerOnlyIncheonTimetable = (options = {}) => packMarkerOnlyViolations({
+  baseSha: topologyRun.baseSha,
+  files: filesOf(topologyRun, recordedTrees(topologyRun, incheonTimetableReplayMutations(options))),
+});
+
+test("인천 시간표 후속 반영: topology 갱신이 새 snapshot으로 5표를 다시 투영하면 evaluateRefreshStage와 packMarkerOnlyViolations를 통과한다", async () => {
+  const world = incheonTimetableReplayWorld();
+  assert.deepEqual((await evaluateIncheonTimetable()).violations, []);
+  assert.deepEqual(await markerOnlyIncheonTimetable(), []);
+  const key = incheonTimetableIdentity.transitStopTimes;
+  const baseEarly = world.basePack.packs[0].transitStopTimes[0];
+  const headEarly = world.headPack.packs[0].transitStopTimes[0];
+  assert.equal(key(baseEarly), key(headEarly));
+  assert.equal(headEarly.arrivalSeconds, baseEarly.arrivalSeconds + INCHEON_REPLAY_TIME_SHIFT_SECONDS, "자정 넘은 정차 시각이 생산자 재계산대로 이동한다");
+  const baseNormal = world.basePack.packs[0].transitStopTimes[1];
+  const headNormal = world.headPack.packs[0].transitStopTimes[1];
+  assert.equal(key(baseNormal), key(headNormal));
+  assert.equal(headNormal.arrivalSeconds, baseNormal.arrivalSeconds + INCHEON_REPLAY_TIME_SHIFT_SECONDS, "자정 전 정차 시각도 생산자 재계산대로 이동한다");
+  assert.notEqual(headNormal.evidenceHash, baseNormal.evidenceHash, "표식은 새 snapshot으로 바뀐다");
+});
+
+test("인천 시간표 반증: 행 값·신원·표식이 생산자 재계산과 다르거나 근거 snapshot·inventory가 어긋나면 PACK_CONTENT(fail closed)", async () => {
+  const world = incheonTimetableReplayWorld();
+  const cases = {
+    "head 정차 시각 위조": { headPack: (pack) => { pack.packs[0].transitStopTimes[0].arrivalSeconds += 1; } },
+    "head 표식 evidenceHash 위조": { headPack: (pack) => { pack.packs[0].transitTrips[0].evidenceHash = "9".repeat(64); } },
+    "head 표식 providerRecordHash 위조": { headPack: (pack) => { pack.packs[0].transitTrips[0].providerRecordHash = "9".repeat(64); } },
+    "head 표식 sourceSnapshotId 위조": { headPack: (pack) => { pack.packs[0].serviceCalendars[0].sourceSnapshotId = "incheon-line1-train-timetable-20990101"; } },
+    "head 행 삭제": { headPack: (pack) => { pack.packs[0].transitStopTimes.pop(); } },
+    "head 행 추가": { headPack: (pack) => { pack.packs[0].transitStopTimes.push(structuredClone(pack.packs[0].transitStopTimes[0])); } },
+    "head 행 순서 변경": { headPack: (pack) => { pack.packs[0].transitStopTimes.reverse(); } },
+    "base 정차 시각 위조": { basePack: (pack) => { pack.packs[0].transitStopTimes[0].arrivalSeconds += 1; } },
+    "base 행 순서 변경": { basePack: (pack) => { pack.packs[0].transitStopTimes.reverse(); } },
+    "head snapshot 파일 누락": { filesMutate: (head, _base, { headPaths }) => { head.delete(headPaths.l1); } },
+    "base snapshot 파일 누락": { filesMutate: (_head, base, { basePaths }) => { base.delete(basePaths.topo); } },
+    "head가 덮어쓴 이전 snapshot 바이트 변경": { filesMutate: (head, _base, { basePaths, baseTexts }) => { head.set(basePaths.l2, `${baseTexts.l2} `); } },
+    "head snapshot 파일 JSON 아님": { filesMutate: (head, _base, { headPaths }) => { head.set(headPaths.topo, "{ not json"); } },
+    "head inventory line1 증거 경로 위조": {
+      headInventory: (inventory) => { inventory.sources.find((entry) => entry.id === "incheon-line1-train-timetable").scheduleAdmissionEvidence.snapshotPath = "../source-inventory.json"; },
+    },
+    "head inventory line1 증거 없음": {
+      headInventory: (inventory) => { delete inventory.sources.find((entry) => entry.id === "incheon-line1-train-timetable").scheduleAdmissionEvidence; },
+    },
+    "base inventory topology 증거 없음": {
+      baseInventory: (inventory) => { delete inventory.sources.find((entry) => entry.id === "incheon-transit-station-info").topologyAdmissionEvidence; },
+    },
+  };
+  assert.ok(world.headPaths.l1 !== world.basePaths.l1);
+  for (const [label, options] of Object.entries(cases)) {
+    const result = await evaluateIncheonTimetable(options);
+    const found = codes(result);
+    const expected = label.includes("inventory") ? ["PACK_CONTENT", "REFRESH_GATE", "INVENTORY_GATE"] : ["PACK_CONTENT"];
+    assert.ok(found.some((code) => expected.includes(code)), `evaluateRefreshStage: ${label}: ${details(result)}`);
+    assert.notDeepEqual(await markerOnlyIncheonTimetable(options), [], `packMarkerOnlyViolations: ${label}`);
+  }
+});
+
+test("인천 시간표 반증: packContentViolations는 근거 정보가 없거나 근거 오류면 시간표 행 변경을 통과시키지 않는다", () => {
+  const world = incheonTimetableReplayWorld();
+  const noFollow = packContentViolations({ base: world.basePack, head: world.headPack, sources: [], follow: null });
+  assert.match(noFollow.join("\n"), /근거 정보가 주어지지 않았다/u);
+  const brokenFollow = packContentViolations({ base: world.basePack, head: world.headPack, sources: [], follow: { incheonTimetable: { error: "근거 없음" } } });
+  assert.match(brokenFollow.join("\n"), /근거 없음/u);
 });

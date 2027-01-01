@@ -14,6 +14,9 @@ const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 export const GUARD_TESTS = Object.freeze([
   "tools/ci/decide-nationwide-candidate-refresh.test.mjs",
   "tools/ci/nationwide-candidate-refresh-workflow.test.mjs",
+  "tools/ci/datapack-expiry-alert-workflow.test.mjs",
+  "tools/datapack/check-source-freshness-warnings.test.mjs",
+  "tools/datapack/lib/source-freshness-warning.test.mjs",
   "tools/ci/datapack-release-workflow.test.mjs",
   "tools/ci/datapack-release-chain.test.mjs",
   "tools/ci/refresh-gitops-journey-runtime.test.mjs",

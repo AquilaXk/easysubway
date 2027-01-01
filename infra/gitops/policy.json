@@ -41,7 +41,7 @@
     "configMap": "infra/gitops/base/journey-runtime-configmap.yaml",
     "kustomization": "infra/gitops/base/kustomization.yaml",
     "refreshWorkflow": ".github/workflows/gitops-runtime-refresh.yml",
-    "refreshProcedure": "A successful Home Server Deploy run uploads the verified public Journey V3 runtime artifact; gitops-runtime-refresh.yml updates the ConfigMap and kustomization (backend image digest, rollout hash annotation, configMapKeyRef env overrides) in one commit. The ConfigMap env overrides backend-env's static baked startup descriptor via configMapKeyRef.",
+    "refreshProcedure": "A successful Home Server Deploy run uploads the verified public Journey V3 runtime artifact; gitops-runtime-refresh.yml updates the ConfigMap and kustomization (backend image digest, rollout hash annotation, envFrom configMapRef override) in one commit. The ConfigMap envFrom entry follows backend-env so its public runtime values override the static baked startup descriptor while credentials remain in the Secret.",
     "manualFallback": "Run GitOps Runtime Refresh with deploy_run_id from a successful Home Server Deploy run instead of hand-editing sops descriptor values."
   },
   "secretManagement": {

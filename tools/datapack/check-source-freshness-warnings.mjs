@@ -2,16 +2,24 @@
 // 원장(release/source-snapshots.json)의 모든 원천 head에 대해 만료 전 조기 경고를 계산한다.
 // 남은 기간 30일 전(notice) → 7일 전(warning) → 1일 전·만료(critical) 단계로 분류하고,
 // evidence JSON과 요약을 남긴다. critical이면 종료 코드 1로 실패해 알림 경로가 발화한다.
+// --coverage-contract를 주면 ITX-청춘의 coverage contract가 승인한 ADMITTED 원천 artifact를 원장 head에 합친다.
+// 소유자 승인(OWNER_APPROVED) 승격은 게이트 raw capture 원장에 행을 남기지 않으므로, 합치지 않으면 이미 대체된 원장 head로 경고가 발화한다.
 //
 // 실행: node tools/datapack/check-source-freshness-warnings.mjs \
 //   [--ledger tools/datapack/release/source-snapshots.json] \
+//   [--coverage-contract tools/datapack/itx-cheongchun-coverage-contract.json] \
 //   [--output <evidence.json>] [--github-output <path>] [--now <ISO date-time>] \
 //   [--notice-days 30] [--warning-days 7] [--critical-days 1]
 // --github-output는 알림 workflow가 읽는 status·severity·firing·summary·details와 유효한 JSON payload를 append한다.
+import { createHash } from "node:crypto";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import {
+  ITX_SOURCE_ID,
+  hasCurrentItxPromotionIdentity,
+} from "./lib/itx-promotion-authority.mjs";
 import {
   evaluateSourceFreshnessWarnings,
   tierDefinitionsFromDays,
@@ -120,6 +128,68 @@ function dayOption(value, fallback, label) {
   return parsed;
 }
 
+const ITX_ARTIFACT_ID = /^itx-cheongchun-source-timetable-\d{17}$/u;
+const SHA256 = /^[0-9a-f]{64}$/u;
+
+function invalid(detail) {
+  return new Error(`SOURCE_FRESHNESS_WARNING_INVALID: ${detail}`);
+}
+
+/**
+ * coverage contract가 승인한 ITX-청춘 ADMITTED 원천 artifact를 원장 head로 쓸 행으로 만든다.
+ * 계약·artifact 파일·승격 근거가 하나라도 어긋나면 조용히 넘기지 않고 실패한다.
+ */
+export async function admittedItxSourceHeads({ coverageContractPath, repositoryRoot }) {
+  let contract;
+  try {
+    contract = JSON.parse(await readFile(coverageContractPath, "utf8"));
+  } catch (error) {
+    throw new Error("SOURCE_FRESHNESS_WARNING_INVALID: coverage contract is unreadable", { cause: error });
+  }
+  const reference = contract?.sourceTimetableArtifact;
+  if (reference === null || typeof reference !== "object" || Array.isArray(reference)
+    || reference.status !== "ADMITTED" || reference.admissionEligible !== true
+    || !hasCurrentItxPromotionIdentity(reference)) {
+    throw invalid("coverage contract sourceTimetableArtifact");
+  }
+  if (typeof reference.artifactId !== "string" || !ITX_ARTIFACT_ID.test(reference.artifactId)
+    || typeof reference.sha256 !== "string" || !SHA256.test(reference.sha256)) {
+    throw invalid("coverage contract sourceTimetableArtifact identity");
+  }
+  const artifactRelativePath = `tools/datapack/sources/${reference.artifactId}.json`;
+  if (reference.artifactPath !== artifactRelativePath) throw invalid("coverage contract artifactPath");
+  let bytes;
+  try {
+    bytes = await readFile(path.join(repositoryRoot, ...artifactRelativePath.split("/")));
+  } catch (error) {
+    throw new Error("SOURCE_FRESHNESS_WARNING_INVALID: admitted source artifact is unreadable", { cause: error });
+  }
+  if (createHash("sha256").update(bytes).digest("hex") !== reference.sha256) {
+    throw invalid("admitted source artifact sha256");
+  }
+  let artifact;
+  try {
+    artifact = JSON.parse(bytes);
+  } catch (error) {
+    throw new Error("SOURCE_FRESHNESS_WARNING_INVALID: admitted source artifact is malformed", { cause: error });
+  }
+  if (artifact?.artifactKind !== "itx-cheongchun-source-timetable" || artifact.artifactId !== reference.artifactId
+    || artifact.freshUntil !== reference.freshUntil) {
+    throw invalid("admitted source artifact identity or freshUntil");
+  }
+  const retrievedMs = Date.parse(artifact.observedAt ?? "");
+  const freshUntilMs = Date.parse(reference.freshUntil ?? "");
+  if (!Number.isFinite(retrievedMs) || !Number.isFinite(freshUntilMs)) {
+    throw invalid("admitted source artifact observedAt or freshUntil");
+  }
+  return [{
+    sourceId: ITX_SOURCE_ID,
+    snapshotId: reference.artifactId,
+    retrievedAt: new Date(retrievedMs).toISOString(),
+    freshnessExpiresAt: new Date(freshUntilMs).toISOString(),
+  }];
+}
+
 export async function runSourceFreshnessWarningsCli({
   argv = process.argv.slice(2),
   now = new Date(),
@@ -127,7 +197,16 @@ export async function runSourceFreshnessWarningsCli({
 } = {}) {
   const args = parseWarningArgs(argv);
   const ledgerPath = path.resolve(cwd, typeof args.ledger === "string" ? args.ledger : DEFAULT_LEDGER);
-  const snapshots = JSON.parse(await readFile(ledgerPath, "utf8"));
+  const ledgerSnapshots = JSON.parse(await readFile(ledgerPath, "utf8"));
+  if (Object.hasOwn(args, "coverage-contract") && typeof args["coverage-contract"] !== "string") {
+    throw new Error("--coverage-contract must be a path");
+  }
+  const coverageContractPath = typeof args["coverage-contract"] === "string"
+    ? path.resolve(cwd, args["coverage-contract"])
+    : null;
+  const snapshots = coverageContractPath === null
+    ? ledgerSnapshots
+    : [...ledgerSnapshots, ...(await admittedItxSourceHeads({ coverageContractPath, repositoryRoot: cwd }))];
   const tiers = tierDefinitionsFromDays({
     noticeDays: dayOption(args["notice-days"], 30, "--notice-days"),
     warningDays: dayOption(args["warning-days"], 7, "--warning-days"),
@@ -138,7 +217,11 @@ export async function runSourceFreshnessWarningsCli({
     throw new Error("--now must be an ISO date-time");
   }
   const evidence = evaluateSourceFreshnessWarnings({ snapshots, now: effectiveNow, tiers });
-  const output = { ...evidence, ledger: { path: ledgerPath } };
+  const output = {
+    ...evidence,
+    ledger: { path: ledgerPath },
+    ...(coverageContractPath === null ? {} : { coverageContract: { path: coverageContractPath } }),
+  };
   if (typeof args.output === "string") {
     await writeFile(path.resolve(cwd, args.output), `${JSON.stringify(output, null, 2)}\n`, { mode: 0o644 });
   }

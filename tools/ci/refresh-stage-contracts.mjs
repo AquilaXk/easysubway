@@ -15,6 +15,8 @@
 // 출처 확인은 이 단계의 몫이 아니다.
 // reviewed pack은 #1062부터 바뀌면 허용한다(0 또는 1개). 입력 파일이 옮겨 간 KRIC·서울 증거 표식을 pack이 따라가는 갱신(2026-10-09 실패 run 37865886911·37866515161)에서 바뀌고,
 // canonical pack과 같은 구조 diff 규칙(출처 표식만, 값은 입력 파일·원장·새 snapshot에 결속)으로 본다.
+// 인천 1·2호선 시간표 5표(serviceCalendars·serviceCalendarDates·transitRoutes·transitTrips·transitStopTimes)는 topology 갱신이 새 snapshot으로 다시 투영하므로
+// 행 값·신원·순서 전체가 base·head inventory와 snapshot 파일로 생산자(materializeIncheonTimetable)를 재실행한 행과 정확히 같아야 한다.
 // 관측된 적 없는 경로(ITX 입력 등)는 허용하지 않는다. 이런 변경은 emitter가 push 전에 거부해 workflow가 실패하고 #926 실패 보고로 드러난다.
 // 브랜치도 PR도 만들어지지 않는다(workflow가 그 파일을 스테이징해도 증거 본문을 만들지 못한다). 허용하려면 이 표에 규칙을 더하는 코드 변경이 필요하다(fail closed).
 //
@@ -28,7 +30,9 @@
 import { compareCapitalRouteTopologies, requireCurrentSourceSeparatedCapitalTopology } from "../datapack/collect-capital-route-topology.mjs";
 import { latestEvidenceObservedDates } from "../datapack/import-official-sources.mjs";
 import { materializeAccessibilitySourceInput, seoulEdgeEvidenceHash, seoulStatusEvidenceHash } from "../datapack/materialize-accessibility-source-input.mjs";
+import { INCHEON_TIMETABLE_LINES } from "../datapack/collect-incheon-timetable.mjs";
 import { projectIncheonAccessibilityFixtureRows } from "../datapack/materialize-incheon-accessibility.mjs";
+import { admittedIncheonTimetableEvidence, materializeIncheonTimetable } from "../datapack/materialize-incheon-timetable.mjs";
 import { inventoryScopeViolations } from "../datapack/source-reverification-recipes.mjs";
 import { validateLineage } from "../datapack/source-snapshot-policy.mjs";
 import { evaluateLedgerChange, parseLedgerChangePolicy } from "./source-ledger-gate.mjs";
@@ -518,8 +522,158 @@ async function loadIncheonAccessibilityFollow({ files, baseInventory, headInvent
   }
 }
 
+// 인천 1·2호선 시간표(수도권 topology 갱신이 새 snapshot으로 다시 투영하는 5표). 행 값은 새 snapshot과 생산자(materializeIncheonTimetable)로 다시 계산한 행에 결속한다.
+const INCHEON_TIMETABLE_SOURCE_IDS = Object.freeze(["incheon-line1-train-timetable", "incheon-line2-train-timetable"]);
+const INCHEON_TIMETABLE_TABLES = Object.freeze(["serviceCalendars", "serviceCalendarDates", "transitRoutes", "transitTrips", "transitStopTimes"]);
+const INCHEON_TIMETABLE_TOPOLOGY_SNAPSHOT_ID = /^incheon-transit-station-info-\d{8}$/u;
+const INCHEON_TIMETABLE_IDENTITY = Object.freeze({
+  serviceCalendars: (row) => row.serviceId,
+  serviceCalendarDates: (row) => `${row.serviceId}\u0000${row.date}`,
+  transitRoutes: (row) => row.id,
+  transitTrips: (row) => row.id,
+  transitStopTimes: (row) => `${row.tripId}\u0000${row.stopSequence}`,
+});
+
+/** 한 판본(base 또는 head)의 inventory·snapshot 파일로 생산자 규칙의 시간표 행을 다시 계산한다. */
+async function readIncheonTimetableSide({ inventory, readText, label }) {
+  const topologySource = entryOf(inventory, "incheon-transit-station-info");
+  const topologyEvidence = topologySource?.topologyAdmissionEvidence;
+  if (!isObject(topologyEvidence) || typeof topologyEvidence.snapshotId !== "string"
+    || !INCHEON_TIMETABLE_TOPOLOGY_SNAPSHOT_ID.test(topologyEvidence.snapshotId)
+    || topologyEvidence.snapshotPath !== `${SNAPSHOT_DIR}/${topologyEvidence.snapshotId}.json`) {
+    throw new Error(`${label} inventory의 incheon-transit-station-info topologyAdmissionEvidence가 유효하지 않다`);
+  }
+  const topologySnapshot = {
+    ...JSON.parse(await readText(topologyEvidence.snapshotPath)),
+    snapshotId: topologyEvidence.snapshotId,
+  };
+  const timetableSnapshots = {};
+  const snapshotPaths = [topologyEvidence.snapshotPath];
+  for (const [lineNumber, sourceId] of [[1, INCHEON_TIMETABLE_SOURCE_IDS[0]], [2, INCHEON_TIMETABLE_SOURCE_IDS[1]]]) {
+    const evidence = entryOf(inventory, sourceId)?.scheduleAdmissionEvidence;
+    if (!isObject(evidence) || typeof evidence.snapshotId !== "string"
+      || !evidence.snapshotId.startsWith(`${sourceId}-`)
+      || !/^\d{8}$/u.test(evidence.snapshotId.slice(sourceId.length + 1))
+      || evidence.snapshotPath !== `${SNAPSHOT_DIR}/${evidence.snapshotId}.json`) {
+      throw new Error(`${label} inventory의 ${sourceId} scheduleAdmissionEvidence가 유효하지 않다`);
+    }
+    timetableSnapshots[lineNumber] = JSON.parse(await readText(evidence.snapshotPath));
+    snapshotPaths.push(evidence.snapshotPath);
+  }
+  const capturedAt = Math.max(...Object.values(timetableSnapshots).map((snapshot) => Date.parse(snapshot?.capturedAt)));
+  if (!Number.isFinite(capturedAt)) throw new Error(`${label} 시간표 snapshot의 capturedAt이 유효하지 않다`);
+  const now = new Date(capturedAt + 1);
+  const admission = admittedIncheonTimetableEvidence({ inventory, topologySnapshot, timetableSnapshots, now, requireFresh: false });
+
+  const lineIds = INCHEON_TIMETABLE_LINES.map(({ lineId }) => lineId);
+  const scope = topologySnapshot.scope.filter((station) => lineIds.includes(station.lineId));
+  const stations = new Map(scope.map((station) => [station.stationId, station.stationName]));
+  const emptyPack = {
+    id: "capital", version: "1", artifactKind: "production", schemaVersion: 1,
+    operators: [{ id: "incheon-transit" }], lines: lineIds.map((id) => ({ id })),
+    sourceInventory: [{ id: "incheon-transit-station-info" }],
+    stations: [...stations].map(([id, nameKo]) => ({ id, nameKo })),
+    stationLines: scope.map(({ stationId, lineId, stationCode, lineSequence }) => ({
+      stationId, lineId, stationCode, lineSequence, sourceId: "incheon-transit-station-info",
+    })),
+    serviceCalendars: [], serviceCalendarDates: [], transitRoutes: [], transitTrips: [], transitStopTimes: [],
+    transitFrequencies: [], transitFeedInfo: [], minimumTableRows: {},
+  };
+  const replayed = materializeIncheonTimetable({
+    baseFixture: { manifest: { activePack: null }, packs: [emptyPack] },
+    topologySnapshot, timetableSnapshots, inventory, now,
+  }).packs[0];
+  const rowsByTable = new Map(INCHEON_TIMETABLE_TABLES.map((table) => [table, new Map()]));
+  for (const table of INCHEON_TIMETABLE_TABLES) {
+    for (const row of replayed[table] ?? []) {
+      if (!INCHEON_TIMETABLE_SOURCE_IDS.includes(row?.sourceId)) continue;
+      const key = INCHEON_TIMETABLE_IDENTITY[table](row);
+      if (rowsByTable.get(table).has(key)) throw new Error(`${label} ${table}에 같은 신원의 행이 둘 이상이다`);
+      rowsByTable.get(table).set(key, row);
+    }
+  }
+  return { rowsByTable, snapshotPaths, admission };
+}
+
+/** base·head inventory와 snapshot 파일에서 인천 1·2호선 시간표 기대 행을 만든다. 읽지 못하면 error를 담아 돌려준다(실제로 바뀐 행이 있을 때만 위반). */
+async function loadIncheonTimetableFollow({ files, baseInventory, headInventory, baseSha }) {
+  try {
+    const base = await readIncheonTimetableSide({
+      inventory: baseInventory, readText: (relative) => files.readBase(baseSha, relative), label: "base",
+    });
+    const head = await readIncheonTimetableSide({
+      inventory: headInventory, readText: (relative) => files.readTree(relative), label: "head",
+    });
+    for (const path of base.snapshotPaths) {
+      const [baseText, treeText] = [await files.readBase(baseSha, path), await files.readTree(path)];
+      if (treeText !== baseText) throw new Error(`head의 snapshot 파일이 base와 다르다(${path})`);
+    }
+    return { base: base.rowsByTable, head: head.rowsByTable };
+  } catch (error) {
+    return { error: `인천 1·2호선 시간표 근거를 확인할 수 없다: ${message(error)}` };
+  }
+}
+
+function incheonTimetableFollowPackViolations({ base, head, follow }) {
+  const extract = (document) => {
+    const tables = new Map(INCHEON_TIMETABLE_TABLES.map((table) => [table, []]));
+    for (const pack of Array.isArray(document?.packs) ? document.packs : []) {
+      for (const table of INCHEON_TIMETABLE_TABLES) {
+        for (const row of Array.isArray(pack?.[table]) ? pack[table] : []) {
+          if (typeof row?.sourceId === "string" && INCHEON_TIMETABLE_SOURCE_IDS.includes(row.sourceId)) tables.get(table).push(row);
+        }
+      }
+    }
+    return tables;
+  };
+  const before = extract(base);
+  const after = extract(head);
+  const changedTables = INCHEON_TIMETABLE_TABLES.filter((table) => !sameJson(before.get(table), after.get(table)));
+  if (changedTables.length === 0) return [];
+  const context = follow?.incheonTimetable;
+  if (!isObject(context) || context.error !== undefined) {
+    return [context?.error ?? "인천 1·2호선 시간표 행이 바뀌었는데 근거 정보가 주어지지 않았다"];
+  }
+  const reasons = [];
+  for (const table of changedTables) {
+    const identity = INCHEON_TIMETABLE_IDENTITY[table];
+    const beforeKeys = before.get(table).map((row) => identity(row));
+    const afterKeys = after.get(table).map((row) => identity(row));
+    if (!sameJson(beforeKeys, afterKeys)) reasons.push(`${table}의 행 신원 목록이 base와 head에서 다르다(행 추가·삭제·순서 변경)`);
+  }
+  const completeBase = new Map(changedTables.map((table) => {
+    const rows = before.get(table);
+    const expected = context.base.get(table);
+    const keys = new Set(rows.map((row) => INCHEON_TIMETABLE_IDENTITY[table](row)));
+    return [table, keys.size === rows.length && rows.length === expected.size && [...keys].every((key) => expected.has(key))];
+  }));
+  for (const [side, rowsByTable, expectedByTable] of [["base", before, context.base], ["head", after, context.head]]) {
+    for (const table of changedTables) {
+      const rows = rowsByTable.get(table);
+      const expected = expectedByTable.get(table);
+      const seen = new Set();
+      for (const row of rows) {
+        const key = INCHEON_TIMETABLE_IDENTITY[table](row);
+        if (seen.has(key)) { reasons.push(`${side} ${table}에 같은 신원의 행이 둘 이상이다: ${key}`); continue; }
+        seen.add(key);
+        const twin = expected.get(key);
+        if (twin === undefined) { reasons.push(`${side} ${table}의 행(${key})이 ${side} snapshot에서 생산자 규칙으로 계산한 행에 없다`); continue; }
+        if (!sameJson(row, twin)) reasons.push(`${side} ${table}의 행(${key})이 ${side} snapshot에서 생산자 규칙으로 계산한 값과 다르다`);
+      }
+      if (side === "head" && completeBase.get(table)) {
+        const expectedRows = [...expected.values()];
+        if (rows.length !== expectedRows.length || !sameJson(rows, expectedRows)) {
+          reasons.push(`head ${table}의 시간표 행 목록이 head snapshot에서 생산자 규칙으로 계산한 목록과 다르다`);
+        }
+      }
+    }
+  }
+  return reasons;
+}
+
 /**
  * pack의 KRIC·서울·인천 접근성 증거 행이 따라가는 근거를 읽는다: head 입력 파일, head 원장 계보, head inventory 관측일, base 등록 인천 접근성 snapshot.
+ * 인천 1·2호선 시간표 행은 base·head inventory의 시간표 증거와 snapshot 파일에서 생산자로 다시 계산한 행에 결속한다.
  * 읽지 못해도 던지지 않는다. 근거가 필요한 행이 실제로 바뀌었을 때만 그 사유가 위반이 된다(바뀌지 않은 갱신은 이 근거를 보지 않는다).
  */
 async function loadFollowContext({ files, baseInventory, headInventory, baseSha }) {
@@ -538,6 +692,7 @@ async function loadFollowContext({ files, baseInventory, headInventory, baseSha 
   const incheonAccessibility = ledgerError !== null
     ? { error: `incheon-transit-accessibility 근거를 확인할 수 없다: ${message(ledgerError)}` }
     : await loadIncheonAccessibilityFollow({ files, baseInventory, headInventory, baseSha, ledger });
+  const incheonTimetable = await loadIncheonTimetableFollow({ files, baseInventory, headInventory, baseSha });
 
   try {
     // 근거가 되는 입력 파일과 원장은 이 갱신이 바꿀 수 없다. 경로 규칙이 먼저 막지만 이 함수 단독으로도 head가 base와 바이트로 같을 때만 믿는다.
@@ -572,11 +727,12 @@ async function loadFollowContext({ files, baseInventory, headInventory, baseSha 
       const date = entryOf(headInventory, id)?.observedDataUpdatedAt;
       if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(date)) observed.set(id, date);
     }
-    return { lineage, identities, observed, incheonAccessibility, scheduleProvenance };
+    return { lineage, identities, observed, incheonAccessibility, incheonTimetable, scheduleProvenance };
   } catch (error) {
     return {
       error: `KRIC·서울 증거 표식의 근거(입력 파일 ${SEOUL_INPUT_PATH}, 원장 계보, inventory 관측일)를 읽을 수 없다: ${message(error)}`,
       incheonAccessibility,
+      incheonTimetable,
     };
   }
 }
@@ -784,6 +940,13 @@ export function packContentViolations({ base, head, sources, follow = null }) {
         for (const reason of incheonAccessibilityFollowRowViolations({ x, y, table, follow })) problem(pathOf(parts), reason);
         return;
       }
+      // 인천 1·2호선 시간표 행은 pack 전체에서 snapshot 재계산 행과 대조한다(incheonTimetableFollowPackViolations). 여기서는 그 대조를 믿고 넘긴다.
+      if (parts.length === 5 && parts[0] === "$" && parts[1] === "packs" && /^\[\d+\]$/u.test(parts[2])
+        && INCHEON_TIMETABLE_TABLES.includes(parts[3])
+        && typeof x.sourceId === "string" && INCHEON_TIMETABLE_SOURCE_IDS.includes(x.sourceId)
+        && typeof y.sourceId === "string" && INCHEON_TIMETABLE_SOURCE_IDS.includes(y.sourceId)) {
+        return;
+      }
       if (SCHEDULE_PROVENANCE_TABLES.includes(table) && typeof x.sourceId === "string"
         && x.sourceId === follow?.scheduleProvenance?.sourceId) {
         if (sameJson(x, y)) return;
@@ -838,6 +1001,7 @@ export function packContentViolations({ base, head, sources, follow = null }) {
   };
 
   if (!isObject(base) || !isObject(head)) return ["pack이 객체가 아니다"];
+  for (const detail of incheonTimetableFollowPackViolations({ base, head, follow })) problem("인천 1·2호선 시간표", detail);
   walk(base, head, ["$"]);
   return problems;
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,6 +11,13 @@ const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "../..");
 const NOW = new Date("2026-12-30T00:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1_000;
+const ITX_ARTIFACT_ID = "itx-cheongchun-source-timetable-20261229000000000";
+const ITX_ARTIFACT = {
+  artifactKind: "itx-cheongchun-source-timetable",
+  artifactId: ITX_ARTIFACT_ID,
+  observedAt: "2026-12-29T00:00:00.000Z",
+  freshUntil: "2027-02-05T00:00:00+09:00",
+};
 
 function snapshot(sourceId, offsetDays) {
   return {
@@ -94,6 +102,96 @@ test("경고 대상이 없으면 status OK와 details none을 남긴다", async 
   assert.equal(evidence.alert.severity, "none");
   assert.match(githubOutput, /^status=OK$/mu);
   assert.match(githubOutput, /^details<<EOF_SOURCE_FRESHNESS_WARNINGS\n• none\nEOF_SOURCE_FRESHNESS_WARNINGS$/mu);
+});
+
+async function writeAdmittedItxRepo({ artifactSha256, approvalUrl } = {}) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "source-freshness-contract-"));
+  const artifactBytes = Buffer.from(`${JSON.stringify(ITX_ARTIFACT, null, 2)}\n`);
+  const actualSha256 = createHash("sha256").update(artifactBytes).digest("hex");
+  const admittedSha256 = artifactSha256 ?? actualSha256;
+  const artifactRelativePath = `tools/datapack/sources/${ITX_ARTIFACT_ID}.json`;
+  await mkdir(path.join(dir, "tools/datapack/sources"), { recursive: true });
+  await mkdir(path.join(dir, "tools/datapack/release"), { recursive: true });
+  await writeFile(path.join(dir, ...artifactRelativePath.split("/")), artifactBytes);
+  await writeFile(path.join(dir, "tools/datapack/itx-cheongchun-coverage-contract.json"), JSON.stringify({
+    sourceTimetableArtifact: {
+      status: "ADMITTED",
+      admissionEligible: true,
+      artifactId: ITX_ARTIFACT_ID,
+      artifactPath: artifactRelativePath,
+      sha256: admittedSha256,
+      freshUntil: ITX_ARTIFACT.freshUntil,
+      promotion: {
+        mode: "CURRENT_CANDIDATE_OWNER_APPROVED",
+        previousArtifactPath: "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json",
+        previousArtifactSha256: "a".repeat(64),
+        approvalUrl: approvalUrl ?? "https://github.com/AquilaXk/easysubway/issues/3059#issuecomment-8281967097",
+        approvedArtifactSha256: admittedSha256,
+      },
+    },
+  }));
+  await writeFile(path.join(dir, "tools/datapack/release/source-snapshots.json"), JSON.stringify([
+    snapshot("itx-cheongchun-source-timetable", -10),
+    snapshot("other-source", 40),
+  ]));
+  return dir;
+}
+
+async function runCliInRepo(dir, extraArgs) {
+  try {
+    await execFileAsync(process.execPath, [
+      path.join(root, "tools/datapack/check-source-freshness-warnings.mjs"),
+      "--ledger", "tools/datapack/release/source-snapshots.json",
+      "--output", "evidence.json",
+      "--now", NOW.toISOString(),
+      ...extraArgs,
+    ], { cwd: dir });
+    return { error: null };
+  } catch (error) {
+    return { error };
+  }
+}
+
+test("coverage contract가 승인한 ADMITTED ITX artifact를 합치면 만료된 원장 head 대신 artifact freshUntil로 판정한다", async () => {
+  const dir = await writeAdmittedItxRepo();
+  try {
+    const withoutContract = await runCliInRepo(dir, []);
+    assert.equal(withoutContract.error?.code, 1);
+    const oldEvidence = JSON.parse(await readFile(path.join(dir, "evidence.json"), "utf8"));
+    assert.equal(oldEvidence.alert.severity, "critical");
+    assert.equal(oldEvidence.sources.find(({ sourceId }) => sourceId === "itx-cheongchun-source-timetable").snapshotId,
+      "itx-cheongchun-source-timetable-20261220");
+
+    const withContract = await runCliInRepo(dir, ["--coverage-contract", "tools/datapack/itx-cheongchun-coverage-contract.json"]);
+    assert.equal(withContract.error, null);
+    const evidence = JSON.parse(await readFile(path.join(dir, "evidence.json"), "utf8"));
+    assert.equal(evidence.alert.status, "OK");
+    assert.equal(evidence.alert.severity, "none");
+    assert.deepEqual(evidence.summary, { total: 2, none: 2, notice: 0, warning: 0, critical: 0 });
+    const itx = evidence.sources.find(({ sourceId }) => sourceId === "itx-cheongchun-source-timetable");
+    assert.equal(itx.snapshotId, ITX_ARTIFACT_ID);
+    assert.equal(itx.freshnessExpiresAt, "2027-02-04T15:00:00.000Z");
+    assert.equal(itx.severity, "none");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("승인된 coverage contract artifact의 해시·승인 근거가 어긋나면 경고를 낮추지 않고 실패한다", async () => {
+  for (const [label, options, pattern] of [
+    ["artifact sha256 mismatch", { artifactSha256: "b".repeat(64) }, /SOURCE_FRESHNESS_WARNING_INVALID: admitted source artifact sha256/u],
+    ["approval identity invalid", { approvalUrl: "https://example.com/not-an-approval" }, /SOURCE_FRESHNESS_WARNING_INVALID: coverage contract sourceTimetableArtifact/u],
+  ]) {
+    const dir = await writeAdmittedItxRepo(options);
+    try {
+      const { error } = await runCliInRepo(dir, ["--coverage-contract", "tools/datapack/itx-cheongchun-coverage-contract.json"]);
+      assert.equal(error?.code, 1, label);
+      assert.match(String(error?.stderr), pattern, label);
+      await assert.rejects(() => readFile(path.join(dir, "evidence.json")), { code: "ENOENT" }, label);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
 });
 
 test("GitHub output payload는 줄바꿈과 특수문자를 JSON 문자열로 이스케이프한다", async () => {
