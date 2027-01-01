@@ -617,19 +617,10 @@ jobs:
             "${EASYSUBWAY_DATA_PACK_BASE_URL%/}/catalog/current.json" \
             --output "${seed_dir}/current.json"
           pack_url="$(
-            node -e '
-              const fs = require("node:fs");
-              const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-              const pack = manifest.packs.find((entry) => entry.id === "nationwide");
-              if (!pack) throw new Error("nationwide pack is missing");
-              const rawBase = process.env.EASYSUBWAY_DATA_PACK_BASE_URL;
-              const base = new URL(rawBase.endsWith("/") ? rawBase : `${rawBase}/`);
-              const resolved = new URL(pack.url, base);
-              if (resolved.origin !== base.origin) {
-                throw new Error("pack url origin must match EASYSUBWAY_DATA_PACK_BASE_URL");
-              }
-              process.stdout.write(resolved.toString());
-            ' "${seed_dir}/current.json"
+            node tools/datapack/inject-release-datapack-seed.mjs \
+              --print-pack-url \
+              --manifest "${seed_dir}/current.json" \
+              --base-url "${EASYSUBWAY_DATA_PACK_BASE_URL}"
           )"
           curl --fail --silent --show-error --location "${pack_url}" --output "${seed_dir}/nationwide.sqlite.gz"
           node tools/datapack/inject-release-datapack-seed.mjs \
@@ -1241,19 +1232,10 @@ jobs:
             "${EASYSUBWAY_DATA_PACK_BASE_URL%/}/catalog/current.json" \
             --output "${seed_dir}/current.json"
           pack_url="$(
-            node -e '
-              const fs = require("node:fs");
-              const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-              const pack = manifest.packs.find((entry) => entry.id === "nationwide");
-              if (!pack) throw new Error("nationwide pack is missing");
-              const rawBase = process.env.EASYSUBWAY_DATA_PACK_BASE_URL;
-              const base = new URL(rawBase.endsWith("/") ? rawBase : `${rawBase}/`);
-              const resolved = new URL(pack.url, base);
-              if (resolved.origin !== base.origin) {
-                throw new Error("pack url origin must match EASYSUBWAY_DATA_PACK_BASE_URL");
-              }
-              process.stdout.write(resolved.toString());
-            ' "${seed_dir}/current.json"
+            node tools/datapack/inject-release-datapack-seed.mjs \
+              --print-pack-url \
+              --manifest "${seed_dir}/current.json" \
+              --base-url "${EASYSUBWAY_DATA_PACK_BASE_URL}"
           )"
           curl --fail --silent --show-error --location "${pack_url}" --output "${seed_dir}/nationwide.sqlite.gz"
           node tools/datapack/inject-release-datapack-seed.mjs \

@@ -9,6 +9,7 @@ import { sha256 } from "../lib/hash.mjs";
 import {
   buildInjectedIndex,
   injectReleaseDatapackSeed,
+  resolveSeedPackUrl,
   selectSeedPack,
   verifySeedPackBytes,
 } from "./inject-release-datapack-seed.mjs";
@@ -224,5 +225,27 @@ test("릴리즈 시드 주입은 모바일 번들 팩 id와 index 시각 계약�
   assert.throws(
     () => selectSeedPack(capitalManifest),
     /activePack must be nationwide/,
+  );
+});
+
+test("시드 팩 URL은 기준 URL과 같은 origin일 때만 해석한다", async (t) => {
+  const fixture = await createFixture();
+  t.after(() => rm(fixture.directory, { recursive: true, force: true }));
+
+  const manifest = fixture.manifest;
+  const relativeUrl = manifest.packs[0].url;
+  assert.equal(
+    resolveSeedPackUrl(manifest, "https://data.example.test/base"),
+    `https://data.example.test/base/${relativeUrl}`,
+  );
+  assert.equal(
+    resolveSeedPackUrl(manifest, "https://data.example.test/base/"),
+    `https://data.example.test/base/${relativeUrl}`,
+  );
+  const foreign = structuredClone(manifest);
+  foreign.packs[0].url = "https://evil.example.test/nationwide.sqlite.gz";
+  assert.throws(
+    () => resolveSeedPackUrl(foreign, "https://data.example.test/base"),
+    /origin must match/,
   );
 });

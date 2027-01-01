@@ -65,6 +65,16 @@ export function selectSeedPack(manifest) {
   return pack;
 }
 
+export function resolveSeedPackUrl(manifest, baseUrl) {
+  const pack = selectSeedPack(manifest);
+  const base = new URL(baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+  const resolved = new URL(pack.url, base);
+  if (resolved.origin !== base.origin) {
+    throw new Error("pack url origin must match the data pack base url");
+  }
+  return resolved.toString();
+}
+
 export function verifySeedPackBytes(pack, packBytes) {
   const compressed = Buffer.isBuffer(packBytes) ? packBytes : Buffer.from(packBytes);
   if (compressed.length !== pack.sizeBytes) {
@@ -195,6 +205,8 @@ function parseArgs(argv) {
     packPath: null,
     indexPath: DEFAULT_INDEX_PATH,
     rootDir: DEFAULT_ROOT,
+    printPackUrl: false,
+    baseUrl: null,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -210,14 +222,24 @@ function parseArgs(argv) {
     } else if (arg === "--root") {
       options.rootDir = argv[index + 1];
       index += 1;
+    } else if (arg === "--print-pack-url") {
+      options.printPackUrl = true;
+    } else if (arg === "--base-url") {
+      options.baseUrl = argv[index + 1];
+      index += 1;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  if (!options.manifestPath || !options.packPath) {
-    throw new Error(
-      "usage: node tools/datapack/inject-release-datapack-seed.mjs --manifest <path> --pack <path> [--index <path>] [--root <dir>]",
-    );
+  const usage =
+    "usage: node tools/datapack/inject-release-datapack-seed.mjs --manifest <path> --pack <path> [--index <path>] [--root <dir>]\n" +
+    "       node tools/datapack/inject-release-datapack-seed.mjs --print-pack-url --manifest <path> --base-url <url>";
+  if (options.printPackUrl) {
+    if (!options.manifestPath || !options.baseUrl) {
+      throw new Error(usage);
+    }
+  } else if (!options.manifestPath || !options.packPath) {
+    throw new Error(usage);
   }
   return options;
 }
@@ -225,6 +247,11 @@ function parseArgs(argv) {
 if (isMainModule(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
+    if (options.printPackUrl) {
+      const manifest = JSON.parse(readFileSync(options.manifestPath, "utf8"));
+      process.stdout.write(resolveSeedPackUrl(manifest, options.baseUrl));
+      process.exit(0);
+    }
     const summary = injectReleaseDatapackSeed(options);
     process.stdout.write(`${JSON.stringify(summary)}\n`);
   } catch (error) {
