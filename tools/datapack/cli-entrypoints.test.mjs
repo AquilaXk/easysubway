@@ -39,6 +39,7 @@ const CLI_ENTRYPOINTS = [
   { script: "fetch-kasi-public-holiday-calendar", args: REJECTED_FLAG, stderr: /usage: --year YYYY --months M,M --output-directory/ },
   { script: "import-car-door-hints", args: REJECTED_FLAG, stderr: /--roster is required/ },
   { script: "import-transfer-baseline", args: REJECTED_FLAG, stderr: /--roster is required/ },
+  { script: "inject-release-datapack-seed", args: REJECTED_FLAG, stderr: /Unknown argument: --bogus-arg/ },
   { script: "prepare-retained-gwangju-contract", args: REJECTED_FLAG, stderr: /usage: --input <absolute\.json> --output <new-absolute\.json>/ },
   { script: "probe-korail-facility-workbook", args: REJECTED_FLAG, stderr: /usage: probe-korail-facility-workbook\.mjs --output/ },
   { script: "publish-incheon-accessibility-raw", args: REJECTED_FLAG, stderr: GENERIC_INVALID_ARGUMENTS },
