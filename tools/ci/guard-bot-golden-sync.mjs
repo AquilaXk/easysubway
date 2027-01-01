@@ -81,7 +81,7 @@ export const GOLDEN_RULES = Object.freeze([
   }),
 ]);
 
-// 11개 봇 데이터 워크플로가 쓰는 정확한 데이터·골든 출력 경로 정본(단일 소유 계약 재사용).
+// 봇 데이터 워크플로가 쓰는 정확한 데이터·골든 출력 경로와 GitOps 런타임 갱신 출력 경로 정본.
 const ALLOWED_BOT_EXACT_PATHS = new Set([
   ...SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS,
   ...SOURCE_REVERIFICATION_SCHEDULE_PROVENANCE_OUTPUTS,
@@ -97,6 +97,8 @@ const ALLOWED_BOT_EXACT_PATHS = new Set([
   "tools/datapack/release/current-seoul-measured-transfer-metrics.json",
   "tools/datapack/release/current-transfer-topology-metrics.json",
   "tools/datapack/release/current-capital-transfer-topology-applicability.json",
+  "infra/gitops/base/journey-runtime-configmap.yaml",
+  "infra/gitops/base/kustomization.yaml",
 ]);
 
 const ALLOWED_BOT_PATH_PATTERNS = Object.freeze([

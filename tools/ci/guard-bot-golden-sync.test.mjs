@@ -177,6 +177,8 @@ test("isAllowedBotDataPath allows only data/golden outputs and rejects code, wor
     "tools/route-map/route-map-defs/seoul-alignment-fixture.json",
     "release/product-gates/production-datapack-scope.json",
     "release/product-gates/route-edge-evaluation-policy.json",
+    "infra/gitops/base/journey-runtime-configmap.yaml",
+    "infra/gitops/base/kustomization.yaml",
   ];
   for (const relativePath of allowed) {
     assert.equal(isAllowedBotDataPath(relativePath), true, `expected allowed: ${relativePath}`);
@@ -195,6 +197,8 @@ test("isAllowedBotDataPath allows only data/golden outputs and rejects code, wor
     "tools/datapack/sources/script.mjs",
     "apps/mobile/lib/main.dart",
     "backend/build.gradle",
+    "infra/gitops/base/deployment.yaml",
+    "infra/gitops/overlays/secret.yaml",
     "/etc/passwd",
     "",
   ];
