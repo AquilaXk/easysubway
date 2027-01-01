@@ -34,9 +34,9 @@ test('tracked tests and policy are self-contained reviewed inventory evidence', 
   const testSource = readFileSync(new URL('./backend-spotbugs-gate.test.mjs', import.meta.url), 'utf8');
   const gateSource = readFileSync(new URL('./backend-spotbugs-gate.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(testSource, new RegExp(['easysubway', 'backend', '35', '31323747558'].join('-')));
-  assert.match(gateSource, /classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6'/);
+  assert.match(gateSource, /classpathDigest: '16e48d898a47c8bba8ad2e457b6204e7722022c888d0288bce45e306d12c5753'/);
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
-  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '56b9e92ecac42dc2beb3cae827b0072db59cc9e43aee300895d5a1a6cc291006');
+  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '68c86ac1525008d3ac194aaf3a00ce7477f762a7267920442662d9fe540c29b5');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   assert.equal(tracked.findings[0].identity, '5994a5bb6b4c75a7ae92a4c62d5cb7d3b831c38f264e93c2699ed4e94ed2219e');
   assert.equal(tracked.findings.at(-1).identity, '33589339d5de1740438fbf4e4cd8c74505c776de053b876f93ffe140078bfae4');
@@ -79,7 +79,7 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.equal(tracked.toolchain.spotbugsEngine.classpath.length, 26);
   assert.equal(tracked.findings.length, 195);
   assert.equal(validatePolicy(tracked, { today: '2026-08-10' }), true);
-  assert.equal(digest(JSON.stringify(tracked.toolchain.spotbugsEngine.classpath)), '0578fc5f5fa326eb3a98a11fa0fd9c5948c4a7fb21e10672c56b1970d1b0afe4');
+  assert.equal(digest(JSON.stringify(tracked.toolchain.spotbugsEngine.classpath)), '7ecaacd74d98e8d98de4ff199cc5d9b59d4f1a80508e2627e37f64d23596d061');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   const report = tracked.findings.filter(({ sourcePath }) => sourcePath.includes('/report/'));
   assert.equal(report.length, 28);

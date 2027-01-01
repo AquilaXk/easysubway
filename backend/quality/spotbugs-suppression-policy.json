@@ -133,9 +133,9 @@
           "sha256": "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281"
         },
         {
-          "component": "org.slf4j:slf4j-api:2.0.18",
-          "artifact": "slf4j-api-2.0.18.jar",
-          "sha256": "44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55"
+          "component": "org.slf4j:slf4j-api:2.0.20",
+          "artifact": "slf4j-api-2.0.20.jar",
+          "sha256": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439"
         },
         {
           "component": "org.slf4j:slf4j-simple:2.0.17",
