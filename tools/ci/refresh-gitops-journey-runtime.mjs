@@ -3,7 +3,7 @@
 // GitOps 매니페스트에 자동 반영한다. Flux가 관리하는 backend-env Secret의 baked startup descriptor는 정적이라
 // 발행마다 수동으로 sops를 갱신해야 했고, 갱신을 잊으면 파드 재시작 뒤 만료된 번들로 degraded가 됐다.
 // 지금은 공개 값(디스크립터·해시·이미지 다이제스트·배포 리비전)만 평문 ConfigMap(journey-runtime)으로 두고
-// Deployment가 configMapKeyRef로 덮어쓴다. Secret에는 자격증명만 남는다.
+// Deployment가 envFrom configMapRef로 뒤에서 덮어쓴다. Secret에는 자격증명만 남는다.
 //
 // 입력은 Home Server Deploy run이 올리는 homeserver-journey-runtime-public artifact다. 토큰은 담지 않는다.
 // 검증은 fail-closed다: 디스크립터 sha256·릴리스 튜플·활성화 요청 식별자·신선도 창이 하나라도 어긋나면 쓰지 않고 실패한다.
@@ -39,6 +39,7 @@ const HTTPS_URL = /^https:\/\/[^\s]+$/u;
 const MAX_DESCRIPTOR_BYTES = 1024 * 1024;
 const RUNTIME_HASH_ANNOTATION = /(\n          easysubway\.io\/journey-runtime-sha256: )"[a-f0-9]{64}"/u;
 const BACKEND_IMAGE_DIGEST_LINE = /(  - name: __BACKEND_IMAGE__\n    newName: ghcr\.io\/aquilaxk\/easysubway-backend\n    digest: )sha256:[a-f0-9]{64}/u;
+const RUNTIME_ENV_FROM_PATCH = /- op: add\n\s+path: \/spec\/template\/spec\/containers\/0\/envFrom\/-\n\s+value:\n\s+configMapRef:\n\s+name: journey-runtime/u;
 
 function fail(code, detail = "") {
   throw new Error(detail ? `${code}: ${detail}` : code);
@@ -233,15 +234,16 @@ export function updateKustomization(text, { backendImageDigest, runtimeHash }) {
   if (digestMatches.length !== 1) fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", "expected exactly one backend image digest pin");
   const hashMatches = text.match(new RegExp(RUNTIME_HASH_ANNOTATION.source, "gu")) ?? [];
   if (hashMatches.length !== 1) fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", "expected exactly one journey runtime hash annotation");
-  for (const name of RUNTIME_KEYS) {
-    if (!text.includes(`key: ${name}`)) fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", `missing configMapKeyRef for ${name}`);
+  const envFromMatches = text.match(new RegExp(RUNTIME_ENV_FROM_PATCH.source, "gu")) ?? [];
+  if (envFromMatches.length !== 1) {
+    fail("GITOPS_KUSTOMIZATION_SHAPE_INVALID", "expected exactly one journey-runtime envFrom configMapRef patch");
   }
   return text
     .replace(BACKEND_IMAGE_DIGEST_LINE, `$1${backendImageDigest}`)
     .replace(RUNTIME_HASH_ANNOTATION, `$1"${runtimeHash}"`);
 }
 
-/** 검증된 런타임 값으로 GitOps ConfigMap과 kustomization(이미지 digest·롤아웃 해시·env 패치)을 갱신한다. */
+/** 검증된 런타임 값으로 GitOps ConfigMap과 kustomization(이미지 digest·롤아웃 해시·envFrom 패치)을 갱신한다. */
 export async function writeGitopsRuntime({ repoRoot, runtime, now = new Date() } = {}) {
   const root = path.resolve(repoRoot ?? ".");
   const validated = validateRuntimePublic({ runtime, now });

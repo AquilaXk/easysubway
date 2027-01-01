@@ -151,7 +151,7 @@ test("scanGitopsTreeHygiene rejects unencrypted tracked Secret YAML, remote kust
   }
 });
 
-test("backend Deployment는 공개 journey-runtime ConfigMap의 런타임 키를 configMapKeyRef로 덮어쓰고 해시 주석으로 롤링한다", () => {
+test("backend Deployment는 backend-env 뒤에 journey-runtime ConfigMap envFrom을 두어 공개 런타임 키를 덮어쓰고 해시 주석으로 롤링한다", () => {
   const singleRendered = renderKustomize("infra/gitops/overlays/single-node", { repoRoot });
   const docs = splitYamlDocuments(singleRendered);
   const backend = docs.find((doc) => /^kind: Deployment$/m.test(doc) && /^  name: backend$/m.test(doc));
@@ -160,16 +160,16 @@ test("backend Deployment는 공개 journey-runtime ConfigMap의 런타임 키를
   assert.ok(configMap, "single-node overlay must render ConfigMap/journey-runtime");
   const keys = [...configMap.matchAll(/^  (EASYSUBWAY_JOURNEY_V3_[A-Z0-9_]+): /gmu)].map((match) => match[1]);
   assert.equal(keys.length, 11);
+  assert.match(
+    backend,
+    /envFrom:\n\s+- secretRef:\n\s+name: backend-env\n\s+- configMapRef:\n\s+name: journey-runtime/u,
+    "backend must source journey-runtime from envFrom after backend-env so it overrides equal keys",
+  );
   for (const key of keys) {
-    assert.match(
-      backend,
-      new RegExp(`- name: ${key}\\n\\s+valueFrom:\\n\\s+configMapKeyRef:\\n\\s+key: ${key}\\n\\s+name: journey-runtime`, "u"),
-      `backend must override ${key} from ConfigMap/journey-runtime`,
-    );
+    assert.doesNotMatch(backend, new RegExp(`- name: ${key}\\n`, "u"), `backend must not pin ${key} as an explicit env override`);
   }
+  assert.doesNotMatch(backend, /configMapKeyRef:/u);
   assert.match(backend, /easysubway\.io\/journey-runtime-sha256: [a-f0-9]{64}/u);
-  assert.match(backend, /envFrom:\n\s+- secretRef:\n\s+name: backend-env/u);
-  assert.doesNotMatch(backend, /envFrom:\n\s+- configMapRef:/u);
 });
 
 test("Platform CI and justfile wire the GitOps manifest validation guard", () => {
