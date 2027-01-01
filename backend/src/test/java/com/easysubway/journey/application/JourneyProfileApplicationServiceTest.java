@@ -46,6 +46,27 @@ class JourneyProfileApplicationServiceTest {
 	}
 
 	@Test
+	void bindsLastConnectionSnapshotFreshnessToTheEndOfTheSelectedServiceDay() {
+		var reference = new AtomicReference<Instant>();
+		var lastConnection = new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 9, 1));
+		var service = new JourneyProfileApplicationService(
+			(query, freshnessReference, measurement) -> {
+				reference.set(freshnessReference);
+				return snapshot(NOW.plusSeconds(72_000));
+			},
+			raptor((query, snapshot, realtime, limits) -> planned(query,
+				new JourneyProfileRaptorPort.LastConnectionPlan(lastConnection,
+					new JourneyProfileRaptorPort.ReversePlan.Found(List.of(itinerary(NOW.plusSeconds(600)))),
+					NOW.plusSeconds(600)))),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+
+		var result = service.execute(query(lastConnection), policy());
+
+		assertThat(result).isInstanceOf(JourneyProfileExecutionResult.Success.class);
+		assertThat(reference.get()).isEqualTo(Instant.parse("2026-09-01T18:00:00Z"));
+	}
+
+	@Test
 	void rejectsOversizedWindowsBeforeSnapshotAcquisitionAndAcceptsTheExactPolicyBoundary() {
 		var snapshotCalls = new AtomicInteger();
 		var service = new JourneyProfileApplicationService((query, reference, measurement) -> {
@@ -136,7 +157,7 @@ class JourneyProfileApplicationServiceTest {
 			var requested = query(terminal.temporalQuery());
 			var counts = snapshot(requested);
 			var service = new JourneyProfileApplicationService(
-				(query, freshnessReference, measurement) -> snapshot(NOW.plusSeconds(1_800)),
+				(query, freshnessReference, measurement) -> snapshot(NOW.plusSeconds(72_000)),
 				raptor((query, snapshot, realtime, limits) -> new JourneyProfileRaptorPort.PlanningResult.Planned(
 					terminal.plan(), counts, planningMetrics())),
 				Clock.fixed(NOW, ZoneOffset.UTC));
@@ -152,7 +173,7 @@ class JourneyProfileApplicationServiceTest {
 
 	@Test
 	void rejectsLastConnectionWhenVerifiedTerminalHorizonExpiresTheSnapshotEvenWithoutOdJourney() {
-		Instant validUntil = Instant.parse("2026-09-01T01:00:00Z");
+		Instant validUntil = Instant.parse("2026-09-01T18:00:01Z");
 		var lastConnection = new JourneyRaptorQuery.LastConnection(LocalDate.of(2026, 9, 1));
 		var service = new JourneyProfileApplicationService(
 			(query, freshnessReference, measurement) -> snapshot(validUntil),

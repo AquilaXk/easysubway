@@ -332,7 +332,7 @@ public final class JourneyProfileApplicationService {
 		return switch (temporalQuery) {
 			case JourneyRaptorQuery.DepartBetween range -> range.latestReadyAt();
 			case JourneyRaptorQuery.ArriveBy arriveBy -> arriveBy.arrivalDeadline();
-			case JourneyRaptorQuery.LastConnection lastConnection -> lastConnection.serviceDate()
+			case JourneyRaptorQuery.LastConnection lastConnection -> lastConnection.serviceDate().plusDays(1)
 				.atTime(LocalTime.parse(ServiceDayResolver.CUTOFF_LOCAL_TIME)).atZone(ServiceDayResolver.ZONE).toInstant();
 			case JourneyRaptorQuery.DepartAt ignored -> throw new IllegalArgumentException(
 				"profile execution requires a temporal profile query");
