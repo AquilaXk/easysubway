@@ -140,9 +140,9 @@ test("checkThirdPartyNotices fails closed on missing license text, stale icon, m
     () =>
       checkThirdPartyNotices({
         root,
-        noticesText: noticesText.replace("org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0", ""),
+        noticesText: noticesText.replace("org.egovframe.rte:egovframe-rte-ptl-mvc:5.1.0", ""),
       }),
-    /eGovFrame artifact missing from THIRD_PARTY_NOTICES\.md: org\.egovframe\.rte:egovframe-rte-ptl-mvc:5\.0\.0/,
+    /eGovFrame artifact missing from THIRD_PARTY_NOTICES\.md: org\.egovframe\.rte:egovframe-rte-ptl-mvc:5\.1\.0/,
   );
   assert.throws(
     () =>
@@ -158,10 +158,10 @@ test("checkThirdPartyNotices fails closed on missing license text, stale icon, m
         root,
         noticesText,
         egovframeMirrorManifestText: egovframeMirrorManifestText.replaceAll(
-          '"org.egovframe.rte:egovframe-rte-ptl-mvc:5.0.0"',
-          '"org.egovframe.rte:egovframe-rte-new-module:5.0.0"',
+          '"org.egovframe.rte:egovframe-rte-ptl-mvc:5.1.0"',
+          '"org.egovframe.rte:egovframe-rte-new-module:5.1.0"',
         ),
       }),
-    /eGovFrame artifact missing from THIRD_PARTY_NOTICES\.md: org\.egovframe\.rte:egovframe-rte-new-module:5\.0\.0/,
+    /eGovFrame artifact missing from THIRD_PARTY_NOTICES\.md: org\.egovframe\.rte:egovframe-rte-new-module:5\.1\.0/,
   );
 });
