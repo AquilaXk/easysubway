@@ -77,6 +77,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/next_train_widget_info" />
         </receiver>
+        <!-- 위젯 새로고침 버튼의 PendingIntent는 생성 앱 UID로 broadcast되므로
+             BIND_APPWIDGET 권한이 걸린 provider 대신 앱 내부 전용 receiver로 보낸다. -->
+        <receiver
+            android:name=".NextTrainWidgetRefreshReceiver"
+            android:exported="false" />
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />

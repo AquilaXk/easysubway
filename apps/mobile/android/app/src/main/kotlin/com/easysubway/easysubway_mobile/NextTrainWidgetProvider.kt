@@ -28,6 +28,24 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
             NextTrainWidgetIntentFactory.MANUAL_REFRESH_UNIQUE_WORK_NAME
         internal const val REFRESH_DART_TASK_NAME =
             NextTrainWidgetIntentFactory.REFRESH_DART_TASK_NAME
+
+        internal fun enqueueManualRefresh(context: Context) {
+            val inputData = Data.Builder()
+                .putString(BackgroundWorker.DART_TASK_KEY, REFRESH_DART_TASK_NAME)
+                .build()
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
+                .build()
+            val request = OneTimeWorkRequest.Builder(BackgroundWorker::class.java)
+                .setInputData(inputData)
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                MANUAL_REFRESH_UNIQUE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -40,24 +58,6 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
             enqueueManualRefresh(context)
         }
         super.onReceive(context, intent)
-    }
-
-    private fun enqueueManualRefresh(context: Context) {
-        val inputData = Data.Builder()
-            .putString(BackgroundWorker.DART_TASK_KEY, REFRESH_DART_TASK_NAME)
-            .build()
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
-            .build()
-        val request = OneTimeWorkRequest.Builder(BackgroundWorker::class.java)
-            .setInputData(inputData)
-            .setConstraints(constraints)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            MANUAL_REFRESH_UNIQUE_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            request,
-        )
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -160,7 +160,7 @@ class NextTrainWidgetProvider : HomeWidgetProvider() {
                 }
                 PendingIntent.getActivity(context, widgetId, configIntent, pendingIntentFlags)
             }
-            val refreshIntent = Intent(context, NextTrainWidgetProvider::class.java).apply {
+            val refreshIntent = Intent(context, NextTrainWidgetRefreshReceiver::class.java).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(widgetId))
                 putExtra(EXTRA_MANUAL_REFRESH, true)

@@ -307,6 +307,17 @@ void main() {
           'workManager.cancelUniqueWork(MANUAL_REFRESH_UNIQUE_WORK_NAME)',
         ),
       );
+      expect(
+        providerSource,
+        contains('Intent(context, NextTrainWidgetRefreshReceiver::class.java)'),
+      );
+      final refreshReceiverSource = _read(
+        '$kotlinBase/NextTrainWidgetRefreshReceiver.kt',
+      );
+      expect(
+        refreshReceiverSource,
+        contains('NextTrainWidgetProvider.enqueueManualRefresh(context)'),
+      );
     });
 
     test('Dart periodic 등록은 30분·update·network notRequired 계약을 유지한다', () {
@@ -411,6 +422,18 @@ void main() {
         expect(
           provider.group(0),
           contains('android:resource="@xml/next_train_widget_info"'),
+        );
+
+        final refreshReceiver = RegExp(
+          r'<receiver\s+android:name="\.NextTrainWidgetRefreshReceiver"[\s\S]*?/>',
+        ).firstMatch(manifest);
+        expect(refreshReceiver, isNotNull);
+        expect(refreshReceiver!.group(0), contains('android:exported="false"'));
+        expect(
+          refreshReceiver.group(0),
+          isNot(contains('android:permission=')),
+          reason:
+              '위젯 새로고침 PendingIntent는 앱 UID로 전송되므로 BIND_APPWIDGET 권한 receiver면 차단된다.',
         );
 
         final info = _read(
