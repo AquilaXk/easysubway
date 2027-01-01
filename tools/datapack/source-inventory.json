@@ -8090,7 +8090,7 @@
       "requiredForProductionPack": true,
       "updateFrequency": "irregular-on-change",
       "observedDataUpdatedAt": "2026-06-21",
-      "retrievedAt": "2026-12-29",
+      "retrievedAt": "2027-01-01",
       "license": {
         "type": "KOGL-1",
         "name": "공공누리 1유형",
@@ -8135,7 +8135,7 @@
         "issue": 1397,
         "candidateId": "seoulmetro-station-line-info",
         "sourceId": "seoulmetro-station-line-info",
-        "snapshotId": "seoulmetro-station-line-info-revalidated-20261229",
+        "snapshotId": "seoulmetro-station-line-info-revalidated-20270101",
         "decision": "APPROVED",
         "approvedBy": "aquilaXk10",
         "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -8159,9 +8159,9 @@
           "productionUseAllowed": false
         },
         "productionUseNoteKo": "capital 팩 production inventory 소비 대상으로 승격한다.",
-        "revalidationEvidenceSha256": "f110e5abe78369f5ca449585fe9335c3ee72c003d66cc9da2d9d0b199a2636fa",
+        "revalidationEvidenceSha256": "1bad39b313fadcd04bd97f98c42c86cea0f5490f9f8c67107e624b7dd2dc75b0",
         "revalidationResponseSha256": "99248eeb6d1296db6454d3e62f4c8249d823998e0f49b77337546e19f02db756",
-        "revalidatedAt": "2026-12-29T20:19:43.202Z",
+        "revalidatedAt": "2027-01-01T07:30:04.419Z",
         "rawObjectUri": "oci://easysubway-datapacks/source-raw/seoulmetro-station-line-info/20260813/6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b.json"
       }
     },
