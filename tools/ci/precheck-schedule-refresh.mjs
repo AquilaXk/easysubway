@@ -16,10 +16,12 @@ export const GUARD_TESTS = Object.freeze([
   "tools/ci/scheduled-automation-health.test.mjs",
   "tools/ci/retained-gwangju-timetable-refresh-workflow.test.mjs",
   "tools/ci/seoul-current-accessibility-refresh-workflow.test.mjs",
+  "tools/ci/refresh-workflow-pull-request-lifecycle.test.mjs",
   "tools/datapack/fetch-kasi-public-holiday-calendar.test.mjs",
   "tools/datapack/run-retained-gwangju-timetable-refresh.test.mjs",
   "tools/datapack/prepare-retained-gwangju-contract.test.mjs",
   "tools/datapack/run-source-reverification.test.mjs",
+  "tools/datapack/run-source-reverification-steps.test.mjs",
   "tools/datapack/lib/native-http-fetch.test.mjs",
 ]);
 

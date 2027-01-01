@@ -59,7 +59,10 @@ const fakeLib = {
     return { schemaVersion: 1, artifactKind: "kric-current-station-line-file-receipt", sourceId: "kric-current-station-line-file", capturedAt: NOW.toISOString(), rawFile: path.basename(outputFile), byteLength: 4, sha256: "c".repeat(64), credentialRedacted: true };
   },
   buildKricCurrentStationLineObservation: async () => ({ artifactKind: "kric-current-station-line-observation" }),
-  collectKasiHolidayCalendarWindowFiles: async ({ outputDirectory }) => { await mkdir(outputDirectory); },
+  collectKasiHolidayCalendarWindowWithRetainedFallback: async ({ outputDirectory }) => {
+    await mkdir(outputDirectory);
+    return { holidayCalendarSource: "live", manifest: { schemaVersion: 1, sourceId: "kasi-public-holiday-calendar", months: [] } };
+  },
 };
 
 // 대구 verify 단계가 읽는 "등록 출력"을 수집 snapshot에서 만든다: 원장 head 행과 그 snapshot 파일(등록기는 downloadProvenance 없이 같은 원천·시각·원본·내용으로 다시 만든다, 수집→등록 일치는 daegu-chain 테스트가 실제 등록기로 고정한다).
@@ -97,6 +100,7 @@ async function record(recipeId, { shared = new Map(), env = { DATA_GO_KR_SERVICE
   const ctx = {
     recipeId, repositoryRoot: root, operationDir, env, shared, lib: fakeLib, now: () => NOW,
     execute: async (script, args, { env: extra = {} } = {}) => { calls.push({ script, args, env: extra }); await FAKE_EFFECTS[script]?.(args); return { stdout: "" }; },
+    degrade: (entry) => { throw new Error(`unexpected degraded entry: ${entry?.code}`); },
     head: async () => HEAD, originMain: async () => MAIN,
     readJson: recipeId === "daegu-sources"
       ? daeguRegistrationOverlay(operationDir, { mutate: mutateRegistered, mutateExitLedger })
