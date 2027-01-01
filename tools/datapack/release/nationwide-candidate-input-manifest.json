@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20270101-seq255",
-  "candidateBuildSpecSha256": "fa86f288a711c9075df99d4b919337ac797e2ced25450cd5dbcac71fefd7d5fd",
-  "preparationSha256": "4af727009222ff63d59760617b69eb80e9b598fc3160bd1dcf32fc8c27b09454",
-  "fanInSha256": "c1edb3e6396270d328262ae610237fe9436be18746d00c4ed7c5ddb5d7aa07a1",
+  "candidateId": "nationwide-candidate-20270101-seq256",
+  "candidateBuildSpecSha256": "71f3b94b22d88118dca309af4b972964267393b40a0281ab9b115adb0f917df4",
+  "preparationSha256": "00f5623dbb22f365438f2c27419612cb5b1a823dfe517dd5e21bf006c7b5430b",
+  "fanInSha256": "dc4928e5f41a6136cf9e4cf2ded278dc1d5136a307cc04eacf96b7672936b57e",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "c1edb3e6396270d328262ae610237fe9436be18746d00c4ed7c5ddb5d7aa07a1",
+      "sha256": "dc4928e5f41a6136cf9e4cf2ded278dc1d5136a307cc04eacf96b7672936b57e",
       "byteSize": 36816
     },
     {
@@ -64,7 +64,7 @@
     },
     {
       "path": "tools/datapack/release/current-transfer-topology-metrics.json",
-      "sha256": "6ab38877389e2b2023f65be433b6686fde849b6f0b55befc2aa9d3f2025fd270",
+      "sha256": "4cfeb8c6f7f87a5ed880875c07f6aa09c5537bfc125bf01a12e896046acd9ba5",
       "byteSize": 86578
     },
     {
@@ -74,7 +74,7 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "1476656f9657fdcf70f1a5b941eabce4c1ecc09bd9fca60e8338a6ab31c38d19",
+      "sha256": "d849224e93e5214533a4ebaed8730db30fcb3c6260bb13fce6ed3d13748d0540",
       "byteSize": 11077534
     },
     {
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "84e2dbbb5f041a7386dc160550da977f379396d83f27331a536bd0ed88bb1356",
+      "sha256": "1b57f2ab282d7ac930bd7b8cea3388d8d5675bc44a39669d04535635feed2624",
       "byteSize": 437772
     },
     {

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20270101-seq255",
-  "publishedAt": "2027-01-01T01:57:50.267Z",
-  "releaseSequence": 255,
-  "builderGitSha": "94b7bac302cde5d0f96fb2b273d5f50210f7e416",
+  "candidateId": "nationwide-candidate-20270101-seq256",
+  "publishedAt": "2027-01-01T02:02:54.364Z",
+  "releaseSequence": 256,
+  "builderGitSha": "7e3d2f720c4015c400e246ad0b7285d7a89c78e1",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
   "fixtureSha256": "6d411e46501d95d2f3b0f319e6a227ea4f7ad5b1c41581fbfc4f8a54519147a9",
@@ -663,8 +663,8 @@
       ]
     }
   ],
-  "sourceSnapshotSetHash": "86798ec85b212ef8bf8c59ea309aba583f90e59f098f16724ecf315deedf3cc5",
-  "sourceInventorySha256": "87d54704a44d8414e2598cc2a4747da7b292152190ae714c6c2bb7b713de7c2f",
+  "sourceSnapshotSetHash": "07d3631c070ecdab6546f1eeea5a58cf7611ae8c9b886f243ca0362515488bbb",
+  "sourceInventorySha256": "0d4670603481ab89f41fb5a02a413e1caa420a295d02d2bf7c298ed3f44c8733",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "84e2dbbb5f041a7386dc160550da977f379396d83f27331a536bd0ed88bb1356"
+      "sha256": "1b57f2ab282d7ac930bd7b8cea3388d8d5675bc44a39669d04535635feed2624"
     }
   },
   "officialOdFareEvidence": {

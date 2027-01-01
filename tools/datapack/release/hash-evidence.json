@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "94b7bac302cde5d0f96fb2b273d5f50210f7e416",
+  "builderGitSha": "7e3d2f720c4015c400e246ad0b7285d7a89c78e1",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -31,10 +31,10 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "86798ec85b212ef8bf8c59ea309aba583f90e59f098f16724ecf315deedf3cc5"
+    "value": "07d3631c070ecdab6546f1eeea5a58cf7611ae8c9b886f243ca0362515488bbb"
   },
   "sourceInventorySha256": {
-    "value": "87d54704a44d8414e2598cc2a4747da7b292152190ae714c6c2bb7b713de7c2f"
+    "value": "0d4670603481ab89f41fb5a02a413e1caa420a295d02d2bf7c298ed3f44c8733"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20270101-seq255"
+      "value": "nationwide-candidate-20270101-seq256"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20270101-seq255"
+      "value": "release-request-nationwide-candidate-20270101-seq256"
     }
   },
   "perSourceEvidence": [
@@ -70,7 +70,7 @@
       "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
       "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
       "adminReviewRecordHash": "f1636fbd2b36b2687fc8d728290158ca934461276936036606bc03a3156d594e",
-      "perSourceSnapshotSetHash": "3a719ecdcfd40bfaa7dcec86a22d13a9acbcf21421aa8620e9e06f01cbeb7413"
+      "perSourceSnapshotSetHash": "8540c13d8fe38abb4494c21d0d8134b3c9e1a4c1abea12f5128ab5661b934fd7"
     },
     {
       "sourceId": "incheon-transit-accessibility",
