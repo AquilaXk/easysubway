@@ -7,7 +7,7 @@ import { readRetainedGwangjuTimetableRefreshDecision } from "../ci/decide-retain
 import { buildKricNationwideTimetableObservation } from "./build-kric-nationwide-timetable-observation.mjs";
 import { collectKricNationwideTimetableFile } from "./collect-kric-nationwide-timetable-file.mjs";
 import { loadCurrentMolitGwangjuStationMappings } from "./current-molit-observation.mjs";
-import { collectKasiHolidayCalendarWindowFiles } from "./fetch-kasi-public-holiday-calendar.mjs";
+import { collectKasiHolidayCalendarWindowWithRetainedFallback } from "./fetch-kasi-public-holiday-calendar.mjs";
 import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { retainedGwangjuConfirmationWindowDates, retainedRoutePolicy, runRetainedGwangjuContractPreparation } from "./prepare-retained-gwangju-contract.mjs";
@@ -62,11 +62,17 @@ export async function runRetainedGwangjuTimetableRefresh({
     retainedContract: path.join(operation, "retained-contract.json"),
     publicationReceipt: path.join(operation, "publication-receipt.json"),
     registrationInput: path.join(operation, "registration-input.json"),
+    degraded: path.join(operation, "degraded.json"),
   };
   const context = { root, operation, boundaries, env, clock, preflight, serviceKey, paths };
   let collected = null;
   if (phase !== "publish") collected = await collectPhase({ ...context, trigger, admittedContractSha256 });
-  if (phase === "collect") return { state: "COLLECTED", sourceId: SOURCE_ID, operationRoot: operation, freshnessExpiresAt: collected.freshnessExpiresAt };
+  if (phase === "collect") {
+    return {
+      state: "COLLECTED", sourceId: SOURCE_ID, operationRoot: operation, freshnessExpiresAt: collected.freshnessExpiresAt,
+      ...(collected.degradation ? { holidayCalendarFallback: collected.degradation } : {}),
+    };
+  }
   return publishPhase({ ...context, collected });
 }
 
@@ -76,7 +82,8 @@ async function collectPhase({ root, operation, boundaries, clock, preflight, ser
   await fsMkdir(operation, { mode: 0o700 });
   const collectKric = boundaries.collectKric ?? collectKricNationwideTimetableFile;
   const buildObservation = boundaries.buildObservation ?? buildKricNationwideTimetableObservation;
-  const collectKasi = boundaries.collectKasi ?? collectKasiHolidayCalendarWindowFiles;
+  const collectKasi = boundaries.collectKasi
+    ?? ((input) => collectKasiHolidayCalendarWindowWithRetainedFallback({ ...input, repositoryRoot: root }));
   const prepareContract = boundaries.prepareContract ?? defaultPrepareContract;
   const receipt = await collectKric({ outputFile: paths.raw, now: requiredClock(clock) });
   await writeJson(fsWriteFile, paths.collectionReceipt, receipt);
@@ -87,7 +94,20 @@ async function collectPhase({ root, operation, boundaries, clock, preflight, ser
   const window = retainedGwangjuConfirmationWindowDates({
     observedAt: receipt.capturedAt, freshnessExpiresAt: publicationPlan.freshnessExpiresAt,
   });
-  await collectKasi({ outputDirectory: paths.holidayDirectory, startDate: window.startDate, endDate: window.endDate, serviceKey });
+  const holidayCollection = await collectKasi({ outputDirectory: paths.holidayDirectory, startDate: window.startDate, endDate: window.endDate, serviceKey, repositoryRoot: root });
+  const degradation = holidayCollection?.holidayCalendarSource === "retained-official-archive"
+    ? {
+      recipeId: "kasi-holiday-calendar",
+      code: "KASI_RETAINED_OFFICIAL_HOLIDAY_FALLBACK",
+      detail: `live KASI request failed (${String(holidayCollection.liveFailure?.failureCategory)}); the refresh used the retained official KASI archive retrieved ${String(holidayCollection.archivedRetrievedAt)}`,
+      reason: "kasi-holiday-retained-archive-fallback",
+      provider: "kasi",
+      failureCategory: String(holidayCollection.liveFailure?.failureCategory),
+      attemptCount: holidayCollection.liveFailure?.attemptCount ?? 1,
+      archivedRetrievedAt: holidayCollection.archivedRetrievedAt,
+    }
+    : null;
+  if (degradation !== null) await writeJson(fsWriteFile, paths.degraded, degradation);
   await writeJson(fsWriteFile, paths.preparationInput, {
     observationPath: paths.observation, receiptPath: paths.collectionReceipt, holidayDirectory: paths.holidayDirectory, providerValidUntil: null,
   });
@@ -98,7 +118,7 @@ async function collectPhase({ root, operation, boundaries, clock, preflight, ser
       throw new Error("contract revision trigger requires a changed retained contract");
     }
   }
-  return { receipt, publicationPlan };
+  return { receipt, publicationPlan, degradation };
 }
 
 function planPublication({ boundaries, clock, preflight, observationPath, observationBytes, receipt }) {
@@ -131,7 +151,18 @@ async function publishPhase({ root, operation, boundaries, env, clock, preflight
     governanceEntry: preflight.governanceEntry, providerValidUntil: null,
   });
   await register({ repositoryRoot: root, sourceInputPath: paths.registrationInput, env, now: requiredClock(clock) });
-  return { state: "REGISTERED", sourceId: SOURCE_ID, operationRoot: operation, freshnessExpiresAt: publicationPlan.freshnessExpiresAt };
+  let degradation = collected?.degradation ?? null;
+  if (degradation === null) {
+    try {
+      degradation = JSON.parse(await readBytes(paths.degraded, "utf8"));
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+  }
+  return {
+    state: "REGISTERED", sourceId: SOURCE_ID, operationRoot: operation, freshnessExpiresAt: publicationPlan.freshnessExpiresAt,
+    ...(degradation ? { holidayCalendarFallback: degradation } : {}),
+  };
 }
 
 async function readAdmittedContractSha256({ repositoryRoot }) {

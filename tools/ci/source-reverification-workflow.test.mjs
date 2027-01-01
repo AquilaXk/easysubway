@@ -13,7 +13,7 @@ import { SOURCE_REVERIFICATION_JOB, SOURCE_REVERIFICATION_REPLAY_SOURCE_STEPS, S
 const FILE = "source-reverification.yml";
 const { yml, workflow, job, steps, step } = loadWorkflow(path.resolve(import.meta.dirname, "../.."), FILE);
 const RUN = "${{ steps.decision.outputs.state == 'RUN' }}";
-const REGISTERED = "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered != '0' }}";
+const REGISTERED = "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered != '0' }}";
 const REPLAYING = "${{ steps.decision.outputs.state == 'RUN' && steps.decision.outputs.replay_run_id != '' }}";
 const names = () => steps().map(({ name }) => name);
 const before = (earlier, later) => assert.ok(names().indexOf(earlier) !== -1 && names().indexOf(earlier) < names().indexOf(later), `${earlier} -> ${later}`);
@@ -122,9 +122,11 @@ test("controller는 RUN 판정일 때만 돌고 비밀은 이 step의 env로만 
     SEOUL_OPENAPI_KEY: "${{ steps.decision.outputs.replay_run_id == '' && secrets.EASYSUBWAY_SEOUL_TOPIS_SERVICE_KEY || '' }}",
     RECIPES: "${{ steps.decision.outputs.recipes }}",
     REPLAY_RUN_ID: "${{ steps.decision.outputs.replay_run_id }}",
+    ALLOW_SAME_DAY_BUDGET_RETRY: "${{ github.event_name == 'workflow_dispatch' && github.event.sender.type == 'User' && inputs.allow_same_day_budget_retry == true && 'true' || 'false' }}",
   });
   assert.match(reverify.run, /git config user\.name "github-actions\[bot\]"/u);
-  assert.match(reverify.run, /\[\[ "\$\(git rev-parse origin\/main\)" == "\$\{REVERIFICATION_MAIN_SHA\}" \]\]/u);
+  assert.match(reverify.run, /git fetch --no-tags origin main:refs\/remotes\/origin\/main/u);
+  assert.match(reverify.run, /if \[\[ "\$\(git rev-parse origin\/main\)" != "\$\{base_sha\}" \]\]; then/u);
   assert.match(reverify.run, /node tools\/datapack\/run-source-reverification\.mjs --operation-root "\$\{operation\}\/operation" --recipes "\$\{RECIPES\}" --replay-bundle "\$\{operation\}\/replay-bundle" > "\$\{operation\}\/result\.json"/u);
   assert.match(reverify.run, /node tools\/datapack\/run-source-reverification\.mjs --operation-root "\$\{operation\}\/operation" --replay-from "\$\{RUNNER_TEMP\}\/source-reverification-replay\/\$\{GITHUB_RUN_ID\}" --replay-bundle "\$\{operation\}\/replay-bundle" > "\$\{operation\}\/result\.json"/u);
   assert.match(reverify.run, /echo "registered=\$\(jq '\.steps \| length' "\$\{operation\}\/result\.json"\)" >> "\$\{GITHUB_OUTPUT\}"/u);
@@ -136,7 +138,7 @@ test("controller는 RUN 판정일 때만 돌고 비밀은 이 step의 env로만 
 
 test("원장 변화 게이트는 controller 뒤에 base(main) 기준으로 돌고 출력은 Step Summary 증거 본문의 입력이다", () => {
   const reverify = step("Reverify due P7D sources").run;
-  assert.match(reverify, /node tools\/ci\/source-ledger-gate\.mjs --base-sha "\$\{REVERIFICATION_MAIN_SHA\}" --output "\$\{operation\}\/gate\.json"/u);
+  assert.match(reverify, /node tools\/ci\/source-ledger-gate\.mjs --base-sha "\$\{base_sha\}" --output "\$\{operation\}\/gate\.json"/u);
   assert.ok(reverify.indexOf("run-source-reverification.mjs") < reverify.indexOf("source-ledger-gate.mjs"), "the gate checks the controller's commits");
   assert.match(reverify, /printf 'REVERIFICATION_RESULT=%s\\nREVERIFICATION_GATE=%s\\nREVERIFICATION_HEAD_SHA=%s\\n' "\$\{operation\}\/result\.json" "\$\{operation\}\/gate\.json" "\$\(git rev-parse HEAD\)" >> "\$\{GITHUB_ENV\}"/u);
   const push = step("Verify the reverification is based on the current main and push to main").run;
@@ -155,12 +157,12 @@ test("push는 읽은 main 그대로일 때만 HEAD:main으로 하고, main이 �
   assert.match(push.run, /git push origin HEAD:main/u);
   assert.match(push.run, /echo "pushed=true" >> "\$\{GITHUB_OUTPUT\}"/u);
   assert.doesNotMatch(push.run, /git add|--force|-f /u);
-  assert.equal(ifCondition(step("Note reverification superseded by a newer main")), "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'false' }}");
+  assert.equal(ifCondition(step("Note reverification superseded by a newer main")), "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'false' }}");
 });
 
 test("실패한 recipe는 main push 뒤에 보고하고(always) job을 실패시켜 드러낸다", () => {
   const report = step("Report recipes that failed");
-  assert.equal(ifCondition(report), "${{ always() && steps.reverify.outcome == 'success' }}");
+  assert.equal(ifCondition(report), "${{ always() && steps.reverify.outcome == 'success' && steps.reverify.outputs.deferred != 'true' }}");
   assert.match(report.run, /^set -euo pipefail\n(?:#[^\n]*\n)*node tools\/ci\/source-reverification-failures\.mjs --result "\$\{REVERIFICATION_RESULT\}"$/u);
   assert.equal(report.continueOnError, null);
   assert.doesNotMatch(report.block, /GH_TOKEN|secrets\./u);
@@ -240,7 +242,7 @@ test("재생 원본 확인 도구가 읽는 workflow 경로·job 이름·step �
 
 test("재생이 남긴 등록이 없으면 push 없이 이유를 notice로 남긴다", () => {
   const note = step("Note the replay left nothing to register");
-  assert.equal(ifCondition(note), "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered == '0' }}");
+  assert.equal(ifCondition(note), "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered == '0' }}");
   assert.match(note.run, /::notice title=Source reverification::/u);
   assert.match(step("Reverify due P7D sources").run, /jq -r '\.dropped\[\]\? \| /u);
   before("Reverify due P7D sources", note.name);
@@ -281,7 +283,7 @@ test("재생 묶음은 이 run이 묶음을 썼을 때만 main push 뒤 run id �
   const condition = ifCondition(upload);
   assert.equal(
     condition,
-    "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'true' && steps.reverify.outputs.replay_bundle == 'true' }}",
+    "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'true' && steps.reverify.outputs.replay_bundle == 'true' }}",
   );
   assert.equal(evaluateGithubExpression(condition, { steps: pushedOutputs("true") }), true);
   assert.equal(evaluateGithubExpression(condition, { steps: pushedOutputs("false") }), false, "재생할 수 있는 묶음을 등록하지 않은 run은 올릴 것이 없다");
@@ -344,6 +346,40 @@ test("예산·시도 상한에 막힌 묶음은 main 반영 뒤 이름 있는 �
   assert.match(blocked.run, /echo "::error title=Source reverification::\$\{BUDGET_BLOCKED\} not collected today: \$\{BUDGET_BLOCKED_REASON\}"\n\s*exit 1/u);
   before("Verify the reverification is based on the current main and push to main", blocked.name);
   before(blocked.name, "Report refresh failure summary");
+});
+
+test("판정 뒤 main이 이동하면 새 main으로 기준을 다시 잡고 결정을 다시 돌려 수집한다", () => {
+  const reverify = step("Reverify due P7D sources").run;
+  assert.doesNotMatch(reverify, /main changed after the decision/u, "판정 뒤 main 이동은 실패가 아니라 재기준·재판정 대상이다");
+  assert.match(reverify, /git reset --hard origin\/main/u);
+  assert.match(reverify, /base_sha="\$\(git rev-parse HEAD\)"/u);
+  assert.match(reverify, /decision_root="\$\{RUNNER_TEMP\}\/source-reverification-decision\/\$\{GITHUB_RUN_ID\}"/u);
+  assert.match(reverify, /node tools\/ci\/decide-source-reverification\.mjs --inventory tools\/datapack\/source-inventory\.json --ledger tools\/datapack\/release\/source-snapshots\.json --policy release\/product-gates\/datapack-freshness-sla\.json --prs "\$\{decision_root\}\/prs\.json" --automation-branches "\$\{decision_root\}\/automation-branches\.txt" --runs "\$\{decision_root\}\/runs\.json" --issues "\$\{decision_root\}\/issues\.json" --repository "\$\{GITHUB_REPOSITORY\}" --pr-limit 1000 --run-limit 200 --issue-limit 1000 --call-budget release\/product-gates\/provider-daily-call-budget\.json --provider-call-ledger "\$\{decision_root\}\/provider-call-ledger\.json" --replay-run-id "\$\{REPLAY_RUN_ID\}" --allow-same-day-budget-retry "\$\{ALLOW_SAME_DAY_BUDGET_RETRY\}" --github-output "\$\{redecision\}"/u);
+  assert.match(reverify, /new_state="\$\(decision_value state\)"/u);
+  assert.match(reverify, /if \[\[ "\$\{new_state\}" != "RUN" \]\]; then/u);
+  assert.match(reverify, /echo "deferred=true" >> "\$\{GITHUB_OUTPUT\}"/u);
+  assert.match(reverify, /printf 'REVERIFICATION_MAIN_SHA=%s\\n' "\$\{base_sha\}" >> "\$\{GITHUB_ENV\}"/u);
+  assert.match(reverify, /export RECIPES="\$\{new_recipes\}"/u);
+  assert.match(reverify, /REVERIFICATION_REPLAY_BLOCKED: replay of run \$\{REPLAY_RUN_ID\}/u);
+  assert.match(reverify, /new decision returned \$\{new_state\}; nothing was collected/u);
+});
+
+test("수집 전 defer는 push·요약 알림·재생 업로드를 열지 않고 성공으로 끝낸다", () => {
+  const outputs = {
+    decision: { outputs: { state: "RUN", replay_run_id: "" } },
+    reverify: { outputs: { deferred: "true" } },
+    push: { outputs: { pushed: "false" } },
+  };
+  for (const name of [
+    "Verify the reverification is based on the current main and push to main",
+    "Note the replay left nothing to register",
+    "Note reverification superseded by a newer main",
+    "Fail a replay that could not push to main",
+    "Upload the retained collection for a later replay",
+  ]) {
+    assert.equal(evaluateGithubExpression(ifCondition(step(name)), { steps: outputs }), false, `${name} must stay closed when deferred`);
+  }
+  assert.match(ifCondition(step("Report recipes that failed")), /steps\.reverify\.outputs\.deferred != 'true'/u);
 });
 
 test("기지 격하와 상태 전이 알림은 상태를 artifact로 남기고 전이 때만 warning을 낸다", () => {

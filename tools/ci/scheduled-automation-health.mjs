@@ -282,6 +282,11 @@ async function deriveOutcome({ resultPath, jobStatus, decisionState, degradation
   if (decisionState === "DEGRADED_ITX_TOPOLOGY_EXPIRED") {
     return { outcome: "DEGRADED", reason: degradationReason || ITX_TOPOLOGY_EXPIRED_REASON };
   }
+  // 거절된 작업 없이 기록된 기지 격하(예: DEGRADED_KASI_RETAINED_HOLIDAY_FALLBACK). 상태 이름에서 소문자 사유를 파생한다.
+  if (typeof decisionState === "string" && decisionState.startsWith("DEGRADED_") && decisionState.length > "DEGRADED_".length) {
+    const derived = decisionState.slice("DEGRADED_".length).toLowerCase().replaceAll("_", "-");
+    return { outcome: "DEGRADED", reason: degradationReason || derived || "degraded" };
+  }
   return { outcome: "OK", reason: "" };
 }
 

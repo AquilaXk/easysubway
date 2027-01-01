@@ -27,6 +27,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pinned
+      - name: Read scheduled automation health state
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          health_root="${RUNNER_TEMP}/scheduled-automation-health"
+          mkdir -p "${health_root}"
+          echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json" >> "${GITHUB_ENV}"
+          echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json" >> "${GITHUB_ENV}"
+          node tools/ci/scheduled-automation-health.mjs read --workflow retained-gwangju-timetable-refresh.yml --output "${health_root}/previous.json"
       - name: Record source fetch attempts for the job summary
         run: |
           : > "${RUNNER_TEMP}/source-fetch-telemetry.jsonl"
@@ -73,7 +83,28 @@ jobs:
           set -euo pipefail
           # #995: 수집·계약 준비까지만 한다. OCI에는 아무것도 올리지 않는다(이 step이 실패하면 게시된 것이 없다).
           [[ "$(git rev-parse HEAD)" == "${RETAINED_GWANGJU_MAIN_SHA}" ]] || { echo "retained timetable controller is not running from its source main" >&2; exit 1; }
-          node tools/datapack/run-retained-gwangju-timetable-refresh.mjs --operation-root "${RUNNER_TEMP}/retained-gwangju-timetable-refresh/${GITHUB_RUN_ID}/operation" --phase collect
+          node tools/datapack/run-retained-gwangju-timetable-refresh.mjs --operation-root "${RUNNER_TEMP}/retained-gwangju-timetable-refresh/${GITHUB_RUN_ID}/operation" --phase collect | tee "${RETAINED_GWANGJU_STATE_ROOT}/collect-result.json"
+      - name: Note retained holiday calendar provider fallback
+        id: holiday
+        if: ${{ steps.decision.outputs.state == 'DUE' }}
+        env:
+          COLLECT_RESULT: ${{ env.RETAINED_GWANGJU_STATE_ROOT }}/collect-result.json
+        run: |
+          set -euo pipefail
+          # 공휴일 원천은 일시 장애 때 보관된 공식 KASI 원문으로 대체할 수 있다. 대체 사실은 경고로 남기고,
+          # 실패(자격·형식·보관본 미커버)는 collect step이 그대로 실패시킨다(이전 데이터로 덮지 않는다).
+          node --input-type=module -e '
+            import { appendFile, readFile } from "node:fs/promises";
+            const lines = (await readFile(process.env.COLLECT_RESULT, "utf8")).trim().split("\n").filter(Boolean);
+            const result = JSON.parse(lines.at(-1));
+            const fallback = result?.holidayCalendarFallback ?? null;
+            if (fallback === null) {
+              await appendFile(process.env.GITHUB_OUTPUT, "degradation_state=\ndegradation_reason=\n");
+            } else {
+              console.log(`::warning title=Retained Gwangju timetable refresh degraded::KASI holiday calendar live request unavailable (${String(fallback.failureCategory)}); the refresh used the retained official KASI archive retrieved ${String(fallback.archivedRetrievedAt)}.`);
+              await appendFile(process.env.GITHUB_OUTPUT, "degradation_state=DEGRADED_KASI_RETAINED_HOLIDAY_FALLBACK\ndegradation_reason=kasi-holiday-retained-archive-fallback\n");
+            }
+          '
       - name: Publish and register retained Gwangju timetable
         id: publish
         if: ${{ steps.decision.outputs.state == 'DUE' }}
@@ -119,6 +150,42 @@ jobs:
           [[ "$(git rev-parse origin/main)" == "${RETAINED_GWANGJU_MAIN_SHA}" ]] || { echo "retained timetable target main changed before push" >&2; exit 1; }
           node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
+      - name: Record scheduled automation health state
+        id: health
+        if: ${{ always() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+          DECISION_STATE: ${{ steps.decision.outputs.state }}
+          DEGRADATION_STATE: ${{ steps.holiday.outputs.degradation_state }}
+          DEGRADATION_REASON: ${{ steps.holiday.outputs.degradation_reason }}
+        run: |
+          set -euo pipefail
+          state="${DEGRADATION_STATE:-${DECISION_STATE}}"
+          node tools/ci/scheduled-automation-health.mjs record \
+            --workflow retained-gwangju-timetable-refresh.yml \
+            --previous "${SCHEDULED_AUTOMATION_HEALTH_PREVIOUS}" \
+            --job-status "${JOB_STATUS}" \
+            --decision-state "${state}" \
+            --degradation-reason "${DEGRADATION_REASON:-}" \
+            --state-output "${SCHEDULED_AUTOMATION_HEALTH_STATE}" \
+            --github-output "${GITHUB_OUTPUT}"
+      - name: Notify on scheduled automation state transition
+        if: ${{ steps.health.outputs.notify == 'true' }}
+        env:
+          HEALTH_STATE: ${{ steps.health.outputs.state }}
+          HEALTH_REASON: ${{ steps.health.outputs.reason }}
+        run: |
+          echo "::warning title=Scheduled automation degraded::retained-gwangju-timetable-refresh.yml is ${HEALTH_STATE}: ${HEALTH_REASON}"
+          # shellcheck disable=SC2016 # Markdown backticks in the summary format are literal text.
+          printf '### Scheduled automation health transition\n\n- workflow: `retained-gwangju-timetable-refresh.yml`\n- state: `%s`\n- reason: `%s`\n' "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
+      - name: Upload scheduled automation health state
+        if: ${{ always() && steps.health.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: scheduled-automation-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/scheduled-automation-health/state.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Summarize source fetch attempts
         if: ${{ always() }}
         continue-on-error: true

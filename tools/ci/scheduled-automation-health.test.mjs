@@ -117,4 +117,9 @@ test("CLI record는 결과에서 상태를 정하고 전이 알림 출력을 남
   assert.equal(degraded.state, "DEGRADED");
   assert.equal(degraded.reason, "itx-topology-expired");
   assert.equal(degraded.artifactKind, AUTOMATION_HEALTH_ARTIFACT_KIND);
+  await writeFile(previous, "null\n");
+  await runHealthCli({ argv: ["record", "--workflow", "retained-gwangju-timetable-refresh.yml", "--previous", previous, "--decision-state", "DEGRADED_KASI_RETAINED_HOLIDAY_FALLBACK", "--degradation-reason", "kasi-holiday-retained-archive-fallback", "--job-status", "success", "--state-output", stateOut], now: NOW });
+  const fallback = JSON.parse(await readFile(stateOut, "utf8"));
+  assert.equal(fallback.state, "DEGRADED");
+  assert.equal(fallback.reason, "kasi-holiday-retained-archive-fallback");
 });

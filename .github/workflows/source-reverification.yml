@@ -3,6 +3,8 @@ name: Source Reverification
 # P7D 원천 재확인(단독 운영): 만료되기 전에 원천을 다시 확인해 main에 직접 등록한다.
 # - 판정(decide-source-reverification)이 정책(scheduledPipeline.cadence·alertBeforePackExpiry)과 원장 head의 freshUntil로 DUE인 recipe를 고른다.
 # - controller가 recipe별로 커밋하고 원장 변화 게이트(source-ledger-gate)를 통과하면 요약 증거를 남기고 main으로 push한다(PR·claim·이슈 생성 없음).
+# - 판정 뒤 다른 정기 workflow가 main에 push했으면 수집 전에 새 main으로 기준을 다시 잡고 판정을 다시 돌린다. 새 판정이 할 일 없음·대기면
+#   아무것도 수집하지 않고 notice로 defer한다. 수집 중에 main이 또 움직이면 push 단계가 superseded로 defer한다(재생 dispatch는 재시도 가능하게 실패).
 # - 정기 실행은 저장소 변수 DATAPACK_SCHEDULED_SOURCE_REVERIFICATION이 true일 때만 돈다(기본 꺼짐). 사람 dispatch는 항상 돈다.
 # - 이상(수집 실패·등록 실패·sha 드리프트·수치 급변·판정 불가·일부 recipe 실패·일일 예산 초과)은 job을 실패시키고 Step Summary·주석으로 드러낸다.
 # - 재확인 기한을 넘긴 recipe(overdue_recipes)는 대기 run에서도 마지막 요약 step에 기록한다(job 결론은 바꾸지 않는다).
@@ -139,15 +141,46 @@ jobs:
           SEOUL_OPENAPI_KEY: ${{ steps.decision.outputs.replay_run_id == '' && secrets.EASYSUBWAY_SEOUL_TOPIS_SERVICE_KEY || '' }}
           RECIPES: ${{ steps.decision.outputs.recipes }}
           REPLAY_RUN_ID: ${{ steps.decision.outputs.replay_run_id }}
+          ALLOW_SAME_DAY_BUDGET_RETRY: ${{ github.event_name == 'workflow_dispatch' && github.event.sender.type == 'User' && inputs.allow_same_day_budget_retry == true && 'true' || 'false' }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # 등록 도구는 origin/main이 명시한 main이고 HEAD가 그 후손일 때만 돈다. 이 실행이 읽은 main이 지금도 main이어야 한다.
-          git fetch --no-tags origin main:refs/remotes/origin/main
-          [[ "$(git rev-parse origin/main)" == "${REVERIFICATION_MAIN_SHA}" ]] || { echo "main changed after the decision" >&2; exit 1; }
           operation="${RUNNER_TEMP}/source-reverification/${GITHUB_RUN_ID}"
           mkdir -p "${operation}"
+          base_sha="${REVERIFICATION_MAIN_SHA}"
+          # 등록 도구는 origin/main이 명시한 main이고 HEAD가 그 후손일 때만 돈다. 판정 뒤 다른 정기 workflow가 main에 push했으면
+          # 수집 전이므로 새 main으로 기준을 다시 잡고 결정을 다시 돌린다(같은 시각대 정기 갱신끼리 정상적으로 main이 움직인다).
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if [[ "$(git rev-parse origin/main)" != "${base_sha}" ]]; then
+            git reset --hard origin/main
+            base_sha="$(git rev-parse HEAD)"
+            decision_root="${RUNNER_TEMP}/source-reverification-decision/${GITHUB_RUN_ID}"
+            redecision="${operation}/redecision.out"
+            : > "${redecision}"
+            node tools/ci/decide-source-reverification.mjs --inventory tools/datapack/source-inventory.json --ledger tools/datapack/release/source-snapshots.json --policy release/product-gates/datapack-freshness-sla.json --prs "${decision_root}/prs.json" --automation-branches "${decision_root}/automation-branches.txt" --runs "${decision_root}/runs.json" --issues "${decision_root}/issues.json" --repository "${GITHUB_REPOSITORY}" --pr-limit 1000 --run-limit 200 --issue-limit 1000 --call-budget release/product-gates/provider-daily-call-budget.json --provider-call-ledger "${decision_root}/provider-call-ledger.json" --replay-run-id "${REPLAY_RUN_ID}" --allow-same-day-budget-retry "${ALLOW_SAME_DAY_BUDGET_RETRY}" --github-output "${redecision}"
+            decision_value() {
+              awk -v key="$1" -F= 'index($0, key "=") == 1 { print substr($0, length(key) + 2); exit }' "${redecision}"
+            }
+            new_state="$(decision_value state)"
+            new_recipes="$(decision_value recipes)"
+            if [[ "${new_state}" != "RUN" ]]; then
+              if [[ -n "${REPLAY_RUN_ID}" ]]; then
+                echo "::error title=Source reverification::REVERIFICATION_REPLAY_BLOCKED: replay of run ${REPLAY_RUN_ID} was not pushed because main moved to ${base_sha} and the new decision returned ${new_state}; dispatch source-reverification.yml again with replay_run_id=${REPLAY_RUN_ID}"
+                exit 1
+              fi
+              if [[ "${new_state}" == "BUDGET_BLOCKED" ]]; then
+                echo "::error title=Source reverification::$(decision_value budget_blocked) not collected today: provider daily call budget blocked after main moved to ${base_sha}"
+                exit 1
+              fi
+              echo "::notice title=Source reverification::main moved to ${base_sha} after the decision and the new decision returned ${new_state}; nothing was collected and a newer run decides on the new main."
+              echo "deferred=true" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+            export RECIPES="${new_recipes}"
+            printf 'REVERIFICATION_MAIN_SHA=%s\n' "${base_sha}" >> "${GITHUB_ENV}"
+            echo "::notice title=Source reverification::main moved to ${base_sha} after the decision; re-decided on the new main and continued."
+          fi
           if [[ -n "${REPLAY_RUN_ID}" ]]; then
             node tools/datapack/run-source-reverification.mjs --operation-root "${operation}/operation" --replay-from "${RUNNER_TEMP}/source-reverification-replay/${GITHUB_RUN_ID}" --replay-bundle "${operation}/replay-bundle" > "${operation}/result.json"
             jq -r '.dropped[]? | "::notice title=Source reverification::\(.recipeIds | join(",")) not replayed: \(.reason) (\(.sourceIds | join(",")))"' "${operation}/result.json"
@@ -155,7 +188,7 @@ jobs:
             node tools/datapack/run-source-reverification.mjs --operation-root "${operation}/operation" --recipes "${RECIPES}" --replay-bundle "${operation}/replay-bundle" > "${operation}/result.json"
           fi
           # controller의 커밋 전체가 원장 변화 게이트(SOURCE_SHA_DRIFT·SOURCE_COUNT_DELTA·BINDING_MISMATCH)를 통과해야 main에 push한다.
-          node tools/ci/source-ledger-gate.mjs --base-sha "${REVERIFICATION_MAIN_SHA}" --output "${operation}/gate.json"
+          node tools/ci/source-ledger-gate.mjs --base-sha "${base_sha}" --output "${operation}/gate.json"
           printf 'REVERIFICATION_RESULT=%s\nREVERIFICATION_GATE=%s\nREVERIFICATION_HEAD_SHA=%s\n' "${operation}/result.json" "${operation}/gate.json" "$(git rev-parse HEAD)" >> "${GITHUB_ENV}"
           echo "registered=$(jq '.steps | length' "${operation}/result.json")" >> "${GITHUB_OUTPUT}"
           if [[ -f "${operation}/replay-bundle/manifest.json" ]]; then
@@ -165,12 +198,12 @@ jobs:
             echo "replay_bundle=false" >> "${GITHUB_OUTPUT}"
           fi
       - name: Note the replay left nothing to register
-        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered == '0' }}
+        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered == '0' }}
         run: |
           echo "::notice title=Source reverification::the replay registered nothing because main already holds the same or newer snapshots; nothing pushed to main."
       - name: Verify the reverification is based on the current main and push to main
         id: push
-        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered != '0' }}
+        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered != '0' }}
         env:
           GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
@@ -190,11 +223,11 @@ jobs:
           cat "${body}" >> "${GITHUB_STEP_SUMMARY}"
           echo "pushed=true" >> "${GITHUB_OUTPUT}"
       - name: Note reverification superseded by a newer main
-        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'false' }}
+        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'false' }}
         run: |
           echo "::notice title=Source reverification::the reverification was built on an older main and was dropped; the next run rebuilds it."
       - name: Fail a replay that could not push to main
-        if: ${{ steps.decision.outputs.state == 'RUN' && steps.decision.outputs.replay_run_id != '' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'false' }}
+        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.decision.outputs.replay_run_id != '' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'false' }}
         env:
           REPLAY_RUN_ID: ${{ steps.decision.outputs.replay_run_id }}
         run: |
@@ -202,7 +235,7 @@ jobs:
           echo "::error title=Source reverification::REVERIFICATION_REPLAY_BLOCKED: replay of run ${REPLAY_RUN_ID} was not pushed because main moved; dispatch source-reverification.yml again with replay_run_id=${REPLAY_RUN_ID}"
           exit 1
       - name: Upload the retained collection for a later replay
-        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'true' && steps.reverify.outputs.replay_bundle == 'true' }}
+        if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'true' && steps.reverify.outputs.replay_bundle == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: source-reverification-${{ github.run_id }}
@@ -210,7 +243,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Report recipes that failed
-        if: ${{ always() && steps.reverify.outcome == 'success' }}
+        if: ${{ always() && steps.reverify.outcome == 'success' && steps.reverify.outputs.deferred != 'true' }}
         run: |
           set -euo pipefail
           # recipe 하나가 실패해도 나머지 recipe의 등록은 위에서 main에 반영됐다. 등록하지 못한 recipe가 있으면 여기서 job을 실패시켜 드러낸다.

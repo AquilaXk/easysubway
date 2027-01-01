@@ -176,6 +176,65 @@ test("collect 단계는 게시·등록 없이 수집·계약 준비까지만 하
   assert.deepEqual(events, ["publication-plan", `publish:${"a".repeat(64)}`, "register"], "publish 단계는 수집을 다시 하지 않는다");
 });
 
+test("일시 KASI 장애로 보관 공식 달력으로 대체하면 degraded를 남기고 게시·등록을 계속한다", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "retained-fallback-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const operationRoot = path.join(root, "operation");
+  const events = [];
+  const fallback = {
+    holidayCalendarSource: "retained-official-archive",
+    liveFailure: { failureCategory: "NETWORK_CONNECT_TIMEOUT", attemptCount: 3 },
+    archivedRetrievedAt: "2026-12-25T23:02:52.711Z",
+  };
+  const boundaries = {
+    readDecision: async () => due, preflightDue: async () => preflight,
+    collectKric: async ({ outputFile }) => {
+      events.push("collect"); await writeFile(outputFile, "raw");
+      return { capturedAt: "2040-12-31T00:00:00.000Z", rawFile: path.basename(outputFile), byteLength: 3, sha256: "a".repeat(64) };
+    },
+    buildObservation: async () => { events.push("observation"); return { observedAt: "2040-12-31T00:00:00.000Z" }; },
+    preparePublication: () => { events.push("publication-plan"); return { freshnessExpiresAt: "2041-01-08T00:00:00.000Z" }; },
+    collectKasi: async ({ repositoryRoot }) => { events.push(`kasi:${repositoryRoot}`); return fallback; },
+    prepareContract: async ({ outputPath }) => { events.push("contract"); await writeFile(outputPath, "{}\n"); },
+    publish: async () => { events.push("publish"); },
+    register: async () => { events.push("register"); },
+  };
+  const clock = () => new Date("2041-01-01T00:00:00.000Z");
+  const collected = await runRetainedGwangjuTimetableRefresh({ repositoryRoot: root, operationRoot, env, clock, boundaries, phase: "collect" });
+  assert.equal(collected.state, "COLLECTED");
+  assert.equal(collected.holidayCalendarFallback.code, "KASI_RETAINED_OFFICIAL_HOLIDAY_FALLBACK");
+  assert.equal(collected.holidayCalendarFallback.reason, "kasi-holiday-retained-archive-fallback");
+  assert.equal(collected.holidayCalendarFallback.failureCategory, "NETWORK_CONNECT_TIMEOUT");
+  assert.equal(collected.holidayCalendarFallback.archivedRetrievedAt, "2026-12-25T23:02:52.711Z");
+  const degraded = JSON.parse(await readFile(path.join(operationRoot, "degraded.json"), "utf8"));
+  assert.equal(degraded.reason, "kasi-holiday-retained-archive-fallback");
+  assert.equal(degraded.archivedRetrievedAt, "2026-12-25T23:02:52.711Z");
+  const published = await runRetainedGwangjuTimetableRefresh({ repositoryRoot: root, operationRoot, env, clock, boundaries, phase: "publish" });
+  assert.equal(published.state, "REGISTERED");
+  assert.equal(published.holidayCalendarFallback.reason, "kasi-holiday-retained-archive-fallback");
+  assert.deepEqual(events, ["collect", "observation", "publication-plan", `kasi:${root}`, "contract", "publication-plan", "publish", "register"]);
+});
+
+test("라이브 KASI 수집이 성공하면 degraded를 남기지 않는다", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "retained-live-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const operationRoot = path.join(root, "operation");
+  const result = await runRetainedGwangjuTimetableRefresh({
+    repositoryRoot: root, operationRoot, env, clock: () => new Date("2041-01-01T00:00:00.000Z"), phase: "collect",
+    boundaries: {
+      readDecision: async () => due, preflightDue: async () => preflight,
+      collectKric: async ({ outputFile }) => { await writeFile(outputFile, "raw"); return { capturedAt: "2040-12-31T00:00:00.000Z", rawFile: path.basename(outputFile), byteLength: 3, sha256: "a".repeat(64) }; },
+      buildObservation: async () => ({ observedAt: "2040-12-31T00:00:00.000Z" }),
+      preparePublication: () => ({ freshnessExpiresAt: "2041-01-08T00:00:00.000Z" }),
+      collectKasi: async () => ({ holidayCalendarSource: "live" }),
+      prepareContract: async ({ outputPath }) => { await writeFile(outputPath, "{}\n"); },
+    },
+  });
+  assert.equal(result.state, "COLLECTED");
+  assert.equal("holidayCalendarFallback" in result, false);
+  await assert.rejects(readFile(path.join(operationRoot, "degraded.json"), "utf8"), { code: "ENOENT" });
+});
+
 test("publish 단계는 collect 단계의 산출물이 없으면 게시하지 않고 실패한다. 알 수 없는 phase는 거부한다", async (context) => {
   const root = await mkdtemp(path.join(tmpdir(), "retained-phases-missing-"));
   context.after(() => rm(root, { recursive: true, force: true }));

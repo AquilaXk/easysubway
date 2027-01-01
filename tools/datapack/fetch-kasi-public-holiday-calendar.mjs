@@ -3,7 +3,7 @@ import { isRetryAfterExceedsCap, isTransientDataGoKrResultCode, withSourceCollec
 import { request as httpsRequest } from "node:https";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { decodeXmlEntities } from "./lib/xml-decode.mjs";
@@ -70,6 +70,94 @@ export async function collectKasiHolidayCalendarWindowFiles({ outputDirectory, s
     months.push(...observation.months);
   }
   return writeKasiHolidayCalendarFiles(outputDirectory, months);
+}
+
+/**
+ * 창 기간의 KASI 공휴일 월을 라이브로 수집하되, 일시적인 공급자·네트워크 장애면 저장소에 보관된 공식 KASI 원문
+ * (tools/datapack/release/kasi-public-holiday-<year>)으로 대체한다.
+ * 공휴일은 자주 바뀌지 않는 공식 기준 자료이고 보관 원문의 해시·월 범위가 검증되므로, 일시 장애로 일일 갱신 전체를
+ * 멈추지 않는다. fail-closed: 창의 모든 월이 보관본에 있고 원문 해시가 맞을 때만 대체하며, 인증·형식·계약 오류와
+ * 보관본이 창을 덮지 못하는 경우는 대체하지 않는다. 대체 사실과 원래 라이브 실패 분류를 함께 돌려준다.
+ */
+export async function collectKasiHolidayCalendarWindowWithRetainedFallback({
+  outputDirectory, startDate, endDate, repositoryRoot, now = new Date(), ...providerInput
+}) {
+  if (typeof outputDirectory !== "string" || !path.isAbsolute(outputDirectory)) throw new Error("absolute output directory required");
+  try {
+    const manifest = await collectKasiHolidayCalendarWindowFiles({ outputDirectory, startDate, endDate, ...providerInput });
+    return { manifest, holidayCalendarSource: "live" };
+  } catch (error) {
+    if (!isTransientKasiFailure(error)) throw error;
+    let fallback;
+    try {
+      fallback = await collectKasiHolidayCalendarWindowFromRetainedArchive({ repositoryRoot, outputDirectory, startDate, endDate, now });
+    } catch (archiveError) {
+      throw Object.assign(new Error(
+        `KASI holiday calendar live request failed (${String(error.failureCategory)}) and the retained official archive cannot cover the window: ${archiveError.message}`,
+      ), {
+        code: "KASI_RETAINED_HOLIDAY_ARCHIVE_UNAVAILABLE",
+        failureCategory: String(error.failureCategory),
+        attemptCount: Number.isSafeInteger(error.attemptCount) ? error.attemptCount : 1,
+      });
+    }
+    return {
+      manifest: fallback.manifest,
+      holidayCalendarSource: "retained-official-archive",
+      liveFailure: {
+        failureCategory: String(error.failureCategory),
+        attemptCount: Number.isSafeInteger(error.attemptCount) ? error.attemptCount : 1,
+        ...(Number.isInteger(error.httpStatus) ? { httpStatus: error.httpStatus } : {}),
+      },
+      archivedRetrievedAt: fallback.oldestRetrievedAt,
+    };
+  }
+}
+
+async function collectKasiHolidayCalendarWindowFromRetainedArchive({ repositoryRoot, outputDirectory, startDate, endDate, now }) {
+  if (typeof repositoryRoot !== "string" || !path.isAbsolute(repositoryRoot)) {
+    throw new Error("absolute repository root required for the retained KASI holiday archive");
+  }
+  if (!(now instanceof Date) || !Number.isFinite(now.valueOf())) throw new Error("retained KASI holiday archive clock is invalid");
+  const batches = kasiHolidayWindowBatches(startDate, endDate);
+  const selected = [];
+  for (const { year, requestedMonths } of batches) {
+    const directory = path.join(repositoryRoot, "tools/datapack/release", `kasi-public-holiday-${year}`);
+    let archive;
+    try {
+      archive = await readKasiHolidayCalendarFiles(directory);
+    } catch (error) {
+      if (error?.code === "ENOENT") throw new Error(`KASI_RETAINED_HOLIDAY_ARCHIVE_UNAVAILABLE: kasi-public-holiday-${year}`);
+      throw new Error(`KASI_RETAINED_HOLIDAY_ARCHIVE_INVALID: kasi-public-holiday-${year}: ${error.message}`);
+    }
+    for (const month of requestedMonths) {
+      const matches = archive.months.filter((entry) => entry.year === year && entry.month === month);
+      if (matches.length !== 1) throw new Error(`KASI_RETAINED_HOLIDAY_ARCHIVE_INCOMPLETE: kasi-public-holiday-${year} month ${month}`);
+      const [entry] = matches;
+      if (Date.parse(entry.retrievedAt) > now.valueOf()) {
+        throw new Error(`KASI_RETAINED_HOLIDAY_ARCHIVE_INVALID: kasi-public-holiday-${year} month ${month} was retrieved in the future`);
+      }
+      selected.push(entry);
+    }
+  }
+  selected.sort((left, right) => left.year - right.year || left.month - right.month);
+  let existing = null;
+  try {
+    existing = await readdir(outputDirectory);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  if (existing === null) await mkdir(outputDirectory, { recursive: true });
+  else if (existing.length > 0) throw new Error("KASI retained holiday fallback output directory is not empty");
+  const months = [];
+  for (const { raw, ...entry } of selected) {
+    const file = `${entry.year}-${String(entry.month).padStart(2, "0")}.xml`;
+    await writeFile(path.join(outputDirectory, file), raw, { flag: "wx", mode: 0o600 });
+    months.push({ ...entry, file });
+  }
+  const manifest = { schemaVersion: 1, sourceId: "kasi-public-holiday-calendar", months };
+  await writeFile(path.join(outputDirectory, "months.json"), `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+  const retrievedAt = months.map((entry) => entry.retrievedAt).sort(utf16Compare);
+  return { manifest, oldestRetrievedAt: retrievedAt[0] };
 }
 
 /** 연말 달력 만료 방지를 위해 기준 연도(YYYY)와 다음 연도(YYYY+1) 24개월을 하나의 완료 manifest로 수집한다. */
@@ -174,8 +262,33 @@ export async function fetchKasiPublicHolidayCalendarObservation({
   return { holidays, months: observations };
 }
 
+// 재시도 정책(source-collection-retry.mjs)이 같은 요청을 다시 보내는 일시 오류만 보관본 대체 대상이다.
+// 인증(20·21·22·30·31)·요청 형식·보관 계약 위반과 Retry-After 상한 초과는 대체하지 않고 fail-closed로 드러낸다.
+export const KASI_TRANSIENT_NETWORK_CATEGORIES = Object.freeze(new Set([
+  "NETWORK_DNS",
+  "NETWORK_TLS",
+  "NETWORK_CONNECT_TIMEOUT",
+  "NETWORK_REQUEST_TIMEOUT",
+  "NETWORK_SOCKET",
+  "NETWORK_UNKNOWN",
+]));
+export const KASI_TRANSIENT_HTTP_STATUSES = Object.freeze(new Set([429, 500, 502, 503, 504]));
+const KASI_TRANSIENT_PROVIDER_RESULT_CODE = /^KASI public holiday provider resultCode (?:01|02|04|05|99)$/u;
+
+/** KASI 공휴일 수집 실패가 같은 요청 재시도로 풀릴 수 있는 일시적 공급자·네트워크 장애인가. */
+export function isTransientKasiFailure(error) {
+  if (error === null || typeof error !== "object") return false;
+  if (KASI_TRANSIENT_NETWORK_CATEGORIES.has(error.failureCategory)) return true;
+  if (error.failureCategory === "KASI_HTTP") return KASI_TRANSIENT_HTTP_STATUSES.has(error.httpStatus);
+  if (error.failureCategory === "KASI_SCHEMA") return KASI_TRANSIENT_PROVIDER_RESULT_CODE.test(String(error.message ?? ""));
+  return false;
+}
+
 function readKasiMonthResponse({ response, raw, attemptCount }, { year, month }) {
-    if (!response?.ok) throw kasiFailure(`KASI public holiday request failed: HTTP_${safeStatus(response?.status)}`, "KASI_HTTP", attemptCount);
+    if (!response?.ok) {
+      const status = safeStatus(response?.status);
+      throw kasiFailure(`KASI public holiday request failed: HTTP_${status}`, "KASI_HTTP", attemptCount, [], Number.isInteger(status) ? status : undefined);
+    }
     let xml;
     try { xml = new TextDecoder("utf-8", { fatal: true }).decode(raw); }
     catch (error) { throw kasiFailure(error.message, "KASI_SCHEMA", attemptCount); }
@@ -426,10 +539,11 @@ function transportFailure(error, attemptCount = 1, transportAttempts = []) {
   return kasiFailure(`KASI public holiday request failed: ${category}`, category, attemptCount, transportAttempts);
 }
 
-function kasiFailure(message, failureCategory, attemptCount, transportAttempts = []) {
+function kasiFailure(message, failureCategory, attemptCount, transportAttempts = [], httpStatus = undefined) {
   const error = new Error(message);
   error.failureCategory = failureCategory;
   error.attemptCount = attemptCount;
+  if (Number.isInteger(httpStatus)) error.httpStatus = httpStatus;
   if (transportAttempts.length > 0) error.transportAttempts = transportAttempts.map((attempt) => ({ ...attempt }));
   return error;
 }

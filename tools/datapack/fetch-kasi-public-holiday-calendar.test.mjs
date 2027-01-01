@@ -8,7 +8,7 @@ import path from "node:path";
 import { defineSourceCollectionRetryTests } from "./lib/source-collection-retry-test-support.mjs";
 import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./lib/source-fetch-telemetry.mjs";
 import { createTransientRetryBudget } from "./lib/transient-retry.mjs";
-import { decodeXml, readKasiHolidayCalendarFiles, readRetainedKasiHolidayDatesSync, collectKasiAnnualRollingHolidayCalendarFiles, collectKasiHolidayCalendarFiles, collectKasiHolidayCalendarWindowFiles, fetchKasiPublicHolidayCalendar, fetchKasiPublicHolidayCalendarObservation, parseRetainedKasiHolidayMonth } from "./fetch-kasi-public-holiday-calendar.mjs";
+import { decodeXml, readKasiHolidayCalendarFiles, readRetainedKasiHolidayDatesSync, collectKasiAnnualRollingHolidayCalendarFiles, collectKasiHolidayCalendarFiles, collectKasiHolidayCalendarWindowFiles, collectKasiHolidayCalendarWindowWithRetainedFallback, fetchKasiPublicHolidayCalendar, fetchKasiPublicHolidayCalendarObservation, isTransientKasiFailure, parseRetainedKasiHolidayMonth } from "./fetch-kasi-public-holiday-calendar.mjs";
 
 // 재시도 대기와 예산을 테스트마다 격리한다(실제 1·2·4·8·16초를 기다리지 않고, 프로세스 공용 예산을 소모하지 않는다).
 // 난수 0.5로 full jitter 대기(base 2초·cap 20초)는 1·2초다.
@@ -870,6 +870,91 @@ test("KASI HTTP 503에서 재시도 예산이 소진되면 마지막 응답의 K
     return true;
   });
   assert.equal(calls, 2);
+});
+
+test("KASI 일시 실패 분류는 네트워크·재시도 대상 HTTP·일시 resultCode만 허용하고 권한·형식·상한 초과는 거절한다", () => {
+  assert.equal(isTransientKasiFailure({ failureCategory: "NETWORK_CONNECT_TIMEOUT" }), true);
+  assert.equal(isTransientKasiFailure({ failureCategory: "NETWORK_DNS" }), true);
+  assert.equal(isTransientKasiFailure({ failureCategory: "KASI_HTTP", httpStatus: 503 }), true);
+  assert.equal(isTransientKasiFailure({ failureCategory: "KASI_HTTP", httpStatus: 429 }), true);
+  assert.equal(isTransientKasiFailure({ failureCategory: "KASI_HTTP", httpStatus: 403 }), false);
+  assert.equal(isTransientKasiFailure({ failureCategory: "KASI_SCHEMA", message: "KASI public holiday provider resultCode 99" }), true);
+  assert.equal(isTransientKasiFailure({ failureCategory: "KASI_SCHEMA", message: "KASI public holiday response schema is invalid" }), false);
+  assert.equal(isTransientKasiFailure({ code: "RETRY_AFTER_EXCEEDS_CAP" }), false);
+  assert.equal(isTransientKasiFailure(null), false);
+});
+
+test("KASI 창 수집 대체 래퍼는 라이브가 성공하면 보관본을 쓰지 않는다", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "kasi-live-wrapper-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const outputDirectory = path.join(root, "holidays");
+  const result = await collectKasiHolidayCalendarWindowWithRetainedFallback({
+    outputDirectory, startDate: "20261231", endDate: "20270101",
+    repositoryRoot: path.resolve(import.meta.dirname, "../.."),
+    serviceKey: "test-key",
+    fetchImpl: async (url) => {
+      const year = url.searchParams.get("solYear"), month = url.searchParams.get("solMonth");
+      return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(holidayXml([{ date: `${year}${month}${month === "12" ? "31" : "01"}`, holiday: "Y" }])) };
+    },
+  });
+  assert.equal(result.holidayCalendarSource, "live");
+  assert.equal(result.liveFailure, undefined);
+  assert.deepEqual(result.manifest.months.map(({ year, month }) => [year, month]), [[2026, 12], [2027, 1]]);
+});
+
+test("KASI 창 수집은 일시 네트워크 실패 때 보관된 공식 원문 월로 대체하고 원래 실패와 보관 시각·해시를 남긴다", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "kasi-retained-fallback-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const outputDirectory = path.join(root, "holidays");
+  const archiveRoot = path.join(import.meta.dirname, "release");
+  const archived = async (year, month) => JSON.parse(await readFile(path.join(archiveRoot, `kasi-public-holiday-${year}/months.json`), "utf8"))
+    .months.find((entry) => entry.month === month);
+  const expected2026 = await archived(2026, 12), expected2027 = await archived(2027, 1);
+  const result = await collectKasiHolidayCalendarWindowWithRetainedFallback({
+    outputDirectory, startDate: "20261231", endDate: "20270101",
+    repositoryRoot: path.resolve(import.meta.dirname, "../.."),
+    serviceKey: "test-key", ...retryFast(),
+    fetchImpl: async () => { throw Object.assign(new Error("connect timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }); },
+  });
+  assert.equal(result.holidayCalendarSource, "retained-official-archive");
+  assert.equal(result.liveFailure.failureCategory, "NETWORK_CONNECT_TIMEOUT");
+  assert.equal(result.liveFailure.attemptCount, 3);
+  assert.equal(result.archivedRetrievedAt, [expected2026.retrievedAt, expected2027.retrievedAt].sort()[0]);
+  const retained = await readKasiHolidayCalendarFiles(outputDirectory);
+  assert.deepEqual(retained.months.map(({ year, month }) => [year, month]), [[2026, 12], [2027, 1]]);
+  assert.deepEqual(retained.months.map(({ retrievedAt }) => retrievedAt), [expected2026.retrievedAt, expected2027.retrievedAt]);
+  assert.deepEqual(retained.months.map(({ sha256 }) => sha256), [expected2026.sha256, expected2027.sha256]);
+});
+
+test("KASI 창 수집은 보관본이 창을 덮지 못하면 날짜를 추정하지 않고 실패한다", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "kasi-retained-gap-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const outputDirectory = path.join(root, "holidays");
+  await assert.rejects(collectKasiHolidayCalendarWindowWithRetainedFallback({
+    outputDirectory, startDate: "20280101", endDate: "20280131",
+    repositoryRoot: path.resolve(import.meta.dirname, "../.."),
+    serviceKey: "test-key", ...retryFast(),
+    fetchImpl: async () => { throw Object.assign(new Error("connect timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }); },
+  }), (error) => {
+    assert.equal(error.code, "KASI_RETAINED_HOLIDAY_ARCHIVE_UNAVAILABLE");
+    assert.equal(error.failureCategory, "NETWORK_CONNECT_TIMEOUT");
+    assert.match(error.message, /KASI_RETAINED_HOLIDAY_ARCHIVE_UNAVAILABLE: kasi-public-holiday-2028/u);
+    return true;
+  });
+  await assert.rejects(readKasiHolidayCalendarFiles(outputDirectory), /ENOENT|manifest/u);
+});
+
+test("KASI 창 수집은 권한·형식 오류에서 보관본으로 대체하지 않는다", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "kasi-nontransient-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const outputDirectory = path.join(root, "holidays");
+  await assert.rejects(collectKasiHolidayCalendarWindowWithRetainedFallback({
+    outputDirectory, startDate: "20261231", endDate: "20270101",
+    repositoryRoot: path.resolve(import.meta.dirname, "../.."),
+    serviceKey: "test-key", ...retryFast(),
+    fetchImpl: async () => new Response("<response><header><resultCode>20</resultCode></header></response>", { status: 200 }),
+  }), /provider resultCode 20/u);
+  await assert.rejects(readKasiHolidayCalendarFiles(outputDirectory), /ENOENT|manifest/u);
 });
 
 test("KASI XML 디코더는 엔티티를 한 번만 풀고 이중 인코딩된 엔티티(&amp;lt;·&amp;quot;·&amp;#39;)를 두 번 치환하지 않는다", () => {

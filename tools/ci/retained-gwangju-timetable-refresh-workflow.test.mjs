@@ -79,6 +79,45 @@ test("수집과 게시·등록은 서로 다른 step이고 게시 전·push 전 
   assert.equal(names().includes("Refresh due retained Gwangju timetable"), false);
 });
 
+test("공휴일 원천의 일시 장애 대체는 경고와 health 격하로 드러내고 실패 보고와 구분한다", () => {
+  const collect = step("Collect due retained Gwangju timetable");
+  assert.ok(collect.run.includes('--phase collect | tee "${RETAINED_GWANGJU_STATE_ROOT}/collect-result.json"'));
+  const holiday = step("Note retained holiday calendar provider fallback");
+  assert.equal(holiday.id, "holiday");
+  assert.equal(ifCondition(holiday), "${{ steps.decision.outputs.state == 'DUE' }}");
+  assert.match(holiday.run, /::warning title=Retained Gwangju timetable refresh degraded::/u);
+  assert.match(holiday.run, /DEGRADED_KASI_RETAINED_HOLIDAY_FALLBACK/u);
+  assert.match(holiday.run, /kasi-holiday-retained-archive-fallback/u);
+  before("Collect due retained Gwangju timetable", holiday.name);
+  before(holiday.name, "Publish and register retained Gwangju timetable");
+
+  const read = step("Read scheduled automation health state");
+  assert.match(read.run, /scheduled-automation-health\.mjs read --workflow retained-gwangju-timetable-refresh\.yml/u);
+  before(read.name, "Record source fetch attempts for the job summary");
+  before("Record source fetch attempts for the job summary", "Read retained timetable due state");
+  const record = step("Record scheduled automation health state");
+  assert.equal(ifCondition(record), "${{ always() }}");
+  assert.equal(record.id, "health");
+  assert.equal(record.env.DECISION_STATE, "${{ steps.decision.outputs.state }}");
+  assert.equal(record.env.DEGRADATION_STATE, "${{ steps.holiday.outputs.degradation_state }}");
+  assert.equal(record.env.DEGRADATION_REASON, "${{ steps.holiday.outputs.degradation_reason }}");
+  assert.match(record.run, /scheduled-automation-health\.mjs record \\/u);
+  assert.match(record.run, /--workflow retained-gwangju-timetable-refresh\.yml/u);
+  assert.match(record.run, /--decision-state "\$\{state\}"/u);
+  assert.match(record.run, /--degradation-reason "\$\{DEGRADATION_REASON:-\}"/u);
+  const alert = step("Notify on scheduled automation state transition");
+  assert.equal(ifCondition(alert), "${{ steps.health.outputs.notify == 'true' }}");
+  assert.match(alert.run, /::warning title=Scheduled automation degraded::/u);
+  const upload = step("Upload scheduled automation health state");
+  assert.equal(ifCondition(upload), "${{ always() && steps.health.outcome == 'success' }}");
+  assert.equal(upload.uses, "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9");
+  assert.equal(upload.with.name, "scheduled-automation-state-${{ github.run_id }}");
+  assert.equal(upload.with["retention-days"], "30");
+  before(record.name, "Summarize source fetch attempts");
+  before(upload.name, "Summarize source fetch attempts");
+  assert.equal(job.steps.at(-1).name, "Report refresh failure summary", "실패 보고는 여전히 마지막 step이다");
+});
+
 test("계측 파일 경로는 수집 전에 정하고 요약 step은 always()·continue-on-error로 마지막 보고 step 앞에서 돈다", () => {
   const record = step("Record source fetch attempts for the job summary");
   assert.match(record.run, /: > "\$\{RUNNER_TEMP\}\/source-fetch-telemetry\.jsonl"/u);

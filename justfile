@@ -32,6 +32,10 @@ datapack-verify:
 datapack-auto-precheck:
     node tools/ci/precheck-datapack-auto-publish.mjs
 
+# Run scheduled source-refresh guards (main re-baseline and KASI holiday fail-closed) locally
+schedule-refresh-precheck:
+    node tools/ci/precheck-schedule-refresh.mjs
+
 # Validate homeserver k3s manifests, Prometheus alert rules, and deploy scripts
 k3s-validate:
     promtool check rules infra/homeserver/k3s/alerts.yml
