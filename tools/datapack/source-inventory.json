@@ -9617,8 +9617,8 @@
       "requiredForProductionPack": false,
       "productionUseAllowed": true,
       "updateFrequency": "daily",
-      "observedDataUpdatedAt": "2026-12-31",
-      "retrievedAt": "2026-12-31",
+      "observedDataUpdatedAt": "2027-01-01",
+      "retrievedAt": "2027-01-01",
       "license": {
         "type": "PUBLIC_DATA_FREE_USE",
         "name": "공공데이터포털 이용허락범위 제한 없음",
@@ -9682,23 +9682,23 @@
           "productionUseAllowed": true,
           "unlockStatus": "not_required"
         },
-        "productionUseNoteKo": "fresh KRIC escalator snapshot kric-station-escalator-detailed-20261231T195845979Z registration verified."
+        "productionUseNoteKo": "fresh KRIC escalator snapshot kric-station-escalator-detailed-20270101T200009811Z registration verified."
       },
       "accessibilityAdmissionEvidence": {
         "issue": 3036,
         "decision": "APPROVED",
         "licenseEvidenceHash": "2953cce5b977132db7e7a428c677e6d292401f77c40a1e8f8dd84af5a3e61df2",
         "productionUseAllowed": true,
-        "snapshotId": "kric-station-escalator-detailed-20261231T195845979Z",
-        "snapshotPath": "tools/datapack/sources/kric-station-escalator-detailed-20261231T195845979Z.json",
-        "capturedAt": "2026-12-31T19:58:45.979Z",
-        "observedAt": "2026-12-31T19:58:45.979Z",
-        "freshUntil": "2027-01-01T19:58:45.979Z",
+        "snapshotId": "kric-station-escalator-detailed-20270101T200009811Z",
+        "snapshotPath": "tools/datapack/sources/kric-station-escalator-detailed-20270101T200009811Z.json",
+        "capturedAt": "2027-01-01T20:00:09.811Z",
+        "observedAt": "2027-01-01T20:00:09.811Z",
+        "freshUntil": "2027-01-02T20:00:09.811Z",
         "absenceEvidenceMode": "EXHAUSTIVE_LIST_WITH_UNVERIFIED_EVIDENCE_BLOCKED",
         "rawSha256": "e087e7ebb4ca81e98325d7af4c4308025e5e3d00a8a263f5fa3c93a882a9fec2",
         "contentSha256": "f798bb152272b909c9a36ba4334dafe1dda484a79b782aa84585595a8eb215bb",
         "schemaFingerprint": "bf492f17cab7aa5ff8bb4ca4426162d6833bb6de639d1c3613d4ec2e47f892ab",
-        "snapshotFileSha256": "2128ab3154549d4dfebf8fcdd81bd82c6023cce4bf7ac603c532ae784b31a062"
+        "snapshotFileSha256": "a7de450ff1776c52f33cbad146c6f342dec935c61f2127f9dc4eaeb062db1dc9"
       }
     }
   ]
