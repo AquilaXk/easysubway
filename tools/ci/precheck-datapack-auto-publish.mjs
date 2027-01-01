@@ -15,6 +15,7 @@ export const GUARD_TESTS = Object.freeze([
   "tools/ci/decide-nationwide-candidate-refresh.test.mjs",
   "tools/ci/nationwide-candidate-refresh-workflow.test.mjs",
   "tools/ci/datapack-expiry-alert-workflow.test.mjs",
+  "tools/datapack/check-datapack-expiry-alert.test.mjs",
   "tools/datapack/check-source-freshness-warnings.test.mjs",
   "tools/datapack/lib/source-freshness-warning.test.mjs",
   "tools/ci/datapack-release-workflow.test.mjs",
