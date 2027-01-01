@@ -607,6 +607,28 @@ jobs:
           printf '%s' "${EASYSUBWAY_ANDROID_GOOGLE_SERVICES_JSON_BASE64}" | base64 --decode > "${target}"
           test -s "${target}"
 
+      - name: Android Production RC Artifact / Inject release datapack seed
+        shell: bash
+        run: |
+          set -euo pipefail
+          seed_dir="${RUNNER_TEMP}/release-datapack-seed"
+          mkdir -p "${seed_dir}"
+          curl --fail --silent --show-error --location \
+            "${EASYSUBWAY_DATA_PACK_BASE_URL%/}/catalog/current.json" \
+            --output "${seed_dir}/current.json"
+          pack_url="$(
+            node tools/datapack/inject-release-datapack-seed.mjs \
+              --print-pack-url \
+              --manifest "${seed_dir}/current.json" \
+              --base-url "${EASYSUBWAY_DATA_PACK_BASE_URL}"
+          )"
+          curl --fail --silent --show-error --location "${pack_url}" --output "${seed_dir}/nationwide.sqlite.gz"
+          node tools/datapack/inject-release-datapack-seed.mjs \
+            --manifest "${seed_dir}/current.json" \
+            --pack "${seed_dir}/nationwide.sqlite.gz" \
+            --index apps/mobile/assets/datapacks/index.json \
+            --root apps/mobile
+
       - name: Android Production RC Artifact / Audit bundled datapacks
         shell: bash
         run: |
@@ -1199,6 +1221,35 @@ jobs:
           fi
           printf '%s' "${EASYSUBWAY_ANDROID_GOOGLE_SERVICES_JSON_BASE64}" | base64 --decode > apps/mobile/android/app/google-services.json
           test -s apps/mobile/android/app/google-services.json
+
+      - name: Tag Signing / Inject release datapack seed
+        shell: bash
+        run: |
+          set -euo pipefail
+          seed_dir="${RUNNER_TEMP}/release-datapack-seed"
+          mkdir -p "${seed_dir}"
+          curl --fail --silent --show-error --location \
+            "${EASYSUBWAY_DATA_PACK_BASE_URL%/}/catalog/current.json" \
+            --output "${seed_dir}/current.json"
+          pack_url="$(
+            node tools/datapack/inject-release-datapack-seed.mjs \
+              --print-pack-url \
+              --manifest "${seed_dir}/current.json" \
+              --base-url "${EASYSUBWAY_DATA_PACK_BASE_URL}"
+          )"
+          curl --fail --silent --show-error --location "${pack_url}" --output "${seed_dir}/nationwide.sqlite.gz"
+          node tools/datapack/inject-release-datapack-seed.mjs \
+            --manifest "${seed_dir}/current.json" \
+            --pack "${seed_dir}/nationwide.sqlite.gz" \
+            --index apps/mobile/assets/datapacks/index.json \
+            --root apps/mobile
+
+      - name: Tag Signing / Audit bundled datapacks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/release-gate"
+          node tools/ci/audit-mobile-datapack-assets.mjs --index apps/mobile/assets/datapacks/index.json --root apps/mobile --fail-on-expired > "${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json"
 
       - name: Tag Signing / Build and verify production signed AAB
         working-directory: apps/mobile

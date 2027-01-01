@@ -79,7 +79,7 @@ export const JOURNEY_V3_COMPATIBILITY_CONTRACT = deepFreeze({
     "contracts/datapack/compatibility-matrix.json":
       "bcf8bc3f79814ad26c9bdf962e16a3ebe70678beeac7277dd8bcceec670d809d",
     "contracts/datapack/datapack-index.schema.json":
-      "dca6f0a17b1c3a4b293c870dd24ec41604b686fa26eacd9e5e0c553f48eb4c99",
+      "81e3830de5369f526a65db2d36e264e6a3a7a2576e5b63388bdcfb33e961c97b",
     "contracts/datapack/datapack-manifest.schema.json":
       "844018713dd3fe196f37959685afbdc1ebc93f932f9d8836a71dd08f71c96b16",
     "contracts/error-codes.json":

@@ -60,6 +60,36 @@ void main() {
     expect(() => DataPackIndex.fromJson(decoded), throwsFormatException);
   });
 
+  test('번들 시드 정체성이 있으면 releaseSequence와 manifest 해시를 읽는다', () {
+    final decoded = _fixtureIndex()
+      ..['bundledReleaseSequence'] = 114
+      ..['bundledManifestSha256'] = 'a' * 64;
+
+    final index = DataPackIndex.fromJson(decoded);
+
+    expect(index.hasBundledSeedIdentity, isTrue);
+    expect(index.bundledReleaseSequence, 114);
+    expect(index.bundledManifestSha256, 'a' * 64);
+  });
+
+  test('번들 시드 정체성은 두 필드가 함께 있고 값이 유효해야 한다', () {
+    final sequenceOnly = _fixtureIndex()..['bundledReleaseSequence'] = 114;
+    expect(() => DataPackIndex.fromJson(sequenceOnly), throwsFormatException);
+
+    final hashOnly = _fixtureIndex()..['bundledManifestSha256'] = 'a' * 64;
+    expect(() => DataPackIndex.fromJson(hashOnly), throwsFormatException);
+
+    final zeroSequence = _fixtureIndex()
+      ..['bundledReleaseSequence'] = 0
+      ..['bundledManifestSha256'] = 'a' * 64;
+    expect(() => DataPackIndex.fromJson(zeroSequence), throwsFormatException);
+
+    final invalidHash = _fixtureIndex()
+      ..['bundledReleaseSequence'] = 114
+      ..['bundledManifestSha256'] = 'not-a-sha256';
+    expect(() => DataPackIndex.fromJson(invalidHash), throwsFormatException);
+  });
+
   test('freshnessExpiresAt은 qualityAsOf보다 뒤여야 한다', () {
     final fixture =
         jsonDecode(
@@ -80,6 +110,14 @@ void main() {
     }
   });
 }
+
+Map<String, Object?> _fixtureIndex() =>
+    jsonDecode(
+          File(
+            '../../apps/mobile/assets/datapacks/index.json',
+          ).readAsStringSync(),
+        )
+        as Map<String, Object?>;
 
 DateTime _candidateBuildFreshnessExpiresAt() {
   final buildSpec =
