@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
@@ -35,45 +36,47 @@ void main() {
       ) async {
         String? tappedQuery;
         final now = DateTime.utc(2026, 12, 28, 12);
-        await tester.pumpWidget(
-          _localizedApp(
-            locale,
-            StationRecentSearchSection(
-              entries: [
-                RecentStationSearchEntry(
-                  query: '강남',
-                  region: '수도권',
-                  searchedAt: now,
-                  stationId: 'station-gangnam',
-                  nameKo: '강남',
-                  nameEn: 'Gangnam',
-                  nameJa: 'カンナム',
-                  nameZhHans: '江南',
-                  lines: const [
-                    StationSearchLine(
-                      id: 'seoul-2',
-                      name: '수도권 2호선',
-                      nameEn: 'Line 2',
-                      color: '#00A84D',
-                      stationCode: '222',
-                    ),
-                  ],
-                ),
-                RecentStationSearchEntry(
-                  query: '강남맛집',
-                  region: '수도권',
-                  searchedAt: now.subtract(const Duration(minutes: 1)),
-                ),
-              ],
-              enabled: true,
-              onStationSelected: (entry) => tappedQuery = entry.query,
-              onRouteSelected: (_) {},
-              onRemove: (_) {},
-              onClearAll: () {},
+        await withClock(Clock.fixed(now), () async {
+          await tester.pumpWidget(
+            _localizedApp(
+              locale,
+              StationRecentSearchSection(
+                entries: [
+                  RecentStationSearchEntry(
+                    query: '강남',
+                    region: '수도권',
+                    searchedAt: now,
+                    stationId: 'station-gangnam',
+                    nameKo: '강남',
+                    nameEn: 'Gangnam',
+                    nameJa: 'カンナム',
+                    nameZhHans: '江南',
+                    lines: const [
+                      StationSearchLine(
+                        id: 'seoul-2',
+                        name: '수도권 2호선',
+                        nameEn: 'Line 2',
+                        color: '#00A84D',
+                        stationCode: '222',
+                      ),
+                    ],
+                  ),
+                  RecentStationSearchEntry(
+                    query: '강남맛집',
+                    region: '수도권',
+                    searchedAt: now.subtract(const Duration(minutes: 1)),
+                  ),
+                ],
+                enabled: true,
+                onStationSelected: (entry) => tappedQuery = entry.query,
+                onRouteSelected: (_) {},
+                onRemove: (_) {},
+                onClearAll: () {},
+              ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
+        });
 
         expect(find.text(expectedLabel), findsOneWidget);
         expect(find.text(expectedFree), findsOneWidget);
