@@ -87,126 +87,83 @@ class JourneyBasisRow extends StatelessWidget {
   }
 }
 
-/// 경로 결과 상단의 막차 임박 경고 배너.
-class JourneyLastTrainImminentBanner extends StatelessWidget {
-  const JourneyLastTrainImminentBanner({required this.warning, super.key});
+({Color surface, Color accent, String iconName}) _lastTrainTone(
+  EasySubwayPalette colors,
+  JourneyLastTrainWarningTier tier,
+) => switch (tier) {
+  JourneyLastTrainWarningTier.critical => (
+    surface: colors.statusDangerSurface,
+    accent: colors.statusDangerContent,
+    iconName: 'alert-triangle',
+  ),
+  JourneyLastTrainWarningTier.uncertain => (
+    surface: colors.statusInfoSurface,
+    accent: colors.statusInfoContent,
+    iconName: 'info-circle',
+  ),
+  JourneyLastTrainWarningTier.tight || JourneyLastTrainWarningTier.normal => (
+    surface: colors.statusWarningSurface,
+    accent: colors.statusWarningContent,
+    iconName: 'clock',
+  ),
+};
+
+/// 경로 목록 카드·경로 요약에 표시하는 막차 경고 인라인 배지(아이콘+텍스트 병기).
+class JourneyLastTrainInlineBadge extends StatelessWidget {
+  const JourneyLastTrainInlineBadge({
+    required this.warning,
+    this.compact = false,
+    super.key,
+  });
 
   final JourneyLastTrainWarning warning;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final label = warning.badgeLabel;
+    if (!warning.showsInlineBadge || label == null) {
+      return const SizedBox.shrink();
+    }
     final colors = EasySubwayPalette.of(context);
-    final isUrgent = warning.urgency == JourneyLastTrainUrgency.urgent;
-    final surface = isUrgent
-        ? colors.statusDangerSurface
-        : colors.statusWarningSurface;
-    final accent = isUrgent
-        ? colors.statusDangerContent
-        : colors.statusWarningContent;
-    final scaler = MediaQuery.textScalerOf(context);
-    final titleLineHeight = scaler.scale(14) * 1.3;
-    final bodyStyle = TextStyle(
-      fontSize: EasySubwayTypography.label,
-      color: colors.ink,
-      height: 1.35,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return Semantics(
-      container: true,
-      label: warning.semanticsLabel,
-      child: ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: ShapeDecoration(
-            color: surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-              side: BorderSide(color: accent),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: titleLineHeight,
-                child: Center(
-                  child: AppSvgIcon.tabler(
-                    'alert-triangle',
-                    size: 18,
-                    color: accent,
-                  ),
-                ),
-              ),
-              const SizedBox(width: EasySubwaySpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      warning.title,
-                      style: TextStyle(
-                        fontSize: EasySubwayTypography.bodySmall,
-                        fontWeight: EasySubwayFontWeight.emphasis,
-                        color: accent,
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final baseStyle = DefaultTextStyle.of(
-                          context,
-                        ).style.merge(bodyStyle);
-                        final fits =
-                            JourneyResultSummaryView._fitsSummarySingleLine(
-                              warning.body,
-                              baseStyle,
-                              scaler,
-                              constraints.maxWidth,
-                            );
-                        if (fits) {
-                          return Text(warning.body, style: bodyStyle);
-                        }
-                        final clauses = _bodyClauses(warning.body);
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (final clause in clauses)
-                              Text(clause, style: bodyStyle),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+    final tone = _lastTrainTone(colors, warning.tier);
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 8,
+        vertical: compact ? 2 : 4,
+      ),
+      decoration: ShapeDecoration(
+        color: tone.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+          side: BorderSide(color: tone.accent),
         ),
       ),
-    );
-  }
-
-  static final _clauseSplitPattern = RegExp(r'\s*·\s*|・');
-  static final _unitBindPattern = RegExp(r'(\d+)(\s*)(분|min|分|分钟)');
-
-  static List<String> _bodyClauses(String body) {
-    final parts = body
-        .split(_clauseSplitPattern)
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty)
-        .toList(growable: false);
-    if (parts.length < 2) {
-      return [_bindUnits(body)];
-    }
-    return [for (final part in parts) _bindUnits(part)];
-  }
-
-  static String _bindUnits(String text) {
-    return text.replaceAllMapped(
-      _unitBindPattern,
-      (match) =>
-          '${match.group(1)}${match.group(2)!.isEmpty ? '\u2060' : '\u00A0'}${match.group(3)}',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSvgIcon.tabler(
+            tone.iconName,
+            size: compact ? 12 : 14,
+            color: tone.accent,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: compact
+                    ? EasySubwayTypography.micro
+                    : EasySubwayTypography.caption,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                color: tone.accent,
+                height: 1.25,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

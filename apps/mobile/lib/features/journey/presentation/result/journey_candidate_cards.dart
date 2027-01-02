@@ -6,6 +6,7 @@ import '../../../../accessible_design.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../design_tokens.dart';
 import '../../domain/journey_profile_models.dart';
+import 'journey_last_train_warning.dart';
 import 'journey_result_view_model.dart';
 import 'journey_result_widgets.dart';
 
@@ -75,6 +76,7 @@ class JourneyCandidateCards extends StatelessWidget {
     required this.selectedJourneyId,
     required this.showStairStatus,
     required this.onSelect,
+    this.lastTrainWarnings = const <String, JourneyLastTrainWarning>{},
     super.key,
   });
 
@@ -82,6 +84,7 @@ class JourneyCandidateCards extends StatelessWidget {
   final String? selectedJourneyId;
   final bool showStairStatus;
   final ValueChanged<Journey>? onSelect;
+  final Map<String, JourneyLastTrainWarning> lastTrainWarnings;
 
   String _candidateTitle(BuildContext context, int index) =>
       context.l10n.journeyCandidateOptionLabel(index + 1);
@@ -102,7 +105,10 @@ class JourneyCandidateCards extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final fareDiffs = computeJourneyCandidateFareDiffs(journeys);
-    if (fareDiffs.isEmpty) {
+    final hasLastTrainBadges = lastTrainWarnings.values.any(
+      (warning) => warning.showsInlineBadge,
+    );
+    if (fareDiffs.isEmpty && !hasLastTrainBadges) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -124,6 +130,7 @@ class JourneyCandidateCards extends StatelessWidget {
               index: index,
               selected: journeys[index].journeyId == selectedJourneyId,
               fareDiff: fareDiffs[journeys[index].journeyId],
+              lastTrainWarning: lastTrainWarnings[journeys[index].journeyId],
             ),
           ],
         ],
@@ -137,6 +144,7 @@ class JourneyCandidateCards extends StatelessWidget {
     required int index,
     required bool selected,
     required JourneyCandidateFareDiff? fareDiff,
+    required JourneyLastTrainWarning? lastTrainWarning,
   }) {
     final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
@@ -163,6 +171,11 @@ class JourneyCandidateCards extends StatelessWidget {
       l10n: l10n,
     );
 
+    final lastTrainBadgeText =
+        lastTrainWarning != null && lastTrainWarning.showsInlineBadge
+        ? lastTrainWarning.badgeLabel
+        : null;
+
     final semanticsLabel = [
       title,
       durationLabel,
@@ -171,6 +184,7 @@ class JourneyCandidateCards extends StatelessWidget {
       ?fareLabel,
       if (diffText != null && diffText != title) diffText,
       ?longTransferText,
+      ?lastTrainBadgeText,
     ].join(', ');
 
     return Semantics(
@@ -262,6 +276,15 @@ class JourneyCandidateCards extends StatelessWidget {
                           ),
                           isLowest: false,
                           text: longTransferText,
+                        ),
+                      if (lastTrainWarning != null &&
+                          lastTrainWarning.showsInlineBadge)
+                        JourneyLastTrainInlineBadge(
+                          key: Key(
+                            'journey-candidate-last-train-badge-${journey.journeyId}',
+                          ),
+                          warning: lastTrainWarning,
+                          compact: true,
                         ),
                     ],
                   ),
