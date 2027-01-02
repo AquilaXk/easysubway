@@ -151,7 +151,20 @@ export function parseCandidateRefreshBranches(text) {
   return parsePrefixedBranches(text, CANDIDATE_REFRESH_CLAIM_PREFIX, (detail) => fail("CANDIDATE_REFRESH_BRANCH_INVALID", detail));
 }
 
-/** 진행 중 릴리즈 run 목록을 활성/오래된(stuck)으로 나눈다. 오래된 run은 무시하되 보고 대상으로 남긴다. */
+function isExploratoryDataPackReleaseRun(run) {
+  if (run.name !== "Data Pack Release") return false;
+  if (run.event !== undefined && run.event !== "workflow_dispatch") return true;
+  if (
+    run.display_title === "Data Pack Release (exploratory)"
+    || run.display_title === "Data Pack Release (push)"
+    || run.display_title === "Data Pack Release (schedule)"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** 진행 중 릴리즈 run 목록을 활성/오래된(stuck)으로 나눈다. exploratory/push/schedule run은 single-flight에서 제외한다. */
 export function summarizeActiveReleaseRuns(runs, { now = new Date(), maxAgeMs = RELEASE_ACTIVE_MAX_AGE_MS } = {}) {
   if (!Array.isArray(runs)) fail("CANDIDATE_REFRESH_INPUT_INVALID", "active release runs must be an array");
   const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
@@ -165,6 +178,7 @@ export function summarizeActiveReleaseRuns(runs, { now = new Date(), maxAgeMs = 
     }
     const createdAt = Date.parse(run.created_at ?? "");
     if (!Number.isFinite(createdAt)) fail("CANDIDATE_REFRESH_INPUT_INVALID", "active release run created_at is invalid");
+    if (isExploratoryDataPackReleaseRun(run)) continue;
     const item = { id: run.id, name: run.name, status: run.status, created_at: run.created_at };
     if (nowMs - createdAt > maxAgeMs) stale.push(item);
     else active.push(item);

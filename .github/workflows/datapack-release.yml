@@ -39,7 +39,7 @@ on:
         default: '{"buildSpecPath":"tools/datapack/fixtures/candidate-build-spec.json","releaseRequestId":"exploratory-local","allowGaps":"false"}'
 
 concurrency:
-  group: datapack-release-${{ github.workflow }}-${{ github.ref }}
+  group: datapack-release-${{ (github.event_name != 'workflow_dispatch' || inputs.mode == '' || inputs.mode == 'exploratory') && 'exploratory' || 'release' }}-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

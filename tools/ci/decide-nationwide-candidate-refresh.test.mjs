@@ -87,6 +87,19 @@ test("진행 중 릴리즈 run은 waiting/pending/requested를 포함하고, 최
   const stale = runAt("queued", RELEASE_ACTIVE_MAX_AGE_MS + 1);
   const fresh = runAt("waiting", 60_000, "Data Pack Release Candidate Chain");
   assert.deepEqual(summarizeActiveReleaseRuns([stale, fresh], { now }), { active: [fresh], stale: [stale] });
+  // push/schedule/exploratory Data Pack Release run은 single-flight에서 제외한다.
+  const pushExploratory = { id: 201, name: "Data Pack Release", status: "in_progress", created_at: new Date(now.getTime() - 60_000).toISOString(), event: "push", display_title: "Data Pack Release (push)" };
+  const dispatchExploratory = { id: 202, name: "Data Pack Release", status: "in_progress", created_at: new Date(now.getTime() - 60_000).toISOString(), event: "workflow_dispatch", display_title: "Data Pack Release (exploratory)" };
+  const scheduleExploratory = { id: 203, name: "Data Pack Release", status: "queued", created_at: new Date(now.getTime() - 60_000).toISOString(), event: "schedule", display_title: "Data Pack Release (schedule)" };
+  const rcRun = { id: 204, name: "Data Pack Release", status: "in_progress", created_at: new Date(now.getTime() - 60_000).toISOString(), event: "workflow_dispatch", display_title: "Data Pack Release (release-candidate)" };
+  assert.deepEqual(
+    summarizeActiveReleaseRuns([pushExploratory, dispatchExploratory, scheduleExploratory], { now }),
+    { active: [], stale: [] },
+  );
+  assert.equal(
+    summarizeActiveReleaseRuns([pushExploratory, rcRun], { now }).active.map((r) => r.id).join(","),
+    "204",
+  );
   // 오래된 run만 있으면 정기 갱신을 막지 않고 ignoredStaleReleaseRuns로 보고한다.
   const result = await run({
     readLocal: reader({ ...FILES, "a.json": "A2" }), now,

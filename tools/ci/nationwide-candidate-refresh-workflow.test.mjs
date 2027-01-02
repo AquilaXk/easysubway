@@ -97,8 +97,10 @@ test("판정 step이 입력 검증·후보 생성보다 먼저 돌고 빈 PR·�
   assert.equal(decision.env.PRODUCTION_MANIFEST_PATH, "${{ steps.production-manifest.outputs.path }}");
   assert.match(decision.run, /node tools\/ci\/decide-nationwide-candidate-refresh\.mjs --event "\$\{EVENT_NAME\}" --actor "\$\{ACTOR\}" --triggering-actor "\$\{TRIGGERING_ACTOR\}" --sender-type "\$\{SENDER_TYPE\}" --repository "\$\{GITHUB_REPOSITORY\}" --prs "[^"]+" --branches "[^"]+" --automation-branches "[^"]+" --active-release-runs "[^"]+" --production-manifest-state "\$\{PRODUCTION_MANIFEST_STATE\}" --production-manifest "\$\{PRODUCTION_MANIFEST_PATH\}" --freshness-policy release\/product-gates\/datapack-freshness-sla\.json --github-output "\$\{GITHUB_OUTPUT\}"/u);
   // single-flight: 진행 중인 릴리즈 workflow(run)가 있으면 정기 갱신을 다음 tick으로 미룬다.
+  // 단, push/schedule/exploratory Data Pack Release run은 RC·발행 single-flight 차단 대상에서 제외한다.
   assert.match(decision.run, /for status in in_progress queued waiting pending requested; do/u);
   assert.match(decision.run, /gh api --paginate "repos\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\?branch=main&status=\$\{status\}&per_page=100"/u);
+  assert.match(decision.run, /\.name == "Data Pack Release" and \.event == "workflow_dispatch" and \.display_title != "Data Pack Release \(exploratory\)"/u);
   assert.match(decision.run, /Data Pack Release Cross-Repository Chain/u);
   assert.match(decision.run, /jq -s 'add \/\/ \[\]' > "\$\{active_runs_file\}"/u);
   assert.match(all.find(({ name }) => name === "Note ignored stale release runs").run, /ignoring release runs older than 6h/u);

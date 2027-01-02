@@ -2112,3 +2112,13 @@ test("rollout-update 모드는 홈 MinIO 릴레이·CAS 기대 SHA 전달·targe
   assert.match(rollout, /--storage-mode oci-par --base-url "\$\{EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL\}"/);
   assert.match(rollout, /ROLLOUT_TARGET_CHANNEL.*!= "production"/);
 });
+
+test("datapack-release.yml은 push·schedule·exploratory 실행을 RC·발행과 별도 concurrency 그룹으로 격리한다", () => {
+  const concurrencyMatch = yml.match(/\nconcurrency:\n([\s\S]*?)\njobs:/);
+  assert.ok(concurrencyMatch, "concurrency block missing");
+  assert.match(
+    concurrencyMatch[1],
+    /group: datapack-release-\$\{\{ \(github\.event_name != 'workflow_dispatch' \|\| inputs\.mode == '' \|\| inputs\.mode == 'exploratory'\) && 'exploratory' \|\| 'release' \}\}-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/,
+  );
+  assert.match(concurrencyMatch[1], /cancel-in-progress: false/);
+});

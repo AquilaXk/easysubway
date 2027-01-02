@@ -113,7 +113,7 @@ jobs:
           active_runs_file="${decision_root}/active-release-runs.json"
           for status in in_progress queued waiting pending requested; do
             gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?branch=main&status=${status}&per_page=100" \
-              --jq '[.workflow_runs[] | select(.name == "Data Pack Release" or .name == "Data Pack Release Candidate Chain" or .name == "Data Pack Release Cross-Repository Chain") | {id, name, status, created_at}]'
+              --jq '[.workflow_runs[] | select((.name == "Data Pack Release" and .event == "workflow_dispatch" and .display_title != "Data Pack Release (exploratory)") or .name == "Data Pack Release Candidate Chain" or .name == "Data Pack Release Cross-Repository Chain") | {id, name, status, created_at, event, display_title}]'
           done | jq -s 'add // []' > "${active_runs_file}"
           node tools/ci/decide-nationwide-candidate-refresh.mjs --event "${EVENT_NAME}" --actor "${ACTOR}" --triggering-actor "${TRIGGERING_ACTOR}" --sender-type "${SENDER_TYPE}" --repository "${GITHUB_REPOSITORY}" --prs "${decision_root}/prs.json" --branches "${decision_root}/branches.txt" --automation-branches "${decision_root}/automation-branches.txt" --active-release-runs "${active_runs_file}" --production-manifest-state "${PRODUCTION_MANIFEST_STATE}" --production-manifest "${PRODUCTION_MANIFEST_PATH}" --freshness-policy release/product-gates/datapack-freshness-sla.json --github-output "${GITHUB_OUTPUT}"
       - name: Note candidate refresh awaiting publish of an already-refreshed candidate
