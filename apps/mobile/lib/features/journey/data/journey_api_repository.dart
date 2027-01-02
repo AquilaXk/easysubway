@@ -227,8 +227,16 @@ class JourneyApiRepository implements JourneyRepository {
           error.code,
         );
       }
+      final isPreDecodeSessionError =
+          (operation == JourneyOperation.searchJourneys ||
+              operation == JourneyOperation.profileJourneys) &&
+          ((response.statusCode == 401 &&
+                  error.code == JourneyErrorCode.routeSessionRequired) ||
+              (response.statusCode == 429 &&
+                  error.code == JourneyErrorCode.routeRateLimited));
       if (expectedRequestId != null &&
           error.requestId != expectedRequestId &&
+          !isPreDecodeSessionError &&
           !(isEdgeRateLimited && error.requestId == _edgeRateLimitRequestId)) {
         throw const FormatException('Journey error requestId mismatch');
       }

@@ -4,14 +4,31 @@ import java.util.Objects;
 
 public final class JourneySessionException extends RuntimeException {
 	private final Kind kind;
+	private final String requestId;
 
 	public JourneySessionException(Kind kind) {
+		this(kind, null);
+	}
+
+	private JourneySessionException(Kind kind, String requestId) {
 		super(Objects.requireNonNull(kind, "kind").machineCode());
 		this.kind = kind;
+		this.requestId = (requestId == null || requestId.isBlank()) ? null : requestId;
 	}
 
 	public Kind kind() {
 		return kind;
+	}
+
+	public String requestId() {
+		return requestId;
+	}
+
+	public JourneySessionException withRequestId(String requestId) {
+		if (requestId == null || requestId.isBlank() || requestId.equals(this.requestId)) {
+			return this;
+		}
+		return new JourneySessionException(kind, requestId);
 	}
 
 	public int httpStatus() {

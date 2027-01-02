@@ -38,7 +38,7 @@ final class JourneySearchExceptionHandler {
 
 	@ExceptionHandler(JourneySessionException.class)
 	ResponseEntity<JourneyError> handleSessionFailure(JourneySessionException exception) {
-		return error(null, exception.httpStatus(), exception.machineCode());
+		return error(exception.requestId(), exception.httpStatus(), exception.machineCode());
 	}
 
 	@ExceptionHandler(JourneySearchController.JourneySearchWebException.class)
