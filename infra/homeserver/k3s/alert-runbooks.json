@@ -321,6 +321,78 @@
         "Check EASYSUBWAY_REPORT_UPLOAD_BUCKET configMap and object-storage-backup CronJob logs"
       ],
       "remediation": "Fix report photo bucket mirror error and re-run object-storage-backup."
+    },
+    "SourceFreshnessMetricsScrapeDown": {
+      "severity": "critical",
+      "service": "aquila-source-freshness",
+      "triage": [
+        "k3s kubectl -n easysubway get pods -l app.kubernetes.io/name=alloy",
+        "k3s kubectl -n easysubway logs deploy/alloy --tail=100"
+      ],
+      "remediation": "Verify alloy pod health, source-freshness-metrics ConfigMap mount, and Prometheus source_freshness_metrics target."
+    },
+    "SourceFreshnessMetricsStale": {
+      "severity": "warning",
+      "service": "aquila-source-freshness",
+      "triage": [
+        "k3s kubectl -n easysubway get cm source-freshness-metrics -o yaml",
+        "Check tools/ops/sync-source-freshness-metrics.sh execution status and Data Pack Expiry Alert workflow runs"
+      ],
+      "remediation": "Re-run tools/ops/sync-source-freshness-metrics.sh against latest main to refresh easysubway_source_freshness_last_evaluated_timestamp_seconds."
+    },
+    "SourceLayerFreshnessWarning": {
+      "severity": "warning",
+      "service": "aquila-source-freshness",
+      "triage": [
+        "node tools/datapack/check-source-freshness-warnings.mjs --coverage-contract tools/datapack/itx-cheongchun-coverage-contract.json",
+        "Inspect the alerting layer in Grafana Homeserver Operations dashboard"
+      ],
+      "remediation": "Schedule source refresh for the source heads entering the 7-day Soft TTL renewal window before hard expiry."
+    },
+    "SourceLayerFreshnessCritical": {
+      "severity": "critical",
+      "service": "aquila-source-freshness",
+      "triage": [
+        "node tools/datapack/check-source-freshness-warnings.mjs --coverage-contract tools/datapack/itx-cheongchun-coverage-contract.json",
+        "Check Data Pack Expiry Alert and source refresh workflow failures on main"
+      ],
+      "remediation": "Immediately refresh and promote the expiring or expired source snapshot in the alerting layer before candidate builds fail closed."
+    },
+    "SourceSoftTtlHardExpired": {
+      "severity": "critical",
+      "service": "aquila-source-freshness",
+      "triage": [
+        "node tools/datapack/check-source-freshness-warnings.mjs --coverage-contract tools/datapack/itx-cheongchun-coverage-contract.json",
+        "Inspect HARD_EXPIRED source heads in tools/datapack/release/source-snapshots.json"
+      ],
+      "remediation": "Refresh and admit fresh snapshots for all HARD_EXPIRED sources; server Fail-Closed serving remains enforced."
+    },
+    "RouteBundleCatalogSequenceDriftWarning": {
+      "severity": "warning",
+      "service": "aquila-route-bundle-drift",
+      "triage": [
+        "Compare https://datapack.aquilaxk.site/catalog/current.json releaseSequence with /internal/v1/journey/readiness/active bundleReleaseSequence",
+        "Check latest Data Pack Release Cross-Repository Chain and Home Server Deploy workflow runs"
+      ],
+      "remediation": "Complete pending homeserver route bundle activation or inspect stuck rollout so catalog and backend sequences realign."
+    },
+    "RouteBundleCatalogSequenceDriftCritical": {
+      "severity": "critical",
+      "service": "aquila-route-bundle-drift",
+      "triage": [
+        "Compare https://datapack.aquilaxk.site/catalog/current.json releaseSequence with /internal/v1/journey/readiness/active bundleReleaseSequence",
+        "k3s kubectl -n easysubway logs deploy/backend --tail=150"
+      ],
+      "remediation": "Resolve split-brain immediately by activating the matching unexpired server route bundle or executing a coordinated rollback of both catalog and backend."
+    },
+    "DatapackCatalogPollStale": {
+      "severity": "warning",
+      "service": "aquila-route-bundle-drift",
+      "triage": [
+        "k3s kubectl -n easysubway logs deploy/backend --tail=150 | grep -i catalog",
+        "Verify EASYSUBWAY_DATAPACK_CATALOG_BASE_URL, EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM, and HTTPS egress to datapack.aquilaxk.site"
+      ],
+      "remediation": "Restore backend access or signing key alignment for catalog/current.json so catalog-backend drift monitoring resumes."
     }
   }
 }

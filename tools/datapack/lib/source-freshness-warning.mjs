@@ -139,7 +139,14 @@ export function formatSourceFreshnessPrometheusMetrics(evidence) {
   if (!evidence || typeof evidence !== "object" || !evidence.softTtlSummary || !evidence.layers) {
     throw new Error("SOURCE_FRESHNESS_WARNING_INVALID: evidence must include softTtlSummary and layers");
   }
+  const evaluatedMs = Date.parse(evidence.evaluatedAt ?? "");
+  if (!Number.isFinite(evaluatedMs)) {
+    throw new Error("SOURCE_FRESHNESS_WARNING_INVALID: evidence must include finite evaluatedAt");
+  }
   const lines = [
+    "# HELP easysubway_source_freshness_last_evaluated_timestamp_seconds Unix timestamp when source freshness warnings were last evaluated.",
+    "# TYPE easysubway_source_freshness_last_evaluated_timestamp_seconds gauge",
+    `easysubway_source_freshness_last_evaluated_timestamp_seconds ${Math.floor(evaluatedMs / 1_000)}`,
     "# HELP easysubway_source_layer_min_remaining_seconds Minimum seconds until expiry for each source volatility layer.",
     "# TYPE easysubway_source_layer_min_remaining_seconds gauge",
   ];

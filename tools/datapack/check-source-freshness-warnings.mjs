@@ -11,8 +11,8 @@
 //   [--output <evidence.json>] [--github-output <path>] [--now <ISO date-time>] \
 //   [--notice-days 30] [--warning-days 7] [--critical-days 1]
 // --github-output는 알림 workflow가 읽는 status·severity·firing·summary·details와 유효한 JSON payload를 append한다.
-import { createHash } from "node:crypto";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { appendFile, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -204,6 +204,9 @@ export async function runSourceFreshnessWarningsCli({
   const args = parseWarningArgs(argv);
   const ledgerPath = path.resolve(cwd, typeof args.ledger === "string" ? args.ledger : DEFAULT_LEDGER);
   const ledgerSnapshots = JSON.parse(await readFile(ledgerPath, "utf8"));
+  if (!Array.isArray(ledgerSnapshots) || ledgerSnapshots.length === 0) {
+    throw invalid("ledger snapshots must be a non-empty array");
+  }
   if (Object.hasOwn(args, "coverage-contract") && typeof args["coverage-contract"] !== "string") {
     throw new Error("--coverage-contract must be a path");
   }
@@ -248,11 +251,15 @@ export async function runSourceFreshnessWarningsCli({
     await writeFile(path.resolve(cwd, args.output), `${JSON.stringify(output, null, 2)}\n`, { mode: 0o644 });
   }
   if (typeof args["prom-output"] === "string") {
-    await writeFile(
-      path.resolve(cwd, args["prom-output"]),
-      formatSourceFreshnessPrometheusMetrics(evidence),
-      { mode: 0o644 },
-    );
+    const promOutputPath = path.resolve(cwd, args["prom-output"]);
+    const promTmpPath = `${promOutputPath}.tmp.${process.pid}.${randomUUID()}`;
+    try {
+      await writeFile(promTmpPath, formatSourceFreshnessPrometheusMetrics(evidence), { mode: 0o644 });
+      await rename(promTmpPath, promOutputPath);
+    } catch (error) {
+      await unlink(promTmpPath).catch(() => {});
+      throw error;
+    }
   }
   if (typeof args["github-output"] === "string") {
     await appendFile(

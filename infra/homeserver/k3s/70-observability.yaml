@@ -436,6 +436,7 @@ spec:
             - {name: config, mountPath: /etc/alloy, readOnly: true}
             - {name: data, mountPath: /var/lib/alloy/data}
             - {name: backup-metrics, mountPath: /backup-metrics, readOnly: true}
+            - {name: source-freshness-metrics, mountPath: /source-freshness-metrics, readOnly: true}
             - {name: tmp, mountPath: /tmp}
             - {name: k8s-sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
       volumes:
@@ -445,6 +446,8 @@ spec:
           emptyDir: {sizeLimit: 128Mi}
         - name: backup-metrics
           persistentVolumeClaim: {claimName: backup-metrics}
+        - name: source-freshness-metrics
+          configMap: {name: source-freshness-metrics, optional: true}
         - name: tmp
           emptyDir: {sizeLimit: 64Mi}
         - name: k8s-sa-token

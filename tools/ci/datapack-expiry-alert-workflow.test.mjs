@@ -52,8 +52,9 @@ test("원천 조기 경고는 새 워크플로 없이 같은 4시간 만료 점�
   assert.match(check.run, /--ledger tools\/datapack\/release\/source-snapshots\.json/u);
   assert.match(check.run, /--coverage-contract tools\/datapack\/itx-cheongchun-coverage-contract\.json/u);
   assert.match(check.run, /--output "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE\}"/u);
+  assert.match(check.run, /--prom-output "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_PROM\}"/u);
   assert.match(check.run, /--github-output "\$\{GITHUB_OUTPUT\}" \|\| warning_status=\$\?/u);
-  assert.match(check.run, /if \[\[ ! -f "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE\}" \]\]; then[\s\S]*?exit 1/u);
+  assert.match(check.run, /if \[\[ ! -f "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE\}" \|\| ! -f "\$\{EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_PROM\}" \]\]; then[\s\S]*?exit 1/u);
   assert.match(check.run, /if \[\[ "\$\{warning_status\}" -ne 0 && "\$\{warning_status\}" -ne 1 \]\]; then[\s\S]*?exit "\$\{warning_status\}"[\s\S]*?fi/u);
   assert.equal(datapackJob.outputs.source_warning_status, "${{ steps.source-warnings.outputs.status }}");
   assert.equal(datapackJob.outputs.source_warning_severity, "${{ steps.source-warnings.outputs.severity }}");
@@ -79,10 +80,11 @@ test("원천 조기 경고는 FIRING이면 기존 Slack 채널로 이스케이�
   assert.equal(skip.if, "${{ steps.source-warnings.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL == '' }}");
 });
 
-test("source freshness warning evidence는 같은 만료 점검 증거 artifact에 함께 올라간다", () => {
+test("source freshness warning evidence와 Prometheus textfile은 같은 만료 점검 증거 artifact에 함께 올라간다", () => {
   const upload = step("Data Pack Expiry Alert / Upload evidence artifact");
   assert.ok(upload, "expiry evidence upload step");
   assert.match(upload.with.path, /source-freshness-warnings\.json/u);
+  assert.match(upload.with.path, /source-freshness-warnings\.prom/u);
 });
 
 test("데이터팩 만료 점검은 운영 manifest와 함께 번들 데이터팩 index 만료도 검사한다", () => {

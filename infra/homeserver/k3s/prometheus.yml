@@ -91,3 +91,9 @@ scrape_configs:
     static_configs:
       - targets:
           - "alloy:12345"
+
+  - job_name: "source_freshness_metrics"
+    metrics_path: "/api/v0/component/prometheus.exporter.unix.source_freshness/metrics"
+    static_configs:
+      - targets:
+          - "alloy:12345"

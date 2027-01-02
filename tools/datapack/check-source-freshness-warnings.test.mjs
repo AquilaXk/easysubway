@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -249,11 +249,17 @@ test("--prom-output은 4계층 최소 잔여 시간과 3단계 Soft TTL Promethe
       refreshRecommendedCount: 1,
     });
     const promText = await readFile(promPath, "utf8");
+    assert.match(
+      promText,
+      new RegExp(`easysubway_source_freshness_last_evaluated_timestamp_seconds ${Math.floor(NOW.getTime() / 1_000)}`, "u"),
+    );
     assert.match(promText, /easysubway_source_layer_min_remaining_seconds\{layer="L1_TOPOLOGY_MAP"\} 172800/u);
     assert.match(promText, /easysubway_source_layer_min_remaining_seconds\{layer="L3_ACCESSIBILITY_FACILITY"\} 4320000/u);
     assert.match(promText, /easysubway_source_soft_ttl_count\{stage="FRESH"\} 2/u);
     assert.match(promText, /easysubway_source_soft_ttl_count\{stage="SOFT_EXPIRED"\} 1/u);
     assert.match(promText, /easysubway_source_soft_ttl_count\{stage="HARD_EXPIRED"\} 0/u);
+    const remainingFiles = await readdir(dir);
+    assert.equal(remainingFiles.some((name) => name.includes(".tmp.")), false, "atomic prom write must leave no temp files");
 
     const badPolicy = await execFileAsync(process.execPath, [
       "tools/datapack/check-source-freshness-warnings.mjs",

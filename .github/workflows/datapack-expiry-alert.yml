@@ -111,6 +111,7 @@ jobs:
             echo "EASYSUBWAY_DATAPACK_EXPIRY_EVIDENCE=${{ runner.temp }}/easysubway-datapack-expiry/expiry-alert-evidence.json"
             echo "EASYSUBWAY_DATAPACK_EXPIRY_DECISION=${{ runner.temp }}/easysubway-datapack-expiry/release-decision.json"
             echo "EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE=${{ runner.temp }}/easysubway-datapack-expiry/source-freshness-warnings.json"
+            echo "EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_PROM=${{ runner.temp }}/easysubway-datapack-expiry/source-freshness-warnings.prom"
           } >> "${GITHUB_ENV}"
 
       - name: Data Pack Expiry Alert / Check source freshness warnings
@@ -123,9 +124,10 @@ jobs:
             --ledger tools/datapack/release/source-snapshots.json \
             --coverage-contract tools/datapack/itx-cheongchun-coverage-contract.json \
             --output "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}" \
+            --prom-output "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_PROM}" \
             --github-output "${GITHUB_OUTPUT}" || warning_status=$?
-          if [[ ! -f "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}" ]]; then
-            echo "source freshness warning evidence was not written" >&2
+          if [[ ! -f "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_EVIDENCE}" || ! -f "${EASYSUBWAY_SOURCE_FRESHNESS_WARNINGS_PROM}" ]]; then
+            echo "source freshness warning evidence or prom metrics was not written" >&2
             exit 1
           fi
           if [[ "${warning_status}" -ne 0 && "${warning_status}" -ne 1 ]]; then
@@ -196,6 +198,7 @@ jobs:
             ${{ runner.temp }}/easysubway-datapack-expiry/expiry-alert-evidence.json
             ${{ runner.temp }}/easysubway-datapack-expiry/release-decision.json
             ${{ runner.temp }}/easysubway-datapack-expiry/source-freshness-warnings.json
+            ${{ runner.temp }}/easysubway-datapack-expiry/source-freshness-warnings.prom
           if-no-files-found: error
           retention-days: 14
 

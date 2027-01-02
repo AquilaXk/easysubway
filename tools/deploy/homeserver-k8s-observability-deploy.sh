@@ -326,6 +326,8 @@ expected_jobs = [
     "loki_metrics",
     "alertmanager_metrics",
     "alloy_metrics",
+    "homeserver_backup_metrics",
+    "source_freshness_metrics",
 ]
 missing_jobs = [job for job in expected_jobs if f"job_name: {job}" not in config_yaml and f'job_name: "{job}"' not in config_yaml]
 if missing_jobs:
