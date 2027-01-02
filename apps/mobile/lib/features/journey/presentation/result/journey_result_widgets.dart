@@ -287,23 +287,59 @@ class JourneyResultSummaryView extends StatelessWidget {
                             context,
                           ).style.merge(metaStyle);
                           final scaler = MediaQuery.textScalerOf(context);
-                          final fitsSingleLine = _fitsSummarySingleLine(
+                          final maxWidth = constraints.maxWidth;
+                          final timesWidth = _measureSummaryTextWidth(
                             summary.timesLabel,
                             baseStyle,
                             scaler,
-                            constraints.maxWidth,
                           );
-                          final timeWidgets = fitsSingleLine
-                              ? <Widget>[
-                                  Text(summary.timesLabel, style: metaStyle),
-                                ]
-                              : <Widget>[
-                                  for (final token
-                                      in _nonBreakingSummaryTimeTokens(
-                                        summary.timesLabel,
-                                      ))
-                                    Text(token, style: metaStyle),
-                                ];
+                          final fitsSingleLine =
+                              !maxWidth.isFinite ||
+                              maxWidth <= 0 ||
+                              timesWidth <= maxWidth + 0.5;
+                          final timeTokens = fitsSingleLine
+                              ? <String>[summary.timesLabel]
+                              : _nonBreakingSummaryTimeTokens(
+                                  summary.timesLabel,
+                                );
+                          final timeWidgets = <Widget>[
+                            for (final token in timeTokens)
+                              Text(token, style: metaStyle),
+                          ];
+                          final lastTimeWidth = fitsSingleLine
+                              ? timesWidth
+                              : _measureSummaryTextWidth(
+                                  timeTokens.last,
+                                  baseStyle,
+                                  scaler,
+                                );
+                          final showFareDivider =
+                              fare != null &&
+                              (!maxWidth.isFinite ||
+                                  lastTimeWidth +
+                                          EasySubwaySpacing.sm * 2 +
+                                          1 +
+                                          _measureSummaryTextWidth(
+                                            fare,
+                                            baseStyle,
+                                            scaler,
+                                          ) <=
+                                      maxWidth);
+                          if (fare != null && !showFareDivider) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: EasySubwaySpacing.sm,
+                                  runSpacing: EasySubwaySpacing.xs,
+                                  children: timeWidgets,
+                                ),
+                                const SizedBox(height: EasySubwaySpacing.xs),
+                                Text(fare, style: metaStyle),
+                              ],
+                            );
+                          }
                           return Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: EasySubwaySpacing.sm,
@@ -374,6 +410,14 @@ class JourneyResultSummaryView extends StatelessWidget {
     if (!maxWidth.isFinite || maxWidth <= 0) {
       return true;
     }
+    return _measureSummaryTextWidth(text, style, scaler) <= maxWidth + 0.5;
+  }
+
+  static double _measureSummaryTextWidth(
+    String text,
+    TextStyle style,
+    TextScaler scaler,
+  ) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
@@ -382,7 +426,7 @@ class JourneyResultSummaryView extends StatelessWidget {
     )..layout();
     final width = painter.width;
     painter.dispose();
-    return width <= maxWidth + 0.5;
+    return width;
   }
 
   static List<String> _nonBreakingSummaryTimeTokens(String timesLabel) {
