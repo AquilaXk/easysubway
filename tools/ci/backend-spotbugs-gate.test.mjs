@@ -226,38 +226,62 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.throws(() => validatePolicy(expiredActiveLedger, { today: '2026-08-10' }), /finding policy is expired/);
   const pastFixedLedger = structuredClone(tracked);
   pastFixedLedger.findings[validationIndex].expiresAt = '2026-01-01';
-  assert.throws(() => validatePolicy(pastFixedLedger, { today: '2026-08-10' }), /finding policy is expired/);
+  assert.equal(validatePolicy(pastFixedLedger, { today: '2026-08-10' }), true);
   assert.equal(validatePolicy(tracked, { today: '2027-02-04' }), true);
-  assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
+  assert.equal(validatePolicy(tracked, { today: '2027-02-05' }), true);
+  assert.equal(validatePolicy(tracked, { today: '2028-01-01' }), true);
   assert.throws(() => validatePolicy(withSyntheticActiveSuppression(tracked), { today: '2027-02-05' }), /finding policy is expired/);
   const currentDate = new Date().toISOString().slice(0, 10);
   assert.equal(validatePolicy(tracked), true);
-  const expiredOnCurrentDate = structuredClone(tracked);
-  expiredOnCurrentDate.findings[validationIndex].expiresAt = currentDate;
-  assert.throws(() => validatePolicy(expiredOnCurrentDate), /finding policy is expired/);
+  const expiredActiveOnCurrentDate = withSyntheticActiveSuppression(tracked);
+  expiredActiveOnCurrentDate.findings[activeValidationIndex].expiresAt = currentDate;
+  assert.throws(() => validatePolicy(expiredActiveOnCurrentDate), /finding policy is expired/);
 });
 
-test('active suppression expiry baseline has zero active suppressions and still enforces per-finding expiry', () => {
+test('active suppression expiry baseline has zero active suppressions and enforces expiry only on non-FIXED entries', () => {
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
   const active = tracked.findings.filter(({ disposition }) => disposition !== 'FIXED');
   assert.deepEqual(active, []);
+  assert.equal(tracked.findings.length, 195);
   assert.equal(tracked.findings.every(({ disposition, suppression }) => disposition === 'FIXED' && suppression === null), true);
+  // Historical FIXED entries remain valid past their original review expiry date.
   assert.equal(validatePolicy(tracked, { today: '2027-02-04' }), true);
-  assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
-  const syntheticActive = structuredClone(tracked);
-  const sample = syntheticActive.findings.find(({ identity }) => identity === 'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3');
-  sample.disposition = 'FALSE_POSITIVE_EXACT_SUPPRESSION';
-  sample.suppression = {
-    kind: 'EXCLUDE_FILTER_EXACT_METHOD',
-    bugPattern: sample.bugPattern,
-    className: sample.className,
-    methodName: sample.methodName,
-    params: 'com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider',
-    returns: 'void',
-    reason: 'Backend #110 exact injected-collaborator identity contract.',
-  };
-  assert.equal(validatePolicy(syntheticActive, { today: '2027-02-04' }), true);
-  assert.throws(() => validatePolicy(syntheticActive, { today: '2027-02-05' }), /finding policy is expired/);
+  assert.equal(validatePolicy(tracked, { today: '2027-02-05' }), true);
+  assert.equal(validatePolicy(tracked, { today: '2027-02-12' }), true);
+  assert.equal(validatePolicy(tracked, { today: '2030-01-01' }), true);
+  // Any non-FIXED active suppression still fails closed on or after expiresAt.
+  for (const disposition of ['FALSE_POSITIVE_EXACT_SUPPRESSION', 'ACCEPTED_BOUNDED_RISK']) {
+    const syntheticActive = structuredClone(tracked);
+    const sample = syntheticActive.findings.find(({ identity }) => identity === 'e71e9cdfa2a3cab9116c7073ac9fd2d1872d19e5479a9121e6a34f5bf46a48f3');
+    sample.disposition = disposition;
+    sample.suppression = {
+      kind: 'EXCLUDE_FILTER_EXACT_METHOD',
+      bugPattern: sample.bugPattern,
+      className: sample.className,
+      methodName: sample.methodName,
+      params: 'com.easysubway.datapack.adapter.out.persistence.JdbcAliasQuarantineQueueRepository,org.springframework.beans.factory.ObjectProvider',
+      returns: 'void',
+      reason: 'Backend #110 exact injected-collaborator identity contract.',
+    };
+    assert.equal(validatePolicy(syntheticActive, { today: '2027-02-04' }), true);
+    assert.throws(() => validatePolicy(syntheticActive, { today: '2027-02-05' }), /finding policy is expired/);
+    assert.throws(() => validatePolicy(syntheticActive, { today: '2027-02-06' }), /finding policy is expired/);
+  }
+  // FIX_REQUIRED findings in REMEDIATION_IN_PROGRESS also fail closed on or after expiresAt.
+  const syntheticFixRequired = structuredClone(tracked);
+  syntheticFixRequired.transition.phase = 'REMEDIATION_IN_PROGRESS';
+  syntheticFixRequired.analysis.gradleIgnoreFailures = true;
+  const fixSample = syntheticFixRequired.findings[0];
+  fixSample.disposition = 'FIX_REQUIRED';
+  fixSample.reason = 'Exact current SpotBugs finding requires source-level review and remediation in Backend #4.';
+  fixSample.ownerIssueUrl = 'https://github.com/AquilaXk/easysubway-backend/issues/4';
+  fixSample.ownerIssueTitle = '[Build][Backend][P1] current SpotBugs findings 정리·enforcement 전환';
+  fixSample.removalCondition = 'Remove this entry when the finding disappears or Backend #4 records a root-approved exact terminal disposition.';
+  fixSample.reviewTrigger = 'Review on any finding identity, source byte, analyzer toolchain, classpath, report schema, or owner-state change.';
+  fixSample.expiresAt = '2027-02-05';
+  fixSample.suppression = null;
+  assert.equal(validatePolicy(syntheticFixRequired, { today: '2027-02-04' }), true);
+  assert.throws(() => validatePolicy(syntheticFixRequired, { today: '2027-02-05' }), /finding policy is expired/);
 });
 
 test('Backend #180 realtime residual projection is exact', () => {
