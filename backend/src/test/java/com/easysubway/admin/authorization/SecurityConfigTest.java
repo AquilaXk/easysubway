@@ -1273,7 +1273,7 @@ class SecurityConfigTest {
 	}
 
 	@Test
-	@DisplayName("비세션 API(신고·광고·데이터팩 워크플로)는 CSRF 없이 세션을 만들지 않고 통과하며 비면제 공개 POST는 CSRF로 차단된다")
+	@DisplayName("비세션 API(신고·광고·데이터팩 워크플로)는 CSRF 없이 세션을 만들지 않고 통과하며 읽기 전용 공개 경로의 POST는 CSRF가 있어도 차단된다")
 	void statelessApiChainsBypassCsrfWithoutCreatingSessionWhilePublicNonExemptPostRequiresCsrf() {
 		contextRunner
 			.withUserConfiguration(StatelessAndPublicCsrfProbeController.class)
@@ -1309,10 +1309,12 @@ class SecurityConfigTest {
 					.andReturn();
 				assertThat(statusResult.getRequest().getSession(false)).isNull();
 
+				mockMvc.perform(get("/api/health"))
+					.andExpect(status().isOk());
 				mockMvc.perform(post("/api/health"))
 					.andExpect(status().isForbidden());
 				mockMvc.perform(post("/api/health").with(csrf()))
-					.andExpect(status().isOk());
+					.andExpect(status().isForbidden());
 			});
 	}
 
@@ -1336,6 +1338,11 @@ class SecurityConfigTest {
 
 		@PostMapping("/admin/api/datapack/automation-status")
 		String automationStatus() {
+			return "ok";
+		}
+
+		@GetMapping("/api/health")
+		String healthGet() {
 			return "ok";
 		}
 
