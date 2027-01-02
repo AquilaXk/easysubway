@@ -1,0 +1,16 @@
+# EasySubway CAS 2차 백업 외장하드(/mnt/backup) 정기 동기화 호스트 cron 템플릿.
+#
+# 별도 호스트 cron으로 분리한 이유:
+# - k3s CronJob `object-storage-backup`은 온노드 NVMe PVC(`object-storage-backups`)를 쓰고
+#   매니페스트 정책상 hostPath 마운트를 금지하며, `mc mirror --remove`로 삭제 미러링을 수행한다.
+# - 또한 2026-12-31 이후 `object-storage-backup`이 `dial tcp 10.43.205.209:9000: connect: connection refused`로
+#   반복 실패 중이라 CAS 2차 백업 내구성을 해당 CronJob에 결합하지 않는다.
+# - 이 작업은 외장하드(`/mnt/backup`) 마운트 여부를 Fail-Closed 검증하고, 잉여 파일 삭제 없이
+#   증분 복사 + Zstd/SHA-256 검증을 수행한다.
+#
+# 실행 시각: 매일 04:40 KST (mem0-backup 04:05, restic backup-daily.sh 04:17 이후).
+# 설치 전: `tools/ops/sync-cas-secondary-hdd.py`를 홈서버 `/home/aquila/.local/bin/sync-cas-secondary-hdd.py`
+# (chmod 700)으로 배치하고 `/home/aquila/.local/state` 디렉터리가 존재하는지 확인한다.
+# 라이브 crontab 반영은 QA 승인 후 수동으로 추가한다.
+
+40 4 * * * PATH=/usr/local/bin:/usr/bin:/bin KUBECONFIG=/home/aquila/.kube/easysubway.yaml /usr/bin/flock -n /home/aquila/.local/state/easysubway-cas-secondary-sync.lock /usr/bin/python3 /home/aquila/.local/bin/sync-cas-secondary-hdd.py --mode sync --target-dir /mnt/backup/easysubway-cas-secondary --require-mountpoint /mnt/backup --endpoint http://10.43.205.209:9000 --bucket easysubway-datapacks --kubeconfig /home/aquila/.kube/easysubway.yaml --k8s-secret easysubway/object-storage-credentials >> /mnt/backup/cas-secondary-sync.log 2>&1 # easysubway-cas-secondary-sync

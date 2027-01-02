@@ -4,6 +4,8 @@
 // - `--dry-run`: 중복 제거된 정규 페이로드 CAS 업로드 계획을 산출하고 컴팩트 JSON 매니페스트를 출력한다.
 // - `--upload [--secondary-upload]`: 중복 제거된 정규 페이로드를 홈서버 MinIO CAS(및 선택적 2차 백업 저장소)로 업로드하고 SHA-256 읽기 재검증 뒤 매니페스트를 출력한다.
 // - `--verify [--verify-secondary] --manifest <path>`: 매니페스트의 모든 CAS 객체를 내려받아 크기·Zstd·SHA-256을 100% 재검증한다.
+// - `--verify-secondary-dir --secondary-dir <dir> [--manifest <path>]`: 로컬 디렉터리 2차 CAS 사본을 오프라인으로 전수 검증한다(파일명 해시 vs 내용, 매니페스트 선택 대조).
+// - `--sync-secondary [--secondary-dir <dir>] [--no-verify-existing] [--allow-extra]`: 1차 MinIO CAS에서 2차 CAS(로컬 디렉터리 또는 S3)로 증분 동기화·누락 보충·해시 검증한다.
 // - `--restore-rehearsal [--verify-secondary] --manifest <path> --restore-dir <dir>`: 매니페스트의 모든 canonicalPath + aliasPaths를 클린 디렉터리에 복원하고 파일 수·SHA-256 100% 일치를 검증한다.
 // - `--hydrate [--verify-secondary] --manifest <path> [--sources-dir <dir>]`: 작업 트리 내 기존 파일은 SHA-256 검증(불일치 시 Fail-Closed)하고 누락 파일만 CAS에서 복원·재검증한다.
 import { createHash } from "node:crypto";
@@ -17,19 +19,24 @@ import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 import {
   DEFAULT_CAS_COMPRESSION_LEVEL,
+  DEFAULT_MAX_CAS_LIST_OBJECTS,
   DEFAULT_MAX_CAS_PAYLOAD_BYTES,
   DEFAULT_MAX_CAS_STORED_BYTES,
   DEFAULT_MAX_RESTORE_TOTAL_BYTES,
+  SECONDARY_CAS_DIR_ENV,
   SECONDARY_CAS_ENV_PREFIX,
   SOURCE_CAS_COMPRESSIONS,
   SOURCE_CAS_ERROR_CODES,
   SourceCasError,
   hydrateSourceCasManifest,
+  localDirSourceCasClient,
   putSourceCasObject,
   requireCasSha256,
   secondarySourceCasClientFromEnv,
   sourceCasObjectKey,
+  syncPrimaryToSecondaryCas,
   verifyAndRestoreSourceCasManifest,
+  verifyLocalSourceCasDir,
 } from "../datapack/lib/source-cas.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -93,8 +100,13 @@ export function parseSyncCliArgs(argv) {
         "audit-duplicates": { type: "boolean", default: false },
         upload: { type: "boolean", default: false },
         "secondary-upload": { type: "boolean", default: false },
+        "sync-secondary": { type: "boolean", default: false },
         verify: { type: "boolean", default: false },
         "verify-secondary": { type: "boolean", default: false },
+        "verify-secondary-dir": { type: "boolean", default: false },
+        "secondary-dir": { type: "string" },
+        "no-verify-existing": { type: "boolean", default: false },
+        "allow-extra": { type: "boolean", default: false },
         "restore-rehearsal": { type: "boolean", default: false },
         hydrate: { type: "boolean", default: false },
         "sources-dir": { type: "string" },
@@ -123,12 +135,16 @@ export function parseSyncCliArgs(argv) {
   const { values } = parsed;
   const secondaryUpload = Boolean(values["secondary-upload"]);
   const verifySecondary = Boolean(values["verify-secondary"]);
+  const noVerifyExisting = Boolean(values["no-verify-existing"]);
+  const allowExtra = Boolean(values["allow-extra"]);
 
   const primaryModes = [];
   if (values["audit-duplicates"]) primaryModes.push("audit-duplicates");
   if (values["dry-run"]) primaryModes.push("dry-run");
   if (values.upload) primaryModes.push("upload");
+  if (values["sync-secondary"]) primaryModes.push("sync-secondary");
   if (values.verify) primaryModes.push("verify");
+  if (values["verify-secondary-dir"]) primaryModes.push("verify-secondary-dir");
   if (values["restore-rehearsal"]) primaryModes.push("restore-rehearsal");
   if (values.hydrate) primaryModes.push("hydrate");
 
@@ -140,7 +156,7 @@ export function parseSyncCliArgs(argv) {
   } else {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
-      "exactly one mode flag is required: --audit-duplicates, --dry-run, --upload, --verify, --verify-secondary, --restore-rehearsal, or --hydrate",
+      "exactly one mode flag is required: --audit-duplicates, --dry-run, --upload, --sync-secondary, --verify, --verify-secondary, --verify-secondary-dir, --restore-rehearsal, or --hydrate",
     );
   }
 
@@ -156,9 +172,29 @@ export function parseSyncCliArgs(argv) {
       "--verify-secondary can only be used alone or with --verify / --restore-rehearsal / --hydrate",
     );
   }
+  if ((noVerifyExisting || allowExtra) && mode !== "sync-secondary") {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "--no-verify-existing and --allow-extra are only valid with --sync-secondary",
+    );
+  }
 
-  const isManifestMode = ["verify", "verify-secondary", "restore-rehearsal", "hydrate"].includes(mode);
-  if (isManifestMode && !values.manifest) {
+  const secondaryAllowed =
+    (mode === "upload" && secondaryUpload)
+    || mode === "sync-secondary"
+    || mode === "verify-secondary-dir"
+    || mode === "verify-secondary"
+    || (["verify", "restore-rehearsal", "hydrate"].includes(mode) && verifySecondary);
+  if (values["secondary-dir"] !== undefined && !secondaryAllowed) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "--secondary-dir can only be used with a secondary CAS operation (--secondary-upload, --sync-secondary, --verify-secondary, --verify-secondary-dir, or --verify/--restore-rehearsal/--hydrate with --verify-secondary)",
+    );
+  }
+
+  const isManifestRequiredMode = ["verify", "verify-secondary", "restore-rehearsal", "hydrate"].includes(mode);
+  const isManifestAllowedMode = isManifestRequiredMode || mode === "verify-secondary-dir";
+  if (isManifestRequiredMode && !values.manifest) {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
       `--manifest <path> is required for --${mode}`,
@@ -176,10 +212,10 @@ export function parseSyncCliArgs(argv) {
       "--restore-dir is only valid with --restore-rehearsal",
     );
   }
-  if (!isManifestMode && values.manifest !== undefined) {
+  if (!isManifestAllowedMode && values.manifest !== undefined) {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
-      "--manifest is only valid with --verify, --verify-secondary, --restore-rehearsal, or --hydrate",
+      "--manifest is only valid with --verify, --verify-secondary, --verify-secondary-dir, --restore-rehearsal, or --hydrate",
     );
   }
 
@@ -227,6 +263,9 @@ export function parseSyncCliArgs(argv) {
   }
 
   const sourcesDir = assertCleanPathInput(values["sources-dir"] ?? DEFAULT_SOURCES_DIR, "--sources-dir");
+  const secondaryDir = values["secondary-dir"] !== undefined
+    ? assertCleanPathInput(values["secondary-dir"], "--secondary-dir")
+    : null;
   const manifestPath = values.manifest !== undefined
     ? assertCleanPathInput(values.manifest, "--manifest")
     : null;
@@ -244,6 +283,9 @@ export function parseSyncCliArgs(argv) {
     mode,
     secondaryUpload,
     verifySecondary: verifySecondary || mode === "verify-secondary",
+    secondaryDir,
+    verifyExisting: !noVerifyExisting,
+    allowExtra,
     sourcesDir,
     manifestPath,
     restoreDir,
@@ -522,14 +564,31 @@ async function writeManifestAtomically(manifestOut, protectedDirs, manifest) {
   }
 }
 
+function assertSecondaryDirNoOverlap(secondaryDir, forbiddenDirs) {
+  for (const forbidden of forbiddenDirs) {
+    if (!forbidden) continue;
+    const resolvedForbidden = path.resolve(forbidden);
+    if (isPathInside(resolvedForbidden, secondaryDir) || isPathInside(secondaryDir, resolvedForbidden)) {
+      throw new SyncSourceCasError(
+        SYNC_CAS_ERROR_CODES.INVALID_PATH,
+        `--secondary-dir (${secondaryDir}) must not overlap protected directory (${resolvedForbidden})`,
+      );
+    }
+  }
+}
+
 /**
  * 스냅샷 디렉터리를 스캔·중복 분석·업로드하거나(`audit-duplicates` | `dry-run` | `upload`),
- * 기존 매니페스트 기반으로 CAS 객체 검증·클린 디렉터리 복구 리허설(`verify` | `verify-secondary` | `restore-rehearsal`)을 수행한다.
+ * 1차->2차 증분 동기화(`sync-secondary`), 로컬 2차 디렉터리 오프라인 검증(`verify-secondary-dir`),
+ * 또는 기존 매니페스트 기반으로 CAS 객체 검증·클린 디렉터리 복구 리허설(`verify` | `verify-secondary` | `restore-rehearsal`)을 수행한다.
  */
 export async function runSyncDatapackSourceCas({
   mode,
   secondaryUpload = false,
   verifySecondary = false,
+  secondaryDir = null,
+  verifyExisting = true,
+  allowExtra = false,
   sourcesDir = DEFAULT_SOURCES_DIR,
   manifestPath = null,
   restoreDir = null,
@@ -547,9 +606,134 @@ export async function runSyncDatapackSourceCas({
   secondaryClient = null,
   env = process.env,
 } = {}) {
-  const validModes = ["audit-duplicates", "dry-run", "upload", "verify", "verify-secondary", "restore-rehearsal", "hydrate"];
+  const validModes = [
+    "audit-duplicates",
+    "dry-run",
+    "upload",
+    "sync-secondary",
+    "verify",
+    "verify-secondary",
+    "verify-secondary-dir",
+    "restore-rehearsal",
+    "hydrate",
+  ];
   if (!validModes.includes(mode)) {
     throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, `invalid mode: ${String(mode)}`);
+  }
+
+  const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
+  const envSecondaryDirRaw = typeof env?.[SECONDARY_CAS_DIR_ENV] === "string"
+    ? env[SECONDARY_CAS_DIR_ENV].trim()
+    : "";
+  const resolvedSecondaryDir = secondaryDir !== null
+    ? assertCleanPathInput(secondaryDir, "secondaryDir")
+    : (envSecondaryDirRaw !== "" ? assertCleanPathInput(envSecondaryDirRaw, SECONDARY_CAS_DIR_ENV) : null);
+
+  if (resolvedSecondaryDir !== null) {
+    assertSecondaryDirNoOverlap(resolvedSecondaryDir, [DEFAULT_SOURCES_DIR, resolvedSourcesDir, restoreDir]);
+  }
+
+  const buildSecondaryClient = (targetClient, targetEnv) => {
+    if (targetClient) return targetClient;
+    if (secondaryDir !== null) {
+      return localDirSourceCasClient(resolvedSecondaryDir, {
+        maxFiles: Math.max(maxFiles, DEFAULT_MAX_CAS_LIST_OBJECTS),
+        maxStoredBytes,
+      });
+    }
+    return secondarySourceCasClientFromEnv(targetEnv, {
+      maxFiles: Math.max(maxFiles, DEFAULT_MAX_CAS_LIST_OBJECTS),
+      maxStoredBytes,
+    });
+  };
+
+  if (mode === "verify-secondary-dir") {
+    if (!resolvedSecondaryDir) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
+        `--secondary-dir or ${SECONDARY_CAS_DIR_ENV} is required for --verify-secondary-dir`,
+      );
+    }
+    const resolvedManifestPath = manifestPath ? assertCleanPathInput(manifestPath, "manifestPath") : null;
+    const expectedManifest = resolvedManifestPath ? await loadSyncManifestFile(resolvedManifestPath) : null;
+    const verified = await verifyLocalSourceCasDir({
+      rootDir: resolvedSecondaryDir,
+      expectedManifest,
+      maxFiles: Math.max(maxFiles, DEFAULT_MAX_CAS_LIST_OBJECTS),
+      maxPayloadBytes: maxFileBytes,
+      maxStoredBytes,
+      maxTotalRestoreBytes,
+    });
+    const report = {
+      schemaVersion: 1,
+      artifactKind: "datapack-source-cas-secondary-dir-verify-report",
+      mode,
+      secondaryDir: verified.rootDir,
+      manifestPath: resolvedManifestPath
+        ? (isPathInside(REPO_ROOT, resolvedManifestPath) ? toPosixRelative(REPO_ROOT, resolvedManifestPath) : resolvedManifestPath)
+        : null,
+      summary: {
+        verifiedObjects: verified.verifiedObjects,
+        totalStoredBytes: verified.totalStoredBytes,
+        totalPayloadBytes: verified.totalPayloadBytes,
+        missingObjects: verified.missingObjects,
+        extraObjects: verified.extraObjects,
+        allSha256Matched: verified.allSha256Matched,
+      },
+    };
+    if (manifestOut) {
+      await writeManifestAtomically(
+        assertCleanPathInput(manifestOut, "manifestOut"),
+        [DEFAULT_SOURCES_DIR, resolvedSourcesDir, verified.rootDir],
+        report,
+      );
+    }
+    return report;
+  }
+
+  if (mode === "sync-secondary") {
+    const resolvedSecondaryClient = buildSecondaryClient(secondaryClient, env);
+    if (!resolvedSecondaryClient) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
+        `--secondary-dir, ${SECONDARY_CAS_DIR_ENV}, or ${SECONDARY_CAS_ENV_PREFIX}_* environment variables are required for --sync-secondary`,
+      );
+    }
+    const synced = await syncPrimaryToSecondaryCas({
+      primaryClient: client,
+      secondaryClient: resolvedSecondaryClient,
+      env,
+      verifyExisting,
+      allowExtra,
+      maxFiles: Math.max(maxFiles, DEFAULT_MAX_CAS_LIST_OBJECTS),
+      maxPayloadBytes: maxFileBytes,
+      maxStoredBytes,
+    });
+    const report = {
+      schemaVersion: 1,
+      artifactKind: "datapack-source-cas-secondary-sync-report",
+      mode,
+      secondaryTarget: resolvedSecondaryClient.kind === "local-dir" ? "dir" : "s3",
+      summary: {
+        primaryObjects: synced.primaryObjects,
+        copiedObjects: synced.copiedObjects,
+        reusedObjects: synced.reusedObjects,
+        verifiedExistingObjects: synced.verifiedExistingObjects,
+        missingObjects: synced.missingObjects,
+        extraObjects: synced.extraObjects,
+        totalPrimaryBytes: synced.totalPrimaryBytes,
+        totalSecondaryBytes: synced.totalSecondaryBytes,
+        allSha256Matched: synced.allSha256Matched,
+      },
+    };
+    if (manifestOut) {
+      await writeManifestAtomically(
+        assertCleanPathInput(manifestOut, "manifestOut"),
+        [DEFAULT_SOURCES_DIR, resolvedSourcesDir, resolvedSecondaryDir],
+        report,
+      );
+    }
+    return report;
   }
 
   if (mode === "hydrate") {
@@ -559,9 +743,8 @@ export async function runSyncDatapackSourceCas({
     const resolvedManifestPath = assertCleanPathInput(manifestPath, "manifestPath");
     const loadedManifest = await loadSyncManifestFile(resolvedManifestPath);
     const useSecondary = Boolean(verifySecondary);
-    const targetClient = useSecondary ? secondaryClient : client;
+    const targetClient = useSecondary ? buildSecondaryClient(secondaryClient, env) : client;
     const targetEnvPrefix = useSecondary ? SECONDARY_CAS_ENV_PREFIX : null;
-    const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
 
     const hydrated = await hydrateSourceCasManifest({
       manifest: loadedManifest,
@@ -602,7 +785,7 @@ export async function runSyncDatapackSourceCas({
     if (manifestOut) {
       await writeManifestAtomically(
         assertCleanPathInput(manifestOut, "manifestOut"),
-        [DEFAULT_SOURCES_DIR, resolvedSourcesDir],
+        [DEFAULT_SOURCES_DIR, resolvedSourcesDir, resolvedSecondaryDir],
         report,
       );
     }
@@ -619,9 +802,8 @@ export async function runSyncDatapackSourceCas({
     const resolvedManifestPath = assertCleanPathInput(manifestPath, "manifestPath");
     const loadedManifest = await loadSyncManifestFile(resolvedManifestPath);
     const useSecondary = mode === "verify-secondary" || verifySecondary;
-    const targetClient = useSecondary ? secondaryClient : client;
+    const targetClient = useSecondary ? buildSecondaryClient(secondaryClient, env) : client;
     const targetEnvPrefix = useSecondary ? SECONDARY_CAS_ENV_PREFIX : null;
-    const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
 
     const rehearsal = await verifyAndRestoreSourceCasManifest({
       manifest: loadedManifest,
@@ -634,7 +816,7 @@ export async function runSyncDatapackSourceCas({
       maxPayloadBytes: maxFileBytes,
       maxStoredBytes,
       maxTotalRestoreBytes,
-      forbiddenRestoreRoots: [DEFAULT_SOURCES_DIR, resolvedSourcesDir],
+      forbiddenRestoreRoots: [DEFAULT_SOURCES_DIR, resolvedSourcesDir, ...(resolvedSecondaryDir ? [resolvedSecondaryDir] : [])],
     });
 
     const report = {
@@ -663,22 +845,21 @@ export async function runSyncDatapackSourceCas({
     if (manifestOut) {
       await writeManifestAtomically(
         assertCleanPathInput(manifestOut, "manifestOut"),
-        [DEFAULT_SOURCES_DIR, resolvedSourcesDir, rehearsal.restoreDir],
+        [DEFAULT_SOURCES_DIR, resolvedSourcesDir, rehearsal.restoreDir, resolvedSecondaryDir],
         report,
       );
     }
     return report;
   }
 
-  const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
   const expectedChecksums = await loadExpectedChecksums(checksumsFile);
   let resolvedSecondaryClient = null;
   if (mode === "upload" && secondaryUpload) {
-    resolvedSecondaryClient = secondaryClient ?? secondarySourceCasClientFromEnv(env);
+    resolvedSecondaryClient = buildSecondaryClient(secondaryClient, env);
     if (!resolvedSecondaryClient) {
       throw new SourceCasError(
         SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
-        `${SECONDARY_CAS_ENV_PREFIX}_* environment variables are required for --secondary-upload`,
+        `--secondary-dir, ${SECONDARY_CAS_DIR_ENV}, or ${SECONDARY_CAS_ENV_PREFIX}_* environment variables are required for --secondary-upload`,
       );
     }
   }

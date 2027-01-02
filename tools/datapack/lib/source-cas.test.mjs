@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -7,6 +7,7 @@ import { zstdCompressSync } from "node:zlib";
 
 import { sha256 } from "../../lib/hash.mjs";
 import {
+  SECONDARY_CAS_DIR_ENV,
   SECONDARY_CAS_ENV_PREFIX,
   SOURCE_CAS_ERROR_CODES,
   SourceCasError,
@@ -14,11 +15,15 @@ import {
   buildSourceCasManifestPointer,
   getSourceCasObject,
   hydrateSourceCasManifest,
+  localDirSourceCasClient,
   objectStorageClientFromEnv,
+  parseSourceCasObjectKey,
   putSourceCasObject,
   secondarySourceCasClientFromEnv,
   sourceCasObjectKey,
+  syncPrimaryToSecondaryCas,
   verifyAndRestoreSourceCasManifest,
+  verifyLocalSourceCasDir,
 } from "./source-cas.mjs";
 
 function createMemoryStorageClient() {
@@ -378,6 +383,162 @@ test("hydrateSourceCasManifest verifies existing files offline, hydrates only mi
     await assert.rejects(
       () => hydrateSourceCasManifest({ manifest, targetDir, env: {} }),
       (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.NOT_CONFIGURED,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("localDirSourceCasClient, EASYSUBWAY_CAS_SECONDARY_DIR, verifyLocalSourceCasDir, and syncPrimaryToSecondaryCas fail closed", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "source-cas-local-dir-"));
+  try {
+    const secondaryRoot = path.join(dir, "hdd-secondary");
+    const primary = createMemoryStorageClient();
+    primary.listObjects = async (prefix = "") =>
+      [...primary.objects.entries()]
+        .filter(([k]) => k.startsWith(prefix))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([key, body]) => ({ key, sizeBytes: body.byteLength }));
+
+    const payloadA = Buffer.from(JSON.stringify({ sourceId: "line-1", rows: [1, 2, 3] }));
+    const payloadB = Buffer.from(JSON.stringify({ sourceId: "line-2", rows: ["a", "b"] }));
+    const descA = await putSourceCasObject({ client: primary, payloadBytes: payloadA, compression: "zst" });
+    const descB = await putSourceCasObject({ client: primary, payloadBytes: payloadB, compression: "bin" });
+    const parsedA = parseSourceCasObjectKey(descA.objectKey);
+    assert.equal(parsedA.digest, descA.payloadSha256);
+    assert.equal(parsedA.compression, "zst");
+    assert.throws(
+      () => parseSourceCasObjectKey("source-cas/sha256/../escape.json.zst"),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+    );
+
+    // Env selection: DIR alone works, DIR + S3 fails closed
+    const envClient = secondarySourceCasClientFromEnv({ [SECONDARY_CAS_DIR_ENV]: secondaryRoot });
+    assert.equal(envClient?.kind, "local-dir");
+    assert.throws(
+      () => objectStorageClientFromEnv({
+        [SECONDARY_CAS_DIR_ENV]: secondaryRoot,
+        EASYSUBWAY_CAS_SECONDARY_ENDPOINT: "https://backup-s3.example.com",
+      }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+    );
+
+    // 1. Initial sync copies exact stored bytes from primary to local dir
+    const localClient = localDirSourceCasClient(secondaryRoot);
+    const sync1 = await syncPrimaryToSecondaryCas({ primaryClient: primary, secondaryClient: localClient });
+    assert.equal(sync1.primaryObjects, 2);
+    assert.equal(sync1.copiedObjects, 2);
+    assert.equal(sync1.reusedObjects, 0);
+    assert.equal(sync1.missingObjects, 0);
+    assert.equal(sync1.extraObjects, 0);
+    assert.equal(sync1.totalPrimaryBytes, descA.storedByteLength + descB.storedByteLength);
+    assert.equal(sync1.totalSecondaryBytes, sync1.totalPrimaryBytes);
+    assert.equal(sync1.allSha256Matched, true);
+
+    // 2. Incremental rerun copies 0 and re-verifies all existing objects
+    const sync2 = await syncPrimaryToSecondaryCas({ primaryClient: primary, secondaryClient: localClient });
+    assert.equal(sync2.copiedObjects, 0);
+    assert.equal(sync2.reusedObjects, 2);
+    assert.equal(sync2.verifiedExistingObjects, 2);
+    assert.equal(sync2.totalSecondaryBytes, sync1.totalPrimaryBytes);
+
+    // 3. Standalone offline verification (with and without manifest)
+    const standalone = await verifyLocalSourceCasDir({ rootDir: secondaryRoot });
+    assert.equal(standalone.verifiedObjects, 2);
+    assert.equal(standalone.totalStoredBytes, sync1.totalPrimaryBytes);
+    assert.equal(standalone.totalPayloadBytes, payloadA.byteLength + payloadB.byteLength);
+    assert.equal(standalone.allSha256Matched, true);
+
+    const manifest = {
+      schemaVersion: 1,
+      artifactKind: "datapack-source-cas-sync-manifest",
+      mode: "upload",
+      compression: "zst",
+      summary: { scannedFiles: 2, uniquePayloads: 2 },
+      objects: [
+        {
+          payloadSha256: descA.payloadSha256,
+          casObjectKey: descA.objectKey,
+          compression: "zst",
+          payloadByteLength: descA.payloadByteLength,
+          canonicalPath: "a.json",
+          aliasPaths: [],
+        },
+        {
+          payloadSha256: descB.payloadSha256,
+          casObjectKey: descB.objectKey,
+          compression: "bin",
+          payloadByteLength: descB.payloadByteLength,
+          canonicalPath: "b.bin",
+          aliasPaths: [],
+        },
+      ],
+    };
+    const withManifest = await verifyLocalSourceCasDir({ rootDir: secondaryRoot, expectedManifest: manifest });
+    assert.equal(withManifest.verifiedObjects, 2);
+
+    // 4. Delete one object -> incremental sync restores only the missing object
+    const casDir = path.join(secondaryRoot, "source-cas/sha256");
+    rmSync(path.join(casDir, `${descA.payloadSha256}.json.zst`));
+    await assert.rejects(
+      () => verifyLocalSourceCasDir({ rootDir: secondaryRoot, expectedManifest: manifest }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+    );
+    const sync3 = await syncPrimaryToSecondaryCas({ primaryClient: primary, secondaryClient: localClient });
+    assert.equal(sync3.copiedObjects, 1);
+    assert.equal(sync3.reusedObjects, 1);
+
+    // 5. Extra file fails closed without deleting it; allowExtra permits sync
+    const extraPath = path.join(casDir, "unexpected.tmp");
+    writeFileSync(extraPath, "junk", "utf8");
+    await assert.rejects(
+      () => syncPrimaryToSecondaryCas({ primaryClient: primary, secondaryClient: localClient }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+    );
+    assert.equal(readFileSync(extraPath, "utf8"), "junk");
+    await assert.rejects(
+      () => verifyLocalSourceCasDir({ rootDir: secondaryRoot }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+    );
+    const syncAllowExtra = await syncPrimaryToSecondaryCas({
+      primaryClient: primary,
+      secondaryClient: localClient,
+      allowExtra: true,
+    });
+    assert.equal(syncAllowExtra.extraObjects, 1);
+    rmSync(extraPath);
+
+    // 6. Corrupted file fails closed on both sync and verify
+    const targetA = path.join(casDir, `${descA.payloadSha256}.json.zst`);
+    const origA = readFileSync(targetA);
+    writeFileSync(targetA, zstdCompressSync(Buffer.from('{"corrupted":true}')));
+    await assert.rejects(
+      () => verifyLocalSourceCasDir({ rootDir: secondaryRoot }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH,
+    );
+    await assert.rejects(
+      () => syncPrimaryToSecondaryCas({ primaryClient: primary, secondaryClient: localClient }),
+      (error) => error instanceof SourceCasError && (
+        error.code === SOURCE_CAS_ERROR_CODES.IMMUTABLE_COLLISION
+        || error.code === SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH
+      ),
+    );
+    writeFileSync(targetA, origA);
+
+    // 7. Symlink entry fails closed
+    const linkPath = path.join(casDir, `${"f".repeat(64)}.bin`);
+    symlinkSync(targetA, linkPath);
+    await assert.rejects(
+      () => localClient.listObjects(),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+    );
+    rmSync(linkPath);
+
+    // 8. Oversized stored bytes rejected
+    const tinyClient = localDirSourceCasClient(secondaryRoot, { maxStoredBytes: 4 });
+    await assert.rejects(
+      () => tinyClient.readObject(descB.objectKey),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.STORED_LIMIT_EXCEEDED,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

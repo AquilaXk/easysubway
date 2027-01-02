@@ -522,3 +522,160 @@ test("staged CAS workflow: upload + secondary backup -> verify -> verify-seconda
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("local directory secondary CLI modes: guards, upload, incremental sync, offline verify, restore-rehearsal, hydrate", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sync-cas-local-secondary-"));
+  try {
+    const sourcesDir = path.join(dir, "sources");
+    const secondaryDir = path.join(dir, "hdd-secondary");
+    const manifestPath = path.join(dir, "manifest.json");
+    const restoreDir = path.join(dir, "restore-from-hdd");
+    const hydrateDir = path.join(dir, "hydrate-from-hdd");
+    const syncReportPath = path.join(dir, "sync-report.json");
+    mkdirSync(path.join(sourcesDir, "regional"), { recursive: true });
+
+    const payloadA = Buffer.from(JSON.stringify({ sourceId: "seoul", rows: [1, 2, 3] }));
+    const payloadB = Buffer.from(JSON.stringify({ sourceId: "busan", rows: [4, 5] }));
+    writeFileSync(path.join(sourcesDir, "seoul-1.json"), payloadA);
+    writeFileSync(path.join(sourcesDir, "regional/seoul-2.json"), payloadA);
+    writeFileSync(path.join(sourcesDir, "busan-1.json"), payloadB);
+
+    // 1. CLI argument guards
+    assert.throws(
+      () => parseSyncCliArgs(["--dry-run", "--secondary-dir", secondaryDir]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    assert.throws(
+      () => parseSyncCliArgs(["--verify", "--manifest", manifestPath, "--no-verify-existing"]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    assert.throws(
+      () => parseSyncCliArgs(["--verify-secondary-dir", "--allow-extra"]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    assert.throws(
+      () => parseSyncCliArgs(["--sync-secondary", "--manifest", manifestPath]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    const parsedSync = parseSyncCliArgs(["--sync-secondary", "--secondary-dir", secondaryDir, "--allow-extra"]);
+    assert.equal(parsedSync.mode, "sync-secondary");
+    assert.equal(parsedSync.allowExtra, true);
+    assert.equal(parsedSync.verifyExisting, true);
+    assert.equal(parsedSync.secondaryDir, path.resolve(secondaryDir));
+
+    // Overlap guard
+    await assert.rejects(
+      () => runSyncDatapackSourceCas({
+        mode: "verify-secondary-dir",
+        sourcesDir,
+        secondaryDir: path.join(sourcesDir, "nested-sec"),
+      }),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_PATH,
+    );
+
+    const primaryClient = createMockCasClient();
+    primaryClient.listObjects = async (prefix = "") =>
+      [...primaryClient.objects.entries()]
+        .filter(([k]) => k.startsWith(prefix))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([key, body]) => ({ key, sizeBytes: body.byteLength }));
+
+    // 2. Upload to primary + local secondary directory simultaneously
+    const uploaded = await runSyncDatapackSourceCas({
+      mode: "upload",
+      secondaryUpload: true,
+      secondaryDir,
+      sourcesDir,
+      manifestOut: manifestPath,
+      client: primaryClient,
+    });
+    assert.equal(uploaded.summary.uploadedObjects, 2);
+    assert.equal(uploaded.summary.secondaryUploadedObjects, 2);
+
+    // 3. Offline verify-secondary-dir (without and with manifest)
+    const verifiedStandalone = await runSyncDatapackSourceCas({
+      mode: "verify-secondary-dir",
+      sourcesDir,
+      secondaryDir,
+      env: {},
+    });
+    assert.equal(verifiedStandalone.artifactKind, "datapack-source-cas-secondary-dir-verify-report");
+    assert.equal(verifiedStandalone.summary.verifiedObjects, 2);
+    assert.equal(verifiedStandalone.summary.allSha256Matched, true);
+
+    const verifiedManifest = await runSyncDatapackSourceCas({
+      mode: "verify-secondary-dir",
+      sourcesDir,
+      secondaryDir,
+      manifestPath,
+      env: {},
+    });
+    assert.equal(verifiedManifest.summary.verifiedObjects, 2);
+
+    // 4. Incremental sync-secondary to a fresh secondary directory (initial + rerun)
+    const secondaryDir2 = path.join(dir, "hdd-secondary-2");
+    const syncInitial = await runSyncDatapackSourceCas({
+      mode: "sync-secondary",
+      sourcesDir,
+      secondaryDir: secondaryDir2,
+      manifestOut: syncReportPath,
+      client: primaryClient,
+    });
+    assert.equal(syncInitial.artifactKind, "datapack-source-cas-secondary-sync-report");
+    assert.equal(syncInitial.secondaryTarget, "dir");
+    assert.equal(syncInitial.summary.primaryObjects, 2);
+    assert.equal(syncInitial.summary.copiedObjects, 2);
+    assert.equal(syncInitial.summary.reusedObjects, 0);
+    assert.equal(syncInitial.summary.totalPrimaryBytes, syncInitial.summary.totalSecondaryBytes);
+    assert.deepEqual(JSON.parse(readFileSync(syncReportPath, "utf8")), syncInitial);
+
+    const syncRerun = await runSyncDatapackSourceCas({
+      mode: "sync-secondary",
+      sourcesDir,
+      secondaryDir: secondaryDir2,
+      client: primaryClient,
+    });
+    assert.equal(syncRerun.summary.copiedObjects, 0);
+    assert.equal(syncRerun.summary.reusedObjects, 2);
+    assert.equal(syncRerun.summary.verifiedExistingObjects, 2);
+
+    // 5. verify-secondary, restore-rehearsal, and hydrate directly from local HDD directory
+    const vs = await runSyncDatapackSourceCas({
+      mode: "verify-secondary",
+      sourcesDir,
+      secondaryDir: secondaryDir2,
+      manifestPath,
+      env: {},
+    });
+    assert.equal(vs.summary.verifiedObjects, 2);
+    assert.equal(vs.summary.allSha256Matched, true);
+
+    const restored = await runSyncDatapackSourceCas({
+      mode: "restore-rehearsal",
+      verifySecondary: true,
+      sourcesDir,
+      secondaryDir: secondaryDir2,
+      manifestPath,
+      restoreDir,
+      env: {},
+    });
+    assert.equal(restored.summary.restoredFiles, 3);
+    assert.equal(restored.summary.allSha256Matched, true);
+    assert.equal(readFileSync(path.join(restoreDir, "seoul-1.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(restoreDir, "regional/seoul-2.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(restoreDir, "busan-1.json")).equals(payloadB), true);
+
+    const hydrated = await runSyncDatapackSourceCas({
+      mode: "hydrate",
+      verifySecondary: true,
+      sourcesDir: hydrateDir,
+      secondaryDir: secondaryDir2,
+      manifestPath,
+      env: {},
+    });
+    assert.equal(hydrated.summary.hydratedFiles, 3);
+    assert.equal(hydrated.summary.allSha256Matched, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

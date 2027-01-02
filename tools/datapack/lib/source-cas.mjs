@@ -2,9 +2,9 @@
 // 외부 유료 LFS/DVC 없이 기존 홈서버 MinIO 버킷(`easysubway-datapacks`)의
 // `source-cas/sha256/<digest>.json.zst` (또는 `.bin`) 경로에 원본 스냅샷 본문을 보관하고
 // PUT·GET 양쪽에서 SHA-256 다이제스트와 바이트 상한을 검증한다.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, mkdir, readdir, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, open, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { constants, zstdCompressSync } from "node:zlib";
 
@@ -21,6 +21,8 @@ import { homeObjectStorageClient, homeObjectStorageClientFromEnv } from "../publ
 export const SOURCE_CAS_PREFIX = "source-cas/sha256";
 export const SOURCE_CAS_COMPRESSIONS = Object.freeze(["zst", "bin"]);
 export const SECONDARY_CAS_ENV_PREFIX = "EASYSUBWAY_CAS_SECONDARY";
+export const SECONDARY_CAS_DIR_ENV = `${SECONDARY_CAS_ENV_PREFIX}_DIR`;
+export const DEFAULT_MAX_CAS_LIST_OBJECTS = 100_000;
 
 // 안전 제약: bounded-zlib.mjs의 Zstd 해제·압축 상한을 그대로 따른다.
 export const DEFAULT_MAX_CAS_PAYLOAD_BYTES = DEFAULT_MAX_ZSTD_BYTES;
@@ -31,6 +33,7 @@ export const DEFAULT_MAX_RESTORE_TOTAL_BYTES = 8 * 1024 * 1024 * 1024;
 export const DEFAULT_CAS_COMPRESSION_LEVEL = 6;
 
 const SHA256_HEX = /^[a-f0-9]{64}$/u;
+const CAS_OBJECT_KEY_RE = /^source-cas\/sha256\/([a-f0-9]{64})\.(json\.zst|bin)$/u;
 const ENV_PREFIX_RE = /^[A-Z][A-Z0-9_]*$/u;
 const SAFE_BUCKET_RE = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/u;
 const SAFE_REGION_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u;
@@ -104,10 +107,260 @@ export function sourceCasObjectKey(digest, { compression = "zst" } = {}) {
 }
 
 /**
- * 환경 변수 접두사(`${prefix}_ENDPOINT`, `${prefix}_BUCKET`, `${prefix}_REGION`,
- * `${prefix}_ACCESS_KEY`, `${prefix}_SECRET_KEY`)로 S3 SigV4 객체 저장소 클라이언트를 생성한다.
- * - 5개 변수가 모두 비어 있으면 null을 반환한다.
- * - 일부만 설정되었거나 비허용 평문 HTTP·자격증명 포함 URL·경로/쿼리 포함 URL이면 Fail-Closed 예외를 던진다.
+ * CAS 객체 키(`source-cas/sha256/<digest>.json.zst` | `.bin`)를 Fail-Closed로 파싱한다.
+ */
+export function parseSourceCasObjectKey(objectKey) {
+  if (typeof objectKey !== "string") {
+    throw new SourceCasError(SOURCE_CAS_ERROR_CODES.INVALID_INPUT, `invalid CAS object key: ${String(objectKey)}`);
+  }
+  const match = CAS_OBJECT_KEY_RE.exec(objectKey);
+  if (!match) {
+    throw new SourceCasError(SOURCE_CAS_ERROR_CODES.INVALID_INPUT, `invalid CAS object key format: ${objectKey}`);
+  }
+  const digest = match[1];
+  const ext = match[2];
+  return Object.freeze({
+    digest,
+    compression: ext === "json.zst" ? "zst" : "bin",
+    fileName: `${digest}.${ext}`,
+  });
+}
+
+async function assertNoSymlinkPrefix(baseDir, relSegments, { create = false } = {}) {
+  const checkDir = async (dirPath, label) => {
+    let existing = null;
+    try {
+      existing = await lstat(dirPath);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+    if (existing === null) {
+      if (!create) return false;
+      await mkdir(dirPath, { recursive: false });
+      const created = await lstat(dirPath);
+      if (created.isSymbolicLink() || !created.isDirectory()) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+          `local CAS directory resolved to non-directory after creation: ${label}`,
+        );
+      }
+      return true;
+    }
+    if (existing.isSymbolicLink() || !existing.isDirectory()) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+        `local CAS path must be a regular directory (symlinks forbidden): ${label}`,
+      );
+    }
+    return true;
+  };
+
+  if (create) {
+    let rootExists = null;
+    try {
+      rootExists = await lstat(baseDir);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+    if (rootExists === null) {
+      await mkdir(baseDir, { recursive: true });
+    }
+  }
+
+  const rootPresent = await checkDir(baseDir, baseDir);
+  if (!rootPresent) return false;
+
+  let current = baseDir;
+  for (const segment of relSegments) {
+    current = path.join(current, segment);
+    const present = await checkDir(current, current);
+    if (!present) return false;
+  }
+  return true;
+}
+
+/**
+ * 로컬 디렉터리(외장하드 마운트 등)를 대상으로 CAS 객체 저장소 인터페이스를 구현한다.
+ * - `putObjectIfAbsent`: 임시 파일 + fsync + hardlink(atomic create-if-absent)로 불변 저장.
+ * - `readObject`: 심볼릭 링크 거부 + 바이트 상한 검증.
+ * - `listObjects`: `source-cas/sha256/` 내 모든 항목을 결정적 정렬로 반환(예상 외 파일도 누락 없이 노출).
+ */
+export function localDirSourceCasClient(
+  rootDir,
+  {
+    maxFiles = DEFAULT_MAX_CAS_LIST_OBJECTS,
+    maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
+  } = {},
+) {
+  if (typeof rootDir !== "string" || rootDir.trim() === "" || rootDir.includes("\0")) {
+    throw new SourceCasError(
+      SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+      "local CAS rootDir must be a non-empty valid path",
+    );
+  }
+  const maxFilesLimit = requirePositiveInt(maxFiles, "maxFiles");
+  const maxStoredLimit = requirePositiveInt(maxStoredBytes, "maxStoredBytes");
+  const resolvedRoot = path.resolve(rootDir);
+  const prefixSegments = SOURCE_CAS_PREFIX.split("/");
+  const casDir = path.join(resolvedRoot, ...prefixSegments);
+
+  function resolveObjectPath(objectKey) {
+    const parsed = parseSourceCasObjectKey(objectKey);
+    const targetPath = path.resolve(resolvedRoot, objectKey);
+    if (!isPathInside(casDir, targetPath) || path.dirname(targetPath) !== casDir) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+        `CAS object path escapes local CAS root: ${objectKey}`,
+      );
+    }
+    return { parsed, targetPath };
+  }
+
+  return Object.freeze({
+    kind: "local-dir",
+    rootDir: resolvedRoot,
+    async putObjectIfAbsent(objectKey, body) {
+      const { targetPath } = resolveObjectPath(objectKey);
+      const buffer = asBuffer(body, `${objectKey} body`);
+      if (buffer.byteLength === 0 || buffer.byteLength > maxStoredLimit) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.STORED_LIMIT_EXCEEDED,
+          `${objectKey} stored size (${buffer.byteLength}B) is empty or exceeds limit (${maxStoredLimit}B)`,
+        );
+      }
+      await assertNoSymlinkPrefix(resolvedRoot, prefixSegments, { create: true });
+
+      let existing = null;
+      try {
+        existing = await lstat(targetPath);
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
+      if (existing !== null) {
+        if (existing.isSymbolicLink() || !existing.isFile()) {
+          throw new SourceCasError(
+            SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+            `existing CAS path must be a regular file (symlinks forbidden): ${objectKey}`,
+          );
+        }
+        return false;
+      }
+
+      const tmpPath = `${targetPath}.tmp-${process.pid}-${randomUUID()}`;
+      let created = false;
+      try {
+        const handle = await open(tmpPath, "wx", 0o600);
+        try {
+          await handle.writeFile(buffer);
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        try {
+          await link(tmpPath, targetPath);
+          created = true;
+        } catch (error) {
+          if (error?.code === "EEXIST") {
+            const raceExisting = await lstat(targetPath);
+            if (raceExisting.isSymbolicLink() || !raceExisting.isFile()) {
+              throw new SourceCasError(
+                SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+                `existing CAS path must be a regular file (symlinks forbidden): ${objectKey}`,
+              );
+            }
+            created = false;
+          } else {
+            throw error;
+          }
+        }
+      } finally {
+        await unlink(tmpPath).catch(() => {});
+      }
+      return created;
+    },
+
+    async readObject(objectKey, { maxResponseBytes = maxStoredLimit } = {}) {
+      const { targetPath } = resolveObjectPath(objectKey);
+      const limit = requirePositiveInt(maxResponseBytes, "maxResponseBytes");
+      const dirExists = await assertNoSymlinkPrefix(resolvedRoot, prefixSegments, { create: false });
+      if (!dirExists) return { exists: false };
+
+      let stat;
+      try {
+        stat = await lstat(targetPath);
+      } catch (error) {
+        if (error?.code === "ENOENT") return { exists: false };
+        throw error;
+      }
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+          `local CAS entry must be a regular file (symlinks forbidden): ${objectKey}`,
+        );
+      }
+      if (stat.size === 0 || stat.size > limit) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.STORED_LIMIT_EXCEEDED,
+          `${objectKey} stored size (${stat.size}B) is empty or exceeds limit (${limit}B)`,
+        );
+      }
+      const body = await readFile(targetPath);
+      if (body.byteLength !== stat.size) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+          `${objectKey} size changed while reading from local CAS`,
+        );
+      }
+      return { exists: true, body };
+    },
+
+    async listObjects(prefix = SOURCE_CAS_PREFIX) {
+      if (
+        typeof prefix !== "string"
+        || (prefix !== SOURCE_CAS_PREFIX && prefix !== `${SOURCE_CAS_PREFIX}/` && !prefix.startsWith(`${SOURCE_CAS_PREFIX}/`))
+      ) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+          `local CAS listObjects only supports prefix under ${SOURCE_CAS_PREFIX}: ${String(prefix)}`,
+        );
+      }
+      const dirExists = await assertNoSymlinkPrefix(resolvedRoot, prefixSegments, { create: false });
+      if (!dirExists) return [];
+
+      const entries = await readdir(casDir, { withFileTypes: true });
+      entries.sort((a, b) => codepointCompare(a.name, b.name));
+      if (entries.length > maxFilesLimit) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.PAYLOAD_LIMIT_EXCEEDED,
+          `local CAS entry count (${entries.length}) exceeds maxFiles (${maxFilesLimit})`,
+        );
+      }
+
+      const objects = [];
+      for (const entry of entries) {
+        const key = `${SOURCE_CAS_PREFIX}/${entry.name}`;
+        if (prefix.startsWith(`${SOURCE_CAS_PREFIX}/`) && !key.startsWith(prefix)) continue;
+        const fullPath = path.join(casDir, entry.name);
+        const stat = await lstat(fullPath);
+        if (stat.isSymbolicLink() || !stat.isFile()) {
+          throw new SourceCasError(
+            SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+            `unexpected symlink or non-regular entry in local CAS directory: ${key}`,
+          );
+        }
+        objects.push({ key, sizeBytes: stat.size });
+      }
+      return objects;
+    },
+  });
+}
+
+/**
+ * 환경 변수 접두사(`${prefix}_DIR` 또는 S3 `${prefix}_ENDPOINT`/`BUCKET`/`REGION`/`ACCESS_KEY`/`SECRET_KEY`)로
+ * 객체 저장소 클라이언트를 생성한다.
+ * - `${prefix}_DIR`와 S3 변수들은 동시 설정할 수 없다(Fail-Closed).
+ * - 모두 비어 있으면 null을 반환한다.
+ * - S3 일부만 설정되었거나 비허용 평문 HTTP·자격증명 포함 URL·경로/쿼리 포함 URL이면 Fail-Closed 예외를 던진다.
  */
 export function objectStorageClientFromEnv(
   env = process.env,
@@ -124,6 +377,7 @@ export function objectStorageClientFromEnv(
     const raw = env?.[`${prefix}_${suffix}`];
     return typeof raw === "string" ? raw.trim() : "";
   };
+  const dirRaw = readVar("DIR");
   const endpointRaw = readVar("ENDPOINT");
   const bucket = readVar("BUCKET");
   const region = readVar("REGION");
@@ -131,6 +385,16 @@ export function objectStorageClientFromEnv(
   const secretKey = readVar("SECRET_KEY");
 
   const values = [endpointRaw, bucket, region, accessKey, secretKey];
+  const hasAnyS3 = values.some((v) => v !== "");
+  if (dirRaw !== "" && hasAnyS3) {
+    throw new SourceCasError(
+      SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+      `${prefix}_DIR cannot be combined with S3 ${prefix}_* variables`,
+    );
+  }
+  if (dirRaw !== "") {
+    return localDirSourceCasClient(dirRaw, options);
+  }
   if (values.every((v) => v === "")) {
     return null;
   }
@@ -1060,6 +1324,327 @@ export async function hydrateSourceCasManifest({
     totalPayloadBytes: expectedTotalRestoredBytes,
     totalHydratedStoredBytes,
     targetDir: resolvedTargetDir,
+    allSha256Matched: true,
+  });
+}
+
+/**
+ * 로컬 디렉터리 CAS 사본(`source-cas/sha256/`)을 오프라인으로 전수 검증한다.
+ * - 심볼릭 링크·하위 디렉터리·비정규 파일·비표준 파일명을 Fail-Closed로 거부한다.
+ * - `expectedManifest`가 주어지면 누락·잉여 객체와 payloadByteLength까지 대조한다.
+ * - 모든 객체의 Zstd 해제(또는 `.bin`) SHA-256과 파일명 다이제스트 일치를 검증한다.
+ */
+export async function verifyLocalSourceCasDir({
+  rootDir,
+  expectedManifest = null,
+  maxFiles = DEFAULT_MAX_CAS_LIST_OBJECTS,
+  maxPayloadBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES,
+  maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
+  maxTotalRestoreBytes = DEFAULT_MAX_RESTORE_TOTAL_BYTES,
+} = {}) {
+  const maxFilesLimit = requirePositiveInt(maxFiles, "maxFiles");
+  const maxPayloadLimit = requirePositiveInt(maxPayloadBytes, "maxPayloadBytes");
+  const maxStoredLimit = requirePositiveInt(maxStoredBytes, "maxStoredBytes");
+  const localClient = localDirSourceCasClient(rootDir, {
+    maxFiles: maxFilesLimit,
+    maxStoredBytes: maxStoredLimit,
+  });
+
+  const listed = await localClient.listObjects(`${SOURCE_CAS_PREFIX}/`);
+  const entriesByKey = new Map();
+  for (const item of listed) {
+    let parsed;
+    try {
+      parsed = parseSourceCasObjectKey(item.key);
+    } catch (error) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+        `unexpected filename in local CAS directory: ${item.key}`,
+        { cause: error },
+      );
+    }
+    entriesByKey.set(item.key, { ...item, parsed });
+  }
+
+  let manifestEntriesByKey = null;
+  if (expectedManifest !== null && expectedManifest !== undefined) {
+    const { validatedEntries } = validateSourceCasManifestEntries(expectedManifest, {
+      maxFiles: maxFilesLimit,
+      maxDepth: 8,
+      maxPayloadBytes: maxPayloadLimit,
+      maxTotalRestoreBytes,
+    });
+    manifestEntriesByKey = new Map();
+    for (const entry of validatedEntries) {
+      manifestEntriesByKey.set(entry.casObjectKey, entry);
+    }
+    const missingKeys = [];
+    for (const key of manifestEntriesByKey.keys()) {
+      if (!entriesByKey.has(key)) missingKeys.push(key);
+    }
+    if (missingKeys.length > 0) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+        `local CAS directory missing ${missingKeys.length} manifest object(s): first=${missingKeys[0]}`,
+      );
+    }
+    const extraKeys = [];
+    for (const key of entriesByKey.keys()) {
+      if (!manifestEntriesByKey.has(key)) extraKeys.push(key);
+    }
+    if (extraKeys.length > 0) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+        `local CAS directory contains ${extraKeys.length} unexpected extra object(s): first=${extraKeys[0]}`,
+      );
+    }
+  }
+
+  let totalStoredBytes = 0;
+  let totalPayloadBytes = 0;
+  let verifiedObjects = 0;
+  for (const [key, item] of [...entriesByKey.entries()].sort(([a], [b]) => codepointCompare(a, b))) {
+    const read = await localClient.readObject(key, { maxResponseBytes: maxStoredLimit });
+    if (!read.exists) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+        `local CAS object disappeared during verification: ${key}`,
+      );
+    }
+    const payloadBytes = decodePayload(read.body, item.parsed.compression, {
+      maxPayloadBytes: maxPayloadLimit,
+      maxStoredBytes: maxStoredLimit,
+      label: key,
+    });
+    const actualDigest = sha256(payloadBytes);
+    if (actualDigest !== item.parsed.digest) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH,
+        `local CAS payload SHA-256 mismatch for ${key}: expected ${item.parsed.digest}, got ${actualDigest}`,
+      );
+    }
+    if (manifestEntriesByKey !== null) {
+      const expected = manifestEntriesByKey.get(key);
+      if (payloadBytes.byteLength !== expected.payloadByteLength) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH,
+          `local CAS payloadByteLength mismatch for ${key}: expected ${expected.payloadByteLength}, got ${payloadBytes.byteLength}`,
+        );
+      }
+    }
+    totalStoredBytes += read.body.byteLength;
+    totalPayloadBytes += payloadBytes.byteLength;
+    verifiedObjects += 1;
+  }
+
+  return Object.freeze({
+    rootDir: localClient.rootDir,
+    verifiedObjects,
+    totalStoredBytes,
+    totalPayloadBytes,
+    missingObjects: 0,
+    extraObjects: 0,
+    allSha256Matched: true,
+  });
+}
+
+/**
+ * 1차 CAS(primaryClient)의 `source-cas/sha256/` 객체를 2차 CAS(secondaryClient)로
+ * 증분 동기화한다.
+ * - 원본의 저장 바이트(.json.zst/.bin)를 그대로 보존해 1차·2차 바이트 합계를 정확히 맞춘다.
+ * - 복사 전후로 Zstd 해제·SHA-256·저장 바이트 일치를 검증한다.
+ * - 2차에만 존재하는 잉여 객체는 삭제하지 않고 기본값에서 Fail-Closed로 거부한다(`allowExtra: true`로 허용 가능).
+ */
+export async function syncPrimaryToSecondaryCas({
+  primaryClient = null,
+  secondaryClient = null,
+  env = process.env,
+  prefix = SOURCE_CAS_PREFIX,
+  verifyExisting = true,
+  allowExtra = false,
+  maxFiles = DEFAULT_MAX_CAS_LIST_OBJECTS,
+  maxPayloadBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES,
+  maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
+} = {}) {
+  if (prefix !== SOURCE_CAS_PREFIX && prefix !== `${SOURCE_CAS_PREFIX}/`) {
+    throw new SourceCasError(
+      SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+      `sync prefix must be ${SOURCE_CAS_PREFIX}: ${String(prefix)}`,
+    );
+  }
+  const maxFilesLimit = requirePositiveInt(maxFiles, "maxFiles");
+  const maxPayloadLimit = requirePositiveInt(maxPayloadBytes, "maxPayloadBytes");
+  const maxStoredLimit = requirePositiveInt(maxStoredBytes, "maxStoredBytes");
+
+  const primary = resolveCasClient(primaryClient, env, null);
+  const secondary = resolveCasClient(secondaryClient, env, SECONDARY_CAS_ENV_PREFIX);
+  if (typeof primary.listObjects !== "function") {
+    throw new SourceCasError(
+      SOURCE_CAS_ERROR_CODES.INVALID_INPUT,
+      "primary CAS client must implement listObjects for sync-secondary",
+    );
+  }
+
+  const normalizedPrefix = `${SOURCE_CAS_PREFIX}/`;
+  const primaryList = await primary.listObjects(normalizedPrefix);
+  if (primaryList.length > maxFilesLimit) {
+    throw new SourceCasError(
+      SOURCE_CAS_ERROR_CODES.PAYLOAD_LIMIT_EXCEEDED,
+      `primary CAS object count (${primaryList.length}) exceeds maxFiles (${maxFilesLimit})`,
+    );
+  }
+  const primaryMap = new Map();
+  for (const item of primaryList) {
+    const parsed = parseSourceCasObjectKey(item.key);
+    const sizeBytes = requirePositiveInt(item.sizeBytes, `primary[${item.key}].sizeBytes`);
+    if (sizeBytes > maxStoredLimit) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.STORED_LIMIT_EXCEEDED,
+        `primary CAS object exceeds maxStoredBytes (${maxStoredLimit}B): ${item.key}`,
+      );
+    }
+    primaryMap.set(item.key, { key: item.key, sizeBytes, parsed });
+  }
+
+  const secondaryMap = new Map();
+  const extraKeys = [];
+  if (typeof secondary.listObjects === "function") {
+    const secondaryList = await secondary.listObjects(normalizedPrefix);
+    if (secondaryList.length > maxFilesLimit) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.PAYLOAD_LIMIT_EXCEEDED,
+        `secondary CAS object count (${secondaryList.length}) exceeds maxFiles (${maxFilesLimit})`,
+      );
+    }
+    for (const item of secondaryList) {
+      secondaryMap.set(item.key, item.sizeBytes);
+      if (!primaryMap.has(item.key)) {
+        extraKeys.push(item.key);
+      }
+    }
+    if (extraKeys.length > 0 && !allowExtra) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+        `secondary CAS contains ${extraKeys.length} unexpected extra object(s): first=${extraKeys[0]}`,
+      );
+    }
+  }
+
+  let copiedObjects = 0;
+  let reusedObjects = 0;
+  let verifiedExistingObjects = 0;
+  let totalPrimaryBytes = 0;
+  let totalSecondaryBytes = 0;
+
+  for (const entry of [...primaryMap.values()].sort((a, b) => codepointCompare(a.key, b.key))) {
+    totalPrimaryBytes += entry.sizeBytes;
+    const hasSecondary = secondaryMap.has(entry.key);
+    if (hasSecondary) {
+      const secondarySize = secondaryMap.get(entry.key);
+      if (secondarySize !== entry.sizeBytes) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.IMMUTABLE_COLLISION,
+          `secondary CAS size mismatch for ${entry.key}: primary=${entry.sizeBytes}B secondary=${secondarySize}B`,
+        );
+      }
+      if (verifyExisting) {
+        const verified = await getSourceCasObject({
+          client: secondary,
+          expectedSha256: entry.parsed.digest,
+          compression: entry.parsed.compression,
+          maxPayloadBytes: maxPayloadLimit,
+          maxStoredBytes: maxStoredLimit,
+        });
+        if (!verified.exists) {
+          throw new SourceCasError(
+            SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+            `secondary CAS object missing during verification: ${entry.key}`,
+          );
+        }
+        if (verified.storedByteLength !== entry.sizeBytes) {
+          throw new SourceCasError(
+            SOURCE_CAS_ERROR_CODES.IMMUTABLE_COLLISION,
+            `secondary CAS storedByteLength mismatch for ${entry.key}: primary=${entry.sizeBytes}B secondary=${verified.storedByteLength}B`,
+          );
+        }
+        verifiedExistingObjects += 1;
+        totalSecondaryBytes += verified.storedByteLength;
+      } else {
+        totalSecondaryBytes += secondarySize;
+      }
+      reusedObjects += 1;
+      continue;
+    }
+
+    const primaryRead = await primary.readObject(entry.key, { maxResponseBytes: maxStoredLimit });
+    if (!primaryRead?.exists || !Buffer.isBuffer(primaryRead.body)) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+        `primary CAS object missing during sync: ${entry.key}`,
+      );
+    }
+    if (primaryRead.body.byteLength !== entry.sizeBytes) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+        `primary CAS object size changed during sync: ${entry.key}`,
+      );
+    }
+    const primaryPayload = decodePayload(primaryRead.body, entry.parsed.compression, {
+      maxPayloadBytes: maxPayloadLimit,
+      maxStoredBytes: maxStoredLimit,
+      label: entry.key,
+    });
+    const primaryDigest = sha256(primaryPayload);
+    if (primaryDigest !== entry.parsed.digest) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH,
+        `primary CAS payload SHA-256 mismatch for ${entry.key}: expected ${entry.parsed.digest}, got ${primaryDigest}`,
+      );
+    }
+    const storedSha256 = sha256(primaryRead.body);
+    const created = await secondary.putObjectIfAbsent(entry.key, primaryRead.body, {
+      sha256: storedSha256,
+      sizeBytes: primaryRead.body.byteLength,
+    });
+    const readback = await secondary.readObject(entry.key, { maxResponseBytes: maxStoredLimit });
+    if (!readback?.exists || !Buffer.isBuffer(readback.body)) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.VERIFY_FAILED,
+        `secondary CAS readback failed for ${entry.key}: object missing`,
+      );
+    }
+    if (readback.body.byteLength !== entry.sizeBytes || sha256(readback.body) !== storedSha256) {
+      throw new SourceCasError(
+        created ? SOURCE_CAS_ERROR_CODES.VERIFY_FAILED : SOURCE_CAS_ERROR_CODES.IMMUTABLE_COLLISION,
+        `secondary CAS stored bytes mismatch for ${entry.key}`,
+      );
+    }
+    const readbackPayload = decodePayload(readback.body, entry.parsed.compression, {
+      maxPayloadBytes: maxPayloadLimit,
+      maxStoredBytes: maxStoredLimit,
+      label: entry.key,
+    });
+    const readbackDigest = sha256(readbackPayload);
+    if (readbackDigest !== entry.parsed.digest) {
+      throw new SourceCasError(
+        created ? SOURCE_CAS_ERROR_CODES.VERIFY_FAILED : SOURCE_CAS_ERROR_CODES.IMMUTABLE_COLLISION,
+        `secondary CAS payload SHA-256 mismatch for ${entry.key}: expected ${entry.parsed.digest}, got ${readbackDigest}`,
+      );
+    }
+    if (created) copiedObjects += 1;
+    else reusedObjects += 1;
+    totalSecondaryBytes += readback.body.byteLength;
+  }
+
+  return Object.freeze({
+    primaryObjects: primaryMap.size,
+    copiedObjects,
+    reusedObjects,
+    verifiedExistingObjects,
+    missingObjects: 0,
+    extraObjects: extraKeys.length,
+    totalPrimaryBytes,
+    totalSecondaryBytes,
     allSha256Matched: true,
   });
 }
