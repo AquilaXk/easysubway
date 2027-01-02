@@ -142,19 +142,17 @@ jobs:
           set -euo pipefail
           umask 077
           if [[ -z "${EASYSUBWAY_ENV_SECRET}" ]]; then
-            echo "::notice title=Data Pack Expiry Alert::EASYSUBWAY_ENV secret is not configured; skipping expiry check."
-            echo "enabled=false" >> "${GITHUB_OUTPUT}"
-            exit 0
+            echo "::error title=Data Pack Expiry Alert::EASYSUBWAY_ENV secret is required for expiry check." >&2
+            exit 1
           fi
           env_file="${RUNNER_TEMP}/easysubway-expiry-alert.env"
           printf '%s' "${EASYSUBWAY_ENV_SECRET}" > "${env_file}"
           chmod 600 "${env_file}"
-          base_url="$(grep -m1 '^EASYSUBWAY_DATA_PACK_BASE_URL=' "${env_file}" | cut -d '=' -f2-)"
+          base_url="$(grep -m1 '^EASYSUBWAY_DATA_PACK_BASE_URL=' "${env_file}" | cut -d '=' -f2- || true)"
           rm -f "${env_file}"
           if [[ -z "${base_url}" ]]; then
-            echo "::notice title=Data Pack Expiry Alert::EASYSUBWAY_DATA_PACK_BASE_URL is not set in EASYSUBWAY_ENV; skipping expiry check."
-            echo "enabled=false" >> "${GITHUB_OUTPUT}"
-            exit 0
+            echo "::error title=Data Pack Expiry Alert::EASYSUBWAY_DATA_PACK_BASE_URL is required in EASYSUBWAY_ENV." >&2
+            exit 1
           fi
           echo "EASYSUBWAY_DATA_PACK_BASE_URL=${base_url}" >> "${GITHUB_ENV}"
           echo "enabled=true" >> "${GITHUB_OUTPUT}"
@@ -164,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "${EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST}")"
-          curl -fsS --connect-timeout 10 --max-time 30 "${EASYSUBWAY_DATA_PACK_BASE_URL}/catalog/current.json" -o "${EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST}"
+          curl -fsS --connect-timeout 10 --max-time 30 -H 'Cache-Control: no-cache' "${EASYSUBWAY_DATA_PACK_BASE_URL}/catalog/current.json" -o "${EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST}"
 
       - name: Data Pack Expiry Alert / Check expiry alert
         if: ${{ steps.restore-env.outputs.enabled == 'true' }}

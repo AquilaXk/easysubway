@@ -95,3 +95,16 @@ test("데이터팩 만료 점검은 운영 manifest와 함께 번들 데이터�
   assert.match(check.run, /--output "\$\{EASYSUBWAY_DATAPACK_EXPIRY_EVIDENCE\}"/u);
   assert.match(check.run, /--policy "\$\{EASYSUBWAY_DATAPACK_FRESHNESS_POLICY\}"/u);
 });
+
+test("EASYSUBWAY_ENV 시크릿 또는 BASE_URL 누락 시 조용히 통과하지 않고 fail-closed로 실패한다", () => {
+  const restore = step("Data Pack Expiry Alert / Restore GitHub Actions dotenv secret");
+  assert.ok(restore, "restore-env step");
+  assert.doesNotMatch(restore.run, /enabled=false/u, "시크릿 누락을 enabled=false로 조용히 건너뛰면 안 된다");
+  assert.doesNotMatch(restore.run, /exit 0/u, "시크릿 누락 분기에서 exit 0으로 조용히 종료하면 안 된다");
+  assert.match(restore.run, /if \[\[ -z "\$\{EASYSUBWAY_ENV_SECRET\}" \]\]; then[\s\S]*?::error[^\n]*[\s\S]*?exit 1/u);
+  assert.match(restore.run, /if \[\[ -z "\$\{base_url\}" \]\]; then[\s\S]*?::error[^\n]*[\s\S]*?exit 1/u);
+
+  const download = step("Data Pack Expiry Alert / Download production manifest");
+  assert.ok(download, "download manifest step");
+  assert.match(download.run, /-H 'Cache-Control: no-cache'/u);
+});

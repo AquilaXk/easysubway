@@ -911,6 +911,63 @@ test("NO_CHANGE_VALID 재실행은 current manifest binding과 callback을 복�
   assert.ok(noChangeValidationGate, "no-change remote validation gate를 찾지 못함");
   assert.match(noChangeValidationGate, /steps\.remote-validation\.outcome != 'success'/);
   assert.match(noChangeValidationGate, /exit 1/);
+
+  // NO_CHANGE_VALID 경로에서 remote-validation 또는 final-release-decision이 실패하면
+  // PUBLISH_STATUS가 BLOCKED_EXTERNAL이 아니라 FAIL로 정확히 표기되어야 한다.
+  const publishStatusExpr = callback.match(/PUBLISH_STATUS:\s*\$\{\{\s*([^\n]+?)\s*\}\}/)?.[1];
+  assert.ok(publishStatusExpr, "PUBLISH_STATUS expression must exist in Send release callback");
+  const evalPublishStatus = (steps) => {
+    const jsExpr = publishStatusExpr
+      .replaceAll("steps.release-decision.outputs.outcome", JSON.stringify(steps.releaseDecision))
+      .replaceAll("steps.remote-validation.outcome", JSON.stringify(steps.remoteValidation))
+      .replaceAll("steps.final-release-decision.outcome", JSON.stringify(steps.finalDecisionOutcome))
+      .replaceAll("steps.final-release-decision.outputs.outcome", JSON.stringify(steps.finalDecisionOutput))
+      .replaceAll("steps.release-request-binding.outcome", JSON.stringify(steps.bindingOutcome));
+    assert.doesNotMatch(jsExpr, /steps\./, "unreplaced steps reference in PUBLISH_STATUS expression");
+    return new Function(`return (${jsExpr});`)();
+  };
+  assert.equal(evalPublishStatus({
+    releaseDecision: "NO_CHANGE_VALID",
+    remoteValidation: "failure",
+    finalDecisionOutcome: "failure",
+    finalDecisionOutput: "NO_CHANGE_REMOTE_VALIDATION_FAILED",
+    bindingOutcome: "skipped",
+  }), "FAIL");
+  assert.equal(evalPublishStatus({
+    releaseDecision: "NO_CHANGE_VALID",
+    remoteValidation: "success",
+    finalDecisionOutcome: "failure",
+    finalDecisionOutput: "BLOCKED",
+    bindingOutcome: "skipped",
+  }), "FAIL");
+  assert.equal(evalPublishStatus({
+    releaseDecision: "NO_CHANGE_VALID",
+    remoteValidation: "success",
+    finalDecisionOutcome: "success",
+    finalDecisionOutput: "NO_CHANGE_VALID",
+    bindingOutcome: "success",
+  }), "PASS");
+  assert.equal(evalPublishStatus({
+    releaseDecision: "NO_CHANGE_VALID",
+    remoteValidation: "success",
+    finalDecisionOutcome: "success",
+    finalDecisionOutput: "NO_CHANGE_VALID",
+    bindingOutcome: "failure",
+  }), "BLOCKED_EXTERNAL");
+  assert.equal(evalPublishStatus({
+    releaseDecision: "PUBLISH_REQUIRED",
+    remoteValidation: "success",
+    finalDecisionOutcome: "success",
+    finalDecisionOutput: "PUBLISHED_AND_VERIFIED",
+    bindingOutcome: "success",
+  }), "PASS");
+  assert.equal(evalPublishStatus({
+    releaseDecision: "PUBLISH_REQUIRED",
+    remoteValidation: "failure",
+    finalDecisionOutcome: "failure",
+    finalDecisionOutput: "PUBLISH_FAILED",
+    bindingOutcome: "skipped",
+  }), "FAIL");
 });
 
 test("coverage gap 스텝은 release 모드에서만 production provenance와 release-scope를 배선한다", () => {
