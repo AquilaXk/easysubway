@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -297,20 +297,21 @@ function createToiletAuditPack(dir, {
   if (sourceInventory !== null) {
     writeFileSync(path.join(assetsDir, "source-inventory.json"), JSON.stringify(sourceInventory));
   }
-  return { root: dir, indexPath };
+  return { root: dir, indexPath, now: new Date("2026-12-30T00:00:00.000Z") };
 }
 
 test("감사는 공공누리 1유형 승인 화장실 데이터(정규화 toiletGate·TOILET·ACCESSIBLE_TOILET)를 통과시킨다", async () => {
   for (const gate of ["INSIDE", "OUTSIDE", "BOTH"]) {
     const dir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-ok-"));
     sandboxes.push(dir);
-    const { root, indexPath } = createToiletAuditPack(dir, {
+    const { root, indexPath, now } = createToiletAuditPack(dir, {
       platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: gate }),
       facilityType: "ACCESSIBLE_TOILET",
       evidenceType: "TOILET",
       sourceInventory: approvedKoglToiletInventory,
     });
-    const report = await runAuditDirect({ indexPath, root });
+    const report = await runAuditDirect({ indexPath, root, now });
+    assert.equal(report.isExpired, false);
     assert.equal(report.toiletApproval.hasApprovedKoglToiletGate, true);
     assert.equal(report.toiletApproval.hasApprovedToiletFacility, true);
   }
@@ -460,6 +461,70 @@ test("감사는 index.json freshnessExpiresAt 만료 상태를 보고하고 fail
       failOnExpired: true,
     }),
     /expired/i,
+  );
+
+  // CLI --now 고정 시계로 만료 전·경계·만료 후를 일관되게 판정한다.
+  const { stdout: beforeExpiryStdout } = await runAuditCli({
+    root: dir,
+    indexPath,
+    extraArgs: ["--fail-on-expired", "--now", "2026-10-09T03:16:08.097Z"],
+  });
+  assert.equal(JSON.parse(beforeExpiryStdout).isExpired, false);
+
+  await assert.rejects(
+    runAuditCli({
+      root: dir,
+      indexPath,
+      extraArgs: ["--fail-on-expired", "--now", "2026-10-09T03:16:08.098Z"],
+    }),
+    (error) => {
+      assert.match(error.stderr, /bundled datapack freshness expired at 2026-10-09T03:16:08\.098Z/);
+      return true;
+    },
+  );
+
+  for (const invalidNow of ["2026-12-20", "2026-12-20T00:00:00+09:00", "not-a-date"]) {
+    await assert.rejects(
+      runAuditCli({
+        root: dir,
+        indexPath,
+        extraArgs: ["--now", invalidNow],
+      }),
+      (error) => {
+        assert.match(error.stderr, /--now must be an ISO-8601 UTC timestamp/);
+        return true;
+      },
+    );
+  }
+
+  for (const invalidDate of [new Date("invalid"), "2026-12-20T00:00:00.000Z", null]) {
+    await assert.rejects(
+      () => runAuditDirect({ indexPath, root: dir, now: invalidDate }),
+      /now must be a valid Date/,
+    );
+  }
+
+  await assert.rejects(
+    runAuditCli({
+      root: dir,
+      indexPath,
+      extraArgs: ["--now", "2026-10-09T03:16:08.097Z", "--now", "2026-10-09T03:16:08.097Z"],
+    }),
+    (error) => {
+      assert.match(error.stderr, /duplicate argument: --now/);
+      return true;
+    },
+  );
+  await assert.rejects(
+    runAuditCli({
+      root: dir,
+      indexPath,
+      extraArgs: ["--unknown-flag", "1"],
+    }),
+    (error) => {
+      assert.match(error.stderr, /unknown argument: --unknown-flag/);
+      return true;
+    },
   );
 });
 
@@ -619,10 +684,22 @@ test("감사는 달력·feed 만료일이 freshnessExpiresAt보다 이르면 fai
     runAuditCli({
       root: shortfall.root,
       indexPath: shortfall.indexPath,
-      extraArgs: ["--fail-on-expired"],
+      extraArgs: ["--fail-on-expired", "--now", "2026-12-30T00:00:00.000Z"],
     }),
     (error) => {
       assert.match(error.stderr, /transit_feed_info\.feed_end_date 20261231 precedes freshnessExpiresAt/i);
+      return true;
+    },
+  );
+  // freshnessExpiresAt 시점에 도달하면 달력 불일치보다 먼저 신선도 만료로 fail-fast 거부한다.
+  await assert.rejects(
+    runAuditCli({
+      root: shortfall.root,
+      indexPath: shortfall.indexPath,
+      extraArgs: ["--fail-on-expired", "--now", "2027-01-01T21:39:41.662Z"],
+    }),
+    (error) => {
+      assert.match(error.stderr, /bundled datapack freshness expired at 2027-01-01T21:39:41\.662Z/);
       return true;
     },
   );
@@ -661,4 +738,53 @@ test("감사는 달력·feed 만료일이 freshnessExpiresAt보다 이르면 fai
   assert.equal(alignedReport.packs[0].timetableCoverage.freshnessSeoulDate, "20261231");
   assert.equal(alignedReport.packs[0].timetableCoverage.isFeedExpiredBeforeFreshness, false);
   assert.equal(alignedReport.packs[0].timetableCoverage.isCalendarExpiredBeforeFreshness, false);
+});
+
+// 재발 방지 가드 1: 워크플로의 번들 데이터팩 감사는 항상 --fail-on-expired를 강제하고 --now 고정 시각 주입을 금지한다.
+test("워크플로의 audit-mobile-datapack-assets 호출은 --fail-on-expired를 켜고 --now를 넘기지 않는다", async () => {
+  const workflowsDir = path.resolve(import.meta.dirname, "../../.github/workflows");
+  const workflowFiles = (await readdir(workflowsDir)).filter((name) => name.endsWith(".yml")).sort();
+  const invocations = [];
+  for (const file of workflowFiles) {
+    const raw = await readFile(path.join(workflowsDir, file), "utf8");
+    const joined = raw.replace(/\\\r?\n\s*/gu, " ");
+    for (const line of joined.split(/\r?\n/u)) {
+      if (!line.includes("tools/ci/audit-mobile-datapack-assets.mjs")) continue;
+      if (/^\s*#/u.test(line)) continue;
+      invocations.push({ file, command: line.trim() });
+    }
+  }
+  assert.ok(invocations.length >= 4, `expected workflow audit invocations in mobile-ci and release-artifacts, found ${invocations.length}`);
+  const filesSeen = new Set(invocations.map(({ file }) => file));
+  assert.ok(filesSeen.has("mobile-ci.yml"), "mobile-ci.yml must run audit-mobile-datapack-assets.mjs");
+  assert.ok(filesSeen.has("release-artifacts.yml"), "release-artifacts.yml must run audit-mobile-datapack-assets.mjs");
+  for (const { file, command } of invocations) {
+    assert.match(command, /--fail-on-expired\b/u, `${file} audit invocation must pass --fail-on-expired: ${command}`);
+    assert.doesNotMatch(command, /(?:^|\s)--now(?:=|\s|$)/u, `${file} audit invocation must not pin --now: ${command}`);
+  }
+});
+
+// 재발 방지 가드 2: 만료 게이트를 검증하는 테스트 호출은 모두 고정 시각(now/--now)을 주입해 시간 경과로 깨지지 않게 한다.
+test("만료 플래그를 쓰는 audit-mobile-datapack-assets 테스트 호출은 모두 고정 시계를 주입한다", async () => {
+  const source = await readFile(import.meta.filename, "utf8");
+  const cliExpiryCalls = [];
+  const unpinnedCliCalls = [];
+  for (const match of source.matchAll(/runAuditCli\(\{[\s\S]*?\}\)/gu)) {
+    const call = match[0];
+    if (!/--fail-on-(?:feed-)?expired/u.test(call)) continue;
+    cliExpiryCalls.push(call);
+    if (!/"--now"/u.test(call)) unpinnedCliCalls.push(call.replace(/\s+/gu, " "));
+  }
+  const directExpiryCalls = [];
+  const unpinnedDirectCalls = [];
+  for (const match of source.matchAll(/runAuditDirect\(\{[\s\S]*?\}\)/gu)) {
+    const call = match[0];
+    if (!/failOn(?:Feed)?Expired\s*:\s*true/u.test(call)) continue;
+    directExpiryCalls.push(call);
+    if (!/\bnow\s*:/u.test(call)) unpinnedDirectCalls.push(call.replace(/\s+/gu, " "));
+  }
+  assert.ok(cliExpiryCalls.length >= 4, `expected CLI expiry calls to be checked, found ${cliExpiryCalls.length}`);
+  assert.ok(directExpiryCalls.length >= 6, `expected direct expiry calls to be checked, found ${directExpiryCalls.length}`);
+  assert.deepEqual(unpinnedCliCalls, []);
+  assert.deepEqual(unpinnedDirectCalls, []);
 });
