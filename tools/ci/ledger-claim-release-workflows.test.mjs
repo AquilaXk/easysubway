@@ -35,11 +35,24 @@ test("CLAIM_OWNERS의 workflow 전부는 단독 운영으로 전환되어 claim 
   }
 });
 
-test("단독 운영 갱신·후보 workflow 전부는 Report refresh failure summary로 끝나고 main 직접 push 전 CAS를 검사한다", () => {
+const SAFE_BOT_PUSH_WORKFLOWS = new Set([
+  "source-reverification.yml",
+  "source-derivative-rebinding.yml",
+  "nationwide-candidate-refresh.yml",
+]);
+
+test("단독 운영 갱신·후보 workflow 전부는 Report refresh failure summary로 끝나고 main 직접 push 전 CAS 또는 safe-bot-push를 검사한다", () => {
   for (const file of DIRECT_MAIN_REFRESH_WORKFLOWS) {
     const { yml, steps } = loadWorkflow(ROOT, file);
     const names = steps().map(({ name }) => name);
     assert.equal(names.at(-1).endsWith("Report refresh failure summary"), true, `${file}: 마지막 step`);
+    if (SAFE_BOT_PUSH_WORKFLOWS.has(file)) {
+      assert.match(yml, /node tools\/ci\/safe-bot-push\.mjs/u, `${file}: safe-bot-push 사용`);
+      assert.match(yml, /--base-sha /u, `${file}: safe-bot-push --base-sha`);
+      assert.match(yml, /--bound-paths /u, `${file}: safe-bot-push --bound-paths`);
+      assert.match(yml, /--max-attempts 5/u, `${file}: safe-bot-push --max-attempts 5`);
+      continue;
+    }
     assert.match(yml, /git push origin HEAD:main/u, `${file}: HEAD:main 직접 push`);
     const pushIndex = yml.indexOf("git push origin HEAD:main");
     const fetchIndex = yml.lastIndexOf("git fetch --no-tags origin main", pushIndex);

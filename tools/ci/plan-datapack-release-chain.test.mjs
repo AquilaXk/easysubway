@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -472,7 +472,11 @@ test("nationwide candidate refresh workflow runs in CI on main and pushes direct
   assert.match(scope, /NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS/u);
   assert.match(scope, /git add -- "\$\{outputs\[@\]\}"/u);
   const push = stepBody(yml, "Commit and push nationwide candidate directly to main");
-  assert.match(push, /git push origin HEAD:main/u);
+  assert.match(push, /node tools\/ci\/safe-bot-push\.mjs/u);
+  assert.match(push, /--base-sha "\$\{CANDIDATE_BASE_SHA\}"/u);
+  assert.match(push, /--bound-paths /u);
+  assert.match(push, /--allowed-paths-file /u);
+  assert.match(push, /--max-attempts 5/u);
   for (const body of [scope, push]) assert.doesNotMatch(body, /git add (-A|--all|\.)(\s|$)/u);
   assert.doesNotMatch(push, /git add/u);
   assert.doesNotMatch(yml, /Dispatch release candidate chain|datapack-release-candidate-chain\.yml/u);
@@ -1051,46 +1055,136 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
   }
 });
 
-test("candidate direct push aborts cleanly with pushed=false when origin/main moved after CANDIDATE_BASE_SHA (F2)", async () => {
+test("candidate direct push aborts cleanly with pushed=false when bound paths moved on origin/main, and rebases on disjoint moves (F2)", async () => {
   const yml = workflowText("nationwide-candidate-refresh.yml");
   const report = stepBody(yml, "Report refresh failure summary");
   assert.equal(yml.trimEnd().endsWith(report.trimEnd()), true, "the failure report is the last step");
 
-  const origin = await gitRepository();
-  const clone = path.join(origin, "clone");
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), "candidate-direct-push-"));
+  const remote = path.join(tempRoot, "remote.git");
+  const seed = path.join(tempRoot, "seed");
+  const peer = path.join(tempRoot, "peer");
+  const binDir = path.join(tempRoot, "bin");
   try {
-    await writeFile(path.join(origin, "README"), "x\n");
-    git(origin, "add", "README");
-    git(origin, "commit", "-q", "-m", "base");
-    const baseSha = git(origin, "rev-parse", "HEAD");
-    git(path.dirname(clone), "clone", "-q", origin, clone);
-    await writeFile(path.join(origin, "README"), "moved\n");
-    git(origin, "add", "README");
-    git(origin, "commit", "-q", "-m", "advance-main");
-    const advancedSha = git(origin, "rev-parse", "HEAD");
-    const githubOutput = path.join(origin, "github-output.txt");
-    await writeFile(githubOutput, "");
-    const result = spawnSync("/bin/bash", ["-e", "-c", stepScript(yml, "Commit and push nationwide candidate directly to main")], {
-      cwd: clone,
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        CANDIDATE_BASE_SHA: baseSha,
-        STALE_PATHS: "",
-        EVALUATED_AT: "2026-10-04T04:31:38.280Z",
-        RELEASE_SEQUENCE: "127",
-        REQUESTED_BY: "datapack-scheduled-refresh",
-        APPROVED_BY: "datapack-release-gates",
-        GH_TOKEN: "test",
-        GITHUB_OUTPUT: githubOutput,
-      },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(await readFile(githubOutput, "utf8"), "pushed=false\n");
-    assert.equal(git(origin, "rev-parse", "HEAD"), advancedSha);
+    await mkdir(remote, { recursive: true });
+    await mkdir(binDir, { recursive: true });
+    git(remote, "init", "--bare", "-q", "-b", "main");
+    git(tempRoot, "clone", "-q", remote, seed);
+    git(seed, "config", "user.name", "test");
+    git(seed, "config", "user.email", "test@example.invalid");
+
+    const repoRoot = path.resolve(import.meta.dirname, "../..");
+    // Install safe-bot-push and minimal repo files needed by the workflow push step
+    for (const rel of [
+      "tools/ci/safe-bot-push.mjs",
+      "tools/lib/cli-args.mjs",
+      "tools/lib/codepoint-compare.mjs",
+      "tools/lib/is-main-module.mjs",
+    ]) {
+      await mkdir(path.dirname(path.join(seed, rel)), { recursive: true });
+      await writeFile(path.join(seed, rel), await readFile(path.join(repoRoot, rel)));
+    }
+    await mkdir(path.join(seed, "tools/datapack/release"), { recursive: true });
+    await mkdir(path.join(seed, "infra/gitops/base"), { recursive: true });
+    await writeFile(
+      path.join(seed, "tools/datapack/refresh-nationwide-candidate.mjs"),
+      'export const NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS = Object.freeze(["tools/datapack/release/candidate-build-spec.json"]);\n',
+    );
+    await writeFile(
+      path.join(seed, "tools/ci/automation-pr-evidence.mjs"),
+      'process.stdout.write("<!-- evidence -->\\n");\n',
+    );
+    await writeFile(path.join(seed, "tools/datapack/release/candidate-build-spec.json"), '{"releaseSequence":126}\n');
+    await writeFile(path.join(seed, "tools/datapack/release/source-snapshots.json"), "[]\n");
+    await writeFile(path.join(seed, "infra/gitops/base/deployment.yaml"), "image: v1\n");
+    git(seed, "add", ".");
+    git(seed, "commit", "-q", "-m", "base");
+    git(seed, "push", "-q", "origin", "HEAD:main");
+    const baseSha = git(seed, "rev-parse", "HEAD");
+
+    const ghStub = path.join(binDir, "gh");
+    await writeFile(ghStub, "#!/bin/bash\nexit 0\n");
+    await chmod(ghStub, 0o755);
+
+    git(tempRoot, "clone", "-q", remote, peer);
+    git(peer, "config", "user.name", "peer");
+    git(peer, "config", "user.email", "peer@example.invalid");
+
+    const runPushStep = async (cloneDir) => {
+      const githubOutput = path.join(cloneDir, ".github-output.txt");
+      const githubEnv = path.join(cloneDir, ".github-env.txt");
+      const stepSummary = path.join(cloneDir, ".github-summary.md");
+      const runnerTemp = path.join(cloneDir, ".runner-temp");
+      await mkdir(runnerTemp, { recursive: true });
+      await writeFile(githubOutput, "");
+      await writeFile(githubEnv, "");
+      await writeFile(stepSummary, "");
+      const result = spawnSync("/bin/bash", ["-e", "-c", stepScript(yml, "Commit and push nationwide candidate directly to main")], {
+        cwd: cloneDir,
+        encoding: "utf8",
+        env: {
+          PATH: `${binDir}:${process.env.PATH}`,
+          HOME: process.env.HOME,
+          RUNNER_TEMP: runnerTemp,
+          GITHUB_ENV: githubEnv,
+          GITHUB_STEP_SUMMARY: stepSummary,
+          GITHUB_SERVER_URL: "https://github.com",
+          GITHUB_REPOSITORY: "AquilaXk/easysubway",
+          GITHUB_RUN_ID: "42",
+          CANDIDATE_BASE_SHA: baseSha,
+          STALE_PATHS: "",
+          DECISION_STATE: "FORCED",
+          PRODUCTION_EXPIRES_AT: "",
+          BUNDLED_EXPIRES_AT: "",
+          EVALUATED_AT: "2026-10-04T04:31:38.280Z",
+          RELEASE_SEQUENCE: "127",
+          REQUESTED_BY: "datapack-scheduled-refresh",
+          APPROVED_BY: "datapack-release-gates",
+          GH_TOKEN: "test",
+          GITHUB_OUTPUT: githubOutput,
+        },
+      });
+      return { ...result, output: await readFile(githubOutput, "utf8") };
+    };
+
+    // 1. Disjoint move on origin/main (infra/gitops/base/deployment.yaml) -> rebases and pushes cleanly
+    const cloneDisjoint = path.join(tempRoot, "clone-disjoint");
+    git(tempRoot, "clone", "-q", remote, cloneDisjoint);
+    await writeFile(path.join(cloneDisjoint, "tools/datapack/release/candidate-build-spec.json"), '{"releaseSequence":127}\n');
+    git(cloneDisjoint, "add", "tools/datapack/release/candidate-build-spec.json");
+
+    await writeFile(path.join(peer, "infra/gitops/base/deployment.yaml"), "image: v2\n");
+    git(peer, "add", "infra/gitops/base/deployment.yaml");
+    git(peer, "commit", "-q", "-m", "disjoint gitops move");
+    git(peer, "push", "-q", "origin", "HEAD:main");
+    const disjointMainSha = git(peer, "rev-parse", "HEAD");
+
+    const disjointResult = await runPushStep(cloneDisjoint);
+    assert.equal(disjointResult.status, 0, disjointResult.stderr);
+    assert.equal(disjointResult.output, "pushed=true\n");
+    const pushedHead = git(remote, "rev-parse", "refs/heads/main");
+    assert.notEqual(pushedHead, disjointMainSha);
+
+    // 2. Bound-path move on origin/main (tools/datapack/release/source-snapshots.json) -> aborts cleanly with pushed=false
+    const cloneBound = path.join(tempRoot, "clone-bound");
+    git(tempRoot, "clone", "-q", remote, cloneBound);
+    git(cloneBound, "checkout", "-q", baseSha);
+    await writeFile(path.join(cloneBound, "tools/datapack/release/candidate-build-spec.json"), '{"releaseSequence":128}\n');
+    git(cloneBound, "add", "tools/datapack/release/candidate-build-spec.json");
+
+    git(peer, "pull", "-q", "--rebase", "origin", "main");
+    await writeFile(path.join(peer, "tools/datapack/release/source-snapshots.json"), '[{"id":"newer"}]\n');
+    git(peer, "add", "tools/datapack/release/source-snapshots.json");
+    git(peer, "commit", "-q", "-m", "bound ledger move");
+    git(peer, "push", "-q", "origin", "HEAD:main");
+    const boundAdvancedSha = git(peer, "rev-parse", "HEAD");
+
+    const boundResult = await runPushStep(cloneBound);
+    assert.equal(boundResult.status, 0, boundResult.stderr);
+    assert.equal(boundResult.output, "pushed=false\n");
+    assert.equal(git(remote, "rev-parse", "refs/heads/main"), boundAdvancedSha);
   } finally {
-    await rm(origin, { recursive: true, force: true });
+    await rm(tempRoot, { recursive: true, force: true });
   }
 });
 
