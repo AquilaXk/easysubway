@@ -163,14 +163,6 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       l10n: context.l10n,
     );
     return [
-      if (lastTrainWarning != null && lastTrainWarning.showsDetailBanner)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: JourneyLastTrainImminentBanner(
-            key: const Key('journey-last-train-imminent-banner'),
-            warning: lastTrainWarning,
-          ),
-        ),
       if (elevatorOutageNotice != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

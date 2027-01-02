@@ -219,7 +219,7 @@ class JourneyResultSummaryView extends StatelessWidget {
   /// false면 계단 없는 경로 표시를 하지 않는다(#441 QA).
   final bool showStairStatus;
 
-  /// `tight` 단계일 때 요약 카드에 인라인 배지·시간표 기준 문구를 표시한다.
+  /// `tight`·`critical`·`uncertain` 단계일 때 경로 요약에 인라인 배지·시간표 기준 문구를 표시한다.
   final JourneyLastTrainWarning? lastTrainWarning;
 
   /// 요약 첫 줄 오른쪽(경로 저장 별표 등).
@@ -255,9 +255,7 @@ class JourneyResultSummaryView extends StatelessWidget {
     final showStairFree = showStairStatus && summary.isStairFree;
     final longTransferLabel = summary.longTransferLabel;
     final inlineLastTrainWarning =
-        lastTrainWarning != null &&
-            lastTrainWarning!.showsInlineBadge &&
-            !lastTrainWarning!.showsDetailBanner
+        lastTrainWarning != null && lastTrainWarning!.showsInlineBadge
         ? lastTrainWarning
         : null;
     return Column(

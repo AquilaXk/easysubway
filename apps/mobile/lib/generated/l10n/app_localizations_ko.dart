@@ -3525,19 +3525,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journeyActionAdjustOptions => '제외 노선 변경';
 
   @override
-  String get journeyLastTrainImminentTitle => '막차 임박';
-
-  @override
-  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
-    return '$clock 마지막 출발 · $minutes분 남음';
-  }
-
-  @override
-  String journeyLastTrainImminentBodyNow(String clock) {
-    return '$clock 마지막 출발 · 곧 출발';
-  }
-
-  @override
   String journeyLastTrainImminentSemanticsMinutes(
     String spokenClock,
     int minutes,
@@ -3565,9 +3552,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get journeyLastTrainBadgeUncertain => '막차 시각 미확인';
-
-  @override
-  String get journeyLastTrainUncertainTitle => '막차 시각 미확인';
 
   @override
   String get journeyLastTrainUncertainBodyStale =>

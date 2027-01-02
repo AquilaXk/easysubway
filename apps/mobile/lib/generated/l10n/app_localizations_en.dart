@@ -3680,19 +3680,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get journeyActionAdjustOptions => 'Edit excluded lines';
 
   @override
-  String get journeyLastTrainImminentTitle => 'Last train soon';
-
-  @override
-  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
-    return 'Last departure $clock · $minutes min left';
-  }
-
-  @override
-  String journeyLastTrainImminentBodyNow(String clock) {
-    return 'Last departure $clock · departing now';
-  }
-
-  @override
   String journeyLastTrainImminentSemanticsMinutes(
     String spokenClock,
     int minutes,
@@ -3727,9 +3714,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get journeyLastTrainBadgeUncertain => 'Last train unconfirmed';
-
-  @override
-  String get journeyLastTrainUncertainTitle => 'Last train time unconfirmed';
 
   @override
   String get journeyLastTrainUncertainBodyStale =>

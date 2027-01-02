@@ -2714,26 +2714,6 @@
     }
   },
   "journeyActionAdjustOptions": "제외 노선 변경",
-  "journeyLastTrainImminentTitle": "막차 임박",
-  "journeyLastTrainImminentBodyMinutes": "{clock} 마지막 출발 · {minutes}분 남음",
-  "@journeyLastTrainImminentBodyMinutes": {
-    "placeholders": {
-      "clock": {
-        "type": "String"
-      },
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "journeyLastTrainImminentBodyNow": "{clock} 마지막 출발 · 곧 출발",
-  "@journeyLastTrainImminentBodyNow": {
-    "placeholders": {
-      "clock": {
-        "type": "String"
-      }
-    }
-  },
   "journeyLastTrainImminentSemanticsMinutes": "막차 임박. {spokenClock} 마지막 출발, {minutes}분 남음",
   "@journeyLastTrainImminentSemanticsMinutes": {
     "placeholders": {
@@ -2771,7 +2751,6 @@
   },
   "journeyLastTrainBadgeCriticalNow": "막차 곧 출발",
   "journeyLastTrainBadgeUncertain": "막차 시각 미확인",
-  "journeyLastTrainUncertainTitle": "막차 시각 미확인",
   "journeyLastTrainUncertainBodyStale": "최신 시간표가 아니에요. 다시 검색해 막차 시각을 확인해 주세요.",
   "journeyLastTrainUncertainBodyUnknownBasis": "운행 시간표 기준이 분명하지 않아요. 역 시간표에서 막차를 직접 확인해 주세요.",
   "journeyLastTrainUncertainBodyUnavailable": "막차 시각을 불러오지 못했어요. 역 시간표에서 마지막 열차를 확인해 주세요.",

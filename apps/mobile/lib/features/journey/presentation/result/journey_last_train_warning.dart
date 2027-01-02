@@ -49,10 +49,10 @@ class JourneyLastTrainWarningConfig {
 
 /// 막차 경고 4단계 모델.
 ///
-/// - [normal]: 확인된 최신 막차 기준 여유 있음(배지·배너 미표시).
-/// - [tight]: 임박 구간(목록·요약 인라인 배지 표시, 상세 상단 배너 미표시).
-/// - [critical]: 긴급 구간(목록 인라인 배지 + 상세 상단 배너 표시).
-/// - [uncertain]: 데이터 신선도 부족 또는 기준 불명(정상·위험과 섞지 않고 별도 안내).
+/// - [normal]: 확인된 최신 막차 기준 여유 있음(경로 인라인 배지 미표시).
+/// - [tight]: 임박 구간(경로 목록·요약 인라인 배지 표시).
+/// - [critical]: 긴급 구간(경로 목록·요약 인라인 배지 표시).
+/// - [uncertain]: 데이터 신선도 부족 또는 기준 불명(정상·위험과 섞지 않고 경로 인라인 배지로 분리 표시).
 enum JourneyLastTrainWarningTier { normal, tight, critical, uncertain }
 
 /// [JourneyLastTrainWarningTier.uncertain] 분류 사유.
@@ -86,7 +86,7 @@ String journeyLastTrainScheduleBasisLabel(
   };
 }
 
-/// 경로 목록 인라인 배지와 상세 상단 배너에 쓰이는 막차 경고 평가 결과.
+/// 경로 목록 카드와 경로 요약에 인라인으로 표시하는 막차 경고 평가 결과.
 class JourneyLastTrainWarning {
   const JourneyLastTrainWarning._({
     required this.tier,
@@ -96,8 +96,6 @@ class JourneyLastTrainWarning {
     required this.remainingMinutes,
     required this.uncertaintyReason,
     required this.badgeLabel,
-    required this.title,
-    required this.body,
     required this.semanticsLabel,
   });
 
@@ -108,8 +106,6 @@ class JourneyLastTrainWarning {
   final int? remainingMinutes;
   final JourneyLastTrainUncertaintyReason? uncertaintyReason;
   final String? badgeLabel;
-  final String title;
-  final String body;
   final String semanticsLabel;
 
   /// 기존 2단계 호환 매핑. `tight`는 warning, `critical`은 urgent, 그 외는 null이다.
@@ -122,13 +118,8 @@ class JourneyLastTrainWarning {
 
   bool get isWarning => tier != JourneyLastTrainWarningTier.normal;
 
-  /// 목록 인라인 배지 노출 여부(`tight`/`critical`/`uncertain`).
+  /// 경로 인라인 배지 노출 여부(`tight`/`critical`/`uncertain`).
   bool get showsInlineBadge => tier != JourneyLastTrainWarningTier.normal;
-
-  /// 상세 상단 배너 노출 여부(`critical`/`uncertain`에서만 노출).
-  bool get showsDetailBanner =>
-      tier == JourneyLastTrainWarningTier.critical ||
-      tier == JourneyLastTrainWarningTier.uncertain;
 }
 
 JourneyLastTrainWarning _buildUncertainWarning({
@@ -137,8 +128,8 @@ JourneyLastTrainWarning _buildUncertainWarning({
   required DateTime? latestFeasibleDeparture,
   required AppLocalizations l10n,
 }) {
-  final title = l10n.journeyLastTrainUncertainTitle;
-  final body = switch (reason) {
+  final badgeLabel = l10n.journeyLastTrainBadgeUncertain;
+  final detail = switch (reason) {
     JourneyLastTrainUncertaintyReason.staleData =>
       l10n.journeyLastTrainUncertainBodyStale,
     JourneyLastTrainUncertaintyReason.unknownBasis =>
@@ -149,7 +140,7 @@ JourneyLastTrainWarning _buildUncertainWarning({
   final basisLabel = scheduleBasis == null
       ? null
       : journeyLastTrainScheduleBasisLabel(scheduleBasis, l10n: l10n);
-  final semanticsParts = <String>[title, body, ?basisLabel];
+  final semanticsParts = <String>[badgeLabel, detail, ?basisLabel];
   return JourneyLastTrainWarning._(
     tier: JourneyLastTrainWarningTier.uncertain,
     scheduleBasis: scheduleBasis,
@@ -157,9 +148,7 @@ JourneyLastTrainWarning _buildUncertainWarning({
     latestFeasibleDeparture: latestFeasibleDeparture,
     remainingMinutes: null,
     uncertaintyReason: reason,
-    badgeLabel: l10n.journeyLastTrainBadgeUncertain,
-    title: title,
-    body: body,
+    badgeLabel: badgeLabel,
     semanticsLabel: semanticsParts.join('. '),
   );
 }
@@ -274,14 +263,8 @@ JourneyLastTrainWarning? evaluateJourneyLastTrainWarning({
 
   final remainingMinutes = remaining.inMinutes;
   final basisLabel = journeyLastTrainScheduleBasisLabel(resolvedBasis, l10n: t);
-  final clockText = kstTime(latest);
-  final spokenClock = kstSpokenClockOf(t, latest);
 
   if (remaining > config.tightThreshold) {
-    final body = t.journeyLastTrainImminentBodyMinutes(
-      clockText,
-      remainingMinutes,
-    );
     return JourneyLastTrainWarning._(
       tier: JourneyLastTrainWarningTier.normal,
       scheduleBasis: resolvedBasis,
@@ -290,19 +273,14 @@ JourneyLastTrainWarning? evaluateJourneyLastTrainWarning({
       remainingMinutes: remainingMinutes,
       uncertaintyReason: null,
       badgeLabel: null,
-      title: t.journeyLastTrainImminentTitle,
-      body: body,
-      semanticsLabel: '$body, $basisLabel',
+      semanticsLabel: basisLabel,
     );
   }
 
+  final spokenClock = kstSpokenClockOf(t, latest);
   final tier = remaining <= config.criticalThreshold
       ? JourneyLastTrainWarningTier.critical
       : JourneyLastTrainWarningTier.tight;
-  final title = t.journeyLastTrainImminentTitle;
-  final body = remainingMinutes <= 0
-      ? t.journeyLastTrainImminentBodyNow(clockText)
-      : t.journeyLastTrainImminentBodyMinutes(clockText, remainingMinutes);
   final baseSemantics = remainingMinutes <= 0
       ? t.journeyLastTrainImminentSemanticsNow(spokenClock)
       : t.journeyLastTrainImminentSemanticsMinutes(
@@ -328,8 +306,6 @@ JourneyLastTrainWarning? evaluateJourneyLastTrainWarning({
     remainingMinutes: remainingMinutes,
     uncertaintyReason: null,
     badgeLabel: badgeLabel,
-    title: title,
-    body: body,
     semanticsLabel: '$baseSemantics. $basisLabel',
   );
 }

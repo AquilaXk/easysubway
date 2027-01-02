@@ -5,11 +5,14 @@ import 'dart:ui' as ui;
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/l10n/l10n.dart';
 import 'package:easysubway_mobile/core/network/api_client.dart';
+import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/journey/application/journey_search_controller.dart';
 import 'package:easysubway_mobile/features/journey/data/journey_api_repository.dart';
 import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
 import 'package:easysubway_mobile/features/journey/presentation/journey_search_screen.dart';
+import 'package:easysubway_mobile/features/journey/presentation/result/journey_candidate_cards.dart';
 import 'package:easysubway_mobile/features/journey/presentation/result/journey_last_train_warning.dart';
+import 'package:easysubway_mobile/features/journey/presentation/result/journey_result_widgets.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:flutter/material.dart';
@@ -413,7 +416,6 @@ void main() {
       expect(over30, isNotNull);
       expect(over30!.tier, JourneyLastTrainWarningTier.normal);
       expect(over30.showsInlineBadge, isFalse);
-      expect(over30.showsDetailBanner, isFalse);
       expect(
         evaluateJourneyLastTrainWarning(
           lastConnection: lastInfo,
@@ -457,11 +459,8 @@ void main() {
       expect(at30!.tier, JourneyLastTrainWarningTier.tight);
       expect(at30.urgency, JourneyLastTrainUrgency.warning);
       expect(at30.remainingMinutes, 30);
-      expect(at30.title, '막차 임박');
-      expect(at30.body, '23:55 마지막 출발 · 30분 남음');
       expect(at30.badgeLabel, '막차 30분 전');
       expect(at30.showsInlineBadge, isTrue);
-      expect(at30.showsDetailBanner, isFalse);
 
       final at10m01s = evaluateJourneyLastTrainWarning(
         lastConnection: lastInfo,
@@ -482,9 +481,8 @@ void main() {
       expect(at10!.tier, JourneyLastTrainWarningTier.critical);
       expect(at10.urgency, JourneyLastTrainUrgency.urgent);
       expect(at10.remainingMinutes, 10);
-      expect(at10.body, '23:55 마지막 출발 · 10분 남음');
       expect(at10.badgeLabel, '막차 긴급 · 10분 전');
-      expect(at10.showsDetailBanner, isTrue);
+      expect(at10.showsInlineBadge, isTrue);
 
       final at30s = evaluateJourneyLastTrainWarning(
         lastConnection: lastInfo,
@@ -495,7 +493,6 @@ void main() {
       expect(at30s!.tier, JourneyLastTrainWarningTier.critical);
       expect(at30s.urgency, JourneyLastTrainUrgency.urgent);
       expect(at30s.remainingMinutes, 0);
-      expect(at30s.body, '23:55 마지막 출발 · 곧 출발');
       expect(at30s.badgeLabel, '막차 곧 출발');
       expect(
         at30s.semanticsLabel,
@@ -512,7 +509,7 @@ void main() {
       expect(atExactZero!.tier, JourneyLastTrainWarningTier.critical);
       expect(atExactZero.urgency, JourneyLastTrainUrgency.urgent);
       expect(atExactZero.remainingMinutes, 0);
-      expect(atExactZero.body, '23:55 마지막 출발 · 곧 출발');
+      expect(atExactZero.badgeLabel, '막차 곧 출발');
     });
 
     test('자정 이후 심야 운행일(00:05 → 00:18 막차)과 4개 언어 로컬라이제이션을 지원한다', () {
@@ -528,8 +525,7 @@ void main() {
         responseServiceDate: '2026-10-23',
         l10n: lookupAppLocalizations(const Locale('ko')),
       );
-      expect(ko!.body, '00:18 마지막 출발 · 13분 남음');
-      expect(ko.badgeLabel, '막차 13분 전');
+      expect(ko!.badgeLabel, '막차 13분 전');
       expect(
         ko.semanticsLabel,
         '막차 임박. 오전 12시 18분 마지막 출발, 13분 남음. 정규 시간표 기준 (임시 연장 운행 미포함)',
@@ -542,9 +538,7 @@ void main() {
         responseServiceDate: '2026-10-23',
         l10n: lookupAppLocalizations(const Locale('en')),
       );
-      expect(en!.title, 'Last train soon');
-      expect(en.body, 'Last departure 00:18 · 13 min left');
-      expect(en.badgeLabel, 'Last train · 13 min');
+      expect(en!.badgeLabel, 'Last train · 13 min');
       expect(
         en.semanticsLabel,
         'Last train soon. Last departure at 12:18 AM, 13 minutes left. Regular timetable (excludes temporary extensions)',
@@ -569,9 +563,7 @@ void main() {
         responseServiceDate: '2026-10-23',
         l10n: lookupAppLocalizations(const Locale('ja')),
       );
-      expect(ja!.title, '終電まもなく');
-      expect(ja.body, '最終出発 00:18・残り13分');
-      expect(ja.badgeLabel, '終電まで13分');
+      expect(ja!.badgeLabel, '終電まで13分');
       expect(
         ja.semanticsLabel,
         '終電まもなく。最終出発 午前12時18分、残り13分. 通常ダイヤ基準（臨時延長運行は含みません）',
@@ -584,9 +576,7 @@ void main() {
         responseServiceDate: '2026-10-23',
         l10n: lookupAppLocalizations(const Locale('zh')),
       );
-      expect(zh!.title, '末班车临近');
-      expect(zh.body, '末班出发 00:18 · 剩余13分钟');
-      expect(zh.badgeLabel, '末班车 · 剩13分钟');
+      expect(zh!.badgeLabel, '末班车 · 剩13分钟');
       expect(
         zh.semanticsLabel,
         '末班车临近。末班出发 上午12时18分，剩余13分钟. 常规时刻表基准（不含临时延长运营）',
@@ -1168,7 +1158,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('막차 5분 전(critical) 경로는 danger 톤 상단 배너와 정규 시간표 기준을 표시한다', (tester) async {
+    testWidgets('막차 5분 전(critical) 경로는 별도 배너 없이 경로 요약에 danger 톤 인라인 배지와 정규 시간표 기준을 표시한다', (tester) async {
       final now = _kst(23, 23, 50);
       final repo = FixtureJourneyRepository(
         now: now,
@@ -1184,14 +1174,20 @@ void main() {
       await _pumpScreen(tester, repository: repo, now: now);
       await _tapSearch(tester);
 
-      final banner = find.byKey(
-        const Key('journey-last-train-imminent-banner'),
+      expect(
+        find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsNothing,
       );
-      expect(banner, findsOneWidget);
-      expect(find.text('23:55 마지막 출발 · 5분 남음'), findsOneWidget);
+      final badge = find.byKey(const Key('journey-summary-last-train-badge'));
+      expect(badge, findsOneWidget);
+      expect(
+        find.descendant(of: badge, matching: find.byType(AppSvgIcon)),
+        findsOneWidget,
+      );
+      expect(find.text('막차 긴급 · 5분 전'), findsOneWidget);
       expect(find.text('정규 시간표 기준 (임시 연장 운행 미포함)'), findsOneWidget);
       final container = tester.widget<Container>(
-        find.descendant(of: banner, matching: find.byType(Container)),
+        find.descendant(of: badge, matching: find.byType(Container)),
       );
       final decoration = container.decoration! as ShapeDecoration;
       expect(decoration.color, EasySubwayAccessibleColors.statusDangerSurface);
@@ -1222,11 +1218,11 @@ void main() {
         find.byKey(const Key('journey-summary-last-train-badge')),
         findsNothing,
       );
-      expect(find.text('막차 임박'), findsNothing);
+      expect(find.byType(JourneyLastTrainInlineBadge), findsNothing);
     });
 
     testWidgets(
-      '막차 조회가 실패(422 NO_LAST_CONNECTION)해도 경로는 정상 표시되고 위험이 아닌 uncertain 안내를 띄운다',
+      '막차 조회가 실패(422 NO_LAST_CONNECTION)해도 경로는 정상 표시되고 별도 배너 없이 uncertain 인라인 배지를 띄운다',
       (tester) async {
         final now = _kst(23, 23, 45);
         final repo = FixtureJourneyRepository(
@@ -1257,14 +1253,15 @@ void main() {
         await _tapSearch(tester);
 
         expect(find.byKey(const Key('journey-summary')), findsOneWidget);
-        final banner = find.byKey(
-          const Key('journey-last-train-imminent-banner'),
+        expect(
+          find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsNothing,
         );
-        expect(banner, findsOneWidget);
+        final badge = find.byKey(const Key('journey-summary-last-train-badge'));
+        expect(badge, findsOneWidget);
         expect(find.text('막차 시각 미확인'), findsOneWidget);
-        expect(find.text('막차 임박'), findsNothing);
         final container = tester.widget<Container>(
-          find.descendant(of: banner, matching: find.byType(Container)),
+          find.descendant(of: badge, matching: find.byType(Container)),
         );
         final decoration = container.decoration! as ShapeDecoration;
         expect(decoration.color, EasySubwayAccessibleColors.statusInfoSurface);
@@ -1272,7 +1269,7 @@ void main() {
       },
     );
 
-    testWidgets('막차 탭 직접 조회에서 임박(10분 전) 시 경고를 표시한다', (tester) async {
+    testWidgets('막차 탭 직접 조회에서 임박(10분 전) 시 별도 배너 없이 경로 요약 인라인 배지를 표시한다', (tester) async {
       final lateNow = _kst(23, 23, 45);
       final lateRepo = FixtureJourneyRepository(
         now: lateNow,
@@ -1291,9 +1288,13 @@ void main() {
 
       expect(
         find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('journey-summary-last-train-badge')),
         findsOneWidget,
       );
-      expect(find.text('23:55 마지막 출발 · 10분 남음'), findsOneWidget);
+      expect(find.text('막차 긴급 · 10분 전'), findsOneWidget);
     });
 
     testWidgets('막차 탭 직접 조회라도 주간(여유)이면 경고를 표시하지 않는다', (tester) async {
@@ -1318,9 +1319,13 @@ void main() {
         find.byKey(const Key('journey-last-train-imminent-banner')),
         findsNothing,
       );
+      expect(
+        find.byKey(const Key('journey-summary-last-train-badge')),
+        findsNothing,
+      );
     });
 
-    testWidgets('다크 모드에서도 경고 배너가 다크 팔레트 토큰을 사용한다', (tester) async {
+    testWidgets('다크 모드에서도 경로 인라인 배지가 다크 팔레트 토큰을 사용한다', (tester) async {
       final now = _kst(23, 23, 50);
       final repo = FixtureJourneyRepository(
         now: now,
@@ -1341,18 +1346,20 @@ void main() {
       );
       await _tapSearch(tester);
 
-      final banner = find.byKey(
-        const Key('journey-last-train-imminent-banner'),
+      expect(
+        find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsNothing,
       );
-      expect(banner, findsOneWidget);
+      final badge = find.byKey(const Key('journey-summary-last-train-badge'));
+      expect(badge, findsOneWidget);
       final container = tester.widget<Container>(
-        find.descendant(of: banner, matching: find.byType(Container)),
+        find.descendant(of: badge, matching: find.byType(Container)),
       );
       final decoration = container.decoration! as ShapeDecoration;
       expect(decoration.color, EasySubwayDarkColors.statusDangerSurface);
     });
 
-    testWidgets('글자 2.0배 좁은 화면(360dp)에서 막차 임박 경고 배너가 넘치지 않는다', (tester) async {
+    testWidgets('글자 2.0배 좁은 화면(360dp)에서 경로 인라인 배지와 기준 문구가 넘치지 않는다', (tester) async {
       final now = _kst(23, 23, 45);
       final repo = FixtureJourneyRepository(
         now: now,
@@ -1376,14 +1383,18 @@ void main() {
 
       expect(
         find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('journey-summary-last-train-badge')),
         findsOneWidget,
       );
-      expect(find.text('23:55 마지막 출발'), findsOneWidget);
-      expect(find.text('10\u2060분 남음'), findsOneWidget);
+      expect(find.text('막차 긴급 · 10분 전'), findsOneWidget);
+      expect(find.text('정규 시간표 기준 (임시 연장 운행 미포함)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('en/ja/zh tight(15분)·critical(5분) 화면에서 막차 배지·배너·구간 막대가 해당 언어로 렌더된다', (
+    testWidgets('en/ja/zh tight(15분)·critical(5분) 화면에서 별도 배너 없이 인라인 배지·구간 막대가 해당 언어로 렌더된다', (
       tester,
     ) async {
       final tightNow = _kst(23, 23, 40);
@@ -1392,28 +1403,28 @@ void main() {
           <({
             Locale locale,
             String tightBadge,
-            String criticalTitle,
+            String criticalBadge,
             String basisText,
             String rideMinutes,
           })>[
             (
               locale: const Locale('en'),
               tightBadge: 'Last train · 15 min',
-              criticalTitle: 'Last train soon',
+              criticalBadge: 'Urgent · last train 5m',
               basisText: 'Regular timetable (excludes temporary extensions)',
               rideMinutes: '8 min',
             ),
             (
               locale: const Locale('ja'),
               tightBadge: '終電まで15分',
-              criticalTitle: '終電まもなく',
+              criticalBadge: '終電間近・残り5分',
               basisText: '通常ダイヤ基準（臨時延長運行は含みません）',
               rideMinutes: '8分',
             ),
             (
               locale: const Locale('zh'),
               tightBadge: '末班车 · 剩15分钟',
-              criticalTitle: '末班车临近',
+              criticalBadge: '末班车紧急 · 剩5分钟',
               basisText: '常规时刻表基准（不含临时延长运营）',
               rideMinutes: '8分钟',
             ),
@@ -1471,9 +1482,13 @@ void main() {
 
         expect(
           find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('journey-summary-last-train-badge')),
           findsOneWidget,
         );
-        expect(find.text(c.criticalTitle), findsOneWidget);
+        expect(find.text(c.criticalBadge), findsOneWidget);
         expect(find.text(c.basisText), findsOneWidget);
         final segmentBar = find.byKey(const Key('journey-segment-bar'));
         expect(
@@ -1496,56 +1511,14 @@ void main() {
       }
     });
 
-    testWidgets('영어 2.0배 좁은 화면(360dp)에서 막차 배너 줄바꿈 시 숫자와 min 사이 공백을 보존한다', (
+    testWidgets('en/ja/zh 2.0배 좁은 화면(360dp)에서 경로 인라인 배지와 기준 문구가 넘치지 않는다', (
       tester,
     ) async {
       final now = _kst(23, 23, 45);
-      final repo = FixtureJourneyRepository(
-        now: now,
-        journeys: [_lateNightJourney(departure: _kst(23, 23, 48))],
-        serviceDate: '2026-10-23',
-        stairFreeAlternative: null,
-        enableProfile: true,
-        profileJourneysResult: [
-          _lateNightJourney(id: 'j-last', departure: _kst(23, 23, 55)),
-        ],
-      );
-
-      await _pumpScreen(
-        tester,
-        repository: repo,
-        now: now,
-        textScale: 2.0,
-        width: 360,
-        locale: const Locale('en'),
-      );
-      await _tapSearch(tester);
-
-      expect(
-        find.byKey(const Key('journey-last-train-imminent-banner')),
-        findsOneWidget,
-      );
-      expect(find.text('Last departure 23:55'), findsOneWidget);
-      expect(find.text('10\u00A0min left'), findsOneWidget);
-      expect(find.text('10\u2060min left'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('일본어·중국어 2.0배 좁은 화면(360dp)에서 막차 배너가 넘침 없이 절 단위로 줄바꿈된다', (
-      tester,
-    ) async {
-      final now = _kst(23, 23, 45);
-      final cases = <({Locale locale, String firstLine, String secondLine})>[
-        (
-          locale: const Locale('ja'),
-          firstLine: '最終出発 23:55',
-          secondLine: '残り10\u2060分',
-        ),
-        (
-          locale: const Locale('zh'),
-          firstLine: '末班出发 23:55',
-          secondLine: '剩余10\u2060分钟',
-        ),
+      final cases = <({Locale locale, String criticalBadge})>[
+        (locale: const Locale('en'), criticalBadge: 'Urgent · last train 10m'),
+        (locale: const Locale('ja'), criticalBadge: '終電間近・残り10分'),
+        (locale: const Locale('zh'), criticalBadge: '末班车紧急 · 剩10分钟'),
       ];
 
       for (final c in cases) {
@@ -1572,15 +1545,18 @@ void main() {
 
         expect(
           find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('journey-summary-last-train-badge')),
           findsOneWidget,
         );
-        expect(find.text(c.firstLine), findsOneWidget);
-        expect(find.text(c.secondLine), findsOneWidget);
+        expect(find.text(c.criticalBadge), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     });
 
-    testWidgets('공휴일·일요일 단축 시간표 응답 시 해당 운행일로 배지·배너와 holiday_verified 기준을 표시한다', (
+    testWidgets('공휴일·일요일 단축 시간표 응답 시 해당 운행일로 경로 인라인 배지와 holiday_verified 기준을 표시한다', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
@@ -1617,7 +1593,7 @@ void main() {
       );
       expect(find.text('막차 15분 전'), findsOneWidget);
 
-      // 2) 2026-10-11(일요일) 5분 전 -> critical 상단 배너 + 공휴일 시간표 기준
+      // 2) 2026-10-11(일요일) 5분 전 -> 별도 배너 없이 critical 인라인 배지 + 공휴일 시간표 기준
       final sundayNow = _kst(11, 23, 20);
       final sundayRepo = FixtureJourneyRepository(
         now: sundayNow,
@@ -1635,13 +1611,19 @@ void main() {
 
       expect(
         find.byKey(const Key('journey-last-train-imminent-banner')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('journey-summary-last-train-badge')),
         findsOneWidget,
       );
-      expect(find.text('23:25 마지막 출발 · 5분 남음'), findsOneWidget);
+      expect(find.text('막차 긴급 · 5분 전'), findsOneWidget);
       expect(find.text('공휴일 시간표 기준 (임시 연장 운행 미포함)'), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          '막차 임박. 오후 11시 25분 마지막 출발, 5분 남음. 공휴일 시간표 기준 (임시 연장 운행 미포함)',
+          RegExp(
+            r'막차 임박\. 오후 11시 25분 마지막 출발, 5분 남음\. 공휴일 시간표 기준 \(임시 연장 운행 미포함\)',
+          ),
         ),
         findsOneWidget,
       );
@@ -1650,11 +1632,11 @@ void main() {
     });
 
     testWidgets(
-      '도착 시각 지정(ARRIVE_BY)에서 후보 전환 시 선택한 후보의 출발 시각 기준으로 단계별 배지·배너를 표시·해제한다',
+      '도착 시각 지정(ARRIVE_BY)에서 후보 전환 시 선택한 후보의 출발 시각 기준으로 별도 배너 없이 경로 인라인 배지를 표시·해제한다',
       (tester) async {
         final semantics = tester.ensureSemantics();
         final now = _kst(23, 23, 0);
-        // 후보 0: 23:10 출발(막차 23:55까지 45분 여유 -> normal: 배지·배너 없음)
+        // 후보 0: 23:10 출발(막차 23:55까지 45분 여유 -> normal: 배지 없음)
         final relaxedCandidate = _lateNightJourney(
           id: 'j-arrive-0',
           departure: _kst(23, 23, 10),
@@ -1662,7 +1644,7 @@ void main() {
           adultCardWon: 1450,
           categories: const [JourneyAlternativeCategory.fastest],
         );
-        // 후보 1: 23:40 출발(막차 23:55까지 15분 남음 -> tight: 목록·요약 인라인 배지, 상세 배너 없음)
+        // 후보 1: 23:40 출발(막차 23:55까지 15분 남음 -> tight: 목록·요약 인라인 배지)
         final tightCandidate = _lateNightJourney(
           id: 'j-arrive-1',
           departure: _kst(23, 23, 40),
@@ -1670,7 +1652,7 @@ void main() {
           adultCardWon: 1650,
           categories: const [JourneyAlternativeCategory.fewestTransfers],
         );
-        // 후보 2: 23:48 출발(막차 23:55까지 7분 남음 -> critical: 목록 인라인 배지 + 상세 상단 배너)
+        // 후보 2: 23:48 출발(막차 23:55까지 7분 남음 -> critical: 목록·요약 인라인 배지)
         final criticalCandidate = _lateNightJourney(
           id: 'j-arrive-2',
           departure: _kst(23, 23, 48),
@@ -1737,7 +1719,7 @@ void main() {
           findsOneWidget,
         );
 
-        // 후보 0(normal) 선택 중: 요약 배지·상단 배너 모두 없음
+        // 후보 0(normal) 선택 중: 요약 배지·별도 배너 모두 없음
         expect(
           find.byKey(const Key('journey-last-train-imminent-banner')),
           findsNothing,
@@ -1747,7 +1729,7 @@ void main() {
           findsNothing,
         );
 
-        // 후보 1(tight, 15분 전) 선택: 요약 인라인 배지만 표시, 상단 배너 없음
+        // 후보 1(tight, 15분 전) 선택: 요약 인라인 배지(warning) 표시, 별도 배너 없음
         final candidate1Card = find.byKey(
           const Key('journey-candidate-card-j-arrive-1'),
         );
@@ -1759,12 +1741,25 @@ void main() {
           find.byKey(const Key('journey-last-train-imminent-banner')),
           findsNothing,
         );
+        final tightSummaryBadge = find.byKey(
+          const Key('journey-summary-last-train-badge'),
+        );
+        expect(tightSummaryBadge, findsOneWidget);
         expect(
-          find.byKey(const Key('journey-summary-last-train-badge')),
-          findsOneWidget,
+          (tester
+                      .widget<Container>(
+                        find.descendant(
+                          of: tightSummaryBadge,
+                          matching: find.byType(Container),
+                        ),
+                      )
+                      .decoration!
+                  as ShapeDecoration)
+              .color,
+          EasySubwayAccessibleColors.statusWarningSurface,
         );
 
-        // 후보 2(critical, 7분 전) 선택: 상세 상단 배너 표시
+        // 후보 2(critical, 7분 전) 선택: 별도 배너 없이 요약 인라인 배지(danger) 표시
         final candidate2Card = find.byKey(
           const Key('journey-candidate-card-j-arrive-2'),
         );
@@ -1774,18 +1769,35 @@ void main() {
 
         expect(
           find.byKey(const Key('journey-last-train-imminent-banner')),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(find.text('막차 임박'), findsOneWidget);
-        expect(find.text('23:55 마지막 출발 · 7분 남음'), findsOneWidget);
+        final criticalSummaryBadge = find.byKey(
+          const Key('journey-summary-last-train-badge'),
+        );
+        expect(criticalSummaryBadge, findsOneWidget);
+        expect(
+          (tester
+                      .widget<Container>(
+                        find.descendant(
+                          of: criticalSummaryBadge,
+                          matching: find.byType(Container),
+                        ),
+                      )
+                      .decoration!
+                  as ShapeDecoration)
+              .color,
+          EasySubwayAccessibleColors.statusDangerSurface,
+        );
         expect(
           find.bySemanticsLabel(
-            '막차 임박. 오후 11시 55분 마지막 출발, 7분 남음. 정규 시간표 기준 (임시 연장 운행 미포함)',
+            RegExp(
+              r'막차 임박\. 오후 11시 55분 마지막 출발, 7분 남음\. 정규 시간표 기준 \(임시 연장 운행 미포함\)',
+            ),
           ),
           findsOneWidget,
         );
 
-        // 후보 0(normal)으로 되돌리면 배너·요약 배지 모두 사라진다.
+        // 후보 0(normal)으로 되돌리면 요약 배지가 사라진다.
         final candidate0Card = find.byKey(
           const Key('journey-candidate-card-j-arrive-0'),
         );
@@ -1820,8 +1832,7 @@ void main() {
       String serviceDate = '2026-10-23',
       DateTime? lastTrainDeparture,
       Object? profileError,
-      bool expectDetailBanner = true,
-      bool expectInlineBadge = false,
+      bool expectInlineBadge = true,
       double width = 411,
       double textScale = 1.0,
       ThemeMode themeMode = ThemeMode.light,
@@ -1921,14 +1932,22 @@ void main() {
       }
       expect(
         find.byKey(const Key('journey-last-train-imminent-banner')),
-        expectDetailBanner ? findsOneWidget : findsNothing,
+        findsNothing,
       );
-      if (expectInlineBadge) {
-        expect(
-          find.byKey(const Key('journey-summary-last-train-badge')),
-          findsOneWidget,
-        );
-      }
+      expect(
+        find.byKey(const Key('journey-summary-last-train-badge')),
+        expectInlineBadge ? findsOneWidget : findsNothing,
+      );
+      final expectedCandidateBadges = expectInlineBadge && journeys.length > 1
+          ? journeys.length
+          : 0;
+      expect(
+        find.descendant(
+          of: find.byType(JourneyCandidateCards),
+          matching: find.byType(JourneyLastTrainInlineBadge),
+        ),
+        findsNWidgets(expectedCandidateBadges),
+      );
       expect(tester.takeException(), isNull);
       if (captureDir != null && captureDir.isNotEmpty) {
         await tester.runAsync(() async {
@@ -1947,13 +1966,13 @@ void main() {
       }
     }
 
-    testWidgets('배지·배너·uncertain·공휴일·다크·2.0x·영어 변형을 검증하고 선택적으로 캡처한다', (
+    testWidgets('경로 인라인 배지(tight·critical·uncertain·공휴일·다크·2.0x·영어)를 검증하고 선택적으로 캡처한다', (
       tester,
     ) async {
-      // 1) tight(15분 전): 목록 인라인 배지 + 요약 배지 (상세 상단 배너 없음)
+      // 1) tight(15분 전): 목록 인라인 배지 + 요약 배지 (라이트)
       await captureVariant(
         tester,
-        filename: '01-ko-light-tight-badge-15m.png',
+        filename: '01-ko-light-tight-route-15m.png',
         now: _kst(23, 23, 40),
         journeys: [
           _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 43)),
@@ -1964,13 +1983,11 @@ void main() {
             categories: const [JourneyAlternativeCategory.fewestTransfers],
           ),
         ],
-        expectDetailBanner: false,
-        expectInlineBadge: true,
       );
-      // 2) critical(5분 전): 목록 인라인 배지 + 상세 상단 배너 (라이트)
+      // 2) critical(5분 전): 목록 인라인 배지 + 요약 배지 (라이트)
       await captureVariant(
         tester,
-        filename: '02-ko-light-critical-banner-5m.png',
+        filename: '02-ko-light-critical-route-5m.png',
         now: _kst(23, 23, 50),
         journeys: [
           _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 52)),
@@ -1985,7 +2002,7 @@ void main() {
       // 3) critical(5분 전) 다크 모드
       await captureVariant(
         tester,
-        filename: '03-ko-dark-critical-banner-5m.png',
+        filename: '03-ko-dark-critical-route-5m.png',
         now: _kst(23, 23, 50),
         journeys: [
           _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 52)),
@@ -1998,10 +2015,10 @@ void main() {
         ],
         themeMode: ThemeMode.dark,
       );
-      // 4) uncertain(심야 막차 조회 실패): 목록 인라인 배지 + 상세 상단 안내 배너 (라이트)
+      // 4) uncertain(심야 막차 조회 실패): 목록 인라인 배지 + 요약 배지 (라이트)
       await captureVariant(
         tester,
-        filename: '04-ko-light-uncertain-banner.png',
+        filename: '04-ko-light-uncertain-route.png',
         now: _kst(23, 23, 45),
         journeys: [
           _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 48)),
@@ -2020,7 +2037,7 @@ void main() {
       // 5) uncertain 다크 모드
       await captureVariant(
         tester,
-        filename: '05-ko-dark-uncertain-banner.png',
+        filename: '05-ko-dark-uncertain-route.png',
         now: _kst(23, 23, 45),
         journeys: [
           _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 48)),
@@ -2037,7 +2054,7 @@ void main() {
         ),
         themeMode: ThemeMode.dark,
       );
-      // 6) 좁은 화면(360dp) 2.0x 확대 critical 배너
+      // 6) 좁은 화면(360dp) 2.0x 확대 critical 경로 인라인
       await captureVariant(
         tester,
         filename: '06-ko-narrow-360-scale2x-critical-10m.png',
@@ -2046,7 +2063,7 @@ void main() {
         width: 360,
         textScale: 2.0,
       );
-      // 7) 좁은 화면(360dp) 2.0x 확대 uncertain 배너
+      // 7) 좁은 화면(360dp) 2.0x 확대 uncertain 경로 인라인
       await captureVariant(
         tester,
         filename: '07-ko-narrow-360-scale2x-uncertain.png',
@@ -2069,25 +2086,23 @@ void main() {
         journeys: [_lateNightJourney(id: 'j-1', departure: _kst(11, 23, 25))],
         tapLastTrainTab: true,
       );
-      // 9) 영어 tight 인라인 배지 + 목록 배지
+      // 9) 영어 critical 경로 인라인 배지 (라이트)
       await captureVariant(
         tester,
-        filename: '09-en-light-tight-badge-15m.png',
-        now: _kst(23, 23, 40),
+        filename: '09-en-light-critical-route-5m.png',
+        now: _kst(23, 23, 50),
         journeys: [
-          _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 43)),
+          _lateNightJourney(id: 'j-1', departure: _kst(23, 23, 52)),
           _lateNightJourney(
             id: 'j-2',
-            departure: _kst(23, 23, 48),
-            durationMinutes: 29,
+            departure: _kst(23, 23, 54),
+            durationMinutes: 28,
             categories: const [JourneyAlternativeCategory.fewestTransfers],
           ),
         ],
         locale: const Locale('en'),
-        expectDetailBanner: false,
-        expectInlineBadge: true,
       );
-      // 10) 영어 critical 2.0x 좁은 화면 배너
+      // 10) 영어 critical 2.0x 좁은 화면 경로 인라인
       await captureVariant(
         tester,
         filename: '10-en-narrow-360-scale2x-critical-10m.png',

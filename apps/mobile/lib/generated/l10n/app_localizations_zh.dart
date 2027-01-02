@@ -3484,19 +3484,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyActionAdjustOptions => '更改排除线路';
 
   @override
-  String get journeyLastTrainImminentTitle => '末班车临近';
-
-  @override
-  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
-    return '末班出发 $clock · 剩余$minutes分钟';
-  }
-
-  @override
-  String journeyLastTrainImminentBodyNow(String clock) {
-    return '末班出发 $clock · 即将发车';
-  }
-
-  @override
   String journeyLastTrainImminentSemanticsMinutes(
     String spokenClock,
     int minutes,
@@ -3524,9 +3511,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get journeyLastTrainBadgeUncertain => '末班车时间未确认';
-
-  @override
-  String get journeyLastTrainUncertainTitle => '末班车时间未确认';
 
   @override
   String get journeyLastTrainUncertainBodyStale => '时刻表数据已过期，请重新搜索以获取最新末班车时间。';
