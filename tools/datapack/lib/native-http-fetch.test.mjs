@@ -45,6 +45,32 @@ test("기본 전송은 상태·헤더·본문을 Response 모양으로 돌려주
   assert.equal(await missing.text(), "missing");
 });
 
+test("User-Agent가 비어 있으면 기본 user-agent(node)를 붙이고 호출자 헤더가 있으면 그대로 유지한다", async (t) => {
+  const seenUserAgents = [];
+  const base = await withServer(t, (request, response) => {
+    seenUserAgents.push(request.headers["user-agent"]);
+    if (!request.headers["user-agent"]) {
+      response.writeHead(400, { "content-type": "text/html" });
+      response.end("400 Bad Request");
+      return;
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end('{"ok":true}');
+  });
+
+  const defaultResponse = await nativeHttpFetch(`${base}/default`, { headers: { accept: "application/json" } });
+  assert.equal(defaultResponse.status, 200);
+  await defaultResponse.text();
+
+  const customResponse = await nativeHttpFetch(`${base}/custom`, {
+    headers: { Accept: "application/json", "User-Agent": "easysubway-datapack-collector/1.0" },
+  });
+  assert.equal(customResponse.status, 200);
+  await customResponse.text();
+
+  assert.deepEqual(seenUserAgents, ["node", "easysubway-datapack-collector/1.0"]);
+});
+
 test("리다이렉트는 따르지 않고 전송 오류로 거부한다", async (t) => {
   const base = await withServer(t, (request, response) => {
     response.writeHead(302, { location: "/elsewhere" });
