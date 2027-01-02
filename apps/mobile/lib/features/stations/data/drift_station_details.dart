@@ -545,7 +545,7 @@ extension _DriftStationDetails on DriftStationRepository {
     List<StationFacilityInfo> facilities,
   ) async {
     final statusRepository = facilityStatusRepository;
-    if (statusRepository == null || facilities.isEmpty) {
+    if (statusRepository == null) {
       return facilities;
     }
     List<StationFacilityStatusInfo> remoteStatuses;
@@ -561,26 +561,65 @@ extension _DriftStationDetails on DriftStationRepository {
       if (!remoteStatus.isRealtime) {
         continue;
       }
+      final facilityId = remoteStatus.facilityId.trim();
+      if (facilityId.isEmpty) {
+        continue;
+      }
       final normalizedStatus = _effectiveRealtimeFacilityStatus(
         status: remoteStatus.status,
       );
       if (normalizedStatus == null) {
         continue;
       }
-      realtimeStatuses[remoteStatus.facilityId] = normalizedStatus;
+      realtimeStatuses[facilityId] = normalizedStatus;
     }
     if (realtimeStatuses.isEmpty) {
       return facilities;
     }
-    return facilities
-        .map((facility) {
-          final remoteStatus = realtimeStatuses[facility.id];
-          if (remoteStatus == null || remoteStatus == facility.status) {
-            return facility;
-          }
-          return _facilityWithStatus(facility, remoteStatus);
-        })
-        .toList(growable: false);
+    final matchedIds = <String>{};
+    final updated = <StationFacilityInfo>[];
+    for (final facility in facilities) {
+      final remoteStatus = realtimeStatuses[facility.id];
+      if (remoteStatus != null) {
+        matchedIds.add(facility.id);
+        updated.add(
+          remoteStatus == facility.status
+              ? facility
+              : _facilityWithStatus(facility, remoteStatus),
+        );
+      } else {
+        updated.add(facility);
+      }
+    }
+    // 서버 경로 번들의 서울교통공사 실시간 승강기 ID(`smrt-elev:*`)는 모바일 카탈로그
+    // KRIC ID와 1:1 매핑 키가 없으므로, 기존 시설·출구 행을 덮어쓰지 않고(오매칭 방지)
+    // 주의가 필요한 실시간 상태만 역 단위 승강기 상태로 추가한다.
+    for (final entry in realtimeStatuses.entries) {
+      final facilityId = entry.key;
+      final normalizedStatus = entry.value;
+      if (matchedIds.contains(facilityId) ||
+          !_isCanonicalSmrtElevatorFacilityId(facilityId) ||
+          !_isAttentionFacilityStatus(normalizedStatus)) {
+        continue;
+      }
+      updated.add(
+        StationFacilityInfo(
+          id: facilityId,
+          stationId: stationId,
+          exitId: '',
+          type: 'ELEVATOR',
+          name: '',
+          floorFrom: '',
+          floorTo: '',
+          description: '',
+          status: normalizedStatus,
+          dataConfidence: 'HIGH',
+          dataSourceType: 'OFFICIAL_API',
+          lastUpdatedAt: '',
+        ),
+      );
+    }
+    return List<StationFacilityInfo>.unmodifiable(updated);
   }
 
   Future<Map<String, ({String status, String operationalStatus})>>
@@ -743,6 +782,19 @@ String? _availableFacilityStatus(String value) => switch (value) {
   'ADMIN_VERIFIED' => 'NORMAL',
   _ => null,
 };
+
+// 서버 `SmrtElevatorFacilityIds.CANONICAL_ID` 계약과 동일한 정규 형식.
+final _smrtElevatorCanonicalIdPattern = RegExp(
+  r'^smrt-elev:\d{4}:[1-9]:.+$',
+  dotAll: true,
+);
+
+bool _isCanonicalSmrtElevatorFacilityId(String facilityId) =>
+    _smrtElevatorCanonicalIdPattern.hasMatch(facilityId);
+
+bool _isAttentionFacilityStatus(String normalizedStatus) =>
+    _blockedFacilityStatus(normalizedStatus) != null ||
+    _cautionFacilityStatus(normalizedStatus) != null;
 
 typedef _DirectionStationInfo = ({
   String id,
