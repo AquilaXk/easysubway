@@ -75,23 +75,28 @@ class CatalogDatabaseOpener {
       if (_openedWithFastOpenStamp) {
         return installedDatabase;
       }
-      // 구제 DDL은 설치 팩 파일을 수정하므로 활성 팩이 확정된 뒤 이 한 곳에서만 실행한다(#2527).
-      // known-good 후보를 훑는 동안에는 읽기 전용 판정만 하고 탐색 대상 파일은 건드리지 않는다.
-      final plan = await installedDatabase.rescueMissingCatalogTables();
-      final openedFile = File(_openedArtifactIdentity);
-      await _refreshMutatedPackBaseline(
-        database: installedDatabase,
-        file: openedFile,
-        rescued: plan.hasRescuableMissingTables,
+      // 구제 DDL·기준선·스탬프 갱신은 cross-isolate 락 아래에서 직렬화해 메인/WorkManager
+      // 동시 열기 시 SQLite 쓰기 경합과 파일 해시 변조를 막는다(WAL은 팩 SHA-256을 바꾸므로 미사용).
+      final catalogDirectory = Directory(
+        p.join(databaseDirectory.path, 'catalog'),
       );
-      await _writeVerificationStampSafely(
-        file: openedFile,
-        expectedSha256:
-            await readInstalledPackBaseline(openedFile) ??
-            _openedExpectedSha256 ??
-            '',
-        generation: _openedGeneration,
-      );
+      await CatalogJournalLock.withLock(catalogDirectory, () async {
+        final plan = await installedDatabase.rescueMissingCatalogTables();
+        final openedFile = File(_openedArtifactIdentity);
+        await _refreshMutatedPackBaseline(
+          database: installedDatabase,
+          file: openedFile,
+          rescued: plan.hasRescuableMissingTables,
+        );
+        await _writeVerificationStampSafely(
+          file: openedFile,
+          expectedSha256:
+              await readInstalledPackBaseline(openedFile) ??
+              _openedExpectedSha256 ??
+              '',
+          generation: _openedGeneration,
+        );
+      }, now: _now);
       return installedDatabase;
     }
 
@@ -99,9 +104,17 @@ class CatalogDatabaseOpener {
       p.join(databaseDirectory.path, 'datapacks'),
     );
     await datapackDirectory.create(recursive: true);
-    // 번들 팩·freshness 파일도 원자 교체 대상이라 중단 잔재가 남을 수 있다(#2532).
-    await restoreInterruptedReplacements(datapackDirectory);
-    var index = await _installBundledDataPacks(datapackDirectory);
+    const bundledLockTimeout = Duration(seconds: 30);
+    // 번들 팩·freshness 파일 교체와 중단 복구도 cross-isolate 락으로 직렬화한다.
+    var index = await CatalogJournalLock.withLock(
+      datapackDirectory,
+      () async {
+        await restoreInterruptedReplacements(datapackDirectory);
+        return _installBundledDataPacks(datapackDirectory);
+      },
+      acquireTimeout: bundledLockTimeout,
+      now: _now,
+    );
 
     final targetFile = File(
       p.join(datapackDirectory.path, 'nationwide.sqlite'),
@@ -130,20 +143,28 @@ class CatalogDatabaseOpener {
       }
       // 스탬프로 빠르게 연 번들 DB가 열기·조회 중 실패하면 스탬프를 폐기하고
       // 전체 SHA-256 재검증·재압축해제로 Fail-Closed 복구한다.
-      await deletePackVerificationStamp(targetFile);
-      _openedWithFastOpenStamp = false;
-      index = await _installBundledDataPacks(
+      index = await CatalogJournalLock.withLock(
         datapackDirectory,
-        allowFastOpenStamp: false,
+        () async {
+          await deletePackVerificationStamp(targetFile);
+          _openedWithFastOpenStamp = false;
+          return _installBundledDataPacks(
+            datapackDirectory,
+            allowFastOpenStamp: false,
+          );
+        },
+        acquireTimeout: bundledLockTimeout,
+        now: _now,
       );
       database = await _openVerifiedBundledCatalogDatabase(
         targetFile,
         expectedBundledSqliteSha256: bundledSqliteSha256(index),
       );
     }
-    _openedBundledDataPackFreshness = await _writeBundledFreshness(
+    _openedBundledDataPackFreshness = await CatalogJournalLock.withLock(
       datapackDirectory,
-      index,
+      () => _writeBundledFreshness(datapackDirectory, index),
+      now: _now,
     );
     _openedBundledDataPackIndex = index;
     _openedBundledDataPack = true;

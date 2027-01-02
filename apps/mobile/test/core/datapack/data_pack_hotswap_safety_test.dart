@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:easysubway_mobile/app/app_bootstrap.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database_handle.dart';
+import 'package:easysubway_mobile/core/database/catalog/catalog_database_opener.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
 import 'package:easysubway_mobile/core/datapack/canonical_json.dart';
@@ -694,6 +695,93 @@ void main() {
       expect(policy.backoffUntil, isNull);
     },
   );
+
+  test(
+    'concurrent main and background isolate CatalogDatabaseOpener.open() share installed catalog safely during rescue DDL and stamp writes',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('concurrent-open-');
+      addTearDown(() => dir.delete(recursive: true));
+      final userDb = user_db.UserDatabase.memory();
+      addTearDown(userDb.close);
+
+      // Build an installed pack missing a rescuable table (transfer_rules) so both
+      // isolates must perform rescue DDL + baseline refresh + stamp write on first open.
+      final seedFile = File('${dir.path}/seed-rescue.sqlite');
+      final seedDb = CatalogDatabase.file(seedFile);
+      await seedDb.seedBaselineIfEmpty();
+      await seedDb.customStatement('DROP TABLE IF EXISTS transfer_rules');
+      await seedDb.close();
+      final sqliteBytes = await seedFile.readAsBytes();
+      final compressedBytes = gzip.encode(sqliteBytes);
+
+      final catalogDir = Directory('${dir.path}/catalog');
+      final installer = DataPackInstaller(
+        catalogDirectory: catalogDir,
+        userDatabase: userDb,
+      );
+      final installResult = await installer.install(
+        pack: DataPackManifestEntry.fromJson(
+          _packEntry(
+            id: 'nationwide',
+            version: '21',
+            url: 'catalog/nationwide-v21.sqlite.gz',
+            compressedBytes: compressedBytes,
+            sqliteBytes: sqliteBytes,
+          ),
+          manifestVersion: 2,
+        ),
+        compressedBytes: compressedBytes,
+      );
+      expect(installResult.status, DataPackInstallStatus.installed);
+
+      final isolateDone = ReceivePort();
+      await Isolate.spawn(_concurrentCatalogOpenerWorker, (
+        supportPath: dir.path,
+        replyPort: isolateDone.sendPort,
+      ));
+
+      final mainOpener = CatalogDatabaseOpener(
+        databaseDirectory: dir,
+        assetBundle: _EmptyAssetBundle(),
+      );
+      final mainDbFuture = mainOpener.open();
+      final results = await Future.wait<Object?>([
+        mainDbFuture,
+        isolateDone.first,
+      ]);
+      isolateDone.close();
+
+      final mainDb = results[0]! as CatalogDatabase;
+      addTearDown(mainDb.close);
+      expect(results[1], isTrue);
+      final stationCount = await mainDb
+          .customSelect('SELECT COUNT(*) AS count FROM stations')
+          .getSingle();
+      expect(stationCount.read<int>('count'), greaterThan(0));
+    },
+  );
+}
+
+Future<void> _concurrentCatalogOpenerWorker(
+  ({String supportPath, SendPort replyPort}) args,
+) async {
+  try {
+    final opener = CatalogDatabaseOpener(
+      databaseDirectory: Directory(args.supportPath),
+      assetBundle: _EmptyAssetBundle(),
+    );
+    final db = await opener.open();
+    try {
+      final row = await db
+          .customSelect('SELECT COUNT(*) AS count FROM stations')
+          .getSingle();
+      args.replyPort.send(row.read<int>('count') > 0);
+    } finally {
+      await db.close();
+    }
+  } on Object catch (error) {
+    args.replyPort.send('error: $error');
+  }
 }
 
 Future<void> _concurrentIsolateLockWorker(

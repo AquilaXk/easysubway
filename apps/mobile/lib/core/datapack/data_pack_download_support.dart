@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'data_pack_client.dart';
+import 'data_pack_file_integrity.dart';
 import 'data_pack_manifest.dart';
 
 // 데이터팩 다운로드·이어받기 보조 함수. DataPackUpdater/DataPackInstaller 전용이다.
@@ -233,4 +236,78 @@ void protectDataPackVersion(
   protectedVersionsByPackId
       .putIfAbsent(id, () => <String>{})
       .add(dataPackVersionNumber(version).toString());
+}
+
+Future<String?> inflateGzipToFile({
+  required File compressedFile,
+  required File targetFile,
+  required int maxOutputBytes,
+}) {
+  final compressedPath = compressedFile.path;
+  final targetPath = targetFile.path;
+  return Isolate.run(() {
+    final output = Sha256DigestSink();
+    final hashInput = sha256.startChunkedConversion(output);
+    final reader = File(compressedPath).openSync();
+    final writer = File(targetPath).openSync(mode: FileMode.writeOnly);
+    final decompressSink = _InflateToFileSink(
+      writer: writer,
+      hashInput: hashInput,
+      maxOutputBytes: maxOutputBytes,
+    );
+    try {
+      final gzipInput = gzip.decoder.startChunkedConversion(decompressSink);
+      const chunkSize = 64 * 1024;
+      while (true) {
+        final chunk = reader.readSync(chunkSize);
+        if (chunk.isEmpty) {
+          break;
+        }
+        gzipInput.add(chunk);
+      }
+      gzipInput.close();
+      writer.flushSync();
+      hashInput.close();
+      return output.value.toString();
+    } on _MaxOutputBytesExceededException {
+      hashInput.close();
+      return null;
+    } on FormatException {
+      hashInput.close();
+      return null;
+    } finally {
+      reader.closeSync();
+      writer.closeSync();
+    }
+  });
+}
+
+class _MaxOutputBytesExceededException implements Exception {
+  const _MaxOutputBytesExceededException();
+}
+
+class _InflateToFileSink implements Sink<List<int>> {
+  _InflateToFileSink({
+    required this.writer,
+    required this.hashInput,
+    required this.maxOutputBytes,
+  });
+
+  final RandomAccessFile writer;
+  final Sink<List<int>> hashInput;
+  final int maxOutputBytes;
+  int _totalBytes = 0;
+
+  @override
+  void add(List<int> chunk) {
+    _totalBytes += chunk.length;
+    if (_totalBytes > maxOutputBytes) {
+      throw const _MaxOutputBytesExceededException();
+    }
+    hashInput.add(chunk);
+    writer.writeFromSync(chunk);
+  }
+
+  @override
+  void close() {}
 }
