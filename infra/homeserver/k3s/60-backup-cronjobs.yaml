@@ -481,23 +481,9 @@ spec:
                     fi
                     test -z "${diff_output}" || { printf '%s checksum diff:\n%s\n' "${diff_label}" "${diff_output}" >&2; exit 1; }
                   }
-                  uri_encode() {
-                    str="$1"
-                    out=""
-                    while [ -n "${str}" ]; do
-                      rest="${str#?}"
-                      ch="${str%"${rest}"}"
-                      case "${ch}" in
-                        [A-Za-z0-9._~-]) out="${out}${ch}" ;;
-                        *) out="${out}%$(printf '%02X' "'${ch}")" ;;
-                      esac
-                      str="${rest}"
-                    done
-                    printf '%s' "${out}"
-                  }
                   backup_dir="/backups/${MINIO_BACKUP_TARGET}/easysubway-datapacks"
                   mkdir -p "${backup_dir}"
-                  export MC_HOST_source="http://$(uri_encode "${MINIO_ROOT_USER}"):$(uri_encode "${MINIO_ROOT_PASSWORD}")@object-storage:9000"
+                  export MC_HOST_source="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@object-storage:9000"
                   # 증분 미러: 변경분만 온노드 백업 PVC 또는 외장디스크 마운트에 복제한다.
                   mc mirror --preserve --remove source/easysubway-datapacks "${backup_dir}" >/dev/null
                   # 체크섬(ETag/크기) 검증: 차이가 있으면 목록을 출력하고, 명령 자체가 오류로 종료했는데 출력도 없으면
@@ -577,7 +563,7 @@ spec:
                       }
                       sec_scheme="${sec_endpoint%%://*}"
                       sec_host_path="${sec_endpoint#*://}"
-                      export MC_HOST_secondary="${sec_scheme}://$(uri_encode "${sec_access}"):$(uri_encode "${sec_secret}")@${sec_host_path}"
+                      export MC_HOST_secondary="${sec_scheme}://${sec_access}:${sec_secret}@${sec_host_path}"
                       mc mirror --preserve --remove source/easysubway-datapacks "secondary/${sec_bucket}/easysubway-datapacks" >/dev/null
                       verify_mc_diff source/easysubway-datapacks "secondary/${sec_bucket}/easysubway-datapacks" "secondary s3 datapack backup"
                       if [ "${report_mirrored}" -eq 1 ]; then
@@ -681,23 +667,9 @@ spec:
                   esac
                   test -n "${MINIO_ROOT_USER:-}" && test -n "${MINIO_ROOT_PASSWORD:-}" || { echo "source object storage credentials missing" >&2; exit 1; }
                   umask 077
-                  uri_encode() {
-                    str="$1"
-                    out=""
-                    while [ -n "${str}" ]; do
-                      rest="${str#?}"
-                      ch="${str%"${rest}"}"
-                      case "${ch}" in
-                        [A-Za-z0-9._~-]) out="${out}${ch}" ;;
-                        *) out="${out}%$(printf '%02X' "'${ch}")" ;;
-                      esac
-                      str="${rest}"
-                    done
-                    printf '%s' "${out}"
-                  }
                   backup_dir="/backups/${MINIO_BACKUP_TARGET}/easysubway-datapacks"
                   test -d "${backup_dir}/catalog" || { echo "backup catalog directory missing: ${backup_dir}/catalog" >&2; exit 1; }
-                  export MC_HOST_source="http://$(uri_encode "${MINIO_ROOT_USER}"):$(uri_encode "${MINIO_ROOT_PASSWORD}")@object-storage:9000"
+                  export MC_HOST_source="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@object-storage:9000"
                   rehearsal=easysubway-datapacks-restore-rehearsal
                   mc rm --recursive --force "source/${rehearsal}" >/dev/null 2>&1 || true
                   mc mb --ignore-existing "source/${rehearsal}" >/dev/null

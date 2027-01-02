@@ -198,21 +198,7 @@ spec:
                       echo "object storage credentials missing for bucket policy init" >&2
                       exit 1
                     }
-                    uri_encode() {
-                      str="$1"
-                      out=""
-                      while [ -n "${str}" ]; do
-                        rest="${str#?}"
-                        ch="${str%"${rest}"}"
-                        case "${ch}" in
-                          [A-Za-z0-9._~-]) out="${out}${ch}" ;;
-                          *) out="${out}%$(printf '%02X' "'${ch}")" ;;
-                        esac
-                        str="${rest}"
-                      done
-                      printf '%s' "${out}"
-                    }
-                    export MC_HOST_local="http://$(uri_encode "${MINIO_ROOT_USER}"):$(uri_encode "${MINIO_ROOT_PASSWORD}")@127.0.0.1:9000"
+                    export MC_HOST_local="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@127.0.0.1:9000"
                     # MinIO 기동 직후 loopback S3 준비 대기(최대 30회 x 1초, 임의 휴리스틱). 소진 시 Fail-Closed.
                     ready=0
                     attempt=1

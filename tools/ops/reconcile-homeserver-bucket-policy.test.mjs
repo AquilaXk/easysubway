@@ -101,8 +101,8 @@ sys.stdout.buffer.write(mod.build_datapack_bucket_policy())`,
   assert.doesNotMatch(log, /super-secret/, "비밀번호가 mc CLI 인자에 노출되면 안 된다");
   assert.match(
     readFileSync(mcHostLog, "utf8"),
-    /^http:\/\/homeserver-admin:super-secret%40minio%3Apass%2Fword%251@127\.0\.0\.1:9000$/m,
-    "MC_HOST_target 환경변수에 percent-encoded 자격증명이 전달되어야 한다",
+    /^http:\/\/homeserver-admin:super-secret@minio:pass\/word%1@127\.0\.0\.1:9000$/m,
+    "MC_HOST_target 환경변수에 mc가 URL-decoding하지 않는 raw 자격증명이 전달되어야 한다",
   );
   assert.match(log, /mb --ignore-existing target\/easysubway-datapacks/);
   assert.match(log, /mb --ignore-existing target\/easysubway-map-catalog/);

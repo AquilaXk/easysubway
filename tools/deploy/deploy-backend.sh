@@ -583,21 +583,7 @@ done
 if ! compose "${BACKEND_ENV}" "${COMPOSE_ENV}" "${DEPLOY_SHA}" exec -T \
 	-e REPORT_UPLOAD_BUCKET="${report_upload_bucket}" \
 	object-storage sh -eu -c '
-		uri_encode() {
-			str="$1"
-			out=""
-			while [ -n "${str}" ]; do
-				rest="${str#?}"
-				ch="${str%"${rest}"}"
-				case "${ch}" in
-					[A-Za-z0-9._~-]) out="${out}${ch}" ;;
-					*) out="${out}%$(printf "%02X" "'"'"'${ch}")" ;;
-				esac
-				str="${rest}"
-			done
-			printf "%s" "${out}"
-		}
-		export MC_HOST_local="http://$(uri_encode "${MINIO_ROOT_USER}"):$(uri_encode "${MINIO_ROOT_PASSWORD}")@127.0.0.1:9000"
+		export MC_HOST_local="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@127.0.0.1:9000"
 		mc mb --ignore-existing "local/${REPORT_UPLOAD_BUCKET}" >/dev/null
 	'; then
 	write_result "failed" "report_upload_bucket_init_failed"

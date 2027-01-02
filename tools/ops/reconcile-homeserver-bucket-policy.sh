@@ -54,24 +54,9 @@ test -n "${MINIO_ROOT_USER:-}" && test -n "${MINIO_ROOT_PASSWORD:-}" || {
 	exit 1
 }
 
-uri_encode() {
-	str="$1"
-	out=""
-	while [ -n "${str}" ]; do
-		rest="${str#?}"
-		ch="${str%"${rest}"}"
-		case "${ch}" in
-			[A-Za-z0-9._~-]) out="${out}${ch}" ;;
-			*) out="${out}%$(printf '%02X' "'${ch}")" ;;
-		esac
-		str="${rest}"
-	done
-	printf '%s' "${out}"
-}
-
 ep_scheme="${endpoint%%://*}"
 ep_host_path="${endpoint#*://}"
-export MC_HOST_target="${ep_scheme}://$(uri_encode "${MINIO_ROOT_USER}"):$(uri_encode "${MINIO_ROOT_PASSWORD}")@${ep_host_path}"
+export MC_HOST_target="${ep_scheme}://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@${ep_host_path}"
 mc mb --ignore-existing "target/${datapack_bucket}" >/dev/null
 mc mb --ignore-existing "target/${map_catalog_bucket}" >/dev/null
 

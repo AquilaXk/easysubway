@@ -1828,6 +1828,7 @@ test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 �
     const binDir = join(dir, "bin");
     const backupsDir = join(dir, "backups");
     const metricsDir = join(dir, "backup-metrics");
+    const mcHostLog = join(dir, "mc-host.log");
     mkdirSync(binDir, { recursive: true });
     mkdirSync(metricsDir, { recursive: true });
     mkdirSync(join(backupsDir, "object-storage-backups", "easysubway-datapacks", "catalog"), { recursive: true });
@@ -1835,6 +1836,7 @@ test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 �
       join(binDir, "mc"),
       [
         "#!/bin/sh",
+        `printf '%s\\n' "\${MC_HOST_source:-}" >> ${JSON.stringify(mcHostLog)}`,
         'case "$1" in',
         "  diff)",
         '    if [ -n "${MC_DIFF_STDOUT:-}" ]; then printf "%s\\n" "${MC_DIFF_STDOUT}"; fi',
@@ -1862,7 +1864,7 @@ test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 �
             MC_CONFIG_DIR: join(dir, "mc"),
             MINIO_BACKUP_TARGET: "object-storage-backups",
             MINIO_ROOT_USER: "unit-user",
-            MINIO_ROOT_PASSWORD: "unit-password-not-a-secret",
+            MINIO_ROOT_PASSWORD: "unit-password@not:secret/pass%1",
             ...env,
           },
         });
@@ -1871,6 +1873,11 @@ test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 �
       const ok = run();
       assert.equal(ok.status, 0, `${name}: ${ok.stderr}`);
       assert.match(ok.stdout, new RegExp(successMarker));
+      assert.match(
+        readFileSync(mcHostLog, "utf8"),
+        /^http:\/\/unit-user:unit-password@not:secret\/pass%1@object-storage:9000$/m,
+        `${name}: MC_HOST_source must pass raw credentials without percent-encoding`,
+      );
 
       // 2. mc diff가 오류로 종료하고 stdout이 비면 체크섬 검증 없이 통과하지 않고 Fail-Closed 종료한다.
       const silentFailure = run({ MC_DIFF_EXIT: "1", MC_DIFF_STDERR: "mc: disk read failure" });
@@ -1909,6 +1916,7 @@ test("10-data.yaml object-storage postStart 훅은 기동 시 datapack 공개 �
     const tmpDir = join(dir, "tmp");
     const readyCountFile = join(dir, "ready.count");
     const mcLog = join(dir, "mc.log");
+    const mcHostLog = join(dir, "mc-host.log");
     const appliedPolicyPath = join(dir, "applied-policy.json");
     mkdirSync(binDir, { recursive: true });
     mkdirSync(tmpDir, { recursive: true });
@@ -1924,9 +1932,11 @@ test("10-data.yaml object-storage postStart 훅은 기동 시 datapack 공개 �
         "#!/bin/sh",
         "set -eu",
         `printf '%s\\n' "$*" >> ${JSON.stringify(mcLog)}`,
+        `printf '%s\\n' "\${MC_HOST_local:-}" >> ${JSON.stringify(mcHostLog)}`,
         'case "${1:-}" in',
         "  alias)",
-        '    exit 0 ;;',
+        '    echo "mc alias CLI credential args are forbidden" >&2',
+        '    exit 99 ;;',
         "  ready)",
         `    n=0; [ -f ${JSON.stringify(readyCountFile)} ] && n="$(cat ${JSON.stringify(readyCountFile)})"`,
         `    n=$((n + 1)); printf '%s' "$n" > ${JSON.stringify(readyCountFile)}`,
@@ -1959,7 +1969,7 @@ test("10-data.yaml object-storage postStart 훅은 기동 시 datapack 공개 �
         env: {
           PATH: `${binDir}:/usr/bin:/bin`,
           MINIO_ROOT_USER: "homeserver-admin",
-          MINIO_ROOT_PASSWORD: "super-secret-minio-password",
+          MINIO_ROOT_PASSWORD: "super-secret@minio:pass/word%1",
           ...env,
         },
       });
@@ -1968,7 +1978,12 @@ test("10-data.yaml object-storage postStart 훅은 기동 시 datapack 공개 �
     const ok = runHook({ MC_READY_ON: "3" });
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(readFileSync(readyCountFile, "utf8"), "3");
-    assert.doesNotMatch(`${ok.stdout}\n${ok.stderr}`, /super-secret-minio-password/);
+    assert.doesNotMatch(`${ok.stdout}\n${ok.stderr}`, /super-secret@minio:pass\/word%1/);
+    assert.match(
+      readFileSync(mcHostLog, "utf8"),
+      /^http:\/\/homeserver-admin:super-secret@minio:pass\/word%1@127\.0\.0\.1:9000$/m,
+      "postStart MC_HOST_local must pass raw credentials without percent-encoding",
+    );
     const appliedPolicy = JSON.parse(readFileSync(appliedPolicyPath, "utf8"));
     const helperPolicyRun = spawnSync(
       "python3",
@@ -2489,7 +2504,7 @@ test("infra/homeserver/k3s/kustomization.yaml lists every numbered k3s manifest 
   assert.match(justfile, /kubectl kustomize infra\/homeserver\/k3s/);
 });
 
-test("k3s·deploy·ops 스크립트는 mc alias set CLI 인자로 자격증명을 노출하지 않고 MC_HOST_* 환경변수를 사용한다", () => {
+test("k3s·deploy·ops 스크립트는 mc alias set CLI 인자로 자격증명을 노출하지 않고 raw MC_HOST_* 환경변수를 사용한다", () => {
   const checkedPaths = [
     `${K8S}/10-data.yaml`,
     `${K8S}/60-backup-cronjobs.yaml`,
@@ -2507,6 +2522,16 @@ test("k3s·deploy·ops 스크립트는 mc alias set CLI 인자로 자격증명�
       content,
       /\bMC_HOST_(?:local|source|secondary|target)=/,
       `${relPath} must configure MinIO client via MC_HOST_* environment variable`,
+    );
+    assert.doesNotMatch(
+      content,
+      /\buri_encode\b/,
+      `${relPath} must not percent-encode MC_HOST_* credentials because mc does not URL-decode them`,
+    );
+    assert.match(
+      content,
+      /\bMC_HOST_(?:local|source|secondary|target)="[^"\n]*\$\{(?:MINIO_ROOT_USER|sec_access)\}:\$\{(?:MINIO_ROOT_PASSWORD|sec_secret)\}@[^"\n]*"/,
+      `${relPath} must pass raw credentials in MC_HOST_* environment variables`,
     );
   }
 });
