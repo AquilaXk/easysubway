@@ -339,3 +339,57 @@ export function insertItxFareQuotes(target, source, itxTimetable) {
   }
   return { fareQuoteCount: quotes.length };
 }
+
+function coveredLineIdsFromRules(rules) {
+  if (Array.isArray(rules?.coveredLineIds)) {
+    validateCapitalSubwayFareRules(rules);
+    return rules.coveredLineIds;
+  }
+  if (Array.isArray(rules?.regions)) {
+    validateRegionalSubwayFareRules(rules);
+    return rules.regions.flatMap((entry) => entry.coveredLineIds);
+  }
+  throw new Error("fare rules object must provide coveredLineIds or regions");
+}
+
+// 운임 구역에 등록된 노선별 SUBWAY RIDE 간선의 공식 거리(distance_meters > 0) 커버리지를 단일 패스로 집계한다.
+export function summarizeFareCoveredLineDistances(source, rules) {
+  const coveredLineIds = coveredLineIdsFromRules(rules);
+  const summary = new Map(coveredLineIds.map((lineId) => [lineId, { totalRideEdges: 0, positiveDistanceEdges: 0 }]));
+  const rows = source.prepare(`
+    SELECT substr(from_node_id, instr(from_node_id, ':') + 1) AS lineId,
+           COUNT(*) AS totalRideEdges,
+           SUM(CASE WHEN distance_meters > 0 THEN 1 ELSE 0 END) AS positiveDistanceEdges
+      FROM network_edges
+     WHERE edge_type = 'RIDE'
+       AND service_class = 'SUBWAY'
+     GROUP BY lineId
+  `).all();
+  for (const row of rows) {
+    if (summary.has(row.lineId)) {
+      summary.set(row.lineId, {
+        totalRideEdges: Number(row.totalRideEdges),
+        positiveDistanceEdges: Number(row.positiveDistanceEdges),
+      });
+    }
+  }
+  return summary;
+}
+
+// 운임 구역에 등록된 필수 노선의 공식 거리 간선이 0건으로 회귀하면 번들 방출 전에 Fail-Closed로 차단한다.
+export function assertFareCoveredLinesHavePositiveDistances(source, rules, { requiredLineIds = null } = {}) {
+  const summary = summarizeFareCoveredLineDistances(source, rules);
+  const targets = requiredLineIds ?? [...summary.keys()];
+  const missing = [];
+  for (const lineId of targets) {
+    const stat = summary.get(lineId);
+    if (!stat || stat.positiveDistanceEdges <= 0) {
+      missing.push(lineId);
+    }
+  }
+  if (missing.length > 0) {
+    missing.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+    throw new Error(`fare covered lines have no positive RIDE distance_meters: ${missing.join(", ")}`);
+  }
+  return summary;
+}

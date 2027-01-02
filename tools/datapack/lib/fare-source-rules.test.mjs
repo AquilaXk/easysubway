@@ -6,12 +6,14 @@ import { DatabaseSync } from "node:sqlite";
 
 import {
   ITX_FARE_SOURCE_ID,
+  assertFareCoveredLinesHavePositiveDistances,
   buildItxFareQuotes,
   insertCapitalSubwayFareRows,
   insertItxFareQuotes,
   insertRegionalSubwayFareRows,
   loadCapitalSubwayFareRules,
   loadRegionalSubwayFareRules,
+  summarizeFareCoveredLineDistances,
   validateCapitalSubwayFareRules,
   validateRegionalSubwayFareRules,
 } from "./fare-source-rules.mjs";
@@ -267,5 +269,50 @@ test("insertRegionalSubwayFareRows는 부산 1~4호선·대전 1호선만 결속
   } finally {
     source.close();
     target.close();
+  }
+});
+
+test("summarizeFareCoveredLineDistances와 거리 회귀 가드는 운임 구역 노선의 0m 거리 누락을 탐지해 차단한다", async () => {
+  const capitalRules = await loadCapitalSubwayFareRules({ repositoryRoot: root });
+  const regionalRules = await loadRegionalSubwayFareRules({ repositoryRoot: root });
+  const source = new DatabaseSync(":memory:");
+  try {
+    source.exec(`
+      CREATE TABLE network_edges (
+        id TEXT PRIMARY KEY,
+        from_node_id TEXT NOT NULL,
+        to_node_id TEXT NOT NULL,
+        distance_meters INTEGER NOT NULL DEFAULT 0,
+        edge_type TEXT NOT NULL,
+        service_class TEXT NOT NULL DEFAULT 'SUBWAY'
+      );
+      INSERT INTO network_edges VALUES
+        ('e-l2-1', 's1:seoul-2', 's2:seoul-2', 1200, 'RIDE', 'SUBWAY'),
+        ('e-l9-1', 's3:line-f0e747248a31', 's4:line-f0e747248a31', 800, 'RIDE', 'SUBWAY'),
+        ('e-bs-1', 'b1:line-ab1a041f6266', 'b2:line-ab1a041f6266', 0, 'RIDE', 'SUBWAY'),
+        ('e-dj-1', 'd1:line-7051a9c2525c', 'd2:line-7051a9c2525c', 0, 'RIDE', 'SUBWAY'),
+        ('e-tr-1', 's1:seoul-2', 's1:line-f0e747248a31', 0, 'IN_STATION_TRANSFER', 'SUBWAY');
+    `);
+    const capitalSummary = summarizeFareCoveredLineDistances(source, capitalRules);
+    assert.deepEqual(capitalSummary.get("seoul-2"), { totalRideEdges: 1, positiveDistanceEdges: 1 });
+    assert.deepEqual(capitalSummary.get("line-f0e747248a31"), { totalRideEdges: 1, positiveDistanceEdges: 1 });
+
+    // 양수 공식 거리가 있는 필수 노선은 통과한다.
+    assert.doesNotThrow(() => assertFareCoveredLinesHavePositiveDistances(source, capitalRules, {
+      requiredLineIds: ["seoul-2", "line-f0e747248a31"],
+    }));
+
+    // 운임 구역에 등록된 노선의 RIDE 간선이 전부 0m이면 회귀 가드가 즉시 실패한다.
+    const regionalSummary = summarizeFareCoveredLineDistances(source, regionalRules);
+    assert.deepEqual(regionalSummary.get("line-ab1a041f6266"), { totalRideEdges: 1, positiveDistanceEdges: 0 });
+    assert.deepEqual(regionalSummary.get("line-7051a9c2525c"), { totalRideEdges: 1, positiveDistanceEdges: 0 });
+    assert.throws(
+      () => assertFareCoveredLinesHavePositiveDistances(source, regionalRules, {
+        requiredLineIds: ["line-ab1a041f6266", "line-7051a9c2525c"],
+      }),
+      /fare covered lines have no positive RIDE distance_meters: line-7051a9c2525c, line-ab1a041f6266/,
+    );
+  } finally {
+    source.close();
   }
 });
