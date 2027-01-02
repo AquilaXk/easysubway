@@ -41,6 +41,8 @@ jobs:
       realtime: ${{ steps.filter.outputs.realtime }}
       release: ${{ steps.filter.outputs.release }}
       contracts: ${{ steps.filter.outputs.contracts }}
+      admin_qa: ${{ steps.filter.outputs.admin_qa }}
+      release_gates: ${{ steps.filter.outputs.release_gates }}
 
     steps:
       - name: Changes / Checkout repository
@@ -102,6 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: changes
+    if: ${{ needs.changes.outputs.release_gates == 'true' }}
     permissions:
       contents: read
 
@@ -151,7 +154,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: changes
-    if: ${{ needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ needs.changes.outputs.admin_qa == 'true' }}
     permissions:
       contents: read
 
@@ -168,13 +171,13 @@ jobs:
           cache: npm
           cache-dependency-path: tools/qa/package-lock.json
 
-      - name: Admin QA Gates / Install pinned QA tools
-        run: npm ci --prefix tools/qa --ignore-scripts
-
       - name: Admin QA Gates / Run static QA gates
         env:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
         run: npm test --prefix tools/qa
+
+      - name: Admin QA Gates / Install pinned QA tools
+        run: npm ci --prefix tools/qa --ignore-scripts
 
       - name: Admin QA Gates / Verify Playwright and Axe browser runtime
         working-directory: tools/qa
@@ -270,10 +273,8 @@ jobs:
             git diff-tree --check --root HEAD
           fi
 
-      # tools/qa는 detect-changed-paths.sh에서 tools/ci·tools/repo와 같은 arm(ci=true, repository=true)에
-      # 묶이므로 계약 테스트 스텝 글롭에 넣는다(#2558). Admin QA Gates의 `npm test --prefix tools/qa`는
-      # playwright 설치(npm ci)에 딸린 실행 경로라, 설치가 깨지면 계약 테스트까지 함께 사라진다.
-      # tools/qa 테스트는 소스를 텍스트로 파싱해 playwright 없이 돌아가므로 여기서도 그대로 실행된다.
+      # tools/qa/*.test.mjs는 Admin QA Gates에서 npm ci(playwright 설치) 이전 스텝으로 독립 실행되므로
+      # 여기서 중복 실행하지 않는다.
       - name: Repository CI / Run contract tests
         if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.ci == 'true' }}
         env:
@@ -302,8 +303,7 @@ jobs:
             tools/ci/lib/*.test.mjs \
             tools/release/*.test.mjs \
             tools/repo/*.test.mjs \
-            tools/lib/*.test.mjs \
-            tools/qa/*.test.mjs
+            tools/lib/*.test.mjs
 
       - name: Repository CI / Prepare active documentation fragment workspace
         if: ${{ needs.changes.outputs.contracts == 'true' }}

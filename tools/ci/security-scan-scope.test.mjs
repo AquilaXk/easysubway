@@ -85,6 +85,9 @@ test("sonarcloud.yml, backend-ci.yml, and mobile-ci.yml exclude non-code/unrelat
   assert.equal((sonar.match(/"!tools\/datapack\/sources\/\*\*"/gu) ?? []).length, 2);
   assert.equal((sonar.match(/"!tools\/datapack\/release\/\*\*"/gu) ?? []).length, 2);
   assert.equal((sonar.match(/"!tools\/route-map\/vendor\/\*\*"/gu) ?? []).length, 2);
+  assert.doesNotMatch(sonar, /"backend\/\*\*"/u, "sonarcloud.yml must not duplicate backend-ci.yml SonarCloud scan");
+  assert.doesNotMatch(sonar, /"apps\/mobile\/\*\*"/u, "sonarcloud.yml must not duplicate mobile-ci.yml SonarCloud scan");
+  assert.doesNotMatch(sonar, /\.\/gradlew\b/u, "sonarcloud.yml root tools scan must not duplicate backend Gradle builds");
 
   const backend = read(".github/workflows/backend-ci.yml");
   for (const included of ['"contracts/api/**"', '"contracts/bundles/**"', '"contracts/route/**"']) {

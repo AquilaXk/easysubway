@@ -26,6 +26,21 @@ const SKIP_ELIGIBLE_EXACT = new Set([
 const OTHER_WORKFLOW = /^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/u;
 const NODE_CONTRACT_TEST = /^tools\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.test\.mjs$/u;
 const NON_MOBILE_MONOREPO_PREFIX = /^(?:backend|infra|release|tools\/(?:datapack|route-map|routes|realtime|platform|deploy|ops|qa|repo|security)|contracts\/(?:api|route|datapack|platform|release|repo|env|workspaces))\//u;
+// Mobile contracts lane(ORAS/Journey V3/Flutter analyze/Node mobile tests)이 읽지 않는 순수 타 영역 경로.
+// docs/workflows/tools/ci/tools/mobile/tools/release/contracts/mobile/contracts/datapack/release는 보수적으로 실행한다.
+const NON_MOBILE_CONTRACTS_PREFIX = /^(?:backend|infra|tools\/(?:datapack|route-map|routes|realtime|platform|deploy|ops|qa|repo|security)|contracts\/(?:api|route|platform|repo|env|workspaces))\//u;
+const MOBILE_OSV_REQUIRED_EXACT = new Set([
+  "apps/mobile/pubspec.lock",
+  "apps/mobile/pubspec.yaml",
+  "apps/mobile/android/app/gradle.lockfile",
+  "apps/mobile/android/app/osv-scanner.toml",
+  "apps/mobile/android/build.gradle.kts",
+  "apps/mobile/android/app/build.gradle.kts",
+  "apps/mobile/android/settings.gradle.kts",
+  ".github/workflows/mobile-ci.yml",
+  "tools/ci/mobile-ci-scope.mjs",
+]);
+const MOBILE_OSV_REQUIRED_PREFIX = /^(?:\.github\/actions\/|apps\/mobile\/packages\/.*\/build\.gradle(?:\.kts)?$|apps\/mobile\/android\/.*\.gradle(?:\.kts)?$)/u;
 const SAFE_SEGMENT = /^[A-Za-z0-9_.-]+$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
@@ -45,18 +60,31 @@ export function isSkipEligiblePath(value) {
   return false;
 }
 
+export function isContractsSkipEligiblePath(value) {
+  if (!isNormalizedRelativePath(value)) return false;
+  return NON_MOBILE_CONTRACTS_PREFIX.test(value);
+}
+
+export function isOsvScanRequiredPath(value) {
+  if (!isNormalizedRelativePath(value)) return true;
+  if (MOBILE_OSV_REQUIRED_EXACT.has(value)) return true;
+  return MOBILE_OSV_REQUIRED_PREFIX.test(value);
+}
+
 export function decideScope({ event, changedPaths }) {
   if (event !== "pull_request") {
-    return { runHeavyLanes: true, reason: "EVENT_NOT_PULL_REQUEST", blockingPaths: [] };
+    return { runHeavyLanes: true, runContracts: true, runOsvScan: true, reason: "EVENT_NOT_PULL_REQUEST", blockingPaths: [] };
   }
   if (changedPaths.length === 0) {
-    return { runHeavyLanes: true, reason: "EMPTY_DIFF", blockingPaths: [] };
+    return { runHeavyLanes: true, runContracts: true, runOsvScan: true, reason: "EMPTY_DIFF", blockingPaths: [] };
   }
   const blockingPaths = changedPaths.filter((changed) => !isSkipEligiblePath(changed));
+  const runContracts = changedPaths.some((changed) => !isContractsSkipEligiblePath(changed));
+  const runOsvScan = changedPaths.some((changed) => isOsvScanRequiredPath(changed));
   if (blockingPaths.length > 0) {
-    return { runHeavyLanes: true, reason: "RUN_REQUIRED_PATH", blockingPaths };
+    return { runHeavyLanes: true, runContracts: true, runOsvScan, reason: "RUN_REQUIRED_PATH", blockingPaths };
   }
-  return { runHeavyLanes: false, reason: "SKIP_ELIGIBLE_PATHS_ONLY", blockingPaths: [] };
+  return { runHeavyLanes: false, runContracts, runOsvScan, reason: "SKIP_ELIGIBLE_PATHS_ONLY", blockingPaths: [] };
 }
 
 class UsageError extends Error {}
@@ -118,7 +146,10 @@ export function runCli(argv, environment = process.env) {
   const changedPaths = options.event === "pull_request" ? changedPathsBetween(options.baseSha, options.testedSha) : [];
   const decision = decideScope({ event: options.event, changedPaths });
   appendFileSync(summaryPath, renderSummary(decision, changedPaths));
-  appendFileSync(outputPath, `run-heavy-lanes=${decision.runHeavyLanes}\nreason=${decision.reason}\n`);
+  appendFileSync(
+    outputPath,
+    `run-heavy-lanes=${decision.runHeavyLanes}\nrun-contracts=${decision.runContracts}\nrun-osv-scan=${decision.runOsvScan}\nreason=${decision.reason}\n`,
+  );
   return decision;
 }
 

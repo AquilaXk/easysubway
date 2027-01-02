@@ -9,8 +9,6 @@ on:
       - synchronize
       - reopened
     paths:
-      - "backend/**"
-      - "apps/mobile/**"
       - "tools/**"
       - "!tools/datapack/sources/**"
       - "!tools/datapack/release/**"
@@ -23,8 +21,6 @@ on:
     branches:
       - main
     paths:
-      - "backend/**"
-      - "apps/mobile/**"
       - "tools/**"
       - "!tools/datapack/sources/**"
       - "!tools/datapack/release/**"
@@ -70,32 +66,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Java
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
-        with:
-          distribution: temurin
-          java-version: "21.0.13.1+2"
-          cache: gradle
-          cache-jdk: "true"
-
       - name: Set up Node.js
         uses: ./.github/actions/setup-node-pinned
-
-      - name: Build backend classes and coverage reports
-        working-directory: backend
-        env:
-          EASYSUBWAY_CONTRACTS_BUNDLE: ${{ github.workspace }}/contracts/bundles/backend-contracts-v1.0.0.json
-        run: ./gradlew check jacocoTestReport spotbugsMain --no-daemon
-
-      - name: Upload SpotBugs reports
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: spotbugs-reports
-          path: |
-            backend/build/reports/spotbugs/
-          if-no-files-found: warn
-          retention-days: 14
 
       - name: SonarCloud scan
         uses: SonarSource/sonarqube-scan-action@713881670b6b3676cda39549040e2d88c70d582e

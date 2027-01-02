@@ -27,9 +27,11 @@ const OFF_OUTPUTS = Object.freeze({
   realtime: "false",
   release: "false",
   contracts: "false",
+  admin_qa: "false",
+  release_gates: "false",
 });
-const DOCS_OUTPUTS = Object.freeze({ ...OFF_OUTPUTS, docs_only: "true" });
-const PLATFORM_OUTPUTS = Object.freeze({ ...OFF_OUTPUTS, repository: "true" });
+const DOCS_OUTPUTS = Object.freeze({ ...OFF_OUTPUTS, docs_only: "true", release_gates: "true" });
+const PLATFORM_OUTPUTS = Object.freeze({ ...OFF_OUTPUTS, repository: "true", release_gates: "true" });
 
 function classify(paths) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "changed-paths-"));
@@ -243,14 +245,46 @@ test("문서 분류는 계약 테스트와 정책 검사를 실행하고 무거�
   }
 });
 
-test("tools/platform 분류는 저장소 계약 검사와 Platform CI 계약 테스트를 실행한다", () => {
+test("tools/platform 분류는 저장소 계약 검사와 Platform CI 계약 테스트를 실행하고 Admin QA Gates는 건너뛴다", () => {
   const jobs = PATH_CLASSIFIED_CI_JOBS.filter((jobId) => jobRuns(ciWorkflow, jobId, PLATFORM_OUTPUTS, "push"));
   assert.deepEqual(jobs, [
     "changes",
     "release-gate-consistency",
-    "admin-qa-gates",
     "repository-contracts",
   ]);
+
+  // 순수 데이터팩 원천·릴리스 메타데이터 봇 push는 release-gate-consistency와 admin-qa-gates를 건너뛴다.
+  const datapackSnapshotOutputs = classify([
+    "tools/datapack/sources/seoul-metro-accessibility-20270101T000000000Z.json",
+    "tools/datapack/release/source-snapshots.json",
+  ]);
+  assert.equal(datapackSnapshotOutputs.admin_qa, "false");
+  assert.equal(datapackSnapshotOutputs.release_gates, "false");
+  assert.deepEqual(
+    PATH_CLASSIFIED_CI_JOBS.filter((jobId) => jobRuns(ciWorkflow, jobId, datapackSnapshotOutputs, "push")),
+    ["changes", "repository-contracts"],
+  );
+
+  // backend 또는 tools/qa 변경은 Admin QA Gates와 Release Gate Consistency를 모두 실행한다.
+  for (const adminPath of ["backend/src/main/resources/templates/admin/dashboard.html", "tools/qa/admin-accessibility-qa.mjs"]) {
+    const outputs = classify([adminPath]);
+    assert.equal(outputs.admin_qa, "true", adminPath);
+    assert.equal(outputs.release_gates, "true", adminPath);
+    assert.equal(jobRuns(ciWorkflow, "admin-qa-gates", outputs, "pull_request"), true, adminPath);
+    assert.equal(jobRuns(ciWorkflow, "release-gate-consistency", outputs, "pull_request"), true, adminPath);
+  }
+
+  // tools/qa/*.test.mjs는 Admin QA Gates에서 npm ci 이전에 1회 실행되고 Repository CI에서 중복 실행하지 않는다.
+  const adminQaJob = jobBlock(ciWorkflow, "admin-qa-gates");
+  assert.ok(
+    adminQaJob.indexOf("Admin QA Gates / Run static QA gates") < adminQaJob.indexOf("Admin QA Gates / Install pinned QA tools"),
+    "static QA gates must run before npm ci",
+  );
+  assert.equal(
+    step(jobBlock(ciWorkflow, "repository-contracts"), "Repository CI / Run contract tests").includes("tools/qa/*.test.mjs"),
+    false,
+    "repository-contracts must not duplicate tools/qa/*.test.mjs",
+  );
   assert.deepEqual(activeSteps(ciWorkflow, "repository-contracts", PLATFORM_OUTPUTS, "push"), [
     "Repository CI / Checkout repository",
     "Repository CI / Set up Node.js",

@@ -34,7 +34,8 @@ concurrency:
 jobs:
   dependency-vulnerability-scan:
     name: Dependency Vulnerability Scan / osv-scan
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}
+    needs: scope
+    if: ${{ (github.event_name == 'pull_request' && needs.scope.outputs.osv == 'true') || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -279,6 +280,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.classify.outputs.heavy }}
+      contracts: ${{ steps.classify.outputs.contracts }}
+      osv: ${{ steps.classify.outputs.osv }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -303,7 +306,7 @@ jobs:
           set -euo pipefail
           umask 077
           if [[ "${SCOPE_EVENT}" != "pull_request" ]]; then
-            printf 'heavy=true\n' >> "$GITHUB_OUTPUT"
+            printf 'heavy=true\ncontracts=true\nosv=true\n' >> "$GITHUB_OUTPUT"
             printf '## Backend CI scope\n\n- heavy: true — %s always runs the full Backend CI\n' "${SCOPE_EVENT}" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -314,7 +317,7 @@ jobs:
           fi
           source=tools/ci/backend-ci-scope.mjs
           if [[ -z "$(git ls-tree "${base}" -- "${source}")" ]]; then
-            printf 'heavy=true\n' >> "$GITHUB_OUTPUT"
+            printf 'heavy=true\ncontracts=true\nosv=true\n' >> "$GITHUB_OUTPUT"
             printf '## Backend CI scope\n\n- heavy: true — trusted classifier is absent in the base commit\n' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -327,9 +330,15 @@ jobs:
           git archive "${base}" "${source}" tools/lib/is-main-module.mjs | tar -x -C "${trusted}"
           decision="${trusted}/decision"
           node "${trusted}/${source}" classify --event pull_request --output "${decision}" --summary "$GITHUB_STEP_SUMMARY"
-          if [[ ! -f "${decision}" ]] || ! grep -Eqx 'heavy=(true|false)' "${decision}" || [[ "$(wc -l < "${decision}")" -ne 1 ]]; then
+          if [[ ! -f "${decision}" ]] || ! grep -Eqx 'heavy=(true|false)' "${decision}"; then
             echo "trusted classifier produced no decision" >&2
             exit 1
+          fi
+          if ! grep -Eqx 'contracts=(true|false)' "${decision}"; then
+            printf 'contracts=true\n' >> "${decision}"
+          fi
+          if ! grep -Eqx 'osv=(true|false)' "${decision}"; then
+            printf 'osv=true\n' >> "${decision}"
           fi
           cat "${decision}" >> "$GITHUB_OUTPUT"
 
@@ -337,6 +346,8 @@ jobs:
     name: Backend CI contracts
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: scope
+    if: needs.scope.outputs.contracts == 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

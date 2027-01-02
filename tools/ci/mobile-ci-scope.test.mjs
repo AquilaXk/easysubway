@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import {
   HEAVY_LANES,
   decideScope,
+  isContractsSkipEligiblePath,
+  isOsvScanRequiredPath,
   isSkipEligiblePath,
 } from "./mobile-ci-scope.mjs";
 
@@ -90,9 +92,43 @@ test("pull_request에서 skip 가능 경로만 바뀌면 무거운 lane을 건�
   });
   assert.deepEqual(decision, {
     runHeavyLanes: false,
+    runContracts: true,
+    runOsvScan: false,
     reason: "SKIP_ELIGIBLE_PATHS_ONLY",
     blockingPaths: [],
   });
+
+  // 순수 백엔드/인프라/데이터팩 경로만 바뀐 PR은 mobile-contracts와 OSV 스캔까지 건너뛴다.
+  const backendOnly = decideScope({
+    event: "pull_request",
+    changedPaths: ["backend/src/main/java/com/easysubway/App.java", "infra/homeserver/k3s/20-backend.yaml"],
+  });
+  assert.deepEqual(backendOnly, {
+    runHeavyLanes: false,
+    runContracts: false,
+    runOsvScan: false,
+    reason: "SKIP_ELIGIBLE_PATHS_ONLY",
+    blockingPaths: [],
+  });
+});
+
+test("모바일 계약·OSV 스캔 범위는 관련 경로와 비정규 경로를 fail-closed로 포함한다", () => {
+  assert.equal(isContractsSkipEligiblePath("backend/src/main/java/App.java"), true);
+  assert.equal(isContractsSkipEligiblePath("tools/datapack/build-datapack.mjs"), true);
+  assert.equal(isContractsSkipEligiblePath("README.md"), false);
+  assert.equal(isContractsSkipEligiblePath(".github/workflows/mobile-ci.yml"), false);
+  assert.equal(isContractsSkipEligiblePath("tools/ci/mobile-ci-scope.test.mjs"), false);
+  assert.equal(isContractsSkipEligiblePath("apps/mobile/lib/main.dart"), false);
+
+  assert.equal(isOsvScanRequiredPath("apps/mobile/pubspec.lock"), true);
+  assert.equal(isOsvScanRequiredPath("apps/mobile/android/app/gradle.lockfile"), true);
+  assert.equal(isOsvScanRequiredPath("apps/mobile/android/app/osv-scanner.toml"), true);
+  assert.equal(isOsvScanRequiredPath(".github/workflows/mobile-ci.yml"), true);
+  assert.equal(isOsvScanRequiredPath(".github/actions/setup-node-pinned/action.yml"), true);
+  assert.equal(isOsvScanRequiredPath(""), true);
+  assert.equal(isOsvScanRequiredPath("../escape"), true);
+  assert.equal(isOsvScanRequiredPath("backend/src/main/java/App.java"), false);
+  assert.equal(isOsvScanRequiredPath("apps/mobile/lib/main.dart"), false);
 });
 
 test("실행 필요 경로가 하나라도 섞이면 전체 실행이다", () => {
@@ -107,10 +143,12 @@ test("실행 필요 경로가 하나라도 섞이면 전체 실행이다", () =>
 test("main push·dispatch·빈 diff는 항상 전체 실행이다", () => {
   for (const event of ["push", "workflow_dispatch", "merge_group", "pull_request_target", ""]) {
     const decision = decideScope({ event, changedPaths: ["README.md"] });
-    assert.deepEqual(decision, { runHeavyLanes: true, reason: "EVENT_NOT_PULL_REQUEST", blockingPaths: [] }, event);
+    assert.deepEqual(decision, { runHeavyLanes: true, runContracts: true, runOsvScan: true, reason: "EVENT_NOT_PULL_REQUEST", blockingPaths: [] }, event);
   }
   assert.deepEqual(decideScope({ event: "pull_request", changedPaths: [] }), {
     runHeavyLanes: true,
+    runContracts: true,
+    runOsvScan: true,
     reason: "EMPTY_DIFF",
     blockingPaths: [],
   });
@@ -175,7 +213,7 @@ test("CLI는 base와 tested tree diff로 판정하고 출력·요약에 건너�
     const docsOnly = commitChange(root, "README.ko.md", "문서\n");
     const skipped = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", docsOnly]);
     assert.equal(skipped.status, 0, skipped.stderr);
-    assert.equal(skipped.output, "run-heavy-lanes=false\nreason=SKIP_ELIGIBLE_PATHS_ONLY\n");
+    assert.equal(skipped.output, "run-heavy-lanes=false\nrun-contracts=true\nrun-osv-scan=false\nreason=SKIP_ELIGIBLE_PATHS_ONLY\n");
     assert.match(skipped.summary, /README\.ko\.md/u);
     for (const lane of HEAVY_LANES) {
       assert.match(skipped.summary, new RegExp(`${lane} — 건너뜀`, "u"));
@@ -184,13 +222,13 @@ test("CLI는 base와 tested tree diff로 판정하고 출력·요약에 건너�
     const appChange = commitChange(root, "apps/mobile/lib/main.dart", "void main() { print(1); }\n");
     const full = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", appChange]);
     assert.equal(full.status, 0, full.stderr);
-    assert.equal(full.output, "run-heavy-lanes=true\nreason=RUN_REQUIRED_PATH\n");
+    assert.equal(full.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=false\nreason=RUN_REQUIRED_PATH\n");
     assert.match(full.summary, /apps\/mobile\/lib\/main\.dart/u);
     assert.doesNotMatch(full.summary, /건너뜀/u);
 
     const unchanged = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", base]);
     assert.equal(unchanged.status, 0, unchanged.stderr);
-    assert.equal(unchanged.output, "run-heavy-lanes=true\nreason=EMPTY_DIFF\n");
+    assert.equal(unchanged.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=EMPTY_DIFF\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -204,7 +242,7 @@ test("CLI는 rename을 양쪽 경로로 보고 실행 필요 경로를 놓치지
     const renamed = git(root, ["rev-parse", "HEAD"]);
     const result = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", renamed]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, "run-heavy-lanes=true\nreason=RUN_REQUIRED_PATH\n");
+    assert.equal(result.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=false\nreason=RUN_REQUIRED_PATH\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

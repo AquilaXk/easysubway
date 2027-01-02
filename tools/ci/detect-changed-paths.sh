@@ -16,11 +16,24 @@ route_map=false
 realtime=false
 release=false
 contracts=false
+admin_qa=false
+release_gates=false
 saw_file=false
 
 is_docs_file() {
   case "$1" in
     README.md|README.ko.md|SECURITY.md|THIRD_PARTY_NOTICES.md|LICENSE|LICENSE.*)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+is_pure_datapack_snapshot_file() {
+  case "$1" in
+    tools/datapack/sources/*|tools/datapack/release/*)
       return 0
       ;;
     *)
@@ -35,6 +48,9 @@ while IFS= read -r file; do
 
   if ! is_docs_file "${file}"; then
     docs_only=false
+  fi
+  if ! is_pure_datapack_snapshot_file "${file}"; then
+    release_gates=true
   fi
 
   case "${file}" in
@@ -153,6 +169,10 @@ while IFS= read -r file; do
     backend/**)
       backend=true
       deploy=true
+      admin_qa=true
+      ;;
+    tools/qa/**|.nvmrc)
+      admin_qa=true
       ;;
   esac
 
@@ -189,6 +209,8 @@ if [[ "${saw_file}" == "false" ]]; then
   realtime=true
   release=true
   contracts=true
+  admin_qa=true
+  release_gates=true
   docs_only=false
 fi
 
@@ -203,6 +225,8 @@ if [[ "${ci}" == "true" ]]; then
   realtime=true
   release=true
   contracts=true
+  admin_qa=true
+  release_gates=true
   docs_only=false
 fi
 
@@ -244,6 +268,8 @@ route_map=${route_map}
 realtime=${realtime}
 release=${release}
 contracts=${contracts}
+admin_qa=${admin_qa}
+release_gates=${release_gates}
 EOF
 }
 
@@ -272,6 +298,8 @@ write_summary() {
     echo "- realtime: ${realtime}"
     echo "- release: ${release}"
     echo "- contracts: ${contracts}"
+    echo "- admin_qa: ${admin_qa}"
+    echo "- release_gates: ${release_gates}"
   } >> "${GITHUB_STEP_SUMMARY}"
 }
 
