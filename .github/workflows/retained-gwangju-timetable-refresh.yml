@@ -28,19 +28,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pinned
       - name: Read scheduled automation health state
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          health_root="${RUNNER_TEMP}/scheduled-automation-health"
-          mkdir -p "${health_root}"
-          echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json" >> "${GITHUB_ENV}"
-          echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json" >> "${GITHUB_ENV}"
-          node tools/ci/scheduled-automation-health.mjs read --workflow retained-gwangju-timetable-refresh.yml --output "${health_root}/previous.json"
+        uses: ./.github/actions/scheduled-automation-health-read
+        with:
+          workflow: retained-gwangju-timetable-refresh.yml
+          github-token: ${{ github.token }}
       - name: Record source fetch attempts for the job summary
-        run: |
-          : > "${RUNNER_TEMP}/source-fetch-telemetry.jsonl"
-          echo "SOURCE_FETCH_TELEMETRY_PATH=${RUNNER_TEMP}/source-fetch-telemetry.jsonl" >> "${GITHUB_ENV}"
+        uses: ./.github/actions/source-fetch-telemetry-init
       - name: Read retained timetable due state
         id: decision
         run: |
@@ -150,48 +143,18 @@ jobs:
           [[ "$(git rev-parse origin/main)" == "${RETAINED_GWANGJU_MAIN_SHA}" ]] || { echo "retained timetable target main changed before push" >&2; exit 1; }
           node tools/datapack/verify-candidate-input-objects.mjs
           git push origin HEAD:main
-      - name: Record scheduled automation health state
-        id: health
+      - name: Finalize scheduled automation health state
         if: ${{ always() }}
-        env:
-          JOB_STATUS: ${{ job.status }}
-          DECISION_STATE: ${{ steps.decision.outputs.state }}
-          DEGRADATION_STATE: ${{ steps.holiday.outputs.degradation_state }}
-          DEGRADATION_REASON: ${{ steps.holiday.outputs.degradation_reason }}
-        run: |
-          set -euo pipefail
-          state="${DEGRADATION_STATE:-${DECISION_STATE}}"
-          node tools/ci/scheduled-automation-health.mjs record \
-            --workflow retained-gwangju-timetable-refresh.yml \
-            --previous "${SCHEDULED_AUTOMATION_HEALTH_PREVIOUS}" \
-            --job-status "${JOB_STATUS}" \
-            --decision-state "${state}" \
-            --degradation-reason "${DEGRADATION_REASON:-}" \
-            --state-output "${SCHEDULED_AUTOMATION_HEALTH_STATE}" \
-            --github-output "${GITHUB_OUTPUT}"
-      - name: Notify on scheduled automation state transition
-        if: ${{ steps.health.outputs.notify == 'true' }}
-        env:
-          HEALTH_STATE: ${{ steps.health.outputs.state }}
-          HEALTH_REASON: ${{ steps.health.outputs.reason }}
-        run: |
-          echo "::warning title=Scheduled automation degraded::retained-gwangju-timetable-refresh.yml is ${HEALTH_STATE}: ${HEALTH_REASON}"
-          # shellcheck disable=SC2016 # Markdown backticks in the summary format are literal text.
-          printf '### Scheduled automation health transition\n\n- workflow: `retained-gwangju-timetable-refresh.yml`\n- state: `%s`\n- reason: `%s`\n' "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
-      - name: Upload scheduled automation health state
-        if: ${{ always() && steps.health.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/scheduled-automation-health-finalize
         with:
-          name: scheduled-automation-state-${{ github.run_id }}
-          path: ${{ runner.temp }}/scheduled-automation-health/state.json
-          if-no-files-found: error
-          retention-days: 30
+          workflow: retained-gwangju-timetable-refresh.yml
+          job-status: ${{ job.status }}
+          decision-state: ${{ steps.decision.outputs.state }}
+          degradation-state: ${{ steps.holiday.outputs.degradation_state }}
+          degradation-reason: ${{ steps.holiday.outputs.degradation_reason }}
       - name: Summarize source fetch attempts
         if: ${{ always() }}
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          node tools/ci/summarize-source-fetch-telemetry.mjs --input "${SOURCE_FETCH_TELEMETRY_PATH:-}" >> "${GITHUB_STEP_SUMMARY}"
+        uses: ./.github/actions/source-fetch-telemetry-finalize
       - name: Report refresh failure summary
         if: ${{ failure() }}
         env:

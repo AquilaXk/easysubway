@@ -1,0 +1,83 @@
+name: Finalize scheduled automation health state
+description: Records scheduled automation health state, emits degradation transition notices, and uploads the state artifact.
+
+inputs:
+  workflow:
+    description: Workflow filename (for example nationwide-candidate-refresh.yml).
+    required: true
+  job-status:
+    description: Current GitHub Actions job.status value.
+    required: true
+  decision-state:
+    description: Optional workflow decision state output.
+    required: false
+    default: ""
+  degradation-state:
+    description: Optional degradation state override.
+    required: false
+    default: ""
+  degradation-reason:
+    description: Optional degradation reason string.
+    required: false
+    default: ""
+  providers-path:
+    description: Optional path to providers state JSON (used by source-reverification).
+    required: false
+    default: ""
+  result-path:
+    description: Optional path to workflow result JSON (used by source-reverification).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Record scheduled automation health state
+      id: health
+      shell: bash
+      env:
+        WORKFLOW_NAME: ${{ inputs.workflow }}
+        JOB_STATUS: ${{ inputs.job-status }}
+        DECISION_STATE: ${{ inputs.decision-state }}
+        DEGRADATION_STATE: ${{ inputs.degradation-state }}
+        DEGRADATION_REASON: ${{ inputs.degradation-reason }}
+        PROVIDERS_PATH: ${{ inputs.providers-path }}
+        RESULT_PATH: ${{ inputs.result-path }}
+      run: |
+        set -euo pipefail
+        args=(
+          tools/ci/scheduled-automation-health.mjs record
+          --workflow "${WORKFLOW_NAME}"
+          --previous "${SCHEDULED_AUTOMATION_HEALTH_PREVIOUS}"
+          --job-status "${JOB_STATUS}"
+          --state-output "${SCHEDULED_AUTOMATION_HEALTH_STATE}"
+          --github-output "${GITHUB_OUTPUT}"
+        )
+        if [[ -n "${PROVIDERS_PATH}" ]]; then
+          args+=(--providers "${PROVIDERS_PATH}" --result "${RESULT_PATH}")
+        else
+          state="${DEGRADATION_STATE:-${DECISION_STATE}}"
+          args+=(--decision-state "${state}" --degradation-reason "${DEGRADATION_REASON}")
+        fi
+        node "${args[@]}"
+
+    - name: Notify on scheduled automation state transition
+      if: ${{ steps.health.outputs.notify == 'true' }}
+      shell: bash
+      env:
+        WORKFLOW_NAME: ${{ inputs.workflow }}
+        HEALTH_STATE: ${{ steps.health.outputs.state }}
+        HEALTH_REASON: ${{ steps.health.outputs.reason }}
+      run: |
+        echo "::warning title=Scheduled automation degraded::${WORKFLOW_NAME} is ${HEALTH_STATE}: ${HEALTH_REASON}"
+        # shellcheck disable=SC2016 # Markdown backticks in the summary format are literal text.
+        printf '### Scheduled automation health transition\n\n- workflow: `%s`\n- state: `%s`\n- reason: `%s`\n' "${WORKFLOW_NAME}" "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
+
+    - name: Upload scheduled automation health state
+      if: ${{ always() && steps.health.outcome == 'success' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: scheduled-automation-state-${{ github.run_id }}
+        path: ${{ runner.temp }}/scheduled-automation-health/state.json
+        if-no-files-found: error
+        retention-days: 30

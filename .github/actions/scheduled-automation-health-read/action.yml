@@ -1,0 +1,37 @@
+name: Read scheduled automation health state
+description: Prepares scheduled-automation-health paths and reads the previous run health artifact for a data/source workflow.
+
+inputs:
+  workflow:
+    description: Workflow filename (for example nationwide-candidate-refresh.yml).
+    required: true
+  github-token:
+    description: GitHub token with actions:read permission to inspect prior health artifacts.
+    required: true
+  export-reverification-state:
+    description: Set to "true" to also export REVERIFICATION_STATE_INPUT and REVERIFICATION_STATE_OUTPUT.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Read scheduled automation health state
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        WORKFLOW_NAME: ${{ inputs.workflow }}
+        EXPORT_REVERIFICATION_STATE: ${{ inputs.export-reverification-state }}
+      run: |
+        set -euo pipefail
+        health_root="${RUNNER_TEMP}/scheduled-automation-health"
+        mkdir -p "${health_root}"
+        {
+          echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json"
+          echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json"
+          if [[ "${EXPORT_REVERIFICATION_STATE}" == "true" ]]; then
+            echo "REVERIFICATION_STATE_INPUT=${health_root}/previous.json"
+            echo "REVERIFICATION_STATE_OUTPUT=${health_root}/providers.json"
+          fi
+        } >> "${GITHUB_ENV}"
+        node tools/ci/scheduled-automation-health.mjs read --workflow "${WORKFLOW_NAME}" --output "${health_root}/previous.json"

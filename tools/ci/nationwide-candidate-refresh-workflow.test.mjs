@@ -204,12 +204,12 @@ test("등록 대기로 후보를 만들지 않는 실행은 이유를 notice로 
 test("ITX 만료는 기지 격하로 건너뛰고 상태 전이 알림만 1회 남긴다", () => {
   const note = step("Note candidate refresh degraded by expired ITX topology source");
   assert.equal(ifCondition(note), "${{ steps.decision.outputs.state == 'DEGRADED_ITX_TOPOLOGY_EXPIRED' }}");
-  const record = step("Record scheduled automation health state");
-  assert.equal(ifCondition(record), "${{ always() }}");
-  assert.match(record.run, /--decision-state "\$\{DECISION_STATE\}"/u);
-  const alert = step("Notify on scheduled automation state transition");
-  assert.equal(ifCondition(alert), "${{ steps.health.outputs.notify == 'true' }}");
-  assert.match(alert.run, /::warning title=Scheduled automation degraded::/u);
-  assert.equal(step("Upload scheduled automation health state").with.name, "scheduled-automation-state-${{ github.run_id }}");
-  assert.ok(steps().indexOf(step("Record scheduled automation health state")) < steps().indexOf(step("Report refresh failure summary")));
+  const finalize = step("Finalize scheduled automation health state");
+  assert.equal(ifCondition(finalize), "${{ always() }}");
+  assert.equal(finalize.uses, "./.github/actions/scheduled-automation-health-finalize");
+  assert.equal(finalize.with.workflow, "nationwide-candidate-refresh.yml");
+  assert.equal(finalize.with["job-status"], "${{ job.status }}");
+  assert.equal(finalize.with["decision-state"], "${{ steps.decision.outputs.state }}");
+  assert.equal(finalize.with["degradation-reason"], "${{ steps.decision.outputs.degradation_reason }}");
+  assert.ok(steps().indexOf(finalize) < steps().indexOf(step("Report refresh failure summary")));
 });

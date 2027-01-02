@@ -173,13 +173,11 @@ test("실패한 recipe는 main push 뒤에 보고하고(always) job을 실패시
 
 test("계측 파일 경로는 수집 전에 정하고 요약 step은 always()·continue-on-error로 마지막 보고 step 앞에서 돈다", () => {
   const record = step("Record source fetch attempts for the job summary");
-  assert.match(record.run, /SOURCE_FETCH_TELEMETRY_PATH=\$\{RUNNER_TEMP\}\/source-fetch-telemetry\.jsonl" >> "\$\{GITHUB_ENV\}"/u);
+  assert.equal(record.uses, "./.github/actions/source-fetch-telemetry-init");
   before(record.name, "Decide which P7D sources are due");
-  const summary = step("Summarize source fetch attempts");
+  const summary = step("Summarize source fetch attempts and upload provider call evidence");
   assert.equal(ifCondition(summary), "${{ always() }}");
-  assert.equal(summary.continueOnError, true);
-  assert.match(summary.run, /node tools\/ci\/summarize-source-fetch-telemetry\.mjs --input "\$\{SOURCE_FETCH_TELEMETRY_PATH:-\}" >> "\$\{GITHUB_STEP_SUMMARY\}"/u);
-  assert.equal(steps().filter(({ continueOnError }) => continueOnError).length, 1, "요약 step만 continue-on-error다");
+  assert.equal(summary.uses, "./.github/actions/source-fetch-telemetry-finalize");
   before("Reverify due P7D sources", summary.name);
   before(summary.name, "Report refresh failure summary");
 });
@@ -317,18 +315,16 @@ test("판정 전에 같은 날 앞선 run의 공급자 호출 기록을 읽고 �
 
 test("시도별 계측 파일은 판정 전에 빈 파일로 만들고, 모든 run이 실패·취소에도 그 파일을 run id 이름의 artifact로 2일 보관한다", () => {
   const record = step("Record source fetch attempts for the job summary");
-  assert.match(record.run, /: > "\$\{RUNNER_TEMP\}\/source-fetch-telemetry\.jsonl"/u);
-  const upload = step("Upload provider call evidence");
-  assert.equal(ifCondition(upload), "${{ always() }}");
-  assert.match(upload.uses, /^actions\/upload-artifact@[0-9a-f]{40}$/u);
-  assert.deepEqual(upload.with, {
-    name: `${SOURCE_REVERIFICATION_CALL_EVIDENCE.artifactPrefix}-\${{ github.run_id }}`,
-    path: `\${{ runner.temp }}/${SOURCE_REVERIFICATION_CALL_EVIDENCE.file}`,
-    "if-no-files-found": "error",
+  assert.equal(record.uses, "./.github/actions/source-fetch-telemetry-init");
+  const finalize = step("Summarize source fetch attempts and upload provider call evidence");
+  assert.equal(ifCondition(finalize), "${{ always() }}");
+  assert.equal(finalize.uses, "./.github/actions/source-fetch-telemetry-finalize");
+  assert.deepEqual(finalize.with, {
+    "upload-artifact-name": `${SOURCE_REVERIFICATION_CALL_EVIDENCE.artifactPrefix}-\${{ github.run_id }}`,
     "retention-days": "2",
   });
-  before("Reverify due P7D sources", upload.name);
-  before(upload.name, "Report refresh failure summary");
+  before("Reverify due P7D sources", finalize.name);
+  before(finalize.name, "Report refresh failure summary");
 });
 
 test("호출 기록이 읽는 job·step 이름은 이 workflow의 실제 이름이다", () => {
@@ -384,17 +380,16 @@ test("수집 전 defer는 push·요약 알림·재생 업로드를 열지 않고
 
 test("기지 격하와 상태 전이 알림은 상태를 artifact로 남기고 전이 때만 warning을 낸다", () => {
   const read = step("Read scheduled automation health state");
-  assert.match(read.run, /scheduled-automation-health\.mjs read --workflow source-reverification\.yml/u);
-  const record = step("Record scheduled automation health state");
-  assert.equal(ifCondition(record), "${{ always() }}");
-  assert.equal(record.id, "health");
-  assert.match(record.run, /--result "\$\{REVERIFICATION_RESULT:-\}"/u);
-  const alert = step("Notify on scheduled automation state transition");
-  assert.equal(ifCondition(alert), "${{ steps.health.outputs.notify == 'true' }}");
-  assert.match(alert.run, /::warning title=Scheduled automation degraded::/u);
-  const upload = step("Upload scheduled automation health state");
-  assert.equal(ifCondition(upload), "${{ always() && steps.health.outcome == 'success' }}");
-  assert.equal(upload.with.name, "scheduled-automation-state-${{ github.run_id }}");
+  assert.equal(read.uses, "./.github/actions/scheduled-automation-health-read");
+  assert.equal(read.with.workflow, "source-reverification.yml");
+  assert.equal(read.with["export-reverification-state"], "true");
+  const finalize = step("Finalize scheduled automation health state");
+  assert.equal(ifCondition(finalize), "${{ always() }}");
+  assert.equal(finalize.uses, "./.github/actions/scheduled-automation-health-finalize");
+  assert.equal(finalize.with.workflow, "source-reverification.yml");
+  assert.equal(finalize.with["job-status"], "${{ job.status }}");
+  assert.equal(finalize.with["providers-path"], "${{ env.REVERIFICATION_STATE_OUTPUT }}");
+  assert.equal(finalize.with["result-path"], "${{ env.REVERIFICATION_RESULT }}");
   before("Read scheduled automation health state", "Decide which P7D sources are due");
-  before(record.name, "Report refresh failure summary");
+  before(finalize.name, "Report refresh failure summary");
 });

@@ -44,9 +44,7 @@ jobs:
           persist-credentials: false
 
       - name: Provider Approval Expiry / Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version-file: .nvmrc
+        uses: ./.github/actions/setup-node-pinned
 
       - name: Provider Approval Expiry / Check repository approvals
         id: check
@@ -96,9 +94,7 @@ jobs:
           persist-credentials: false
 
       - name: Data Pack Expiry Alert / Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version-file: .nvmrc
+        uses: ./.github/actions/setup-node-pinned
 
       - name: Data Pack Expiry Alert / Stage product contracts
         run: node tools/datapack/stage-contracts.mjs

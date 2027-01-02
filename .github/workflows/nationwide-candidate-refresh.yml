@@ -55,15 +55,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pinned
       - name: Read scheduled automation health state
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          health_root="${RUNNER_TEMP}/scheduled-automation-health"
-          mkdir -p "${health_root}"
-          echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json" >> "${GITHUB_ENV}"
-          echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json" >> "${GITHUB_ENV}"
-          node tools/ci/scheduled-automation-health.mjs read --workflow nationwide-candidate-refresh.yml --output "${health_root}/previous.json"
+        uses: ./.github/actions/scheduled-automation-health-read
+        with:
+          workflow: nationwide-candidate-refresh.yml
+          github-token: ${{ github.token }}
       - name: Fetch production manifest for expiry renewal
         id: production-manifest
         env:
@@ -282,40 +277,14 @@ jobs:
             "" \
             "${evidence_block}" >> "${GITHUB_STEP_SUMMARY}"
           echo "pushed=true" >> "${GITHUB_OUTPUT}"
-      - name: Record scheduled automation health state
-        id: health
+      - name: Finalize scheduled automation health state
         if: ${{ always() }}
-        env:
-          JOB_STATUS: ${{ job.status }}
-          DECISION_STATE: ${{ steps.decision.outputs.state }}
-          DEGRADATION_REASON: ${{ steps.decision.outputs.degradation_reason }}
-        run: |
-          set -euo pipefail
-          node tools/ci/scheduled-automation-health.mjs record \
-            --workflow nationwide-candidate-refresh.yml \
-            --previous "${SCHEDULED_AUTOMATION_HEALTH_PREVIOUS}" \
-            --job-status "${JOB_STATUS}" \
-            --decision-state "${DECISION_STATE}" \
-            --degradation-reason "${DEGRADATION_REASON}" \
-            --state-output "${SCHEDULED_AUTOMATION_HEALTH_STATE}" \
-            --github-output "${GITHUB_OUTPUT}"
-      - name: Notify on scheduled automation state transition
-        if: ${{ steps.health.outputs.notify == 'true' }}
-        env:
-          HEALTH_STATE: ${{ steps.health.outputs.state }}
-          HEALTH_REASON: ${{ steps.health.outputs.reason }}
-        run: |
-          echo "::warning title=Scheduled automation degraded::nationwide-candidate-refresh.yml is ${HEALTH_STATE}: ${HEALTH_REASON}"
-          # shellcheck disable=SC2016 # Markdown backticks in the summary format are literal text.
-          printf '### Scheduled automation health transition\n\n- workflow: `nationwide-candidate-refresh.yml`\n- state: `%s`\n- reason: `%s`\n' "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
-      - name: Upload scheduled automation health state
-        if: ${{ always() && steps.health.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/scheduled-automation-health-finalize
         with:
-          name: scheduled-automation-state-${{ github.run_id }}
-          path: ${{ runner.temp }}/scheduled-automation-health/state.json
-          if-no-files-found: error
-          retention-days: 30
+          workflow: nationwide-candidate-refresh.yml
+          job-status: ${{ job.status }}
+          decision-state: ${{ steps.decision.outputs.state }}
+          degradation-reason: ${{ steps.decision.outputs.degradation_reason }}
       - name: Report refresh failure summary
         if: ${{ failure() || cancelled() }}
         run: node tools/ci/report-refresh-failure.mjs --workflow nationwide-candidate-refresh.yml --repository "${GITHUB_REPOSITORY}" --run-id "${GITHUB_RUN_ID}"

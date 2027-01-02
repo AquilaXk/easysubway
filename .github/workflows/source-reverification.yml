@@ -50,25 +50,15 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pinned
       - name: Read scheduled automation health state
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          health_root="${RUNNER_TEMP}/scheduled-automation-health"
-          mkdir -p "${health_root}"
-          {
-            echo "SCHEDULED_AUTOMATION_HEALTH_PREVIOUS=${health_root}/previous.json"
-            echo "SCHEDULED_AUTOMATION_HEALTH_STATE=${health_root}/state.json"
-            echo "REVERIFICATION_STATE_INPUT=${health_root}/previous.json"
-            echo "REVERIFICATION_STATE_OUTPUT=${health_root}/providers.json"
-          } >> "${GITHUB_ENV}"
-          node tools/ci/scheduled-automation-health.mjs read --workflow source-reverification.yml --output "${health_root}/previous.json"
+        uses: ./.github/actions/scheduled-automation-health-read
+        with:
+          workflow: source-reverification.yml
+          github-token: ${{ github.token }}
+          export-reverification-state: "true"
       - name: Record source fetch attempts for the job summary
-        run: |
-          # 원천 수집기가 시도마다 JSON 한 줄(원천 id·호스트·결과·오류 코드·소요)을 이 파일에 덧붙인다. URL·serviceKey·헤더는 기록하지 않는다.
-          # 빈 파일로 먼저 만든다: 다음 run의 하루 호출 예산 판정은 이 파일이 없으면 요청 수를 증명할 수 없다고 본다.
-          : > "${RUNNER_TEMP}/source-fetch-telemetry.jsonl"
-          echo "SOURCE_FETCH_TELEMETRY_PATH=${RUNNER_TEMP}/source-fetch-telemetry.jsonl" >> "${GITHUB_ENV}"
+        # 원천 수집기가 시도마다 JSON 한 줄(원천 id·호스트·결과·오류 코드·소요)을 이 파일에 덧붙인다. URL·serviceKey·헤더는 기록하지 않는다.
+        # 빈 파일로 먼저 만든다: 다음 run의 하루 호출 예산 판정은 이 파일이 없으면 요청 수를 증명할 수 없다고 본다.
+        uses: ./.github/actions/source-fetch-telemetry-init
       - name: Decide which P7D sources are due
         id: decision
         env:
@@ -257,54 +247,21 @@ jobs:
         run: |
           echo "::error title=Source reverification::${BUDGET_BLOCKED} not collected today: ${BUDGET_BLOCKED_REASON}"
           exit 1
-      - name: Record scheduled automation health state
-        id: health
+      - name: Finalize scheduled automation health state
         if: ${{ always() }}
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          set -euo pipefail
-          node tools/ci/scheduled-automation-health.mjs record \
-            --workflow source-reverification.yml \
-            --previous "${SCHEDULED_AUTOMATION_HEALTH_PREVIOUS}" \
-            --providers "${REVERIFICATION_STATE_OUTPUT}" \
-            --result "${REVERIFICATION_RESULT:-}" \
-            --job-status "${JOB_STATUS}" \
-            --state-output "${SCHEDULED_AUTOMATION_HEALTH_STATE}" \
-            --github-output "${GITHUB_OUTPUT}"
-      - name: Notify on scheduled automation state transition
-        if: ${{ steps.health.outputs.notify == 'true' }}
-        env:
-          HEALTH_STATE: ${{ steps.health.outputs.state }}
-          HEALTH_REASON: ${{ steps.health.outputs.reason }}
-        run: |
-          echo "::warning title=Scheduled automation degraded::source-reverification.yml is ${HEALTH_STATE}: ${HEALTH_REASON}"
-          # shellcheck disable=SC2016 # Markdown backticks in the summary format are literal text.
-          printf '### Scheduled automation health transition\n\n- workflow: `source-reverification.yml`\n- state: `%s`\n- reason: `%s`\n' "${HEALTH_STATE}" "${HEALTH_REASON}" >> "${GITHUB_STEP_SUMMARY}"
-      - name: Upload scheduled automation health state
-        if: ${{ always() && steps.health.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/scheduled-automation-health-finalize
         with:
-          name: scheduled-automation-state-${{ github.run_id }}
-          path: ${{ runner.temp }}/scheduled-automation-health/state.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Summarize source fetch attempts
-        # 관측 표일 뿐이다. 이 step이 실패해도 job 결과를 바꾸지 않고, 수집 실패는 위 step들이 이미 드러낸다.
+          workflow: source-reverification.yml
+          job-status: ${{ job.status }}
+          providers-path: ${{ env.REVERIFICATION_STATE_OUTPUT }}
+          result-path: ${{ env.REVERIFICATION_RESULT }}
+      - name: Summarize source fetch attempts and upload provider call evidence
+        # 관측 표 및 다음 run 하루 호출 예산 판정용 증거. 실패·취소에도 올리고 KST 하루 창(최대 24시간)을 덮도록 2일 보관한다.
         if: ${{ always() }}
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          node tools/ci/summarize-source-fetch-telemetry.mjs --input "${SOURCE_FETCH_TELEMETRY_PATH:-}" >> "${GITHUB_STEP_SUMMARY}"
-      - name: Upload provider call evidence
-        # 다음 run의 하루 호출 예산 판정이 이 run이 원천별로 보낸 요청 수를 센다. 실패·취소에도 올리고, KST 하루 창(최대 24시간)을 덮도록 2일 보관한다.
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/source-fetch-telemetry-finalize
         with:
-          name: source-reverification-calls-${{ github.run_id }}
-          path: ${{ runner.temp }}/source-fetch-telemetry.jsonl
-          if-no-files-found: error
-          retention-days: 2
+          upload-artifact-name: source-reverification-calls-${{ github.run_id }}
+          retention-days: "2"
       - name: Report refresh failure summary
         if: ${{ failure() || cancelled() || steps.decision.outputs.overdue_recipes != '' }}
         env:

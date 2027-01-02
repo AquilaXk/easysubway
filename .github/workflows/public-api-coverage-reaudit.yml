@@ -42,9 +42,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pinned
       - name: Record source fetch attempts for the job summary
-        run: |
-          : > "${RUNNER_TEMP}/source-fetch-telemetry.jsonl"
-          echo "SOURCE_FETCH_TELEMETRY_PATH=${RUNNER_TEMP}/source-fetch-telemetry.jsonl" >> "${GITHUB_ENV}"
+        uses: ./.github/actions/source-fetch-telemetry-init
       - name: Check provider daily call budget before coverage reaudit
         id: budget
         env:
@@ -76,17 +74,9 @@ jobs:
           path: ${{ runner.temp }}/public-api-coverage-reaudit/${{ github.run_id }}/nationwide-public-api-coverage-resolutions.json
           if-no-files-found: error
           retention-days: 7
-      - name: Summarize source fetch attempts
+      - name: Summarize source fetch attempts and upload provider call evidence
         if: ${{ always() }}
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          node tools/ci/summarize-source-fetch-telemetry.mjs --input "${SOURCE_FETCH_TELEMETRY_PATH:-}" >> "${GITHUB_STEP_SUMMARY}"
-      - name: Upload provider call evidence
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/source-fetch-telemetry-finalize
         with:
-          name: public-api-coverage-reaudit-calls-${{ github.run_id }}
-          path: ${{ runner.temp }}/source-fetch-telemetry.jsonl
-          if-no-files-found: error
-          retention-days: 2
+          upload-artifact-name: public-api-coverage-reaudit-calls-${{ github.run_id }}
+          retention-days: "2"

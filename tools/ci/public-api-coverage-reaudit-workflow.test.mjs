@@ -50,7 +50,7 @@ test("최소 권한(permissions: {}, job에만 actions: read / contents: read)�
 
 test("공급자 호출 전에 provider-call-ledger와 provider-daily-call-budget으로 당일 잔여 호출 예산을 먼저 확인해 부족하면 fail-closed로 중단한다 (#3036 7-47)", () => {
   const record = step("Record source fetch attempts for the job summary");
-  assert.ok(record.run.includes(': > "${RUNNER_TEMP}/source-fetch-telemetry.jsonl"'));
+  assert.equal(record.uses, "./.github/actions/source-fetch-telemetry-init");
   const budget = step("Check provider daily call budget before coverage reaudit");
   assert.equal(budget.env.GITHUB_TOKEN, "${{ github.token }}");
   assert.equal(budget.env.LINE_IDS, "${{ inputs.line_ids }}");
@@ -79,15 +79,14 @@ test("시도별 계측 요약과 증거 artifact 업로드는 always()로 돌고
   assert.equal(PUBLIC_API_COVERAGE_REAUDIT_CALL_EVIDENCE.workflowFile, FILE);
   assert.equal(job.name, PUBLIC_API_COVERAGE_REAUDIT_CALL_EVIDENCE.jobName);
   assert.ok(names().includes(PUBLIC_API_COVERAGE_REAUDIT_CALL_EVIDENCE.collectorStepName));
-  const upload = step("Upload provider call evidence");
-  assert.equal(ifCondition(upload), "${{ always() }}");
-  assert.deepEqual(upload.with, {
-    name: `${PUBLIC_API_COVERAGE_REAUDIT_CALL_EVIDENCE.artifactPrefix}-\${{ github.run_id }}`,
-    path: `\${{ runner.temp }}/${PUBLIC_API_COVERAGE_REAUDIT_CALL_EVIDENCE.file}`,
-    "if-no-files-found": "error",
+  const finalize = step("Summarize source fetch attempts and upload provider call evidence");
+  assert.equal(ifCondition(finalize), "${{ always() }}");
+  assert.equal(finalize.uses, "./.github/actions/source-fetch-telemetry-finalize");
+  assert.deepEqual(finalize.with, {
+    "upload-artifact-name": `${PUBLIC_API_COVERAGE_REAUDIT_CALL_EVIDENCE.artifactPrefix}-\${{ github.run_id }}`,
     "retention-days": "2",
   });
-  before("Reaudit official unsupported public API coverage", upload.name);
+  before("Reaudit official unsupported public API coverage", finalize.name);
 });
 
 test("모든 uses 액션은 40자 SHA로 고정하고 run 스크립트에 표현식을 직접 넣지 않는다 (#3036 7-47)", () => {

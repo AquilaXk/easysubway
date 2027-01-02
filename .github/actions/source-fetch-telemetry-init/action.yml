@@ -1,0 +1,12 @@
+name: Initialize source fetch telemetry
+description: Creates an empty source-fetch-telemetry JSONL log and exports SOURCE_FETCH_TELEMETRY_PATH for provider call tracking.
+
+runs:
+  using: composite
+  steps:
+    - name: Record source fetch attempts for the job summary
+      shell: bash
+      run: |
+        set -euo pipefail
+        : > "${RUNNER_TEMP}/source-fetch-telemetry.jsonl"
+        echo "SOURCE_FETCH_TELEMETRY_PATH=${RUNNER_TEMP}/source-fetch-telemetry.jsonl" >> "${GITHUB_ENV}"
