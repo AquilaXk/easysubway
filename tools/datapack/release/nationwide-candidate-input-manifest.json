@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20270102-seq259",
-  "candidateBuildSpecSha256": "f81f50f1734cfe17bec55a7c1f7d13b58bf2de0bea4e6be3eaf1e5546fbb28bb",
-  "preparationSha256": "e5354f15aab05f16378386d5453bb7db725e8090c030346456f80335f4a20e92",
-  "fanInSha256": "89c7042550abc340c2bc48404cdc682f42f5b17a7fa68c81834dbce3d7b6c144",
+  "candidateId": "nationwide-candidate-20270102-seq260",
+  "candidateBuildSpecSha256": "1d7871841fcbc1537275cd695699d3b3477a0db9c23c9953a3f12e997c06c775",
+  "preparationSha256": "8200fbc8331495c219b36fc44eb06ce264b5eb84dc8fe0296c566d5f399f9eaf",
+  "fanInSha256": "f6e451810e214bfcf8857f6e489a28044f3a15b145ca22566aae8e8f65db223b",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -49,12 +49,12 @@
     },
     {
       "path": "tools/datapack/release/current-busan-transfer-metrics.json",
-      "sha256": "07ca8500aa263600bce5bca92eff459e17b78678392174926538270f177862d0",
+      "sha256": "5ee0ce620b2269c7466119e4d69920b0599db9b746003f75c6dd8be93be63003",
       "byteSize": 6677
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "89c7042550abc340c2bc48404cdc682f42f5b17a7fa68c81834dbce3d7b6c144",
+      "sha256": "f6e451810e214bfcf8857f6e489a28044f3a15b145ca22566aae8e8f65db223b",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "c5bc3c7f94166b0a809b8d2d08a4611f1ce6d634c3c9530e5c5d1a1f37395d33",
-      "byteSize": 11159062
+      "sha256": "e18d9df2dbb0dd1991081f9f3a7977cc3a16b5d10374373252b95ba5e73627f1",
+      "byteSize": 12548741
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,23 +89,23 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "a3dd556e4fdaa9ea548a8aa01c87e40c7b1c434f86ba0a0b31041a59501c7b67",
-      "byteSize": 438384
+      "sha256": "908c1120c2baa0245b9f3f621db570e816044c5d8898f87c6eb0103e8b73909f",
+      "byteSize": 438996
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-accessibility-51c849766b5d7035b9ec36a4966764fba49d687ef6d02e85f471a68377891002-20270101.json",
-      "sha256": "7d0d637be03d26672dbfc27c53b443032d21ec70f8e3d61a011e6bc2741d3bdf",
-      "byteSize": 95584
+      "path": "tools/datapack/sources/busan-transportation-accessibility-a705a7558fe6e6fcb7a006a996aa27dfa5b5f595476e373e3763db48638bccdf-20270102.json",
+      "sha256": "63639a51c6def81fcc9d54cfb2a7eb04dbcc7286553d2400ca85768a11da7c67",
+      "byteSize": 91185
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-route-topology-1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5.json",
-      "sha256": "1238ade53976aea288acf7c15c4eca7f66142f004e16fce0cbc4414e854238b5",
-      "byteSize": 139318
+      "path": "tools/datapack/sources/busan-transportation-route-topology-5d0376d8c1a18fbc2047b7b357f1ac1140450861bf7fd105e2a4df95bd9f36aa.json",
+      "sha256": "5d0376d8c1a18fbc2047b7b357f1ac1140450861bf7fd105e2a4df95bd9f36aa",
+      "byteSize": 164665
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-timetable-20270101.json",
-      "sha256": "5b26f5bf681ccf859ec8a215825d8d1e8fb95b84510a82dcd5d6b64d2b97d960",
-      "byteSize": 39278111
+      "path": "tools/datapack/sources/busan-transportation-timetable-20270102.json",
+      "sha256": "07f4fea9307c4e34a4efe6f26e20f695b1bdb595ebee28fb232f2370ae107e92",
+      "byteSize": 37139876
     },
     {
       "path": "tools/datapack/sources/capital-route-topology-20260724.json",
@@ -148,13 +148,13 @@
       "byteSize": 35179
     },
     {
-      "path": "tools/datapack/sources/gwangju-transportation-accessibility-a6ba85dc8a87cb6e51a7a8ea4d5565fad0f5999693cfaec784df92c64bff4c6d-20261230.json",
-      "sha256": "36a8b0ded7e079222a5c4d0704f08d9ba4c0eafcb9d41b1798b5ac5616057e1a",
+      "path": "tools/datapack/sources/gwangju-transportation-accessibility-ad33175b387017fa846d36e32f2cef2efc12c3f6a13b98805e96ea8abea11a7a-20270102.json",
+      "sha256": "3ee1ae69bccebe536e30937d2d8141cbcad22325f4b0d3dfd539f92e39770512",
       "byteSize": 27544
     },
     {
-      "path": "tools/datapack/sources/gwangju-transportation-route-topology-56a74b7ac4a947a1d3f8f7c26a7381e145050a366b2b3b162a4362e7da0a8934.json",
-      "sha256": "56a74b7ac4a947a1d3f8f7c26a7381e145050a366b2b3b162a4362e7da0a8934",
+      "path": "tools/datapack/sources/gwangju-transportation-route-topology-4b637fec297157c976f51d70863253bd0222e529edad3b071444061ea75779c9.json",
+      "sha256": "4b637fec297157c976f51d70863253bd0222e529edad3b071444061ea75779c9",
       "byteSize": 94606
     },
     {
