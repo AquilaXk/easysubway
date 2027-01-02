@@ -168,9 +168,9 @@ esac
   assert.equal(invalid.calls.length, 0);
 });
 
-test("RC chain은 RC 성공 뒤 main이 움직였으면 후보 파일이 그대로일 때만 지금 main에서 다시 RC를 돌리도록 requeue한다", async () => {
+test("RC chain은 RC 성공 뒤 main이 비후보 경로로만 움직였으면 완료된 RC를 버리지 않고 그대로 handover(proceed=true)하고, 후보 파일이 바뀌었을 때만 중단한다", async () => {
   const yml = rcChain;
-  const step = stepBody(yml, "Requeue when main moved after the release candidate finished");
+  const step = stepBody(yml, "Check whether candidate files changed on main after the release candidate finished");
   assert.match(step, /if: \$\{\{ steps\.supersede\.outputs\.current == 'true' && vars\.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' \}\}/u);
   const script = runBlock(step);
   assert.doesNotMatch(script, /\$\{\{/u);
@@ -236,10 +236,11 @@ esac
     assert.equal(stable.output, "proceed=true\n");
     assert.equal(stable.calls.some((call) => call.startsWith("gh workflow run")), false);
 
-    const requeued = await run({ mainSha: unrelatedSha });
-    assert.equal(requeued.status, 0, requeued.stderr);
-    assert.equal(requeued.output, "proceed=false\n");
-    assert.ok(requeued.calls.includes("gh workflow run datapack-release-candidate-chain.yml --repo AquilaXk/easysubway-data --ref main"));
+    const unchangedCandidate = await run({ mainSha: unrelatedSha });
+    assert.equal(unchangedCandidate.status, 0, unchangedCandidate.stderr);
+    assert.equal(unchangedCandidate.output, "proceed=true\n");
+    assert.equal(unchangedCandidate.calls.some((call) => call.startsWith("gh workflow run")), false);
+    assert.match(unchangedCandidate.stdout, /completed RC run 7001 proceeds to handover/u);
 
     const rcFailed = await run({ mainSha: unrelatedSha, conclusion: "failure" });
     assert.equal(rcFailed.status, 0, rcFailed.stderr);

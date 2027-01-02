@@ -247,10 +247,10 @@ jobs:
           done
           echo "release-candidate run ${RC_RUN_ID} did not finish within 60 minutes" >&2
           exit 1
-      # RC가 성공한 뒤 main이 RC 커밋에서 움직였으면 체인 plan이 CHAIN_MAIN_MOVED로 실패한다.
-      # 후보 파일이 그대로면 지금 main에서 RC를 다시 돌리도록 candidate chain을 다시 dispatch하고,
-      # 후보 파일이 바뀌었으면 새 push의 run에 맡긴다. RC가 실패한 경우는 재시도하지 않고 handover가 실패로 드러낸다.
-      - name: Requeue when main moved after the release candidate finished
+      # RC가 성공한 뒤 main이 움직였더라도 후보 결속 파일이 그대로면 tools/ci/datapack-release-chain.mjs(planStage·publishStage)가
+      # candidateFilesUnchanged로 같은 RC artifact를 발행한다. 완료된 RC를 버리고 재실행하지 않고 그대로 체인으로 넘긴다(proceed=true).
+      # 후보 결속 파일이 바뀐 경우에만 새 push의 run에 맡긴다(proceed=false). RC가 실패한 경우는 handover가 실패로 드러낸다(proceed=true).
+      - name: Check whether candidate files changed on main after the release candidate finished
         id: main-moved
         if: ${{ steps.supersede.outputs.current == 'true' && vars.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' }}
         env:
@@ -279,18 +279,18 @@ jobs:
           set -e
           case "${diff_status}" in
             0)
-              echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} while RC ran; candidate files are unchanged, so the candidate chain is requeued on the new main."
-              gh workflow run datapack-release-candidate-chain.yml --repo "${GITHUB_REPOSITORY}" --ref main
+              echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} while RC ran; candidate files are unchanged, so completed RC run ${RC_RUN_ID} proceeds to handover."
+              echo "proceed=true" >> "${GITHUB_OUTPUT}"
               ;;
             1)
               echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} with newer candidate files; the newer push's run takes over."
+              echo "proceed=false" >> "${GITHUB_OUTPUT}"
               ;;
             *)
               echo "candidate main move check failed (git diff exit ${diff_status})" >&2
               exit "${diff_status}"
               ;;
           esac
-          echo "proceed=false" >> "${GITHUB_OUTPUT}"
       # 성공한 RC만 체인으로 넘긴다. 체인 workflow는 입력 run id를 믿지 않고 API로 RC run을 다시 읽어 판정한다.
       # RC가 성공이 아니면(failure·timed_out·startup_failure·cancelled 등) 체인을 시작하지 않고 이 step을 실패시킨다. 보고는 마지막 step이 맡는다.
       # 체인 run은 시계가 아니라 이름 `chain rc=<RC run id>`로 찾는다(체인 workflow의 run-name). 이름이 맞는 run이 생기기 전에는 끝나지 않는다.
