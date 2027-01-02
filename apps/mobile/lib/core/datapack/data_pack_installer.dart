@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -45,6 +44,7 @@ class DataPackInstaller {
 
   int _activeTransactionId = 0;
   int _lastCommittedTransactionId = 0;
+  Future<void> _inIsolateQueue = Future<void>.value();
   final Set<int> _pinnedGenerations = <int>{};
   final Map<int, String> _pinnedVersions = <int, String>{};
 
@@ -62,13 +62,39 @@ class DataPackInstaller {
 
   Set<int> get pinnedGenerations => Set.unmodifiable(_pinnedGenerations);
 
+  Future<T> _inIsolateSerialized<T>(
+    Future<T> Function(int transactionId) action,
+  ) {
+    final previous = _inIsolateQueue;
+    final gate = Completer<void>();
+    _inIsolateQueue = gate.future;
+    Future<T> run() async {
+      try {
+        await previous;
+      } catch (_) {}
+      try {
+        final transactionId = ++_activeTransactionId;
+        return await action(transactionId);
+      } finally {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+    }
+
+    return run();
+  }
+
   Future<T> _synchronizedMutation<T>(
     Future<T> Function(int transactionId) action,
   ) {
-    return CatalogJournalLock.withLock(catalogDirectory, () {
-      final transactionId = ++_activeTransactionId;
-      return action(transactionId);
-    }, now: _now);
+    return _inIsolateSerialized(
+      (transactionId) => CatalogJournalLock.withLock(
+        catalogDirectory,
+        () => action(transactionId),
+        now: _now,
+      ),
+    );
   }
 
   Future<void> cleanStalePartials({bool includeAllPartials = false}) {
@@ -97,7 +123,7 @@ class DataPackInstaller {
     Set<String> protectedVersions = const {},
     bool activateCurrent = true,
   }) {
-    return _synchronizedMutation((transactionId) async {
+    return _inIsolateSerialized((transactionId) async {
       await catalogDirectory.create(recursive: true);
       final compressedFile = File(
         p.join(
@@ -107,7 +133,7 @@ class DataPackInstaller {
       );
       try {
         await compressedFile.writeAsBytes(compressedBytes, flush: true);
-        return await _installFromCompressedFileLocked(
+        return await _installFromCompressedFileStaged(
           pack: pack,
           compressedFile: compressedFile,
           protectedVersions: protectedVersions,
@@ -126,8 +152,8 @@ class DataPackInstaller {
     Set<String> protectedVersions = const {},
     bool activateCurrent = true,
   }) {
-    return _synchronizedMutation(
-      (transactionId) => _installFromCompressedFileLocked(
+    return _inIsolateSerialized(
+      (transactionId) => _installFromCompressedFileStaged(
         pack: pack,
         compressedFile: compressedFile,
         protectedVersions: protectedVersions,
@@ -146,11 +172,11 @@ class DataPackInstaller {
     Set<String> protectedVersions = const {},
     bool activateCurrent = true,
   }) {
-    return _synchronizedMutation((transactionId) async {
+    return _inIsolateSerialized((transactionId) async {
       await catalogDirectory.create(recursive: true);
       try {
         final sqliteHash = await sha256OfFile(sqliteFile);
-        return await _validateAndCommitSqliteFileLocked(
+        return await _validateAndCommitSqliteFileStaged(
           pack: pack,
           temporarySqliteFile: sqliteFile,
           sqliteHash: sqliteHash,
@@ -164,7 +190,7 @@ class DataPackInstaller {
     });
   }
 
-  Future<DataPackInstallResult> _installFromCompressedFileLocked({
+  Future<DataPackInstallResult> _installFromCompressedFileStaged({
     required DataPackManifestEntry pack,
     required File compressedFile,
     required int transactionId,
@@ -197,7 +223,7 @@ class DataPackInstaller {
       ),
     );
     try {
-      final sqliteHash = await _inflateGzipToFile(
+      final sqliteHash = await inflateGzipToFile(
         compressedFile: compressedFile,
         targetFile: temporary,
         maxOutputBytes: maxDecompressedPackBytes,
@@ -211,7 +237,7 @@ class DataPackInstaller {
         );
       }
 
-      return await _validateAndCommitSqliteFileLocked(
+      return await _validateAndCommitSqliteFileStaged(
         pack: pack,
         temporarySqliteFile: temporary,
         sqliteHash: sqliteHash,
@@ -225,7 +251,7 @@ class DataPackInstaller {
     }
   }
 
-  Future<DataPackInstallResult> _validateAndCommitSqliteFileLocked({
+  Future<DataPackInstallResult> _validateAndCommitSqliteFileStaged({
     required DataPackManifestEntry pack,
     required File temporarySqliteFile,
     required String sqliteHash,
@@ -253,28 +279,35 @@ class DataPackInstaller {
       );
     }
 
-    await _replaceFile(temporarySqliteFile, target);
-    // 재활성화 대조의 기준선(#2532). 매니페스트가 선언하고 방금 실제 파일과 대조한 값이다.
-    await writeInstalledPackBaseline(target, pack.sqliteSha256);
-    final pointer = InstalledDataPackPointer(
-      id: pack.id,
-      version: pack.version,
-      path: target.path,
-      sha256: pack.sqliteSha256,
-      installedAt: _now().toUtc(),
+    // Hold cross-isolate CatalogJournalLock only for the atomic commit phase so
+    // background WorkManager opens do not time out during 60MB inflate/quick_check.
+    final resolvedPointer = await CatalogJournalLock.withLock(
+      catalogDirectory,
+      () async {
+        await _replaceFile(temporarySqliteFile, target);
+        // 재활성화 대조의 기준선(#2532). 매니페스트가 선언하고 방금 실제 파일과 대조한 값이다.
+        await writeInstalledPackBaseline(target, pack.sqliteSha256);
+        final pointer = InstalledDataPackPointer(
+          id: pack.id,
+          version: pack.version,
+          path: target.path,
+          sha256: pack.sqliteSha256,
+          installedAt: _now().toUtc(),
+        );
+        if (!activateCurrent) return pointer;
+        final activated = await _writeCurrentPointer(
+          pointer,
+          transactionId: transactionId,
+        );
+        await _pruneObsoletePacks(
+          pack.id,
+          keepVersionCount: 2,
+          protectedVersions: protectedVersions,
+        );
+        return activated;
+      },
+      now: _now,
     );
-    var resolvedPointer = pointer;
-    if (activateCurrent) {
-      resolvedPointer = await _writeCurrentPointer(
-        pointer,
-        transactionId: transactionId,
-      );
-      await _pruneObsoletePacks(
-        pack.id,
-        keepVersionCount: 2,
-        protectedVersions: protectedVersions,
-      );
-    }
     await userDatabase
         .into(userDatabase.installedDataPacks)
         .insertOnConflictUpdate(
@@ -296,20 +329,10 @@ class DataPackInstaller {
     if (!catalogDirectory.existsSync()) {
       return null;
     }
-    await recoverInstallJournal();
-    final file = File(p.join(catalogDirectory.path, 'current.json'));
-    if (!file.existsSync()) {
-      return null;
-    }
-    try {
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, Object?>) {
-        return null;
-      }
-      return InstalledDataPackPointer.fromJson(decoded);
-    } on Object {
-      return null;
-    }
+    return _synchronizedMutation((_) async {
+      await _recoverInstallJournalLocked();
+      return _readStoredPointer();
+    });
   }
 
   /// 이미 설치된 팩을 다시 가리킬 때 쓸 pointer(#2532).
@@ -333,8 +356,10 @@ class DataPackInstaller {
     String? expectedSha256,
   }) async {
     final target = File(p.join(catalogDirectory.path, '$id-v$version.sqlite'));
-    // 교체가 중단돼 직전 팩만 남았으면 되살린다(#2532).
-    await restoreReplacedTarget(target);
+    // 교체가 중단돼 직전 팩만 남았으면 cross-isolate 락 아래에서 되살린다(#2532).
+    if (replacedTargetBackupFile(target).existsSync()) {
+      await _synchronizedMutation((_) => restoreReplacedTarget(target));
+    }
     if (!target.existsSync()) {
       return _readInstalledPointerByNumericVersion(
         id: id,
@@ -480,55 +505,55 @@ class DataPackInstaller {
   }
 
   Future<void> recoverInstallJournal() {
-    return _synchronizedMutation((_) async {
-      // 교체가 중단돼 남은 잔재를 먼저 정리한다(#2532). pointer·설치 팩·기준선이 모두
-      // 대상이라 이름별로 부르지 않고 카탈로그 디렉토리를 한 번 훑는다.
-      await _cleanStalePartialsLocked();
-      final journal = File(
-        p.join(catalogDirectory.path, 'current.json.installing'),
-      );
-      if (!journal.existsSync()) {
+    return _synchronizedMutation((_) => _recoverInstallJournalLocked());
+  }
+
+  Future<void> _recoverInstallJournalLocked() async {
+    await _cleanStalePartialsLocked();
+    final journal = File(
+      p.join(catalogDirectory.path, 'current.json.installing'),
+    );
+    if (!journal.existsSync()) {
+      return;
+    }
+    try {
+      final decoded = jsonDecode(await journal.readAsString());
+      if (decoded is! Map<String, Object?>) {
+        await _deleteIfExists(journal);
         return;
       }
-      try {
-        final decoded = jsonDecode(await journal.readAsString());
-        if (decoded is! Map<String, Object?>) {
-          await _deleteIfExists(journal);
-          return;
-        }
-        final pointer = InstalledDataPackPointer.fromJson(decoded);
-        final file = File(pointer.path);
-        if (!file.existsSync()) {
-          await _deleteIfExists(journal);
-          return;
-        }
-        final expectedSha256 = pointer.sha256;
-        if (expectedSha256 != null &&
-            expectedSha256 != await sha256OfFile(file)) {
-          await _deleteIfExists(journal);
-          return;
-        }
-        if (pointer.isPair) {
-          final companionFile = File(pointer.companionPath!);
-          if (!companionFile.existsSync()) {
-            await _deleteIfExists(journal);
-            return;
-          }
-          final expectedCompanionSha256 = pointer.companionSha256;
-          if (expectedCompanionSha256 != null &&
-              expectedCompanionSha256 != await sha256OfFile(companionFile)) {
-            await _deleteIfExists(journal);
-            return;
-          }
-        }
-        await _replaceFile(
-          journal,
-          File(p.join(catalogDirectory.path, 'current.json')),
-        );
-      } on Object {
+      final pointer = InstalledDataPackPointer.fromJson(decoded);
+      final file = File(pointer.path);
+      if (!file.existsSync()) {
         await _deleteIfExists(journal);
+        return;
       }
-    });
+      final expectedSha256 = pointer.sha256;
+      if (expectedSha256 != null &&
+          expectedSha256 != await sha256OfFile(file)) {
+        await _deleteIfExists(journal);
+        return;
+      }
+      if (pointer.isPair) {
+        final companionFile = File(pointer.companionPath!);
+        if (!companionFile.existsSync()) {
+          await _deleteIfExists(journal);
+          return;
+        }
+        final expectedCompanionSha256 = pointer.companionSha256;
+        if (expectedCompanionSha256 != null &&
+            expectedCompanionSha256 != await sha256OfFile(companionFile)) {
+          await _deleteIfExists(journal);
+          return;
+        }
+      }
+      await _replaceFile(
+        journal,
+        File(p.join(catalogDirectory.path, 'current.json')),
+      );
+    } on Object {
+      await _deleteIfExists(journal);
+    }
   }
 
   Future<void> pruneObsoletePacks(
@@ -691,80 +716,6 @@ class DataPackInstaller {
   Future<void> _replaceFile(File temporary, File target) async {
     await replaceFileAtomically(temporary: temporary, target: target);
   }
-}
-
-Future<String?> _inflateGzipToFile({
-  required File compressedFile,
-  required File targetFile,
-  required int maxOutputBytes,
-}) {
-  final compressedPath = compressedFile.path;
-  final targetPath = targetFile.path;
-  return Isolate.run(() {
-    final output = Sha256DigestSink();
-    final hashInput = sha256.startChunkedConversion(output);
-    final reader = File(compressedPath).openSync();
-    final writer = File(targetPath).openSync(mode: FileMode.writeOnly);
-    final decompressSink = _InflateToFileSink(
-      writer: writer,
-      hashInput: hashInput,
-      maxOutputBytes: maxOutputBytes,
-    );
-    try {
-      final gzipInput = gzip.decoder.startChunkedConversion(decompressSink);
-      const chunkSize = 64 * 1024;
-      while (true) {
-        final chunk = reader.readSync(chunkSize);
-        if (chunk.isEmpty) {
-          break;
-        }
-        gzipInput.add(chunk);
-      }
-      gzipInput.close();
-      writer.flushSync();
-      hashInput.close();
-      return output.value.toString();
-    } on _MaxOutputBytesExceededException {
-      hashInput.close();
-      return null;
-    } on FormatException {
-      hashInput.close();
-      return null;
-    } finally {
-      reader.closeSync();
-      writer.closeSync();
-    }
-  });
-}
-
-class _MaxOutputBytesExceededException implements Exception {
-  const _MaxOutputBytesExceededException();
-}
-
-class _InflateToFileSink implements Sink<List<int>> {
-  _InflateToFileSink({
-    required this.writer,
-    required this.hashInput,
-    required this.maxOutputBytes,
-  });
-
-  final RandomAccessFile writer;
-  final Sink<List<int>> hashInput;
-  final int maxOutputBytes;
-  int _totalBytes = 0;
-
-  @override
-  void add(List<int> chunk) {
-    _totalBytes += chunk.length;
-    if (_totalBytes > maxOutputBytes) {
-      throw const _MaxOutputBytesExceededException();
-    }
-    hashInput.add(chunk);
-    writer.writeFromSync(chunk);
-  }
-
-  @override
-  void close() {}
 }
 
 /// 설치본 재활성화 조회 결과(#2532).

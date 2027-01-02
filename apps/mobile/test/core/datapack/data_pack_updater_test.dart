@@ -733,6 +733,104 @@ void main() {
     expect((await installer.readCurrentPointer())?.version, '18');
   });
 
+  test(
+    'updater는 userConsent trigger에서 fresh manifest 캐시와 ETag 304를 우회해 즉시 내려받는다',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'easysubway-datapack-updater-consent-bypass-cache-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final userDatabase = user_db.UserDatabase.memory();
+      addTearDown(userDatabase.close);
+      final catalogDirectory = Directory('${directory.path}/catalog');
+      final sqliteBytes = await _validCatalogSqliteBytes(directory);
+      final compressedBytes = gzip.encode(sqliteBytes);
+      final seenIfNoneMatch = <String?>[];
+      final now = DateTime.utc(2026, 7, 9, 1);
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        switch (request.uri.path) {
+          case '/datapacks/catalog/current.json':
+            final inm = request.headers.value(HttpHeaders.ifNoneMatchHeader);
+            seenIfNoneMatch.add(inm);
+            if (inm == '"cached-etag"') {
+              request.response.statusCode = HttpStatus.notModified;
+              await request.response.close();
+              return;
+            }
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..headers.contentType = ContentType.json
+              ..headers.set(HttpHeaders.etagHeader, '"cached-etag"')
+              ..write(
+                jsonEncode({
+                  'ttlSeconds': 3600,
+                  'packs': [
+                    _packJson(
+                      version: '18',
+                      url: 'catalog/capital-v18.sqlite.gz',
+                      compressedBytes: compressedBytes,
+                      sqliteBytes: sqliteBytes,
+                    ),
+                  ],
+                }),
+              );
+            await request.response.close();
+          case '/datapacks/catalog/capital-v18.sqlite.gz':
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..add(compressedBytes);
+            await request.response.close();
+          default:
+            request.response.statusCode = HttpStatus.notFound;
+            await request.response.close();
+        }
+      });
+
+      final stateRepository = DataPackUpdateStateRepository(
+        userDatabase: userDatabase,
+        now: () => now,
+      );
+      await stateRepository.saveManifestCache(
+        etag: '"cached-etag"',
+        checkedAt: now,
+        ttl: const Duration(hours: 1),
+      );
+      final installer = DataPackInstaller(
+        catalogDirectory: catalogDirectory,
+        userDatabase: userDatabase,
+        now: () => now,
+      );
+      final updater = DataPackUpdater(
+        client: DataPackClient(
+          manifestUri: Uri.parse(
+            'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+          ),
+          stateRepository: stateRepository,
+          now: () => now,
+        ),
+        installer: installer,
+        networkConditionSource: const FixedNetworkConditionSource(
+          NetworkCondition.metered,
+        ),
+        now: () => now,
+      );
+      addTearDown(updater.close);
+
+      expect(await updater.checkForUpdates(), isEmpty);
+      expect(seenIfNoneMatch, isEmpty);
+
+      final results = await updater.checkForUpdates(
+        trigger: UpdateTrigger.userConsent,
+      );
+      expect(results.single.status, DataPackInstallStatus.installed);
+      expect(seenIfNoneMatch, [null]);
+      expect((await installer.readCurrentPointer())?.version, '18');
+    },
+  );
+
   test('updater는 offline 판정이면 manifest 요청 없이 종료한다', () async {
     final userDatabase = user_db.UserDatabase.memory();
     addTearDown(userDatabase.close);

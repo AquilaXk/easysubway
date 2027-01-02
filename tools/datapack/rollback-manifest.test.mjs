@@ -10,7 +10,12 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 
-import { canonicalJson, withoutSignature } from "./lib/manifest-validation.mjs";
+import {
+  canonicalJson,
+  validateManifest,
+  verifyRsaSha256Signature,
+  withoutSignature,
+} from "./lib/manifest-validation.mjs";
 import { verifyReferencedPacks } from "./lib/object-storage-publish.mjs";
 import { canonicalQueryString, parseListObjectsV2Xml } from "./publish-object-storage.mjs";
 import { resolveRollbackStorage } from "./rollback-manifest.mjs";
@@ -1114,6 +1119,44 @@ test("키 회전 후 rollback-manifest.mjs는 이전 키로 서명된 current/kn
     assert.equal(rescue.keyId, "production-v2");
     assert.equal(rescue.releaseSequence, 116);
     assert.equal(rescue.rollbackProvenance.kind, "MONOTONIC_RESCUE");
+
+    // 구 키(production-v1)를 제거하고 새 키(production-v2)만 신뢰하는 상태에서도
+    // 봉투 서명과 pack·route regression 서명이 모두 검증 통과해야 한다.
+    const savedKeyId = process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID;
+    const savedPub = process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM;
+    const savedNextKeyId = process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID;
+    const savedNextPub = process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM;
+    process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = "production-v2";
+    process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM = rotatedPublicPem;
+    delete process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID;
+    delete process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM;
+    try {
+      assert.doesNotThrow(() => validateManifest(rescue, { releasesTarget: true }));
+      const rescuedPack = rescue.packs[0];
+      const fixturePayload = `${rescuedPack.id}:${rescuedPack.version}:${rescuedPack.sha256}:${rescuedPack.sqliteSha256}:${rescuedPack.sizeBytes}`;
+      const canonicalUrl = new URL(rescuedPack.url).toString();
+      assert.equal(
+        verifyRsaSha256Signature(rotatedPublicPem, `${fixturePayload}:${canonicalUrl}`, rescuedPack.signature.value),
+        true,
+      );
+      assert.equal(
+        verifyRsaSha256Signature(
+          rotatedPublicPem,
+          `${fixturePayload}:${JSON.stringify(rescuedPack.representativeRouteRegressions)}:${canonicalUrl}`,
+          rescuedPack.representativeRouteRegressionSignature.value,
+        ),
+        true,
+      );
+    } finally {
+      if (savedKeyId === undefined) delete process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID;
+      else process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = savedKeyId;
+      if (savedPub === undefined) delete process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM;
+      else process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM = savedPub;
+      if (savedNextKeyId === undefined) delete process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID;
+      else process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID = savedNextKeyId;
+      if (savedNextPub === undefined) delete process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM;
+      else process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM = savedNextPub;
+    }
   });
 });
 

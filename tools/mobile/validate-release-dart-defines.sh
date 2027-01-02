@@ -276,8 +276,8 @@ if [[ "${any_datapack_define_seen}" == "true" ]]; then
   validate_base64url_rsa_exponent "EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_E" "${datapack_signing_key_e}"
 
   if [[ "${datapack_signing_key_id_seen}" == "true" ]]; then
-    if [[ -z "${datapack_signing_key_id}" || "${datapack_signing_key_id}" != "${datapack_signing_key_id//[[:space:]]/}" ]]; then
-      printf 'EASYSUBWAY_DATAPACK_SIGNING_KEY_ID must be non-empty without whitespace.\n' >&2
+    if [[ -z "${datapack_signing_key_id}" || ! "${datapack_signing_key_id}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      printf 'EASYSUBWAY_DATAPACK_SIGNING_KEY_ID must match ^[A-Za-z0-9._-]+$.\n' >&2
       exit 1
     fi
   fi
@@ -290,8 +290,8 @@ if [[ "${any_datapack_define_seen}" == "true" ]]; then
   if [[ -n "${datapack_next_signing_key_n}" || -n "${datapack_next_signing_key_e}" || -n "${datapack_next_signing_key_id}" ]]; then
     validate_base64url_rsa_modulus "EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_N" "${datapack_next_signing_key_n}"
     validate_base64url_rsa_exponent "EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_E" "${datapack_next_signing_key_e}"
-    if [[ -z "${datapack_next_signing_key_id}" || "${datapack_next_signing_key_id}" != "${datapack_next_signing_key_id//[[:space:]]/}" ]]; then
-      printf 'EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID must be non-empty without whitespace.\n' >&2
+    if [[ -z "${datapack_next_signing_key_id}" || ! "${datapack_next_signing_key_id}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      printf 'EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID must match ^[A-Za-z0-9._-]+$.\n' >&2
       exit 1
     fi
     if [[ "${datapack_next_signing_key_id}" == "${datapack_signing_key_id}" ]]; then
