@@ -1076,4 +1076,45 @@ test("verifyReferencedPacks는 OCI PAR URL과 S3 SigV4 어댑터 모두에서 �
   });
 });
 
+test("키 회전 후 rollback-manifest.mjs는 이전 키로 서명된 current/knownGood에서 새 활성 signingKeyId로 rescue manifest를 게시한다", async () => {
+  await withS3Fixture(async ({ directory, storage }) => {
+    const rotated = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const rotatedPrivatePem = rotated.privateKey.export({ type: "pkcs8", format: "pem" });
+    const rotatedPublicPem = rotated.publicKey.export({ type: "spki", format: "pem" });
+
+    const publishedAt = new Date();
+    const expiresAt = new Date(publishedAt.getTime() + 86_400_000);
+    const result = await execFileAsync("node", [
+      path.join(repoRoot, "tools/datapack/rollback-manifest.mjs"),
+      "--target-sequence", "114",
+      "--failed-sequence", "115",
+      "--channel", "staging",
+      "--storage-mode", "s3-sigv4",
+      "--execute",
+      "--approval", path.join(directory, "approval.json"),
+      "--published-at", publishedAt.toISOString(),
+      "--expires-at", expiresAt.toISOString(),
+      "--manifest-output", path.join(directory, "rollback-manifest.json"),
+      "--evidence-output", path.join(directory, "rollback-evidence.json"),
+    ], {
+      env: {
+        PATH: process.env.PATH,
+        ...storage.env,
+        EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: "production-v2",
+        EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM: rotatedPrivatePem,
+        EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: rotatedPublicPem,
+        EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID: "production-v1",
+        EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM: publicKeyPem,
+      },
+    });
+
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.status, "PASS");
+    const rescue = JSON.parse(storage.objects.get("catalog/current.json").body.toString("utf8"));
+    assert.equal(rescue.keyId, "production-v2");
+    assert.equal(rescue.releaseSequence, 116);
+    assert.equal(rescue.rollbackProvenance.kind, "MONOTONIC_RESCUE");
+  });
+});
+
 

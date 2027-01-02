@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildRescueManifest, validateRollbackApproval } from "./build-rescue-manifest.mjs";
 import { signingPrivateKey } from "./lib/manifest-signing.mjs";
-import { validateManifest } from "./lib/manifest-validation.mjs";
+import { signingKeyId, validateManifest } from "./lib/manifest-validation.mjs";
 import {
   createOciParStorageAdapter,
   putCurrentAndVerify,
@@ -116,6 +116,7 @@ async function main() {
   if (approval.failedManifestSha256 !== sha256(failedBytes)) {
     throw new Error("approval failed manifest identity mismatch");
   }
+  const hasProductionPack = knownGood.packs?.some((pack) => pack.artifactKind === "production");
   const result = buildRescueManifest({
     currentManifest: failed,
     currentManifestBytes: failedBytes,
@@ -126,7 +127,10 @@ async function main() {
     approval,
     publishedAt: requiredArg(args, "published-at"),
     expiresAt: requiredArg(args, "expires-at"),
-    privateKey: knownGood.packs?.some((pack) => pack.artifactKind === "production")
+    ...(args.has("signing-key-id")
+      ? { signingKeyId: args.get("signing-key-id") }
+      : (hasProductionPack ? { signingKeyId: signingKeyId() } : {})),
+    privateKey: hasProductionPack
       ? signingPrivateKey()
       : undefined,
   });

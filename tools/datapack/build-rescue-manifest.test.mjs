@@ -208,6 +208,74 @@ test("known-good의 지속 pack 선택만 보존하고 rollout은 제거한다",
   assert.equal(result.manifest.rollout, undefined);
 });
 
+test("키 회전 후에는 stale current.keyId 대신 활성 signingKeyId로 rescue manifest를 서명한다", () => {
+  const rotated = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const rotatedPrivatePem = rotated.privateKey.export({ type: "pkcs8", format: "pem" });
+  const rotatedPublicPem = rotated.publicKey.export({ type: "spki", format: "pem" });
+
+  // current/knownGood는 회전 전 키(production-v1)로 서명되어 있다.
+  const current = manifest(115, { keyId: "production-v1" });
+  const knownGood = manifest(114, { keyId: "production-v1" });
+
+  const saved = {
+    keyId: process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID,
+    pub: process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM,
+    nextKeyId: process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID,
+    nextPub: process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM,
+  };
+  process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = "production-v2";
+  process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM = rotatedPublicPem;
+  process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID = "production-v1";
+  process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM = publicKeyPem;
+
+  try {
+    const result = buildRescueManifest({
+      currentManifest: current,
+      currentManifestBytes: bytes(current),
+      failedSequence: 115,
+      knownGoodManifest: knownGood,
+      knownGoodManifestBytes: bytes(knownGood),
+      catalogSequences: [114, 115],
+      approval: approved(current, knownGood),
+      publishedAt: "2026-07-15T01:00:00.000Z",
+      expiresAt: "2026-07-16T01:00:00.000Z",
+      now: new Date("2026-07-15T01:00:00.000Z"),
+      privateKey: rotatedPrivatePem,
+    });
+
+    assert.equal(result.manifest.keyId, "production-v2");
+    assert.doesNotThrow(() => validateManifest(result.manifest, { releasesTarget: true }));
+
+    // 명시적 signingKeyId가 유효하지 않으면 fail-closed 거부한다.
+    assert.throws(
+      () => buildRescueManifest({
+        currentManifest: current,
+        currentManifestBytes: bytes(current),
+        failedSequence: 115,
+        knownGoodManifest: knownGood,
+        knownGoodManifestBytes: bytes(knownGood),
+        catalogSequences: [114, 115],
+        approval: approved(current, knownGood),
+        publishedAt: "2026-07-15T01:00:00.000Z",
+        expiresAt: "2026-07-16T01:00:00.000Z",
+        now: new Date("2026-07-15T01:00:00.000Z"),
+        privateKey: rotatedPrivatePem,
+        signingKeyId: "bad/../key",
+      }),
+      /signingKeyId is invalid/,
+    );
+  } finally {
+    if (saved.keyId === undefined) delete process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID;
+    else process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = saved.keyId;
+    if (saved.pub === undefined) delete process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM;
+    else process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM = saved.pub;
+    if (saved.nextKeyId === undefined) delete process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID;
+    else process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID = saved.nextKeyId;
+    if (saved.nextPub === undefined) delete process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM;
+    else process.env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM = saved.nextPub;
+  }
+});
+
 function validInput() {
   const current = manifest(115);
   const knownGood = manifest(114);

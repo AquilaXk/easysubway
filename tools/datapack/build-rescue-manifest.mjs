@@ -6,10 +6,13 @@ import { fileURLToPath } from "node:url";
 import {
   canonicalJson,
   requiredSha256,
+  signingKeyId,
   validateManifest,
 } from "./lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { rsaSha256Signature, signingPrivateKey } from "./lib/manifest-signing.mjs";
+
+const KEY_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 export function buildRescueManifest(input) {
   const current = requiredManifest(input.currentManifest, "currentManifest");
@@ -68,6 +71,9 @@ export function buildRescueManifest(input) {
   if (hasProductionPack && (typeof input.privateKey !== "string" || input.privateKey.trim() === "")) {
     throw new Error("signing private key is required");
   }
+  const activeKeyId = input.signingKeyId !== undefined
+    ? matched(input.signingKeyId, "signingKeyId", KEY_ID_PATTERN)
+    : (hasProductionPack ? signingKeyId() : current.keyId);
 
   const releaseSequence = Math.max(current.releaseSequence, failedSequence, ...catalogSequences) + 1;
   if (!Number.isSafeInteger(releaseSequence)) throw new Error("rescue releaseSequence exceeds the safe integer range");
@@ -89,7 +95,7 @@ export function buildRescueManifest(input) {
     releaseSequence,
     publishedAt,
     expiresAt,
-    keyId: current.keyId,
+    keyId: activeKeyId,
     ttlSeconds: knownGood.ttlSeconds,
     ...(knownGood.activePack === undefined ? {} : { activePack: knownGood.activePack }),
     ...(knownGood.emergencyOverride === undefined ? {} : { emergencyOverride: knownGood.emergencyOverride }),
@@ -169,6 +175,7 @@ async function main() {
     approval: JSON.parse(approvalBytes.toString("utf8")),
     publishedAt: requiredArg(args, "published-at"),
     expiresAt: requiredArg(args, "expires-at"),
+    ...(args.has("signing-key-id") ? { signingKeyId: args.get("signing-key-id") } : {}),
     privateKey: knownGoodManifest.packs?.some((pack) => pack.artifactKind === "production")
       ? signingPrivateKey()
       : undefined,
