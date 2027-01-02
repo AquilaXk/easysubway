@@ -863,6 +863,7 @@
     {"path":"tools/datapack/publish-kric-accessibility-raw.test.mjs","semanticOwner":"data39","classes":["required-pr"],"durationMs":47},
     {"path":"tools/datapack/publish-kric-timetable-raw.test.mjs","semanticOwner":"data28","classes":["required-pr"],"durationMs":293},
     {"path":"tools/datapack/publish-object-storage.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":3496},
+    {"path":"tools/datapack/publish-rollout.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":250},
     {"path":"tools/datapack/publish-seoul-accessibility-raw.test.mjs","semanticOwner":"data251","classes":["required-pr"],"durationMs":32},
     {"path":"tools/datapack/publish-seoul-transfer-raw.test.mjs","semanticOwner":"data350","classes":["required-pr"],"durationMs":112},
     {"path":"tools/datapack/publish-server-route-bundle-publication-descriptor.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":255},

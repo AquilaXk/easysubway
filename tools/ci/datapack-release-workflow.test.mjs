@@ -2092,3 +2092,23 @@ test("production-publish는 current.json 조회 시 no-cache로 SHA-256(또는 a
   assert.match(publishPacks, /expected_current_sha256="\$\{EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256:-\}"/);
   assert.match(publishPacks, /--expected-current-sha256 "\$\{expected_current_sha256\}"/);
 });
+
+test("rollout-update 모드는 홈 MinIO 릴레이·CAS 기대 SHA 전달·targetChannel 검증을 강제한다", () => {
+  const step = (name) => {
+    const start = yml.indexOf(`- name: ${name}`);
+    assert.notEqual(start, -1, `${name} 스텝을 찾지 못함`);
+    const next = yml.indexOf("\n      - name:", start + 1);
+    return yml.slice(start, next === -1 ? undefined : next);
+  };
+  const relay = step("Data Pack Release / Open home object storage relay");
+  const publishEnv = step("Data Pack Release / Validate remote object storage publish env");
+  const rollout = step("Data Pack Release / Rollout update pointer swap");
+  assert.match(relay, /steps\.release-mode\.outputs\.mode == 'rollout-update'/);
+  assert.match(publishEnv, /rollout-update/);
+  assert.match(rollout, /ROLLOUT_TARGET_CHANNEL: \$\{\{ github\.event\.inputs\.targetChannel \}\}/);
+  assert.match(rollout, /ROLLOUT_EXPECTED_CURRENT_SHA256: \$\{\{ steps\.args\.outputs\.rolloutExpectedCurrentSha256 \}\}/);
+  assert.match(rollout, /--expected-current-sha256 "\$\{ROLLOUT_EXPECTED_CURRENT_SHA256\}"/);
+  assert.match(rollout, /--storage-mode home-minio/);
+  assert.match(rollout, /--storage-mode oci-par --base-url "\$\{EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL\}"/);
+  assert.match(rollout, /ROLLOUT_TARGET_CHANNEL.*!= "production"/);
+});

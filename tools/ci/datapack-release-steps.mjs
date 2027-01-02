@@ -40,6 +40,7 @@ export const MODE_ARGS_KEYS = Object.freeze([
   "rollbackExpiresAt",
   "rolloutPercentage",
   "rolloutTargetSequence",
+  "rolloutExpectedCurrentSha256",
   "sourceGovernanceEvaluationAt",
   "candidateRunId",
   "promotionRunId",
