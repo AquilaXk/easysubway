@@ -79,6 +79,15 @@ class ServiceNoticePublicControllerTest {
 
 		mockMvc.perform(get("/api/notices/active").header("If-None-Match", etag))
 			.andExpect(status().isNotModified());
+
+		mockMvc.perform(get("/api/notices/active").header("If-None-Match", "W/" + etag))
+			.andExpect(status().isNotModified());
+
+		mockMvc.perform(get("/api/notices/active").header("If-None-Match", "\"older\", W/" + etag + ", \"another\""))
+			.andExpect(status().isNotModified());
+
+		mockMvc.perform(get("/api/notices/active").header("If-None-Match", "*"))
+			.andExpect(status().isNotModified());
 	}
 
 	@Test

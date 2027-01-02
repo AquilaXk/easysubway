@@ -92,9 +92,25 @@ class AdPublicControllerTest {
 			.andExpect(jsonPath("$.data.sessionId").doesNotExist())
 			.andReturn();
 
+		String etag = first.getResponse().getHeader("ETag");
 		mockMvc.perform(get("/api/ads/active")
 				.param("placement", "route-result-bottom")
-				.header("If-None-Match", first.getResponse().getHeader("ETag")))
+				.header("If-None-Match", etag))
+			.andExpect(status().isNotModified());
+
+		mockMvc.perform(get("/api/ads/active")
+				.param("placement", "route-result-bottom")
+				.header("If-None-Match", "W/" + etag))
+			.andExpect(status().isNotModified());
+
+		mockMvc.perform(get("/api/ads/active")
+				.param("placement", "route-result-bottom")
+				.header("If-None-Match", "\"stale-tag\", W/" + etag + ", \"other\""))
+			.andExpect(status().isNotModified());
+
+		mockMvc.perform(get("/api/ads/active")
+				.param("placement", "route-result-bottom")
+				.header("If-None-Match", "*"))
 			.andExpect(status().isNotModified());
 	}
 

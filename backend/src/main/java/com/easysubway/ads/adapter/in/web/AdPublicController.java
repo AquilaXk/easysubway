@@ -4,6 +4,7 @@ import com.easysubway.ads.application.service.AdService;
 import com.easysubway.ads.domain.AdCreative;
 import com.easysubway.ads.domain.AdEventType;
 import com.easysubway.common.web.ApiResponse;
+import com.easysubway.common.web.IfNoneMatchMatcher;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -54,7 +55,7 @@ class AdPublicController {
 	private ResponseEntity<ApiResponse<AdResponse>> activeResponse(AdCreative creative, WebRequest webRequest) {
 		AdResponse response = AdResponse.from(creative);
 		String etag = etagFor(response, creative);
-		if (etag.equals(webRequest.getHeader("If-None-Match"))) {
+		if (IfNoneMatchMatcher.matches(webRequest.getHeaderValues("If-None-Match"), etag)) {
 			return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
 				.eTag(etag)
 				.cacheControl(AD_CACHE)

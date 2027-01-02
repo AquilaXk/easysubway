@@ -1,6 +1,7 @@
 package com.easysubway.train.adapter.in.web;
 
 import com.easysubway.common.web.ApiResponse;
+import com.easysubway.common.web.IfNoneMatchMatcher;
 import com.easysubway.train.application.TrainSearchService;
 import com.easysubway.train.application.TrainSearchService.TrainSearchFailure;
 import com.easysubway.train.domain.TrainSearchModels.SearchCriteria;
@@ -121,7 +122,7 @@ final class TrainSearchContractController {
 		ApiResponse<Object> envelope = ApiResponse.ok(data);
 		String etag = etag(envelope);
 		CacheControl cacheControl = cacheControl(expiresAt, cachePolicy);
-		if (matchesIfNoneMatch(webRequest.getHeaderValues("If-None-Match"), etag)) {
+		if (IfNoneMatchMatcher.matches(webRequest.getHeaderValues("If-None-Match"), etag)) {
 			return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
 				.eTag(etag)
 				.cacheControl(cacheControl)
@@ -139,22 +140,6 @@ final class TrainSearchContractController {
 			.eTag(etag(envelope))
 			.cacheControl(NO_STORE)
 			.body(envelope);
-	}
-
-	private boolean matchesIfNoneMatch(String[] headerValues, String etag) {
-		if (headerValues == null) return false;
-		String current = withoutWeakPrefix(etag);
-		for (String headerValue : headerValues) {
-			for (String validator : headerValue.split(",")) {
-				String candidate = validator.trim();
-				if ("*".equals(candidate) || current.equals(withoutWeakPrefix(candidate))) return true;
-			}
-		}
-		return false;
-	}
-
-	private String withoutWeakPrefix(String etag) {
-		return etag.startsWith("W/") ? etag.substring(2).trim() : etag;
 	}
 
 	private CacheControl cacheControl(java.time.Instant expiresAt, CachePolicy policy) {

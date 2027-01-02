@@ -1,6 +1,7 @@
 package com.easysubway.notice.adapter.in.web;
 
 import com.easysubway.common.web.ApiResponse;
+import com.easysubway.common.web.IfNoneMatchMatcher;
 import com.easysubway.notice.application.service.ServiceNoticeService;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -34,7 +35,7 @@ class ServiceNoticePublicController {
 		String etag = etagFor(notices);
 		CacheControl cacheControl = CacheControl.maxAge(60, TimeUnit.SECONDS).cachePublic();
 
-		if (etag.equals(webRequest.getHeader("If-None-Match"))) {
+		if (IfNoneMatchMatcher.matches(webRequest.getHeaderValues("If-None-Match"), etag)) {
 			return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
 				.eTag(etag)
 				.cacheControl(cacheControl)
