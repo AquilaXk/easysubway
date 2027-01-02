@@ -833,6 +833,113 @@ class JourneyProfileRaptorAdapterTest {
 	}
 
 	@Test
+	void lastConnectionOverridesSaturdayHolidayAndHonorsPostMidnightExtendedHours() {
+		LocalDate ordinaryFriday = LocalDate.of(2026, 10, 2);
+		LocalDate holidaySaturday = LocalDate.of(2026, 10, 3);
+		LocalDate ordinarySaturday = LocalDate.of(2026, 10, 10);
+		var weekday = new LoadRouteTimetablePort.ServiceCalendar(
+			"weekday", true, true, true, true, true, false, false,
+			LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), "Asia/Seoul");
+		var saturday = new LoadRouteTimetablePort.ServiceCalendar(
+			"saturday", false, false, false, false, false, true, false,
+			LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), "Asia/Seoul");
+		var sundayHoliday = new LoadRouteTimetablePort.ServiceCalendar(
+			"sunday-holiday", false, false, false, false, false, false, true,
+			LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), "Asia/Seoul");
+		// 토요일 공휴일(2026-10-03 개천절): saturday 제거(exception_type=2), sunday-holiday 추가(exception_type=1).
+		var exceptions = List.of(
+			new LoadRouteTimetablePort.ServiceCalendarDate("saturday", holidaySaturday, 2),
+			new LoadRouteTimetablePort.ServiceCalendarDate("sunday-holiday", holidaySaturday, 1));
+		var route = new LoadRouteTimetablePort.TransitRoute(
+			"route", "line", "L", "Line", "Terminal", "Asia/Seoul");
+		var weekdayExtended2514 = new LoadRouteTimetablePort.TransitTrip(
+			"weekday-extended-2514", "route", "weekday", "Terminal", "0", "LOCAL", 0);
+		var saturdayLast = new LoadRouteTimetablePort.TransitTrip(
+			"saturday-last", "route", "saturday", "Terminal", "0", "LOCAL", 0);
+		var sundayHolidayLast = new LoadRouteTimetablePort.TransitTrip(
+			"sunday-holiday-last", "route", "sunday-holiday", "Terminal", "0", "LOCAL", 0);
+		var timetable = new RouteTimetable(
+			List.of(weekday, saturday, sundayHoliday), exceptions, List.of(route),
+			List.of(weekdayExtended2514, saturdayLast, sundayHolidayLast),
+			List.of(
+				// 평일 자정 이후 연장 막차(03:00=97,200s 경계 이내): 25:04(90,240s) 출발 -> 25:14(90,840s) 도착
+				stop("weekday-extended-2514", 1, "station-a", 90_240),
+				stop("weekday-extended-2514", 2, "station-b", 90_840),
+				// 토요일 막차: 24:10(87,000s) 출발 -> 24:20(87,600s) 도착
+				stop("saturday-last", 1, "station-a", 87_000),
+				stop("saturday-last", 2, "station-b", 87_600),
+				// 일요일·공휴일 단축 막차: 23:30(84,600s) 출발 -> 23:40(85,200s) 도착
+				stop("sunday-holiday-last", 1, "station-a", 84_600),
+				stop("sunday-holiday-last", 2, "station-b", 85_200)),
+			List.of(), List.of(), null, accessData());
+		var captured = snapshot(timetable);
+
+		var ordinarySaturdayResult = (JourneyProfileRaptorPort.PlanningResult.Planned) adapter.plan(
+			query(new JourneyRaptorQuery.LastConnection(ordinarySaturday)), captured, null,
+			policy().profilePlanningLimits());
+		assertThat(ordinarySaturdayResult.temporalPlan()).isInstanceOfSatisfying(
+			JourneyProfileRaptorPort.LastConnectionPlan.class,
+			plan -> {
+				assertThat(plan.terminalArrivalAtDestination()).isEqualTo(
+					ordinarySaturday.atStartOfDay(ServiceDayResolver.ZONE).plusSeconds(87_600).toInstant());
+				assertThat(plan.result()).isInstanceOfSatisfying(JourneyProfileRaptorPort.ReversePlan.Found.class,
+					found -> {
+						var itinerary = found.itineraries().getFirst();
+						assertThat(itinerary.plannedReadyAt()).isEqualTo(
+							ordinarySaturday.atStartOfDay(ServiceDayResolver.ZONE)
+								.plusSeconds(87_000 - STANDARD_BOARDING_SLACK_SECONDS).toInstant());
+						assertThat(itinerary.legs()).filteredOn(JourneyProfileRaptorPort.RideLeg.class::isInstance)
+							.map(leg -> ((JourneyProfileRaptorPort.RideLeg) leg).tripId())
+							.containsExactly("saturday-last");
+					});
+			});
+
+		var holidaySaturdayResult = (JourneyProfileRaptorPort.PlanningResult.Planned) adapter.plan(
+			query(new JourneyRaptorQuery.LastConnection(holidaySaturday)), captured, null,
+			policy().profilePlanningLimits());
+		assertThat(holidaySaturdayResult.temporalPlan()).isInstanceOfSatisfying(
+			JourneyProfileRaptorPort.LastConnectionPlan.class,
+			plan -> {
+				assertThat(plan.terminalArrivalAtDestination()).isEqualTo(
+					holidaySaturday.atStartOfDay(ServiceDayResolver.ZONE).plusSeconds(85_200).toInstant());
+				assertThat(plan.result()).isInstanceOfSatisfying(JourneyProfileRaptorPort.ReversePlan.Found.class,
+					found -> {
+						var itinerary = found.itineraries().getFirst();
+						assertThat(itinerary.plannedReadyAt()).isEqualTo(
+							holidaySaturday.atStartOfDay(ServiceDayResolver.ZONE)
+								.plusSeconds(84_600 - STANDARD_BOARDING_SLACK_SECONDS).toInstant());
+						assertThat(itinerary.legs()).filteredOn(JourneyProfileRaptorPort.RideLeg.class::isInstance)
+							.map(leg -> ((JourneyProfileRaptorPort.RideLeg) leg).tripId())
+							.containsExactly("sunday-holiday-last");
+					});
+			});
+
+		var extendedWeekdayResult = (JourneyProfileRaptorPort.PlanningResult.Planned) adapter.plan(
+			query(new JourneyRaptorQuery.LastConnection(ordinaryFriday)), captured, null,
+			policy().profilePlanningLimits());
+		assertThat(extendedWeekdayResult.temporalPlan()).isInstanceOfSatisfying(
+			JourneyProfileRaptorPort.LastConnectionPlan.class,
+			plan -> {
+				Instant expectedArrival = ordinaryFriday.atStartOfDay(ServiceDayResolver.ZONE)
+					.plusSeconds(90_840).toInstant();
+				assertThat(plan.terminalArrivalAtDestination()).isEqualTo(expectedArrival);
+				var resolvedServiceDay = ServiceDayResolver.resolve(expectedArrival);
+				assertThat(resolvedServiceDay.serviceDate()).isEqualTo(ordinaryFriday);
+				assertThat(resolvedServiceDay.secondsFromServiceDayStart()).isEqualTo(90_840).isLessThan(97_200);
+				assertThat(plan.result()).isInstanceOfSatisfying(JourneyProfileRaptorPort.ReversePlan.Found.class,
+					found -> {
+						var itinerary = found.itineraries().getFirst();
+						assertThat(itinerary.plannedReadyAt()).isEqualTo(
+							ordinaryFriday.atStartOfDay(ServiceDayResolver.ZONE)
+								.plusSeconds(90_240 - STANDARD_BOARDING_SLACK_SECONDS).toInstant());
+						assertThat(itinerary.legs()).filteredOn(JourneyProfileRaptorPort.RideLeg.class::isInstance)
+							.map(leg -> ((JourneyProfileRaptorPort.RideLeg) leg).tripId())
+							.containsExactly("weekday-extended-2514");
+					});
+			});
+	}
+
+	@Test
 	void rejectsRealtimeProfileInsteadOfUsingTimetableAsFallback() {
 		var calendar = new LoadRouteTimetablePort.ServiceCalendar(
 			"daily", true, true, true, true, true, true, true, SERVICE_DATE, SERVICE_DATE, "Asia/Seoul");
