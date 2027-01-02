@@ -479,6 +479,16 @@ test("광주 등록 입력 JSON은 등록기의 실제 옵션 검증을 통과�
   const input = JSON.parse(await readFile(path.join(operationDir, "register-input.json"), "utf8"));
   const { repositoryRoot, ...rest } = input;
   await assert.rejects(publishAndRegisterGwangjuTopology({
-    ...rest, repositoryRoot, expectedHeadSha: HEAD, gitRunner: async () => `${HEAD}\n`, env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: PAR },
+    ...rest,
+    repositoryRoot,
+    expectedHeadSha: HEAD,
+    gitRunner: async () => `${HEAD}\n`,
+    env: {
+      EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+      EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+      EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+      EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+      EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+    },
   }), (error) => error.code === "ENOENT");
 });

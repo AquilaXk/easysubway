@@ -75,8 +75,11 @@ test("retained publication rejects receipt drift, stale evidence, unsafe paths a
 });
 
 const OCI_ENV = {
-  EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL:
-    "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test/n/axvym6vk8g7i/b/easysubway-datapacks/o",
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
 };
 // 실제 등록 전 정책을 읽지 않는다. 이 테스트는 publisher의 보관기간 소비 경계만 검증한다.
 const governancePolicy = {

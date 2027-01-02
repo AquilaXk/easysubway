@@ -21,7 +21,13 @@ import {
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
-const TEST_PAR_BASE_URL = "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test-par-secret/n/axvym6vk8g7i/b/easysubway-datapacks/o/";
+const TEST_HOME_MINIO_ENV = Object.freeze({
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+});
 
 test("추적 중인 inventory·거버넌스 정책·원장은 인천 3개 원천을 LOCKED 행으로 정식 등록한다", async () => {
   const [inventoryBytes, governanceBytes, freshnessBytes, ledgerBytes] = await Promise.all([
@@ -141,7 +147,7 @@ test("registerIncheonDatapackSources는 OCI 원본 발행·영수증 검증·원
     governanceBytes,
     freshnessBytes,
     ledgerBytes: Buffer.from(`${JSON.stringify(baseLedger, null, 2)}\n`),
-    env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: TEST_PAR_BASE_URL },
+    env: TEST_HOME_MINIO_ENV,
     client: mockClient,
     now,
     writeFiles: false,
@@ -162,7 +168,7 @@ test("registerIncheonDatapackSources는 OCI 원본 발행·영수증 검증·원
       governanceBytes: result.governanceBytes,
       freshnessBytes,
       ledgerBytes: result.ledgerBytes,
-      env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: TEST_PAR_BASE_URL },
+      env: TEST_HOME_MINIO_ENV,
       client: mockClient,
       now,
       writeFiles: false,
@@ -225,7 +231,7 @@ async function registeredIncheonFixture() {
       return body ? { exists: true, body: Buffer.from(body) } : { exists: false };
     },
   };
-  const env = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: TEST_PAR_BASE_URL };
+  const env = TEST_HOME_MINIO_ENV;
   const now = new Date(maxCapturedMillis + 3_600_000);
   const registered = await publishAndRegisterIncheonDatapackSources({
     repositoryRoot: root,

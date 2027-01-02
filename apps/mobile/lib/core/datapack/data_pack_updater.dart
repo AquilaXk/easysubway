@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
-import 'package:meta/meta.dart';
 
 import 'atomic_file_replace.dart';
 import 'bundled_seed_decision.dart';
@@ -26,6 +23,7 @@ export 'data_pack_adoption_telemetry.dart'
         DataPackAdoptionEvent,
         DataPackAdoptionEventSink,
         DataPackAdoptionPath;
+export 'data_pack_download_support.dart' show rolloutApplies, rolloutBucket;
 export 'data_pack_update_policy.dart' show UpdateTrigger;
 
 const _dataPackDownloadTimeout = Duration(seconds: 20);
@@ -158,6 +156,7 @@ class DataPackUpdater {
       if (seedDecision == BundledSeedDecision.matchesSeed) {
         await client.saveManifestCache(manifestResult);
       }
+      await installer.cleanStalePartials(includeAllPartials: true);
       await recordDataPackAdoption(
         stateRepository: client.stateRepository,
         path: DataPackAdoptionPath.seedSync,
@@ -208,7 +207,7 @@ class DataPackUpdater {
       );
     }
 
-    final packBaseUri = _packBaseUriForManifest(client.manifestUri);
+    final packBaseUri = packBaseUriForManifest(client.manifestUri);
     final packs = _packsToInstall(manifest, rolloutApplies: isRolloutApplied);
     if (packs.isNotEmpty &&
         networkCondition == NetworkCondition.metered &&
@@ -238,7 +237,11 @@ class DataPackUpdater {
           continue;
         }
         final uri = packBaseUri.resolve(pack.url.toString());
-        final compressedFile = await _downloadToTemporaryFile(uri, pack);
+        final compressedFile = await _downloadToTemporaryFile(
+          uri,
+          pack,
+          protectedVersions: protectedVersions,
+        );
         installedViaFull = true;
         results.add(
           await installer.installFromCompressedFile(
@@ -629,21 +632,11 @@ class DataPackUpdater {
     return null;
   }
 
-  Uri _packBaseUriForManifest(Uri manifestUri) {
-    final manifestDirectory = manifestUri.resolve('./');
-    final pathSegments = manifestUri.pathSegments;
-    if (pathSegments.length >= 2 &&
-        pathSegments[pathSegments.length - 2] == 'catalog' &&
-        pathSegments.last == 'current.json') {
-      return manifestDirectory.resolve('../');
-    }
-    return manifestDirectory;
-  }
-
   Future<File> _downloadToTemporaryFile(
     Uri uri,
-    DataPackManifestEntry pack,
-  ) async {
+    DataPackManifestEntry pack, {
+    Set<String> protectedVersions = const {},
+  }) async {
     if (!isAllowedDataPackTransportUri(uri, isReleaseMode: isReleaseMode)) {
       throw const DataPackClientException('안전하지 않은 다운로드 주소입니다.');
     }
@@ -655,6 +648,14 @@ class DataPackUpdater {
       '${directory.path}/${pack.id}-v${pack.version}.$shaPrefix.sqlite.gz.part',
     );
     final metaFile = File('${partFile.path}.meta');
+    await pruneSupersededPackPartialsForTarget(
+      directory,
+      packId: pack.id,
+      targetVersion: pack.version,
+      keepPartPath: partFile.path,
+      keepMetaPath: metaFile.path,
+      protectedVersions: protectedVersions,
+    );
 
     for (var attempt = 0; ; attempt++) {
       var existingBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
@@ -876,23 +877,4 @@ class DataPackUpdater {
       await deleteIfExists(patchedSqliteFile);
     }
   }
-}
-
-/// salt + seed → sha256 → 첫 8 hex 자리를 정수로 파싱 → % 100 → 0~99 버킷.
-///
-/// 버킷은 seed에만 의존하므로 percentage와 독립적이다. percentage를 올려도
-/// 기존 버킷이 변하지 않아 단조 편입(monotonic enrollment)이 자동 성립한다.
-@visibleForTesting
-int rolloutBucket(String salt, String seed) {
-  final digest = sha256.convert(utf8.encode('$salt:$seed')).toString();
-  return int.parse(digest.substring(0, 8), radix: 16) % 100;
-}
-
-/// [rolloutBucket] 결과가 [r.percentage] 미만이면 채택(true), 그렇지 않으면 보류(false).
-///
-/// percentage == 0 이면 항상 false(전면 heldOut = kill switch).
-/// percentage == 100 이면 항상 true(전면 채택).
-@visibleForTesting
-bool rolloutApplies(String salt, RolloutManifest r) {
-  return rolloutBucket(salt, r.seed) < r.percentage;
 }

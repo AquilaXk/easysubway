@@ -16,9 +16,10 @@ import { compareStrings } from "./lib/ledger-admission-cli.mjs";
 import { SOURCE_REGISTRATION_OUTPUTS, createSourceRegistrationTransaction } from "./lib/source-registration-transaction.mjs";
 import { validateSnapshot } from "./materialize-daejeon-route-topology.mjs";
 import {
-  preauthenticatedObjectStorageClient,
   publishImmutableObjectPlan,
-  requireCurrentCapitalLiveChainOciParBaseUrl,
+  requireHomeObjectStorageClient,
+  requireHomeObjectStorageConfig,
+  requireLiveChainObjectStorageTarget,
 } from "./publish-object-storage.mjs";
 import { buildSnapshotDiff, validateLineage } from "./source-snapshot-policy.mjs";
 import {
@@ -340,7 +341,7 @@ export async function publishAndRegisterDaejeonTopology({
 } = {}) {
   const root = absolute(options.repositoryRoot, "repository root");
   const receiptPath = absolute(options.receiptPath, "OCI receipt path");
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
+  requireHomeObjectStorageConfig(env);
   if (!/^[a-f0-9]{40}$/u.test(expectedHeadSha ?? "")
     || String(await gitRunner(["rev-parse", "HEAD"], { cwd: root })).trim() !== expectedHeadSha) {
     throw new Error("Daejeon topology execution HEAD mismatch");
@@ -351,7 +352,7 @@ export async function publishAndRegisterDaejeonTopology({
   const now = options.now ?? new Date();
   const prepared = await prepareDaejeonTopologyRegistration({ ...options, now });
   const target = receiptTarget(prepared, env);
-  const storage = client ?? preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody: false });
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   const object = {
     objectKey: target.objectKey,
     sourcePath: path.basename(prepared.inputPath),
@@ -488,9 +489,7 @@ function requireEvidenceMetadata(metadata, label) {
 }
 
 function receiptTarget(prepared, env) {
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const match = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u.exec(baseUrl.pathname);
-  const [, ociNamespace, bucket] = match ?? [];
+  const { namespace: ociNamespace, bucket } = requireLiveChainObjectStorageTarget(env);
   const date = prepared.snapshot.observedAt.slice(0, 10).replaceAll("-", "");
   const objectKey = `source-raw/${SOURCE_ID}/${date}/${prepared.snapshotSha256}.json`;
   return { ociNamespace, bucket, objectKey, rawObjectUri: `oci://${ociNamespace}/${bucket}/${objectKey}` };

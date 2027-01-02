@@ -1,5 +1,4 @@
 import { createServer } from "node:http";
-import { createServer as createHttpsServer } from "node:https";
 import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -10,50 +9,79 @@ import test from "node:test";
 
 import {
   homeObjectStorageClient,
-  preauthenticatedObjectStorageClient,
+  LIVE_CHAIN_RECEIPT_NAMESPACE,
+  objectStorageClient,
   publishImmutableObjectPlan,
-  requireCurrentCapitalLiveChainOciParBaseUrl,
+  requireHomeObjectStorageClient,
+  requireHomeObjectStorageConfig,
+  requireLiveChainObjectStorageTarget,
 } from "./publish-object-storage.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
-const OCI_PAR = "https://objectstorage.ap-seoul-1.oraclecloud.com/p/redacted-token/n/axvym6vk8g7i/b/easysubway-datapacks/o/";
-
-test("current live-chain은 exact OCI PAR만 허용하며 generic/AWS 경로를 거부한다", () => {
-  for (const value of [
-    "https://objectstorage.example.com/p/secret/n/axvym6vk8g7i/b/easysubway-datapacks/o/",
-    "https://objectstorage.ap-seoul-1.oraclecloud.com/p/secret/n/wrong/b/easysubway-datapacks/o/",
-    "https://objectstorage.ap-seoul-1.oraclecloud.com/p/secret/n/axvym6vk8g7i/b/wrong/o/",
-    "https://s3.ap-seoul-1.oraclecloud.com/bucket/",
-  ]) {
-    assert.throws(() => requireCurrentCapitalLiveChainOciParBaseUrl({ EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: value }), /exact Oracle Object Storage PAR/);
-  }
-  assert.doesNotThrow(() => requireCurrentCapitalLiveChainOciParBaseUrl({ EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: OCI_PAR }));
+const HOME_MINIO_ENV = Object.freeze({
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "home-access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "home-secret",
 });
 
-test("current live-chain OCI 오류는 provider response에 반사된 PAR secret을 노출하지 않는다", async () => {
-  const secret = "reflected-par-secret";
+test("라이브 체인 저장소 설정은 홈 MinIO 사설 릴레이만 허용하며 OCI PAR·공개 엔드포인트를 거부한다", () => {
+  for (const invalidEnv of [
+    {},
+    { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/secret/n/axvym6vk8g7i/b/easysubway-datapacks/o/" },
+    { ...HOME_MINIO_ENV, EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "https://objectstorage.ap-seoul-1.oraclecloud.com" },
+    { ...HOME_MINIO_ENV, EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:9000" },
+    { ...HOME_MINIO_ENV, EASYSUBWAY_DATAPACK_BUCKET: "wrong-bucket" },
+    { ...HOME_MINIO_ENV, EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "" },
+  ]) {
+    assert.throws(() => requireHomeObjectStorageConfig(invalidEnv), /home MinIO object storage environment variables are required/u);
+    assert.throws(() => requireLiveChainObjectStorageTarget(invalidEnv), /home MinIO object storage environment variables are required/u);
+    assert.throws(() => requireHomeObjectStorageClient(invalidEnv), /home MinIO object storage environment variables are required/u);
+  }
+
+  assert.throws(
+    () => objectStorageClient({ EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/secret/n/axvym6vk8g7i/b/easysubway-datapacks/o/" }),
+    /EASYSUBWAY_OBJECT_STORAGE_ENDPOINT is required/u,
+  );
+
+  assert.deepEqual(requireLiveChainObjectStorageTarget(HOME_MINIO_ENV), {
+    namespace: LIVE_CHAIN_RECEIPT_NAMESPACE,
+    bucket: "easysubway-datapacks",
+  });
+  const tailnetEnv = { ...HOME_MINIO_ENV, EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://aquila-server.tail1234.ts.net:19001" };
+  assert.equal(requireHomeObjectStorageClient(tailnetEnv).verifiesObjectBytes, true);
+});
+
+test("홈 MinIO 클라이언트 오류는 includeErrorBody=false일 때 provider response 본문을 노출하지 않는다", async () => {
+  const secret = "reflected-provider-secret";
   let observed;
-  const client = preauthenticatedObjectStorageClient(new URL(OCI_PAR), {
+  const client = homeObjectStorageClient({
+    endpoint: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT,
+    bucket: HOME_MINIO_ENV.EASYSUBWAY_DATAPACK_BUCKET,
+    region: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_REGION,
+    accessKey: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY,
+    secretKey: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY,
+  }, {
     includeErrorBody: false,
-    requestImpl: async (input) => { observed = input; return { statusCode: 500, headers: {}, body: Buffer.from(`request /p/${secret}/ failed`) }; },
+    requestImpl: async (input) => { observed = input; return { statusCode: 500, headers: {}, body: Buffer.from(`internal secret=${secret}`) }; },
   });
   await assert.rejects(
     () => client.putObjectIfAbsent("safe/object.json", Buffer.from("x"), { sha256: "a".repeat(64), sizeBytes: 1 }),
-    (error) => error instanceof Error && /HTTP 500/.test(error.message) && !error.message.includes(secret) && !error.message.includes("request /p/"),
+    (error) => error instanceof Error && /HTTP 500/.test(error.message) && !error.message.includes(secret),
   );
-  assert.equal(observed.timeoutMs, 20_000);
-  assert.equal(observed.maxResponseBytes, 64 * 1024 * 1024);
+  assert.equal(observed.bucket, "easysubway-datapacks");
 });
 
 // 메모리 객체 저장소 mock: PUT 저장, HEAD/GET 응답. Cache-Control·meta-sha256 기록.
-// preauth(opc-meta-sha256)·signed(x-amz-meta-sha256) 양쪽 메타 헤더 모두 저장하고 응답에 포함.
-function startMockStorage() {
+function startMockStorage({ stripBucket = false } = {}) {
   const objects = new Map(); // key -> { body, sha256, cacheControl }
   const conditionalPutAttempts = new Map();
   const server = createServer((req, res) => {
-    const key = decodeURIComponent(req.url.replace(/^\//, ""));
+    let key = decodeURIComponent(req.url.replace(/^\//, ""));
+    if (stripBucket) key = key.replace(/^testbucket\//, "");
     if (req.method === "PUT") {
       if (req.headers["if-none-match"] === "*") {
         conditionalPutAttempts.set(key, (conditionalPutAttempts.get(key) ?? 0) + 1);
@@ -69,7 +97,7 @@ function startMockStorage() {
         const body = Buffer.concat(chunks);
         objects.set(key, {
           body,
-          sha256: req.headers["opc-meta-sha256"] ?? req.headers["x-amz-meta-sha256"],
+          sha256: req.headers["x-amz-meta-sha256"],
           cacheControl: req.headers["cache-control"],
         });
         res.statusCode = 200;
@@ -92,14 +120,7 @@ function startMockStorage() {
   });
 }
 
-async function runPublish(planPath, root, baseUrl) {
-  return execFileAsync("node", [
-    path.join(REPO_ROOT, "tools/datapack/publish-object-storage.mjs"),
-    "--plan", planPath, "--root", root,
-  ], { env: { ...process.env, EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: baseUrl } });
-}
-
-async function runPublishSigned(planPath, root, port) {
+async function runPublishSigned(planPath, root, port, extraArgs = []) {
   const env = { ...process.env };
   delete env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
   env.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT = `http://127.0.0.1:${port}`;
@@ -110,6 +131,7 @@ async function runPublishSigned(planPath, root, port) {
   return execFileAsync("node", [
     path.join(REPO_ROOT, "tools/datapack/publish-object-storage.mjs"),
     "--plan", planPath, "--root", root,
+    ...extraArgs,
   ], { env });
 }
 
@@ -164,14 +186,20 @@ test("generic immutable bundle object는 conditional create와 full-byte GET 검
   );
 });
 
-test("OCI PAR immutable readback은 plan 크기만큼 응답 제한을 설정하고 불일치를 거부한다", async (t) => {
+test("홈 MinIO immutable readback은 plan 크기 상한을 적용하고 불일치를 거부한다", async (t) => {
   const workspace = await mkdtemp(path.join(tmpdir(), "publish-immutable-readback-bound-"));
   t.after(() => rm(workspace, { recursive: true, force: true }));
   const sourceBytes = Buffer.from("x");
   await writeFile(path.join(workspace, "payload.json"), sourceBytes);
   const objectKey = `server-route-bundles/v1/${"b".repeat(64)}/payload.json`;
   const captured = [];
-  const client = preauthenticatedObjectStorageClient(new URL(OCI_PAR), {
+  const client = homeObjectStorageClient({
+    endpoint: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT,
+    bucket: HOME_MINIO_ENV.EASYSUBWAY_DATAPACK_BUCKET,
+    region: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_REGION,
+    accessKey: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY,
+    secretKey: HOME_MINIO_ENV.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY,
+  }, {
     requestImpl: async (input) => {
       captured.push(input);
       if (input.method === "PUT") return { statusCode: 412, headers: {}, body: Buffer.alloc(0) };
@@ -191,9 +219,9 @@ test("OCI PAR immutable readback은 plan 크기만큼 응답 제한을 설정하
         sizeBytes: sourceBytes.length,
       }] },
     }),
-    /immutable violation/,
+    /exceeds bounded size|immutable violation/,
   );
-  assert.equal(captured.at(-1).maxResponseBytes, sourceBytes.length);
+  assert.equal(captured.at(-1).maxResponseBytes, 64 * 1024);
 
   const retainedSizeBytes = 161 * 1024 * 1024;
   await assert.rejects(
@@ -213,15 +241,15 @@ test("OCI PAR immutable readback은 plan 크기만큼 응답 제한을 설정하
   assert.equal(captured.at(-1).maxResponseBytes, retainedSizeBytes);
 });
 
-test("generic immutable publisher는 주입된 OCI 환경으로 기본 client를 생성한다", async (t) => {
-  const mock = await startMockStorage();
+test("generic immutable publisher는 주입된 S3 SigV4 환경으로 기본 client를 생성한다", async (t) => {
+  const mock = await startMockStorage({ stripBucket: true });
   const workspace = await mkdtemp(path.join(tmpdir(), "publish-immutable-env-"));
   t.after(async () => {
     mock.server.close();
     await rm(workspace, { recursive: true, force: true });
   });
 
-  const bytes = Buffer.from("injected OCI environment");
+  const bytes = Buffer.from("injected S3 SigV4 environment");
   await writeFile(path.join(workspace, "raw.json"), bytes);
   const objectKey = `source-raw/test/20260821/${sha256(bytes)}.json`;
   const step = {
@@ -252,7 +280,11 @@ test("generic immutable publisher는 주입된 OCI 환경으로 기본 client를
       TEST_ROOT: workspace,
       TEST_PLAN: JSON.stringify(plan),
       TEST_INJECTED_ENV: JSON.stringify({
-        EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: `http://127.0.0.1:${mock.port}`,
+        EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: `http://127.0.0.1:${mock.port}`,
+        EASYSUBWAY_DATAPACK_BUCKET: "testbucket",
+        EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+        EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test",
+        EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test",
       }),
     },
   });
@@ -261,9 +293,8 @@ test("generic immutable publisher는 주입된 OCI 환경으로 기본 client를
 });
 
 test("게시 실행기는 동일 sha의 releases 객체 재게시를 멱등 skip하고 상이 sha는 거부한다", async () => {
-  const mock = await startMockStorage();
+  const mock = await startMockStorage({ stripBucket: true });
   const workspace = await mkdtemp(path.join(tmpdir(), "publish-run-"));
-  const baseUrl = `http://127.0.0.1:${mock.port}`;
   try {
     await mkdir(path.join(workspace, "catalog"), { recursive: true });
     const manifestBytes = Buffer.from(JSON.stringify({ ok: 1 }));
@@ -297,12 +328,12 @@ test("게시 실행기는 동일 sha의 releases 객체 재게시를 멱등 skip
     await writeFile(planPath, JSON.stringify(plan));
 
     // 1회차: 정상 게시.
-    await runPublish(planPath, workspace, baseUrl);
+    await runPublishSigned(planPath, workspace, mock.port);
     assert.ok(mock.objects.has("catalog/releases/5.json"));
     assert.ok(mock.objects.has(`catalog/release-requests/${"a".repeat(64)}.json`));
 
     // 2회차: 동일 바이트 재게시 → 멱등 성공(에러 없음).
-    await runPublish(planPath, workspace, baseUrl);
+    await runPublishSigned(planPath, workspace, mock.port);
     assert.equal(
       mock.conditionalPutAttempts.get(`catalog/release-requests/${"a".repeat(64)}.json`),
       2,
@@ -311,7 +342,7 @@ test("게시 실행기는 동일 sha의 releases 객체 재게시를 멱등 skip
 
     // 상이 바이트를 같은 seq로: releases/5.json에 다른 sha를 심어두고 재실행 → 거부.
     mock.objects.set("catalog/releases/5.json", { body: Buffer.from("different"), sha256: sha256(Buffer.from("different")), cacheControl: "public, max-age=31536000, immutable" });
-    await assert.rejects(runPublish(planPath, workspace, baseUrl), /immutable violation/);
+    await assert.rejects(runPublishSigned(planPath, workspace, mock.port), /immutable violation/);
   } finally {
     mock.server.close();
     await rm(workspace, { recursive: true, force: true });
@@ -394,10 +425,9 @@ test("signed 클라이언트는 releases 객체 불변 제약과 멱등 skip을 
   }
 });
 
-test("OCI PAR raw source 객체는 조건부 생성 후 전체 바이트로 재검증한다", async () => {
-  const mock = await startMockStorage();
+test("raw source 객체는 조건부 생성 후 전체 바이트로 재검증한다", async () => {
+  const mock = await startMockStorage({ stripBucket: true });
   const workspace = await mkdtemp(path.join(tmpdir(), "publish-source-raw-"));
-  const baseUrl = `http://127.0.0.1:${mock.port}`;
   const objectKey = `source-raw/kric-subway-timetable/20260809/${"d".repeat(64)}.json`;
   try {
     const rawBytes = Buffer.from(JSON.stringify({ artifactKind: "kric-line4-timetable-collection" }));
@@ -419,11 +449,11 @@ test("OCI PAR raw source 객체는 조건부 생성 후 전체 바이트로 재�
       ],
     }));
 
-    await runPublish(planPath, workspace, baseUrl);
+    await runPublishSigned(planPath, workspace, mock.port);
     assert.deepEqual(mock.objects.get(objectKey)?.body, rawBytes);
     assert.equal(mock.conditionalPutAttempts.get(objectKey), 1);
 
-    await runPublish(planPath, workspace, baseUrl);
+    await runPublishSigned(planPath, workspace, mock.port);
     assert.equal(mock.conditionalPutAttempts.get(objectKey), 2);
 
     mock.objects.set(objectKey, {
@@ -431,18 +461,17 @@ test("OCI PAR raw source 객체는 조건부 생성 후 전체 바이트로 재�
       sha256: sha256(rawBytes),
       cacheControl: "public, max-age=31536000, immutable",
     });
-    await assert.rejects(runPublish(planPath, workspace, baseUrl), /immutable violation|checksum mismatch/);
+    await assert.rejects(runPublishSigned(planPath, workspace, mock.port), /immutable violation|checksum mismatch/);
   } finally {
     mock.server.close();
     await rm(workspace, { recursive: true, force: true });
   }
 });
 
-test("OCI raw source 객체는 exact bytes를 create-new로만 내려받는다", async () => {
-  const mock = await startMockStorage();
+test("raw source 객체는 exact bytes를 create-new로만 내려받는다", async () => {
+  const mock = await startMockStorage({ stripBucket: true });
   const workspace = await mkdtemp(path.join(tmpdir(), "fetch-source-raw-"));
   const outside = await mkdtemp(path.join(tmpdir(), "fetch-source-outside-"));
-  const baseUrl = `http://127.0.0.1:${mock.port}`;
   const objectKey = `source-raw/kric-subway-timetable/20260809/${"d".repeat(64)}.json`;
   const destinationPath = "download/kric.json";
   try {
@@ -471,16 +500,16 @@ test("OCI raw source 객체는 exact bytes를 create-new로만 내려받는다",
       steps: [step],
     }));
 
-    await runPublish(planPath, workspace, baseUrl);
+    await runPublishSigned(planPath, workspace, mock.port);
     assert.deepEqual(await readFile(path.join(workspace, destinationPath)), rawBytes);
 
-    await assert.rejects(runPublish(planPath, workspace, baseUrl), /exist|create-new|EEXIST/i);
+    await assert.rejects(runPublishSigned(planPath, workspace, mock.port), /exist|create-new|EEXIST/i);
     assert.deepEqual(await readFile(path.join(workspace, destinationPath)), rawBytes);
 
     await symlink(outside, path.join(workspace, "download", "escape"), "dir");
     await writeFile(planPath, JSON.stringify({ schemaVersion: 2, mode: "object-storage-preflight",
       steps: [{ ...step, destinationPath: "download/escape/kric.json" }] }));
-    await assert.rejects(runPublish(planPath, workspace, baseUrl), /symlink/);
+    await assert.rejects(runPublishSigned(planPath, workspace, mock.port), /symlink/);
     await assert.rejects(readFile(path.join(outside, "kric.json")), { code: "ENOENT" });
 
     const mismatchPath = "download/mismatch.json";
@@ -494,7 +523,7 @@ test("OCI raw source 객체는 exact bytes를 create-new로만 내려받는다",
       mode: "object-storage-preflight",
       steps: [{ ...step, destinationPath: mismatchPath }],
     }));
-    await assert.rejects(runPublish(planPath, workspace, baseUrl), /size mismatch|checksum mismatch/);
+    await assert.rejects(runPublishSigned(planPath, workspace, mock.port), /size mismatch|checksum mismatch/);
     await assert.rejects(readFile(path.join(workspace, mismatchPath)), { code: "ENOENT" });
   } finally {
     mock.server.close();
@@ -504,9 +533,8 @@ test("OCI raw source 객체는 exact bytes를 create-new로만 내려받는다",
 });
 
 test("게시 실행기는 current=max-age=60, releases=immutable Cache-Control을 PUT에 부여한다", async () => {
-  const mock = await startMockStorage();
+  const mock = await startMockStorage({ stripBucket: true });
   const workspace = await mkdtemp(path.join(tmpdir(), "publish-cc-"));
-  const baseUrl = `http://127.0.0.1:${mock.port}`;
   try {
     await mkdir(path.join(workspace, "catalog"), { recursive: true });
     const manifestBytes = Buffer.from(JSON.stringify({ ok: 2 }));
@@ -523,7 +551,7 @@ test("게시 실행기는 current=max-age=60, releases=immutable Cache-Control�
     const planPath = path.join(workspace, "plan.json");
     await writeFile(planPath, JSON.stringify(plan));
 
-    await runPublish(planPath, workspace, baseUrl);
+    await runPublishSigned(planPath, workspace, mock.port);
 
     assert.equal(mock.objects.get("catalog/current.json").cacheControl, "public, max-age=60");
     assert.equal(mock.objects.get("catalog/releases/9.json").cacheControl, "public, max-age=31536000, immutable");
@@ -533,257 +561,60 @@ test("게시 실행기는 current=max-age=60, releases=immutable Cache-Control�
   }
 });
 
-test("대용량 OCI PAR 요청은 크기 비례 제한 시간을 쓰고, 조기 412 응답 시 EPIPE 없이 false를 반환한다", async (t) => {
-  const captured = [];
-  const mockClient = preauthenticatedObjectStorageClient(new URL(OCI_PAR), {
-    includeErrorBody: false,
-    requestImpl: async (input) => {
-      captured.push(input);
-      return { statusCode: 200, headers: {}, body: Buffer.alloc(0) };
-    },
-  });
-  const bigSize = 10 * 1024 * 1024;
-  await mockClient.readObject("candidate-inputs/sha256/big", { maxResponseBytes: bigSize });
-  assert.ok(captured[0].timeoutMs > 20_000, "10MB 읽기 요청은 20초보다 큰 제한 시간을 써야 한다");
-
-  // 1) Expect: 100-continue 지원 서버가 412를 즉시 돌려주면 본문을 한 바이트도 보내지 않고 false를 돌려준다.
-  let receivedBodyBytes = 0;
-  let sawExpectContinue = false;
-  const httpServer = createServer((req, res) => {
-    req.on("data", (chunk) => { receivedBodyBytes += chunk.length; });
-    req.on("end", () => {
-      res.statusCode = 200;
-      res.end();
-    });
-  });
-  httpServer.on("checkContinue", (req, res) => {
-    sawExpectContinue = req.headers.expect === "100-continue";
-    if (req.headers["if-none-match"] === "*") {
-      res.writeHead(412, { connection: "close", "content-length": "0" });
-      res.end();
-      return;
-    }
-    res.writeContinue();
-    httpServer.emit("request", req, res);
-  });
-  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
-  t.after(() => httpServer.close());
-
-  const largePayload = Buffer.alloc(256 * 1024, 0x41);
-  const httpClient = preauthenticatedObjectStorageClient(new URL(`http://127.0.0.1:${httpServer.address().port}/`), {
-    includeErrorBody: false,
-  });
-  const created = await httpClient.putObjectIfAbsent("candidate-inputs/sha256/existing", largePayload, {
-    sha256: sha256(largePayload),
-    sizeBytes: largePayload.length,
-  });
-  assert.equal(created, false);
-  assert.equal(sawExpectContinue, true);
-  assert.equal(receivedBodyBytes, 0);
-
-  // 2) 소용량 객체(50B)에 대한 GET 404가 OCI 190B JSON 오류 본문을 돌려줘도 크기 초과 오류가 아니라 { exists: false }여야 한다.
-  //    반대로 200 OK가 maxResponseBytes를 넘거나 non-2xx 오류 본문이 64 KiB를 넘으면 fail-closed로 거부해야 한다.
-  const oci404Body = JSON.stringify({
-    code: "ObjectNotFound",
-    message: `The object 'candidate-inputs/sha256/${"0".repeat(64)}' was not found in the bucket 'easysubway-datapacks'`,
-  });
+test("homeObjectStorageClient는 소용량 404 XML 오류 본문을 허용하고 200 초과·스트림 절단은 fail-closed로 거부한다", async (t) => {
+  const s3NotFoundBody = `<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>The key 'candidate-inputs/sha256/${"0".repeat(64)}' was not found</Message></Error>`;
   const boundServer = createServer((req, res) => {
-    if (req.url === "/small-missing") {
-      res.writeHead(404, { "content-type": "application/json", "content-length": String(Buffer.byteLength(oci404Body)) });
-      res.end(oci404Body);
+    const key = decodeURIComponent(req.url.replace(/^\/easysubway-datapacks\//u, ""));
+    if (key === "small-missing") {
+      res.writeHead(404, { "content-type": "application/xml", "content-length": String(Buffer.byteLength(s3NotFoundBody)) });
+      res.end(s3NotFoundBody);
       return;
     }
-    if (req.url === "/small-oversized-200") {
+    if (key === "small-oversized-200") {
       const oversize = Buffer.alloc(128, 0x78);
       res.writeHead(200, { "content-length": String(oversize.length) });
       res.end(oversize);
       return;
     }
-    if (req.url === "/huge-error-404") {
+    if (key === "huge-error-404") {
       const huge = Buffer.alloc(70 * 1024, 0x65);
       res.writeHead(404, { "content-length": String(huge.length) });
       res.end(huge);
       return;
     }
-    if (req.url === "/truncated-200") {
+    if (key === "truncated-200") {
       res.writeHead(200, { "content-length": "10000" });
       res.write("partial");
       setTimeout(() => res.socket.destroy(), 20);
       return;
     }
-    if (req.url?.startsWith("/ka-412-")) {
-      req.resume();
-      req.on("end", () => {
-        res.writeHead(412, { "content-length": "0" });
-        res.end();
-      });
-      return;
-    }
-    if (req.url?.startsWith("/ka-500-")) {
-      req.resume();
-      req.on("end", () => {
-        res.writeHead(500, { "content-length": "0" });
-        res.end();
-      });
-      return;
-    }
-    req.resume();
-    req.on("end", () => {
-      res.writeHead(200, { "content-length": "0" });
-      res.end();
-    });
+    res.writeHead(200, { "content-length": "0" });
+    res.end();
   });
   await new Promise((resolve) => boundServer.listen(0, "127.0.0.1", resolve));
   t.after(() => boundServer.close());
-  const boundClient = preauthenticatedObjectStorageClient(new URL(`http://127.0.0.1:${boundServer.address().port}/`), {
-    includeErrorBody: false,
-  });
+
+  const boundClient = homeObjectStorageClient({
+    endpoint: `http://127.0.0.1:${boundServer.address().port}`,
+    bucket: "easysubway-datapacks",
+    region: "us-east-1",
+    accessKey: "home-access",
+    secretKey: "home-secret",
+  }, { includeErrorBody: false });
+
   assert.deepEqual(await boundClient.readObject("small-missing", { maxResponseBytes: 50 }), { exists: false });
   await assert.rejects(
     () => boundClient.readObject("small-oversized-200", { maxResponseBytes: 50 }),
-    /OCI PAR response exceeds bounded size/,
+    /exceeds bounded size/u,
   );
   await assert.rejects(
     () => boundClient.readObject("huge-error-404", { maxResponseBytes: 50 }),
-    /OCI PAR response exceeds bounded size/,
+    /exceeds maximum size/u,
   );
   await assert.rejects(
     () => boundClient.readObject("truncated-200", { maxResponseBytes: 10_000 }),
-    /aborted|truncated|ECONNRESET/u,
+    /truncated|ECONNRESET|aborted/u,
   );
-
-  // 3) keep-alive 소켓에서 200/412/500 응답으로 15회 연속 PUT을 수행해도 소켓 error/close 리스너 누수 경고가 발생하지 않는다.
-  const leakWarnings = [];
-  const onWarning = (warning) => { leakWarnings.push(warning.message); };
-  process.on("warning", onWarning);
-  t.after(() => process.off("warning", onWarning));
-  const smallPut = Buffer.alloc(1024, 0x44);
-  const mediumPut = Buffer.alloc(128 * 1024, 0x46);
-  const smallStep = { sha256: sha256(smallPut), sizeBytes: smallPut.length };
-  const mediumStep = { sha256: sha256(mediumPut), sizeBytes: mediumPut.length };
-  for (let i = 0; i < 15; i += 1) {
-    assert.equal(await boundClient.putObjectIfAbsent(`ka-${i}`, smallPut, smallStep), true);
-    assert.equal(await boundClient.putObjectIfAbsent(`ka-412-small-${i}`, smallPut, smallStep), false);
-    assert.equal(await boundClient.putObjectIfAbsent(`ka-412-medium-${i}`, mediumPut, mediumStep), false);
-    await assert.rejects(
-      () => boundClient.putObjectIfAbsent(`ka-500-small-${i}`, smallPut, smallStep),
-      /conditional PUT failed with HTTP 500/,
-    );
-    await assert.rejects(
-      () => boundClient.putObjectIfAbsent(`ka-500-medium-${i}`, mediumPut, mediumStep),
-      /conditional PUT failed with HTTP 500/,
-    );
-  }
-  assert.deepEqual(leakWarnings, [], "keep-alive 재사용 소켓에 리스너가 누적되면 안 된다");
-
-  // 4) Expect: 100-continue를 무시하는 서버에서도 1초 대기 폴백 뒤 본문을 정상 전송한다.
-  let noContinueBytes = 0;
-  const noContinueServer = createServer();
-  noContinueServer.on("checkContinue", (req, res) => {
-    req.on("data", (chunk) => { noContinueBytes += chunk.length; });
-    req.on("end", () => {
-      res.writeHead(200, { "content-length": "0" });
-      res.end();
-    });
-  });
-  await new Promise((resolve) => noContinueServer.listen(0, "127.0.0.1", resolve));
-  t.after(() => noContinueServer.close());
-  const noContinueClient = preauthenticatedObjectStorageClient(
-    new URL(`http://127.0.0.1:${noContinueServer.address().port}/`),
-    { includeErrorBody: false },
-  );
-  const fallbackPayload = Buffer.alloc(128 * 1024, 0x45);
-  assert.equal(
-    await noContinueClient.putObjectIfAbsent("candidate-inputs/sha256/fallback", fallbackPayload, {
-      sha256: sha256(fallbackPayload),
-      sizeBytes: fallbackPayload.length,
-    }),
-    true,
-  );
-  assert.equal(noContinueBytes, fallbackPayload.length);
-
-  // 5) 실제 TLS(TLSSocket) 서버가 100-continue 직후 즉시 412를 돌려주거나 본문 일부 수신 중 412+본문을 돌려주고 연결을 닫아도
-  //    반복 호출에서 write ECONNRESET·미처리 TLSSocket EPIPE 예외 없이 모두 false로 정상 종료해야 한다.
-  const certDir = await mkdtemp(path.join(tmpdir(), "publish-tls-epipe-"));
-  t.after(() => rm(certDir, { recursive: true, force: true }));
-  const keyPath = path.join(certDir, "key.pem");
-  const certPath = path.join(certDir, "cert.pem");
-  await execFileAsync("openssl", [
-    "req", "-x509", "-newkey", "rsa:2048", "-keyout", keyPath, "-out", certPath,
-    "-days", "1", "-nodes", "-subj", "/CN=127.0.0.1",
-    "-addext", "subjectAltName=IP:127.0.0.1",
-  ]);
-  const [key, cert] = await Promise.all([readFile(keyPath), readFile(certPath)]);
-  const existingBody = Buffer.alloc(4 * 1024 * 1024, 0x42);
-  const httpsServer = createHttpsServer({ key, cert }, (req, res) => {
-    if (req.url?.includes("/drop-missing")) {
-      if (req.method === "GET") {
-        res.writeHead(404, { "content-length": "0" });
-        res.end();
-        return;
-      }
-      req.once("data", () => req.socket.destroy());
-      return;
-    }
-    if (req.method === "GET") {
-      res.writeHead(200, { "content-length": String(existingBody.length) });
-      res.end(existingBody);
-      return;
-    }
-    if (req.url?.includes("/mid-")) {
-      req.once("data", () => {
-        const errBody = "{\"code\":\"IfNoneMatchFailed\",\"status\":412}";
-        res.writeHead(412, { connection: "close", "content-length": String(Buffer.byteLength(errBody)) });
-        res.end(errBody);
-      });
-      return;
-    }
-    res.writeHead(412, { connection: "close", "content-length": "0" });
-    res.end();
-  });
-  await new Promise((resolve) => httpsServer.listen(0, "127.0.0.1", resolve));
-  t.after(() => httpsServer.close());
-
-  const moduleUrl = new URL("./publish-object-storage.mjs", import.meta.url).href;
-  const probe = `
-    import { preauthenticatedObjectStorageClient } from ${JSON.stringify(moduleUrl)};
-    const body = Buffer.alloc(4 * 1024 * 1024, 0x42);
-    const client = preauthenticatedObjectStorageClient(new URL(process.env.TEST_HTTPS_URL), { includeErrorBody: false });
-    const immediateResults = [];
-    const midUploadResults = [];
-    for (let i = 0; i < 10; i += 1) {
-      immediateResults.push(await client.putObjectIfAbsent("candidate-inputs/sha256/race-" + i, body, {
-        sha256: "a".repeat(64),
-        sizeBytes: body.length,
-      }));
-      midUploadResults.push(await client.putObjectIfAbsent("candidate-inputs/sha256/mid-" + i, body, {
-        sha256: "a".repeat(64),
-        sizeBytes: body.length,
-      }));
-    }
-    let missingDropError = null;
-    try {
-      await client.putObjectIfAbsent("candidate-inputs/sha256/drop-missing", body, {
-        sha256: "a".repeat(64),
-        sizeBytes: body.length,
-      });
-    } catch (error) {
-      missingDropError = error?.code ?? error?.message ?? "UNKNOWN";
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    process.stdout.write(JSON.stringify({ immediateResults, midUploadResults, missingDropError }));
-  `;
-  const { stdout } = await execFileAsync(process.execPath, ["--input-type=module", "--eval", probe], {
-    env: {
-      PATH: process.env.PATH ?? "",
-      NODE_EXTRA_CA_CERTS: certPath,
-      TEST_HTTPS_URL: `https://127.0.0.1:${httpsServer.address().port}/`,
-    },
-  });
-  const parsed = JSON.parse(stdout);
-  assert.deepEqual(parsed.immediateResults, Array(10).fill(false));
-  assert.deepEqual(parsed.midUploadResults, Array(10).fill(false));
-  assert.match(String(parsed.missingDropError), /ECONNRESET|EPIPE/u, "객체가 실제로 없는 네트워크 단절은 fail-closed로 오류를 던져야 한다");
 });
 
 test("가변 팩 키에는 immutable 캐시를 금지하고 콘텐츠 해시 팩 키만 immutable + 조건부 생성으로 게시한다", async (t) => {
@@ -826,7 +657,7 @@ test("가변 팩 키에는 immutable 캐시를 금지하고 콘텐츠 해시 팩
 
   // 실제 publish-object-storage.mjs가 콘텐츠 해시 팩을 conditional create(If-None-Match: *) + immutable 헤더로 올리고
   // 동일 바이트 재게시는 멱등 통과, 변조 바이트 충돌은 immutable violation으로 거부한다.
-  const mock = await startMockStorage();
+  const mock = await startMockStorage({ stripBucket: true });
   const workspace = await mkdtemp(path.join(tmpdir(), "publish-hashed-pack-"));
   t.after(async () => {
     mock.server.close();
@@ -852,20 +683,19 @@ test("가변 팩 키에는 immutable 캐시를 금지하고 콘텐츠 해시 팩
   };
   const planPath = path.join(workspace, "plan.json");
   await writeFile(planPath, JSON.stringify(plan));
-  const baseUrl = `http://127.0.0.1:${mock.port}`;
 
-  await runPublish(planPath, workspace, baseUrl);
+  await runPublishSigned(planPath, workspace, mock.port);
   assert.equal(mock.objects.get(hashedKey)?.cacheControl, "public, max-age=31536000, immutable");
   assert.equal(mock.objects.get("catalog/current.json")?.cacheControl, "public, max-age=60");
   assert.equal(mock.conditionalPutAttempts.get(hashedKey), 1);
 
   // 동일 바이트 재게시 -> 멱등 성공.
-  await runPublish(planPath, workspace, baseUrl);
+  await runPublishSigned(planPath, workspace, mock.port);
   assert.equal(mock.conditionalPutAttempts.get(hashedKey), 2);
 
   // 기존 객체가 다른 바이트로 오염되어 있으면 immutable violation으로 fail-closed.
   mock.objects.set(hashedKey, { body: Buffer.from("tampered"), sha256: sha256(Buffer.from("tampered")), cacheControl: "public, max-age=31536000, immutable" });
-  await assert.rejects(runPublish(planPath, workspace, baseUrl), /immutable violation/u);
+  await assert.rejects(runPublishSigned(planPath, workspace, mock.port), /immutable violation/u);
 
   // create-publish-plan.mjs는 가변(비해시) 운영 팩 URL로 게시 계획을 만드는 것을 거부한다.
   const mutableManifestPath = path.join(workspace, "mutable-manifest.json");
@@ -897,7 +727,7 @@ test("put-manifest-object는 expectedPreviousSha256/ETag CAS 가드로 동시 �
   let forceMissingEtag = false;
   let forceConflict412 = false;
   const server = createServer((req, res) => {
-    const key = decodeURIComponent(req.url.replace(/^\//, ""));
+    const key = decodeURIComponent(req.url.replace(/^\/testbucket\//, ""));
     if (req.method === "PUT") {
       putCalls += 1;
       if (forceConflict412) {
@@ -950,7 +780,7 @@ test("put-manifest-object는 expectedPreviousSha256/ETag CAS 가드로 동시 �
     await rm(workspace, { recursive: true, force: true });
   });
 
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const port = server.address().port;
   await mkdir(path.join(workspace, "catalog"), { recursive: true });
   const m1 = Buffer.from(JSON.stringify({ releaseSequence: 1, packs: [] }));
   const m2 = Buffer.from(JSON.stringify({ releaseSequence: 2, packs: [] }));
@@ -985,42 +815,37 @@ test("put-manifest-object는 expectedPreviousSha256/ETag CAS 가드로 동시 �
 
   // (1) 최초 발행(absent / null) -> If-None-Match: * 성공
   const initialPlan = await writePlan(m1, null);
-  await runPublish(initialPlan, workspace, baseUrl);
+  await runPublishSigned(initialPlan, workspace, port);
   assert.equal(objects.get("catalog/current.json")?.sha256, m1Sha);
 
   // (2) 이미 객체가 있는데 expectedPreviousSha256=null -> 412 차단
-  await assert.rejects(() => runPublish(initialPlan, workspace, baseUrl), /CAS precondition failed/u);
+  await assert.rejects(() => runPublishSigned(initialPlan, workspace, port), /CAS precondition failed/u);
 
   // (3) expectedPreviousSha256 불일치 -> PUT 호출 전에 사전 차단
   const putsBeforeMismatch = putCalls;
   const mismatchPlan = await writePlan(m2, "f".repeat(64));
-  await assert.rejects(() => runPublish(mismatchPlan, workspace, baseUrl), /expected previous sha256/u);
+  await assert.rejects(() => runPublishSigned(mismatchPlan, workspace, port), /expected previous sha256/u);
   assert.equal(putCalls, putsBeforeMismatch);
 
   // (4) GET 응답에 ETag 누락 -> PUT 호출 전에 fail-closed 차단
   forceMissingEtag = true;
   const validCasPlan = await writePlan(m2, m1Sha);
-  await assert.rejects(() => runPublish(validCasPlan, workspace, baseUrl), /missing ETag/u);
+  await assert.rejects(() => runPublishSigned(validCasPlan, workspace, port), /missing ETag/u);
   forceMissingEtag = false;
   assert.equal(putCalls, putsBeforeMismatch);
 
   // (5) 서버 412 충돌 -> 동시 발행 보존 fail-closed 차단
   forceConflict412 = true;
-  await assert.rejects(() => runPublish(validCasPlan, workspace, baseUrl), /concurrent publish preserved/u);
+  await assert.rejects(() => runPublishSigned(validCasPlan, workspace, port), /concurrent publish preserved/u);
   forceConflict412 = false;
   assert.equal(objects.get("catalog/current.json")?.sha256, m1Sha);
 
   // (6) 정상 CAS 스왑(m1 -> m2) 및 CLI --expected-current-sha256
-  await runPublish(validCasPlan, workspace, baseUrl);
+  await runPublishSigned(validCasPlan, workspace, port);
   assert.equal(objects.get("catalog/current.json")?.sha256, m2Sha);
 
   const cliPlan = await writePlan(m1, undefined);
-  await execFileAsync(process.execPath, [
-    path.join(REPO_ROOT, "tools/datapack/publish-object-storage.mjs"),
-    "--plan", cliPlan,
-    "--root", workspace,
-    "--expected-current-sha256", m2Sha,
-  ], { env: { ...process.env, EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: baseUrl } });
+  await runPublishSigned(cliPlan, workspace, port, ["--expected-current-sha256", m2Sha]);
   assert.equal(objects.get("catalog/current.json")?.sha256, m1Sha);
 
   // (7) S3 SigV4(signed/home MinIO 동형 경로) CAS 스왑(m1 -> m2) 및 불일치 차단

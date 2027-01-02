@@ -21,7 +21,7 @@ import { buildAppendOnlyGovernancePolicyRegistration, deriveRawRetentionExpiresA
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { buildSnapshotDiff, validateLineage } from "./source-snapshot-policy.mjs";
 import { daeguAccessibilityTopologyLineageIdentity } from "./materialize-daegu-accessibility.mjs";
-import { requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireLiveChainObjectStorageTarget } from "./publish-object-storage.mjs";
 import { publishSourceRawObject, validateSourceRawObjectReceipt } from "./lib/source-raw-object-publication.mjs";
 
 const OUTPUTS = SOURCE_REGISTRATION_OUTPUTS;
@@ -357,7 +357,7 @@ export async function publishAndRegisterRegionalAccessibility(
     sha256: prepared.snapshotSha256,
     sizeBytes: prepared.snapshotBytes.length,
     target,
-    baseUrl: requireCurrentCapitalLiveChainOciParBaseUrl(env),
+    env,
     client,
     label: "regional accessibility",
   });
@@ -521,9 +521,7 @@ function seoulDate(value) {
   return `${parts.year}${parts.month}${parts.day}`;
 }
 function receiptTarget(prepared, env) {
-  const base = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const match = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u.exec(base.pathname);
-  const [, ociNamespace, bucket] = match ?? [];
+  const { namespace: ociNamespace, bucket } = requireLiveChainObjectStorageTarget(env);
   const objectKey = `source-raw/${prepared.source.id}/${seoulDate(prepared.snapshot.capturedAt)}/${prepared.snapshotSha256}.json`;
   return {
     ociNamespace,

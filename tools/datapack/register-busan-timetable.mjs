@@ -11,7 +11,7 @@ import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { compareStrings } from "./lib/ledger-admission-cli.mjs";
 import { SOURCE_REGISTRATION_OUTPUTS, createSourceRegistrationTransaction } from "./lib/source-registration-transaction.mjs";
-import { requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireHomeObjectStorageConfig, requireLiveChainObjectStorageTarget } from "./publish-object-storage.mjs";
 import { publishSourceRawObject, validateSourceRawObjectReceipt } from "./lib/source-raw-object-publication.mjs";
 import { buildSnapshotDiff, validateLineage } from "./source-snapshot-policy.mjs";
 import {
@@ -262,7 +262,7 @@ export async function publishAndRegisterBusanTimetable({
 } = {}) {
   const root = absolute(options.repositoryRoot, "repository root");
   const receiptPath = absolute(options.receiptPath, "OCI receipt path");
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
+  requireHomeObjectStorageConfig(env);
   if (!/^[a-f0-9]{40}$/u.test(expectedHeadSha ?? "")
     || String(await gitRunner(["rev-parse", "HEAD"], { cwd: root })).trim() !== expectedHeadSha) {
     throw new Error("Busan timetable execution HEAD mismatch");
@@ -277,7 +277,7 @@ export async function publishAndRegisterBusanTimetable({
     sourcePath: prepared.inputPath,
     sha256: prepared.snapshotSha256,
     sizeBytes: prepared.snapshotBytes.length,
-    target, baseUrl, client, label: "Busan timetable",
+    target, env, client, label: "Busan timetable",
   });
   const receipt = {
     schemaVersion: 1,
@@ -406,9 +406,7 @@ function validateRecordedGovernance({ source, candidate, governanceEntry, freshn
 }
 
 function receiptTarget(prepared, env) {
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const match = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u.exec(baseUrl.pathname);
-  const [, ociNamespace, bucket] = match ?? [];
+  const { namespace: ociNamespace, bucket } = requireLiveChainObjectStorageTarget(env);
   const date = compactSeoulDate(prepared.snapshot.capturedAt);
   const objectKey = `source-raw/${SOURCE_ID}/${date}/${prepared.snapshotSha256}.json`;
   return { ociNamespace, bucket, objectKey, rawObjectUri: `oci://${ociNamespace}/${bucket}/${objectKey}` };

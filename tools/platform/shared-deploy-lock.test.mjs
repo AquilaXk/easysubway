@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -154,4 +154,24 @@ test("createPlatformToolGuard는 CI/strict 환경에서 도구 누락을 silent 
   });
   assert.deepEqual(strictPresent.testOptions, {});
   assert.doesNotThrow(() => strictPresent.assertAvailable());
+});
+
+test("tools/platform과 tools/ops 테스트는 외부 도구 누락을 bare { skip: !... }로 숨기지 않는다", () => {
+  const dirs = [
+    new URL(".", import.meta.url).pathname,
+    new URL("../ops/", import.meta.url).pathname,
+  ];
+  const bareToolSkipPattern = /\{\s*skip\s*:\s*![A-Za-z0-9_]+\s*\}/u;
+  const offenders = [];
+  for (const dir of dirs) {
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith(".test.mjs")) continue;
+      const fullPath = join(dir, name);
+      const source = readFileSync(fullPath, "utf8");
+      if (bareToolSkipPattern.test(source)) {
+        offenders.push(fullPath);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `use createPlatformToolGuard instead of bare { skip: !... }: ${offenders.join(", ")}`);
 });

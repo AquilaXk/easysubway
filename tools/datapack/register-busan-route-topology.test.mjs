@@ -100,7 +100,13 @@ test("register retained Busan topology through source transaction", async (t) =>
   await mkdir(path.join(root, "tools/datapack/sources"), { recursive: true });
   await writeFile(path.join(root, "tools/datapack/source-candidates.json"), `${JSON.stringify(candidate)}\n`);
 
-  const env = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test/n/axvym6vk8g7i/b/easysubway-datapacks/o/" };
+  const env = {
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+    EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+    EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+    EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+    EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+  };
   const telemetryPath = path.join(root, "telemetry.jsonl");
   await writeFile(telemetryPath, "");
   const prevTelemetry = process.env.SOURCE_FETCH_TELEMETRY_PATH;

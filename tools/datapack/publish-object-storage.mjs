@@ -13,8 +13,8 @@ import { isContentAddressedPackKey, isMutablePackKey } from "./lib/manifest-vali
 import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
 
 const emptySha256 = sha256(Buffer.alloc(0));
-const CURRENT_LIVE_CHAIN_OCI_PAR = /^https:\/\/objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/p\/[^\/?#\s]+\/n\/axvym6vk8g7i\/b\/easysubway-datapacks\/o\/?$/u;
-const HOME_SIGNED_STORAGE = Symbol("homeSignedStorage");
+// 기존 source-snapshots.json 원장 URI 호환용 식별자(실제 전송은 홈 MinIO S3 SigV4만 사용).
+export const LIVE_CHAIN_RECEIPT_NAMESPACE = "axvym6vk8g7i";
 // 안전 제약 상한: ListObjectsV2 비신뢰 XML 응답의 메모리·페이지·엔트리 상한(fail-closed).
 const MAX_LIST_OBJECTS_XML_BYTES = 16 * 1024 * 1024;
 const MAX_LIST_OBJECTS_PAGES = 1_000;
@@ -23,22 +23,7 @@ const MAX_LIST_OBJECTS_TOTAL = 100_000;
 // 안전 제약 상한: lib/object-storage-publish.mjs와 동일한 SigV4 HTTP 타임아웃·응답 크기 상한.
 const SIGNED_REQUEST_TIMEOUT_MS = 30_000;
 const SIGNED_REQUEST_MAX_RESPONSE_BYTES = 256 * 1024 * 1024;
-const OCI_PAR_REQUEST_TIMEOUT_MS = 20_000;
-const OCI_PAR_MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
-const OCI_PAR_ERROR_RESPONSE_MAX_BYTES = 64 * 1024;
-const OCI_PAR_EXPECT_CONTINUE_THRESHOLD_BYTES = 64 * 1024;
-const OCI_PAR_EXPECT_CONTINUE_WAIT_MS = 1_000;
-const OCI_PAR_WRITE_CHUNK_BYTES = 64 * 1024;
-const OCI_PAR_MIN_TRANSFER_BYTES_PER_SECOND = 500_000;
-const LATE_WRITE_SOCKET_ERROR_CODES = new Set(["EPIPE", "ECONNRESET", "ERR_STREAM_DESTROYED"]);
-
-function boundedOciParTimeoutMs(bodyBytes = 0, maxResponseBytes = 0) {
-  const safeBody = Number.isFinite(bodyBytes) && bodyBytes > 0 ? bodyBytes : 0;
-  const safeResponse = Number.isFinite(maxResponseBytes) && maxResponseBytes > 0 ? maxResponseBytes : 0;
-  const transferBytes = Math.max(safeBody, safeResponse);
-  if (transferBytes <= 1_000_000) return OCI_PAR_REQUEST_TIMEOUT_MS;
-  return OCI_PAR_REQUEST_TIMEOUT_MS + Math.ceil((transferBytes / OCI_PAR_MIN_TRANSFER_BYTES_PER_SECOND) * 1_000);
-}
+const HOME_ERROR_RESPONSE_TOLERANCE_BYTES = 64 * 1024;
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -239,24 +224,24 @@ async function main() {
 }
 
 /**
- * The live-chain is OCI-PAR-only.  Unlike the generic publisher it never
- * selects the legacy signed/AWS-compatible client, even when those variables
- * happen to be present in the process environment.
+ * 라이브 체인 객체 저장소는 홈 MinIO 사설 릴레이(S3 SigV4)만 허용한다.
+ * 구 OCI PAR URL 호환 래퍼는 제거되었으며 미설정·비허용 엔드포인트는 Fail-Closed로 거부한다.
  */
-export function requireCurrentCapitalLiveChainOciParBaseUrl(env = process.env) {
+export function requireHomeObjectStorageConfig(env = process.env) {
   const home = homeStorageConfigFromEnv(env);
-  if (home) {
-    // 기존 파싱 코드가 namespace·bucket을 읽을 수 있도록 PAR 형태의 경로를 유지하되
-    // 실제 요청은 마커에 담긴 홈 MinIO 서명 자격증명으로 보낸다.
-    const url = new URL("/p/home/n/axvym6vk8g7i/b/easysubway-datapacks/o", home.endpoint);
-    Object.defineProperty(url, HOME_SIGNED_STORAGE, { value: Object.freeze(home), enumerable: false });
-    return url;
+  if (!home) {
+    throw new Error("home MinIO object storage environment variables are required");
   }
-  const value = env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
-  if (typeof value === "string" && CURRENT_LIVE_CHAIN_OCI_PAR.test(value.trim())) {
-    return new URL(value.trim());
-  }
-  throw new Error("current live-chain OCI publication requires the exact Oracle Object Storage PAR base URL");
+  return Object.freeze(home);
+}
+
+export function requireHomeObjectStorageClient(env = process.env, options = {}) {
+  return homeObjectStorageClient(requireHomeObjectStorageConfig(env), options);
+}
+
+export function requireLiveChainObjectStorageTarget(env = process.env) {
+  const home = requireHomeObjectStorageConfig(env);
+  return { namespace: LIVE_CHAIN_RECEIPT_NAMESPACE, bucket: home.bucket };
 }
 
 export function isHomeMinioStorageEnv(env = process.env) {
@@ -411,11 +396,6 @@ export function objectStorageClient(env = process.env) {
   if (home) {
     return homeObjectStorageClient(home);
   }
-  const preauthBaseUrl = env?.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL?.trim();
-  if (preauthBaseUrl) {
-    return preauthenticatedObjectStorageClient(new URL(preauthBaseUrl));
-  }
-
   const endpoint = new URL(requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT"));
   const bucket = requiredSafeObjectSegment(requireEnv(env, "EASYSUBWAY_DATAPACK_BUCKET"), "EASYSUBWAY_DATAPACK_BUCKET");
   const region = requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_REGION");
@@ -523,145 +503,10 @@ export function objectStorageClient(env = process.env) {
   };
 }
 
-export function preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody = true, requestImpl = unsignedRequest } = {}) {
-  const home = baseUrl?.[HOME_SIGNED_STORAGE];
-  if (home) return homeObjectStorageClient(home, { includeErrorBody });
-  const failureSuffix = (body) => includeErrorBody ? errorBodySuffix(body) : "";
-  const boundedRequest = (options) => requestImpl({
-    ...options,
-    timeoutMs: boundedOciParTimeoutMs(options.body?.length ?? 0, options.maxResponseBytes ?? 0),
-    maxResponseBytes: options.maxResponseBytes ?? OCI_PAR_MAX_RESPONSE_BYTES,
-  });
-  return {
-    // verifyObject가 실제 GET 본문으로 크기·sha256을 계산한다(같은 원본 재확인이 요구하는 능력, #911 F4).
-    verifiesObjectBytes: true,
-    putObject: async (key, bytes, step) => {
-      const response = await boundedRequest({
-        url: preauthObjectUrl(baseUrl, key),
-        method: "PUT",
-        body: bytes,
-        headers: {
-          "content-length": String(bytes.length),
-          "content-type": contentTypeForKey(key),
-          "cache-control": cacheControlForKey(key),
-          "opc-meta-sha256": step.sha256,
-          "opc-meta-size-bytes": String(step.sizeBytes),
-        },
-      });
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw new Error(`${key} PUT failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
-      }
-    },
-    putObjectIfAbsent: async (key, bytes, step) => {
-      const url = preauthObjectUrl(baseUrl, key);
-      let response;
-      try {
-        response = await boundedRequest({
-          url,
-          method: "PUT",
-          body: bytes,
-          headers: {
-            "content-length": String(bytes.length),
-            "content-type": contentTypeForKey(key),
-            "cache-control": cacheControlForKey(key),
-            "if-none-match": "*",
-            "opc-meta-sha256": step.sha256,
-            "opc-meta-size-bytes": String(step.sizeBytes),
-          },
-        });
-      } catch (error) {
-        if (!LATE_WRITE_SOCKET_ERROR_CODES.has(error?.code)) throw error;
-        // RFC 7230 §6.6: 대용량 조건부 PUT 중 서버가 412와 함께 연결을 닫아 TCP RST가 먼저 도착하면
-        // 412 대신 EPIPE/ECONNRESET이 날 수 있다. 객체가 이미 존재함이 확인될 때만 412(false)로 판정하고
-        // 부재(404)·조회 실패 시에는 원래 네트워크 오류를 그대로 던진다(fail closed).
-        const probe = await boundedRequest({
-          url,
-          method: "GET",
-          body: Buffer.alloc(0),
-          maxResponseBytes: step?.sizeBytes ?? bytes.length,
-        }).catch(() => null);
-        if (probe && probe.statusCode >= 200 && probe.statusCode < 300) return false;
-        throw error;
-      }
-      if (response.statusCode === 412) return false;
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw new Error(`${key} conditional PUT failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
-      }
-      return true;
-    },
-    verifyObject: async (key, step) => {
-      const response = await boundedRequest({
-        url: preauthObjectUrl(baseUrl, key),
-        method: "GET",
-        body: Buffer.alloc(0),
-        maxResponseBytes: step.sizeBytes,
-      });
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
-      }
-      if (response.body.length !== step.sizeBytes) {
-        throw new Error(`${key} uploaded size mismatch`);
-      }
-      if (sha256(response.body) !== step.sha256) {
-        throw new Error(`${key} uploaded checksum mismatch`);
-      }
-      const expectedCacheControl = cacheControlForKey(key);
-      if (response.headers["cache-control"] !== expectedCacheControl) {
-        console.warn(`warning: ${key} cache-control not verified in preauth mode (got ${response.headers["cache-control"] ?? "none"})`);
-      }
-    },
-    headObject: async (key) => {
-      const response = await boundedRequest({ url: preauthObjectUrl(baseUrl, key), method: "GET", body: Buffer.alloc(0) });
-      if (response.statusCode === 404) return { exists: false };
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
-      }
-      return { exists: true, sha256: sha256(response.body) };
-    },
-    readObject: async (key, { maxResponseBytes } = {}) => {
-      const response = await boundedRequest({
-        url: preauthObjectUrl(baseUrl, key), method: "GET", body: Buffer.alloc(0),
-        maxResponseBytes,
-      });
-      if (response.statusCode === 404) return { exists: false };
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
-      }
-      return { exists: true, body: response.body, etag: response.headers.etag ?? null };
-    },
-    putObjectIfMatch: createPutObjectIfMatch({
-      readObject: async (key) => {
-        const response = await boundedRequest({ url: preauthObjectUrl(baseUrl, key), method: "GET", body: Buffer.alloc(0) });
-        if (response.statusCode === 404) return { exists: false };
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
-        }
-        return { exists: true, body: response.body, etag: response.headers.etag ?? null };
-      },
-      conditionalPut: async (key, bytes, step, extraHeaders) => {
-        const response = await boundedRequest({
-          url: preauthObjectUrl(baseUrl, key),
-          method: "PUT",
-          body: bytes,
-          headers: {
-            "content-length": String(bytes.length),
-            "content-type": contentTypeForKey(key),
-            "cache-control": cacheControlForKey(key),
-            "opc-meta-sha256": step.sha256,
-            "opc-meta-size-bytes": String(step.sizeBytes),
-            ...extraHeaders,
-          },
-        });
-        return { statusCode: response.statusCode, errorSuffix: failureSuffix(response.body) };
-      },
-    }),
-  };
-}
-
 export function homeObjectStorageClient(config, { includeErrorBody = true, requestImpl = signedRequest } = {}) {
   const endpoint = new URL(config.endpoint);
   const failureSuffix = (body) => includeErrorBody ? errorBodySuffix(body) : "";
-  const call = (method, key, body, headers = {}) => requestImpl({
+  const call = (method, key, body, headers = {}, extra = {}) => requestImpl({
     endpoint,
     bucket: config.bucket,
     key,
@@ -671,6 +516,7 @@ export function homeObjectStorageClient(config, { includeErrorBody = true, reque
     method,
     body,
     headers,
+    ...extra,
   });
   return {
     verifiesObjectBytes: true,
@@ -702,7 +548,10 @@ export function homeObjectStorageClient(config, { includeErrorBody = true, reque
       return true;
     },
     verifyObject: async (key, step) => {
-      const response = await call("GET", key, Buffer.alloc(0));
+      const maxResponseBytes = Number.isInteger(step?.sizeBytes) && step.sizeBytes > 0
+        ? Math.max(step.sizeBytes, HOME_ERROR_RESPONSE_TOLERANCE_BYTES)
+        : undefined;
+      const response = await call("GET", key, Buffer.alloc(0), {}, maxResponseBytes !== undefined ? { maxResponseBytes } : {});
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
       }
@@ -726,7 +575,10 @@ export function homeObjectStorageClient(config, { includeErrorBody = true, reque
       return { exists: true, sha256: response.headers["x-amz-meta-sha256"] };
     },
     readObject: async (key, { maxResponseBytes } = {}) => {
-      const response = await call("GET", key, Buffer.alloc(0));
+      const streamLimit = maxResponseBytes !== undefined
+        ? Math.max(maxResponseBytes, HOME_ERROR_RESPONSE_TOLERANCE_BYTES)
+        : undefined;
+      const response = await call("GET", key, Buffer.alloc(0), {}, streamLimit !== undefined ? { maxResponseBytes: streamLimit } : {});
       if (response.statusCode === 404) return { exists: false };
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`${key} GET failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
@@ -1010,169 +862,6 @@ export async function signedRequest(options) {
   });
 }
 
-async function unsignedRequest(options) {
-  const transport = options.url.protocol === "https:" ? https : http;
-  const body = Buffer.isBuffer(options.body)
-    ? options.body
-    : options.body != null
-      ? Buffer.from(options.body)
-      : Buffer.alloc(0);
-  const hasBody = options.method !== "HEAD" && body.length > 0;
-  const rawHeaders = { ...(options.headers ?? {}) };
-  const hasExpect = Object.keys(rawHeaders).some((key) => key.toLowerCase() === "expect");
-  const useExpectContinue = hasBody && body.length >= OCI_PAR_EXPECT_CONTINUE_THRESHOLD_BYTES && !hasExpect;
-  const headers = useExpectContinue ? { ...rawHeaders, expect: "100-continue" } : rawHeaders;
-  return await new Promise((resolve, reject) => {
-    const chunks = [];
-    let responseSize = 0;
-    let settled = false;
-    let responseReceived = false;
-    let bodyStarted = false;
-    let bodyFinished = !hasBody;
-    let continueTimer = null;
-    let continueImmediate = null;
-    let attachedSocket = null;
-    let onSocketError = null;
-    let onSocketClose = null;
-    let request = null;
-    const clearTimers = () => {
-      if (continueTimer !== null) {
-        clearTimeout(continueTimer);
-        continueTimer = null;
-      }
-      if (continueImmediate !== null) {
-        clearImmediate(continueImmediate);
-        continueImmediate = null;
-      }
-    };
-    const detachSocketListeners = () => {
-      if (!attachedSocket) return;
-      if (onSocketError) attachedSocket.off("error", onSocketError);
-      if (onSocketClose) attachedSocket.off("close", onSocketClose);
-      attachedSocket = null;
-      onSocketError = null;
-      onSocketClose = null;
-    };
-    const destroyTransport = () => {
-      if (request && !request.destroyed) request.destroy();
-      // Node HTTP responseOnEnd가 이미 request.socket을 null로 분리했을 수 있으므로 attachedSocket도 직접 닫는다.
-      if (attachedSocket && !attachedSocket.destroyed) attachedSocket.destroy();
-      if (attachedSocket?.closed) detachSocketListeners();
-    };
-    const fail = (error) => {
-      clearTimers();
-      if (settled) return;
-      settled = true;
-      destroyTransport();
-      reject(error);
-    };
-    request = transport.request(
-      options.url,
-      {
-        method: options.method,
-        headers,
-      },
-      (response) => {
-        responseReceived = true;
-        clearTimers();
-        const isSuccess = response.statusCode >= 200 && response.statusCode < 300;
-        const responseByteLimit = isSuccess ? options.maxResponseBytes : OCI_PAR_ERROR_RESPONSE_MAX_BYTES;
-        response.on("data", (chunk) => {
-          responseSize += chunk.length;
-          if (responseSize > responseByteLimit) {
-            response.destroy(new Error("OCI PAR response exceeds bounded size"));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        response.on("error", fail);
-        response.on("close", () => {
-          if (!settled && !response.complete) {
-            fail(new Error("OCI PAR response aborted before completion"));
-          }
-        });
-        response.on("end", () => {
-          if (settled) return;
-          if (!response.complete) {
-            fail(new Error("OCI PAR response truncated before completion"));
-            return;
-          }
-          settled = true;
-          response.body = Buffer.concat(chunks);
-          // 본문 미완료 조기 응답은 반쯤 쓴 소켓이 keep-alive 풀에 돌아가지 않게 닫고(후속 TLSSocket EPIPE는
-          // 소켓 close까지 onSocketError가 흡수), 본문 전송이 끝난 응답(>=400 포함)은 즉시 리스너를 해제해 누수를 막는다.
-          if (hasBody && (!bodyFinished || !request.writableFinished)) {
-            destroyTransport();
-          } else {
-            detachSocketListeners();
-          }
-          resolve(response);
-        });
-      },
-    );
-    if (hasBody) {
-      request.on("socket", (socket) => {
-        detachSocketListeners();
-        attachedSocket = socket;
-        onSocketError = (error) => {
-          if (settled) {
-            if (!socket.destroyed) socket.destroy();
-            return;
-          }
-          if (responseReceived && LATE_WRITE_SOCKET_ERROR_CODES.has(error?.code)) {
-            return;
-          }
-          fail(error);
-        };
-        onSocketClose = () => {
-          detachSocketListeners();
-        };
-        socket.on("error", onSocketError);
-        socket.once("close", onSocketClose);
-      });
-    }
-    request.setTimeout(options.timeoutMs, () => request.destroy(new Error("OCI PAR request timed out")));
-    request.on("error", (error) => {
-      if ((settled || responseReceived) && LATE_WRITE_SOCKET_ERROR_CODES.has(error?.code)) return;
-      fail(error);
-    });
-    let offset = 0;
-    const pumpBody = () => {
-      while (offset < body.length) {
-        if (settled || responseReceived || request.destroyed) return;
-        const end = Math.min(offset + OCI_PAR_WRITE_CHUNK_BYTES, body.length);
-        const chunk = body.subarray(offset, end);
-        offset = end;
-        if (!request.write(chunk)) {
-          request.once("drain", pumpBody);
-          return;
-        }
-      }
-      if (settled || responseReceived || request.destroyed) return;
-      bodyFinished = true;
-      request.end();
-    };
-    const startBody = () => {
-      clearTimers();
-      if (bodyStarted || settled || responseReceived || request.destroyed) return;
-      bodyStarted = true;
-      pumpBody();
-    };
-    if (!hasBody) {
-      request.end();
-    } else if (useExpectContinue) {
-      request.once("continue", () => {
-        clearTimers();
-        // 100 Continue 직후 같은 패킷에 실린 조기 412 응답이 파싱될 틈을 준 뒤 본문을 보낸다.
-        continueImmediate = setImmediate(startBody);
-      });
-      continueTimer = setTimeout(startBody, OCI_PAR_EXPECT_CONTINUE_WAIT_MS);
-    } else {
-      startBody();
-    }
-  });
-}
-
 function authorizationHeader(input) {
   const canonical = canonicalRequest(
     input.method,
@@ -1328,16 +1017,6 @@ async function safeCreateNewOutputPath(root, destinationPath) {
   return path.join(root, destinationPath);
 }
 
-async function safeCreateNewAbsoluteOutputPath(destinationPath) {
-  const output = path.resolve(destinationPath);
-  const parent = path.dirname(output);
-  const stat = await lstat(parent);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) {
-    throw new Error("current live-chain fetch destination parent must be a real directory");
-  }
-  return output;
-}
-
 function validatePlan(plan) {
   if (!plan || typeof plan !== "object" || !Array.isArray(plan.steps) || plan.steps.length === 0) {
     throw new Error("publish plan steps must be a non-empty array");
@@ -1384,16 +1063,6 @@ function objectUrl(endpoint, bucket, key = "", canonicalQuery = "") {
       .join("/")}`;
   }
   url.search = canonicalQuery ? `?${canonicalQuery}` : "";
-  return url;
-}
-
-function preauthObjectUrl(baseUrl, key) {
-  const url = new URL(baseUrl.toString());
-  const basePath = url.pathname.replace(/\/+$/, "");
-  url.pathname = `${basePath}/${safeRelativeObjectPath(key, "objectKey")
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/")}`;
   return url;
 }
 

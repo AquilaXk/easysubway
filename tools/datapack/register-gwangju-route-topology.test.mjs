@@ -161,7 +161,13 @@ test("register retained Gwangju response bytes through the existing source trans
   const verifiedReceiptPath = path.join(root, "verified-receipt.json");
   await publishAndRegisterGwangjuTopology({ ...options, receiptPath: verifiedReceiptPath, expectedHeadSha,
     gitRunner: async () => expectedHeadSha,
-    env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test-only/n/axvym6vk8g7i/b/easysubway-datapacks/o/" },
+    env: {
+      EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+      EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+      EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+      EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+      EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+    },
     client: {
       putObjectIfAbsent: async (_key, bytes) => { calls.push("PUT"); storedBytes = Buffer.from(bytes); return true; },
       readObject: async () => { calls.push("GET"); return { exists: true, body: storedBytes }; },
