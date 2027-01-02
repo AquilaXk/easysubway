@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 
 import '../database/user/user_database.dart' as user_db;
+import 'data_pack_adoption_telemetry.dart';
 import 'data_pack_manifest.dart';
 import 'data_pack_update_policy.dart';
 
@@ -36,6 +37,7 @@ class DataPackUpdateStateRepository {
       'datapack_manifest_accepted_rollout_seed_';
   static const _rolloutSaltKey = 'datapack_rollout_salt';
   static const _policyStateKey = 'datapack_update_policy_state';
+  static const _adoptionCountersKey = 'datapack_adoption_counters';
 
   final user_db.UserDatabase userDatabase;
 
@@ -353,6 +355,38 @@ class DataPackUpdateStateRepository {
 
   Future<void> savePolicyState(DataPackUpdatePolicyState state) async {
     await _put(_policyStateKey, jsonEncode(state.toJson()), _now());
+  }
+
+  Future<DataPackAdoptionCounters> readAdoptionCounters() async {
+    final raw = await _readValue(_adoptionCountersKey);
+    if (raw == null || raw.isEmpty) {
+      return DataPackAdoptionCounters.empty;
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, Object?>) {
+        return DataPackAdoptionCounters.fromJson(decoded);
+      }
+    } on FormatException {
+      // Corrupt local counters reset cleanly without blocking OTA updates.
+    }
+    return DataPackAdoptionCounters.empty;
+  }
+
+  Future<DataPackAdoptionCounters> recordAdoptionPath(
+    DataPackAdoptionPath path, {
+    DateTime? recordedAt,
+  }) async {
+    return userDatabase.transaction(() async {
+      final current = await readAdoptionCounters();
+      final next = current.increment(path);
+      await _put(
+        _adoptionCountersKey,
+        jsonEncode(next.toJson()),
+        recordedAt ?? _now(),
+      );
+      return next;
+    });
   }
 
   Future<void> _put(String key, String value, DateTime updatedAt) async {

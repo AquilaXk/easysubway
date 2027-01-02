@@ -37,3 +37,5 @@ class DataPackUpdatePolicy {
     return Duration(seconds: retryBackoffSeconds[index]);
   }
 }
+
+enum UpdateTrigger { appStart, foregroundResume, userConsent }

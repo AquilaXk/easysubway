@@ -9,6 +9,7 @@ import 'package:meta/meta.dart';
 
 import 'atomic_file_replace.dart';
 import 'bundled_seed_decision.dart';
+import 'data_pack_adoption_telemetry.dart';
 import 'data_pack_client.dart';
 import 'data_pack_delta_applier.dart';
 import 'data_pack_download_support.dart';
@@ -18,6 +19,14 @@ import 'data_pack_update_policy.dart';
 import 'data_pack_update_state.dart';
 import 'emergency_override_repository.dart';
 import 'network_condition_source.dart';
+
+export 'data_pack_adoption_telemetry.dart'
+    show
+        DataPackAdoptionCounters,
+        DataPackAdoptionEvent,
+        DataPackAdoptionEventSink,
+        DataPackAdoptionPath;
+export 'data_pack_update_policy.dart' show UpdateTrigger;
 
 const _dataPackDownloadTimeout = Duration(seconds: 20);
 // Heuristic idle stall guard: aborts stalled subway-tunnel streams so Range resume can recover.
@@ -45,6 +54,7 @@ class DataPackUpdater {
     this.maxDeltaPatchBytes = defaultMaxDeltaPatchBytes,
     DataPackDeltaApplier? deltaApplier,
     this.onCurrentPointerActivated,
+    this.onAdoptionEvent,
     HttpClient? httpClient,
     DateTime Function()? now,
   }) : _deltaApplier = deltaApplier ?? ZstdFfiDataPackDeltaApplier(),
@@ -69,6 +79,7 @@ class DataPackUpdater {
   final DataPackDeltaApplier _deltaApplier;
   final Future<void> Function(InstalledDataPackPointer pointer)?
   onCurrentPointerActivated;
+  final DataPackAdoptionEventSink? onAdoptionEvent;
   final HttpClient _httpClient;
   final bool _ownsHttpClient;
   final DateTime Function() _now;
@@ -118,6 +129,7 @@ class DataPackUpdater {
     }
     final networkCondition = await networkConditionSource.current();
     if (networkCondition == NetworkCondition.offline) {
+      await _recordStaleIfHardExpired(trigger: trigger, now: now);
       return const [];
     }
     policyState = policyState.copyWith(lastCheckAt: now);
@@ -127,7 +139,7 @@ class DataPackUpdater {
     try {
       manifestResult = await client.fetchManifestIfNeeded();
     } on Object catch (error) {
-      await _saveFailure(policyState, now, error);
+      await _saveFailure(policyState, now, error, trigger: trigger);
       rethrow;
     }
     final manifest = manifestResult.manifest;
@@ -141,15 +153,18 @@ class DataPackUpdater {
       manifest: manifest,
     );
     if (seedDecision != null && preUpdateCurrentPointer == null) {
-      developer.log(
-        'seedSync=$seedDecision '
-        'seed=${bundledReleaseSequence ?? 0} '
-        'manifest=${manifest.releaseSequence ?? 0}',
-        name: 'DataPackUpdater',
-      );
       if (seedDecision == BundledSeedDecision.matchesSeed) {
         await client.saveManifestCache(manifestResult);
       }
+      await recordDataPackAdoption(
+        stateRepository: client.stateRepository,
+        path: DataPackAdoptionPath.seedSync,
+        trigger: trigger,
+        now: now,
+        releaseSequence: manifest.releaseSequence,
+        softTtlStage: manifestResult.softTtlStage,
+        onAdoptionEvent: onAdoptionEvent,
+      );
       await client.stateRepository.savePolicyState(
         policyState.copyWith(
           clearBackoff: true,
@@ -202,6 +217,8 @@ class DataPackUpdater {
       return const [];
     }
     final results = <DataPackInstallResult>[];
+    var installedViaDelta = false;
+    var installedViaFull = false;
     try {
       for (final pack in packs) {
         final protectedVersions =
@@ -214,11 +231,13 @@ class DataPackUpdater {
           protectedVersions: protectedVersions,
         );
         if (deltaResult != null) {
+          installedViaDelta = true;
           results.add(deltaResult);
           continue;
         }
         final uri = packBaseUri.resolve(pack.url.toString());
         final compressedFile = await _downloadToTemporaryFile(uri, pack);
+        installedViaFull = true;
         results.add(
           await installer.installFromCompressedFile(
             pack: pack,
@@ -229,13 +248,13 @@ class DataPackUpdater {
         );
       }
     } on Object catch (error) {
-      await _saveFailure(policyState, now, error);
+      await _saveFailure(policyState, now, error, trigger: trigger);
       rethrow;
     }
     if (results.any(
       (result) => result.status != DataPackInstallStatus.installed,
     )) {
-      await _saveFailure(policyState, now, 'install');
+      await _saveFailure(policyState, now, 'install', trigger: trigger);
     }
     if (results.every(
       (result) => result.status == DataPackInstallStatus.installed,
@@ -279,13 +298,32 @@ class DataPackUpdater {
         try {
           await onCurrentPointerActivated?.call(activated);
         } on Object catch (error) {
-          await _saveFailure(policyState, now, error);
+          await _saveFailure(policyState, now, error, trigger: trigger);
           rethrow;
         }
+      }
+      if (!isRolloutApplied && results.isEmpty) {
+        await _recordStaleIfHardExpired(
+          trigger: trigger,
+          now: now,
+          releaseSequence: manifest.releaseSequence,
+        );
       }
       await client.saveManifestCache(manifestResult);
       if (results.isNotEmpty) {
         await installer.cleanStalePartials(includeAllPartials: true);
+        final adoptionPath = installedViaDelta && !installedViaFull
+            ? DataPackAdoptionPath.delta
+            : DataPackAdoptionPath.full;
+        await recordDataPackAdoption(
+          stateRepository: client.stateRepository,
+          path: adoptionPath,
+          trigger: trigger,
+          now: now,
+          releaseSequence: manifest.releaseSequence,
+          softTtlStage: manifestResult.softTtlStage,
+          onAdoptionEvent: onAdoptionEvent,
+        );
       }
       await client.stateRepository.savePolicyState(
         policyState.copyWith(
@@ -372,8 +410,9 @@ class DataPackUpdater {
   Future<void> _saveFailure(
     DataPackUpdatePolicyState state,
     DateTime now,
-    Object error,
-  ) async {
+    Object error, {
+    required UpdateTrigger trigger,
+  }) async {
     final attempts = (state.backoffAttempts + 1).clamp(
       1,
       policy.retryMaxAttemptsPerSession,
@@ -385,6 +424,23 @@ class DataPackUpdater {
         backoffUntil: now.add(policy.backoffForAttempt(attempts)),
         lastFailureReason: _failureReason(error),
       ),
+    );
+    await _recordStaleIfHardExpired(trigger: trigger, now: now);
+  }
+
+  Future<void> _recordStaleIfHardExpired({
+    required UpdateTrigger trigger,
+    required DateTime now,
+    int? releaseSequence,
+  }) {
+    return recordStaleAdoptionIfHardExpired(
+      stateRepository: client.stateRepository,
+      trigger: trigger,
+      now: now,
+      bundledPackExpiresAt: bundledPackExpiresAt,
+      softWindow: policy.expiryUrgentWindow,
+      releaseSequence: releaseSequence,
+      onAdoptionEvent: onAdoptionEvent,
     );
   }
 
@@ -705,11 +761,12 @@ class DataPackUpdater {
     if (!baseFile.existsSync()) {
       return null;
     }
-    final delta = _selectMatchingDelta(
+    final delta = selectMatchingDeltaEntry(
       deltas: manifest.deltas,
       fromPackSha256: baseSha256,
       targetPackSha256: pack.sqliteSha256,
       fullPackSizeBytes: pack.sizeBytes,
+      maxDeltaPatchBytes: maxDeltaPatchBytes,
     );
     if (delta == null) {
       return null;
@@ -723,10 +780,14 @@ class DataPackUpdater {
     );
     try {
       final deltaUri = packBaseUri.resolve(delta.patchPath.toString());
-      final downloaded = await _downloadDeltaPatchToFile(
+      final downloaded = await downloadDeltaPatchToFile(
+        httpClient: _httpClient,
         uri: deltaUri,
         delta: delta,
         destination: patchFile,
+        isReleaseMode: isReleaseMode,
+        downloadTimeout: downloadTimeout,
+        streamIdleTimeout: streamIdleTimeout,
       );
       if (!downloaded) {
         return null;
@@ -771,72 +832,7 @@ class DataPackUpdater {
       await deleteIfExists(patchedSqliteFile);
     }
   }
-
-  DataPackDeltaEntry? _selectMatchingDelta({
-    required List<DataPackDeltaEntry> deltas,
-    required String fromPackSha256,
-    required String targetPackSha256,
-    required int? fullPackSizeBytes,
-  }) {
-    for (final delta in deltas) {
-      if (delta.fromPackSha256 != fromPackSha256 ||
-          delta.targetPackSha256 != targetPackSha256) {
-        continue;
-      }
-      if (delta.patchSizeBytes > maxDeltaPatchBytes) {
-        continue;
-      }
-      if (fullPackSizeBytes != null &&
-          delta.patchSizeBytes >= fullPackSizeBytes) {
-        continue;
-      }
-      return delta;
-    }
-    return null;
-  }
-
-  Future<bool> _downloadDeltaPatchToFile({
-    required Uri uri,
-    required DataPackDeltaEntry delta,
-    required File destination,
-  }) async {
-    if (!isAllowedDataPackTransportUri(uri, isReleaseMode: isReleaseMode)) {
-      return false;
-    }
-    final maxBytes = delta.patchSizeBytes;
-    final request = await _httpClient.getUrl(uri).timeout(downloadTimeout);
-    request.followRedirects = false;
-    final response = await request.close().timeout(downloadTimeout);
-    if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>().timeout(downloadTimeout);
-      return false;
-    }
-    if (response.contentLength > maxBytes) {
-      await response.drain<void>().timeout(downloadTimeout);
-      return false;
-    }
-    final sink = destination.openWrite(mode: FileMode.write);
-    var received = 0;
-    try {
-      await for (final chunk in response.timeout(streamIdleTimeout)) {
-        received += chunk.length;
-        if (received > maxBytes) {
-          await closeSinkQuietly(sink);
-          return false;
-        }
-        sink.add(chunk);
-      }
-      await sink.flush();
-      await sink.close();
-      return received == delta.patchSizeBytes;
-    } on Object {
-      await closeSinkQuietly(sink);
-      return false;
-    }
-  }
 }
-
-enum UpdateTrigger { appStart, foregroundResume, userConsent }
 
 int _versionNumber(String version) {
   return int.tryParse(version) ?? 0;

@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'data_pack_client.dart';
+import 'data_pack_manifest.dart';
+
 // 데이터팩 다운로드·이어받기 보조 함수. DataPackUpdater/DataPackInstaller 전용이다.
 final _contentRangePattern = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$');
 
@@ -139,5 +142,73 @@ Future<void> _safeDeleteQuietly(File file) async {
     }
   } on FileSystemException {
     // Best-effort sweep; ignore races with concurrent cleanup.
+  }
+}
+
+DataPackDeltaEntry? selectMatchingDeltaEntry({
+  required List<DataPackDeltaEntry> deltas,
+  required String fromPackSha256,
+  required String targetPackSha256,
+  required int? fullPackSizeBytes,
+  required int maxDeltaPatchBytes,
+}) {
+  for (final delta in deltas) {
+    if (delta.fromPackSha256 != fromPackSha256 ||
+        delta.targetPackSha256 != targetPackSha256) {
+      continue;
+    }
+    if (delta.patchSizeBytes > maxDeltaPatchBytes) {
+      continue;
+    }
+    if (fullPackSizeBytes != null &&
+        delta.patchSizeBytes >= fullPackSizeBytes) {
+      continue;
+    }
+    return delta;
+  }
+  return null;
+}
+
+Future<bool> downloadDeltaPatchToFile({
+  required HttpClient httpClient,
+  required Uri uri,
+  required DataPackDeltaEntry delta,
+  required File destination,
+  required bool isReleaseMode,
+  required Duration downloadTimeout,
+  required Duration streamIdleTimeout,
+}) async {
+  if (!isAllowedDataPackTransportUri(uri, isReleaseMode: isReleaseMode)) {
+    return false;
+  }
+  final maxBytes = delta.patchSizeBytes;
+  final request = await httpClient.getUrl(uri).timeout(downloadTimeout);
+  request.followRedirects = false;
+  final response = await request.close().timeout(downloadTimeout);
+  if (response.statusCode != HttpStatus.ok) {
+    await response.drain<void>().timeout(downloadTimeout);
+    return false;
+  }
+  if (response.contentLength > maxBytes) {
+    await response.drain<void>().timeout(downloadTimeout);
+    return false;
+  }
+  final sink = destination.openWrite(mode: FileMode.write);
+  var received = 0;
+  try {
+    await for (final chunk in response.timeout(streamIdleTimeout)) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        await closeSinkQuietly(sink);
+        return false;
+      }
+      sink.add(chunk);
+    }
+    await sink.flush();
+    await sink.close();
+    return received == delta.patchSizeBytes;
+  } on Object {
+    await closeSinkQuietly(sink);
+    return false;
   }
 }
