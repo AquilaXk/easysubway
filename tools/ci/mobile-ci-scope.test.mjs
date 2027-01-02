@@ -9,9 +9,12 @@ import { fileURLToPath } from "node:url";
 import {
   HEAVY_LANES,
   decideScope,
+  isAndroidBuildSkipEligiblePath,
+  isBundledDatapackAssetPath,
   isContractsSkipEligiblePath,
   isOsvScanRequiredPath,
   isSkipEligiblePath,
+  isSonarcloudSkipEligiblePath,
 } from "./mobile-ci-scope.mjs";
 
 const scriptPath = fileURLToPath(new URL("./mobile-ci-scope.mjs", import.meta.url));
@@ -85,36 +88,76 @@ test("실행 대상 밖으로 증명된 경로만 skip 가능하다", () => {
   }
 });
 
-test("pull_request에서 skip 가능 경로만 바뀌면 무거운 lane을 건너뛴다", () => {
-  const decision = decideScope({
-    event: "pull_request",
-    changedPaths: [".github/workflows/mobile-release-artifacts.yml", "tools/ci/mobile-ci-scope.test.mjs", "README.md"],
-  });
-  assert.deepEqual(decision, {
-    runHeavyLanes: false,
-    runContracts: true,
-    runOsvScan: false,
-    reason: "SKIP_ELIGIBLE_PATHS_ONLY",
-    blockingPaths: [],
-  });
+test("pull_request·push에서 skip 가능 경로만 바뀌면 무거운 lane을 건너뛴다", () => {
+  for (const event of ["pull_request", "push"]) {
+    const decision = decideScope({
+      event,
+      changedPaths: [".github/workflows/mobile-release-artifacts.yml", "tools/ci/mobile-ci-scope.test.mjs", "README.md"],
+    });
+    assert.deepEqual(decision, {
+      runHeavyLanes: false,
+      runAndroidBuild: false,
+      runContracts: true,
+      runSonarcloud: false,
+      runOsvScan: false,
+      reason: "SKIP_ELIGIBLE_PATHS_ONLY",
+      blockingPaths: [],
+    }, event);
 
-  // 순수 백엔드/인프라/데이터팩 경로만 바뀐 PR은 mobile-contracts와 OSV 스캔까지 건너뛴다.
-  const backendOnly = decideScope({
-    event: "pull_request",
-    changedPaths: ["backend/src/main/java/com/easysubway/App.java", "infra/homeserver/k3s/20-backend.yaml"],
-  });
-  assert.deepEqual(backendOnly, {
-    runHeavyLanes: false,
-    runContracts: false,
-    runOsvScan: false,
-    reason: "SKIP_ELIGIBLE_PATHS_ONLY",
-    blockingPaths: [],
-  });
+    // 순수 백엔드/인프라/데이터팩 경로만 바뀐 PR·push는 mobile-contracts와 OSV 스캔까지 건너뛴다.
+    const backendOnly = decideScope({
+      event,
+      changedPaths: ["backend/src/main/java/com/easysubway/App.java", "infra/homeserver/k3s/20-backend.yaml"],
+    });
+    assert.deepEqual(backendOnly, {
+      runHeavyLanes: false,
+      runAndroidBuild: false,
+      runContracts: false,
+      runSonarcloud: false,
+      runOsvScan: false,
+      reason: "SKIP_ELIGIBLE_PATHS_ONLY",
+      blockingPaths: [],
+    }, event);
+
+    // 번들 데이터팩 자산과 tools/datapack만 바뀐 PR·push는 host tests만 실행하고 Android build·contracts·SonarCloud·OSV는 건너뛴다.
+    const bundledDatapackOnly = decideScope({
+      event,
+      changedPaths: [
+        "apps/mobile/assets/datapacks/index.json",
+        "apps/mobile/assets/datapacks/nationwide.sqlite.gz",
+        "tools/datapack/release/candidate-build-spec.json",
+        "tools/datapack/reports/nationwide-requirement-ownership-ledger.json",
+      ],
+    });
+    assert.deepEqual(bundledDatapackOnly, {
+      runHeavyLanes: true,
+      runAndroidBuild: false,
+      runContracts: false,
+      runSonarcloud: false,
+      runOsvScan: false,
+      reason: "BUNDLED_DATAPACK_ASSETS_ONLY",
+      blockingPaths: [
+        "apps/mobile/assets/datapacks/index.json",
+        "apps/mobile/assets/datapacks/nationwide.sqlite.gz",
+      ],
+    }, event);
+  }
 });
 
-test("모바일 계약·OSV 스캔 범위는 관련 경로와 비정규 경로를 fail-closed로 포함한다", () => {
+test("모바일 계약·Android·SonarCloud·OSV 스캔 범위는 관련 경로와 비정규 경로를 fail-closed로 포함한다", () => {
+  assert.equal(isBundledDatapackAssetPath("apps/mobile/assets/datapacks/index.json"), true);
+  assert.equal(isBundledDatapackAssetPath("apps/mobile/assets/datapacks/nationwide.sqlite.gz"), true);
+  assert.equal(isBundledDatapackAssetPath("apps/mobile/assets/datapacks/../lib/main.dart"), false);
+  assert.equal(isBundledDatapackAssetPath("apps/mobile/lib/main.dart"), false);
+
+  assert.equal(isAndroidBuildSkipEligiblePath("apps/mobile/assets/datapacks/index.json"), true);
+  assert.equal(isAndroidBuildSkipEligiblePath("apps/mobile/lib/main.dart"), false);
+  assert.equal(isSonarcloudSkipEligiblePath("apps/mobile/assets/datapacks/nationwide.sqlite.gz"), true);
+  assert.equal(isSonarcloudSkipEligiblePath("apps/mobile/lib/main.dart"), false);
+
   assert.equal(isContractsSkipEligiblePath("backend/src/main/java/App.java"), true);
   assert.equal(isContractsSkipEligiblePath("tools/datapack/build-datapack.mjs"), true);
+  assert.equal(isContractsSkipEligiblePath("apps/mobile/assets/datapacks/index.json"), true);
   assert.equal(isContractsSkipEligiblePath("README.md"), false);
   assert.equal(isContractsSkipEligiblePath(".github/workflows/mobile-ci.yml"), false);
   assert.equal(isContractsSkipEligiblePath("tools/ci/mobile-ci-scope.test.mjs"), false);
@@ -129,6 +172,7 @@ test("모바일 계약·OSV 스캔 범위는 관련 경로와 비정규 경로�
   assert.equal(isOsvScanRequiredPath("../escape"), true);
   assert.equal(isOsvScanRequiredPath("backend/src/main/java/App.java"), false);
   assert.equal(isOsvScanRequiredPath("apps/mobile/lib/main.dart"), false);
+  assert.equal(isOsvScanRequiredPath("apps/mobile/assets/datapacks/index.json"), false);
 });
 
 test("실행 필요 경로가 하나라도 섞이면 전체 실행이다", () => {
@@ -138,20 +182,45 @@ test("실행 필요 경로가 하나라도 섞이면 전체 실행이다", () =>
     assert.equal(decision.reason, "RUN_REQUIRED_PATH", blocking);
     assert.deepEqual(decision.blockingPaths, [blocking]);
   }
+  const mixedDatapackAndDart = decideScope({
+    event: "push",
+    changedPaths: ["apps/mobile/assets/datapacks/index.json", "apps/mobile/lib/main.dart"],
+  });
+  assert.deepEqual(mixedDatapackAndDart, {
+    runHeavyLanes: true,
+    runAndroidBuild: true,
+    runContracts: true,
+    runSonarcloud: true,
+    runOsvScan: false,
+    reason: "RUN_REQUIRED_PATH",
+    blockingPaths: ["apps/mobile/assets/datapacks/index.json", "apps/mobile/lib/main.dart"],
+  });
 });
 
-test("main push·dispatch·빈 diff는 항상 전체 실행이다", () => {
-  for (const event of ["push", "workflow_dispatch", "merge_group", "pull_request_target", ""]) {
+test("비범위 이벤트(dispatch 등)·빈 diff는 항상 전체 실행이다", () => {
+  for (const event of ["workflow_dispatch", "merge_group", "pull_request_target", ""]) {
     const decision = decideScope({ event, changedPaths: ["README.md"] });
-    assert.deepEqual(decision, { runHeavyLanes: true, runContracts: true, runOsvScan: true, reason: "EVENT_NOT_PULL_REQUEST", blockingPaths: [] }, event);
+    assert.deepEqual(decision, {
+      runHeavyLanes: true,
+      runAndroidBuild: true,
+      runContracts: true,
+      runSonarcloud: true,
+      runOsvScan: true,
+      reason: "EVENT_NOT_SCOPED",
+      blockingPaths: [],
+    }, event);
   }
-  assert.deepEqual(decideScope({ event: "pull_request", changedPaths: [] }), {
-    runHeavyLanes: true,
-    runContracts: true,
-    runOsvScan: true,
-    reason: "EMPTY_DIFF",
-    blockingPaths: [],
-  });
+  for (const event of ["pull_request", "push"]) {
+    assert.deepEqual(decideScope({ event, changedPaths: [] }), {
+      runHeavyLanes: true,
+      runAndroidBuild: true,
+      runContracts: true,
+      runSonarcloud: true,
+      runOsvScan: true,
+      reason: "EMPTY_DIFF",
+      blockingPaths: [],
+    }, event);
+  }
 });
 
 test("건너뛰는 lane 목록은 무거운 lane 셋으로 닫혀 있다", () => {
@@ -213,22 +282,40 @@ test("CLI는 base와 tested tree diff로 판정하고 출력·요약에 건너�
     const docsOnly = commitChange(root, "README.ko.md", "문서\n");
     const skipped = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", docsOnly]);
     assert.equal(skipped.status, 0, skipped.stderr);
-    assert.equal(skipped.output, "run-heavy-lanes=false\nrun-contracts=true\nrun-osv-scan=false\nreason=SKIP_ELIGIBLE_PATHS_ONLY\n");
+    assert.equal(
+      skipped.output,
+      "run-heavy-lanes=false\nrun-android-build=false\nrun-contracts=true\nrun-sonarcloud=false\nrun-osv-scan=false\nreason=SKIP_ELIGIBLE_PATHS_ONLY\n",
+    );
     assert.match(skipped.summary, /README\.ko\.md/u);
     for (const lane of HEAVY_LANES) {
       assert.match(skipped.summary, new RegExp(`${lane} — 건너뜀`, "u"));
     }
 
+    const datapackOnly = commitChange(root, "apps/mobile/assets/datapacks/index.json", "{\"packs\":[]}\n");
+    const datapackPush = runDecide(root, ["--event", "push", "--base-sha", docsOnly, "--tested-sha", datapackOnly]);
+    assert.equal(datapackPush.status, 0, datapackPush.stderr);
+    assert.equal(
+      datapackPush.output,
+      "run-heavy-lanes=true\nrun-android-build=false\nrun-contracts=false\nrun-sonarcloud=false\nrun-osv-scan=false\nreason=BUNDLED_DATAPACK_ASSETS_ONLY\n",
+    );
+    assert.match(datapackPush.summary, /Android build — 건너뜀/u);
+
     const appChange = commitChange(root, "apps/mobile/lib/main.dart", "void main() { print(1); }\n");
     const full = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", appChange]);
     assert.equal(full.status, 0, full.stderr);
-    assert.equal(full.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=false\nreason=RUN_REQUIRED_PATH\n");
+    assert.equal(
+      full.output,
+      "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=false\nreason=RUN_REQUIRED_PATH\n",
+    );
     assert.match(full.summary, /apps\/mobile\/lib\/main\.dart/u);
     assert.doesNotMatch(full.summary, /건너뜀/u);
 
     const unchanged = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", base]);
     assert.equal(unchanged.status, 0, unchanged.stderr);
-    assert.equal(unchanged.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=EMPTY_DIFF\n");
+    assert.equal(
+      unchanged.output,
+      "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=true\nreason=EMPTY_DIFF\n",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -242,7 +329,10 @@ test("CLI는 rename을 양쪽 경로로 보고 실행 필요 경로를 놓치지
     const renamed = git(root, ["rev-parse", "HEAD"]);
     const result = runDecide(root, ["--event", "pull_request", "--base-sha", base, "--tested-sha", renamed]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=false\nreason=RUN_REQUIRED_PATH\n");
+    assert.equal(
+      result.output,
+      "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=false\nreason=RUN_REQUIRED_PATH\n",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

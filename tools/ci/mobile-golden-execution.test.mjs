@@ -330,6 +330,7 @@ test("workflow runs golden comparison only for mobile golden inputs", () => {
       ".fvmrc",
       ".github/workflows/mobile-golden.yml",
       "apps/mobile/**",
+      "!apps/mobile/assets/datapacks/**",
       "tools/ci/mobile-golden-execution.mjs",
       "tools/ci/mobile-golden-parity.mjs",
       "tools/ci/mobile-host-test-parity.mjs",

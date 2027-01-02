@@ -253,17 +253,48 @@ test("tools/platform 분류는 저장소 계약 검사와 Platform CI 계약 테
     "repository-contracts",
   ]);
 
-  // 순수 데이터팩 원천·릴리스 메타데이터 봇 push는 release-gate-consistency와 admin-qa-gates를 건너뛴다.
+  // 순수 데이터팩 원천·릴리스·리포트 산출물 봇 push는 datapack=true로만 분류해
+  // release-gate-consistency·admin-qa-gates·전체 계약 테스트는 건너뛰고 경계·봇 골든 가드만 유지한다.
   const datapackSnapshotOutputs = classify([
     "tools/datapack/sources/seoul-metro-accessibility-20270101T000000000Z.json",
     "tools/datapack/release/source-snapshots.json",
+    "tools/datapack/reports/nationwide-requirement-ownership-ledger.json",
   ]);
-  assert.equal(datapackSnapshotOutputs.admin_qa, "false");
-  assert.equal(datapackSnapshotOutputs.release_gates, "false");
+  assert.deepEqual(datapackSnapshotOutputs, { ...OFF_OUTPUTS, datapack: "true" });
   assert.deepEqual(
     PATH_CLASSIFIED_CI_JOBS.filter((jobId) => jobRuns(ciWorkflow, jobId, datapackSnapshotOutputs, "push")),
     ["changes", "repository-contracts"],
   );
+  assert.deepEqual(activeSteps(ciWorkflow, "repository-contracts", datapackSnapshotOutputs, "push"), [
+    "Repository CI / Skip unchanged area",
+    "Repository CI / Checkout repository",
+    "Repository CI / Set up Node.js",
+    "Repository CI / Check directory boundaries",
+    "Repository CI / Guard bot data golden sync",
+  ]);
+
+  // tools/datapack 코드(*.mjs 등) 변경은 repository·datapack·mobile·android·ios·deploy·release_gates를 모두 켠다.
+  for (const datapackCodePath of ["tools/datapack/build-datapack.mjs", "tools/datapack/lib/source-ledger.mjs"]) {
+    const codeOutputs = classify([datapackCodePath]);
+    assert.deepEqual(
+      codeOutputs,
+      {
+        ...OFF_OUTPUTS,
+        repository: "true",
+        datapack: "true",
+        mobile: "true",
+        android: "true",
+        ios: "true",
+        deploy: "true",
+        release_gates: "true",
+      },
+      datapackCodePath,
+    );
+    assert.ok(
+      activeSteps(ciWorkflow, "repository-contracts", codeOutputs, "push").includes("Repository CI / Run contract tests"),
+      datapackCodePath,
+    );
+  }
 
   // backend 또는 tools/qa 변경은 Admin QA Gates와 Release Gate Consistency를 모두 실행한다.
   for (const adminPath of ["backend/src/main/resources/templates/admin/dashboard.html", "tools/qa/admin-accessibility-qa.mjs"]) {

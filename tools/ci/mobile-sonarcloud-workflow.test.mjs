@@ -31,10 +31,15 @@ function jobCondition(job) {
 
 // 이 workflow의 if 표현식이 쓰는 연산자만 JS로 옮겨 평가한다. 그 밖의 토큰은 거부한다.
 const HOST_TESTS_RESULT = "needs.mobile-host-tests.result";
-const SUPPORTED_TOKENS = /^(?:hostTestsResult|github\.(?:actor|event_name|repository|event\.pull_request\.head\.repo\.full_name)|'[^']*'|===|!==|&&|\|\||[()]|\s)+$/u;
+const RUN_SONARCLOUD = "needs.scope.outputs.run-sonarcloud";
+const SUPPORTED_TOKENS = /^(?:hostTestsResult|runSonarcloud|github\.(?:actor|event_name|repository|event\.pull_request\.head\.repo\.full_name)|'[^']*'|===|!==|&&|\|\||[()]|\s)+$/u;
 
-function evaluateCondition(expression, { eventName, actor, headRepository, hostTestsResult }) {
-  const js = expression.replaceAll("==", "===").replaceAll("!=", "!==").replaceAll(HOST_TESTS_RESULT, "hostTestsResult");
+function evaluateCondition(expression, { eventName, actor, headRepository, hostTestsResult, runSonarcloud = "true" }) {
+  const js = expression
+    .replaceAll("==", "===")
+    .replaceAll("!=", "!==")
+    .replaceAll(HOST_TESTS_RESULT, "hostTestsResult")
+    .replaceAll(RUN_SONARCLOUD, "runSonarcloud");
   assert.match(js, SUPPORTED_TOKENS, "unsupported token in job if expression");
   const github = {
     actor,
@@ -42,7 +47,7 @@ function evaluateCondition(expression, { eventName, actor, headRepository, hostT
     repository: SAME_REPOSITORY,
     event: { pull_request: { head: { repo: { full_name: headRepository } } } },
   };
-  return new Function("github", "hostTestsResult", `return (${js});`)(github, hostTestsResult);
+  return new Function("github", "hostTestsResult", "runSonarcloud", `return (${js});`)(github, hostTestsResult, runSonarcloud);
 }
 
 // `permissions:` 아래 `key: value` 줄을 객체로 읽는다.
@@ -86,8 +91,8 @@ function parseProperties(text) {
 const sonarJob = jobBlock(workflow, "sonarcloud");
 const properties = parseProperties(read("apps/mobile/sonar-project.properties"));
 
-test("sonarcloud job은 host test lane의 필터링 lcov artifact를 받는다", () => {
-  assert.match(sonarJob, /^ {4}needs: mobile-host-tests$/mu);
+test("sonarcloud job은 scope와 host test lane의 필터링 lcov artifact를 받는다", () => {
+  assert.match(sonarJob, /^ {4}needs: \[scope, mobile-host-tests\]$/mu);
   const upload = jobBlock(workflow, "mobile-host-tests");
   assert.match(upload, /name: mobile-sonar-lcov\n\s+path: \$\{\{ runner\.temp \}\}\/mobile-coverage-normalized\.lcov/u);
   assert.match(sonarJob, /actions\/download-artifact@[0-9a-f]{40}/u);
@@ -119,9 +124,10 @@ const CONDITION_CASES = [
 for (const { name, expected, ...event } of CONDITION_CASES) {
   test(`sonarcloud job 조건: ${name}은 ${expected ? "실행" : "건너뜀"}`, () => {
     const condition = jobCondition(sonarJob);
-    assert.equal(evaluateCondition(condition, { ...event, hostTestsResult: "success" }), expected);
+    assert.equal(evaluateCondition(condition, { ...event, hostTestsResult: "success", runSonarcloud: "true" }), expected);
+    assert.equal(evaluateCondition(condition, { ...event, hostTestsResult: "success", runSonarcloud: "false" }), false);
     for (const hostTestsResult of ["failure", "cancelled", "skipped"]) {
-      assert.equal(evaluateCondition(condition, { ...event, hostTestsResult }), false, `host tests ${hostTestsResult}`);
+      assert.equal(evaluateCondition(condition, { ...event, hostTestsResult, runSonarcloud: "true" }), false, `host tests ${hostTestsResult}`);
     }
   });
 }

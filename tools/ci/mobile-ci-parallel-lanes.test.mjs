@@ -142,13 +142,19 @@ test("검증 단계는 분할 뒤에도 각각 정확히 한 lane에서 한 번 
   assert.doesNotMatch(workflow, /continue-on-error/u);
 });
 
-test("무거운 lane과 계약·OSV lane이 trusted scope 판정에 묶여 순수 비모바일 PR의 중복 실행을 막는다", () => {
-  const heavyCondition = "    if: ${{ needs.scope.outputs.run-heavy-lanes == 'true' }}";
-  for (const id of ["mobile-host-tests", "android-build"]) {
-    const job = jobBlock(id);
-    assert.match(job, /^ {4}needs: scope$/mu, id);
-    assert.equal(job.split("\n").filter((line) => line.startsWith("    if:")).join("\n"), heavyCondition, id);
-  }
+test("무거운 lane과 계약·Android·SonarCloud·OSV lane이 trusted scope 판정에 묶여 순수 비모바일·번들 데이터팩 변경의 중복 실행을 막는다", () => {
+  const hostJob = jobBlock("mobile-host-tests");
+  assert.match(hostJob, /^ {4}needs: scope$/mu);
+  assert.equal(
+    hostJob.split("\n").filter((line) => line.startsWith("    if:")).join("\n"),
+    "    if: ${{ needs.scope.outputs.run-heavy-lanes == 'true' }}",
+  );
+  const androidBuild = jobBlock("android-build");
+  assert.match(androidBuild, /^ {4}needs: scope$/mu);
+  assert.equal(
+    androidBuild.split("\n").filter((line) => line.startsWith("    if:")).join("\n"),
+    "    if: ${{ needs.scope.outputs.run-android-build == 'true' }}",
+  );
   const contracts = jobBlock("mobile-contracts");
   assert.match(contracts, /^ {4}needs: scope$/mu);
   assert.equal(
@@ -164,7 +170,9 @@ test("무거운 lane과 계약·OSV lane이 trusted scope 판정에 묶여 순�
   const scope = jobBlock("scope");
   assert.doesNotMatch(scope, /^ {4}(needs|if):/mu);
   assert.match(scope, /^ {6}run-heavy-lanes: \$\{\{ steps\.decide\.outputs\.run-heavy-lanes \}\}$/mu);
+  assert.match(scope, /^ {6}run-android-build: \$\{\{ steps\.decide\.outputs\.run-android-build \}\}$/mu);
   assert.match(scope, /^ {6}run-contracts: \$\{\{ steps\.decide\.outputs\.run-contracts \}\}$/mu);
+  assert.match(scope, /^ {6}run-sonarcloud: \$\{\{ steps\.decide\.outputs\.run-sonarcloud \}\}$/mu);
   assert.match(scope, /^ {6}run-osv-scan: \$\{\{ steps\.decide\.outputs\.run-osv-scan \}\}$/mu);
   assert.match(scope, /^ {6}reason: \$\{\{ steps\.decide\.outputs\.reason \}\}$/mu);
 });
@@ -205,6 +213,8 @@ const AGGREGATES = [
     always: ["CONTRACTS_RESULT"],
     heavy: ["HOST_TESTS_RESULT", "SONARCLOUD_RESULT"],
     skippedLabels: ["Mobile host tests", "SonarCloud"],
+    skipEnv: { RUN_HEAVY_LANES: "false", RUN_SONARCLOUD: "false" },
+    decisionKey: "RUN_HEAVY_LANES",
   },
   {
     job: "android",
@@ -212,6 +222,8 @@ const AGGREGATES = [
     always: [],
     heavy: ["BUILD_RESULT"],
     skippedLabels: ["Android build"],
+    skipEnv: { RUN_ANDROID_BUILD: "false" },
+    decisionKey: "RUN_ANDROID_BUILD",
   },
 ];
 
@@ -223,7 +235,9 @@ for (const aggregate of AGGREGATES) {
     IS_FORK_PR: "false",
     SCOPE_RESULT: "success",
     RUN_HEAVY_LANES: "true",
+    RUN_ANDROID_BUILD: "true",
     RUN_CONTRACTS: "true",
+    RUN_SONARCLOUD: "true",
     SCOPE_REASON: "RUN_REQUIRED_PATH",
   };
 
@@ -240,13 +254,15 @@ for (const aggregate of AGGREGATES) {
   });
 
   test(`${aggregate.job} 집계: skip 판정이면 무거운 lane은 skipped여야 하고 요약에 기록된다`, () => {
-    const skipBase = { ...base, RUN_HEAVY_LANES: "false", SCOPE_REASON: "SKIP_ELIGIBLE_PATHS_ONLY" };
+    const skipBase = { ...base, ...aggregate.skipEnv, SCOPE_REASON: "SKIP_ELIGIBLE_PATHS_ONLY" };
     const heavySkipped = Object.fromEntries(aggregate.heavy.map((key) => [key, "skipped"]));
     const alwaysSuccess = Object.fromEntries(aggregate.always.map((key) => [key, "success"]));
-    const passed = runAggregate(aggregate.job, aggregate.step, { ...skipBase, ...alwaysSuccess, ...heavySkipped });
-    assert.equal(passed.status, 0, passed.stderr);
-    for (const label of aggregate.skippedLabels) {
-      assert.match(passed.summary, new RegExp(`${label}: 건너뜀 \\(SKIP_ELIGIBLE_PATHS_ONLY\\)`, "u"));
+    for (const event of ["pull_request", "push"]) {
+      const passed = runAggregate(aggregate.job, aggregate.step, { ...skipBase, ...alwaysSuccess, ...heavySkipped, EVENT_NAME: event });
+      assert.equal(passed.status, 0, `${event}: ${passed.stderr}`);
+      for (const label of aggregate.skippedLabels) {
+        assert.match(passed.summary, new RegExp(`${label}: 건너뜀 \\(SKIP_ELIGIBLE_PATHS_ONLY\\)`, "u"));
+      }
     }
     for (const key of aggregate.heavy) {
       for (const bad of ["success", "failure", "cancelled", ""]) {
@@ -260,7 +276,7 @@ for (const aggregate of AGGREGATES) {
         assert.notEqual(result.status, 0, `${key}=${bad}`);
       }
     }
-    for (const event of ["push", "workflow_dispatch", ""]) {
+    for (const event of ["workflow_dispatch", ""]) {
       const result = runAggregate(aggregate.job, aggregate.step, { ...skipBase, ...alwaysSuccess, ...heavySkipped, EVENT_NAME: event });
       assert.notEqual(result.status, 0, `skip on ${event}`);
     }
@@ -272,11 +288,57 @@ for (const aggregate of AGGREGATES) {
       assert.notEqual(result.status, 0, scopeResult);
     }
     for (const decision of ["", "TRUE", "yes", "false\ntrue"]) {
-      const result = runAggregate(aggregate.job, aggregate.step, { ...base, ...allResults("success"), RUN_HEAVY_LANES: decision });
+      const result = runAggregate(aggregate.job, aggregate.step, { ...base, ...allResults("success"), [aggregate.decisionKey]: decision });
       assert.notEqual(result.status, 0, JSON.stringify(decision));
     }
   });
 }
+
+test("mobile·android 집계: 번들 데이터팩 전용 push는 host tests만 success이고 contracts·SonarCloud·Android build는 skipped일 때 통과한다", () => {
+  const mobileDatapack = runAggregate("mobile", "Require every Mobile CI lane", {
+    EVENT_NAME: "push",
+    ACTOR: "github-actions[bot]",
+    IS_FORK_PR: "false",
+    SCOPE_RESULT: "success",
+    RUN_HEAVY_LANES: "true",
+    RUN_CONTRACTS: "false",
+    RUN_SONARCLOUD: "false",
+    SCOPE_REASON: "BUNDLED_DATAPACK_ASSETS_ONLY",
+    CONTRACTS_RESULT: "skipped",
+    HOST_TESTS_RESULT: "success",
+    SONARCLOUD_RESULT: "skipped",
+  });
+  assert.equal(mobileDatapack.status, 0, mobileDatapack.stderr);
+  assert.match(mobileDatapack.summary, /Mobile contracts: 건너뜀 \(BUNDLED_DATAPACK_ASSETS_ONLY\)/u);
+  assert.match(mobileDatapack.summary, /Mobile host tests: success/u);
+  assert.match(mobileDatapack.summary, /SonarCloud: 건너뜀 \(BUNDLED_DATAPACK_ASSETS_ONLY\)/u);
+
+  // 번들 데이터팩 전용 사유가 아닌데 RUN_HEAVY_LANES=true + RUN_CONTRACTS=false이면 fail-closed 실패다.
+  const illegalSkip = runAggregate("mobile", "Require every Mobile CI lane", {
+    EVENT_NAME: "push",
+    ACTOR: "github-actions[bot]",
+    IS_FORK_PR: "false",
+    SCOPE_RESULT: "success",
+    RUN_HEAVY_LANES: "true",
+    RUN_CONTRACTS: "false",
+    RUN_SONARCLOUD: "false",
+    SCOPE_REASON: "RUN_REQUIRED_PATH",
+    CONTRACTS_RESULT: "skipped",
+    HOST_TESTS_RESULT: "success",
+    SONARCLOUD_RESULT: "skipped",
+  });
+  assert.notEqual(illegalSkip.status, 0);
+
+  const androidDatapack = runAggregate("android", "Require every Android CI lane", {
+    EVENT_NAME: "push",
+    SCOPE_RESULT: "success",
+    RUN_ANDROID_BUILD: "false",
+    SCOPE_REASON: "BUNDLED_DATAPACK_ASSETS_ONLY",
+    BUILD_RESULT: "skipped",
+  });
+  assert.equal(androidDatapack.status, 0, androidDatapack.stderr);
+  assert.match(androidDatapack.summary, /Android build: 건너뜀 \(BUNDLED_DATAPACK_ASSETS_ONLY\)/u);
+});
 
 test("mobile 집계: fork PR과 Dependabot은 SonarCloud가 skipped일 때만 통과한다", () => {
   const heavyBase = {
@@ -286,6 +348,7 @@ test("mobile 집계: fork PR과 Dependabot은 SonarCloud가 skipped일 때만 �
     SCOPE_RESULT: "success",
     RUN_HEAVY_LANES: "true",
     RUN_CONTRACTS: "true",
+    RUN_SONARCLOUD: "true",
     SCOPE_REASON: "RUN_REQUIRED_PATH",
     CONTRACTS_RESULT: "success",
     HOST_TESTS_RESULT: "success",
@@ -473,15 +536,43 @@ function runScopeStep(root, environment) {
   return { status: result.status, stderr: result.stderr, output: readFileSync(output, "utf8"), summary: readFileSync(summary, "utf8"), trustedRoot };
 }
 
-test("scope step: PR이 아닌 이벤트는 git 판정 없이 전체 실행이다", () => {
-  const { root } = scopeFixture({ withTrustedScope: true });
+test("scope step: PR·push 외 이벤트는 git 판정 없이 전체 실행이고 push는 BEFORE_SHA..GITHUB_SHA 범위 및 fail-open을 적용한다", () => {
+  const { root, base } = scopeFixture({ withTrustedScope: true });
   try {
-    for (const event of ["push", "workflow_dispatch"]) {
-      const result = runScopeStep(root, { SCOPE_EVENT: event, SCOPE_BASE_SHA: "not-a-sha", SCOPE_TESTED_SHA: "not-a-sha" });
-      assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=EVENT_NOT_PULL_REQUEST\n");
-      assert.match(result.summary, /전체 lane을 실행한다/u);
+    const dispatch = runScopeStep(root, { SCOPE_EVENT: "workflow_dispatch", SCOPE_BASE_SHA: "not-a-sha", SCOPE_TESTED_SHA: "not-a-sha" });
+    assert.equal(dispatch.status, 0, dispatch.stderr);
+    assert.equal(
+      dispatch.output,
+      "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=true\nreason=EVENT_NOT_SCOPED\n",
+    );
+    assert.match(dispatch.summary, /전체 lane을 실행한다/u);
+
+    // push에서 zero SHA·누락 SHA·비조상(force-push)은 fail-open 전체 실행이다.
+    const datapackHead = commitIn(root, "apps/mobile/assets/datapacks/index.json", "{\"packs\":[]}\n");
+    const bundledPush = runScopeStep(root, { SCOPE_EVENT: "push", SCOPE_BASE_SHA: base, SCOPE_TESTED_SHA: datapackHead });
+    assert.equal(bundledPush.status, 0, bundledPush.stderr);
+    assert.equal(
+      bundledPush.output,
+      "run-heavy-lanes=true\nrun-android-build=false\nrun-contracts=false\nrun-sonarcloud=false\nrun-osv-scan=false\nreason=BUNDLED_DATAPACK_ASSETS_ONLY\n",
+    );
+
+    for (const badBase of ["0".repeat(40), "", "not-a-sha", "f".repeat(40)]) {
+      const failOpen = runScopeStep(root, { SCOPE_EVENT: "push", SCOPE_BASE_SHA: badBase, SCOPE_TESTED_SHA: datapackHead });
+      assert.equal(failOpen.status, 0, `${badBase}: ${failOpen.stderr}`);
+      assert.equal(
+        failOpen.output,
+        "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=true\nreason=PUSH_BASE_UNAVAILABLE\n",
+        badBase,
+      );
     }
+
+    // force-push처럼 BEFORE_SHA가 GITHUB_SHA의 조상이 아니면 fail-open 전체 실행이다.
+    const nonAncestor = runScopeStep(root, { SCOPE_EVENT: "push", SCOPE_BASE_SHA: datapackHead, SCOPE_TESTED_SHA: base });
+    assert.equal(nonAncestor.status, 0, nonAncestor.stderr);
+    assert.equal(
+      nonAncestor.output,
+      "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=true\nreason=PUSH_BASE_UNAVAILABLE\n",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -493,7 +584,10 @@ test("scope step: base에 판정기가 없으면 전체 실행이다", () => {
     const tested = commitIn(root, "README.md", "changed\n");
     const result = runScopeStep(root, { SCOPE_EVENT: "pull_request", SCOPE_BASE_SHA: base, SCOPE_TESTED_SHA: tested });
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=TRUSTED_SCOPE_ABSENT_IN_BASE\n");
+    assert.equal(
+      result.output,
+      "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=true\nreason=TRUSTED_SCOPE_ABSENT_IN_BASE\n",
+    );
     assert.equal(existsSync(result.trustedRoot), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -506,7 +600,10 @@ test("scope step: base의 판정기로 판정하므로 PR이 판정기를 바꿔
     const docsOnly = commitIn(root, "README.md", "changed\n");
     const skipped = runScopeStep(root, { SCOPE_EVENT: "pull_request", SCOPE_BASE_SHA: base, SCOPE_TESTED_SHA: docsOnly });
     assert.equal(skipped.status, 0, skipped.stderr);
-    assert.equal(skipped.output, "run-heavy-lanes=false\nrun-contracts=true\nrun-osv-scan=false\nreason=SKIP_ELIGIBLE_PATHS_ONLY\n");
+    assert.equal(
+      skipped.output,
+      "run-heavy-lanes=false\nrun-android-build=false\nrun-contracts=true\nrun-sonarcloud=false\nrun-osv-scan=false\nreason=SKIP_ELIGIBLE_PATHS_ONLY\n",
+    );
     assert.equal(readdirSync(skipped.trustedRoot).join(","), "mobile-ci-scope.mjs");
 
     commitIn(root, "tools/ci/mobile-ci-scope.mjs", "import { appendFileSync } from \"node:fs\";\nappendFileSync(process.env.GITHUB_OUTPUT, \"run-heavy-lanes=false\\nreason=SKIP_ELIGIBLE_PATHS_ONLY\\n\");\n");
@@ -514,7 +611,10 @@ test("scope step: base의 판정기로 판정하므로 PR이 판정기를 바꿔
     rmSync(skipped.trustedRoot, { recursive: true, force: true });
     const full = runScopeStep(root, { SCOPE_EVENT: "pull_request", SCOPE_BASE_SHA: base, SCOPE_TESTED_SHA: tampered });
     assert.equal(full.status, 0, full.stderr);
-    assert.equal(full.output, "run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=RUN_REQUIRED_PATH\n");
+    assert.equal(
+      full.output,
+      "run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=true\nreason=RUN_REQUIRED_PATH\n",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

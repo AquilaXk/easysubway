@@ -25,6 +25,8 @@ const SKIP_ELIGIBLE_PATTERNS = [
   /^LICENSE\.[A-Za-z0-9_.-]+$/u,
   /^tools\/datapack\/sources\/.+$/u,
   /^tools\/datapack\/release\/.+$/u,
+  /^tools\/datapack\/reports\/.+$/u,
+  /^apps\/mobile\/assets\/datapacks\/(?:index\.json|[a-z0-9_-]+\.sqlite\.gz)$/u,
 ];
 const SAFE_SEGMENT = /^[A-Za-z0-9_.-]+$/u;
 const SHA = /^[0-9a-f]{40}$/u;

@@ -8,9 +8,13 @@ const yml = readFileSync(new URL("../../.github/workflows/automation-status-publ
 const jobGuards = () => yml.split("\n").filter((line) => line.startsWith("    if: ")).map((line) => line.slice("    if: ${{ ".length, -" }}".length));
 // job 가드 expression을 JS로 옮겨 평가한다(endsWith는 메서드, 비교 연산자는 엄격 비교).
 // 행위자는 이름(github.actor·triggering_actor)이 아니라 GitHub가 payload에 채우는 sender.type으로 판정한다(Sonar githubactions:S8232: 이름은 위조·모방될 수 있다).
-const guardRuns = ({ event, senderType, variable }) => {
+const guardRuns = ({ event, senderType, variable, conclusion }) => {
   const expression = jobGuards()[0].replace(/([=!])=/gu, "$1==");
-  const github = { ref: "refs/heads/main", event_name: event, event: { sender: { type: senderType } } };
+  const github = {
+    ref: "refs/heads/main",
+    event_name: event,
+    event: { sender: { type: senderType }, workflow_run: { conclusion } },
+  };
   return new Function("github", "vars", `return ${expression};`)(github, { DATAPACK_AUTOMATION_STATUS_PUBLISH: variable });
 };
 
@@ -73,6 +77,15 @@ test("변수가 꺼져 있으면 봇(App) dispatch는 건너뛰고 사람 dispat
 test("변수가 켜져 있으면 봇(App) dispatch와 정기 실행이 돈다", () => {
   assert.equal(guardRuns({ event: "workflow_dispatch", senderType: "Bot", variable: "true" }), true);
   assert.equal(guardRuns({ event: "schedule", senderType: undefined, variable: "true" }), true);
+});
+
+test("workflow_run 결론이 skipped이면 변수가 켜져 있어도 실행하지 않고, 완료 결론(success·failure·cancelled)만 실행한다", () => {
+  assert.equal(guardRuns({ event: "workflow_run", senderType: "Bot", variable: "true", conclusion: "skipped" }), false);
+  assert.equal(guardRuns({ event: "workflow_run", senderType: "User", variable: "true", conclusion: "skipped" }), false);
+  assert.equal(guardRuns({ event: "workflow_run", senderType: "Bot", variable: "true", conclusion: "success" }), true);
+  assert.equal(guardRuns({ event: "workflow_run", senderType: "Bot", variable: "true", conclusion: "failure" }), true);
+  assert.equal(guardRuns({ event: "workflow_run", senderType: "Bot", variable: "true", conclusion: "cancelled" }), true);
+  assert.equal(guardRuns({ event: "workflow_run", senderType: "Bot", variable: "false", conclusion: "success" }), false);
 });
 
 test("job 가드는 위조·모방할 수 있는 이름 컨텍스트(actor·triggering_actor·sender.login)로 신뢰를 정하지 않는다", () => {

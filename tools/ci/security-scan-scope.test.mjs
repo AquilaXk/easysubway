@@ -22,6 +22,11 @@ test("security-scan-scope skips only root docs and Trivy-skipped datapack source
     "tools/datapack/sources/incheon-transit-accessibility-20270101T000000000Z.json",
     "tools/datapack/release/source-snapshots.json",
     "tools/datapack/release/candidate-build-spec.json",
+    "tools/datapack/reports/nationwide-requirement-ownership-ledger.json",
+    "tools/datapack/reports/nested/summary.json",
+    "apps/mobile/assets/datapacks/index.json",
+    "apps/mobile/assets/datapacks/nationwide.sqlite.gz",
+    "apps/mobile/assets/datapacks/capital_v1.sqlite.gz",
   ]) {
     assert.equal(isSecurityScanSkipEligiblePath(skipPath), true, skipPath);
   }
@@ -29,11 +34,16 @@ test("security-scan-scope skips only root docs and Trivy-skipped datapack source
   for (const scanPath of [
     "backend/src/main/java/com/easysubway/App.java",
     "apps/mobile/lib/main.dart",
+    "apps/mobile/assets/datapacks/script.js",
+    "apps/mobile/assets/datapacks/index.json.bak",
+    "apps/mobile/assets/datapacks/nested/nationwide.sqlite.gz",
+    "apps/mobile/assets/datapacks/metro_map_pack/manifest.json",
     "infra/homeserver/k3s/20-backend.yaml",
     "infra/gitops/kustomization.yaml",
     ".github/workflows/security-scan.yml",
     ".github/actions/setup-node-pinned/action.yml",
     "tools/datapack/build-datapack.mjs",
+    "tools/datapack/reports/../build-datapack.mjs",
     "tools/ci/security-scan-scope.mjs",
     "contracts/api/realtime-api.openapi.yaml",
     "",
@@ -59,7 +69,13 @@ test("decideSecurityScanScope fails closed on schedule/dispatch, empty diffs, an
   assert.equal(
     decideSecurityScanScope({
       event: "push",
-      changedPaths: ["tools/datapack/sources/seoul-metro-accessibility-20270101T000000000Z.json", "tools/datapack/release/source-snapshots.json"],
+      changedPaths: [
+        "tools/datapack/sources/seoul-metro-accessibility-20270101T000000000Z.json",
+        "tools/datapack/release/source-snapshots.json",
+        "tools/datapack/reports/nationwide-requirement-ownership-ledger.json",
+        "apps/mobile/assets/datapacks/index.json",
+        "apps/mobile/assets/datapacks/nationwide.sqlite.gz",
+      ],
     }).scan,
     false,
   );
@@ -84,7 +100,10 @@ test("sonarcloud.yml, backend-ci.yml, and mobile-ci.yml exclude non-code/unrelat
   const sonar = read(".github/workflows/sonarcloud.yml");
   assert.equal((sonar.match(/"!tools\/datapack\/sources\/\*\*"/gu) ?? []).length, 2);
   assert.equal((sonar.match(/"!tools\/datapack\/release\/\*\*"/gu) ?? []).length, 2);
+  assert.equal((sonar.match(/"!tools\/datapack\/reports\/\*\*"/gu) ?? []).length, 2);
   assert.equal((sonar.match(/"!tools\/route-map\/vendor\/\*\*"/gu) ?? []).length, 2);
+  assert.match(sonar, /^permissions: \{\}$/mu);
+  assert.match(sonar, /group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}/u);
   assert.doesNotMatch(sonar, /"backend\/\*\*"/u, "sonarcloud.yml must not duplicate backend-ci.yml SonarCloud scan");
   assert.doesNotMatch(sonar, /"apps\/mobile\/\*\*"/u, "sonarcloud.yml must not duplicate mobile-ci.yml SonarCloud scan");
   assert.doesNotMatch(sonar, /\.\/gradlew\b/u, "sonarcloud.yml root tools scan must not duplicate backend Gradle builds");

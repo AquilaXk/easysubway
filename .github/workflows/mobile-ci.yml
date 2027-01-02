@@ -32,9 +32,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 무거운 lane(host tests·Android 빌드) 실행 여부를 trusted base의 판정기로 정한다.
-  # pull_request에서 바뀐 경로가 모두 skip 가능 경로일 때만 false이고, 그 외(main push·dispatch,
-  # 빈 diff, base에 판정기 없음, 실행 필요 경로 포함)는 전부 true다. 판정표는 mobile-ci-scope 계약 테스트가 고정한다.
+  # 무거운 lane(host tests·Android 빌드) 실행 여부를 판정기로 정한다.
+  # pull_request는 trusted base의 판정기, push는 BEFORE_SHA..GITHUB_SHA(force-push/zero SHA/이력 누락 시 전체 실행)를
+  # 평가한다. 번들 데이터팩 자산 전용 변경이면 host tests만 실행하고 Android 빌드·계약·SonarCloud·OSV는 건너뛴다.
   scope:
     name: CI scope
     runs-on: ubuntu-latest
@@ -43,7 +43,9 @@ jobs:
       contents: read
     outputs:
       run-heavy-lanes: ${{ steps.decide.outputs.run-heavy-lanes }}
+      run-android-build: ${{ steps.decide.outputs.run-android-build }}
       run-contracts: ${{ steps.decide.outputs.run-contracts }}
+      run-sonarcloud: ${{ steps.decide.outputs.run-sonarcloud }}
       run-osv-scan: ${{ steps.decide.outputs.run-osv-scan }}
       reason: ${{ steps.decide.outputs.reason }}
     steps:
@@ -60,51 +62,77 @@ jobs:
         id: decide
         env:
           SCOPE_EVENT: ${{ github.event_name }}
-          SCOPE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          SCOPE_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           SCOPE_TESTED_SHA: ${{ github.sha }}
           SCOPE_TRUSTED_ROOT: ${{ runner.temp }}/mobile-ci-scope-trusted-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           umask 077
-          if [[ "$SCOPE_EVENT" != "pull_request" ]]; then
-            echo "### Mobile CI 실행 범위: ${SCOPE_EVENT} 이벤트는 전체 lane을 실행한다" >> "$GITHUB_STEP_SUMMARY"
-            printf 'run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=EVENT_NOT_PULL_REQUEST\n' >> "$GITHUB_OUTPUT"
+          zero_sha="0000000000000000000000000000000000000000"
+          emit_full_scope() {
+            local reason="$1"
+            local heading="$2"
+            echo "### Mobile CI 실행 범위: ${heading}" >> "$GITHUB_STEP_SUMMARY"
+            printf 'run-heavy-lanes=true\nrun-android-build=true\nrun-contracts=true\nrun-sonarcloud=true\nrun-osv-scan=true\nreason=%s\n' "$reason" >> "$GITHUB_OUTPUT"
+          }
+          if [[ "$SCOPE_EVENT" != "pull_request" && "$SCOPE_EVENT" != "push" ]]; then
+            emit_full_scope "EVENT_NOT_SCOPED" "${SCOPE_EVENT} 이벤트는 전체 lane을 실행한다"
             exit 0
           fi
-          if [[ ! "$SCOPE_BASE_SHA" =~ ^[0-9a-f]{40}$ || ! "$SCOPE_TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "CI scope SHA is invalid" >&2
-            exit 1
+          if [[ "$SCOPE_EVENT" == "push" ]]; then
+            if [[ ! "$SCOPE_BASE_SHA" =~ ^[0-9a-f]{40}$ || "$SCOPE_BASE_SHA" == "$zero_sha" || ! "$SCOPE_TESTED_SHA" =~ ^[0-9a-f]{40}$ ]] \
+              || ! git cat-file -e "${SCOPE_BASE_SHA}^{commit}" 2>/dev/null \
+              || ! git cat-file -e "${SCOPE_TESTED_SHA}^{commit}" 2>/dev/null \
+              || ! git merge-base --is-ancestor "${SCOPE_BASE_SHA}" "${SCOPE_TESTED_SHA}" 2>/dev/null; then
+              emit_full_scope "PUSH_BASE_UNAVAILABLE" "push 비교 기준(${SCOPE_BASE_SHA:-missing})을 확인할 수 없어 전체 lane을 실행한다"
+              exit 0
+            fi
+            node tools/ci/mobile-ci-scope.mjs decide \
+              --event "$SCOPE_EVENT" \
+              --base-sha "$SCOPE_BASE_SHA" \
+              --tested-sha "$SCOPE_TESTED_SHA"
+          else
+            if [[ ! "$SCOPE_BASE_SHA" =~ ^[0-9a-f]{40}$ || ! "$SCOPE_TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "CI scope SHA is invalid" >&2
+              exit 1
+            fi
+            git cat-file -e "${SCOPE_BASE_SHA}^{commit}"
+            git cat-file -e "${SCOPE_TESTED_SHA}^{commit}"
+            source=tools/ci/mobile-ci-scope.mjs
+            listing="$(git ls-tree "$SCOPE_BASE_SHA" -- "$source")"
+            if [[ -z "$listing" ]]; then
+              emit_full_scope "TRUSTED_SCOPE_ABSENT_IN_BASE" "base에 판정기가 없어 전체 lane을 실행한다"
+              exit 0
+            fi
+            IFS=$'\t' read -r metadata resolved_path <<< "$listing"
+            if [[ ! "$metadata" =~ ^100644\ blob\ [0-9a-f]{40}$ || "$resolved_path" != "$source" ]]; then
+              echo "trusted CI scope blob identity is invalid" >&2
+              exit 1
+            fi
+            if [[ -e "$SCOPE_TRUSTED_ROOT" || -L "$SCOPE_TRUSTED_ROOT" ]]; then
+              echo "trusted CI scope stage path already exists" >&2
+              exit 1
+            fi
+            mkdir "$SCOPE_TRUSTED_ROOT"
+            git show "${SCOPE_BASE_SHA}:${source}" > "$SCOPE_TRUSTED_ROOT/mobile-ci-scope.mjs"
+            node "$SCOPE_TRUSTED_ROOT/mobile-ci-scope.mjs" decide \
+              --event "$SCOPE_EVENT" \
+              --base-sha "$SCOPE_BASE_SHA" \
+              --tested-sha "$SCOPE_TESTED_SHA"
           fi
-          git cat-file -e "${SCOPE_BASE_SHA}^{commit}"
-          git cat-file -e "${SCOPE_TESTED_SHA}^{commit}"
-          source=tools/ci/mobile-ci-scope.mjs
-          listing="$(git ls-tree "$SCOPE_BASE_SHA" -- "$source")"
-          if [[ -z "$listing" ]]; then
-            echo "### Mobile CI 실행 범위: base에 판정기가 없어 전체 lane을 실행한다" >> "$GITHUB_STEP_SUMMARY"
-            printf 'run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=TRUSTED_SCOPE_ABSENT_IN_BASE\n' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          IFS=$'\t' read -r metadata resolved_path <<< "$listing"
-          if [[ ! "$metadata" =~ ^100644\ blob\ [0-9a-f]{40}$ || "$resolved_path" != "$source" ]]; then
-            echo "trusted CI scope blob identity is invalid" >&2
-            exit 1
-          fi
-          if [[ -e "$SCOPE_TRUSTED_ROOT" || -L "$SCOPE_TRUSTED_ROOT" ]]; then
-            echo "trusted CI scope stage path already exists" >&2
-            exit 1
-          fi
-          mkdir "$SCOPE_TRUSTED_ROOT"
-          git show "${SCOPE_BASE_SHA}:${source}" > "$SCOPE_TRUSTED_ROOT/mobile-ci-scope.mjs"
-          node "$SCOPE_TRUSTED_ROOT/mobile-ci-scope.mjs" decide \
-            --event "$SCOPE_EVENT" \
-            --base-sha "$SCOPE_BASE_SHA" \
-            --tested-sha "$SCOPE_TESTED_SHA"
           if ! grep -Eqx 'run-heavy-lanes=(true|false)' "$GITHUB_OUTPUT"; then
             echo "trusted CI scope produced no decision" >&2
             exit 1
           fi
+          heavy_decision="$(awk -F= '$1 == "run-heavy-lanes" { val = $2 } END { print val }' "$GITHUB_OUTPUT")"
+          if ! grep -Eqx 'run-android-build=(true|false)' "$GITHUB_OUTPUT"; then
+            printf 'run-android-build=%s\n' "$heavy_decision" >> "$GITHUB_OUTPUT"
+          fi
           if ! grep -Eqx 'run-contracts=(true|false)' "$GITHUB_OUTPUT"; then
             printf 'run-contracts=true\n' >> "$GITHUB_OUTPUT"
+          fi
+          if ! grep -Eqx 'run-sonarcloud=(true|false)' "$GITHUB_OUTPUT"; then
+            printf 'run-sonarcloud=%s\n' "$heavy_decision" >> "$GITHUB_OUTPUT"
           fi
           if ! grep -Eqx 'run-osv-scan=(true|false)' "$GITHUB_OUTPUT"; then
             printf 'run-osv-scan=true\n' >> "$GITHUB_OUTPUT"
@@ -476,9 +504,10 @@ jobs:
   # coverage는 ratchet과 같은 필터링 lcov를 쓴다. secret이 없는 fork·Dependabot PR은 건너뛴다.
   sonarcloud:
     name: SonarCloud
-    needs: mobile-host-tests
+    needs: [scope, mobile-host-tests]
     if: >-
       ${{
+        needs.scope.outputs.run-sonarcloud == 'true' &&
         needs.mobile-host-tests.result == 'success' &&
         github.actor != 'dependabot[bot]' &&
         (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -550,6 +579,7 @@ jobs:
           SCOPE_RESULT: ${{ needs.scope.result }}
           RUN_HEAVY_LANES: ${{ needs.scope.outputs.run-heavy-lanes }}
           RUN_CONTRACTS: ${{ needs.scope.outputs.run-contracts }}
+          RUN_SONARCLOUD: ${{ needs.scope.outputs.run-sonarcloud }}
           SCOPE_REASON: ${{ needs.scope.outputs.reason }}
           CONTRACTS_RESULT: ${{ needs.mobile-contracts.result }}
           HOST_TESTS_RESULT: ${{ needs.mobile-host-tests.result }}
@@ -561,7 +591,7 @@ jobs:
           case "$RUN_HEAVY_LANES" in
             true) heavy_expected=success ;;
             false)
-              [[ "$EVENT_NAME" == "pull_request" ]] || fail "pull_request가 아닌 이벤트는 무거운 lane을 건너뛸 수 없다"
+              [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "push" ]] || fail "pull_request·push가 아닌 이벤트는 무거운 lane을 건너뛸 수 없다"
               heavy_expected=skipped
               ;;
             *) fail "CI scope 판정이 없다: ${RUN_HEAVY_LANES:-missing}" ;;
@@ -569,13 +599,23 @@ jobs:
           case "$RUN_CONTRACTS" in
             true) contracts_expected=success ;;
             false)
-              [[ "$EVENT_NAME" == "pull_request" ]] || fail "pull_request가 아닌 이벤트는 계약 lane을 건너뛸 수 없다"
-              [[ "$RUN_HEAVY_LANES" == "false" ]] || fail "무거운 lane 실행 시 계약 lane을 건너뛸 수 없다"
+              [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "push" ]] || fail "pull_request·push가 아닌 이벤트는 계약 lane을 건너뛸 수 없다"
+              if [[ "$RUN_HEAVY_LANES" != "false" ]]; then
+                [[ "$SCOPE_REASON" == "BUNDLED_DATAPACK_ASSETS_ONLY" ]] || fail "무거운 lane 실행 시 번들 데이터팩 전용 변경 외에는 계약 lane을 건너뛸 수 없다"
+              fi
               contracts_expected=skipped
               ;;
             *) fail "CI scope 계약 판정이 없다: ${RUN_CONTRACTS:-missing}" ;;
           esac
-          if [[ "$heavy_expected" == "success" && "$ACTOR" != "dependabot[bot]" && "$IS_FORK_PR" != "true" ]]; then
+          case "$RUN_SONARCLOUD" in
+            true) sonar_scope=true ;;
+            false)
+              [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "push" ]] || fail "pull_request·push가 아닌 이벤트는 SonarCloud lane을 건너뛸 수 없다"
+              sonar_scope=false
+              ;;
+            *) fail "CI scope SonarCloud 판정이 없다: ${RUN_SONARCLOUD:-missing}" ;;
+          esac
+          if [[ "$heavy_expected" == "success" && "$sonar_scope" == "true" && "$ACTOR" != "dependabot[bot]" && "$IS_FORK_PR" != "true" ]]; then
             sonar_expected=success
           else
             sonar_expected=skipped
@@ -589,7 +629,7 @@ jobs:
               echo "- ${label}: ${actual}" >> "$GITHUB_STEP_SUMMARY"
             fi
           }
-          echo "### Mobile CI lanes (run-heavy-lanes=${RUN_HEAVY_LANES}, run-contracts=${RUN_CONTRACTS}, ${SCOPE_REASON})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Mobile CI lanes (run-heavy-lanes=${RUN_HEAVY_LANES}, run-contracts=${RUN_CONTRACTS}, run-sonarcloud=${RUN_SONARCLOUD}, ${SCOPE_REASON})" >> "$GITHUB_STEP_SUMMARY"
           require_lane "Mobile contracts" "$CONTRACTS_RESULT" "$contracts_expected"
           require_lane "Mobile host tests" "$HOST_TESTS_RESULT" "$heavy_expected"
           require_lane "SonarCloud" "$SONARCLOUD_RESULT" "$sonar_expected"
@@ -600,7 +640,7 @@ jobs:
   android-build:
     name: Android build
     needs: scope
-    if: ${{ needs.scope.outputs.run-heavy-lanes == 'true' }}
+    if: ${{ needs.scope.outputs.run-android-build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -712,20 +752,20 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           SCOPE_RESULT: ${{ needs.scope.result }}
-          RUN_HEAVY_LANES: ${{ needs.scope.outputs.run-heavy-lanes }}
+          RUN_ANDROID_BUILD: ${{ needs.scope.outputs.run-android-build }}
           SCOPE_REASON: ${{ needs.scope.outputs.reason }}
           BUILD_RESULT: ${{ needs.android-build.result }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1" >&2; exit 1; }
           [[ "$SCOPE_RESULT" == "success" ]] || fail "CI scope 결과가 success가 아니다: ${SCOPE_RESULT:-missing}"
-          case "$RUN_HEAVY_LANES" in
-            true) heavy_expected=success ;;
+          case "$RUN_ANDROID_BUILD" in
+            true) android_expected=success ;;
             false)
-              [[ "$EVENT_NAME" == "pull_request" ]] || fail "pull_request가 아닌 이벤트는 무거운 lane을 건너뛸 수 없다"
-              heavy_expected=skipped
+              [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "push" ]] || fail "pull_request·push가 아닌 이벤트는 Android build lane을 건너뛸 수 없다"
+              android_expected=skipped
               ;;
-            *) fail "CI scope 판정이 없다: ${RUN_HEAVY_LANES:-missing}" ;;
+            *) fail "CI scope Android build 판정이 없다: ${RUN_ANDROID_BUILD:-missing}" ;;
           esac
           require_lane() {
             local label="$1" actual="$2" expected="$3"
@@ -736,8 +776,8 @@ jobs:
               echo "- ${label}: ${actual}" >> "$GITHUB_STEP_SUMMARY"
             fi
           }
-          echo "### Android CI lanes (run-heavy-lanes=${RUN_HEAVY_LANES}, ${SCOPE_REASON})" >> "$GITHUB_STEP_SUMMARY"
-          require_lane "Android build" "$BUILD_RESULT" "$heavy_expected"
+          echo "### Android CI lanes (run-android-build=${RUN_ANDROID_BUILD}, ${SCOPE_REASON})" >> "$GITHUB_STEP_SUMMARY"
+          require_lane "Android build" "$BUILD_RESULT" "$android_expected"
 
   dependency-vulnerability-scan:
     name: Mobile Dependency Vulnerability Scan / osv-scan

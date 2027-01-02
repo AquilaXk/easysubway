@@ -354,7 +354,12 @@ test("고정된 hub 계약은 mode 해석 뒤 pointer가 아닌 release에서만
   const push = yml.match(/^  push:\n(?:[ \t]*\n| {4}[^\n]*\n)*/m)?.[0];
   assert.ok(push, "push trigger 블록을 찾지 못함");
   assert.match(push, /paths:[\s\S]*contracts\.lock\.json/);
+  assert.match(push, /paths:[\s\S]*"!tools\/datapack\/sources\/\*\*"/);
+  assert.match(push, /paths:[\s\S]*"!tools\/datapack\/release\/\*\*"/);
+  assert.match(push, /paths:[\s\S]*"!tools\/datapack\/reports\/\*\*"/);
   assert.doesNotMatch(push, /paths:[\s\S]*release\/product-gates/);
+  assert.match(yml, /^permissions: \{\}$/mu);
+  assert.match(yml, /data-pack-release:\n    name: Data Pack Release\n    if: [^\n]+\n    runs-on: ubuntu-latest\n    timeout-minutes: 90\n/u);
   const stage = yml.match(/- name: Data Pack Release \/ Stage product contracts[\s\S]*?\n\s+- name:/)?.[0];
   assert.ok(stage, "product contract stage 스텝을 찾지 못함");
   assert.match(stage, /if:\s*\$\{\{ steps\.release-mode\.outputs\.is-pointer-only != 'true' \}\}/);

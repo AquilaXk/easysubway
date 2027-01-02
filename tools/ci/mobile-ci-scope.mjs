@@ -4,8 +4,8 @@
 // CI는 PR head가 아니라 trusted base commit의 이 파일을 `git show`로 꺼내 단독 실행한다.
 // 그래서 node 내장 모듈 외의 import를 두지 않는다(tools/ci/mobile-ci-scope.test.mjs가 고정).
 //
-// 판정은 보수적이다. pull_request에서 base tree와 tested(merge) tree 사이에 바뀐 경로가
-// 모두 "무거운 lane이 읽지 않는다고 증명된 경로"일 때만 건너뛴다. 그 외 이벤트, 빈 diff,
+// 판정은 보수적이다. pull_request·push에서 base tree와 tested tree 사이에 바뀐 경로가
+// 모두 "해당 lane이 읽지 않는다고 증명된 경로"일 때만 건너뛴다. 그 외 이벤트, 빈 diff,
 // 분류되지 않은 경로가 하나라도 있으면 전체 실행이다.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
@@ -29,6 +29,9 @@ const NON_MOBILE_MONOREPO_PREFIX = /^(?:backend|infra|release|tools\/(?:datapack
 // Mobile contracts lane(ORAS/Journey V3/Flutter analyze/Node mobile tests)이 읽지 않는 순수 타 영역 경로.
 // docs/workflows/tools/ci/tools/mobile/tools/release/contracts/mobile/contracts/datapack/release는 보수적으로 실행한다.
 const NON_MOBILE_CONTRACTS_PREFIX = /^(?:backend|infra|tools\/(?:datapack|route-map|routes|realtime|platform|deploy|ops|qa|repo|security)|contracts\/(?:api|route|platform|repo|env|workspaces))\//u;
+// 번들 데이터팩 자산은 Dart host 테스트가 읽지만 Android 네이티브 빌드·SonarCloud(Dart 소스 전용)·
+// OSV lockfile 스캔·Mobile contracts(ORAS/Drift/analyze)는 건너뛸 수 있다(data-ci.yml과 host tests가 검증).
+const BUNDLED_DATAPACK_ASSET = /^apps\/mobile\/assets\/datapacks\/.+$/u;
 const MOBILE_OSV_REQUIRED_EXACT = new Set([
   "apps/mobile/pubspec.lock",
   "apps/mobile/pubspec.yaml",
@@ -60,9 +63,22 @@ export function isSkipEligiblePath(value) {
   return false;
 }
 
+export function isBundledDatapackAssetPath(value) {
+  if (!isNormalizedRelativePath(value)) return false;
+  return BUNDLED_DATAPACK_ASSET.test(value);
+}
+
+export function isAndroidBuildSkipEligiblePath(value) {
+  return isSkipEligiblePath(value) || isBundledDatapackAssetPath(value);
+}
+
+export function isSonarcloudSkipEligiblePath(value) {
+  return isSkipEligiblePath(value) || isBundledDatapackAssetPath(value);
+}
+
 export function isContractsSkipEligiblePath(value) {
   if (!isNormalizedRelativePath(value)) return false;
-  return NON_MOBILE_CONTRACTS_PREFIX.test(value);
+  return NON_MOBILE_CONTRACTS_PREFIX.test(value) || BUNDLED_DATAPACK_ASSET.test(value);
 }
 
 export function isOsvScanRequiredPath(value) {
@@ -72,19 +88,55 @@ export function isOsvScanRequiredPath(value) {
 }
 
 export function decideScope({ event, changedPaths }) {
-  if (event !== "pull_request") {
-    return { runHeavyLanes: true, runContracts: true, runOsvScan: true, reason: "EVENT_NOT_PULL_REQUEST", blockingPaths: [] };
+  if (event !== "pull_request" && event !== "push") {
+    return {
+      runHeavyLanes: true,
+      runAndroidBuild: true,
+      runContracts: true,
+      runSonarcloud: true,
+      runOsvScan: true,
+      reason: "EVENT_NOT_SCOPED",
+      blockingPaths: [],
+    };
   }
-  if (changedPaths.length === 0) {
-    return { runHeavyLanes: true, runContracts: true, runOsvScan: true, reason: "EMPTY_DIFF", blockingPaths: [] };
+  if (!Array.isArray(changedPaths) || changedPaths.length === 0) {
+    return {
+      runHeavyLanes: true,
+      runAndroidBuild: true,
+      runContracts: true,
+      runSonarcloud: true,
+      runOsvScan: true,
+      reason: "EMPTY_DIFF",
+      blockingPaths: [],
+    };
   }
   const blockingPaths = changedPaths.filter((changed) => !isSkipEligiblePath(changed));
+  const runHeavyLanes = blockingPaths.length > 0;
+  const runAndroidBuild = changedPaths.some((changed) => !isAndroidBuildSkipEligiblePath(changed));
   const runContracts = changedPaths.some((changed) => !isContractsSkipEligiblePath(changed));
+  const runSonarcloud = runHeavyLanes && changedPaths.some((changed) => !isSonarcloudSkipEligiblePath(changed));
   const runOsvScan = changedPaths.some((changed) => isOsvScanRequiredPath(changed));
-  if (blockingPaths.length > 0) {
-    return { runHeavyLanes: true, runContracts: true, runOsvScan, reason: "RUN_REQUIRED_PATH", blockingPaths };
+  if (runHeavyLanes) {
+    const bundledDatapackOnly = !runAndroidBuild && !runContracts && !runSonarcloud && !runOsvScan;
+    return {
+      runHeavyLanes: true,
+      runAndroidBuild,
+      runContracts,
+      runSonarcloud,
+      runOsvScan,
+      reason: bundledDatapackOnly ? "BUNDLED_DATAPACK_ASSETS_ONLY" : "RUN_REQUIRED_PATH",
+      blockingPaths,
+    };
   }
-  return { runHeavyLanes: false, runContracts, runOsvScan, reason: "SKIP_ELIGIBLE_PATHS_ONLY", blockingPaths: [] };
+  return {
+    runHeavyLanes: false,
+    runAndroidBuild: false,
+    runContracts,
+    runSonarcloud: false,
+    runOsvScan,
+    reason: "SKIP_ELIGIBLE_PATHS_ONLY",
+    blockingPaths: [],
+  };
 }
 
 class UsageError extends Error {}
@@ -122,18 +174,29 @@ function changedPathsBetween(baseSha, testedSha) {
 }
 
 function renderSummary(decision, changedPaths) {
+  const skippedLanes = [];
+  if (!decision.runHeavyLanes) skippedLanes.push("Mobile host tests");
+  if (!decision.runAndroidBuild) skippedLanes.push("Android build");
+  if (!decision.runContracts) skippedLanes.push("Mobile contracts");
+  if (!decision.runSonarcloud) skippedLanes.push("SonarCloud");
+  if (!decision.runOsvScan) skippedLanes.push("Mobile Dependency Vulnerability Scan / osv-scan");
+  const modeLabel = decision.runHeavyLanes && decision.runAndroidBuild
+    ? "전체 실행"
+    : decision.runHeavyLanes
+      ? "번들 데이터팩 최소 실행 (host tests)"
+      : "무거운 lane 건너뜀";
   const lines = [
     "### Mobile CI 실행 범위",
     "",
-    `- 판정: ${decision.runHeavyLanes ? "전체 실행" : "무거운 lane 건너뜀"} (\`${decision.reason}\`)`,
+    `- 판정: ${modeLabel} (\`${decision.reason}\`)`,
     `- 바뀐 경로 ${changedPaths.length}개`,
   ];
   for (const changed of changedPaths) {
     lines.push(`  - \`${changed}\` — ${isSkipEligiblePath(changed) ? "skip 가능" : "실행 필요"}`);
   }
-  if (!decision.runHeavyLanes) {
+  if (skippedLanes.length > 0 && (!decision.runHeavyLanes || !decision.runAndroidBuild)) {
     lines.push("", "#### 건너뛴 lane");
-    for (const lane of HEAVY_LANES) lines.push(`- ${lane} — 건너뜀`);
+    for (const lane of skippedLanes) lines.push(`- ${lane} — 건너뜀`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -143,12 +206,14 @@ export function runCli(argv, environment = process.env) {
   const outputPath = environment.GITHUB_OUTPUT;
   const summaryPath = environment.GITHUB_STEP_SUMMARY;
   if (!outputPath || !summaryPath) throw new UsageError("GITHUB_OUTPUT and GITHUB_STEP_SUMMARY are required");
-  const changedPaths = options.event === "pull_request" ? changedPathsBetween(options.baseSha, options.testedSha) : [];
+  const changedPaths = (options.event === "pull_request" || options.event === "push")
+    ? changedPathsBetween(options.baseSha, options.testedSha)
+    : [];
   const decision = decideScope({ event: options.event, changedPaths });
   appendFileSync(summaryPath, renderSummary(decision, changedPaths));
   appendFileSync(
     outputPath,
-    `run-heavy-lanes=${decision.runHeavyLanes}\nrun-contracts=${decision.runContracts}\nrun-osv-scan=${decision.runOsvScan}\nreason=${decision.reason}\n`,
+    `run-heavy-lanes=${decision.runHeavyLanes}\nrun-android-build=${decision.runAndroidBuild}\nrun-contracts=${decision.runContracts}\nrun-sonarcloud=${decision.runSonarcloud}\nrun-osv-scan=${decision.runOsvScan}\nreason=${decision.reason}\n`,
   );
   return decision;
 }

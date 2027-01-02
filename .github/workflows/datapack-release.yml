@@ -12,6 +12,9 @@ on:
       - main
     paths:
       - tools/datapack/**
+      - "!tools/datapack/sources/**"
+      - "!tools/datapack/release/**"
+      - "!tools/datapack/reports/**"
       - tools/route-map/**
       - contracts.lock.json
       - .github/workflows/datapack-release.yml
@@ -38,6 +41,8 @@ on:
         required: true
         default: '{"buildSpecPath":"tools/datapack/fixtures/candidate-build-spec.json","releaseRequestId":"exploratory-local","allowGaps":"false"}'
 
+permissions: {}
+
 concurrency:
   group: datapack-release-${{ (github.event_name != 'workflow_dispatch' || inputs.mode == '' || inputs.mode == 'exploratory') && 'exploratory' || 'release' }}-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -47,6 +52,7 @@ jobs:
     name: Data Pack Release
     if: ${{ github.event.inputs.mode != 'map-catalog-publish' && (github.event_name != 'schedule' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
       actions: read
@@ -1920,6 +1926,7 @@ jobs:
   notify-slack-datapack-result:
     name: Slack / Data pack release result
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     needs: data-pack-release
     if: ${{ always() && needs.data-pack-release.result != 'skipped' && github.event.inputs.mode != 'candidate-create' && github.event.inputs.mode != 'map-catalog-publish' }}

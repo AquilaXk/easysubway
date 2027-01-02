@@ -33,7 +33,7 @@ is_docs_file() {
 
 is_pure_datapack_snapshot_file() {
   case "$1" in
-    tools/datapack/sources/*|tools/datapack/release/*)
+    tools/datapack/sources/*|tools/datapack/release/*|tools/datapack/reports/*)
       return 0
       ;;
     *)
@@ -98,6 +98,9 @@ while IFS= read -r file; do
     tools/deploy/**|infra/**|docker-compose*.yml)
       repository=true
       deploy=true
+      ;;
+    tools/datapack/sources/**|tools/datapack/release/**|tools/datapack/reports/**)
+      datapack=true
       ;;
     tools/datapack/**)
       repository=true
