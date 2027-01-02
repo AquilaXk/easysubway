@@ -29,6 +29,10 @@ const VALUE_FLAGS = new Set([
   "github-output",
 ]);
 
+const BOOLEAN_FLAGS = new Set([
+  "require-baseline-signature",
+]);
+
 function parseCliArgs(argv) {
   const args = new Map();
   for (let index = 0; index < argv.length; index += 1) {
@@ -37,6 +41,13 @@ function parseCliArgs(argv) {
       throw new Error(`invalid argument near ${String(token)}`);
     }
     const name = token.slice(2);
+    if (BOOLEAN_FLAGS.has(name)) {
+      if (args.has(name)) {
+        throw new Error(`duplicate argument: ${token}`);
+      }
+      args.set(name, "true");
+      continue;
+    }
     if (!VALUE_FLAGS.has(name)) {
       throw new Error(`unknown argument: ${token}`);
     }
@@ -87,7 +98,7 @@ function safeGithubOutputLine(key, value) {
   return `${key}=${text}`;
 }
 
-export async function runDiffGuardrailCli(argv = process.argv.slice(2), { fetchImpl = fetch } = {}) {
+export async function runDiffGuardrailCli(argv = process.argv.slice(2), { fetchImpl = fetch, signingEnv = process.env } = {}) {
   const args = parseCliArgs(argv);
   const directFlags = ["baseline", "candidate"].filter((name) => args.has(name));
   const manifestFlags = [
@@ -128,6 +139,8 @@ export async function runDiffGuardrailCli(argv = process.argv.slice(2), { fetchI
       maxRowSpikeRatio,
       minBaselineRows,
       fetchImpl,
+      requireBaselineSignature: args.has("require-baseline-signature"),
+      signingEnv,
     });
   } else {
     const baselinePath = requiredArg(args, "baseline");

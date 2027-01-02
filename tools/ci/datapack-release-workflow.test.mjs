@@ -2041,6 +2041,8 @@ test("datapack-release.yml은 승격·발행 직전에 check-datapack-diff-guard
   assert.match(guardrail.text, /--candidate-root "\$\{EASYSUBWAY_DATAPACK_STAGE\}"/);
   assert.match(guardrail.text, /--previous-base-url "\$\{baseline_base_url%\/\}"/);
   assert.match(guardrail.text, /--declaration tools\/datapack\/release\/candidate-diff-guardrail-declaration\.json/);
+  assert.match(guardrail.text, /--require-baseline-signature/);
+  assert.match(guardrail.text, /EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM:\s*\$\{\{\s*secrets\.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM\s*\}\}/);
   assert.match(guardrail.text, /--output "\$\{EASYSUBWAY_DIFF_GUARDRAIL_REPORT\}"/);
   assert.match(guardrail.text, /--github-output "\$\{GITHUB_OUTPUT\}"/);
   assert.match(guardrail.text, /if \[\[ -f "\$\{EASYSUBWAY_DATAPACK_CURRENT_MANIFEST\}" \]\]; then[\s\S]*?--previous-manifest "\$\{EASYSUBWAY_DATAPACK_CURRENT_MANIFEST\}"/);

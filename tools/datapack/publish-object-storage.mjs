@@ -658,10 +658,10 @@ export function preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody 
   };
 }
 
-function homeObjectStorageClient(config, { includeErrorBody = true } = {}) {
+export function homeObjectStorageClient(config, { includeErrorBody = true, requestImpl = signedRequest } = {}) {
   const endpoint = new URL(config.endpoint);
   const failureSuffix = (body) => includeErrorBody ? errorBodySuffix(body) : "";
-  const call = (method, key, body, headers = {}) => signedRequest({
+  const call = (method, key, body, headers = {}) => requestImpl({
     endpoint,
     bucket: config.bucket,
     key,
@@ -711,6 +711,10 @@ function homeObjectStorageClient(config, { includeErrorBody = true } = {}) {
       }
       if (sha256(response.body) !== step.sha256) {
         throw new Error(`${key} uploaded checksum mismatch`);
+      }
+      const expectedCacheControl = cacheControlForKey(key);
+      if (response.headers["cache-control"] !== expectedCacheControl) {
+        throw new Error(`${key} cache-control mismatch: ${response.headers["cache-control"]} != ${expectedCacheControl}`);
       }
     },
     headObject: async (key) => {

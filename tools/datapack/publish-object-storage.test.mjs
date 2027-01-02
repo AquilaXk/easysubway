@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  homeObjectStorageClient,
   preauthenticatedObjectStorageClient,
   publishImmutableObjectPlan,
   requireCurrentCapitalLiveChainOciParBaseUrl,
@@ -1073,5 +1074,48 @@ test("put-manifest-object는 expectedPreviousSha256/ETag CAS 가드로 동시 �
   await assert.rejects(
     () => runPublishSigned(signedSwapPlan, workspace, signedServer.address().port),
     /expected previous sha256/u,
+  );
+});
+
+test("homeObjectStorageClient.verifyObject는 크기·해시와 함께 Cache-Control 헤더 일치를 검증한다", async () => {
+  const manifestBytes = Buffer.from(JSON.stringify({ releaseSequence: 42 }));
+  const manifestStep = { sizeBytes: manifestBytes.length, sha256: sha256(manifestBytes) };
+  const releaseBytes = Buffer.from(JSON.stringify({ releaseSequence: 42, immutable: true }));
+  const releaseStep = { sizeBytes: releaseBytes.length, sha256: sha256(releaseBytes) };
+
+  const responses = new Map([
+    ["catalog/current.json", { statusCode: 200, headers: { "cache-control": "public, max-age=60" }, body: manifestBytes }],
+    ["catalog/releases/42.json", { statusCode: 200, headers: { "cache-control": "public, max-age=31536000, immutable" }, body: releaseBytes }],
+  ]);
+
+  const client = homeObjectStorageClient({
+    endpoint: "http://127.0.0.1:19000",
+    bucket: "easysubway-datapacks",
+    region: "us-east-1",
+    accessKey: "home-key",
+    secretKey: "home-secret",
+  }, {
+    requestImpl: async ({ key }) => responses.get(key) ?? { statusCode: 404, headers: {}, body: Buffer.alloc(0) },
+  });
+
+  await client.verifyObject("catalog/current.json", manifestStep);
+  await client.verifyObject("catalog/releases/42.json", releaseStep);
+
+  // Cache-Control 누락은 fail-closed 차단한다.
+  responses.set("catalog/current.json", { statusCode: 200, headers: {}, body: manifestBytes });
+  await assert.rejects(
+    () => client.verifyObject("catalog/current.json", manifestStep),
+    /cache-control mismatch/u,
+  );
+
+  // 잘못된 Cache-Control(예: current.json에 immutable 설정)은 fail-closed 차단한다.
+  responses.set("catalog/current.json", {
+    statusCode: 200,
+    headers: { "cache-control": "public, max-age=31536000, immutable" },
+    body: manifestBytes,
+  });
+  await assert.rejects(
+    () => client.verifyObject("catalog/current.json", manifestStep),
+    /cache-control mismatch/u,
   );
 });

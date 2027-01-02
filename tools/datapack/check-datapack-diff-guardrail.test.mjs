@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createSign, generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,7 @@ import { gzipSync } from "node:zlib";
 
 import { sha256 } from "../lib/hash.mjs";
 import { runDiffGuardrailCli } from "./check-datapack-diff-guardrail.mjs";
+import { canonicalJson, withoutSignature } from "./lib/manifest-validation.mjs";
 import {
   CATALOG_GUARDRAIL_TABLES,
   DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH,
@@ -577,5 +579,112 @@ test("매니페스트 모드 Fail-Closed: 최초 발행 404 규칙·비초기 40
       "--previous-base-url", baseUrl,
     ], { fetchImpl: fetch404 }),
     /cannot combine direct pack flags/u,
+  );
+});
+
+test("매니페스트 모드 보안 강화: baseline current.json 조회 시 Cache-Control: no-cache를 보내고 서명을 fail-closed로 검증한다", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "diff-guardrail-sig-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" });
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
+  const signingEnv = {
+    EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: "production-v1",
+    EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: publicKeyPem,
+  };
+
+  const baseUrl = "https://datapack.example.test";
+  const baselinePack = await buildGzipPackArtifact(dir, "baseline");
+  const candidatePack = await buildGzipPackArtifact(dir, "candidate", { stations: 98 });
+
+  const stageDir = path.join(dir, "stage");
+  await mkdir(path.join(stageDir, "catalog"), { recursive: true });
+  await writeFile(path.join(stageDir, "catalog/nationwide-v1.sqlite.gz"), candidatePack.gzBytes);
+  const candidateManifestPath = path.join(stageDir, "catalog/current.json");
+  await writeFile(
+    candidateManifestPath,
+    JSON.stringify(makeManifestForPack({ pack: candidatePack, releaseSequence: 258 })),
+  );
+
+  const signedBaseline = {
+    ...makeManifestForPack({
+      pack: baselinePack,
+      releaseSequence: 257,
+      packPath: "catalog/nationwide-v1-prev.sqlite.gz",
+    }),
+    keyId: "production-v1",
+  };
+  signedBaseline.packs[0].artifactKind = "production";
+  signedBaseline.signature = {
+    algorithm: "rsa-sha256-manifest-v2",
+    value: createSign("RSA-SHA256")
+      .update(canonicalJson(withoutSignature(signedBaseline)))
+      .sign(privateKeyPem)
+      .toString("base64url"),
+  };
+
+  const observedHeaders = [];
+  const makeFetch = (manifestPayload) => async (url, init = {}) => {
+    observedHeaders.push({ url, headers: init?.headers ?? null });
+    if (url === `${baseUrl}/catalog/current.json`) return mockResponse(200, manifestPayload);
+    if (url === `${baseUrl}/catalog/nationwide-v1-prev.sqlite.gz`) return mockResponse(200, baselinePack.gzBytes);
+    return mockResponse(404, "not found");
+  };
+
+  // (1) 정상 RSA 서명 baseline + --require-baseline-signature 통과 & no-cache 헤더 전송 확인
+  const passReport = await runDiffGuardrailCli([
+    "--candidate-manifest", candidateManifestPath,
+    "--candidate-root", stageDir,
+    "--previous-base-url", baseUrl,
+    "--declaration", path.join(REPO_ROOT, DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH),
+    "--require-baseline-signature",
+  ], { fetchImpl: makeFetch(signedBaseline), signingEnv });
+
+  assert.equal(passReport.status, "PASS");
+  assert.equal(observedHeaders[0].url, `${baseUrl}/catalog/current.json`);
+  assert.equal(observedHeaders[0].headers?.["cache-control"], "no-cache");
+  assert.equal(observedHeaders[0].headers?.pragma, "no-cache");
+
+  // (2) 서명 변조 baseline -> fail-closed 거부
+  const tamperedBaseline = structuredClone(signedBaseline);
+  tamperedBaseline.releaseSequence = 256;
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath,
+      candidateRoot: stageDir,
+      previousBaseUrl: baseUrl,
+      requireBaselineSignature: true,
+      signingEnv,
+      fetchImpl: makeFetch(tamperedBaseline),
+    }),
+    /DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE/u,
+  );
+
+  // (3) 서명 필드 제거(unsigned) baseline -> --require-baseline-signature 시 fail-closed 거부
+  const unsignedBaseline = withoutSignature(signedBaseline);
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath,
+      candidateRoot: stageDir,
+      previousBaseUrl: baseUrl,
+      requireBaselineSignature: true,
+      signingEnv,
+      fetchImpl: makeFetch(unsignedBaseline),
+    }),
+    /DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE/u,
+  );
+
+  // (4) 공개키 누락 -> fail-closed 거부
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath,
+      candidateRoot: stageDir,
+      previousBaseUrl: baseUrl,
+      requireBaselineSignature: true,
+      signingEnv: {},
+      fetchImpl: makeFetch(signedBaseline),
+    }),
+    /DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE/u,
   );
 });

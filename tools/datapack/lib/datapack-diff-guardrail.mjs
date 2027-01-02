@@ -14,7 +14,10 @@ import {
 import {
   canonicalJson,
   selectEffectiveDataPack,
+  signingPublicKeyForKeyId,
   stagedPackPath,
+  verifyRsaSha256Signature,
+  withoutSignature,
 } from "./manifest-validation.mjs";
 
 // 안전 제약: bounded-zlib.mjs의 기본 gzip 입력·해제 상한(256 MiB / 512 MiB)과 일치한다.
@@ -743,6 +746,88 @@ function parseJsonObject(rawBytes, label, code) {
   return parsed;
 }
 
+function verifyBaselineManifestSignature(
+  previousManifest,
+  { requireBaselineSignature = false, signingEnv = process.env } = {},
+) {
+  const hasProductionPack = Array.isArray(previousManifest.packs)
+    && previousManifest.packs.some((pack) => pack?.artifactKind === "production");
+  const hasSignature = previousManifest.signature !== undefined;
+  if (!requireBaselineSignature && !hasProductionPack && !hasSignature) {
+    return;
+  }
+  const signature = previousManifest.signature;
+  if (!isObject(signature) || !nonEmptyString(signature.algorithm) || !nonEmptyString(signature.value)) {
+    fail(
+      "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+      "baseline manifest is missing a valid signature object",
+    );
+  }
+  const canonical = canonicalJson(withoutSignature(previousManifest));
+  const expectRsa = hasProductionPack || (requireBaselineSignature && previousManifest.channel === "production");
+  if (expectRsa) {
+    if (signature.algorithm !== "rsa-sha256-manifest-v2") {
+      fail(
+        "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+        `baseline production manifest signature algorithm must be rsa-sha256-manifest-v2 (got ${signature.algorithm})`,
+      );
+    }
+    let publicKey;
+    try {
+      publicKey = signingPublicKeyForKeyId(previousManifest.keyId, signingEnv);
+    } catch (error) {
+      fail(
+        "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+        `baseline manifest signing public key unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!publicKey) {
+      fail(
+        "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+        `baseline manifest keyId is unknown: ${String(previousManifest.keyId ?? "<missing>")}`,
+      );
+    }
+    if (!verifyRsaSha256Signature(publicKey, canonical, signature.value)) {
+      fail(
+        "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+        "baseline manifest RSA signature verification failed",
+      );
+    }
+    return;
+  }
+  if (signature.algorithm === "sha256-manifest-v2") {
+    if (signature.value !== sha256(Buffer.from(canonical))) {
+      fail(
+        "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+        "baseline manifest sha256 signature verification failed",
+      );
+    }
+    return;
+  }
+  if (signature.algorithm === "rsa-sha256-manifest-v2") {
+    let publicKey;
+    try {
+      publicKey = signingPublicKeyForKeyId(previousManifest.keyId, signingEnv);
+    } catch (error) {
+      fail(
+        "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+        `baseline manifest signing public key unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!publicKey || !verifyRsaSha256Signature(publicKey, canonical, signature.value)) {
+      fail(
+        "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+        "baseline manifest RSA signature verification failed",
+      );
+    }
+    return;
+  }
+  fail(
+    "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+    `baseline manifest signature algorithm is unsupported: ${signature.algorithm}`,
+  );
+}
+
 /**
  * 후보 매니페스트와 직전 운영 매니페스트/원격 공개 경로를 기준으로 Diff 가드레일을 평가한다.
  * - 직전 운영 매니페스트가 HTTP 200(또는 --previous-manifest 제공)이면 원격 팩을 다운로드해
@@ -763,6 +848,8 @@ export async function evaluateManifestDiffGuardrail({
   fetchImpl = fetch,
   manifestTimeoutMs = DEFAULT_MANIFEST_FETCH_TIMEOUT_MS,
   packTimeoutMs = DEFAULT_PACK_FETCH_TIMEOUT_MS,
+  requireBaselineSignature = false,
+  signingEnv = process.env,
 } = {}) {
   const normalizedBaseUrl = normalizeHttpsPublicBaseUrl(previousBaseUrl, "previousBaseUrl");
   const candidateManifestBytes = await readFile(path.resolve(candidateManifestPath));
@@ -848,6 +935,11 @@ export async function evaluateManifestDiffGuardrail({
       "DIFF_GUARDRAIL_INVALID_BASELINE_MANIFEST",
     );
   }
+
+  verifyBaselineManifestSignature(previousManifest, {
+    requireBaselineSignature,
+    signingEnv,
+  });
 
   if (!Array.isArray(previousManifest.packs) || previousManifest.packs.length === 0) {
     fail("DIFF_GUARDRAIL_BASELINE_PACK_MISSING", "previous production manifest must contain a non-empty packs array");

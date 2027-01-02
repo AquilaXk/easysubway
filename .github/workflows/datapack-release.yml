@@ -1200,6 +1200,8 @@ jobs:
         if: ${{ steps.release-mode.outputs.mode == 'release-candidate' || steps.release-mode.outputs.mode == 'production-publish' }}
         env:
           OCI_SERVER_ROUTE_PUBLIC_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
+          EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM }}
+          EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID }}
         run: |
           set -euo pipefail
           baseline_base_url="${EASYSUBWAY_DATA_PACK_BASE_URL:-${OCI_SERVER_ROUTE_PUBLIC_BASE_URL:-https://datapack.aquilaxk.site}}"
@@ -1208,6 +1210,7 @@ jobs:
             --candidate-root "${EASYSUBWAY_DATAPACK_STAGE}"
             --previous-base-url "${baseline_base_url%/}"
             --declaration tools/datapack/release/candidate-diff-guardrail-declaration.json
+            --require-baseline-signature
             --output "${EASYSUBWAY_DIFF_GUARDRAIL_REPORT}"
             --github-output "${GITHUB_OUTPUT}"
           )
