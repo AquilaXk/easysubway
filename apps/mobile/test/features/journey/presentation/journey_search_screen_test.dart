@@ -2393,45 +2393,49 @@ void main() {
     }
 
     // 요약 시간은 2.0x에서 하이픈을 줄 끝에 붙인 토큰 단위로 줄바꿈되고,
-    // 운임 구분선("|")이 운임과 같은 줄에 붙는다.
+    // 운임이 새 줄로 내려가면 세로 구분선("|") 조각을 남기지 않고 왼쪽 정렬한다.
     final summaryFinder = find.byKey(const Key('journey-summary'));
+    final singleLineTimeFinder = find.descendant(
+      of: summaryFinder,
+      matching: find.text('오전 9:00 - 오전 9:35'),
+    );
+    final wrappedDepartFinder = find.descendant(
+      of: summaryFinder,
+      matching: find.text('오전\u00A09:00\u00A0-'),
+    );
+    final wrappedArriveFinder = find.descendant(
+      of: summaryFinder,
+      matching: find.text('오전\u00A09:35'),
+    );
+    final isSingleLineTime = singleLineTimeFinder.evaluate().isNotEmpty;
     expect(
-      find
-              .descendant(
-                of: summaryFinder,
-                matching: find.text('오전 9:00 - 오전 9:35'),
-              )
-              .evaluate()
-              .isNotEmpty ||
-          (find
-                  .descendant(
-                    of: summaryFinder,
-                    matching: find.text('오전\u00A09:00\u00A0-'),
-                  )
-                  .evaluate()
-                  .isNotEmpty &&
-              find
-                  .descendant(
-                    of: summaryFinder,
-                    matching: find.text('오전\u00A09:35'),
-                  )
-                  .evaluate()
-                  .isNotEmpty),
+      isSingleLineTime ||
+          (wrappedDepartFinder.evaluate().isNotEmpty &&
+              wrappedArriveFinder.evaluate().isNotEmpty),
       isTrue,
     );
     final fareFinder = find.descendant(
       of: summaryFinder,
       matching: find.text('카드 1,550원'),
     );
-    final fareDividerFinder = find
-        .descendant(of: summaryFinder, matching: find.byType(VerticalDivider))
-        .first;
+    final fareDividerFinder = find.descendant(
+      of: summaryFinder,
+      matching: find.byType(VerticalDivider),
+    );
     expect(fareFinder, findsOneWidget);
-    expect(fareDividerFinder, findsOneWidget);
+    final lastTimeRect = tester.getRect(
+      isSingleLineTime ? singleLineTimeFinder : wrappedArriveFinder,
+    );
     final fareRect = tester.getRect(fareFinder);
-    final dividerRect = tester.getRect(fareDividerFinder);
-    expect(dividerRect.top, greaterThanOrEqualTo(fareRect.top - 4));
-    expect(dividerRect.bottom, lessThanOrEqualTo(fareRect.bottom + 4));
+    if ((fareRect.top - lastTimeRect.top).abs() < 4) {
+      expect(fareDividerFinder, findsOneWidget);
+      final dividerRect = tester.getRect(fareDividerFinder);
+      expect(dividerRect.top, greaterThanOrEqualTo(fareRect.top - 4));
+      expect(dividerRect.bottom, lessThanOrEqualTo(fareRect.bottom + 4));
+    } else {
+      expect(fareDividerFinder, findsNothing);
+      expect((fareRect.left - lastTimeRect.left).abs(), lessThan(0.5));
+    }
 
     // 기준 시각 줄은 "(출발 대기 3분)"이 괄호 중간에서 끊기지 않는다.
     final basisFinder = find.byKey(const Key('journey-basis-row'));

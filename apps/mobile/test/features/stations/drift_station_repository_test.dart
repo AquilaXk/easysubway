@@ -1088,6 +1088,175 @@ void main() {
     expect(unknownElevator.needsAttention, isFalse);
   });
 
+  test(
+    '로컬 ID와 일치하지 않는 실시간 smrt-elev 고장은 기존 시설·출구 오매칭 없이 역 단위 주의 상태로 반영한다',
+    () async {
+      final database = CatalogDatabase.memory();
+      addTearDown(database.close);
+      await database.seedBaselineIfEmpty();
+      final repository = DriftStationRepository(
+        database: database,
+        facilityStatusRepository: _FakeStationFacilityStatusRepository([
+          const StationFacilityStatusInfo(
+            facilityId: 'smrt-elev:0424:4:충무로 방면1-1,회현 방면10-4',
+            status: 'BROKEN',
+            statusOrigin: 'REALTIME',
+          ),
+          const StationFacilityStatusInfo(
+            facilityId: 'smrt-elev:0424:4:1번 출입구',
+            status: 'NORMAL',
+            statusOrigin: 'REALTIME',
+          ),
+          const StationFacilityStatusInfo(
+            facilityId: 'smrt-elev:0424:4:2번 출입구',
+            status: 'UNDER_CONSTRUCTION',
+            statusOrigin: 'REALTIME',
+          ),
+        ]),
+      );
+
+      final facilities = await repository.listStationFacilities(
+        'station-sangnoksu',
+      );
+
+      final localElevator = facilities.singleWhere(
+        (facility) => facility.id == 'facility-sangnoksu-elevator-1',
+      );
+      expect(localElevator.status, 'NORMAL');
+      expect(localElevator.needsAttention, isFalse);
+      expect(localElevator.exitId, 'exit-sangnoksu-1');
+
+      final brokenRealtime = facilities.singleWhere(
+        (facility) => facility.id == 'smrt-elev:0424:4:충무로 방면1-1,회현 방면10-4',
+      );
+      expect(brokenRealtime.stationId, 'station-sangnoksu');
+      expect(brokenRealtime.type, 'ELEVATOR');
+      expect(brokenRealtime.exitId, isEmpty);
+      expect(brokenRealtime.name, isEmpty);
+      expect(brokenRealtime.description, isEmpty);
+      expect(brokenRealtime.status, 'OUT_OF_SERVICE');
+      expect(brokenRealtime.needsAttention, isTrue);
+
+      final cautionRealtime = facilities.singleWhere(
+        (facility) => facility.id == 'smrt-elev:0424:4:2번 출입구',
+      );
+      expect(cautionRealtime.type, 'ELEVATOR');
+      expect(cautionRealtime.exitId, isEmpty);
+      expect(cautionRealtime.status, 'UNDER_CONSTRUCTION');
+      expect(cautionRealtime.needsAttention, isTrue);
+
+      expect(
+        facilities.where(
+          (facility) => facility.id == 'smrt-elev:0424:4:1번 출입구',
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test('미매칭 smrt-elev 정상·미확인·정적 상태는 주의 시설을 추가하지 않는다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final repository = DriftStationRepository(
+      database: database,
+      facilityStatusRepository: _FakeStationFacilityStatusRepository([
+        const StationFacilityStatusInfo(
+          facilityId: 'smrt-elev:0424:4:1번 출입구',
+          status: 'NORMAL',
+          statusOrigin: 'REALTIME',
+        ),
+        const StationFacilityStatusInfo(
+          facilityId: 'smrt-elev:0424:4:충무로 방면1-1,회현 방면10-4',
+          status: 'UNKNOWN',
+          statusOrigin: 'REALTIME',
+        ),
+        const StationFacilityStatusInfo(
+          facilityId: 'smrt-elev:0424:4:2번 출입구',
+          status: 'BROKEN',
+          statusOrigin: 'STATIC',
+        ),
+      ]),
+    );
+
+    final facilities = await repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+
+    expect(
+      facilities.where((facility) => facility.id.startsWith('smrt-elev:')),
+      isEmpty,
+    );
+    expect(facilities.where((facility) => facility.needsAttention), isEmpty);
+  });
+
+  test('미매칭 비-smrt-elev 또는 비정규 ID 실시간 고장은 오매칭 방지를 위해 무시한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final repository = DriftStationRepository(
+      database: database,
+      facilityStatusRepository: _FakeStationFacilityStatusRepository([
+        const StationFacilityStatusInfo(
+          facilityId: 'facility-unknown-escalator-99',
+          status: 'BROKEN',
+          statusOrigin: 'REALTIME',
+        ),
+        const StationFacilityStatusInfo(
+          facilityId: 'smrt-elev:invalid-format',
+          status: 'BROKEN',
+          statusOrigin: 'REALTIME',
+        ),
+        const StationFacilityStatusInfo(
+          facilityId: '   ',
+          status: 'BROKEN',
+          statusOrigin: 'REALTIME',
+        ),
+      ]),
+    );
+
+    final facilities = await repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+
+    expect(facilities.where((facility) => facility.needsAttention), isEmpty);
+    expect(
+      facilities.where(
+        (facility) => facility.id == 'facility-unknown-escalator-99',
+      ),
+      isEmpty,
+    );
+  });
+
+  test('로컬 시설 행이 비어 있는 역도 실시간 smrt-elev 고장이 있으면 반영한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement(
+      "DELETE FROM facilities WHERE station_id = 'station-sangnoksu'",
+    );
+    final repository = DriftStationRepository(
+      database: database,
+      facilityStatusRepository: _FakeStationFacilityStatusRepository([
+        const StationFacilityStatusInfo(
+          facilityId: 'smrt-elev:0424:4:충무로 방면1-1,회현 방면10-4',
+          status: 'BROKEN',
+          statusOrigin: 'REALTIME',
+        ),
+      ]),
+    );
+
+    final facilities = await repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+
+    expect(facilities, hasLength(1));
+    expect(facilities.single.id, 'smrt-elev:0424:4:충무로 방면1-1,회현 방면10-4');
+    expect(facilities.single.type, 'ELEVATOR');
+    expect(facilities.single.status, 'OUT_OF_SERVICE');
+    expect(facilities.single.exitId, isEmpty);
+  });
+
   test('존재하지 않는 역 상세 조회는 역 검색 예외를 던진다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);
