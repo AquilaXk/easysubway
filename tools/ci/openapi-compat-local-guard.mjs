@@ -376,7 +376,7 @@ function compareSchemaPair({
           rule: "response-optional-property-added",
           schema: schemaName,
           property: propName,
-          detail: `${schemaName}.${propName}: added property to response schema with additionalProperties: false (closed-object clients reject unknown keys; matches oasdiff ERR [response-optional-property-added])`,
+          detail: `${schemaName}.${propName}: added property to response schema with additionalProperties: false (closed-object clients reject unknown keys; breaking change [response-optional-property-added])`,
         });
       }
     }
@@ -640,7 +640,7 @@ export function checkOpenApiCompatLocal({
     const detail = [
       `OpenAPI breaking change(s) detected against ${baseRef}:`,
       ...findings.map((item) => `  [${item.rule}] ${item.specPath}: ${item.detail}`),
-      "  Note: .github/workflows/openapi-compat.yml runs oasdiff breaking --fail-on ERR; closed schemas (additionalProperties: false) treat added response properties as breaking.",
+      "  Note: .github/workflows/openapi-compat.yml runs the breaking-change check with fail-on ERR; closed schemas (additionalProperties: false) treat added response properties as breaking.",
     ].join("\n");
     return { ok: false, checkedSpecs: candidates, findings, detail };
   }
