@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'data_pack_update_state.dart';
+
 class BundledDataPackFreshness {
   static const staleLabelKo = '저장된 데이터 기준 · 갱신 필요';
 
@@ -78,6 +80,15 @@ class BundledDataPackFreshness {
 
   bool isStaleAt(DateTime evaluationAt) =>
       !evaluationAt.toUtc().isBefore(freshnessExpiresAt.toUtc());
+
+  DataPackSoftTtlStage softTtlStageAt(
+    DateTime evaluationAt, {
+    Duration softWindow = defaultDataPackSoftTtlWindow,
+  }) => evaluateDataPackSoftTtlStage(
+    evaluationAt: evaluationAt,
+    freshnessExpiresAt: freshnessExpiresAt,
+    softWindow: softWindow,
+  );
 
   String? staleLabelAt(DateTime evaluationAt) =>
       isStaleAt(evaluationAt) ? staleLabelKo : null;

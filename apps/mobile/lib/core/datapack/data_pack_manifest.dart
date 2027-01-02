@@ -31,6 +31,7 @@ class DataPackManifest {
     this.releaseSequence,
     this.publishedAt,
     this.expiresAt,
+    this.softExpiresAt,
     this.keyId,
     this.signature,
     this.manifestHash,
@@ -79,6 +80,18 @@ class DataPackManifest {
       );
     }
 
+    final expiresAt = manifestVersion == 2
+        ? _requiredUtcDateTime(json, 'expiresAt')
+        : null;
+    final softExpiresAt = manifestVersion == 2
+        ? _optionalUtcDateTime(json, 'softExpiresAt')
+        : null;
+    if (softExpiresAt != null &&
+        expiresAt != null &&
+        softExpiresAt.isAfter(expiresAt)) {
+      throw const FormatException('Invalid data pack manifest softExpiresAt.');
+    }
+
     return DataPackManifest(
       manifestVersion: manifestVersion,
       ttl: Duration(seconds: ttlSeconds),
@@ -105,9 +118,8 @@ class DataPackManifest {
       publishedAt: manifestVersion == 2
           ? _requiredUtcDateTime(json, 'publishedAt')
           : null,
-      expiresAt: manifestVersion == 2
-          ? _requiredUtcDateTime(json, 'expiresAt')
-          : null,
+      expiresAt: expiresAt,
+      softExpiresAt: softExpiresAt,
       keyId: keyId,
       signature: signature,
       manifestHash: manifestVersion == 2
@@ -130,6 +142,7 @@ class DataPackManifest {
   final int? releaseSequence;
   final DateTime? publishedAt;
   final DateTime? expiresAt;
+  final DateTime? softExpiresAt;
   final String? keyId;
   final DataPackSignature? signature;
   final String? manifestHash;

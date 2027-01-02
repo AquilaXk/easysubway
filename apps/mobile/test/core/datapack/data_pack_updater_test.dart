@@ -243,7 +243,23 @@ void main() {
       request.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'ttlSeconds': 60, 'packs': <Object?>[]}));
+        ..write(
+          jsonEncode({
+            'ttlSeconds': 60,
+            'packs': [
+              {
+                'id': 'other',
+                'version': '1',
+                'url': 'catalog/other-v1.sqlite.gz',
+                'sha256': 'a' * 64,
+                'sqliteSha256': 'b' * 64,
+                'artifactKind': 'fixture',
+                'schemaVersion': '1',
+                'requiredTables': ['catalog_metadata'],
+              },
+            ],
+          }),
+        );
       await request.response.close();
     });
     final stateRepository = DataPackUpdateStateRepository(
@@ -908,7 +924,23 @@ void main() {
       request.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'ttlSeconds': 60, 'packs': <Object?>[]}));
+        ..write(
+          jsonEncode({
+            'ttlSeconds': 60,
+            'packs': [
+              {
+                'id': 'other',
+                'version': '1',
+                'url': 'catalog/other-v1.sqlite.gz',
+                'sha256': 'a' * 64,
+                'sqliteSha256': 'b' * 64,
+                'artifactKind': 'fixture',
+                'schemaVersion': '1',
+                'requiredTables': ['catalog_metadata'],
+              },
+            ],
+          }),
+        );
       await request.response.close();
     });
     final updater = DataPackUpdater(
@@ -955,7 +987,23 @@ void main() {
       request.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'ttlSeconds': 60, 'packs': <Object?>[]}));
+        ..write(
+          jsonEncode({
+            'ttlSeconds': 60,
+            'packs': [
+              {
+                'id': 'other',
+                'version': '1',
+                'url': 'catalog/other-v1.sqlite.gz',
+                'sha256': 'a' * 64,
+                'sqliteSha256': 'b' * 64,
+                'artifactKind': 'fixture',
+                'schemaVersion': '1',
+                'requiredTables': ['catalog_metadata'],
+              },
+            ],
+          }),
+        );
       await request.response.close();
     });
     final updater = DataPackUpdater(
@@ -1003,7 +1051,23 @@ void main() {
       request.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'ttlSeconds': 60, 'packs': <Object?>[]}));
+        ..write(
+          jsonEncode({
+            'ttlSeconds': 60,
+            'packs': [
+              {
+                'id': 'other',
+                'version': '1',
+                'url': 'catalog/other-v1.sqlite.gz',
+                'sha256': 'a' * 64,
+                'sqliteSha256': 'b' * 64,
+                'artifactKind': 'fixture',
+                'schemaVersion': '1',
+                'requiredTables': ['catalog_metadata'],
+              },
+            ],
+          }),
+        );
       await request.response.close();
     });
     final updater = DataPackUpdater(
@@ -1088,7 +1152,23 @@ void main() {
       request.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'ttlSeconds': 60, 'packs': <Object?>[]}));
+        ..write(
+          jsonEncode({
+            'ttlSeconds': 60,
+            'packs': [
+              {
+                'id': 'other',
+                'version': '1',
+                'url': 'catalog/other-v1.sqlite.gz',
+                'sha256': 'a' * 64,
+                'sqliteSha256': 'b' * 64,
+                'artifactKind': 'fixture',
+                'schemaVersion': '1',
+                'requiredTables': ['catalog_metadata'],
+              },
+            ],
+          }),
+        );
       await request.response.close();
     });
     final updater = DataPackUpdater(

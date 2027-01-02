@@ -350,7 +350,13 @@ class DataPackUpdater {
       final cache = await client.stateRepository.readManifestCache();
       final expiresAt = cache?.expiresAt ?? bundledPackExpiresAt?.toUtc();
       if (expiresAt != null &&
-          !expiresAt.isAfter(now.add(policy.expiryUrgentWindow))) {
+          evaluateDataPackSoftTtlStage(
+                evaluationAt: now,
+                freshnessExpiresAt: expiresAt,
+                softExpiresAt: cache?.softExpiresAt,
+                softWindow: policy.expiryUrgentWindow,
+              ) !=
+              DataPackSoftTtlStage.fresh) {
         return false;
       }
     }

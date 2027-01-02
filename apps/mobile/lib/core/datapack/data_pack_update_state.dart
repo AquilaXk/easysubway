@@ -5,6 +5,12 @@ import 'package:drift/drift.dart';
 
 import '../database/user/user_database.dart' as user_db;
 import 'data_pack_manifest.dart';
+import 'data_pack_update_policy.dart';
+
+// Heuristic Soft TTL window aligned with tools/datapack/lib/source-freshness-warning.mjs (7 days).
+const Duration defaultDataPackSoftTtlWindow = Duration(
+  days: DataPackUpdatePolicyDefaults.expiryUrgentWindowDays,
+);
 
 class DataPackUpdateStateRepository {
   DataPackUpdateStateRepository({
@@ -17,6 +23,8 @@ class DataPackUpdateStateRepository {
   static const _manifestCheckedAtKey = 'datapack_manifest_checked_at_ms';
   static const _manifestTtlKey = 'datapack_manifest_ttl_seconds';
   static const _manifestExpiresAtKey = 'datapack_manifest_expires_at_ms';
+  static const _manifestSoftExpiresAtKey =
+      'datapack_manifest_soft_expires_at_ms';
   static const _acceptedSequencePrefix = 'datapack_manifest_accepted_sequence_';
   static const _acceptedHashPrefix = 'datapack_manifest_accepted_hash_';
   static const _acceptedAtPrefix = 'datapack_manifest_accepted_at_ms_';
@@ -41,12 +49,13 @@ class DataPackUpdateStateRepository {
   Future<DataPackManifestCache?> readManifestCache() async {
     final rows = await userDatabase
         .customSelect(
-          'SELECT key, value FROM data_pack_update_state WHERE key IN (?, ?, ?, ?)',
+          'SELECT key, value FROM data_pack_update_state WHERE key IN (?, ?, ?, ?, ?)',
           variables: const [
             Variable<String>(_manifestEtagKey),
             Variable<String>(_manifestCheckedAtKey),
             Variable<String>(_manifestTtlKey),
             Variable<String>(_manifestExpiresAtKey),
+            Variable<String>(_manifestSoftExpiresAtKey),
           ],
           readsFrom: {userDatabase.dataPackUpdateState},
         )
@@ -58,6 +67,9 @@ class DataPackUpdateStateRepository {
     final checkedAtMs = int.tryParse(values[_manifestCheckedAtKey] ?? '');
     final ttlSeconds = int.tryParse(values[_manifestTtlKey] ?? '');
     final expiresAtMs = int.tryParse(values[_manifestExpiresAtKey] ?? '');
+    final softExpiresAtMs = int.tryParse(
+      values[_manifestSoftExpiresAtKey] ?? '',
+    );
     if (checkedAtMs == null || ttlSeconds == null || ttlSeconds <= 0) {
       return null;
     }
@@ -68,6 +80,9 @@ class DataPackUpdateStateRepository {
       expiresAt: expiresAtMs == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(expiresAtMs, isUtc: true),
+      softExpiresAt: softExpiresAtMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(softExpiresAtMs, isUtc: true),
     );
   }
 
@@ -76,6 +91,7 @@ class DataPackUpdateStateRepository {
     required DateTime checkedAt,
     required Duration ttl,
     DateTime? expiresAt,
+    DateTime? softExpiresAt,
   }) async {
     await userDatabase.transaction(() async {
       if (etag == null || etag.isEmpty) {
@@ -101,6 +117,18 @@ class DataPackUpdateStateRepository {
         await _put(
           _manifestExpiresAtKey,
           expiresAt.toUtc().millisecondsSinceEpoch.toString(),
+          checkedAt,
+        );
+      }
+      if (softExpiresAt == null) {
+        await userDatabase.customStatement(
+          'DELETE FROM data_pack_update_state WHERE key = ?',
+          [_manifestSoftExpiresAtKey],
+        );
+      } else {
+        await _put(
+          _manifestSoftExpiresAtKey,
+          softExpiresAt.toUtc().millisecondsSinceEpoch.toString(),
           checkedAt,
         );
       }
@@ -186,8 +214,7 @@ class DataPackUpdateStateRepository {
         acceptedAtMs,
         isUtc: true,
       ),
-      rolloutInvariantHash:
-          rawInvariantHash == null || rawInvariantHash.isEmpty
+      rolloutInvariantHash: rawInvariantHash == null || rawInvariantHash.isEmpty
           ? null
           : rawInvariantHash,
       rolloutPercentage: parsedPct != null && parsedPct >= 0 && parsedPct <= 100
@@ -260,16 +287,27 @@ class DataPackUpdateStateRepository {
 
   bool isFresh(DataPackManifestCache cache) {
     final now = _now().toUtc();
-    final expiresAt = cache.expiresAt;
-    if (expiresAt != null &&
-        evaluateDataPackFreshness(
-              evaluationAt: now,
-              freshnessExpiresAt: expiresAt,
-            ) ==
-            DataPackFreshnessState.stale) {
+    final stage = evaluateCacheSoftTtlStage(cache);
+    if (stage == DataPackSoftTtlStage.hardExpired) {
       return false;
     }
     return !now.isAfter(cache.checkedAt.add(cache.ttl));
+  }
+
+  DataPackSoftTtlStage? evaluateCacheSoftTtlStage(
+    DataPackManifestCache cache, {
+    Duration softWindow = defaultDataPackSoftTtlWindow,
+  }) {
+    final expiresAt = cache.expiresAt;
+    if (expiresAt == null) {
+      return null;
+    }
+    return evaluateDataPackSoftTtlStage(
+      evaluationAt: _now().toUtc(),
+      freshnessExpiresAt: expiresAt,
+      softExpiresAt: cache.softExpiresAt,
+      softWindow: softWindow,
+    );
   }
 
   Future<String?> _readValue(String key) async {
@@ -332,10 +370,40 @@ class DataPackUpdateStateRepository {
 
 enum DataPackFreshnessState { fresh, stale }
 
+/// 3-stage Soft TTL classification aligned with pipeline `SOFT_TTL_STAGES`
+/// (`FRESH` / `SOFT_EXPIRED` / `HARD_EXPIRED`).
+enum DataPackSoftTtlStage { fresh, softExpired, hardExpired }
+
+DataPackSoftTtlStage evaluateDataPackSoftTtlStage({
+  required DateTime evaluationAt,
+  required DateTime freshnessExpiresAt,
+  DateTime? softExpiresAt,
+  Duration softWindow = defaultDataPackSoftTtlWindow,
+}) {
+  final nowUtc = evaluationAt.toUtc();
+  final hardUtc = freshnessExpiresAt.toUtc();
+  if (!nowUtc.isBefore(hardUtc)) {
+    return DataPackSoftTtlStage.hardExpired;
+  }
+  final effectiveSoftUtc =
+      softExpiresAt != null && !softExpiresAt.toUtc().isAfter(hardUtc)
+      ? softExpiresAt.toUtc()
+      : hardUtc.subtract(softWindow);
+  if (!nowUtc.isBefore(effectiveSoftUtc)) {
+    return DataPackSoftTtlStage.softExpired;
+  }
+  return DataPackSoftTtlStage.fresh;
+}
+
 DataPackFreshnessState evaluateDataPackFreshness({
   required DateTime evaluationAt,
   required DateTime freshnessExpiresAt,
-}) => !evaluationAt.toUtc().isBefore(freshnessExpiresAt.toUtc())
+}) =>
+    evaluateDataPackSoftTtlStage(
+          evaluationAt: evaluationAt,
+          freshnessExpiresAt: freshnessExpiresAt,
+        ) ==
+        DataPackSoftTtlStage.hardExpired
     ? DataPackFreshnessState.stale
     : DataPackFreshnessState.fresh;
 
@@ -393,12 +461,14 @@ class DataPackManifestCache {
     required this.ttl,
     this.etag,
     this.expiresAt,
+    this.softExpiresAt,
   });
 
   final String? etag;
   final DateTime checkedAt;
   final Duration ttl;
   final DateTime? expiresAt;
+  final DateTime? softExpiresAt;
 }
 
 class DataPackAcceptedManifestState {

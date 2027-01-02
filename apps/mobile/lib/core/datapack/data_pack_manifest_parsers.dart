@@ -266,6 +266,13 @@ DateTime _requiredUtcDateTime(Map<String, Object?> json, String key) {
   return parsed.toUtc();
 }
 
+DateTime? _optionalUtcDateTime(Map<String, Object?> json, String key) {
+  if (!json.containsKey(key) || json[key] == null) {
+    return null;
+  }
+  return _requiredUtcDateTime(json, key);
+}
+
 bool _requiredBool(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value is! bool) {

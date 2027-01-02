@@ -59,31 +59,68 @@ class DataPackClient {
   Future<DataPackManifestFetchResult> fetchManifestIfNeeded() async {
     final cache = await stateRepository.readManifestCache();
     if (cache != null && stateRepository.isFresh(cache)) {
-      return const DataPackManifestFetchResult(
+      return DataPackManifestFetchResult(
         status: DataPackManifestFetchStatus.freshCache,
+        softTtlStage: stateRepository.evaluateCacheSoftTtlStage(cache),
       );
     }
 
+    return _fetchManifestFromNetwork(
+      cache: cache,
+      allowEtagMismatchRefetch: true,
+    );
+  }
+
+  Future<DataPackManifestFetchResult> _fetchManifestFromNetwork({
+    required DataPackManifestCache? cache,
+    required bool allowEtagMismatchRefetch,
+  }) async {
     final request = await _httpClient.getUrl(manifestUri).timeout(timeout);
     request.followRedirects = false;
-    final etag = cache?.etag;
-    if (etag != null && etag.isNotEmpty) {
-      request.headers.set(HttpHeaders.ifNoneMatchHeader, etag);
+    final sentEtag = cache?.etag?.trim();
+    final hasSentEtag = sentEtag != null && sentEtag.isNotEmpty;
+    if (hasSentEtag) {
+      request.headers.set(HttpHeaders.ifNoneMatchHeader, sentEtag);
     }
     request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
 
     final response = await request.close().timeout(timeout);
-    if (response.statusCode == HttpStatus.notModified && cache != null) {
+    if (response.statusCode == HttpStatus.notModified) {
       await _drainResponseWithTimeout(response);
+      if (cache == null || !hasSentEtag) {
+        throw const DataPackClientException('이동 정보를 확인하지 못했어요.');
+      }
+      final responseEtag = response.headers
+          .value(HttpHeaders.etagHeader)
+          ?.trim();
+      if (responseEtag != null &&
+          responseEtag.isNotEmpty &&
+          responseEtag != sentEtag) {
+        if (allowEtagMismatchRefetch) {
+          return _fetchManifestFromNetwork(
+            cache: null,
+            allowEtagMismatchRefetch: false,
+          );
+        }
+        throw const DataPackClientException('이동 정보를 확인하지 못했어요.');
+      }
       final checkedAt = _now().toUtc();
       await stateRepository.saveManifestCache(
         etag: cache.etag,
         checkedAt: checkedAt,
         ttl: _cacheTtlBoundedByExpiry(cache.ttl, cache.expiresAt, checkedAt),
         expiresAt: cache.expiresAt,
+        softExpiresAt: cache.softExpiresAt,
       );
-      return const DataPackManifestFetchResult(
+      return DataPackManifestFetchResult(
         status: DataPackManifestFetchStatus.notModified,
+        softTtlStage: cache.expiresAt == null
+            ? null
+            : evaluateDataPackSoftTtlStage(
+                evaluationAt: checkedAt,
+                freshnessExpiresAt: cache.expiresAt!,
+                softExpiresAt: cache.softExpiresAt,
+              ),
       );
     }
     if (response.statusCode != HttpStatus.ok) {
@@ -120,8 +157,13 @@ class DataPackClient {
     } on FormatException {
       throw const DataPackClientException('이동 정보 형식이 올바르지 않습니다.');
     }
+    if (manifest.packs.isEmpty &&
+        (manifest.hasReplayProtection || manifest.activePack == null)) {
+      throw const DataPackClientException('이동 정보 형식이 올바르지 않습니다.');
+    }
     _ensureExpectedManifestChannel(manifest);
-    if (manifest.isExpiredAt(_now())) {
+    final checkedAt = _now().toUtc();
+    if (manifest.isExpiredAt(checkedAt)) {
       throw const DataPackClientException('이동 정보가 만료되었습니다.');
     }
     try {
@@ -129,11 +171,19 @@ class DataPackClient {
     } on DataPackManifestReplayException catch (error) {
       throw DataPackClientException(error.message);
     }
+    final softTtlStage = manifest.expiresAt == null
+        ? null
+        : evaluateDataPackSoftTtlStage(
+            evaluationAt: checkedAt,
+            freshnessExpiresAt: manifest.expiresAt!,
+            softExpiresAt: manifest.softExpiresAt,
+          );
     return DataPackManifestFetchResult(
       status: DataPackManifestFetchStatus.updated,
       manifest: manifest,
       etag: response.headers.value(HttpHeaders.etagHeader),
-      checkedAt: _now().toUtc(),
+      checkedAt: checkedAt,
+      softTtlStage: softTtlStage,
     );
   }
 
@@ -175,6 +225,7 @@ class DataPackClient {
       checkedAt: checkedAt,
       ttl: _cacheTtlBoundedByExpiry(manifest.ttl, expiresAt, checkedAt),
       expiresAt: expiresAt,
+      softExpiresAt: manifest.softExpiresAt,
     );
   }
 
@@ -212,12 +263,14 @@ class DataPackManifestFetchResult {
     this.manifest,
     this.etag,
     this.checkedAt,
+    this.softTtlStage,
   });
 
   final DataPackManifestFetchStatus status;
   final DataPackManifest? manifest;
   final String? etag;
   final DateTime? checkedAt;
+  final DataPackSoftTtlStage? softTtlStage;
 }
 
 enum DataPackManifestFetchStatus { freshCache, notModified, updated }

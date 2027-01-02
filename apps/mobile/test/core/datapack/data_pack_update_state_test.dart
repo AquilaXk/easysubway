@@ -715,6 +715,7 @@ class _RecordingUpdateStateRepository extends DataPackUpdateStateRepository {
     required DateTime checkedAt,
     required Duration ttl,
     DateTime? expiresAt,
+    DateTime? softExpiresAt,
   }) async {
     calls.add('cache');
   }
