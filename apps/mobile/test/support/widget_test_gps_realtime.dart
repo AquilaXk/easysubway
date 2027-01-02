@@ -3,15 +3,9 @@ part of '../widget_test.dart';
 // Pinned midday KST (2026-07-08 12:00:00 KST) prevents midnight/03:00 rollover flakes.
 final DateTime _gpsRealtimeFixedNowUtc = DateTime.utc(2026, 7, 8, 3, 0);
 
-void _testGpsRealtimeWidgets(
-  String description,
-  Future<void> Function(WidgetTester tester) callback,
-) {
-  testWidgets(
-    description,
-    (tester) =>
-        withClock(Clock.fixed(_gpsRealtimeFixedNowUtc), () => callback(tester)),
-  );
+WidgetTesterCallback _withGpsRealtimeClock(WidgetTesterCallback callback) {
+  return (tester) =>
+      withClock(Clock.fixed(_gpsRealtimeFixedNowUtc), () => callback(tester));
 }
 
 void _registerGpsRealtimeWidgetTests() {
@@ -118,199 +112,208 @@ void _registerGpsRealtimeWidgetTests() {
     expect(realtimeRepository.queries.last.lineId, 'seoul-4');
   });
 
-  _testGpsRealtimeWidgets('GPS 하단 패널 시간표는 같은 방면의 다음 두 열차를 각각 한 줄로 표시한다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final secondDeparture = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds: departure.seconds + 300,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(
-                name: '오이도',
-                departures: [departure, secondDeparture],
-              ),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      // 기본 탭은 시간표. 실시간 토글 회귀를 위해 fresh 응답을 둔다.
-      realtimeRepository: _FreshRealtimeRepository(),
-    );
-
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pumpAndSettle();
-    // 2버튼 세그먼트 토글(#2200). 초기 선택은 시간표.
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('시간표'),
-      ),
-      findsOneWidget,
-    );
-
-    // 방면 제목은 열당 1개 헤더로 올라가고, 그 아래 두 시각이 각각 한 줄.
-    expect(find.text('오이도 방면'), findsOneWidget);
-    for (final item in [departure, secondDeparture]) {
-      final timeFinder = find.text(item.timeLabel);
-      expect(timeFinder, findsOneWidget);
-      expect(
-        tester.widget<Text>(timeFinder).style?.color,
-        EasySubwayAccessibleColors.contentSecondary,
+  testWidgets(
+    'GPS 하단 패널 시간표는 같은 방면의 다음 두 열차를 각각 한 줄로 표시한다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
       );
+      final secondDeparture = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds: departure.seconds + 300,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(
+                  name: '오이도',
+                  departures: [departure, secondDeparture],
+                ),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        // 기본 탭은 시간표. 실시간 토글 회귀를 위해 fresh 응답을 둔다.
+        realtimeRepository: _FreshRealtimeRepository(),
+      );
+
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pumpAndSettle();
+      // 2버튼 세그먼트 토글(#2200). 초기 선택은 시간표.
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(RegExp(RegExp.escape(item.semanticLabel))),
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('시간표'),
+        ),
         findsOneWidget,
       );
-    }
-    expect(
-      tester
-          .getSize(find.byKey(const Key('networkMapNearbyDataSourceToggle')))
-          .height,
-      greaterThanOrEqualTo(48),
-    );
 
-    // '실시간' 세그먼트를 눌러 전환 후 복귀.
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('시간표'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-  });
+      // 방면 제목은 열당 1개 헤더로 올라가고, 그 아래 두 시각이 각각 한 줄.
+      expect(find.text('오이도 방면'), findsOneWidget);
+      for (final item in [departure, secondDeparture]) {
+        final timeFinder = find.text(item.timeLabel);
+        expect(timeFinder, findsOneWidget);
+        expect(
+          tester.widget<Text>(timeFinder).style?.color,
+          EasySubwayAccessibleColors.contentSecondary,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(RegExp.escape(item.semanticLabel))),
+          findsOneWidget,
+        );
+      }
+      expect(
+        tester
+            .getSize(find.byKey(const Key('networkMapNearbyDataSourceToggle')))
+            .height,
+        greaterThanOrEqualTo(48),
+      );
 
-  _testGpsRealtimeWidgets('시간표 선택 중 실시간 prefetch 실패는 선택 상태를 변경하지 않는다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(name: '오이도', departures: [departure]),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: _UnavailableRealtimeRepository(),
-    );
+      // '실시간' 세그먼트를 눌러 전환 후 복귀.
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('시간표'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+    }),
+  );
 
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    '시간표 선택 중 실시간 prefetch 실패는 선택 상태를 변경하지 않는다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(name: '오이도', departures: [departure]),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: _UnavailableRealtimeRepository(),
+      );
 
-    // #2453: 기본 시간표 탭에서 prefetch unavailable은 탭을 바꾸지 않는다.
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(find.text('오이도 방면'), findsOneWidget);
-    expect(find.text(departure.timeLabel), findsOneWidget);
-  });
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pumpAndSettle();
 
-  _testGpsRealtimeWidgets('GPS 하단 패널은 늦은 실시간 prefetch에도 시간표 선택을 유지한다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(name: '오이도', departures: [departure]),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: _HangingRealtimeRepository(),
-    );
+      // #2453: 기본 시간표 탭에서 prefetch unavailable은 탭을 바꾸지 않는다.
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(find.text('오이도 방면'), findsOneWidget);
+      expect(find.text(departure.timeLabel), findsOneWidget);
+    }),
+  );
 
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pump();
-    // #2453: 기본 시간표 탭은 hanging 실시간과 무관하게 즉시 유지된다.
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'GPS 하단 패널은 늦은 실시간 prefetch에도 시간표 선택을 유지한다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(name: '오이도', departures: [departure]),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: _HangingRealtimeRepository(),
+      );
 
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(find.text(departure.timeLabel), findsOneWidget);
-    expect(
-      find.byKey(const Key('networkMapNearbyArrivalLoading')),
-      findsNothing,
-    );
-  });
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pump();
+      // #2453: 기본 시간표 탭은 hanging 실시간과 무관하게 즉시 유지된다.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(find.text(departure.timeLabel), findsOneWidget);
+      expect(
+        find.byKey(const Key('networkMapNearbyArrivalLoading')),
+        findsNothing,
+      );
+    }),
+  );
 
   testWidgets('GPS 하단 패널은 조회 완료 전에도 첫 프레임에 시간표 골격과 패널을 표시한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
@@ -721,92 +724,95 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.bySemanticsLabel('반월 방면, 불러오는 중'), findsNothing);
   });
 
-  _testGpsRealtimeWidgets('실시간 성공 후 다시 실시간을 선택하면 직전 도착을 즉시 표시한다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(name: '오이도', departures: [departure]),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: _FreshRealtimeRepository(),
-    );
+  testWidgets(
+    '실시간 성공 후 다시 실시간을 선택하면 직전 도착을 즉시 표시한다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(name: '오이도', departures: [departure]),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: _FreshRealtimeRepository(),
+      );
 
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(of: panel, matching: find.text('오이도')),
-      findsOneWidget,
-    );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(
+        find.descendant(of: panel, matching: find.text('오이도')),
+        findsOneWidget,
+      );
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('시간표'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('시간표'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    // 첫 프레임: 직전 성공 캐시를 settle 없이 즉시 표시.
-    await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      // 첫 프레임: 직전 성공 캐시를 settle 없이 즉시 표시.
+      await tester.pump();
 
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(of: panel, matching: find.text('오이도')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: panel,
-        matching: find.byType(CircularProgressIndicator),
-      ),
-      findsNothing,
-    );
-  });
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(
+        find.descendant(of: panel, matching: find.text('오이도')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
+    }),
+  );
 
   testWidgets('첫 실시간 선택에서 API가 지연돼도 방면 골격을 즉시 표시한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
@@ -886,538 +892,557 @@ void _registerGpsRealtimeWidgetTests() {
     await tester.pump();
   });
 
-  _testGpsRealtimeWidgets('토글 후 이전 채널 요청이 끝나도 시간표 재조회가 고아 in-flight에 막히지 않는다', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final secondRealtimeCompleter = Completer<RealtimeSnapshot>();
-    final timetableCompleter = Completer<StationTimetable>();
-    addTearDown(() {
-      if (!secondRealtimeCompleter.isCompleted) {
-        secondRealtimeCompleter.complete(const RealtimeSnapshot.unavailable());
-      }
-      if (!timetableCompleter.isCompleted) {
-        timetableCompleter.complete(
-          const StationTimetable(
-            stationId: 'station-sangnoksu',
-            lineId: 'seoul-4',
-            dayType: StationTimetableDayType.weekday,
-            directions: [],
-          ),
-        );
-      }
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          180,
-    );
-    final repository = _HangingTimetableStationRepository(
-      completer: timetableCompleter,
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [
-        _stationResult(
-          id: 'station-sangnoksu',
-          name: '상록수',
-          lines: const [
-            StationSearchLine(
-              id: 'seoul-4',
-              name: '수도권 4호선',
-              color: '#00A5DE',
-              stationCode: '448',
+  testWidgets(
+    '토글 후 이전 채널 요청이 끝나도 시간표 재조회가 고아 in-flight에 막히지 않는다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final secondRealtimeCompleter = Completer<RealtimeSnapshot>();
+      final timetableCompleter = Completer<StationTimetable>();
+      addTearDown(() {
+        if (!secondRealtimeCompleter.isCompleted) {
+          secondRealtimeCompleter.complete(
+            const RealtimeSnapshot.unavailable(),
+          );
+        }
+        if (!timetableCompleter.isCompleted) {
+          timetableCompleter.complete(
+            const StationTimetable(
+              stationId: 'station-sangnoksu',
+              lineId: 'seoul-4',
+              dayType: StationTimetableDayType.weekday,
+              directions: [],
             ),
-          ],
-        ),
-      ],
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: _SequenceRealtimeRepository(
-        first: const RealtimeSnapshot.unavailable(),
-        second: secondRealtimeCompleter,
-      ),
-    );
-
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pump();
-    await tester.pump();
-
-    // 오픈 prefetch 실시간 실패는 시간표 탭에서 no-op. 시간표는 hanging.
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-
-    // 실시간 토글 → generation 상승 + 실시간만 재조회(두 번째 호출은 hanging).
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pump();
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-
-    // stale 시간표 완료. 고아 in-flight가 남으면 다음 시간표 토글이 재조회를 막는다.
-    timetableCompleter.complete(
-      StationTimetable(
-        stationId: 'station-sangnoksu',
-        lineId: 'seoul-4',
-        dayType: StationTimetableDayType.weekday,
-        directions: [
-          StationTimetableDirection(name: '오이도', departures: [departure]),
-        ],
-      ),
-    );
-    await tester.pump();
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('시간표'),
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-
-    final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(of: panel, matching: find.text(departure.timeLabel)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: panel,
-        matching: find.byType(CircularProgressIndicator),
-      ),
-      findsNothing,
-    );
-
-    // 두 번째 실시간 Future·timeout Timer를 정리한다.
-    if (!secondRealtimeCompleter.isCompleted) {
-      secondRealtimeCompleter.complete(const RealtimeSnapshot.unavailable());
-    }
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump();
-  });
-
-  _testGpsRealtimeWidgets('실시간 unavailable 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(name: '오이도', departures: [departure]),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: _UnavailableRealtimeRepository(),
-    );
-
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // 수동 실시간 선택이어도 최신 요청 unavailable이면 시간표로 자동 전환하지 않고 AI 슬롭 없이 대시 스켈레톤을 유지한다.
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(find.text('실시간 도착 정보를 불러올 수 없습니다.'), findsNothing);
-    expect(
-      find.byKey(const Key('nearbyArrivalPanelSelectTimetableButton')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const Key('networkMapNearbyArrivalSkeleton')),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('시간표'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(find.text(departure.timeLabel), findsOneWidget);
-  });
-
-  _testGpsRealtimeWidgets('실시간 empty 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(name: '오이도', departures: [departure]),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: _EmptyRealtimeRepository(),
-    );
-
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(find.text('실시간 도착 정보를 불러올 수 없습니다.'), findsNothing);
-    expect(
-      find.byKey(const Key('nearbyArrivalPanelSelectTimetableButton')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const Key('networkMapNearbyArrivalSkeleton')),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('시간표'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(find.text(departure.timeLabel), findsOneWidget);
-  });
-
-  _testGpsRealtimeWidgets('실시간 timeout 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(name: '오이도', departures: [departure]),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: _HangingRealtimeRepository(),
-    );
-
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pump();
-    await tester.pump();
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pump();
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-
-    // 패널 실시간 timeout 상수(2초)를 실제로 흘려 폴백 없이 실패 상태를 검증한다.
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
-
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(find.text('실시간 도착 정보를 불러올 수 없습니다.'), findsNothing);
-    expect(
-      find.byKey(const Key('nearbyArrivalPanelSelectTimetableButton')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const Key('networkMapNearbyArrivalSkeleton')),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('시간표'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(find.text(departure.timeLabel), findsOneWidget);
-  });
-
-  _testGpsRealtimeWidgets('호선을 변경해도 현재 데이터 소스 선택을 유지한다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    // 기본 선택 호선을 4호선으로 두어 인접 방면(반월·한대앞) 골격을 바로 쓸 수 있게 한다.
-    const lines = [
-      StationSearchLine(
-        id: 'seoul-4',
-        name: '수도권 4호선',
-        color: '#00A5DE',
-        stationCode: '454',
-      ),
-      StationSearchLine(
-        id: 'seoul-2',
-        name: '수도권 2호선',
-        color: '#00A84D',
-        stationCode: '222',
-      ),
-    ];
-    final line2Completer = Completer<RealtimeSnapshot>();
-    final line4Completer = Completer<RealtimeSnapshot>();
-    addTearDown(() {
-      if (!line2Completer.isCompleted) {
-        line2Completer.complete(const RealtimeSnapshot.unavailable());
-      }
-      if (!line4Completer.isCompleted) {
-        line4Completer.complete(const RealtimeSnapshot.unavailable());
-      }
-    });
-    final realtimeRepository = _PerLineCompleterRealtimeRepository({
-      'seoul-2': line2Completer,
-      'seoul-4': line4Completer,
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final line2Departure = StationTimetableDeparture(
-      directionName: '성수',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          180,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(
-        id: 'station-sangnoksu',
-        name: '상록수',
-        lines: lines,
-      ),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [
-        _stationResult(id: 'station-sangnoksu', name: '상록수', lines: lines),
-      ],
-      timetableLineId: 'seoul-2',
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(
-                name: '성수',
-                departures: [line2Departure],
+          );
+        }
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            180,
+      );
+      final repository = _HangingTimetableStationRepository(
+        completer: timetableCompleter,
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [
+          _stationResult(
+            id: 'station-sangnoksu',
+            name: '상록수',
+            lines: const [
+              StationSearchLine(
+                id: 'seoul-4',
+                name: '수도권 4호선',
+                color: '#00A5DE',
+                stationCode: '448',
               ),
             ],
           ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: realtimeRepository,
-    );
-
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pump();
-    await tester.pump();
-
-    final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
-    // 기본 탭 시간표 + 4호선: 시간표 데이터 없음 → 인접 방면 골격.
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(of: panel, matching: find.text('반월 방면')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: panel, matching: find.text('한대앞 방면')),
-      findsOneWidget,
-    );
-
-    // 2호선으로 바꿔도 시간표 선택 유지. 2호선 시간표가 오면 이전 4호선 전용 도착 텍스트는 없다.
-    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-2')));
-    await tester.pump();
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(of: panel, matching: find.text(line2Departure.timeLabel)),
-      findsOneWidget,
-    );
-
-    // 다시 4호선: 시간표 유지 + 이전 호선(2호선) 시간표 시각 미노출 + 새 호선 방면.
-    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
-    await tester.pump();
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(of: panel, matching: find.text(line2Departure.timeLabel)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: panel, matching: find.text('반월 방면')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: panel, matching: find.text('한대앞 방면')),
-      findsOneWidget,
-    );
-
-    // 실시간 전환 후 호선 변경해도 실시간 선택 유지, 이전 호선 도착 텍스트 미노출.
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pump();
-    line4Completer.complete(
-      const RealtimeSnapshot(
-        status: RealtimeSnapshotStatus.fresh,
-        receivedAt: '방금',
-        arrivals: [
-          RealtimeArrival(
-            lineId: 'seoul-4',
-            stationName: '상록수',
-            destination: '오이도',
-            direction: '오이도',
-            trainNo: '4001',
-            message: '곧 도착',
-            etaSeconds: 90,
-          ),
         ],
-      ),
-    );
-    await tester.pump();
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(
-      find.descendant(of: panel, matching: find.text('오이도')),
-      findsOneWidget,
-    );
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: _SequenceRealtimeRepository(
+          first: const RealtimeSnapshot.unavailable(),
+          second: secondRealtimeCompleter,
+        ),
+      );
 
-    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-2')));
-    await tester.pump();
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsNothing);
-    expect(
-      find.descendant(of: panel, matching: find.text('오이도')),
-      findsNothing,
-    );
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pump();
+      await tester.pump();
 
-    line2Completer.complete(
-      const RealtimeSnapshot(
-        status: RealtimeSnapshotStatus.fresh,
-        receivedAt: '방금',
-        arrivals: [
-          RealtimeArrival(
-            lineId: 'seoul-2',
-            stationName: '상록수',
-            destination: '성수',
-            direction: '성수',
-            trainNo: '2002',
-            message: '곧 도착',
-            etaSeconds: 60,
-          ),
+      // 오픈 prefetch 실시간 실패는 시간표 탭에서 no-op. 시간표는 hanging.
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+
+      // 실시간 토글 → generation 상승 + 실시간만 재조회(두 번째 호출은 hanging).
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pump();
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+
+      // stale 시간표 완료. 고아 in-flight가 남으면 다음 시간표 토글이 재조회를 막는다.
+      timetableCompleter.complete(
+        StationTimetable(
+          stationId: 'station-sangnoksu',
+          lineId: 'seoul-4',
+          dayType: StationTimetableDayType.weekday,
+          directions: [
+            StationTimetableDirection(name: '오이도', departures: [departure]),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('시간표'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(
+        find.descendant(of: panel, matching: find.text(departure.timeLabel)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
+
+      // 두 번째 실시간 Future·timeout Timer를 정리한다.
+      if (!secondRealtimeCompleter.isCompleted) {
+        secondRealtimeCompleter.complete(const RealtimeSnapshot.unavailable());
+      }
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+    }),
+  );
+
+  testWidgets(
+    '실시간 unavailable 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(name: '오이도', departures: [departure]),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: _UnavailableRealtimeRepository(),
+      );
+
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 수동 실시간 선택이어도 최신 요청 unavailable이면 시간표로 자동 전환하지 않고 AI 슬롭 없이 대시 스켈레톤을 유지한다.
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(find.text('실시간 도착 정보를 불러올 수 없습니다.'), findsNothing);
+      expect(
+        find.byKey(const Key('nearbyArrivalPanelSelectTimetableButton')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('networkMapNearbyArrivalSkeleton')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('시간표'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(find.text(departure.timeLabel), findsOneWidget);
+    }),
+  );
+
+  testWidgets(
+    '실시간 empty 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(name: '오이도', departures: [departure]),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: _EmptyRealtimeRepository(),
+      );
+
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(find.text('실시간 도착 정보를 불러올 수 없습니다.'), findsNothing);
+      expect(
+        find.byKey(const Key('nearbyArrivalPanelSelectTimetableButton')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('networkMapNearbyArrivalSkeleton')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('시간표'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(find.text(departure.timeLabel), findsOneWidget);
+    }),
+  );
+
+  testWidgets(
+    '실시간 timeout 시 시간표로 자동 전환하지 않고 대시 스켈레톤을 유지한다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(name: '오이도', departures: [departure]),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: _HangingRealtimeRepository(),
+      );
+
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pump();
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+
+      // 패널 실시간 timeout 상수(2초)를 실제로 흘려 폴백 없이 실패 상태를 검증한다.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(find.text('실시간 도착 정보를 불러올 수 없습니다.'), findsNothing);
+      expect(
+        find.byKey(const Key('nearbyArrivalPanelSelectTimetableButton')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('networkMapNearbyArrivalSkeleton')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('시간표'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(find.text(departure.timeLabel), findsOneWidget);
+    }),
+  );
+
+  testWidgets(
+    '호선을 변경해도 현재 데이터 소스 선택을 유지한다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      // 기본 선택 호선을 4호선으로 두어 인접 방면(반월·한대앞) 골격을 바로 쓸 수 있게 한다.
+      const lines = [
+        StationSearchLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          stationCode: '454',
+        ),
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '222',
+        ),
+      ];
+      final line2Completer = Completer<RealtimeSnapshot>();
+      final line4Completer = Completer<RealtimeSnapshot>();
+      addTearDown(() {
+        if (!line2Completer.isCompleted) {
+          line2Completer.complete(const RealtimeSnapshot.unavailable());
+        }
+        if (!line4Completer.isCompleted) {
+          line4Completer.complete(const RealtimeSnapshot.unavailable());
+        }
+      });
+      final realtimeRepository = _PerLineCompleterRealtimeRepository({
+        'seoul-2': line2Completer,
+        'seoul-4': line4Completer,
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final line2Departure = StationTimetableDeparture(
+        directionName: '성수',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            180,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(
+          id: 'station-sangnoksu',
+          name: '상록수',
+          lines: lines,
+        ),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [
+          _stationResult(id: 'station-sangnoksu', name: '상록수', lines: lines),
         ],
-      ),
-    );
-    await tester.pump();
-    expect(
-      find.descendant(of: panel, matching: find.text('성수')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: panel, matching: find.text('오이도')),
-      findsNothing,
-    );
-  });
+        timetableLineId: 'seoul-2',
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(
+                  name: '성수',
+                  departures: [line2Departure],
+                ),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: realtimeRepository,
+      );
+
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pump();
+      await tester.pump();
+
+      final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
+      // 기본 탭 시간표 + 4호선: 시간표 데이터 없음 → 인접 방면 골격.
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(
+        find.descendant(of: panel, matching: find.text('반월 방면')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.text('한대앞 방면')),
+        findsOneWidget,
+      );
+
+      // 2호선으로 바꿔도 시간표 선택 유지. 2호선 시간표가 오면 이전 4호선 전용 도착 텍스트는 없다.
+      await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-2')));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.text(line2Departure.timeLabel),
+        ),
+        findsOneWidget,
+      );
+
+      // 다시 4호선: 시간표 유지 + 이전 호선(2호선) 시간표 시각 미노출 + 새 호선 방면.
+      await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+      await tester.pump();
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.text(line2Departure.timeLabel),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.text('반월 방면')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.text('한대앞 방면')),
+        findsOneWidget,
+      );
+
+      // 실시간 전환 후 호선 변경해도 실시간 선택 유지, 이전 호선 도착 텍스트 미노출.
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pump();
+      line4Completer.complete(
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '방금',
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-4',
+              stationName: '상록수',
+              destination: '오이도',
+              direction: '오이도',
+              trainNo: '4001',
+              message: '곧 도착',
+              etaSeconds: 90,
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(
+        find.descendant(of: panel, matching: find.text('오이도')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-2')));
+      await tester.pump();
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsNothing);
+      expect(
+        find.descendant(of: panel, matching: find.text('오이도')),
+        findsNothing,
+      );
+
+      line2Completer.complete(
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '방금',
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-2',
+              stationName: '상록수',
+              destination: '성수',
+              direction: '성수',
+              trainNo: '2002',
+              message: '곧 도착',
+              etaSeconds: 60,
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.descendant(of: panel, matching: find.text('성수')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.text('오이도')),
+        findsNothing,
+      );
+    }),
+  );
 
   testWidgets('호선 변경 후 이전 호선의 늦은 실시간 응답을 무시한다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
@@ -1532,119 +1557,122 @@ void _registerGpsRealtimeWidgetTests() {
     expect(find.descendant(of: panel, matching: find.text('성수')), findsNothing);
   });
 
-  _testGpsRealtimeWidgets('이전 호선의 실시간 실패는 현재 호선을 시간표로 전환하지 않는다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    const lines = [
-      StationSearchLine(
-        id: 'seoul-2',
-        name: '수도권 2호선',
-        color: '#00A84D',
-        stationCode: '222',
-      ),
-      StationSearchLine(
-        id: 'seoul-4',
-        name: '수도권 4호선',
-        color: '#00A5DE',
-        stationCode: '454',
-      ),
-    ];
-    final line2Completer = Completer<RealtimeSnapshot>();
-    final line4Completer = Completer<RealtimeSnapshot>();
-    addTearDown(() {
-      if (!line2Completer.isCompleted) {
-        line2Completer.complete(const RealtimeSnapshot.unavailable());
-      }
-      if (!line4Completer.isCompleted) {
-        line4Completer.complete(const RealtimeSnapshot.unavailable());
-      }
-    });
-    final realtimeRepository = _PerLineCompleterRealtimeRepository({
-      'seoul-2': line2Completer,
-      'seoul-4': line4Completer,
-    });
-    final now = journeySeoulWallTime(clock.now());
-    final departure = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds:
-          now.hour * Duration.secondsPerHour +
-          now.minute * Duration.secondsPerMinute +
-          now.second +
-          120,
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(
-        id: 'station-sangnoksu',
-        name: '상록수',
-        lines: lines,
-      ),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [
-        _stationResult(id: 'station-sangnoksu', name: '상록수', lines: lines),
-      ],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(name: '오이도', departures: [departure]),
-            ],
-          ),
-      },
-    );
-    await _pumpNetworkMapForGpsTest(
-      tester,
-      repository: repository,
-      locationProvider: _freshGpsLocationProvider(),
-      realtimeRepository: realtimeRepository,
-    );
-
-    await tester.tap(find.byKey(const Key('nearbyStationButton')));
-    await tester.pump();
-    await tester.pump();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
-        matching: find.text('실시간'),
-      ),
-    );
-    await tester.pump();
-
-    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
-    await tester.pump();
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-
-    // 이전 호선 실패만 완료한다. 현재 호선(4호선)은 hanging 유지해 timeout 폴백과 구분한다.
-    line2Completer.complete(const RealtimeSnapshot.unavailable());
-    await tester.pump();
-
-    expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
-    expect(find.bySemanticsLabel('시간표 선택됨'), findsNothing);
-
-    // 현재 호선 hanging .timeout(2s) FakeTimer를 dispose 전에 성공으로 비운다.
-    line4Completer.complete(
-      const RealtimeSnapshot(
-        status: RealtimeSnapshotStatus.fresh,
-        receivedAt: '방금',
-        arrivals: [
-          RealtimeArrival(
-            lineId: 'seoul-4',
-            stationName: '상록수',
-            destination: '오이도',
-            direction: '오이도',
-            trainNo: '4001',
-            message: '곧 도착',
-            etaSeconds: 90,
-          ),
+  testWidgets(
+    '이전 호선의 실시간 실패는 현재 호선을 시간표로 전환하지 않는다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      const lines = [
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '222',
+        ),
+        StationSearchLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          stationCode: '454',
+        ),
+      ];
+      final line2Completer = Completer<RealtimeSnapshot>();
+      final line4Completer = Completer<RealtimeSnapshot>();
+      addTearDown(() {
+        if (!line2Completer.isCompleted) {
+          line2Completer.complete(const RealtimeSnapshot.unavailable());
+        }
+        if (!line4Completer.isCompleted) {
+          line4Completer.complete(const RealtimeSnapshot.unavailable());
+        }
+      });
+      final realtimeRepository = _PerLineCompleterRealtimeRepository({
+        'seoul-2': line2Completer,
+        'seoul-4': line4Completer,
+      });
+      final now = journeySeoulWallTime(clock.now());
+      final departure = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds:
+            now.hour * Duration.secondsPerHour +
+            now.minute * Duration.secondsPerMinute +
+            now.second +
+            120,
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(
+          id: 'station-sangnoksu',
+          name: '상록수',
+          lines: lines,
+        ),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [
+          _stationResult(id: 'station-sangnoksu', name: '상록수', lines: lines),
         ],
-      ),
-    );
-    await tester.pump();
-  });
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(name: '오이도', departures: [departure]),
+              ],
+            ),
+        },
+      );
+      await _pumpNetworkMapForGpsTest(
+        tester,
+        repository: repository,
+        locationProvider: _freshGpsLocationProvider(),
+        realtimeRepository: realtimeRepository,
+      );
+
+      await tester.tap(find.byKey(const Key('nearbyStationButton')));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('networkMapNearbyDataSourceToggle')),
+          matching: find.text('실시간'),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+      await tester.pump();
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+
+      // 이전 호선 실패만 완료한다. 현재 호선(4호선)은 hanging 유지해 timeout 폴백과 구분한다.
+      line2Completer.complete(const RealtimeSnapshot.unavailable());
+      await tester.pump();
+
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsNothing);
+
+      // 현재 호선 hanging .timeout(2s) FakeTimer를 dispose 전에 성공으로 비운다.
+      line4Completer.complete(
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '방금',
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-4',
+              stationName: '상록수',
+              destination: '오이도',
+              direction: '오이도',
+              trainNo: '4001',
+              message: '곧 도착',
+              etaSeconds: 90,
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+    }),
+  );
 
   testWidgets('패널을 닫은 뒤 완료된 요청은 패널 상태를 변경하지 않는다', (tester) async {
     tester.view.physicalSize = const Size(320, 1200);
@@ -1879,113 +1907,116 @@ void _registerGpsRealtimeWidgetTests() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  _testGpsRealtimeWidgets('급행 운행 정보는 선택 UI 없이 시간표에 표시된다', (tester) async {
-    tester.view.physicalSize = const Size(320, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    final semanticsHandle = tester.ensureSemantics();
-    final now = journeySeoulWallTime(clock.now());
-    final baseSeconds =
-        now.hour * Duration.secondsPerHour +
-        now.minute * Duration.secondsPerMinute +
-        now.second;
-    final localDeparture = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds: baseSeconds + 120,
-    );
-    final expressDeparture = StationTimetableDeparture(
-      directionName: '오이도',
-      seconds: baseSeconds + 300,
-      servicePattern: 'EXPRESS',
-      serviceClass: 'SUBWAY',
-    );
-    final repository = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      networkMapRegionNames: const ['수도권'],
-      nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      timetables: {
-        for (final dayType in StationTimetableDayType.values)
-          dayType: _stationTimetable(
-            dayType,
-            directions: [
-              StationTimetableDirection(
-                name: '오이도',
-                departures: [localDeparture, expressDeparture],
-              ),
-            ],
+  testWidgets(
+    '급행 운행 정보는 선택 UI 없이 시간표에 표시된다',
+    _withGpsRealtimeClock((tester) async {
+      tester.view.physicalSize = const Size(320, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final semanticsHandle = tester.ensureSemantics();
+      final now = journeySeoulWallTime(clock.now());
+      final baseSeconds =
+          now.hour * Duration.secondsPerHour +
+          now.minute * Duration.secondsPerMinute +
+          now.second;
+      final localDeparture = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds: baseSeconds + 120,
+      );
+      final expressDeparture = StationTimetableDeparture(
+        directionName: '오이도',
+        seconds: baseSeconds + 300,
+        servicePattern: 'EXPRESS',
+        serviceClass: 'SUBWAY',
+      );
+      final repository = FakeTimetableStationRepository(
+        stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+        networkMapRegionNames: const ['수도권'],
+        nearbyResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        timetables: {
+          for (final dayType in StationTimetableDayType.values)
+            dayType: _stationTimetable(
+              dayType,
+              directions: [
+                StationTimetableDirection(
+                  name: '오이도',
+                  departures: [localDeparture, expressDeparture],
+                ),
+              ],
+            ),
+        },
+      );
+
+      try {
+        await _pumpNetworkMapForGpsTest(
+          tester,
+          repository: repository,
+          locationProvider: _freshGpsLocationProvider(),
+          realtimeRepository: _RecordingRealtimeRepository(),
+        );
+
+        await tester.tap(find.byKey(const Key('nearbyStationButton')));
+        await tester.pumpAndSettle();
+
+        final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
+        expect(panel, findsOneWidget);
+        expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: panel,
+            matching: find.byKey(const Key('servicePatternExpressBadge')),
           ),
-      },
-    );
-
-    try {
-      await _pumpNetworkMapForGpsTest(
-        tester,
-        repository: repository,
-        locationProvider: _freshGpsLocationProvider(),
-        realtimeRepository: _RecordingRealtimeRepository(),
-      );
-
-      await tester.tap(find.byKey(const Key('nearbyStationButton')));
-      await tester.pumpAndSettle();
-
-      final panel = find.byKey(const Key('networkMapNearbyStationPanel'));
-      expect(panel, findsOneWidget);
-      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: panel,
-          matching: find.byKey(const Key('servicePatternExpressBadge')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: panel, matching: find.text('급행')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: panel, matching: find.text('일반')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: panel,
-          matching: find.text(localDeparture.timeLabel),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: panel,
-          matching: find.text(expressDeparture.timeLabel),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: panel,
-          matching: find.bySemanticsLabel(RegExp('급행')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: panel, matching: find.byType(ChoiceChip)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: panel, matching: find.byType(FilterChip)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: panel, matching: find.byType(Switch)),
-        findsNothing,
-      );
-    } finally {
-      semanticsHandle.dispose();
-    }
-  });
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: panel, matching: find.text('급행')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: panel, matching: find.text('일반')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: panel,
+            matching: find.text(localDeparture.timeLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: panel,
+            matching: find.text(expressDeparture.timeLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: panel,
+            matching: find.bySemanticsLabel(RegExp('급행')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: panel, matching: find.byType(ChoiceChip)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: panel, matching: find.byType(FilterChip)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: panel, matching: find.byType(Switch)),
+          findsNothing,
+        );
+      } finally {
+        semanticsHandle.dispose();
+      }
+    }),
+  );
 
   testWidgets('GPS 하단 패널은 열차 정보가 없어도 인접역 두 방면 카드에 정보 없음을 쓴다', (tester) async {
     // #2200 QA: 실시간/시간표 데이터가 전무해도 인접역이 둘이면 "○○ 방면" 제목
