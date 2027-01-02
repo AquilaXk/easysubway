@@ -245,16 +245,14 @@ class DataPackUpdater {
         results: results,
         rolloutApplies: isRolloutApplied,
       );
+      InstalledDataPackPointer? activated;
       if (currentPointer != null) {
-        final activated = await installer.activateCurrentPointer(
-          currentPointer,
-        );
+        activated = await installer.activateCurrentPointer(currentPointer);
         _protectVersion(
           protectedVersionsByPackId,
           id: activated.id,
           version: activated.version,
         );
-        await onCurrentPointerActivated?.call(activated);
       }
       for (final result in results) {
         final pointer = result.pointer;
@@ -274,39 +272,11 @@ class DataPackUpdater {
               protectedVersionsByPackId[packId] ?? const <String>{},
         );
       }
-      if (override != null) {
-        final installedOverride = await installer.readInstalledPointer(
-          id: override.id,
-          version: override.version,
-          expectedSha256: _manifestSqliteSha256(
-            manifest,
-            id: override.id,
-            version: override.version,
-          ),
-        );
-        if (installedOverride.pointer != null) {
-          await emergencyOverrideRepository?.saveOverride(
-            EmergencyDataPackOverride(
-              id: override.id,
-              version: override.version,
-              reason: override.reason,
-            ),
-          );
-        } else if (installedOverride.rejection ==
-            InstalledDataPackRejection.baselineMissing) {
-          // 무결성을 "확인하지 못한" 것은 "확인해 보니 다른" 것과 다르다(#2532).
-          // 기준선 없는 기존 설치본 때문에 장애 대응으로 고정해 둔 override를 해제하면
-          // 단말이 문제가 있던 활성 팩으로 되돌아간다. 기록은 그대로 두고 신호만 남긴다.
-          developer.log(
-            'emergencyOverrideRetained=baselineMissing '
-            'pack=${override.id}-v${override.version}',
-            name: 'DataPackUpdater',
-          );
-        } else {
-          await emergencyOverrideRepository?.clearOverride();
-        }
-      } else {
-        await emergencyOverrideRepository?.clearOverride();
+      // Persist or clear emergency override BEFORE live hot-swap activation so
+      // CatalogDatabaseOpener never reads stale override state during hot-swap.
+      await _syncEmergencyOverride(manifest: manifest, override: override);
+      if (activated != null) {
+        await onCurrentPointerActivated?.call(activated);
       }
       await client.saveManifestCache(manifestResult);
       await client.stateRepository.savePolicyState(
@@ -318,6 +288,43 @@ class DataPackUpdater {
       );
     }
     return results;
+  }
+
+  Future<void> _syncEmergencyOverride({
+    required DataPackManifest manifest,
+    required EmergencyOverrideManifest? override,
+  }) async {
+    if (override == null) {
+      await emergencyOverrideRepository?.clearOverride();
+      return;
+    }
+    final installedOverride = await installer.readInstalledPointer(
+      id: override.id,
+      version: override.version,
+      expectedSha256: _manifestSqliteSha256(
+        manifest,
+        id: override.id,
+        version: override.version,
+      ),
+    );
+    if (installedOverride.pointer != null) {
+      await emergencyOverrideRepository?.saveOverride(
+        EmergencyDataPackOverride(
+          id: override.id,
+          version: override.version,
+          reason: override.reason,
+        ),
+      );
+    } else if (installedOverride.rejection ==
+        InstalledDataPackRejection.baselineMissing) {
+      developer.log(
+        'emergencyOverrideRetained=baselineMissing '
+        'pack=${override.id}-v${override.version}',
+        name: 'DataPackUpdater',
+      );
+    } else {
+      await emergencyOverrideRepository?.clearOverride();
+    }
   }
 
   Future<bool> _shouldSkipCheck({
