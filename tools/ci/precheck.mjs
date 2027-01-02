@@ -571,6 +571,12 @@ function coverageRatchetCheck(
   };
 }
 
+const WORKFLOW_SECURITY_CONTRACT_TESTS = [
+  "tools/ci/workflow-security-lint.test.mjs",
+  "tools/security/security-scan-workflow.test.mjs",
+  "tools/ci/security-scan-scope.test.mjs",
+];
+
 export function createNodeGateChecks({
   repositoryRoot = REPOSITORY_ROOT,
   nodePath = process.execPath,
@@ -593,7 +599,7 @@ export function createNodeGateChecks({
     nodeCommandCheck({
       name: "workflow-security-contracts",
       script: "--test",
-      args: ["tools/ci/workflow-security-lint.test.mjs"],
+      args: [...WORKFLOW_SECURITY_CONTRACT_TESTS],
       ...shared,
     }),
     nodeCommandCheck({
@@ -761,8 +767,18 @@ export function createChecks({
     nodeCommandCheck({
       name: "workflow-security-contracts",
       script: "--test",
-      args: ["tools/ci/workflow-security-lint.test.mjs"],
-      pathPrefixes: [".github/workflows/", ".github/actions/", "tools/ci/workflow-security-lint"],
+      args: [...WORKFLOW_SECURITY_CONTRACT_TESTS],
+      pathPrefixes: [
+        ".github/workflows/",
+        ".github/actions/",
+        ".trivyignore.yaml",
+        ".sonarcloud.properties",
+        "backend/osv-scanner.toml",
+        "backend/Dockerfile",
+        "tools/ci/workflow-security-lint",
+        "tools/ci/security-scan-scope",
+        "tools/security/",
+      ],
       ...shared,
     }),
     nodeCommandCheck({
