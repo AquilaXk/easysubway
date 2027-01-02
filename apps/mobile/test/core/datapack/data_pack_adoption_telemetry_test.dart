@@ -6,7 +6,6 @@ import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
 import 'package:easysubway_mobile/core/datapack/canonical_json.dart';
-import 'package:easysubway_mobile/core/datapack/data_pack_adoption_telemetry.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_client.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_delta_applier.dart';
 import 'package:easysubway_mobile/core/datapack/data_pack_installer.dart';
@@ -432,8 +431,8 @@ Map<String, Object?> _signedV2Manifest({
     'ttlSeconds': ttlSeconds,
     'activePack': activePack,
     'packs': packs,
-    if (deltas != null) 'deltas': deltas,
-    if (rollout != null) 'rollout': rollout,
+    'deltas': ?deltas,
+    'rollout': ?rollout,
   };
   final sig = sha256
       .convert(utf8.encode(canonicalDataPackJson(body)))

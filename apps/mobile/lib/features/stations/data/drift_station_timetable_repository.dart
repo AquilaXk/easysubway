@@ -67,7 +67,11 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
             resolvedTargetDayType == StationTimetableDayType.sundayHoliday) {
           final feedEndDate = await db.transitFeedEndDate();
           var foundWeekday = false;
-          for (var offset = 1; offset <= _maxWeekdayHolidayProbes * 2; offset++) {
+          for (
+            var offset = 1;
+            offset <= _maxWeekdayHolidayProbes * 2;
+            offset++
+          ) {
             final candidate = DateTime.utc(
               seoulRef.year,
               seoulRef.month,

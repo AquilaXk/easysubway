@@ -604,7 +604,7 @@ class DriftStationRepository
   }) {
     if (stationId == null) {
       return _stationSummaryCache ??= _withCatalogDatabase(
-        (db) => _readStationSummariesWith(db),
+        _readStationSummariesWith,
       );
     }
     return _withCatalogDatabase(

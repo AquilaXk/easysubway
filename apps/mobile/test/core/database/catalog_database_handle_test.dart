@@ -423,7 +423,9 @@ void main() {
         expect(spyHandle.leaseCount, greaterThan(before));
       }
 
-      await expectLeased(() async => expect(await stationRepo.listLines(), isNotEmpty));
+      await expectLeased(
+        () async => expect(await stationRepo.listLines(), isNotEmpty),
+      );
       await expectLeased(() async {
         expect(
           await stationRepo.findStationNamesByIds(['station-only-v2']),

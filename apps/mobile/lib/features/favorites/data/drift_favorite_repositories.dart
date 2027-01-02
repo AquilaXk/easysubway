@@ -238,8 +238,9 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
       database: _catalogDatabase,
       action: (db) async {
         final canonical = await db.findCanonicalStationId(trimmedStationId);
-        if (canonical == null)
+        if (canonical == null) {
           return (canonicalStationId: null, metadata: null);
+        }
         final byId = await _loadFavoriteStationMetadataBatch(db, [canonical]);
         return (canonicalStationId: canonical, metadata: byId[canonical]);
       },
@@ -249,10 +250,7 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     }
     final matchingLines = normalizedLineId.isEmpty
         ? metadata.lines
-        : [
-            for (final line in metadata.lines)
-              if (line.id == normalizedLineId) line,
-          ];
+        : metadata.lines.where((l) => l.id == normalizedLineId).toList();
     if (normalizedLineId.isNotEmpty && matchingLines.isEmpty) {
       throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
     }

@@ -252,7 +252,7 @@ class DataPackClient {
     }
     final configuredKeys = <DataPackSigningPublicKey>[
       ...?productionSigningPublicKeys,
-      if (productionSigningPublicKey != null) productionSigningPublicKey!,
+      ?productionSigningPublicKey,
     ];
     if (configuredKeys.isEmpty ||
         configuredKeys.any((key) => !key.hasSupportedRsaFormat)) {

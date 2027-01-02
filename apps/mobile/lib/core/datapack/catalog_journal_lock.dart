@@ -66,7 +66,7 @@ class CatalogJournalLock {
         );
       } finally {
         if (identical(_inIsolateQueues[key], tail)) {
-          _inIsolateQueues.remove(key);
+          unawaited(_inIsolateQueues.remove(key));
         }
         if (!gate.isCompleted) {
           gate.complete();

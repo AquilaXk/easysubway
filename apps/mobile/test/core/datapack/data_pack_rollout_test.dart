@@ -213,7 +213,11 @@ void main() {
       };
     }
 
-    String findSeedForBucketRange(String salt, int minInclusive, int maxInclusive) {
+    String findSeedForBucketRange(
+      String salt,
+      int minInclusive,
+      int maxInclusive,
+    ) {
       for (var i = 0; i < 10000; i++) {
         final candidate = 'seed${i.toString().padLeft(28, '0')}';
         final bucket = rolloutBucket(salt, candidate);
@@ -221,7 +225,9 @@ void main() {
           return candidate;
         }
       }
-      throw StateError('Failed to find seed for [$minInclusive, $maxInclusive]');
+      throw StateError(
+        'Failed to find seed for [$minInclusive, $maxInclusive]',
+      );
     }
 
     test(
@@ -323,7 +329,9 @@ void main() {
         expect(at100, hasLength(1));
         expect(at100.single.status, DataPackInstallStatus.installed);
         expect((await installer.readCurrentPointer())?.version, '25');
-        final state100 = await stateRepo.readAcceptedManifestState('production');
+        final state100 = await stateRepo.readAcceptedManifestState(
+          'production',
+        );
         expect(state100?.releaseSequence, 120);
         expect(state100?.rolloutPercentage, 100);
         expect(state100?.rolloutSeed, isNull);
