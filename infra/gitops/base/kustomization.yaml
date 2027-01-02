@@ -67,44 +67,50 @@ patches:
     patch: |-
       - op: remove
         path: /spec/template/metadata/annotations
-  - target:
-      group: batch
-      version: v1
+  - patch: |-
+      apiVersion: batch/v1
       kind: CronJob
-      name: object-storage-backup
-      namespace: easysubway
-    patch: |-
-      - op: replace
-        path: /spec/suspend
-        value: false
-      - op: replace
-        path: /spec/jobTemplate/spec/template/spec/containers/0/env/2/value
-        value: object-storage-backups
-      - op: replace
-        path: /spec/jobTemplate/spec/template/spec/volumes/0
-        value:
-          name: backups
-          persistentVolumeClaim:
-            claimName: object-storage-backups
-  - target:
-      group: batch
-      version: v1
+      metadata:
+        name: object-storage-backup
+        namespace: easysubway
+      spec:
+        suspend: false
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: object-storage-backup
+                    env:
+                      - name: MINIO_BACKUP_TARGET
+                        value: object-storage-backups
+                volumes:
+                  - name: backups
+                    __MINIO_BACKUP_VOLUME_SPEC__: null
+                    persistentVolumeClaim:
+                      claimName: object-storage-backups
+  - patch: |-
+      apiVersion: batch/v1
       kind: CronJob
-      name: object-storage-restore-rehearsal
-      namespace: easysubway
-    patch: |-
-      - op: replace
-        path: /spec/suspend
-        value: false
-      - op: replace
-        path: /spec/jobTemplate/spec/template/spec/containers/0/env/2/value
-        value: object-storage-backups
-      - op: replace
-        path: /spec/jobTemplate/spec/template/spec/volumes/0
-        value:
-          name: backups
-          persistentVolumeClaim:
-            claimName: object-storage-backups
+      metadata:
+        name: object-storage-restore-rehearsal
+        namespace: easysubway
+      spec:
+        suspend: false
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: restore-rehearsal
+                    env:
+                      - name: MINIO_BACKUP_TARGET
+                        value: object-storage-backups
+                volumes:
+                  - name: backups
+                    __MINIO_BACKUP_VOLUME_SPEC__: null
+                    persistentVolumeClaim:
+                      claimName: object-storage-backups
   - target:
       group: apps
       version: v1

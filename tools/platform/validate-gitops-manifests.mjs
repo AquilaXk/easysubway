@@ -474,6 +474,11 @@ export function validateAllGitopsTargets({ repoRoot = DEFAULT_REPO_ROOT, kubectl
     );
   }
 
+  const baseKustomization = readFileSync(path.join(repoRoot, "infra/gitops/base/kustomization.yaml"), "utf8");
+  if (/\/spec\/jobTemplate\/spec\/template\/spec\/(?:containers\/\d+\/env\/\d+|volumes\/\d+)/u.test(baseKustomization)) {
+    errors.push("infra/gitops/base/kustomization.yaml: fragile positional array-index JSON patch on CronJob env/volumes is forbidden; use name-matched Strategic Merge Patch");
+  }
+
   const baseRendered = renderKustomize("infra/gitops/base", { repoRoot, kubectlBin });
   errors.push(...validateRenderedOverlay(baseRendered, { overlayName: "infra/gitops/base", mode: "single-node" }));
 

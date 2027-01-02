@@ -132,6 +132,7 @@ REPO_DIR="${REPO_DIR:-${HOME_APP_DIR}/repo}"
 DEPLOY_SHA="${DEPLOY_SHA:?DEPLOY_SHA is required}"
 DEPLOY_ACTION="${DEPLOY_ACTION:-deploy}"
 SKIP_DEPLOYER_TOKEN_ROTATE="${SKIP_DEPLOYER_TOKEN_ROTATE:-false}"
+ALLOW_FLUX_OVERRIDE="${EASYSUBWAY_ALLOW_FLUX_OVERRIDE:-false}"
 EXPECTED_STAGED_SHA256="${EXPECTED_STAGED_SHA256:-}"
 BACKEND_IMAGE="${BACKEND_IMAGE:-}"
 STAGED_ENV_FILE="${STAGED_ENV_FILE:-}"
@@ -156,6 +157,10 @@ if [[ "${DEPLOY_ACTION}" != "deploy" && "${DEPLOY_ACTION}" != "rollback" ]]; the
 fi
 if [[ "${SKIP_DEPLOYER_TOKEN_ROTATE}" != "true" && "${SKIP_DEPLOYER_TOKEN_ROTATE}" != "false" ]]; then
 	printf 'invalid SKIP_DEPLOYER_TOKEN_ROTATE: %s (expected true or false)\n' "${SKIP_DEPLOYER_TOKEN_ROTATE}" >&2
+	exit 2
+fi
+if [[ "${ALLOW_FLUX_OVERRIDE}" != "true" && "${ALLOW_FLUX_OVERRIDE}" != "false" ]]; then
+	printf 'invalid EASYSUBWAY_ALLOW_FLUX_OVERRIDE: %s (expected true or false)\n' "${ALLOW_FLUX_OVERRIDE}" >&2
 	exit 2
 fi
 if [[ ! "${DEPLOY_SHA}" =~ ^[a-f0-9]{40}$ ]]; then
@@ -308,7 +313,7 @@ if [[ "${DEPLOY_ACTION}" == "rollback" ]]; then
 		exit 1
 	fi
 	rolled_back_secret="$(kc get deployment backend -o 'jsonpath={.spec.template.spec.containers[0].envFrom[0].secretRef.name}')"
-	if [[ ! "${rolled_back_secret}" =~ ^backend-env-[a-f0-9]{12}$ ]]; then
+	if [[ ! "${rolled_back_secret}" =~ ^backend-env(-[a-f0-9]{12})?$ ]]; then
 		printf 'E_ROLLBACK_SECRET_UNEXPECTED: rolled back backend env secret is invalid\n' >&2
 		exit 1
 	fi
@@ -741,6 +746,13 @@ python3 "${HELPER_PY}" ensure-minio-bucket "${COMPOSE_ENV}" "${BACKEND_ENV}" --p
 stop_port_forward
 
 # 5. 백엔드 롤링 배포 + 새 파드 Journey V3 활성화/검증
+# Flux GitOps(kustomize-controller)가 Deployment/backend를 능동 관리 중이면 Push 배포 덮어쓰기를 Fail-Closed로 차단한다.
+flux_backend_owner="$(kc get deployment backend -o 'jsonpath={.metadata.labels.kustomize\.toolkit\.fluxcd\.io/name}' 2>/dev/null || true)"
+flux_backend_reconcile="$(kc get deployment backend -o 'jsonpath={.metadata.annotations.kustomize\.toolkit\.fluxcd\.io/reconcile}' 2>/dev/null || true)"
+if [[ -n "${flux_backend_owner}" && "${flux_backend_reconcile}" != "disabled" && "${ALLOW_FLUX_OVERRIDE}" != "true" ]]; then
+	printf 'E_FLUX_OWNERSHIP_CONFLICT: deployment/backend is actively reconciled by Flux Kustomization %s; deploy via GitOps or suspend reconciliation before push deploy\n' "${flux_backend_owner}" >&2
+	exit 1
+fi
 sed \
 	-e "s#__BACKEND_IMAGE__#${BACKEND_IMAGE}#g" \
 	-e "s#__BACKEND_ENV_SHA256__#${BACKEND_ENV_SHA256}#g" \
@@ -832,8 +844,9 @@ if [[ "${GHCR_PULL_SECRET_PRESENT}" == "false" ]]; then
 	# 새 리비전(imagePullSecrets 제거본) 롤아웃이 확정된 뒤 잔존 ghcr-pull-secret을 정리해 롤백 시 기존 리비전 시크릿 유실을 막는다.
 	kc delete secret ghcr-pull-secret --ignore-not-found >/dev/null 2>&1 || true
 fi
+# Flux가 관리하는 정적 Secret(backend-env)은 보존하고, Push 배포가 생성한 content-addressed Secret(backend-env-<12hex>)만 정리한다.
 old_secrets="$(kc get secrets -l app.kubernetes.io/component=backend-env --sort-by=.metadata.creationTimestamp -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null \
-	| awk -v active="${BACKEND_ENV_SECRET_NAME}" '$0 != "" && $0 != active { items[++n] = $0 } END { for (i = 1; i <= n - 3; i++) print items[i] }' || true)"
+	| awk -v active="${BACKEND_ENV_SECRET_NAME}" '$0 ~ /^backend-env-[a-f0-9]{12}$/ && $0 != active { items[++n] = $0 } END { for (i = 1; i <= n - 3; i++) print items[i] }' || true)"
 while IFS= read -r stale_secret; do
 	[[ -n "${stale_secret}" ]] || continue
 	kc delete secret "${stale_secret}" --ignore-not-found >/dev/null 2>&1 || true

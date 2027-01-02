@@ -706,6 +706,38 @@ test("tools/deploy/homeserver-journey-helper.py verify-active-journey enforces s
   }
 });
 
+test("homeserver-k8s-deploy.sh enforces Flux ownership conflict guard, preserves static backend-env Secret on prune, and allows rollback to backend-env", () => {
+  const script = read("tools/deploy/homeserver-k8s-deploy.sh");
+  assert.match(script, /E_FLUX_OWNERSHIP_CONFLICT/);
+  assert.match(script, /kustomize\\\.toolkit\\\.fluxcd\\\.io\/name/);
+  assert.match(script, /kustomize\\\.toolkit\\\.fluxcd\\\.io\/reconcile/);
+  assert.match(script, /EASYSUBWAY_ALLOW_FLUX_OVERRIDE/);
+  assert.match(script, /\^backend-env\(-\[a-f0-9\]\{12\}\)\?\$/);
+
+  // Verify stale secret pruning preserves static Flux Secret/backend-env while pruning oldest backend-env-<12hex>.
+  const awkMatch = script.match(/awk -v active="\$\{BACKEND_ENV_SECRET_NAME\}" '([^']+)'/);
+  assert.ok(awkMatch, "stale secret pruning awk filter missing");
+  const sampleSecrets = [
+    "backend-env",
+    "backend-env-111111111111",
+    "backend-env-222222222222",
+    "backend-env-333333333333",
+    "backend-env-444444444444",
+    "backend-env-555555555555",
+  ].join("\n") + "\n";
+  const pruned = spawnSync(
+    "awk",
+    ["-v", "active=backend-env-555555555555", awkMatch[1]],
+    { input: sampleSecrets, encoding: "utf8" },
+  );
+  assert.equal(pruned.status, 0, pruned.stderr);
+  assert.deepEqual(
+    pruned.stdout.trim().split("\n").filter(Boolean),
+    ["backend-env-111111111111"],
+    "static Flux Secret/backend-env must never be pruned and latest 4 hashed secrets must remain",
+  );
+});
+
 test("tools/deploy/homeserver-k8s-deploy.sh DEPLOY_ACTION=rollback fails closed without prior revision or when Journey V3 is degraded, and verifies undo rollout + Journey V3 + edge checks", async () => {
   const deployScriptPath = fileURLToPath(new URL("tools/deploy/homeserver-k8s-deploy.sh", root));
   const dir = mkdtempSync(join(tmpdir(), "homeserver-rollback-test-"));

@@ -172,6 +172,23 @@ test("backend Deployment는 backend-env 뒤에 journey-runtime ConfigMap envFrom
   assert.match(backend, /easysubway\.io\/journey-runtime-sha256: [a-f0-9]{64}/u);
 });
 
+test("CronJob 패치는 위치 인덱스 JSON 패치 대신 이름 기반 Strategic Merge Patch로 MINIO_BACKUP_TARGET과 backups PVC를 교체한다", () => {
+  const baseKustomization = readFileSync(path.join(repoRoot, "infra/gitops/base/kustomization.yaml"), "utf8");
+  assert.doesNotMatch(
+    baseKustomization,
+    /\/spec\/jobTemplate\/spec\/template\/spec\/(?:containers\/\d+\/env\/\d+|volumes\/\d+)/u,
+  );
+  const rendered = renderKustomize("infra/gitops/overlays/single-node", { repoRoot });
+  const docs = splitYamlDocuments(rendered);
+  for (const cjName of ["object-storage-backup", "object-storage-restore-rehearsal"]) {
+    const cj = docs.find((doc) => /^kind: CronJob$/m.test(doc) && new RegExp(`^  name: ${cjName}$`, "m").test(doc));
+    assert.ok(cj, `missing CronJob/${cjName}`);
+    assert.match(cj, /name: MINIO_BACKUP_TARGET\n\s+value: object-storage-backups/u);
+    assert.match(cj, /name: backups\n\s+persistentVolumeClaim:\n\s+claimName: object-storage-backups/u);
+    assert.doesNotMatch(cj, /__MINIO_BACKUP_/u);
+  }
+});
+
 test("Platform CI and justfile wire the GitOps manifest validation guard", () => {
   const platformCi = readFileSync(path.join(repoRoot, ".github/workflows/platform-ci.yml"), "utf8");
   assert.match(platformCi, /node --test tools\/platform\/gitops-manifests\.test\.mjs/);
