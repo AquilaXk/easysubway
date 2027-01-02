@@ -290,8 +290,91 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 	}
 
 	@Test
-	@DisplayName("HTTP 로그인 잠금은 (loginId, clientIp) 단위로 분리되어 공격자 IP의 실패로 정상 관리자 IP가 잠기지 않는다")
-	void httpLockoutIsScopedPerClientIpWithoutLockingOtherIps() {
+	@DisplayName("다중 IP 분산 로그인 실패가 누적되면 DB 계정 잠금이 다른 IP 요청도 차단하고 만료 후 해제된다")
+	void distributedMultiIpFailuresEnforceDbAccountLockoutAcrossIps() {
+		var clock = new MutableClock(Instant.parse("2026-06-22T00:00:00Z"));
+		var repository = new InMemoryAdminIdentityRepository();
+		var delegateEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
+		var matchesCount = new AtomicInteger();
+		PasswordEncoder countingEncoder = new PasswordEncoder() {
+			@Override
+			public String encode(CharSequence rawPassword) {
+				return delegateEncoder.encode(rawPassword);
+			}
+
+			@Override
+			public boolean matches(CharSequence rawPassword, String encodedPassword) {
+				matchesCount.incrementAndGet();
+				return delegateEncoder.matches(rawPassword, encodedPassword);
+			}
+		};
+		repository.upsertBootstrap(new AdminIdentity(
+			"admin-user",
+			"관리자",
+			null,
+			delegateEncoder.encode("admin-password"),
+			AdminIdentityAuthMethod.LOCAL,
+			AdminIdentityRole.ADMIN,
+			AdminIdentityStatus.ACTIVE,
+			0,
+			null,
+			LocalDateTime.now(clock),
+			null,
+			false,
+			null,
+			true,
+			LocalDateTime.now(clock),
+			LocalDateTime.now(clock)
+		));
+		var provider = new AdminOperatorLockoutAuthenticationProvider(
+			new AdminIdentityUserDetailsService(repository, new ConcurrentUserDetailsManager(), clock),
+			countingEncoder,
+			repository,
+			2,
+			Duration.ofMinutes(5),
+			clock,
+			TrustedClientIpResolver.fromCidrs("10.0.0.0/8")
+		);
+
+		try {
+			var attackerIp1 = new MockHttpServletRequest();
+			attackerIp1.setRemoteAddr("10.1.2.3");
+			attackerIp1.addHeader("X-Forwarded-For", "198.51.100.5");
+			RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(attackerIp1));
+			assertThatThrownBy(() -> provider.authenticate(token("admin-user", "bad-password")))
+				.isInstanceOf(BadCredentialsException.class);
+
+			var attackerIp2 = new MockHttpServletRequest();
+			attackerIp2.setRemoteAddr("10.1.2.3");
+			attackerIp2.addHeader("X-Forwarded-For", "198.51.100.6");
+			RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(attackerIp2));
+			assertThatThrownBy(() -> provider.authenticate(token("admin-user", "bad-password")))
+				.isInstanceOf(BadCredentialsException.class);
+
+			assertThat(repository.findByLoginId("admin-user").orElseThrow().lockedAt(LocalDateTime.now(clock)))
+				.isTrue();
+
+			int matchesBeforeLockedAttempt = matchesCount.get();
+			var attackerIp3 = new MockHttpServletRequest();
+			attackerIp3.setRemoteAddr("10.1.2.3");
+			attackerIp3.addHeader("X-Forwarded-For", "203.0.113.10");
+			RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(attackerIp3));
+			assertThatThrownBy(() -> provider.authenticate(token("admin-user", "admin-password")))
+				.isInstanceOf(LockedException.class);
+			assertThat(matchesCount.get()).isEqualTo(matchesBeforeLockedAttempt + 1);
+			assertThat(repository.audits().getLast().outcome()).isEqualTo("LOCKED");
+
+			clock.advance(Duration.ofMinutes(5).plusSeconds(1));
+			assertThat(provider.authenticate(token("admin-user", "admin-password")).isAuthenticated())
+				.isTrue();
+		} finally {
+			RequestContextHolder.resetRequestAttributes();
+		}
+	}
+
+	@Test
+	@DisplayName("DB 잠금이 수동 해제되더라도 임계치를 넘긴 공격자 IP 잠금은 기간 만료 전까지 유지된다")
+	void ipLockoutRemainsActiveAfterDbUnlockUntilLockoutDurationExpires() {
 		var clock = new MutableClock(Instant.parse("2026-06-22T00:00:00Z"));
 		var repository = new InMemoryAdminIdentityRepository();
 		var passwordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
@@ -335,6 +418,9 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 			assertThatThrownBy(() -> provider.authenticate(token("admin-user", "admin-password")))
 				.isInstanceOf(LockedException.class);
 
+			// 운영자가 DB 계정 잠금을 수동 해제하면 정상 관리자 IP는 즉시 로그인할 수 있다.
+			repository.recordLoginSuccess("admin-user", LocalDateTime.now(clock));
+
 			var legitimateAdminRequest = new MockHttpServletRequest();
 			legitimateAdminRequest.setRemoteAddr("10.1.2.3");
 			legitimateAdminRequest.addHeader("X-Forwarded-For", "203.0.113.10");
@@ -342,10 +428,11 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 			assertThat(provider.authenticate(token("admin-user", "admin-password")).isAuthenticated())
 				.isTrue();
 
-			// 정상 관리자 로그인 성공 후에도 공격자 IP는 잠금 기간 동안 계속 차단된다.
+			// DB 잠금 해제·정상 관리자 로그인 성공 후에도 공격자 IP는 잠금 기간 동안 계속 차단된다.
 			RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(attackerRequest));
 			assertThatThrownBy(() -> provider.authenticate(token("admin-user", "admin-password")))
 				.isInstanceOf(LockedException.class);
+			assertThat(repository.audits().getLast().outcome()).isEqualTo("LOCKED");
 
 			clock.advance(Duration.ofMinutes(5).plusSeconds(1));
 			assertThat(provider.authenticate(token("admin-user", "admin-password")).isAuthenticated())
@@ -356,8 +443,8 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 	}
 
 	@Test
-	@DisplayName("존재하지 않는 사용자 ID 대입 시 BCrypt 더미 비교를 수행하지 않고 즉시 거부한다")
-	void unknownUsernameSkipsDummyBcryptEvaluation() {
+	@DisplayName("존재하지 않는 사용자 ID 대입 시 타이밍 편차 방지를 위해 더미 비밀번호 해시 비교를 수행한다")
+	void unknownUsernamePerformsDummyPasswordVerificationForConstantTime() {
 		var clock = new MutableClock(Instant.parse("2026-06-22T00:00:00Z"));
 		var repository = new InMemoryAdminIdentityRepository();
 		var delegateEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
@@ -383,12 +470,14 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 			clock
 		);
 
-		for (int i = 0; i < 10; i++) {
+		for (int i = 0; i < 3; i++) {
 			String loginId = "unknown-admin-" + i;
 			assertThatThrownBy(() -> provider.authenticate(token(loginId, "bad-password")))
 				.isInstanceOf(BadCredentialsException.class);
 		}
-		assertThat(matchesCount.get()).isZero();
+		assertThatThrownBy(() -> provider.authenticate(token("unknown-null-cred", null)))
+			.isInstanceOf(BadCredentialsException.class);
+		assertThat(matchesCount.get()).isEqualTo(4);
 	}
 
 	@Test
@@ -436,6 +525,7 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 		);
 		try {
 			for (int i = 0; i <= 16_384; i++) {
+				repository.recordLoginSuccess("admin-user", LocalDateTime.now(clock));
 				var req = new MockHttpServletRequest();
 				req.setRemoteAddr("10.1.2.3");
 				req.addHeader("X-Forwarded-For", "198.51." + ((i >> 8) & 0xFF) + "." + (i & 0xFF));
@@ -443,7 +533,8 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 				assertThatThrownBy(() -> proxyProvider.authenticate(token("admin-user", "bad-password")))
 					.isInstanceOf(BadCredentialsException.class);
 			}
-			// 가장 오래된 IP("198.51.0.0")는 축출되어 잠금 상태가 아닌 BadCredentialsException이 발생한다.
+			// 가장 오래된 IP("198.51.0.0")는 축출되어 DB 잠금 해제 후 잠금 상태가 아닌 BadCredentialsException이 발생한다.
+			repository.recordLoginSuccess("admin-user", LocalDateTime.now(clock));
 			var evictedReq = new MockHttpServletRequest();
 			evictedReq.setRemoteAddr("10.1.2.3");
 			evictedReq.addHeader("X-Forwarded-For", "198.51.0.0");

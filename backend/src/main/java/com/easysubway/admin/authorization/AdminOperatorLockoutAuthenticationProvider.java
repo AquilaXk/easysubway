@@ -3,7 +3,6 @@ package com.easysubway.admin.authorization;
 import com.easysubway.admin.identity.application.port.out.AdminIdentityRepository;
 import com.easysubway.admin.identity.domain.AdminIdentity;
 import com.easysubway.admin.identity.domain.AdminIdentityAuthMethod;
-import com.easysubway.admin.identity.domain.AdminIdentityStatus;
 import com.easysubway.admin.identity.domain.AdminLoginAudit;
 import com.easysubway.common.web.TrustedClientIpResolver;
 import java.time.Clock;
@@ -98,11 +97,12 @@ public class AdminOperatorLockoutAuthenticationProvider implements Authenticatio
 		String clientIp = resolveClientIp();
 		var identity = adminIdentityRepository.findByLoginId(username);
 		if (identity.isEmpty()) {
-			// 미존재 ID는 DaoAuthenticationProvider의 더미 BCrypt 타이밍 보정으로 100ms+ CPU가 소모되지 않도록
-			// 존재 여부를 먼저 조회해 즉시 거부한다.
+			// 미존재 ID에서도 기존 계정과 동일한 비밀번호 해시 검증 비용을 수행해
+			// 사용자명 존재 여부 타이밍 편차를 제거한다.
 			try {
 				userDetailsService.loadUserByUsername(username);
 			} catch (UsernameNotFoundException notFound) {
+				evaluateDummyPassword(authentication);
 				throw new BadCredentialsException("관리자 인증에 실패했습니다.");
 			}
 			return delegate.authenticate(authentication);
@@ -131,16 +131,19 @@ public class AdminOperatorLockoutAuthenticationProvider implements Authenticatio
 
 	private void rejectIfLocked(AdminIdentity identity, String clientIp, Authentication authentication) {
 		LocalDateTime now = LocalDateTime.now(clock);
-		boolean permanentLock = identity.status() == AdminIdentityStatus.LOCKED;
 		boolean directContext = DIRECT_CLIENT_KEY.equals(clientIp);
-		boolean locked = permanentLock
-			|| (directContext ? identity.lockedAt(now) : isIpLocked(identity.loginId(), clientIp, now));
+		boolean locked = identity.lockedAt(now)
+			|| (!directContext && isIpLocked(identity.loginId(), clientIp, now));
 		if (locked) {
-			Object credentials = authentication.getCredentials();
-			String presentedPassword = credentials == null ? "" : credentials.toString();
-			passwordEncoder.matches(presentedPassword, dummyEncodedPassword);
+			evaluateDummyPassword(authentication);
 			throw new LockedException("관리자 인증 실패 횟수가 초과되었습니다.");
 		}
+	}
+
+	private void evaluateDummyPassword(Authentication authentication) {
+		Object credentials = authentication.getCredentials();
+		String presentedPassword = credentials == null ? "" : credentials.toString();
+		passwordEncoder.matches(presentedPassword, dummyEncodedPassword);
 	}
 
 	private String resolveClientIp() {
@@ -228,14 +231,14 @@ public class AdminOperatorLockoutAuthenticationProvider implements Authenticatio
 		adminIdentityRepository.recordLoginAudit(new AdminLoginAudit(
 			identity.loginId(),
 			identity.authMethod(),
-			blockedOutcome(identity, now),
+			blockedOutcome(identity, exception, now),
 			exception.getClass().getSimpleName(),
 			now
 		));
 	}
 
-	private String blockedOutcome(AdminIdentity identity, LocalDateTime now) {
-		if (identity.lockedAt(now)) {
+	private String blockedOutcome(AdminIdentity identity, AccountStatusException exception, LocalDateTime now) {
+		if (exception instanceof LockedException) {
 			return "LOCKED";
 		}
 		if (identity.credentialRotationRequired()) {
@@ -245,7 +248,7 @@ public class AdminOperatorLockoutAuthenticationProvider implements Authenticatio
 			case PASSWORD_EXPIRED -> "PASSWORD_EXPIRED";
 			case CREDENTIAL_ROTATION_REQUIRED -> "CREDENTIAL_ROTATION_REQUIRED";
 			case ACTIVE -> identity.credentialsExpiredAt(now) ? "PASSWORD_EXPIRED" : "DISABLED";
-			// LOCKED is already handled by identity.lockedAt(now) above.
+			// LOCKED is already handled by rejectIfLocked throwing LockedException above.
 			case DISABLED, LOCKED -> "DISABLED";
 		};
 	}
