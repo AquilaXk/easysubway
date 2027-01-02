@@ -29,6 +29,7 @@ const CLI_ENTRYPOINTS = [
   { script: "activate-current-source-set", args: REJECTED_FLAG, stderr: /activate-current-source-set requires --topology-source-admission or --approved-itx-bootstrap/ },
   { script: "build-current-strict-route-regression-report", args: REJECTED_FLAG, stderr: /strict route report argument is invalid/ },
   { script: "build-server-timetable-snapshot", args: REJECTED_POSITIONAL, stderr: /invalid argument: bogus/ },
+  { script: "check-datapack-diff-guardrail", args: REJECTED_FLAG, stderr: /unknown argument: --bogus-arg/ },
   { script: "collect-facility-gap-source-evidence", args: REJECTED_FLAG, stderr: /usage: collect-facility-gap-source-evidence\.mjs/ },
   { script: "collect-guri-station-facility-evidence", args: REJECTED_FLAG, stderr: /usage: collect-guri-station-facility-evidence\.mjs/ },
   { script: "collect-korail-metropolitan-timetable-file", args: REJECTED_FLAG, stderr: /KORAIL_METROPOLITAN_TIMETABLE_FILE_ARGUMENTS/ },
