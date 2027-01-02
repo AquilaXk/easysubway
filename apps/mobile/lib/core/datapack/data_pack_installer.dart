@@ -12,6 +12,7 @@ import '../database/catalog/catalog_schema_diagnostics.dart';
 import '../database/user/user_database.dart' as user_db;
 import 'atomic_file_replace.dart';
 import 'catalog_journal_lock.dart';
+import 'data_pack_download_support.dart';
 import 'data_pack_file_integrity.dart';
 import 'data_pack_manifest.dart';
 
@@ -70,27 +71,24 @@ class DataPackInstaller {
     }, now: _now);
   }
 
-  Future<void> cleanStalePartials() {
-    return _synchronizedMutation((_) => _cleanStalePartialsLocked());
+  Future<void> cleanStalePartials({bool includeAllPartials = false}) {
+    return _synchronizedMutation(
+      (_) => _cleanStalePartialsLocked(includeAllPartials: includeAllPartials),
+    );
   }
 
-  Future<void> _cleanStalePartialsLocked() async {
+  Future<void> _cleanStalePartialsLocked({
+    bool includeAllPartials = false,
+  }) async {
     if (!catalogDirectory.existsSync()) {
       return;
     }
     await restoreInterruptedReplacements(catalogDirectory);
-    final entities = await catalogDirectory.list().toList();
-    for (final entity in entities) {
-      if (entity is! File) continue;
-      final name = p.basename(entity.path);
-      if (name.endsWith('.tmp') ||
-          name.endsWith('.downloading') ||
-          name.endsWith('.gz.tmp') ||
-          name.endsWith('.delta.tmp') ||
-          name.endsWith('.sqlite.tmp')) {
-        await _safeDelete(entity);
-      }
-    }
+    await sweepCatalogTempAndPartials(
+      catalogDirectory,
+      nowUtc: _now().toUtc(),
+      includeAllPartials: includeAllPartials,
+    );
   }
 
   Future<DataPackInstallResult> install({

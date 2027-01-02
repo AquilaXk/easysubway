@@ -284,6 +284,9 @@ class DataPackUpdater {
         }
       }
       await client.saveManifestCache(manifestResult);
+      if (results.isNotEmpty) {
+        await installer.cleanStalePartials(includeAllPartials: true);
+      }
       await client.stateRepository.savePolicyState(
         policyState.copyWith(
           clearBackoff: true,
@@ -550,7 +553,7 @@ class DataPackUpdater {
     for (var attempt = 0; ; attempt++) {
       var existingBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
       var storedValidator = readResumeValidator(metaFile);
-      if (existingBytes > maxBytes ||
+      if (existingBytes >= maxBytes ||
           (existingBytes > 0 && storedValidator == null)) {
         await deleteIfExists(partFile);
         await deleteIfExists(metaFile);
@@ -567,7 +570,8 @@ class DataPackUpdater {
       }
 
       final response = await request.close().timeout(downloadTimeout);
-      if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
+      if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable ||
+          (resuming && response.statusCode == HttpStatus.forbidden)) {
         await response.drain<void>().timeout(downloadTimeout);
         await deleteIfExists(partFile);
         await deleteIfExists(metaFile);
@@ -615,6 +619,10 @@ class DataPackUpdater {
         fileMode = FileMode.write;
       } else {
         await response.drain<void>().timeout(downloadTimeout);
+        if (isUnrecoverableDownloadStatus(response.statusCode)) {
+          await deleteIfExists(partFile);
+          await deleteIfExists(metaFile);
+        }
         throw const DataPackClientException('이동 정보를 내려받지 못했어요.');
       }
 

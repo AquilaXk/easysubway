@@ -602,6 +602,184 @@ void main() {
     expect(results.single.status, DataPackInstallStatus.installed);
     expect(downloadAttempt, 3);
   });
+
+  test(
+    'HTTP 403 on Range resume and exact-size .part delete stale .part/.meta and recover via full download',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'easysubway-dp-resume-403-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final userDatabase = user_db.UserDatabase.memory();
+      addTearDown(userDatabase.close);
+      final catalogDirectory = Directory('${directory.path}/catalog')
+        ..createSync(recursive: true);
+      final pack = await buildValidPack(directory);
+      final shaPrefix = sha256
+          .convert(pack.compressedBytes)
+          .toString()
+          .substring(0, 12);
+      final partFile = File(
+        '${catalogDirectory.path}/nationwide-v25.$shaPrefix.sqlite.gz.part',
+      );
+      final metaFile = File('${partFile.path}.meta');
+
+      // Seed a partial file; edge proxy rewrites Range rejection to HTTP 403
+      await partFile.writeAsBytes(pack.compressedBytes.sublist(0, 32));
+      await metaFile.writeAsString('"stale-etag"');
+
+      final seenRangeHeaders = <String?>[];
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        if (request.uri.path == '/manifest.json') {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode(
+                manifestPayload(
+                  version: '25',
+                  url: 'nationwide-v25.sqlite.gz',
+                  compressedBytes: pack.compressedBytes,
+                  sqliteBytes: pack.sqliteBytes,
+                ),
+              ),
+            );
+          await request.response.close();
+          return;
+        }
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        seenRangeHeaders.add(range);
+        if (range != null) {
+          request.response.statusCode = HttpStatus.forbidden;
+          await request.response.close();
+          return;
+        }
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..add(pack.compressedBytes);
+        await request.response.close();
+      });
+
+      final stateRepository = DataPackUpdateStateRepository(
+        userDatabase: userDatabase,
+        now: () => DateTime.utc(2026, 7, 10, 10),
+      );
+      final updater = DataPackUpdater(
+        client: DataPackClient(
+          manifestUri: Uri.parse(
+            'http://${server.address.host}:${server.port}/manifest.json',
+          ),
+          stateRepository: stateRepository,
+          now: () => DateTime.utc(2026, 7, 10, 10),
+        ),
+        installer: DataPackInstaller(
+          catalogDirectory: catalogDirectory,
+          userDatabase: userDatabase,
+          now: () => DateTime.utc(2026, 7, 10, 10),
+        ),
+        now: () => DateTime.utc(2026, 7, 10, 10),
+      );
+      addTearDown(() => updater.close(force: true));
+
+      final results = await updater.checkForUpdates(
+        trigger: UpdateTrigger.userConsent,
+      );
+      expect(results.single.status, DataPackInstallStatus.installed);
+      expect(seenRangeHeaders, ['bytes=32-', null]);
+      expect(partFile.existsSync(), isFalse);
+      expect(metaFile.existsSync(), isFalse);
+
+      // Exact-size .part (interrupted right at EOF) must be cleared before sending Range
+      seenRangeHeaders.clear();
+      await partFile.writeAsBytes(pack.compressedBytes);
+      await metaFile.writeAsString('"eof-etag"');
+      final updater2 = DataPackUpdater(
+        client: DataPackClient(
+          manifestUri: Uri.parse(
+            'http://${server.address.host}:${server.port}/manifest.json',
+          ),
+          stateRepository: DataPackUpdateStateRepository(
+            userDatabase: user_db.UserDatabase.memory()..let(addTearDown),
+            now: () => DateTime.utc(2026, 7, 10, 10),
+          ),
+          now: () => DateTime.utc(2026, 7, 10, 10),
+        ),
+        installer: DataPackInstaller(
+          catalogDirectory: catalogDirectory,
+          userDatabase: userDatabase,
+          now: () => DateTime.utc(2026, 7, 10, 10),
+        ),
+        now: () => DateTime.utc(2026, 7, 10, 10),
+      );
+      addTearDown(() => updater2.close(force: true));
+
+      final results2 = await updater2.checkForUpdates(
+        trigger: UpdateTrigger.userConsent,
+      );
+      expect(results2.single.status, DataPackInstallStatus.installed);
+      // Never sent an invalid bytes=<len>- Range request
+      expect(seenRangeHeaders, [null]);
+    },
+  );
+
+  test(
+    'cleanStalePartials sweeps orphaned .part/.meta and expired partials while keeping fresh resumable pairs',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'easysubway-dp-sweep-partials-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final userDatabase = user_db.UserDatabase.memory();
+      addTearDown(userDatabase.close);
+      final catalogDirectory = Directory('${directory.path}/catalog')
+        ..createSync(recursive: true);
+
+      final orphanPart = File('${catalogDirectory.path}/old-v1.sqlite.gz.part')
+        ..writeAsBytesSync([1, 2, 3]);
+      final orphanMeta = File(
+        '${catalogDirectory.path}/missing-v2.sqlite.gz.part.meta',
+      )..writeAsStringSync('"etag-orphan"');
+      final freshPart = File('${catalogDirectory.path}/cur-v3.sqlite.gz.part')
+        ..writeAsBytesSync([4, 5, 6]);
+      final freshMeta = File('${freshPart.path}.meta')
+        ..writeAsStringSync('"etag-fresh"');
+      final expiredPart = File('${catalogDirectory.path}/exp-v4.sqlite.gz.part')
+        ..writeAsBytesSync([7, 8, 9]);
+      final expiredMeta = File('${expiredPart.path}.meta')
+        ..writeAsStringSync('"etag-exp"');
+      expiredPart.setLastModifiedSync(DateTime.utc(2026, 7, 1, 0));
+
+      final now = DateTime.utc(2026, 7, 10, 12);
+      final installer = DataPackInstaller(
+        catalogDirectory: catalogDirectory,
+        userDatabase: userDatabase,
+        now: () => now,
+      );
+
+      await installer.cleanStalePartials();
+      expect(orphanPart.existsSync(), isFalse);
+      expect(orphanMeta.existsSync(), isFalse);
+      expect(expiredPart.existsSync(), isFalse);
+      expect(expiredMeta.existsSync(), isFalse);
+      // Fresh resumable pair preserved for cross-session Range resume
+      expect(freshPart.existsSync(), isTrue);
+      expect(freshMeta.existsSync(), isTrue);
+
+      // Post-install sweep removes remaining partials cleanly
+      await installer.cleanStalePartials(includeAllPartials: true);
+      expect(freshPart.existsSync(), isFalse);
+      expect(freshMeta.existsSync(), isFalse);
+    },
+  );
+}
+
+extension on user_db.UserDatabase {
+  user_db.UserDatabase let(void Function(Future<void> Function()) register) {
+    register(close);
+    return this;
+  }
 }
 
 class _StreamErrorResumeHttpClient implements HttpClient {

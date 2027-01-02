@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
-// 데이터팩 다운로드·이어받기 보조 함수. DataPackUpdater 전용이다.
+import 'package:path/path.dart' as p;
+
+// 데이터팩 다운로드·이어받기 보조 함수. DataPackUpdater/DataPackInstaller 전용이다.
 final _contentRangePattern = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$');
+
+// Heuristic retention window for cross-session resumable .part/.part.meta pairs.
+const Duration defaultStalePartialRetention = Duration(hours: 24);
 
 Future<void> closeSinkQuietly(IOSink sink) async {
   try {
@@ -57,8 +62,82 @@ bool isResumableStreamError(Object error) {
       error is HttpException;
 }
 
+bool isUnrecoverableDownloadStatus(int statusCode) {
+  return statusCode >= 400 && statusCode < 500;
+}
+
 Future<void> deleteIfExists(File file) async {
   if (file.existsSync()) {
     await file.delete();
+  }
+}
+
+/// Cleans transient install files (`.tmp`, `.downloading`, etc.) and sweeps
+/// orphaned or expired `.part` / `.meta` download residuals without breaking
+/// fresh in-progress Range-resumable `.part` + `.part.meta` pairs.
+Future<void> sweepCatalogTempAndPartials(
+  Directory catalogDirectory, {
+  required DateTime nowUtc,
+  Duration stalePartialRetention = defaultStalePartialRetention,
+  bool includeAllPartials = false,
+}) async {
+  final entities = await catalogDirectory.list().toList();
+  final partFiles = <String, File>{};
+  final metaFiles = <String, File>{};
+  for (final entity in entities) {
+    if (entity is! File) continue;
+    final name = p.basename(entity.path);
+    if (name.endsWith('.tmp') ||
+        name.endsWith('.downloading') ||
+        name.endsWith('.gz.tmp') ||
+        name.endsWith('.delta.tmp') ||
+        name.endsWith('.sqlite.tmp')) {
+      await _safeDeleteQuietly(entity);
+      continue;
+    }
+    if (name.endsWith('.part')) {
+      partFiles[entity.path] = entity;
+    } else if (name.endsWith('.meta')) {
+      metaFiles[entity.path] = entity;
+    }
+  }
+
+  if (includeAllPartials) {
+    for (final file in [...partFiles.values, ...metaFiles.values]) {
+      await _safeDeleteQuietly(file);
+    }
+    return;
+  }
+
+  final cutoff = nowUtc.subtract(stalePartialRetention);
+  for (final entry in partFiles.entries) {
+    final partPath = entry.key;
+    final partFile = entry.value;
+    final metaPath = '$partPath.meta';
+    final metaFile = metaFiles.remove(metaPath);
+    final validator = metaFile == null ? null : readResumeValidator(metaFile);
+    final isExpired =
+        partFile.existsSync() &&
+        partFile.lastModifiedSync().toUtc().isBefore(cutoff);
+    if (metaFile == null || validator == null || isExpired) {
+      await _safeDeleteQuietly(partFile);
+      if (metaFile != null) {
+        await _safeDeleteQuietly(metaFile);
+      }
+    }
+  }
+  // Delete any remaining orphaned .meta files that have no matching .part file.
+  for (final orphanMeta in metaFiles.values) {
+    await _safeDeleteQuietly(orphanMeta);
+  }
+}
+
+Future<void> _safeDeleteQuietly(File file) async {
+  try {
+    if (file.existsSync()) {
+      await file.delete();
+    }
+  } on FileSystemException {
+    // Best-effort sweep; ignore races with concurrent cleanup.
   }
 }
