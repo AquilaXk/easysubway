@@ -276,7 +276,12 @@ class DataPackUpdater {
       // CatalogDatabaseOpener never reads stale override state during hot-swap.
       await _syncEmergencyOverride(manifest: manifest, override: override);
       if (activated != null) {
-        await onCurrentPointerActivated?.call(activated);
+        try {
+          await onCurrentPointerActivated?.call(activated);
+        } on Object catch (error) {
+          await _saveFailure(policyState, now, error);
+          rethrow;
+        }
       }
       await client.saveManifestCache(manifestResult);
       await client.stateRepository.savePolicyState(

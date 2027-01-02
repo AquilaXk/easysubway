@@ -11,6 +11,7 @@ import '../database/catalog/catalog_database.dart';
 import '../database/catalog/catalog_schema_diagnostics.dart';
 import '../database/user/user_database.dart' as user_db;
 import 'atomic_file_replace.dart';
+import 'catalog_journal_lock.dart';
 import 'data_pack_file_integrity.dart';
 import 'data_pack_manifest.dart';
 
@@ -43,7 +44,6 @@ class DataPackInstaller {
 
   int _activeTransactionId = 0;
   int _lastCommittedTransactionId = 0;
-  Future<void>? _activeMutation;
   final Set<int> _pinnedGenerations = <int>{};
   final Map<int, String> _pinnedVersions = <int, String>{};
 
@@ -63,23 +63,11 @@ class DataPackInstaller {
 
   Future<T> _synchronizedMutation<T>(
     Future<T> Function(int transactionId) action,
-  ) async {
-    while (_activeMutation != null) {
-      try {
-        await _activeMutation;
-      } catch (_) {
-        // 이전 mutation 실패가 후속 트랜잭션을 영구 차단하지 않도록 보호
-      }
-    }
-    final transactionId = ++_activeTransactionId;
-    final completer = Completer<void>();
-    _activeMutation = completer.future;
-    try {
-      return await action(transactionId);
-    } finally {
-      completer.complete();
-      _activeMutation = null;
-    }
+  ) {
+    return CatalogJournalLock.withLock(catalogDirectory, () {
+      final transactionId = ++_activeTransactionId;
+      return action(transactionId);
+    }, now: _now);
   }
 
   Future<void> cleanStalePartials() {
@@ -307,6 +295,9 @@ class DataPackInstaller {
   }
 
   Future<InstalledDataPackPointer?> readCurrentPointer() async {
+    if (!catalogDirectory.existsSync()) {
+      return null;
+    }
     await recoverInstallJournal();
     final file = File(p.join(catalogDirectory.path, 'current.json'));
     if (!file.existsSync()) {

@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../../datapack/atomic_file_replace.dart';
 import '../../datapack/bundled_data_pack_freshness.dart';
+import '../../datapack/catalog_journal_lock.dart';
 import '../../datapack/data_pack_file_integrity.dart';
 import '../../datapack/data_pack_index.dart';
 import '../../datapack/data_pack_update_state.dart';
@@ -252,20 +253,21 @@ class CatalogDatabaseOpener {
   }
 
   Future<CatalogDatabase?> _openInstalledCurrentDataPack() async {
-    await _recoverCurrentPointerJournal();
+    final catalogDirectory = Directory(
+      p.join(databaseDirectory.path, 'catalog'),
+    );
+    final pointerRaw = await _recoverAndReadCurrentPointerJson(
+      catalogDirectory,
+    );
     final overrideDatabase = await _openEmergencyOverrideDataPack();
     if (overrideDatabase != null) {
       return overrideDatabase;
     }
-
-    final pointer = File(
-      p.join(databaseDirectory.path, 'catalog', 'current.json'),
-    );
-    if (!pointer.existsSync()) {
+    if (pointerRaw == null) {
       return null;
     }
     try {
-      final decoded = jsonDecode(await pointer.readAsString());
+      final decoded = jsonDecode(pointerRaw);
       if (decoded is! Map<String, Object?>) {
         return null;
       }
@@ -366,10 +368,25 @@ class CatalogDatabaseOpener {
     return null;
   }
 
-  Future<void> _recoverCurrentPointerJournal() async {
-    final catalogDirectory = Directory(
-      p.join(databaseDirectory.path, 'catalog'),
-    );
+  Future<String?> _recoverAndReadCurrentPointerJson(
+    Directory catalogDirectory,
+  ) async {
+    if (!catalogDirectory.existsSync()) {
+      return null;
+    }
+    return CatalogJournalLock.withLock(catalogDirectory, () async {
+      await _recoverCurrentPointerJournalLocked(catalogDirectory);
+      final pointer = File(p.join(catalogDirectory.path, 'current.json'));
+      if (!pointer.existsSync()) {
+        return null;
+      }
+      return pointer.readAsString();
+    }, now: _now);
+  }
+
+  Future<void> _recoverCurrentPointerJournalLocked(
+    Directory catalogDirectory,
+  ) async {
     // pointer·설치 팩·기준선 어느 것이든 교체가 중단됐으면 먼저 정리한다(#2532).
     await restoreInterruptedReplacements(catalogDirectory);
     final journal = File(
