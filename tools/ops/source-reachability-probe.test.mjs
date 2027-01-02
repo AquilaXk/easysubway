@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import tls from "node:tls";
 
+import { createPlatformToolGuard } from "../platform/test-tool-precondition.mjs";
 import {
   FAILED_STAGES,
   PROBE_TARGETS,
@@ -192,9 +193,15 @@ test("단계를 알 수 없는 오류는 dns로 가장하지 않고 unknown 단�
   }
 });
 
-const opensslAvailable = spawnSync("openssl", ["version"]).status === 0;
+const opensslAvailable = spawnSync("openssl", ["version"], { stdio: "ignore" }).status === 0;
+const opensslGuard = createPlatformToolGuard({
+  toolName: "openssl",
+  available: opensslAvailable,
+  reason: "openssl is not installed in this environment",
+});
 
-test("TLS 대상은 핸드셰이크 시간을 따로 재고, 핸드셰이크가 멈추면 tls 단계 실패다", { skip: !opensslAvailable }, async () => {
+test("TLS 대상은 핸드셰이크 시간을 따로 재고, 핸드셰이크가 멈추면 tls 단계 실패다", opensslGuard.testOptions, async () => {
+  opensslGuard.assertAvailable();
   const directory = mkdtempSync(path.join(tmpdir(), "probe-tls-"));
   let silent;
   try {
