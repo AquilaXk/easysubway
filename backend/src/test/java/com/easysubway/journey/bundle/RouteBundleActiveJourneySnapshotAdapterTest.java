@@ -191,6 +191,49 @@ class RouteBundleActiveJourneySnapshotAdapterTest {
 	}
 
 	@Test
+	void enforcesSoftStaleAndStepFreeBoundaryReceiptsInAdapter() {
+		var clock = new Clock() {
+			private Instant current = NOW;
+			@Override public ZoneId getZone() { return ZoneOffset.UTC; }
+			@Override public Clock withZone(ZoneId zone) { return this; }
+			@Override public Instant instant() { return current; }
+		};
+		var registry = activeRegistry(clock, new TestRuntime(MANIFEST_SHA, 1));
+		var adapter = new RouteBundleActiveJourneySnapshotAdapter(registry);
+
+		// Move clock into SOFT_STALE window (FRESH_UNTIL + 60s)
+		clock.current = FRESH_UNTIL.plusSeconds(60);
+		var softStaleRef = FRESH_UNTIL.plusSeconds(120);
+		var softSnap = requireActive(adapter, softStaleRef);
+		assertThat(softSnap.fresh()).isFalse();
+		assertThat(softSnap.softStale()).isTrue();
+		assertThat(softSnap.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.observed(0, 1));
+
+		// Soft-stale bundle but freshnessReference before activeFrom -> not softStale, unobservable
+		var beforeActiveSnap = requireActive(adapter, ACTIVE_FROM.minusSeconds(1));
+		assertThat(beforeActiveSnap.fresh()).isFalse();
+		assertThat(beforeActiveSnap.softStale()).isFalse();
+		assertThat(beforeActiveSnap.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.unobservable());
+
+		// Soft-stale bundle but freshnessReference at graceUntil -> not softStale, unobservable
+		var pastGraceSnap = requireActive(adapter, FRESH_UNTIL.plus(RouteBundleServingPolicy.DEFAULT_GENERAL_GRACE_WINDOW));
+		assertThat(pastGraceSnap.fresh()).isFalse();
+		assertThat(pastGraceSnap.softStale()).isFalse();
+		assertThat(pastGraceSnap.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.unobservable());
+
+		// Fresh bundle with REQUIRE_STEP_FREE request and freshnessReference at FRESH_UNTIL -> unobservable
+		clock.current = NOW;
+		var stepFreeReq = new JourneyRequest(
+			REQUEST_ID, "origin", "destination", new JourneyRequest.Departure.Now(),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE, 1, 1, () -> false);
+		var stepFreeStaleRef = adapter.requireActive(stepFreeReq, FRESH_UNTIL, new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(stepFreeStaleRef.fresh()).isFalse();
+		assertThat(stepFreeStaleRef.softStale()).isFalse();
+		assertThat(stepFreeStaleRef.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.unobservable());
+	}
+
+	@Test
 	void failsClosedWhenNoActiveSnapshotExists() {
 		var adapter = new RouteBundleActiveJourneySnapshotAdapter(
 			new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC)));

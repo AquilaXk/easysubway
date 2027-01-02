@@ -2,6 +2,10 @@ package com.easysubway.journey.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.easysubway.journey.bundle.LoadScenarioBundles;
+import com.easysubway.journey.bundle.RouteBundleActivationException;
+import com.easysubway.journey.bundle.RouteBundleActivationRegistry;
+import com.easysubway.journey.bundle.RouteBundleRuntimeView;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -934,5 +938,142 @@ class JourneyProfileApplicationServiceTest {
 		assertThat(((JourneyProfileExecutionResult.Failure) expiringDuringPlan.execute(
 			realtimeRequired(query(departBetween)), policy)).reason())
 			.isEqualTo(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE);
+	}
+
+	@Test
+	void enforcesProfileSoftStaleStepFreeAndActivationExceptionGuards() {
+		var policy = policy();
+		var departBetween = new JourneyRaptorQuery.DepartBetween(NOW, NOW.plusSeconds(600));
+		var graceUntil = NOW.plusSeconds(3_600);
+		var freshUntilPast = NOW.minusSeconds(60);
+
+		// JourneyProfileExecutionResult.Success defaults null dataFreshness to fresh(validUntil)
+		var plan = new JourneyProfileRaptorPort.DepartureWindowPlan(departBetween, List.of(
+			new JourneyProfileRaptorPort.DeparturePoint(LocalDate.of(2026, 9, 1), NOW,
+				List.of(itinerary(NOW.plusSeconds(600))), new JourneyRaptorPort.ScanMetrics(1, 1, 1))));
+		var defaultedSuccess = new JourneyProfileExecutionResult.Success(
+			NOW, graceUntil,
+			new JourneyProfileExecutionResult.SourceIdentity("bundle-1", SHA, "t-1", "a-1", 1, null),
+			policy.identity(), plan, snapshot(query(departBetween)), null);
+		assertThat(defaultedSuccess.dataFreshness()).isEqualTo(DataFreshnessMetadata.fresh(graceUntil));
+
+		// RouteBundleActivationException: BUNDLE_STALE -> ACTIVE_SNAPSHOT_STALE, BUNDLE_UNAVAILABLE -> ACTIVE_SNAPSHOT_UNAVAILABLE, cancelled -> CANCELLED
+		var bundleStaleException = captureBundleStaleException();
+		var bundleUnavailableException = captureBundleUnavailableException();
+		var staleService = new JourneyProfileApplicationService(
+			(q, ref, m) -> { throw bundleStaleException; },
+			raptor((q, s, rt, l) -> { throw new AssertionError(); }),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(((JourneyProfileExecutionResult.Failure) staleService.execute(query(departBetween), policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
+
+		var unavailableService = new JourneyProfileApplicationService(
+			(q, ref, m) -> { throw bundleUnavailableException; },
+			raptor((q, s, rt, l) -> { throw new AssertionError(); }),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(((JourneyProfileExecutionResult.Failure) unavailableService.execute(query(departBetween), policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_UNAVAILABLE);
+
+		var cancelled = new AtomicBoolean(false);
+		var cancelQuery = new JourneyRaptorQuery(REQUEST_ID, "origin", "destination", departBetween,
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 1, 1, cancelled::get);
+		var cancelService = new JourneyProfileApplicationService(
+			(q, ref, m) -> {
+				cancelled.set(true);
+				throw bundleStaleException;
+			},
+			raptor((q, s, rt, l) -> { throw new AssertionError(); }),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(((JourneyProfileExecutionResult.Failure) cancelService.execute(cancelQuery, policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.CANCELLED);
+
+		// Soft-stale snapshot: allowed for NONE, rejected for REQUIRE_STEP_FREE, rejected when graceUntil <= freshnessReference
+		var runtime = snapshot(NOW.plusSeconds(1_800)).runtimeView();
+		var softStaleSnap = new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			SHA + ":1", "bundle-1", SHA, "t-1", "a-1", 1, runtime, freshUntilPast, false,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 1),
+			ActiveJourneySnapshotPort.SnapshotMeasurementReceipt.unobservable(),
+			DataFreshnessMetadata.softStale(freshUntilPast, graceUntil, 60L));
+		var softService = new JourneyProfileApplicationService(
+			(q, ref, m) -> softStaleSnap,
+			raptor((q, s, rt, l) -> planned(q, plan)),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		var softOk = softService.execute(query(departBetween), policy);
+		assertThat(softOk).isInstanceOf(JourneyProfileExecutionResult.Success.class);
+		assertThat(((JourneyProfileExecutionResult.Success) softOk).validUntil()).isEqualTo(graceUntil);
+
+		var stepFreeQuery = new JourneyRaptorQuery(REQUEST_ID, "origin", "destination", departBetween,
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE, 1, 1, () -> false);
+		assertThat(((JourneyProfileExecutionResult.Failure) softService.execute(stepFreeQuery, policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
+
+		// REQUIRE_STEP_FREE with fresh snapshot whose validUntil <= freshnessReference vs fresh validUntil > freshnessReference
+		var stepFreeExpiredService = new JourneyProfileApplicationService(
+			(q, ref, m) -> snapshot(NOW.plusSeconds(300)),
+			raptor((q, s, rt, l) -> planned(q, plan)),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(((JourneyProfileExecutionResult.Failure) stepFreeExpiredService.execute(stepFreeQuery, policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
+
+		var stepFreeFreshService = new JourneyProfileApplicationService(
+			(q, ref, m) -> snapshot(graceUntil),
+			raptor((q, s, rt, l) -> planned(q, plan)),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(stepFreeFreshService.execute(stepFreeQuery, policy))
+			.isInstanceOf(JourneyProfileExecutionResult.Success.class);
+
+		// Soft-stale whose graceUntil <= freshnessReference is rejected
+		var softExpiredSnap = new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			SHA + ":1", "bundle-1", SHA, "t-1", "a-1", 1, runtime, freshUntilPast, false,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 1),
+			ActiveJourneySnapshotPort.SnapshotMeasurementReceipt.unobservable(),
+			DataFreshnessMetadata.softStale(freshUntilPast, NOW.plusSeconds(300), 60L));
+		var softExpiredService = new JourneyProfileApplicationService(
+			(q, ref, m) -> softExpiredSnap,
+			raptor((q, s, rt, l) -> { throw new AssertionError(); }),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(((JourneyProfileExecutionResult.Failure) softExpiredService.execute(query(departBetween), policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
+
+		// Neither fresh nor soft-stale snapshot (fresh=false with non-soft-stale metadata) -> ACTIVE_SNAPSHOT_STALE
+		var hardStaleSnap = new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			SHA + ":1", "bundle-1", SHA, "t-1", "a-1", 1, runtime, graceUntil, false,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0),
+			ActiveJourneySnapshotPort.SnapshotMeasurementReceipt.unobservable(),
+			DataFreshnessMetadata.fresh(graceUntil));
+		var hardStaleService = new JourneyProfileApplicationService(
+			(q, ref, m) -> hardStaleSnap,
+			raptor((q, s, rt, l) -> { throw new AssertionError(); }),
+			Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThat(((JourneyProfileExecutionResult.Failure) hardStaleService.execute(query(departBetween), policy)).reason())
+			.isEqualTo(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
+	}
+
+	private static RouteBundleActivationException captureBundleUnavailableException() {
+		var registry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
+		try {
+			registry.activeSnapshot();
+			throw new AssertionError("expected BUNDLE_UNAVAILABLE");
+		} catch (RouteBundleActivationException exception) {
+			return exception;
+		}
+	}
+
+	private static RouteBundleActivationException captureBundleStaleException() {
+		var registry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
+		var expiredCandidate = LoadScenarioBundles.candidate(
+			"a", new RouteBundleRuntimeView() { },
+			NOW.minusSeconds(7_200), NOW.minusSeconds(60), NOW.minusSeconds(1));
+		try {
+			registry.stage(expiredCandidate, 0);
+			throw new AssertionError("expected BUNDLE_STALE");
+		} catch (RouteBundleActivationException exception) {
+			return exception;
+		}
 	}
 }

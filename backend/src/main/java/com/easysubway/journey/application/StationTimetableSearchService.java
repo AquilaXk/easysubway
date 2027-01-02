@@ -506,9 +506,7 @@ public final class StationTimetableSearchService {
 
 		public SearchResult(String stationId, String lineId, Selector selector, DayType resolvedDayType,
 			List<DirectionGroup> directionGroups, SourceIdentity sourceIdentity) {
-			this(stationId, lineId, selector, resolvedDayType, directionGroups, sourceIdentity,
-				sourceIdentity != null && sourceIdentity.freshUntil() != null
-					? DataFreshnessMetadata.fresh(sourceIdentity.freshUntil()) : null);
+			this(stationId, lineId, selector, resolvedDayType, directionGroups, sourceIdentity, null);
 		}
 	}
 	/** 다음 정차역 하나로 묶은 출발. {@code directionName}은 원천 방면 이름이 있을 때만 있고, 없으면 null이다. */
