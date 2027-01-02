@@ -20,6 +20,12 @@ class DataPackUpdateStateRepository {
   static const _acceptedSequencePrefix = 'datapack_manifest_accepted_sequence_';
   static const _acceptedHashPrefix = 'datapack_manifest_accepted_hash_';
   static const _acceptedAtPrefix = 'datapack_manifest_accepted_at_ms_';
+  static const _acceptedRolloutInvariantHashPrefix =
+      'datapack_manifest_accepted_rollout_invariant_hash_';
+  static const _acceptedRolloutPercentagePrefix =
+      'datapack_manifest_accepted_rollout_percentage_';
+  static const _acceptedRolloutSeedPrefix =
+      'datapack_manifest_accepted_rollout_seed_';
   static const _rolloutSaltKey = 'datapack_rollout_salt';
   static const _policyStateKey = 'datapack_update_policy_state';
 
@@ -126,7 +132,12 @@ class DataPackUpdateStateRepository {
     if (sequence < accepted.releaseSequence) {
       throw const DataPackManifestReplayException('앱 이동 정보가 오래된 버전입니다.');
     }
-    if (sequence == accepted.releaseSequence && hash != accepted.manifestHash) {
+    if (sequence == accepted.releaseSequence &&
+        hash != accepted.manifestHash &&
+        !_isValidSameSequenceRolloutProgression(
+          accepted: accepted,
+          candidate: manifest,
+        )) {
       throw const DataPackManifestReplayException('앱 이동 정보가 서로 맞지 않습니다.');
     }
   }
@@ -136,11 +147,14 @@ class DataPackUpdateStateRepository {
   ) async {
     final rows = await userDatabase
         .customSelect(
-          'SELECT key, value FROM data_pack_update_state WHERE key IN (?, ?, ?)',
+          'SELECT key, value FROM data_pack_update_state WHERE key IN (?, ?, ?, ?, ?, ?)',
           variables: [
             Variable<String>(_acceptedSequenceKey(channel)),
             Variable<String>(_acceptedHashKey(channel)),
             Variable<String>(_acceptedAtKey(channel)),
+            Variable<String>(_acceptedRolloutInvariantHashKey(channel)),
+            Variable<String>(_acceptedRolloutPercentageKey(channel)),
+            Variable<String>(_acceptedRolloutSeedKey(channel)),
           ],
           readsFrom: {userDatabase.dataPackUpdateState},
         )
@@ -159,6 +173,11 @@ class DataPackUpdateStateRepository {
         acceptedAtMs == null) {
       return null;
     }
+    final rawInvariantHash = values[_acceptedRolloutInvariantHashKey(channel)];
+    final parsedPct = int.tryParse(
+      values[_acceptedRolloutPercentageKey(channel)] ?? '',
+    );
+    final rawSeed = values[_acceptedRolloutSeedKey(channel)];
     return DataPackAcceptedManifestState(
       channel: channel,
       releaseSequence: sequence,
@@ -167,6 +186,14 @@ class DataPackUpdateStateRepository {
         acceptedAtMs,
         isUtc: true,
       ),
+      rolloutInvariantHash:
+          rawInvariantHash == null || rawInvariantHash.isEmpty
+          ? null
+          : rawInvariantHash,
+      rolloutPercentage: parsedPct != null && parsedPct >= 0 && parsedPct <= 100
+          ? parsedPct
+          : null,
+      rolloutSeed: rawSeed == null || rawSeed.isEmpty ? null : rawSeed,
     );
   }
 
@@ -188,6 +215,9 @@ class DataPackUpdateStateRepository {
     await ensureManifestCanBeAccepted(manifest);
     final channel = manifest.channel!;
     final acceptedAt = _now().toUtc();
+    final rolloutInvariantHash = manifest.rolloutInvariantHash;
+    final rolloutPercentage = manifest.rollout?.percentage ?? 100;
+    final rolloutSeed = manifest.rollout?.seed;
     await userDatabase.transaction(() async {
       await _put(
         _acceptedSequenceKey(channel),
@@ -200,6 +230,31 @@ class DataPackUpdateStateRepository {
         acceptedAt.millisecondsSinceEpoch.toString(),
         acceptedAt,
       );
+      if (rolloutInvariantHash != null && rolloutInvariantHash.isNotEmpty) {
+        await _put(
+          _acceptedRolloutInvariantHashKey(channel),
+          rolloutInvariantHash,
+          acceptedAt,
+        );
+      } else {
+        await userDatabase.customStatement(
+          'DELETE FROM data_pack_update_state WHERE key = ?',
+          [_acceptedRolloutInvariantHashKey(channel)],
+        );
+      }
+      await _put(
+        _acceptedRolloutPercentageKey(channel),
+        rolloutPercentage.toString(),
+        acceptedAt,
+      );
+      if (rolloutSeed != null && rolloutSeed.isNotEmpty) {
+        await _put(_acceptedRolloutSeedKey(channel), rolloutSeed, acceptedAt);
+      } else {
+        await userDatabase.customStatement(
+          'DELETE FROM data_pack_update_state WHERE key = ?',
+          [_acceptedRolloutSeedKey(channel)],
+        );
+      }
     });
   }
 
@@ -293,6 +348,45 @@ String _acceptedHashKey(String channel) =>
 String _acceptedAtKey(String channel) =>
     '${DataPackUpdateStateRepository._acceptedAtPrefix}$channel';
 
+String _acceptedRolloutInvariantHashKey(String channel) =>
+    '${DataPackUpdateStateRepository._acceptedRolloutInvariantHashPrefix}$channel';
+
+String _acceptedRolloutPercentageKey(String channel) =>
+    '${DataPackUpdateStateRepository._acceptedRolloutPercentagePrefix}$channel';
+
+String _acceptedRolloutSeedKey(String channel) =>
+    '${DataPackUpdateStateRepository._acceptedRolloutSeedPrefix}$channel';
+
+bool _isValidSameSequenceRolloutProgression({
+  required DataPackAcceptedManifestState accepted,
+  required DataPackManifest candidate,
+}) {
+  final acceptedInvariant = accepted.rolloutInvariantHash;
+  final candidateInvariant = candidate.rolloutInvariantHash;
+  if (acceptedInvariant == null ||
+      candidateInvariant == null ||
+      acceptedInvariant != candidateInvariant) {
+    return false;
+  }
+  final previousPercentage = accepted.rolloutPercentage;
+  if (previousPercentage == null) {
+    return false;
+  }
+  final nextPercentage = candidate.rollout?.percentage ?? 100;
+  if (nextPercentage <= previousPercentage) {
+    return false;
+  }
+  final previousSeed = accepted.rolloutSeed;
+  final nextSeed = candidate.rollout?.seed;
+  if (previousSeed != null &&
+      previousSeed.isNotEmpty &&
+      nextSeed != null &&
+      nextSeed != previousSeed) {
+    return false;
+  }
+  return true;
+}
+
 class DataPackManifestCache {
   const DataPackManifestCache({
     required this.checkedAt,
@@ -313,12 +407,18 @@ class DataPackAcceptedManifestState {
     required this.releaseSequence,
     required this.manifestHash,
     required this.acceptedAt,
+    this.rolloutInvariantHash,
+    this.rolloutPercentage,
+    this.rolloutSeed,
   });
 
   final String channel;
   final int releaseSequence;
   final String manifestHash;
   final DateTime acceptedAt;
+  final String? rolloutInvariantHash;
+  final int? rolloutPercentage;
+  final String? rolloutSeed;
 }
 
 class DataPackUpdatePolicyState {

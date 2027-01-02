@@ -34,6 +34,7 @@ class DataPackManifest {
     this.keyId,
     this.signature,
     this.manifestHash,
+    this.rolloutInvariantHash,
     this.rollout,
     this.deltas = const <DataPackDeltaEntry>[],
   });
@@ -65,6 +66,9 @@ class DataPackManifest {
     );
     final signedCanonicalManifest = manifestVersion == 2
         ? canonicalDataPackJson(_withoutSignature(json))
+        : null;
+    final rolloutInvariantCanonical = manifestVersion == 2
+        ? canonicalDataPackJson(_withoutSignatureAndRollout(json))
         : null;
     if (manifestVersion == 2) {
       _validateV2EnvelopeSignature(
@@ -109,6 +113,9 @@ class DataPackManifest {
       manifestHash: manifestVersion == 2
           ? sha256.convert(utf8.encode(signedCanonicalManifest!)).toString()
           : null,
+      rolloutInvariantHash: manifestVersion == 2
+          ? sha256.convert(utf8.encode(rolloutInvariantCanonical!)).toString()
+          : null,
       rollout: manifestVersion == 2 ? _parseRollout(json['rollout']) : null,
       deltas: _parseDeltas(json['deltas']),
     );
@@ -126,6 +133,7 @@ class DataPackManifest {
   final String? keyId;
   final DataPackSignature? signature;
   final String? manifestHash;
+  final String? rolloutInvariantHash;
   final RolloutManifest? rollout;
   final List<DataPackDeltaEntry> deltas;
 
@@ -656,6 +664,14 @@ Map<String, Object?> _withoutSignature(Map<String, Object?> json) {
   return {
     for (final entry in json.entries)
       if (entry.key != 'signature') entry.key: entry.value,
+  };
+}
+
+Map<String, Object?> _withoutSignatureAndRollout(Map<String, Object?> json) {
+  return {
+    for (final entry in json.entries)
+      if (entry.key != 'signature' && entry.key != 'rollout')
+        entry.key: entry.value,
   };
 }
 
