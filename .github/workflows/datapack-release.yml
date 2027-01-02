@@ -465,6 +465,10 @@ jobs:
           done
           node --input-type=module -e 'import { HOME_MINIO_BUCKET, isAllowedHomeMinioEndpoint } from "./tools/datapack/lib/home-minio-endpoint.mjs"; const endpoint = process.env.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT; if (!isAllowedHomeMinioEndpoint(endpoint) || endpoint !== process.env.HOME_MINIO_RELAY_ENDPOINT) throw new Error("candidate-create requires the home MinIO relay endpoint"); if (process.env.EASYSUBWAY_DATAPACK_BUCKET !== HOME_MINIO_BUCKET) throw new Error("candidate-create requires the home datapack bucket");'
 
+      - name: Data Pack Release / Hydrate datapack sources from CAS
+        if: ${{ (steps.release-mode.outputs.mode == 'production-publish' || steps.release-mode.outputs.mode == 'candidate-create' || steps.release-mode.outputs.mode == 'rollback' || steps.release-mode.outputs.mode == 'rollout-update') && github.ref == 'refs/heads/main' }}
+        uses: ./.github/actions/source-cas-hydrate
+
       - name: Data Pack Release / Validate remote object storage publish env
         id: remote-publish-env
         if: ${{ steps.release-mode.outputs.mode != 'release-candidate' && steps.release-mode.outputs.mode != 'candidate-create' }}

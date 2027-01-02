@@ -118,6 +118,9 @@ jobs:
           known-hosts: ${{ secrets.HOME_KNOWN_HOSTS }}
           access-key: ${{ secrets.HOME_MINIO_ACCESS_KEY }}
           secret-key: ${{ secrets.HOME_MINIO_SECRET_KEY }}
+      - name: Hydrate datapack sources from CAS
+        if: ${{ steps.decision.outputs.state == 'RUN' }}
+        uses: ./.github/actions/source-cas-hydrate
       - name: Reverify due P7D sources
         id: reverify
         if: ${{ steps.decision.outputs.state == 'RUN' }}

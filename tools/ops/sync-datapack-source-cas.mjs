@@ -5,6 +5,7 @@
 // - `--upload [--secondary-upload]`: 중복 제거된 정규 페이로드를 홈서버 MinIO CAS(및 선택적 2차 백업 저장소)로 업로드하고 SHA-256 읽기 재검증 뒤 매니페스트를 출력한다.
 // - `--verify [--verify-secondary] --manifest <path>`: 매니페스트의 모든 CAS 객체를 내려받아 크기·Zstd·SHA-256을 100% 재검증한다.
 // - `--restore-rehearsal [--verify-secondary] --manifest <path> --restore-dir <dir>`: 매니페스트의 모든 canonicalPath + aliasPaths를 클린 디렉터리에 복원하고 파일 수·SHA-256 100% 일치를 검증한다.
+// - `--hydrate [--verify-secondary] --manifest <path> [--sources-dir <dir>]`: 작업 트리 내 기존 파일은 SHA-256 검증(불일치 시 Fail-Closed)하고 누락 파일만 CAS에서 복원·재검증한다.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
@@ -23,6 +24,7 @@ import {
   SOURCE_CAS_COMPRESSIONS,
   SOURCE_CAS_ERROR_CODES,
   SourceCasError,
+  hydrateSourceCasManifest,
   putSourceCasObject,
   requireCasSha256,
   secondarySourceCasClientFromEnv,
@@ -94,6 +96,7 @@ export function parseSyncCliArgs(argv) {
         verify: { type: "boolean", default: false },
         "verify-secondary": { type: "boolean", default: false },
         "restore-rehearsal": { type: "boolean", default: false },
+        hydrate: { type: "boolean", default: false },
         "sources-dir": { type: "string" },
         manifest: { type: "string" },
         "restore-dir": { type: "string" },
@@ -127,6 +130,7 @@ export function parseSyncCliArgs(argv) {
   if (values.upload) primaryModes.push("upload");
   if (values.verify) primaryModes.push("verify");
   if (values["restore-rehearsal"]) primaryModes.push("restore-rehearsal");
+  if (values.hydrate) primaryModes.push("hydrate");
 
   let mode;
   if (primaryModes.length === 0 && verifySecondary) {
@@ -136,7 +140,7 @@ export function parseSyncCliArgs(argv) {
   } else {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
-      "exactly one mode flag is required: --audit-duplicates, --dry-run, --upload, --verify, --verify-secondary, or --restore-rehearsal",
+      "exactly one mode flag is required: --audit-duplicates, --dry-run, --upload, --verify, --verify-secondary, --restore-rehearsal, or --hydrate",
     );
   }
 
@@ -146,15 +150,15 @@ export function parseSyncCliArgs(argv) {
       "--secondary-upload can only be used together with --upload",
     );
   }
-  if (verifySecondary && !["verify", "verify-secondary", "restore-rehearsal"].includes(mode)) {
+  if (verifySecondary && !["verify", "verify-secondary", "restore-rehearsal", "hydrate"].includes(mode)) {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
-      "--verify-secondary can only be used alone or with --verify / --restore-rehearsal",
+      "--verify-secondary can only be used alone or with --verify / --restore-rehearsal / --hydrate",
     );
   }
 
-  const isVerifyOrRestore = ["verify", "verify-secondary", "restore-rehearsal"].includes(mode);
-  if (isVerifyOrRestore && !values.manifest) {
+  const isManifestMode = ["verify", "verify-secondary", "restore-rehearsal", "hydrate"].includes(mode);
+  if (isManifestMode && !values.manifest) {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
       `--manifest <path> is required for --${mode}`,
@@ -166,10 +170,16 @@ export function parseSyncCliArgs(argv) {
       "--restore-dir <dir> is required for --restore-rehearsal",
     );
   }
-  if (!isVerifyOrRestore && (values.manifest !== undefined || values["restore-dir"] !== undefined)) {
+  if (mode !== "restore-rehearsal" && values["restore-dir"] !== undefined) {
     throw new SyncSourceCasError(
       SYNC_CAS_ERROR_CODES.INVALID_ARGS,
-      "--manifest and --restore-dir are only valid with --verify, --verify-secondary, or --restore-rehearsal",
+      "--restore-dir is only valid with --restore-rehearsal",
+    );
+  }
+  if (!isManifestMode && values.manifest !== undefined) {
+    throw new SyncSourceCasError(
+      SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+      "--manifest is only valid with --verify, --verify-secondary, --restore-rehearsal, or --hydrate",
     );
   }
 
@@ -537,9 +547,66 @@ export async function runSyncDatapackSourceCas({
   secondaryClient = null,
   env = process.env,
 } = {}) {
-  const validModes = ["audit-duplicates", "dry-run", "upload", "verify", "verify-secondary", "restore-rehearsal"];
+  const validModes = ["audit-duplicates", "dry-run", "upload", "verify", "verify-secondary", "restore-rehearsal", "hydrate"];
   if (!validModes.includes(mode)) {
     throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, `invalid mode: ${String(mode)}`);
+  }
+
+  if (mode === "hydrate") {
+    if (!manifestPath) {
+      throw new SyncSourceCasError(SYNC_CAS_ERROR_CODES.INVALID_ARGS, "manifestPath is required for hydrate");
+    }
+    const resolvedManifestPath = assertCleanPathInput(manifestPath, "manifestPath");
+    const loadedManifest = await loadSyncManifestFile(resolvedManifestPath);
+    const useSecondary = Boolean(verifySecondary);
+    const targetClient = useSecondary ? secondaryClient : client;
+    const targetEnvPrefix = useSecondary ? SECONDARY_CAS_ENV_PREFIX : null;
+    const resolvedSourcesDir = assertCleanPathInput(sourcesDir, "sourcesDir");
+
+    const hydrated = await hydrateSourceCasManifest({
+      manifest: loadedManifest,
+      targetDir: resolvedSourcesDir,
+      client: targetClient,
+      env,
+      envPrefix: targetEnvPrefix,
+      maxFiles,
+      maxDepth,
+      maxPayloadBytes: maxFileBytes,
+      maxStoredBytes,
+      maxTotalRestoreBytes,
+    });
+
+    const report = {
+      schemaVersion: 1,
+      artifactKind: "datapack-source-cas-hydrate-report",
+      mode,
+      target: useSecondary ? "secondary" : "primary",
+      manifestPath: isPathInside(REPO_ROOT, resolvedManifestPath)
+        ? toPosixRelative(REPO_ROOT, resolvedManifestPath)
+        : resolvedManifestPath,
+      sourcesDir: isPathInside(REPO_ROOT, hydrated.targetDir)
+        ? toPosixRelative(REPO_ROOT, hydrated.targetDir) || "."
+        : hydrated.targetDir,
+      summary: {
+        totalObjects: hydrated.totalObjects,
+        expectedFiles: hydrated.expectedFiles,
+        verifiedExistingFiles: hydrated.verifiedExistingFiles,
+        hydratedObjects: hydrated.hydratedObjects,
+        hydratedFiles: hydrated.hydratedFiles,
+        totalPayloadBytes: hydrated.totalPayloadBytes,
+        totalHydratedStoredBytes: hydrated.totalHydratedStoredBytes,
+        allSha256Matched: hydrated.allSha256Matched,
+      },
+    };
+
+    if (manifestOut) {
+      await writeManifestAtomically(
+        assertCleanPathInput(manifestOut, "manifestOut"),
+        [DEFAULT_SOURCES_DIR, resolvedSourcesDir],
+        report,
+      );
+    }
+    return report;
   }
 
   if (["verify", "verify-secondary", "restore-rehearsal"].includes(mode)) {

@@ -13,6 +13,7 @@ import {
   assertSafeRelativeCasPath,
   buildSourceCasManifestPointer,
   getSourceCasObject,
+  hydrateSourceCasManifest,
   objectStorageClientFromEnv,
   putSourceCasObject,
   secondarySourceCasClientFromEnv,
@@ -297,6 +298,86 @@ test("verifyAndRestoreSourceCasManifest restores canonicalPath + aliasPaths with
     await assert.rejects(
       () => verifyAndRestoreSourceCasManifest({ manifest, client, restoreDir: path.join(dir, "r4") }),
       (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("hydrateSourceCasManifest verifies existing files offline, hydrates only missing files, and fails closed on mismatch/symlink", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "source-cas-hydrate-"));
+  try {
+    const client = createMemoryStorageClient();
+    const payloadA = Buffer.from(JSON.stringify({ sourceId: "alpha", rows: [1, 2] }));
+    const payloadB = Buffer.from(JSON.stringify({ sourceId: "beta", rows: [3, 4] }));
+    const descA = await putSourceCasObject({ client, payloadBytes: payloadA, compression: "zst" });
+    const descB = await putSourceCasObject({ client, payloadBytes: payloadB, compression: "zst" });
+
+    const manifest = {
+      schemaVersion: 1,
+      artifactKind: "datapack-source-cas-sync-manifest",
+      mode: "upload",
+      compression: "zst",
+      summary: { scannedFiles: 3, uniquePayloads: 2 },
+      objects: [
+        {
+          payloadSha256: descA.payloadSha256,
+          casObjectKey: descA.objectKey,
+          compression: "zst",
+          payloadByteLength: descA.payloadByteLength,
+          canonicalPath: "a-canonical.json",
+          aliasPaths: ["nested/a-alias.json"],
+        },
+        {
+          payloadSha256: descB.payloadSha256,
+          casObjectKey: descB.objectKey,
+          compression: "zst",
+          payloadByteLength: descB.payloadByteLength,
+          canonicalPath: "b-only.json",
+          aliasPaths: [],
+        },
+      ],
+    };
+
+    // 1. Clean targetDir hydrates all 3 files from CAS
+    const targetDir = path.join(dir, "hydrated");
+    const full = await hydrateSourceCasManifest({ manifest, targetDir, client });
+    assert.equal(full.verifiedExistingFiles, 0);
+    assert.equal(full.hydratedObjects, 2);
+    assert.equal(full.hydratedFiles, 3);
+    assert.equal(full.allSha256Matched, true);
+    assert.equal(readFileSync(path.join(targetDir, "a-canonical.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(targetDir, "nested/a-alias.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(targetDir, "b-only.json")).equals(payloadB), true);
+
+    // 2. When all files already exist with matching SHA-256, hydration succeeds with zero network/client access
+    const offline = await hydrateSourceCasManifest({ manifest, targetDir, env: {} });
+    assert.equal(offline.verifiedExistingFiles, 3);
+    assert.equal(offline.hydratedObjects, 0);
+    assert.equal(offline.hydratedFiles, 0);
+    assert.equal(offline.allSha256Matched, true);
+
+    // 3. Partial hydration restores only the missing file and verifies existing files
+    rmSync(path.join(targetDir, "b-only.json"));
+    const partial = await hydrateSourceCasManifest({ manifest, targetDir, client });
+    assert.equal(partial.verifiedExistingFiles, 2);
+    assert.equal(partial.hydratedObjects, 1);
+    assert.equal(partial.hydratedFiles, 1);
+    assert.equal(readFileSync(path.join(targetDir, "b-only.json")).equals(payloadB), true);
+
+    // 4. Existing tampered file fails closed without clobbering
+    writeFileSync(path.join(targetDir, "a-canonical.json"), '{"tampered":true}', "utf8");
+    await assert.rejects(
+      () => hydrateSourceCasManifest({ manifest, targetDir, client }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.RESTORE_VERIFY_FAILED,
+    );
+
+    // 5. Missing file without credentials fails closed
+    rmSync(path.join(targetDir, "b-only.json"));
+    writeFileSync(path.join(targetDir, "a-canonical.json"), payloadA);
+    await assert.rejects(
+      () => hydrateSourceCasManifest({ manifest, targetDir, env: {} }),
+      (error) => error instanceof SourceCasError && error.code === SOURCE_CAS_ERROR_CODES.NOT_CONFIGURED,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

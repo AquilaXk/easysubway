@@ -649,24 +649,10 @@ async function verifyRestoredTreeOnDisk(restoreDir, expectedFiles, { maxFiles, m
   return totalRestoredBytes;
 }
 
-/**
- * CAS 동기화 매니페스트의 모든 객체를 getSourceCasObject로 내려받아 Fail-Closed로 검증하고,
- * restoreDir가 주어지면 모든 canonicalPath + aliasPaths를 클린 디렉터리에 복원한 뒤
- * 100% 파일 수·SHA-256 일치를 독립 재검증한다.
- */
-export async function verifyAndRestoreSourceCasManifest({
+function validateSourceCasManifestEntries(
   manifest,
-  client = null,
-  env = process.env,
-  envPrefix = null,
-  restoreDir = null,
-  maxFiles = 10_000,
-  maxDepth = 8,
-  maxPayloadBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES,
-  maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
-  maxTotalRestoreBytes = DEFAULT_MAX_RESTORE_TOTAL_BYTES,
-  forbiddenRestoreRoots = [],
-} = {}) {
+  { maxFiles, maxDepth, maxPayloadBytes, maxTotalRestoreBytes },
+) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     throw new SourceCasError(SOURCE_CAS_ERROR_CODES.INVALID_INPUT, "manifest must be a JSON object");
   }
@@ -686,7 +672,6 @@ export async function verifyAndRestoreSourceCasManifest({
   const maxFilesLimit = requirePositiveInt(maxFiles, "maxFiles");
   const maxDepthLimit = requirePositiveInt(maxDepth, "maxDepth");
   const maxPayloadLimit = requirePositiveInt(maxPayloadBytes, "maxPayloadBytes");
-  const maxStoredLimit = requirePositiveInt(maxStoredBytes, "maxStoredBytes");
   const maxTotalBytesLimit = requirePositiveInt(maxTotalRestoreBytes, "maxTotalRestoreBytes");
 
   const defaultCompression = manifest.compression ?? "zst";
@@ -785,6 +770,48 @@ export async function verifyAndRestoreSourceCasManifest({
     }
   }
 
+  return {
+    maxFilesLimit,
+    maxDepthLimit,
+    maxPayloadLimit,
+    expectedFiles,
+    validatedEntries,
+    expectedTotalRestoredBytes,
+  };
+}
+
+/**
+ * CAS 동기화 매니페스트의 모든 객체를 getSourceCasObject로 내려받아 Fail-Closed로 검증하고,
+ * restoreDir가 주어지면 모든 canonicalPath + aliasPaths를 클린 디렉터리에 복원한 뒤
+ * 100% 파일 수·SHA-256 일치를 독립 재검증한다.
+ */
+export async function verifyAndRestoreSourceCasManifest({
+  manifest,
+  client = null,
+  env = process.env,
+  envPrefix = null,
+  restoreDir = null,
+  maxFiles = 10_000,
+  maxDepth = 8,
+  maxPayloadBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES,
+  maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
+  maxTotalRestoreBytes = DEFAULT_MAX_RESTORE_TOTAL_BYTES,
+  forbiddenRestoreRoots = [],
+} = {}) {
+  const {
+    maxFilesLimit,
+    maxDepthLimit,
+    maxPayloadLimit,
+    expectedFiles,
+    validatedEntries,
+  } = validateSourceCasManifestEntries(manifest, {
+    maxFiles,
+    maxDepth,
+    maxPayloadBytes,
+    maxTotalRestoreBytes,
+  });
+  const maxStoredLimit = requirePositiveInt(maxStoredBytes, "maxStoredBytes");
+
   const storage = resolveCasClient(client, env, envPrefix);
   const resolvedRestoreDir = restoreDir !== null && restoreDir !== undefined
     ? await prepareCleanRestoreDir(restoreDir, forbiddenRestoreRoots)
@@ -854,5 +881,185 @@ export async function verifyAndRestoreSourceCasManifest({
     restoreDir: resolvedRestoreDir,
     allSha256Matched: true,
     objects: verifiedEntries,
+  });
+}
+
+async function prepareHydrationTargetDir(targetDir) {
+  if (typeof targetDir !== "string" || targetDir.trim() === "" || targetDir.includes("\0")) {
+    throw new SourceCasError(SOURCE_CAS_ERROR_CODES.INVALID_INPUT, "targetDir must be a non-empty valid path");
+  }
+  const resolvedTargetDir = path.resolve(targetDir);
+  let existing = null;
+  try {
+    existing = await lstat(resolvedTargetDir);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  if (existing !== null) {
+    if (existing.isSymbolicLink() || !existing.isDirectory()) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+        `targetDir must be a directory, not a symlink or file: ${resolvedTargetDir}`,
+      );
+    }
+  } else {
+    await mkdir(resolvedTargetDir, { recursive: true });
+    const created = await lstat(resolvedTargetDir);
+    if (created.isSymbolicLink() || !created.isDirectory()) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+        `targetDir resolved to non-directory after creation: ${resolvedTargetDir}`,
+      );
+    }
+  }
+  return resolvedTargetDir;
+}
+
+async function inspectTargetFileSafe(targetDir, relPath) {
+  const targetPath = path.resolve(targetDir, relPath);
+  if (!isPathInside(targetDir, targetPath) || targetPath === targetDir) {
+    throw new SourceCasError(SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL, `target path escapes targetDir: ${relPath}`);
+  }
+  const segments = relPath.split("/");
+  let current = targetDir;
+  for (let index = 0; index < segments.length - 1; index += 1) {
+    current = path.join(current, segments[index]);
+    let dirStat = null;
+    try {
+      dirStat = await lstat(current);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+    if (dirStat === null) {
+      return { exists: false, targetPath };
+    }
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+        `non-directory or symlink encountered in target path: ${relPath}`,
+      );
+    }
+  }
+  let fileStat = null;
+  try {
+    fileStat = await lstat(targetPath);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  if (fileStat === null) {
+    return { exists: false, targetPath };
+  }
+  if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
+    throw new SourceCasError(
+      SOURCE_CAS_ERROR_CODES.PATH_TRAVERSAL,
+      `non-regular file or symlink encountered in target path: ${relPath}`,
+    );
+  }
+  return { exists: true, targetPath };
+}
+
+/**
+ * 작업 트리(targetDir)에 이미 존재하는 스냅샷은 SHA-256을 검증(불일치 시 Fail-Closed)하고,
+ * 누락된 파일만 CAS에서 내려받아 복원·재검증한다.
+ * 모든 파일이 이미 존재하고 SHA-256이 일치하면 원격 조회 없이 통과한다.
+ */
+export async function hydrateSourceCasManifest({
+  manifest,
+  targetDir,
+  client = null,
+  env = process.env,
+  envPrefix = null,
+  maxFiles = 10_000,
+  maxDepth = 8,
+  maxPayloadBytes = DEFAULT_MAX_CAS_PAYLOAD_BYTES,
+  maxStoredBytes = DEFAULT_MAX_CAS_STORED_BYTES,
+  maxTotalRestoreBytes = DEFAULT_MAX_RESTORE_TOTAL_BYTES,
+} = {}) {
+  const {
+    maxPayloadLimit,
+    expectedFiles,
+    validatedEntries,
+    expectedTotalRestoredBytes,
+  } = validateSourceCasManifestEntries(manifest, {
+    maxFiles,
+    maxDepth,
+    maxPayloadBytes,
+    maxTotalRestoreBytes,
+  });
+  const maxStoredLimit = requirePositiveInt(maxStoredBytes, "maxStoredBytes");
+  const resolvedTargetDir = await prepareHydrationTargetDir(targetDir);
+
+  let storage = null;
+  let verifiedExistingFiles = 0;
+  let hydratedObjects = 0;
+  let hydratedFiles = 0;
+  let totalHydratedStoredBytes = 0;
+
+  for (const entry of validatedEntries) {
+    const missingPaths = [];
+    for (const relPath of entry.allPaths) {
+      const inspected = await inspectTargetFileSafe(resolvedTargetDir, relPath);
+      if (!inspected.exists) {
+        missingPaths.push(relPath);
+        continue;
+      }
+      const actual = await streamHashFileBounded(inspected.targetPath, maxPayloadLimit);
+      if (actual.byteLength !== entry.payloadByteLength || actual.sha256 !== entry.payloadSha256) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.RESTORE_VERIFY_FAILED,
+          `existing file mismatch for ${relPath}: expected ${entry.payloadSha256} (${entry.payloadByteLength}B), got ${actual.sha256} (${actual.byteLength}B)`,
+        );
+      }
+      verifiedExistingFiles += 1;
+    }
+
+    if (missingPaths.length === 0) continue;
+
+    storage ??= resolveCasClient(client, env, envPrefix);
+    const fetched = await getSourceCasObject({
+      client: storage,
+      expectedSha256: entry.payloadSha256,
+      compression: entry.compression,
+      maxPayloadBytes: maxPayloadLimit,
+      maxStoredBytes: maxStoredLimit,
+    });
+    if (!fetched.exists) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.MISSING_OBJECT,
+        `CAS object missing during hydration: ${entry.casObjectKey} (${entry.canonicalPath})`,
+      );
+    }
+    if (fetched.payloadByteLength !== entry.payloadByteLength) {
+      throw new SourceCasError(
+        SOURCE_CAS_ERROR_CODES.DIGEST_MISMATCH,
+        `CAS object payloadByteLength mismatch for ${entry.casObjectKey}: expected ${entry.payloadByteLength}, got ${fetched.payloadByteLength}`,
+      );
+    }
+    for (const relPath of missingPaths) {
+      await writeRestoredFileSafe(resolvedTargetDir, relPath, fetched.payloadBytes);
+      const writtenPath = path.resolve(resolvedTargetDir, relPath);
+      const actual = await streamHashFileBounded(writtenPath, maxPayloadLimit);
+      if (actual.byteLength !== entry.payloadByteLength || actual.sha256 !== entry.payloadSha256) {
+        throw new SourceCasError(
+          SOURCE_CAS_ERROR_CODES.RESTORE_VERIFY_FAILED,
+          `hydrated file mismatch for ${relPath}: expected ${entry.payloadSha256} (${entry.payloadByteLength}B), got ${actual.sha256} (${actual.byteLength}B)`,
+        );
+      }
+    }
+    hydratedObjects += 1;
+    hydratedFiles += missingPaths.length;
+    totalHydratedStoredBytes += fetched.storedByteLength;
+  }
+
+  return Object.freeze({
+    totalObjects: validatedEntries.length,
+    expectedFiles: expectedFiles.size,
+    verifiedExistingFiles,
+    hydratedObjects,
+    hydratedFiles,
+    totalPayloadBytes: expectedTotalRestoredBytes,
+    totalHydratedStoredBytes,
+    targetDir: resolvedTargetDir,
+    allSha256Matched: true,
   });
 }

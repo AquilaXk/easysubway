@@ -362,6 +362,14 @@ test("fails closed on invalid CLI args, missing/symlinked paths, oversized/empty
       () => parseSyncCliArgs(["--upload", "--verify-secondary"]),
       (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
     );
+    assert.throws(
+      () => parseSyncCliArgs(["--hydrate"]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
+    assert.throws(
+      () => parseSyncCliArgs(["--hydrate", "--manifest", path.join(dir, "m.json"), "--restore-dir", path.join(dir, "r")]),
+      (err) => err instanceof SyncSourceCasError && err.code === SYNC_CAS_ERROR_CODES.INVALID_ARGS,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -480,7 +488,33 @@ test("staged CAS workflow: upload + secondary backup -> verify -> verify-seconda
       (err) => err instanceof SourceCasError && err.code === SOURCE_CAS_ERROR_CODES.SECONDARY_NOT_CONFIGURED,
     );
 
-    // 7. Original sourcesDir files remain completely untouched
+    // 7. Hydrate mode: verify existing offline, then hydrate missing files from primary/secondary
+    const hydrateExisting = await runSyncDatapackSourceCas({
+      mode: "hydrate",
+      sourcesDir,
+      manifestPath,
+      env: {},
+    });
+    assert.equal(hydrateExisting.artifactKind, "datapack-source-cas-hydrate-report");
+    assert.equal(hydrateExisting.summary.verifiedExistingFiles, 3);
+    assert.equal(hydrateExisting.summary.hydratedFiles, 0);
+    assert.equal(hydrateExisting.summary.allSha256Matched, true);
+
+    const hydratedCleanDir = path.join(dir, "hydrated-clean");
+    const hydrateClean = await runSyncDatapackSourceCas({
+      mode: "hydrate",
+      sourcesDir: hydratedCleanDir,
+      manifestPath,
+      client: primaryClient,
+    });
+    assert.equal(hydrateClean.summary.verifiedExistingFiles, 0);
+    assert.equal(hydrateClean.summary.hydratedFiles, 3);
+    assert.equal(hydrateClean.summary.allSha256Matched, true);
+    assert.equal(readFileSync(path.join(hydratedCleanDir, "busan-1.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(hydratedCleanDir, "regional/busan-2.json")).equals(payloadA), true);
+    assert.equal(readFileSync(path.join(hydratedCleanDir, "daegu-1.json")).equals(payloadB), true);
+
+    // 8. Original sourcesDir files remain completely untouched
     assert.equal(readFileSync(path.join(sourcesDir, "busan-1.json")).equals(payloadA), true);
     assert.equal(readFileSync(path.join(sourcesDir, "regional/busan-2.json")).equals(payloadA), true);
     assert.equal(readFileSync(path.join(sourcesDir, "daegu-1.json")).equals(payloadB), true);

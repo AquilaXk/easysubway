@@ -1,0 +1,69 @@
+name: Hydrate datapack sources from CAS
+description: Verify git-tracked datapack sources or hydrate missing snapshots from home MinIO CAS using a validated sync manifest.
+inputs:
+  manifest-path:
+    description: Relative path to a committed datapack source CAS sync manifest JSON (empty during CAS quarantine while git-tracked sources remain authoritative).
+    required: false
+    default: ""
+  sources-dir:
+    description: Relative path to the datapack sources directory.
+    required: false
+    default: tools/datapack/sources
+  mode:
+    description: Hydration mode ('auto' verifies git-tracked sources when manifest-path is empty during quarantine; 'required' fails closed unless manifest-path is provided and valid).
+    required: false
+    default: auto
+runs:
+  using: composite
+  steps:
+    - name: Verify or hydrate datapack sources from CAS
+      shell: bash
+      env:
+        CAS_MANIFEST_PATH: ${{ inputs.manifest-path }}
+        CAS_SOURCES_DIR: ${{ inputs.sources-dir }}
+        CAS_HYDRATE_MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        case "${CAS_HYDRATE_MODE}" in
+          auto|required) ;;
+          *)
+            echo "source-cas-hydrate mode must be 'auto' or 'required' (got '${CAS_HYDRATE_MODE}')" >&2
+            exit 1
+            ;;
+        esac
+        if [[ -z "${CAS_SOURCES_DIR}" || "${CAS_SOURCES_DIR}" == /* || "${CAS_SOURCES_DIR}" == *..* || "${CAS_SOURCES_DIR}" == *$'\n'* || "${CAS_SOURCES_DIR}" == *$'\r'* ]]; then
+          echo "source-cas-hydrate received unsafe sources-dir: ${CAS_SOURCES_DIR}" >&2
+          exit 1
+        fi
+
+        if [[ -n "${CAS_MANIFEST_PATH}" ]]; then
+          if [[ "${CAS_MANIFEST_PATH}" == /* || "${CAS_MANIFEST_PATH}" == *..* || "${CAS_MANIFEST_PATH}" == *$'\n'* || "${CAS_MANIFEST_PATH}" == *$'\r'* ]]; then
+            echo "source-cas-hydrate received unsafe manifest-path: ${CAS_MANIFEST_PATH}" >&2
+            exit 1
+          fi
+          if [[ -L "${CAS_MANIFEST_PATH}" || ! -f "${CAS_MANIFEST_PATH}" ]]; then
+            echo "CAS manifest path is missing or not a regular file: ${CAS_MANIFEST_PATH}" >&2
+            exit 1
+          fi
+          node tools/ops/sync-datapack-source-cas.mjs \
+            --hydrate \
+            --manifest "${CAS_MANIFEST_PATH}" \
+            --sources-dir "${CAS_SOURCES_DIR}" >/dev/null
+          echo "::notice title=Source CAS hydration::verified/hydrated ${CAS_SOURCES_DIR} from ${CAS_MANIFEST_PATH}."
+          exit 0
+        fi
+
+        if [[ "${CAS_HYDRATE_MODE}" == "required" ]]; then
+          echo "CAS manifest-path is required when mode=required" >&2
+          exit 1
+        fi
+
+        if [[ -L "${CAS_SOURCES_DIR}" || ! -d "${CAS_SOURCES_DIR}" ]]; then
+          echo "CAS manifest-path is unset and sources directory is missing or symlinked: ${CAS_SOURCES_DIR}" >&2
+          exit 1
+        fi
+        if [[ -z "$(find "${CAS_SOURCES_DIR}" -maxdepth 2 -type f -name '*.json' -print -quit)" ]]; then
+          echo "CAS manifest-path is unset and ${CAS_SOURCES_DIR} contains no snapshot JSON files" >&2
+          exit 1
+        fi
+        echo "::notice title=Source CAS hydration::manifest-path unset; verified git-tracked ${CAS_SOURCES_DIR} during CAS quarantine."
