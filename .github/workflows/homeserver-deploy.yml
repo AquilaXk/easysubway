@@ -183,14 +183,12 @@ jobs:
             if [[ "${INPUT_IMAGE_REF}" == sha-* ]]; then
               target_sha="${INPUT_IMAGE_REF#sha-}"
             fi
-            if [[ "${TRIGGERING_ACTOR}" != "github-actions[bot]" ]]; then
-              ci_run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=5" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .conclusion == "success")][0].id // empty')"
-              if [[ -z "${ci_run_id}" ]]; then
-                echo "no successful Backend CI run found for ${target_sha}; pass explicit backend_image digest only for an approved override" >&2
-                exit 1
-              fi
+            ci_run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=10" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .head_branch == "main" and (.status == null or .status == "completed") and .conclusion == "success")][0].id // empty')"
+            if [[ -z "${ci_run_id}" ]]; then
+              echo "no successful Backend CI run found for ${target_sha}; pass explicit backend_image digest only for an approved override" >&2
+              exit 1
             fi
-            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=5" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .conclusion == "success")][0].id // empty')"
+            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=10" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .head_branch == "main" and (.status == null or .status == "completed") and .conclusion == "success")][0].id // empty')"
             if [[ -z "${run_id}" ]]; then
               echo "no successful Backend Immutable Image Producer run found for ${target_sha}; pass explicit backend_image digest if deploying a prior immutable build" >&2
               exit 1

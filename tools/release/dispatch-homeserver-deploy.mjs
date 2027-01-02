@@ -537,6 +537,37 @@ export async function requirePrebuiltBackendRelease({
     trackedProducerSha = producerState.trackSha;
 
     if (ciState.succeeded && producerState.succeeded) {
+      if (producerState.resolvedSha !== ciState.resolvedSha) {
+        let producerCiPayload;
+        try {
+          producerCiPayload = await ghApi(
+            `repos/${repository}/actions/workflows/${BACKEND_CI_WORKFLOW}/runs?branch=main&head_sha=${producerState.resolvedSha}&per_page=10`,
+          );
+          consecutiveErrors = 0;
+        } catch (error) {
+          consecutiveErrors += 1;
+          if (consecutiveErrors > maxConsecutivePollErrors || now() >= deadline) {
+            throw error;
+          }
+          await sleep(pollIntervalMs);
+          continue;
+        }
+        const producerCiState = classifyMainRunsForSha(producerCiPayload, producerState.resolvedSha);
+        if (producerCiState.hasRuns && !producerCiState.succeeded) {
+          if (producerCiState.active) {
+            if (now() >= deadline) {
+              throw new Error(
+                `E_RELEASE_DEPLOY_PREFLIGHT_TIMEOUT: preflight runs (${BACKEND_CI_WORKFLOW}#${producerCiState.active.id}) for producer ${producerState.resolvedSha} did not succeed within ${preflightTimeoutMs}ms`,
+              );
+            }
+            await sleep(pollIntervalMs);
+            continue;
+          }
+          throw new Error(
+            `E_RELEASE_DEPLOY_PREFLIGHT_MISSING: ${BACKEND_CI_WORKFLOW} did not succeed on main for producer commit ${producerState.resolvedSha}`,
+          );
+        }
+      }
       return {
         backendCiRunId: ciState.succeeded.id,
         backendCiSha: ciState.resolvedSha,

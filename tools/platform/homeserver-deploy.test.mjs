@@ -92,10 +92,10 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.match(workflow, /options:\n\s+- "deploy"\n\s+- "rollback"/);
   assert.match(workflow, /\^\(main\|sha-\[a-f0-9\]\{40\}\)\$/);
   assert.match(workflow, /specify either non-default image_ref or explicit backend_image, not both/);
-  assert.match(workflow, /if \[\[ "\$\{TRIGGERING_ACTOR\}" != "github-actions\[bot\]" \]\]; then/);
+  assert.doesNotMatch(workflow, /if \[\[ "\$\{TRIGGERING_ACTOR\}" != "github-actions\[bot\]" \]\]; then/);
   assert.doesNotMatch(workflow, /TRIGGERING_ACTOR.*!= "github-actions\[bot\]" && "\$\{INPUT_ACTION\}" == "deploy"/);
-  assert.match(workflow, /workflows\/backend-ci\.yml\/runs\?branch=main&status=success&head_sha=/);
-  assert.match(workflow, /workflows\/backend-release-artifacts\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.conclusion == "success"/);
+  assert.match(workflow, /workflows\/backend-ci\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.status == null or \.status == "completed"[\s\S]*?\.conclusion == "success"/);
+  assert.match(workflow, /workflows\/backend-release-artifacts\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.status == null or \.status == "completed"[\s\S]*?\.conclusion == "success"/);
   assert.doesNotMatch(workflow, /EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN/);
   assert.match(workflow, /- name: Resolve immutable backend image digest[\s\S]*?GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(workflow, /--print-staged-sha256/);

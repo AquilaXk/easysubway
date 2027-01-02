@@ -1129,6 +1129,102 @@ test("requirePrebuiltBackendRelease resolves path-filtered ancestor runs safely 
     }),
     /E_RELEASE_DEPLOY_PREFLIGHT_MISSING:.*unfiltered/,
   );
+
+  // Case 8: Ancestor backend-ci passed on CI_ANCESTOR_SHA, but backend-ci failed on producer commit PRODUCER_ANCESTOR_SHA -> fail closed.
+  await assert.rejects(
+    requirePrebuiltBackendRelease({
+      repository: DEFAULT_REPOSITORY,
+      sha: VALID_SHA,
+      workflowPushConfigs: pushConfigs,
+      inspectCommitRelation: async ({ baseSha }) => {
+        if (baseSha === CI_ANCESTOR_SHA) {
+          return { isAncestor: true, aheadBy: 1, changedFiles: ["apps/mobile/pubspec.yaml"], truncated: false, source: "git" };
+        }
+        if (baseSha === PRODUCER_ANCESTOR_SHA) {
+          return { isAncestor: true, aheadBy: 2, changedFiles: ["tools/ci/x.mjs"], truncated: false, source: "git" };
+        }
+        return { isAncestor: false, aheadBy: null, changedFiles: [], truncated: false, source: "git" };
+      },
+      ghApi: async (endpoint) => {
+        if (endpoint.includes("backend-ci.yml") && endpoint.includes(`head_sha=${PRODUCER_ANCESTOR_SHA}`)) {
+          return {
+            workflow_runs: [{ id: 410, head_sha: PRODUCER_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "failure" }],
+          };
+        }
+        if (endpoint.includes("backend-ci.yml") && endpoint.includes(`head_sha=${VALID_SHA}`)) {
+          return { workflow_runs: [] };
+        }
+        if (endpoint.includes("backend-ci.yml")) {
+          return {
+            workflow_runs: [{ id: 411, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+          };
+        }
+        if (endpoint.includes("backend-release-artifacts.yml") && endpoint.includes(`head_sha=${VALID_SHA}`)) {
+          return { workflow_runs: [] };
+        }
+        return {
+          workflow_runs: [{ id: 412, head_sha: PRODUCER_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+        };
+      },
+    }),
+    /E_RELEASE_DEPLOY_PREFLIGHT_MISSING: backend-ci\.yml did not succeed on main for producer commit/,
+  );
+
+  // Case 9: backend-ci on producer commit PRODUCER_ANCESTOR_SHA is still in_progress -> wait until it passes.
+  let producerCiPolls = 0;
+  let producerCiClock = Date.parse("2026-12-28T09:30:00Z");
+  const waitedProducerCi = await requirePrebuiltBackendRelease({
+    repository: DEFAULT_REPOSITORY,
+    sha: VALID_SHA,
+    workflowPushConfigs: pushConfigs,
+    now: () => producerCiClock,
+    sleep: async (ms) => {
+      producerCiClock += ms;
+    },
+    pollIntervalMs: 1_000,
+    preflightTimeoutMs: 10_000,
+    inspectCommitRelation: async ({ baseSha }) => {
+      if (baseSha === CI_ANCESTOR_SHA) {
+        return { isAncestor: true, aheadBy: 1, changedFiles: ["apps/mobile/pubspec.yaml"], truncated: false, source: "git" };
+      }
+      if (baseSha === PRODUCER_ANCESTOR_SHA) {
+        return { isAncestor: true, aheadBy: 2, changedFiles: ["tools/ci/x.mjs"], truncated: false, source: "git" };
+      }
+      return { isAncestor: false, aheadBy: null, changedFiles: [], truncated: false, source: "git" };
+    },
+    ghApi: async (endpoint) => {
+      if (endpoint.includes("backend-ci.yml") && endpoint.includes(`head_sha=${PRODUCER_ANCESTOR_SHA}`)) {
+        producerCiPolls += 1;
+        return {
+          workflow_runs: [
+            {
+              id: 413,
+              head_sha: PRODUCER_ANCESTOR_SHA,
+              head_branch: "main",
+              status: producerCiPolls < 2 ? "in_progress" : "completed",
+              conclusion: producerCiPolls < 2 ? null : "success",
+            },
+          ],
+        };
+      }
+      if (endpoint.includes("backend-ci.yml") && endpoint.includes(`head_sha=${VALID_SHA}`)) {
+        return { workflow_runs: [] };
+      }
+      if (endpoint.includes("backend-ci.yml")) {
+        return {
+          workflow_runs: [{ id: 414, head_sha: CI_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+        };
+      }
+      if (endpoint.includes("backend-release-artifacts.yml") && endpoint.includes(`head_sha=${VALID_SHA}`)) {
+        return { workflow_runs: [] };
+      }
+      return {
+        workflow_runs: [{ id: 415, head_sha: PRODUCER_ANCESTOR_SHA, head_branch: "main", status: "completed", conclusion: "success" }],
+      };
+    },
+  });
+  assert.equal(producerCiPolls, 2);
+  assert.equal(waitedProducerCi.backendProducerSha, PRODUCER_ANCESTOR_SHA);
 });
 
 test("defaultInspectCommitRelation detects ancestry, commit distance, renames out of backend/, and Compare API 300-file truncation", async () => {
