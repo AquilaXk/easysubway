@@ -82,13 +82,17 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.match(workflow, /"\$\(sh_quote "\$\{OBSERVABILITY_ENABLED\}"\)"/);
   assert.match(workflow, /"\$\(sh_quote "\$\{DEPLOY_ACTION\}"\)"/);
   assert.match(workflow, /"\$\(sh_quote "\$\{STAGED_SHA256\}"\)"/);
+  assert.match(workflow, /"\$\(sh_quote "\$\{ALLOW_FLUX_OVERRIDE\}"\)"/);
   assert.match(workflow, /HOME_GHCR_USERNAME="\$\{5:-\}"/);
   assert.match(workflow, /ROUTE_BUNDLE_DESCRIPTOR_URL="\$\{6:-\}"/);
   assert.match(workflow, /OBSERVABILITY_ENABLED="\$\{7:-\}"/);
   assert.match(workflow, /DEPLOY_ACTION="\$\{8:-deploy\}"/);
   assert.match(workflow, /EXPECTED_STAGED_SHA256="\$\{9:-\}"/);
+  assert.match(workflow, /ALLOW_FLUX_OVERRIDE="\$\{10:-false\}"/);
   assert.match(workflow, /VAR_OBSERVABILITY_ENABLED: \$\{\{ vars\.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED \}\}/);
   assert.match(workflow, /EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="\$\{OBSERVABILITY_ENABLED\}"/);
+  assert.match(workflow, /VAR_ALLOW_FLUX_OVERRIDE: \$\{\{ vars\.EASYSUBWAY_ALLOW_FLUX_OVERRIDE \}\}/);
+  assert.match(workflow, /EASYSUBWAY_ALLOW_FLUX_OVERRIDE="\$\{ALLOW_FLUX_OVERRIDE\}"/);
   assert.match(workflow, /options:\n\s+- "deploy"\n\s+- "rollback"/);
   assert.match(workflow, /\^\(main\|sha-\[a-f0-9\]\{40\}\)\$/);
   assert.match(workflow, /specify either non-default image_ref or explicit backend_image, not both/);

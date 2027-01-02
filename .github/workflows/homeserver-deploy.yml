@@ -37,6 +37,15 @@ on:
           - "default"
           - "true"
           - "false"
+      allow_flux_override:
+        description: "Allow push deploy while Flux Kustomization reconciles easysubway workloads (hybrid mode before GitOps-only cutover). 'default' follows vars.EASYSUBWAY_ALLOW_FLUX_OVERRIDE (default false)."
+        required: false
+        default: "default"
+        type: choice
+        options:
+          - "default"
+          - "true"
+          - "false"
 
 permissions:
   contents: read
@@ -91,6 +100,8 @@ jobs:
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
           INPUT_OBSERVABILITY_ENABLED: ${{ inputs.observability_enabled || 'default' }}
           VAR_OBSERVABILITY_ENABLED: ${{ vars.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED }}
+          INPUT_ALLOW_FLUX_OVERRIDE: ${{ inputs.allow_flux_override || 'default' }}
+          VAR_ALLOW_FLUX_OVERRIDE: ${{ vars.EASYSUBWAY_ALLOW_FLUX_OVERRIDE }}
         run: |
           set -euo pipefail
           for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR HOME_SERVER_ENV; do
@@ -147,6 +158,22 @@ jobs:
             echo "EASYSUBWAY_K3S_OBSERVABILITY_ENABLED must be empty, true, or false: ${OBSERVABILITY_ENABLED}" >&2
             exit 1
           fi
+          case "${INPUT_ALLOW_FLUX_OVERRIDE}" in
+            "true"|"false")
+              ALLOW_FLUX_OVERRIDE="${INPUT_ALLOW_FLUX_OVERRIDE}"
+              ;;
+            ""|"default")
+              ALLOW_FLUX_OVERRIDE="${VAR_ALLOW_FLUX_OVERRIDE:-false}"
+              ;;
+            *)
+              echo "allow_flux_override must be default, true, or false: ${INPUT_ALLOW_FLUX_OVERRIDE}" >&2
+              exit 1
+              ;;
+          esac
+          if [[ "${ALLOW_FLUX_OVERRIDE}" != "true" && "${ALLOW_FLUX_OVERRIDE}" != "false" ]]; then
+            echo "EASYSUBWAY_ALLOW_FLUX_OVERRIDE must be empty, true, or false: ${ALLOW_FLUX_OVERRIDE}" >&2
+            exit 1
+          fi
           staged_sha256="$(bash tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256)"
           if [[ ! "${staged_sha256}" =~ ^[a-f0-9]{64}$ ]]; then
             echo "failed to compute staged deploy manifest sha256" >&2
@@ -156,6 +183,7 @@ jobs:
             echo "action=${INPUT_ACTION}"
             echo "image_ref=${INPUT_IMAGE_REF}"
             echo "observability_enabled=${OBSERVABILITY_ENABLED}"
+            echo "allow_flux_override=${ALLOW_FLUX_OVERRIDE}"
             echo "staged_sha256=${staged_sha256}"
           } >> "${GITHUB_OUTPUT}"
           printf 'validated action=%s image_ref=%s staged_sha256=%s\n' "${INPUT_ACTION}" "${INPUT_IMAGE_REF}" "${staged_sha256}"
@@ -304,6 +332,7 @@ jobs:
           STAGED_SHA256: ${{ steps.validate.outputs.staged_sha256 }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
           OBSERVABILITY_ENABLED: ${{ steps.validate.outputs.observability_enabled }}
+          ALLOW_FLUX_OVERRIDE: ${{ steps.validate.outputs.allow_flux_override }}
         run: |
           set -euo pipefail
           PORT="${HOME_SSH_PORT:-22}"
@@ -373,7 +402,8 @@ jobs:
             "$(sh_quote "${INPUT_DESCRIPTOR_URL}")" \
             "$(sh_quote "${OBSERVABILITY_ENABLED}")" \
             "$(sh_quote "${DEPLOY_ACTION}")" \
-            "$(sh_quote "${STAGED_SHA256}")" <<'REMOTE'
+            "$(sh_quote "${STAGED_SHA256}")" \
+            "$(sh_quote "${ALLOW_FLUX_OVERRIDE}")" <<'REMOTE'
           set -euo pipefail
           HOME_APP_DIR="$1"
           DEPLOY_SHA="$2"
@@ -384,6 +414,7 @@ jobs:
           OBSERVABILITY_ENABLED="${7:-}"
           DEPLOY_ACTION="${8:-deploy}"
           EXPECTED_STAGED_SHA256="${9:-}"
+          ALLOW_FLUX_OVERRIDE="${10:-false}"
 
           mkdir -p "${HOME_APP_DIR}"
           if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
@@ -421,6 +452,7 @@ jobs:
           GHCR_TOKEN_FILE="${GHCR_TOKEN_FILE}" \
           EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL="${ROUTE_BUNDLE_DESCRIPTOR_URL}" \
           EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="${OBSERVABILITY_ENABLED}" \
+          EASYSUBWAY_ALLOW_FLUX_OVERRIDE="${ALLOW_FLUX_OVERRIDE}" \
           EASYSUBWAY_ALERTMANAGER_SLACK_WEBHOOK_FILE="${AM_SLACK_WEBHOOK_FILE}" \
           bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
           REMOTE
