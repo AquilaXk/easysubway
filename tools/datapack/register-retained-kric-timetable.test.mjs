@@ -20,7 +20,13 @@ import {
 
 const root = path.resolve(import.meta.dirname, "../..");
 const outputs = ["tools/datapack/source-inventory.json", "tools/datapack/release/source-snapshots.json", "tools/datapack/source-governance-policy.json", "release/product-gates/datapack-freshness-sla.json"];
-const env = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test/n/axvym6vk8g7i/b/easysubway-datapacks/o" };
+const env = {
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+};
 
 test("receipt-bound retained registration projects exactly four CAS outputs and rolls back injected writes", async (context) => {
   const fixture = await registrationFixture(context);

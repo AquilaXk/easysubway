@@ -164,10 +164,17 @@ async function registrarScenario(t, { downloadMode, tamperProvenance = false, sw
     rawObjectSha256: prepared.snapshotSha256, byteSize: prepared.snapshotBytes.length, storedAt: now.toISOString(),
     rawRetentionExpiresAt: prepared.rawRetentionExpiresAt, ...target, contentType: "application/json" };
   await writeFile(receiptPath, JSON.stringify(receipt));
+  const homeEnv = {
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+    EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+    EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+    EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+    EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+  };
   const outputs = await buildRegionalAccessibilityRegistrationOutputs({ repositoryRoot: fixtureRoot, snapshotPath, receiptPath, now,
-    env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test/n/axvym6vk8g7i/b/easysubway-datapacks/o/" } });
+    env: homeEnv });
   await registerRegionalAccessibility({ repositoryRoot: fixtureRoot, snapshotPath, receiptPath, now,
-    env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test/n/axvym6vk8g7i/b/easysubway-datapacks/o/" } });
+    env: homeEnv });
   assert.equal(outputs.length, 4);
   const registered = JSON.parse(await readFile(path.join(fixtureRoot, SOURCE_REGISTRATION_OUTPUTS[0])));
   const admitted = registered.sources.find(({ id }) => id === SOURCE_ID);

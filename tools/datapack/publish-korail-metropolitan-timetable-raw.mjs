@@ -5,13 +5,12 @@ import { isDeepStrictEqual } from "node:util";
 import { validateKorailTimetableFileReceipt } from "./collect-korail-metropolitan-timetable-file.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
-import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireHomeObjectStorageClient, requireLiveChainObjectStorageTarget } from "./publish-object-storage.mjs";
 import { RAW_PUBLICATION_MODE, planRawObjectPublication, verifyReusedRawObject } from "./lib/same-raw-reverification.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const SOURCE_ID = "korail-metropolitan-timetable-file";
 const CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const PAR_PATH = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u;
 
 export async function publishKorailTimetableRaw({ preparation, collectionDirectory, operationDirectory,
   previousHead = null, env = process.env, client = null, clock = () => new Date() } = {}) {
@@ -28,11 +27,11 @@ export async function publishKorailTimetableRaw({ preparation, collectionDirecto
   if (rawSha256 !== source.rawSha256 || rawBytes.length !== source.rawByteLength) fail("RAW");
   const beforeStore = instant(clock(), "CLOCK");
   assertCurrent(prepared, beforeStore);
-  let parBaseUrl;
-  try { requireOciParBaseUrl(env); parBaseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env); } catch { fail("OCI_ENV"); }
-  const [, namespace, bucket] = PAR_PATH.exec(parBaseUrl.pathname) ?? [];
+  let target;
+  try { requireOciParBaseUrl(env); target = requireLiveChainObjectStorageTarget(env); } catch { fail("OCI_ENV"); }
+  const { namespace, bucket } = target;
   if (!namespace || !bucket) fail("OCI_ENV");
-  const storage = client ?? preauthenticatedObjectStorageClient(parBaseUrl, { includeErrorBody: false });
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   if (!storage || typeof storage.putObjectIfAbsent !== "function" || typeof storage.verifyObject !== "function") fail("OCI_ENV");
   // #870: 원장 head와 원본 sha가 같으면 다시 게시하지 않고 head가 가리키는 기존 객체를 읽어 확인한다.
   let plan;

@@ -13,7 +13,6 @@ import {
 import {
   deriveSeoulTransferFixtureEvidence,
   rewriteSeoulTransferFixtureCanonicalPack,
-  SEOUL_TRANSFER_REBIND_PAR_BASE_URL,
   SEOUL_TRANSFER_REBIND_PATHS as PATHS,
   SEOUL_TRANSFER_SOURCE_ID,
   seoulTransferFixtureLineId,
@@ -22,7 +21,13 @@ import {
 import { validateProductionTransferArtifacts, validateTransferAdmissionEvidence } from "./validate-source-inventory.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
-const env = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: SEOUL_TRANSFER_REBIND_PAR_BASE_URL };
+const env = {
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+};
 const NOW = new Date("2026-10-02T09:00:00.000Z");
 
 async function repository(t) {
@@ -214,7 +219,7 @@ test("원장 receipt·inventory 결속 불일치, 보존 만료, PAR 누락은 G
       await writeFile(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
     }, /TRANSFER admission identity mismatch/, { now: NOW, env }],
     ["retention", async () => {}, /TRANSFER raw retention has expired/, { now: new Date(fixture.receipt.rawRetentionExpiresAt), env }],
-    ["PAR", async () => {}, /exact Oracle Object Storage PAR base URL/, { now: NOW, env: {} }],
+    ["home-minio", async () => {}, /home MinIO object storage environment variables are required/, { now: NOW, env: {} }],
   ];
   for (const [label, mutate, pattern, options] of cases) {
     await writeFile(ledgerPath, ledgerBytes);
@@ -263,24 +268,32 @@ test("지표·applicability는 같고 descriptor 본문만 달라지면 쓰지 �
   for (const [relative, bytes] of before) assert.ok((await readFile(path.join(root, relative))).equals(bytes), relative);
 });
 
-// #893 F3: GET 오류 메시지가 PAR URL·토큰(원문, /p/<token> 경로, URL 인코딩)을 담아도 노출하지 않는다.
-test("OCI GET 오류 메시지에서 PAR base URL·토큰을 지운다", async (t) => {
+// #893 F3: GET 오류 메시지가 저장소 엔드포인트·자격증명·토큰(원문, URL 인코딩)을 담아도 노출하지 않는다.
+test("저장소 GET 오류 메시지에서 엔드포인트·자격증명·토큰을 지운다", async (t) => {
   const { root, fixture } = await repository(t);
   await rewriteSeoulTransferFixtureCanonicalPack(root, rotateKeyId);
-  const token = "par+Secret=Token";
-  const baseUrl = `https://objectstorage.ap-seoul-1.oraclecloud.com/p/${token}/n/axvym6vk8g7i/b/easysubway-datapacks/o`;
-  const href = new URL(baseUrl).href;
+  const accessKey = "minio+Access=Key";
+  const secretKey = "minio+Secret=Key";
+  const endpoint = "http://127.0.0.1:19000";
+  const secretEnv = {
+    ...env,
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: endpoint,
+    EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: accessKey,
+    EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: secretKey,
+  };
   for (const [label, leak] of [
-    ["base URL", `GET ${href}/${fixture.receipt.objectKey} failed`],
-    ["/p/<token> 경로", `socket hang up at /p/${token}/n/axvym6vk8g7i/b/easysubway-datapacks/o/${fixture.receipt.objectKey}`],
-    ["URL 인코딩", `request to ${encodeURIComponent(href)} failed`],
+    ["endpoint", `GET ${endpoint}/easysubway-datapacks/${fixture.receipt.objectKey} failed`],
+    ["자격증명", `auth failed for ${accessKey}:${secretKey}`],
+    ["URL 인코딩", `request to ${encodeURIComponent(endpoint)} secret=${encodeURIComponent(secretKey)} failed`],
   ]) {
     const client = { async readObject() { throw new Error(leak); } };
     await assert.rejects(
-      rebindCurrentSeoulTransferSourceAdmission({ repositoryRoot: root, env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: baseUrl }, now: NOW, client }),
+      rebindCurrentSeoulTransferSourceAdmission({ repositoryRoot: root, env: secretEnv, now: NOW, client }),
       (error) => {
         assert.match(error.message, /^locked TRANSFER raw GET failed: /u, label);
-        for (const secret of [token, encodeURIComponent(token), href, encodeURIComponent(href)]) assert.equal(error.message.includes(secret), false, `${label}: ${secret}`);
+        for (const secret of [endpoint, encodeURIComponent(endpoint), accessKey, encodeURIComponent(accessKey), secretKey, encodeURIComponent(secretKey)]) {
+          assert.equal(error.message.includes(secret), false, `${label}: ${secret}`);
+        }
         return true;
       },
     );

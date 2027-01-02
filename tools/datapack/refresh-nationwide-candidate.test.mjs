@@ -34,7 +34,6 @@ import { candidateWorkspaceAccess } from "./test-fixtures/candidate-pinned-input
 import { fixtureBytes, independentFiveRegionFixture } from "./test-fixtures/five-region-source-input.mjs";
 import {
   rewriteSeoulTransferFixtureCanonicalPack,
-  SEOUL_TRANSFER_REBIND_PAR_BASE_URL,
   SEOUL_TRANSFER_REBIND_PATHS,
   writeSeoulTransferRebindRepository,
 } from "./test-fixtures/seoul-transfer-rebind-repository.mjs";
@@ -790,7 +789,13 @@ test("#866 일일 정본 팩 변경으로 풀린 서울 환승 증거 결속을 
   await assert.rejects(regenerate(), /NO_GO canonical identity mismatch/);
   const result = await rebindCurrentSeoulTransferSourceAdmission({
     repositoryRoot,
-    env: { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: SEOUL_TRANSFER_REBIND_PAR_BASE_URL },
+    env: {
+      EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+      EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+      EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+      EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+      EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+    },
     now: new Date("2026-10-02T09:00:00.000Z"),
     client: { async readObject(key) { assert.equal(key, fixture.receipt.objectKey); return { exists: true, body: fixture.rawBytes }; } },
   });
