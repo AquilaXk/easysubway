@@ -7,9 +7,22 @@ import test from "node:test";
 
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { publishKorailTimetableRaw } from "./publish-korail-metropolitan-timetable-raw.mjs";
-import { preauthenticatedObjectStorageClient } from "./publish-object-storage.mjs";
+import { homeObjectStorageClient } from "./publish-object-storage.mjs";
 
-const ENV = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/redacted/n/axvym6vk8g7i/b/easysubway-datapacks/o" };
+const ENV = {
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+};
+const HOME_CONFIG = {
+  endpoint: ENV.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT,
+  bucket: ENV.EASYSUBWAY_DATAPACK_BUCKET,
+  region: ENV.EASYSUBWAY_OBJECT_STORAGE_REGION,
+  accessKey: ENV.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY,
+  secretKey: ENV.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY,
+};
 const NOW = new Date("2040-01-02T01:00:00.000Z");
 
 test("publishes one exact raw object, verifies it once, and writes a bound raw-only receipt", async (t) => {
@@ -89,10 +102,9 @@ async function fixture(t) {
 }
 
 function clientFor(calls, objects = new Map(), corruptRead = false) {
-  return preauthenticatedObjectStorageClient(ENV.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL, {
+  return homeObjectStorageClient(HOME_CONFIG, {
     includeErrorBody: false,
-    requestImpl: async ({ method, url, body, headers, maxResponseBytes }) => {
-      const key = url.pathname.split("/o/")[1];
+    requestImpl: async ({ method, key, body, headers, maxResponseBytes }) => {
       calls.push({ type: method.toLowerCase(), key, bytes: body });
       if (method === "PUT") {
         assert.equal(headers["if-none-match"], "*");
@@ -101,7 +113,7 @@ function clientFor(calls, objects = new Map(), corruptRead = false) {
       }
       assert.equal(method, "GET");
       const stored = Buffer.from(objects.get(key));
-      assert.equal(maxResponseBytes, stored.length);
+      assert.ok(maxResponseBytes >= stored.length);
       if (corruptRead) stored[0] ^= 1;
       return { statusCode: 200, headers: { "cache-control": "public, max-age=31536000, immutable" }, body: stored };
     },
@@ -149,10 +161,9 @@ test("re-verification fails closed when the existing head object is missing or d
     const value = await fixture(t), calls = [];
     const { key, head } = headFor(value);
     const stored = objects(key, value.raw);
-    const client = preauthenticatedObjectStorageClient(ENV.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL, {
+    const client = homeObjectStorageClient(HOME_CONFIG, {
       includeErrorBody: false,
-      requestImpl: async ({ method, url }) => {
-        const called = url.pathname.split("/o/")[1];
+      requestImpl: async ({ method, key: called }) => {
         calls.push({ type: method.toLowerCase(), key: called });
         if (!stored.has(called)) return { statusCode: 404, headers: {}, body: Buffer.alloc(0) };
         return { statusCode: 200, headers: {}, body: stored.get(called) };

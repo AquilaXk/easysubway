@@ -15,9 +15,8 @@ import {
 } from "./lib/candidate-input-bundle.mjs";
 import { prepareNationwideCandidate } from "./prepare-nationwide-candidate-run.mjs";
 import { HOME_MINIO_PUBLIC_BASE_URL } from "./lib/home-minio-endpoint.mjs";
-import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
 import { STATION_I18N_SNAPSHOT_PATH } from "./lib/station-i18n-names.mjs";
-import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireHomeObjectStorageClient } from "./publish-object-storage.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 // #942: 전국 후보가 읽은 저장소 입력을 매니페스트로 기록하고(record), 그 바이트를 OCI 공개 읽기 경로에 올린다(publish).
@@ -82,8 +81,7 @@ export async function publishNationwideCandidateInputs({
   const manifest = parseCandidateInputManifest(await readLocal(CANDIDATE_INPUT_MANIFEST_PATH));
   let storage = client;
   if (!storage) {
-    requireOciParBaseUrl(env);
-    storage = preauthenticatedObjectStorageClient(requireCurrentCapitalLiveChainOciParBaseUrl(env), { includeErrorBody: false });
+    storage = requireHomeObjectStorageClient(env, { includeErrorBody: false });
   }
   const result = await publishCandidateInputObjects({ manifest, readLocal, client: storage });
   // 발행 클라이언트가 실제 공개 읽기 저장소인지 확인한다. 레거시 저장소에만 올라가고 공개 읽기 경로에는 없는 상태를 발행 성공으로 끝내지 않는다.

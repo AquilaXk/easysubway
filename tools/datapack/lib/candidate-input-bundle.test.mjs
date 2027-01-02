@@ -22,7 +22,7 @@ import {
   publishCandidateInputObjects,
   serializeCandidateInputManifest,
 } from "./candidate-input-bundle.mjs";
-import { preauthenticatedObjectStorageClient } from "../publish-object-storage.mjs";
+import { homeObjectStorageClient } from "../publish-object-storage.mjs";
 import { verifyCandidateInputObjects } from "../verify-candidate-input-objects.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
@@ -307,19 +307,16 @@ test("받은 고정 바이트는 sha256 이름의 디스크 캐시에 두고, �
   assert.deepEqual(await readFile(path.join(cacheDirectory, entry.sha256)), pinned);
 });
 
-test("실제 OCI PAR 클라이언트와 결합한 발행은 404 JSON 오류 본문이 소용량 파일보다 커도 정상 업로드한다", async (t) => {
+test("실제 홈 MinIO S3 SigV4 클라이언트와 결합한 발행은 404 오류 본문이 소용량 파일보다 커도 정상 업로드한다", async (t) => {
   const manifest = await recordedManifest();
   const stored = new Map();
   const server = createServer((req, res) => {
-    const key = decodeURIComponent(req.url.replace(/^\//u, ""));
+    const key = decodeURIComponent(req.url.replace(/^\/easysubway-datapacks\//u, ""));
     if (req.method === "GET") {
       if (!stored.has(key)) {
-        const oci404 = JSON.stringify({
-          code: "ObjectNotFound",
-          message: `The object '${key}' was not found in the bucket 'easysubway-datapacks'`,
-        });
-        res.writeHead(404, { "content-type": "application/json", "content-length": String(Buffer.byteLength(oci404)) });
-        res.end(oci404);
+        const s3NotFound = `<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>The specified key '${key}' does not exist in 'easysubway-datapacks'</Message></Error>`;
+        res.writeHead(404, { "content-type": "application/xml", "content-length": String(Buffer.byteLength(s3NotFound)) });
+        res.end(s3NotFound);
         return;
       }
       const body = stored.get(key);
@@ -345,7 +342,13 @@ test("실제 OCI PAR 클라이언트와 결합한 발행은 404 JSON 오류 본�
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
 
-  const client = preauthenticatedObjectStorageClient(new URL(`http://127.0.0.1:${server.address().port}/`), {
+  const client = homeObjectStorageClient({
+    endpoint: `http://127.0.0.1:${server.address().port}`,
+    bucket: "easysubway-datapacks",
+    region: "us-east-1",
+    accessKey: "test-access",
+    secretKey: "test-secret",
+  }, {
     includeErrorBody: false,
   });
   const readLocal = async (relative) => files.get(relative);

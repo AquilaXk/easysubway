@@ -21,7 +21,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireHomeObjectStorageClient } from "./publish-object-storage.mjs";
 import { evaluateLedgerChange, parseLedgerChangePolicy } from "../ci/source-ledger-gate.mjs";
 import { runNodeScript } from "./refresh-nationwide-candidate.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -94,7 +94,7 @@ export const DERIVATIVE_STEPS = Object.freeze([
         && source.retainedGwangjuProjectionEvidence.observationRawObjectSha256 === row.rawObjectSha256
         && source.retainedDaejeonProjectionEvidence?.retainedSnapshotId === row.snapshotId
         && source.retainedDaejeonProjectionEvidence.observationRawObjectSha256 === row.rawObjectSha256) return;
-      const client = ociClient ?? preauthenticatedObjectStorageClient(requireCurrentCapitalLiveChainOciParBaseUrl(env), { includeErrorBody: false });
+      const client = ociClient ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
       const observation = await restoreRetainedGwangjuObservation({ row, client, operationRoot });
       await execute("project-retained-gwangju-timetable.mjs", ["--observation", observation]);
     },

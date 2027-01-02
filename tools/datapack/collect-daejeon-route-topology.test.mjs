@@ -235,8 +235,11 @@ test("Daejeon topology registration replays retained sources and refreshes curre
   await writeFile(path.join(authority.root, "tools/datapack/source-candidates.json"), `${JSON.stringify(candidate)}\n`);
 
   const env = {
-    EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL:
-      "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test/n/axvym6vk8g7i/b/easysubway-datapacks/o/",
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+    EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+    EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+    EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+    EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
   };
   const telemetryPath = path.join(authority.root, "telemetry.jsonl");
   await writeFile(telemetryPath, "");

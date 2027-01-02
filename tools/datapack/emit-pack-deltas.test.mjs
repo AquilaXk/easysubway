@@ -124,7 +124,7 @@ function startMockMinioServer() {
   const objects = new Map();
   const putOrder = [];
   const server = createServer((req, res) => {
-    const key = decodeURIComponent(req.url.replace(/^\//u, ""));
+    const key = decodeURIComponent(req.url.replace(/^\/easysubway-datapacks\//u, ""));
     if (req.method === "PUT") {
       if (req.headers["if-none-match"] === "*" && objects.has(key)) {
         res.statusCode = 412;
@@ -240,8 +240,13 @@ test("emitPackDeltas round-trips with manifest signing, publish plan, MinIO uplo
   // Publish to mock MinIO storage and verify-only
   const env = {
     ...process.env,
-    EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: `http://127.0.0.1:${mock.port}`,
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: `http://127.0.0.1:${mock.port}`,
+    EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+    EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+    EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+    EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
   };
+  delete env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
   await execFileAsync(process.execPath, [
     path.join(REPO_ROOT, "tools/datapack/publish-object-storage.mjs"),
     "--plan", planPath,

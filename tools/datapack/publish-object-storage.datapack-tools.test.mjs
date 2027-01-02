@@ -142,10 +142,10 @@ test("데이터팩 object storage publisher는 PDF와 SVG content type을 보존
   );
 });
 
-test("데이터팩 object storage publisher는 PAR URL로 pack 검증 후 manifest를 마지막에 PUT한다", async () => {
+test("데이터팩 object storage publisher는 OCI PAR URL 단독 설정을 fail-closed로 거부한다", async () => {
   await withPublishStage(
     {
-      prefix: "par-publish",
+      prefix: "par-publish-rejected",
       files: {
         "catalog/capital-v1.sqlite.gz": PACK_BYTES,
         "catalog/current.json": MANIFEST_BYTES,
@@ -157,29 +157,18 @@ test("데이터팩 object storage publisher는 PAR URL로 pack 검증 후 manife
       serverOptions: { requireAuthorization: false, basePath: "/p/par-token/n/ns/b/bucket/o" },
     },
     async ({ stageDir, planPath, server }) => {
-      await runPublishObjectStorage({
-        planPath,
-        stageDir,
-        env: {
-          ...process.env,
-          EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: `${server.origin}/p/par-token/n/ns/b/bucket/o/`,
-        },
-      });
-
-      assert.deepEqual(
-        server.requests.map((request) => `${request.method} ${request.path}`),
-        [
-          "PUT /p/par-token/n/ns/b/bucket/o/catalog/capital-v1.sqlite.gz",
-          "GET /p/par-token/n/ns/b/bucket/o/catalog/capital-v1.sqlite.gz",
-          "PUT /p/par-token/n/ns/b/bucket/o/catalog/current.json",
-        ],
+      const env = { ...process.env };
+      delete env.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT;
+      delete env.EASYSUBWAY_DATAPACK_BUCKET;
+      delete env.EASYSUBWAY_OBJECT_STORAGE_REGION;
+      delete env.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY;
+      delete env.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY;
+      env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL = `${server.origin}/p/par-token/n/ns/b/bucket/o/`;
+      await assert.rejects(
+        runPublishObjectStorage({ planPath, stageDir, env }),
+        /EASYSUBWAY_OBJECT_STORAGE_ENDPOINT is required/u,
       );
-      assert.ok(
-        server.requests.every((request) => request.authorization === undefined),
-        "PAR publisher must not send S3 authorization headers",
-      );
-      assert.equal(server.objects.get("catalog/capital-v1.sqlite.gz").sha256, sha256(PACK_BYTES));
-      assert.equal(server.objects.get("catalog/current.json").sha256, sha256(MANIFEST_BYTES));
+      assert.deepEqual(server.requests, [], "OCI PAR fallback must not issue any HTTP requests");
     },
   );
 });

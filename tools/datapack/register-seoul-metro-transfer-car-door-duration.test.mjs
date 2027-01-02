@@ -14,7 +14,13 @@ import { validateLineage } from "./source-snapshot-policy.mjs";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SAMPLE = Buffer.from("IrDtwK+5+MijIiwiyK+9wr3DwNu/qiIsIsivvcK9w8Dbv6ogxNq15SIsIsivvcK9w8DbIMijvLEiLCLHz8L3IL+twvcguea46SIsIsfPwvfAp8ShKMijwvcpIiwix8/C98CnxKEoua4pIiwiyK+9wsG+t+G/qiIsIsivvcIgv63C9yC55rjpIiwiyK+9wiC9wsL3wKfEoSjIo8L3KSIsIsivvcIgvcLC98CnxKEoua4pIiwivNK/5L3DsKMiDQoxLLytv++/qiwiMDE1MCIsIjEiLL3Dw7sguea46SwiMTAiLCI0IiwiMDQyNyIsvPe068DUsbgguea46SwiMSIsIjEiLCIwMzozNCINCjIsvK2/77+qLCIwMTUwIiwiMSIss7K/tSC55rjpLCIxIiwiMiIsIjA0MjUiLMi4x/Yguea46SwiMTAiLCI0IiwiMDM6NDAiDQozLLytv++/qiwiMDE1MCIsIjEiLLOyv7Uguea46SwiMSIsIjIiLCIwNDI3Iiy897TrwNSxuCC55rjpLCIxIiwiMSIsIjAzOjM0Ig0KNCy8rb/vv6osIjAxNTAiLCIxIiy9w8O7ILnmuOksIjEwIiwiNCIsIjA0MjUiLMi4x/Yguea46SwiMTAiLCI0IiwiMDM6NDAiDQo3Nyyx3cO1sbjDuywiMTcwMyIsIjEiLLyuvPYguea46SwiNyIsIjEiLCIxNzUwIiyxpLjtILnmuOksIjciLCIxIiwiMDA6MDAiDQoxNDQsvLq89iwiMDIxMSIsIjIiLLDHtOvA1LG4ILnmuOksIjEwIiwiNCIsIjAyNDQiLL/rtOQguea46SwiMSIsIjEiLCIwMzozMiINCjE0NSy8urz2LCIwMjExIiwiMiIsttK8tiC55rjpLEFsbCxBbGwsIjAyNDQiLL/rtOQguea46SxBbGwsQWxsLCIwMDowNSINCjU1NyzAzLz2LCIyNzM4IiwiNyIss7u55iC55rjpLCIyIiwiMiIsIjA0MzEiLLW/wNsguea46SwiMSIsIjEiLCIwNToxNyINCjcxMizB37b7LCIxMjAxIiyw5sDHvLEsyLix4iC55rjpLCI1IiwiMSIsIjEzMDkiLLvzusAguea46SwiMSIsIjIiLA0KNzEzLMHftvssIjEyMDEiLLDmwMe8sSy787rAILnmuOksIjgiLCIyIiwiMTMwOSIsu/O6wCC55rjpLCIzIiwiMyIsIjAxOjAwIg0KNzE0LMHftvssIjEyMDEiLLDmwMe8sSzIuLHiILnmuOksIjEiLCIyIiwiMTMwNyIsyLix4iC55rjpLCI1IiwiMiIsIjAwOjAwIg0KNzE2LMHftvssIjEyMDEiLLDmwMe8sSzIuLHiILnmuOksIjEiLCIyIiwiMTMwNyIsyLix4iC55rjpLCI0IiwiNCIsIjAwOjAwIg0KOTk5LLyus7IsIjMyMTMiLMDOw7UyLLChwaTB377TvcPA5SC55rjpLCIyIiwiMyIsIjM3NjIiLLvqsO4guea46SwiMSIsIjQiLCIwNTo0NSINCg==", "base64");
 const HEAD = "a".repeat(40);
-const ENV = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/fixture-token/n/axvym6vk8g7i/b/easysubway-datapacks/o/" };
+const ENV = {
+  EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:19000",
+  EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+  EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+  EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "test-access",
+  EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "test-secret",
+};
 const NOW = new Date("2026-10-02T03:00:00.000Z");
 
 async function workspace(t, mutateCandidates = (value) => value) {

@@ -7,7 +7,7 @@ import {
   writeKricRawReceipt,
 } from "./lib/kric-raw-object-storage.mjs";
 import { prepareRetainedKricTimetablePublication } from "./prepare-retained-kric-timetable-publication.mjs";
-import { publishImmutableObjectPlan, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { publishImmutableObjectPlan, requireLiveChainObjectStorageTarget } from "./publish-object-storage.mjs";
 import { deriveRawRetentionExpiresAt } from "./source-governance-policy.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -156,10 +156,7 @@ function canonicalUtcInstant(value, label) {
 
 function ociLocation(env) {
   requireOciParBaseUrl(env);
-  const url = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const match = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u.exec(url.pathname);
-  if (match == null) throw new Error("OCI preauthenticated object URL is invalid");
-  return { namespace: match[1], bucket: match[2] };
+  return requireLiveChainObjectStorageTarget(env);
 }
 
 function sanitizedPublicationError(error) {

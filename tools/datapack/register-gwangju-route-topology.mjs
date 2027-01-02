@@ -15,7 +15,7 @@ import { createSourceRegistrationTransaction, SOURCE_REGISTRATION_OUTPUTS } from
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { buildSnapshotDiff, validateLineage } from "./source-snapshot-policy.mjs";
 import { buildAppendOnlyGovernancePolicyRegistration, deriveRawRetentionExpiresAt, validateSourceGovernancePolicy } from "./source-governance-policy.mjs";
-import { preauthenticatedObjectStorageClient, publishImmutableObjectPlan, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { publishImmutableObjectPlan, requireHomeObjectStorageClient, requireHomeObjectStorageConfig } from "./publish-object-storage.mjs";
 
 const SOURCE_ID = "gwangju-transportation-route-topology";
 const MOLIT_MEMBERSHIP_SOURCE_ID = "molit-urban-rail-full-route-gwangju-membership";
@@ -311,7 +311,7 @@ export async function registerGwangjuTopology(options) {
 
 /** 같은 prepared 입력을 발행과 등록에 사용한다. API 원문은 재수집하지 않는다. */
 export async function publishAndRegisterGwangjuTopology({ expectedHeadSha, gitRunner = async (args, settings) => (await promisify(execFile)("git", args, settings)).stdout, env = process.env, client = null, ...options }) {
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
+  requireHomeObjectStorageConfig(env);
   if (!path.isAbsolute(options.repositoryRoot ?? "") || !/^[a-f0-9]{40}$/.test(expectedHeadSha ?? "")
     || String(await gitRunner(["rev-parse", "HEAD"], { cwd: options.repositoryRoot })).trim() !== expectedHeadSha) {
     throw new Error("Gwangju topology execution HEAD mismatch");
@@ -324,7 +324,7 @@ export async function publishAndRegisterGwangjuTopology({ expectedHeadSha, gitRu
   if (existing) throw new Error("Gwangju topology receipt already exists; resume registration without publication");
   const now = options.now ?? new Date();
   const prepared = await prepareGwangjuTopologyRegistration({ ...options, now });
-  const storage = client ?? preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody: false });
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   try {
     await publishImmutableObjectPlan({ root: path.dirname(options.snapshotPath), plan: prepared.publishPlan,
       client: {

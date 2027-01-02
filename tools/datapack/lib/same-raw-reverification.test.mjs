@@ -121,9 +121,15 @@ test("실제 바이트를 읽지 않는(HEAD 메타데이터) 저장소 클라�
   assert.deepEqual(calls, []);
 });
 
-test("PAR 저장소 클라이언트는 실제 GET 본문으로 확인하는 클라이언트로 표시되고, 서명 클라이언트는 아니다(#911 F4)", async () => {
-  const { preauthenticatedObjectStorageClient, objectStorageClient } = await import("../publish-object-storage.mjs");
-  assert.equal(preauthenticatedObjectStorageClient("https://objectstorage.ap-seoul-1.oraclecloud.com/p/x/n/ns/b/bucket/o", { requestImpl: async () => ({}) }).verifiesObjectBytes, true);
+test("홈 MinIO 저장소 클라이언트는 실제 GET 본문으로 확인하는 클라이언트로 표시되고, 일반 서명 클라이언트는 아니다(#911 F4)", async () => {
+  const { homeObjectStorageClient, objectStorageClient } = await import("../publish-object-storage.mjs");
+  assert.equal(homeObjectStorageClient({
+    endpoint: "http://127.0.0.1:19000",
+    bucket: "easysubway-datapacks",
+    region: "us-east-1",
+    accessKey: "k",
+    secretKey: "s",
+  }, { requestImpl: async () => ({}) }).verifiesObjectBytes, true);
   const signed = objectStorageClient({ EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "https://example.invalid", EASYSUBWAY_DATAPACK_BUCKET: "bucket",
     EASYSUBWAY_OBJECT_STORAGE_REGION: "r", EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "k", EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "s" });
   assert.notEqual(signed?.verifiesObjectBytes, true);

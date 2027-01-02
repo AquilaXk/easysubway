@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { publishSourceRawObject, validateSourceRawObjectReceipt, verifySourceRawObject } from "./lib/source-raw-object-publication.mjs";
-import { requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireLiveChainObjectStorageTarget } from "./publish-object-storage.mjs";
 import {
   buildAppendOnlyGovernancePolicyRegistration,
   deriveRawRetentionExpiresAt,
@@ -209,13 +209,10 @@ export function buildIncheonInventoryAndGovernance({
 }
 
 function receiptTargetFor({ sourceId, capturedAt, rawObjectSha256, env }) {
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const match = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u.exec(baseUrl.pathname);
-  const [, ociNamespace, bucket] = match ?? [];
+  const { namespace: ociNamespace, bucket } = requireLiveChainObjectStorageTarget(env);
   const capturedDate = capturedAt.slice(0, 10).replaceAll("-", "");
   const objectKey = `source-raw/${sourceId}/${capturedDate}/${rawObjectSha256}.json`;
   return {
-    baseUrl,
     ociNamespace,
     bucket,
     objectKey,
@@ -480,7 +477,7 @@ export async function publishAndRegisterIncheonDatapackSources({
           sha256: item.rawObjectSha256,
           sizeBytes: item.snapshotBytes.length,
           target,
-          baseUrl: target.baseUrl,
+          env,
           client,
           label: `${LABEL} (${item.spec.sourceId})`,
         });
@@ -525,7 +522,7 @@ export async function publishAndRegisterIncheonDatapackSources({
       sha256: item.rawObjectSha256,
       sizeBytes: item.snapshotBytes.length,
       target,
-      baseUrl: target.baseUrl,
+      env,
       client,
       label: `${LABEL} (${item.spec.sourceId})`,
     });

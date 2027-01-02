@@ -26,9 +26,10 @@ import {
 } from "./lib/daegu-station-exit-mapping-ledger.mjs";
 import { daeguMembershipSnapshotIdentity } from "./materialize-daegu-timetable.mjs";
 import {
-  preauthenticatedObjectStorageClient,
   publishImmutableObjectPlan,
-  requireCurrentCapitalLiveChainOciParBaseUrl,
+  requireHomeObjectStorageClient,
+  requireHomeObjectStorageConfig,
+  requireLiveChainObjectStorageTarget,
 } from "./publish-object-storage.mjs";
 import { buildSnapshotDiff, validateLineage } from "./source-snapshot-policy.mjs";
 import {
@@ -402,7 +403,7 @@ export async function publishAndRegisterDaeguDatapackSources({
 } = {}) {
   const root = absolute(options.repositoryRoot, "repository root");
   const receiptPaths = receiptPathMap(options.receiptPaths);
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
+  requireHomeObjectStorageConfig(env);
   if (!/^[a-f0-9]{40}$/u.test(expectedHeadSha ?? "")
     || String(await gitRunner(["rev-parse", "HEAD"], { cwd: root })).trim() !== expectedHeadSha) {
     throw new Error("Daegu six-source execution HEAD mismatch");
@@ -411,7 +412,7 @@ export async function publishAndRegisterDaeguDatapackSources({
   const now = options.now ?? new Date();
   const prepared = await prepareDaeguSourceRegistration({ ...options, now });
   await assertPreparedInputsStable(prepared);
-  const storage = client ?? preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody: false });
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   const receipts = new Map();
   for (const item of prepared.registration) {
     const receiptPath = receiptPaths.get(item.snapshot.sourceId);
@@ -854,9 +855,7 @@ function validateReceipt({ receipt, item, env, now }) {
 }
 
 function receiptTarget(item, env) {
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const match = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u.exec(baseUrl.pathname);
-  const [, ociNamespace, bucket] = match ?? [];
+  const { namespace: ociNamespace, bucket } = requireLiveChainObjectStorageTarget(env);
   const objectKey = `source-raw/${item.snapshot.sourceId}/${compactSeoulDate(item.snapshot.capturedAt)}/${sha(item.snapshotBytes)}.json`;
   return { ociNamespace, bucket, objectKey, rawObjectUri: `oci://${ociNamespace}/${bucket}/${objectKey}` };
 }

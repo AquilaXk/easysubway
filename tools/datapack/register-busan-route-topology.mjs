@@ -14,7 +14,7 @@ import { canonicalStationMappingHash, parseCanonicalBusanStationMappings } from 
 import { SOURCE_REGISTRATION_OUTPUTS, createSourceRegistrationTransaction } from "./lib/source-registration-transaction.mjs";
 import { buildSnapshotDiff, validateLineage } from "./source-snapshot-policy.mjs";
 import { buildAppendOnlyGovernancePolicyRegistration, deriveRawRetentionExpiresAt, validateSourceGovernancePolicy } from "./source-governance-policy.mjs";
-import { preauthenticatedObjectStorageClient, publishImmutableObjectPlan, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { publishImmutableObjectPlan, requireHomeObjectStorageClient, requireHomeObjectStorageConfig, requireLiveChainObjectStorageTarget } from "./publish-object-storage.mjs";
 
 const SOURCE_ID = "busan-transportation-route-topology";
 const OUTPUTS = SOURCE_REGISTRATION_OUTPUTS;
@@ -190,7 +190,7 @@ export async function publishAndRegisterBusanTopology({
 } = {}) {
   const root = absolute(options.repositoryRoot, "repository root");
   const receiptPath = absolute(options.receiptPath, "OCI receipt path");
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
+  requireHomeObjectStorageConfig(env);
   if (!/^[a-f0-9]{40}$/u.test(expectedHeadSha ?? "")
     || String(await gitRunner(["rev-parse", "HEAD"], { cwd: root })).trim() !== expectedHeadSha) {
     throw new Error("Busan topology execution HEAD mismatch");
@@ -204,7 +204,7 @@ export async function publishAndRegisterBusanTopology({
   const now = options.now ?? new Date();
   const prepared = await prepareBusanTopologyRegistration({ ...options, now });
   const target = receiptTarget(prepared, env);
-  const storage = client ?? preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody: false });
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   const object = { objectKey: target.objectKey, sourcePath: path.basename(prepared.inputPath),
     sha256: prepared.snapshotSha256, sizeBytes: prepared.snapshotBytes.length };
   try {
@@ -318,9 +318,7 @@ function resolveGovernanceEntry({ candidate, governance }) {
 }
 
 function receiptTarget(prepared, env) {
-  const baseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const match = /^\/p\/[^/]+\/n\/([^/]+)\/b\/([^/]+)\/o\/?$/u.exec(baseUrl.pathname);
-  const [, namespace, bucket] = match ?? [];
+  const { namespace, bucket } = requireLiveChainObjectStorageTarget(env);
   const date = prepared.snapshot.capturedAt.slice(0, 10).replaceAll("-", "");
   const objectKey = `source-raw/${SOURCE_ID}/${date}/${prepared.snapshotSha256}.json`;
   return { ociNamespace: namespace, bucket, objectKey, rawObjectUri: `oci://${namespace}/${bucket}/${objectKey}` };

@@ -1,9 +1,9 @@
 import path from "node:path";
-import { preauthenticatedObjectStorageClient, publishImmutableObjectPlan } from "../publish-object-storage.mjs";
+import { publishImmutableObjectPlan, requireHomeObjectStorageClient } from "../publish-object-storage.mjs";
 
 /** 기존 객체는 영수증 없는 재사용으로 간주하며 새 원문만 한 번 발행한다. */
-export async function publishSourceRawObject({ sourcePath, sha256, sizeBytes, target, baseUrl, client, label }) {
-  const storage = client ?? preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody: false });
+export async function publishSourceRawObject({ sourcePath, sha256, sizeBytes, target, env = process.env, client, label }) {
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   const object = { objectKey: target.objectKey, sourcePath: path.basename(sourcePath), sha256, sizeBytes };
   try {
     await publishImmutableObjectPlan({
@@ -29,8 +29,8 @@ export async function publishSourceRawObject({ sourcePath, sha256, sizeBytes, ta
  * 기존 원문 객체를 발행 검증과 같은 GET 본문·크기·sha256 규칙으로 확인한다.
  * 객체가 확실히 없을 때만 false를 돌려주고, 읽기 실패나 내용 불일치는 발행 검증 실패로 던진다.
  */
-export async function verifySourceRawObject({ sourcePath, sha256, sizeBytes, target, baseUrl, client, label }) {
-  const storage = client ?? preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody: false });
+export async function verifySourceRawObject({ sourcePath, sha256, sizeBytes, target, env = process.env, client, label }) {
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   const object = { objectKey: target.objectKey, sourcePath: path.basename(sourcePath), sha256, sizeBytes };
   let readCompleted = false;
   let exists = false;

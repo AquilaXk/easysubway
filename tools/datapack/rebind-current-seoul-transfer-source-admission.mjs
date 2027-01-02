@@ -31,7 +31,7 @@ import {
   reconstructSeoulTransferObservationFromRawSnapshot,
 } from "./collect-current-seoul-transfer-distance-duration-snapshot.mjs";
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
-import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireHomeObjectStorageClient, requireHomeObjectStorageConfig } from "./publish-object-storage.mjs";
 import { publishSeoulTransferRawArtifact, validateSeoulTransferRawReceipt } from "./publish-seoul-transfer-raw.mjs";
 import { registerSeoulTransferSourceSnapshot } from "./register-seoul-transfer-source-snapshot.mjs";
 import { buildSnapshotDiff } from "./source-snapshot-policy.mjs";
@@ -162,25 +162,23 @@ const eraseRefreshDescriptorBinding = (value) => {
   eraseKeys(value.observationIdentity, ["manifestSha256", "observationSha256", "rawSnapshotSha256"]);
 };
 
-// PAR URL은 토큰이 곧 접근 권한이다. 오류 메시지에서 base URL과 토큰을 원문·디코딩·URL 인코딩 형태 모두 지운다.
-function redactPar(message, parBaseUrl) {
-  const token = parBaseUrl.pathname.split("/")[2] ?? "";
-  let decoded = token;
-  try { decoded = decodeURIComponent(token); } catch { /* 디코딩할 수 없는 토큰은 원문만 지운다 */ }
-  const secrets = [...new Set([parBaseUrl.href, token, decoded].flatMap((value) => [value, encodeURIComponent(value)]))]
-    .filter((value) => value !== "")
+// 저장소 자격증명·사설 릴레이 엔드포인트가 오류 메시지에 반사돼도 원문·URL 인코딩 형태 모두 지운다.
+function redactStorageSecrets(message, storageConfig) {
+  const rawValues = [storageConfig?.endpoint, storageConfig?.accessKey, storageConfig?.secretKey]
+    .filter((value) => typeof value === "string" && value !== "");
+  const secrets = [...new Set(rawValues.flatMap((value) => [value, encodeURIComponent(value)]))]
     .sort((left, right) => right.length - left.length);
   let redacted = message;
   for (const secret of secrets) redacted = redacted.replaceAll(secret, "[redacted]");
   return redacted.replaceAll(/\/p\/[^/\s]+/gu, "/p/[redacted]");
 }
 
-async function readLockedRaw({ client, receipt, parBaseUrl }) {
+async function readLockedRaw({ client, receipt, storageConfig }) {
   let fetched;
   try {
     fetched = await client.readObject(receipt.objectKey, { maxResponseBytes: receipt.byteSize });
   } catch (error) {
-    throw new Error(`locked TRANSFER raw GET failed: ${redactPar(String(error?.message ?? "request failed"), parBaseUrl)}`);
+    throw new Error(`locked TRANSFER raw GET failed: ${redactStorageSecrets(String(error?.message ?? "request failed"), storageConfig)}`);
   }
   if (!fetched?.exists) throw new Error("locked TRANSFER raw object is missing");
   // 바이트 수 상한은 GET의 maxResponseBytes(receipt byteSize)가 지키고, 잘리거나 덧붙은 본문은 sha256 대조가 막는다.
@@ -223,8 +221,8 @@ export async function deriveCurrentSeoulTransferSourceAdmissionOutputs({
     throw new Error("TRANSFER raw retention has expired");
   }
 
-  const parBaseUrl = requireCurrentCapitalLiveChainOciParBaseUrl(env);
-  const storage = client ?? preauthenticatedObjectStorageClient(parBaseUrl, { includeErrorBody: false });
+  const storageConfig = requireHomeObjectStorageConfig(env);
+  const storage = client ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
   const candidatesDocument = parse(sourceCandidatesBytes, PATHS.sourceCandidates);
   const canonicalPack = parse(packBytes, PATHS.canonicalPack);
 
@@ -361,7 +359,7 @@ export async function deriveCurrentSeoulTransferSourceAdmissionOutputs({
   }
 
   const outputs = SEOUL_TRANSFER_REBIND_OUTPUTS(descriptorPath);
-  const rawBytes = await readLockedRaw({ client: storage, receipt, parBaseUrl });
+  const rawBytes = await readLockedRaw({ client: storage, receipt, storageConfig });
   const observation = await reconstructSeoulTransferObservationFromRawSnapshot({ rawBytes, receipt, candidatesDocument });
 
   const metrics = rebuildAuthenticatedTransferTopologyMetrics({

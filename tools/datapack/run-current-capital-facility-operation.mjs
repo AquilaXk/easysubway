@@ -10,7 +10,7 @@ import { buildCurrentCapitalFacilityCollectionPlan, canonicalCurrentCapitalFacil
 import { collectKricStandardAccessibilityObservation, validateKricAccessibilityRawCollection, validateKricAccessibilitySnapshotIdentity, writeKricStandardAccessibilityObservation } from "./collect-kric-accessibility-snapshots.mjs";
 import { publishKricAccessibilityRawArtifact } from "./publish-kric-accessibility-raw.mjs";
 import { requireOciParBaseUrl } from "./lib/kric-raw-object-storage.mjs";
-import { preauthenticatedObjectStorageClient, requireCurrentCapitalLiveChainOciParBaseUrl } from "./publish-object-storage.mjs";
+import { requireHomeObjectStorageClient } from "./publish-object-storage.mjs";
 import { registerKricStandardAccessibilitySnapshot } from "./register-kric-standard-accessibility-snapshot.mjs";
 import { readStableRegularFile } from "./rebind-current-candidate-source-snapshots.mjs";
 import { validateLineage } from "./source-snapshot-policy.mjs";
@@ -512,10 +512,7 @@ export async function recoverPublishedCurrentCapitalFacilityOperation({ reposito
     }
     const objectKey = await retainedReceiptObjectKey(receipt, repository, now, sourceId);
     requireOciParBaseUrl(env);
-    const client = rawObjectClient ?? preauthenticatedObjectStorageClient(
-      requireCurrentCapitalLiveChainOciParBaseUrl(env),
-      { includeErrorBody: false },
-    );
+    const client = rawObjectClient ?? requireHomeObjectStorageClient(env, { includeErrorBody: false });
     if (typeof client?.readObject !== "function") throw new Error("retained OCI raw client is invalid");
     const stored = await client.readObject(objectKey, { maxResponseBytes: receipt.byteSize });
     if (!stored?.exists || !Buffer.isBuffer(stored.body)
