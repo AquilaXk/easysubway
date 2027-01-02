@@ -49,7 +49,9 @@ function transportFailure(error) {
   return new TypeError("fetch failed", { cause });
 }
 
-export function createNativeHttpFetch({ httpRequestImpl = httpRequest, httpsRequestImpl = httpsRequest } = {}) {
+const DEFAULT_GLOBAL_FETCH = globalThis.fetch;
+
+export function createNativeHttpFetch({ httpRequestImpl, httpsRequestImpl } = {}) {
   return function nativeHttpFetch(input, init = {}) {
     let url;
     try {
@@ -57,7 +59,11 @@ export function createNativeHttpFetch({ httpRequestImpl = httpRequest, httpsRequ
     } catch (error) {
       return Promise.reject(transportFailure(error));
     }
-    const requestImpl = url.protocol === "https:" ? httpsRequestImpl : url.protocol === "http:" ? httpRequestImpl : null;
+    const requestImpl = url.protocol === "https:"
+      ? (httpsRequestImpl ?? httpsRequest)
+      : url.protocol === "http:"
+        ? (httpRequestImpl ?? httpRequest)
+        : null;
     if (requestImpl === null) return Promise.reject(new TypeError("native HTTP fetch requires an http or https URL"));
     const method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
     if (init.body !== undefined && init.body !== null) return Promise.reject(new TypeError("native HTTP fetch does not support request bodies"));
@@ -168,5 +174,10 @@ export function createNativeHttpFetch({ httpRequestImpl = httpRequest, httpsRequ
 
 export const nativeHttpFetch = createNativeHttpFetch();
 
-/** 기본 fetch(또는 미지정)일 때만 내장 HTTP 전송으로 바꾼다. 테스트·재생이 주입한 fetchImpl은 그대로 쓴다. */
-export const resolveCollectionFetch = (fetchImpl) => (fetchImpl === undefined || fetchImpl === fetch ? nativeHttpFetch : fetchImpl);
+/** Node 기본 fetch(또는 미지정)일 때만 내장 HTTP 전송으로 바꾼다. 테스트·재생이 fetchImpl을 주입하거나 globalThis.fetch를 교체한 경우에는 그대로 쓴다. */
+export const resolveCollectionFetch = (fetchImpl) => {
+  if (fetchImpl === undefined) {
+    return globalThis.fetch === DEFAULT_GLOBAL_FETCH ? nativeHttpFetch : globalThis.fetch;
+  }
+  return fetchImpl === DEFAULT_GLOBAL_FETCH ? nativeHttpFetch : fetchImpl;
+};
