@@ -102,7 +102,13 @@
 				handle_response @minioNotFound {
 					respond 404
 				}
-				# 404 다음에 모든 4xx를 403으로 치환해 416(Range 초과)·411·413·414·429 등
+				# 416(Range Not Satisfiable)은 MinIO XML 본문 없이 상태 코드를 보존해
+				# 모바일 OTA 클라이언트가 부분 다운로드(.part)를 재설정할 수 있게 한다(403 치환 시 영구 루프 방지).
+				@minioRangeNotSatisfiable status 416
+				handle_response @minioRangeNotSatisfiable {
+					respond 416
+				}
+				# 404·416 다음에 나머지 4xx를 403으로 치환해 411·413·414·429 등
 				# 목록에서 빠진 오류 코드의 MinIO XML 본문(Code·Message·Key·BucketName·RequestId·HostId)이
 				# 공개 호스트로 새지 않게 한다. Caddy는 handle_response를 선언 순서대로 첫 일치 하나만 실행한다.
 				@minioClientError status 4xx

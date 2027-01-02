@@ -68,11 +68,18 @@ test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting
   assert.match(datapackBlock[0], /rewrite \/easysubway-datapacks\{uri\}/);
   assert.match(datapackBlock[0], /respond 404/);
   assert.match(datapackBlock[0], /respond 502/);
-  // 416(Range Not Satisfiable) 등 목록에 없던 4xx도 MinIO 원문 XML 본문 없이 403으로 치환한다.
+  // 416(Range Not Satisfiable)은 MinIO XML 본문 없이 416을 보존해 모바일 OTA 부분 다운로드 재설정을 허용하고,
+  // 나머지 4xx는 MinIO 원문 XML 본문 없이 403으로 치환한다.
   const minioNotFoundIndex = datapackBlock[0].indexOf("@minioNotFound status 404");
+  const minioRangeNotSatisfiableIndex = datapackBlock[0].indexOf("@minioRangeNotSatisfiable status 416");
   const minioClientErrorIndex = datapackBlock[0].indexOf("@minioClientError status 4xx");
   assert.ok(minioNotFoundIndex >= 0, "@minioNotFound status 404 matcher missing");
-  assert.ok(minioClientErrorIndex > minioNotFoundIndex, "@minioClientError status 4xx catch-all must follow @minioNotFound");
+  assert.ok(minioRangeNotSatisfiableIndex > minioNotFoundIndex, "@minioRangeNotSatisfiable status 416 must follow @minioNotFound");
+  assert.ok(minioClientErrorIndex > minioRangeNotSatisfiableIndex, "@minioClientError status 4xx catch-all must follow @minioRangeNotSatisfiable");
+  assert.match(
+    datapackBlock[0],
+    /@minioRangeNotSatisfiable status 416\n\s*handle_response @minioRangeNotSatisfiable \{\n\s*respond 416\n\s*\}/,
+  );
   assert.match(
     datapackBlock[0],
     /@minioClientError status 4xx\n\s*handle_response @minioClientError \{\n\s*respond 403\n\s*\}/,
