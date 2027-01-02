@@ -9,6 +9,12 @@ on:
     paths:
       - "apps/mobile/**"
       - "contracts/**"
+      - "!contracts/documentation/**"
+      - "!contracts/platform/**"
+      - "!contracts/release/**"
+      - "!contracts/repo/**"
+      - "!contracts/env/**"
+      - "!contracts/workspaces/**"
       - "tools/ci/**"
       - "tools/mobile/**"
       - "tools/release/**"

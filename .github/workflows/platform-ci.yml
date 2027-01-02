@@ -10,6 +10,7 @@ on:
     paths:
       - "infra/**"
       - "contracts/**"
+      - "!contracts/documentation/**"
       - "tools/ci/**"
       - "tools/platform/**"
       - "tools/deploy/**"
@@ -39,7 +40,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
 
       - name: Guard tracked agent and AI hygiene
         shell: bash
@@ -66,7 +67,31 @@ jobs:
             fi
           fi
 
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-pinned
+
+      - name: Determine platform CI scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" != "pull_request" ]]; then
+            printf 'run-platform-checks=true\nreason=EVENT_NOT_PULL_REQUEST\n' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          classifier="${RUNNER_TEMP}/platform-ci-scope.mjs"
+          if ! git show "${BASE_SHA}:tools/ci/platform-ci-scope.mjs" > "${classifier}" 2>/dev/null; then
+            printf 'run-platform-checks=true\nreason=BASE_CLASSIFIER_ABSENT\n' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          node "${classifier}" decide --event "${EVENT_NAME}" --base-sha "${BASE_SHA}" --tested-sha "${TESTED_SHA}"
+
       - name: Lint workflows
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -77,6 +102,7 @@ jobs:
             rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
       - name: Lint workflow security
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           inputs: .github
@@ -90,12 +116,8 @@ jobs:
           annotations: "true"
           color: "false"
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version-file: .nvmrc
-
       - name: Test platform contracts
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           node --test tools/platform/no-mutable-contract-source.test.mjs
           node --test tools/platform/prepare-deployment-env.test.mjs
@@ -143,6 +165,9 @@ jobs:
           node --test tools/ci/observability-config-deploy-workflow.test.mjs
           node --test tools/ci/production-deploy-actor-gates.test.mjs
           node --test tools/ci/workflow-security-lint.test.mjs
+          node --test tools/ci/security-scan-scope.test.mjs
+          node --test tools/ci/platform-ci-scope.test.mjs
+          node --test tools/ci/data-workflow-composite-actions.test.mjs
           node --test tools/ci/setup-node-pinned.test.mjs
           node --test tools/ci/openapi-compat-workflow.test.mjs
           node --test tools/ops/data-source-raw-archive.test.mjs
@@ -159,6 +184,7 @@ jobs:
           node --test tools/platform/service-slo-error-budget.test.mjs
 
       - name: Validate Compose configurations
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         env:
           EASYSUBWAY_BACKEND_ENV_FILE: /dev/null
           EASYSUBWAY_BACKEND_IMAGE: ghcr.io/aquilaxk/easysubway-backend@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
@@ -167,28 +193,34 @@ jobs:
           docker compose -f infra/docker-compose.local-deps.yml config --quiet
 
       - name: Validate k3s GitOps Kustomize manifests
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           node tools/platform/validate-gitops-manifests.mjs
 
       - name: Validate Prometheus alert rules
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           docker run --rm --entrypoint promtool -v "${GITHUB_WORKSPACE}:/repo:ro" -w /repo prom/prometheus:v3.14.0@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0 test rules infra/prometheus/*.test.yml
           docker run --rm --entrypoint promtool -v "${GITHUB_WORKSPACE}/infra/homeserver/k3s/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "${GITHUB_WORKSPACE}/infra/homeserver/k3s/alerts.yml:/etc/prometheus/alerts.yml:ro" prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 check config /etc/prometheus/prometheus.yml
           docker run --rm --entrypoint promtool -v "${GITHUB_WORKSPACE}:/repo:ro" -w /repo prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 test rules infra/homeserver/k3s/*.test.yml
 
       - name: Validate k3s Alloy log collector configuration
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           docker run --rm --read-only --user 473:473 -v "${GITHUB_WORKSPACE}/infra/homeserver/k3s/alloy.river:/etc/alloy/config.alloy:ro" grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4 validate /etc/alloy/config.alloy
 
       - name: Validate Blackbox exporter configuration
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           docker run --rm -v "${GITHUB_WORKSPACE}/infra/blackbox:/config:ro" prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13 --config.file=/config/origin-certificate.yml --config.check
 
       - name: Smoke test Nginx rate limiting
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           bash tools/platform/nginx-rate-limit-smoke.sh
 
       - name: Check shell syntax
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           bash -n tools/deploy/deploy-backend.sh
           bash -n tools/deploy/prepare-deployment-env.sh
@@ -203,5 +235,6 @@ jobs:
           bash -n tools/repo/pre-commit-check.sh
 
       - name: Check Python syntax
+        if: ${{ steps.scope.outputs.run-platform-checks == 'true' }}
         run: |
           PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/pycache" python3 -m py_compile tools/platform/read-staged-journey-release-tuple.py tools/platform/secure-publish-journey-release-tuple.py tools/deploy/homeserver-journey-helper.py tools/deploy/lib/inspect-alertmanager-receiver.py

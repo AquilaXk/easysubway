@@ -12,6 +12,9 @@ on:
       - "backend/**"
       - "apps/mobile/**"
       - "tools/**"
+      - "!tools/datapack/sources/**"
+      - "!tools/datapack/release/**"
+      - "!tools/route-map/vendor/**"
       - "infra/**"
       - ".sonarcloud.properties"
       - "sonar-project.properties"
@@ -23,6 +26,9 @@ on:
       - "backend/**"
       - "apps/mobile/**"
       - "tools/**"
+      - "!tools/datapack/sources/**"
+      - "!tools/datapack/release/**"
+      - "!tools/route-map/vendor/**"
       - "infra/**"
       - ".sonarcloud.properties"
       - "sonar-project.properties"
@@ -73,9 +79,7 @@ jobs:
           cache-jdk: "true"
 
       - name: Set up Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
-        with:
-          node-version-file: .nvmrc
+        uses: ./.github/actions/setup-node-pinned
 
       - name: Build backend classes and coverage reports
         working-directory: backend

@@ -10,7 +10,9 @@ on:
       - main
     paths:
       - "backend/**"
-      - "contracts/**"
+      - "contracts/api/**"
+      - "contracts/bundles/**"
+      - "contracts/route/**"
       - "tools/ci/**"
       - "tools/routes/**"
       - "tools/realtime/**"
