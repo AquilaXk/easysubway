@@ -131,16 +131,6 @@ class PublicOpenApiContractTest {
 		"com.easysubway.journey.adapter.in.web.StationTimetableSearchController#search"
 	);
 
-	/**
-	 * Pre-existing optional {@code @JsonInclude(NON_NULL)} enrichment fields on {@code RealtimeArrival}
-	 * added in commit 82c0822c5 that are not yet declared in {@code contracts/api/realtime-api.openapi.yaml}.
-	 * Any other undeclared field fails the gate immediately, and syncing the spec removes these entries.
-	 */
-	private static final Map<String, Set<String>> KNOWN_UNDECLARED_OPTIONAL_RESPONSE_FIELDS = Map.of(
-		"com.easysubway.realtime.domain.RealtimeArrival",
-		Set.of("arrivalCode", "lastTrain", "express", "rawMessage")
-	);
-
 	@MockitoBean
 	private JourneySessionService journeySessionService;
 
@@ -755,9 +745,8 @@ class PublicOpenApiContractTest {
 				}
 			}
 			if (!isApiResponseEnvelope) {
-				Set<String> knownOptional = KNOWN_UNDECLARED_OPTIONAL_RESPONSE_FIELDS.getOrDefault(rawClass.getName(), Set.of());
 				for (String javaProp : javaProperties.keySet()) {
-					if (!schemaProperties.containsKey(javaProp) && !knownOptional.contains(javaProp)) {
+					if (!schemaProperties.containsKey(javaProp)) {
 						violations.add(context + ": Java property '" + javaProp + "' on "
 							+ rawClass.getSimpleName() + " is missing from OpenAPI schema properties "
 							+ schemaProperties.keySet());

@@ -448,6 +448,22 @@ components:
           type: string
           nullable: true
           description: 정규화 전 제공기관 원본 값
+        arrivalCode:
+          type: string
+          nullable: true
+          description: 제공기관 도착 상태 코드(진입·도착·출발 등). 값이 없으면 생략됩니다.
+        lastTrain:
+          type: boolean
+          nullable: true
+          description: 막차 여부. 제공기관이 알려주지 않으면 생략됩니다.
+        express:
+          type: boolean
+          nullable: true
+          description: 급행 여부. 제공기관이 알려주지 않으면 생략됩니다.
+        rawMessage:
+          type: string
+          nullable: true
+          description: 정규화 전 제공기관 원본 도착 안내 문구. 값이 없으면 생략됩니다.
     RealtimeTrainPosition:
       type: object
       additionalProperties: false
