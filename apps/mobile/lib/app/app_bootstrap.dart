@@ -474,9 +474,14 @@ Future<void> hotSwapCatalogDatabaseHandle({
     now: now,
   );
   final reopened = await opener.open();
+  final requestedGeneration = pointer.generation ?? opener.openedGeneration;
+  final nextGeneration =
+      requestedGeneration != null && requestedGeneration > handle.generation
+      ? requestedGeneration
+      : handle.generation + 1;
   await handle.swap(
     reopened,
-    generation: pointer.generation ?? opener.openedGeneration,
+    generation: nextGeneration,
     artifactIdentity: opener.openedArtifactIdentity,
   );
 }
