@@ -164,6 +164,11 @@ test("precheck runs every check and reports which check failed with its output",
       { executable: "node", args: ["tools/ci/mobile-root-import-ratchet.mjs", "check"], cwd: repositoryRoot },
       { executable: "node", args: ["tools/ci/mobile-golden-parity.mjs"], cwd: repositoryRoot },
       {
+        executable: "node",
+        args: ["--test", "tools/mobile/status-voice-inventory.test.mjs"],
+        cwd: repositoryRoot,
+      },
+      {
         executable: "dart",
         args: ["format", "--output=none", "--set-exit-if-changed", "lib", "test"],
         cwd: path.join(repositoryRoot, "apps/mobile"),
@@ -200,6 +205,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["coverage-ratchet", true],
     ["root-import-ratchet", true],
     ["golden-parity", true],
+    ["mobile-status-voice-inventory", true],
     ["mobile-dart-format", true],
     ["mobile-flutter-analyze", true],
     ["mobile-slop-baseline", true],
@@ -221,10 +227,11 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS release-governance-contracts$/m);
   assert.match(text, /^PASS documentation-fragment-sync$/m);
   assert.match(text, /^PASS golden-parity$/m);
+  assert.match(text, /^PASS mobile-status-voice-inventory$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-flutter-analyze$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/22 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/23 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -259,7 +266,7 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/22 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/23 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -306,11 +313,12 @@ test("precheck succeeds only when all checks pass", () => {
     "coverage-ratchet",
     "root-import-ratchet",
     "golden-parity",
+    "mobile-status-voice-inventory",
     "mobile-dart-format",
     "mobile-flutter-analyze",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 22 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 23 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -350,7 +358,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 5\/22 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
+    /^FAILED 5\/23 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
   );
 });
 
@@ -1226,6 +1234,7 @@ test("mobile format and backend coverage local prechecks mirror the CI enforceme
     runCommand: noop,
   });
   const mobileScoped = filterChecksForChangedFiles(checks, ["apps/mobile/lib/features/stations/presentation/station_detail_facility_info.dart"]);
+  assert.ok(mobileScoped.some((c) => c.name === "mobile-status-voice-inventory"));
   assert.ok(mobileScoped.some((c) => c.name === "mobile-dart-format"));
   const formatCheck = mobileScoped.find((c) => c.name === "mobile-dart-format");
   assert.deepEqual(formatCheck.command, [

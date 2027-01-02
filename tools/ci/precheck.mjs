@@ -889,6 +889,13 @@ export function createChecks({
       pathPrefixes: ["apps/mobile/", "tools/ci/mobile-golden-parity"],
       ...shared,
     }),
+    nodeCommandCheck({
+      name: "mobile-status-voice-inventory",
+      script: "--test",
+      args: ["tools/mobile/status-voice-inventory.test.mjs"],
+      pathPrefixes: ["apps/mobile/lib/", "tools/mobile/status-voice-inventory"],
+      ...shared,
+    }),
     commandCheck({
       name: "mobile-dart-format",
       executable: dartPath,

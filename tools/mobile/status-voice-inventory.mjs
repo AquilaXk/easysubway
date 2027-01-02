@@ -62,11 +62,11 @@ const VERIFIED_LOADING_TEXTS = new Set([
 
 // 규칙 카탈로그. 위에서부터 첫 매칭이 이긴다. 각 규칙은 리터럴 text(정규식)·
 // 정확히 일치하는 문자열 집합(oneOf)과 선택적으로 파일 경로 조건(fileRe)·
-// 원본 라인 포함 조건(lineHas)을 본다.
+// 원본 라인 포함 조건(lineHas)·리터럴 직전 접두 정규식(prefixRe)을 본다.
 const RULES = [
-  // 운영/진단 로그: context: 인자로 넘어가는 문자열은 사용자 비노출.
+  // 운영/진단 로그: context:/reportContext:/errorContext: 인자로 넘어가는 문자열은 사용자 비노출.
   {
-    lineHas: 'context:',
+    prefixRe: /\b(?:context|reportContext|errorContext):\s*$/,
     stateClass: 'diagnostic',
     owner: 'none',
     disposition: 'out-of-scope',
@@ -305,7 +305,7 @@ function extractSingleQuoted(line) {
     if (!closed) {
       break;
     }
-    out.push(buf);
+    out.push({ text: buf, prefix: line.slice(0, i) });
     i = j + 1;
   }
   return out;
@@ -323,8 +323,11 @@ function compareEntries(a, b) {
   return codepointCompare(a.text, b.text);
 }
 
-function classify(text, relFile, rawLine) {
+function classify(text, relFile, rawLine, prefix = '') {
   for (const rule of RULES) {
+    if (rule.prefixRe && !rule.prefixRe.test(prefix)) {
+      continue;
+    }
     if (rule.lineHas && !rawLine.includes(rule.lineHas)) {
       continue;
     }
@@ -364,11 +367,11 @@ export function buildInventory(root = DEFAULT_ROOT) {
     const lines = content.split('\n');
     for (let idx = 0; idx < lines.length; idx += 1) {
       const rawLine = lines[idx];
-      for (const text of extractSingleQuoted(rawLine)) {
+      for (const { text, prefix } of extractSingleQuoted(rawLine)) {
         if (!SIGNAL.test(text)) {
           continue;
         }
-        const verdict = classify(text, relFile, rawLine);
+        const verdict = classify(text, relFile, rawLine, prefix);
         entries.push({ file: relFile, line: idx + 1, text, ...verdict });
       }
     }

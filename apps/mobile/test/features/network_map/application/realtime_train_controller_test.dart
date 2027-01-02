@@ -1165,4 +1165,72 @@ void main() {
       expect(controller.evaluateAt(1.0), hasLength(1));
     },
   );
+
+  test('RealtimeException 외 예외 발생 시 네트워크 실패 플래그를 해제하고 만료 캐시를 정리한다', () async {
+    var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+    var step = 0;
+    final repo = _FakeTrainPositionRepository((_) async {
+      step++;
+      if (step == 1) {
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+          ],
+        );
+      }
+      if (step == 2) {
+        throw const RealtimeException(
+          '네트워크 연결을 확인해 주세요.',
+          isNetworkFailure: true,
+        );
+      }
+      throw StateError('unexpected repository error');
+    });
+
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      lineCooldown: const Duration(seconds: 12),
+      staleTtl: const Duration(seconds: 90),
+      clockOverride: Clock(() => now),
+    );
+    addTearDown(controller.dispose);
+
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.evaluateAt(1.0), hasLength(1));
+
+    // 전송 계층 실패로 네트워크 실패 플래그가 설정된다.
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.hasNetworkFailure, isTrue);
+    expect(controller.isLineNetworkFailure('seoul-4'), isTrue);
+
+    // 비-RealtimeException 발생 시 네트워크 실패 플래그를 해제하되 유효 캐시는 유지한다.
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.hasNetworkFailure, isFalse);
+    expect(controller.isLineNetworkFailure('seoul-4'), isFalse);
+    expect(controller.evaluateAt(1.0), hasLength(1));
+
+    // TTL 초과 후 비-RealtimeException 발생 시 만료 캐시도 즉시 제거한다.
+    now = now.add(const Duration(seconds: 70));
+    await controller.refreshNow();
+    expect(controller.hasNetworkFailure, isFalse);
+    expect(controller.evaluateAt(1.0), isEmpty);
+  });
 }

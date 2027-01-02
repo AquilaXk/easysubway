@@ -135,6 +135,44 @@ test('context: 진단 로그는 사용자 비노출 out-of-scope로 분류한다
   );
 });
 
+test('reportContext:와 errorContext: 진단 로그도 사용자 비노출 out-of-scope로 분류한다', () => {
+  withFixture(
+    {
+      'realtime_repository.dart':
+        "  reportContext: '실시간 도착 정보 조회 중 예외가 발생했습니다.',\n" +
+        "  errorContext: '알림함 제보 상태를 불러오는 중 예외가 발생했습니다.',\n",
+    },
+    (report) => {
+      for (const text of [
+        '실시간 도착 정보 조회 중 예외가 발생했습니다.',
+        '알림함 제보 상태를 불러오는 중 예외가 발생했습니다.',
+      ]) {
+        const e = entryFor(report, text);
+        assert.equal(e.stateClass, 'diagnostic', `${text} stateClass`);
+        assert.equal(e.disposition, 'out-of-scope', `${text} disposition`);
+        assert.equal(e.owner, 'none', `${text} owner`);
+      }
+    },
+  );
+});
+
+test('같은 줄의 reportContext: 뒤 사용자 문자열은 진단 로그로 가려지지 않는다', () => {
+  withFixture(
+    {
+      'realtime_repository.dart':
+        "helper(reportContext: '실시간 도착 정보 조회 중 예외가 발생했습니다.', label: '새 기능 확인 중');\n",
+    },
+    (report) => {
+      const diag = entryFor(report, '실시간 도착 정보 조회 중 예외가 발생했습니다.');
+      const userLabel = entryFor(report, '새 기능 확인 중');
+      assert.equal(diag.stateClass, 'diagnostic');
+      assert.equal(diag.disposition, 'out-of-scope');
+      assert.equal(userLabel.stateClass, 'unclassified');
+      assert.equal(userLabel.disposition, 'review');
+    },
+  );
+});
+
 test("사용자 노출 '불러오는 중' 라벨은 loading keep", () => {
   withFixture(
     { 'app.dart': "const label = '쉬운 지하철을 불러오는 중';\n" },
