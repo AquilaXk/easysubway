@@ -989,6 +989,60 @@ void main() {
       expect(shortVer.existsSync(), isFalse);
     },
   );
+
+  test(
+    'installer는 pruneObsoletePacks에서 설치·구버전 .part/.meta를 정리하고 최신·미설치 보호 버전은 유지한다',
+    () async {
+      final fixture = await _installedFixture('prune-partials-');
+      final catalogPath = fixture.pack.parent.path;
+
+      // 구버전(v16)과 이미 설치된 버전(v18)의 신선한(.meta 유효) 부분 파일
+      final olderPart = File(
+        '$catalogPath/capital-v16.aaaaaaaaaaaa.sqlite.gz.part',
+      )..writeAsBytesSync([1, 2, 3]);
+      final olderMeta = File('${olderPart.path}.meta')
+        ..writeAsStringSync('"etag-v16"');
+      final installedPart = File(
+        '$catalogPath/capital-v18.bbbbbbbbbbbb.sqlite.gz.part',
+      )..writeAsBytesSync([4, 5, 6]);
+      final installedMeta = File('${installedPart.path}.meta')
+        ..writeAsStringSync('"etag-v18"');
+
+      // 상위 목표 버전(v19), 미설치 보호 버전(v17), 타 팩(busan-v10)의 부분 파일
+      final newerPart = File(
+        '$catalogPath/capital-v19.cccccccccccc.sqlite.gz.part',
+      )..writeAsBytesSync([7, 8, 9]);
+      final newerMeta = File('${newerPart.path}.meta')
+        ..writeAsStringSync('"etag-v19"');
+      final protectedPart = File(
+        '$catalogPath/capital-v17.dddddddddddd.sqlite.gz.part',
+      )..writeAsBytesSync([10, 11]);
+      final protectedMeta = File('${protectedPart.path}.meta')
+        ..writeAsStringSync('"etag-v17"');
+      final otherPackPart = File(
+        '$catalogPath/busan-v10.eeeeeeeeeeee.sqlite.gz.part',
+      )..writeAsBytesSync([12, 13]);
+      final otherPackMeta = File('${otherPackPart.path}.meta')
+        ..writeAsStringSync('"etag-busan"');
+
+      await fixture.installer.pruneObsoletePacks(
+        'capital',
+        keepVersionCount: 1,
+        protectedVersions: const {'17'},
+      );
+
+      expect(olderPart.existsSync(), isFalse);
+      expect(olderMeta.existsSync(), isFalse);
+      expect(installedPart.existsSync(), isFalse);
+      expect(installedMeta.existsSync(), isFalse);
+      expect(newerPart.existsSync(), isTrue);
+      expect(newerMeta.existsSync(), isTrue);
+      expect(protectedPart.existsSync(), isTrue);
+      expect(protectedMeta.existsSync(), isTrue);
+      expect(otherPackPart.existsSync(), isTrue);
+      expect(otherPackMeta.existsSync(), isTrue);
+    },
+  );
 }
 
 class _InstalledFixture {

@@ -1092,4 +1092,77 @@ void main() {
     expect(controller.evaluateAt(1.0), isEmpty);
     expect(notifications, 1);
   });
+
+  test(
+    '네트워크 전송 실패와 제공자 오류를 hasNetworkFailure 플래그로 구분하고 정상 응답 시 해제한다',
+    () async {
+      var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+      var step = 0;
+      final repo = _FakeTrainPositionRepository((_) async {
+        step++;
+        if (step == 1) {
+          throw const RealtimeException(
+            '네트워크 연결을 확인해 주세요.',
+            isNetworkFailure: true,
+          );
+        }
+        if (step == 2) {
+          throw const RealtimeException('실시간 열차 위치를 불러오지 못했어요.');
+        }
+        if (step == 3) {
+          return const RealtimeTrainPositionSnapshot.unavailable(
+            isNetworkFailure: true,
+          );
+        }
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+          ],
+        );
+      });
+
+      final controller = RealtimeTrainController(
+        repository: repo,
+        pollInterval: const Duration(minutes: 5),
+        lineCooldown: const Duration(seconds: 12),
+        clockOverride: Clock(() => now),
+      );
+      addTearDown(controller.dispose);
+
+      controller.updateContext(
+        projector: _buildProjector(),
+        visibleByZoom: true,
+        visibleLines: [line4],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.hasNetworkFailure, isTrue);
+      expect(controller.isLineNetworkFailure('seoul-4'), isTrue);
+
+      now = now.add(const Duration(seconds: 15));
+      await controller.refreshNow();
+      expect(controller.hasNetworkFailure, isFalse);
+      expect(controller.isLineNetworkFailure('seoul-4'), isFalse);
+
+      now = now.add(const Duration(seconds: 15));
+      await controller.refreshNow();
+      expect(controller.hasNetworkFailure, isTrue);
+      expect(controller.isLineNetworkFailure('seoul-4'), isTrue);
+
+      now = now.add(const Duration(seconds: 15));
+      await controller.refreshNow();
+      expect(controller.hasNetworkFailure, isFalse);
+      expect(controller.isLineNetworkFailure('seoul-4'), isFalse);
+      expect(controller.evaluateAt(1.0), hasLength(1));
+    },
+  );
 }

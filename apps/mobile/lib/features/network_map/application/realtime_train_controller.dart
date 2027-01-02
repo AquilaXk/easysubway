@@ -123,6 +123,7 @@ class RealtimeTrainController extends ChangeNotifier {
   final Map<String, _LineCacheEntry> _lineCache = <String, _LineCacheEntry>{};
   final Map<String, DateTime> _lastAttemptAt = <String, DateTime>{};
   final Set<String> _inFlightLines = <String>{};
+  final Set<String> _networkFailureLines = <String>{};
   final Map<String, ({Offset position, double heading})> _lastRenderedState =
       <String, ({Offset position, double heading})>{};
 
@@ -140,6 +141,13 @@ class RealtimeTrainController extends ChangeNotifier {
   int get transitionGeneration => _transitionGeneration;
   bool get hasMovementInLatestTransition => _hasMovementInLatestTransition;
   bool get isPolling => _pollTimer != null && _pollTimer!.isActive;
+
+  /// 최근 열차 위치 조회에서 전송 계층(네트워크/타임아웃) 실패가 발생한 노선이 있는지.
+  bool get hasNetworkFailure => _networkFailureLines.isNotEmpty;
+
+  /// 지정 노선의 최근 열차 위치 조회가 전송 계층(네트워크/타임아웃) 실패였는지.
+  bool isLineNetworkFailure(String lineId) =>
+      _networkFailureLines.contains(lineId);
 
   /// 현재 보간 진행률 [t] (0..1)의 열차 목록을 반환한다.
   List<ProjectedRealtimeTrain> evaluateAt(double t) {
@@ -186,6 +194,7 @@ class RealtimeTrainController extends ChangeNotifier {
       if (regionChanged) {
         _lineCache.clear();
         _lastAttemptAt.clear();
+        _networkFailureLines.clear();
         _lastRenderedState.clear();
         needsTransitionRebuild = true;
       }
@@ -313,6 +322,11 @@ class RealtimeTrainController extends ChangeNotifier {
       if (_disposed || generation != _projectorGeneration) {
         return false;
       }
+      if (snapshot.isNetworkFailure) {
+        _networkFailureLines.add(line.lineId);
+      } else {
+        _networkFailureLines.remove(line.lineId);
+      }
       if (snapshot.status == RealtimeSnapshotStatus.fresh) {
         final nowUtc = _clock.now().toUtc();
         DateTime? snapshotObservedAt;
@@ -394,7 +408,16 @@ class RealtimeTrainController extends ChangeNotifier {
         return _lineCache.remove(line.lineId) != null;
       }
       return _pruneExpiredLineEntry(line.lineId, _clock.now().toUtc());
+    } on RealtimeException catch (error) {
+      if (error.isNetworkFailure) {
+        _networkFailureLines.add(line.lineId);
+      } else {
+        _networkFailureLines.remove(line.lineId);
+      }
+      // 네트워크 일시 실패는 앱 흐름을 막지 않되, 실관측 시각 기준 만료 항목은 즉시 제거한다.
+      return _pruneExpiredLineEntry(line.lineId, _clock.now().toUtc());
     } catch (_) {
+      _networkFailureLines.remove(line.lineId);
       // 네트워크 일시 실패는 앱 흐름을 막지 않되, 실관측 시각 기준 만료 항목은 즉시 제거한다.
       return _pruneExpiredLineEntry(line.lineId, _clock.now().toUtc());
     } finally {

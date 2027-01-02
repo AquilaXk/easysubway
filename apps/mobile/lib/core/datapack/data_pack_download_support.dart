@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -76,6 +77,112 @@ Future<void> deleteIfExists(File file) async {
   if (file.existsSync()) {
     await file.delete();
   }
+}
+
+int compareDataPackVersions(String a, String b) {
+  final aParts = a.split('.');
+  final bParts = b.split('.');
+  final len = aParts.length > bParts.length ? aParts.length : bParts.length;
+  for (var i = 0; i < len; i++) {
+    final aPart = i < aParts.length ? aParts[i] : '0';
+    final bPart = i < bParts.length ? bParts[i] : '0';
+    final aInt = int.tryParse(aPart);
+    final bInt = int.tryParse(bPart);
+    final cmp = (aInt != null && bInt != null)
+        ? aInt.compareTo(bInt)
+        : aPart.compareTo(bPart);
+    if (cmp != 0) return cmp;
+  }
+  return a.compareTo(b);
+}
+
+bool _containsDataPackVersion(Set<String> versions, String versionText) {
+  if (versions.contains(versionText)) {
+    return true;
+  }
+  final parsedInt = int.tryParse(versionText);
+  return parsedInt != null && versions.contains(parsedInt.toString());
+}
+
+String? _partialVersionText(String filePath, String packId) {
+  final pattern = RegExp(
+    '^${RegExp.escape(packId)}-v([0-9]+(?:\\.[0-9A-Za-z_]+)*?)'
+    '(?:\\.[0-9a-fA-F]{12})?\\.sqlite(?:\\.gz)?\\.part(?:\\.meta)?\$',
+  );
+  return pattern.firstMatch(p.basename(filePath))?.group(1);
+}
+
+/// Removes `.part` and `.meta` residuals for [packId] that belong to versions
+/// already installed or superseded by [highestKeptVersion], while preserving
+/// newer in-progress versions and uninstalled [protectedVersions].
+Future<void> pruneObsoletePackPartials(
+  Directory catalogDirectory, {
+  required String packId,
+  required Set<String> installedVersions,
+  required String? highestKeptVersion,
+  required Set<String> protectedVersions,
+}) async {
+  if (!catalogDirectory.existsSync()) {
+    return;
+  }
+  await for (final entity in catalogDirectory.list()) {
+    if (entity is! File) continue;
+    final versionText = _partialVersionText(entity.path, packId);
+    if (versionText == null) continue;
+    final isInstalled = _containsDataPackVersion(
+      installedVersions,
+      versionText,
+    );
+    final isProtected = _containsDataPackVersion(
+      protectedVersions,
+      versionText,
+    );
+    final isSuperseded =
+        highestKeptVersion != null &&
+        compareDataPackVersions(versionText, highestKeptVersion) <= 0;
+    if (isInstalled || (isSuperseded && !isProtected)) {
+      await _safeDeleteQuietly(entity);
+    }
+  }
+}
+
+/// Removes older-version or mismatched-hash `.part`/`.meta` residuals for
+/// [packId] before starting a download for [targetVersion], while keeping the
+/// active target [keepPartPath]/[keepMetaPath] and any [protectedVersions].
+Future<void> pruneSupersededPackPartialsForTarget(
+  Directory catalogDirectory, {
+  required String packId,
+  required String targetVersion,
+  required String keepPartPath,
+  required String keepMetaPath,
+  Set<String> protectedVersions = const {},
+}) async {
+  if (!catalogDirectory.existsSync()) {
+    return;
+  }
+  await for (final entity in catalogDirectory.list()) {
+    if (entity is! File) continue;
+    if (entity.path == keepPartPath || entity.path == keepMetaPath) continue;
+    final versionText = _partialVersionText(entity.path, packId);
+    if (versionText == null) continue;
+    final cmp = compareDataPackVersions(versionText, targetVersion);
+    if (cmp == 0 ||
+        (cmp < 0 &&
+            !_containsDataPackVersion(protectedVersions, versionText))) {
+      await _safeDeleteQuietly(entity);
+    }
+  }
+}
+
+Uri packBaseUriForManifest(Uri manifestUri) {
+  final manifestDirectory = manifestUri.resolve('./');
+  final pathSegments = manifestUri.pathSegments;
+  if (pathSegments.length >= 2 &&
+      pathSegments[pathSegments.length - 2] == 'catalog' &&
+      pathSegments.last == 'current.json') {
+    return manifestDirectory.resolve('../');
+  }
+  return manifestDirectory;
 }
 
 /// Cleans transient install files (`.tmp`, `.downloading`, etc.) and sweeps
@@ -310,4 +417,21 @@ class _InflateToFileSink implements Sink<List<int>> {
 
   @override
   void close() {}
+}
+
+/// salt + seed → sha256 → 첫 8 hex 자리를 정수로 파싱 → % 100 → 0~99 버킷.
+///
+/// 버킷은 seed에만 의존하므로 percentage와 독립적이다. percentage를 올려도
+/// 기존 버킷이 변하지 않아 단조 편입(monotonic enrollment)이 자동 성립한다.
+int rolloutBucket(String salt, String seed) {
+  final digest = sha256.convert(utf8.encode('$salt:$seed')).toString();
+  return int.parse(digest.substring(0, 8), radix: 16) % 100;
+}
+
+/// [rolloutBucket] 결과가 [r.percentage] 미만이면 채택(true), 그렇지 않으면 보류(false).
+///
+/// percentage == 0 이면 항상 false(전면 heldOut = kill switch).
+/// percentage == 100 이면 항상 true(전면 채택).
+bool rolloutApplies(String salt, RolloutManifest r) {
+  return rolloutBucket(salt, r.seed) < r.percentage;
 }

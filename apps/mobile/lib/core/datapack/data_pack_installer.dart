@@ -689,8 +689,10 @@ class DataPackInstaller {
       }
     }
     packFiles.sort((left, right) {
-      return _compareVersionStrings(right.$2, left.$2);
+      return compareDataPackVersions(right.$2, left.$2);
     });
+    final keptVersions = <String>{};
+    String? highestKeptVersion;
     var keptUnprotectedCount = 0;
     for (final (file, rawVersion) in packFiles) {
       final parsedInt = int.tryParse(rawVersion);
@@ -699,10 +701,14 @@ class DataPackInstaller {
           (parsedInt != null &&
               allProtectedVersions.contains(parsedInt.toString()));
       if (isProtected) {
+        keptVersions.add(rawVersion);
+        highestKeptVersion ??= rawVersion;
         continue;
       }
       keptUnprotectedCount++;
       if (keptUnprotectedCount <= keepVersionCount) {
+        keptVersions.add(rawVersion);
+        highestKeptVersion ??= rawVersion;
         continue;
       }
       await _deleteIfExists(file);
@@ -711,6 +717,13 @@ class DataPackInstaller {
       await _deleteIfExists(replacedTargetBackupFile(file));
       await deleteInstalledPackBaseline(file);
     }
+    await pruneObsoletePackPartials(
+      catalogDirectory,
+      packId: packId,
+      installedVersions: keptVersions,
+      highestKeptVersion: highestKeptVersion,
+      protectedVersions: allProtectedVersions,
+    );
   }
 
   Future<void> _replaceFile(File temporary, File target) async {
@@ -931,23 +944,6 @@ String _readString(Map<String, Object?> json, String key) {
     throw const FormatException('Invalid data pack pointer.');
   }
   return value.trim();
-}
-
-int _compareVersionStrings(String a, String b) {
-  final aParts = a.split('.');
-  final bParts = b.split('.');
-  final len = aParts.length > bParts.length ? aParts.length : bParts.length;
-  for (var i = 0; i < len; i++) {
-    final aPart = i < aParts.length ? aParts[i] : '0';
-    final bPart = i < bParts.length ? bParts[i] : '0';
-    final aInt = int.tryParse(aPart);
-    final bInt = int.tryParse(bPart);
-    final cmp = (aInt != null && bInt != null)
-        ? aInt.compareTo(bInt)
-        : aPart.compareTo(bPart);
-    if (cmp != 0) return cmp;
-  }
-  return a.compareTo(b);
 }
 
 int _versionNumber(String path) {
