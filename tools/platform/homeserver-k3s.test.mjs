@@ -148,6 +148,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(promConfig, /job_name: "alloy_metrics"/);
   assert.match(promConfig, /job_name: "homeserver_backup_metrics"/);
   assert.match(promConfig, /\/api\/v0\/component\/prometheus\.exporter\.unix\.homeserver_backup\/metrics/);
+  assert.match(promConfig, /job_name: "source_freshness_metrics"/);
+  assert.match(promConfig, /\/api\/v0\/component\/prometheus\.exporter\.unix\.source_freshness\/metrics/);
 
   const alloyRiver = read(`${K8S}/alloy.river`);
   assert.match(alloyRiver, /discovery\.kubernetes "easysubway_pods"/);
@@ -157,8 +159,10 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(alloyRiver, /regex\s*=\s*"alloy"[\s\S]*action\s*=\s*"drop"/);
   assert.doesNotMatch(alloyRiver, /\/var\/log\/pods/);
   assert.match(alloyRiver, /prometheus\.exporter\.unix "homeserver_backup"/);
+  assert.match(alloyRiver, /prometheus\.exporter\.unix "source_freshness"/);
   assert.match(alloyRiver, /set_collectors = \["textfile"\]/);
   assert.match(alloyRiver, /directory = "\/backup-metrics"/);
+  assert.match(alloyRiver, /directory = "\/source-freshness-metrics"/);
 
   const k3sAlerts = read(`${K8S}/alerts.yml`);
   assert.match(k3sAlerts, /AquilaBackendReadinessProbeFailed/);
@@ -188,21 +192,35 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /HomeserverPostgresBackupStale/);
   assert.match(k3sAlerts, /HomeserverObjectStorageBackupStale/);
   assert.match(k3sAlerts, /HomeserverReportPhotoBackupStale/);
+  assert.match(k3sAlerts, /SourceFreshnessMetricsScrapeDown/);
+  assert.match(k3sAlerts, /SourceFreshnessMetricsStale/);
+  assert.match(k3sAlerts, /SourceLayerFreshnessWarning/);
+  assert.match(k3sAlerts, /SourceLayerFreshnessCritical/);
+  assert.match(k3sAlerts, /SourceSoftTtlHardExpired/);
+  assert.match(k3sAlerts, /RouteBundleCatalogSequenceDriftWarning/);
+  assert.match(k3sAlerts, /RouteBundleCatalogSequenceDriftCritical/);
+  assert.match(k3sAlerts, /DatapackCatalogPollStale/);
   assert.match(k3sAlerts, /easysubway_backup_last_success_timestamp_seconds/);
+  assert.match(k3sAlerts, /easysubway_source_freshness_last_evaluated_timestamp_seconds/);
+  assert.match(k3sAlerts, /easysubway_source_layer_min_remaining_seconds/);
+  assert.match(k3sAlerts, /easysubway_source_soft_ttl_count/);
+  assert.match(k3sAlerts, /easysubway_route_bundle_catalog_sequence_drift/);
+  assert.match(k3sAlerts, /easysubway_datapack_catalog_poll_seconds_since_last_success/);
   assert.match(k3sAlerts, /absent\(easysubway_backup_last_success_timestamp_seconds\{job="homeserver_backup_metrics",target="postgres"\}\)/);
   assert.match(k3sAlerts, /absent\(easysubway_backup_last_success_timestamp_seconds\{job="homeserver_backup_metrics",target="object-storage"\}\)/);
+  assert.match(k3sAlerts, /absent\(easysubway_source_freshness_last_evaluated_timestamp_seconds\{job="source_freshness_metrics"\}\)/);
   assert.match(k3sAlerts, /minio_node_drive_used_bytes/);
   assert.match(k3sAlerts, /minio_bucket_usage_total_bytes/);
   assert.match(k3sAlerts, /minio_s3_requests_5xx_errors_total/);
   assert.match(k3sAlerts, /cloudflared_tunnel_ha_connections/);
   assert.doesNotMatch(k3sAlerts, /origin_certificate_probe/);
 
-  // 34개 모든 k3s 알람은 alert-runbooks.json 항목과 1:1 매칭되는 runbook_url 주석을 가져야 한다.
+  // 42개 모든 k3s 알람은 alert-runbooks.json 항목과 1:1 매칭되는 runbook_url 주석을 가져야 한다.
   const runbooks = JSON.parse(read(`${K8S}/alert-runbooks.json`));
   assert.equal(runbooks.schemaVersion, "HOMESERVER_K3S_ALERT_RUNBOOKS_V1");
   assert.ok(runbooks.alertmanagerReceiverSetup?.options?.some((opt) => opt.secretName === "alertmanager-receiver-config"));
   const alertBlocks = k3sAlerts.split(/\n(?= {6}- alert:\s*)/u).slice(1);
-  assert.equal(alertBlocks.length, 34);
+  assert.equal(alertBlocks.length, 42);
   const seenAlerts = [];
   for (const block of alertBlocks) {
     const alertName = block.match(/^ {6}- alert:\s*([A-Za-z0-9_]+)/u)?.[1];
@@ -265,6 +283,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   const homeOpsDash = read("infra/grafana/provisioning/dashboards/json/homeserver-ops.json");
   for (const metric of [
     "easysubway_backup_last_success_timestamp_seconds",
+    "easysubway_source_layer_min_remaining_seconds",
+    "easysubway_route_bundle_catalog_sequence_drift",
     "minio_node_drive_used_bytes",
     "minio_bucket_usage_total_bytes",
     "cloudflared_tunnel_ha_connections",
@@ -278,6 +298,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(obsManifest, /"--disable-reporting"/);
   assert.match(obsManifest, /mountPath: \/backup-metrics, readOnly: true/);
   assert.match(obsManifest, /claimName: backup-metrics/);
+  assert.match(obsManifest, /mountPath: \/source-freshness-metrics, readOnly: true/);
+  assert.match(obsManifest, /configMap: \{name: source-freshness-metrics, optional: true\}/);
   assert.match(obsManifest, /mountPath: \/tmp/);
   assert.match(obsManifest, /expirationSeconds: 3600/);
   assert.doesNotMatch(obsManifest, /hostPath:/);
@@ -1692,7 +1714,7 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
     const receipt = JSON.parse(okRun.stdout);
     assert.equal(receipt.schemaVersion, "HOMESERVER_K3S_OBSERVABILITY_DEPLOY_RECEIPT_V1");
     assert.equal(receipt.prometheusVerification.ready, true);
-    assert.equal(receipt.prometheusVerification.verifiedJobs.length, 9);
+    assert.equal(receipt.prometheusVerification.verifiedJobs.length, 11);
     assert.equal(receipt.digests.grafanaDashboardsSha256, "6".repeat(64));
     assert.deepEqual(receipt.alertmanagerVerification, { configOrigin: "host-override", receiverStatus: "configured" });
 

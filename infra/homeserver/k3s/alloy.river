@@ -82,3 +82,13 @@ prometheus.exporter.unix "homeserver_backup" {
     directory = "/backup-metrics"
   }
 }
+
+// 원천 신선도 경고 CLI(--prom-output)가 갱신한 ConfigMap 마운트(/source-freshness-metrics/*.prom)를 textfile 컬렉터로 노출한다.
+// Prometheus는 alloy:12345/api/v0/component/prometheus.exporter.unix.source_freshness/metrics를 수집한다.
+prometheus.exporter.unix "source_freshness" {
+  set_collectors = ["textfile"]
+
+  textfile {
+    directory = "/source-freshness-metrics"
+  }
+}

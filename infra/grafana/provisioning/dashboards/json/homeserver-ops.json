@@ -204,6 +204,71 @@
           "range": true
         }
       ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Source Freshness Layer Min Remaining (days)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min by (layer) (easysubway_source_layer_min_remaining_seconds{job=\"source_freshness_metrics\"}) / 86400",
+          "legendFormat": "{{layer}}",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Catalog vs Backend Route Bundle Sequence Drift",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "easysubway-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(abs(easysubway_route_bundle_catalog_sequence_drift{job=\"backend_app_metrics\"}))",
+          "legendFormat": "abs drift",
+          "editorMode": "code",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(easysubway_datapack_catalog_release_sequence{job=\"backend_app_metrics\"})",
+          "legendFormat": "catalog seq",
+          "editorMode": "code",
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "max(easysubway_route_bundle_release_sequence{job=\"backend_app_metrics\"})",
+          "legendFormat": "backend seq",
+          "editorMode": "code",
+          "range": true
+        }
+      ]
     }
   ]
 }

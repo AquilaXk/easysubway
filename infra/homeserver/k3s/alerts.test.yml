@@ -336,3 +336,215 @@ tests:
       - eval_time: 6m
         alertname: ElevatorFeedStale
         exp_alerts: []
+
+  - interval: 1m
+    name: SourceFreshnessMetricsScrapeDown fires when Alloy source freshness scrape target is down
+    input_series:
+      - series: 'up{job="source_freshness_metrics",instance="alloy:12345"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SourceFreshnessMetricsScrapeDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-source-freshness
+            exp_annotations:
+              summary: Source freshness metrics scrape is down
+              description: Prometheus cannot scrape source_freshness_metrics from Alloy textfile collector for 5m.
+              title_ko: "원천 신선도 메트릭 수집 실패"
+              impact_ko: "4계층 원천 잔여 TTL 및 Soft TTL 경보가 조용히 멈춥니다."
+              action_ko: "k3s alloy 파드 상태와 source-freshness-metrics ConfigMap 마운트·prometheus 스크래프 대상을 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#SourceFreshnessMetricsScrapeDown"
+
+  - interval: 5m
+    name: SourceFreshnessMetricsStale fires when evaluation heartbeat is absent (Dead-Man's-Switch)
+    input_series: []
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SourceFreshnessMetricsStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-source-freshness
+              job: source_freshness_metrics
+            exp_annotations:
+              summary: Source freshness metrics are missing or older than 8 hours
+              description: easysubway_source_freshness_last_evaluated_timestamp_seconds is absent or has not advanced within 8 hours (2x 4h evaluation cadence).
+              title_ko: "원천 신선도 메트릭 누락·지연(8시간 초과)"
+              impact_ko: "원천 신선도 평가가 멈춰 오래된 잔여 TTL 값으로 만료 임박을 놓칠 수 있습니다."
+              action_ko: "tools/ops/sync-source-freshness-metrics.sh 실행 상태와 source-freshness-metrics ConfigMap을 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#SourceFreshnessMetricsStale"
+
+  - interval: 5m
+    name: SourceFreshnessMetricsStale fires when evaluation heartbeat exceeds 8 hours and stays silent when fresh
+    input_series:
+      - series: 'easysubway_source_freshness_last_evaluated_timestamp_seconds{job="source_freshness_metrics"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: SourceFreshnessMetricsStale
+        exp_alerts: []
+      - eval_time: 9h
+        alertname: SourceFreshnessMetricsStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-source-freshness
+            exp_annotations:
+              summary: Source freshness metrics are missing or older than 8 hours
+              description: easysubway_source_freshness_last_evaluated_timestamp_seconds is absent or has not advanced within 8 hours (2x 4h evaluation cadence).
+              title_ko: "원천 신선도 메트릭 누락·지연(8시간 초과)"
+              impact_ko: "원천 신선도 평가가 멈춰 오래된 잔여 TTL 값으로 만료 임박을 놓칠 수 있습니다."
+              action_ko: "tools/ops/sync-source-freshness-metrics.sh 실행 상태와 source-freshness-metrics ConfigMap을 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#SourceFreshnessMetricsStale"
+
+  - interval: 5m
+    name: SourceLayerFreshnessWarning and Critical fire with mutual exclusion and SourceSoftTtlHardExpired fires on HARD_EXPIRED
+    input_series:
+      - series: 'easysubway_source_layer_min_remaining_seconds{job="source_freshness_metrics",layer="L1_TOPOLOGY_MAP"}'
+        values: '259200x10'
+      - series: 'easysubway_source_layer_min_remaining_seconds{job="source_freshness_metrics",layer="L2_TIMETABLE_CALENDAR"}'
+        values: '43200x10'
+      - series: 'easysubway_source_layer_min_remaining_seconds{job="source_freshness_metrics",layer="L3_ACCESSIBILITY_FACILITY"}'
+        values: '2592000x10'
+      - series: 'easysubway_source_soft_ttl_count{job="source_freshness_metrics",stage="HARD_EXPIRED"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SourceLayerFreshnessWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-source-freshness
+              layer: L1_TOPOLOGY_MAP
+            exp_annotations:
+              summary: Source volatility layer entered 7-day Soft TTL renewal window
+              description: "Source volatility layer L1_TOPOLOGY_MAP has minimum remaining freshness <= 7d and > 24h."
+              title_ko: "원천 계층 만료 7일 이내 진입"
+              impact_ko: "해당 계층 원천이 Soft TTL 갱신 권고 창에 진입해 재수집이 지연되면 차기 데이터팩 발행이 차단됩니다."
+              action_ko: "check-source-freshness-warnings.mjs로 임박 원천을 확인하고 재수집·승격을 진행하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#SourceLayerFreshnessWarning"
+      - eval_time: 20m
+        alertname: SourceLayerFreshnessCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-source-freshness
+              layer: L2_TIMETABLE_CALENDAR
+            exp_annotations:
+              summary: Source volatility layer expires within 24 hours or is already expired
+              description: "Source volatility layer L2_TIMETABLE_CALENDAR has minimum remaining freshness <= 24h."
+              title_ko: "원천 계층 만료 24시간 이내 또는 만료"
+              impact_ko: "원천 만료 시 차기 데이터팩·서버 경로 번들 승격이 Fail-Closed로 차단됩니다."
+              action_ko: "즉시 해당 계층 원천 스냅샷을 재수집·검증하고 승격 워크플로를 실행하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#SourceLayerFreshnessCritical"
+      - eval_time: 20m
+        alertname: SourceSoftTtlHardExpired
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-source-freshness
+            exp_annotations:
+              summary: One or more datapack sources are hard-expired
+              description: easysubway_source_soft_ttl_count{stage="HARD_EXPIRED"} is above 0 for 15m.
+              title_ko: "원천 스냅샷 Hard TTL 만료 발생"
+              impact_ko: "만료된 원천 head가 존재해 신규 데이터팩 후보 승격이 차단됩니다."
+              action_ko: "source-snapshots.json과 ITX coverage contract에서 HARD_EXPIRED 원천을 즉시 재수집·승격하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#SourceSoftTtlHardExpired"
+
+  - interval: 5m
+    name: RouteBundleCatalogSequenceDrift alerts escalate at 30m warning and 2h critical for both positive and negative drift
+    input_series:
+      - series: 'easysubway_route_bundle_catalog_sequence_drift{job="backend_app_metrics"}'
+        values: '-1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RouteBundleCatalogSequenceDriftWarning
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: RouteBundleCatalogSequenceDriftWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-route-bundle-drift
+            exp_annotations:
+              summary: Published catalog/current.json and active backend bundleReleaseSequence have drifted for 30m
+              description: abs(catalog releaseSequence - backend active bundleReleaseSequence) has been >= 1 for 30m.
+              title_ko: "카탈로그-백엔드 번들 시퀀스 불일치(30분 초과)"
+              impact_ko: "모바일 공개 카탈로그(catalog/current.json)와 백엔드 활성 경로 번들 세대가 달라 역·시간표 불일치가 발생할 수 있습니다."
+              action_ko: "Home Server Deploy 활성화 상태와 /internal/v1/journey/readiness/active의 bundleReleaseSequence를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#RouteBundleCatalogSequenceDriftWarning"
+      - eval_time: 35m
+        alertname: RouteBundleCatalogSequenceDriftCritical
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: RouteBundleCatalogSequenceDriftCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-route-bundle-drift
+            exp_annotations:
+              summary: Published catalog/current.json and active backend bundleReleaseSequence have drifted for 2h
+              description: abs(catalog releaseSequence - backend active bundleReleaseSequence) has remained >= 1 for 2h.
+              title_ko: "카탈로그-백엔드 번들 시퀀스 불일치 장기화(2시간 초과)"
+              impact_ko: "발행·활성화 체인 중단 또는 단독 롤백으로 모바일 OTA 팩과 서버 라우팅 번들이 장기 분기된 상태입니다."
+              action_ko: "즉시 일치하는 미만료 서버 경로 번들을 활성화하거나 카탈로그·백엔드 동시 롤백을 수행하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#RouteBundleCatalogSequenceDriftCritical"
+
+  - interval: 5m
+    name: RouteBundleCatalogSequenceDrift stays silent when catalog and backend sequences match
+    input_series:
+      - series: 'easysubway_route_bundle_catalog_sequence_drift{job="backend_app_metrics"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 125m
+        alertname: RouteBundleCatalogSequenceDriftWarning
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: RouteBundleCatalogSequenceDriftCritical
+        exp_alerts: []
+
+  - interval: 5m
+    name: DatapackCatalogPollStale fires on stale poll age, NaN, or absent series while backend scrape is up
+    input_series:
+      - series: 'up{job="backend_app_metrics",instance="backend:8080"}'
+        values: '1x10'
+      - series: 'easysubway_datapack_catalog_poll_seconds_since_last_success{job="backend_app_metrics"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DatapackCatalogPollStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-route-bundle-drift
+            exp_annotations:
+              summary: Backend polling of catalog/current.json is stale, failing, or missing
+              description: easysubway_datapack_catalog_poll_seconds_since_last_success is > 900s, NaN, or absent while backend_app_metrics is up, so catalog-backend drift alerts cannot evaluate.
+              title_ko: "백엔드 catalog/current.json 폴링 중단·지연"
+              impact_ko: "카탈로그 시퀀스 관측이 멈춰 카탈로그-백엔드 드리프트 경보가 조용히 무력화됩니다."
+              action_ko: "백엔드 로그와 EASYSUBWAY_DATAPACK_CATALOG_BASE_URL·서명 공개키·외부 HTTPS egress를 확인하세요."
+              runbook_url: "https://github.com/AquilaXk/easysubway/blob/main/infra/homeserver/k3s/alert-runbooks.json#DatapackCatalogPollStale"
+
+  - interval: 5m
+    name: DatapackCatalogPollStale fires when poll age exceeds 900s and is suppressed when backend scrape is down
+    input_series:
+      - series: 'up{job="backend_app_metrics",instance="backend:8080"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DatapackCatalogPollStale
+        exp_alerts: []
+
+  - interval: 5m
+    name: DatapackCatalogPollStale stays silent when polling succeeds within 900s
+    input_series:
+      - series: 'up{job="backend_app_metrics",instance="backend:8080"}'
+        values: '1x10'
+      - series: 'easysubway_datapack_catalog_poll_seconds_since_last_success{job="backend_app_metrics"}'
+        values: '60x10'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DatapackCatalogPollStale
+        exp_alerts: []

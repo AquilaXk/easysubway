@@ -144,10 +144,19 @@ test("3단계 Soft TTL 경계와 4계층 레이어 분류가 독립적으로 동
   assert.equal(evidence.layers.UNCLASSIFIED.softTtlStage, SOFT_TTL_STAGES.FRESH);
 
   const prom = formatSourceFreshnessPrometheusMetrics(evidence);
+  assert.match(prom, /# TYPE easysubway_source_freshness_last_evaluated_timestamp_seconds gauge/u);
+  assert.match(
+    prom,
+    new RegExp(`easysubway_source_freshness_last_evaluated_timestamp_seconds ${Math.floor(NOW.getTime() / 1_000)}`, "u"),
+  );
   assert.match(prom, /# TYPE easysubway_source_layer_min_remaining_seconds gauge/u);
   assert.match(prom, /easysubway_source_layer_min_remaining_seconds\{layer="L1_TOPOLOGY_MAP"\} 172800/u);
   assert.match(prom, /easysubway_source_layer_min_remaining_seconds\{layer="L2_TIMETABLE_CALENDAR"\} -86400/u);
   assert.match(prom, /easysubway_source_soft_ttl_count\{stage="FRESH"\} 2/u);
   assert.match(prom, /easysubway_source_soft_ttl_count\{stage="SOFT_EXPIRED"\} 1/u);
   assert.match(prom, /easysubway_source_soft_ttl_count\{stage="HARD_EXPIRED"\} 1/u);
+  assert.throws(
+    () => formatSourceFreshnessPrometheusMetrics({ ...evidence, evaluatedAt: "not-a-timestamp" }),
+    /SOURCE_FRESHNESS_WARNING_INVALID: evidence must include finite evaluatedAt/u,
+  );
 });
