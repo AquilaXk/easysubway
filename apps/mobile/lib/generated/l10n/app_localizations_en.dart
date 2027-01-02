@@ -3713,6 +3713,49 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String journeyLastTrainBadgeTightMinutes(int minutes) {
+    return 'Last train · $minutes min';
+  }
+
+  @override
+  String journeyLastTrainBadgeCriticalMinutes(int minutes) {
+    return 'Urgent · last train ${minutes}m';
+  }
+
+  @override
+  String get journeyLastTrainBadgeCriticalNow => 'Last train departing now';
+
+  @override
+  String get journeyLastTrainBadgeUncertain => 'Last train unconfirmed';
+
+  @override
+  String get journeyLastTrainUncertainTitle => 'Last train time unconfirmed';
+
+  @override
+  String get journeyLastTrainUncertainBodyStale =>
+      'Timetable data is outdated. Search again for the latest last train time.';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnknownBasis =>
+      'Operating timetable basis is unclear. Check the station timetable directly.';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnavailable =>
+      'Could not load the last train time. Check the station timetable directly.';
+
+  @override
+  String get journeyLastTrainScheduleBasisRegularOnly =>
+      'Regular timetable (excludes temporary extensions)';
+
+  @override
+  String get journeyLastTrainScheduleBasisHolidayVerified =>
+      'Holiday timetable (excludes temporary extensions)';
+
+  @override
+  String get journeyLastTrainScheduleBasisSpecialOverride =>
+      'Special extended timetable';
+
+  @override
   String favoriteFacilitySemanticNoStatus(
     String name,
     String station,

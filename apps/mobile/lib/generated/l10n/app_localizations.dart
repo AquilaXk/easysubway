@@ -6119,6 +6119,72 @@ abstract class AppLocalizations {
   /// **'막차 임박. {spokenClock} 마지막 출발, 곧 출발'**
   String journeyLastTrainImminentSemanticsNow(String spokenClock);
 
+  /// No description provided for @journeyLastTrainBadgeTightMinutes.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 {minutes}분 전'**
+  String journeyLastTrainBadgeTightMinutes(int minutes);
+
+  /// No description provided for @journeyLastTrainBadgeCriticalMinutes.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 긴급 · {minutes}분 전'**
+  String journeyLastTrainBadgeCriticalMinutes(int minutes);
+
+  /// No description provided for @journeyLastTrainBadgeCriticalNow.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 곧 출발'**
+  String get journeyLastTrainBadgeCriticalNow;
+
+  /// No description provided for @journeyLastTrainBadgeUncertain.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 시각 미확인'**
+  String get journeyLastTrainBadgeUncertain;
+
+  /// No description provided for @journeyLastTrainUncertainTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 시각 미확인'**
+  String get journeyLastTrainUncertainTitle;
+
+  /// No description provided for @journeyLastTrainUncertainBodyStale.
+  ///
+  /// In ko, this message translates to:
+  /// **'최신 시간표가 아니에요. 다시 검색해 막차 시각을 확인해 주세요.'**
+  String get journeyLastTrainUncertainBodyStale;
+
+  /// No description provided for @journeyLastTrainUncertainBodyUnknownBasis.
+  ///
+  /// In ko, this message translates to:
+  /// **'운행 시간표 기준이 분명하지 않아요. 역 시간표에서 막차를 직접 확인해 주세요.'**
+  String get journeyLastTrainUncertainBodyUnknownBasis;
+
+  /// No description provided for @journeyLastTrainUncertainBodyUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'막차 시각을 불러오지 못했어요. 역 시간표에서 마지막 열차를 확인해 주세요.'**
+  String get journeyLastTrainUncertainBodyUnavailable;
+
+  /// No description provided for @journeyLastTrainScheduleBasisRegularOnly.
+  ///
+  /// In ko, this message translates to:
+  /// **'정규 시간표 기준 (임시 연장 운행 미포함)'**
+  String get journeyLastTrainScheduleBasisRegularOnly;
+
+  /// No description provided for @journeyLastTrainScheduleBasisHolidayVerified.
+  ///
+  /// In ko, this message translates to:
+  /// **'공휴일 시간표 기준 (임시 연장 운행 미포함)'**
+  String get journeyLastTrainScheduleBasisHolidayVerified;
+
+  /// No description provided for @journeyLastTrainScheduleBasisSpecialOverride.
+  ///
+  /// In ko, this message translates to:
+  /// **'임시 연장 시간표 기준'**
+  String get journeyLastTrainScheduleBasisSpecialOverride;
+
   /// No description provided for @favoriteFacilitySemanticNoStatus.
   ///
   /// In ko, this message translates to:

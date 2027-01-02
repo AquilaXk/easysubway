@@ -3556,6 +3556,48 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String journeyLastTrainBadgeTightMinutes(int minutes) {
+    return '終電まで$minutes分';
+  }
+
+  @override
+  String journeyLastTrainBadgeCriticalMinutes(int minutes) {
+    return '終電間近・残り$minutes分';
+  }
+
+  @override
+  String get journeyLastTrainBadgeCriticalNow => '終電まもなく出発';
+
+  @override
+  String get journeyLastTrainBadgeUncertain => '終電時刻未確認';
+
+  @override
+  String get journeyLastTrainUncertainTitle => '終電時刻が未確認です';
+
+  @override
+  String get journeyLastTrainUncertainBodyStale =>
+      '時刻表データが古くなっています。再検索して最新の終電時刻を確認してください。';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnknownBasis =>
+      '運行ダイヤの基準が不明です。駅時刻表で終電を直接確認してください。';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnavailable =>
+      '終電時刻を読み込めませんでした。駅時刻表で最終列車を確認してください。';
+
+  @override
+  String get journeyLastTrainScheduleBasisRegularOnly =>
+      '通常ダイヤ基準（臨時延長運行は含みません）';
+
+  @override
+  String get journeyLastTrainScheduleBasisHolidayVerified =>
+      '休日ダイヤ基準（臨時延長運行は含みません）';
+
+  @override
+  String get journeyLastTrainScheduleBasisSpecialOverride => '臨時延長ダイヤ基準';
+
+  @override
   String favoriteFacilitySemanticNoStatus(
     String name,
     String station,

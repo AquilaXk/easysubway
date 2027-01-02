@@ -3551,6 +3551,48 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String journeyLastTrainBadgeTightMinutes(int minutes) {
+    return '막차 $minutes분 전';
+  }
+
+  @override
+  String journeyLastTrainBadgeCriticalMinutes(int minutes) {
+    return '막차 긴급 · $minutes분 전';
+  }
+
+  @override
+  String get journeyLastTrainBadgeCriticalNow => '막차 곧 출발';
+
+  @override
+  String get journeyLastTrainBadgeUncertain => '막차 시각 미확인';
+
+  @override
+  String get journeyLastTrainUncertainTitle => '막차 시각 미확인';
+
+  @override
+  String get journeyLastTrainUncertainBodyStale =>
+      '최신 시간표가 아니에요. 다시 검색해 막차 시각을 확인해 주세요.';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnknownBasis =>
+      '운행 시간표 기준이 분명하지 않아요. 역 시간표에서 막차를 직접 확인해 주세요.';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnavailable =>
+      '막차 시각을 불러오지 못했어요. 역 시간표에서 마지막 열차를 확인해 주세요.';
+
+  @override
+  String get journeyLastTrainScheduleBasisRegularOnly =>
+      '정규 시간표 기준 (임시 연장 운행 미포함)';
+
+  @override
+  String get journeyLastTrainScheduleBasisHolidayVerified =>
+      '공휴일 시간표 기준 (임시 연장 운행 미포함)';
+
+  @override
+  String get journeyLastTrainScheduleBasisSpecialOverride => '임시 연장 시간표 기준';
+
+  @override
   String favoriteFacilitySemanticNoStatus(
     String name,
     String station,

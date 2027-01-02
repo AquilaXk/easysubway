@@ -186,30 +186,110 @@ class JourneyLastConnectionSummary {
   };
 }
 
+/// 막차 시각 산출의 시간표 기준.
+///
+/// 검증된 임시 연장 피드 없이 [specialOverride]를 추정 반영하지 않는다.
+enum JourneyLastTrainScheduleBasis {
+  regularOnly('regular_only'),
+  holidayVerified('holiday_verified'),
+  specialOverride('special_override');
+
+  const JourneyLastTrainScheduleBasis(this.wireValue);
+
+  final String wireValue;
+}
+
+/// 보조·직접 막차 조회의 확인 상태.
+enum JourneyLastConnectionCheckStatus {
+  /// 막차 확인 대상이 아님(주간 검색 등).
+  notApplicable,
+
+  /// 보조 막차 조회 진행 중.
+  pending,
+
+  /// 막차 정보 확보 완료(신선도·기준 검증은 경고 평가 단계에서 수행).
+  verified,
+
+  /// 심야 확인 대상이나 막차 정보를 확보하지 못함(실패·제외 노선 폐기·경유지 조회 불가 등).
+  unavailable,
+}
+
+final _serviceDatePattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+DateTime? _tryParseStrictServiceDate(String serviceDate) {
+  final match = _serviceDatePattern.firstMatch(serviceDate);
+  if (match == null) return null;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  final parsed = DateTime.utc(year, month, day);
+  if (parsed.year != year || parsed.month != month || parsed.day != day) {
+    return null;
+  }
+  return parsed;
+}
+
+/// 운행일(`YYYY-MM-DD`)과 기존 캘린더 휴일 확인 여부로 [JourneyLastTrainScheduleBasis]를 결정한다.
+///
+/// - 날짜 형식이 유효하지 않으면 `null`(기준 불명)을 반환한다.
+/// - 검증된 임시 연장 피드([hasVerifiedSpecialOverrideFeed])가 명시적으로 true일 때만
+///   [JourneyLastTrainScheduleBasis.specialOverride]를 반환한다.
+/// - 기존 캘린더 기준(일요일 또는 캘린더 휴일 확인)이면
+///   [JourneyLastTrainScheduleBasis.holidayVerified]를 반환한다.
+/// - 그 외에는 정규 시간표 기준([JourneyLastTrainScheduleBasis.regularOnly])을 반환한다.
+JourneyLastTrainScheduleBasis? resolveJourneyLastTrainScheduleBasis({
+  required String serviceDate,
+  bool? isHolidayCalendarDay,
+  bool hasVerifiedSpecialOverrideFeed = false,
+}) {
+  final parsed = _tryParseStrictServiceDate(serviceDate);
+  if (parsed == null) return null;
+  if (hasVerifiedSpecialOverrideFeed) {
+    return JourneyLastTrainScheduleBasis.specialOverride;
+  }
+  if (isHolidayCalendarDay == true || parsed.weekday == DateTime.sunday) {
+    return JourneyLastTrainScheduleBasis.holidayVerified;
+  }
+  return JourneyLastTrainScheduleBasis.regularOnly;
+}
+
 /// 전체 경로 막차 조회 결과에서 경고 판단에 쓰는 최소 사실 정보.
 class JourneyLastConnectionInfo {
   const JourneyLastConnectionInfo({
     required this.serviceDate,
     required this.latestFeasibleDeparture,
     required this.lastConnectionJourneyId,
+    this.calculatedAt,
+    this.validUntil,
+    this.scheduleBasis,
   });
 
   final String serviceDate;
   final DateTime latestFeasibleDeparture;
   final String lastConnectionJourneyId;
+  final DateTime? calculatedAt;
+  final DateTime? validUntil;
+  final JourneyLastTrainScheduleBasis? scheduleBasis;
 
   @override
   bool operator ==(Object other) =>
       other is JourneyLastConnectionInfo &&
       serviceDate == other.serviceDate &&
       latestFeasibleDeparture == other.latestFeasibleDeparture &&
-      lastConnectionJourneyId == other.lastConnectionJourneyId;
+      lastConnectionJourneyId == other.lastConnectionJourneyId &&
+      calculatedAt == other.calculatedAt &&
+      validUntil == other.validUntil &&
+      scheduleBasis == other.scheduleBasis;
 
   @override
   int get hashCode => Object.hash(
     serviceDate,
     latestFeasibleDeparture,
     lastConnectionJourneyId,
+    calculatedAt,
+    validUntil,
+    scheduleBasis,
   );
 }
 

@@ -209,6 +209,7 @@ class JourneyResultSummaryView extends StatelessWidget {
   const JourneyResultSummaryView({
     required this.summary,
     required this.showStairStatus,
+    this.lastTrainWarning,
     this.trailing,
     super.key,
   });
@@ -217,6 +218,9 @@ class JourneyResultSummaryView extends StatelessWidget {
 
   /// false면 계단 없는 경로 표시를 하지 않는다(#441 QA).
   final bool showStairStatus;
+
+  /// `tight` 단계일 때 요약 카드에 인라인 배지·시간표 기준 문구를 표시한다.
+  final JourneyLastTrainWarning? lastTrainWarning;
 
   /// 요약 첫 줄 오른쪽(경로 저장 별표 등).
   final Widget? trailing;
@@ -250,6 +254,12 @@ class JourneyResultSummaryView extends StatelessWidget {
     final stairFreeLabel = context.l10n.journeyCriterionStairFree;
     final showStairFree = showStairStatus && summary.isStairFree;
     final longTransferLabel = summary.longTransferLabel;
+    final inlineLastTrainWarning =
+        lastTrainWarning != null &&
+            lastTrainWarning!.showsInlineBadge &&
+            !lastTrainWarning!.showsDetailBanner
+        ? lastTrainWarning
+        : null;
     return Column(
       key: const Key('journey-summary'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,6 +272,8 @@ class JourneyResultSummaryView extends StatelessWidget {
                 label: [
                   summary.semanticsLabel,
                   if (showStairFree) stairFreeLabel,
+                  if (inlineLastTrainWarning != null)
+                    inlineLastTrainWarning.semanticsLabel,
                 ].join(', '),
                 child: ExcludeSemantics(
                   child: Column(
@@ -375,24 +387,71 @@ class JourneyResultSummaryView extends StatelessWidget {
             ?trailing,
           ],
         ),
-        if (showStairFree || longTransferLabel != null) ...[
+        if (showStairFree ||
+            longTransferLabel != null ||
+            inlineLastTrainWarning != null) ...[
           const SizedBox(height: 8),
           ExcludeSemantics(
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (showStairFree)
-                  SubwayBadge.good(
-                    label: stairFreeLabel,
-                    iconName: 'wheelchair',
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (showStairFree)
+                      SubwayBadge.good(
+                        label: stairFreeLabel,
+                        iconName: 'wheelchair',
+                      ),
+                    if (longTransferLabel != null)
+                      SubwayBadge.warn(
+                        key: const Key('journey-long-transfer-badge'),
+                        label: longTransferLabel,
+                        iconName: 'walk',
+                      ),
+                    if (inlineLastTrainWarning != null)
+                      JourneyLastTrainInlineBadge(
+                        key: const Key('journey-summary-last-train-badge'),
+                        warning: inlineLastTrainWarning,
+                      ),
+                  ],
+                ),
+                if (inlineLastTrainWarning?.scheduleBasisLabel
+                    case final basisLabel?) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    key: const Key('journey-summary-last-train-basis'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        height:
+                            MediaQuery.textScalerOf(
+                              context,
+                            ).scale(EasySubwayTypography.caption) *
+                            1.3,
+                        child: Center(
+                          child: AppSvgIcon.tabler(
+                            'calendar',
+                            size: 14,
+                            color: colors.inkSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          basisLabel,
+                          style: TextStyle(
+                            fontSize: EasySubwayTypography.caption,
+                            color: colors.inkSecondary,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                if (longTransferLabel != null)
-                  SubwayBadge.warn(
-                    key: const Key('journey-long-transfer-badge'),
-                    label: longTransferLabel,
-                    iconName: 'walk',
-                  ),
+                ],
               ],
             ),
           ),

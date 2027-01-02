@@ -106,27 +106,52 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     );
   }
 
+  JourneyLastTrainWarning? _evaluateCandidateLastTrainWarning(
+    JourneySearchState state,
+    JourneySearchSuccess response,
+    Journey journey,
+    DateTime observedAt,
+  ) {
+    final journeyDeparture =
+        journey.realtimeDepartureTime ?? journey.plannedDepartureTime;
+    return evaluateJourneyLastTrainWarning(
+      lastConnection: state.lastConnection,
+      checkStatus: state.lastConnectionStatus,
+      referenceTime: switch (_departure) {
+        JourneyLastTrain() => observedAt,
+        JourneyArriveBy() => journeyDeparture,
+        JourneyDepartNow() ||
+        JourneyDepartAt() => response.effectiveDepartureTime,
+      },
+      observedAt: observedAt,
+      selectedJourneyDeparture: journeyDeparture,
+      responseServiceDate: response.serviceDate.toString(),
+      l10n: context.l10n,
+    );
+  }
+
   List<Widget> _successResultSections(JourneySearchState state) {
     final response = state.response!;
     final snapshot = state.selectedSnapshot;
-    final selectedJourneyDeparture = snapshot == null
-        ? null
-        : snapshot.journey.realtimeDepartureTime ??
-              snapshot.journey.plannedDepartureTime;
+    final observedAt = _now();
+    final candidateWarnings = <String, JourneyLastTrainWarning>{
+      for (final journey in response.journeys)
+        journey.journeyId: ?_evaluateCandidateLastTrainWarning(
+          state,
+          response,
+          journey,
+          observedAt,
+        ),
+    };
     final lastTrainWarning = snapshot == null
         ? null
-        : evaluateJourneyLastTrainWarning(
-            lastConnection: state.lastConnection,
-            referenceTime: switch (_departure) {
-              JourneyLastTrain() => _now(),
-              JourneyArriveBy() => selectedJourneyDeparture!,
-              JourneyDepartNow() ||
-              JourneyDepartAt() => snapshot.effectiveDepartureTime,
-            },
-            selectedJourneyDeparture: selectedJourneyDeparture!,
-            responseServiceDate: response.serviceDate.toString(),
-            l10n: context.l10n,
-          );
+        : candidateWarnings[snapshot.journey.journeyId] ??
+              _evaluateCandidateLastTrainWarning(
+                state,
+                response,
+                snapshot.journey,
+                observedAt,
+              );
     final elevatorOutageNotice = snapshot == null
         ? null
         : journeyElevatorOutageNotice(
@@ -138,7 +163,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       l10n: context.l10n,
     );
     return [
-      if (lastTrainWarning != null)
+      if (lastTrainWarning != null && lastTrainWarning.showsDetailBanner)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: JourneyLastTrainImminentBanner(
@@ -168,15 +193,20 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
           journeys: response.journeys,
           selectedJourneyId: state.selectedJourneyId,
           showStairStatus: journeyShowsStairStatus(response.requestPolicy),
+          lastTrainWarnings: candidateWarnings,
           onSelect: _isAlarmTransitioning
               ? null
               : (journey) => unawaited(_selectJourney(journey)),
         ),
-      if (snapshot != null) _selectedDetail(snapshot),
+      if (snapshot != null)
+        _selectedDetail(snapshot, lastTrainWarning: lastTrainWarning),
     ];
   }
 
-  Widget _selectedDetail(JourneySelectedSnapshot snapshot) {
+  Widget _selectedDetail(
+    JourneySelectedSnapshot snapshot, {
+    JourneyLastTrainWarning? lastTrainWarning,
+  }) {
     final journey = snapshot.journey;
     final viewModel = JourneyResultViewModel.fromJourney(
       journey,
@@ -208,6 +238,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                 showStairStatus: journeyShowsStairStatus(
                   snapshot.requestPolicy,
                 ),
+                lastTrainWarning: lastTrainWarning,
                 trailing: widget.favoriteRouteRepository == null
                     ? null
                     : IconButton(

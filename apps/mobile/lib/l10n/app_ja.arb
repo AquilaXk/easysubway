@@ -993,6 +993,17 @@
   "journeyLastTrainImminentBodyNow": "最終出発 {clock}・まもなく出発",
   "journeyLastTrainImminentSemanticsMinutes": "終電まもなく。最終出発 {spokenClock}、残り{minutes}分",
   "journeyLastTrainImminentSemanticsNow": "終電まもなく。最終出発 {spokenClock}、まもなく出発",
+  "journeyLastTrainBadgeTightMinutes": "終電まで{minutes}分",
+  "journeyLastTrainBadgeCriticalMinutes": "終電間近・残り{minutes}分",
+  "journeyLastTrainBadgeCriticalNow": "終電まもなく出発",
+  "journeyLastTrainBadgeUncertain": "終電時刻未確認",
+  "journeyLastTrainUncertainTitle": "終電時刻が未確認です",
+  "journeyLastTrainUncertainBodyStale": "時刻表データが古くなっています。再検索して最新の終電時刻を確認してください。",
+  "journeyLastTrainUncertainBodyUnknownBasis": "運行ダイヤの基準が不明です。駅時刻表で終電を直接確認してください。",
+  "journeyLastTrainUncertainBodyUnavailable": "終電時刻を読み込めませんでした。駅時刻表で最終列車を確認してください。",
+  "journeyLastTrainScheduleBasisRegularOnly": "通常ダイヤ基準（臨時延長運行は含みません）",
+  "journeyLastTrainScheduleBasisHolidayVerified": "休日ダイヤ基準（臨時延長運行は含みません）",
+  "journeyLastTrainScheduleBasisSpecialOverride": "臨時延長ダイヤ基準",
   "favoriteFacilitySemanticNoStatus": "お気に入り施設、{name}、{station}、{type}、{location}、{updated}、{action}",
   "@favoriteFacilitySemanticNoStatus": {
     "placeholders": {
