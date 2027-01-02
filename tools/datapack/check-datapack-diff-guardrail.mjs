@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 실제 catalog-schema-v1 SQLite(.sqlite / .sqlite.gz) 기준선 대비 후보 행 수 급감(5%)·급증(25%) 및
 // 도메인 불변식(Hard Invariant)을 fail-closed로 검증하는 Diff 가드레일 CLI.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { isMainModule } from "../lib/is-main-module.mjs";
@@ -10,17 +10,23 @@ import {
   DEFAULT_MAX_ROW_SPIKE_RATIO,
   DEFAULT_MIN_BASELINE_ROWS,
   evaluateCatalogDiffGuardrail,
+  evaluateManifestDiffGuardrail,
   profileCatalogPackFile,
 } from "./lib/datapack-diff-guardrail.mjs";
 
 const VALUE_FLAGS = new Set([
   "baseline",
   "candidate",
+  "candidate-manifest",
+  "candidate-root",
+  "previous-base-url",
+  "previous-manifest",
   "declaration",
   "max-drop-ratio",
   "max-spike-ratio",
   "min-baseline-rows",
   "output",
+  "github-output",
 ]);
 
 function parseCliArgs(argv) {
@@ -73,37 +79,90 @@ function optionalIntegerArg(args, name, fallback) {
   return parsed;
 }
 
-export async function runDiffGuardrailCli(argv = process.argv.slice(2)) {
+function safeGithubOutputLine(key, value) {
+  const text = String(value ?? "");
+  if (text.includes("\n") || text.includes("\r")) {
+    throw new Error(`github-output value for ${key} must not contain newlines`);
+  }
+  return `${key}=${text}`;
+}
+
+export async function runDiffGuardrailCli(argv = process.argv.slice(2), { fetchImpl = fetch } = {}) {
   const args = parseCliArgs(argv);
-  const baselinePath = requiredArg(args, "baseline");
-  const candidatePath = requiredArg(args, "candidate");
+  const directFlags = ["baseline", "candidate"].filter((name) => args.has(name));
+  const manifestFlags = [
+    "candidate-manifest",
+    "candidate-root",
+    "previous-base-url",
+    "previous-manifest",
+  ].filter((name) => args.has(name));
+
+  if (directFlags.length > 0 && manifestFlags.length > 0) {
+    throw new Error("cannot combine direct pack flags (--baseline/--candidate) with manifest flags");
+  }
+
   const declarationPath = args.get("declaration") ?? null;
   const outputPath = args.get("output") ?? null;
+  const githubOutputPath = args.get("github-output") ?? null;
   const maxRowDropRatio = optionalNumberArg(args, "max-drop-ratio", DEFAULT_MAX_ROW_DROP_RATIO);
   const maxRowSpikeRatio = optionalNumberArg(args, "max-spike-ratio", DEFAULT_MAX_ROW_SPIKE_RATIO);
   const minBaselineRows = optionalIntegerArg(args, "min-baseline-rows", DEFAULT_MIN_BASELINE_ROWS);
 
-  const [baselineProfile, candidateProfile] = await Promise.all([
-    profileCatalogPackFile(baselinePath),
-    profileCatalogPackFile(candidatePath),
-  ]);
   const declaration = declarationPath
     ? JSON.parse(await readFile(path.resolve(declarationPath), "utf8"))
     : null;
 
-  const report = evaluateCatalogDiffGuardrail({
-    baselineProfile,
-    candidateProfile,
-    declaration,
-    maxRowDropRatio,
-    maxRowSpikeRatio,
-    minBaselineRows,
-  });
+  let report;
+  if (manifestFlags.length > 0) {
+    const candidateManifestPath = requiredArg(args, "candidate-manifest");
+    const candidateRoot = requiredArg(args, "candidate-root");
+    const previousBaseUrl = requiredArg(args, "previous-base-url");
+    const previousManifestPath = args.get("previous-manifest") ?? null;
+    report = await evaluateManifestDiffGuardrail({
+      candidateManifestPath,
+      candidateRoot,
+      previousBaseUrl,
+      previousManifestPath,
+      declaration,
+      maxRowDropRatio,
+      maxRowSpikeRatio,
+      minBaselineRows,
+      fetchImpl,
+    });
+  } else {
+    const baselinePath = requiredArg(args, "baseline");
+    const candidatePath = requiredArg(args, "candidate");
+    const [baselineProfile, candidateProfile] = await Promise.all([
+      profileCatalogPackFile(baselinePath),
+      profileCatalogPackFile(candidatePath),
+    ]);
+    report = evaluateCatalogDiffGuardrail({
+      baselineProfile,
+      candidateProfile,
+      declaration,
+      maxRowDropRatio,
+      maxRowSpikeRatio,
+      minBaselineRows,
+    });
+  }
 
   if (outputPath) {
     const resolvedOutput = path.resolve(outputPath);
     await mkdir(path.dirname(resolvedOutput), { recursive: true });
     await writeFile(resolvedOutput, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+  }
+
+  if (githubOutputPath) {
+    await appendFile(
+      githubOutputPath,
+      `${[
+        safeGithubOutputLine("status", report.status),
+        safeGithubOutputLine("mode", report.mode),
+        safeGithubOutputLine("blocking", report.blocking),
+        safeGithubOutputLine("diffSummarySha256", report.diffSummarySha256),
+      ].join("\n")}\n`,
+      "utf8",
+    );
   }
 
   return report;
@@ -117,6 +176,7 @@ if (isMainModule(import.meta.url)) {
         mode: report.mode,
         blocking: report.blocking,
         reasonCode: report.reasonCode,
+        baselineStatus: report.baselineStatus ?? null,
         violationCount: report.violations.length,
         diffSummarySha256: report.diffSummarySha256,
         message: report.message,

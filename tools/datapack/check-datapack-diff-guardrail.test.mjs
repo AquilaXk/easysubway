@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -8,9 +8,13 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 
+import { sha256 } from "../lib/hash.mjs";
+import { runDiffGuardrailCli } from "./check-datapack-diff-guardrail.mjs";
 import {
   CATALOG_GUARDRAIL_TABLES,
+  DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH,
   evaluateCatalogDiffGuardrail,
+  evaluateManifestDiffGuardrail,
   profileCatalogPackFile,
   profileCatalogSqliteDatabase,
 } from "./lib/datapack-diff-guardrail.mjs";
@@ -269,4 +273,309 @@ test("손상 gzip·크기 상한 초과·잘못된 CLI 인자는 fail-closed로 
   ]).then(() => null, (err) => err);
   assert.equal(cliFail?.code, 1);
   assert.match(String(cliFail?.stderr), /diff guardrail blocked/u);
+});
+
+async function buildGzipPackArtifact(dir, name, counts = {}, mutate = null) {
+  const sqlitePath = path.join(dir, `${name}.sqlite`);
+  createSyntheticCatalogDb(sqlitePath, counts, mutate);
+  const sqliteBytes = await readFile(sqlitePath);
+  const gzBytes = gzipSync(sqliteBytes);
+  return {
+    sqliteBytes,
+    gzBytes,
+    sha256: sha256(gzBytes),
+    sqliteSha256: sha256(sqliteBytes),
+  };
+}
+
+function makeManifestForPack({ pack, releaseSequence = 258, packPath = "catalog/nationwide-v1.sqlite.gz", baseUrl = null }) {
+  return {
+    manifestVersion: 2,
+    channel: "production",
+    releaseSequence,
+    activePack: { id: "nationwide", version: "1" },
+    packs: [
+      {
+        id: "nationwide",
+        version: "1",
+        url: baseUrl ? `${baseUrl}/${packPath}` : packPath,
+        sha256: pack.sha256,
+        sqliteSha256: pack.sqliteSha256,
+      },
+    ],
+  };
+}
+
+function mockResponse(status, body) {
+  const buffer = body == null
+    ? Buffer.alloc(0)
+    : Buffer.isBuffer(body)
+      ? body
+      : Buffer.from(typeof body === "string" ? body : JSON.stringify(body), "utf8");
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: new Headers({ "content-length": String(buffer.byteLength) }),
+    arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
+    body: new ReadableStream({
+      start(controller) {
+        if (buffer.byteLength > 0) controller.enqueue(new Uint8Array(buffer));
+        controller.close();
+      },
+    }),
+  };
+}
+
+test("매니페스트 모드: 직전 운영 팩 정상 통과·5% 급감 차단·선언 승인·GITHUB_OUTPUT 기록을 검증한다", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "diff-guardrail-manifest-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const baseUrl = "https://datapack.example.test";
+  const baselinePack = await buildGzipPackArtifact(dir, "baseline");
+  const okCandidatePack = await buildGzipPackArtifact(dir, "ok-candidate", { stations: 96 });
+  const dropCandidatePack = await buildGzipPackArtifact(dir, "drop-candidate", { stations: 90 });
+
+  const prevPackRelPath = "catalog/nationwide-v1-prev.sqlite.gz";
+  const prevManifest = makeManifestForPack({
+    pack: baselinePack,
+    releaseSequence: 257,
+    packPath: prevPackRelPath,
+  });
+
+  const stageOk = path.join(dir, "stage-ok");
+  await mkdir(path.join(stageOk, "catalog"), { recursive: true });
+  const okPackName = `nationwide-v1-${okCandidatePack.sha256.slice(0, 16)}.sqlite.gz`;
+  await writeFile(path.join(stageOk, "catalog", okPackName), okCandidatePack.gzBytes);
+  const okManifestPath = path.join(stageOk, "catalog/current.json");
+  await writeFile(
+    okManifestPath,
+    JSON.stringify(makeManifestForPack({
+      pack: okCandidatePack,
+      releaseSequence: 258,
+      packPath: `catalog/${okPackName}`,
+      baseUrl,
+    })),
+  );
+
+  const fetchCalls = [];
+  const fetchImpl = async (url) => {
+    fetchCalls.push(url);
+    if (url === `${baseUrl}/catalog/current.json`) return mockResponse(200, prevManifest);
+    if (url === `${baseUrl}/${prevPackRelPath}`) return mockResponse(200, baselinePack.gzBytes);
+    return mockResponse(404, "not found");
+  };
+
+  const reportOut = path.join(dir, "report-ok.json");
+  const githubOut = path.join(dir, "github-output-ok.txt");
+  await writeFile(githubOut, "");
+
+  const passReport = await runDiffGuardrailCli([
+    "--candidate-manifest", okManifestPath,
+    "--candidate-root", stageOk,
+    "--previous-base-url", baseUrl,
+    "--declaration", path.join(REPO_ROOT, DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH),
+    "--output", reportOut,
+    "--github-output", githubOut,
+  ], { fetchImpl });
+
+  assert.equal(passReport.status, "PASS");
+  assert.equal(passReport.mode, "WITHIN_THRESHOLD");
+  assert.equal(passReport.blocking, false);
+  assert.equal(passReport.baselineStatus, "LIVE_PRODUCTION_MANIFEST");
+  assert.equal(passReport.baselineReleaseSequence, 257);
+  assert.equal(passReport.candidateReleaseSequence, 258);
+  assert.deepEqual(fetchCalls, [`${baseUrl}/catalog/current.json`, `${baseUrl}/${prevPackRelPath}`]);
+  const outLines = await readFile(githubOut, "utf8");
+  assert.match(outLines, /^status=PASS$/m);
+  assert.match(outLines, /^blocking=false$/m);
+  assert.equal(JSON.parse(await readFile(reportOut, "utf8")).status, "PASS");
+
+  // --previous-manifest 제공 시 current.json 원격 재조회 없이 팩만 다운로드한다(production-publish 경로).
+  const prevManifestFile = path.join(dir, "current-production.json");
+  await writeFile(prevManifestFile, JSON.stringify(prevManifest));
+  fetchCalls.length = 0;
+  const providedReport = await runDiffGuardrailCli([
+    "--candidate-manifest", okManifestPath,
+    "--candidate-root", stageOk,
+    "--previous-base-url", baseUrl,
+    "--previous-manifest", prevManifestFile,
+    "--declaration", path.join(REPO_ROOT, DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH),
+  ], { fetchImpl });
+  assert.equal(providedReport.status, "PASS");
+  assert.equal(providedReport.baselineStatus, "PROVIDED_MANIFEST_FILE");
+  assert.deepEqual(fetchCalls, [`${baseUrl}/${prevPackRelPath}`]);
+
+  // 10% 급감 후보는 차단되고 GITHUB_OUTPUT에 status=FAIL이 기록된다.
+  const stageDrop = path.join(dir, "stage-drop");
+  await mkdir(path.join(stageDrop, "catalog"), { recursive: true });
+  await writeFile(path.join(stageDrop, "catalog/nationwide-v1.sqlite.gz"), dropCandidatePack.gzBytes);
+  const dropManifestPath = path.join(stageDrop, "catalog/current.json");
+  await writeFile(
+    dropManifestPath,
+    JSON.stringify(makeManifestForPack({ pack: dropCandidatePack, releaseSequence: 258 })),
+  );
+  const githubOutFail = path.join(dir, "github-output-fail.txt");
+  await writeFile(githubOutFail, "");
+  const blockedReport = await runDiffGuardrailCli([
+    "--candidate-manifest", dropManifestPath,
+    "--candidate-root", stageDrop,
+    "--previous-base-url", baseUrl,
+    "--declaration", path.join(REPO_ROOT, DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH),
+    "--github-output", githubOutFail,
+  ], { fetchImpl });
+  assert.equal(blockedReport.status, "FAIL");
+  assert.equal(blockedReport.blocking, true);
+  assert.equal(blockedReport.reasonCode, "UNDECLARED_VIOLATIONS");
+  assert.deepEqual(blockedReport.violationKeys, ["TABLE_ROW_DROP_EXCEEDED:stations"]);
+  assert.match(await readFile(githubOutFail, "utf8"), /^status=FAIL$/m);
+
+  // 명시적 선언(declaredDiffSha256 일치) 시에만 비율 위반을 통과시킨다.
+  const approvedDeclPath = path.join(dir, "approved-declaration.json");
+  await writeFile(approvedDeclPath, JSON.stringify({
+    schemaVersion: 1,
+    allowViolations: true,
+    declaredViolationKeys: blockedReport.violationKeys,
+    declaredDiffSha256: blockedReport.diffSummarySha256,
+    reason: "QA approved line consolidation",
+  }));
+  const waivedReport = await runDiffGuardrailCli([
+    "--candidate-manifest", dropManifestPath,
+    "--candidate-root", stageDrop,
+    "--previous-base-url", baseUrl,
+    "--declaration", approvedDeclPath,
+  ], { fetchImpl });
+  assert.equal(waivedReport.status, "PASS");
+  assert.equal(waivedReport.mode, "WAIVED_BY_DECLARATION");
+  assert.equal(waivedReport.blocking, false);
+});
+
+test("매니페스트 모드 Fail-Closed: 최초 발행 404 규칙·비초기 404 차단·조회 실패·해시 변조·URL 위반을 거부한다", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "diff-guardrail-manifest-fc-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const baseUrl = "https://datapack.example.test";
+  const goodPack = await buildGzipPackArtifact(dir, "good");
+  const badInvPack = await buildGzipPackArtifact(dir, "bad-inv", {}, (db) => {
+    db.exec("UPDATE network_edges SET duration_seconds = -1 WHERE id = 'ed-0'");
+  });
+
+  const writeStage = async (name, pack, releaseSequence) => {
+    const stageDir = path.join(dir, name);
+    await mkdir(path.join(stageDir, "catalog"), { recursive: true });
+    await writeFile(path.join(stageDir, "catalog/nationwide-v1.sqlite.gz"), pack.gzBytes);
+    const manifestPath = path.join(stageDir, "catalog/current.json");
+    await writeFile(manifestPath, JSON.stringify(makeManifestForPack({ pack, releaseSequence })));
+    return { stageDir, manifestPath };
+  };
+
+  const seq1Good = await writeStage("seq1-good", goodPack, 1);
+  const seq1BadInv = await writeStage("seq1-bad-inv", badInvPack, 1);
+  const seq258Good = await writeStage("seq258-good", goodPack, 258);
+  const defaultDecl = JSON.parse(await readFile(path.join(REPO_ROOT, DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH), "utf8"));
+  const fetch404 = async () => mockResponse(404, "not found");
+
+  // 최초 발행(releaseSequence === 1) + 404 -> 후보 Hard Invariant 검증으로 통과.
+  const initialPass = await evaluateManifestDiffGuardrail({
+    candidateManifestPath: seq1Good.manifestPath,
+    candidateRoot: seq1Good.stageDir,
+    previousBaseUrl: baseUrl,
+    declaration: defaultDecl,
+    fetchImpl: fetch404,
+  });
+  assert.equal(initialPass.status, "PASS");
+  assert.equal(initialPass.mode, "INITIAL_RELEASE_INVARIANT_ONLY");
+  assert.equal(initialPass.baselineStatus, "INITIAL_RELEASE_404");
+
+  // 최초 발행이어도 Hard Invariant 위반은 차단한다.
+  const initialBadInv = await evaluateManifestDiffGuardrail({
+    candidateManifestPath: seq1BadInv.manifestPath,
+    candidateRoot: seq1BadInv.stageDir,
+    previousBaseUrl: baseUrl,
+    declaration: defaultDecl,
+    fetchImpl: fetch404,
+  });
+  assert.equal(initialBadInv.status, "FAIL");
+  assert.equal(initialBadInv.reasonCode, "UNWAIVABLE_INVARIANT");
+
+  // 비초기 릴리스(releaseSequence > 1)에서 404는 조용히 우회하지 않고 Fail-Closed 차단한다.
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath: seq258Good.manifestPath,
+      candidateRoot: seq258Good.stageDir,
+      previousBaseUrl: baseUrl,
+      declaration: defaultDecl,
+      fetchImpl: fetch404,
+    }),
+    /DIFF_GUARDRAIL_BASELINE_NOT_FOUND/u,
+  );
+
+  // current.json 503/네트워크 오류는 Fail-Closed 차단한다.
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath: seq1Good.manifestPath,
+      candidateRoot: seq1Good.stageDir,
+      previousBaseUrl: baseUrl,
+      fetchImpl: async () => mockResponse(503, "unavailable"),
+    }),
+    /DIFF_GUARDRAIL_BASELINE_FETCH_FAILED/u,
+  );
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath: seq1Good.manifestPath,
+      candidateRoot: seq1Good.stageDir,
+      previousBaseUrl: baseUrl,
+      fetchImpl: async () => { throw new Error("ECONNRESET"); },
+    }),
+    /DIFF_GUARDRAIL_BASELINE_FETCH_FAILED/u,
+  );
+
+  // current.json은 200이지만 팩이 404이거나 SHA-256이 불일치하면 Fail-Closed 차단한다.
+  const prevManifest = makeManifestForPack({ pack: goodPack, releaseSequence: 257 });
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath: seq258Good.manifestPath,
+      candidateRoot: seq258Good.stageDir,
+      previousBaseUrl: baseUrl,
+      fetchImpl: async (url) => (
+        url.endsWith("/catalog/current.json")
+          ? mockResponse(200, prevManifest)
+          : mockResponse(404, "missing pack")
+      ),
+    }),
+    /DIFF_GUARDRAIL_BASELINE_PACK_FETCH_FAILED/u,
+  );
+
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath: seq258Good.manifestPath,
+      candidateRoot: seq258Good.stageDir,
+      previousBaseUrl: baseUrl,
+      fetchImpl: async (url) => (
+        url.endsWith("/catalog/current.json")
+          ? mockResponse(200, prevManifest)
+          : mockResponse(200, Buffer.from("tampered-bytes"))
+      ),
+    }),
+    /DIFF_GUARDRAIL_BASELINE_SHA256_MISMATCH/u,
+  );
+
+  // 비-HTTPS·로컬 URL 및 플래그 혼합은 Fail-Closed 차단한다.
+  await assert.rejects(
+    () => evaluateManifestDiffGuardrail({
+      candidateManifestPath: seq258Good.manifestPath,
+      candidateRoot: seq258Good.stageDir,
+      previousBaseUrl: "http://datapack.example.test",
+      fetchImpl: fetch404,
+    }),
+    /DIFF_GUARDRAIL_INVALID_URL/u,
+  );
+  await assert.rejects(
+    () => runDiffGuardrailCli([
+      "--baseline", REAL_NATIONWIDE_PACK,
+      "--candidate-manifest", seq258Good.manifestPath,
+      "--candidate-root", seq258Good.stageDir,
+      "--previous-base-url", baseUrl,
+    ], { fetchImpl: fetch404 }),
+    /cannot combine direct pack flags/u,
+  );
 });
