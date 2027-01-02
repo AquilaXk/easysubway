@@ -144,12 +144,15 @@ export function buildApiStationTimetableTrips({ responses, bindings = KRIC_API_S
 
     let built = 0;
     let bad = 0;
+    const lineQuarantine = [];
     for (const [key, stops] of groups) {
       const outcome = reconstructApiTrip(stops, position);
       if (outcome.reason) {
         bad += 1;
-        quarantine.push({ lineId: entry.lineId, providerTripKey: key, reason: outcome.reason,
-          stationCodes: stops.map(({ stinCd }) => stinCd) });
+        const quarantinedTrip = { lineId: entry.lineId, providerTripKey: key, reason: outcome.reason,
+          stationCodes: stops.map(({ stinCd }) => stinCd) };
+        quarantine.push(quarantinedTrip);
+        lineQuarantine.push(quarantinedTrip);
         continue;
       }
       built += 1;
@@ -169,11 +172,32 @@ export function buildApiStationTimetableTrips({ responses, bindings = KRIC_API_S
       });
     }
     if (built === 0) throw new Error(`NO_TRIPS: ${entry.lineId}`);
-    if (bad / (built + bad) > LOCAL_QUARANTINE_RATIO_LIMIT) throw new Error(`LOCAL_QUARANTINE_RATIO_EXCEEDED: ${entry.lineId} ${bad}/${built + bad}`);
+    if (bad / (built + bad) > LOCAL_QUARANTINE_RATIO_LIMIT) {
+      throw new Error(`LOCAL_QUARANTINE_RATIO_EXCEEDED: ${entry.lineId} ${bad}/${built + bad} ${formatQuarantineDiagnostics(lineQuarantine)}`);
+    }
     summary[entry.lineId] = { lnCd: entry.lnCd, trips: built, quarantined: bad };
   }
   const order = (left, right) => codepointCompare(left.lineId, right.lineId) || codepointCompare(left.providerTripKey, right.providerTripKey);
   return { trips: trips.sort(order), quarantine: quarantine.sort(order), summary };
+}
+
+const MAX_QUARANTINE_DIAGNOSTIC_SAMPLES = 5;
+
+function formatQuarantineDiagnostics(entries) {
+  const counts = new Map();
+  for (const { reason } of entries) {
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  const reasonsSummary = [...counts.entries()]
+    .sort(([left], [right]) => codepointCompare(left, right))
+    .map(([reason, count]) => `${reason}:${count}`)
+    .join(",");
+  const sampleKeys = [...entries]
+    .sort((left, right) => codepointCompare(left.providerTripKey, right.providerTripKey))
+    .slice(0, MAX_QUARANTINE_DIAGNOSTIC_SAMPLES)
+    .map(({ providerTripKey }) => providerTripKey)
+    .join(",");
+  return `reasons=${reasonsSummary} samples=${sampleKeys}`;
 }
 
 function reconstructApiTrip(rows, position) {

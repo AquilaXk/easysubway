@@ -118,7 +118,27 @@ test("중간역 시각 누락(통과 표기)·끝점 null 패턴 위반·동시�
     ["T1|P1|8", "INNER_STOP_TIME_MISSING"], ["T1|P2|8", "ENDPOINT_TIME_PATTERN_INVALID"], ["T1|P3|8", "TIME_ORDER_AMBIGUOUS"],
   ]);
   assert.throws(() => buildApiStationTimetableTrips({ responses: responses([...good.slice(0, 10), LOCAL("H3", "9"), pass, endpoint, tie]), bindings: [BINDING] }),
-    /LOCAL_QUARANTINE_RATIO_EXCEEDED: line-api 3\/14/u);
+    /LOCAL_QUARANTINE_RATIO_EXCEEDED: line-api 3\/14 reasons=ENDPOINT_TIME_PATTERN_INVALID:1,INNER_STOP_TIME_MISSING:1,TIME_ORDER_AMBIGUOUS:1 samples=T1\|P1\|8,T1\|P2\|8,T1\|P3\|8/u);
+});
+
+test("LOCAL_QUARANTINE_RATIO_EXCEEDED 오류는 정렬된 사유별 건수와 최대 5개의 샘플 providerTripKey를 포함한다", () => {
+  const good = Array.from({ length: 10 }, (_, index) => LOCAL(`G${index}`, "8", String(5 + Math.floor(index / 6)).padStart(2, "0")));
+  const duplicates = Array.from({ length: 4 }, (_, index) => [
+    `D${index + 1}`, "8", [["T01", null, "07:00:00"], ["T01", "07:01:00", "07:02:00"], ["T03", "07:05:00", null]],
+  ]);
+  const ties = Array.from({ length: 3 }, (_, index) => [
+    `Z${index + 1}`, "8", [["T01", null, "08:00:00"], ["T02", "08:00:00", "08:00:00"], ["T03", "08:05:00", null]],
+  ]);
+  assert.throws(
+    () => buildApiStationTimetableTrips({ responses: responses([...good, LOCAL("H9", "9"), ...ties, ...duplicates]), bindings: [BINDING] }),
+    (error) => {
+      assert.match(
+        error.message,
+        /^LOCAL_QUARANTINE_RATIO_EXCEEDED: line-api 7\/18 reasons=DUPLICATE_STATION:4,TIME_ORDER_AMBIGUOUS:3 samples=T1\|D1\|8,T1\|D2\|8,T1\|D3\|8,T1\|D4\|8,T1\|Z1\|8$/u,
+      );
+      return true;
+    },
+  );
 });
 
 test("중간역 출발이 도착보다 이르면(음수 정차) quarantine한다", () => {
