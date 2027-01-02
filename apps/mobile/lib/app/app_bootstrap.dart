@@ -89,6 +89,7 @@ class AppBootstrap {
     UserDataDeletionRepository? userDataDeletionRepository,
     DataPackUpdateRunner? dataPackUpdateRunner,
     AppEndpoints? endpoints,
+    DateTime Function()? now,
     required bool enablePushNotifications,
   }) async {
     final supportDirectory =
@@ -132,6 +133,7 @@ class AppBootstrap {
         databaseDirectory: supportDirectory,
         assetBundle: assetBundle ?? rootBundle,
         emergencyOverrideRepository: emergencyOverrideRepository,
+        now: now,
       );
       final catalogDatabase = await easySubwayStartupTracker.measureAsync(
         'bootstrap.catalog_db',
@@ -151,6 +153,7 @@ class AppBootstrap {
                 : await _installedDataPackFreshness(
                     userDatabase,
                     endpoints: endpoints,
+                    now: now,
                   ),
           );
       bundledDataPackFreshnessNotifier =
@@ -203,7 +206,9 @@ class AppBootstrap {
                     assetBundle: assetBundle ?? rootBundle,
                     emergencyOverrideRepository: emergencyOverrideRepository,
                     pointer: pointer,
+                    now: now,
                   ),
+              now: now,
             );
             if (updater == null) {
               return;
@@ -215,6 +220,7 @@ class AppBootstrap {
               final refreshed = await _installedDataPackFreshness(
                 userDatabase,
                 endpoints: endpoints,
+                now: now,
               );
               if (refreshed != null && !freshnessNotifierDisposed) {
                 bundledDataPackFreshnessNotifier?.value = refreshed;
@@ -328,20 +334,24 @@ class AppBootstrap {
 DataPackUpdateStateRepository createDataPackUpdateStateRepository({
   required UserDatabase userDatabase,
   required AppEndpoints endpoints,
+  DateTime Function()? now,
 }) {
   return DataPackUpdateStateRepository(
     userDatabase: userDatabase,
     minimumReleaseSequence: endpoints.dataPackMinimumReleaseSequence,
+    now: now,
   );
 }
 
 Future<BundledDataPackFreshness?> _installedDataPackFreshness(
   UserDatabase userDatabase, {
   AppEndpoints? endpoints,
+  DateTime Function()? now,
 }) async {
   final cache = await createDataPackUpdateStateRepository(
     userDatabase: userDatabase,
     endpoints: endpoints ?? AppEndpoints.fromEnvironment(),
+    now: now,
   ).readManifestCache();
   final expiresAt = cache?.expiresAt;
   if (expiresAt == null) {
@@ -350,6 +360,7 @@ Future<BundledDataPackFreshness?> _installedDataPackFreshness(
   return BundledDataPackFreshness.fromExpiry(
     freshnessExpiresAt: expiresAt,
     staleReasonCode: 'PACK_PUBLISH_FRESHNESS_EXPIRED',
+    evaluationAt: now?.call(),
   );
 }
 
@@ -387,6 +398,7 @@ DataPackUpdater? _createDefaultDataPackUpdater({
   String? bundledManifestSha256,
   Future<void> Function(InstalledDataPackPointer pointer)?
   onCurrentPointerActivated,
+  DateTime Function()? now,
 }) {
   final resolvedEndpoints = endpoints ?? AppEndpoints.fromEnvironment();
   // production 빌드에 서명 공개키가 없으면 봉투 서명이 자기해시 대조로 강등돼 발신자
@@ -411,6 +423,7 @@ DataPackUpdater? _createDefaultDataPackUpdater({
   final stateRepository = createDataPackUpdateStateRepository(
     userDatabase: userDatabase,
     endpoints: resolvedEndpoints,
+    now: now,
   );
   final catalogDirectory = Directory(p.join(supportDirectory.path, 'catalog'));
   return DataPackUpdater(
@@ -420,10 +433,12 @@ DataPackUpdater? _createDefaultDataPackUpdater({
       productionSigningPublicKeys:
           resolvedEndpoints.productionDataPackSigningPublicKeys,
       expectedManifestChannel: resolvedEndpoints.expectedDataPackChannel,
+      now: now,
     ),
     installer: DataPackInstaller(
       catalogDirectory: catalogDirectory,
       userDatabase: userDatabase,
+      now: now,
     ),
     emergencyOverrideRepository: EmergencyOverrideRepository(
       userDatabase: userDatabase,
@@ -433,6 +448,7 @@ DataPackUpdater? _createDefaultDataPackUpdater({
     bundledManifestSha256: bundledManifestSha256,
     networkConditionSource: ConnectivityNetworkConditionSource(),
     onCurrentPointerActivated: onCurrentPointerActivated,
+    now: now,
   );
 }
 
@@ -444,6 +460,7 @@ Future<void> hotSwapCatalogDatabaseHandle({
   required AssetBundle assetBundle,
   required EmergencyOverrideRepository emergencyOverrideRepository,
   required InstalledDataPackPointer pointer,
+  DateTime Function()? now,
 }) async {
   if (handle.isClosed) {
     return;
@@ -452,6 +469,7 @@ Future<void> hotSwapCatalogDatabaseHandle({
     databaseDirectory: supportDirectory,
     assetBundle: assetBundle,
     emergencyOverrideRepository: emergencyOverrideRepository,
+    now: now,
   );
   final reopened = await opener.open();
   await handle.swap(

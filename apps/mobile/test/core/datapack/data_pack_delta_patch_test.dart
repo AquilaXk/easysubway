@@ -216,13 +216,15 @@ Map<String, Object?> _signedV2Manifest({
   required List<Map<String, Object?>> packs,
   List<Map<String, Object?>>? deltas,
   String channel = 'production',
+  String publishedAt = '2026-12-27T00:00:00.000Z',
+  String expiresAt = '2027-01-27T00:00:00.000Z',
 }) {
   final body = <String, Object?>{
     'manifestVersion': 2,
     'channel': channel,
     'releaseSequence': releaseSequence,
-    'publishedAt': '2026-12-27T00:00:00.000Z',
-    'expiresAt': '2027-01-27T00:00:00.000Z',
+    'publishedAt': publishedAt,
+    'expiresAt': expiresAt,
     'keyId': 'fixture-key-1',
     'ttlSeconds': 60,
     'activePack': {'id': packs.first['id'], 'version': packs.first['version']},
@@ -1375,6 +1377,9 @@ void main() {
           _signedV2Manifest(
             releaseSequence: 999999,
             channel: 'dev',
+            // Already past wall clock so any unpinned DateTime.now() fails immediately.
+            publishedAt: '2025-12-27T00:00:00.000Z',
+            expiresAt: '2026-01-27T00:00:00.000Z',
             packs: [
               _fixturePackEntry(
                 id: 'nationwide',
@@ -1426,6 +1431,7 @@ void main() {
         await runWithMobileErrorReporter(
           (details) => reportedErrors.add(details.exception),
           () async {
+            final pinnedNow = DateTime.utc(2025, 12, 27, 12);
             final bootstrap = await AppBootstrap.initialize(
               databaseDirectory: supportDir,
               endpoints: AppEndpoints(
@@ -1434,6 +1440,7 @@ void main() {
                 dataPackSigningPublicKeyExponent: '',
                 dataPackChannel: 'dev',
               ),
+              now: () => pinnedNow,
               enablePushNotifications: false,
             );
             addTearDown(() async {
@@ -1459,7 +1466,7 @@ void main() {
             expect(refreshedFreshness!.status, 'FRESH');
             expect(
               refreshedFreshness.freshnessExpiresAt,
-              DateTime.utc(2027, 1, 27),
+              DateTime.utc(2026, 1, 27),
             );
           },
         );
