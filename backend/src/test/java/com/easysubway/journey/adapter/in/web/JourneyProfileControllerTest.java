@@ -70,6 +70,34 @@ class JourneyProfileControllerTest {
 	}
 
 	@Test
+	void echoesClientRequestIdWhenProfileSessionAuthorizationRejectsWith401Or429() throws Exception {
+		var body = request(LAST_CONNECTION);
+
+		org.mockito.Mockito.doThrow(new com.easysubway.journey.application.JourneySessionException(
+				com.easysubway.journey.application.JourneySessionException.Kind.RATE_LIMITED))
+			.when(sessions).authorize("session", policy.lastConnectionCostUnits());
+		mvc(4096).perform(post(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer session").content(body))
+			.andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.code").value("ROUTE_RATE_LIMITED"))
+			.andExpect(jsonPath("$.requestId").value(REQUEST_ID))
+			.andExpect(jsonPath("$.retryable").value(false))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "private, no-store"));
+
+		clearInvocations(sessions);
+		org.mockito.Mockito.doThrow(new com.easysubway.journey.application.JourneySessionException(
+				com.easysubway.journey.application.JourneySessionException.Kind.SESSION_REQUIRED))
+			.when(sessions).authorize("session", policy.lastConnectionCostUnits());
+		mvc(4096).perform(post(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer session").content(body))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("ROUTE_SESSION_REQUIRED"))
+			.andExpect(jsonPath("$.requestId").value(REQUEST_ID))
+			.andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "private, no-store"));
+
+		verifyNoInteractions(executor);
+	}
+
+	@Test
 	void chargesEachTemporalModeOnceAndPreservesTheTypedFailure() throws Exception {
 		var modes = List.of(
 			"{\"kind\":\"DEPART_BETWEEN\",\"earliestReadyAt\":\"2026-09-01T00:00:00Z\",\"latestReadyAt\":\"2026-09-01T00:01:00Z\"}",

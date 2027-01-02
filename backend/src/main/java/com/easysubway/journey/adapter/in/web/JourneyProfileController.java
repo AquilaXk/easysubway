@@ -9,6 +9,7 @@ import com.easysubway.journey.application.JourneyProfileExecutionResult;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
 import com.easysubway.journey.application.JourneyRaptorPruningInventoryV1;
 import com.easysubway.journey.application.JourneyRaptorQuery;
+import com.easysubway.journey.application.JourneySessionException;
 import com.easysubway.journey.application.JourneySessionService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -67,7 +68,11 @@ final class JourneyProfileController {
 		long startedNanos = latency.start();
 		String token = JourneySearchController.requireBearerToken(authorization);
 		JourneyRaptorQuery query = decode(readRequest(servletRequest));
-		sessionService.authorize(token, resourcePolicy.costUnitsFor(query.temporalQuery()));
+		try {
+			sessionService.authorize(token, resourcePolicy.costUnitsFor(query.temporalQuery()));
+		} catch (JourneySessionException exception) {
+			throw exception.withRequestId(query.requestId());
+		}
 		// 모드는 요청을 해석한 직후 한 번만 정한다. 이후 모든 종료 지점이 같은 모드 태그를 쓴다.
 		JourneySearchKind kind = JourneySearchKind.of(query.temporalQuery());
 		JourneyProfileDeadlineExecutor.Outcome outcome = null;

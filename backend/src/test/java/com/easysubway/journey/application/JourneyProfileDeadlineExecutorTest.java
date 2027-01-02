@@ -255,6 +255,45 @@ class JourneyProfileDeadlineExecutorTest {
 	}
 
 	@Test
+	void preservesFilterAndPreferenceOptionsOnLastConnectionWhenExecuting() {
+		var capturedQuery = new AtomicReference<JourneyRaptorQuery>();
+		var service = service(raptor((query, snapshot, realtime, limits) -> {
+			capturedQuery.set(query);
+			var identity = JourneyRaptorPruningInventoryV1.REVERSE_RANGE_RAPTOR;
+			var counts = JourneyRaptorPruningInventoryV1.activeRuleIds(identity).stream()
+				.collect(java.util.stream.Collectors.toMap(rule -> rule, ignored -> 0L));
+			return new JourneyProfileRaptorPort.PlanningResult.Planned(
+				new JourneyProfileRaptorPort.LastConnectionPlan(
+					(JourneyRaptorQuery.LastConnection) query.temporalQuery(),
+					new JourneyProfileRaptorPort.ReversePlan.NotFound(
+						JourneyProfileRaptorPort.ReversePlan.Outcome.NO_OD_CONNECTION),
+					null),
+				new JourneyRaptorPruningInventoryV1.CountSnapshot(query.requestId(), identity, counts),
+				new JourneyProfileRaptorPort.PlanningMetrics(0, 0, 0, 0));
+		}));
+		var filteredQuery = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", "station-a", "station-b", null,
+			new JourneyRaptorQuery.LastConnection(java.time.LocalDate.of(2026, 9, 1)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD, JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE, 3, 3, () -> false,
+			java.util.Set.of("seoul-2", "line-9"), true,
+			JourneyRequest.FarePreference.LOWEST_FARE, true);
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			var deadlineExecutor = new JourneyProfileDeadlineExecutor(service, executor);
+			deadlineExecutor.execute(filteredQuery,
+				JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1)));
+
+			assertThat(capturedQuery.get()).isNotNull();
+			assertThat(capturedQuery.get().excludeLines()).containsExactlyInAnyOrder("seoul-2", "line-9");
+			assertThat(capturedQuery.get().excludeExpress()).isTrue();
+			assertThat(capturedQuery.get().farePreference()).isEqualTo(JourneyRequest.FarePreference.LOWEST_FARE);
+			assertThat(capturedQuery.get().avoidCrowded()).isTrue();
+		}
+	}
+
+	@Test
 	void preservesViaStationIdWhenExecuting() {
 		var capturedQuery = new AtomicReference<JourneyRaptorQuery>();
 		var service = service(raptor((query, snapshot, realtime, limits) -> {

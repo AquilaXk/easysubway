@@ -1599,5 +1599,85 @@ void main() {
         );
       },
     );
+
+    test(
+      'accepts server-generated ULID requestId on pre-decode 401 and session-budget 429 errors across search and profile',
+      () async {
+        const serverGeneratedUlid = '01MBB6YRQAB1S63KAPJTB38E17';
+        final session401Body = {
+          'contractVersion': 'JOURNEY_ERROR_V1',
+          'requestId': serverGeneratedUlid,
+          'code': 'ROUTE_SESSION_REQUIRED',
+          'retryable': false,
+          'occurredAt': '2027-01-02T12:45:53Z',
+        };
+        final session429Body = {
+          'contractVersion': 'JOURNEY_ERROR_V1',
+          'requestId': serverGeneratedUlid,
+          'code': 'ROUTE_RATE_LIMITED',
+          'retryable': false,
+          'occurredAt': '2027-01-02T12:45:53Z',
+        };
+        final repository = JourneyApiRepository(
+          _StubApiClient([
+            ApiResponse(statusCode: 401, jsonBody: session401Body),
+            ApiResponse(statusCode: 429, jsonBody: session429Body),
+            ApiResponse(statusCode: 401, jsonBody: session401Body),
+            ApiResponse(statusCode: 429, jsonBody: session429Body),
+          ]),
+        );
+
+        await expectLater(
+          repository.searchJourneys(_searchRequest, sessionToken: 'tok'),
+          throwsA(
+            isA<JourneyRejectedFailure>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having(
+                  (e) => e.error.code,
+                  'code',
+                  JourneyErrorCode.routeSessionRequired,
+                ),
+          ),
+        );
+        await expectLater(
+          repository.searchJourneys(_searchRequest, sessionToken: 'tok'),
+          throwsA(
+            isA<JourneyRejectedFailure>()
+                .having((e) => e.statusCode, 'statusCode', 429)
+                .having(
+                  (e) => e.error.code,
+                  'code',
+                  JourneyErrorCode.routeRateLimited,
+                )
+                .having((e) => e.error.retryable, 'retryable', isFalse),
+          ),
+        );
+        await expectLater(
+          repository.profileJourneys(profileRequest, sessionToken: 'tok'),
+          throwsA(
+            isA<JourneyRejectedFailure>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having(
+                  (e) => e.error.code,
+                  'code',
+                  JourneyErrorCode.routeSessionRequired,
+                ),
+          ),
+        );
+        await expectLater(
+          repository.profileJourneys(profileRequest, sessionToken: 'tok'),
+          throwsA(
+            isA<JourneyRejectedFailure>()
+                .having((e) => e.statusCode, 'statusCode', 429)
+                .having(
+                  (e) => e.error.code,
+                  'code',
+                  JourneyErrorCode.routeRateLimited,
+                )
+                .having((e) => e.error.retryable, 'retryable', isFalse),
+          ),
+        );
+      },
+    );
   });
 }

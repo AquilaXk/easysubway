@@ -86,7 +86,8 @@ public final class JourneyProfileDeadlineExecutor {
 	) {
 		return new JourneyRaptorQuery(query.requestId(), query.originStationId(), query.destinationStationId(),
 			query.viaStationId(), query.temporalQuery(), query.timePolicy(), query.walkingPace(), query.mobilityProfile(),
-			query.constraintMode(), query.maxTransfers(), query.alternativeCount(), cancellationSignal);
+			query.constraintMode(), query.maxTransfers(), query.alternativeCount(), cancellationSignal,
+			query.excludeLines(), query.excludeExpress(), query.farePreference(), query.avoidCrowded());
 	}
 
 	public sealed interface Outcome permits Completed, TimedOut {

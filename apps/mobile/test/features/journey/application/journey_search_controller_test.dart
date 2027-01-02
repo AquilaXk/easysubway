@@ -1110,6 +1110,173 @@ void main() {
       );
     },
   );
+
+  test(
+    '세션 예산 소진 429(retryable=false)는 세션을 무효화해 다음 명시 검색이 새 세션을 발급하고, 에지 429(retryable=true)는 세션을 유지한다',
+    () async {
+      final now = DateTime.utc(2026, 8, 12, 0, 1);
+      final repository = _Repository()
+        ..profileFailures.add(
+          JourneyRejectedFailure(
+            JourneyOperation.profileJourneys,
+            statusCode: 429,
+            error: JourneyV3Error(
+              contractVersion: JourneyErrorContractVersion.journeyErrorV1,
+              requestId: '01J9VV0K000000000000000000',
+              code: JourneyErrorCode.routeRateLimited,
+              retryable: false,
+              occurredAt: now,
+            ),
+            disposition: JourneyErrorDispositions.lookup(
+              JourneyOperation.profileJourneys,
+              429,
+              JourneyErrorCode.routeRateLimited,
+            ),
+          ),
+        )
+        ..searchFailures.add(
+          JourneyRejectedFailure(
+            JourneyOperation.searchJourneys,
+            statusCode: 429,
+            error: JourneyV3Error(
+              contractVersion: JourneyErrorContractVersion.journeyErrorV1,
+              requestId: '00000000000000000000000000',
+              code: JourneyErrorCode.routeRateLimited,
+              retryable: true,
+              occurredAt: now,
+            ),
+            disposition: JourneyErrorDispositions.lookup(
+              JourneyOperation.searchJourneys,
+              429,
+              JourneyErrorCode.routeRateLimited,
+            ),
+          ),
+        );
+      final controller = JourneySearchController(
+        repository: repository,
+        attestor: _Attestor(),
+        now: () => now,
+        requestIdGenerator: () => '01J9VV0K000000000000000000',
+      );
+      addTearDown(controller.dispose);
+
+      const lastTrainCommand = JourneySearchCommand(
+        originStationId: 'station-gangnam',
+        destinationStationId: 'station-2af75c3d707b',
+        departure: JourneyDepartureNow(),
+        timePolicy: TimePolicy.timetableRequired,
+        walkingPace: WalkingPace.standard,
+        mobilityProfile: MobilityProfile.standard,
+        constraintMode: ConstraintMode.none,
+        maxTransfers: 3,
+        alternativeCount: 3,
+        profileTemporalQuery: JourneyLastConnectionQuery(
+          serviceDate: '2027-01-02',
+        ),
+      );
+
+      // 1) 세션 예산 소진 429(retryable=false): disposition 보존 + 세션 무효화(자동 재시도 없음)
+      await controller.search(lastTrainCommand);
+      expect(controller.state.status, JourneySearchStatus.failure);
+      expect(
+        controller.state.rejection?.error.code,
+        JourneyErrorCode.routeRateLimited,
+      );
+      expect(repository.sessionRequests, 1);
+
+      // 2) 다음 명시 검색은 600초 TTL을 기다리지 않고 즉시 새 세션을 발급한다.
+      // 이번에는 에지 429(retryable=true)이므로 세션을 유지한다.
+      await controller.search(_command());
+      expect(repository.sessionRequests, 2);
+
+      // 3) 에지 429 직후 재검색은 기존 세션을 그대로 재사용한다.
+      repository.success = _success();
+      await controller.search(_command());
+      expect(repository.sessionRequests, 2);
+      expect(controller.state.status, JourneySearchStatus.success);
+    },
+  );
+
+  test(
+    '보조 심야 막차 조회가 세션 예산 소진 429(retryable=false)로 거절되면 기존 결과는 유지하되 세션을 즉시 무효화한다',
+    () async {
+      // 2026-08-12 22:00 KST (= 13:00Z)
+      final lateNightNow = DateTime.utc(2026, 8, 12, 13, 0);
+      final journey = _rideJourney(
+        'j-night',
+        'seoul-2',
+        departureTime: lateNightNow.add(const Duration(minutes: 2)),
+      );
+      final repository = _Repository(sessionNow: lateNightNow)
+        ..success = JourneySearchSuccess(
+          contractVersion: JourneyContractVersion.journeySearchV3,
+          requestId: '01J9VV0K000000000000000000',
+          queryId: 'query-night',
+          calculatedAt: lateNightNow,
+          validUntil: lateNightNow.add(const Duration(minutes: 10)),
+          effectiveDepartureTime: lateNightNow,
+          serviceDate: JourneyDate.parse('2026-08-12'),
+          serviceTimezone: 'Asia/Seoul',
+          serviceDayCutoff: '03:00',
+          stairFreeAlternative: const JourneyStairFreeAlternative(
+            status: JourneyStairFreeAlternativeStatus.included,
+            facilityStatus: JourneyStairFreeFacilityStatus.applied,
+          ),
+          sourceIdentity: JourneySourceIdentity(
+            routeBundleId: 'route',
+            routeBundleSha256: 'a' * 64,
+            timetableSnapshotId: 'timetable',
+            accessibilitySnapshotId: 'accessibility',
+            realtimeSnapshotId: null,
+          ),
+          requestPolicy: const JourneyRequestPolicy(
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 1,
+            alternativeCount: 1,
+          ),
+          journeys: [journey],
+        )
+        ..profileFailures.add(
+          JourneyRejectedFailure(
+            JourneyOperation.profileJourneys,
+            statusCode: 429,
+            error: JourneyV3Error(
+              contractVersion: JourneyErrorContractVersion.journeyErrorV1,
+              requestId: '01J9VV0K000000000000000001',
+              code: JourneyErrorCode.routeRateLimited,
+              retryable: false,
+              occurredAt: lateNightNow,
+            ),
+            disposition: JourneyErrorDispositions.lookup(
+              JourneyOperation.profileJourneys,
+              429,
+              JourneyErrorCode.routeRateLimited,
+            ),
+          ),
+        );
+      final controller = JourneySearchController(
+        repository: repository,
+        attestor: _Attestor(),
+        now: () => lateNightNow,
+        requestIdGenerator: () => '01J9VV0K000000000000000000',
+      );
+      addTearDown(controller.dispose);
+
+      await controller.search(_command());
+      await controller.pendingLastConnectionCheck;
+
+      expect(controller.state.status, JourneySearchStatus.success);
+      expect(controller.state.lastConnection, isNull);
+      expect(repository.sessionRequests, 1);
+
+      // 보조 막차 조회가 세션을 무효화했으므로 다음 검색은 새 세션을 발급한다.
+      await controller.search(_command());
+      expect(repository.sessionRequests, 2);
+    },
+  );
 }
 
 Journey _rideJourney(
@@ -1274,6 +1441,9 @@ class _RecordingJourneyErrorReporter {
 }
 
 class _Repository implements JourneyRepository {
+  _Repository({this.sessionNow});
+
+  final DateTime? sessionNow;
   int sessionRequests = 0;
   int searchRequests = 0;
   final List<String> requestIds = <String>[];
@@ -1284,6 +1454,7 @@ class _Repository implements JourneyRepository {
   Object? searchFailure;
   bool pendingSearch = false;
   final List<Object> searchFailures = <Object>[];
+  final List<Object> profileFailures = <Object>[];
   final List<Object> sessionFailures = <Object>[];
   final List<Completer<JourneySessionResponse>> _sessionCompleters =
       <Completer<JourneySessionResponse>>[];
@@ -1300,7 +1471,10 @@ class _Repository implements JourneyRepository {
       _sessionCompleters.add(completer);
       return completer.future;
     }
-    return buildFixtureJourneySessionResponse(ttl: const Duration(minutes: 10));
+    return buildFixtureJourneySessionResponse(
+      issuedAt: sessionNow,
+      ttl: const Duration(minutes: 10),
+    );
   }
 
   @override
@@ -1337,10 +1511,13 @@ class _Repository implements JourneyRepository {
   Future<JourneyProfileSuccess> profileJourneys(
     JourneyProfileRequest request, {
     required String sessionToken,
-  }) async => throw const JourneyTransportFailure(
-    JourneyOperation.searchJourneys,
-    'unused in journey controller test',
-  );
+  }) async {
+    if (profileFailures.isNotEmpty) throw profileFailures.removeAt(0);
+    throw const JourneyTransportFailure(
+      JourneyOperation.profileJourneys,
+      'unused in journey controller test',
+    );
+  }
 
   void completeSession() {
     completeSessionAt(0);
