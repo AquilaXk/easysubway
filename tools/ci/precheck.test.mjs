@@ -120,7 +120,12 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
-        args: ["--test", "tools/ci/workflow-security-lint.test.mjs"],
+        args: [
+          "--test",
+          "tools/ci/workflow-security-lint.test.mjs",
+          "tools/security/security-scan-workflow.test.mjs",
+          "tools/ci/security-scan-scope.test.mjs",
+        ],
         cwd: repositoryRoot,
       },
       {
@@ -1022,6 +1027,20 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     assert.ok(
       boundScoped.some((c) => c.name === "release-governance-contracts"),
       `release-governance-contracts must run when ${boundFile} changes`,
+    );
+  }
+
+  for (const securityFile of [
+    ".github/workflows/security-scan.yml",
+    ".trivyignore.yaml",
+    "backend/osv-scanner.toml",
+    "tools/security/security-scan-workflow.test.mjs",
+    "tools/ci/security-scan-scope.mjs",
+  ]) {
+    const securityScoped = filterChecksForChangedFiles(checks, [securityFile]);
+    assert.ok(
+      securityScoped.some((c) => c.name === "workflow-security-contracts"),
+      `workflow-security-contracts must run when ${securityFile} changes`,
     );
   }
 

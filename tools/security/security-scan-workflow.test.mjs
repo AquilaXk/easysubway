@@ -62,12 +62,23 @@ test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uplo
   const workflow = read(".github/workflows/security-scan.yml");
   const onSection = workflow.slice(0, workflow.indexOf("\njobs:"));
   assert.doesNotMatch(onSection, /pull_request:\n(?: {4}[^\n]+\n)* {4}paths:/u);
+  assert.doesNotMatch(onSection, /paths-ignore:/u);
   assert.match(workflow, /^permissions: \{\}$/m);
   assert.doesNotMatch(workflow, /continue-on-error/u);
   assert.doesNotMatch(workflow, /SEMGREP_APP_TOKEN/u);
 
+  // Scope: 신뢰 기준선(BASE_SHA) 분류기를 사용해 분류기 누락·push 기준선 불능·정기/수동 이벤트에서 scan=true로 fail-closed한다
+  assert.match(workflow, /scope:\n    name: Security Scan \/ Scope/);
+  assert.match(workflow, /git show "\$\{BASE_SHA\}:tools\/ci\/security-scan-scope\.mjs"/);
+  assert.match(workflow, /printf 'scan=true\\nreason=BASE_CLASSIFIER_ABSENT\\n' >> "\$\{GITHUB_OUTPUT\}"/);
+  assert.match(workflow, /printf 'scan=true\\nreason=PUSH_BASE_UNAVAILABLE\\n' >> "\$\{GITHUB_OUTPUT\}"/);
+  assert.match(workflow, /printf 'scan=true\\nreason=EVENT_FULL_SCAN\\n' >> "\$\{GITHUB_OUTPUT\}"/);
+
   // Trivy: CVE-2026-33634 이후 SHA 고정 v0.36.0 + v0.77.0
-  assert.match(workflow, /name: Security Scan \/ Trivy/);
+  assert.match(
+    workflow,
+    /trivy:\n    name: Security Scan \/ Trivy\n    needs: scope\n    if: \$\{\{ needs\.scope\.outputs\.scan == 'true' \}\}/,
+  );
   assert.match(workflow, /uses: aquasecurity\/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0\.36\.0/);
   assert.match(workflow, /version: v0\.77\.0/);
   assert.match(workflow, /scanners: vuln,secret,misconfig/);
@@ -80,7 +91,10 @@ test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uplo
   assert.match(workflow, /category: trivy-fs/);
 
   // Semgrep OSS: 불변 다이제스트 고정 컨테이너, 텔레메트리 차단, PR diff 기준선
-  assert.match(workflow, /name: Security Scan \/ Semgrep/);
+  assert.match(
+    workflow,
+    /semgrep:\n    name: Security Scan \/ Semgrep\n    needs: scope\n    if: \$\{\{ needs\.scope\.outputs\.scan == 'true' \}\}/,
+  );
   assert.match(workflow, /semgrep\/semgrep:1\.189\.0@sha256:[0-9a-f]{64}/);
   assert.match(workflow, /SEMGREP_SEND_METRICS=off/);
   assert.match(workflow, /--metrics=off/);
@@ -109,7 +123,11 @@ test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uplo
   ]) {
     assert.match(workflow, new RegExp(`--lockfile=${lockfile.replaceAll(".", "\\.")}`));
   }
-  assert.match(workflow, /needs:\n      - trivy\n      - semgrep\n      - osv-scan/);
+  // 실패 알림은 scope·trivy·semgrep·osv-scan 어느 잡이 실패·취소되어도 놓치지 않도록 4개 잡을 모두 needs로 묶는다
+  assert.match(
+    workflow,
+    /notify-slack-security-failure:[\s\S]*?needs:\n      - scope\n      - trivy\n      - semgrep\n      - osv-scan\n    if: >-\n      \$\{\{\n        always\(\) &&\n[\s\S]*?\(contains\(needs\.\*\.result, 'failure'\) \|\| contains\(needs\.\*\.result, 'cancelled'\)\)/u,
+  );
 });
 
 test("backend-release-artifacts.yml scans both preflight and published backend OCI images with Trivy", () => {
