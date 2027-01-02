@@ -505,7 +505,7 @@ class JourneySearchController extends ChangeNotifier {
         _safeNotify();
         return;
       }
-      if (_isSessionAuthenticationFailure(error)) {
+      if (_shouldInvalidateSession(error)) {
         _sessionProvider.invalidate();
       }
       _state = JourneySearchState.failure(
@@ -591,8 +591,15 @@ class JourneySearchController extends ChangeNotifier {
           ),
         );
         _safeNotify();
-      } catch (_) {
-        // 보조 막차 조회 실패 시 Fail-Closed: 기존 경로 결과를 유지하고 거짓 경고를 띄우지 않는다.
+      } catch (error) {
+        // 보조 막차 조회가 세션 만료(401)나 세션 예산 소진(429, retryable=false)으로 거절되면
+        // 다음 검색·막차 탭이 소진된 토큰을 600초 TTL 동안 재사용하지 않도록 즉시 무효화한다.
+        // 기존 경로 결과는 유지하고 거짓 경고를 띄우지 않는 Fail-Closed 원칙은 그대로 둔다.
+        if (_isCurrent(generation) &&
+            identical(_state.response, response) &&
+            _shouldInvalidateSession(error)) {
+          _sessionProvider.invalidate();
+        }
       } finally {
         if (_isCurrent(generation) &&
             identical(_lastConnectionInFlight, task)) {
@@ -746,8 +753,15 @@ class JourneySearchController extends ChangeNotifier {
 
   bool _isCurrent(int generation) => !_disposed && generation == _generation;
 
-  bool _isSessionAuthenticationFailure(Object error) =>
-      error is JourneyRejectedFailure && error.statusCode == 401;
+  bool _shouldInvalidateSession(Object error) {
+    if (error is! JourneyRejectedFailure) return false;
+    if (error.statusCode == 401) return true;
+    // 세션 단위 예산(maxCostUnitsPerSession) 소진 429(retryable=false)는 남은 600초 TTL 동안
+    // 동일 토큰이 계속 거절되므로 즉시 폐기한다. 에지 IP 제한(retryable=true)은 세션을 유지한다.
+    return error.statusCode == 429 &&
+        error.error.code == JourneyErrorCode.routeRateLimited &&
+        !error.error.retryable;
+  }
 
   void _reportNonFatalErrorFireAndContain(Object error, StackTrace stackTrace) {
     try {

@@ -12,6 +12,7 @@ import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.journey.application.ServiceDayResolver;
 import com.easysubway.journey.readiness.JourneyReadinessProperties;
 import com.easysubway.journey.readiness.JourneyReadinessService;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -72,13 +73,17 @@ public final class RouteBundleActiveJourneySnapshotAdapter
 		boolean fresh = serving.freshnessState() == RouteBundleFreshnessState.FRESH
 			&& referenceNotBeforeActiveFrom
 			&& freshnessReference.isBefore(serving.freshUntil());
+		Duration tierGraceWindow = registry.servingPolicy().graceWindowFor(tier);
+		Instant effectiveGraceUntil = serving.freshnessState() == RouteBundleFreshnessState.SOFT_STALE
+			? serving.graceUntil()
+			: serving.freshUntil().plus(tierGraceWindow);
 		boolean softStale = !fresh
 			&& tier == RouteBundleServingTier.GENERAL_PACK
-			&& serving.freshnessState() == RouteBundleFreshnessState.SOFT_STALE
+			&& !tierGraceWindow.isZero()
 			&& referenceNotBeforeActiveFrom
-			&& freshnessReference.isBefore(serving.graceUntil());
+			&& freshnessReference.isBefore(effectiveGraceUntil);
 		var freshnessMetadata = softStale
-			? DataFreshnessMetadata.softStale(serving.freshUntil(), serving.graceUntil(), serving.staleAgeSeconds())
+			? DataFreshnessMetadata.softStale(serving.freshUntil(), effectiveGraceUntil, serving.staleAgeSeconds())
 			: DataFreshnessMetadata.fresh(serving.freshUntil());
 		var boundaryReceipt = fresh
 			? ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0)
