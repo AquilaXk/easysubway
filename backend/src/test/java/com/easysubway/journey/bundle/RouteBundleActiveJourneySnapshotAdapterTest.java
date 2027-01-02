@@ -159,12 +159,7 @@ class RouteBundleActiveJourneySnapshotAdapterTest {
 		var adapter = new RouteBundleActiveJourneySnapshotAdapter(
 			activeRegistry(Clock.fixed(NOW, ZoneOffset.UTC), new TestRuntime(MANIFEST_SHA, 1)));
 
-		// At freshUntil the general pack is still inside its grace window and is
-		// served as soft-stale; only past the grace end is freshness unprovable.
 		assertThat(requireActive(adapter, FRESH_UNTIL).boundaryReceipt())
-			.isEqualTo(SnapshotBoundaryReceipt.observed(0, 1));
-		assertThat(requireActive(adapter,
-			FRESH_UNTIL.plus(RouteBundleServingPolicy.DEFAULT_GENERAL_GRACE_WINDOW)).boundaryReceipt())
 			.isEqualTo(SnapshotBoundaryReceipt.unobservable());
 	}
 
@@ -192,8 +187,34 @@ class RouteBundleActiveJourneySnapshotAdapterTest {
 
 		assertThat(snapshot.routeBundleSha256()).isEqualTo(MANIFEST_SHA);
 		assertThat(snapshot.fresh()).isFalse();
-		assertThat(snapshot.softStale()).isTrue();
-		assertThat(snapshot.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.observed(0, 1));
+		assertThat(snapshot.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.unobservable());
+	}
+
+	@Test
+	void extendsGeneralGraceWindowOnFreshBundleOnlyForLastConnectionQueries() {
+		var adapter = new RouteBundleActiveJourneySnapshotAdapter(
+			activeRegistry(Clock.fixed(NOW, ZoneOffset.UTC), new TestRuntime(MANIFEST_SHA, 1)));
+		var lastConnectionQuery = new JourneyRaptorQuery(REQUEST_ID, "origin", "destination",
+			new JourneyRaptorQuery.LastConnection(java.time.LocalDate.of(2026, 8, 12)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 1, 1, () -> false);
+
+		var generalSnap = adapter.requireActive(lastConnectionQuery, FRESH_UNTIL,
+			new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(generalSnap.fresh()).isFalse();
+		assertThat(generalSnap.softStale()).isTrue();
+		assertThat(generalSnap.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.observed(0, 1));
+
+		var stepFreeQuery = new JourneyRaptorQuery(REQUEST_ID, "origin", "destination",
+			new JourneyRaptorQuery.LastConnection(java.time.LocalDate.of(2026, 8, 12)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			1, 1, () -> false);
+		var strictSnap = adapter.requireActive(stepFreeQuery, FRESH_UNTIL,
+			new JourneyRequestMeasurement(REQUEST_ID));
+		assertThat(strictSnap.fresh()).isFalse();
+		assertThat(strictSnap.softStale()).isFalse();
+		assertThat(strictSnap.boundaryReceipt()).isEqualTo(SnapshotBoundaryReceipt.unobservable());
 	}
 
 	@Test

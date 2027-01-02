@@ -355,7 +355,11 @@ public class RealtimeGatewayService {
 			cacheKey,
 			new CachedArrival(result, receivedAt, providerFetchedAt, processed.oldestProviderReceivedAt())
 		);
-		if (previous == null || !previous.providerFetchedAt().equals(providerFetchedAt)) {
+		boolean duplicateProviderFetch = Optional.ofNullable(previous)
+			.map(CachedArrival::providerFetchedAt)
+			.filter(providerFetchedAt::equals)
+			.isPresent();
+		if (!duplicateProviderFetch) {
 			dispatchArchiveArrivals(processed.observations());
 		}
 		return result;

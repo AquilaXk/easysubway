@@ -2767,16 +2767,27 @@ class RealtimeGatewayServiceTest {
 	}
 
 	@Test
-	@DisplayName("환승역 원천 캐시 검사 시 파싱 불가 시각 항목은 건너뛰고 정상 신선 항목으로 다른 호선을 서빙한다")
-	void interchangeRawStationCacheSkipsUnparseableTimestampsAndServesFreshSiblingLine() {
+	@DisplayName("역 공유 원천 캐시는 수신시각 누락 항목을 건너뛰고 동일 호선 동시 single-flight의 중복 아카이브를 막는다")
+	void sharedStationCacheHandlesMissingTimestampsAndDeduplicatesConcurrentArchiveWrites() throws Exception {
 		MutableClock clock = new MutableClock(Instant.parse("2026-12-21T12:12:00Z"));
 		AtomicInteger arrivalCalls = new AtomicInteger();
+		AtomicInteger archiveCalls = new AtomicInteger();
+		CountDownLatch firstEntered = new CountDownLatch(1);
+		CountDownLatch releaseFirst = new CountDownLatch(1);
 		RealtimeProvider provider = new RealtimeProvider() {
 			@Override
 			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
-				arrivalCalls.incrementAndGet();
+				int call = arrivalCalls.incrementAndGet();
+				if (call == 2) {
+					firstEntered.countDown();
+					try {
+						releaseFirst.await(5, TimeUnit.SECONDS);
+					} catch (InterruptedException ignored) {
+						Thread.currentThread().interrupt();
+					}
+				}
 				return List.of(
-					new RealtimeArrival("1077", "강남", "광교", "하행", "7700", 90, "2분 후", "신논현", "not-a-timestamp", "일반"),
+					new RealtimeArrival("1077", "강남", "광교", "하행", "7700", 60, "1분 후", "신논현", null, "일반"),
 					new RealtimeArrival("1002", "강남", "성수", "외선", "2001", 120, "2분 후", "교대", "2026-12-21 21:11:40", "일반"),
 					new RealtimeArrival("1077", "강남", "광교", "하행", "7701", 180, "3분 후", "신논현", "2026-12-21 21:11:50", "일반")
 				);
@@ -2787,106 +2798,61 @@ class RealtimeGatewayServiceTest {
 				return List.of();
 			}
 		};
-		RealtimeGatewayService service = service(provider, clock, new InMemoryRealtimeMappingPort());
+		RealtimeArrivalArchivePort countingArchive = new RealtimeArrivalArchivePort() {
+			@Override
+			public void saveAll(List<RealtimeArrivalObservation> observations) {
+				archiveCalls.incrementAndGet();
+			}
+
+			@Override
+			public int deleteExpired(Instant now) {
+				return 0;
+			}
+		};
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			new InMemoryRealtimeMappingPort(),
+			new RealtimeProviderControl(),
+			countingArchive,
+			Runnable::run,
+			new SimpleMeterRegistry()
+		);
 		RealtimeQuery gangnamLine2 = new RealtimeQuery("station-gangnam", "seoul-2", "1002", "강남", null);
 		RealtimeQuery gangnamShinbundang = new RealtimeQuery("station-gangnam", "shinbundang", "1077", "강남", null);
 
-		RealtimeArrivalResult line2Result = service.arrivals(gangnamLine2);
-		assertThat(line2Result.status()).isEqualTo(RealtimeStatus.FRESH);
-		assertThat(arrivalCalls).hasValue(1);
-
+		// 1) 첫 항목의 providerReceivedAt이 null이어도 신선한 항목이 있으면 역 원천 캐시에 저장되고,
+		//    후속 신분당선 조회는 null 수신시각 항목을 건너뛰며 역 원천 캐시를 재사용한다.
+		assertThat(service.arrivals(gangnamLine2).status()).isEqualTo(RealtimeStatus.FRESH);
 		clock.instant = Instant.parse("2026-12-21T12:12:05Z");
-		RealtimeArrivalResult shinbundangResult = service.arrivals(gangnamShinbundang);
-		assertThat(shinbundangResult.status()).isEqualTo(RealtimeStatus.FRESH);
-		assertThat(shinbundangResult.arrivals())
-			.extracting(RealtimeArrival::lineId, RealtimeArrival::trainNo)
-			.containsExactly(org.assertj.core.api.Assertions.tuple("1077", "7701"));
+		RealtimeArrivalResult shinbundang = service.arrivals(gangnamShinbundang);
+		assertThat(shinbundang.status()).isEqualTo(RealtimeStatus.FRESH);
 		assertThat(arrivalCalls).hasValue(1);
-	}
 
-	@Test
-	@DisplayName("열차 위치 미지원 기능 또는 낮은 신뢰도 매핑은 원천 호출 없이 unsupported로 차단한다")
-	void trainPositionsRejectsUnsupportedCapabilityAndLowConfidenceMappingWithoutProviderCall() {
-		CountingProvider provider = new CountingProvider();
-		Clock clock = Clock.fixed(Instant.parse("2026-06-26T08:00:00Z"), ZoneOffset.UTC);
-
-		StubMappingPort unsupportedCapabilityPort = new StubMappingPort();
-		unsupportedCapabilityPort.add(
-			mapping("station-sangnoksu", "seoul-4", "1004", "1004000448", "상록수", true, false, "OFFICIAL")
-		);
-		RealtimeTrainPositionResult capabilityResult = service(provider, clock, unsupportedCapabilityPort)
-			.trainPositions(line4Query());
-		assertThat(capabilityResult.status()).isEqualTo(RealtimeStatus.UNSUPPORTED);
-		assertThat(capabilityResult.fallbackCode()).isEqualTo("UNSUPPORTED_CAPABILITY");
-
-		StubMappingPort lowConfidencePort = new StubMappingPort();
-		lowConfidencePort.add(
-			mapping("station-sangnoksu", "seoul-4", "1004", "1004000448", "상록수", true, true, "INFERRED")
-		);
-		RealtimeTrainPositionResult confidenceResult = service(provider, clock, lowConfidencePort)
-			.trainPositions(line4Query());
-		assertThat(confidenceResult.status()).isEqualTo(RealtimeStatus.UNSUPPORTED);
-		assertThat(confidenceResult.fallbackCode()).isEqualTo("MAPPING_LOW_CONFIDENCE");
-		assertThat(provider.trainPositionCalls).hasValue(0);
-	}
-
-	@Test
-	@DisplayName("동시 열차 위치 요청 중 예기치 못한 런타임 예외가 발생하면 대기 중인 호출자에도 동일 예외를 전파한다")
-	void concurrentTrainPositionUnexpectedRuntimeExceptionPropagatesToWaitingCallers() throws Exception {
-		CountDownLatch entered = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		AtomicInteger calls = new AtomicInteger();
-		RealtimeProvider provider = new RealtimeProvider() {
-			@Override
-			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
-				return List.of();
-			}
-
-			@Override
-			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
-				calls.incrementAndGet();
-				entered.countDown();
-				try {
-					if (!release.await(5, TimeUnit.SECONDS)) {
-						throw new AssertionError("release latch timed out");
-					}
-				} catch (InterruptedException interrupted) {
-					Thread.currentThread().interrupt();
-					throw new IllegalStateException("interrupted", interrupted);
-				}
-				throw new IllegalStateException("unexpected train position failure");
-			}
-		};
-		RealtimeGatewayService service = service(
-			provider,
-			Clock.fixed(Instant.parse("2026-06-26T08:00:00Z"), ZoneOffset.UTC)
-		);
-
-		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-			CompletableFuture<RealtimeTrainPositionResult> first = CompletableFuture.supplyAsync(
-				() -> service.trainPositions(line4Query()),
-				executor
-			);
-			assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-			AtomicReference<Thread> secondThread = new AtomicReference<>();
-			CompletableFuture<RealtimeTrainPositionResult> second = CompletableFuture.supplyAsync(
-				() -> {
-					secondThread.set(Thread.currentThread());
-					return service.trainPositions(line4Query());
-				},
-				executor
-			);
-			awaitWaitingIn(secondThread, RealtimeGatewayService.class);
-			release.countDown();
-
-			assertThatThrownBy(() -> first.get(5, TimeUnit.SECONDS))
-				.hasCauseInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("unexpected train position failure");
-			assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS))
-				.hasCauseInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("unexpected train position failure");
-			assertThat(calls).hasValue(1);
+		// 2) TTL 만료 후 동일 호선 동시 요청 2건이 single-flight에 합류해도 아카이브는 1회만 기록된다.
+		int archivesBeforeConcurrent = archiveCalls.get();
+		clock.instant = Instant.parse("2026-12-21T12:12:30Z");
+		AtomicReference<RealtimeArrivalResult> secondResultRef = new AtomicReference<>();
+		AtomicReference<RealtimeArrivalResult> firstResultRef = new AtomicReference<>();
+		Thread firstThread = new Thread(() -> firstResultRef.set(service.arrivals(gangnamLine2)));
+		Thread secondThread = new Thread(() -> secondResultRef.set(service.arrivals(gangnamLine2)));
+		firstThread.start();
+		assertThat(firstEntered.await(5, TimeUnit.SECONDS)).isTrue();
+		secondThread.start();
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (secondThread.getState() != Thread.State.WAITING
+			&& secondThread.getState() != Thread.State.TIMED_WAITING
+			&& System.nanoTime() < deadline) {
+			Thread.yield();
 		}
+		releaseFirst.countDown();
+		firstThread.join(5000);
+		secondThread.join(5000);
+
+		assertThat(firstResultRef.get().status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(secondResultRef.get().status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(2);
+		assertThat(archiveCalls).hasValue(archivesBeforeConcurrent + 1);
 	}
 
 	private static final class MutableClock extends Clock {

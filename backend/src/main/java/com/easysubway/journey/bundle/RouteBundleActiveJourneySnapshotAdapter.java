@@ -41,14 +41,18 @@ public final class RouteBundleActiveJourneySnapshotAdapter
 	public ActiveJourneySnapshot requireActive(JourneyRequest request, Instant effectiveInstant,
 		JourneyRequestMeasurement requestMeasurement) {
 		Objects.requireNonNull(request, "request");
-		return requireActive(request.requestId(), effectiveInstant, requestMeasurement, tierFor(request.constraintMode()));
+		return requireActive(request.requestId(), effectiveInstant, requestMeasurement,
+			tierFor(request.constraintMode()), false);
 	}
 
 	@Override
 	public ActiveJourneySnapshot requireActive(JourneyRaptorQuery query, Instant freshnessReference,
 		JourneyRequestMeasurement requestMeasurement) {
 		Objects.requireNonNull(query, "query");
-		return requireActive(query.requestId(), freshnessReference, requestMeasurement, tierFor(query.constraintMode()));
+		boolean allowFreshBundleGraceExtension =
+			query.temporalQuery() instanceof JourneyRaptorQuery.LastConnection;
+		return requireActive(query.requestId(), freshnessReference, requestMeasurement,
+			tierFor(query.constraintMode()), allowFreshBundleGraceExtension);
 	}
 
 	private static RouteBundleServingTier tierFor(JourneyRequest.ConstraintMode constraintMode) {
@@ -58,7 +62,8 @@ public final class RouteBundleActiveJourneySnapshotAdapter
 	}
 
 	private ActiveJourneySnapshot requireActive(String requestId, Instant freshnessReference,
-		JourneyRequestMeasurement requestMeasurement, RouteBundleServingTier tier) {
+		JourneyRequestMeasurement requestMeasurement, RouteBundleServingTier tier,
+		boolean allowFreshBundleGraceExtension) {
 		Objects.requireNonNull(freshnessReference, "freshnessReference");
 		Objects.requireNonNull(requestMeasurement, "requestMeasurement");
 		var serving = registry.activeSnapshotForServing(requestId, requestMeasurement, tier);
@@ -73,12 +78,14 @@ public final class RouteBundleActiveJourneySnapshotAdapter
 		boolean fresh = serving.freshnessState() == RouteBundleFreshnessState.FRESH
 			&& referenceNotBeforeActiveFrom
 			&& freshnessReference.isBefore(serving.freshUntil());
+		boolean bundleSoftStale = serving.freshnessState() == RouteBundleFreshnessState.SOFT_STALE;
 		Duration tierGraceWindow = registry.servingPolicy().graceWindowFor(tier);
-		Instant effectiveGraceUntil = serving.freshnessState() == RouteBundleFreshnessState.SOFT_STALE
+		Instant effectiveGraceUntil = bundleSoftStale
 			? serving.graceUntil()
 			: serving.freshUntil().plus(tierGraceWindow);
 		boolean softStale = !fresh
 			&& tier == RouteBundleServingTier.GENERAL_PACK
+			&& (bundleSoftStale || allowFreshBundleGraceExtension)
 			&& !tierGraceWindow.isZero()
 			&& referenceNotBeforeActiveFrom
 			&& freshnessReference.isBefore(effectiveGraceUntil);

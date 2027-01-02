@@ -1,8 +1,6 @@
 package com.easysubway.journey.application;
 
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Predicate;
 
 public final class JourneySessionException extends RuntimeException {
 	private final Kind kind;
@@ -27,10 +25,7 @@ public final class JourneySessionException extends RuntimeException {
 	}
 
 	public JourneySessionException withRequestId(String requestId) {
-		String normalized = Optional.ofNullable(requestId)
-			.filter(Predicate.not(String::isBlank))
-			.orElse(this.requestId);
-		return new JourneySessionException(kind, normalized);
+		return new JourneySessionException(kind, Objects.requireNonNull(requestId, "requestId"));
 	}
 
 	public int httpStatus() {

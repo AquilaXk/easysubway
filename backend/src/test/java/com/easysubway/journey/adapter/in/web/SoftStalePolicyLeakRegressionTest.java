@@ -389,6 +389,79 @@ class SoftStalePolicyLeakRegressionTest {
 		assertThat(response.getHeaders().getFirst(HttpHeaders.WARNING)).isNull();
 	}
 
+	@Test
+	void lastConnectionOnFinalFreshServiceDayUsesGeneralGraceWindowWhileKeepingStrictAndKillSwitchFailClosed()
+		throws Exception {
+		// FRESH_UNTIL(2026-08-12T00:50:00Z = 09:50 KST) 전인 FRESH_NOW(09:40 KST)에서
+		// 2026-08-12 막차를 조회하면 freshnessReference(2026-08-13 03:00 KST)가 freshUntil을 넘지만
+		// 일반 팩 48시간 grace 범위 안이므로 SOFT_STALE로 서빙되어야 한다.
+		var harness = createHarness(RouteBundleServingPolicy.defaultPolicy(), FRESH_NOW);
+		try {
+			Instant freshHeartbeat = FRESH_NOW.minusSeconds(10);
+			when(harness.statusStore.lastSuccessfulCollectionAt(FacilityOperationalStatusStore.SEOUL_METRO_ELEVATOR_FEED))
+				.thenReturn(Optional.of(freshHeartbeat));
+			when(harness.statusStore.loadStatuses()).thenReturn(List.of());
+			harness.facilityAdapter.invalidateCache();
+
+			harness.mockMvc.perform(post("/api/v3/journeys/profile")
+					.header(HttpHeaders.AUTHORIZATION, "Bearer session-token")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(lastConnectionRequest("STANDARD", "NONE", "2026-08-12")))
+				.andExpect(status().isOk())
+				.andExpect(header().string(DataFreshnessResponseHeaders.DATA_FRESHNESS, "SOFT_STALE"))
+				.andExpect(header().string(DataFreshnessResponseHeaders.DATA_FRESH_UNTIL, FRESH_UNTIL.toString()))
+				.andExpect(header().string(DataFreshnessResponseHeaders.DATA_GRACE_UNTIL, FRESH_UNTIL.plus(Duration.ofHours(48)).toString()))
+				.andExpect(header().string(DataFreshnessResponseHeaders.DATA_STALE_AGE_SECONDS, "0"))
+				.andExpect(header().string(HttpHeaders.WARNING, containsString("110")))
+				.andExpect(jsonPath("$.summary.kind").value("LAST_CONNECTION"));
+
+			// 교통약자 STRICT는 일반 팩 grace 누수 없이 503 ROUTING_BUNDLE_STALE로 닫힌다.
+			for (String mobilityProfile : List.of("STEP_FREE", "NO_STAIRS")) {
+				harness.mockMvc.perform(post("/api/v3/journeys/profile")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer session-token")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(lastConnectionRequest(mobilityProfile, "REQUIRE_STEP_FREE", "2026-08-12")))
+					.andExpect(status().isServiceUnavailable())
+					.andExpect(jsonPath("$.code").value("ROUTING_BUNDLE_STALE"));
+			}
+		} finally {
+			harness.close();
+		}
+
+		// 킬스위치(grace=0)에서는 일반 팩도 즉시 503 ROUTING_BUNDLE_STALE로 닫힌다.
+		var killSwitchHarness = createHarness(RouteBundleServingPolicy.strictFailClosed(), FRESH_NOW);
+		try {
+			killSwitchHarness.mockMvc.perform(post("/api/v3/journeys/profile")
+					.header(HttpHeaders.AUTHORIZATION, "Bearer session-token")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(lastConnectionRequest("STANDARD", "NONE", "2026-08-12")))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("ROUTING_BUNDLE_STALE"));
+		} finally {
+			killSwitchHarness.close();
+		}
+	}
+
+	private static String lastConnectionRequest(String mobilityProfile, String constraintMode, String serviceDate) {
+		return """
+			{
+			  "requestId": "%s",
+			  "originStationId": "station-a",
+			  "destinationStationId": "station-c",
+			  "temporalQuery": {
+			    "kind": "LAST_CONNECTION",
+			    "serviceDate": "%s"
+			  },
+			  "timePolicy": "TIMETABLE_REQUIRED",
+			  "walkingPace": "STANDARD",
+			  "mobilityProfile": "%s",
+			  "constraintMode": "%s",
+			  "maxTransfers": 2,
+			  "alternativeCount": 1
+			}
+			""".formatted(REQUEST_ID, serviceDate, mobilityProfile, constraintMode);
+	}
+
 	private static String searchRequest(String mobilityProfile, String constraintMode) {
 		return """
 			{
