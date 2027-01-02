@@ -1107,6 +1107,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! http_status="$(curl -sS --connect-timeout 10 --max-time 30 \
+            -H 'Cache-Control: no-cache' \
             --write-out '%{http_code}' \
             --output "${EASYSUBWAY_DATAPACK_CURRENT_MANIFEST}" \
             "${EASYSUBWAY_DATA_PACK_BASE_URL%/}/catalog/current.json")"; then
@@ -1115,7 +1116,12 @@ jobs:
           fi
           if [[ "${http_status}" == "404" ]]; then
             rm -f "${EASYSUBWAY_DATAPACK_CURRENT_MANIFEST}"
-          elif [[ "${http_status}" != "200" ]]; then
+            echo "EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256=absent" >> "${GITHUB_ENV}"
+          elif [[ "${http_status}" == "200" ]]; then
+            current_manifest_sha256="$(sha256sum "${EASYSUBWAY_DATAPACK_CURRENT_MANIFEST}" | awk '{print $1}')"
+            [[ "${current_manifest_sha256}" =~ ^[a-f0-9]{64}$ ]] || { echo "failed to hash current production manifest" >&2; exit 1; }
+            echo "EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256=${current_manifest_sha256}" >> "${GITHUB_ENV}"
+          else
             echo "current production manifest returned HTTP ${http_status}" >&2
             rm -f "${EASYSUBWAY_DATAPACK_CURRENT_MANIFEST}"
             exit 1
@@ -1353,9 +1359,15 @@ jobs:
             --server-route-coverage-evidence "${EASYSUBWAY_DATAPACK_STAGE}/server-route-coverage-authority.json" \
             --server-route-coverage-provenance "${EASYSUBWAY_DATAPACK_STAGE}/current.provenance.json" \
             --max-public-catalog-user-version 19
+          expected_current_sha256="${EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256:-}"
+          if [[ "${expected_current_sha256}" != "absent" && ! "${expected_current_sha256}" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256 must be 'absent' or 64-char sha256 for CAS publish" >&2
+            exit 1
+          fi
           node tools/datapack/publish-object-storage.mjs \
             --plan "${EASYSUBWAY_DATAPACK_PUBLISH_PLAN}" \
-            --root "${EASYSUBWAY_DATAPACK_STAGE}"
+            --root "${EASYSUBWAY_DATAPACK_STAGE}" \
+            --expected-current-sha256 "${expected_current_sha256}"
           node tools/datapack/publish-object-storage.mjs \
             --plan "${EASYSUBWAY_DATAPACK_PUBLISH_PLAN}" \
             --root "${EASYSUBWAY_DATAPACK_STAGE}" \

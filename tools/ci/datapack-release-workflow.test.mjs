@@ -2075,3 +2075,20 @@ test("datapack-release.yml은 승격·발행 직전에 check-datapack-diff-guard
     reason: null,
   });
 });
+
+test("production-publish는 current.json 조회 시 no-cache로 SHA-256(또는 absent)을 기록해 CAS --expected-current-sha256으로 덮어쓰기를 차단한다", () => {
+  const step = (name) => {
+    const start = yml.indexOf(`- name: ${name}`);
+    assert.notEqual(start, -1, `${name} 스텝을 찾지 못함`);
+    const next = yml.indexOf("\n      - name:", start + 1);
+    return yml.slice(start, next === -1 ? undefined : next);
+  };
+  const downloadCurrent = step("Data Pack Release / Download current production manifest for change detection");
+  const publishPacks = step("Data Pack Release / Publish staged data packs to object storage");
+  assert.match(downloadCurrent, /-H 'Cache-Control: no-cache'/);
+  assert.match(downloadCurrent, /EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256=absent/);
+  assert.match(downloadCurrent, /sha256sum "\$\{EASYSUBWAY_DATAPACK_CURRENT_MANIFEST\}"/);
+  assert.match(downloadCurrent, /EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256=\$\{current_manifest_sha256\}/);
+  assert.match(publishPacks, /expected_current_sha256="\$\{EASYSUBWAY_DATAPACK_EXPECTED_CURRENT_SHA256:-\}"/);
+  assert.match(publishPacks, /--expected-current-sha256 "\$\{expected_current_sha256\}"/);
+});
