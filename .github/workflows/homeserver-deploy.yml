@@ -178,33 +178,73 @@ jobs:
             printf 'resolved deploy_action=rollback target=previous-k3s-revision\n'
             exit 0
           fi
+          require_verified_commit_ci() {
+            local sha="$1"
+            local ci_run_id sec_run_id
+            ci_run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&status=success&head_sha=${sha}&per_page=10" --jq '[.workflow_runs[] | select(.head_sha == "'"${sha}"'" and .head_branch == "main" and (.status == null or .status == "completed") and .conclusion == "success")][0].id // empty')"
+            if [[ -z "${ci_run_id}" ]]; then
+              echo "no successful Backend CI run found for ${sha}; pass explicit backend_image digest only for an approved owner override" >&2
+              exit 1
+            fi
+            sec_run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/security-scan.yml/runs?branch=main&status=success&head_sha=${sha}&per_page=10" --jq '[.workflow_runs[] | select(.head_sha == "'"${sha}"'" and .head_branch == "main" and (.status == null or .status == "completed") and .conclusion == "success")][0].id // empty')"
+            if [[ -z "${sec_run_id}" ]]; then
+              echo "no successful Security Scan run found for ${sha}; pass explicit backend_image digest only for an approved owner override" >&2
+              exit 1
+            fi
+          }
+          extract_producer_run_image() {
+            local producer_run_id="$1"
+            local artifact_id
+            artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${producer_run_id}/artifacts" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("easysubway-backend-release-")))][0].id // empty')"
+            if [[ -z "${artifact_id}" ]]; then
+              return 1
+            fi
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${RUNNER_TEMP}/backend-release.zip"
+            unzip -p "${RUNNER_TEMP}/backend-release.zip" release-metadata.txt > "${RUNNER_TEMP}/release-metadata.txt"
+            sed -nE 's/^image=(ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64})$/\1/p' "${RUNNER_TEMP}/release-metadata.txt" | head -n 1
+          }
           if [[ -z "${image}" ]]; then
             target_sha="${GITHUB_SHA}"
             if [[ "${INPUT_IMAGE_REF}" == sha-* ]]; then
               target_sha="${INPUT_IMAGE_REF#sha-}"
             fi
-            ci_run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=10" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .head_branch == "main" and (.status == null or .status == "completed") and .conclusion == "success")][0].id // empty')"
-            if [[ -z "${ci_run_id}" ]]; then
-              echo "no successful Backend CI run found for ${target_sha}; pass explicit backend_image digest only for an approved override" >&2
-              exit 1
-            fi
+            require_verified_commit_ci "${target_sha}"
             run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=10" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .head_branch == "main" and (.status == null or .status == "completed") and .conclusion == "success")][0].id // empty')"
             if [[ -z "${run_id}" ]]; then
               echo "no successful Backend Immutable Image Producer run found for ${target_sha}; pass explicit backend_image digest if deploying a prior immutable build" >&2
               exit 1
             fi
-            artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("easysubway-backend-release-")))][0].id // empty')"
-            if [[ -z "${artifact_id}" ]]; then
+            image="$(extract_producer_run_image "${run_id}")" || {
               echo "release evidence artifact missing on producer run ${run_id}" >&2
               exit 1
-            fi
-            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${RUNNER_TEMP}/backend-release.zip"
-            unzip -p "${RUNNER_TEMP}/backend-release.zip" release-metadata.txt > "${RUNNER_TEMP}/release-metadata.txt"
-            image="$(sed -nE 's/^image=(ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64})$/\1/p' "${RUNNER_TEMP}/release-metadata.txt" | head -n 1)"
+            }
           fi
           if [[ ! "${image}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
             echo "backend_image must be an immutable ghcr.io/aquilaxk/easysubway-backend@sha256 digest" >&2
             exit 1
+          fi
+          if [[ -n "${INPUT_BACKEND_IMAGE}" ]]; then
+            if [[ "${TRIGGERING_ACTOR}" == "github-actions[bot]" ]]; then
+              # 자동 배포 봇이 명시 backend_image를 전달해도 최근 producer 산출물(datapack-release-chain과 동일 상한 30건)과
+              # 해당 커밋의 Backend CI·Security Scan 통과를 역검증한다.
+              recent_producers="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=30" --jq '.workflow_runs[] | select(.head_branch == "main" and (.status == null or .status == "completed") and .conclusion == "success") | "\(.id)\t\(.head_sha)"')"
+              matched_producer_sha=""
+              while IFS=$'\t' read -r candidate_run_id candidate_sha; do
+                [[ -n "${candidate_run_id}" && "${candidate_sha}" =~ ^[a-f0-9]{40}$ ]] || continue
+                candidate_image="$(extract_producer_run_image "${candidate_run_id}" || true)"
+                if [[ "${candidate_image}" == "${image}" ]]; then
+                  matched_producer_sha="${candidate_sha}"
+                  break
+                fi
+              done <<< "${recent_producers}"
+              if [[ -z "${matched_producer_sha}" ]]; then
+                echo "automated backend_image ${image} did not match any recent verified Backend Immutable Image Producer run on main" >&2
+                exit 1
+              fi
+              require_verified_commit_ci "${matched_producer_sha}"
+            else
+              echo "::notice title=Explicit digest override::owner ${TRIGGERING_ACTOR} supplied explicit backend_image ${image}"
+            fi
           fi
           echo "deploy_action=deploy" >> "${GITHUB_OUTPUT}"
           echo "backend_image=${image}" >> "${GITHUB_OUTPUT}"

@@ -181,6 +181,163 @@ test("Commit and push step은 main이 중간에 이동하면 rebase·재시도�
   assert.match(identical.result.stdout, /already matches deploy run 4242 after rebase/u);
 });
 
+test("Commit and push step은 depth=1 shallow 체크아웃, push 경합 재시도, kustomization 비중첩 변경, 재시도 소진 시 fail-closed를 처리한다", () => {
+  const pushScript = runBlock("Commit and push the GitOps runtime refresh")
+    .split("\n")
+    .map((line) => line.replace(/^ {10}/u, ""))
+    .join("\n");
+
+  const runAdvancedScenario = ({ mode }) => {
+    const base = mkdtempSync(path.join(os.tmpdir(), "gitops-refresh-edge-"));
+    try {
+      const origin = path.join(base, "origin.git");
+      const seed = path.join(base, "seed");
+      const runner = path.join(base, "runner");
+      const binDir = path.join(base, "bin");
+      const pushCountFile = path.join(base, "push-count.txt");
+      mkdirSync(binDir, { recursive: true });
+      writeFileSync(path.join(binDir, "gh"), "#!/bin/bash\nexit 0\n");
+      writeFileSync(path.join(binDir, "sleep"), "#!/bin/bash\nexit 0\n");
+      chmodSync(path.join(binDir, "gh"), 0o755);
+      chmodSync(path.join(binDir, "sleep"), 0o755);
+
+      const realGit = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
+      const git = (cwd, ...args) => {
+        const res = spawnSync(realGit, args, { cwd, encoding: "utf8" });
+        assert.equal(res.status, 0, `git ${args.join(" ")}: ${res.stderr}`);
+        return res.stdout.trim();
+      };
+
+      git(base, "init", "--bare", "-q", "-b", "main", origin);
+      git(base, "clone", "-q", origin, seed);
+      git(seed, "config", "user.name", "tester");
+      git(seed, "config", "user.email", "tester@example.invalid");
+      mkdirSync(path.join(seed, "infra/gitops/base"), { recursive: true });
+      writeFileSync(path.join(seed, "infra/gitops/base/journey-runtime-configmap.yaml"), "data:\n  KEY: old\n");
+      writeFileSync(
+        path.join(seed, "infra/gitops/base/kustomization.yaml"),
+        [
+          "images:",
+          "  - name: __BACKEND_IMAGE__",
+          "    digest: sha256:old",
+          "patches:",
+          "  - target: backend",
+          "    line1: keep",
+          "    line2: keep",
+          "    line3: keep",
+          "    line4: keep",
+          "  - target: cronjob",
+          "    value: cron-v1",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(path.join(seed, "README.txt"), "initial\n");
+      git(seed, "add", ".");
+      git(seed, "commit", "-q", "-m", "initial");
+      git(seed, "push", "-q", "origin", "HEAD:main");
+
+      // Simulate actions/checkout default fetch-depth: 1 shallow detached checkout.
+      git(base, "init", "-q", runner);
+      git(runner, "remote", "add", "origin", origin);
+      git(runner, "fetch", "--no-tags", "--depth=1", "origin", "+refs/heads/main:refs/remotes/origin/main");
+      git(runner, "checkout", "-q", "--detach", "origin/main");
+
+      writeFileSync(path.join(runner, "infra/gitops/base/journey-runtime-configmap.yaml"), "data:\n  KEY: new\n");
+      writeFileSync(
+        path.join(runner, "infra/gitops/base/kustomization.yaml"),
+        [
+          "images:",
+          "  - name: __BACKEND_IMAGE__",
+          "    digest: sha256:new",
+          "patches:",
+          "  - target: backend",
+          "    line1: keep",
+          "    line2: keep",
+          "    line3: keep",
+          "    line4: keep",
+          "  - target: cronjob",
+          "    value: cron-v1",
+          "",
+        ].join("\n"),
+      );
+
+      if (mode === "shallow-non-overlapping") {
+        // Advance origin/main by 2 commits, including a non-overlapping edit to kustomization.yaml.
+        writeFileSync(path.join(seed, "README.txt"), "step-1\n");
+        git(seed, "add", "README.txt");
+        git(seed, "commit", "-q", "-m", "unrelated-1");
+        const updatedKust = readFileSync(path.join(seed, "infra/gitops/base/kustomization.yaml"), "utf8").replace(
+          "value: cron-v1",
+          "value: cron-v2",
+        );
+        writeFileSync(path.join(seed, "infra/gitops/base/kustomization.yaml"), updatedKust);
+        git(seed, "add", "infra/gitops/base/kustomization.yaml");
+        git(seed, "commit", "-q", "-m", "cronjob patch update");
+        git(seed, "push", "-q", "origin", "HEAD:main");
+      } else if (mode === "push-race-once" || mode === "push-race-exhaust") {
+        // Intercept `git push` to advance origin/main right before the push lands (simulating mid-push race).
+        const maxRaceCount = mode === "push-race-once" ? 1 : 10;
+        writeFileSync(pushCountFile, "0", "utf8");
+        writeFileSync(
+          path.join(binDir, "git"),
+          `#!/bin/bash
+set -euo pipefail
+if [[ "\${1:-}" == "push" ]]; then
+  count="$(cat "${pushCountFile}")"
+  count="$((count + 1))"
+  printf '%s' "\${count}" > "${pushCountFile}"
+  if (( count <= ${maxRaceCount} )); then
+    printf 'race-%s\\n' "\${count}" > "${seed}/README.txt"
+    "${realGit}" -C "${seed}" add README.txt
+    "${realGit}" -C "${seed}" commit -q -m "race-\${count}"
+    "${realGit}" -C "${seed}" push -q origin HEAD:main
+  fi
+fi
+exec "${realGit}" "$@"
+`,
+        );
+        chmodSync(path.join(binDir, "git"), 0o755);
+      }
+
+      const result = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", pushScript], {
+        cwd: runner,
+        encoding: "utf8",
+        env: {
+          PATH: `${binDir}:${process.env.PATH}`,
+          HOME: process.env.HOME,
+          DEPLOY_RUN_ID: "4243",
+        },
+      });
+      const originConfigMap = git(origin, "show", "main:infra/gitops/base/journey-runtime-configmap.yaml");
+      const originKust = git(origin, "show", "main:infra/gitops/base/kustomization.yaml");
+      const pushAttempts = mode.startsWith("push-race-") ? Number(readFileSync(pushCountFile, "utf8")) : null;
+      return { result, originConfigMap, originKust, pushAttempts };
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  };
+
+  const shallow = runAdvancedScenario({ mode: "shallow-non-overlapping" });
+  assert.equal(shallow.result.status, 0, shallow.result.stderr);
+  assert.match(shallow.result.stdout, /pushed GitOps journey runtime refresh for deploy 4243/u);
+  assert.match(shallow.originConfigMap, /KEY: new/u);
+  assert.match(shallow.originKust, /digest: sha256:new/u);
+  assert.match(shallow.originKust, /value: cron-v2/u);
+
+  const raceOnce = runAdvancedScenario({ mode: "push-race-once" });
+  assert.equal(raceOnce.result.status, 0, raceOnce.result.stderr);
+  assert.equal(raceOnce.pushAttempts, 2);
+  assert.match(raceOnce.result.stdout, /retrying fetch and rebase/u);
+  assert.match(raceOnce.result.stdout, /pushed GitOps journey runtime refresh for deploy 4243/u);
+  assert.match(raceOnce.originConfigMap, /KEY: new/u);
+
+  const exhausted = runAdvancedScenario({ mode: "push-race-exhaust" });
+  assert.notEqual(exhausted.result.status, 0);
+  assert.equal(exhausted.pushAttempts, 5);
+  assert.match(exhausted.result.stderr, /push failed after 5 attempts/u);
+  assert.match(exhausted.originConfigMap, /KEY: old/u);
+});
+
 test("발행 체인은 배포 성공 뒤 GitOps 런타임 갱신을 dispatch하고 검증보다 먼저 끝낸다", () => {
   const chain = chainWorkflow.slice(chainWorkflow.indexOf("\n  chain:\n"));
   const order = [

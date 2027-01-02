@@ -214,6 +214,38 @@ flock -n 9 || { printf 'another homeserver deploy is already running (%s)\n' "${
 
 kc get deployments >/dev/null 2>&1 || { printf 'cannot reach the k3s API with %s\n' "${KUBECONFIG}" >&2; exit 1; }
 
+guard_flux_ownership() {
+	# Flux GitOps(kustomize-controller)가 워크로드를 능동 관리 중이면 어떤 Secret·ConfigMap·워크로드 변경이나
+	# rollout undo도 수행하기 전에 Fail-Closed로 차단해 Push 배포와 GitOps 간 덮어쓰기·드리프트를 막는다.
+	if [[ "${ALLOW_FLUX_OVERRIDE}" == "true" ]]; then
+		return 0
+	fi
+	local resources=("deployment/backend")
+	if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
+		resources+=(
+			"deployment/caddy"
+			"deployment/cloudflared"
+			"deployment/object-storage"
+			"statefulset/postgres"
+			"cronjob/object-storage-backup"
+			"cronjob/object-storage-restore-rehearsal"
+			"cronjob/postgres-backup"
+			"cronjob/postgres-restore-rehearsal"
+		)
+	fi
+	local resource owner reconcile
+	for resource in "${resources[@]}"; do
+		owner="$(kc get "${resource}" -o 'jsonpath={.metadata.labels.kustomize\.toolkit\.fluxcd\.io/name}' 2>/dev/null || true)"
+		[[ -n "${owner}" ]] || continue
+		reconcile="$(kc get "${resource}" -o 'jsonpath={.metadata.annotations.kustomize\.toolkit\.fluxcd\.io/reconcile}' 2>/dev/null || true)"
+		if [[ "${reconcile}" != "disabled" ]]; then
+			printf 'E_FLUX_OWNERSHIP_CONFLICT: %s is actively reconciled by Flux Kustomization %s; deploy via GitOps or suspend reconciliation before push %s\n' "${resource}" "${owner}" "${DEPLOY_ACTION}" >&2
+			exit 1
+		fi
+	done
+}
+guard_flux_ownership
+
 WORKDIR="$(mktemp -d "${ENV_DIR}/run.XXXXXX")"
 chmod 700 "${WORKDIR}"
 PF_PID=""
@@ -746,13 +778,6 @@ python3 "${HELPER_PY}" ensure-minio-bucket "${COMPOSE_ENV}" "${BACKEND_ENV}" --p
 stop_port_forward
 
 # 5. 백엔드 롤링 배포 + 새 파드 Journey V3 활성화/검증
-# Flux GitOps(kustomize-controller)가 Deployment/backend를 능동 관리 중이면 Push 배포 덮어쓰기를 Fail-Closed로 차단한다.
-flux_backend_owner="$(kc get deployment backend -o 'jsonpath={.metadata.labels.kustomize\.toolkit\.fluxcd\.io/name}' 2>/dev/null || true)"
-flux_backend_reconcile="$(kc get deployment backend -o 'jsonpath={.metadata.annotations.kustomize\.toolkit\.fluxcd\.io/reconcile}' 2>/dev/null || true)"
-if [[ -n "${flux_backend_owner}" && "${flux_backend_reconcile}" != "disabled" && "${ALLOW_FLUX_OVERRIDE}" != "true" ]]; then
-	printf 'E_FLUX_OWNERSHIP_CONFLICT: deployment/backend is actively reconciled by Flux Kustomization %s; deploy via GitOps or suspend reconciliation before push deploy\n' "${flux_backend_owner}" >&2
-	exit 1
-fi
 sed \
 	-e "s#__BACKEND_IMAGE__#${BACKEND_IMAGE}#g" \
 	-e "s#__BACKEND_ENV_SHA256__#${BACKEND_ENV_SHA256}#g" \
