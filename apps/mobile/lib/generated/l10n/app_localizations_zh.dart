@@ -3484,19 +3484,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journeyActionAdjustOptions => '更改排除线路';
 
   @override
-  String get journeyLastTrainImminentTitle => '末班车临近';
-
-  @override
-  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
-    return '末班出发 $clock · 剩余$minutes分钟';
-  }
-
-  @override
-  String journeyLastTrainImminentBodyNow(String clock) {
-    return '末班出发 $clock · 即将发车';
-  }
-
-  @override
   String journeyLastTrainImminentSemanticsMinutes(
     String spokenClock,
     int minutes,
@@ -3508,6 +3495,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String journeyLastTrainImminentSemanticsNow(String spokenClock) {
     return '末班车临近。末班出发 $spokenClock，即将发车';
   }
+
+  @override
+  String journeyLastTrainBadgeTightMinutes(int minutes) {
+    return '末班车 · 剩$minutes分钟';
+  }
+
+  @override
+  String journeyLastTrainBadgeCriticalMinutes(int minutes) {
+    return '末班车紧急 · 剩$minutes分钟';
+  }
+
+  @override
+  String get journeyLastTrainBadgeCriticalNow => '末班车即将发车';
+
+  @override
+  String get journeyLastTrainBadgeUncertain => '末班车时间未确认';
+
+  @override
+  String get journeyLastTrainUncertainBodyStale => '时刻表数据已过期，请重新搜索以获取最新末班车时间。';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnknownBasis =>
+      '运营时刻表基准不明，请在车站时刻表直接查看末班车。';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnavailable =>
+      '未能加载末班车时间，请在车站时刻表查看末班车。';
+
+  @override
+  String get journeyLastTrainScheduleBasisRegularOnly => '常规时刻表基准（不含临时延长运营）';
+
+  @override
+  String get journeyLastTrainScheduleBasisHolidayVerified =>
+      '节假日时刻表基准（不含临时延长运营）';
+
+  @override
+  String get journeyLastTrainScheduleBasisSpecialOverride => '临时延长时刻表基准';
 
   @override
   String favoriteFacilitySemanticNoStatus(

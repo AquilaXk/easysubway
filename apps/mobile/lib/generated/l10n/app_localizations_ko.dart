@@ -3525,19 +3525,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journeyActionAdjustOptions => '제외 노선 변경';
 
   @override
-  String get journeyLastTrainImminentTitle => '막차 임박';
-
-  @override
-  String journeyLastTrainImminentBodyMinutes(String clock, int minutes) {
-    return '$clock 마지막 출발 · $minutes분 남음';
-  }
-
-  @override
-  String journeyLastTrainImminentBodyNow(String clock) {
-    return '$clock 마지막 출발 · 곧 출발';
-  }
-
-  @override
   String journeyLastTrainImminentSemanticsMinutes(
     String spokenClock,
     int minutes,
@@ -3549,6 +3536,45 @@ class AppLocalizationsKo extends AppLocalizations {
   String journeyLastTrainImminentSemanticsNow(String spokenClock) {
     return '막차 임박. $spokenClock 마지막 출발, 곧 출발';
   }
+
+  @override
+  String journeyLastTrainBadgeTightMinutes(int minutes) {
+    return '막차 $minutes분 전';
+  }
+
+  @override
+  String journeyLastTrainBadgeCriticalMinutes(int minutes) {
+    return '막차 긴급 · $minutes분 전';
+  }
+
+  @override
+  String get journeyLastTrainBadgeCriticalNow => '막차 곧 출발';
+
+  @override
+  String get journeyLastTrainBadgeUncertain => '막차 시각 미확인';
+
+  @override
+  String get journeyLastTrainUncertainBodyStale =>
+      '최신 시간표가 아니에요. 다시 검색해 막차 시각을 확인해 주세요.';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnknownBasis =>
+      '운행 시간표 기준이 분명하지 않아요. 역 시간표에서 막차를 직접 확인해 주세요.';
+
+  @override
+  String get journeyLastTrainUncertainBodyUnavailable =>
+      '막차 시각을 불러오지 못했어요. 역 시간표에서 마지막 열차를 확인해 주세요.';
+
+  @override
+  String get journeyLastTrainScheduleBasisRegularOnly =>
+      '정규 시간표 기준 (임시 연장 운행 미포함)';
+
+  @override
+  String get journeyLastTrainScheduleBasisHolidayVerified =>
+      '공휴일 시간표 기준 (임시 연장 운행 미포함)';
+
+  @override
+  String get journeyLastTrainScheduleBasisSpecialOverride => '임시 연장 시간표 기준';
 
   @override
   String favoriteFacilitySemanticNoStatus(
