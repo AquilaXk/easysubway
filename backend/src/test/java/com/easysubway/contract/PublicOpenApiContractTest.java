@@ -1,16 +1,32 @@
 package com.easysubway.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.easysubway.common.web.ApiResponse;
 import com.easysubway.journey.application.JourneyApplicationDeadlineExecutor;
 import com.easysubway.journey.application.JourneyProfileDeadlineExecutor;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
 import com.easysubway.journey.application.JourneySessionService;
 import com.easysubway.journey.application.StationTimetableSearchService;
+import com.easysubway.train.domain.TrainSearchModels;
+import com.fasterxml.jackson.databind.BeanDescription;
+import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.Reader;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -19,15 +35,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -38,7 +61,6 @@ import org.springframework.web.bind.annotation.ValueConstants;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.yaml.snakeyaml.Yaml;
 
 /**
@@ -50,22 +72,17 @@ import org.yaml.snakeyaml.Yaml;
  *
  * <p><strong>검사하는 것</strong>은 아래 각 테스트의 {@code @DisplayName}이 말하는 범위가 전부다 —
  * endpoint 실재와 소유 경로 완전성, Spring이 강제하는 binding의 required 선언, 유령 parameter
- * 부재, 요청 본문의 유무·required·media type, 성공 응답의 상태 코드와 본문 유무,
+ * 부재, 요청 본문의 유무·required·media type, 성공 응답의 상태 코드·본문 유무·스키마(Java DTO
+ * property·enum·sealed oneOf 정합), 실제 MockMvc 응답 JSON payload의 OpenAPI 스키마 검증,
  * security scheme을 참조하는 operation의 401 선언, component 참조.
  *
- * <p><strong>검사하지 않는 것</strong>(이슈 #48에서 추적):
+ * <p><strong>검사하지 않는 것</strong>:
  * <ul>
- *   <li>요청·응답 스키마의 property가 record component와 맞는지 — 필드를 추가·삭제·개명해도
- *       통과한다. 요청 본문은 "있는가 + media type이 비지 않았는가"까지만 본다.</li>
- *   <li>스키마의 {@code required}·{@code nullable} 제약이 실제 검증과 맞는지.</li>
- *   <li>계약 {@code enum}이 대응 Java enum 상수 집합과 맞는지.</li>
- *   <li>선언된 오류 응답(4xx·5xx)이 실제로 그 상태로 나오는지, 그리고 실제로 나는 오류 응답이
- *       전부 선언됐는지. security scheme을 참조하는 operation의 401 <em>존재</em>만 구조적으로
- *       요구할 뿐, 그 401이 실제로 나는지도, auth scheme을 선언하지 않은 경로의 filter-level
- *       401/403(예: 익명 전용 경로에 잘못된 Basic을 실은 경우)도 대조하지 않는다.</li>
+ *   <li>모든 분기의 오류 응답(4xx·5xx)이 실제로 그 상태로 나오는지, 그리고 실제로 나는 오류 응답이
+ *       전부 선언됐는지의 전수 실행 검증.</li>
+ *   <li>{@code /api/v3/journeys/profile}의 동적 {@code ObjectNode} 직렬화 스키마는 별도 프로필
+ *       매퍼·컨트롤러 테스트에서 검증한다.</li>
  * </ul>
- * 이 목록을 줄이지 않은 채로 "계약 드리프트를 CI가 잡는다"고 서술하면 안 된다. 그 과신이 이번
- * 결손을 무증상으로 남긴 원인과 같은 종류다.
  *
  * <p>새 계약 파일을 게이트에 넣으려면 {@link #SPECS}에 파일 이름과 그 파일이 소유하는 경로
  * 접두사만 추가하면 된다. 검사 규칙은 파일마다 다시 쓰지 않는다.
@@ -75,6 +92,7 @@ import org.yaml.snakeyaml.Yaml;
 	"easysubway.journey-v3.search-web.enabled=true",
 	"easysubway.journey.profile.max-request-bytes=65536"
 })
+@AutoConfigureMockMvc(addFilters = false)
 @DisplayName("공개 OpenAPI 계약과 controller mapping 정합")
 class PublicOpenApiContractTest {
 
@@ -113,6 +131,16 @@ class PublicOpenApiContractTest {
 		"com.easysubway.journey.adapter.in.web.StationTimetableSearchController#search"
 	);
 
+	/**
+	 * Pre-existing optional {@code @JsonInclude(NON_NULL)} enrichment fields on {@code RealtimeArrival}
+	 * added in commit 82c0822c5 that are not yet declared in {@code contracts/api/realtime-api.openapi.yaml}.
+	 * Any other undeclared field fails the gate immediately, and syncing the spec removes these entries.
+	 */
+	private static final Map<String, Set<String>> KNOWN_UNDECLARED_OPTIONAL_RESPONSE_FIELDS = Map.of(
+		"com.easysubway.realtime.domain.RealtimeArrival",
+		Set.of("arrivalCode", "lastTrain", "express", "rawMessage")
+	);
+
 	@MockitoBean
 	private JourneySessionService journeySessionService;
 
@@ -131,6 +159,12 @@ class PublicOpenApiContractTest {
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
 	private RequestMappingHandlerMapping handlerMapping;
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private ObjectMapper objectMapper;
 
 	@Test
 	@DisplayName("계약에 선언된 operation은 실재하고, 계약이 소유한 경로에는 선언되지 않은 mapping이 없다")
@@ -329,6 +363,650 @@ class PublicOpenApiContractTest {
 		}
 
 		assertThat(violations).as("component 참조 정합").isEmpty();
+	}
+
+	@Test
+	@DisplayName("성공 응답 OpenAPI 스키마의 properties·required·type·enum·oneOf가 controller Java DTO와 일치한다")
+	void successResponseSchemasMatchJavaTypesAndEnums() {
+		Map<OperationKey, HandlerMethod> handlers = handlers();
+		List<String> violations = new ArrayList<>();
+
+		for (SpecUnderTest spec : SPECS) {
+			Map<String, Object> document = load(spec);
+			for (Map.Entry<String, Object> pathEntry : paths(document).entrySet()) {
+				for (Map.Entry<String, Object> operationEntry : operations(pathEntry.getValue()).entrySet()) {
+					OperationKey key = new OperationKey(operationEntry.getKey(), pathEntry.getKey());
+					HandlerMethod handler = handlers.get(key);
+					if (handler == null || handler.getMethod().getReturnType() == void.class) {
+						continue;
+					}
+					String status = successStatus(handler);
+					Map<String, Object> responseObj = asMap(responses(asMap(operationEntry.getValue())).get(status));
+					Map<String, Object> jsonMedia = asMap(content(responseObj).get("application/json"));
+					Map<String, Object> schema = asMap(jsonMedia.get("schema"));
+					if (schema.isEmpty()) {
+						continue;
+					}
+					JavaType bodyType = resolveResponseBodyJavaType(key, handler);
+					if (bodyType == null) {
+						// Dynamic ObjectNode response (e.g., /api/v3/journeys/profile) is validated via runtime JSON.
+						continue;
+					}
+					validateJavaTypeAgainstSchema(
+						spec.fileName() + " " + key + " [" + status + "]",
+						bodyType,
+						schema,
+						document,
+						new LinkedHashSet<>(),
+						violations
+					);
+				}
+			}
+		}
+
+		assertThat(violations).as("OpenAPI 성공 응답 스키마 ↔ Java DTO 정합").isEmpty();
+	}
+
+	@Test
+	@DisplayName("실제 MockMvc 응답 JSON payload가 OpenAPI 응답 스키마에 부합한다")
+	void liveResponsePayloadsConformToOpenApiSchemas() throws Exception {
+		when(journeySessionService.issue(anyString(), anyString())).thenReturn(
+			new JourneySessionService.IssuedSession(
+				"j3s_test_token_0123456789abcdef0123456789",
+				"journey:v3",
+				Instant.parse("2027-01-02T03:00:00Z"),
+				Instant.parse("2027-01-02T03:30:00Z")
+			)
+		);
+
+		List<String> violations = new ArrayList<>();
+
+		// realtime-api.openapi.yaml: 200 responses and 400 secret-parameter error envelope
+		assertPayloadMatchesSchema(
+			"realtime-api.openapi.yaml", "get", "/api/v1/realtime/arrivals", 200,
+			mockMvc.perform(get("/api/v1/realtime/arrivals")
+				.param("stationId", "non-existent-station")
+				.param("stationQueryName", "서울역"))
+				.andExpect(status().isOk())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"realtime-api.openapi.yaml", "get", "/api/v1/realtime/arrivals", 400,
+			mockMvc.perform(get("/api/v1/realtime/arrivals")
+				.param("stationId", "station-1")
+				.param("stationQueryName", "서울역")
+				.param("apiKey", "forbidden"))
+				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"realtime-api.openapi.yaml", "get", "/api/v1/realtime/train-positions", 200,
+			mockMvc.perform(get("/api/v1/realtime/train-positions")
+				.param("lineName", "미지원노선"))
+				.andExpect(status().isOk())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"realtime-api.openapi.yaml", "get", "/api/v1/realtime/train-congestion", 200,
+			mockMvc.perform(get("/api/v1/realtime/train-congestion")
+				.param("lineId", "unsupported-line")
+				.param("trainNo", "1001"))
+				.andExpect(status().isOk())
+				.andReturn(),
+			violations
+		);
+
+		// station-facility-status-api.openapi.yaml: 404 error envelope
+		assertPayloadMatchesSchema(
+			"station-facility-status-api.openapi.yaml", "get", "/api/v1/stations/{stationId}/facility-statuses", 404,
+			mockMvc.perform(get("/api/v1/stations/{stationId}/facility-statuses", "missing-station-id"))
+				.andExpect(status().isNotFound())
+				.andReturn(),
+			violations
+		);
+
+		// train-api.openapi.yaml: 400 error envelopes
+		assertPayloadMatchesSchema(
+			"train-api.openapi.yaml", "get", "/api/v1/trains/stations", 400,
+			mockMvc.perform(get("/api/v1/trains/stations")
+				.param("query", "서울")
+				.param("trainType", "UNSUPPORTED_TYPE"))
+				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"train-api.openapi.yaml", "get", "/api/v1/trains/search", 400,
+			mockMvc.perform(get("/api/v1/trains/search")
+				.param("departureStationId", "NAT010000")
+				.param("arrivalStationId", "NAT014445")
+				.param("departureDate", "not-a-date"))
+				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+
+		// report-api.openapi.yaml: 201 upload intent, 400 invalid request, 404 missing report
+		assertPayloadMatchesSchema(
+			"report-api.openapi.yaml", "post", "/api/v1/report-uploads", 201,
+			mockMvc.perform(post("/api/v1/report-uploads")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{
+					  "clientSubmissionId": "openapi-contract-check-1",
+					  "photoContentType": "image/jpeg",
+					  "photoSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					  "photoSizeBytes": 1024
+					}
+					"""))
+				.andExpect(status().isCreated())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"report-api.openapi.yaml", "post", "/api/v1/report-uploads", 400,
+			mockMvc.perform(post("/api/v1/report-uploads")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{
+					  "clientSubmissionId": "openapi-contract-check-bad",
+					  "photoContentType": "image/gif",
+					  "photoSha256": "bad",
+					  "photoSizeBytes": 0
+					}
+					"""))
+				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"report-api.openapi.yaml", "get", "/api/v1/reports/{reportId}", 404,
+			mockMvc.perform(get("/api/v1/reports/{reportId}", "missing-report-id"))
+				.andExpect(status().isNotFound())
+				.andReturn(),
+			violations
+		);
+
+		// journey-v3.openapi.yaml: 200 session & 400 invalid session request
+		assertPayloadMatchesSchema(
+			"journey-v3.openapi.yaml", "post", "/api/v3/journeys/session", 200,
+			mockMvc.perform(post("/api/v3/journeys/session")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"integrityToken":"token-value","clientNonce":"nonce-value"}
+					"""))
+				.andExpect(status().isOk())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"journey-v3.openapi.yaml", "post", "/api/v3/journeys/session", 400,
+			mockMvc.perform(post("/api/v3/journeys/session")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"unexpected\":1}"))
+				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+
+		assertThat(violations).as("실제 응답 JSON payload ↔ OpenAPI 스키마 검증").isEmpty();
+	}
+
+	@Test
+	@DisplayName("OpenAPI 스키마 검증기는 필수 필드 누락·타입 불일치·미허용 추가 필드·enum 위반·null 위반을 거부한다")
+	void openApiSchemaValidatorRejectsViolations() throws Exception {
+		Map<String, Object> document = load(new SpecUnderTest("station-facility-status-api.openapi.yaml", List.of()));
+		Map<String, Object> schema = responseSchema(document, "get", "/api/v1/stations/{stationId}/facility-statuses", "200");
+
+		JsonNode valid = objectMapper.readTree("""
+			{"success":true,"data":{"stationId":"S1","facilities":[{"facilityId":"F1","status":"NORMAL","statusOrigin":"STATIC"}]}}
+			""");
+		List<String> validViolations = new ArrayList<>();
+		validateJsonAgainstSchema("valid", valid, schema, document, validViolations);
+		assertThat(validViolations).isEmpty();
+
+		JsonNode missingRequired = objectMapper.readTree("""
+			{"success":true,"data":{"stationId":"S1"}}
+			""");
+		List<String> missingViolations = new ArrayList<>();
+		validateJsonAgainstSchema("missing", missingRequired, schema, document, missingViolations);
+		assertThat(missingViolations).anyMatch(v -> v.contains("facilities"));
+
+		JsonNode badEnum = objectMapper.readTree("""
+			{"success":true,"data":{"stationId":"S1","facilities":[{"facilityId":"F1","status":"BOGUS","statusOrigin":"STATIC"}]}}
+			""");
+		List<String> enumViolations = new ArrayList<>();
+		validateJsonAgainstSchema("badEnum", badEnum, schema, document, enumViolations);
+		assertThat(enumViolations).anyMatch(v -> v.contains("enum"));
+
+		JsonNode wrongType = objectMapper.readTree("""
+			{"success":"yes","data":{"stationId":"S1","facilities":[]}}
+			""");
+		List<String> typeViolations = new ArrayList<>();
+		validateJsonAgainstSchema("wrongType", wrongType, schema, document, typeViolations);
+		assertThat(typeViolations).anyMatch(v -> v.contains("boolean"));
+
+		Map<String, Object> trainDoc = load(new SpecUnderTest("train-api.openapi.yaml", List.of()));
+		Map<String, Object> stationSchema = responseSchema(trainDoc, "get", "/api/v1/trains/stations", "200");
+		JsonNode extraField = objectMapper.readTree("""
+			{"success":true,"data":[{"id":"S1","name":"서울","undeclaredField":123}]}
+			""");
+		List<String> extraViolations = new ArrayList<>();
+		validateJsonAgainstSchema("extra", extraField, stationSchema, trainDoc, extraViolations);
+		assertThat(extraViolations).anyMatch(v -> v.contains("undeclaredField"));
+	}
+
+	private void assertPayloadMatchesSchema(
+		String specFileName,
+		String httpMethod,
+		String pathTemplate,
+		int statusCode,
+		MvcResult result,
+		List<String> violations
+	) throws Exception {
+		Map<String, Object> document = load(new SpecUnderTest(specFileName, List.of()));
+		Map<String, Object> schema = responseSchema(document, httpMethod, pathTemplate, String.valueOf(statusCode));
+		assertThat(schema).as(specFileName + " " + httpMethod.toUpperCase(Locale.ROOT) + " " + pathTemplate + " " + statusCode + " schema").isNotEmpty();
+		String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+		JsonNode payload = objectMapper.readTree(body);
+		validateJsonAgainstSchema(
+			specFileName + " " + httpMethod.toUpperCase(Locale.ROOT) + " " + pathTemplate + " [" + statusCode + "]",
+			payload,
+			schema,
+			document,
+			violations
+		);
+	}
+
+	private Map<String, Object> responseSchema(Map<String, Object> document, String method, String path, String status) {
+		Map<String, Object> op = asMap(operations(paths(document).get(path)).get(method));
+		Object rawResponse = responses(op).get(status);
+		Map<String, Object> response = resolveRef(asMap(rawResponse), document);
+		Map<String, Object> jsonMedia = asMap(content(response).get("application/json"));
+		return asMap(jsonMedia.get("schema"));
+	}
+
+	private JavaType resolveResponseBodyJavaType(OperationKey key, HandlerMethod handler) {
+		if ("get".equals(key.httpMethod()) && "/api/v1/trains/stations".equals(key.path())) {
+			JavaType stationList = objectMapper.getTypeFactory()
+				.constructCollectionType(List.class, TrainSearchModels.Station.class);
+			return objectMapper.getTypeFactory().constructParametricType(ApiResponse.class, stationList);
+		}
+		if ("get".equals(key.httpMethod()) && "/api/v1/trains/search".equals(key.path())) {
+			return objectMapper.getTypeFactory()
+				.constructParametricType(ApiResponse.class, TrainSearchModels.SearchResult.class);
+		}
+		Type genericReturnType = handler.getMethod().getGenericReturnType();
+		if (genericReturnType instanceof ParameterizedType pt && pt.getRawType() == ResponseEntity.class) {
+			genericReturnType = pt.getActualTypeArguments()[0];
+		}
+		JavaType javaType = objectMapper.getTypeFactory().constructType(genericReturnType);
+		if (javaType.isTypeOrSubTypeOf(ObjectNode.class) || javaType.isTypeOrSubTypeOf(JsonNode.class)) {
+			return null;
+		}
+		return javaType;
+	}
+
+	private void validateJavaTypeAgainstSchema(
+		String context,
+		JavaType javaType,
+		Map<String, Object> rawSchema,
+		Map<String, Object> document,
+		Set<String> visited,
+		List<String> violations
+	) {
+		Map<String, Object> schema = flattenSchema(rawSchema, document);
+		if (schema.isEmpty()) {
+			return;
+		}
+		Class<?> rawClass = javaType.getRawClass();
+
+		if (schema.get("oneOf") instanceof List<?> variants) {
+			Class<?>[] permitted = rawClass.getPermittedSubclasses();
+			if (permitted != null && permitted.length > 0) {
+				for (Class<?> subtype : permitted) {
+					JavaType subJavaType = objectMapper.getTypeFactory().constructType(subtype);
+					boolean matchedAny = false;
+					for (Object variant : variants) {
+						List<String> probe = new ArrayList<>();
+						validateJavaTypeAgainstSchema(
+							context + " -> " + subtype.getSimpleName(),
+							subJavaType,
+							asMap(variant),
+							document,
+							new LinkedHashSet<>(visited),
+							probe
+						);
+						if (probe.isEmpty()) {
+							matchedAny = true;
+							break;
+						}
+					}
+					if (!matchedAny) {
+						violations.add(context + ": sealed subtype " + subtype.getSimpleName()
+							+ " does not match any oneOf schema variant");
+					}
+				}
+			}
+			return;
+		}
+
+		String declaredType = text(schema.get("type"));
+		if (rawClass.isEnum()) {
+			if (!"string".equals(declaredType)) {
+				violations.add(context + ": Java enum " + rawClass.getSimpleName() + " expects OpenAPI type 'string', got '" + declaredType + "'");
+			}
+			if (schema.get("enum") instanceof List<?> declaredEnum) {
+				Set<String> javaConstants = new LinkedHashSet<>();
+				for (Object constant : rawClass.getEnumConstants()) {
+					javaConstants.add(((Enum<?>) constant).name());
+				}
+				Set<String> specConstants = new LinkedHashSet<>();
+				for (Object item : declaredEnum) {
+					specConstants.add(String.valueOf(item));
+				}
+				if (!javaConstants.equals(specConstants)) {
+					violations.add(context + ": enum mismatch for " + rawClass.getSimpleName()
+						+ " — Java=" + javaConstants + ", OpenAPI=" + specConstants);
+				}
+			}
+			return;
+		}
+
+		if ("array".equals(declaredType)) {
+			if (!javaType.isCollectionLikeType() && !javaType.isArrayType()) {
+				violations.add(context + ": OpenAPI type 'array' does not match Java type " + rawClass.getSimpleName());
+				return;
+			}
+			Map<String, Object> itemSchema = asMap(schema.get("items"));
+			JavaType contentType = javaType.getContentType();
+			if (!itemSchema.isEmpty() && contentType != null) {
+				validateJavaTypeAgainstSchema(context + "[]", contentType, itemSchema, document, visited, violations);
+			}
+			return;
+		}
+
+		if ("object".equals(declaredType)) {
+			if (javaType.isMapLikeType()) {
+				return;
+			}
+			Map<String, Object> schemaProperties = asMap(schema.get("properties"));
+			if (schemaProperties.isEmpty()) {
+				return;
+			}
+			String visitKey = javaType.toCanonical() + "::" + schemaProperties.keySet();
+			if (!visited.add(visitKey)) {
+				return;
+			}
+			BeanDescription description = objectMapper.getSerializationConfig().introspect(javaType);
+			Map<String, JavaType> javaProperties = new LinkedHashMap<>();
+			for (BeanPropertyDefinition prop : description.findProperties()) {
+				javaProperties.put(prop.getName(), prop.getPrimaryType());
+			}
+			boolean isApiResponseEnvelope = rawClass == ApiResponse.class;
+			for (String schemaProp : schemaProperties.keySet()) {
+				if (!javaProperties.containsKey(schemaProp)) {
+					violations.add(context + ": OpenAPI property '" + schemaProp
+						+ "' does not exist on Java type " + rawClass.getSimpleName()
+						+ " (Java properties=" + javaProperties.keySet() + ")");
+				}
+			}
+			if (!isApiResponseEnvelope) {
+				Set<String> knownOptional = KNOWN_UNDECLARED_OPTIONAL_RESPONSE_FIELDS.getOrDefault(rawClass.getName(), Set.of());
+				for (String javaProp : javaProperties.keySet()) {
+					if (!schemaProperties.containsKey(javaProp) && !knownOptional.contains(javaProp)) {
+						violations.add(context + ": Java property '" + javaProp + "' on "
+							+ rawClass.getSimpleName() + " is missing from OpenAPI schema properties "
+							+ schemaProperties.keySet());
+					}
+				}
+			}
+			if (schema.get("required") instanceof List<?> requiredList) {
+				for (Object req : requiredList) {
+					String reqName = String.valueOf(req);
+					if (!javaProperties.containsKey(reqName)) {
+						violations.add(context + ": OpenAPI required property '" + reqName
+							+ "' does not exist on Java type " + rawClass.getSimpleName());
+					}
+				}
+			}
+			for (Map.Entry<String, Object> propEntry : schemaProperties.entrySet()) {
+				JavaType propType = javaProperties.get(propEntry.getKey());
+				if (propType != null) {
+					validateJavaTypeAgainstSchema(
+						context + "." + propEntry.getKey(),
+						propType,
+						asMap(propEntry.getValue()),
+						document,
+						visited,
+						violations
+					);
+				}
+			}
+			return;
+		}
+
+		if ("boolean".equals(declaredType) && rawClass != boolean.class && rawClass != Boolean.class) {
+			violations.add(context + ": OpenAPI type 'boolean' does not match Java type " + rawClass.getSimpleName());
+		} else if ("integer".equals(declaredType)
+			&& rawClass != int.class && rawClass != Integer.class
+			&& rawClass != long.class && rawClass != Long.class
+			&& rawClass != short.class && rawClass != Short.class) {
+			violations.add(context + ": OpenAPI type 'integer' does not match Java type " + rawClass.getSimpleName());
+		} else if ("number".equals(declaredType)
+			&& !Number.class.isAssignableFrom(rawClass)
+			&& rawClass != int.class && rawClass != long.class && rawClass != double.class && rawClass != float.class) {
+			violations.add(context + ": OpenAPI type 'number' does not match Java type " + rawClass.getSimpleName());
+		}
+	}
+
+	private void validateJsonAgainstSchema(
+		String path,
+		JsonNode node,
+		Map<String, Object> rawSchema,
+		Map<String, Object> document,
+		List<String> violations
+	) {
+		Map<String, Object> schema = flattenSchema(rawSchema, document);
+		if (schema.isEmpty()) {
+			return;
+		}
+		if (node == null || node.isNull()) {
+			if (!Boolean.TRUE.equals(schema.get("nullable"))) {
+				violations.add(path + ": null value is not permitted (nullable is not true)");
+			}
+			return;
+		}
+		if (schema.get("oneOf") instanceof List<?> variants) {
+			int matched = 0;
+			for (Object variant : variants) {
+				List<String> probe = new ArrayList<>();
+				validateJsonAgainstSchema(path, node, asMap(variant), document, probe);
+				if (probe.isEmpty()) {
+					matched++;
+				}
+			}
+			if (matched != 1) {
+				violations.add(path + ": expected exactly 1 oneOf variant match, got " + matched);
+			}
+			return;
+		}
+		if (schema.get("anyOf") instanceof List<?> variants) {
+			boolean matched = false;
+			for (Object variant : variants) {
+				List<String> probe = new ArrayList<>();
+				validateJsonAgainstSchema(path, node, asMap(variant), document, probe);
+				if (probe.isEmpty()) {
+					matched = true;
+					break;
+				}
+			}
+			if (!matched) {
+				violations.add(path + ": value did not match any anyOf variant");
+			}
+			return;
+		}
+
+		String type = text(schema.get("type"));
+		switch (type) {
+			case "object" -> {
+				if (!node.isObject()) {
+					violations.add(path + ": expected object, got " + node.getNodeType());
+					return;
+				}
+				Map<String, Object> props = asMap(schema.get("properties"));
+				if (schema.get("required") instanceof List<?> requiredList) {
+					for (Object req : requiredList) {
+						String key = String.valueOf(req);
+						if (!node.has(key)) {
+							violations.add(path + ": missing required property '" + key + "'");
+						}
+					}
+				}
+				Object additional = schema.get("additionalProperties");
+				var fieldIterator = node.fields();
+				while (fieldIterator.hasNext()) {
+					var entry = fieldIterator.next();
+					String key = entry.getKey();
+					JsonNode value = entry.getValue();
+					if (props.containsKey(key)) {
+						validateJsonAgainstSchema(path + "." + key, value, asMap(props.get(key)), document, violations);
+					} else if (Boolean.FALSE.equals(additional)) {
+						violations.add(path + ": undeclared property '" + key + "' forbidden by additionalProperties: false");
+					} else if (additional instanceof Map<?, ?> additionalSchema) {
+						validateJsonAgainstSchema(path + "." + key, value, asMap(additionalSchema), document, violations);
+					}
+				}
+			}
+			case "array" -> {
+				if (!node.isArray()) {
+					violations.add(path + ": expected array, got " + node.getNodeType());
+					return;
+				}
+				Map<String, Object> itemSchema = asMap(schema.get("items"));
+				if (!itemSchema.isEmpty()) {
+					for (int i = 0; i < node.size(); i++) {
+						validateJsonAgainstSchema(path + "[" + i + "]", node.get(i), itemSchema, document, violations);
+					}
+				}
+			}
+			case "string" -> {
+				if (!node.isTextual()) {
+					violations.add(path + ": expected string, got " + node.getNodeType());
+					return;
+				}
+				String value = node.textValue();
+				if (schema.get("minLength") instanceof Number min && value.length() < min.intValue()) {
+					violations.add(path + ": string length " + value.length() + " < minLength " + min);
+				}
+				if (schema.get("maxLength") instanceof Number max && value.length() > max.intValue()) {
+					violations.add(path + ": string length " + value.length() + " > maxLength " + max);
+				}
+				if (schema.get("pattern") instanceof String pattern && !Pattern.compile(pattern).matcher(value).find()) {
+					violations.add(path + ": string '" + value + "' does not match pattern '" + pattern + "'");
+				}
+			}
+			case "boolean" -> {
+				if (!node.isBoolean()) {
+					violations.add(path + ": expected boolean, got " + node.getNodeType());
+					return;
+				}
+			}
+			case "integer" -> {
+				if (!node.isIntegralNumber()) {
+					violations.add(path + ": expected integer, got " + node.getNodeType());
+					return;
+				}
+				checkNumericBounds(path, node.doubleValue(), schema, violations);
+			}
+			case "number" -> {
+				if (!node.isNumber()) {
+					violations.add(path + ": expected number, got " + node.getNodeType());
+					return;
+				}
+				checkNumericBounds(path, node.doubleValue(), schema, violations);
+			}
+			default -> {
+				// Unconstrained schema (e.g., generic envelope data field) accepts any JSON node.
+			}
+		}
+
+		if (schema.get("enum") instanceof List<?> allowed) {
+			Object actualValue = node.isBoolean() ? node.booleanValue()
+				: node.isIntegralNumber() ? node.longValue()
+				: node.isTextual() ? node.textValue()
+				: node.asText();
+			boolean matched = allowed.stream().anyMatch(item -> {
+				if (item instanceof Number n && actualValue instanceof Number a) {
+					return n.longValue() == a.longValue();
+				}
+				return java.util.Objects.equals(item, actualValue);
+			});
+			if (!matched) {
+				violations.add(path + ": value '" + actualValue + "' is not in allowed enum " + allowed);
+			}
+		}
+	}
+
+	private static void checkNumericBounds(String path, double value, Map<String, Object> schema, List<String> violations) {
+		if (schema.get("minimum") instanceof Number min && value < min.doubleValue()) {
+			violations.add(path + ": value " + value + " < minimum " + min);
+		}
+		if (schema.get("maximum") instanceof Number max && value > max.doubleValue()) {
+			violations.add(path + ": value " + value + " > maximum " + max);
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> resolveRef(Map<String, Object> node, Map<String, Object> document) {
+		if (node == null || node.isEmpty()) {
+			return Map.of();
+		}
+		Object ref = node.get("$ref");
+		if (!(ref instanceof String pointer)) {
+			return node;
+		}
+		String[] segments = pointer.split("/");
+		if (segments.length != 4 || !"#".equals(segments[0]) || !"components".equals(segments[1])) {
+			return Map.of();
+		}
+		Map<String, Object> components = asMap(document.get("components"));
+		Map<String, Object> target = asMap(asMap(components.get(segments[2])).get(segments[3]));
+		return resolveRef(target, document);
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> flattenSchema(Map<String, Object> rawSchema, Map<String, Object> document) {
+		Map<String, Object> resolved = resolveRef(rawSchema, document);
+		if (!(resolved.get("allOf") instanceof List<?> parts)) {
+			return resolved;
+		}
+		Map<String, Object> merged = new LinkedHashMap<>();
+		Map<String, Object> mergedProps = new LinkedHashMap<>();
+		Set<String> mergedRequired = new LinkedHashSet<>();
+		for (Object part : parts) {
+			Map<String, Object> flatPart = flattenSchema(asMap(part), document);
+			for (Map.Entry<String, Object> entry : flatPart.entrySet()) {
+				String key = entry.getKey();
+				if ("properties".equals(key)) {
+					mergedProps.putAll(asMap(entry.getValue()));
+				} else if ("required".equals(key) && entry.getValue() instanceof List<?> reqs) {
+					reqs.forEach(r -> mergedRequired.add(String.valueOf(r)));
+				} else {
+					merged.put(key, entry.getValue());
+				}
+			}
+		}
+		if (!mergedProps.isEmpty()) {
+			merged.put("properties", mergedProps);
+		}
+		if (!mergedRequired.isEmpty()) {
+			merged.put("required", new ArrayList<>(mergedRequired));
+		}
+		return merged;
 	}
 
 	private void forEachOperation(
