@@ -21,6 +21,26 @@ const disallowedToiletFacilityTypes = new Set(["DISABLED_TOILET", "RESTROOM"]);
 // 번들 gz는 APK와 최초 설치 자산 읽기량을 정한다. Z_RLE 같은 전략은 SQLite에서 약 6배 커진다(#453).
 const maxCompressedRatioVsDefaultLevel9 = 1.05;
 
+function parseIsoNowOption(value, flagName) {
+  if (value === undefined) return new Date();
+  const text = requiredString(value, flagName);
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString() !== text) {
+    throw new Error(`${flagName} must be an ISO-8601 UTC timestamp (YYYY-MM-DDTHH:mm:ss.sssZ)`);
+  }
+  return parsed;
+}
+
+const booleanCliFlags = new Set(["--fail-on-expired", "--fail-on-feed-expired"]);
+const valueCliFlags = new Set([
+  "--index",
+  "--root",
+  "--source-inventory",
+  "--max-compressed-bytes",
+  "--max-output-bytes",
+  "--now",
+]);
+
 function parsePositiveIntOption(value, flagName, fallback) {
   if (value === undefined) return fallback;
   if (!/^[1-9]\d*$/.test(String(value))) {
@@ -124,6 +144,9 @@ export async function runAudit({
   failOnFeedExpired = false,
   now = new Date(),
 }) {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new Error("now must be a valid Date");
+  }
   const index = JSON.parse(await readFile(indexPath, "utf8"));
   const sourceInventory = await loadOptionalSourceInventory(indexPath, sourceInventoryPath);
   const toiletApproval = resolveToiletSourceApproval(sourceInventory);
@@ -481,14 +504,21 @@ function parseArgs(values) {
     if (!value.startsWith("--")) {
       throw new Error(`unexpected argument: ${value}`);
     }
-    if (value === "--fail-on-expired" || value === "--fail-on-feed-expired") {
-      parsed[value.slice(2)] = true;
+    const key = value.slice(2);
+    if (Object.hasOwn(parsed, key)) {
+      throw new Error(`duplicate argument: ${value}`);
+    }
+    if (booleanCliFlags.has(value)) {
+      parsed[key] = true;
       continue;
+    }
+    if (!valueCliFlags.has(value)) {
+      throw new Error(`unknown argument: ${value}`);
     }
     if (index + 1 >= values.length || values[index + 1].startsWith("--")) {
       throw new Error(`${value} requires a value`);
     }
-    parsed[value.slice(2)] = values[index + 1];
+    parsed[key] = values[index + 1];
     index += 1;
   }
   return parsed;
@@ -527,6 +557,8 @@ if (path.resolve(process.argv[1] ?? "") === path.resolve(import.meta.filename)) 
     ),
     failOnExpired: Boolean(args["fail-on-expired"]),
     failOnFeedExpired: Boolean(args["fail-on-feed-expired"]),
+    // --now는 테스트 전용 고정 시각 주입이다. 워크플로에서는 생략해 실행 시각으로 만료를 판정한다.
+    now: parseIsoNowOption(args.now, "--now"),
   });
   console.log(JSON.stringify(report, null, 2));
 }
