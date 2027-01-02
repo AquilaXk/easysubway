@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { scrapeJobSettings, scrapeTargetsByJob } from "./prometheus-scrape-config.mjs";
+import { createPlatformToolGuard } from "./test-tool-precondition.mjs";
 
 // platform#270: 원 서버 인증서 만료 감시가 Cloudflare 엣지 인증서가 아니라 호스트 nginx 443의 인증서를 읽고,
 // 운영 readiness를 보는 public-edge-probe와 설정·수명이 분리된다는 배선 계약.
@@ -19,7 +20,12 @@ const ORIGIN_JOB = "origin_certificate_probe";
 const ORIGIN_SERVICE = "origin-certificate-probe";
 const PUBLIC_SERVICE = "public-edge-probe";
 const dockerAvailable = spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status === 0;
-const needsDocker = { skip: dockerAvailable ? false : "docker is not installed in this environment" };
+const dockerGuard = createPlatformToolGuard({
+  toolName: "docker compose",
+  available: dockerAvailable,
+  reason: "docker compose is not installed in this environment",
+});
+const needsDocker = dockerGuard.testOptions;
 
 const moduleNames = (config) => [...config.matchAll(/^ {2}([a-z0-9_]+):$/gmu)].map((match) => match[1]);
 const blackboxModule = (name) => {
@@ -53,6 +59,7 @@ test("전용 probe가 쓰는 module은 모두 마운트되는 blackbox 설정에
 });
 
 test("public-edge-probe로 가는 job은 그 이미지의 기본 blackbox 설정에 있는 module만 쓴다 (#270)", needsDocker, () => {
+  dockerGuard.assertAvailable();
   // public-edge-probe는 설정 파일을 마운트하지 않으므로, 전용 probe의 설정에만 module을 더하면 그 job이 400으로 죽는다.
   const { image } = composeServices([PUBLIC_SERVICE])[PUBLIC_SERVICE];
   const defaults = spawnSync("docker", ["run", "--rm", "--entrypoint", "cat", image, "/etc/blackbox_exporter/config.yml"], { encoding: "utf8" });
@@ -73,6 +80,7 @@ test("origin_tls_expiry는 만료된 인증서도 읽도록 검증을 건너뛰�
 });
 
 test("compose 해석: 전용 probe는 public-edge-probe와 같은 이미지·수명이고 public-edge-probe는 설정 파일 없이 이미지 기본값을 쓴다 (#270)", needsDocker, () => {
+  dockerGuard.assertAvailable();
   const services = composeServices([PUBLIC_SERVICE, ORIGIN_SERVICE]);
   const origin = services[ORIGIN_SERVICE];
   const edge = services[PUBLIC_SERVICE];
@@ -106,6 +114,7 @@ const upServices = (args) => args.slice(args.indexOf("up") + 1).filter((word) =>
 // platform#273: prometheus와 전용 probe의 내용은 관측 설정 배포 도구만 맞춘다. backend 배포는 레포 체크아웃에서 compose를 돌려 설정 hash가 다르므로
 // 두 컨테이너를 없을 때 만들기만 해야 하고, depends_on으로 prometheus를 끌어오는 서비스도 --no-deps로만 올려야 그 의존성으로 다시 만들지 않는다.
 test("backend 배포는 prometheus와 전용 probe를 없을 때 만들기만 하고 의존성 수렴으로도 다시 만들지 않는다 (#270, #273)", needsDocker, () => {
+  dockerGuard.assertAvailable();
   const dependents = Object.entries(composeServices([])).filter(([, service]) => "prometheus" in (service.depends_on ?? {})).map(([name]) => name);
   assert.ok(dependents.length > 0, "compose에 prometheus를 depends_on으로 가진 서비스가 있다(grafana)");
   const { configServices } = runStartObservability([]);
@@ -127,6 +136,7 @@ test("backend 배포는 prometheus와 전용 probe를 없을 때 만들기만 �
 });
 
 test("CI는 이 계약을 한 번 실행하고 compose와 같은 이미지로 blackbox 설정을 검사한다 (#270)", needsDocker, () => {
+  dockerGuard.assertAvailable();
   const ci = read(".github/workflows/platform-ci.yml");
   assert.equal(ci.split("node --test tools/platform/origin-certificate-expiry-probe.test.mjs").length - 1, 1);
   const { image } = composeServices([ORIGIN_SERVICE])[ORIGIN_SERVICE];

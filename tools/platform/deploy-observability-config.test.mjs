@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { checkOriginCertificateProbeDrift, deployObservabilityConfig } from "./deploy-observability-config.mjs";
 import { PROMETHEUS } from "./observability-release.mjs";
+import { createPlatformToolGuard } from "./test-tool-precondition.mjs";
 import {
   COMMIT, COMPOSE_NETWORK_NAME, IMAGE, PREVIOUS, PROBE_COMMAND, PROBE_CONTAINER, PROBE_EXPIRY_SERIES, PROBE_IMAGE, PROBE_SERIES, PROBE_SERVICE, PROBE_SUCCESS_SERIES, RUN_URL,
   base, createHost, failureReceipt, receiptPath, repoRoot, sandbox, seedCurrentRelease, seedPreviousRelease, sha256, snapshot, verbs, walk,
@@ -924,7 +925,13 @@ test("레포의 prometheus.yml에는 제거된 back_worker 대상이 없고 rule
 // 호스트 실측(2026-10-08): 컨테이너 easysubway-prometheus, volume easysubway_prometheus-data(compose project easysubway). 레포 compose를 실제 compose로
 // 해석했을 때 같은 이름이 나와야 새 위치에서 compose를 실행해도 TSDB volume이 그대로 이어진다. docker compose가 없는 환경에서는 건너뛰고, CI에는 있다.
 const composeAvailable = spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status === 0;
-test("실제 compose 해석: 프로젝트 easysubway에서 prometheus 서비스는 같은 컨테이너 이름·volume 이름·current 상대 마운트를 낳는다", { skip: composeAvailable ? false : "docker compose is not installed in this environment" }, () => {
+const composeGuard = createPlatformToolGuard({
+  toolName: "docker compose",
+  available: composeAvailable,
+  reason: "docker compose is not installed in this environment",
+});
+test("실제 compose 해석: 프로젝트 easysubway에서 prometheus 서비스는 같은 컨테이너 이름·volume 이름·current 상대 마운트를 낳는다", composeGuard.testOptions, () => {
+  composeGuard.assertAvailable();
   const box = sandbox();
   try {
     const current = join(box.root, "current");
@@ -948,7 +955,8 @@ test("실제 compose 해석: 프로젝트 easysubway에서 prometheus 서비스�
   }
 });
 
-test("실제 compose 해석: origin-certificate-probe는 current 상대 blackbox 설정을 읽기 전용으로 마운트하고 host-gateway를 가진다", { skip: composeAvailable ? false : "docker compose is not installed in this environment" }, () => {
+test("실제 compose 해석: origin-certificate-probe는 current 상대 blackbox 설정을 읽기 전용으로 마운트하고 host-gateway를 가진다", composeGuard.testOptions, () => {
+  composeGuard.assertAvailable();
   const box = sandbox();
   try {
     const current = join(box.root, "current");

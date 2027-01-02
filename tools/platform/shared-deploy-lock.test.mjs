@@ -6,11 +6,17 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { acquireSharedDeployLock, SharedDeployLockError } from "./shared-deploy-lock.mjs";
+import { createPlatformToolGuard } from "./test-tool-precondition.mjs";
 
 // platform#273: 관측 설정 DEPLOY와 후보 기동이 쓰는 deploy.lock은 tools/deploy/deploy-backend.sh의 `exec 9>deploy.lock; flock 9`와
-// 같은 파일의 같은 배타 flock이어야 서로를 막는다. flock(1)이 있는 Linux(CI·운영 호스트)에서 실제 잠금으로 확인한다.
+// 같은 파일의 같은 배타 flock이어야 서로를 막는다. flock(1)이 있는 Linux(CI·운영 호스트)에서 실제 잠금으로 확인하며, CI에서는 누락 시 fail-closed로 실패한다.
 const flockAvailable = existsSync("/usr/bin/flock");
-const needsFlock = { skip: flockAvailable ? false : "/usr/bin/flock is not installed in this environment" };
+const flockGuard = createPlatformToolGuard({
+  toolName: "/usr/bin/flock",
+  available: flockAvailable,
+  reason: "/usr/bin/flock is not installed in this environment",
+});
+const needsFlock = flockGuard.testOptions;
 
 /** deploy-backend.sh와 같은 방식으로 잠금을 쥐는 bash. 잡으면 held를 내고 stdin이 닫히거나 30초가 지나면 끝난다. */
 function holdLikeBackendDeploy(lockPath) {
@@ -26,6 +32,7 @@ function holdLikeBackendDeploy(lockPath) {
 const backendCanLock = (lockPath) => spawnSync("bash", ["-c", 'exec 9>"$1"; flock --nonblock 9', "bash", lockPath]).status === 0;
 
 test("backend 배포가 deploy.lock을 쥐고 있으면 바로 거부하고, 놓으면 잡으며, 잡은 동안은 backend 배포가 잡지 못한다", needsFlock, async () => {
+  flockGuard.assertAvailable();
   const root = mkdtempSync(join(tmpdir(), "shared-deploy-lock-"));
   const lockPath = join(root, "deploy.lock");
   try {
@@ -48,6 +55,7 @@ test("backend 배포가 deploy.lock을 쥐고 있으면 바로 거부하고, 놓
 });
 
 test("다른 배포가 쥔 경우가 아닌 획득 실패는 경합으로 보고하지 않고 flock의 종료 코드와 stderr를 남긴다", needsFlock, async () => {
+  flockGuard.assertAvailable();
   const root = mkdtempSync(join(tmpdir(), "shared-deploy-lock-"));
   try {
     const missingDirectory = join(root, "missing", "deploy.lock");
@@ -63,6 +71,7 @@ test("다른 배포가 쥔 경우가 아닌 획득 실패는 경합으로 보고
 });
 
 test("잠금 holder가 죽으면 closed가 끝나고 verify()가 잃었다고 거부한다", needsFlock, async () => {
+  flockGuard.assertAvailable();
   const root = mkdtempSync(join(tmpdir(), "shared-deploy-lock-"));
   const lockPath = join(root, "deploy.lock");
   try {
@@ -108,4 +117,41 @@ test("잠금 holder는 부모 프로세스 그룹과 분리되어 부모 그룹�
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("createPlatformToolGuard는 CI/strict 환경에서 도구 누락을 silent skip 대신 fail-closed 실패로 전환한다", () => {
+  const localMissing = createPlatformToolGuard({
+    toolName: "/usr/bin/flock",
+    available: false,
+    reason: "/usr/bin/flock is not installed",
+    env: {},
+  });
+  assert.match(localMissing.testOptions.skip, /local-only skip; fails closed in CI/);
+
+  for (const strictEnv of [
+    { CI: "true" },
+    { GITHUB_ACTIONS: "true" },
+    { EASYSUBWAY_STRICT_PLATFORM_TOOLS: "1" },
+  ]) {
+    const strictMissing = createPlatformToolGuard({
+      toolName: "/usr/bin/flock",
+      available: false,
+      reason: "/usr/bin/flock is not installed",
+      env: strictEnv,
+    });
+    assert.deepEqual(strictMissing.testOptions, {}, "CI/strict 환경에서는 skip 옵션을 주면 안 된다");
+    assert.throws(
+      () => strictMissing.assertAvailable(),
+      /required platform tool "\/usr\/bin\/flock" is missing in CI\/strict mode/,
+    );
+  }
+
+  const strictPresent = createPlatformToolGuard({
+    toolName: "/usr/bin/flock",
+    available: true,
+    reason: "/usr/bin/flock is not installed",
+    env: { CI: "true" },
+  });
+  assert.deepEqual(strictPresent.testOptions, {});
+  assert.doesNotThrow(() => strictPresent.assertAvailable());
 });
