@@ -67,6 +67,7 @@ const ENTRYPOINTS_COVERED_ELSEWHERE = {
   "build-backend-timetable-seed": "build-backend-timetable-seed.test.mjs",
   "build-nationwide-coverage-tally": "build-nationwide-coverage-tally.test.mjs",
   "import-official-sources": "import-official-sources.test.mjs",
+  "publish-rollout": "datapack-tools.test.mjs",
   "report-coverage-gaps": "report-coverage-gaps.test.mjs",
   "validate-datapack": "validate-datapack.datapack-tools.test.mjs",
   "validate-source-inventory": "parse-korail-metropolitan-timetable.test.mjs",
