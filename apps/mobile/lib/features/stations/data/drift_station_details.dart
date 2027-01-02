@@ -4,191 +4,115 @@ extension _DriftStationDetails on DriftStationRepository {
   Future<Map<String, StationDirectionContext>> _loadStationDirectionContexts({
     required String stationId,
     required Iterable<String> lineIds,
-  }) async {
-    final canonicalStationId = await database.resolveCanonicalStationId(
-      stationId,
-    );
+  }) {
     final targetLineIds = lineIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
         .toSet()
         .toList(growable: false);
     if (targetLineIds.isEmpty) {
-      return const <String, StationDirectionContext>{};
+      return Future.value(const <String, StationDirectionContext>{});
     }
-    final targetLineSet = targetLineIds.toSet();
-    final targetNodes = [
-      for (final lineId in targetLineIds) '$canonicalStationId:$lineId',
-    ];
-    final nodePlaceholders = List.filled(targetNodes.length, '?').join(',');
-    final nodeVars = [
-      for (final node in targetNodes) Variable.withString(node),
-    ];
-    final edgeRows = await database
-        .customSelect(
-          '''
-          SELECT from_node_id, to_node_id
-          FROM network_edges
-          WHERE (from_node_id IN ($nodePlaceholders) OR to_node_id IN ($nodePlaceholders))
-            AND edge_type = 'RIDE'
-            AND UPPER(COALESCE(service_class, 'SUBWAY')) = 'SUBWAY'
-            AND UPPER(COALESCE(NULLIF(service_pattern, ''), 'LOCAL')) = 'LOCAL'
-          ''',
-          variables: [...nodeVars, ...nodeVars],
-        )
-        .get();
-    if (edgeRows.isEmpty) {
-      return const <String, StationDirectionContext>{};
-    }
-
-    final neighborsByLine = <String, Set<String>>{};
-    final stationIdsToLoad = <String>{canonicalStationId};
-    for (final row in edgeRows) {
-      final from = _splitNetworkNode(row.read<String>('from_node_id'));
-      final to = _splitNetworkNode(row.read<String>('to_node_id'));
-      if (from == null ||
-          to == null ||
-          from.lineId != to.lineId ||
-          !targetLineSet.contains(from.lineId)) {
-        continue;
-      }
-      final neighborId = from.stationId == canonicalStationId
-          ? to.stationId
-          : from.stationId;
-      if (neighborId == canonicalStationId) {
-        continue;
-      }
-      (neighborsByLine[from.lineId] ??= <String>{}).add(neighborId);
-      stationIdsToLoad.add(neighborId);
-    }
-    if (neighborsByLine.isEmpty) {
-      return const <String, StationDirectionContext>{};
-    }
-
-    final stationColumns = await _stationColumns();
-    final nameJaColumn = stationColumns.contains('name_ja')
-        ? 's.name_ja AS name_ja'
-        : "'' AS name_ja";
-    final nameZhHansColumn = stationColumns.contains('name_zh_hans')
-        ? 's.name_zh_hans AS name_zh_hans'
-        : "'' AS name_zh_hans";
-    final nameZhHantColumn = stationColumns.contains('name_zh_hant')
-        ? 's.name_zh_hant AS name_zh_hant'
-        : "'' AS name_zh_hant";
-    final stationList = stationIdsToLoad.toList(growable: false);
-    final activeLines = neighborsByLine.keys.toList(growable: false);
-    final stationPlaceholders = List.filled(stationList.length, '?').join(',');
-    final linePlaceholders = List.filled(activeLines.length, '?').join(',');
-    final infoRows = await database
-        .customSelect(
-          '''
-          SELECT
-            sl.station_id,
-            sl.line_id,
-            sl.line_sequence,
-            s.name_ko,
-            s.name_en,
-            $nameJaColumn,
-            $nameZhHansColumn,
-            $nameZhHantColumn
-          FROM station_lines sl
-          JOIN stations s ON s.id = sl.station_id
-          WHERE sl.station_id IN ($stationPlaceholders)
-            AND sl.line_id IN ($linePlaceholders)
-          ''',
-          variables: [
-            for (final id in stationList) Variable.withString(id),
-            for (final id in activeLines) Variable.withString(id),
-          ],
-        )
-        .get();
-
-    final infoByLineAndStation = <String, Map<String, _DirectionStationInfo>>{};
-    for (final row in infoRows) {
-      final lineId = row.read<String>('line_id');
-      final id = row.read<String>('station_id');
-      (infoByLineAndStation[lineId] ??= {})[id] = (
-        id: id,
-        sequence: row.read<int>('line_sequence'),
-        nameKo: row.read<String>('name_ko'),
-        nameEn: row.read<String?>('name_en') ?? '',
-        nameJa: row.read<String?>('name_ja') ?? '',
-        nameZhHans: row.read<String?>('name_zh_hans') ?? '',
-        nameZhHant: row.read<String?>('name_zh_hant') ?? '',
-      );
-    }
-
-    final contexts = <String, StationDirectionContext>{};
-    for (final entry in neighborsByLine.entries) {
-      final lineId = entry.key;
-      final byStation = infoByLineAndStation[lineId];
-      final selected = byStation?[canonicalStationId];
-      if (byStation == null || selected == null) {
-        continue;
-      }
-      _DirectionStationInfo? left;
-      _DirectionStationInfo? right;
-      for (final neighborId in entry.value) {
-        final candidate = byStation[neighborId];
-        if (candidate == null) {
-          continue;
-        }
-        if (candidate.sequence < selected.sequence) {
-          if (left == null || candidate.sequence > left.sequence) {
-            left = candidate;
-          }
-        } else if (candidate.sequence > selected.sequence) {
-          if (right == null || candidate.sequence < right.sequence) {
-            right = candidate;
-          }
-        }
-      }
-      final context = StationDirectionContext(
-        previousStation: left?.nameKo,
-        previousStationEn: left?.nameEn ?? '',
-        previousStationJa: left?.nameJa ?? '',
-        previousStationZhHans: left?.nameZhHans ?? '',
-        previousStationZhHant: left?.nameZhHant ?? '',
-        nextStation: right?.nameKo,
-        nextStationEn: right?.nameEn ?? '',
-        nextStationJa: right?.nameJa ?? '',
-        nextStationZhHans: right?.nameZhHans ?? '',
-        nextStationZhHant: right?.nameZhHant ?? '',
-        previousStationId: left?.id,
-        nextStationId: right?.id,
-      );
-      if (!context.isEmpty) {
-        contexts[lineId] = context;
-      }
-    }
-    return Map<String, StationDirectionContext>.unmodifiable(contexts);
-  }
-
-  Future<Map<String, StationNameRecord>> _findStationNameRecordsByIds(
-    Iterable<String> stationIds,
-  ) async {
-    final ids = stationIds.toSet().toList(growable: false);
-    if (ids.isEmpty) {
-      return const <String, StationNameRecord>{};
-    }
-    final names = <String, StationNameRecord>{};
-    const chunkSize = 500;
-    for (var start = 0; start < ids.length; start += chunkSize) {
-      final chunk = ids.sublist(start, math.min(start + chunkSize, ids.length));
-      final placeholders = List.filled(chunk.length, '?').join(',');
-      final rows = await database
+    return _withCatalogDatabase((db) async {
+      final canonicalStationId = await db.resolveCanonicalStationId(stationId);
+      final targetLineSet = targetLineIds.toSet();
+      final targetNodes = [
+        for (final lineId in targetLineIds) '$canonicalStationId:$lineId',
+      ];
+      final nodePlaceholders = List.filled(targetNodes.length, '?').join(',');
+      final nodeVars = [
+        for (final node in targetNodes) Variable.withString(node),
+      ];
+      final edgeRows = await db
           .customSelect(
             '''
-            SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant
-            FROM stations
-            WHERE id IN ($placeholders)
+            SELECT from_node_id, to_node_id
+            FROM network_edges
+            WHERE (from_node_id IN ($nodePlaceholders) OR to_node_id IN ($nodePlaceholders))
+              AND edge_type = 'RIDE'
+              AND UPPER(COALESCE(service_class, 'SUBWAY')) = 'SUBWAY'
+              AND UPPER(COALESCE(NULLIF(service_pattern, ''), 'LOCAL')) = 'LOCAL'
             ''',
-            variables: [for (final id in chunk) Variable.withString(id)],
-            readsFrom: {database.stations},
+            variables: [...nodeVars, ...nodeVars],
           )
           .get();
-      for (final row in rows) {
-        names[row.read<String>('id')] = StationNameRecord(
+      if (edgeRows.isEmpty) {
+        return const <String, StationDirectionContext>{};
+      }
+
+      final neighborsByLine = <String, Set<String>>{};
+      final stationIdsToLoad = <String>{canonicalStationId};
+      for (final row in edgeRows) {
+        final from = _splitNetworkNode(row.read<String>('from_node_id'));
+        final to = _splitNetworkNode(row.read<String>('to_node_id'));
+        if (from == null ||
+            to == null ||
+            from.lineId != to.lineId ||
+            !targetLineSet.contains(from.lineId)) {
+          continue;
+        }
+        final neighborId = from.stationId == canonicalStationId
+            ? to.stationId
+            : from.stationId;
+        if (neighborId == canonicalStationId) {
+          continue;
+        }
+        (neighborsByLine[from.lineId] ??= <String>{}).add(neighborId);
+        stationIdsToLoad.add(neighborId);
+      }
+      if (neighborsByLine.isEmpty) {
+        return const <String, StationDirectionContext>{};
+      }
+
+      final stationColumns = await _stationColumns(db);
+      final nameJaColumn = stationColumns.contains('name_ja')
+          ? 's.name_ja AS name_ja'
+          : "'' AS name_ja";
+      final nameZhHansColumn = stationColumns.contains('name_zh_hans')
+          ? 's.name_zh_hans AS name_zh_hans'
+          : "'' AS name_zh_hans";
+      final nameZhHantColumn = stationColumns.contains('name_zh_hant')
+          ? 's.name_zh_hant AS name_zh_hant'
+          : "'' AS name_zh_hant";
+      final stationList = stationIdsToLoad.toList(growable: false);
+      final activeLines = neighborsByLine.keys.toList(growable: false);
+      final stationPlaceholders = List.filled(
+        stationList.length,
+        '?',
+      ).join(',');
+      final linePlaceholders = List.filled(activeLines.length, '?').join(',');
+      final infoRows = await db
+          .customSelect(
+            '''
+            SELECT
+              sl.station_id,
+              sl.line_id,
+              sl.line_sequence,
+              s.name_ko,
+              s.name_en,
+              $nameJaColumn,
+              $nameZhHansColumn,
+              $nameZhHantColumn
+            FROM station_lines sl
+            JOIN stations s ON s.id = sl.station_id
+            WHERE sl.station_id IN ($stationPlaceholders)
+              AND sl.line_id IN ($linePlaceholders)
+            ''',
+            variables: [
+              for (final id in stationList) Variable.withString(id),
+              for (final id in activeLines) Variable.withString(id),
+            ],
+          )
+          .get();
+
+      final infoByLineAndStation =
+          <String, Map<String, _DirectionStationInfo>>{};
+      for (final row in infoRows) {
+        final lineId = row.read<String>('line_id');
+        final id = row.read<String>('station_id');
+        (infoByLineAndStation[lineId] ??= {})[id] = (
+          id: id,
+          sequence: row.read<int>('line_sequence'),
           nameKo: row.read<String>('name_ko'),
           nameEn: row.read<String?>('name_en') ?? '',
           nameJa: row.read<String?>('name_ja') ?? '',
@@ -196,72 +120,168 @@ extension _DriftStationDetails on DriftStationRepository {
           nameZhHant: row.read<String?>('name_zh_hant') ?? '',
         );
       }
+
+      final contexts = <String, StationDirectionContext>{};
+      for (final entry in neighborsByLine.entries) {
+        final lineId = entry.key;
+        final byStation = infoByLineAndStation[lineId];
+        final selected = byStation?[canonicalStationId];
+        if (byStation == null || selected == null) {
+          continue;
+        }
+        _DirectionStationInfo? left;
+        _DirectionStationInfo? right;
+        for (final neighborId in entry.value) {
+          final candidate = byStation[neighborId];
+          if (candidate == null) {
+            continue;
+          }
+          if (candidate.sequence < selected.sequence) {
+            if (left == null || candidate.sequence > left.sequence) {
+              left = candidate;
+            }
+          } else if (candidate.sequence > selected.sequence) {
+            if (right == null || candidate.sequence < right.sequence) {
+              right = candidate;
+            }
+          }
+        }
+        final context = StationDirectionContext(
+          previousStation: left?.nameKo,
+          previousStationEn: left?.nameEn ?? '',
+          previousStationJa: left?.nameJa ?? '',
+          previousStationZhHans: left?.nameZhHans ?? '',
+          previousStationZhHant: left?.nameZhHant ?? '',
+          nextStation: right?.nameKo,
+          nextStationEn: right?.nameEn ?? '',
+          nextStationJa: right?.nameJa ?? '',
+          nextStationZhHans: right?.nameZhHans ?? '',
+          nextStationZhHant: right?.nameZhHant ?? '',
+          previousStationId: left?.id,
+          nextStationId: right?.id,
+        );
+        if (!context.isEmpty) {
+          contexts[lineId] = context;
+        }
+      }
+      return Map<String, StationDirectionContext>.unmodifiable(contexts);
+    });
+  }
+
+  Future<Map<String, StationNameRecord>> _findStationNameRecordsByIds(
+    Iterable<String> stationIds,
+  ) {
+    final ids = stationIds.toSet().toList(growable: false);
+    if (ids.isEmpty) {
+      return Future.value(const <String, StationNameRecord>{});
     }
-    return names;
+    return _withCatalogDatabase((db) async {
+      final names = <String, StationNameRecord>{};
+      const chunkSize = 500;
+      for (var start = 0; start < ids.length; start += chunkSize) {
+        final chunk = ids.sublist(
+          start,
+          math.min(start + chunkSize, ids.length),
+        );
+        final placeholders = List.filled(chunk.length, '?').join(',');
+        final rows = await db
+            .customSelect(
+              '''
+              SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant
+              FROM stations
+              WHERE id IN ($placeholders)
+              ''',
+              variables: [for (final id in chunk) Variable.withString(id)],
+              readsFrom: {db.stations},
+            )
+            .get();
+        for (final row in rows) {
+          names[row.read<String>('id')] = StationNameRecord(
+            nameKo: row.read<String>('name_ko'),
+            nameEn: row.read<String?>('name_en') ?? '',
+            nameJa: row.read<String?>('name_ja') ?? '',
+            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+            nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+          );
+        }
+      }
+      return names;
+    });
   }
 
   Future<Map<String, String>> _findStationNamesByIds(
     Iterable<String> stationIds,
-  ) async {
+  ) {
     final ids = stationIds.toSet().toList(growable: false);
     if (ids.isEmpty) {
-      return const <String, String>{};
+      return Future.value(const <String, String>{});
     }
-    final names = <String, String>{};
-    const chunkSize = 500;
-    for (var start = 0; start < ids.length; start += chunkSize) {
-      final chunk = ids.sublist(start, math.min(start + chunkSize, ids.length));
-      final placeholders = List.filled(chunk.length, '?').join(',');
-      final rows = await database
-          .customSelect(
-            'SELECT id, name_ko FROM stations WHERE id IN ($placeholders)',
-            variables: [for (final id in chunk) Variable.withString(id)],
-            readsFrom: {database.stations},
-          )
-          .get();
-      for (final row in rows) {
-        names[row.read<String>('id')] = row.read<String>('name_ko');
+    return _withCatalogDatabase((db) async {
+      final names = <String, String>{};
+      const chunkSize = 500;
+      for (var start = 0; start < ids.length; start += chunkSize) {
+        final chunk = ids.sublist(
+          start,
+          math.min(start + chunkSize, ids.length),
+        );
+        final placeholders = List.filled(chunk.length, '?').join(',');
+        final rows = await db
+            .customSelect(
+              'SELECT id, name_ko FROM stations WHERE id IN ($placeholders)',
+              variables: [for (final id in chunk) Variable.withString(id)],
+              readsFrom: {db.stations},
+            )
+            .get();
+        for (final row in rows) {
+          names[row.read<String>('id')] = row.read<String>('name_ko');
+        }
       }
-    }
-    return names;
+      return names;
+    });
   }
 
-  Future<StationDetail> _getStationDetail(String stationId) async {
-    final summary = await _getStationSummary(stationId);
-    if (summary == null) {
-      throw const StationSearchException('역 정보를 불러오지 못했어요.');
-    }
+  Future<StationDetail> _getStationDetail(String stationId) {
+    return _withCatalogDatabase((db) async {
+      final summary = await _getStationSummaryWith(db, stationId);
+      if (summary == null) {
+        throw const StationSearchException('역 정보를 불러오지 못했어요.');
+      }
 
-    final absentFuture = _confirmedAbsentFacilityTypes(
-      summary.id,
-      expectedLineCount: summary.lines.length,
-    );
-    final contactsFuture = _stationContacts(summary.id);
-    return StationDetail(
-      id: summary.id,
-      nameKo: summary.nameKo,
-      nameEn: summary.nameEn,
-      nameJa: summary.nameJa,
-      nameZhHans: summary.nameZhHans,
-      nameZhHant: summary.nameZhHant,
-      nameSub: summary.nameSub,
-      region: summary.region,
-      latitude: summary.latitude,
-      longitude: summary.longitude,
-      dataQualityLevel: summary.dataQualityLevel,
-      dataSourceType: summary.dataSourceType,
-      lastVerifiedAt: summary.lastVerifiedAt,
-      lines: List.unmodifiable(summary.lines),
-      confirmedAbsentFacilityTypes: await absentFuture,
-      contacts: await contactsFuture,
-    );
+      final absentFuture = _confirmedAbsentFacilityTypes(
+        db,
+        summary.id,
+        expectedLineCount: summary.lines.length,
+      );
+      final contactsFuture = _stationContacts(db, summary.id);
+      return StationDetail(
+        id: summary.id,
+        nameKo: summary.nameKo,
+        nameEn: summary.nameEn,
+        nameJa: summary.nameJa,
+        nameZhHans: summary.nameZhHans,
+        nameZhHant: summary.nameZhHant,
+        nameSub: summary.nameSub,
+        region: summary.region,
+        latitude: summary.latitude,
+        longitude: summary.longitude,
+        dataQualityLevel: summary.dataQualityLevel,
+        dataSourceType: summary.dataSourceType,
+        lastVerifiedAt: summary.lastVerifiedAt,
+        lines: List.unmodifiable(summary.lines),
+        confirmedAbsentFacilityTypes: await absentFuture,
+        contacts: await contactsFuture,
+      );
+    });
   }
 
-  Future<List<StationContact>> _stationContacts(String stationId) async {
-    if (!await _hasTable('station_contacts')) {
+  Future<List<StationContact>> _stationContacts(
+    CatalogDatabase db,
+    String stationId,
+  ) async {
+    if (!await _hasTable(db, 'station_contacts')) {
       return const [];
     }
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           SELECT
@@ -297,12 +317,14 @@ extension _DriftStationDetails on DriftStationRepository {
     );
   }
 
-  Future<bool> _hasTable(String tableName) async {
-    final cached = _tableExistsCache[tableName];
-    if (cached != null) {
-      return cached;
+  Future<bool> _hasTable(CatalogDatabase db, String tableName) async {
+    if (_isCurrentCatalogDatabase(db)) {
+      final cached = _tableExistsCache[tableName];
+      if (cached != null) {
+        return cached;
+      }
     }
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           SELECT 1
@@ -314,19 +336,22 @@ extension _DriftStationDetails on DriftStationRepository {
         )
         .get();
     final exists = rows.isNotEmpty;
-    _tableExistsCache[tableName] = exists;
+    if (_isCurrentCatalogDatabase(db)) {
+      _tableExistsCache[tableName] = exists;
+    }
     return exists;
   }
 
   /// 노선 하나라도 증거가 없거나 있다고 하면 그 유형은 역 단위로 없음이 아니다.
   Future<Set<String>> _confirmedAbsentFacilityTypes(
+    CatalogDatabase db,
     String stationId, {
     required int expectedLineCount,
   }) async {
     if (expectedLineCount <= 0) {
       return const {};
     }
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           SELECT e.facility_type
@@ -350,194 +375,204 @@ extension _DriftStationDetails on DriftStationRepository {
     );
   }
 
-  Future<List<StationExitInfo>> _listStationExits(String stationId) async {
-    stationId = await database.resolveCanonicalStationId(stationId);
-    final stationVariable = Variable.withString(stationId);
-    final rows = await database
-        .customSelect(
-          '''
-          WITH latest_exit_quality AS (
+  Future<List<StationExitInfo>> _listStationExits(String stationId) {
+    return _withCatalogDatabase((db) async {
+      final canonicalStationId = await db.resolveCanonicalStationId(stationId);
+      final stationVariable = Variable.withString(canonicalStationId);
+      final rows = await db
+          .customSelect(
+            '''
+            WITH latest_exit_quality AS (
+              SELECT
+                q.target_id,
+                q.quality_level,
+                q.checked_at,
+                ROW_NUMBER() OVER (
+                  PARTITION BY q.target_id
+                  ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC
+                ) AS rn
+              FROM data_quality_records q
+              JOIN station_exits se ON se.id = q.target_id
+              WHERE se.station_id = ?
+                AND q.target_type IN ('STATION_EXIT', 'station_exit')
+            ),
+            connected_elevator_exits AS (
+              SELECT DISTINCT f.exit_id
+              FROM facilities f
+              JOIN station_exits se ON se.id = f.exit_id
+              WHERE f.station_id = ?
+                AND se.station_id = ?
+                AND UPPER(f.type) = 'ELEVATOR'
+                AND UPPER(COALESCE(f.installation_status, '')) <> 'NOT_INSTALLED'
+                AND UPPER(COALESCE(f.status, '')) <> 'NOT_INSTALLED'
+            )
             SELECT
-              q.target_id,
-              q.quality_level,
-              q.checked_at,
-              ROW_NUMBER() OVER (
-                PARTITION BY q.target_id
-                ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC
-              ) AS rn
-            FROM data_quality_records q
-            JOIN station_exits se ON se.id = q.target_id
-            WHERE se.station_id = ?
-              AND q.target_type IN ('STATION_EXIT', 'station_exit')
-          ),
-          connected_elevator_exits AS (
-            SELECT DISTINCT f.exit_id
-            FROM facilities f
-            JOIN station_exits se ON se.id = f.exit_id
-            WHERE f.station_id = ?
-              AND se.station_id = ?
-              AND UPPER(f.type) = 'ELEVATOR'
-              AND UPPER(COALESCE(f.installation_status, '')) <> 'NOT_INSTALLED'
-              AND UPPER(COALESCE(f.status, '')) <> 'NOT_INSTALLED'
+              e.id,
+              e.station_id,
+              e.exit_number,
+              e.description,
+              e.latitude,
+              e.longitude,
+              e.data_source_type,
+              CAST(e.last_verified_at AS INTEGER) AS exit_last_verified_at,
+              q.quality_level AS field_quality_level,
+              q.checked_at AS field_checked_at_value,
+              CASE
+                WHEN e.has_elevator_connection = 1 OR ce.exit_id IS NOT NULL
+                THEN 1
+                ELSE 0
+              END AS has_elevator_connection
+            FROM station_exits e
+            LEFT JOIN latest_exit_quality q
+              ON q.target_id = e.id AND q.rn = 1
+            LEFT JOIN connected_elevator_exits ce
+              ON ce.exit_id = e.id
+            WHERE e.station_id = ?
+            ORDER BY CAST(e.exit_number AS INTEGER), e.exit_number
+            ''',
+            variables: [
+              stationVariable,
+              stationVariable,
+              stationVariable,
+              stationVariable,
+            ],
           )
-          SELECT
-            e.id,
-            e.station_id,
-            e.exit_number,
-            e.description,
-            e.latitude,
-            e.longitude,
-            e.data_source_type,
-            CAST(e.last_verified_at AS INTEGER) AS exit_last_verified_at,
-            q.quality_level AS field_quality_level,
-            q.checked_at AS field_checked_at_value,
-            CASE
-              WHEN e.has_elevator_connection = 1 OR ce.exit_id IS NOT NULL
-              THEN 1
-              ELSE 0
-            END AS has_elevator_connection
-          FROM station_exits e
-          LEFT JOIN latest_exit_quality q
-            ON q.target_id = e.id AND q.rn = 1
-          LEFT JOIN connected_elevator_exits ce
-            ON ce.exit_id = e.id
-          WHERE e.station_id = ?
-          ORDER BY CAST(e.exit_number AS INTEGER), e.exit_number
-          ''',
-          variables: [
-            stationVariable,
-            stationVariable,
-            stationVariable,
-            stationVariable,
-          ],
-        )
-        .get();
+          .get();
 
-    return rows
-        .map((row) {
-          final exitNumber = row.read<String>('exit_number');
-          final fieldQualityLevel = row.read<String?>('field_quality_level');
-          final fieldCheckedAt = row.read<int?>('field_checked_at_value');
-          return StationExitInfo(
-            id: row.read<String>('id'),
-            stationId: row.read<String>('station_id'),
-            exitNumber: exitNumber,
-            name: StationExitInfo.defaultKoreanName(exitNumber),
-            description: row.read<String?>('description') ?? '',
-            latitude: row.read<double?>('latitude'),
-            longitude: row.read<double?>('longitude'),
-            hasElevatorConnection:
-                row.read<int>('has_elevator_connection') == 1,
-            hasStairOnlyPath: StairOnlyPathStatus.unknown,
-            dataConfidence: _fieldValidationConfidence(
-              fieldQualityLevel,
-              fieldCheckedAt,
-            ),
-            dataSourceType: row.read<String>('data_source_type'),
-            fieldValidationStatus: _fieldValidationStatus(
-              fieldQualityLevel,
-              fieldCheckedAt,
-            ),
-            lastVerifiedAt: _dateLabelFromEpoch(
-              row.read<int?>('exit_last_verified_at'),
-            ),
-          );
-        })
-        .toList(growable: false);
+      return rows
+          .map((row) {
+            final exitNumber = row.read<String>('exit_number');
+            final fieldQualityLevel = row.read<String?>('field_quality_level');
+            final fieldCheckedAt = row.read<int?>('field_checked_at_value');
+            return StationExitInfo(
+              id: row.read<String>('id'),
+              stationId: row.read<String>('station_id'),
+              exitNumber: exitNumber,
+              name: StationExitInfo.defaultKoreanName(exitNumber),
+              description: row.read<String?>('description') ?? '',
+              latitude: row.read<double?>('latitude'),
+              longitude: row.read<double?>('longitude'),
+              hasElevatorConnection:
+                  row.read<int>('has_elevator_connection') == 1,
+              hasStairOnlyPath: StairOnlyPathStatus.unknown,
+              dataConfidence: _fieldValidationConfidence(
+                fieldQualityLevel,
+                fieldCheckedAt,
+              ),
+              dataSourceType: row.read<String>('data_source_type'),
+              fieldValidationStatus: _fieldValidationStatus(
+                fieldQualityLevel,
+                fieldCheckedAt,
+              ),
+              lastVerifiedAt: _dateLabelFromEpoch(
+                row.read<int?>('exit_last_verified_at'),
+              ),
+            );
+          })
+          .toList(growable: false);
+    });
   }
 
   Future<List<StationFacilityInfo>> _listStationFacilities(
     String stationId,
   ) async {
-    stationId = await database.resolveCanonicalStationId(stationId);
-    final realtimeStatuses = await _activeFacilityStatusOverrides(stationId);
-    final stationVariable = Variable.withString(stationId);
-    final rows = await database
-        .customSelect(
-          '''
-          WITH latest_facility_quality AS (
+    final (canonicalStationId, facilities) = await _withCatalogDatabase((
+      db,
+    ) async {
+      final resolvedStationId = await db.resolveCanonicalStationId(stationId);
+      final realtimeStatuses = await _activeFacilityStatusOverrides(
+        db,
+        resolvedStationId,
+      );
+      final stationVariable = Variable.withString(resolvedStationId);
+      final rows = await db
+          .customSelect(
+            '''
+            WITH latest_facility_quality AS (
+              SELECT
+                q.target_id,
+                q.quality_level,
+                q.checked_at,
+                ROW_NUMBER() OVER (
+                  PARTITION BY q.target_id
+                  ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC
+                ) AS rn
+              FROM data_quality_records q
+              JOIN facilities sf ON sf.id = q.target_id
+              WHERE sf.station_id = ?
+                AND q.target_type IN ('FACILITY', 'facility')
+            )
             SELECT
-              q.target_id,
-              q.quality_level,
-              q.checked_at,
-              ROW_NUMBER() OVER (
-                PARTITION BY q.target_id
-                ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC
-              ) AS rn
-            FROM data_quality_records q
-            JOIN facilities sf ON sf.id = q.target_id
-            WHERE sf.station_id = ?
-              AND q.target_type IN ('FACILITY', 'facility')
+              f.id,
+              f.station_id,
+              f.exit_id,
+              f.type,
+              f.name,
+              f.status,
+              f.floor_from,
+              f.floor_to,
+              f.description,
+              s.data_source_type,
+              COALESCE(
+                CAST(NULLIF(f.verified_at, 0) AS INTEGER),
+                CAST(s.last_verified_at AS INTEGER)
+              ) AS last_verified_at_value,
+              q.quality_level AS field_quality_level,
+              q.checked_at AS field_checked_at_value
+            FROM facilities f
+            JOIN stations s ON s.id = f.station_id
+            LEFT JOIN latest_facility_quality q
+              ON q.target_id = f.id AND q.rn = 1
+            WHERE f.station_id = ?
+              AND UPPER(COALESCE(f.installation_status, '')) <> 'NOT_INSTALLED'
+              AND UPPER(COALESCE(f.status, '')) <> 'NOT_INSTALLED'
+            ORDER BY f.type, f.name
+            ''',
+            variables: [stationVariable, stationVariable],
           )
-          SELECT
-            f.id,
-            f.station_id,
-            f.exit_id,
-            f.type,
-            f.name,
-            f.status,
-            f.floor_from,
-            f.floor_to,
-            f.description,
-            s.data_source_type,
-            COALESCE(
-              CAST(NULLIF(f.verified_at, 0) AS INTEGER),
-              CAST(s.last_verified_at AS INTEGER)
-            ) AS last_verified_at_value,
-            q.quality_level AS field_quality_level,
-            q.checked_at AS field_checked_at_value
-          FROM facilities f
-          JOIN stations s ON s.id = f.station_id
-          LEFT JOIN latest_facility_quality q
-            ON q.target_id = f.id AND q.rn = 1
-          WHERE f.station_id = ?
-            AND UPPER(COALESCE(f.installation_status, '')) <> 'NOT_INSTALLED'
-            AND UPPER(COALESCE(f.status, '')) <> 'NOT_INSTALLED'
-          ORDER BY f.type, f.name
-          ''',
-          variables: [stationVariable, stationVariable],
-        )
-        .get();
+          .get();
 
-    final facilities = rows
-        .map((row) {
-          final fieldQualityLevel = row.read<String?>('field_quality_level');
-          final fieldCheckedAt = row.read<int?>('field_checked_at_value');
-          final facilityId = row.read<String>('id');
-          final realtimeStatus = realtimeStatuses[facilityId];
-          final status =
-              _effectiveRealtimeFacilityStatus(
-                status: realtimeStatus?.status,
-                operationalStatus: realtimeStatus?.operationalStatus,
-              ) ??
-              row.read<String?>('status') ??
-              '';
-          return StationFacilityInfo(
-            id: facilityId,
-            stationId: row.read<String>('station_id'),
-            exitId: row.read<String?>('exit_id') ?? '',
-            type: row.read<String?>('type') ?? '',
-            name: row.read<String?>('name') ?? '',
-            floorFrom: row.read<String?>('floor_from') ?? '',
-            floorTo: row.read<String?>('floor_to') ?? '',
-            description: row.read<String?>('description') ?? '',
-            status: status,
-            dataConfidence: _fieldValidationConfidence(
-              fieldQualityLevel,
-              fieldCheckedAt,
-            ),
-            dataSourceType: row.read<String?>('data_source_type') ?? '',
-            lastUpdatedAt: _dateLabelFromEpoch(
-              fieldCheckedAt ?? row.read<int?>('last_verified_at_value'),
-            ),
-            fieldValidationStatus: _fieldValidationStatus(
-              fieldQualityLevel,
-              fieldCheckedAt,
-            ),
-          );
-        })
-        .toList(growable: false);
-    return _applyRemoteFacilityStatuses(stationId, facilities);
+      final loadedFacilities = rows
+          .map((row) {
+            final fieldQualityLevel = row.read<String?>('field_quality_level');
+            final fieldCheckedAt = row.read<int?>('field_checked_at_value');
+            final facilityId = row.read<String>('id');
+            final realtimeStatus = realtimeStatuses[facilityId];
+            final status =
+                _effectiveRealtimeFacilityStatus(
+                  status: realtimeStatus?.status,
+                  operationalStatus: realtimeStatus?.operationalStatus,
+                ) ??
+                row.read<String?>('status') ??
+                '';
+            return StationFacilityInfo(
+              id: facilityId,
+              stationId: row.read<String>('station_id'),
+              exitId: row.read<String?>('exit_id') ?? '',
+              type: row.read<String?>('type') ?? '',
+              name: row.read<String?>('name') ?? '',
+              floorFrom: row.read<String?>('floor_from') ?? '',
+              floorTo: row.read<String?>('floor_to') ?? '',
+              description: row.read<String?>('description') ?? '',
+              status: status,
+              dataConfidence: _fieldValidationConfidence(
+                fieldQualityLevel,
+                fieldCheckedAt,
+              ),
+              dataSourceType: row.read<String?>('data_source_type') ?? '',
+              lastUpdatedAt: _dateLabelFromEpoch(
+                fieldCheckedAt ?? row.read<int?>('last_verified_at_value'),
+              ),
+              fieldValidationStatus: _fieldValidationStatus(
+                fieldQualityLevel,
+                fieldCheckedAt,
+              ),
+            );
+          })
+          .toList(growable: false);
+      return (resolvedStationId, loadedFacilities);
+    });
+    return _applyRemoteFacilityStatuses(canonicalStationId, facilities);
   }
 
   Future<List<StationFacilityInfo>> _applyRemoteFacilityStatuses(
@@ -623,12 +658,12 @@ extension _DriftStationDetails on DriftStationRepository {
   }
 
   Future<Map<String, ({String status, String operationalStatus})>>
-  _activeFacilityStatusOverrides(String stationId) async {
-    if (!await _hasTable('facility_status_snapshots')) {
+  _activeFacilityStatusOverrides(CatalogDatabase db, String stationId) async {
+    if (!await _hasTable(db, 'facility_status_snapshots')) {
       return const {};
     }
     final nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           WITH ranked AS (

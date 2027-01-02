@@ -728,9 +728,10 @@ ServiceDisruptionAlertDispatcher? _resolveServiceDisruptionAlertDispatcher({
     ),
     stationLinesLookup: !hasCatalog
         ? null
-        : (stationIds) => _loadStationLinesBatch(
-            catalogDatabaseHandle?.database ?? catalogDatabase!,
-            stationIds,
+        : (stationIds) => withCatalogDatabase(
+            handle: catalogDatabaseHandle,
+            database: catalogDatabase,
+            action: (db) => _loadStationLinesBatch(db, stationIds),
           ),
     permissionProvider: notificationPermissionProvider,
   );

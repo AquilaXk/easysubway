@@ -300,9 +300,14 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
       );
     }
 
-    final catalog = catalogDatabase;
-    if (catalog != null && catalogStationIds.isNotEmpty) {
-      final records = await _loadStationNameRecords(catalog, catalogStationIds);
+    if ((_catalogHandle != null || _staticCatalogDatabase != null) &&
+        catalogStationIds.isNotEmpty) {
+      final records = await withCatalogDatabase(
+        handle: _catalogHandle,
+        database: _staticCatalogDatabase,
+        action: (catalog) =>
+            _loadStationNameRecords(catalog, catalogStationIds),
+      );
       for (var i = 0; i < entries.length; i++) {
         final entry = entries[i];
         if (entry is RecentStationSearchEntry && entry.stationId != null) {

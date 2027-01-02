@@ -46,17 +46,29 @@ class DriftStationRepository
   final CatalogDatabaseHandle? _databaseHandle;
   final StationFacilityStatusRepository? facilityStatusRepository;
   CatalogDatabase get database => _databaseHandle?.database ?? _database!;
+  Future<T> _withCatalogDatabase<T>(
+    Future<T> Function(CatalogDatabase db) action,
+  ) => withCatalogDatabase(
+    handle: _databaseHandle,
+    database: _database,
+    action: action,
+  );
+  bool _isCurrentCatalogDatabase(CatalogDatabase db) =>
+      _databaseHandle == null ||
+      (!_databaseHandle.isClosed && identical(_databaseHandle.database, db));
   Future<List<_LocalStationSummary>>? _stationSummaryCache;
   Future<_PreparedStationSearchIndex>? _searchIndexFuture;
   Map<String, _LocalStationSummary>? _stationByIdCache;
   final Map<String, bool> _tableExistsCache = <String, bool>{};
   Set<String>? _stationColumnsCache;
+  int _cacheGeneration = 0;
 
   void dispose() {
     _databaseHandle?.removeSwapListener(invalidateStationSummaryCache);
   }
 
   void invalidateStationSummaryCache() {
+    _cacheGeneration++;
     _stationSummaryCache = null;
     _searchIndexFuture = null;
     _stationByIdCache = null;
@@ -79,7 +91,11 @@ class DriftStationRepository
 
   Future<_PreparedStationSearchIndex> _ensureSearchIndex([
     List<_LocalStationSummary>? preloaded,
+    int? expectedGeneration,
   ]) async {
+    if (expectedGeneration != null && expectedGeneration != _cacheGeneration) {
+      return _buildSearchIndex(preloaded);
+    }
     final existing = _searchIndexFuture;
     if (existing != null) {
       try {
@@ -95,12 +111,14 @@ class DriftStationRepository
       }
     }
 
+    final startGeneration = _cacheGeneration;
     final future = _buildSearchIndex(preloaded);
     _searchIndexFuture = future;
     try {
       return await future;
     } catch (error, stackTrace) {
-      if (identical(_searchIndexFuture, future)) {
+      if (identical(_searchIndexFuture, future) &&
+          _cacheGeneration == startGeneration) {
         _searchIndexFuture = null;
       }
       Error.throwWithStackTrace(error, stackTrace);
@@ -199,186 +217,192 @@ class DriftStationRepository
       _listStationFacilities(stationId);
 
   @override
-  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
-    final regions = await _networkMapRegions();
-    final trimmedRegion = region?.trim();
-    final selectedRegion = (trimmedRegion != null && trimmedRegion.isNotEmpty)
-        ? _storedNetworkMapRegion(trimmedRegion)
-        : (regions.isEmpty ? '수도권' : regions.first.name);
-    final lineRows = await database
-        .customSelect(
-          '''
-          SELECT DISTINCT l.id, l.name_ko, l.name_en, l.name_ja, l.name_zh_hans, l.color, COALESCE(rmp.region, s.region, '') AS region
-          FROM route_map_positions rmp
-          JOIN station_lines sl
-            ON sl.station_id = rmp.station_id
-           AND sl.line_id = rmp.line_id
-          JOIN lines l ON l.id = sl.line_id
-          JOIN stations s ON s.id = sl.station_id
-          WHERE rmp.region = ?
-          ORDER BY l.name_ko
-          ''',
-          variables: [Variable.withString(selectedRegion)],
-        )
-        .get();
-    final lines = lineRows
-        .map(
-          (row) => NetworkMapLine(
-            id: row.read<String>('id'),
-            name: row.read<String>('name_ko'),
-            nameEn: row.read<String?>('name_en') ?? '',
-            nameJa: row.read<String?>('name_ja') ?? '',
-            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
-            color: row.read<String>('color'),
-            region: row.read<String>('region'),
-          ),
-        )
-        .toList(growable: false);
-    final requestedLineId = lineId?.trim();
-    final hasLineFilter = requestedLineId != null && requestedLineId.isNotEmpty;
-    final selectedLineIds = hasLineFilter
-        ? {
-            for (final line in lines)
-              if (line.id == requestedLineId) line.id,
-          }
-        : {for (final line in lines) line.id};
-
-    final stations = <NetworkMapStation>[];
-    final stationLineMemberships = <NetworkMapStationLineMembership>[];
-    final positionSourcesByKey = <String, NetworkMapPositionSource>{};
-    if (!hasLineFilter || selectedLineIds.isNotEmpty) {
-      final stationRows = await database
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) {
+    return _withCatalogDatabase((db) async {
+      final regions = await _networkMapRegions(db);
+      final trimmedRegion = region?.trim();
+      final selectedRegion = (trimmedRegion != null && trimmedRegion.isNotEmpty)
+          ? _storedNetworkMapRegion(trimmedRegion)
+          : (regions.isEmpty ? '수도권' : regions.first.name);
+      final lineRows = await db
           .customSelect(
             '''
-            SELECT
-              s.id,
-              s.name_ko,
-              s.name_en,
-              s.name_ja,
-              s.name_zh_hans,
-              s.name_zh_hant,
-              s.region,
-              sl.line_id,
-              sl.station_code,
-              sl.line_sequence,
-              rmp.x,
-              rmp.y,
-              rmp.label_dx,
-              rmp.label_dy,
-              rmp.label_polygon,
-              rmp.up_path,
-              rmp.down_path,
-              rmp.source_id,
-              rmp.source_name,
-              rmp.license_status
+            SELECT DISTINCT l.id, l.name_ko, l.name_en, l.name_ja, l.name_zh_hans, l.color, COALESCE(rmp.region, s.region, '') AS region
             FROM route_map_positions rmp
             JOIN station_lines sl
               ON sl.station_id = rmp.station_id
              AND sl.line_id = rmp.line_id
-            JOIN stations s ON s.id = rmp.station_id
-            WHERE rmp.region = ?${hasLineFilter ? ' AND sl.line_id = ?' : ''}
-            ORDER BY sl.line_id, sl.line_sequence
+            JOIN lines l ON l.id = sl.line_id
+            JOIN stations s ON s.id = sl.station_id
+            WHERE rmp.region = ?
+            ORDER BY l.name_ko
             ''',
-            variables: [
-              Variable.withString(selectedRegion),
-              if (hasLineFilter) Variable.withString(requestedLineId),
-            ],
+            variables: [Variable.withString(selectedRegion)],
           )
           .get();
-      for (final row in stationRows) {
-        final stationId = row.read<String>('id');
-        final rowLineId = row.read<String>('line_id');
-        final sourceId = row.read<String>('source_id');
-        if (!hasLineFilter) {
-          final sourceName = row.read<String>('source_name');
-          final licenseStatus = row.read<String>('license_status');
-          positionSourcesByKey.putIfAbsent(
-            '$sourceId\x00$sourceName\x00$licenseStatus',
-            () => NetworkMapPositionSource(
-              id: sourceId,
-              name: sourceName,
-              licenseStatus: licenseStatus,
+      final lines = lineRows
+          .map(
+            (row) => NetworkMapLine(
+              id: row.read<String>('id'),
+              name: row.read<String>('name_ko'),
+              nameEn: row.read<String?>('name_en') ?? '',
+              nameJa: row.read<String?>('name_ja') ?? '',
+              nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+              color: row.read<String>('color'),
+              region: row.read<String>('region'),
             ),
-          );
-          stationLineMemberships.add(
-            NetworkMapStationLineMembership(
-              stationId: stationId,
-              lineId: rowLineId,
-            ),
-          );
-          if (!selectedLineIds.contains(rowLineId)) {
-            continue;
+          )
+          .toList(growable: false);
+      final requestedLineId = lineId?.trim();
+      final hasLineFilter =
+          requestedLineId != null && requestedLineId.isNotEmpty;
+      final selectedLineIds = hasLineFilter
+          ? {
+              for (final line in lines)
+                if (line.id == requestedLineId) line.id,
+            }
+          : {for (final line in lines) line.id};
+
+      final stations = <NetworkMapStation>[];
+      final stationLineMemberships = <NetworkMapStationLineMembership>[];
+      final positionSourcesByKey = <String, NetworkMapPositionSource>{};
+      if (!hasLineFilter || selectedLineIds.isNotEmpty) {
+        final stationRows = await db
+            .customSelect(
+              '''
+              SELECT
+                s.id,
+                s.name_ko,
+                s.name_en,
+                s.name_ja,
+                s.name_zh_hans,
+                s.name_zh_hant,
+                s.region,
+                sl.line_id,
+                sl.station_code,
+                sl.line_sequence,
+                rmp.x,
+                rmp.y,
+                rmp.label_dx,
+                rmp.label_dy,
+                rmp.label_polygon,
+                rmp.up_path,
+                rmp.down_path,
+                rmp.source_id,
+                rmp.source_name,
+                rmp.license_status
+              FROM route_map_positions rmp
+              JOIN station_lines sl
+                ON sl.station_id = rmp.station_id
+               AND sl.line_id = rmp.line_id
+              JOIN stations s ON s.id = rmp.station_id
+              WHERE rmp.region = ?${hasLineFilter ? ' AND sl.line_id = ?' : ''}
+              ORDER BY sl.line_id, sl.line_sequence
+              ''',
+              variables: [
+                Variable.withString(selectedRegion),
+                if (hasLineFilter) Variable.withString(requestedLineId),
+              ],
+            )
+            .get();
+        for (final row in stationRows) {
+          final stationId = row.read<String>('id');
+          final rowLineId = row.read<String>('line_id');
+          final sourceId = row.read<String>('source_id');
+          if (!hasLineFilter) {
+            final sourceName = row.read<String>('source_name');
+            final licenseStatus = row.read<String>('license_status');
+            positionSourcesByKey.putIfAbsent(
+              '$sourceId\x00$sourceName\x00$licenseStatus',
+              () => NetworkMapPositionSource(
+                id: sourceId,
+                name: sourceName,
+                licenseStatus: licenseStatus,
+              ),
+            );
+            stationLineMemberships.add(
+              NetworkMapStationLineMembership(
+                stationId: stationId,
+                lineId: rowLineId,
+              ),
+            );
+            if (!selectedLineIds.contains(rowLineId)) {
+              continue;
+            }
           }
-        }
-        final labelPolygon = row.read<String>('label_polygon');
-        stations.add(
-          NetworkMapStation(
-            id: stationId,
-            nameKo: row.read<String>('name_ko'),
-            nameEn: row.read<String>('name_en'),
-            nameJa: row.read<String?>('name_ja') ?? '',
-            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
-            nameZhHant: row.read<String?>('name_zh_hant') ?? '',
-            region: row.read<String>('region'),
-            lineId: rowLineId,
-            stationCode: row.read<String>('station_code'),
-            sequence: row.read<int>('line_sequence'),
-            position: NetworkMapPosition(
-              x: (row.data['x'] as num).round(),
-              y: (row.data['y'] as num).round(),
-              labelDx: row.read<int>('label_dx'),
-              labelDy: row.read<int>('label_dy'),
-              labelPolygon: labelPolygon,
-              upPath: row.read<String>('up_path'),
-              downPath: row.read<String>('down_path'),
-              sourceId: sourceId,
-              parsedLabelPolygon: parseRouteMapLabelPolygonData(labelPolygon),
+          final labelPolygon = row.read<String>('label_polygon');
+          stations.add(
+            NetworkMapStation(
+              id: stationId,
+              nameKo: row.read<String>('name_ko'),
+              nameEn: row.read<String>('name_en'),
+              nameJa: row.read<String?>('name_ja') ?? '',
+              nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+              nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+              region: row.read<String>('region'),
+              lineId: rowLineId,
+              stationCode: row.read<String>('station_code'),
+              sequence: row.read<int>('line_sequence'),
+              position: NetworkMapPosition(
+                x: (row.data['x'] as num).round(),
+                y: (row.data['y'] as num).round(),
+                labelDx: row.read<int>('label_dx'),
+                labelDy: row.read<int>('label_dy'),
+                labelPolygon: labelPolygon,
+                upPath: row.read<String>('up_path'),
+                downPath: row.read<String>('down_path'),
+                sourceId: sourceId,
+                parsedLabelPolygon: parseRouteMapLabelPolygonData(labelPolygon),
+              ),
             ),
-          ),
+          );
+        }
+      }
+      final List<NetworkMapPositionSource> positionSources;
+      if (hasLineFilter) {
+        stationLineMemberships.addAll(
+          await _networkMapStationLineMemberships(db, selectedRegion),
+        );
+        positionSources = await _networkMapPositionSources(db, selectedRegion);
+      } else {
+        final sortedSources = positionSourcesByKey.values.toList(
+          growable: false,
+        )..sort((a, b) => a.id.compareTo(b.id));
+        positionSources = List<NetworkMapPositionSource>.unmodifiable(
+          sortedSources,
         );
       }
-    }
-    final List<NetworkMapPositionSource> positionSources;
-    if (hasLineFilter) {
-      stationLineMemberships.addAll(
-        await _networkMapStationLineMemberships(selectedRegion),
+      final edgesFuture = _networkMapRideEdges(
+        db,
+        stations: stations,
+        selectedLineIds: selectedLineIds,
+        filterLineId: hasLineFilter ? requestedLineId : null,
       );
-      positionSources = await _networkMapPositionSources(selectedRegion);
-    } else {
-      final sortedSources = positionSourcesByKey.values.toList(growable: false)
-        ..sort((a, b) => a.id.compareTo(b.id));
-      positionSources = List<NetworkMapPositionSource>.unmodifiable(
-        sortedSources,
+      final lineTracksFuture = _networkMapLineTracks(
+        db,
+        selectedRegion,
+        selectedLineIds,
+        filterLineId: hasLineFilter ? requestedLineId : null,
       );
-    }
-    final edgesFuture = _networkMapRideEdges(
-      stations: stations,
-      selectedLineIds: selectedLineIds,
-      filterLineId: hasLineFilter ? requestedLineId : null,
-    );
-    final lineTracksFuture = _networkMapLineTracks(
-      selectedRegion,
-      selectedLineIds,
-      filterLineId: hasLineFilter ? requestedLineId : null,
-    );
-    return NetworkMapData(
-      regions: regions,
-      selectedRegion: selectedRegion,
-      lines: lines,
-      stations: freezeNetworkMapList(stations),
-      edges: freezeNetworkMapList(await edgesFuture),
-      positionSources: positionSources,
-      stationLineMemberships:
-          List<NetworkMapStationLineMembership>.unmodifiable(
-            stationLineMemberships,
-          ),
-      lineTracks: await lineTracksFuture,
-    );
+      return NetworkMapData(
+        regions: regions,
+        selectedRegion: selectedRegion,
+        lines: lines,
+        stations: freezeNetworkMapList(stations),
+        edges: freezeNetworkMapList(await edgesFuture),
+        positionSources: positionSources,
+        stationLineMemberships:
+            List<NetworkMapStationLineMembership>.unmodifiable(
+              stationLineMemberships,
+            ),
+        lineTracks: await lineTracksFuture,
+      );
+    });
   }
 
   Future<List<NetworkMapStationLineMembership>>
-  _networkMapStationLineMemberships(String region) async {
-    final rows = await database
+  _networkMapStationLineMemberships(CatalogDatabase db, String region) async {
+    final rows = await db
         .customSelect(
           '''
           SELECT rmp.station_id AS id, sl.line_id
@@ -404,6 +428,7 @@ class DriftStationRepository
   /// route_map_line_tracks에서 노선별 track path를 track_index 순으로 로드한다(#1638).
   /// 선택 노선 필터를 반영하고, 구팩(테이블 없음)은 빈 목록을 반환한다.
   Future<List<NetworkMapLineTrack>> _networkMapLineTracks(
+    CatalogDatabase db,
     String region,
     Set<String> selectedLineIds, {
     String? filterLineId,
@@ -412,7 +437,7 @@ class DriftStationRepository
       return const [];
     }
     final hasLineFilter = filterLineId != null && filterLineId.isNotEmpty;
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           SELECT line_id, path
@@ -442,8 +467,8 @@ class DriftStationRepository
     ];
   }
 
-  Future<List<NetworkMapRegion>> _networkMapRegions() async {
-    final rows = await database.customSelect('''
+  Future<List<NetworkMapRegion>> _networkMapRegions(CatalogDatabase db) async {
+    final rows = await db.customSelect('''
       SELECT DISTINCT region
       FROM route_map_positions
       WHERE region <> ''
@@ -455,9 +480,10 @@ class DriftStationRepository
   }
 
   Future<List<NetworkMapPositionSource>> _networkMapPositionSources(
+    CatalogDatabase db,
     String region,
   ) async {
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           SELECT source_id, source_name, license_status
@@ -482,7 +508,8 @@ class DriftStationRepository
 
   /// 패널 앞·뒤 역은 `line_sequence` 체인/좌표 휴리스틱이 아니라
   /// 카탈로그 `network_edges` LOCAL SUBWAY RIDE만 쓴다.
-  Future<List<NetworkMapEdge>> _networkMapRideEdges({
+  Future<List<NetworkMapEdge>> _networkMapRideEdges(
+    CatalogDatabase db, {
     required List<NetworkMapStation> stations,
     required Set<String> selectedLineIds,
     String? filterLineId,
@@ -511,7 +538,7 @@ class DriftStationRepository
         math.min(start + chunkSize, targetFromNodes.length),
       );
       final placeholders = List.filled(chunk.length, '?').join(',');
-      final chunkRows = await database
+      final chunkRows = await db
           .customSelect(
             '''
         SELECT
@@ -564,49 +591,68 @@ class DriftStationRepository
     return edges;
   }
 
-  Future<_LocalStationSummary?> _getStationSummary(String stationId) async {
-    final summaries = await _listStationSummaries(stationId: stationId);
+  Future<_LocalStationSummary?> _getStationSummaryWith(
+    CatalogDatabase db,
+    String stationId,
+  ) async {
+    final summaries = await _listStationSummariesWith(db, stationId: stationId);
     return summaries.isEmpty ? null : summaries.single;
   }
 
   Future<List<_LocalStationSummary>> _listStationSummaries({
     String? stationId,
-  }) async {
+  }) {
     if (stationId == null) {
-      return _stationSummaryCache ??= _readStationSummaries();
+      return _stationSummaryCache ??= _withCatalogDatabase(
+        (db) => _readStationSummariesWith(db),
+      );
     }
+    return _withCatalogDatabase(
+      (db) => _listStationSummariesWith(db, stationId: stationId),
+    );
+  }
 
-    stationId = await database.resolveCanonicalStationId(stationId);
+  Future<List<_LocalStationSummary>> _listStationSummariesWith(
+    CatalogDatabase db, {
+    required String stationId,
+  }) async {
+    final canonicalId = await db.resolveCanonicalStationId(stationId);
     final cached = _stationSummaryCache;
-    if (cached != null) {
+    if (cached != null && _isCurrentCatalogDatabase(db)) {
       final cachedStations = await cached;
-      final byId = _stationByIdCache ??= {
-        for (final summary in cachedStations) summary.id: summary,
-      };
-      final match = byId[stationId];
-      return match == null ? const [] : [match];
+      if (_isCurrentCatalogDatabase(db)) {
+        final byId = _stationByIdCache ??= {
+          for (final summary in cachedStations) summary.id: summary,
+        };
+        final match = byId[canonicalId];
+        return match == null ? const [] : [match];
+      }
     }
 
-    return _readStationSummaries(stationId: stationId);
+    return _readStationSummariesWith(db, stationId: canonicalId);
   }
 
-  Future<Set<String>> _stationColumns() async {
-    final cached = _stationColumnsCache;
-    if (cached != null) {
-      return cached;
+  Future<Set<String>> _stationColumns(CatalogDatabase db) async {
+    if (_isCurrentCatalogDatabase(db)) {
+      final cached = _stationColumnsCache;
+      if (cached != null) {
+        return cached;
+      }
     }
-    final columns = await database
-        .customSelect('PRAGMA table_info(stations)')
-        .get();
+    final columns = await db.customSelect('PRAGMA table_info(stations)').get();
     final names = {for (final row in columns) row.read<String>('name')};
-    return _stationColumnsCache = names;
+    if (_isCurrentCatalogDatabase(db)) {
+      _stationColumnsCache = names;
+    }
+    return names;
   }
 
-  Future<List<_LocalStationSummary>> _readStationSummaries({
+  Future<List<_LocalStationSummary>> _readStationSummariesWith(
+    CatalogDatabase db, {
     String? stationId,
   }) async {
     final stationFilter = stationId == null ? '' : 'WHERE s.id = ?';
-    final stationColumns = await _stationColumns();
+    final stationColumns = await _stationColumns(db);
     final nameJaColumn = stationColumns.contains('name_ja')
         ? 's.name_ja AS name_ja'
         : "'' AS name_ja";
@@ -619,7 +665,7 @@ class DriftStationRepository
     final importanceScoreColumn = stationColumns.contains('importance_score')
         ? 's.importance_score AS importance_score'
         : '0.0 AS importance_score';
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           SELECT
@@ -655,7 +701,10 @@ class DriftStationRepository
         )
         .get();
 
-    final aliasesByStation = await _readStationAliases(stationId: stationId);
+    final aliasesByStation = await _readStationAliases(
+      db,
+      stationId: stationId,
+    );
     final summaries = <String, _LocalStationSummary>{};
     for (final row in rows) {
       final stationId = row.read<String>('id');
@@ -705,14 +754,15 @@ class DriftStationRepository
     return summaries.values.toList(growable: false);
   }
 
-  Future<Map<String, List<String>>> _readStationAliases({
+  Future<Map<String, List<String>>> _readStationAliases(
+    CatalogDatabase db, {
     String? stationId,
   }) async {
-    if (!await _hasTable('station_aliases')) {
+    if (!await _hasTable(db, 'station_aliases')) {
       return const {};
     }
     final stationFilter = stationId == null ? '' : ' AND sa.station_id = ?';
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
           SELECT sa.station_id, sa.alias, sa.normalized_alias

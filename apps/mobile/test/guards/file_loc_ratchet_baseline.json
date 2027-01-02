@@ -4,7 +4,7 @@
   "legacyGrandfathered": {
     "lib/core/database/catalog/catalog_tables.dart": 906,
     "lib/core/datapack/data_pack_installer.dart": 1026,
-    "lib/features/favorites/data/drift_favorite_repositories.dart": 1000,
+    "lib/features/favorites/data/drift_favorite_repositories.dart": 999,
     "lib/features/journey/presentation/journey_search_screen.dart": 949,
     "lib/features/journey/presentation/result/journey_result_view_model.dart": 950,
     "lib/features/onboarding/onboarding.dart": 987

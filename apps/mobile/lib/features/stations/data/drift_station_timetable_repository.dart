@@ -22,6 +22,13 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
   final CatalogDatabase? _database;
   final CatalogDatabaseHandle? _databaseHandle;
   CatalogDatabase get database => _databaseHandle?.database ?? _database!;
+  Future<T> _withCatalogDatabase<T>(
+    Future<T> Function(CatalogDatabase db) action,
+  ) => withCatalogDatabase(
+    handle: _databaseHandle,
+    database: _database,
+    action: action,
+  );
 
   static String _formatDateKey(DateTime seoulDate) {
     return '${seoulDate.year.toString().padLeft(4, '0')}'
@@ -43,59 +50,69 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     required StationTimetableDayType dayType,
     required DateTime referenceDate,
     int? minDepartureSeconds,
-  }) async {
-    var targetDate = referenceDate;
-    StationTimetableDayType? resolvedTargetDayType;
-    final seoulRef = journeySeoulWallTime(referenceDate);
-    if (minDepartureSeconds == null &&
-        dayType == StationTimetableDayType.weekday) {
-      if (seoulRef.weekday <= DateTime.friday) {
-        resolvedTargetDayType = await _resolveDayTypeForDate(referenceDate);
-      }
-      if (seoulRef.weekday > DateTime.friday ||
-          resolvedTargetDayType == StationTimetableDayType.sundayHoliday) {
-        final feedEndDate = await database.transitFeedEndDate();
-        var foundWeekday = false;
-        for (var offset = 1; offset <= _maxWeekdayHolidayProbes * 2; offset++) {
-          final candidate = DateTime.utc(
-            seoulRef.year,
-            seoulRef.month,
-            seoulRef.day + offset,
+  }) {
+    return _withCatalogDatabase((db) async {
+      var targetDate = referenceDate;
+      StationTimetableDayType? resolvedTargetDayType;
+      final seoulRef = journeySeoulWallTime(referenceDate);
+      if (minDepartureSeconds == null &&
+          dayType == StationTimetableDayType.weekday) {
+        if (seoulRef.weekday <= DateTime.friday) {
+          resolvedTargetDayType = await _resolveDayTypeForDate(
+            db,
+            referenceDate,
           );
-          if (candidate.weekday > DateTime.friday) {
-            continue;
+        }
+        if (seoulRef.weekday > DateTime.friday ||
+            resolvedTargetDayType == StationTimetableDayType.sundayHoliday) {
+          final feedEndDate = await db.transitFeedEndDate();
+          var foundWeekday = false;
+          for (var offset = 1; offset <= _maxWeekdayHolidayProbes * 2; offset++) {
+            final candidate = DateTime.utc(
+              seoulRef.year,
+              seoulRef.month,
+              seoulRef.day + offset,
+            );
+            if (candidate.weekday > DateTime.friday) {
+              continue;
+            }
+            final candidateKey = _formatDateKey(candidate);
+            if (feedEndDate != null &&
+                candidateKey.compareTo(feedEndDate) > 0) {
+              break;
+            }
+            final candidateRef = DateTime.utc(
+              candidate.year,
+              candidate.month,
+              candidate.day,
+              3,
+            );
+            final candidateDayType = await _resolveDayTypeForDate(
+              db,
+              candidateRef,
+            );
+            if (candidateDayType == StationTimetableDayType.weekday) {
+              targetDate = candidateRef;
+              resolvedTargetDayType = candidateDayType;
+              foundWeekday = true;
+              break;
+            }
           }
-          final candidateKey = _formatDateKey(candidate);
-          if (feedEndDate != null && candidateKey.compareTo(feedEndDate) > 0) {
-            break;
-          }
-          final candidateRef = DateTime.utc(
-            candidate.year,
-            candidate.month,
-            candidate.day,
-            3,
-          );
-          final candidateDayType = await _resolveDayTypeForDate(candidateRef);
-          if (candidateDayType == StationTimetableDayType.weekday) {
-            targetDate = candidateRef;
-            resolvedTargetDayType = candidateDayType;
-            foundWeekday = true;
-            break;
+          if (!foundWeekday && seoulRef.weekday > DateTime.friday) {
+            throw const StationTimetableUnavailable('TIMETABLE_NOT_COVERED');
           }
         }
-        if (!foundWeekday && seoulRef.weekday > DateTime.friday) {
-          throw const StationTimetableUnavailable('TIMETABLE_NOT_COVERED');
-        }
       }
-    }
-    return _loadStationTimetableExact(
-      stationId: stationId,
-      lineId: lineId,
-      dayType: dayType,
-      referenceDate: targetDate,
-      minDepartureSeconds: minDepartureSeconds,
-      resolvedDateDayType: resolvedTargetDayType,
-    );
+      return _loadStationTimetableExact(
+        db,
+        stationId: stationId,
+        lineId: lineId,
+        dayType: dayType,
+        referenceDate: targetDate,
+        minDepartureSeconds: minDepartureSeconds,
+        resolvedDateDayType: resolvedTargetDayType,
+      );
+    });
   }
 
   static const String _serviceCalendarFilterSql = '''
@@ -148,7 +165,8 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     Variable.withString(resolvedDateDayKey),
   ];
 
-  Future<StationTimetable> _loadStationTimetableExact({
+  Future<StationTimetable> _loadStationTimetableExact(
+    CatalogDatabase db, {
     required String stationId,
     required String lineId,
     required StationTimetableDayType dayType,
@@ -159,17 +177,17 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     final dayKey = _dayKeyFor(dayType);
     final seoulRef = journeySeoulWallTime(referenceDate);
     final dateKey = _formatDateKey(seoulRef);
-    final feedEndDate = await database.transitFeedEndDate();
+    final feedEndDate = await db.transitFeedEndDate();
     if (feedEndDate != null && dateKey.compareTo(feedEndDate) > 0) {
       throw const StationTimetableUnavailable('TIMETABLE_NOT_COVERED');
     }
     final resolvedDateDayKey = _dayKeyFor(
-      resolvedDateDayType ?? await _resolveDayTypeForDate(referenceDate),
+      resolvedDateDayType ?? await _resolveDayTypeForDate(db, referenceDate),
     );
 
     final hasMinDeparture =
         minDepartureSeconds != null && minDepartureSeconds > 0;
-    final rows = await database
+    final rows = await db
         .customSelect(
           '''
       SELECT DISTINCT
@@ -252,6 +270,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
       }
     }
     final (recordsById, recordsByKo) = await _loadTimetableStationNameRecords(
+      db,
       stationId: stationId,
       stationIds: stationNameIds,
       koreanLookupKeys: lookupKeys,
@@ -341,7 +360,8 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
   ///
   /// 구버전 스키마(`name_ja` 등 열 누락)에서도 실패하지 않도록 열 존재를 확인한다.
   Future<(Map<String, StationNameRecord>, Map<String, StationNameRecord>)>
-  _loadTimetableStationNameRecords({
+  _loadTimetableStationNameRecords(
+    CatalogDatabase db, {
     required String stationId,
     required Set<String> stationIds,
     required Set<String> koreanLookupKeys,
@@ -352,9 +372,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
         const <String, StationNameRecord>{},
       );
     }
-    final columns = await database
-        .customSelect('PRAGMA table_info(stations)')
-        .get();
+    final columns = await db.customSelect('PRAGMA table_info(stations)').get();
     final colNames = {for (final row in columns) row.read<String>('name')};
     if (!colNames.contains('name_ko')) {
       return (
@@ -371,7 +389,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
         ? 'name_zh_hant'
         : "''";
     final regionExpr = colNames.contains('region') ? 'region' : "''";
-    final rows = await database.customSelect('''
+    final rows = await db.customSelect('''
       SELECT
         id,
         name_ko,
@@ -417,7 +435,8 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     return (byId, byKo);
   }
 
-  Future<bool> _hasAnyStationTimetableForDate({
+  Future<bool> _hasAnyStationTimetableForDate(
+    CatalogDatabase db, {
     required String stationId,
     required String lineId,
     required StationTimetableDayType dayType,
@@ -426,11 +445,11 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     final dayKey = _dayKeyFor(dayType);
     final seoulRef = journeySeoulWallTime(referenceDate);
     final dateKey = _formatDateKey(seoulRef);
-    final feedEndDate = await database.transitFeedEndDate();
+    final feedEndDate = await db.transitFeedEndDate();
     if (feedEndDate != null && dateKey.compareTo(feedEndDate) > 0) {
       return false;
     }
-    final row = await database
+    final row = await db
         .customSelect(
           '''
       SELECT EXISTS(
@@ -469,16 +488,19 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     required String lineId,
     required DateTime date,
     int? minDepartureSeconds,
-  }) async {
-    final dayType = await _resolveDayTypeForDate(date);
-    return _loadStationTimetableExact(
-      stationId: stationId,
-      lineId: lineId,
-      dayType: dayType,
-      referenceDate: date,
-      minDepartureSeconds: minDepartureSeconds,
-      resolvedDateDayType: dayType,
-    );
+  }) {
+    return _withCatalogDatabase((db) async {
+      final dayType = await _resolveDayTypeForDate(db, date);
+      return _loadStationTimetableExact(
+        db,
+        stationId: stationId,
+        lineId: lineId,
+        dayType: dayType,
+        referenceDate: date,
+        minDepartureSeconds: minDepartureSeconds,
+        resolvedDateDayType: dayType,
+      );
+    });
   }
 
   @override
@@ -487,110 +509,118 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     required String lineId,
     required DateTime asOf,
     int horizonDays = 1,
-  }) async {
+  }) {
     if (horizonDays < 1 || horizonDays > _maxHorizonDays) {
-      throw const StationTimetableUnavailable(
-        'Invalid next-departures horizon.',
+      return Future.error(
+        const StationTimetableUnavailable('Invalid next-departures horizon.'),
       );
     }
-    final serviceDate = journeyCurrentServiceDay(asOf);
-    final wall = journeySeoulWallTime(asOf);
-    final nowSeconds = wall.hour * 3600 + wall.minute * 60 + wall.second;
-    final effectiveSeconds = wall.hour < 3 ? nowSeconds + 86400 : nowSeconds;
+    return _withCatalogDatabase((db) async {
+      final serviceDate = journeyCurrentServiceDay(asOf);
+      final wall = journeySeoulWallTime(asOf);
+      final nowSeconds = wall.hour * 3600 + wall.minute * 60 + wall.second;
+      final effectiveSeconds = wall.hour < 3 ? nowSeconds + 86400 : nowSeconds;
 
-    StationTimetableDayType? firstCoveredDayType;
-    late StationTimetableUnavailable lastUnavailable;
+      StationTimetableDayType? firstCoveredDayType;
+      late StationTimetableUnavailable lastUnavailable;
 
-    for (var dayOffset = 0; dayOffset < horizonDays; dayOffset++) {
-      final targetDate = DateTime.utc(
-        serviceDate.year,
-        serviceDate.month,
-        serviceDate.day + dayOffset,
-      );
-      final minSeconds = dayOffset == 0 ? effectiveSeconds : 0;
-      final dayType = await _resolveDayTypeForDate(targetDate);
-      try {
-        if (minSeconds > 0) {
-          // 1단계: minDepartureSeconds를 SQL에 푸시다운해 지나간 열차(수백 건)를 DB 단계에서 걸러낸다.
-          try {
-            final fastTimetable = await _loadStationTimetableExact(
-              stationId: stationId,
-              lineId: lineId,
-              dayType: dayType,
-              referenceDate: targetDate,
-              minDepartureSeconds: minSeconds,
-              resolvedDateDayType: dayType,
-            );
-            firstCoveredDayType ??= fastTimetable.dayType;
-            if (fastTimetable.directions.isNotEmpty) {
-              return fastTimetable;
-            }
-          } on StationTimetableUnavailable {
-            // fast 쿼리가 0건이면 전체 시간표를 다시 적재하지 않고 EXISTS로 당일 시간표 보유 여부만 확인한다.
-            final hasAnyTimetable = await _hasAnyStationTimetableForDate(
-              stationId: stationId,
-              lineId: lineId,
-              dayType: dayType,
-              referenceDate: targetDate,
-            );
-            if (hasAnyTimetable) {
-              firstCoveredDayType ??= dayType;
-              continue;
-            }
-            rethrow;
-          }
-        }
-
-        final timetable = await _loadStationTimetableExact(
-          stationId: stationId,
-          lineId: lineId,
-          dayType: dayType,
-          referenceDate: targetDate,
-          resolvedDateDayType: dayType,
+      for (var dayOffset = 0; dayOffset < horizonDays; dayOffset++) {
+        final targetDate = DateTime.utc(
+          serviceDate.year,
+          serviceDate.month,
+          serviceDate.day + dayOffset,
         );
-        firstCoveredDayType ??= timetable.dayType;
-        final filteredDirections = <StationTimetableDirection>[];
-        for (final dir in timetable.directions) {
-          final upcoming = dir.departures
-              .where((d) => d.seconds >= minSeconds)
-              .toList(growable: false);
-          if (upcoming.isNotEmpty) {
-            filteredDirections.add(
-              StationTimetableDirection(name: dir.name, departures: upcoming),
-            );
+        final minSeconds = dayOffset == 0 ? effectiveSeconds : 0;
+        final dayType = await _resolveDayTypeForDate(db, targetDate);
+        try {
+          if (minSeconds > 0) {
+            // 1단계: minDepartureSeconds를 SQL에 푸시다운해 지나간 열차(수백 건)를 DB 단계에서 걸러낸다.
+            try {
+              final fastTimetable = await _loadStationTimetableExact(
+                db,
+                stationId: stationId,
+                lineId: lineId,
+                dayType: dayType,
+                referenceDate: targetDate,
+                minDepartureSeconds: minSeconds,
+                resolvedDateDayType: dayType,
+              );
+              firstCoveredDayType ??= fastTimetable.dayType;
+              if (fastTimetable.directions.isNotEmpty) {
+                return fastTimetable;
+              }
+            } on StationTimetableUnavailable {
+              // fast 쿼리가 0건이면 전체 시간표를 다시 적재하지 않고 EXISTS로 당일 시간표 보유 여부만 확인한다.
+              final hasAnyTimetable = await _hasAnyStationTimetableForDate(
+                db,
+                stationId: stationId,
+                lineId: lineId,
+                dayType: dayType,
+                referenceDate: targetDate,
+              );
+              if (hasAnyTimetable) {
+                firstCoveredDayType ??= dayType;
+                continue;
+              }
+              rethrow;
+            }
           }
-        }
-        if (filteredDirections.isNotEmpty) {
-          return StationTimetable(
+
+          final timetable = await _loadStationTimetableExact(
+            db,
             stationId: stationId,
             lineId: lineId,
-            dayType: timetable.dayType,
-            directions: List.unmodifiable(filteredDirections),
-            isOfflineFallback: true,
+            dayType: dayType,
+            referenceDate: targetDate,
+            resolvedDateDayType: dayType,
           );
+          firstCoveredDayType ??= timetable.dayType;
+          final filteredDirections = <StationTimetableDirection>[];
+          for (final dir in timetable.directions) {
+            final upcoming = dir.departures
+                .where((d) => d.seconds >= minSeconds)
+                .toList(growable: false);
+            if (upcoming.isNotEmpty) {
+              filteredDirections.add(
+                StationTimetableDirection(name: dir.name, departures: upcoming),
+              );
+            }
+          }
+          if (filteredDirections.isNotEmpty) {
+            return StationTimetable(
+              stationId: stationId,
+              lineId: lineId,
+              dayType: timetable.dayType,
+              directions: List.unmodifiable(filteredDirections),
+              isOfflineFallback: true,
+            );
+          }
+        } on StationTimetableUnavailable catch (error) {
+          lastUnavailable = error;
+          if (dayOffset == 0 && horizonDays == 1) {
+            rethrow;
+          }
+          continue;
         }
-      } on StationTimetableUnavailable catch (error) {
-        lastUnavailable = error;
-        if (dayOffset == 0 && horizonDays == 1) {
-          rethrow;
-        }
-        continue;
       }
-    }
 
-    if (firstCoveredDayType != null) {
-      return StationTimetable(
-        stationId: stationId,
-        lineId: lineId,
-        dayType: firstCoveredDayType,
-        directions: const [],
-        isOfflineFallback: true,
-      );
-    }
-    throw lastUnavailable;
+      if (firstCoveredDayType != null) {
+        return StationTimetable(
+          stationId: stationId,
+          lineId: lineId,
+          dayType: firstCoveredDayType,
+          directions: const [],
+          isOfflineFallback: true,
+        );
+      }
+      throw lastUnavailable;
+    });
   }
 
-  Future<StationTimetableDayType> _resolveDayTypeForDate(DateTime date) async {
+  Future<StationTimetableDayType> _resolveDayTypeForDate(
+    CatalogDatabase db,
+    DateTime date,
+  ) async {
     final seoulDate = journeySeoulWallTime(date);
     if (seoulDate.weekday == DateTime.sunday) {
       return StationTimetableDayType.sundayHoliday;
@@ -598,7 +628,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     final dateKey = _formatDateKey(seoulDate);
     final weekday = seoulDate.weekday;
 
-    final holidayOverrideRow = await database
+    final holidayOverrideRow = await db
         .customSelect(
           '''
       SELECT EXISTS(

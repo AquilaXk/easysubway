@@ -19,59 +19,71 @@ class DriftTransferGuideRepository implements TransferGuideRepository {
   CatalogDatabase get database => _databaseHandle?.database ?? _database!;
 
   @override
-  Future<List<String>> loadSteps(TransferGuideKey key) async {
-    if (!await _hasTable('transfer_guide_steps')) return const [];
-    final rows = await database
-        .customSelect(
-          '''
-          SELECT detail FROM transfer_guide_steps
-          WHERE station_id = ? AND from_line_id = ?
-            AND from_prev_station_id = ? AND to_line_id = ?
-            AND to_next_station_id = ?
-          ORDER BY step_order
-          ''',
-          variables: [
-            Variable<String>(key.stationId),
-            Variable<String>(key.fromLineId),
-            Variable<String>(key.fromPrevStationId),
-            Variable<String>(key.toLineId),
-            Variable<String>(key.toNextStationId),
-          ],
-        )
-        .get();
-    return List.unmodifiable([
-      for (final row in rows) row.read<String>('detail'),
-    ]);
+  Future<List<String>> loadSteps(TransferGuideKey key) {
+    return withCatalogDatabase(
+      handle: _databaseHandle,
+      database: _database,
+      action: (db) async {
+        if (!await _hasTable(db, 'transfer_guide_steps')) return const [];
+        final rows = await db
+            .customSelect(
+              '''
+              SELECT detail FROM transfer_guide_steps
+              WHERE station_id = ? AND from_line_id = ?
+                AND from_prev_station_id = ? AND to_line_id = ?
+                AND to_next_station_id = ?
+              ORDER BY step_order
+              ''',
+              variables: [
+                Variable<String>(key.stationId),
+                Variable<String>(key.fromLineId),
+                Variable<String>(key.fromPrevStationId),
+                Variable<String>(key.toLineId),
+                Variable<String>(key.toNextStationId),
+              ],
+            )
+            .get();
+        return List.unmodifiable([
+          for (final row in rows) row.read<String>('detail'),
+        ]);
+      },
+    );
   }
 
   @override
-  Future<List<TransferGuideSource>> loadSources() async {
-    if (!await _hasTable('transfer_guide_sources')) return const [];
-    final rows = await database.customSelect('''
-          SELECT source_snapshot_id, dataset_label, attribution
-          FROM transfer_guide_sources
-          ORDER BY source_snapshot_id
-          ''').get();
-    return List.unmodifiable([
-      for (final row in rows)
-        TransferGuideSource(
-          sourceSnapshotId: row.read<String>('source_snapshot_id'),
-          datasetLabel: row.read<String>('dataset_label'),
-          attribution: row.read<String>('attribution'),
-        ),
-    ]);
+  Future<List<TransferGuideSource>> loadSources() {
+    return withCatalogDatabase(
+      handle: _databaseHandle,
+      database: _database,
+      action: (db) async {
+        if (!await _hasTable(db, 'transfer_guide_sources')) return const [];
+        final rows = await db.customSelect('''
+              SELECT source_snapshot_id, dataset_label, attribution
+              FROM transfer_guide_sources
+              ORDER BY source_snapshot_id
+              ''').get();
+        return List.unmodifiable([
+          for (final row in rows)
+            TransferGuideSource(
+              sourceSnapshotId: row.read<String>('source_snapshot_id'),
+              datasetLabel: row.read<String>('dataset_label'),
+              attribution: row.read<String>('attribution'),
+            ),
+        ]);
+      },
+    );
   }
 
   static final Expando<Map<String, bool>> _tableCacheByDb =
       Expando<Map<String, bool>>('DriftTransferGuideRepository.tableCache');
 
-  Future<bool> _hasTable(String name) async {
-    final cache = _tableCacheByDb[database] ??= <String, bool>{};
+  Future<bool> _hasTable(CatalogDatabase db, String name) async {
+    final cache = _tableCacheByDb[db] ??= <String, bool>{};
     final cached = cache[name];
     if (cached != null) {
       return cached;
     }
-    final row = await database
+    final row = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
           variables: [Variable<String>(name)],

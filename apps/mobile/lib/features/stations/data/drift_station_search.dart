@@ -16,11 +16,12 @@ extension _DriftStationSearch on DriftStationRepository {
       if (normalizedQuery.isEmpty) {
         return const [];
       }
+      final cacheGeneration = _cacheGeneration;
       final stations = await _listStationSummaries();
       if (stations.isEmpty) {
         return const [];
       }
-      final prepared = await _ensureSearchIndex(stations);
+      final prepared = await _ensureSearchIndex(stations, cacheGeneration);
       final filters = _resolveSearchFilterBitsets(
         prepared,
         region: region,
@@ -394,28 +395,30 @@ extension _DriftStationSearch on DriftStationRepository {
     });
   }
 
-  Future<List<SubwayLineOption>> _listLines() async {
-    final rows = await database.customSelect('''
-          SELECT id, name_ko, name_en, name_ja, name_zh_hans, color
-          FROM lines
-          ORDER BY name_ko
-          ''').get();
+  Future<List<SubwayLineOption>> _listLines() {
+    return _withCatalogDatabase((db) async {
+      final rows = await db.customSelect('''
+            SELECT id, name_ko, name_en, name_ja, name_zh_hans, color
+            FROM lines
+            ORDER BY name_ko
+            ''').get();
 
-    return rows
-        .map(
-          (row) => SubwayLineOption(
-            id: row.read<String>('id'),
-            name: row.read<String>('name_ko'),
-            nameEn: row.read<String?>('name_en') ?? '',
-            nameJa: row.read<String?>('name_ja') ?? '',
-            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
-            color: row.read<String>('color'),
-            region: _lineRegion(row.read<String>('name_ko')),
-            lineCode: _lineCode(row.read<String>('name_ko')),
-            active: true,
-          ),
-        )
-        .toList(growable: false);
+      return rows
+          .map(
+            (row) => SubwayLineOption(
+              id: row.read<String>('id'),
+              name: row.read<String>('name_ko'),
+              nameEn: row.read<String?>('name_en') ?? '',
+              nameJa: row.read<String?>('name_ja') ?? '',
+              nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+              color: row.read<String>('color'),
+              region: _lineRegion(row.read<String>('name_ko')),
+              lineCode: _lineCode(row.read<String>('name_ko')),
+              active: true,
+            ),
+          )
+          .toList(growable: false);
+    });
   }
 
   Future<List<StationSearchResult>> _searchNearbyStations(

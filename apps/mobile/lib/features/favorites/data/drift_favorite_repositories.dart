@@ -53,8 +53,20 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     final storedIds = <String>{
       for (final row in favoriteRows) row.read<String>('station_id'),
     }.toList(growable: false);
-    final canonicalByStoredId = await catalogDatabase.findCanonicalStationIdMap(
-      storedIds,
+    final (
+      :canonicalByStoredId,
+      :stationMetadataById,
+    ) = await withCatalogDatabase(
+      handle: _catalogDatabaseHandle,
+      database: _catalogDatabase,
+      action: (db) async {
+        final canonical = await db.findCanonicalStationIdMap(storedIds);
+        final ids = <String>{
+          for (final id in canonical.values) ?id,
+        }.toList(growable: false);
+        final meta = await _loadFavoriteStationMetadataBatch(db, ids);
+        return (canonicalByStoredId: canonical, stationMetadataById: meta);
+      },
     );
 
     // 호선 단위 행이 있는 역은 레거시(line_id='') 행을 건너뛰어 중복 노출을 막는다.
@@ -99,13 +111,6 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     if (pendingMigrations.isNotEmpty) {
       await _migrateFavoriteStationIdsBatch(pendingMigrations);
     }
-
-    final uniqueStationIds = <String>{
-      for (final resolved in resolvedRows) resolved.stationId,
-    }.toList(growable: false);
-    final stationMetadataById = await _loadFavoriteStationMetadataBatch(
-      uniqueStationIds,
-    );
 
     final favorites = <FavoriteStation>[];
     final seenKeys = <String>{};
@@ -156,11 +161,12 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
   }
 
   Future<Map<String, _BatchStationMetadata>> _loadFavoriteStationMetadataBatch(
+    CatalogDatabase db,
     List<String> stationIds,
   ) async {
     final metadataById = <String, _BatchStationMetadata>{};
     for (final chunk in _chunkValues(stationIds)) {
-      final stationRows = await catalogDatabase
+      final stationRows = await db
           .customSelect(
             '''
             SELECT
@@ -180,11 +186,7 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
             ORDER BY sl.line_sequence
             ''',
             variables: [for (final id in chunk) Variable.withString(id)],
-            readsFrom: {
-              catalogDatabase.stations,
-              catalogDatabase.stationLines,
-              catalogDatabase.lines,
-            },
+            readsFrom: {db.stations, db.stationLines, db.lines},
           )
           .get();
       for (final row in stationRows) {
@@ -231,17 +233,18 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
   }) async {
     final trimmedStationId = stationId.trim();
     final normalizedLineId = (lineId ?? '').trim();
-    final canonicalStationId = await catalogDatabase.findCanonicalStationId(
-      trimmedStationId,
+    final (:canonicalStationId, :metadata) = await withCatalogDatabase(
+      handle: _catalogDatabaseHandle,
+      database: _catalogDatabase,
+      action: (db) async {
+        final canonical = await db.findCanonicalStationId(trimmedStationId);
+        if (canonical == null)
+          return (canonicalStationId: null, metadata: null);
+        final byId = await _loadFavoriteStationMetadataBatch(db, [canonical]);
+        return (canonicalStationId: canonical, metadata: byId[canonical]);
+      },
     );
-    if (canonicalStationId == null) {
-      throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
-    }
-    final metadataById = await _loadFavoriteStationMetadataBatch([
-      canonicalStationId,
-    ]);
-    final metadata = metadataById[canonicalStationId];
-    if (metadata == null) {
+    if (canonicalStationId == null || metadata == null) {
       throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
     }
     final matchingLines = normalizedLineId.isEmpty
@@ -285,8 +288,10 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
   Future<void> removeFavoriteStation(String stationId, {String? lineId}) async {
     final trimmedStationId = stationId.trim();
     final normalizedLineId = (lineId ?? '').trim();
-    final canonicalStationId = await catalogDatabase.findCanonicalStationId(
-      trimmedStationId,
+    final canonicalStationId = await withCatalogDatabase(
+      handle: _catalogDatabaseHandle,
+      database: _catalogDatabase,
+      action: (db) => db.findCanonicalStationId(trimmedStationId),
     );
     final resolvedStationId = canonicalStationId ?? trimmedStationId;
     if (normalizedLineId.isEmpty) {
@@ -384,20 +389,21 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     });
   }
 
-  Future<List<String>> _lineIdsForStation(String stationId) async {
-    final rows = await catalogDatabase
-        .customSelect(
-          '''
-          SELECT line_id
-          FROM station_lines
-          WHERE station_id = ?
-          ORDER BY line_sequence
-          ''',
-          variables: [Variable.withString(stationId)],
-          readsFrom: {catalogDatabase.stationLines},
-        )
-        .get();
-    return [for (final row in rows) row.read<String>('line_id')];
+  Future<List<String>> _lineIdsForStation(String stationId) {
+    return withCatalogDatabase(
+      handle: _catalogDatabaseHandle,
+      database: _catalogDatabase,
+      action: (db) async {
+        final rows = await db
+            .customSelect(
+              'SELECT line_id FROM station_lines WHERE station_id = ? ORDER BY line_sequence',
+              variables: [Variable.withString(stationId)],
+              readsFrom: {db.stationLines},
+            )
+            .get();
+        return [for (final row in rows) row.read<String>('line_id')];
+      },
+    );
   }
 }
 
@@ -420,11 +426,8 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
   Future<List<FavoriteFacility>> listFavoriteFacilities() async {
     final favoriteRows = await userDatabase
         .customSelect(
-          '''
-          SELECT facility_id, station_id, CAST(added_at AS INTEGER) AS added_at_value
-          FROM favorite_facilities
-          ORDER BY added_at DESC
-          ''',
+          'SELECT facility_id, station_id, CAST(added_at AS INTEGER) AS added_at_value '
+          'FROM favorite_facilities ORDER BY added_at DESC',
           readsFrom: {userDatabase.favoriteFacilities},
         )
         .get();
@@ -494,84 +497,78 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
       Map<String, ({String? level, int? checkedAt})> qualityByFacilityId,
     })
   >
-  _loadFacilitiesWithQuality(List<String> facilityIds) async {
-    final rowsByFacilityId = <String, QueryRow>{};
-    final qualityByFacilityId = <String, ({String? level, int? checkedAt})>{};
-    for (final chunk in _chunkValues(facilityIds)) {
-      final variables = [for (final id in chunk) Variable.withString(id)];
-      final facilityRows = await catalogDatabase
-          .customSelect(
-            '''
-            SELECT
-              f.id,
-              f.station_id,
-              f.exit_id,
-              f.type,
-              f.name,
-              f.floor_from,
-              f.floor_to,
-              f.description,
-              f.status,
-              s.name_ko AS station_name_ko,
-              s.name_en AS station_name_en,
-              s.name_ja AS station_name_ja,
-              s.name_zh_hans AS station_name_zh_hans,
-              s.name_zh_hant AS station_name_zh_hant,
-              s.data_source_type,
-              CAST(s.last_verified_at AS INTEGER) AS last_verified_at_value
-            FROM facilities f
-            JOIN stations s ON s.id = f.station_id
-            WHERE f.id IN (${_sqlPlaceholders(chunk.length)})
-              AND f.installation_status <> 'NOT_INSTALLED'
-            ''',
-            variables: variables,
-            readsFrom: {catalogDatabase.facilities, catalogDatabase.stations},
-          )
-          .get();
-      if (facilityRows.isEmpty) {
-        continue;
-      }
-      final matchedIds = <String>[];
-      for (final row in facilityRows) {
-        final id = row.read<String>('id');
-        rowsByFacilityId[id] = row;
-        matchedIds.add(id);
-      }
+  _loadFacilitiesWithQuality(List<String> facilityIds) {
+    return withCatalogDatabase(
+      handle: _catalogDatabaseHandle,
+      database: _catalogDatabase,
+      action: (db) async {
+        final rowsByFacilityId = <String, QueryRow>{};
+        final qualityByFacilityId =
+            <String, ({String? level, int? checkedAt})>{};
+        for (final chunk in _chunkValues(facilityIds)) {
+          final variables = [for (final id in chunk) Variable.withString(id)];
+          final facilityRows = await db
+              .customSelect(
+                '''
+                SELECT
+                  f.id, f.station_id, f.exit_id, f.type, f.name, f.floor_from,
+                  f.floor_to, f.description, f.status,
+                  s.name_ko AS station_name_ko, s.name_en AS station_name_en,
+                  s.name_ja AS station_name_ja, s.name_zh_hans AS station_name_zh_hans,
+                  s.name_zh_hant AS station_name_zh_hant, s.data_source_type,
+                  CAST(s.last_verified_at AS INTEGER) AS last_verified_at_value
+                FROM facilities f
+                JOIN stations s ON s.id = f.station_id
+                WHERE f.id IN (${_sqlPlaceholders(chunk.length)})
+                  AND f.installation_status <> 'NOT_INSTALLED'
+                ''',
+                variables: variables,
+                readsFrom: {db.facilities, db.stations},
+              )
+              .get();
+          if (facilityRows.isEmpty) continue;
+          final matchedIds = <String>[];
+          for (final row in facilityRows) {
+            final id = row.read<String>('id');
+            rowsByFacilityId[id] = row;
+            matchedIds.add(id);
+          }
 
-      final qualityRows = await catalogDatabase
-          .customSelect(
-            '''
-            WITH ranked_quality AS (
-              SELECT
-                q.target_id,
-                q.quality_level,
-                q.checked_at,
-                ROW_NUMBER() OVER (
-                  PARTITION BY q.target_id
-                  ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC
-                ) AS rn
-              FROM data_quality_records q
-              WHERE q.target_type IN ('FACILITY', 'facility')
-                AND q.target_id IN (${_sqlPlaceholders(matchedIds.length)})
-            )
-            SELECT target_id, quality_level, checked_at
-            FROM ranked_quality
-            WHERE rn = 1
-            ''',
-            variables: [for (final id in matchedIds) Variable.withString(id)],
-            readsFrom: {catalogDatabase.dataQualityRecords},
-          )
-          .get();
-      for (final row in qualityRows) {
-        qualityByFacilityId[row.read<String>('target_id')] = (
-          level: row.read<String?>('quality_level'),
-          checkedAt: row.read<int?>('checked_at'),
+          final qualityRows = await db
+              .customSelect(
+                '''
+                WITH ranked_quality AS (
+                  SELECT
+                    q.target_id, q.quality_level, q.checked_at,
+                    ROW_NUMBER() OVER (
+                      PARTITION BY q.target_id
+                      ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC
+                    ) AS rn
+                  FROM data_quality_records q
+                  WHERE q.target_type IN ('FACILITY', 'facility')
+                    AND q.target_id IN (${_sqlPlaceholders(matchedIds.length)})
+                )
+                SELECT target_id, quality_level, checked_at
+                FROM ranked_quality WHERE rn = 1
+                ''',
+                variables: [
+                  for (final id in matchedIds) Variable.withString(id),
+                ],
+                readsFrom: {db.dataQualityRecords},
+              )
+              .get();
+          for (final row in qualityRows) {
+            qualityByFacilityId[row.read<String>('target_id')] = (
+              level: row.read<String?>('quality_level'),
+              checkedAt: row.read<int?>('checked_at'),
+            );
+          }
+        }
+        return (
+          rowsByFacilityId: rowsByFacilityId,
+          qualityByFacilityId: qualityByFacilityId,
         );
-      }
-    }
-    return (
-      rowsByFacilityId: rowsByFacilityId,
-      qualityByFacilityId: qualityByFacilityId,
+      },
     );
   }
 
@@ -631,12 +628,9 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
   Future<List<FavoriteRoute>> listFavoriteRoutes() async {
     final rows = await userDatabase
         .customSelect(
-          '''
-          SELECT route_id, origin_station_id, destination_station_id,
-                 mobility_profile, CAST(added_at AS INTEGER) AS added_at_value
-          FROM favorite_routes
-          ORDER BY added_at DESC
-          ''',
+          'SELECT route_id, origin_station_id, destination_station_id, '
+          'mobility_profile, CAST(added_at AS INTEGER) AS added_at_value '
+          'FROM favorite_routes ORDER BY added_at DESC',
           readsFrom: {userDatabase.favoriteRoutes},
         )
         .get();
@@ -833,42 +827,47 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
 
   Future<Map<String, StationNameRecord>> _stationNamesBatch(
     List<String> stationIds,
-  ) async {
-    // 데이터팩 교체로 흡수된 역 ID는 원본 ID를 유지한 채 유일 별칭으로만 표시 역명을 보강한다.
-    final canonicalById = await catalogDatabase.findCanonicalStationIdMap(
-      stationIds,
-    );
-    final targetIds = <String>{
-      for (final id in canonicalById.values) ?id,
-    }.toList(growable: false);
-    final namesByCanonicalId = <String, StationNameRecord>{};
-    for (final chunk in _chunkValues(targetIds)) {
-      final rows = await catalogDatabase
-          .customSelect(
-            'SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant '
-            'FROM stations WHERE id IN (${_sqlPlaceholders(chunk.length)})',
-            variables: [for (final id in chunk) Variable.withString(id)],
-            readsFrom: {catalogDatabase.stations},
-          )
-          .get();
-      for (final row in rows) {
-        final nameKo = row.read<String?>('name_ko')?.trim() ?? '';
-        if (nameKo.isNotEmpty) {
-          namesByCanonicalId[row.read<String>('id')] = StationNameRecord(
-            nameKo: nameKo,
-            nameEn: row.read<String?>('name_en') ?? '',
-            nameJa: row.read<String?>('name_ja') ?? '',
-            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
-            nameZhHant: row.read<String?>('name_zh_hant') ?? '',
-          );
+  ) {
+    return withCatalogDatabase(
+      handle: _catalogDatabaseHandle,
+      database: _catalogDatabase,
+      action: (db) async {
+        // 데이터팩 교체로 흡수된 역 ID는 원본 ID를 유지한 채 유일 별칭으로만 표시 역명을 보강한다.
+        final canonicalById = await db.findCanonicalStationIdMap(stationIds);
+        final targetIds = <String>{
+          for (final id in canonicalById.values) ?id,
+        }.toList(growable: false);
+        final namesByCanonicalId = <String, StationNameRecord>{};
+        for (final chunk in _chunkValues(targetIds)) {
+          final rows = await db
+              .customSelect(
+                'SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant '
+                'FROM stations WHERE id IN (${_sqlPlaceholders(chunk.length)})',
+                variables: [for (final id in chunk) Variable.withString(id)],
+                readsFrom: {db.stations},
+              )
+              .get();
+          for (final row in rows) {
+            final nameKo = row.read<String?>('name_ko')?.trim() ?? '';
+            if (nameKo.isNotEmpty) {
+              namesByCanonicalId[row.read<String>('id')] = StationNameRecord(
+                nameKo: nameKo,
+                nameEn: row.read<String?>('name_en') ?? '',
+                nameJa: row.read<String?>('name_ja') ?? '',
+                nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+                nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+              );
+            }
+          }
         }
-      }
-    }
-    return {
-      for (final entry in canonicalById.entries)
-        if (entry.value != null && namesByCanonicalId.containsKey(entry.value))
-          entry.key: namesByCanonicalId[entry.value]!,
-    };
+        return {
+          for (final entry in canonicalById.entries)
+            if (entry.value != null &&
+                namesByCanonicalId.containsKey(entry.value))
+              entry.key: namesByCanonicalId[entry.value]!,
+        };
+      },
+    );
   }
 }
 

@@ -153,3 +153,16 @@ class _CatalogDatabaseSlot {
     }
   }
 }
+
+/// Executes [action] with a generation-pinned [CatalogDatabase] lease when
+/// [handle] is present, or directly against [database] for static callers.
+Future<T> withCatalogDatabase<T>({
+  required CatalogDatabaseHandle? handle,
+  required CatalogDatabase? database,
+  required Future<T> Function(CatalogDatabase db) action,
+}) {
+  if (handle != null) {
+    return handle.withDatabase(action);
+  }
+  return action(database!);
+}

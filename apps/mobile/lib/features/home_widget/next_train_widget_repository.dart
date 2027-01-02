@@ -116,27 +116,34 @@ class NextTrainWidgetRepository {
         .customSelect('SELECT station_id FROM favorite_stations')
         .get();
     if (favorites.isEmpty) return const [];
-    final stationIds = await catalogDatabase.findCanonicalStationIds(
-      favorites.map((favorite) => favorite.read<String>('station_id')),
+    final rows = await withCatalogDatabase(
+      handle: _catalogDatabaseHandle,
+      database: _catalogDatabase,
+      action: (db) async {
+        final stationIds = await db.findCanonicalStationIds(
+          favorites.map((favorite) => favorite.read<String>('station_id')),
+        );
+        if (stationIds.isEmpty) return const <QueryRow>[];
+        final placeholders = List.filled(stationIds.length, '?').join(',');
+        return db.customSelect('''
+          SELECT DISTINCT
+            s.id AS station_id,
+            sl.line_id,
+            s.name_ko AS station_name,
+            s.name_en AS station_name_en,
+            s.name_ja AS station_name_ja,
+            s.name_zh_hans AS station_name_zh_hans,
+            s.name_zh_hant AS station_name_zh_hant,
+            l.name_ko AS line_name,
+            l.name_en AS line_name_en,
+            l.name_ja AS line_name_ja,
+            l.name_zh_hans AS line_name_zh_hans
+          FROM stations s JOIN station_lines sl ON sl.station_id = s.id JOIN lines l ON l.id = sl.line_id
+          WHERE s.id IN ($placeholders) ORDER BY s.name_ko, l.name_ko
+        ''', variables: stationIds.map(Variable.withString).toList()).get();
+      },
     );
-    if (stationIds.isEmpty) return const [];
-    final placeholders = List.filled(stationIds.length, '?').join(',');
-    final rows = await catalogDatabase.customSelect('''
-      SELECT DISTINCT
-        s.id AS station_id,
-        sl.line_id,
-        s.name_ko AS station_name,
-        s.name_en AS station_name_en,
-        s.name_ja AS station_name_ja,
-        s.name_zh_hans AS station_name_zh_hans,
-        s.name_zh_hant AS station_name_zh_hant,
-        l.name_ko AS line_name,
-        l.name_en AS line_name_en,
-        l.name_ja AS line_name_ja,
-        l.name_zh_hans AS line_name_zh_hans
-      FROM stations s JOIN station_lines sl ON sl.station_id = s.id JOIN lines l ON l.id = sl.line_id
-      WHERE s.id IN ($placeholders) ORDER BY s.name_ko, l.name_ko
-    ''', variables: stationIds.map(Variable.withString).toList()).get();
+    if (rows.isEmpty) return const [];
     return List.unmodifiable(
       rows.map(
         (row) => WidgetStationSelection(
@@ -163,40 +170,52 @@ class NextTrainWidgetRepository {
   }) async {
     final labels = l10n ?? _koNextTrainWidgetL10n;
     try {
-      final canonicalStationId = await catalogDatabase.findCanonicalStationId(
-        selection.stationId,
+      final resolved = await withCatalogDatabase(
+        handle: _catalogDatabaseHandle,
+        database: _catalogDatabase,
+        action: (db) async {
+          final canonicalStationId = await db.findCanonicalStationId(
+            selection.stationId,
+          );
+          if (canonicalStationId == null) {
+            return null;
+          }
+          final stationLineRow = await db
+              .customSelect(
+                '''
+                SELECT
+                  s.name_ko AS station_name,
+                  s.name_en AS station_name_en,
+                  s.name_ja AS station_name_ja,
+                  s.name_zh_hans AS station_name_zh_hans,
+                  s.name_zh_hant AS station_name_zh_hant,
+                  l.name_ko AS line_name,
+                  l.name_en AS line_name_en,
+                  l.name_ja AS line_name_ja,
+                  l.name_zh_hans AS line_name_zh_hans
+                FROM station_lines sl
+                JOIN stations s ON s.id = sl.station_id
+                JOIN lines l ON l.id = sl.line_id
+                WHERE sl.station_id = ? AND sl.line_id = ?
+                LIMIT 1
+                ''',
+                variables: [
+                  Variable.withString(canonicalStationId),
+                  Variable.withString(selection.lineId),
+                ],
+              )
+              .getSingleOrNull();
+          if (stationLineRow == null) {
+            return null;
+          }
+          return (canonicalStationId: canonicalStationId, row: stationLineRow);
+        },
       );
-      if (canonicalStationId == null) {
+      if (resolved == null) {
         return NextTrainWidgetData.unavailable(selection, now, labels);
       }
-      final stationLineRow = await catalogDatabase
-          .customSelect(
-            '''
-            SELECT
-              s.name_ko AS station_name,
-              s.name_en AS station_name_en,
-              s.name_ja AS station_name_ja,
-              s.name_zh_hans AS station_name_zh_hans,
-              s.name_zh_hant AS station_name_zh_hant,
-              l.name_ko AS line_name,
-              l.name_en AS line_name_en,
-              l.name_ja AS line_name_ja,
-              l.name_zh_hans AS line_name_zh_hans
-            FROM station_lines sl
-            JOIN stations s ON s.id = sl.station_id
-            JOIN lines l ON l.id = sl.line_id
-            WHERE sl.station_id = ? AND sl.line_id = ?
-            LIMIT 1
-            ''',
-            variables: [
-              Variable.withString(canonicalStationId),
-              Variable.withString(selection.lineId),
-            ],
-          )
-          .getSingleOrNull();
-      if (stationLineRow == null) {
-        return NextTrainWidgetData.unavailable(selection, now, labels);
-      }
+      final canonicalStationId = resolved.canonicalStationId;
+      final stationLineRow = resolved.row;
       final catalogSelection = WidgetStationSelection(
         stationId: canonicalStationId,
         lineId: selection.lineId,
