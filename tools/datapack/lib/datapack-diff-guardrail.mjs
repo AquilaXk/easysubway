@@ -60,15 +60,9 @@ export const CATALOG_GUARDRAIL_TABLES = Object.freeze([
   "station_pathway_edges",
 ]);
 
-// 실측 제약: 전국 경로·역·시설 조회의 최소 필수 비어 있지 않은 테이블 7종.
+// 실측 제약: 전국 경로·역·환승·출구·시설·동선 조회의 필수 비어 있지 않은 실테이블 11종 전체.
 export const REQUIRED_NON_EMPTY_TABLES = Object.freeze([
-  "stations",
-  "lines",
-  "station_lines",
-  "network_edges",
-  "transit_trips",
-  "transit_stop_times",
-  "facilities",
+  ...CATALOG_GUARDRAIL_TABLES,
 ]);
 
 const SQLITE_MAGIC_HEADER = Buffer.from("SQLite format 3\0", "utf8");
@@ -468,7 +462,7 @@ function collectTableDiffViolations(baselineProfile, candidateProfile, policy) {
         violations.push({
           ruleId: "REQUIRED_TABLE_EMPTIED",
           target: tableName,
-          waivable: true,
+          waivable: false,
           baselineValue: baselineRowCount,
           candidateValue: 0,
           observedRatio: 1,
@@ -764,7 +758,13 @@ function verifyBaselineManifestSignature(
     );
   }
   const canonical = canonicalJson(withoutSignature(previousManifest));
-  const expectRsa = hasProductionPack || (requireBaselineSignature && previousManifest.channel === "production");
+  if (requireBaselineSignature && previousManifest.channel !== "production") {
+    fail(
+      "DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE",
+      `baseline manifest channel must be production when baseline signature is required (got ${String(previousManifest.channel ?? "<missing>")})`,
+    );
+  }
+  const expectRsa = hasProductionPack || requireBaselineSignature;
   if (expectRsa) {
     if (signature.algorithm !== "rsa-sha256-manifest-v2") {
       fail(
