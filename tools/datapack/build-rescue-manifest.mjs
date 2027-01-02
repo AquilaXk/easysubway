@@ -6,8 +6,11 @@ import { fileURLToPath } from "node:url";
 import {
   canonicalJson,
   requiredSha256,
+  requiredString,
   signingKeyId,
+  signingPublicKeyForKeyId,
   validateManifest,
+  verifyRsaSha256Signature,
 } from "./lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { rsaSha256Signature, signingPrivateKey } from "./lib/manifest-signing.mjs";
@@ -74,6 +77,9 @@ export function buildRescueManifest(input) {
   const activeKeyId = input.signingKeyId !== undefined
     ? matched(input.signingKeyId, "signingKeyId", KEY_ID_PATTERN)
     : (hasProductionPack ? signingKeyId() : current.keyId);
+  const rescuePacks = hasProductionPack && activeKeyId !== knownGood.keyId
+    ? resignProductionPacksForRotatedKey(knownGood.packs, input.privateKey, activeKeyId)
+    : knownGood.packs;
 
   const releaseSequence = Math.max(current.releaseSequence, failedSequence, ...catalogSequences) + 1;
   if (!Number.isSafeInteger(releaseSequence)) throw new Error("rescue releaseSequence exceeds the safe integer range");
@@ -99,7 +105,7 @@ export function buildRescueManifest(input) {
     ttlSeconds: knownGood.ttlSeconds,
     ...(knownGood.activePack === undefined ? {} : { activePack: knownGood.activePack }),
     ...(knownGood.emergencyOverride === undefined ? {} : { emergencyOverride: knownGood.emergencyOverride }),
-    packs: knownGood.packs,
+    packs: rescuePacks,
     rollbackProvenance,
   };
   const manifest = {
@@ -192,6 +198,50 @@ function identity(manifest, bytes) {
     releaseSequence: manifest.releaseSequence,
     manifestSha256: sha256(bytes),
   };
+}
+
+function resignProductionPacksForRotatedKey(packs, privateKey, activeKeyId) {
+  const activePublicKey = signingPublicKeyForKeyId(activeKeyId);
+  if (!activePublicKey) {
+    throw new Error(`active signing keyId is unknown: ${activeKeyId}`);
+  }
+  return packs.map((pack) => {
+    if (pack.artifactKind !== "production") {
+      return pack;
+    }
+    const fixturePayload = `${pack.id}:${pack.version}:${pack.sha256}:${pack.sqliteSha256}:${pack.sizeBytes}`;
+    const canonicalUrl = new URL(pack.url).toString();
+    const packPayload = `${fixturePayload}:${canonicalUrl}`;
+    const packSigValue = rsaSha256Signature(privateKey, packPayload);
+    if (!verifyRsaSha256Signature(activePublicKey, packPayload, packSigValue)) {
+      throw new Error(`resigned pack signature failed verification for active keyId ${activeKeyId}`);
+    }
+    const canonicalRoutes = (pack.representativeRouteRegressions ?? []).map((route) => ({
+      id: requiredString(route.id, "representativeRouteRegressions.id"),
+      pattern: requiredString(route.pattern, "representativeRouteRegressions.pattern"),
+      fromNodeId: requiredString(route.fromNodeId, "representativeRouteRegressions.fromNodeId"),
+      toNodeId: requiredString(route.toNodeId, "representativeRouteRegressions.toNodeId"),
+      requiredEdgeIds: route.requiredEdgeIds.map((edgeId) =>
+        requiredString(edgeId, "representativeRouteRegressions.requiredEdgeIds"),
+      ),
+    }));
+    const routePayload = `${fixturePayload}:${JSON.stringify(canonicalRoutes)}:${canonicalUrl}`;
+    const routeSigValue = rsaSha256Signature(privateKey, routePayload);
+    if (!verifyRsaSha256Signature(activePublicKey, routePayload, routeSigValue)) {
+      throw new Error(`resigned route regression signature failed verification for active keyId ${activeKeyId}`);
+    }
+    return {
+      ...pack,
+      signature: {
+        algorithm: "rsa-sha256-pack-manifest-v2",
+        value: packSigValue,
+      },
+      representativeRouteRegressionSignature: {
+        algorithm: "rsa-sha256-route-regression-v1",
+        value: routeSigValue,
+      },
+    };
+  });
 }
 
 function requiredManifest(value, label) {

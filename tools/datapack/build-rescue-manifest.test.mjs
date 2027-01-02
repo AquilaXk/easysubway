@@ -3,7 +3,12 @@ import { createSign, generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 
 import { buildRescueManifest } from "./build-rescue-manifest.mjs";
-import { canonicalJson, validateManifest, withoutSignature } from "./lib/manifest-validation.mjs";
+import {
+  canonicalJson,
+  validateManifest,
+  verifyRsaSha256Signature,
+  withoutSignature,
+} from "./lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -245,6 +250,42 @@ test("키 회전 후에는 stale current.keyId 대신 활성 signingKeyId로 res
 
     assert.equal(result.manifest.keyId, "production-v2");
     assert.doesNotThrow(() => validateManifest(result.manifest, { releasesTarget: true }));
+
+    // 키 회전 후 pack·route regression 서명도 새 활성 키(production-v2)로 재서명돼
+    // 구 키가 없는 모바일 단말에서도 단독 검증할 수 있어야 한다.
+    const rescuedPack = result.manifest.packs[0];
+    const fixturePayload = `${rescuedPack.id}:${rescuedPack.version}:${rescuedPack.sha256}:${rescuedPack.sqliteSha256}:${rescuedPack.sizeBytes}`;
+    const canonicalUrl = new URL(rescuedPack.url).toString();
+    const packPayload = `${fixturePayload}:${canonicalUrl}`;
+    const routePayload = `${fixturePayload}:${JSON.stringify(rescuedPack.representativeRouteRegressions)}:${canonicalUrl}`;
+    assert.equal(verifyRsaSha256Signature(rotatedPublicPem, packPayload, rescuedPack.signature.value), true);
+    assert.equal(verifyRsaSha256Signature(publicKeyPem, packPayload, rescuedPack.signature.value), false);
+    assert.equal(
+      verifyRsaSha256Signature(rotatedPublicPem, routePayload, rescuedPack.representativeRouteRegressionSignature.value),
+      true,
+    );
+    assert.equal(
+      verifyRsaSha256Signature(publicKeyPem, routePayload, rescuedPack.representativeRouteRegressionSignature.value),
+      false,
+    );
+
+    // privateKey가 active signingKeyId의 공개키와 어긋나면 fail-closed 거부한다.
+    assert.throws(
+      () => buildRescueManifest({
+        currentManifest: current,
+        currentManifestBytes: bytes(current),
+        failedSequence: 115,
+        knownGoodManifest: knownGood,
+        knownGoodManifestBytes: bytes(knownGood),
+        catalogSequences: [114, 115],
+        approval: approved(current, knownGood),
+        publishedAt: "2026-07-15T01:00:00.000Z",
+        expiresAt: "2026-07-16T01:00:00.000Z",
+        now: new Date("2026-07-15T01:00:00.000Z"),
+        privateKey: privateKeyPem,
+      }),
+      /resigned pack signature failed verification for active keyId production-v2/,
+    );
 
     // 명시적 signingKeyId가 유효하지 않으면 fail-closed 거부한다.
     assert.throws(
