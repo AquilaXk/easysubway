@@ -1019,6 +1019,12 @@ test("rollback 모드는 trusted approval·원격 catalog inventory와 sanitized
   assert.ok(approvalStep, "trusted rollback approval 조회 스텝을 찾지 못함");
   assert.match(approvalStep, /rollback-approvals/);
   assert.match(approvalStep, /Authorization: Bearer/);
+  const relayStep = yml.match(/- name: Data Pack Release \/ Open home object storage relay[\s\S]*?\n\s+- name:/)?.[0];
+  assert.ok(relayStep, "home object storage relay 스텝을 찾지 못함");
+  assert.match(relayStep, /mode == 'rollback'/);
+  const remoteEnvStep = yml.match(/- name: Data Pack Release \/ Validate remote object storage publish env[\s\S]*?\n\s+- name:/)?.[0];
+  assert.ok(remoteEnvStep, "remote publish env 검증 스텝을 찾지 못함");
+  assert.match(remoteEnvStep, /mode \}\}" == "rollback" && -n "\$\{HOME_MINIO_RELAY_ENDPOINT:-\}"[\s\S]*?--require-home-minio/);
   const rollbackStep = yml.match(/- name: Data Pack Release \/ Publish monotonic rescue release[\s\S]*?\n\s+- name:/)?.[0];
   assert.ok(rollbackStep, "monotonic rescue publish 스텝을 찾지 못함");
   assert.match(rollbackStep, /--failed-sequence/);
@@ -1027,6 +1033,9 @@ test("rollback 모드는 trusted approval·원격 catalog inventory와 sanitized
   assert.match(rollbackStep, /--expires-at/);
   assert.match(rollbackStep, /--manifest-output/);
   assert.match(rollbackStep, /--evidence-output/);
+  assert.match(rollbackStep, /--execute/);
+  assert.match(rollbackStep, /--storage-mode home-minio/);
+  assert.match(rollbackStep, /--storage-mode oci-par --base-url "\$\{EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL\}"/);
   assert.doesNotMatch(rollbackStep, /--reason|--idempotency-key/);
   assert.doesNotMatch(rollbackStep, /--catalog-sequences/);
   assert.ok(yml.indexOf("Fetch rollback approval") < yml.indexOf("Publish monotonic rescue release"));

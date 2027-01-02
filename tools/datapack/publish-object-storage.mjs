@@ -10,10 +10,19 @@ import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { HOME_MINIO_BUCKET, isAllowedHomeMinioEndpoint } from "./lib/home-minio-endpoint.mjs";
 import { isContentAddressedPackKey, isMutablePackKey } from "./lib/manifest-validation.mjs";
+import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
 
 const emptySha256 = sha256(Buffer.alloc(0));
 const CURRENT_LIVE_CHAIN_OCI_PAR = /^https:\/\/objectstorage\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.oraclecloud\.com\/p\/[^\/?#\s]+\/n\/axvym6vk8g7i\/b\/easysubway-datapacks\/o\/?$/u;
 const HOME_SIGNED_STORAGE = Symbol("homeSignedStorage");
+// 안전 제약 상한: ListObjectsV2 비신뢰 XML 응답의 메모리·페이지·엔트리 상한(fail-closed).
+const MAX_LIST_OBJECTS_XML_BYTES = 16 * 1024 * 1024;
+const MAX_LIST_OBJECTS_PAGES = 1_000;
+const MAX_LIST_OBJECTS_PER_PAGE = 10_000;
+const MAX_LIST_OBJECTS_TOTAL = 100_000;
+// 안전 제약 상한: lib/object-storage-publish.mjs와 동일한 SigV4 HTTP 타임아웃·응답 크기 상한.
+const SIGNED_REQUEST_TIMEOUT_MS = 30_000;
+const SIGNED_REQUEST_MAX_RESPONSE_BYTES = 256 * 1024 * 1024;
 const OCI_PAR_REQUEST_TIMEOUT_MS = 20_000;
 const OCI_PAR_MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 const OCI_PAR_ERROR_RESPONSE_MAX_BYTES = 64 * 1024;
@@ -259,6 +268,29 @@ export function homeObjectStorageClientFromEnv(env = process.env, options = {}) 
   return config ? homeObjectStorageClient(config, options) : null;
 }
 
+export function s3SigV4ConfigFromEnv(env = process.env) {
+  const rawEndpoint = env?.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT?.trim();
+  const rawBucket = env?.EASYSUBWAY_DATAPACK_BUCKET?.trim();
+  const region = env?.EASYSUBWAY_OBJECT_STORAGE_REGION?.trim();
+  const accessKey = env?.EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY?.trim();
+  const secretKey = env?.EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY?.trim();
+  if (!rawEndpoint && !rawBucket && !region && !accessKey && !secretKey) {
+    return null;
+  }
+  const endpointUrl = new URL(requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT"));
+  if (!["http:", "https:"].includes(endpointUrl.protocol) || endpointUrl.username || endpointUrl.password) {
+    throw new Error("EASYSUBWAY_OBJECT_STORAGE_ENDPOINT must be a credential-free HTTP(S) URL");
+  }
+  const bucket = requiredSafeObjectSegment(requireEnv(env, "EASYSUBWAY_DATAPACK_BUCKET"), "EASYSUBWAY_DATAPACK_BUCKET");
+  return {
+    endpoint: endpointUrl.toString(),
+    bucket,
+    region: requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_REGION"),
+    accessKey: requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY"),
+    secretKey: requireEnv(env, "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY"),
+  };
+}
+
 function homeStorageConfigFromEnv(env) {
   const endpoint = env?.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT?.trim();
   if (!isAllowedHomeMinioEndpoint(endpoint)) return null;
@@ -473,6 +505,21 @@ export function objectStorageClient(env = process.env) {
       return { exists: true, sha256: response.headers["x-amz-meta-sha256"] };
     },
     readObject,
+    listObjects: createListObjectsV2({
+      signedCall: (query, { maxResponseBytes } = {}) => signedRequest({
+        endpoint,
+        bucket,
+        key: "",
+        query,
+        region,
+        accessKey,
+        secretKey,
+        method: "GET",
+        body: Buffer.alloc(0),
+        maxResponseBytes,
+      }),
+      failureSuffix: (body) => s3ErrorCodeSuffix(body),
+    }),
   };
 }
 
@@ -706,11 +753,179 @@ function homeObjectStorageClient(config, { includeErrorBody = true } = {}) {
         return { statusCode: response.statusCode, errorSuffix: failureSuffix(response.body) };
       },
     }),
+    listObjects: createListObjectsV2({
+      signedCall: (query, { maxResponseBytes } = {}) => signedRequest({
+        endpoint,
+        bucket: config.bucket,
+        key: "",
+        query,
+        region: config.region,
+        accessKey: config.accessKey,
+        secretKey: config.secretKey,
+        method: "GET",
+        body: Buffer.alloc(0),
+        maxResponseBytes,
+      }),
+      failureSuffix: (body) => s3ErrorCodeSuffix(body) || failureSuffix(body),
+    }),
+  };
+}
+
+export function parseListObjectsV2Xml(
+  bytes,
+  { maxBytes = MAX_LIST_OBJECTS_XML_BYTES, maxEntries = MAX_LIST_OBJECTS_PER_PAGE } = {},
+) {
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? "");
+  const { raw } = decodeXmlBytes(buffer, {
+    maxBytes,
+    respectDeclaredEncoding: true,
+    rejectReplacementChar: true,
+    label: "S3 ListObjectsV2 XML",
+  });
+  if (/<!(?:DOCTYPE|ENTITY)\b/iu.test(raw)) {
+    throw new Error("S3 ListObjectsV2 XML must not contain DOCTYPE or ENTITY declarations");
+  }
+  const rootMatch = /<ListBucketResult\b[^>]*>([\s\S]*)<\/ListBucketResult>/u.exec(raw);
+  if (!rootMatch) {
+    throw new Error("S3 ListObjectsV2 response must contain a complete ListBucketResult XML element");
+  }
+  const rootBody = rootMatch[1];
+  const rootWithoutContents = rootBody.replace(/<Contents>[\s\S]*?<\/Contents>/gu, "");
+
+  const encodingTypeMatch = /<EncodingType>([\s\S]*?)<\/EncodingType>/u.exec(rootWithoutContents);
+  const encodingType = encodingTypeMatch
+    ? decodeXmlEntities(encodingTypeMatch[1].trim(), { label: "S3 ListObjectsV2 EncodingType" })
+    : "";
+  if (encodingType !== "" && encodingType !== "url") {
+    throw new Error(`unsupported S3 ListObjectsV2 EncodingType: ${encodingType}`);
+  }
+
+  const truncatedMatch = /<IsTruncated>([\s\S]*?)<\/IsTruncated>/u.exec(rootWithoutContents);
+  if (!truncatedMatch) {
+    throw new Error("S3 ListObjectsV2 IsTruncated is missing");
+  }
+  const truncatedText = truncatedMatch[1].trim();
+  if (truncatedText !== "true" && truncatedText !== "false") {
+    throw new Error(`S3 ListObjectsV2 IsTruncated is invalid: ${truncatedText}`);
+  }
+  const isTruncated = truncatedText === "true";
+
+  const objects = [];
+  for (const match of rootBody.matchAll(/<Contents>([\s\S]*?)<\/Contents>/gu)) {
+    if (objects.length >= maxEntries) {
+      throw new Error(`S3 ListObjectsV2 page exceeds maximum entries (${maxEntries})`);
+    }
+    const block = match[1];
+    const keyMatch = /<Key>([\s\S]*?)<\/Key>/u.exec(block);
+    if (!keyMatch) {
+      throw new Error("S3 ListObjectsV2 Contents entry is missing Key");
+    }
+    let key = decodeXmlEntities(keyMatch[1], { label: "S3 ListObjectsV2 Key" });
+    if (encodingType === "url") {
+      try {
+        key = decodeURIComponent(key.replaceAll("+", "%20"));
+      } catch {
+        throw new Error("S3 ListObjectsV2 URL-encoded Key is malformed");
+      }
+    }
+    if (key.length === 0) {
+      throw new Error("S3 ListObjectsV2 Key must be non-empty");
+    }
+    const etagMatch = /<ETag>([\s\S]*?)<\/ETag>/u.exec(block);
+    const etag = etagMatch
+      ? decodeXmlEntities(etagMatch[1].trim(), { label: "S3 ListObjectsV2 ETag" })
+      : null;
+    const sizeMatch = /<Size>([\s\S]*?)<\/Size>/u.exec(block);
+    let sizeBytes = null;
+    if (sizeMatch) {
+      const sizeText = sizeMatch[1].trim();
+      if (!/^(?:0|[1-9][0-9]*)$/u.test(sizeText)) {
+        throw new Error("S3 ListObjectsV2 Size is invalid");
+      }
+      sizeBytes = Number(sizeText);
+      if (!Number.isSafeInteger(sizeBytes)) {
+        throw new Error("S3 ListObjectsV2 Size exceeds safe integer range");
+      }
+    }
+    objects.push({ key, etag, sizeBytes });
+  }
+
+  let nextContinuationToken;
+  if (isTruncated) {
+    const tokenMatch = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/u.exec(rootWithoutContents);
+    nextContinuationToken = tokenMatch
+      ? decodeXmlEntities(tokenMatch[1].trim(), { label: "S3 ListObjectsV2 NextContinuationToken" })
+      : "";
+    if (!nextContinuationToken) {
+      throw new Error("S3 ListObjectsV2 NextContinuationToken is missing when IsTruncated is true");
+    }
+  }
+  return { objects, isTruncated, nextContinuationToken };
+}
+
+function s3ErrorCodeSuffix(body) {
+  if (!body || body.length === 0) return "";
+  const snippet = Buffer.from(body.subarray(0, Math.min(body.length, 4096))).toString("utf8");
+  const code = /<Code>([A-Za-z0-9._-]{1,64})<\/Code>/u.exec(snippet)?.[1];
+  return code ? ` (${code})` : "";
+}
+
+function createListObjectsV2({ signedCall, failureSuffix }) {
+  return async (
+    prefix = "",
+    {
+      maxKeys = 1_000,
+      maxPages = MAX_LIST_OBJECTS_PAGES,
+      maxObjects = MAX_LIST_OBJECTS_TOTAL,
+      maxXmlBytes = MAX_LIST_OBJECTS_XML_BYTES,
+    } = {},
+  ) => {
+    if (!Number.isSafeInteger(maxKeys) || maxKeys < 1 || maxKeys > 1_000) {
+      throw new Error("S3 ListObjectsV2 maxKeys must be an integer between 1 and 1000");
+    }
+    const objects = [];
+    const seenTokens = new Set();
+    let continuationToken;
+    let pages = 0;
+    do {
+      if (continuationToken !== undefined) {
+        if (seenTokens.has(continuationToken)) {
+          throw new Error("immutable catalog pagination did not advance");
+        }
+        seenTokens.add(continuationToken);
+      }
+      pages += 1;
+      if (pages > maxPages) {
+        throw new Error(`immutable catalog pagination exceeds ${maxPages} pages`);
+      }
+      const response = await signedCall(
+        {
+          "list-type": "2",
+          prefix: prefix || undefined,
+          "max-keys": String(maxKeys),
+          "continuation-token": continuationToken,
+        },
+        { maxResponseBytes: maxXmlBytes },
+      );
+      if (response.statusCode !== 200) {
+        throw new Error(`immutable catalog listing failed with HTTP ${response.statusCode}${failureSuffix(response.body)}`);
+      }
+      const page = parseListObjectsV2Xml(response.body, { maxBytes: maxXmlBytes });
+      if (objects.length + page.objects.length > maxObjects) {
+        throw new Error(`immutable catalog listing exceeds maximum objects (${maxObjects})`);
+      }
+      for (const entry of page.objects) {
+        objects.push(entry);
+      }
+      continuationToken = page.isTruncated ? page.nextContinuationToken : undefined;
+    } while (continuationToken !== undefined);
+    return objects;
   };
 }
 
 export async function signedRequest(options) {
-  const requestUrl = objectUrl(options.endpoint, options.bucket, options.key);
+  const canonicalQuery = options.query !== undefined ? canonicalQueryString(options.query) : "";
+  const requestUrl = objectUrl(options.endpoint, options.bucket, options.key ?? "", canonicalQuery);
   const body = options.body ?? Buffer.alloc(0);
   const payloadHash = options.method === "HEAD" ? emptySha256 : sha256(body);
   const amzDate = amzTimestamp(new Date());
@@ -727,13 +942,22 @@ export async function signedRequest(options) {
     region: options.region,
     method: options.method,
     requestUrl,
+    canonicalQuery,
     headers,
     payloadHash,
     dateStamp,
     amzDate,
   });
+  const timeoutMs = options.timeoutMs ?? SIGNED_REQUEST_TIMEOUT_MS;
+  const maxResponseBytes = options.maxResponseBytes ?? SIGNED_REQUEST_MAX_RESPONSE_BYTES;
   const transport = requestUrl.protocol === "https:" ? https : http;
   return await new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     const request = transport.request(
       requestUrl,
       {
@@ -745,15 +969,37 @@ export async function signedRequest(options) {
       },
       (response) => {
         const chunks = [];
-        response.on("data", (chunk) => chunks.push(chunk));
+        let totalBytes = 0;
+        response.on("data", (chunk) => {
+          totalBytes += chunk.length;
+          if (totalBytes > maxResponseBytes) {
+            const limitError = new Error(`object storage response exceeds maximum size (${maxResponseBytes} bytes)`);
+            request.destroy(limitError);
+            fail(limitError);
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on("error", fail);
         response.on("end", () => {
-          response.body = Buffer.concat(chunks);
+          if (settled) return;
+          if (!response.complete) {
+            fail(new Error("object storage response truncated before completion"));
+            return;
+          }
+          settled = true;
+          response.body = Buffer.concat(chunks, totalBytes);
           resolve(response);
         });
       },
     );
-    request.on("error", reject);
-    if (options.method !== "HEAD") {
+    request.setTimeout(timeoutMs, () => {
+      const timeoutError = new Error(`request timeout after ${timeoutMs}ms`);
+      request.destroy(timeoutError);
+      fail(timeoutError);
+    });
+    request.on("error", fail);
+    if (options.method !== "HEAD" && body.length > 0) {
       request.write(body);
     }
     request.end();
@@ -924,7 +1170,13 @@ async function unsignedRequest(options) {
 }
 
 function authorizationHeader(input) {
-  const canonical = canonicalRequest(input.method, input.requestUrl, input.headers, input.payloadHash);
+  const canonical = canonicalRequest(
+    input.method,
+    input.requestUrl,
+    input.headers,
+    input.payloadHash,
+    input.canonicalQuery,
+  );
   const scope = `${input.dateStamp}/${input.region}/s3/aws4_request`;
   const stringToSign = [
     "AWS4-HMAC-SHA256",
@@ -936,19 +1188,44 @@ function authorizationHeader(input) {
   return `AWS4-HMAC-SHA256 Credential=${input.accessKey}/${scope}, SignedHeaders=${signedHeaders(input.headers)}, Signature=${signature}`;
 }
 
-function canonicalRequest(method, requestUrl, headers, payloadHash) {
+function canonicalRequest(method, requestUrl, headers, payloadHash, canonicalQuery = undefined) {
   const canonicalHeaders = Object.entries(lowercaseHeaders(headers))
     .sort(([left], [right]) => codepointCompare(left, right))
     .map(([key, value]) => `${key}:${String(value).trim().replace(/\s+/g, " ")}`)
     .join("\n");
+  const query = canonicalQuery !== undefined ? canonicalQuery : canonicalQueryString(requestUrl.searchParams);
   return [
     method,
     requestUrl.pathname,
-    requestUrl.searchParams.toString(),
+    query,
     `${canonicalHeaders}\n`,
     signedHeaders(headers),
     payloadHash,
   ].join("\n");
+}
+
+function encodeRfc3986(value) {
+  return encodeURIComponent(String(value)).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+export function canonicalQueryString(query) {
+  if (!query) return "";
+  const entries = query instanceof URLSearchParams
+    ? [...query.entries()]
+    : query instanceof Map
+      ? [...query.entries()]
+      : Object.entries(query);
+  return entries
+    .filter(([, value]) => value !== undefined && value !== null)
+    .map(([key, value]) => [encodeRfc3986(key), encodeRfc3986(value)])
+    .sort(([leftKey, leftValue], [rightKey, rightValue]) => (
+      codepointCompare(leftKey, rightKey) || codepointCompare(leftValue, rightValue)
+    ))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
 }
 
 function signedHeaders(headers) {
@@ -1090,14 +1367,19 @@ function validatePlan(plan) {
   }
 }
 
-function objectUrl(endpoint, bucket, key) {
+function objectUrl(endpoint, bucket, key = "", canonicalQuery = "") {
   const url = new URL(endpoint.toString());
   const basePath = url.pathname.replace(/\/+$/, "");
-  url.pathname = `${basePath}/${bucket}/${safeRelativeObjectPath(key, "objectKey")
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/")}`;
-  url.search = "";
+  const encodedBucket = encodeRfc3986(bucket);
+  if (key === "") {
+    url.pathname = `${basePath}/${encodedBucket}`;
+  } else {
+    url.pathname = `${basePath}/${encodedBucket}/${safeRelativeObjectPath(key, "objectKey")
+      .split("/")
+      .map((segment) => encodeRfc3986(segment))
+      .join("/")}`;
+  }
+  url.search = canonicalQuery ? `?${canonicalQuery}` : "";
   return url;
 }
 
