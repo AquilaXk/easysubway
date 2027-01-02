@@ -66,10 +66,10 @@ test('Backend #416 F1: a pull request that widens its own allowlist still runs t
   withRepository(pullRequestMerge({ base: trustedBase, head: widenedHead }), ({ root, repository }) => {
     const headCopy = spawnSync(process.execPath, ['tools/ci/backend-ci-scope.mjs', 'classify', '--event', 'pull_request', '--output', join(root, 'head-output'), '--summary', join(root, 'head-summary')], { cwd: repository, encoding: 'utf8' });
     assert.equal(headCopy.status, 0, headCopy.stderr);
-    assert.equal(readFileSync(join(root, 'head-output'), 'utf8'), 'heavy=false\n', 'the widened head classifier would skip the backend change');
+    assert.equal(readFileSync(join(root, 'head-output'), 'utf8'), 'heavy=false\ncontracts=true\nosv=true\n', 'the widened head classifier would skip the backend change');
     const result = classify(repository, root);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, 'heavy=true\n');
+    assert.equal(result.output, 'heavy=true\ncontracts=true\nosv=true\n');
     assert.match(result.summary, /run: `backend\/src\/main\/java\/Example\.java`/);
   });
 });
@@ -78,7 +78,7 @@ test('Backend #416 F1: a base without the trusted classifier runs the heavy stag
   withRepository(pullRequestMerge({ base: () => {}, head: (put) => { trustedBase(put); widenedHead(put); } }), ({ root, repository }) => {
     const result = classify(repository, root);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, 'heavy=true\n');
+    assert.equal(result.output, 'heavy=true\ncontracts=true\nosv=true\n');
     assert.match(result.summary, /trusted classifier is absent in the base commit/);
   });
 });
@@ -98,7 +98,7 @@ test('Backend #416 F1: push and dispatch run everything without consulting the p
     for (const event of ['push', 'workflow_dispatch']) {
       const result = classify(repository, root, event);
       assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.output, 'heavy=true\n');
+      assert.equal(result.output, 'heavy=true\ncontracts=true\nosv=true\n');
     }
   });
 });

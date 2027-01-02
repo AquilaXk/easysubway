@@ -85,7 +85,7 @@ export function validateCiExecutionControl(policy, workflow) {
   if ((workflow.match(/name: Dependency Vulnerability Scan \/ osv-scan/g) || []).length !== 1) policyFail('required OSV job names mismatch');
   requireText(workflow, 'timeout-minutes: 30');
   if ((workflow.match(/timeout-minutes: 10/g) || []).length !== 1) policyFail('OSV timeout mismatch');
-  requireText(workflow, "dependency-vulnerability-scan:\n    name: Dependency Vulnerability Scan / osv-scan\n    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}");
+  requireText(workflow, "dependency-vulnerability-scan:\n    name: Dependency Vulnerability Scan / osv-scan\n    needs: scope\n    if: ${{ (github.event_name == 'pull_request' && needs.scope.outputs.osv == 'true') || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}");
   if (/^  dependency-vulnerability-scan-dispatch:/m.test(workflow)) policyFail('skipped OSV sibling remains');
   if (/google\/osv-scanner-action\/\.github\/workflows\/osv-scanner-reusable/.test(workflow)) policyFail('reusable OSV caller remains');
   for (const fragment of [

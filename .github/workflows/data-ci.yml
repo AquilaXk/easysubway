@@ -51,27 +51,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 소유 required-pr 테스트는 갈래를 나눠 동시에 돈다. mobile-v19 profile과 기본 profile 4 shard다.
-  # 각 job 안에서도 러너 4 vCPU만큼 test 프로세스를 병렬로 돌리고(mobile-v19 job은 메모리 한도 때문에 2, #934), 오래 걸리는 파일은 top-level
-  # test 이름으로 나눈다(data-test-discovery가 실행된 이름 집합을 정적 목록과 대조해 누락·중복이면
-  # 실패한다). 테스트를 빼거나 건너뛰지 않는다.
-  contracts_mobile_v19:
-    name: Data contracts (mobile-v19)
+  # 고정 Mobile fixture와 ITX-청춘 파생 팩을 1회만 빌드·검증해 artifact로 공유한다.
+  # 하위 5개 테스트 job은 SHA-256이 결속된 동일 artifact를 내려받아 중복 체크아웃·파생을 없앤다.
+  prepare_mobile_fixture:
+    name: Data contracts (prepare Mobile fixture)
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      # #942: 후보 재현 테스트가 고정 입력을 받는 공개 읽기 경로다(시크릿 아님). 앱 데이터팩 공개 base URL과 같은 버킷 공개 경로라
-      # 서버 경로 번들용으로 등록된 vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL을 함께 쓴다(용도 공유, 새 설정 없음).
-      EASYSUBWAY_DATA_PACK_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
+    timeout-minutes: 15
+    outputs:
+      bundle_sha256: ${{ steps.package.outputs.bundle_sha256 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Verify pinned Mobile fixture ref exists
         shell: bash
@@ -107,7 +103,7 @@ jobs:
           actual_revision="$(git -C .external/mobile rev-parse HEAD)"
           [[ "${actual_revision}" == "${expected_revision}" ]]
           [[ -d "${source}" && ! -L "${source}" ]]
-          if find "${source}" -type l -print -quit | grep -q .; then
+          if [[ -n "$(find "${source}" -type l -print -quit)" ]]; then
             echo "pinned Mobile fixture contains a symlink" >&2
             exit 1
           fi
@@ -126,6 +122,7 @@ jobs:
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-node-pinned
+
       - name: Derive ITX-청춘 topology into the staged Mobile fixture
         shell: bash
         run: |
@@ -133,6 +130,83 @@ jobs:
           # #979: fixture는 ITX topology 적용 전 입력 팩으로 고정돼 있다. 승격마다 mobile 커밋을 새로 만들지 않고, 커밋된 승인 원천에서
           # 같은 팩·index를 결정적으로 파생한다. 파생 증거가 커밋된 itx-cheongchun-topology-evidence.json과 한 글자라도 다르면 실패한다.
           node tools/datapack/apply-itx-topology-to-bundled-pack.mjs --derive-fixture .external/mobile-fixture/apps/mobile
+
+      - name: Package staged Mobile fixture artifact
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_target_sha256="$(node -p "JSON.parse(require('node:fs').readFileSync('tools/datapack/itx-cheongchun-topology-evidence.json', 'utf8')).pack.outputSha256")"
+          target_capital_gzip=".external/mobile-fixture/apps/mobile/assets/datapacks/capital.sqlite.gz"
+          actual_target_sha256="$(sha256sum "${target_capital_gzip}" | awk '{print $1}')"
+          [[ "${actual_target_sha256}" == "${expected_target_sha256}" ]]
+          bundle_tar="${RUNNER_TEMP}/mobile-fixture-bundle.tar"
+          tar -cf "${bundle_tar}" .external/mobile .external/mobile-fixture
+          bundle_sha256="$(sha256sum "${bundle_tar}" | awk '{print $1}')"
+          [[ "${bundle_sha256}" =~ ^[a-f0-9]{64}$ ]]
+          echo "bundle_sha256=${bundle_sha256}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload staged Mobile fixture artifact
+        uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808
+        with:
+          name: data-ci-mobile-fixture-${{ github.sha }}
+          path: ${{ runner.temp }}/mobile-fixture-bundle.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  # 소유 required-pr 테스트는 갈래를 나눠 동시에 돈다. mobile-v19 profile과 기본 profile 4 shard다.
+  # 각 job 안에서도 러너 4 vCPU만큼 test 프로세스를 병렬로 돌리고(mobile-v19 job은 메모리 한도 때문에 2, #934), 오래 걸리는 파일은 top-level
+  # test 이름으로 나눈다(data-test-discovery가 실행된 이름 집합을 정적 목록과 대조해 누락·중복이면
+  # 실패한다). 테스트를 빼거나 건너뛰지 않는다.
+  contracts_mobile_v19:
+    name: Data contracts (mobile-v19)
+    needs: prepare_mobile_fixture
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # #942: 후보 재현 테스트가 고정 입력을 받는 공개 읽기 경로다(시크릿 아님). 앱 데이터팩 공개 base URL과 같은 버킷 공개 경로라
+      # 서버 경로 번들용으로 등록된 vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL을 함께 쓴다(용도 공유, 새 설정 없음).
+      EASYSUBWAY_DATA_PACK_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Download staged Mobile fixture artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: data-ci-mobile-fixture-${{ github.sha }}
+          path: ${{ runner.temp }}/mobile-fixture-bundle
+
+      - name: Restore and verify staged Mobile fixture
+        shell: bash
+        env:
+          EXPECTED_BUNDLE_SHA256: ${{ needs.prepare_mobile_fixture.outputs.bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          expected_revision="430085f1b3ceea63ab400dc24c9006c66b1e3a89"
+          bundle_tar="${RUNNER_TEMP}/mobile-fixture-bundle/mobile-fixture-bundle.tar"
+          [[ "${EXPECTED_BUNDLE_SHA256}" =~ ^[a-f0-9]{64}$ ]]
+          [[ -f "${bundle_tar}" && ! -L "${bundle_tar}" ]]
+          actual_bundle_sha256="$(sha256sum "${bundle_tar}" | awk '{print $1}')"
+          [[ "${actual_bundle_sha256}" == "${EXPECTED_BUNDLE_SHA256}" ]]
+          test ! -e .external/mobile
+          test ! -e .external/mobile-fixture
+          tar -xf "${bundle_tar}"
+          actual_revision="$(git -C .external/mobile rev-parse HEAD)"
+          [[ "${actual_revision}" == "${expected_revision}" ]]
+          if [[ -n "$(find .external/mobile/apps/mobile .external/mobile-fixture/apps/mobile -type l -print -quit)" ]]; then
+            echo "staged Mobile fixture contains a symlink" >&2
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node-pinned
 
       - name: Require public candidate input base URL
         run: |
@@ -218,6 +292,7 @@ jobs:
 
   contracts_shard_1:
     name: Data contracts (shard 1/4)
+    needs: prepare_mobile_fixture
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -234,66 +309,36 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Verify pinned Mobile fixture ref exists
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 고정 fixture 커밋은 모노레포(AquilaXk/easysubway)의 태그가 붙들고 있다. 태그가 지워지거나 옮겨지면 checkout이 불투명하게 실패하므로 먼저 원인을 드러낸다.
-          peeled="$(git ls-remote https://github.com/AquilaXk/easysubway.git 'refs/tags/data-fixture/basemap-v134-daegu-hygiene^{}' | awk '{print $1}')"
-          if [[ "${peeled}" != "430085f1b3ceea63ab400dc24c9006c66b1e3a89" ]]; then
-            echo "pinned Mobile fixture tag data-fixture/basemap-v134-daegu-hygiene must point to 430085f1b3ceea63ab400dc24c9006c66b1e3a89 (found '${peeled}'); do not delete or move this tag" >&2
-            exit 1
-          fi
-
-      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
-      - name: Checkout pinned Mobile fixture
-        timeout-minutes: 5
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Download staged Mobile fixture artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          repository: AquilaXk/easysubway
-          ref: data-fixture/basemap-v134-daegu-hygiene
-          path: .external/mobile
-          persist-credentials: false
-          fetch-depth: 1
+          name: data-ci-mobile-fixture-${{ github.sha }}
+          path: ${{ runner.temp }}/mobile-fixture-bundle
 
-      - name: Stage pinned Mobile fixture
+      - name: Restore and verify staged Mobile fixture
         shell: bash
+        env:
+          EXPECTED_BUNDLE_SHA256: ${{ needs.prepare_mobile_fixture.outputs.bundle_sha256 }}
         run: |
           set -euo pipefail
           expected_revision="430085f1b3ceea63ab400dc24c9006c66b1e3a89"
-          source=".external/mobile/apps/mobile"
-          capital_gzip="${source}/assets/datapacks/capital.sqlite.gz"
-          expected_sha256="609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a"
-
+          bundle_tar="${RUNNER_TEMP}/mobile-fixture-bundle/mobile-fixture-bundle.tar"
+          [[ "${EXPECTED_BUNDLE_SHA256}" =~ ^[a-f0-9]{64}$ ]]
+          [[ -f "${bundle_tar}" && ! -L "${bundle_tar}" ]]
+          actual_bundle_sha256="$(sha256sum "${bundle_tar}" | awk '{print $1}')"
+          [[ "${actual_bundle_sha256}" == "${EXPECTED_BUNDLE_SHA256}" ]]
+          test ! -e .external/mobile
+          test ! -e .external/mobile-fixture
+          tar -xf "${bundle_tar}"
           actual_revision="$(git -C .external/mobile rev-parse HEAD)"
           [[ "${actual_revision}" == "${expected_revision}" ]]
-          [[ -d "${source}" && ! -L "${source}" ]]
-          if find "${source}" -type l -print -quit | grep -q .; then
-            echo "pinned Mobile fixture contains a symlink" >&2
+          if [[ -n "$(find .external/mobile/apps/mobile .external/mobile-fixture/apps/mobile -type l -print -quit)" ]]; then
+            echo "staged Mobile fixture contains a symlink" >&2
             exit 1
           fi
-          [[ -f "${capital_gzip}" && ! -L "${capital_gzip}" ]]
-          actual_sha256="$(sha256sum "${capital_gzip}" | awk '{print $1}')"
-          [[ "${actual_sha256}" == "${expected_sha256}" ]]
-          test ! -e .external/mobile-fixture/apps/mobile
-          test ! -L .external/mobile-fixture/apps/mobile
-
-          if [[ -e .external/mobile-fixture/apps || -L .external/mobile-fixture/apps ]]; then
-            [[ -d .external/mobile-fixture/apps && ! -L .external/mobile-fixture/apps ]]
-          else
-            mkdir -p .external/mobile-fixture/apps
-          fi
-          cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-node-pinned
-      - name: Derive ITX-청춘 topology into the staged Mobile fixture
-        shell: bash
-        run: |
-          set -euo pipefail
-          # #979: fixture는 ITX topology 적용 전 입력 팩으로 고정돼 있다. 승격마다 mobile 커밋을 새로 만들지 않고, 커밋된 승인 원천에서
-          # 같은 팩·index를 결정적으로 파생한다. 파생 증거가 커밋된 itx-cheongchun-topology-evidence.json과 한 글자라도 다르면 실패한다.
-          node tools/datapack/apply-itx-topology-to-bundled-pack.mjs --derive-fixture .external/mobile-fixture/apps/mobile
 
       - name: Require public candidate input base URL
         run: |
@@ -320,6 +365,7 @@ jobs:
 
   contracts_shard_2:
     name: Data contracts (shard 2/4)
+    needs: prepare_mobile_fixture
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -336,66 +382,36 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Verify pinned Mobile fixture ref exists
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 고정 fixture 커밋은 모노레포(AquilaXk/easysubway)의 태그가 붙들고 있다. 태그가 지워지거나 옮겨지면 checkout이 불투명하게 실패하므로 먼저 원인을 드러낸다.
-          peeled="$(git ls-remote https://github.com/AquilaXk/easysubway.git 'refs/tags/data-fixture/basemap-v134-daegu-hygiene^{}' | awk '{print $1}')"
-          if [[ "${peeled}" != "430085f1b3ceea63ab400dc24c9006c66b1e3a89" ]]; then
-            echo "pinned Mobile fixture tag data-fixture/basemap-v134-daegu-hygiene must point to 430085f1b3ceea63ab400dc24c9006c66b1e3a89 (found '${peeled}'); do not delete or move this tag" >&2
-            exit 1
-          fi
-
-      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
-      - name: Checkout pinned Mobile fixture
-        timeout-minutes: 5
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Download staged Mobile fixture artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          repository: AquilaXk/easysubway
-          ref: data-fixture/basemap-v134-daegu-hygiene
-          path: .external/mobile
-          persist-credentials: false
-          fetch-depth: 1
+          name: data-ci-mobile-fixture-${{ github.sha }}
+          path: ${{ runner.temp }}/mobile-fixture-bundle
 
-      - name: Stage pinned Mobile fixture
+      - name: Restore and verify staged Mobile fixture
         shell: bash
+        env:
+          EXPECTED_BUNDLE_SHA256: ${{ needs.prepare_mobile_fixture.outputs.bundle_sha256 }}
         run: |
           set -euo pipefail
           expected_revision="430085f1b3ceea63ab400dc24c9006c66b1e3a89"
-          source=".external/mobile/apps/mobile"
-          capital_gzip="${source}/assets/datapacks/capital.sqlite.gz"
-          expected_sha256="609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a"
-
+          bundle_tar="${RUNNER_TEMP}/mobile-fixture-bundle/mobile-fixture-bundle.tar"
+          [[ "${EXPECTED_BUNDLE_SHA256}" =~ ^[a-f0-9]{64}$ ]]
+          [[ -f "${bundle_tar}" && ! -L "${bundle_tar}" ]]
+          actual_bundle_sha256="$(sha256sum "${bundle_tar}" | awk '{print $1}')"
+          [[ "${actual_bundle_sha256}" == "${EXPECTED_BUNDLE_SHA256}" ]]
+          test ! -e .external/mobile
+          test ! -e .external/mobile-fixture
+          tar -xf "${bundle_tar}"
           actual_revision="$(git -C .external/mobile rev-parse HEAD)"
           [[ "${actual_revision}" == "${expected_revision}" ]]
-          [[ -d "${source}" && ! -L "${source}" ]]
-          if find "${source}" -type l -print -quit | grep -q .; then
-            echo "pinned Mobile fixture contains a symlink" >&2
+          if [[ -n "$(find .external/mobile/apps/mobile .external/mobile-fixture/apps/mobile -type l -print -quit)" ]]; then
+            echo "staged Mobile fixture contains a symlink" >&2
             exit 1
           fi
-          [[ -f "${capital_gzip}" && ! -L "${capital_gzip}" ]]
-          actual_sha256="$(sha256sum "${capital_gzip}" | awk '{print $1}')"
-          [[ "${actual_sha256}" == "${expected_sha256}" ]]
-          test ! -e .external/mobile-fixture/apps/mobile
-          test ! -L .external/mobile-fixture/apps/mobile
-
-          if [[ -e .external/mobile-fixture/apps || -L .external/mobile-fixture/apps ]]; then
-            [[ -d .external/mobile-fixture/apps && ! -L .external/mobile-fixture/apps ]]
-          else
-            mkdir -p .external/mobile-fixture/apps
-          fi
-          cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-node-pinned
-      - name: Derive ITX-청춘 topology into the staged Mobile fixture
-        shell: bash
-        run: |
-          set -euo pipefail
-          # #979: fixture는 ITX topology 적용 전 입력 팩으로 고정돼 있다. 승격마다 mobile 커밋을 새로 만들지 않고, 커밋된 승인 원천에서
-          # 같은 팩·index를 결정적으로 파생한다. 파생 증거가 커밋된 itx-cheongchun-topology-evidence.json과 한 글자라도 다르면 실패한다.
-          node tools/datapack/apply-itx-topology-to-bundled-pack.mjs --derive-fixture .external/mobile-fixture/apps/mobile
 
       - name: Require public candidate input base URL
         run: |
@@ -422,6 +438,7 @@ jobs:
 
   contracts_shard_3:
     name: Data contracts (shard 3/4)
+    needs: prepare_mobile_fixture
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -438,66 +455,36 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Verify pinned Mobile fixture ref exists
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 고정 fixture 커밋은 모노레포(AquilaXk/easysubway)의 태그가 붙들고 있다. 태그가 지워지거나 옮겨지면 checkout이 불투명하게 실패하므로 먼저 원인을 드러낸다.
-          peeled="$(git ls-remote https://github.com/AquilaXk/easysubway.git 'refs/tags/data-fixture/basemap-v134-daegu-hygiene^{}' | awk '{print $1}')"
-          if [[ "${peeled}" != "430085f1b3ceea63ab400dc24c9006c66b1e3a89" ]]; then
-            echo "pinned Mobile fixture tag data-fixture/basemap-v134-daegu-hygiene must point to 430085f1b3ceea63ab400dc24c9006c66b1e3a89 (found '${peeled}'); do not delete or move this tag" >&2
-            exit 1
-          fi
-
-      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
-      - name: Checkout pinned Mobile fixture
-        timeout-minutes: 5
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Download staged Mobile fixture artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          repository: AquilaXk/easysubway
-          ref: data-fixture/basemap-v134-daegu-hygiene
-          path: .external/mobile
-          persist-credentials: false
-          fetch-depth: 1
+          name: data-ci-mobile-fixture-${{ github.sha }}
+          path: ${{ runner.temp }}/mobile-fixture-bundle
 
-      - name: Stage pinned Mobile fixture
+      - name: Restore and verify staged Mobile fixture
         shell: bash
+        env:
+          EXPECTED_BUNDLE_SHA256: ${{ needs.prepare_mobile_fixture.outputs.bundle_sha256 }}
         run: |
           set -euo pipefail
           expected_revision="430085f1b3ceea63ab400dc24c9006c66b1e3a89"
-          source=".external/mobile/apps/mobile"
-          capital_gzip="${source}/assets/datapacks/capital.sqlite.gz"
-          expected_sha256="609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a"
-
+          bundle_tar="${RUNNER_TEMP}/mobile-fixture-bundle/mobile-fixture-bundle.tar"
+          [[ "${EXPECTED_BUNDLE_SHA256}" =~ ^[a-f0-9]{64}$ ]]
+          [[ -f "${bundle_tar}" && ! -L "${bundle_tar}" ]]
+          actual_bundle_sha256="$(sha256sum "${bundle_tar}" | awk '{print $1}')"
+          [[ "${actual_bundle_sha256}" == "${EXPECTED_BUNDLE_SHA256}" ]]
+          test ! -e .external/mobile
+          test ! -e .external/mobile-fixture
+          tar -xf "${bundle_tar}"
           actual_revision="$(git -C .external/mobile rev-parse HEAD)"
           [[ "${actual_revision}" == "${expected_revision}" ]]
-          [[ -d "${source}" && ! -L "${source}" ]]
-          if find "${source}" -type l -print -quit | grep -q .; then
-            echo "pinned Mobile fixture contains a symlink" >&2
+          if [[ -n "$(find .external/mobile/apps/mobile .external/mobile-fixture/apps/mobile -type l -print -quit)" ]]; then
+            echo "staged Mobile fixture contains a symlink" >&2
             exit 1
           fi
-          [[ -f "${capital_gzip}" && ! -L "${capital_gzip}" ]]
-          actual_sha256="$(sha256sum "${capital_gzip}" | awk '{print $1}')"
-          [[ "${actual_sha256}" == "${expected_sha256}" ]]
-          test ! -e .external/mobile-fixture/apps/mobile
-          test ! -L .external/mobile-fixture/apps/mobile
-
-          if [[ -e .external/mobile-fixture/apps || -L .external/mobile-fixture/apps ]]; then
-            [[ -d .external/mobile-fixture/apps && ! -L .external/mobile-fixture/apps ]]
-          else
-            mkdir -p .external/mobile-fixture/apps
-          fi
-          cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-node-pinned
-      - name: Derive ITX-청춘 topology into the staged Mobile fixture
-        shell: bash
-        run: |
-          set -euo pipefail
-          # #979: fixture는 ITX topology 적용 전 입력 팩으로 고정돼 있다. 승격마다 mobile 커밋을 새로 만들지 않고, 커밋된 승인 원천에서
-          # 같은 팩·index를 결정적으로 파생한다. 파생 증거가 커밋된 itx-cheongchun-topology-evidence.json과 한 글자라도 다르면 실패한다.
-          node tools/datapack/apply-itx-topology-to-bundled-pack.mjs --derive-fixture .external/mobile-fixture/apps/mobile
 
       - name: Require public candidate input base URL
         run: |
@@ -524,6 +511,7 @@ jobs:
 
   contracts_shard_4:
     name: Data contracts (shard 4/4)
+    needs: prepare_mobile_fixture
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -540,66 +528,36 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Verify pinned Mobile fixture ref exists
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 고정 fixture 커밋은 모노레포(AquilaXk/easysubway)의 태그가 붙들고 있다. 태그가 지워지거나 옮겨지면 checkout이 불투명하게 실패하므로 먼저 원인을 드러낸다.
-          peeled="$(git ls-remote https://github.com/AquilaXk/easysubway.git 'refs/tags/data-fixture/basemap-v134-daegu-hygiene^{}' | awk '{print $1}')"
-          if [[ "${peeled}" != "430085f1b3ceea63ab400dc24c9006c66b1e3a89" ]]; then
-            echo "pinned Mobile fixture tag data-fixture/basemap-v134-daegu-hygiene must point to 430085f1b3ceea63ab400dc24c9006c66b1e3a89 (found '${peeled}'); do not delete or move this tag" >&2
-            exit 1
-          fi
-
-      # fixture는 태그가 고정한 단일 커밋의 파일 바이트만 stage한다(git 이력 미사용). 전체 이력을 받지 않고, checkout 행이 job 전체를 태우지 않도록 스텝 타임아웃을 둔다.
-      - name: Checkout pinned Mobile fixture
-        timeout-minutes: 5
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Download staged Mobile fixture artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          repository: AquilaXk/easysubway
-          ref: data-fixture/basemap-v134-daegu-hygiene
-          path: .external/mobile
-          persist-credentials: false
-          fetch-depth: 1
+          name: data-ci-mobile-fixture-${{ github.sha }}
+          path: ${{ runner.temp }}/mobile-fixture-bundle
 
-      - name: Stage pinned Mobile fixture
+      - name: Restore and verify staged Mobile fixture
         shell: bash
+        env:
+          EXPECTED_BUNDLE_SHA256: ${{ needs.prepare_mobile_fixture.outputs.bundle_sha256 }}
         run: |
           set -euo pipefail
           expected_revision="430085f1b3ceea63ab400dc24c9006c66b1e3a89"
-          source=".external/mobile/apps/mobile"
-          capital_gzip="${source}/assets/datapacks/capital.sqlite.gz"
-          expected_sha256="609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a"
-
+          bundle_tar="${RUNNER_TEMP}/mobile-fixture-bundle/mobile-fixture-bundle.tar"
+          [[ "${EXPECTED_BUNDLE_SHA256}" =~ ^[a-f0-9]{64}$ ]]
+          [[ -f "${bundle_tar}" && ! -L "${bundle_tar}" ]]
+          actual_bundle_sha256="$(sha256sum "${bundle_tar}" | awk '{print $1}')"
+          [[ "${actual_bundle_sha256}" == "${EXPECTED_BUNDLE_SHA256}" ]]
+          test ! -e .external/mobile
+          test ! -e .external/mobile-fixture
+          tar -xf "${bundle_tar}"
           actual_revision="$(git -C .external/mobile rev-parse HEAD)"
           [[ "${actual_revision}" == "${expected_revision}" ]]
-          [[ -d "${source}" && ! -L "${source}" ]]
-          if find "${source}" -type l -print -quit | grep -q .; then
-            echo "pinned Mobile fixture contains a symlink" >&2
+          if [[ -n "$(find .external/mobile/apps/mobile .external/mobile-fixture/apps/mobile -type l -print -quit)" ]]; then
+            echo "staged Mobile fixture contains a symlink" >&2
             exit 1
           fi
-          [[ -f "${capital_gzip}" && ! -L "${capital_gzip}" ]]
-          actual_sha256="$(sha256sum "${capital_gzip}" | awk '{print $1}')"
-          [[ "${actual_sha256}" == "${expected_sha256}" ]]
-          test ! -e .external/mobile-fixture/apps/mobile
-          test ! -L .external/mobile-fixture/apps/mobile
-
-          if [[ -e .external/mobile-fixture/apps || -L .external/mobile-fixture/apps ]]; then
-            [[ -d .external/mobile-fixture/apps && ! -L .external/mobile-fixture/apps ]]
-          else
-            mkdir -p .external/mobile-fixture/apps
-          fi
-          cp -a "${source}" .external/mobile-fixture/apps/mobile
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-node-pinned
-      - name: Derive ITX-청춘 topology into the staged Mobile fixture
-        shell: bash
-        run: |
-          set -euo pipefail
-          # #979: fixture는 ITX topology 적용 전 입력 팩으로 고정돼 있다. 승격마다 mobile 커밋을 새로 만들지 않고, 커밋된 승인 원천에서
-          # 같은 팩·index를 결정적으로 파생한다. 파생 증거가 커밋된 itx-cheongchun-topology-evidence.json과 한 글자라도 다르면 실패한다.
-          node tools/datapack/apply-itx-topology-to-bundled-pack.mjs --derive-fixture .external/mobile-fixture/apps/mobile
 
       - name: Require public candidate input base URL
         run: |
@@ -628,7 +586,7 @@ jobs:
     name: Data contracts
     permissions:
       contents: read
-    needs: [contracts_mobile_v19, contracts_shard_1, contracts_shard_2, contracts_shard_3, contracts_shard_4]
+    needs: [prepare_mobile_fixture, contracts_mobile_v19, contracts_shard_1, contracts_shard_2, contracts_shard_3, contracts_shard_4]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -636,6 +594,7 @@ jobs:
       - name: Require successful pristine Mobile required-test shards
         shell: bash
         env:
+          PREPARE_FIXTURE_RESULT: ${{ needs.prepare_mobile_fixture.result }}
           MOBILE_V19_RESULT: ${{ needs.contracts_mobile_v19.result }}
           SHARD_1_RESULT: ${{ needs.contracts_shard_1.result }}
           SHARD_2_RESULT: ${{ needs.contracts_shard_2.result }}
@@ -643,6 +602,7 @@ jobs:
           SHARD_4_RESULT: ${{ needs.contracts_shard_4.result }}
         run: |
           set -euo pipefail
+          [[ "${PREPARE_FIXTURE_RESULT}" == "success" ]]
           [[ "${MOBILE_V19_RESULT}" == "success" ]]
           [[ "${SHARD_1_RESULT}" == "success" ]]
           [[ "${SHARD_2_RESULT}" == "success" ]]

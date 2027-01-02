@@ -1119,6 +1119,7 @@ jobs:
           set -euo pipefail
           if ! http_status="$(curl -sS --connect-timeout 10 --max-time 30 \
             -H 'Cache-Control: no-cache' \
+            -H 'Pragma: no-cache' \
             --write-out '%{http_code}' \
             --output "${EASYSUBWAY_DATAPACK_CURRENT_MANIFEST}" \
             "${EASYSUBWAY_DATA_PACK_BASE_URL%/}/catalog/current.json")"; then

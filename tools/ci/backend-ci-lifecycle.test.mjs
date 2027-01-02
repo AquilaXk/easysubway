@@ -80,7 +80,7 @@ test('workflow and machine policy close event identities and retain bounded loca
   assert.equal(policy.durationEvidence.cacheMiss, 'unknown');
   assert.match(workflow, /^concurrency:\n  group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true$/m);
   assert.match(workflow, /name: Backend CI\n    runs-on: ubuntu-latest\n    timeout-minutes: 30/);
-  assert.match(workflow, /dependency-vulnerability-scan:\n    name: Dependency Vulnerability Scan \/ osv-scan\n    if: \$\{\{ github\.event_name == 'pull_request' \|\| github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'push' \}\}\n    runs-on: ubuntu-latest\n    timeout-minutes: 10/);
+  assert.match(workflow, /dependency-vulnerability-scan:\n    name: Dependency Vulnerability Scan \/ osv-scan\n    needs: scope\n    if: \$\{\{ \(github\.event_name == 'pull_request' && needs\.scope\.outputs\.osv == 'true'\) \|\| github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'push' \}\}\n    runs-on: ubuntu-latest\n    timeout-minutes: 10/);
   assert.doesNotMatch(workflow, /google\/osv-scanner-action\/\.github\/workflows\/osv-scanner-reusable/);
   assert.match(workflow, new RegExp(`google/osv-scanner-action/osv-scanner-action@${scanner}`, 'g'));
   assert.match(workflow, new RegExp(`google/osv-scanner-action/osv-reporter-action@${scanner}`));

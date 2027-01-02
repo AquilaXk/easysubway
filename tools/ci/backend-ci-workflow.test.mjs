@@ -34,9 +34,9 @@ test('Backend #416 job graph keeps one required Backend CI aggregate over scope,
   assert.doesNotMatch(workflow, /^    if: \$\{\{ !cancelled\(\) \}\}$|^    if: success\(\)$/m);
 });
 
-test('Backend #416 scope runs first on full history and heavy jobs depend on it', () => {
+test('Backend #416 scope runs first on full history and heavy, contracts, and OSV jobs depend on it', () => {
   const scope = job('scope');
-  assert.match(scope, /outputs:\n      heavy: \$\{\{ steps\.classify\.outputs\.heavy \}\}/);
+  assert.match(scope, /outputs:\n      heavy: \$\{\{ steps\.classify\.outputs\.heavy \}\}\n      contracts: \$\{\{ steps\.classify\.outputs\.contracts \}\}\n      osv: \$\{\{ steps\.classify\.outputs\.osv \}\}/);
   assert.match(scope, /fetch-depth: 0/);
   const classify = step(scope, 'Classify changed paths');
   assert.match(classify, /id: classify\n        env:\n          SCOPE_EVENT: \$\{\{ github\.event_name \}\}\n/);
@@ -53,7 +53,9 @@ test('Backend #416 scope runs first on full history and heavy jobs depend on it'
     assert.match(block, new RegExp(`\\n    needs: scope\\n    if: ${HEAVY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`), name);
   }
   const contracts = job('backend-contracts');
-  assert.doesNotMatch(contracts, /\n    (?:if|needs):/);
+  assert.match(contracts, /\n    needs: scope\n    if: needs\.scope\.outputs\.contracts == 'true'\n/);
+  const osv = job('dependency-vulnerability-scan');
+  assert.match(osv, /\n    needs: scope\n    if: \$\{\{ \(github\.event_name == 'pull_request' && needs\.scope\.outputs\.osv == 'true'\) \|\| github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'push' \}\}\n/);
   for (const name of ['Test backend-owned Node contracts', 'Check migration DDL compatibility']) step(contracts, name);
   for (const duplicate of ['Lint workflows', 'Check documentation fragment preflight sync', 'Test admin QA contracts']) {
     assert.equal(steps(contracts).some(({ name }) => name === duplicate), false, `duplicate step ${duplicate} belongs to ci.yml or platform-ci.yml`);

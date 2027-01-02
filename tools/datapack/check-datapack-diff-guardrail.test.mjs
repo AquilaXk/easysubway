@@ -155,7 +155,38 @@ test("행 급감 5% 초과·급증 25% 초과·0행 전멸은 차단하고 4% �
 
   const emptiedReport = evaluateCatalogDiffGuardrail({ baselineProfile, candidateProfile: profileFromFileSync(emptiedPath) });
   assert.equal(emptiedReport.status, "FAIL");
-  assert.deepEqual(emptiedReport.violationKeys, ["REQUIRED_TABLE_EMPTIED:station_exits"]);
+  assert.equal(emptiedReport.reasonCode, "UNWAIVABLE_INVARIANT");
+  assert.deepEqual(emptiedReport.violationKeys, ["REQUIRED_TABLE_EMPTY:station_exits"]);
+
+  // transfer_rules·station_exits·station_facility_evidence·station_pathway_edges 4종 모두 0행 시
+  // 선언(waiver)으로도 우회할 수 없는 Hard Invariant(UNWAIVABLE_INVARIANT)로 차단한다.
+  for (const tableName of [
+    "transfer_rules",
+    "station_exits",
+    "station_facility_evidence",
+    "station_pathway_edges",
+  ]) {
+    const zeroTablePath = path.join(dir, `zero-${tableName}.sqlite`);
+    createSyntheticCatalogDb(zeroTablePath, { [tableName]: 0 });
+    const zeroProfile = profileFromFileSync(zeroTablePath);
+    const initialZero = evaluateCatalogDiffGuardrail({ baselineProfile, candidateProfile: zeroProfile });
+    assert.equal(initialZero.status, "FAIL", tableName);
+    assert.equal(initialZero.reasonCode, "UNWAIVABLE_INVARIANT", tableName);
+    assert.deepEqual(initialZero.violationKeys, [`REQUIRED_TABLE_EMPTY:${tableName}`], tableName);
+    const waiveAttempt = evaluateCatalogDiffGuardrail({
+      baselineProfile,
+      candidateProfile: zeroProfile,
+      declaration: {
+        schemaVersion: 1,
+        allowViolations: true,
+        declaredViolationKeys: initialZero.violationKeys,
+        declaredDiffSha256: initialZero.diffSummarySha256,
+        reason: `attempt to waive empty ${tableName}`,
+      },
+    });
+    assert.equal(waiveAttempt.status, "FAIL", `${tableName} waiver must fail`);
+    assert.equal(waiveAttempt.reasonCode, "UNWAIVABLE_INVARIANT", `${tableName} waiver must stay unwaivable`);
+  }
 });
 
 test("명시적 declaration은 비율 위반만 정확 일치 시 통과시키고 해시 불일치·STALE·Hard Invariant는 차단한다", async (t) => {
@@ -685,6 +716,62 @@ test("매니페스트 모드 보안 강화: baseline current.json 조회 시 Cac
       signingEnv: {},
       fetchImpl: makeFetch(signedBaseline),
     }),
+    /DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE/u,
+  );
+
+  // (5) --previous-manifest 경로(production-publish)에서도 RSA 서명·채널 다운그레이드를 fail-closed 거부한다.
+  const validPrevFile = path.join(dir, "valid-prev-manifest.json");
+  await writeFile(validPrevFile, JSON.stringify(signedBaseline));
+  const prevFilePass = await runDiffGuardrailCli([
+    "--candidate-manifest", candidateManifestPath,
+    "--candidate-root", stageDir,
+    "--previous-base-url", baseUrl,
+    "--previous-manifest", validPrevFile,
+    "--declaration", path.join(REPO_ROOT, DEFAULT_DIFF_GUARDRAIL_DECLARATION_PATH),
+    "--require-baseline-signature",
+  ], { fetchImpl: makeFetch(signedBaseline), signingEnv });
+  assert.equal(prevFilePass.status, "PASS");
+  assert.equal(prevFilePass.baselineStatus, "PROVIDED_MANIFEST_FILE");
+
+  const tamperedPrevFile = path.join(dir, "tampered-prev-manifest.json");
+  await writeFile(tamperedPrevFile, JSON.stringify(tamperedBaseline));
+  await assert.rejects(
+    () => runDiffGuardrailCli([
+      "--candidate-manifest", candidateManifestPath,
+      "--candidate-root", stageDir,
+      "--previous-base-url", baseUrl,
+      "--previous-manifest", tamperedPrevFile,
+      "--require-baseline-signature",
+    ], { fetchImpl: makeFetch(signedBaseline), signingEnv }),
+    /DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE/u,
+  );
+
+  // (6) channel: "dev" + artifactKind 제거 + 자체 계산 sha256-manifest-v2 다운그레이드 공격 -> fail-closed 거부
+  const downgradeUnsigned = {
+    ...makeManifestForPack({
+      pack: baselinePack,
+      releaseSequence: 257,
+      packPath: "catalog/nationwide-v1-prev.sqlite.gz",
+    }),
+    channel: "dev",
+  };
+  const downgradeManifest = {
+    ...downgradeUnsigned,
+    signature: {
+      algorithm: "sha256-manifest-v2",
+      value: sha256(Buffer.from(canonicalJson(downgradeUnsigned))),
+    },
+  };
+  const downgradePrevFile = path.join(dir, "downgrade-prev-manifest.json");
+  await writeFile(downgradePrevFile, JSON.stringify(downgradeManifest));
+  await assert.rejects(
+    () => runDiffGuardrailCli([
+      "--candidate-manifest", candidateManifestPath,
+      "--candidate-root", stageDir,
+      "--previous-base-url", baseUrl,
+      "--previous-manifest", downgradePrevFile,
+      "--require-baseline-signature",
+    ], { fetchImpl: makeFetch(downgradeManifest), signingEnv }),
     /DIFF_GUARDRAIL_INVALID_BASELINE_SIGNATURE/u,
   );
 });

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { changedPathsFromMergeCommit, classifyChanges, classifyPath, verifyJobs } from './backend-ci-scope.mjs';
+import { changedPathsFromMergeCommit, classifyChanges, classifyPath, isContractsSkipPath, isOsvRequiredPath, verifyJobs } from './backend-ci-scope.mjs';
 
 const tool = new URL('./backend-ci-scope.mjs', import.meta.url).pathname;
 
@@ -73,9 +73,34 @@ test('Backend #416 path table: backend build, gates, contracts, and unknown path
 
 test('Backend #416 push and dispatch always run everything; PRs run heavy stages if any path needs them', () => {
   assert.equal(classifyChanges({ event: 'push' }).heavy, true);
+  assert.equal(classifyChanges({ event: 'push' }).contracts, true);
+  assert.equal(classifyChanges({ event: 'push' }).osv, true);
   assert.equal(classifyChanges({ event: 'workflow_dispatch' }).heavy, true);
+  assert.equal(classifyChanges({ event: 'workflow_dispatch' }).contracts, true);
+  assert.equal(classifyChanges({ event: 'workflow_dispatch' }).osv, true);
   assert.equal(classifyChanges({ event: 'pull_request', paths: [] }).heavy, true);
+  assert.equal(classifyChanges({ event: 'pull_request', paths: [] }).contracts, true);
+  assert.equal(classifyChanges({ event: 'pull_request', paths: [] }).osv, true);
   assert.equal(classifyChanges({ event: 'pull_request', paths: ['README.md', 'tools/realtime/a.json'] }).heavy, false);
+  assert.equal(classifyChanges({ event: 'pull_request', paths: ['README.md', 'tools/realtime/a.json'] }).contracts, true);
+  assert.equal(classifyChanges({ event: 'pull_request', paths: ['README.md', 'tools/realtime/a.json'] }).osv, false);
+  const mobileOnly = classifyChanges({ event: 'pull_request', paths: ['apps/mobile/lib/main.dart', 'tools/datapack/build-datapack.mjs'] });
+  assert.equal(mobileOnly.heavy, false);
+  assert.equal(mobileOnly.contracts, false);
+  assert.equal(mobileOnly.osv, false);
+  const lockfilePr = classifyChanges({ event: 'pull_request', paths: ['backend/gradle.lockfile'] });
+  assert.equal(lockfilePr.heavy, true);
+  assert.equal(lockfilePr.contracts, true);
+  assert.equal(lockfilePr.osv, true);
+  assert.equal(classifyChanges({ event: 'pull_request', paths: ['tools/qa/package-lock.json'] }).osv, true);
+  assert.equal(isContractsSkipPath('apps/mobile/lib/main.dart'), true);
+  assert.equal(isContractsSkipPath('README.md'), false);
+  assert.equal(isContractsSkipPath('tools/realtime/a.json'), false);
+  assert.equal(isOsvRequiredPath('backend/gradle.lockfile'), true);
+  assert.equal(isOsvRequiredPath('backend/osv-scanner.toml'), true);
+  assert.equal(isOsvRequiredPath('tools/qa/package-lock.json'), true);
+  assert.equal(isOsvRequiredPath('.github/workflows/backend-ci.yml'), true);
+  assert.equal(isOsvRequiredPath('apps/mobile/lib/main.dart'), false);
   assert.equal(classifyChanges({ event: 'pull_request', paths: ['README.md', 'backend/build.gradle'] }).heavy, true);
   assert.equal(classifyChanges({ event: 'pull_request', paths: ['.github/workflows/backend-ci.yml'] }).heavy, true);
   assert.throws(() => classifyChanges({ event: 'pull_request' }), /changed paths are required/);

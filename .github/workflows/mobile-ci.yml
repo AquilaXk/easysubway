@@ -43,6 +43,8 @@ jobs:
       contents: read
     outputs:
       run-heavy-lanes: ${{ steps.decide.outputs.run-heavy-lanes }}
+      run-contracts: ${{ steps.decide.outputs.run-contracts }}
+      run-osv-scan: ${{ steps.decide.outputs.run-osv-scan }}
       reason: ${{ steps.decide.outputs.reason }}
     steps:
       - name: Checkout
@@ -66,7 +68,7 @@ jobs:
           umask 077
           if [[ "$SCOPE_EVENT" != "pull_request" ]]; then
             echo "### Mobile CI 실행 범위: ${SCOPE_EVENT} 이벤트는 전체 lane을 실행한다" >> "$GITHUB_STEP_SUMMARY"
-            printf 'run-heavy-lanes=true\nreason=EVENT_NOT_PULL_REQUEST\n' >> "$GITHUB_OUTPUT"
+            printf 'run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=EVENT_NOT_PULL_REQUEST\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [[ ! "$SCOPE_BASE_SHA" =~ ^[0-9a-f]{40}$ || ! "$SCOPE_TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
@@ -79,7 +81,7 @@ jobs:
           listing="$(git ls-tree "$SCOPE_BASE_SHA" -- "$source")"
           if [[ -z "$listing" ]]; then
             echo "### Mobile CI 실행 범위: base에 판정기가 없어 전체 lane을 실행한다" >> "$GITHUB_STEP_SUMMARY"
-            printf 'run-heavy-lanes=true\nreason=TRUSTED_SCOPE_ABSENT_IN_BASE\n' >> "$GITHUB_OUTPUT"
+            printf 'run-heavy-lanes=true\nrun-contracts=true\nrun-osv-scan=true\nreason=TRUSTED_SCOPE_ABSENT_IN_BASE\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           IFS=$'\t' read -r metadata resolved_path <<< "$listing"
@@ -101,10 +103,18 @@ jobs:
             echo "trusted CI scope produced no decision" >&2
             exit 1
           fi
+          if ! grep -Eqx 'run-contracts=(true|false)' "$GITHUB_OUTPUT"; then
+            printf 'run-contracts=true\n' >> "$GITHUB_OUTPUT"
+          fi
+          if ! grep -Eqx 'run-osv-scan=(true|false)' "$GITHUB_OUTPUT"; then
+            printf 'run-osv-scan=true\n' >> "$GITHUB_OUTPUT"
+          fi
 
-  # 계약·정적 검사 lane. 경로와 무관하게 항상 실행한다.
+  # 계약·정적 검사 lane. 순수 비모바일 영역 PR에서만 trusted scope 판정으로 건너뛴다.
   mobile-contracts:
     name: Mobile contracts
+    needs: scope
+    if: ${{ needs.scope.outputs.run-contracts == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -539,6 +549,7 @@ jobs:
           IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           RUN_HEAVY_LANES: ${{ needs.scope.outputs.run-heavy-lanes }}
+          RUN_CONTRACTS: ${{ needs.scope.outputs.run-contracts }}
           SCOPE_REASON: ${{ needs.scope.outputs.reason }}
           CONTRACTS_RESULT: ${{ needs.mobile-contracts.result }}
           HOST_TESTS_RESULT: ${{ needs.mobile-host-tests.result }}
@@ -555,6 +566,15 @@ jobs:
               ;;
             *) fail "CI scope 판정이 없다: ${RUN_HEAVY_LANES:-missing}" ;;
           esac
+          case "$RUN_CONTRACTS" in
+            true) contracts_expected=success ;;
+            false)
+              [[ "$EVENT_NAME" == "pull_request" ]] || fail "pull_request가 아닌 이벤트는 계약 lane을 건너뛸 수 없다"
+              [[ "$RUN_HEAVY_LANES" == "false" ]] || fail "무거운 lane 실행 시 계약 lane을 건너뛸 수 없다"
+              contracts_expected=skipped
+              ;;
+            *) fail "CI scope 계약 판정이 없다: ${RUN_CONTRACTS:-missing}" ;;
+          esac
           if [[ "$heavy_expected" == "success" && "$ACTOR" != "dependabot[bot]" && "$IS_FORK_PR" != "true" ]]; then
             sonar_expected=success
           else
@@ -569,8 +589,8 @@ jobs:
               echo "- ${label}: ${actual}" >> "$GITHUB_STEP_SUMMARY"
             fi
           }
-          echo "### Mobile CI lanes (run-heavy-lanes=${RUN_HEAVY_LANES}, ${SCOPE_REASON})" >> "$GITHUB_STEP_SUMMARY"
-          require_lane "Mobile contracts" "$CONTRACTS_RESULT" success
+          echo "### Mobile CI lanes (run-heavy-lanes=${RUN_HEAVY_LANES}, run-contracts=${RUN_CONTRACTS}, ${SCOPE_REASON})" >> "$GITHUB_STEP_SUMMARY"
+          require_lane "Mobile contracts" "$CONTRACTS_RESULT" "$contracts_expected"
           require_lane "Mobile host tests" "$HOST_TESTS_RESULT" "$heavy_expected"
           require_lane "SonarCloud" "$SONARCLOUD_RESULT" "$sonar_expected"
 
@@ -720,16 +740,34 @@ jobs:
           require_lane "Android build" "$BUILD_RESULT" "$heavy_expected"
 
   dependency-vulnerability-scan:
-    name: Mobile Dependency Vulnerability Scan
+    name: Mobile Dependency Vulnerability Scan / osv-scan
+    needs: scope
+    if: ${{ needs.scope.outputs.run-osv-scan == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       security-events: write
       contents: read
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@9a96bc4d2b09685b6142bcfe25a3dc17cb2d7347
-    with:
-      export-results: false
-      upload-sarif: true
-      fail-on-vuln: true
-      scan-args: |-
-        --lockfile=apps/mobile/pubspec.lock
-        --lockfile=apps/mobile/android/app/gradle.lockfile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify checkout
+        run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+      - name: Scan mobile lockfiles
+        id: osv_scan
+        uses: google/osv-scanner-action/osv-scanner-action@9a96bc4d2b09685b6142bcfe25a3dc17cb2d7347
+        with:
+          scan-args: |-
+            --lockfile=apps/mobile/pubspec.lock
+            --lockfile=apps/mobile/android/app/gradle.lockfile
+            --format=sarif
+            --output=/github/runner_temp/mobile-osv-results.sarif
+      - name: Upload mobile OSV SARIF
+        if: ${{ always() && !cancelled() && (steps.osv_scan.outcome == 'success' || steps.osv_scan.outcome == 'failure') }}
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370
+        with:
+          sarif_file: ${{ runner.temp }}/mobile-osv-results.sarif
