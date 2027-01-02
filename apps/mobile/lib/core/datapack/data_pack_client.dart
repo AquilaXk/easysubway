@@ -256,11 +256,11 @@ class DataPackClient {
     ];
     if (configuredKeys.isEmpty ||
         configuredKeys.any((key) => !key.hasSupportedRsaFormat)) {
-      throw const DataPackClientException('이동 정보 서명 검증 구성이 올바르지 않습니다.');
+      throw const DataPackClientException('앱 이동 정보를 안전하게 확인하지 못했어요.');
     }
     final minimumSequence = stateRepository.minimumReleaseSequence;
     if (minimumSequence == null || minimumSequence <= 0) {
-      throw const DataPackClientException('이동 정보 최소 순번 정책이 설정되지 않았습니다.');
+      throw const DataPackClientException('앱 이동 정보 기준이 올바르게 설정되지 않았어요.');
     }
   }
 
