@@ -1062,6 +1062,24 @@ function parseArgs(args) {
   return options;
 }
 
+export {
+  finalizeReport,
+  auditPage,
+  textScalePass,
+  reflowPass,
+  runLoginStatePass,
+  keyboardSmoke,
+  noCurrentWorkspaceDisclosure,
+  keyboardTableCheck,
+  masterListStatusSignalCheck,
+  reportQueueActionSignalCheck,
+  listToolbarSheetCheck,
+  dashboardKpiHierarchyCheck,
+  login,
+  assertOk,
+  chromePath,
+};
+
 if (isMainModule(import.meta.url)) {
   main().catch((error) => {
     console.error(error.stack ?? error.message);

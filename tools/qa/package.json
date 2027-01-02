@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "admin:a11y": "node admin-accessibility-qa.mjs",
+    "admin:a11y:smoke": "node admin-accessibility-qa-smoke.mjs",
     "test": "node --test *.test.mjs"
   },
   "dependencies": {
