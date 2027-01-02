@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { RECIPE_STEPS, REPLAY_MANIFEST_FILE, replaySourceReverification, runSourceReverification } from "./run-source-reverification.mjs";
 import { REVERIFICATION_RECIPES, dependencyGroups } from "./source-reverification-recipes.mjs";
@@ -306,9 +306,9 @@ test("실제 recipe 표에서 재생되는 의존 묶음은 부산·대전 둘�
   assert.deepEqual(groupOf("daegu-accessibility"), ["daegu-sources", "daegu-accessibility"]);
 });
 
-const NETWORK_BLOCK = "data:text/javascript,globalThis.fetch=async()=>{throw new Error('NETWORK_BLOCKED')}";
-const USAGE_ERROR = /usage:|_CLI\b|_ARGUMENTS?\b|arguments mismatch/iu;
 const repositoryRoot = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const NETWORK_BLOCK = pathToFileURL(path.join(repositoryRoot, "tools/datapack/test-fixtures/block-network.mjs")).href;
+const USAGE_ERROR = /usage:|_CLI\b|_ARGUMENTS?\b|arguments mismatch/iu;
 
 test("재생이 부르는 register 모드 명령은 실제 등록기의 인자 파서가 받아들인다 (대전 포함)", async (t) => {
   const repo = await fixtureRepository(t);

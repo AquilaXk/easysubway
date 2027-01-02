@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { SOURCE_REVERIFICATION_RECIPE_IDS } from "../ci/source-reverification-paths.mjs";
 import { DAEGU_LINES } from "./collect-daegu-datapack-sources.mjs";
@@ -24,7 +24,8 @@ const NOW = new Date("2026-10-07T01:02:03.456Z");
 const HEAD = "a".repeat(40);
 const MAIN = "b".repeat(40);
 const PAR = "https://objectstorage.ap-chuncheon-1.oraclecloud.com/p/FAKE-TOKEN/n/axvym6vk8g7i/b/easysubway-datapacks/o/";
-const NETWORK_BLOCK = "data:text/javascript,globalThis.fetch=async()=>{throw new Error('NETWORK_BLOCKED')}";
+const NETWORK_BLOCK = pathToFileURL(path.join(root, "tools/datapack/test-fixtures/block-network.mjs")).href;
+const LOCAL_ONLY_SCRIPTS = new Set(["refresh-coverage-golden.mjs"]);
 const USAGE_ERROR = /usage:|_CLI\b|_ARGUMENTS?\b|arguments mismatch/iu;
 // 등록기의 입력 검증은 파일을 읽기 전에 끝난다. 이 코드들로 거부되면 입력 JSON이 계약을 어긴 것이다.
 const INPUT_REJECTION = /_SOURCE_INPUT|_TOPOLOGY_INPUT|_LINE_COVERAGE|_PROVIDER_VALIDITY|_SUCCESSOR_STATE|_CANDIDATE\b|_ROOT\b/u;
@@ -442,7 +443,7 @@ test("run-source-reverification.mjs의 정적 abs(ctx, ...) 리터럴과 recipe�
   }
 });
 
-// 인자 계약: 기록한 모든 명령을 실제 도구에 넘긴다. 네트워크는 막고(fetch 차단) 환경은 비운다. 인자 오류로 거부되면 실패다.
+// 인자 계약: 기록한 모든 명령을 실제 도구에 넘긴다. 네트워크는 block-network.mjs로 전면 차단(fetch·http·https·net·tls·dns)하고 환경은 비운다. 인자 오류로 거부되거나 실제 수집·게시가 실행되면 실패다.
 test("recipe가 만든 모든 명령은 실제 도구의 인자 파서가 받아들인다(수집·게시는 실행하지 않는다)", async () => {
   const shared = new Map();
   const recipes = SOURCE_REVERIFICATION_RECIPE_IDS;
@@ -455,7 +456,21 @@ test("recipe가 만든 모든 명령은 실제 도구의 인자 파서가 받아
       cwd: root, env: { PATH: process.env.PATH, ...env }, encoding: "utf8", timeout: 60_000,
     });
     assert.notEqual(result.status, null, `${recipeId} ${script}: timed out`);
+    if (!LOCAL_ONLY_SCRIPTS.has(script)) {
+      assert.notEqual(result.status, 0, `${recipeId} ${script}: offline contract check must fail closed instead of succeeding`);
+    }
     assert.doesNotMatch(`${result.stderr}${result.stdout}`, USAGE_ERROR, `${recipeId} ${script} ${args[0]}: rejected by its argument parser: ${result.stderr.slice(0, 300)}`);
+  }
+});
+
+test("오프라인 파서 계약 테스트는 globalThis.fetch 단독 data URL 대신 공용 block-network.mjs를 사용한다", async () => {
+  for (const relative of [
+    "tools/datapack/run-source-reverification-steps.test.mjs",
+    "tools/datapack/run-source-reverification-replay.test.mjs",
+  ]) {
+    const source = await readFile(abs(relative), "utf8");
+    assert.match(source, /test-fixtures\/block-network\.mjs/u, `${relative} must import shared block-network.mjs`);
+    assert.doesNotMatch(source, /data:text\/javascript,globalThis\.fetch/u, `${relative} must not block globalThis.fetch alone`);
   }
 });
 

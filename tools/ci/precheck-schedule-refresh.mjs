@@ -23,6 +23,7 @@ export const GUARD_TESTS = Object.freeze([
   "tools/datapack/prepare-retained-gwangju-contract.test.mjs",
   "tools/datapack/run-source-reverification.test.mjs",
   "tools/datapack/run-source-reverification-steps.test.mjs",
+  "tools/datapack/run-source-reverification-replay.test.mjs",
   "tools/datapack/lib/native-http-fetch.test.mjs",
 ]);
 

@@ -838,6 +838,7 @@ export function createChecks({
         "tools/datapack/run-retained-gwangju-timetable-refresh",
         "tools/datapack/prepare-retained-gwangju-contract",
         "tools/datapack/run-source-reverification",
+        "tools/datapack/test-fixtures/block-network",
         "tools/datapack/lib/native-http-fetch",
         "tools/datapack/lib/source-collection-retry",
         "tools/datapack/lib/data-go-file-download",
