@@ -868,8 +868,12 @@ function backendCiRun(id, sha, { status = "completed", conclusion = "success" } 
   return { id, head_sha: sha, head_branch: "main", status, conclusion, event: "push", path: ".github/workflows/backend-ci.yml" };
 }
 
+function securityScanRun(id, sha, { status = "completed", conclusion = "success" } = {}) {
+  return { id, head_sha: sha, head_branch: "main", status, conclusion, event: "push", path: ".github/workflows/security-scan.yml" };
+}
+
 function resolverWorld({
-  exactRuns = [], recentRuns = [], backendCiRuns = null, compares = {}, trees = {}, artifacts = {}, images = {}, truncated = new Set(),
+  exactRuns = [], recentRuns = [], backendCiRuns = null, securityScanRuns = null, compares = {}, trees = {}, artifacts = {}, images = {}, truncated = new Set(),
 } = {}) {
   const calls = [];
   const downloads = [];
@@ -887,6 +891,14 @@ function resolverWorld({
           return { workflow_runs: backendCiRuns[sha] ?? [] };
         }
         return { workflow_runs: sha ? [backendCiRun(900, sha)] : [] };
+      }
+      if (pathPart.endsWith("/actions/workflows/security-scan.yml/runs")) {
+        const shaMatch = /head_sha=([a-f0-9]{40})/u.exec(query);
+        const sha = shaMatch ? shaMatch[1] : "";
+        if (securityScanRuns !== null) {
+          return { workflow_runs: securityScanRuns[sha] ?? [] };
+        }
+        return { workflow_runs: sha ? [securityScanRun(950, sha)] : [] };
       }
       let match;
       if ((match = /^repos\/[^/]+\/[^/]+\/git\/trees\/([a-f0-9]+)$/u.exec(pathPart))) {
@@ -1055,6 +1067,42 @@ test("backend 이미지 해석: backend-ci.yml이 미통과·진행중·부재�
       images: { 52: PRODUCER_IMAGE("e") },
     });
     await rejectsWith(resolveBackendImage(ancestorWorld.ctx, RC_SHA), "BACKEND_CI_UNVERIFIED", `ancestor ${label}`);
+    assert.equal(ancestorWorld.downloads.length, 0, `ancestor ${label} must not download unverified artifact`);
+  }
+});
+
+test("backend 이미지 해석: security-scan.yml이 미통과·진행중·부재인 커밋은 exact·조상 producer 모두 fail-closed 거부한다", async () => {
+  const producerSha = "1".repeat(40);
+  const rcTree = [treeEntry("backend/src/App.java", "current")];
+  const artifact = (runId) => ({ id: 9, name: `easysubway-backend-release-${runId}`, expired: false, workflow_run: { id: runId } });
+
+  for (const [label, runs] of [
+    ["missing", []],
+    ["failed", [securityScanRun(95, RC_SHA, { status: "completed", conclusion: "failure" })]],
+    ["in_progress", [securityScanRun(96, RC_SHA, { status: "in_progress", conclusion: null })]],
+  ]) {
+    const exactWorld = resolverWorld({
+      exactRuns: [producerRun(41, RC_SHA)],
+      securityScanRuns: { [RC_SHA]: runs },
+    });
+    await rejectsWith(resolveBackendImage(exactWorld.ctx, RC_SHA), "SECURITY_SCAN_UNVERIFIED", `exact ${label}`);
+  }
+
+  for (const [label, runs] of [
+    ["missing", []],
+    ["failed", [securityScanRun(97, producerSha, { status: "completed", conclusion: "failure" })]],
+    ["in_progress", [securityScanRun(98, producerSha, { status: "in_progress", conclusion: null })]],
+  ]) {
+    const ancestorWorld = resolverWorld({
+      exactRuns: [],
+      recentRuns: [producerRun(52, producerSha)],
+      securityScanRuns: { [producerSha]: runs },
+      compares: { [`${producerSha}...${RC_SHA}`]: { status: "ahead", base_commit: { sha: producerSha } } },
+      trees: { [producerSha]: rcTree, [RC_SHA]: rcTree },
+      artifacts: { 52: { total_count: 1, artifacts: [artifact(52)] } },
+      images: { 52: PRODUCER_IMAGE("e") },
+    });
+    await rejectsWith(resolveBackendImage(ancestorWorld.ctx, RC_SHA), "SECURITY_SCAN_UNVERIFIED", `ancestor ${label}`);
     assert.equal(ancestorWorld.downloads.length, 0, `ancestor ${label} must not download unverified artifact`);
   }
 });

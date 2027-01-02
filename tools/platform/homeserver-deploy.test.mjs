@@ -95,6 +95,7 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.doesNotMatch(workflow, /if \[\[ "\$\{TRIGGERING_ACTOR\}" != "github-actions\[bot\]" \]\]; then/);
   assert.doesNotMatch(workflow, /TRIGGERING_ACTOR.*!= "github-actions\[bot\]" && "\$\{INPUT_ACTION\}" == "deploy"/);
   assert.match(workflow, /workflows\/backend-ci\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.status == null or \.status == "completed"[\s\S]*?\.conclusion == "success"/);
+  assert.match(workflow, /workflows\/security-scan\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.status == null or \.status == "completed"[\s\S]*?\.conclusion == "success"/);
   assert.match(workflow, /workflows\/backend-release-artifacts\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.status == null or \.status == "completed"[\s\S]*?\.conclusion == "success"/);
   assert.doesNotMatch(workflow, /EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN/);
   assert.match(workflow, /- name: Resolve immutable backend image digest[\s\S]*?GH_TOKEN: \$\{\{ github\.token \}\}/);
@@ -156,6 +157,211 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
       `/opt/easysubway|${"d".repeat(40)}|${img}|/tmp/easysubway-deploy.123456|${ghcrUser}|${descUrl}|${obsEnabled}|${deployAction}|${expectedStaged}`,
     );
   }
+});
+
+test(".github/workflows/homeserver-deploy.yml Resolve step enforces backend-ci and security-scan on image_ref and blocks unverified bot backend_image bypass", () => {
+  const workflow = read(".github/workflows/homeserver-deploy.yml");
+  const stepStart = workflow.indexOf("      - name: Resolve immutable backend image digest\n");
+  assert.notEqual(stepStart, -1, "Resolve step missing");
+  const nextStep = workflow.indexOf("\n      - name: ", stepStart + 1);
+  const stepBody = workflow.slice(stepStart, nextStep === -1 ? workflow.length : nextStep);
+  const runMarker = "\n        run: |\n";
+  const runStart = stepBody.indexOf(runMarker);
+  assert.notEqual(runStart, -1, "Resolve run block missing");
+  const resolveScript = stepBody
+    .slice(runStart + runMarker.length)
+    .split("\n")
+    .map((line) => line.replace(/^ {10}/u, ""))
+    .join("\n");
+
+  const targetSha = "a".repeat(40);
+  const ancestorSha = "b".repeat(40);
+  const targetDigest = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"1".repeat(64)}`;
+  const ancestorDigest = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"2".repeat(64)}`;
+  const unknownDigest = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"f".repeat(64)}`;
+
+  const runResolve = ({
+    actor = "github-actions[bot]",
+    action = "deploy",
+    imageRef = `sha-${targetSha}`,
+    backendImage = "",
+    ciBySha = { [targetSha]: [{ id: 101, head_sha: targetSha, head_branch: "main", status: "completed", conclusion: "success" }] },
+    secBySha = { [targetSha]: [{ id: 201, head_sha: targetSha, head_branch: "main", status: "completed", conclusion: "success" }] },
+    producerBySha = { [targetSha]: [{ id: 301, head_sha: targetSha, head_branch: "main", status: "completed", conclusion: "success" }] },
+    recentProducers = [{ id: 302, head_sha: ancestorSha, head_branch: "main", status: "completed", conclusion: "success" }],
+    imageByRunId = { 301: targetDigest, 302: ancestorDigest },
+  } = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "homeserver-resolve-step-"));
+    try {
+      const binDir = join(dir, "bin");
+      const tempDir = join(dir, "temp");
+      const outputFile = join(dir, "github-output");
+      const stateFile = join(dir, "state.json");
+      const ghDriver = join(dir, "gh-driver.mjs");
+      mkdirSync(binDir, { recursive: true });
+      mkdirSync(tempDir, { recursive: true });
+      writeFileSync(outputFile, "", "utf8");
+      writeFileSync(
+        stateFile,
+        JSON.stringify({ ciBySha, secBySha, producerBySha, recentProducers, imageByRunId }),
+        "utf8",
+      );
+      writeFileSync(
+        ghDriver,
+        `import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+
+const state = JSON.parse(readFileSync(process.env.MOCK_STATE, "utf8"));
+const args = process.argv.slice(2);
+if (args[0] !== "api") process.exit(2);
+const endpoint = args[1] ?? "";
+const jqIdx = args.indexOf("--jq");
+const jqFilter = jqIdx === -1 ? null : args[jqIdx + 1];
+
+const respondJson = (obj) => {
+  const raw = JSON.stringify(obj);
+  if (!jqFilter) {
+    process.stdout.write(raw);
+    return;
+  }
+  const jq = spawnSync("jq", ["-r", jqFilter], { input: raw, encoding: "utf8" });
+  if (jq.status !== 0) {
+    process.stderr.write(jq.stderr);
+    process.exit(jq.status ?? 1);
+  }
+  process.stdout.write(jq.stdout);
+};
+
+const shaMatch = /head_sha=([a-f0-9]{40})/u.exec(endpoint);
+const sha = shaMatch ? shaMatch[1] : "";
+if (endpoint.includes("/workflows/backend-ci.yml/runs")) {
+  respondJson({ workflow_runs: state.ciBySha[sha] ?? [] });
+} else if (endpoint.includes("/workflows/security-scan.yml/runs")) {
+  respondJson({ workflow_runs: state.secBySha[sha] ?? [] });
+} else if (endpoint.includes("/workflows/backend-release-artifacts.yml/runs")) {
+  respondJson({ workflow_runs: sha ? (state.producerBySha[sha] ?? []) : state.recentProducers });
+} else if (/\\/actions\\/runs\\/(\\d+)\\/artifacts$/u.test(endpoint)) {
+  const runId = endpoint.match(/\\/actions\\/runs\\/(\\d+)\\/artifacts$/u)[1];
+  const hasImg = Boolean(state.imageByRunId[runId]);
+  respondJson({
+    artifacts: hasImg
+      ? [{ id: Number(runId) * 10, name: "easysubway-backend-release-" + runId, expired: false }]
+      : [],
+  });
+} else if (/\\/actions\\/artifacts\\/(\\d+)\\/zip$/u.test(endpoint)) {
+  const artifactId = Number(endpoint.match(/\\/actions\\/artifacts\\/(\\d+)\\/zip$/u)[1]);
+  const runId = String(Math.floor(artifactId / 10));
+  process.stdout.write("image=" + (state.imageByRunId[runId] ?? "") + "\\n");
+} else {
+  process.stderr.write("unexpected endpoint: " + endpoint + "\\n");
+  process.exit(2);
+}
+`,
+        "utf8",
+      );
+      writeFileSync(join(binDir, "gh"), `#!/bin/sh\nexec "${process.execPath}" "${ghDriver}" "$@"\n`, "utf8");
+      writeFileSync(join(binDir, "unzip"), '#!/bin/sh\n# -p <zip> release-metadata.txt\ncat "$2"\n', "utf8");
+      chmodSync(join(binDir, "gh"), 0o755);
+      chmodSync(join(binDir, "unzip"), 0o755);
+
+      const res = spawnSync("bash", ["-c", resolveScript], {
+        encoding: "utf8",
+        env: {
+          PATH: `${binDir}:${process.env.PATH}`,
+          GITHUB_REPOSITORY: "AquilaXk/easysubway",
+          GITHUB_SHA: targetSha,
+          GITHUB_OUTPUT: outputFile,
+          RUNNER_TEMP: tempDir,
+          MOCK_STATE: stateFile,
+          TRIGGERING_ACTOR: actor,
+          INPUT_ACTION: action,
+          INPUT_IMAGE_REF: imageRef,
+          INPUT_BACKEND_IMAGE: backendImage,
+        },
+      });
+      const output = readFileSync(outputFile, "utf8");
+      return { res, output };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  // 1. image_ref with both backend-ci and security-scan passing resolves digest cleanly.
+  const ok = runResolve();
+  assert.equal(ok.res.status, 0, ok.res.stderr);
+  assert.match(ok.output, new RegExp(`^backend_image=${targetDigest}$`, "m"));
+
+  // 2. image_ref fails closed when backend-ci is missing, failed, or in_progress.
+  for (const [label, runs] of [
+    ["missing", []],
+    ["failed", [{ id: 102, head_sha: targetSha, head_branch: "main", status: "completed", conclusion: "failure" }]],
+    ["in_progress", [{ id: 103, head_sha: targetSha, head_branch: "main", status: "in_progress", conclusion: null }]],
+  ]) {
+    const blocked = runResolve({ ciBySha: { [targetSha]: runs } });
+    assert.notEqual(blocked.res.status, 0, `backend-ci ${label} must fail`);
+    assert.match(blocked.res.stderr, /no successful Backend CI run found/, label);
+  }
+
+  // 3. image_ref fails closed when security-scan is missing, failed, or in_progress.
+  for (const [label, runs] of [
+    ["missing", []],
+    ["failed", [{ id: 202, head_sha: targetSha, head_branch: "main", status: "completed", conclusion: "failure" }]],
+    ["in_progress", [{ id: 203, head_sha: targetSha, head_branch: "main", status: "in_progress", conclusion: null }]],
+  ]) {
+    const blocked = runResolve({ secBySha: { [targetSha]: runs } });
+    assert.notEqual(blocked.res.status, 0, `security-scan ${label} must fail`);
+    assert.match(blocked.res.stderr, /no successful Security Scan run found/, label);
+  }
+
+  // 4. Bot explicit backend_image succeeds only when matched to a main producer run whose backend-ci & security-scan succeeded.
+  const botVerified = runResolve({
+    actor: "github-actions[bot]",
+    imageRef: "main",
+    backendImage: ancestorDigest,
+    ciBySha: { [ancestorSha]: [{ id: 111, head_sha: ancestorSha, head_branch: "main", status: "completed", conclusion: "success" }] },
+    secBySha: { [ancestorSha]: [{ id: 211, head_sha: ancestorSha, head_branch: "main", status: "completed", conclusion: "success" }] },
+  });
+  assert.equal(botVerified.res.status, 0, botVerified.res.stderr);
+  assert.match(botVerified.output, new RegExp(`^backend_image=${ancestorDigest}$`, "m"));
+
+  // 5. Bot explicit backend_image fails closed if producer commit lacks passing backend-ci or security-scan, or digest is unknown.
+  const botNoCi = runResolve({
+    actor: "github-actions[bot]",
+    imageRef: "main",
+    backendImage: ancestorDigest,
+    ciBySha: { [ancestorSha]: [] },
+    secBySha: { [ancestorSha]: [{ id: 211, head_sha: ancestorSha, head_branch: "main", status: "completed", conclusion: "success" }] },
+  });
+  assert.notEqual(botNoCi.res.status, 0);
+  assert.match(botNoCi.res.stderr, /no successful Backend CI run found/);
+
+  const botNoSec = runResolve({
+    actor: "github-actions[bot]",
+    imageRef: "main",
+    backendImage: ancestorDigest,
+    ciBySha: { [ancestorSha]: [{ id: 111, head_sha: ancestorSha, head_branch: "main", status: "completed", conclusion: "success" }] },
+    secBySha: { [ancestorSha]: [{ id: 212, head_sha: ancestorSha, head_branch: "main", status: "completed", conclusion: "failure" }] },
+  });
+  assert.notEqual(botNoSec.res.status, 0);
+  assert.match(botNoSec.res.stderr, /no successful Security Scan run found/);
+
+  const botUnknown = runResolve({
+    actor: "github-actions[bot]",
+    imageRef: "main",
+    backendImage: unknownDigest,
+  });
+  assert.notEqual(botUnknown.res.status, 0);
+  assert.match(botUnknown.res.stderr, /did not match any recent verified Backend Immutable Image Producer run/);
+
+  // 6. Owner explicit backend_image remains allowed as documented emergency override with audit notice.
+  const ownerOverride = runResolve({
+    actor: "AquilaXk",
+    imageRef: "main",
+    backendImage: unknownDigest,
+  });
+  assert.equal(ownerOverride.res.status, 0, ownerOverride.res.stderr);
+  assert.match(ownerOverride.res.stdout, /Explicit digest override/);
+  assert.match(ownerOverride.output, new RegExp(`^backend_image=${unknownDigest}$`, "m"));
 });
 
 test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and prepares validated prod env (and fails closed on expired descriptors)", () => {

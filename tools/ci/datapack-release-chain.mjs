@@ -38,6 +38,7 @@ const MAX_HUB_ATTEMPTS = 3;
 const HOMESERVER_DEPLOY_WORKFLOW = "homeserver-deploy.yml";
 const GITOPS_REFRESH_WORKFLOW = "gitops-runtime-refresh.yml";
 const BACKEND_CI_WORKFLOW = "backend-ci.yml";
+const SECURITY_SCAN_WORKFLOW = "security-scan.yml";
 const BACKEND_PRODUCER_WORKFLOW = "backend-release-artifacts.yml";
 const BACKEND_PRODUCER_WORKFLOW_PATH = `.github/workflows/${BACKEND_PRODUCER_WORKFLOW}`;
 const BACKEND_IMAGE_PATTERN = /^ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64}$/u;
@@ -224,12 +225,12 @@ async function listSuccessfulProducerRuns(ctx, query) {
   });
 }
 
-async function hasSuccessfulBackendCiRun(ctx, sha) {
+async function hasSuccessfulMainWorkflowRun(ctx, workflow, sha, label) {
   const response = await ctx.gh.api(
-    `repos/${REPOSITORIES.data}/actions/workflows/${BACKEND_CI_WORKFLOW}/runs?branch=main&status=success&head_sha=${sha}&per_page=10`,
+    `repos/${REPOSITORIES.data}/actions/workflows/${workflow}/runs?branch=main&status=success&head_sha=${sha}&per_page=10`,
     { token: ctx.tokens.data },
   );
-  if (!response || !Array.isArray(response.workflow_runs)) fail("GITHUB_RESPONSE_INVALID", "backend ci runs");
+  if (!response || !Array.isArray(response.workflow_runs)) fail("GITHUB_RESPONSE_INVALID", label);
   return response.workflow_runs.some((run) => (
     run && Number.isSafeInteger(run.id) && run.id >= 1
     && run.head_sha === sha
@@ -237,6 +238,15 @@ async function hasSuccessfulBackendCiRun(ctx, sha) {
     && (run.status === undefined || run.status === null || run.status === "completed")
     && run.conclusion === "success"
   ));
+}
+
+async function requireVerifiedProducerCommit(ctx, sha, scopeLabel) {
+  if (!(await hasSuccessfulMainWorkflowRun(ctx, BACKEND_CI_WORKFLOW, sha, "backend ci runs"))) {
+    fail("BACKEND_CI_UNVERIFIED", `backend-ci.yml has not completed with success on main for ${scopeLabel} ${sha}`);
+  }
+  if (!(await hasSuccessfulMainWorkflowRun(ctx, SECURITY_SCAN_WORKFLOW, sha, "security scan runs"))) {
+    fail("SECURITY_SCAN_UNVERIFIED", `security-scan.yml has not completed with success on main for ${scopeLabel} ${sha}`);
+  }
 }
 
 // producer workflow의 push.paths를 단일 정본으로 읽어 빌드 입력 경로 matcher를 만든다(경로 목록을 코드에 중복하지 않는다).
@@ -366,9 +376,7 @@ export async function resolveBackendImage(ctx, rcSha) {
   const exactRuns = await listSuccessfulProducerRuns(ctx, `head_sha=${rcSha}&per_page=5`);
   const exact = exactRuns.find((run) => run.head_sha === rcSha);
   if (exact) {
-    if (!(await hasSuccessfulBackendCiRun(ctx, rcSha))) {
-      fail("BACKEND_CI_UNVERIFIED", `backend-ci.yml has not completed with success on main for ${rcSha}`);
-    }
+    await requireVerifiedProducerCommit(ctx, rcSha, "candidate");
     return { kind: "commit", imageRef: `sha-${rcSha}`, producerRunId: exact.id };
   }
   const recent = await listSuccessfulProducerRuns(ctx, "per_page=30");
@@ -380,9 +388,7 @@ export async function resolveBackendImage(ctx, rcSha) {
     if (seen.has(producerSha)) continue;
     seen.add(producerSha);
     if (producerSha === rcSha) {
-      if (!(await hasSuccessfulBackendCiRun(ctx, rcSha))) {
-        fail("BACKEND_CI_UNVERIFIED", `backend-ci.yml has not completed with success on main for ${rcSha}`);
-      }
+      await requireVerifiedProducerCommit(ctx, rcSha, "candidate");
       return { kind: "commit", imageRef: `sha-${rcSha}`, producerRunId: run.id };
     }
     const compare = await ctx.gh.api(`repos/${REPOSITORIES.data}/compare/${producerSha}...${rcSha}`, { token: ctx.tokens.data });
@@ -394,9 +400,7 @@ export async function resolveBackendImage(ctx, rcSha) {
     rcTree ??= await treeEntries(ctx, rcSha, isBackendBuildPath);
     const producerTree = await treeEntries(ctx, producerSha, isBackendBuildPath);
     if (producerTree.length !== rcTree.length || producerTree.some((entry, index) => entry !== rcTree[index])) continue;
-    if (!(await hasSuccessfulBackendCiRun(ctx, producerSha))) {
-      fail("BACKEND_CI_UNVERIFIED", `backend-ci.yml has not completed with success on main for matching producer ${producerSha}`);
-    }
+    await requireVerifiedProducerCommit(ctx, producerSha, "matching producer");
     const image = await producerImageDigest(ctx, run.id);
     return { kind: "digest", image, producerRunId: run.id };
   }
