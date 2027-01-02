@@ -773,6 +773,93 @@ void main() {
       expect(freshMeta.existsSync(), isFalse);
     },
   );
+
+  test('상위 버전 다운로드 시작 시 구버전 및 해시 불일치 .part/.meta를 즉시 정리한다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-dp-superseded-partials-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final catalogDirectory = Directory('${directory.path}/catalog')
+      ..createSync(recursive: true);
+    final pack = await buildValidPack(directory);
+    final shaPrefix = sha256
+        .convert(pack.compressedBytes)
+        .toString()
+        .substring(0, 12);
+
+    // 구버전(v25)과 동일 버전(v26) 구 해시 잔여물 시드(24시간 이내 신선 상태)
+    final olderPart = File(
+      '${catalogDirectory.path}/nationwide-v25.111111111111.sqlite.gz.part',
+    )..writeAsBytesSync([1, 2, 3]);
+    final olderMeta = File('${olderPart.path}.meta')
+      ..writeAsStringSync('"etag-v25"');
+    final staleHashPart = File(
+      '${catalogDirectory.path}/nationwide-v26.000000000000.sqlite.gz.part',
+    )..writeAsBytesSync([4, 5, 6]);
+    final staleHashMeta = File('${staleHashPart.path}.meta')
+      ..writeAsStringSync('"etag-old-v26"');
+
+    final fakeHttp = _StreamErrorResumeHttpClient(
+      manifestJson: jsonEncode(
+        manifestPayload(
+          version: '26',
+          url: 'https://packs.easysubway.example/nationwide-v26.sqlite.gz',
+          compressedBytes: pack.compressedBytes,
+          sqliteBytes: pack.sqliteBytes,
+        ),
+      ),
+      onDownload: (_) => _ErroringStreamHttpClientResponse(
+        statusCode: HttpStatus.ok,
+        etag: '"etag-v26"',
+        chunks: [pack.compressedBytes.sublist(0, 32)],
+        errorAfterChunks: const SocketException('tunnel drop'),
+      ),
+    );
+
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => DateTime.utc(2026, 7, 10, 10),
+    );
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'https://packs.easysubway.example/manifest.json',
+        ),
+        httpClient: fakeHttp,
+        stateRepository: stateRepository,
+        now: () => DateTime.utc(2026, 7, 10, 10),
+      ),
+      installer: DataPackInstaller(
+        catalogDirectory: catalogDirectory,
+        userDatabase: userDatabase,
+        now: () => DateTime.utc(2026, 7, 10, 10),
+      ),
+      httpClient: fakeHttp,
+      maxDownloadResumeAttempts: 0,
+      now: () => DateTime.utc(2026, 7, 10, 10),
+    );
+    addTearDown(() => updater.close(force: true));
+
+    await expectLater(
+      updater.checkForUpdates(trigger: UpdateTrigger.userConsent),
+      throwsA(isA<SocketException>()),
+    );
+
+    // 구버전 및 동일 버전 구 해시 잔여물은 새 다운로드 실패와 무관하게 제거된다.
+    expect(olderPart.existsSync(), isFalse);
+    expect(olderMeta.existsSync(), isFalse);
+    expect(staleHashPart.existsSync(), isFalse);
+    expect(staleHashMeta.existsSync(), isFalse);
+
+    // 현재 대상 버전(v26)의 재개 가능 .part/.meta는 보존된다.
+    final currentPart = File(
+      '${catalogDirectory.path}/nationwide-v26.$shaPrefix.sqlite.gz.part',
+    );
+    expect(currentPart.existsSync(), isTrue);
+    expect(File('${currentPart.path}.meta').existsSync(), isTrue);
+  });
 }
 
 extension on user_db.UserDatabase {

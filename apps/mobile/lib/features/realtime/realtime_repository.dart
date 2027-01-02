@@ -102,6 +102,7 @@ class RealtimeTrainPositionSnapshot {
     this.receivedAt = '',
     this.sourceNotice = '',
     this.trainPositions = const [],
+    this.isNetworkFailure = false,
   });
 
   const RealtimeTrainPositionSnapshot.loading()
@@ -110,15 +111,17 @@ class RealtimeTrainPositionSnapshot {
       message = '',
       receivedAt = '',
       sourceNotice = '',
-      trainPositions = const [];
+      trainPositions = const [],
+      isNetworkFailure = false;
 
-  const RealtimeTrainPositionSnapshot.unavailable()
-    : status = RealtimeSnapshotStatus.unavailable,
-      fallbackCode = 'PROVIDER_ERROR',
-      message = '실시간 열차 위치를 불러오지 못했어요.',
-      receivedAt = '',
-      sourceNotice = '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.',
-      trainPositions = const [];
+  const RealtimeTrainPositionSnapshot.unavailable({
+    this.isNetworkFailure = false,
+  }) : status = RealtimeSnapshotStatus.unavailable,
+       fallbackCode = 'PROVIDER_ERROR',
+       message = '실시간 열차 위치를 불러오지 못했어요.',
+       receivedAt = '',
+       sourceNotice = '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.',
+       trainPositions = const [];
 
   const RealtimeTrainPositionSnapshot.unsupported({
     this.fallbackCode = 'UNSUPPORTED_REGION',
@@ -126,7 +129,8 @@ class RealtimeTrainPositionSnapshot {
   }) : status = RealtimeSnapshotStatus.unsupported,
        receivedAt = '',
        sourceNotice = '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.',
-       trainPositions = const [];
+       trainPositions = const [],
+       isNetworkFailure = false;
 
   factory RealtimeTrainPositionSnapshot.fromJson(Map<String, Object?> json) {
     final status = _statusFrom(_string(json, 'status'));
@@ -160,6 +164,9 @@ class RealtimeTrainPositionSnapshot {
   final String receivedAt;
   final String sourceNotice;
   final List<RealtimeTrainPosition> trainPositions;
+
+  /// 소켓·타임아웃 같은 전송 계층 실패인지 구분한다.
+  final bool isNetworkFailure;
 }
 
 class RealtimeArrival {
@@ -303,6 +310,7 @@ class RealtimeTrainCongestionSnapshot {
     this.nextStationName = '',
     this.dataUpdatedAt = '',
     this.cars = const [],
+    this.isNetworkFailure = false,
   });
 
   factory RealtimeTrainCongestionSnapshot.fromJson(Map<String, Object?> json) {
@@ -349,6 +357,9 @@ class RealtimeTrainCongestionSnapshot {
   final String nextStationName;
   final String dataUpdatedAt;
   final List<RealtimeTrainCarCongestion> cars;
+
+  /// 소켓·타임아웃 같은 전송 계층 실패인지 구분한다.
+  final bool isNetworkFailure;
 
   bool get hasCars => status == RealtimeSnapshotStatus.fresh && cars.isNotEmpty;
 }
@@ -500,15 +511,12 @@ class RealtimeApiRepository
     } on RealtimeException {
       rethrow;
     } on ApiException catch (error, stackTrace) {
-      if (_isRealtimeTransportFailure(error)) {
-        throw RealtimeException(error.message, isNetworkFailure: true);
-      }
-      reportMobileError(
+      _rethrowRealtimeApiError(
         error,
         stackTrace,
-        context: '실시간 도착 정보 조회 중 예외가 발생했습니다.',
+        reportContext: '실시간 도착 정보 조회 중 예외가 발생했습니다.',
+        fallbackMessage: '실시간 정보를 불러오지 못했어요.',
       );
-      throw const RealtimeException('실시간 정보를 불러오지 못했어요.');
     } catch (error, stackTrace) {
       reportMobileError(
         error,
@@ -544,6 +552,13 @@ class RealtimeApiRepository
       return RealtimeTrainPositionSnapshot.fromJson(data);
     } on RealtimeException {
       rethrow;
+    } on ApiException catch (error, stackTrace) {
+      _rethrowRealtimeApiError(
+        error,
+        stackTrace,
+        reportContext: '실시간 열차 위치 조회 중 예외가 발생했습니다.',
+        fallbackMessage: '실시간 열차 위치를 불러오지 못했어요.',
+      );
     } catch (error, stackTrace) {
       reportMobileError(
         error,
@@ -574,6 +589,13 @@ class RealtimeApiRepository
       return RealtimeTrainCongestionSnapshot.fromJson(data);
     } on RealtimeException {
       rethrow;
+    } on ApiException catch (error, stackTrace) {
+      _rethrowRealtimeApiError(
+        error,
+        stackTrace,
+        reportContext: '열차 칸별 혼잡도 조회 중 예외가 발생했습니다.',
+        fallbackMessage: '칸별 혼잡도를 불러오지 못했어요.',
+      );
     } catch (error, stackTrace) {
       reportMobileError(
         error,
@@ -582,6 +604,19 @@ class RealtimeApiRepository
       );
       throw const RealtimeException('칸별 혼잡도를 불러오지 못했어요.');
     }
+  }
+
+  Never _rethrowRealtimeApiError(
+    ApiException error,
+    StackTrace stackTrace, {
+    required String reportContext,
+    required String fallbackMessage,
+  }) {
+    if (_isRealtimeTransportFailure(error)) {
+      throw RealtimeException(error.message, isNetworkFailure: true);
+    }
+    reportMobileError(error, stackTrace, context: reportContext);
+    throw RealtimeException(fallbackMessage);
   }
 }
 

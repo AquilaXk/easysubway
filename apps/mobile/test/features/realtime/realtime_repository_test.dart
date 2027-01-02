@@ -559,4 +559,137 @@ void main() {
       );
     },
   );
+
+  test(
+    'trainPositions와 trainCongestion은 소켓 전송 예외를 네트워크 실패로 분류하고 오류 보고를 생략한다',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = server.port;
+      await server.close();
+
+      final repository = RealtimeApiRepository(
+        baseUri: Uri.parse(
+          'http://${InternetAddress.loopbackIPv4.address}:$port',
+        ),
+      );
+      final reported = <FlutterErrorDetails>[];
+      await runWithMobileErrorReporter(reported.add, () async {
+        await expectLater(
+          repository.trainPositions(
+            const RealtimeTrainPositionQuery(
+              lineId: 'seoul-4',
+              providerLineId: '1004',
+              lineName: '4호선',
+            ),
+          ),
+          throwsA(
+            isA<RealtimeException>().having(
+              (error) => error.isNetworkFailure,
+              'isNetworkFailure',
+              isTrue,
+            ),
+          ),
+        );
+        await expectLater(
+          repository.trainCongestion(
+            const RealtimeTrainCongestionQuery(
+              lineId: 'seoul-4',
+              trainNo: '4123',
+            ),
+          ),
+          throwsA(
+            isA<RealtimeException>().having(
+              (error) => error.isNetworkFailure,
+              'isNetworkFailure',
+              isTrue,
+            ),
+          ),
+        );
+      });
+
+      expect(reported, isEmpty);
+    },
+  );
+
+  test(
+    'trainPositions와 trainCongestion은 비전송 API 예외를 보고하고 isNetworkFailure=false로 닫는다',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, '/redirected');
+        await request.response.close();
+      });
+
+      final repository = RealtimeApiRepository(
+        baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+      );
+      final reported = <FlutterErrorDetails>[];
+      await runWithMobileErrorReporter(reported.add, () async {
+        await expectLater(
+          repository.trainPositions(
+            const RealtimeTrainPositionQuery(
+              lineId: 'seoul-4',
+              providerLineId: '1004',
+              lineName: '4호선',
+            ),
+          ),
+          throwsA(
+            isA<RealtimeException>()
+                .having(
+                  (error) => error.isNetworkFailure,
+                  'isNetworkFailure',
+                  isFalse,
+                )
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '실시간 열차 위치를 불러오지 못했어요.',
+                ),
+          ),
+        );
+        await expectLater(
+          repository.trainCongestion(
+            const RealtimeTrainCongestionQuery(
+              lineId: 'seoul-4',
+              trainNo: '4123',
+            ),
+          ),
+          throwsA(
+            isA<RealtimeException>()
+                .having(
+                  (error) => error.isNetworkFailure,
+                  'isNetworkFailure',
+                  isFalse,
+                )
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '칸별 혼잡도를 불러오지 못했어요.',
+                ),
+          ),
+        );
+      });
+
+      expect(reported, hasLength(2));
+      expect(
+        const RealtimeTrainPositionSnapshot.unavailable().isNetworkFailure,
+        isFalse,
+      );
+      expect(
+        const RealtimeTrainPositionSnapshot.unavailable(
+          isNetworkFailure: true,
+        ).isNetworkFailure,
+        isTrue,
+      );
+      expect(
+        const RealtimeTrainCongestionSnapshot(
+          status: RealtimeSnapshotStatus.unavailable,
+        ).isNetworkFailure,
+        isFalse,
+      );
+    },
+  );
 }
