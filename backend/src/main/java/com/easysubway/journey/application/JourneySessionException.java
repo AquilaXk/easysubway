@@ -13,7 +13,7 @@ public final class JourneySessionException extends RuntimeException {
 	private JourneySessionException(Kind kind, String requestId) {
 		super(Objects.requireNonNull(kind, "kind").machineCode());
 		this.kind = kind;
-		this.requestId = (requestId == null || requestId.isBlank()) ? null : requestId;
+		this.requestId = requestId;
 	}
 
 	public Kind kind() {
@@ -25,10 +25,7 @@ public final class JourneySessionException extends RuntimeException {
 	}
 
 	public JourneySessionException withRequestId(String requestId) {
-		if (requestId == null || requestId.isBlank() || requestId.equals(this.requestId)) {
-			return this;
-		}
-		return new JourneySessionException(kind, requestId);
+		return new JourneySessionException(kind, Objects.requireNonNull(requestId, "requestId"));
 	}
 
 	public int httpStatus() {

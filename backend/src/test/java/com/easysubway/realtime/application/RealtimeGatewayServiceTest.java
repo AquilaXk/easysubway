@@ -2766,6 +2766,95 @@ class RealtimeGatewayServiceTest {
 		assertThat(provider.trainPositionCalls).hasValue(3);
 	}
 
+	@Test
+	@DisplayName("역 공유 원천 캐시는 수신시각 누락 항목을 건너뛰고 동일 호선 동시 single-flight의 중복 아카이브를 막는다")
+	void sharedStationCacheHandlesMissingTimestampsAndDeduplicatesConcurrentArchiveWrites() throws Exception {
+		MutableClock clock = new MutableClock(Instant.parse("2026-12-21T12:12:00Z"));
+		AtomicInteger arrivalCalls = new AtomicInteger();
+		AtomicInteger archiveCalls = new AtomicInteger();
+		CountDownLatch firstEntered = new CountDownLatch(1);
+		CountDownLatch releaseFirst = new CountDownLatch(1);
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				int call = arrivalCalls.incrementAndGet();
+				if (call == 2) {
+					firstEntered.countDown();
+					try {
+						releaseFirst.await(5, TimeUnit.SECONDS);
+					} catch (InterruptedException ignored) {
+						Thread.currentThread().interrupt();
+					}
+				}
+				return List.of(
+					new RealtimeArrival("1077", "강남", "광교", "하행", "7700", 60, "1분 후", "신논현", null, "일반"),
+					new RealtimeArrival("1002", "강남", "성수", "외선", "2001", 120, "2분 후", "교대", "2026-12-21 21:11:40", "일반"),
+					new RealtimeArrival("1077", "강남", "광교", "하행", "7701", 180, "3분 후", "신논현", "2026-12-21 21:11:50", "일반")
+				);
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				return List.of();
+			}
+		};
+		RealtimeArrivalArchivePort countingArchive = new RealtimeArrivalArchivePort() {
+			@Override
+			public void saveAll(List<RealtimeArrivalObservation> observations) {
+				archiveCalls.incrementAndGet();
+			}
+
+			@Override
+			public int deleteExpired(Instant now) {
+				return 0;
+			}
+		};
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			new InMemoryRealtimeMappingPort(),
+			new RealtimeProviderControl(),
+			countingArchive,
+			Runnable::run,
+			new SimpleMeterRegistry()
+		);
+		RealtimeQuery gangnamLine2 = new RealtimeQuery("station-gangnam", "seoul-2", "1002", "강남", null);
+		RealtimeQuery gangnamShinbundang = new RealtimeQuery("station-gangnam", "shinbundang", "1077", "강남", null);
+
+		// 1) 첫 항목의 providerReceivedAt이 null이어도 신선한 항목이 있으면 역 원천 캐시에 저장되고,
+		//    후속 신분당선 조회는 null 수신시각 항목을 건너뛰며 역 원천 캐시를 재사용한다.
+		assertThat(service.arrivals(gangnamLine2).status()).isEqualTo(RealtimeStatus.FRESH);
+		clock.instant = Instant.parse("2026-12-21T12:12:05Z");
+		RealtimeArrivalResult shinbundang = service.arrivals(gangnamShinbundang);
+		assertThat(shinbundang.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(1);
+
+		// 2) TTL 만료 후 동일 호선 동시 요청 2건이 single-flight에 합류해도 아카이브는 1회만 기록된다.
+		int archivesBeforeConcurrent = archiveCalls.get();
+		clock.instant = Instant.parse("2026-12-21T12:12:30Z");
+		AtomicReference<RealtimeArrivalResult> secondResultRef = new AtomicReference<>();
+		AtomicReference<RealtimeArrivalResult> firstResultRef = new AtomicReference<>();
+		Thread firstThread = new Thread(() -> firstResultRef.set(service.arrivals(gangnamLine2)));
+		Thread secondThread = new Thread(() -> secondResultRef.set(service.arrivals(gangnamLine2)));
+		firstThread.start();
+		assertThat(firstEntered.await(5, TimeUnit.SECONDS)).isTrue();
+		secondThread.start();
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (secondThread.getState() != Thread.State.WAITING
+			&& secondThread.getState() != Thread.State.TIMED_WAITING
+			&& System.nanoTime() < deadline) {
+			Thread.yield();
+		}
+		releaseFirst.countDown();
+		firstThread.join(5000);
+		secondThread.join(5000);
+
+		assertThat(firstResultRef.get().status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(secondResultRef.get().status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(2);
+		assertThat(archiveCalls).hasValue(archivesBeforeConcurrent + 1);
+	}
+
 	private static final class MutableClock extends Clock {
 		private Instant instant;
 
