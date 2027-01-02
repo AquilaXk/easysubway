@@ -10,12 +10,18 @@ on:
       - "contracts/api/report-api.openapi.yaml"
       - "contracts/api/station-facility-status-api.openapi.yaml"
       - "contracts/api/train-api.openapi.yaml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/openapi-compat.yml"
+      - "contracts/api/**"
+      - "backend/**"
 
 permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   breaking:
@@ -37,13 +43,13 @@ jobs:
       - name: Checkout base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || github.sha) }}
           path: base
           persist-credentials: false
       - name: Checkout head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           path: head
           persist-credentials: false
       - name: Detect breaking API changes
