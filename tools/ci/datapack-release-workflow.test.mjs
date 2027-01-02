@@ -1420,7 +1420,7 @@ test("required PR CI는 release와 같은 인자로 고정 Hub 계약 기준 sou
   const job = ciYml.match(/\n  contracts_mobile_v19:\n[\s\S]*?(?=\n  [a-z_0-9]+:\n)/)?.[0];
   assert.ok(job?.includes("- name: Validate source inventory against pinned Hub contracts"),
     "검증 스텝은 required 집계가 요구하는 contracts_mobile_v19 job 안에 있어야 함");
-  assert.match(ciYml, /needs: \[contracts_mobile_v19,/);
+  assert.match(ciYml, /needs: \[prepare_mobile_fixture, contracts_mobile_v19,/);
 });
 
 test("datapack-release-steps.mjs 단위 테스트: parseModeArgs·buildSpec·scheduled request·decision·outputs·observability·map-catalog 헬퍼가 입출력 및 실패 경계를 지킨다", () => {
@@ -2078,6 +2078,8 @@ test("datapack-release.yml은 승격·발행 직전에 check-datapack-diff-guard
 
   // 배선 순서: 직전 운영 manifest 조회·판정 뒤, 후보 승격 메타데이터/업로드 및 운영 발행(route bundle + packs) 앞.
   assert.ok(downloadCurrent.start < guardrail.start, "diff guardrail은 current manifest 조회 뒤에 있어야 한다");
+  assert.match(downloadCurrent.text, /-H 'Cache-Control: no-cache'/);
+  assert.match(downloadCurrent.text, /-H 'Pragma: no-cache'/);
   assert.ok(decide.start < guardrail.start, "diff guardrail은 release decision 뒤에 있어야 한다");
   assert.ok(validateBundle.start < guardrail.start, "diff guardrail은 release evidence bundle 검증 뒤에 있어야 한다");
   assert.ok(guardrail.start < buildMetadata.start, "diff guardrail은 후보 승격 메타데이터 생성 전에 있어야 한다");

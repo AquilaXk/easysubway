@@ -312,13 +312,15 @@ test("모든 Data contracts job의 저장소 checkout은 고정 후보 입력 �
   }
 });
 
-function assertPinnedFixtureJob(job, timeoutMinutes = 30) {
-  assert.match(job, new RegExp(`^    timeout-minutes: ${timeoutMinutes}$`, "m"));
+function assertPreparedFixtureJob(job) {
+  assert.match(job, /^    timeout-minutes: 15$/m);
   assert.doesNotMatch(job, /\n    needs:/);
   const repository = namedWorkflowStep(job, "Checkout repository");
   const fixture = namedWorkflowStep(job, "Checkout pinned Mobile fixture");
   const stage = namedWorkflowStep(job, "Stage pinned Mobile fixture");
   const node = namedWorkflowStep(job, "Set up Node.js");
+  const pkg = namedWorkflowStep(job, "Package staged Mobile fixture artifact");
+  const upload = namedWorkflowStep(job, "Upload staged Mobile fixture artifact");
   assert.match(repository, /uses:\s*actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
   assert.match(repository, /ref:\s*\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/);
   assert.match(repository, /persist-credentials:\s*false/);
@@ -338,8 +340,34 @@ function assertPinnedFixtureJob(job, timeoutMinutes = 30) {
   assert.match(stage, /cp -a "\$\{source\}" \.external\/mobile-fixture\/apps\/mobile/);
   assert.ok(
     stage.indexOf('[[ "${actual_sha256}" == "${expected_sha256}" ]]') < stage.indexOf("cp -a "),
-    "각 job은 fixture 검증 뒤에만 stage해야 함",
+    "prepare job은 fixture 검증 뒤에만 stage해야 함",
   );
+  assert.match(node, /uses:\s*\.\/\.github\/actions\/setup-node-pinned/);
+  assert.match(pkg, /tar -cf "\$\{bundle_tar\}" \.external\/mobile \.external\/mobile-fixture/);
+  assert.match(pkg, /bundle_sha256=/);
+  assert.match(upload, /uses:\s*actions\/upload-artifact@[0-9a-f]{40}/);
+  assert.match(upload, /name:\s*data-ci-mobile-fixture-\$\{\{ github\.sha \}\}/);
+  assert.match(upload, /if-no-files-found:\s*error/);
+}
+
+function assertPinnedFixtureJob(job, timeoutMinutes = 30) {
+  assert.match(job, new RegExp(`^    timeout-minutes: ${timeoutMinutes}$`, "m"));
+  assert.match(job, /\n    needs: prepare_mobile_fixture\n/);
+  const repository = namedWorkflowStep(job, "Checkout repository");
+  const download = namedWorkflowStep(job, "Download staged Mobile fixture artifact");
+  const restore = namedWorkflowStep(job, "Restore and verify staged Mobile fixture");
+  const node = namedWorkflowStep(job, "Set up Node.js");
+  assert.match(repository, /uses:\s*actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
+  assert.match(repository, /ref:\s*\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/);
+  assert.match(repository, /persist-credentials:\s*false/);
+  assert.match(download, /uses:\s*actions\/download-artifact@[0-9a-f]{40}/);
+  assert.match(download, /name:\s*data-ci-mobile-fixture-\$\{\{ github\.sha \}\}/);
+  assert.match(restore, /EXPECTED_BUNDLE_SHA256:\s*\$\{\{ needs\.prepare_mobile_fixture\.outputs\.bundle_sha256 \}\}/);
+  assert.match(restore, /\[\[ "\$\{actual_bundle_sha256\}" == "\$\{EXPECTED_BUNDLE_SHA256\}" \]\]/);
+  assert.match(restore, new RegExp(ciMobileRevision));
+  assert.match(restore, /tar -xf "\$\{bundle_tar\}"/);
+  assert.doesNotMatch(job, /Checkout pinned Mobile fixture/);
+  assert.doesNotMatch(job, /apply-itx-topology-to-bundled-pack\.mjs/);
   assert.match(node, /uses:\s*\.\/\.github\/actions\/setup-node-pinned/);
 }
 
@@ -369,20 +397,27 @@ test("CI는 browser-dependent required tests 전에 pinned Chrome runtime을 제
       "각 shard job은 자체 Chrome setup 뒤에 runner를 실행해야 함",
     );
   }
-  // mobile-v19 profile도 pinned fixture를 stage한 독립 job이다.
+  // prepare_mobile_fixture가 pinned fixture 체크아웃·검증·파생을 1회 수행하고 artifact로 공유한다.
+  const prepare = namedJob(ci, "prepare_mobile_fixture");
+  assert.match(prepare, /^    name: Data contracts \(prepare Mobile fixture\)$/m);
+  assertPreparedFixtureJob(prepare);
+  // mobile-v19 profile과 4개 shard는 prepare_mobile_fixture의 SHA-256 검증 artifact를 소비한다.
   const mobile = namedJob(ci, "contracts_mobile_v19");
   assert.match(mobile, /^    name: Data contracts \(mobile-v19\)$/m);
   // #934: 병렬 2로 낮춘 실측(로컬 4→2 실행시간 1.26배, CI 4-worker 최대 18m51s)에 여유를 둔 40분이다.
   assertPinnedFixtureJob(mobile, 40);
-  // #866 PR-C: 수도권 live chain 전용 job은 없다. 집계 job의 needs는 실제 Data contracts 하위 job 전체와 정확히 같다.
+  // #866 PR-C: 수도권 live chain 전용 job은 없다. 집계 job의 needs는 prepare + Data contracts 하위 job 전체와 정확히 같다.
+  const allUpstreamJobIds = ["prepare_mobile_fixture", ...contractJobIds];
   const jobIds = [...ci.matchAll(/^  ([a-z0-9_]+):$/gmu)].map(([, id]) => id);
   assert.deepEqual(jobIds.filter((id) => id.startsWith("contracts_")).sort(), [...contractJobIds].sort());
+  assert.ok(jobIds.includes("prepare_mobile_fixture"), "shared prepare_mobile_fixture job is required");
   assert.ok(jobIds.includes("contracts"), "aggregate Data contracts job is required");
   // required check는 집계 job 이름 "Data contracts" 하나이고 모든 job 성공을 요구한다.
   assert.match(contracts, /^    name: Data contracts$/m);
-  assert.match(contracts, new RegExp(`needs:\\s*\\[${contractJobIds.join(", ")}\\]`));
+  assert.match(contracts, new RegExp(`needs:\\s*\\[${allUpstreamJobIds.join(", ")}\\]`));
   assert.match(contracts, /if:\s*\$\{\{ always\(\) \}\}/);
   for (const [variable, id] of [
+    ["PREPARE_FIXTURE_RESULT", "prepare_mobile_fixture"],
     ["MOBILE_V19_RESULT", "contracts_mobile_v19"],
     ...shardIds.map((id, index) => [`SHARD_${index + 1}_RESULT`, id]),
   ]) {
@@ -390,8 +425,8 @@ test("CI는 browser-dependent required tests 전에 pinned Chrome runtime을 제
     assert.ok(contracts.includes(`[[ "\${${variable}}" == "success" ]]`), `${variable} must be required`);
   }
   // 집계 step은 needs에 있는 job 결과만 읽고, 모두 success여야 한다(빠지거나 남는 결과 변수가 없다).
-  assert.equal([...contracts.matchAll(/_RESULT: \$\{\{ needs\.([a-z0-9_]+)\.result \}\}/gu)].length, contractJobIds.length);
-  assert.equal([...contracts.matchAll(/== "success" \]\]/gu)].length, contractJobIds.length);
+  assert.equal([...contracts.matchAll(/_RESULT: \$\{\{ needs\.([a-z0-9_]+)\.result \}\}/gu)].length, allUpstreamJobIds.length);
+  assert.equal([...contracts.matchAll(/== "success" \]\]/gu)].length, allUpstreamJobIds.length);
 });
 
 test("CI는 ref 단위 concurrency 그룹으로 이전 중복 실행을 취소한다", () => {
@@ -405,7 +440,7 @@ test("CI는 ref 단위 concurrency 그룹으로 이전 중복 실행을 취소�
 test("CI는 Data contracts 각 job에만 최소 contents read 권한을 둔다", () => {
   const ci = readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8");
   assert.doesNotMatch(ci, /^permissions:/m);
-  for (const id of [...contractJobIds, "contracts"]) {
+  for (const id of ["prepare_mobile_fixture", ...contractJobIds, "contracts"]) {
     assert.match(namedJob(ci, id), /^    permissions:\n      contents: read$/m);
   }
 });
@@ -517,25 +552,33 @@ test("#942 required CI 테스트 job은 후보 고정 입력 공개 읽기 경�
 });
 
 // #979: ITX-청춘 승격마다 mobile 커밋·workflow pin을 바꾸지 않는다. fixture는 ITX topology 적용 전 입력 팩으로 고정하고,
-// staging 뒤 커밋된 승인 원천에서 같은 팩을 파생해 커밋된 증거와 대조한다.
-test("모든 Data contracts job은 Node 설정 뒤 fixture 검증 전에 ITX topology를 입력 팩에서 파생한다", () => {
+// prepare_mobile_fixture에서 1회 파생·패키징한 artifact를 모든 Data contracts job이 SHA-256 검증 뒤 소비한다.
+test("prepare_mobile_fixture job은 Node 설정 뒤 ITX topology를 1회 파생하고 모든 Data contracts job이 검증된 artifact를 소비한다", () => {
   const ci = readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8");
+  const prepare = namedJob(ci, "prepare_mobile_fixture");
+  const derive = namedWorkflowStep(prepare, "Derive ITX-청춘 topology into the staged Mobile fixture");
+  assert.match(derive, /\n        run: \|\n          set -euo pipefail\n/);
+  assert.match(derive, /^          node tools\/datapack\/apply-itx-topology-to-bundled-pack\.mjs --derive-fixture \.external\/mobile-fixture\/apps\/mobile$/m);
+  assert.doesNotMatch(derive, /continue-on-error|\|\| true/);
+  assertWorkflowStepOrder(prepare, [
+    "Stage pinned Mobile fixture",
+    "Set up Node.js",
+    "Derive ITX-청춘 topology into the staged Mobile fixture",
+    "Package staged Mobile fixture artifact",
+    "Upload staged Mobile fixture artifact",
+  ]);
   for (const id of contractJobIds) {
     const job = namedJob(ci, id);
-    const derive = namedWorkflowStep(job, "Derive ITX-청춘 topology into the staged Mobile fixture");
-    assert.match(derive, /\n        run: \|\n          set -euo pipefail\n/);
-    assert.match(derive, /^          node tools\/datapack\/apply-itx-topology-to-bundled-pack\.mjs --derive-fixture \.external\/mobile-fixture\/apps\/mobile$/m);
-    assert.doesNotMatch(derive, /continue-on-error|\|\| true/);
     assertWorkflowStepOrder(job, [
-      "Stage pinned Mobile fixture",
+      "Download staged Mobile fixture artifact",
+      "Restore and verify staged Mobile fixture",
       "Set up Node.js",
-      "Derive ITX-청춘 topology into the staged Mobile fixture",
       "Require public candidate input base URL",
     ]);
   }
   const mobile = namedJob(ci, "contracts_mobile_v19");
   assertWorkflowStepOrder(mobile, [
-    "Derive ITX-청춘 topology into the staged Mobile fixture",
+    "Restore and verify staged Mobile fixture",
     "Verify current Mobile v19 ITX topology evidence",
     "Verify and run current Mobile v19 owned required tests",
     "Re-verify current Mobile fixture for owned tests",
@@ -597,11 +640,9 @@ function assertFixtureRefGuard(yml, { verifyName, checkoutName, where }) {
   assert.ok(yml.indexOf(`- name: ${verifyName}`) < yml.indexOf(`- name: ${checkoutName}`), `${where}: 존재 검사는 checkout보다 앞서야 함`);
 }
 
-test("모든 Data contracts job은 fixture checkout 전에 고정 태그의 존재와 커밋을 검사하고 태그 ref로 checkout한다", () => {
+test("prepare_mobile_fixture job은 fixture checkout 전에 고정 태그의 존재와 커밋을 검사하고 태그 ref로 checkout한다", () => {
   const ci = readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8");
-  for (const id of contractJobIds) {
-    assertFixtureRefGuard(namedJob(ci, id), { verifyName: verifyRefStep, checkoutName: "Checkout pinned Mobile fixture", where: id });
-  }
+  assertFixtureRefGuard(namedJob(ci, "prepare_mobile_fixture"), { verifyName: verifyRefStep, checkoutName: "Checkout pinned Mobile fixture", where: "prepare_mobile_fixture" });
 });
 
 test("Data Pack Release와 ITX 승격 workflow도 같은 태그 존재 검사를 checkout 앞에 둔다", () => {
