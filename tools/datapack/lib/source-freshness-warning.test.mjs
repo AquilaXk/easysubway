@@ -155,6 +155,12 @@ test("3단계 Soft TTL 경계와 4계층 레이어 분류가 독립적으로 동
   assert.match(prom, /easysubway_source_soft_ttl_count\{stage="FRESH"\} 2/u);
   assert.match(prom, /easysubway_source_soft_ttl_count\{stage="SOFT_EXPIRED"\} 1/u);
   assert.match(prom, /easysubway_source_soft_ttl_count\{stage="HARD_EXPIRED"\} 1/u);
+  assert.match(prom, /easysubway_source_soft_ttl_ratio\{stage="FRESH"\} 0\.5/u);
+  assert.match(prom, /easysubway_source_soft_ttl_ratio\{stage="SOFT_EXPIRED"\} 0\.25/u);
+  assert.match(prom, /easysubway_source_soft_ttl_ratio\{stage="HARD_EXPIRED"\} 0\.25/u);
+  assert.match(prom, /easysubway_source_layer_soft_stale_active\{layer="L1_TOPOLOGY_MAP"\} 1/u);
+  assert.match(prom, /easysubway_source_layer_soft_stale_active\{layer="L2_TIMETABLE_CALENDAR"\} 1/u);
+  assert.match(prom, /easysubway_source_layer_soft_stale_active\{layer="L3_ACCESSIBILITY_FACILITY"\} 0/u);
   assert.throws(
     () => formatSourceFreshnessPrometheusMetrics({ ...evidence, evaluatedAt: "not-a-timestamp" }),
     /SOURCE_FRESHNESS_WARNING_INVALID: evidence must include finite evaluatedAt/u,

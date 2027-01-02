@@ -1,0 +1,161 @@
+{
+  "schemaVersion": "SOFT_STALE_OBSERVABILITY_METRICS_V1",
+  "artifactKind": "soft-stale-observability-metrics",
+  "observabilityStack": [
+    "prometheus",
+    "grafana-alloy-textfile",
+    "spring-micrometer-actuator",
+    "alertmanager"
+  ],
+  "externalServicesAdded": [],
+  "existingScrapeJobs": [
+    "backend_app_metrics",
+    "source_freshness_metrics"
+  ],
+  "minimumTrafficGuard": {
+    "minRequestsInWindow": 20,
+    "minRatePerMinute": 1,
+    "windowSeconds": 300
+  },
+  "thresholds": {
+    "pipelineSoftExpiredRatioWarning": 0.05,
+    "pipelineHardExpiredCountCritical": 1,
+    "timetableSoftStaleRemainingSeconds": 86400,
+    "timetableCriticalRemainingSeconds": 21600,
+    "elevatorFeedStaleSeconds": 300,
+    "http503RatioWarning": 0.01,
+    "http503RatioCritical": 0.05,
+    "failClosedRatioWarning": 0.01,
+    "failClosedRatioCritical": 0.05
+  },
+  "metrics": [
+    {
+      "id": "pipeline_soft_stale_entry_ratio",
+      "category": "soft_stale_entry",
+      "scrapeJob": "source_freshness_metrics",
+      "emitterStatus": "LIVE_TEXTFILE",
+      "metricName": "easysubway_source_soft_ttl_ratio",
+      "promql": "easysubway_source_soft_ttl_ratio{job=\"source_freshness_metrics\",stage=\"SOFT_EXPIRED\"}",
+      "unit": "ratio",
+      "labels": ["stage"],
+      "severityThresholds": {
+        "warning": ">= 0.05 (any >=5% of source heads entered 7-day Soft TTL renewal window)",
+        "critical": "easysubway_source_soft_ttl_count{stage=\"HARD_EXPIRED\"} >= 1",
+        "forDuration": "15m"
+      },
+      "basis": "Emitted by tools/datapack/lib/source-freshness-warning.mjs via sync-source-freshness-metrics.sh into existing Alloy textfile ConfigMap. Threshold 5% is a heuristic tuned for ~20+ tracked source heads (1 source = ~5%); HARD_EXPIRED >= 1 matches existing SourceSoftTtlHardExpired alert."
+    },
+    {
+      "id": "pipeline_layer_soft_stale_active",
+      "category": "soft_stale_entry",
+      "scrapeJob": "source_freshness_metrics",
+      "emitterStatus": "LIVE_TEXTFILE",
+      "metricName": "easysubway_source_layer_soft_stale_active",
+      "promql": "max by (layer) (easysubway_source_layer_soft_stale_active{job=\"source_freshness_metrics\"})",
+      "unit": "boolean",
+      "labels": ["layer"],
+      "severityThresholds": {
+        "warning": "== 1 (layer entered SOFT_EXPIRED or HARD_EXPIRED)",
+        "critical": "min by (layer) (easysubway_source_layer_min_remaining_seconds{job=\"source_freshness_metrics\"}) <= 86400",
+        "forDuration": "15m"
+      },
+      "basis": "Aligns 4 volatility layers (L1_TOPOLOGY_MAP, L2_TIMETABLE_CALENDAR, L3_ACCESSIBILITY_FACILITY, L4_REALTIME_EMERGENCY) with existing SourceLayerFreshnessWarning (7d) and SourceLayerFreshnessCritical (24h) rules."
+    },
+    {
+      "id": "serving_timetable_soft_stale_window",
+      "category": "soft_stale_entry",
+      "scrapeJob": "backend_app_metrics",
+      "emitterStatus": "LIVE_EXISTING",
+      "metricName": "easysubway_timetable_snapshot_remaining_seconds",
+      "promql": "min(easysubway_timetable_snapshot_remaining_seconds{job=\"backend_app_metrics\"}) <= 86400",
+      "unit": "seconds",
+      "labels": [],
+      "severityThresholds": {
+        "warning": "<= 86400s (T-24h Soft-Stale pre-expiry window)",
+        "critical": "<= 21600s (T-6h) or easysubway_timetable_snapshot_fresh < 1",
+        "forDuration": "5m"
+      },
+      "basis": "Reuses existing Micrometer gauges scraped by backend_app_metrics and existing TimetableSnapshotFreshnessExpiringT24h/T6h/TimetableSnapshotNotFresh thresholds."
+    },
+    {
+      "id": "serving_elevator_feed_stale",
+      "category": "soft_stale_entry",
+      "scrapeJob": "backend_app_metrics",
+      "emitterStatus": "LIVE_EXISTING",
+      "metricName": "easysubway_facility_status_feed_seconds_since_last_success",
+      "promql": "max by (feed) (easysubway_facility_status_feed_seconds_since_last_success{job=\"backend_app_metrics\"}) > 300",
+      "unit": "seconds",
+      "labels": ["feed"],
+      "severityThresholds": {
+        "warning": "> 300s (exceeds JourneyFacilityBlockOverlay.MAX_AGE = 5m)",
+        "critical": "> 900s (15m continuous outage; heuristic 3x MAX_AGE)",
+        "forDuration": "5m"
+      },
+      "basis": "Directly bound to JourneyFacilityBlockOverlay.MAX_AGE (5 minutes); exceeding 300s flips current REQUIRE_STEP_FREE requests to 503 FACILITY_STATUS_UNAVAILABLE."
+    },
+    {
+      "id": "serving_soft_stale_mode_active",
+      "category": "soft_stale_entry",
+      "scrapeJob": "backend_app_metrics",
+      "emitterStatus": "PLANNED_BACKEND",
+      "metricName": "easysubway_serving_soft_stale_active",
+      "promql": "max by (layer) (easysubway_serving_soft_stale_active{job=\"backend_app_metrics\"})",
+      "unit": "boolean",
+      "labels": ["layer"],
+      "severityThresholds": {
+        "warning": "== 1 (serving entered bounded Soft-Stale mode)",
+        "critical": "== 1 for > 6h or hard fail-closed engaged",
+        "forDuration": "5m"
+      },
+      "basis": "Forward contract for backend Soft-Stale serving implementation; uses existing Spring Micrometer /actuator/prometheus scrape with low-cardinality layer label only."
+    },
+    {
+      "id": "journey_http_503_ratio",
+      "category": "http_503_ratio",
+      "scrapeJob": "backend_app_metrics",
+      "emitterStatus": "LIVE_EXISTING",
+      "metricName": "http_server_requests_seconds_count",
+      "promql": "(sum(rate(http_server_requests_seconds_count{job=\"backend_app_metrics\",uri=~\"/api/v3/journeys/.*|/api/v3/station-timetables/.*\",status=\"503\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"backend_app_metrics\",uri=~\"/api/v3/journeys/.*|/api/v3/station-timetables/.*\"}[5m])), 1e-9)) and (sum(rate(http_server_requests_seconds_count{job=\"backend_app_metrics\",uri=~\"/api/v3/journeys/.*|/api/v3/station-timetables/.*\"}[5m])) * 60 > 1)",
+      "unit": "ratio",
+      "labels": ["uri", "status"],
+      "severityThresholds": {
+        "warning": ">= 0.01 (1% HTTP 503 ratio, heuristic above 0.1% availability error budget)",
+        "critical": ">= 0.05 (5% HTTP 503 ratio, heuristic severe availability degradation)",
+        "forDuration": "5m"
+      },
+      "basis": "Derived from existing Spring Web http_server_requests_seconds_count already scraped by backend_app_metrics; traffic guard (>1 req/min) mirrors existing Backend5xxBurnRate* alerts."
+    },
+    {
+      "id": "journey_fail_closed_ratio_by_mode",
+      "category": "http_503_ratio",
+      "scrapeJob": "backend_app_metrics",
+      "emitterStatus": "LIVE_EXISTING",
+      "metricName": "easysubway_journey_search_duration_seconds_count",
+      "promql": "sum by (mode) (rate(easysubway_journey_search_duration_seconds_count{job=\"backend_app_metrics\",outcome=\"fail_closed\"}[5m])) / clamp_min(sum by (mode) (rate(easysubway_journey_search_duration_seconds_count{job=\"backend_app_metrics\"}[5m])), 1e-9)",
+      "unit": "ratio",
+      "labels": ["mode", "outcome"],
+      "severityThresholds": {
+        "warning": ">= 0.01 (1% fail_closed outcome ratio per journey mode; heuristic)",
+        "critical": ">= 0.05 (5% fail_closed outcome ratio per journey mode; heuristic)",
+        "forDuration": "5m"
+      },
+      "basis": "Uses existing JourneySearchLatencyMetrics (easysubway.journey.search.duration) pre-registered 16 series (mode x outcome) without adding high-cardinality tags."
+    },
+    {
+      "id": "accessibility_503_no_data_vs_outage_separation",
+      "category": "accessibility_fail_closed_separation",
+      "scrapeJob": "backend_app_metrics",
+      "emitterStatus": "LIVE_EXISTING",
+      "metricName": "easysubway_journey_search_duration_seconds_count",
+      "promql": "sum(rate(easysubway_journey_search_duration_seconds_count{job=\"backend_app_metrics\",outcome=\"fail_closed\"}[15m])) / clamp_min(sum(rate(easysubway_journey_search_duration_seconds_count{job=\"backend_app_metrics\",outcome=~\"fail_closed|no_route\"}[15m])), 1e-9)",
+      "unit": "ratio",
+      "labels": ["outcome"],
+      "severityThresholds": {
+        "warning": "fail_closed (503 NO_DATA/stale) > 0 while confirmed outage 422 (no_route) baseline stays low",
+        "critical": "fail_closed ratio >= 0.05 under traffic >= 1 req/min",
+        "forDuration": "5m"
+      },
+      "basis": "Separates operational fail-closed 503 (outcome=fail_closed: FACILITY_STATUS_UNAVAILABLE / TIMETABLE_STALE / ROUTING_BUNDLE_STALE) from confirmed routing/outage constraint refusal 422 (outcome=no_route: ACCESSIBILITY_CONSTRAINT_UNSATISFIED) in existing JourneySearchLatencyMetrics."
+    }
+  ]
+}

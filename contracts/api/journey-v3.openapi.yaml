@@ -1291,6 +1291,8 @@ components:
         serviceDayCutoff:
           type: string
           enum: ["03:00"]
+        scheduleBasis:
+          $ref: "#/components/schemas/JourneyScheduleBasis"
     JourneyProfileSourceIdentity:
       type: object
       additionalProperties: false
@@ -1515,6 +1517,27 @@ components:
           items:
             type: string
             minLength: 1
+        warningTier:
+          $ref: "#/components/schemas/JourneyWarningTier"
+        scheduleBasis:
+          $ref: "#/components/schemas/JourneyScheduleBasis"
+    JourneyWarningTier:
+      type: string
+      enum: [normal, tight, critical, uncertain]
+      description: >-
+        Optional additive last-connection warning tier evaluated from remaining boarding margin
+        and schedule verification confidence. normal: ample margin on a verified schedule;
+        tight: approaching the last-connection margin; critical: imminent last connection;
+        uncertain: schedule basis or service-day exception could not be verified with certainty.
+    JourneyScheduleBasis:
+      type: string
+      enum: [regular_only, holiday_verified, special_override]
+      description: >-
+        Optional additive schedule basis declaring which timetable calendar evidence backs this
+        service-day or last-connection result. regular_only: regular weekday/Saturday/Sunday
+        timetable without verified holiday calendar exceptions; holiday_verified: public holiday
+        calendar exceptions verified against official calendar data; special_override: temporary
+        or extended special operation timetable override applied.
     JourneySourceIdentity:
       type: object
       additionalProperties: false

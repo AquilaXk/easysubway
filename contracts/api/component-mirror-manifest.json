@@ -13,7 +13,7 @@
       "repository": "AquilaXk/easysubway-backend",
       "sourcePath": "contracts/api/journey-v3.openapi.yaml",
       "sourceCommit": "a6f35cbda7a3098ceb30440773a15d1387f4977a",
-      "sha256": "8ba6e5a45b9ffa516916ead2dfe3246c2a2c0d7d493e9e22025bd394194d234a"
+      "sha256": "9a074f301aac0d6a0164a6898973f9823e37adc3cc1a94e2f8354bda47b5765b"
     },
     {
       "hubPath": "contracts/api/realtime-api.openapi.yaml",
