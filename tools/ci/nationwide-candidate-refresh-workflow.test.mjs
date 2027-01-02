@@ -174,17 +174,20 @@ test("run 스크립트에는 표현식을 직접 넣지 않는다", () => {
   assertNoExpressionInRunScripts({ steps, file: FILE });
 });
 
-test("main push step은 CAS 검사 후 HEAD:main으로 push하고 head/base에 결속된 증거 블록을 Step Summary에 남긴다", () => {
+test("main push step은 safe-bot-push 분리 경로 rebase·출력 허용 목록 검증 후 HEAD:main으로 push하고 head/base에 결속된 증거 블록을 Step Summary에 남긴다", () => {
   const pushStep = step("Commit and push nationwide candidate directly to main");
   assert.equal(pushStep.id, "push");
   const run = pushStep.run;
-  assert.match(run, /git fetch --no-tags origin main/u);
-  assert.match(run, /\[\[ "\$\(git rev-parse origin\/main\)" != "\$\{CANDIDATE_BASE_SHA\}" \]\]/u);
-  assert.match(run, /echo "pushed=false" >> "\$\{GITHUB_OUTPUT\}"\n\s*exit 0/u);
   assert.match(run, /git commit -m/u);
-  assert.match(run, /git push origin HEAD:main/u);
-  assert.match(run, /git diff --name-only "\$\{CANDIDATE_BASE_SHA\}" "\$\{CANDIDATE_HEAD_SHA\}" > "\$\{changed_paths\}"/u);
-  assert.match(run, /node tools\/ci\/automation-pr-evidence\.mjs candidate-refresh-block --build-spec tools\/datapack\/release\/candidate-build-spec\.json --changed-paths "\$\{changed_paths\}" --base-sha "\$\{CANDIDATE_BASE_SHA\}" --head-sha "\$\{CANDIDATE_HEAD_SHA\}" --run-url "\$\{GITHUB_SERVER_URL\}\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\/\$\{GITHUB_RUN_ID\}"/u);
+  assert.match(run, /NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS/u);
+  assert.match(run, /node tools\/ci\/safe-bot-push\.mjs/u);
+  assert.match(run, /--base-sha "\$\{CANDIDATE_BASE_SHA\}"/u);
+  assert.match(run, /--bound-paths "tools\/datapack\/release,tools\/datapack\/sources,tools\/datapack\/source-inventory\.json,tools\/datapack\/fixtures,apps\/mobile\/assets\/datapacks"/u);
+  assert.match(run, /--allowed-paths-file "\$\{allowed_paths\}"/u);
+  assert.match(run, /--max-attempts 5/u);
+  assert.match(run, /echo "pushed=false" >> "\$\{GITHUB_OUTPUT\}"\n\s*exit 0/u);
+  assert.match(run, /git diff --name-only "\$\{final_base_sha\}" "\$\{CANDIDATE_HEAD_SHA\}" > "\$\{changed_paths\}"/u);
+  assert.match(run, /node tools\/ci\/automation-pr-evidence\.mjs candidate-refresh-block --build-spec tools\/datapack\/release\/candidate-build-spec\.json --changed-paths "\$\{changed_paths\}" --base-sha "\$\{final_base_sha\}" --head-sha "\$\{CANDIDATE_HEAD_SHA\}" --run-url "\$\{GITHUB_SERVER_URL\}\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\/\$\{GITHUB_RUN_ID\}"/u);
   assert.match(run, />> "\$\{GITHUB_STEP_SUMMARY\}"/u);
   assert.match(run, /echo "pushed=true" >> "\$\{GITHUB_OUTPUT\}"/u);
   // 관리자 PAT push가 release-candidate 체인의 push 트리거를 시작하므로 따로 dispatch하지 않는다(RC·체인 중복 시작 방지).

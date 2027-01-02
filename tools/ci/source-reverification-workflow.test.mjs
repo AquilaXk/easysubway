@@ -142,19 +142,22 @@ test("원장 변화 게이트는 controller 뒤에 base(main) 기준으로 돌�
   assert.ok(reverify.indexOf("run-source-reverification.mjs") < reverify.indexOf("source-ledger-gate.mjs"), "the gate checks the controller's commits");
   assert.match(reverify, /printf 'REVERIFICATION_RESULT=%s\\nREVERIFICATION_GATE=%s\\nREVERIFICATION_HEAD_SHA=%s\\n' "\$\{operation\}\/result\.json" "\$\{operation\}\/gate\.json" "\$\(git rev-parse HEAD\)" >> "\$\{GITHUB_ENV\}"/u);
   const push = step("Verify the reverification is based on the current main and push to main").run;
-  assert.match(push, /node tools\/ci\/automation-pr-evidence\.mjs source-reverification-body --gate "\$\{REVERIFICATION_GATE\}" --result "\$\{REVERIFICATION_RESULT\}" --base-sha "\$\{REVERIFICATION_MAIN_SHA\}" --head-sha "\$\{REVERIFICATION_HEAD_SHA\}" --run-url "\$\{GITHUB_SERVER_URL\}\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\/\$\{GITHUB_RUN_ID\}" --output "[^"]+"/u);
+  assert.match(push, /node tools\/ci\/automation-pr-evidence\.mjs source-reverification-body --gate "\$\{REVERIFICATION_GATE\}" --result "\$\{REVERIFICATION_RESULT\}" --base-sha "\$\{final_base_sha\}" --head-sha "\$\{final_head_sha\}" --run-url "\$\{GITHUB_SERVER_URL\}\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\/\$\{GITHUB_RUN_ID\}" --output "[^"]+"/u);
   assert.match(push, /cat "\$\{body\}" >> "\$\{GITHUB_STEP_SUMMARY\}"/u);
 });
 
-test("push는 읽은 main 그대로일 때만 HEAD:main으로 하고, main이 움직였으면 이상이 아니라 notice로 끝낸다", () => {
+test("push는 safe-bot-push로 분리 경로 rebase·원장 게이트 재검증 뒤 HEAD:main으로 올리고, 결속 경로가 바뀌었으면 notice로 끝낸다", () => {
   const push = step("Verify the reverification is based on the current main and push to main");
   assert.equal(ifCondition(push), REGISTERED);
   assert.equal(push.id, "push");
   assert.equal(push.env.GH_TOKEN, "${{ secrets.AUTOMATION_PUSH_TOKEN }}");
-  assert.match(push.run, /git fetch --no-tags origin main/u);
+  assert.match(push.run, /node tools\/ci\/safe-bot-push\.mjs/u);
+  assert.match(push.run, /--base-sha "\$\{REVERIFICATION_MAIN_SHA\}"/u);
+  assert.match(push.run, /--bound-paths "tools\/datapack\/release\/source-snapshots\.json,tools\/datapack\/source-inventory\.json,tools\/datapack\/sources"/u);
+  assert.match(push.run, /--max-attempts 5/u);
+  assert.match(push.run, /--reverify-cmd '[^']*node tools\/ci\/source-ledger-gate\.mjs --base-sha "\$\{SAFE_BOT_PUSH_BASE_SHA\}" --output "\$\{REVERIFICATION_GATE\}" && node tools\/datapack\/verify-candidate-input-objects\.mjs'/u);
   assert.match(push.run, /::notice title=Source reverification::main moved/u);
   assert.match(push.run, /echo "pushed=false" >> "\$\{GITHUB_OUTPUT\}"\n\s*exit 0/u);
-  assert.match(push.run, /git push origin HEAD:main/u);
   assert.match(push.run, /echo "pushed=true" >> "\$\{GITHUB_OUTPUT\}"/u);
   assert.doesNotMatch(push.run, /git add|--force|-f /u);
   assert.equal(ifCondition(step("Note reverification superseded by a newer main")), "${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.deferred != 'true' && steps.reverify.outputs.registered != '0' && steps.push.outputs.pushed == 'false' }}");

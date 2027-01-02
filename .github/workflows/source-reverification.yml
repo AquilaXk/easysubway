@@ -199,18 +199,32 @@ jobs:
           GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
-          # main이 움직였으면 올리지 않고 끝내며 다음 실행이 새 main에서 다시 결정한다.
-          git fetch --no-tags origin main
-          if [[ "$(git rev-parse origin/main)" != "${REVERIFICATION_MAIN_SHA}" ]]; then
-            echo "::notice title=Source reverification::main moved from ${REVERIFICATION_MAIN_SHA} while the reverification was running; nothing was pushed and a newer run decides on the new main."
+          # 결속 원천 경로가 바뀌지 않은 main 이동은 분리 경로 rebase + 원장 게이트 재검증 뒤 push하고, 결속 경로가 바뀌었으면 올리지 않고 끝낸다.
+          gh auth setup-git
+          node tools/datapack/verify-candidate-input-objects.mjs
+          push_out="${RUNNER_TEMP}/source-reverification/${GITHUB_RUN_ID}/safe-bot-push.out"
+          : > "${push_out}"
+          node tools/ci/safe-bot-push.mjs \
+            --base-sha "${REVERIFICATION_MAIN_SHA}" \
+            --bound-paths "tools/datapack/release/source-snapshots.json,tools/datapack/source-inventory.json,tools/datapack/sources" \
+            --max-attempts 5 \
+            --reverify-cmd '[[ ! -e "${REVERIFICATION_GATE}" ]] || rm "${REVERIFICATION_GATE}"; node tools/ci/source-ledger-gate.mjs --base-sha "${SAFE_BOT_PUSH_BASE_SHA}" --output "${REVERIFICATION_GATE}" && node tools/datapack/verify-candidate-input-objects.mjs' \
+            --github-output "${push_out}"
+          push_value() {
+            # shellcheck disable=SC2016 # awk 프로그램의 $0/$1은 awk 필드 참조다.
+            awk -v key="$1" -F= 'index($0, key "=") == 1 { print substr($0, length(key) + 2); exit }' "${push_out}"
+          }
+          pushed="$(push_value pushed)"
+          push_reason="$(push_value reason)"
+          if [[ "${pushed}" != "true" ]]; then
+            echo "::notice title=Source reverification::main moved from ${REVERIFICATION_MAIN_SHA} while the reverification was running (${push_reason}); nothing was pushed and a newer run decides on the new main."
             echo "pushed=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
+          final_base_sha="$(push_value base_sha)"
+          final_head_sha="$(push_value head_sha)"
           body="${RUNNER_TEMP}/source-reverification/${GITHUB_RUN_ID}/summary-body.md"
-          node tools/ci/automation-pr-evidence.mjs source-reverification-body --gate "${REVERIFICATION_GATE}" --result "${REVERIFICATION_RESULT}" --base-sha "${REVERIFICATION_MAIN_SHA}" --head-sha "${REVERIFICATION_HEAD_SHA}" --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --output "${body}"
-          gh auth setup-git
-          node tools/datapack/verify-candidate-input-objects.mjs
-          git push origin HEAD:main
+          node tools/ci/automation-pr-evidence.mjs source-reverification-body --gate "${REVERIFICATION_GATE}" --result "${REVERIFICATION_RESULT}" --base-sha "${final_base_sha}" --head-sha "${final_head_sha}" --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --output "${body}"
           cat "${body}" >> "${GITHUB_STEP_SUMMARY}"
           echo "pushed=true" >> "${GITHUB_OUTPUT}"
       - name: Note reverification superseded by a newer main

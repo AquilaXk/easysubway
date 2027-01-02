@@ -242,19 +242,34 @@ jobs:
           GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin main
-          if [[ "$(git rev-parse origin/main)" != "${CANDIDATE_BASE_SHA}" ]]; then
-            echo "::notice title=Nationwide candidate refresh::main moved from ${CANDIDATE_BASE_SHA} while the candidate was being built; nothing was pushed and the next run decides again."
-            echo "pushed=false" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "[Data] 전국 후보 재생성(releaseSequence ${RELEASE_SEQUENCE}, 후보 시계 ${EVALUATED_AT})"
-          CANDIDATE_HEAD_SHA="$(git rev-parse HEAD)"
-          printf 'CANDIDATE_HEAD_SHA=%s\n' "${CANDIDATE_HEAD_SHA}" >> "${GITHUB_ENV}"
+          allowed_paths="${RUNNER_TEMP}/candidate-allowed-paths.txt"
+          node --input-type=module -e 'import { NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS } from "./tools/datapack/refresh-nationwide-candidate.mjs"; console.log(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.join("\n"));' > "${allowed_paths}"
+          push_out="${RUNNER_TEMP}/candidate-safe-bot-push.out"
+          : > "${push_out}"
           gh auth setup-git
-          git push origin HEAD:main
+          node tools/ci/safe-bot-push.mjs \
+            --base-sha "${CANDIDATE_BASE_SHA}" \
+            --bound-paths "tools/datapack/release,tools/datapack/sources,tools/datapack/source-inventory.json,tools/datapack/fixtures,apps/mobile/assets/datapacks" \
+            --allowed-paths-file "${allowed_paths}" \
+            --max-attempts 5 \
+            --github-output "${push_out}"
+          push_value() {
+            # shellcheck disable=SC2016 # awk 프로그램의 $0/$1은 awk 필드 참조다.
+            awk -v key="$1" -F= 'index($0, key "=") == 1 { print substr($0, length(key) + 2); exit }' "${push_out}"
+          }
+          pushed="$(push_value pushed)"
+          push_reason="$(push_value reason)"
+          if [[ "${pushed}" != "true" ]]; then
+            echo "::notice title=Nationwide candidate refresh::main moved from ${CANDIDATE_BASE_SHA} while the candidate was being built (${push_reason}); nothing was pushed and the next run decides again."
+            echo "pushed=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          final_base_sha="$(push_value base_sha)"
+          CANDIDATE_HEAD_SHA="$(push_value head_sha)"
+          printf 'CANDIDATE_HEAD_SHA=%s\n' "${CANDIDATE_HEAD_SHA}" >> "${GITHUB_ENV}"
           if [[ -n "${STALE_PATHS}" ]]; then
             reason="후보 입력 변경(${STALE_PATHS})"
           elif [[ "${DECISION_STATE}" == "RENEWAL_DUE" ]]; then
@@ -263,8 +278,8 @@ jobs:
             reason="사람 dispatch(명시 요청)"
           fi
           changed_paths="${RUNNER_TEMP}/candidate-changed-paths.txt"
-          git diff --name-only "${CANDIDATE_BASE_SHA}" "${CANDIDATE_HEAD_SHA}" > "${changed_paths}"
-          evidence_block="$(node tools/ci/automation-pr-evidence.mjs candidate-refresh-block --build-spec tools/datapack/release/candidate-build-spec.json --changed-paths "${changed_paths}" --base-sha "${CANDIDATE_BASE_SHA}" --head-sha "${CANDIDATE_HEAD_SHA}" --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")"
+          git diff --name-only "${final_base_sha}" "${CANDIDATE_HEAD_SHA}" > "${changed_paths}"
+          evidence_block="$(node tools/ci/automation-pr-evidence.mjs candidate-refresh-block --build-spec tools/datapack/release/candidate-build-spec.json --changed-paths "${changed_paths}" --base-sha "${final_base_sha}" --head-sha "${CANDIDATE_HEAD_SHA}" --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")"
           printf '%s\n' \
             "## Summary" \
             "" \

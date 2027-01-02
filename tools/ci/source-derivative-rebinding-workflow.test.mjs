@@ -61,14 +61,17 @@ test("controller는 RUN일 때만 돌고 OCI 읽기 주소는 시크릿에서만
   assert.equal(ifCondition(note), "${{ steps.decision.outputs.state == 'RUN' && steps.rebind.outputs.changed == 'false' }}");
 });
 
-test("push는 바뀐 것이 있을 때만 돌고 GITHUB_TOKEN으로 main에 직접 push하며 요약을 기록한다", () => {
+test("push는 바뀐 것이 있을 때만 돌고 safe-bot-push 분리 경로 rebase·원장 게이트 재검증으로 main에 직접 push하며 요약을 기록한다", () => {
   const push = step("Verify the rebinding is based on the current main and push to main");
   assert.equal(ifCondition(push), CHANGED);
   assert.equal(push.id, "push");
   assert.equal(push.env.GH_TOKEN, "${{ secrets.AUTOMATION_PUSH_TOKEN }}");
+  assert.ok(push.run.includes("node tools/ci/safe-bot-push.mjs"));
+  assert.ok(push.run.includes('--base-sha "${REBINDING_BASE_SHA}"'));
+  assert.ok(push.run.includes('--bound-paths "tools/datapack/release/source-snapshots.json,tools/datapack/source-inventory.json,tools/datapack/release/current-*-metrics.json,tools/datapack/sources,tools/datapack/release/capital-production-canonical-pack.json"'));
+  assert.ok(push.run.includes("--max-attempts 5"));
   assert.ok(push.run.includes("node tools/ci/automation-pr-evidence.mjs derivative-rebinding-body --gate "));
   assert.ok(push.run.includes('cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"'));
-  assert.ok(push.run.includes('git push origin HEAD:main'));
   assert.ok(push.run.includes("main moved"));
   assert.doesNotMatch(push.run, /git add/u);
   assertFailureReportLast({ yml, job, steps, step, file: FILE, condition: "${{ failure() || cancelled() }}" });
@@ -78,7 +81,7 @@ test("run 스크립트에는 표현식을 직접 넣지 않고 env로만 받는�
   assertNoExpressionInRunScripts({ job, steps, file: FILE });
 });
 
-test("읽은 main이 움직였으면 아무것도 올리지 않고 notice로 끝낸다", () => {
+test("결속 경로가 바뀐 main 이동이면 아무것도 올리지 않고 notice로 끝낸다", () => {
   const push = step("Verify the rebinding is based on the current main and push to main");
   assert.equal(push.id, "push");
   assert.ok(push.run.includes("::notice title=Derivative rebinding::main moved"));
@@ -95,5 +98,6 @@ test("원장 변화 게이트와 요약 본문이 controller 커밋에 결속된
   assert.ok(rebind.run.indexOf("run-derivative-rebinding.mjs") < rebind.run.indexOf("source-ledger-gate.mjs"), "the gate runs on the controller's commits");
   assert.ok(rebind.run.includes('printf \'REBINDING_HEAD_SHA=%s\\n\' "$(git rev-parse HEAD)" >> "${GITHUB_ENV}"'));
   const push = step("Verify the rebinding is based on the current main and push to main");
-  assert.ok(push.run.includes('node tools/ci/automation-pr-evidence.mjs derivative-rebinding-body --gate "${RUNNER_TEMP}/derivative-rebinding/${GITHUB_RUN_ID}/gate.json" --result "${REBINDING_RESULT}" --base-sha "${REBINDING_BASE_SHA}" --head-sha "${REBINDING_HEAD_SHA}"'));
+  assert.ok(push.run.includes('node tools/ci/source-ledger-gate.mjs --base-sha "${SAFE_BOT_PUSH_BASE_SHA}" --output "${REBINDING_GATE}"'));
+  assert.ok(push.run.includes('node tools/ci/automation-pr-evidence.mjs derivative-rebinding-body --gate "${gate_file}" --result "${REBINDING_RESULT}" --base-sha "${final_base_sha}" --head-sha "${final_head_sha}"'));
 });

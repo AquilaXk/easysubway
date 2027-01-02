@@ -511,6 +511,7 @@
     {"path":"tools/ci/mobile-fixture-staging-workflow.test.mjs","semanticOwner":"data25","classes":["required-pr"],"durationMs":8},
     {"path":"tools/ci/require-workflow-artifact.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":318},
     {"path":"tools/ci/run-affected-tests.test.mjs","semanticOwner":"data25","classes":["required-pr"],"durationMs":797},
+    {"path":"tools/ci/safe-bot-push.test.mjs","semanticOwner":"data1084","classes":["required-pr"],"durationMs":600},
     {"path":"tools/ci/seoul-current-accessibility-refresh-workflow.test.mjs","semanticOwner":"data639","classes":["required-pr"],"durationMs":950},
     {"path":"tools/ci/stage-local-mobile-fixture.test.mjs","semanticOwner":"data25","classes":["required-pr"],"durationMs":3},
     {"path":"tools/ci/sync-datapack-release-check-secrets.test.mjs","semanticOwner":"data7","classes":["required-pr"],"durationMs":265},
