@@ -430,6 +430,28 @@ class JourneySessionServiceTest {
 		assertThat(fakes.maxCostUnitsPerSession).isEqualTo(policyBudget);
 	}
 
+	@Test
+	void journeySessionExceptionNormalizesBlankAndPreservesExistingRequestId() {
+		String requestId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+		JourneySessionException base = new JourneySessionException(Kind.RATE_LIMITED);
+
+		assertThat(base.kind()).isEqualTo(Kind.RATE_LIMITED);
+		assertThat(base.httpStatus()).isEqualTo(429);
+		assertThat(base.machineCode()).isEqualTo("ROUTE_RATE_LIMITED");
+		assertThat(base.requestId()).isNull();
+		assertThat(base.withRequestId(null).requestId()).isNull();
+		assertThat(base.withRequestId("   ").requestId()).isNull();
+
+		JourneySessionException tagged = base.withRequestId(requestId);
+		assertThat(tagged.kind()).isEqualTo(Kind.RATE_LIMITED);
+		assertThat(tagged.httpStatus()).isEqualTo(429);
+		assertThat(tagged.machineCode()).isEqualTo("ROUTE_RATE_LIMITED");
+		assertThat(tagged.requestId()).isEqualTo(requestId);
+		assertThat(tagged.withRequestId(null).requestId()).isEqualTo(requestId);
+		assertThat(tagged.withRequestId("   ").requestId()).isEqualTo(requestId);
+		assertThat(tagged.withRequestId(requestId).requestId()).isEqualTo(requestId);
+	}
+
 	private static Verdict validVerdict() {
 		return new Verdict(
 			"com.easysubway.app",

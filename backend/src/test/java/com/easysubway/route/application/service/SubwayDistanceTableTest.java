@@ -111,6 +111,53 @@ class SubwayDistanceTableTest {
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 
+	@Test
+	@DisplayName("빈 테이블 크기·null/미등록 역·길이 2 미만 역 목록은 Fail-Closed(-1)로 거부한다")
+	void rejectsNullEndpointsUnknownStationsAndShortListsAndReportsSize() {
+		assertThat(SubwayDistanceTable.empty().size()).isZero();
+		assertThat(SubwayDistanceTable.builder().build().size()).isZero();
+
+		SubwayDistanceTable table = SubwayDistanceTable.builder()
+			.add(LINE_9, "s1", "s2", 800)
+			.add(LINE_9, "s2", "s3", 900)
+			.build();
+
+		assertThat(table.size()).isEqualTo(2);
+		assertThat(table.distanceMeters("unknown-line", "s1", "s2")).isEqualTo(-1);
+		assertThat(table.distanceMeters(LINE_9, null, "s2")).isEqualTo(-1);
+		assertThat(table.distanceMeters(LINE_9, "s1", null)).isEqualTo(-1);
+		assertThat(table.distanceMeters(LINE_9, "unknown-start", "s2")).isEqualTo(-1);
+		assertThat(table.distanceMeters(LINE_9, "s1", "unknown-end")).isEqualTo(-1);
+		assertThat(table.distanceMeters(null, List.of("s1", "s2"))).isEqualTo(-1);
+		assertThat(table.distanceMeters(LINE_9, (List<String>) null)).isEqualTo(-1);
+		assertThat(table.distanceMeters(LINE_9, List.of())).isEqualTo(-1);
+		assertThat(table.distanceMeters(LINE_9, List.of("s1"))).isEqualTo(-1);
+	}
+
+	@Test
+	@DisplayName("중복 동일 간선·자기 루프·더 긴 우회 경로와 다구간 합계 오버플로를 안전하게 처리한다")
+	void handlesIdempotentEdgesSelfLoopNonImprovingPathAndMultiSegmentOverflow() {
+		SubwayDistanceTable table = SubwayDistanceTable.builder()
+			.add(LINE_9, "a", "b", 100)
+			.add(LINE_9, "a", "b", 100)
+			.add(LINE_9, "a", "a", 50)
+			.add(LINE_9, "a", "c", 200)
+			.add(LINE_9, "b", "c", 500)
+			.add(LINE_9, "c", "d", 100)
+			.build();
+
+		// a -> c(200) -> d(100) = 300; a -> b(100) -> c(500) = 600은 기존 dist[c]=200보다 길어 완화되지 않는다.
+		assertThat(table.distanceMeters(LINE_9, "a", "d")).isEqualTo(300);
+		assertThat(table.distanceMeters(LINE_9, "a", "a")).isEqualTo(-1);
+		assertThat(table.size()).isEqualTo(5);
+
+		SubwayDistanceTable overflow = SubwayDistanceTable.builder()
+			.add(LINE_9, "x", "y", Integer.MAX_VALUE - 10)
+			.add(LINE_9, "y", "z", 100)
+			.build();
+		assertThat(overflow.distanceMeters(LINE_9, List.of("x", "y", "z"))).isEqualTo(-1);
+	}
+
 	private static SubwayDistanceTable line9SinnonhyeonToYeouido() {
 		return SubwayDistanceTable.builder()
 			.add(LINE_9, "신논현", "사평", 800)

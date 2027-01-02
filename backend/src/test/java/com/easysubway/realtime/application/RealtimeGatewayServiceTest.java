@@ -2766,6 +2766,129 @@ class RealtimeGatewayServiceTest {
 		assertThat(provider.trainPositionCalls).hasValue(3);
 	}
 
+	@Test
+	@DisplayName("환승역 원천 캐시 검사 시 파싱 불가 시각 항목은 건너뛰고 정상 신선 항목으로 다른 호선을 서빙한다")
+	void interchangeRawStationCacheSkipsUnparseableTimestampsAndServesFreshSiblingLine() {
+		MutableClock clock = new MutableClock(Instant.parse("2026-12-21T12:12:00Z"));
+		AtomicInteger arrivalCalls = new AtomicInteger();
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				arrivalCalls.incrementAndGet();
+				return List.of(
+					new RealtimeArrival("1077", "강남", "광교", "하행", "7700", 90, "2분 후", "신논현", "not-a-timestamp", "일반"),
+					new RealtimeArrival("1002", "강남", "성수", "외선", "2001", 120, "2분 후", "교대", "2026-12-21 21:11:40", "일반"),
+					new RealtimeArrival("1077", "강남", "광교", "하행", "7701", 180, "3분 후", "신논현", "2026-12-21 21:11:50", "일반")
+				);
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				return List.of();
+			}
+		};
+		RealtimeGatewayService service = service(provider, clock, new InMemoryRealtimeMappingPort());
+		RealtimeQuery gangnamLine2 = new RealtimeQuery("station-gangnam", "seoul-2", "1002", "강남", null);
+		RealtimeQuery gangnamShinbundang = new RealtimeQuery("station-gangnam", "shinbundang", "1077", "강남", null);
+
+		RealtimeArrivalResult line2Result = service.arrivals(gangnamLine2);
+		assertThat(line2Result.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(1);
+
+		clock.instant = Instant.parse("2026-12-21T12:12:05Z");
+		RealtimeArrivalResult shinbundangResult = service.arrivals(gangnamShinbundang);
+		assertThat(shinbundangResult.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(shinbundangResult.arrivals())
+			.extracting(RealtimeArrival::lineId, RealtimeArrival::trainNo)
+			.containsExactly(org.assertj.core.api.Assertions.tuple("1077", "7701"));
+		assertThat(arrivalCalls).hasValue(1);
+	}
+
+	@Test
+	@DisplayName("열차 위치 미지원 기능 또는 낮은 신뢰도 매핑은 원천 호출 없이 unsupported로 차단한다")
+	void trainPositionsRejectsUnsupportedCapabilityAndLowConfidenceMappingWithoutProviderCall() {
+		CountingProvider provider = new CountingProvider();
+		Clock clock = Clock.fixed(Instant.parse("2026-06-26T08:00:00Z"), ZoneOffset.UTC);
+
+		StubMappingPort unsupportedCapabilityPort = new StubMappingPort();
+		unsupportedCapabilityPort.add(
+			mapping("station-sangnoksu", "seoul-4", "1004", "1004000448", "상록수", true, false, "OFFICIAL")
+		);
+		RealtimeTrainPositionResult capabilityResult = service(provider, clock, unsupportedCapabilityPort)
+			.trainPositions(line4Query());
+		assertThat(capabilityResult.status()).isEqualTo(RealtimeStatus.UNSUPPORTED);
+		assertThat(capabilityResult.fallbackCode()).isEqualTo("UNSUPPORTED_CAPABILITY");
+
+		StubMappingPort lowConfidencePort = new StubMappingPort();
+		lowConfidencePort.add(
+			mapping("station-sangnoksu", "seoul-4", "1004", "1004000448", "상록수", true, true, "INFERRED")
+		);
+		RealtimeTrainPositionResult confidenceResult = service(provider, clock, lowConfidencePort)
+			.trainPositions(line4Query());
+		assertThat(confidenceResult.status()).isEqualTo(RealtimeStatus.UNSUPPORTED);
+		assertThat(confidenceResult.fallbackCode()).isEqualTo("MAPPING_LOW_CONFIDENCE");
+		assertThat(provider.trainPositionCalls).hasValue(0);
+	}
+
+	@Test
+	@DisplayName("동시 열차 위치 요청 중 예기치 못한 런타임 예외가 발생하면 대기 중인 호출자에도 동일 예외를 전파한다")
+	void concurrentTrainPositionUnexpectedRuntimeExceptionPropagatesToWaitingCallers() throws Exception {
+		CountDownLatch entered = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicInteger calls = new AtomicInteger();
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				return List.of();
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				calls.incrementAndGet();
+				entered.countDown();
+				try {
+					if (!release.await(5, TimeUnit.SECONDS)) {
+						throw new AssertionError("release latch timed out");
+					}
+				} catch (InterruptedException interrupted) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException("interrupted", interrupted);
+				}
+				throw new IllegalStateException("unexpected train position failure");
+			}
+		};
+		RealtimeGatewayService service = service(
+			provider,
+			Clock.fixed(Instant.parse("2026-06-26T08:00:00Z"), ZoneOffset.UTC)
+		);
+
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			CompletableFuture<RealtimeTrainPositionResult> first = CompletableFuture.supplyAsync(
+				() -> service.trainPositions(line4Query()),
+				executor
+			);
+			assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+			AtomicReference<Thread> secondThread = new AtomicReference<>();
+			CompletableFuture<RealtimeTrainPositionResult> second = CompletableFuture.supplyAsync(
+				() -> {
+					secondThread.set(Thread.currentThread());
+					return service.trainPositions(line4Query());
+				},
+				executor
+			);
+			awaitWaitingIn(secondThread, RealtimeGatewayService.class);
+			release.countDown();
+
+			assertThatThrownBy(() -> first.get(5, TimeUnit.SECONDS))
+				.hasCauseInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("unexpected train position failure");
+			assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS))
+				.hasCauseInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("unexpected train position failure");
+			assertThat(calls).hasValue(1);
+		}
+	}
+
 	private static final class MutableClock extends Clock {
 		private Instant instant;
 
