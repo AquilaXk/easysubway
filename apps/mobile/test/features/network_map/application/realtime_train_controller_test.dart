@@ -1233,4 +1233,85 @@ void main() {
     expect(controller.hasNetworkFailure, isFalse);
     expect(controller.evaluateAt(1.0), isEmpty);
   });
+
+  test(
+    'PROVIDER_QUOTA_EXCEEDED 응답 시 quotaBackoff 동안 추가 호출·후속 배치를 멈추고 만료 캐시는 제거한다',
+    () async {
+      var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+      final line2 = realtimeCoveredLineById('seoul-2')!;
+      final line3 = realtimeCoveredLineById('line-41a8c75ec9d8')!;
+      var quotaExceeded = false;
+      final repo = _FakeTrainPositionRepository((query) async {
+        if (quotaExceeded) {
+          return const RealtimeTrainPositionSnapshot(
+            status: RealtimeSnapshotStatus.unavailable,
+            fallbackCode: 'PROVIDER_QUOTA_EXCEEDED',
+            message: '실시간 열차 위치 조회가 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.',
+          );
+        }
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: query.providerLineId ?? '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+          ],
+        );
+      });
+
+      final controller = RealtimeTrainController(
+        repository: repo,
+        pollInterval: const Duration(minutes: 5),
+        lineCooldown: const Duration(seconds: 12),
+        staleTtl: const Duration(seconds: 90),
+        maxLinesPerCycle: 1,
+        overflowBatchDelay: const Duration(milliseconds: 20),
+        quotaBackoff: const Duration(seconds: 60),
+        clockOverride: Clock(() => now),
+      );
+      addTearDown(controller.dispose);
+
+      controller.updateContext(
+        projector: _buildProjector(),
+        visibleByZoom: true,
+        visibleLines: [line4],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.calls, hasLength(1));
+      expect(controller.evaluateAt(1.0), hasLength(1));
+
+      // 쿼터 초과 전환 후 3개 노선으로 확장해 조회 -> 첫 배치 1건이 PROVIDER_QUOTA_EXCEEDED를 받으면
+      // 후속 오버플로 배치도 차단되고 backoff(60초) 동안 추가 호출이 발생하지 않는다.
+      quotaExceeded = true;
+      now = now.add(const Duration(seconds: 20));
+      controller.updateContext(
+        projector: _buildProjector(),
+        visibleByZoom: true,
+        visibleLines: [line4, line2, line3],
+      );
+      await controller.refreshNow();
+      final callsAfterQuota = repo.calls.length;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(repo.calls.length, callsAfterQuota);
+
+      // 30초 경과(backoff 60초 미만): 추가 원천 호출 없이 차단 유지.
+      now = now.add(const Duration(seconds: 30));
+      await controller.refreshNow();
+      expect(repo.calls.length, callsAfterQuota);
+
+      // +50초(초기 관측 기준 100초 > staleTtl 90초, backoff 80초 >= 60초):
+      // 백오프 종료 후 재조회 가능해지고 만료 캐시도 제거된다.
+      quotaExceeded = false;
+      now = now.add(const Duration(seconds: 50));
+      await controller.refreshNow();
+      expect(repo.calls.length, greaterThan(callsAfterQuota));
+    },
+  );
 }

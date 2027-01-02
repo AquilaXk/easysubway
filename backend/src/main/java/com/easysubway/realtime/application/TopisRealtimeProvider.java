@@ -41,8 +41,9 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 	/**
 	 * 요청 쪽 오류 코드. 서울 열린데이터광장 OpenAPI 공통 오류코드 표(2026-09-29 확인,
 	 * https://data.gangseo.seoul.kr/openinf/openapiview.jsp?infId=OA-1263 의 서울시 공통 코드와 동일)와
-	 * swopenapi sample 키 실측 기준이다. ERROR-336은 "한 번에 1000건 초과 요청"이라 호출 한도가 아니다.
-	 * 표에는 일별 트래픽 한도 코드가 없으므로 호출 한도 초과는 HTTP 429로만 판정한다.
+	 * swopenapi 실측 기준이다. ERROR-336은 "한 번에 1000건 초과 요청"이라 요청 오류이고,
+	 * ERROR-337은 "데이터요청은 일일 호출건수 최대 1000건을 넘을 수 없습니다."(HTTP 200 응답)로
+	 * 일일 쿼터 초과다. 호출 한도 초과는 HTTP 429와 ERROR-337 모두 PROVIDER_QUOTA_EXCEEDED로 판정한다.
 	 */
 	private static final Set<String> REQUEST_REJECTED_CODES = Set.of(
 		"ERROR-300", "ERROR-301", "ERROR-310",
@@ -248,6 +249,7 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 	 *
 	 * INFO-000(정상)과 INFO-200(해당 데이터 없음)만 통과한다.
 	 * INFO-100(인증키 오류)은 PROVIDER_AUTH_REJECTED로 분류한다.
+	 * ERROR-337(일일 호출건수 한도 초과)은 PROVIDER_QUOTA_EXCEEDED로 분류한다.
 	 * REQUEST_REJECTED_CODES는 요청 쪽 오류이므로 PROVIDER_REQUEST_REJECTED로 분류한다.
 	 * 그 외 서버/DB 오류(ERROR-500, 600, 601) 및 미확인 코드는 PROVIDER_UNAVAILABLE로 닫는다.
 	 */
@@ -263,6 +265,7 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 			case "INFO-000", "INFO-200" -> {
 			}
 			case "INFO-100" -> throw new RealtimeProviderException("PROVIDER_AUTH_REJECTED");
+			case "ERROR-337" -> throw new RealtimeProviderException("PROVIDER_QUOTA_EXCEEDED");
 			case "ERROR-500", "ERROR-600", "ERROR-601" -> throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
 			default -> throw new RealtimeProviderException("PROVIDER_UNAVAILABLE");
 		}

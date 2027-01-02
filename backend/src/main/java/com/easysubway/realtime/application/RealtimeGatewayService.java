@@ -17,6 +17,7 @@ import java.text.ParsePosition;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -53,6 +54,9 @@ public class RealtimeGatewayService {
 	// 휴리스틱 상수: 연속 timeout/5xx 실패 시 원천 연쇄 지연을 차단하는 서킷 임계값과 개방 쿨다운.
 	static final int FAILURE_CIRCUIT_THRESHOLD = 5;
 	static final Duration FAILURE_CIRCUIT_OPEN = Duration.ofSeconds(30);
+	// 서울 TOPIS 기본 일일 한도(1,000회) 중 노선도 열차 위치가 도착 조회 쿼터를 고갈시키지 않도록
+	// KST 일일 공유 호출이 이 상한에 도달하면 열차 위치만 먼저 차단하고 역 도착용 쿼터를 보존한다.
+	static final int DEFAULT_TRAIN_POSITION_DAILY_BUDGET = 500;
 	private static final int MAX_CACHE_ENTRIES = 4096;
 	private static final int MAX_LAST_SERVED_POSITIONS = 5000;
 	private static final ZoneId PROVIDER_ZONE = ZoneId.of("Asia/Seoul");
@@ -77,13 +81,21 @@ public class RealtimeGatewayService {
 		.maximumSize(MAX_CACHE_ENTRIES)
 		.<ArrivalCacheKey, CachedArrival>build()
 		.asMap();
+	private final Map<String, CachedRawStationArrivals> rawStationArrivalCache = CacheBuilder.newBuilder()
+		.maximumSize(MAX_CACHE_ENTRIES)
+		.<String, CachedRawStationArrivals>build()
+		.asMap();
 	private final Map<TrainPositionCacheKey, CachedTrainPosition> trainPositionCache = CacheBuilder.newBuilder()
 		.maximumSize(MAX_CACHE_ENTRIES)
 		.<TrainPositionCacheKey, CachedTrainPosition>build()
 		.asMap();
-	private final Map<ArrivalCacheKey, CompletableFuture<RealtimeArrivalResult>> arrivalRequests = new ConcurrentHashMap<>();
+	private final Map<String, CompletableFuture<RawArrivalFetchOutcome>> rawStationArrivalRequests = new ConcurrentHashMap<>();
 	private final Map<TrainPositionCacheKey, CompletableFuture<RealtimeTrainPositionResult>> trainPositionRequests = new ConcurrentHashMap<>();
 	private final Map<String, Instant> lastServedPositionAt = new ConcurrentHashMap<>();
+	private final int trainPositionDailyBudget;
+	private final Object dailyQuotaLock = new Object();
+	private LocalDate dailyQuotaDate;
+	private int dailyProviderCalls;
 	private final Counter outOfOrderPositionDropCounter;
 	private final Counter futureTimestampRejectedCounter;
 	private final Counter providerCallsCounter;
@@ -125,6 +137,29 @@ public class RealtimeGatewayService {
 		Executor archiveExecutor,
 		MeterRegistry meterRegistry
 	) {
+		this(
+			provider,
+			clock,
+			mappingPort,
+			providerControl,
+			arrivalArchivePort,
+			archiveExecutor,
+			meterRegistry,
+			DEFAULT_TRAIN_POSITION_DAILY_BUDGET
+		);
+	}
+
+	RealtimeGatewayService(
+		RealtimeProvider provider,
+		Clock clock,
+		RealtimeMappingPort mappingPort,
+		RealtimeProviderControl providerControl,
+		RealtimeArrivalArchivePort arrivalArchivePort,
+		Executor archiveExecutor,
+		MeterRegistry meterRegistry,
+		int trainPositionDailyBudget
+	) {
+		this.trainPositionDailyBudget = Math.max(1, trainPositionDailyBudget);
 		this.outOfOrderPositionDropCounter = Counter.builder("easysubway.realtime.positions.out_of_order.dropped")
 			.description("Train positions dropped because they are older than a position already served")
 			.register(Objects.requireNonNull(meterRegistry, "meterRegistry must not be null"));
@@ -186,8 +221,23 @@ public class RealtimeGatewayService {
 		Instant now = clock.instant();
 		CachedArrival cached = arrivalCache.get(cacheKey);
 		if (cached != null
-			&& canReuseCache(arrivalCache, cacheKey, cached, cached.cachedAt(), cached.oldestProviderReceivedAt(), now)) {
+			&& canReuseCache(arrivalCache, cacheKey, cached, cached.providerFetchedAt(), cached.oldestProviderReceivedAt(), now)) {
 			return recordArrivalResult(adjustCachedArrivalResult(cached, now));
+		}
+		String stationQueryName = normalizedQuery.query().stationQueryName();
+		CachedRawStationArrivals rawCached = usableRawStationArrivals(
+			stationQueryName,
+			normalizedQuery.query().providerLineId(),
+			now
+		);
+		if (rawCached != null) {
+			return recordArrivalResult(processRawArrivals(
+				rawCached.arrivals(),
+				rawCached.fetchedAt(),
+				now,
+				normalizedQuery,
+				cacheKey
+			));
 		}
 		CircuitPermit permit = acquireCircuitPermit(now);
 		if (permit == CircuitPermit.REJECTED_QUOTA) {
@@ -197,61 +247,46 @@ public class RealtimeGatewayService {
 			return recordArrivalResult(RealtimeArrivalResult.unavailable("PROVIDER_UNAVAILABLE"));
 		}
 		boolean halfOpenProbe = permit == CircuitPermit.HALF_OPEN_PROBE;
-		CompletableFuture<RealtimeArrivalResult> request = new CompletableFuture<>();
-		CompletableFuture<RealtimeArrivalResult> existing = arrivalRequests.putIfAbsent(cacheKey, request);
+		CompletableFuture<RawArrivalFetchOutcome> request = new CompletableFuture<>();
+		CompletableFuture<RawArrivalFetchOutcome> existing = rawStationArrivalRequests.putIfAbsent(stationQueryName, request);
 		if (existing != null) {
 			releaseHalfOpenProbe(halfOpenProbe);
-			return recordArrivalResult(joinArrival(existing));
+			RawArrivalFetchOutcome outcome = joinRawArrivalFetch(existing);
+			return recordArrivalResult(finishArrivalOutcome(outcome, normalizedQuery, cacheKey));
 		}
 		try {
-			RealtimeArrivalResult result = fetchArrivals(normalizedQuery, cacheKey, halfOpenProbe);
-			request.complete(result);
-			return recordArrivalResult(result);
+			RawArrivalFetchOutcome outcome = fetchRawStationArrivals(normalizedQuery.query(), stationQueryName, halfOpenProbe);
+			request.complete(outcome);
+			return recordArrivalResult(finishArrivalOutcome(outcome, normalizedQuery, cacheKey));
 		} catch (RuntimeException exception) {
 			releaseHalfOpenProbe(halfOpenProbe);
 			request.completeExceptionally(exception);
 			throw exception;
 		} finally {
-			arrivalRequests.remove(cacheKey, request);
+			rawStationArrivalRequests.remove(stationQueryName, request);
 		}
 	}
 
-	private RealtimeArrivalResult fetchArrivals(
-		NormalizedRealtimeQuery normalizedQuery,
-		ArrivalCacheKey cacheKey,
+	private RawArrivalFetchOutcome fetchRawStationArrivals(
+		RealtimeQuery providerQuery,
+		String stationQueryName,
 		boolean halfOpenProbe
 	) {
 		Instant providerCallStartedAt = clock.instant();
+		recordDailyProviderCall(providerCallStartedAt);
 		try {
-			List<RealtimeArrival> arrivals = provider.arrivals(normalizedQuery.query());
+			List<RealtimeArrival> arrivals = provider.arrivals(providerQuery);
 			recordCircuitSuccess(halfOpenProbe);
 			if (arrivals.isEmpty()) {
 				providerMetrics.recordEmptyResult();
-				return RealtimeArrivalResult.unavailable("EMPTY_PROVIDER_RESULT");
+				return RawArrivalFetchOutcome.unavailable("EMPTY_PROVIDER_RESULT");
 			}
 			Instant receivedAt = clock.instant();
-			ProcessedArrivals processed = freshArrivals(arrivals, receivedAt, normalizedQuery);
-			if (processed.arrivals().isEmpty()) {
-				if (processed.futureItemCount() > 0) {
-					recordFutureTimestampRejection(
-						"arrivals",
-						normalizedQuery.query().providerLineId(),
-						processed.matchedLineItemCount(),
-						processed.futureItemCount(),
-						processed.maxFutureSkewSeconds()
-					);
-				} else if (processed.sawStaleMatchedLineItem()) {
-					providerMetrics.recordStaleResult();
-				}
-				return RealtimeArrivalResult.unavailable("PROVIDER_ERROR");
+			List<RealtimeArrival> immutableArrivals = List.copyOf(arrivals);
+			if (hasAnyFreshArrival(immutableArrivals, receivedAt)) {
+				rawStationArrivalCache.put(stationQueryName, new CachedRawStationArrivals(immutableArrivals, receivedAt));
 			}
-			dispatchArchiveArrivals(processed.observations());
-			RealtimeArrivalResult result = RealtimeArrivalResult.fresh(
-				receivedAt.toString(),
-				processed.arrivals()
-			);
-			arrivalCache.put(cacheKey, new CachedArrival(result, receivedAt, processed.oldestProviderReceivedAt()));
-			return result;
+			return RawArrivalFetchOutcome.fetched(immutableArrivals, receivedAt);
 		} catch (RealtimeProviderException exception) {
 			String providerCause = exception.providerCause();
 			String publicUnavailableCause = publicUnavailableCause(providerCause);
@@ -259,12 +294,114 @@ public class RealtimeGatewayService {
 			providerMetrics.recordProviderCause(providerCause);
 			if ("PROVIDER_REQUEST_REJECTED".equals(providerCause)) {
 				log.error("TOPIS request rejected: code={} capability={}", providerCause, "arrivals");
+			} else if ("PROVIDER_QUOTA_EXCEEDED".equals(providerCause)) {
+				log.warn(
+					"TOPIS provider quota exceeded: capability={}, circuitOpenSeconds={}",
+					"arrivals",
+					QUOTA_CIRCUIT_OPEN.toSeconds()
+				);
 			}
 			recordCircuitFailure(providerCause, halfOpenProbe);
-			return RealtimeArrivalResult.unavailable(publicUnavailableCause);
+			return RawArrivalFetchOutcome.unavailable(publicUnavailableCause);
 		} finally {
 			recordProviderCallMetrics(Duration.between(providerCallStartedAt, clock.instant()));
 		}
+	}
+
+	private RealtimeArrivalResult finishArrivalOutcome(
+		RawArrivalFetchOutcome outcome,
+		NormalizedRealtimeQuery normalizedQuery,
+		ArrivalCacheKey cacheKey
+	) {
+		if (outcome.unavailableCause() != null) {
+			return RealtimeArrivalResult.unavailable(outcome.unavailableCause());
+		}
+		return processRawArrivals(
+			outcome.arrivals(),
+			outcome.fetchedAt(),
+			outcome.fetchedAt(),
+			normalizedQuery,
+			cacheKey
+		);
+	}
+
+	private RealtimeArrivalResult processRawArrivals(
+		List<RealtimeArrival> rawArrivals,
+		Instant providerFetchedAt,
+		Instant receivedAt,
+		NormalizedRealtimeQuery normalizedQuery,
+		ArrivalCacheKey cacheKey
+	) {
+		ProcessedArrivals processed = freshArrivals(rawArrivals, receivedAt, normalizedQuery);
+		if (processed.arrivals().isEmpty()) {
+			if (processed.futureItemCount() > 0) {
+				recordFutureTimestampRejection(
+					"arrivals",
+					normalizedQuery.query().providerLineId(),
+					processed.matchedLineItemCount(),
+					processed.futureItemCount(),
+					processed.maxFutureSkewSeconds()
+				);
+			} else if (processed.sawStaleMatchedLineItem()) {
+				providerMetrics.recordStaleResult();
+			}
+			return RealtimeArrivalResult.unavailable("PROVIDER_ERROR");
+		}
+		RealtimeArrivalResult result = RealtimeArrivalResult.fresh(
+			receivedAt.toString(),
+			processed.arrivals()
+		);
+		CachedArrival previous = arrivalCache.put(
+			cacheKey,
+			new CachedArrival(result, receivedAt, providerFetchedAt, processed.oldestProviderReceivedAt())
+		);
+		if (previous == null || !previous.providerFetchedAt().equals(providerFetchedAt)) {
+			dispatchArchiveArrivals(processed.observations());
+		}
+		return result;
+	}
+
+	private CachedRawStationArrivals usableRawStationArrivals(
+		String stationQueryName,
+		String providerLineId,
+		Instant now
+	) {
+		CachedRawStationArrivals rawCached = rawStationArrivalCache.get(stationQueryName);
+		if (rawCached == null) {
+			return null;
+		}
+		Duration cacheAge = Duration.between(rawCached.fetchedAt(), now);
+		if (cacheAge.isNegative() || cacheAge.compareTo(CACHE_TTL) > 0) {
+			rawStationArrivalCache.remove(stationQueryName, rawCached);
+			return null;
+		}
+		for (RealtimeArrival arrival : rawCached.arrivals()) {
+			if (!providerLineId.equals(arrival.lineId())) {
+				continue;
+			}
+			Instant providerReceivedAt = parseProviderReceivedAt(arrival.providerReceivedAt());
+			if (providerReceivedAt != null) {
+				Duration age = Duration.between(providerReceivedAt, now);
+				if (age.isNegative() || age.compareTo(PROVIDER_FRESHNESS_TTL) > 0) {
+					return null;
+				}
+			}
+		}
+		return rawCached;
+	}
+
+	private static boolean hasAnyFreshArrival(List<RealtimeArrival> arrivals, Instant receivedAt) {
+		for (RealtimeArrival arrival : arrivals) {
+			Instant providerReceivedAt = parseProviderReceivedAt(arrival.providerReceivedAt());
+			if (providerReceivedAt == null) {
+				continue;
+			}
+			Duration age = Duration.between(providerReceivedAt, receivedAt);
+			if (!age.isNegative() && age.compareTo(PROVIDER_FRESHNESS_TTL) <= 0) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public RealtimeTrainPositionResult trainPositions(RealtimeQuery query) {
@@ -300,6 +437,10 @@ public class RealtimeGatewayService {
 			return recordTrainPositionResult(RealtimeTrainPositionResult.unavailable("PROVIDER_UNAVAILABLE"));
 		}
 		boolean halfOpenProbe = permit == CircuitPermit.HALF_OPEN_PROBE;
+		if (isTrainPositionDailyBudgetExhausted(now)) {
+			releaseHalfOpenProbe(halfOpenProbe);
+			return recordTrainPositionResult(RealtimeTrainPositionResult.unavailable("PROVIDER_QUOTA_EXCEEDED"));
+		}
 		CompletableFuture<RealtimeTrainPositionResult> request = new CompletableFuture<>();
 		CompletableFuture<RealtimeTrainPositionResult> existing = trainPositionRequests.putIfAbsent(cacheKey, request);
 		if (existing != null) {
@@ -325,6 +466,7 @@ public class RealtimeGatewayService {
 		boolean halfOpenProbe
 	) {
 		Instant providerCallStartedAt = clock.instant();
+		recordDailyProviderCall(providerCallStartedAt);
 		try {
 			List<RealtimeTrainPosition> trainPositions = provider.trainPositions(normalizedQuery);
 			recordCircuitSuccess(halfOpenProbe);
@@ -365,6 +507,12 @@ public class RealtimeGatewayService {
 			providerMetrics.recordProviderCause(providerCause);
 			if ("PROVIDER_REQUEST_REJECTED".equals(providerCause)) {
 				log.error("TOPIS request rejected: code={} capability={}", providerCause, "trainPositions");
+			} else if ("PROVIDER_QUOTA_EXCEEDED".equals(providerCause)) {
+				log.warn(
+					"TOPIS provider quota exceeded: capability={}, circuitOpenSeconds={}",
+					"trainPositions",
+					QUOTA_CIRCUIT_OPEN.toSeconds()
+				);
 			}
 			recordCircuitFailure(providerCause, halfOpenProbe);
 			return RealtimeTrainPositionResult.unavailable(publicUnavailableCause);
@@ -789,7 +937,7 @@ public class RealtimeGatewayService {
 		);
 	}
 
-	private RealtimeArrivalResult joinArrival(CompletableFuture<RealtimeArrivalResult> request) {
+	private RawArrivalFetchOutcome joinRawArrivalFetch(CompletableFuture<RawArrivalFetchOutcome> request) {
 		try {
 			return request.join();
 		} catch (CompletionException exception) {
@@ -1001,11 +1149,55 @@ public class RealtimeGatewayService {
 			: "PROVIDER_ERROR";
 	}
 
+	private void recordDailyProviderCall(Instant now) {
+		LocalDate kstDate = LocalDate.ofInstant(now, PROVIDER_ZONE);
+		synchronized (dailyQuotaLock) {
+			if (!kstDate.equals(dailyQuotaDate)) {
+				dailyQuotaDate = kstDate;
+				dailyProviderCalls = 0;
+			}
+			dailyProviderCalls++;
+		}
+	}
+
+	private boolean isTrainPositionDailyBudgetExhausted(Instant now) {
+		LocalDate kstDate = LocalDate.ofInstant(now, PROVIDER_ZONE);
+		synchronized (dailyQuotaLock) {
+			if (!kstDate.equals(dailyQuotaDate)) {
+				dailyQuotaDate = kstDate;
+				dailyProviderCalls = 0;
+				return false;
+			}
+			return dailyProviderCalls >= trainPositionDailyBudget;
+		}
+	}
+
 	private record CachedArrival(
 		RealtimeArrivalResult result,
 		Instant cachedAt,
+		Instant providerFetchedAt,
 		Instant oldestProviderReceivedAt
 	) {
+	}
+
+	private record CachedRawStationArrivals(
+		List<RealtimeArrival> arrivals,
+		Instant fetchedAt
+	) {
+	}
+
+	private record RawArrivalFetchOutcome(
+		List<RealtimeArrival> arrivals,
+		Instant fetchedAt,
+		String unavailableCause
+	) {
+		static RawArrivalFetchOutcome fetched(List<RealtimeArrival> arrivals, Instant fetchedAt) {
+			return new RawArrivalFetchOutcome(arrivals, fetchedAt, null);
+		}
+
+		static RawArrivalFetchOutcome unavailable(String cause) {
+			return new RawArrivalFetchOutcome(List.of(), null, cause);
+		}
 	}
 
 	private record CachedTrainPosition(

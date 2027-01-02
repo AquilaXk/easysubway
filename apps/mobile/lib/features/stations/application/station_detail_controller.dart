@@ -118,6 +118,7 @@ class StationDetailController extends ChangeNotifier {
     this.realtimeRepository,
     this.enableRealtimePolling = true,
     this.realtimePollingInterval = const Duration(seconds: 15),
+    this.realtimeQuotaBackoff = const Duration(seconds: 60),
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -126,6 +127,7 @@ class StationDetailController extends ChangeNotifier {
   final RealtimeRepository? realtimeRepository;
   final bool enableRealtimePolling;
   final Duration realtimePollingInterval;
+  final Duration realtimeQuotaBackoff;
   final DateTime Function() _now;
 
   StationDetailState _state = const StationDetailState.loading();
@@ -133,6 +135,7 @@ class StationDetailController extends ChangeNotifier {
   bool _isDisposed = false;
   String? _selectedLineId;
   final Map<String, DateTime> _lineSnapshotFetchedAt = <String, DateTime>{};
+  DateTime? _realtimeQuotaBackoffUntil;
 
   /// 화면이 현재 로케일의 카탈로그를 주입한다. 직접 생성한 테스트는 한국어로 시작한다.
   set l10n(AppLocalizations value) {
@@ -156,6 +159,7 @@ class StationDetailController extends ChangeNotifier {
     stopRealtimePolling();
     _selectedLineId = initialLineId;
     _lineSnapshotFetchedAt.clear();
+    _realtimeQuotaBackoffUntil = null;
     _state = const StationDetailState.loading();
     notifyListeners();
 
@@ -218,6 +222,7 @@ class StationDetailController extends ChangeNotifier {
     }
     final generation = _loadGeneration;
     _isRealtimeRefreshInFlight = true;
+    _realtimeQuotaBackoffUntil = null;
     stopRealtimePolling();
     _lineSnapshotFetchedAt.clear();
     final previous = _state;
@@ -339,6 +344,10 @@ class StationDetailController extends ChangeNotifier {
         !_isCurrentLoad(generation)) {
       return;
     }
+    final backoffUntil = _realtimeQuotaBackoffUntil;
+    if (backoffUntil != null && _now().isBefore(backoffUntil)) {
+      return;
+    }
     final repository = realtimeRepository;
     final selectedLine = _resolveSelectedLine(detail);
     if (repository == null || selectedLine == null) {
@@ -356,6 +365,7 @@ class StationDetailController extends ChangeNotifier {
         return;
       }
       _lineSnapshotFetchedAt[selectedLine.id] = _now();
+      _updateRealtimeQuotaBackoff([snapshot]);
       if (snapshot.status == RealtimeSnapshotStatus.fresh ||
           snapshot.status == RealtimeSnapshotStatus.stale) {
         final extraNames = await _resolveRealtimeStationNamesByKo(detail, [
@@ -471,6 +481,7 @@ class StationDetailController extends ChangeNotifier {
       return;
     }
     final fetchedAt = _now();
+    _updateRealtimeQuotaBackoff([realtime.merged, ...realtime.byLine.values]);
     for (final lineId in realtime.byLine.keys) {
       _lineSnapshotFetchedAt[lineId] = fetchedAt;
     }
@@ -618,6 +629,25 @@ class StationDetailController extends ChangeNotifier {
 
   bool _isCurrentLoad(int generation) {
     return !_isDisposed && generation == _loadGeneration;
+  }
+
+  void _updateRealtimeQuotaBackoff(Iterable<RealtimeSnapshot> snapshots) {
+    var quotaLimited = false;
+    var hasFresh = false;
+    for (final snapshot in snapshots) {
+      if (snapshot.status == RealtimeSnapshotStatus.unavailable &&
+          (snapshot.fallbackCode == 'PROVIDER_QUOTA_EXCEEDED' ||
+              snapshot.fallbackCode == 'PROVIDER_RATE_LIMITED')) {
+        quotaLimited = true;
+      } else if (snapshot.status == RealtimeSnapshotStatus.fresh) {
+        hasFresh = true;
+      }
+    }
+    if (quotaLimited) {
+      _realtimeQuotaBackoffUntil = _now().add(realtimeQuotaBackoff);
+    } else if (hasFresh) {
+      _realtimeQuotaBackoffUntil = null;
+    }
   }
 
   Future<({RealtimeSnapshot merged, Map<String, RealtimeSnapshot> byLine})>

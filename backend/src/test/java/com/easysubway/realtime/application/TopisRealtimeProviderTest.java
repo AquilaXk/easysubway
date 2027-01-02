@@ -451,7 +451,7 @@ class TopisRealtimeProviderTest {
 		"ERROR-334, PROVIDER_REQUEST_REJECTED",
 		"ERROR-335, PROVIDER_REQUEST_REJECTED",
 		"ERROR-336, PROVIDER_REQUEST_REJECTED",
-		"ERROR-337, PROVIDER_UNAVAILABLE",
+		"ERROR-337, PROVIDER_QUOTA_EXCEEDED",
 		"ERROR-500, PROVIDER_UNAVAILABLE",
 		"ERROR-600, PROVIDER_UNAVAILABLE",
 		"ERROR-601, PROVIDER_UNAVAILABLE",
@@ -472,6 +472,45 @@ class TopisRealtimeProviderTest {
 			.isInstanceOf(RealtimeProviderException.class)
 			.extracting(e -> ((RealtimeProviderException) e).providerCause())
 			.isEqualTo(expectedCause);
+	}
+
+	@Test
+	@DisplayName("TOPIS 일일 호출 한도 초과(ERROR-337)는 HTTP 200이어도 게이트웨이 quota circuit을 열고 재호출을 차단한다")
+	void error337DailyQuotaExceededOpensGatewayQuotaCircuitWithoutRepeatingUpstreamCall() throws Exception {
+		List<URI> requested = new CopyOnWriteArrayList<>();
+		String error337Body = """
+			{"status": 500, "code": "ERROR-337",
+			 "message": "데이터요청은 일일 호출건수 최대 1000건을 넘을 수 없습니다. ",
+			 "link": "", "developerMessage": "", "total": 0}
+			""";
+		HttpClient httpClient = mock(HttpClient.class);
+		when(httpClient.<InputStream>send(any(HttpRequest.class), any())).thenAnswer(invocation -> {
+			HttpRequest request = invocation.getArgument(0);
+			requested.add(request.uri());
+			return new StubResponse<>(request, 200, new ByteArrayInputStream(error337Body.getBytes(StandardCharsets.UTF_8)));
+		});
+		RealtimeGatewayService gateway = new RealtimeGatewayService(
+			provider(httpClient),
+			Clock.fixed(Instant.parse("2026-09-28T23:00:10Z"), ZoneOffset.UTC),
+			euljiro3gaLine3MappingPort(),
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			new SimpleMeterRegistry()
+		);
+
+		RealtimeArrivalResult first = gateway.arrivals(EULJIRO_3GA_LINE_3_ARRIVALS);
+		RealtimeArrivalResult second = gateway.arrivals(EULJIRO_3GA_LINE_3_ARRIVALS);
+		RealtimeTrainPositionResult positions = gateway.trainPositions(LINE_3_POSITIONS);
+
+		assertThat(first.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(first.fallbackCode()).isEqualTo("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(second.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(second.fallbackCode()).isEqualTo("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(positions.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(positions.fallbackCode()).isEqualTo("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(requested).hasSize(1);
+		assertThat(gateway.providerHealthSnapshot().providerQuotaExceededCount()).isEqualTo(1);
 	}
 
 	@Test
