@@ -398,6 +398,122 @@ class PublicOpenApiContractTest {
 	}
 
 	@Test
+	@DisplayName("요청 본문 OpenAPI 스키마의 비-deprecated properties·required·type·enum이 @RequestBody Java DTO와 일치한다")
+	void requestBodySchemasMatchJavaTypesAndEnums() {
+		Map<OperationKey, HandlerMethod> handlers = handlers();
+		List<String> violations = new ArrayList<>();
+
+		for (SpecUnderTest spec : SPECS) {
+			Map<String, Object> document = load(spec);
+			for (Map.Entry<String, Object> pathEntry : paths(document).entrySet()) {
+				for (Map.Entry<String, Object> operationEntry : operations(pathEntry.getValue()).entrySet()) {
+					OperationKey key = new OperationKey(operationEntry.getKey(), pathEntry.getKey());
+					HandlerMethod handler = handlers.get(key);
+					if (handler == null) {
+						continue;
+					}
+					JavaType requestDtoType = resolveRequestBodyJavaType(handler);
+					if (requestDtoType == null) {
+						continue;
+					}
+					Map<String, Object> body = resolveRef(asMap(asMap(operationEntry.getValue()).get("requestBody")), document);
+					Map<String, Object> jsonMedia = asMap(content(body).get("application/json"));
+					Map<String, Object> rawSchema = asMap(jsonMedia.get("schema"));
+					if (rawSchema.isEmpty()) {
+						continue;
+					}
+					Map<String, Object> schema = flattenSchema(rawSchema, document);
+					Map<String, Object> schemaProperties = asMap(schema.get("properties"));
+					BeanDescription description = objectMapper.getDeserializationConfig().introspect(requestDtoType);
+					Map<String, JavaType> javaProperties = new LinkedHashMap<>();
+					for (BeanPropertyDefinition prop : description.findProperties()) {
+						javaProperties.put(prop.getName(), prop.getPrimaryType());
+					}
+					String context = spec.fileName() + " " + key + " [requestBody]";
+					if (schema.get("required") instanceof List<?> requiredList) {
+						for (Object req : requiredList) {
+							String reqName = String.valueOf(req);
+							if (!javaProperties.containsKey(reqName)) {
+								violations.add(context + ": OpenAPI required request property '" + reqName
+									+ "' does not exist on Java DTO " + requestDtoType.getRawClass().getSimpleName());
+							}
+						}
+					}
+					for (Map.Entry<String, Object> propEntry : schemaProperties.entrySet()) {
+						Map<String, Object> propSchema = flattenSchema(asMap(propEntry.getValue()), document);
+						if (Boolean.TRUE.equals(propSchema.get("deprecated"))) {
+							continue;
+						}
+						JavaType propType = javaProperties.get(propEntry.getKey());
+						if (propType == null) {
+							violations.add(context + ": OpenAPI request property '" + propEntry.getKey()
+								+ "' does not exist on Java DTO " + requestDtoType.getRawClass().getSimpleName());
+							continue;
+						}
+						validateJavaTypeAgainstSchema(
+							context + "." + propEntry.getKey(),
+							propType,
+							propSchema,
+							document,
+							new LinkedHashSet<>(),
+							violations
+						);
+					}
+				}
+			}
+		}
+
+		assertThat(violations).as("OpenAPI 요청 본문 스키마 ↔ Java DTO 정합").isEmpty();
+	}
+
+	@Test
+	@DisplayName("모든 공개 계약의 4xx·5xx JSON 오류 응답은 해석 가능한 object 스키마와 required/properties를 선언한다")
+	void errorResponseSchemasAreStructurallyDefined() {
+		List<String> violations = new ArrayList<>();
+		int checkedErrorResponses = 0;
+
+		for (SpecUnderTest spec : SPECS) {
+			Map<String, Object> document = load(spec);
+			for (Map.Entry<String, Object> pathEntry : paths(document).entrySet()) {
+				for (Map.Entry<String, Object> operationEntry : operations(pathEntry.getValue()).entrySet()) {
+					OperationKey key = new OperationKey(operationEntry.getKey(), pathEntry.getKey());
+					for (Map.Entry<String, Object> respEntry : responses(asMap(operationEntry.getValue())).entrySet()) {
+						String status = respEntry.getKey();
+						if (!(status.startsWith("4") || status.startsWith("5"))) {
+							continue;
+						}
+						Map<String, Object> response = resolveRef(asMap(respEntry.getValue()), document);
+						Map<String, Object> jsonMedia = asMap(content(response).get("application/json"));
+						if (jsonMedia.isEmpty()) {
+							continue;
+						}
+						checkedErrorResponses++;
+						Map<String, Object> schema = flattenSchema(asMap(jsonMedia.get("schema")), document);
+						String context = spec.fileName() + " " + key + " [" + status + "]";
+						if (schema.isEmpty()) {
+							violations.add(context + ": error response schema is empty or unresolved");
+							continue;
+						}
+						if (!"object".equals(text(schema.get("type")))) {
+							violations.add(context + ": error response schema must be type 'object', got '"
+								+ text(schema.get("type")) + "'");
+						}
+						if (asMap(schema.get("properties")).isEmpty()) {
+							violations.add(context + ": error response schema has no properties");
+						}
+						if (!(schema.get("required") instanceof List<?> reqs) || reqs.isEmpty()) {
+							violations.add(context + ": error response schema has no required fields");
+						}
+					}
+				}
+			}
+		}
+
+		assertThat(checkedErrorResponses).as("검사한 4xx·5xx JSON 오류 응답 수").isGreaterThan(0);
+		assertThat(violations).as("OpenAPI 4xx·5xx 오류 응답 스키마 구조 정합").isEmpty();
+	}
+
+	@Test
 	@DisplayName("실제 MockMvc 응답 JSON payload가 OpenAPI 응답 스키마에 부합한다")
 	void liveResponsePayloadsConformToOpenApiSchemas() throws Exception {
 		when(journeySessionService.issue(anyString(), anyString())).thenReturn(
@@ -458,7 +574,7 @@ class PublicOpenApiContractTest {
 			violations
 		);
 
-		// train-api.openapi.yaml: 400 error envelopes
+		// train-api.openapi.yaml: 400 and 422 error envelopes
 		assertPayloadMatchesSchema(
 			"train-api.openapi.yaml", "get", "/api/v1/trains/stations", 400,
 			mockMvc.perform(get("/api/v1/trains/stations")
@@ -475,6 +591,16 @@ class PublicOpenApiContractTest {
 				.param("arrivalStationId", "NAT014445")
 				.param("departureDate", "not-a-date"))
 				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"train-api.openapi.yaml", "get", "/api/v1/trains/search", 422,
+			mockMvc.perform(get("/api/v1/trains/search")
+				.param("departureStationId", "NAT010000")
+				.param("arrivalStationId", "NAT010000")
+				.param("departureDate", "2027-01-03"))
+				.andExpect(status().isUnprocessableEntity())
 				.andReturn(),
 			violations
 		);
@@ -513,6 +639,23 @@ class PublicOpenApiContractTest {
 			violations
 		);
 		assertPayloadMatchesSchema(
+			"report-api.openapi.yaml", "post", "/api/v1/reports", 400,
+			mockMvc.perform(post("/api/v1/reports")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{
+					  "clientSubmissionId": "openapi-contract-report-bad",
+					  "stationId": "station-1",
+					  "facilityId": "facility-1",
+					  "reportType": "BROKEN",
+					  "description": "   "
+					}
+					"""))
+				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
 			"report-api.openapi.yaml", "get", "/api/v1/reports/{reportId}", 404,
 			mockMvc.perform(get("/api/v1/reports/{reportId}", "missing-report-id"))
 				.andExpect(status().isNotFound())
@@ -520,7 +663,7 @@ class PublicOpenApiContractTest {
 			violations
 		);
 
-		// journey-v3.openapi.yaml: 200 session & 400 invalid session request
+		// journey-v3.openapi.yaml: 200 session & 400 invalid session/search requests
 		assertPayloadMatchesSchema(
 			"journey-v3.openapi.yaml", "post", "/api/v3/journeys/session", 200,
 			mockMvc.perform(post("/api/v3/journeys/session")
@@ -538,6 +681,15 @@ class PublicOpenApiContractTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"unexpected\":1}"))
 				.andExpect(status().isBadRequest())
+				.andReturn(),
+			violations
+		);
+		assertPayloadMatchesSchema(
+			"journey-v3.openapi.yaml", "post", "/api/v3/journeys/search", 401,
+			mockMvc.perform(post("/api/v3/journeys/search")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{}"))
+				.andExpect(status().isUnauthorized())
 				.andReturn(),
 			violations
 		);
@@ -587,6 +739,49 @@ class PublicOpenApiContractTest {
 		List<String> extraViolations = new ArrayList<>();
 		validateJsonAgainstSchema("extra", extraField, stationSchema, trainDoc, extraViolations);
 		assertThat(extraViolations).anyMatch(v -> v.contains("undeclaredField"));
+
+		JsonNode nullNonNullable = objectMapper.readTree("""
+			{"success":true,"data":{"stationId":null,"facilities":[]}}
+			""");
+		List<String> nullViolations = new ArrayList<>();
+		validateJsonAgainstSchema("nullNonNullable", nullNonNullable, schema, document, nullViolations);
+		assertThat(nullViolations).anyMatch(v -> v.contains("nullable"));
+
+		Map<String, Object> reportDoc = load(new SpecUnderTest("report-api.openapi.yaml", List.of()));
+		Map<String, Object> reportStatusSchema = responseSchema(reportDoc, "get", "/api/v1/reports/{reportId}", "200");
+		JsonNode nullablePermitted = objectMapper.readTree("""
+			{
+			  "success": true,
+			  "data": {
+			    "id": "rep-1",
+			    "publicReceiptCode": "RC-1",
+			    "stationId": "S1",
+			    "facilityId": "F1",
+			    "reportType": "BROKEN",
+			    "description": null,
+			    "duplicateOfReportId": null,
+			    "status": "SUBMITTED",
+			    "createdAt": "2027-01-02T00:00:00Z",
+			    "reviewedAt": null
+			  }
+			}
+			""");
+		List<String> nullablePermittedViolations = new ArrayList<>();
+		validateJsonAgainstSchema("nullablePermitted", nullablePermitted, reportStatusSchema, reportDoc, nullablePermittedViolations);
+		assertThat(nullablePermittedViolations).isEmpty();
+	}
+
+	private JavaType resolveRequestBodyJavaType(HandlerMethod handler) {
+		for (MethodParameter parameter : handler.getMethodParameters()) {
+			if (parameter.getParameterAnnotation(RequestBody.class) != null) {
+				JavaType type = objectMapper.getTypeFactory().constructType(parameter.getGenericParameterType());
+				if (type.getRawClass() == byte[].class || type.getRawClass() == String.class) {
+					return null;
+				}
+				return type;
+			}
+		}
+		return null;
 	}
 
 	private void assertPayloadMatchesSchema(

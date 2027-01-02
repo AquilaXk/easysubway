@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.AccountExpiredException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.DisabledException;
@@ -603,6 +604,116 @@ class AdminOperatorLockoutAuthenticationProviderTest {
 				"expired-active-user:PASSWORD_EXPIRED",
 				"disabled-details-user:DISABLED"
 			);
+	}
+
+	@Test
+	@DisplayName("미존재 ID·오답·잠금·비활성·계정만료·교체필요·비밀번호만료 모든 거절 경로가 비밀번호 해시 비교를 정확히 1회 수행한다")
+	void everyRejectedLoginPathEvaluatesPasswordHashExactlyOnce() {
+		var clock = new MutableClock(Instant.parse("2026-06-22T00:00:00Z"));
+		var repository = new InMemoryAdminIdentityRepository();
+		var delegateEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
+		var matchesCount = new AtomicInteger();
+		PasswordEncoder countingEncoder = new PasswordEncoder() {
+			@Override
+			public String encode(CharSequence rawPassword) {
+				return delegateEncoder.encode(rawPassword);
+			}
+
+			@Override
+			public boolean matches(CharSequence rawPassword, String encodedPassword) {
+				matchesCount.incrementAndGet();
+				return delegateEncoder.matches(rawPassword, encodedPassword);
+			}
+		};
+		var now = LocalDateTime.now(clock);
+		String hash = delegateEncoder.encode("admin-password");
+		repository.upsertBootstrap(new AdminIdentity(
+			"active-user", "활성", null, hash,
+			AdminIdentityAuthMethod.LOCAL, AdminIdentityRole.ADMIN, AdminIdentityStatus.ACTIVE,
+			0, null, now, null, false, null, true, now, now
+		));
+		repository.upsertBootstrap(new AdminIdentity(
+			"locked-user", "잠금", null, hash,
+			AdminIdentityAuthMethod.LOCAL, AdminIdentityRole.ADMIN, AdminIdentityStatus.ACTIVE,
+			5, now.plusMinutes(15), now, null, false, null, true, now, now
+		));
+		repository.upsertBootstrap(new AdminIdentity(
+			"disabled-user", "비활성", null, hash,
+			AdminIdentityAuthMethod.LOCAL, AdminIdentityRole.ADMIN, AdminIdentityStatus.DISABLED,
+			0, null, now, null, false, null, true, now, now
+		));
+		repository.upsertBootstrap(new AdminIdentity(
+			"rotation-user", "교체필요", null, hash,
+			AdminIdentityAuthMethod.LOCAL, AdminIdentityRole.ADMIN, AdminIdentityStatus.CREDENTIAL_ROTATION_REQUIRED,
+			0, null, now, null, true, null, true, now, now
+		));
+		repository.upsertBootstrap(new AdminIdentity(
+			"expired-account-user", "계정만료", null, hash,
+			AdminIdentityAuthMethod.LOCAL, AdminIdentityRole.ADMIN, AdminIdentityStatus.ACTIVE,
+			0, null, now, null, false, null, true, now, now
+		));
+		repository.upsertBootstrap(new AdminIdentity(
+			"expired-password-user", "비밀번호만료", null, hash,
+			AdminIdentityAuthMethod.LOCAL, AdminIdentityRole.ADMIN, AdminIdentityStatus.PASSWORD_EXPIRED,
+			0, null, now, null, false, null, true, now, now
+		));
+
+		var baseDetailsService = new AdminIdentityUserDetailsService(
+			repository, new ConcurrentUserDetailsManager(), clock
+		);
+		UserDetailsService customDetailsService = username -> {
+			if ("expired-account-user".equals(username)) {
+				return User.withUsername("expired-account-user")
+					.password(hash)
+					.roles("ADMIN")
+					.accountExpired(true)
+					.build();
+			}
+			return baseDetailsService.loadUserByUsername(username);
+		};
+		var provider = new AdminOperatorLockoutAuthenticationProvider(
+			customDetailsService,
+			countingEncoder,
+			repository,
+			5,
+			Duration.ofMinutes(15),
+			clock
+		);
+
+		matchesCount.set(0);
+		assertThatThrownBy(() -> provider.authenticate(token("no-such-admin", "bad-password")))
+			.isInstanceOf(BadCredentialsException.class);
+		assertThat(matchesCount.get()).as("unknown username").isEqualTo(1);
+
+		matchesCount.set(0);
+		assertThatThrownBy(() -> provider.authenticate(token("active-user", "bad-password")))
+			.isInstanceOf(BadCredentialsException.class);
+		assertThat(matchesCount.get()).as("wrong password on active user").isEqualTo(1);
+
+		matchesCount.set(0);
+		assertThatThrownBy(() -> provider.authenticate(token("locked-user", "admin-password")))
+			.isInstanceOf(LockedException.class);
+		assertThat(matchesCount.get()).as("locked user").isEqualTo(1);
+
+		matchesCount.set(0);
+		assertThatThrownBy(() -> provider.authenticate(token("disabled-user", "admin-password")))
+			.isInstanceOf(DisabledException.class);
+		assertThat(matchesCount.get()).as("disabled user").isEqualTo(1);
+
+		matchesCount.set(0);
+		assertThatThrownBy(() -> provider.authenticate(token("rotation-user", "admin-password")))
+			.isInstanceOf(DisabledException.class);
+		assertThat(matchesCount.get()).as("credential rotation required user").isEqualTo(1);
+
+		matchesCount.set(0);
+		assertThatThrownBy(() -> provider.authenticate(token("expired-account-user", "admin-password")))
+			.isInstanceOf(AccountExpiredException.class);
+		assertThat(matchesCount.get()).as("expired account user").isEqualTo(1);
+
+		matchesCount.set(0);
+		assertThatThrownBy(() -> provider.authenticate(token("expired-password-user", "admin-password")))
+			.isInstanceOf(CredentialsExpiredException.class);
+		assertThat(matchesCount.get()).as("password expired user").isEqualTo(1);
 	}
 
 	private AdminOperatorLockoutAuthenticationProvider provider(

@@ -69,11 +69,31 @@ test("Admin QA Gates in ci.yml verifies Playwright and Axe browser runtime fail-
   assert.match(block, /Admin QA Gates \/ Run static QA gates/);
   assert.match(block, /Admin QA Gates \/ Verify Playwright and Axe browser runtime/);
   assert.match(block, /node --check admin-accessibility-qa\.mjs/);
-  assert.match(block, /import \{ chromium \} from "playwright-core";/);
-  assert.match(block, /import AxeBuilder from "@axe-core\/playwright";/);
-  assert.match(block, /new AxeBuilder\(\{ page \}\)\.analyze\(\)/);
-  assert.match(block, /entry\.id === "button-name"/);
+  assert.match(block, /node --check admin-accessibility-qa-smoke\.mjs/);
+  assert.match(block, /ADMIN_QA_CHROME_NO_SANDBOX: "1"/);
+  assert.match(block, /CHROME_PATH="\$\{chrome_bin\}" node admin-accessibility-qa-smoke\.mjs/);
   assert.doesNotMatch(block, /continue-on-error:\s*true/);
+
+  const smokeScript = read("tools/qa/admin-accessibility-qa-smoke.mjs");
+  for (const fn of [
+    "auditPage",
+    "keyboardSmoke",
+    "dashboardKpiHierarchyCheck",
+    "noCurrentWorkspaceDisclosure",
+    "keyboardTableCheck",
+    "masterListStatusSignalCheck",
+    "reportQueueActionSignalCheck",
+    "listToolbarSheetCheck",
+    "textScalePass",
+    "reflowPass",
+    "runLoginStatePass",
+    "finalizeReport",
+  ]) {
+    assert.match(smokeScript, new RegExp(`\\b${fn}\\(`), `smoke script must execute ${fn}`);
+  }
+  assert.match(smokeScript, /button-name/);
+  assert.match(smokeScript, /reflow-400-horizontal-scroll/);
+  assert.match(smokeScript, /dashboard-kpi-hierarchy-missing/);
 });
 
 test("Platform CI runs the OpenAPI compatibility workflow contract", () => {
