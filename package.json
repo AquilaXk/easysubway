@@ -31,6 +31,7 @@
     "sync:candidate-paths": "node tools/ci/sync-candidate-chain-trigger-paths.mjs",
     "guard:anti-cheat": "node tools/ci/guard-anti-cheat.mjs",
     "guard:backend-coverage-lines": "node tools/ci/backend-changed-line-coverage-guard.mjs",
+    "guard:openapi-compat": "node tools/ci/openapi-compat-local-guard.mjs --base origin/main",
     "guard:bot-golden": "node tools/ci/guard-bot-golden-sync.mjs --current-only",
     "guard:datapack-anti-cheat": "node tools/ci/guard-datapack-anti-cheat.mjs",
     "precheck:datapack-auto": "node tools/ci/precheck-datapack-auto-publish.mjs",

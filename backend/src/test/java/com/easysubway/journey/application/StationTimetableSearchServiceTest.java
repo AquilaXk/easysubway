@@ -1365,6 +1365,42 @@ class StationTimetableSearchServiceTest {
 			Failure.TIMETABLE_NOT_COVERED);
 	}
 
+	@Test
+	void resolveFreshnessEnforcesSoftStaleGraceExpiryAndSearchResultDefaults() {
+		RouteTimetable tt = timetable();
+		StationTimetableIndex index = StationTimetableIndex.of(tt);
+		Set<StationLine> canonical = Set.of(new StationLine("station", "line"));
+		SourceIdentity expiredId = new SourceIdentity("art", "a".repeat(64), "v1", "b".repeat(64), "c".repeat(64), "d".repeat(64), NOW.minusSeconds(60));
+		SourceIdentity freshId = new SourceIdentity("art", "a".repeat(64), "v1", "b".repeat(64), "c".repeat(64), "d".repeat(64), NOW.plusSeconds(60));
+		SourceIdentity nullFreshId = new SourceIdentity("art", "a".repeat(64), "v1", "b".repeat(64), "c".repeat(64), "d".repeat(64), null);
+		var req = request(new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24")));
+
+		// freshness == null & expired freshUntil -> TIMETABLE_STALE
+		assertFailure(service(new StationTimetableSnapshot(expiredId, index, canonical, null)), req, Failure.TIMETABLE_STALE);
+
+		// freshness == FRESH & expired freshUntil -> TIMETABLE_STALE
+		assertFailure(service(new StationTimetableSnapshot(expiredId, index, canonical, DataFreshnessMetadata.fresh(expiredId.freshUntil()))),
+			req, Failure.TIMETABLE_STALE);
+
+		// freshness == SOFT_STALE & expired graceUntil -> TIMETABLE_STALE
+		assertFailure(service(new StationTimetableSnapshot(expiredId, index, canonical,
+			DataFreshnessMetadata.softStale(expiredId.freshUntil(), NOW, 60L))), req, Failure.TIMETABLE_STALE);
+
+		// freshness == SOFT_STALE & valid graceUntil -> succeeds with SOFT_STALE metadata
+		DataFreshnessMetadata validSoftStale = DataFreshnessMetadata.softStale(expiredId.freshUntil(), NOW.plusSeconds(3_600), 60L);
+		var softResult = service(new StationTimetableSnapshot(expiredId, index, canonical, validSoftStale)).search(req);
+		assertThat(softResult.dataFreshness()).isEqualTo(validSoftStale);
+
+		// SearchResult compact & 6-arg constructor null/defaulting branches
+		var sel = new Selector.ServiceDateSelector(LocalDate.parse("2026-08-24"));
+		var sixArgFresh = new StationTimetableSearchService.SearchResult("station", "line", sel, DayType.WEEKDAY, List.of(), freshId);
+		assertThat(sixArgFresh.dataFreshness()).isEqualTo(DataFreshnessMetadata.fresh(freshId.freshUntil()));
+		var sixArgNullFreshUntil = new StationTimetableSearchService.SearchResult("station", "line", sel, DayType.WEEKDAY, List.of(), nullFreshId);
+		assertThat(sixArgNullFreshUntil.dataFreshness()).isNull();
+		var sixArgNullSource = new StationTimetableSearchService.SearchResult("station", "line", sel, DayType.WEEKDAY, List.of(), null);
+		assertThat(sixArgNullSource.dataFreshness()).isNull();
+	}
+
 	private static RouteTimetable timetable() { return timetable(List.of(calendar()), List.of(), List.of(), List.of()); }
 	private static RouteTimetable timetable(
 		List<ServiceCalendar> calendars, List<ServiceCalendarDate> dates, List<TransitFrequency> frequencies, List<TransitTrip> extraTrips

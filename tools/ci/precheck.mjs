@@ -746,6 +746,17 @@ export function createChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "openapi-compat",
+      script: "tools/ci/openapi-compat-local-guard.mjs",
+      args: ["--base", "origin/main"],
+      pathPrefixes: [
+        "contracts/api/",
+        ".github/workflows/openapi-compat.yml",
+        "tools/ci/openapi-compat-",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "mobile-ci-gradle-contracts",
       script: "--test",
       args: [

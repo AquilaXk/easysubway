@@ -3,6 +3,7 @@ package com.easysubway.journey.bundle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.journey.application.JourneyRequestMeasurement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -199,6 +200,39 @@ class RouteBundleServingPolicyBoundaryTest {
 				assertThat(context.getStartupFailure())
 					.hasRootCauseInstanceOf(UnboundConfigurationPropertiesException.class);
 			});
+	}
+
+	@Test
+	void rejectsInvalidFreshnessAssessmentAndServingSnapshotAndDefaultsNullGraceProperty() {
+		assertThat(new RouteBundleServingPolicyProperties(null).softStaleGraceWindow())
+			.isEqualTo(RouteBundleServingPolicy.DEFAULT_GENERAL_GRACE_WINDOW);
+
+		assertThatThrownBy(() -> new RouteBundleServingPolicy.FreshnessAssessment(
+			RouteBundleFreshnessState.FRESH, FRESH_UNTIL, FRESH_UNTIL.minusSeconds(1), 0L))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("graceUntil");
+		assertThatThrownBy(() -> new RouteBundleServingPolicy.FreshnessAssessment(
+			RouteBundleFreshnessState.SOFT_STALE, FRESH_UNTIL, FRESH_UNTIL.plusSeconds(60), -1L))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("staleAgeSeconds");
+
+		var clock = new MutableClock(ACTIVE_FROM.plusSeconds(60));
+		var registry = new RouteBundleActivationRegistry(clock, RouteBundleServingPolicy.defaultPolicy());
+		registry.stage(candidate(ACTIVE_FROM, FRESH_UNTIL, clock.instant().minusSeconds(1)), 0);
+		registry.activate(MANIFEST_SHA, 0);
+
+		var measurement = new JourneyRequestMeasurement("01K1Y000000000000000000000");
+		var active = registry.activeSnapshot("01K1Y000000000000000000000", measurement);
+		assertThat(active.admissionEvidence().manifestSha256()).isEqualTo(MANIFEST_SHA);
+
+		assertThatThrownBy(() -> new RouteBundleActivationRegistry.ServingSnapshot(
+			active, RouteBundleFreshnessState.HARD_EXPIRED, FRESH_UNTIL, FRESH_UNTIL, 0L, clock.instant()))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("HARD_EXPIRED");
+		assertThatThrownBy(() -> new RouteBundleActivationRegistry.ServingSnapshot(
+			active, RouteBundleFreshnessState.SOFT_STALE, FRESH_UNTIL, FRESH_UNTIL.plusSeconds(60), -1L, clock.instant()))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("staleAgeSeconds");
 	}
 
 	@Configuration(proxyBeanMethods = false)

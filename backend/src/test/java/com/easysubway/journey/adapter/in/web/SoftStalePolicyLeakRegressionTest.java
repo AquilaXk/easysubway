@@ -380,6 +380,15 @@ class SoftStalePolicyLeakRegressionTest {
 			""".formatted(REQUEST_ID, serviceDate, mobilityProfile, constraintMode);
 	}
 
+	@Test
+	void dataFreshnessResponseHeadersLeavesHeadersUntouchedWhenMetadataIsNull() {
+		var response = DataFreshnessResponseHeaders.apply(
+			org.springframework.http.ResponseEntity.ok(), null).body("ok");
+		assertThat(response.getHeaders().getFirst(DataFreshnessResponseHeaders.DATA_FRESHNESS)).isNull();
+		assertThat(response.getHeaders().getFirst(DataFreshnessResponseHeaders.DATA_FRESH_UNTIL)).isNull();
+		assertThat(response.getHeaders().getFirst(HttpHeaders.WARNING)).isNull();
+	}
+
 	private static String searchRequest(String mobilityProfile, String constraintMode) {
 		return """
 			{

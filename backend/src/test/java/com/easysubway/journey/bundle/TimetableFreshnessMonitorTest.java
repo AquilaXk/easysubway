@@ -144,6 +144,17 @@ class TimetableFreshnessMonitorTest {
 		});
 	}
 
+	@Test
+	void reportsHardExpiredServingStateWhenClockIsBeforeActiveFrom() {
+		var clock = new MutableClock(ONE_DAY_BEFORE);
+		var registry = activeRegistry(clock);
+		var monitor = new TimetableFreshnessMonitor(registry, clock, new SimpleMeterRegistry());
+
+		clock.set(Instant.parse("2026-10-01T00:00:00Z"));
+		assertThat(monitor.health().getDetails())
+			.containsEntry("servingFreshnessState", "HARD_EXPIRED");
+	}
+
 	private static RouteBundleActivationRegistry activeRegistry(Clock clock) {
 		var registry = new RouteBundleActivationRegistry(clock);
 		registry.stage(candidate(), 0);

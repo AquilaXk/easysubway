@@ -3,6 +3,10 @@ package com.easysubway.journey.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.journey.bundle.LoadScenarioBundles;
+import com.easysubway.journey.bundle.RouteBundleActivationException;
+import com.easysubway.journey.bundle.RouteBundleActivationRegistry;
+import com.easysubway.journey.bundle.RouteBundleRuntimeView;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -740,6 +744,155 @@ class JourneyApplicationServiceTest {
 
 	private record TestRealtimeView(String identity, String routeBundleSha256, long generation)
 		implements JourneyRaptorRealtimeView {
+	}
+
+	@Test
+	void enforcesDataFreshnessMetadataSnapshotAndSoftStaleApplicationGuards() {
+		Instant graceUntil = VALID_UNTIL.plusSeconds(3_600);
+		DataFreshnessMetadata freshMeta = DataFreshnessMetadata.fresh(VALID_UNTIL);
+		assertThat(freshMeta.isFresh()).isTrue();
+		assertThat(freshMeta.isSoftStale()).isFalse();
+		assertThat(freshMeta.effectiveValidUntil()).isEqualTo(VALID_UNTIL);
+
+		DataFreshnessMetadata softStaleMeta = DataFreshnessMetadata.softStale(VALID_UNTIL, graceUntil, 60L);
+		assertThat(softStaleMeta.isFresh()).isFalse();
+		assertThat(softStaleMeta.isSoftStale()).isTrue();
+		assertThat(softStaleMeta.effectiveValidUntil()).isEqualTo(graceUntil);
+
+		assertThatThrownBy(() -> new DataFreshnessMetadata(
+			DataFreshnessMetadata.State.FRESH, VALID_UNTIL, VALID_UNTIL.minusSeconds(1), 0L))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new DataFreshnessMetadata(
+			DataFreshnessMetadata.State.SOFT_STALE, VALID_UNTIL, VALID_UNTIL, 0L))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new DataFreshnessMetadata(
+			DataFreshnessMetadata.State.SOFT_STALE, VALID_UNTIL, graceUntil, -1L))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		// ActiveJourneySnapshot null freshness defaults to FRESH; fresh=true with SOFT_STALE fails closed
+		var defaultedSnapshot = new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			"snapshot-1", "bundle-1", ROUTE_BUNDLE_SHA, "timetable-1", "accessibility-1", 1,
+			new TestRuntimeView(ROUTE_BUNDLE_SHA, 1), VALID_UNTIL, true,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0),
+			ActiveJourneySnapshotPort.SnapshotMeasurementReceipt.unobservable(),
+			null);
+		assertThat(defaultedSnapshot.freshness()).isEqualTo(DataFreshnessMetadata.fresh(VALID_UNTIL));
+		assertThatThrownBy(() -> new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			"snapshot-1", "bundle-1", ROUTE_BUNDLE_SHA, "timetable-1", "accessibility-1", 1,
+			new TestRuntimeView(ROUTE_BUNDLE_SHA, 1), VALID_UNTIL, true,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0),
+			ActiveJourneySnapshotPort.SnapshotMeasurementReceipt.unobservable(),
+			softStaleMeta))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		// JourneyExecutionResult.Success null dataFreshness defaults to fresh(validUntil)
+		var candidate = candidate("journey-1", JourneyCandidate.TimeSource.TIMETABLE);
+		var defaultedSuccess = new JourneyExecutionResult.Success(
+			"01K1Y000000000000000000000", "query-1", CAPTURED_AT, VALID_UNTIL, CAPTURED_AT,
+			LocalDate.parse("2026-08-11"), 1, OBSERVED_SCAN,
+			new JourneyExecutionResult.SourceIdentity("bundle-1", ROUTE_BUNDLE_SHA, "timetable-1", "accessibility-1", null),
+			new JourneyExecutionResult.RequestPolicy(
+				JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+				JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1),
+			List.of(candidate),
+			JourneyExecutionResult.SafetyBoundary.observed(),
+			JourneyExecutionResult.RequestMeasurement.unobservable(),
+			TestJourneyCandidates.stairFreeAlternative(List.of(candidate)),
+			null);
+		assertThat(defaultedSuccess.dataFreshness()).isEqualTo(DataFreshnessMetadata.fresh(VALID_UNTIL));
+
+		// RouteBundleActivationException mapping: BUNDLE_STALE, non-stale, and cancelled
+		RouteBundleActivationException bundleStaleException = captureBundleStaleException();
+		RouteBundleActivationException bundleUnavailableException = captureBundleUnavailableException();
+		Fakes staleExFakes = new Fakes();
+		staleExFakes.snapshotFailure = bundleStaleException;
+		assertFailure(staleExFakes.service().execute(request(JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, 1)),
+			JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_STALE);
+
+		Fakes unavailableExFakes = new Fakes();
+		unavailableExFakes.snapshotFailure = bundleUnavailableException;
+		assertFailure(unavailableExFakes.service().execute(request(JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, 1)),
+			JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_UNAVAILABLE);
+
+		var cancelFlag = new AtomicBoolean(false);
+		var cancellingService = new JourneyApplicationService(
+			(req, eff, m) -> {
+				cancelFlag.set(true);
+				throw bundleStaleException;
+			},
+			(req, snap, eff) -> REALTIME,
+			(req, snap, eff, rt, m) -> planResult(JourneyCandidate.TimeSource.TIMETABLE),
+			new CountingClock(CAPTURED_AT));
+		var cancelReq = new JourneyRequest("01K1Y000000000000000000000", "station-origin", "station-destination",
+			new JourneyRequest.Departure.Now(), JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD, JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE, 0, 1, cancelFlag::get);
+		assertFailure(cancellingService.execute(cancelReq), JourneyExecutionFailure.Reason.CANCELLED);
+
+		// Soft-stale snapshot usable for NONE, rejected for REQUIRE_STEP_FREE, rejected when graceUntil expired
+		var softStaleSnapshot = new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			"snapshot-soft", "bundle-1", ROUTE_BUNDLE_SHA, "timetable-1", "accessibility-1", 1,
+			new TestRuntimeView(ROUTE_BUNDLE_SHA, 1), CAPTURED_AT.minusSeconds(60), false,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 1),
+			ActiveJourneySnapshotPort.SnapshotMeasurementReceipt.unobservable(),
+			DataFreshnessMetadata.softStale(CAPTURED_AT.minusSeconds(60), graceUntil, 60L));
+		Fakes softOkFakes = new Fakes();
+		softOkFakes.snapshot = softStaleSnapshot;
+		var softResult = softOkFakes.service().execute(request(JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, 1));
+		assertThat(softResult).isInstanceOf(JourneyExecutionResult.Success.class);
+		assertThat(((JourneyExecutionResult.Success) softResult).validUntil()).isEqualTo(graceUntil);
+
+		var stepFreeReq = new JourneyRequest("01K1Y000000000000000000000", "station-origin", "station-destination",
+			new JourneyRequest.Departure.Now(), JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD, JourneyRequest.MobilityProfile.STEP_FREE,
+			JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE, 0, 1, () -> false);
+		assertFailure(softOkFakes.service().execute(stepFreeReq), JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_STALE);
+
+		Fakes stepFreeExpiredFakes = new Fakes();
+		stepFreeExpiredFakes.snapshot = snapshot(CAPTURED_AT, true);
+		assertFailure(stepFreeExpiredFakes.service().execute(stepFreeReq), JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_STALE);
+
+		Fakes stepFreeFreshFakes = new Fakes();
+		stepFreeFreshFakes.snapshot = snapshot(VALID_UNTIL, true);
+		assertThat(stepFreeFreshFakes.service().execute(stepFreeReq))
+			.isInstanceOf(JourneyExecutionResult.Success.class);
+
+		Fakes softExpiredFakes = new Fakes();
+		softExpiredFakes.snapshot = new ActiveJourneySnapshotPort.ActiveJourneySnapshot(
+			"snapshot-soft-exp", "bundle-1", ROUTE_BUNDLE_SHA, "timetable-1", "accessibility-1", 1,
+			new TestRuntimeView(ROUTE_BUNDLE_SHA, 1), CAPTURED_AT.minusSeconds(120), false,
+			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
+			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 1),
+			ActiveJourneySnapshotPort.SnapshotMeasurementReceipt.unobservable(),
+			DataFreshnessMetadata.softStale(CAPTURED_AT.minusSeconds(120), CAPTURED_AT, 120L));
+		assertFailure(softExpiredFakes.service().execute(request(JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, 1)),
+			JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_STALE);
+	}
+
+	private static RouteBundleActivationException captureBundleUnavailableException() {
+		var registry = new RouteBundleActivationRegistry(Clock.fixed(CAPTURED_AT, ZoneOffset.UTC));
+		try {
+			registry.activeSnapshot();
+			throw new AssertionError("expected BUNDLE_UNAVAILABLE");
+		} catch (RouteBundleActivationException exception) {
+			return exception;
+		}
+	}
+
+	private static RouteBundleActivationException captureBundleStaleException() {
+		var registry = new RouteBundleActivationRegistry(Clock.fixed(CAPTURED_AT, ZoneOffset.UTC));
+		var expiredCandidate = LoadScenarioBundles.candidate(
+			"a", new RouteBundleRuntimeView() { },
+			CAPTURED_AT.minusSeconds(7_200), CAPTURED_AT.minusSeconds(60), CAPTURED_AT.minusSeconds(1));
+		try {
+			registry.stage(expiredCandidate, 0);
+			throw new AssertionError("expected BUNDLE_STALE");
+		} catch (RouteBundleActivationException exception) {
+			return exception;
+		}
 	}
 
 	private static void assertFailure(JourneyExecutionResult result, JourneyExecutionFailure.Reason reason) {

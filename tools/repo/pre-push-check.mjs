@@ -217,27 +217,70 @@ export async function runPrePushChecks({
   const backendJavaChanged = [...changedForPush].some((file) =>
     /^backend\/src\/(?:main|test)\/java\/.*\.java$/u.test(file),
   );
-  if (backendJavaChanged) {
+  const backendBaselineChanged = [...changedForPush].some((file) =>
+    file === "backend/quality/jacoco-coverage-baseline.json"
+    || file === "tools/ci/backend-coverage-gate.mjs",
+  );
+  if (backendJavaChanged || backendBaselineChanged) {
     const guardPath = path.join(root, "tools/ci/backend-coverage-local-guard.mjs");
     if (!existsSync(guardPath)) {
       const detail = "backend critical coverage guard script is missing";
       failures.push({ name: "backend-critical-coverage", detail });
       checks.push({ name: "backend-critical-coverage", ok: false, detail });
     } else {
-      const { checkBackendCriticalCoverageLocal } = await import(pathToFileURL(guardPath).href);
-      const result = checkBackendCriticalCoverageLocal({
-        repositoryRoot: root,
-        changedFiles: [...changedForPush].sort(codepointCompare),
-      });
-      if (!result.ok) {
-        failures.push({ name: "backend-critical-coverage", detail: result.detail });
-        checks.push({ name: "backend-critical-coverage", ok: false, detail: result.detail });
+      const { checkBackendCoverageBaselineSync, checkBackendCriticalCoverageLocal } = await import(
+        pathToFileURL(guardPath).href
+      );
+      const syncResult = checkBackendCoverageBaselineSync({ repositoryRoot: root });
+      if (!syncResult.ok) {
+        failures.push({ name: "backend-coverage-baseline-sync", detail: syncResult.detail });
+        checks.push({ name: "backend-coverage-baseline-sync", ok: false, detail: syncResult.detail });
       } else {
-        checks.push({
-          name: "backend-critical-coverage",
-          ok: true,
-          summary: result.summary ?? "critical backend Java coverage check passed",
+        checks.push({ name: "backend-coverage-baseline-sync", ok: true, summary: syncResult.summary });
+      }
+      if (backendJavaChanged) {
+        const result = checkBackendCriticalCoverageLocal({
+          repositoryRoot: root,
+          changedFiles: [...changedForPush].sort(codepointCompare),
         });
+        if (!result.ok) {
+          failures.push({ name: "backend-critical-coverage", detail: result.detail });
+          checks.push({ name: "backend-critical-coverage", ok: false, detail: result.detail });
+        } else {
+          checks.push({
+            name: "backend-critical-coverage",
+            ok: true,
+            summary: result.summary ?? "critical backend Java coverage check passed",
+          });
+        }
+      }
+    }
+  }
+
+  const openApiChanged = [...changedForPush].some((file) =>
+    /^contracts\/api\/.*\.openapi\.yaml$/u.test(file),
+  );
+  if (openApiChanged) {
+    const openApiGuardPath = path.join(root, "tools/ci/openapi-compat-local-guard.mjs");
+    if (!existsSync(openApiGuardPath)) {
+      const detail = "OpenAPI compatibility local guard script is missing";
+      failures.push({ name: "openapi-compat", detail });
+      checks.push({ name: "openapi-compat", ok: false, detail });
+    } else {
+      const { checkOpenApiCompatLocal } = await import(pathToFileURL(openApiGuardPath).href);
+      for (const ref of targetRefs) {
+        const baseRef = SHA_PATTERN.test(ref.remoteSha) && ref.remoteSha !== ZERO_SHA ? ref.remoteSha : "origin/main";
+        const result = checkOpenApiCompatLocal({
+          repositoryRoot: root,
+          baseRef,
+          headRef: ref.localSha,
+        });
+        if (!result.ok) {
+          failures.push({ name: "openapi-compat", detail: result.detail });
+          checks.push({ name: "openapi-compat", ok: false, detail: result.detail });
+        } else {
+          checks.push({ name: "openapi-compat", ok: true, summary: result.summary });
+        }
       }
     }
   }
