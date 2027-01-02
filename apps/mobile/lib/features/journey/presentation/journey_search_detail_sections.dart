@@ -109,16 +109,21 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
   List<Widget> _successResultSections(JourneySearchState state) {
     final response = state.response!;
     final snapshot = state.selectedSnapshot;
+    final selectedJourneyDeparture = snapshot == null
+        ? null
+        : snapshot.journey.realtimeDepartureTime ??
+              snapshot.journey.plannedDepartureTime;
     final lastTrainWarning = snapshot == null
         ? null
         : evaluateJourneyLastTrainWarning(
             lastConnection: state.lastConnection,
-            referenceTime: _departure is JourneyLastTrain
-                ? _now()
-                : snapshot.effectiveDepartureTime,
-            selectedJourneyDeparture:
-                snapshot.journey.realtimeDepartureTime ??
-                snapshot.journey.plannedDepartureTime,
+            referenceTime: switch (_departure) {
+              JourneyLastTrain() => _now(),
+              JourneyArriveBy() => selectedJourneyDeparture!,
+              JourneyDepartNow() ||
+              JourneyDepartAt() => snapshot.effectiveDepartureTime,
+            },
+            selectedJourneyDeparture: selectedJourneyDeparture!,
             responseServiceDate: response.serviceDate.toString(),
             l10n: context.l10n,
           );

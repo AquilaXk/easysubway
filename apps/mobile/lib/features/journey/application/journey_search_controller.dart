@@ -562,7 +562,9 @@ class JourneySearchController extends ChangeNotifier {
             query.serviceDate != serviceDate) {
           return;
         }
-        if (_excludedLineIds.isNotEmpty) {
+        final exclusionSets = _supplementaryExclusionSets(command.excludeLines);
+        if (exclusionSets.canonicalKeys.isNotEmpty ||
+            exclusionSets.rawLineIds.isNotEmpty) {
           final lastJourney = profileSuccess.journeys
               .where(
                 (candidate) =>
@@ -570,7 +572,12 @@ class JourneySearchController extends ChangeNotifier {
               )
               .map((candidate) => candidate.journey)
               .firstOrNull;
-          if (lastJourney == null || _isJourneyExcluded(lastJourney)) {
+          if (lastJourney == null ||
+              _isJourneyExcluded(
+                lastJourney,
+                excludedLineIds: exclusionSets.canonicalKeys,
+                rawExcludedLineIds: exclusionSets.rawLineIds,
+              )) {
             return;
           }
         }
@@ -597,17 +604,59 @@ class JourneySearchController extends ChangeNotifier {
     unawaited(task);
   }
 
-  bool _isJourneyExcluded(Journey journey, {Set<String>? unmappedLineIds}) {
+  ({Set<String> canonicalKeys, Set<String> rawLineIds})
+  _supplementaryExclusionSets(List<String> commandExcludeLines) {
+    if (commandExcludeLines.isEmpty) {
+      return (canonicalKeys: _excludedLineIds, rawLineIds: const <String>{});
+    }
+    final canonicalKeys = <String>{..._excludedLineIds};
+    final rawLineIds = <String>{};
+    for (final raw in commandExcludeLines) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) continue;
+      final canonical = journeyLineCanonicalKey(trimmed);
+      if (canonical != null) {
+        canonicalKeys.add(canonical);
+        continue;
+      }
+      final normalized = trimmed.toLowerCase();
+      String? expressKey;
+      for (final option in journeyExpressLineOptions) {
+        if (option.key == normalized ||
+            option.aliases.any((alias) => alias.toLowerCase() == normalized)) {
+          expressKey = option.key;
+          break;
+        }
+      }
+      if (expressKey != null) {
+        canonicalKeys.add(expressKey);
+      } else {
+        rawLineIds.add(normalized);
+      }
+    }
+    return (canonicalKeys: canonicalKeys, rawLineIds: rawLineIds);
+  }
+
+  bool _isJourneyExcluded(
+    Journey journey, {
+    Set<String>? excludedLineIds,
+    Set<String> rawExcludedLineIds = const <String>{},
+    Set<String>? unmappedLineIds,
+  }) {
+    final activeExcludedLineIds = excludedLineIds ?? _excludedLineIds;
     for (final leg in journey.legs.whereType<JourneyRideLeg>()) {
       final canonicalKey = journeyLineCanonicalKey(leg.lineId);
       if (canonicalKey == null) {
+        if (rawExcludedLineIds.contains(leg.lineId.trim().toLowerCase())) {
+          return true;
+        }
         unmappedLineIds?.add(leg.lineId);
         continue;
       }
       if (journeyLineIsExcluded(
         canonicalKey: canonicalKey,
         isExpress: leg.servicePattern == JourneyServicePattern.express,
-        excludedLineIds: _excludedLineIds,
+        excludedLineIds: activeExcludedLineIds,
       )) {
         return true;
       }

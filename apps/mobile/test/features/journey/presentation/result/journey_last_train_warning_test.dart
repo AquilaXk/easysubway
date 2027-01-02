@@ -50,6 +50,7 @@ Journey _lateNightJourney({
   String id = 'j-late-1',
   required DateTime departure,
   int durationMinutes = 25,
+  int adultCardWon = 1450,
   List<JourneyAlternativeCategory> categories = const [
     JourneyAlternativeCategory.fastest,
   ],
@@ -116,11 +117,11 @@ Journey _lateNightJourney({
       ),
       const JourneyExitLeg(fromStationId: 'st-yangjae', durationSeconds: 60),
     ],
-    fare: const JourneyFare(
+    fare: JourneyFare(
       status: JourneyFareStatus.available,
-      adultCardWon: 1450,
-      adultCashWon: 1550,
-      sourceSnapshotIds: <String>['fare-1'],
+      adultCardWon: adultCardWon,
+      adultCashWon: adultCardWon + 100,
+      sourceSnapshotIds: const <String>['fare-1'],
     ),
     alternativeCategories: categories,
   );
@@ -201,9 +202,11 @@ class _ControllableProfileRepository extends FixtureJourneyRepository {
     required super.journeys,
     required super.serviceDate,
     super.profileJourneysResult,
+    this.arriveByJourneysResult,
     super.profileError,
   }) : super(enableProfile: true, stairFreeAlternative: null);
 
+  final List<Journey>? arriveByJourneysResult;
   final List<Completer<JourneyProfileSuccess>> pendingProfiles = [];
   bool holdProfile = false;
 
@@ -213,6 +216,18 @@ class _ControllableProfileRepository extends FixtureJourneyRepository {
     required String sessionToken,
   }) {
     if (!holdProfile) {
+      if (request.temporalQuery is JourneyArriveByQuery &&
+          arriveByJourneysResult != null) {
+        profileRequests.add(request);
+        return Future.value(
+          buildFixtureJourneyProfileSuccess(
+            request,
+            journeys: arriveByJourneysResult!,
+            now: now,
+            objectiveTags: const ['LATEST_DEPARTURE'],
+          ),
+        );
+      }
       return super.profileJourneys(request, sessionToken: sessionToken);
     }
     profileRequests.add(request);
@@ -858,6 +873,233 @@ void main() {
         expect(controller.state.lastConnection, isNull);
       },
     );
+
+    test(
+      'excludedLineIds가 비어 있어도 command.excludeLines에 포함된 노선의 보조 막차 응답은 Fail-Closed로 폐기한다',
+      () async {
+        final now = _kst(23, 23, 40);
+        Journey singleLineJourney({
+          required String id,
+          required String lineId,
+          required DateTime departure,
+        }) => Journey(
+          journeyId: id,
+          status: JourneyStatus.found,
+          planSource: JourneyPlanSource.serverTimetableRaptor,
+          plannedDepartureTime: departure,
+          plannedArrivalTime: departure.add(const Duration(minutes: 10)),
+          realtimeDepartureTime: null,
+          realtimeArrivalTime: null,
+          durationSeconds: 600,
+          transferCount: 0,
+          walkingDistanceMeters: 100,
+          timeSource: JourneyTimeSource.timetable,
+          accessibility: const JourneyAccessibility(
+            result: JourneyAccessibilityResult.verified,
+            stairFree: true,
+            reasonCodes: <String>[],
+          ),
+          legs: [
+            const JourneyEntryLeg(
+              fromStationId: 'st-gangnam',
+              durationSeconds: 60,
+            ),
+            JourneyRideLeg(
+              lineId: lineId,
+              tripId: 'trip-$id',
+              directionStationId: 'st-gyodae',
+              fromStationId: 'st-gangnam',
+              toStationId: 'st-gyodae',
+              plannedDepartureTime: departure.add(const Duration(minutes: 1)),
+              plannedArrivalTime: departure.add(const Duration(minutes: 9)),
+              realtimeDepartureTime: null,
+              realtimeArrivalTime: null,
+              servicePattern: JourneyServicePattern.local,
+              stops: [
+                _stop('st-gangnam', departure.add(const Duration(minutes: 1))),
+                _stop('st-gyodae', departure.add(const Duration(minutes: 9))),
+              ],
+            ),
+            const JourneyExitLeg(
+              fromStationId: 'st-gyodae',
+              durationSeconds: 60,
+            ),
+          ],
+          fare: const JourneyFare(
+            status: JourneyFareStatus.available,
+            adultCardWon: 1450,
+            adultCashWon: 1550,
+            sourceSnapshotIds: <String>['fare-1'],
+          ),
+          alternativeCategories: const [JourneyAlternativeCategory.fastest],
+        );
+
+        final allowedJourney = singleLineJourney(
+          id: 'j-allowed-line2',
+          lineId: 'line-2',
+          departure: _kst(23, 23, 43),
+        );
+        // 보조 막차 응답은 command.excludeLines로 제외한 3호선(line-3)을 포함한다.
+        final excludedLastJourney = _lateNightJourney(
+          id: 'j-last-excluded-by-command',
+          departure: _kst(23, 23, 55),
+        );
+        final repo = _ControllableProfileRepository(
+          now: now,
+          journeys: [allowedJourney],
+          serviceDate: '2026-10-23',
+          profileJourneysResult: [excludedLastJourney],
+        );
+        final controller = JourneySearchController(
+          repository: repo,
+          attestor: const FixtureIntegrityAttestor(),
+          now: () => now,
+        );
+        addTearDown(controller.dispose);
+
+        await controller.search(
+          const JourneySearchCommand(
+            originStationId: 'st-gangnam',
+            destinationStationId: 'st-yangjae',
+            departure: JourneyDepartureNow(),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 3,
+            alternativeCount: 3,
+            excludeLines: ['line-41a8c75ec9d8'],
+          ),
+        );
+        await controller.pendingLastConnectionCheck;
+
+        expect(controller.state.status, JourneySearchStatus.success);
+        expect(repo.profileRequests, hasLength(1));
+        expect(repo.profileRequests.single.excludeLines, ['line-41a8c75ec9d8']);
+        expect(controller.state.lastConnection, isNull);
+
+        // 합집합 검증: _excludedLineIds({'1'})와 command.excludeLines(['line-41a8c75ec9d8']) 모두 적용된다.
+        final unionRepo = _ControllableProfileRepository(
+          now: now,
+          journeys: [allowedJourney],
+          serviceDate: '2026-10-23',
+          profileJourneysResult: [
+            singleLineJourney(
+              id: 'j-last-line1',
+              lineId: 'line-1',
+              departure: _kst(23, 23, 55),
+            ),
+          ],
+        );
+        final unionController = JourneySearchController(
+          repository: unionRepo,
+          attestor: const FixtureIntegrityAttestor(),
+          now: () => now,
+          excludedLineIds: const {'1'},
+        );
+        addTearDown(unionController.dispose);
+
+        await unionController.search(
+          const JourneySearchCommand(
+            originStationId: 'st-gangnam',
+            destinationStationId: 'st-yangjae',
+            departure: JourneyDepartureNow(),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 3,
+            alternativeCount: 3,
+            excludeLines: ['line-41a8c75ec9d8'],
+          ),
+        );
+        await unionController.pendingLastConnectionCheck;
+
+        expect(unionController.state.status, JourneySearchStatus.success);
+        expect(unionController.state.lastConnection, isNull);
+
+        // 카탈로그 밖 와이어 lineId도 command.excludeLines에 있으면 Fail-Closed로 폐기한다.
+        final rawRepo = _ControllableProfileRepository(
+          now: now,
+          journeys: [allowedJourney],
+          serviceDate: '2026-10-23',
+          profileJourneysResult: [
+            singleLineJourney(
+              id: 'j-last-busan1',
+              lineId: 'busan-1',
+              departure: _kst(23, 23, 55),
+            ),
+          ],
+        );
+        final rawController = JourneySearchController(
+          repository: rawRepo,
+          attestor: const FixtureIntegrityAttestor(),
+          now: () => now,
+        );
+        addTearDown(rawController.dispose);
+
+        await rawController.search(
+          const JourneySearchCommand(
+            originStationId: 'st-gangnam',
+            destinationStationId: 'st-yangjae',
+            departure: JourneyDepartureNow(),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 3,
+            alternativeCount: 3,
+            excludeLines: ['busan-1'],
+          ),
+        );
+        await rawController.pendingLastConnectionCheck;
+
+        expect(rawController.state.status, JourneySearchStatus.success);
+        expect(rawController.state.lastConnection, isNull);
+
+        // 제외 노선을 쓰지 않는 보조 막차 응답은 정상 채택된다.
+        final cleanRepo = _ControllableProfileRepository(
+          now: now,
+          journeys: [allowedJourney],
+          serviceDate: '2026-10-23',
+          profileJourneysResult: [
+            singleLineJourney(
+              id: 'j-last-allowed-line2',
+              lineId: 'line-2',
+              departure: _kst(23, 23, 55),
+            ),
+          ],
+        );
+        final cleanController = JourneySearchController(
+          repository: cleanRepo,
+          attestor: const FixtureIntegrityAttestor(),
+          now: () => now,
+        );
+        addTearDown(cleanController.dispose);
+
+        await cleanController.search(
+          const JourneySearchCommand(
+            originStationId: 'st-gangnam',
+            destinationStationId: 'st-yangjae',
+            departure: JourneyDepartureNow(),
+            timePolicy: TimePolicy.timetableRequired,
+            walkingPace: WalkingPace.standard,
+            mobilityProfile: MobilityProfile.standard,
+            constraintMode: ConstraintMode.none,
+            maxTransfers: 3,
+            alternativeCount: 3,
+            excludeLines: ['line-41a8c75ec9d8'],
+          ),
+        );
+        await cleanController.pendingLastConnectionCheck;
+
+        expect(cleanController.state.status, JourneySearchStatus.success);
+        expect(
+          cleanController.state.lastConnection?.latestFeasibleDeparture,
+          _kst(23, 23, 55),
+        );
+      },
+    );
   });
 
   group('JourneySearchScreen 막차 임박 경고 위젯 동작', () {
@@ -1277,6 +1519,112 @@ void main() {
       expect(tester.takeException(), isNull);
       semantics.dispose();
     });
+
+    testWidgets(
+      '도착 시각 지정(ARRIVE_BY)에서 후보 전환 시 선택한 후보의 출발 시각 기준으로 막차 경고를 표시·해제한다',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final now = _kst(23, 23, 0);
+        // 후보 0: 23:10 출발(막차 23:55까지 45분 여유 -> 경고 없음)
+        final relaxedCandidate = _lateNightJourney(
+          id: 'j-arrive-0',
+          departure: _kst(23, 23, 10),
+          durationMinutes: 35,
+          adultCardWon: 1450,
+          categories: const [JourneyAlternativeCategory.fastest],
+        );
+        // 후보 1: 23:40 출발(막차 23:55까지 15분 남음 -> warning 경고 표시)
+        final imminentCandidate = _lateNightJourney(
+          id: 'j-arrive-1',
+          departure: _kst(23, 23, 40),
+          durationMinutes: 20,
+          adultCardWon: 1650,
+          categories: const [JourneyAlternativeCategory.fewestTransfers],
+        );
+        final lastJourney = _lateNightJourney(
+          id: 'j-last',
+          departure: _kst(23, 23, 55),
+        );
+        final repo = _ControllableProfileRepository(
+          now: now,
+          journeys: [relaxedCandidate, imminentCandidate],
+          serviceDate: '2026-10-23',
+          arriveByJourneysResult: [relaxedCandidate, imminentCandidate],
+          profileJourneysResult: [lastJourney],
+        );
+
+        await _pumpScreen(tester, repository: repo, now: now);
+
+        // 출발 시각 시트를 열어 '도착 시각' 모드를 선택한다.
+        await tester.tap(find.byKey(const Key('journey-departure-bar-time')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('journey-departure-sheet-mode-arriveBy')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('journey-departure-sheet-confirm')),
+        );
+        await tester.pumpAndSettle();
+
+        await _tapSearch(tester);
+
+        expect(
+          repo.profileRequests.where(
+            (r) => r.temporalQuery is JourneyArriveByQuery,
+          ),
+          hasLength(1),
+        );
+        expect(
+          repo.profileRequests.where(
+            (r) => r.temporalQuery is JourneyLastConnectionQuery,
+          ),
+          hasLength(1),
+        );
+
+        // 후보 0(23:10 출발, 막차 45분 전)에서는 막차 임박 경고가 뜨지 않는다.
+        expect(
+          find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsNothing,
+        );
+
+        // 후보 1(23:40 출발, 막차 15분 전)로 전환하면 경고 배너와 시맨틱 라벨이 표시된다.
+        final candidate1Card = find.byKey(
+          const Key('journey-candidate-card-j-arrive-1'),
+        );
+        expect(candidate1Card, findsOneWidget);
+        await tester.ensureVisible(candidate1Card);
+        await tester.tap(candidate1Card);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsOneWidget,
+        );
+        expect(find.text('막차 임박'), findsOneWidget);
+        expect(find.text('23:55 마지막 출발 · 15분 남음'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('막차 임박. 오후 11시 55분 마지막 출발, 15분 남음'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        // 후보 0(23:10 출발)으로 되돌리면 경고 배너가 사라진다.
+        final candidate0Card = find.byKey(
+          const Key('journey-candidate-card-j-arrive-0'),
+        );
+        await tester.ensureVisible(candidate0Card);
+        await tester.tap(candidate0Card);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('journey-last-train-imminent-banner')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      },
+    );
   });
 
   group('막차 임박 경고 화면 캡처(EASYSUBWAY_CAPTURE_DIR 지정 시 PNG 저장)', () {
