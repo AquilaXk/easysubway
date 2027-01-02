@@ -1,5 +1,6 @@
 package com.easysubway.journey.application;
 
+import com.easysubway.journey.bundle.RouteBundleActivationException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -34,13 +35,19 @@ public final class JourneyApplicationService {
 		ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot;
 		try {
 			snapshot = activeSnapshotPort.requireActive(request, effectiveInstant, measurement);
+		} catch (RouteBundleActivationException exception) {
+			if (request.isCancelled()) return failure(JourneyExecutionFailure.Reason.CANCELLED);
+			if (exception.reason() == RouteBundleActivationException.Reason.BUNDLE_STALE) {
+				return failure(JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_STALE);
+			}
+			return failure(JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_UNAVAILABLE);
 		} catch (RuntimeException exception) {
 			if (request.isCancelled()) return failure(JourneyExecutionFailure.Reason.CANCELLED);
 			return failure(JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_UNAVAILABLE);
 		}
 		if (request.isCancelled()) return failure(JourneyExecutionFailure.Reason.CANCELLED);
 		if (snapshot == null) return failure(JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_UNAVAILABLE);
-		if (!snapshot.fresh() || !isCurrent(snapshot.validUntil(), capturedInstant, effectiveInstant)) {
+		if (!isSnapshotUsable(request, snapshot, capturedInstant, effectiveInstant)) {
 			return failure(JourneyExecutionFailure.Reason.ACTIVE_SNAPSHOT_STALE);
 		}
 		if (request.timePolicy() == JourneyRequest.TimePolicy.TIMETABLE_REQUIRED
@@ -89,8 +96,9 @@ public final class JourneyApplicationService {
 				executionObservation(request, snapshot, plan, effectiveInstant, requestMeasurement));
 		}
 		try {
-			Instant validUntil = realtime == null || snapshot.validUntil().isBefore(realtime.validUntil())
-				? snapshot.validUntil() : realtime.validUntil();
+			Instant snapshotValidUntil = snapshot.servingValidUntil();
+			Instant validUntil = realtime == null || snapshotValidUntil.isBefore(realtime.validUntil())
+				? snapshotValidUntil : realtime.validUntil();
 			var requestMeasurement = requestMeasurement(request, snapshot, plan, measurement);
 			var result = new JourneyExecutionResult.Success(
 				request.requestId(),
@@ -119,7 +127,8 @@ public final class JourneyApplicationService {
 				plan.candidates(),
 				safetyBoundary(request, snapshot, plan),
 				requestMeasurement,
-				plan.stairFreeAlternative()
+				plan.stairFreeAlternative(),
+				snapshot.freshness()
 			);
 			return request.isCancelled() ? failure(JourneyExecutionFailure.Reason.CANCELLED) : result;
 		} catch (RuntimeException exception) {
@@ -195,6 +204,24 @@ public final class JourneyApplicationService {
 		return new JourneyExecutionResult.ExecutionObservation(request.requestId(), snapshot.routeBundleSha256(),
 			snapshot.generation(), serviceDay, plan.scanMetrics(), requestMeasurement.identity().activeReadinessIdentity(),
 			requestMeasurement.identity().activeServingIdentity(), requestMeasurement.boundaryObservation());
+	}
+
+	private static boolean isSnapshotUsable(
+		JourneyRequest request,
+		ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot,
+		Instant capturedInstant,
+		Instant effectiveInstant
+	) {
+		if (request.constraintMode() == JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE) {
+			return snapshot.fresh() && isCurrent(snapshot.validUntil(), capturedInstant, effectiveInstant);
+		}
+		if (snapshot.fresh()) {
+			return isCurrent(snapshot.validUntil(), capturedInstant, effectiveInstant);
+		}
+		if (snapshot.softStale()) {
+			return isCurrent(snapshot.servingValidUntil(), capturedInstant, effectiveInstant);
+		}
+		return false;
 	}
 
 	private static boolean isCurrent(Instant validUntil, Instant capturedInstant, Instant effectiveInstant) {

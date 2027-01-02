@@ -33,7 +33,8 @@ public sealed interface JourneyExecutionResult permits JourneyExecutionResult.Su
 		List<JourneyCandidate> journeys,
 		SafetyBoundary safetyBoundary,
 		RequestMeasurement requestMeasurement,
-		JourneyAlternatives.StairFreeAlternative stairFreeAlternative
+		JourneyAlternatives.StairFreeAlternative stairFreeAlternative,
+		DataFreshnessMetadata dataFreshness
 	) implements JourneyExecutionResult {
 		private static final Pattern REQUEST_ID = Pattern.compile("^[0-7][0-9A-HJKMNP-TV-Z]{25}$");
 
@@ -51,6 +52,7 @@ public sealed interface JourneyExecutionResult permits JourneyExecutionResult.Su
 			journeys = List.copyOf(Objects.requireNonNull(journeys, "journeys"));
 			Objects.requireNonNull(safetyBoundary, "safetyBoundary");
 			Objects.requireNonNull(requestMeasurement, "requestMeasurement");
+			dataFreshness = dataFreshness == null ? DataFreshnessMetadata.fresh(validUntil) : dataFreshness;
 			validateJourneys(journeys, requestPolicy);
 			validateAlternatives(journeys, Objects.requireNonNull(stairFreeAlternative, "stairFreeAlternative"));
 			validateSourcePolicy(sourceIdentity, requestPolicy, safetyBoundary);
@@ -142,10 +144,21 @@ public sealed interface JourneyExecutionResult permits JourneyExecutionResult.Su
 			Instant effectiveDepartureTime, LocalDate serviceDate, long bundleGeneration,
 			JourneyRaptorPort.ScanMetrics scanMetrics, SourceIdentity sourceIdentity,
 			RequestPolicy requestPolicy, List<JourneyCandidate> journeys,
+			SafetyBoundary safetyBoundary, RequestMeasurement requestMeasurement,
+			JourneyAlternatives.StairFreeAlternative stairFreeAlternative) {
+			this(requestId, queryId, calculatedAt, validUntil, effectiveDepartureTime, serviceDate,
+				bundleGeneration, scanMetrics, sourceIdentity, requestPolicy, journeys, safetyBoundary,
+				requestMeasurement, stairFreeAlternative, DataFreshnessMetadata.fresh(validUntil));
+		}
+
+		public Success(String requestId, String queryId, Instant calculatedAt, Instant validUntil,
+			Instant effectiveDepartureTime, LocalDate serviceDate, long bundleGeneration,
+			JourneyRaptorPort.ScanMetrics scanMetrics, SourceIdentity sourceIdentity,
+			RequestPolicy requestPolicy, List<JourneyCandidate> journeys,
 			SafetyBoundary safetyBoundary, JourneyAlternatives.StairFreeAlternative stairFreeAlternative) {
 			this(requestId, queryId, calculatedAt, validUntil, effectiveDepartureTime, serviceDate,
 				bundleGeneration, scanMetrics, sourceIdentity, requestPolicy, journeys, safetyBoundary,
-				RequestMeasurement.unobservable(), stairFreeAlternative);
+				RequestMeasurement.unobservable(), stairFreeAlternative, DataFreshnessMetadata.fresh(validUntil));
 		}
 
 		public String contractVersion() {

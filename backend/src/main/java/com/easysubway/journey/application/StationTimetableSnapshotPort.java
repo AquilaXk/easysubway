@@ -20,10 +20,18 @@ public interface StationTimetableSnapshotPort {
 	record StationTimetableSnapshot(
 		StationTimetableSearchService.SourceIdentity sourceIdentity,
 		StationTimetableIndex index,
-		Set<StationLine> canonicalStationLines) {
+		Set<StationLine> canonicalStationLines,
+		DataFreshnessMetadata freshness) {
 
 		public StationTimetableSnapshot {
 			canonicalStationLines = canonicalStationLines == null ? null : Set.copyOf(canonicalStationLines);
+		}
+
+		public StationTimetableSnapshot(
+			StationTimetableSearchService.SourceIdentity sourceIdentity,
+			StationTimetableIndex index,
+			Set<StationLine> canonicalStationLines) {
+			this(sourceIdentity, index, canonicalStationLines, null);
 		}
 
 		/** 색인을 따로 들고 있지 않은 호출자(테스트 등)용. 호출마다 새 색인을 만들므로 운영 경로는 세대 색인을 넘긴다. */
@@ -31,7 +39,8 @@ public interface StationTimetableSnapshotPort {
 			StationTimetableSearchService.SourceIdentity sourceIdentity,
 			RouteTimetable timetable,
 			Set<StationLine> canonicalStationLines) {
-			this(sourceIdentity, timetable == null ? null : StationTimetableIndex.of(timetable), canonicalStationLines);
+			this(sourceIdentity, timetable == null ? null : StationTimetableIndex.of(timetable),
+				canonicalStationLines, null);
 		}
 	}
 

@@ -7,6 +7,7 @@ import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyCandidate;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.bundle.RouteBundleFacilityCatalog;
+import com.easysubway.journey.bundle.RouteBundleServingPolicy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,6 +28,7 @@ import org.slf4j.LoggerFactory;
 final class JourneyFacilityBlockOverlay {
 
 	static final Duration MAX_AGE = Duration.ofMinutes(5);
+	static final Duration REALTIME_ELEVATOR_GRACE_WINDOW = RouteBundleServingPolicy.REALTIME_ELEVATOR_GRACE_WINDOW;
 	static final Duration MAX_FUTURE_SKEW = Duration.ofSeconds(30);
 
 	private static final Logger log = LoggerFactory.getLogger(JourneyFacilityBlockOverlay.class);
@@ -56,7 +58,7 @@ final class JourneyFacilityBlockOverlay {
 		JourneyRequest.ConstraintMode constraintMode,
 		RaptorCompiledTimetable timetable
 	) {
-		FacilityAvailabilityView view = currentView();
+		FacilityAvailabilityView view = currentView(constraintMode);
 		BitSet blocked = new BitSet();
 		String unusableReason = unusableReason(view, clock.instant());
 		String unmappedReason = null;
@@ -235,9 +237,9 @@ final class JourneyFacilityBlockOverlay {
 		}
 	}
 
-	private FacilityAvailabilityView currentView() {
+	private FacilityAvailabilityView currentView(JourneyRequest.ConstraintMode constraintMode) {
 		try {
-			return port.currentView();
+			return port.currentView(constraintMode);
 		} catch (RuntimeException exception) {
 			log.warn("Facility availability lookup failed; facility status is treated as unavailable", exception);
 			return null;
@@ -248,7 +250,8 @@ final class JourneyFacilityBlockOverlay {
 		if (view == null || !view.available()) return "facility status unavailable";
 		Instant observedAt = view.observedAt();
 		if (observedAt == null) return "facility status has no observation time";
-		if (observedAt.isBefore(now.minus(MAX_AGE))) return "facility status is older than 5 minutes";
+		Duration effectiveMaxAge = MAX_AGE.plus(REALTIME_ELEVATOR_GRACE_WINDOW);
+		if (observedAt.isBefore(now.minus(effectiveMaxAge))) return "facility status is older than 5 minutes";
 		if (observedAt.isAfter(now.plus(MAX_FUTURE_SKEW))) return "facility status observation time is in the future";
 		return null;
 	}

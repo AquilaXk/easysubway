@@ -123,8 +123,9 @@ final class JourneySearchController {
 
 		return switch (result) {
 			case JourneyExecutionResult.Success success -> {
-				var response = ResponseEntity.ok()
-					.header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+				var response = DataFreshnessResponseHeaders.apply(
+						ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store"),
+						success.dataFreshness())
 					.body(JourneySearchResponseMapper.map(success));
 				latency.recordSuccess(JourneySearchKind.DEPART_AT, startedNanos);
 				recorder.recordPointSuccess(request, success);

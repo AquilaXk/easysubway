@@ -27,18 +27,28 @@ public final class LoadScenarioBundles {
 	}
 
 	public static VerifiedRouteBundleCandidate candidate(String label, RouteBundleRuntimeView runtime, Instant now) {
+		return candidate(label, runtime, now.minus(FRESH_BEFORE), now.plus(FRESH_AFTER), now.minus(VERIFIED_BEFORE));
+	}
+
+	public static VerifiedRouteBundleCandidate candidate(
+		String label,
+		RouteBundleRuntimeView runtime,
+		Instant activeFrom,
+		Instant freshUntil,
+		Instant verifiedAt
+	) {
 		String marker = requireLabel(label);
 		var identity = new RouteBundleIdentity(
 			1, "server-route-bundle", "load-bundle-" + marker, 1,
 			"0".repeat(64), "1".repeat(64), "2".repeat(64), marker.repeat(64), "4".repeat(64),
 			"5".repeat(64), "6".repeat(64), "7".repeat(64),
-			"Asia/Seoul", kstMillis(now.minus(FRESH_BEFORE)), kstMillis(now.plus(FRESH_AFTER)),
+			"Asia/Seoul", kstMillis(activeFrom), kstMillis(freshUntil),
 			new RouteBundleIdentity.SchemaCompatibility(3, 3),
 			"load-key", new RouteBundleIdentity.Signature("rsa-sha256-server-route-bundle-v1", "AQID"));
 		var evidence = new RouteBundleAdmissionEvidence(
 			manifestSha256(marker), "final-" + marker, "promotion-" + marker, "receipt-" + marker, "activation-" + marker);
 		return new VerifiedRouteBundleCandidate(
-			identity, evidence, RouteBundleServingEvidence.unobservable(), runtime, now.minus(VERIFIED_BEFORE));
+			identity, evidence, RouteBundleServingEvidence.unobservable(), runtime, verifiedAt);
 	}
 
 	private static String requireLabel(String label) {

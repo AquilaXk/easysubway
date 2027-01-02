@@ -21,7 +21,8 @@ public interface ActiveJourneySnapshotPort {
 		boolean fresh,
 		ActiveServingEvidence servingEvidence,
 		SnapshotBoundaryReceipt boundaryReceipt,
-		SnapshotMeasurementReceipt measurementReceipt
+		SnapshotMeasurementReceipt measurementReceipt,
+		DataFreshnessMetadata freshness
 	) {
 
 		public ActiveJourneySnapshot {
@@ -42,6 +43,20 @@ public interface ActiveJourneySnapshotPort {
 			servingEvidence = Objects.requireNonNull(servingEvidence, "servingEvidence");
 			boundaryReceipt = Objects.requireNonNull(boundaryReceipt, "boundaryReceipt");
 			measurementReceipt = Objects.requireNonNull(measurementReceipt, "measurementReceipt");
+			freshness = freshness == null ? DataFreshnessMetadata.fresh(validUntil) : freshness;
+			if (fresh && freshness.isSoftStale()) {
+				throw new IllegalArgumentException("fresh snapshot cannot carry SOFT_STALE metadata");
+			}
+		}
+
+		public ActiveJourneySnapshot(String identity, String routeBundleId, String routeBundleSha256,
+			String timetableSnapshotId, String accessibilitySnapshotId, long generation,
+			JourneyRaptorRuntimeView runtimeView, Instant validUntil, boolean fresh,
+			ActiveServingEvidence servingEvidence, SnapshotBoundaryReceipt boundaryReceipt,
+			SnapshotMeasurementReceipt measurementReceipt) {
+			this(identity, routeBundleId, routeBundleSha256, timetableSnapshotId, accessibilitySnapshotId,
+				generation, runtimeView, validUntil, fresh, servingEvidence, boundaryReceipt,
+				measurementReceipt, DataFreshnessMetadata.fresh(validUntil));
 		}
 
 		public ActiveJourneySnapshot(String identity, String routeBundleId, String routeBundleSha256,
@@ -50,7 +65,15 @@ public interface ActiveJourneySnapshotPort {
 			ActiveServingEvidence servingEvidence, SnapshotBoundaryReceipt boundaryReceipt) {
 			this(identity, routeBundleId, routeBundleSha256, timetableSnapshotId, accessibilitySnapshotId,
 				generation, runtimeView, validUntil, fresh, servingEvidence, boundaryReceipt,
-				SnapshotMeasurementReceipt.unobservable());
+				SnapshotMeasurementReceipt.unobservable(), DataFreshnessMetadata.fresh(validUntil));
+		}
+
+		public boolean softStale() {
+			return !fresh && freshness.isSoftStale();
+		}
+
+		public Instant servingValidUntil() {
+			return softStale() ? freshness.graceUntil() : validUntil;
 		}
 
 		private static String requireSha256(String value) {

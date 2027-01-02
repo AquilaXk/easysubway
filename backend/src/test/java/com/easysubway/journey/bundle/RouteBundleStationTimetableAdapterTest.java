@@ -3,6 +3,7 @@ package com.easysubway.journey.bundle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.journey.application.DataFreshnessMetadata;
 import com.easysubway.journey.application.StationTimetableSearchService.Failure;
 import com.easysubway.journey.application.StationTimetableSearchService.FailureException;
 import com.easysubway.journey.application.StationTimetableSearchService.SourceIdentity;
@@ -62,11 +63,28 @@ class RouteBundleStationTimetableAdapterTest {
 	@Test
 	void expiredActiveBundleIsTimetableStaleNeverTheExpiredRows() {
 		var clock = new MutableClock(NOW);
-		var adapter = new RouteBundleStationTimetableAdapter(activeRegistry(clock,
-			new StationRuntime(StationTimetableIndex.of(RouteTimetable.empty()), Set.of(new StationLine("station-a", "line-1")))));
-		clock.set(FRESH_UNTIL);
+		var runtime = new StationRuntime(
+			StationTimetableIndex.of(RouteTimetable.empty()), Set.of(new StationLine("station-a", "line-1")));
 
-		assertFailure(adapter, Failure.TIMETABLE_STALE);
+		// 기본 48시간 graceWindow: Soft-Stale 구간은 메타데이터와 함께 서빙되고 Hard-Expired(freshUntil + 48h)에서 TIMETABLE_STALE
+		var defaultAdapter = new RouteBundleStationTimetableAdapter(activeRegistry(clock, runtime));
+		clock.set(FRESH_UNTIL);
+		var softStaleSnapshot = defaultAdapter.loadStationTimetableSnapshot();
+		assertThat(softStaleSnapshot.freshness())
+			.isEqualTo(DataFreshnessMetadata.softStale(
+				FRESH_UNTIL, FRESH_UNTIL.plus(RouteBundleServingPolicy.DEFAULT_GENERAL_GRACE_WINDOW), 0L));
+
+		clock.set(FRESH_UNTIL.plus(RouteBundleServingPolicy.DEFAULT_GENERAL_GRACE_WINDOW));
+		assertFailure(defaultAdapter, Failure.TIMETABLE_STALE);
+
+		// 킬스위치(graceWindow=0): freshUntil 도달 즉시 TIMETABLE_STALE
+		var strictClock = new MutableClock(NOW);
+		var strictRegistry = new RouteBundleActivationRegistry(strictClock, RouteBundleServingPolicy.strictFailClosed());
+		strictRegistry.stage(candidate(runtime), 0);
+		strictRegistry.activate(MANIFEST_SHA, 0);
+		var strictAdapter = new RouteBundleStationTimetableAdapter(strictRegistry);
+		strictClock.set(FRESH_UNTIL);
+		assertFailure(strictAdapter, Failure.TIMETABLE_STALE);
 	}
 
 	@Test

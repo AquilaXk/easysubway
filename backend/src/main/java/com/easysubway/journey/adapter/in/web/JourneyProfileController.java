@@ -104,8 +104,9 @@ final class JourneyProfileController {
 				List<String> tags = objectiveTags(body);
 				latency.recordSuccess(kind, startedNanos);
 				recorder.recordProfileSuccess(query, success, tags);
-				yield ResponseEntity.ok()
-					.header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+				yield DataFreshnessResponseHeaders.apply(
+						ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store"),
+						success.dataFreshness())
 					.body(body);
 			}
 			case JourneyProfileExecutionResult.Failure failure -> throw recorded(query, kind, startedNanos,

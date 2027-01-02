@@ -12,7 +12,8 @@ public sealed interface JourneyProfileExecutionResult
 		SourceIdentity sourceIdentity,
 		JourneyProfileResourcePolicy.Identity resourcePolicyIdentity,
 		JourneyProfileRaptorPort.TemporalPlan temporalPlan,
-		JourneyRaptorPruningInventoryV1.CountSnapshot countSnapshot
+		JourneyRaptorPruningInventoryV1.CountSnapshot countSnapshot,
+		DataFreshnessMetadata dataFreshness
 	) implements JourneyProfileExecutionResult {
 		public Success {
 			calculatedAt = Objects.requireNonNull(calculatedAt, "calculatedAt");
@@ -24,6 +25,19 @@ public sealed interface JourneyProfileExecutionResult
 			resourcePolicyIdentity = Objects.requireNonNull(resourcePolicyIdentity, "resourcePolicyIdentity");
 			temporalPlan = Objects.requireNonNull(temporalPlan, "temporalPlan");
 			countSnapshot = Objects.requireNonNull(countSnapshot, "countSnapshot");
+			dataFreshness = dataFreshness == null ? DataFreshnessMetadata.fresh(validUntil) : dataFreshness;
+		}
+
+		public Success(
+			Instant calculatedAt,
+			Instant validUntil,
+			SourceIdentity sourceIdentity,
+			JourneyProfileResourcePolicy.Identity resourcePolicyIdentity,
+			JourneyProfileRaptorPort.TemporalPlan temporalPlan,
+			JourneyRaptorPruningInventoryV1.CountSnapshot countSnapshot
+		) {
+			this(calculatedAt, validUntil, sourceIdentity, resourcePolicyIdentity, temporalPlan, countSnapshot,
+				DataFreshnessMetadata.fresh(validUntil));
 		}
 	}
 

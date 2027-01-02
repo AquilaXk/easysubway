@@ -1,5 +1,6 @@
 package com.easysubway.journey.application;
 
+import com.easysubway.journey.bundle.RouteBundleActivationException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -81,12 +82,18 @@ public final class JourneyProfileApplicationService {
 		ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot;
 		try {
 			snapshot = snapshotPort.requireActive(requiredQuery, freshnessReference, measurement);
+		} catch (RouteBundleActivationException exception) {
+			if (requiredQuery.isCancelled()) return failure(JourneyProfileExecutionResult.Reason.CANCELLED);
+			if (exception.reason() == RouteBundleActivationException.Reason.BUNDLE_STALE) {
+				return failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
+			}
+			return failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_UNAVAILABLE);
 		} catch (RuntimeException exception) {
 			return requiredQuery.isCancelled() ? failure(JourneyProfileExecutionResult.Reason.CANCELLED)
 				: failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_UNAVAILABLE);
 		}
 		if (requiredQuery.isCancelled()) return failure(JourneyProfileExecutionResult.Reason.CANCELLED);
-		if (!fresh(snapshot, calculatedAt, freshnessReference)) {
+		if (!fresh(requiredQuery, snapshot, calculatedAt, freshnessReference)) {
 			return failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE);
 		}
 		if (realtimeRequired && requiredQuery.temporalQuery() instanceof JourneyRaptorQuery.LastConnection) {
@@ -143,10 +150,11 @@ public final class JourneyProfileApplicationService {
 			return failure(JourneyProfileExecutionResult.Reason.RAPTOR_FAILED, planned.countSnapshot());
 		}
 		Instant completedAt = clock.instant();
-		if (!postvalid(snapshot.validUntil(), completedAt, plan)) {
+		Instant snapshotValidUntil = snapshot.servingValidUntil();
+		if (!postvalid(snapshotValidUntil, completedAt, plan)) {
 			return failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE, planned.countSnapshot());
 		}
-		Instant validUntil = snapshot.validUntil();
+		Instant validUntil = snapshotValidUntil;
 		if (realtime != null) {
 			if (!realtime.validUntil().isAfter(completedAt)) {
 				return failure(JourneyProfileExecutionResult.Reason.REALTIME_UNAVAILABLE, planned.countSnapshot());
@@ -160,7 +168,7 @@ public final class JourneyProfileApplicationService {
 			return failure(terminalFailure, planned.countSnapshot());
 		}
 		return new JourneyProfileExecutionResult.Success(calculatedAt, validUntil, source(snapshot, realtime),
-			requiredPolicy.identity(), plan, planned.countSnapshot());
+			requiredPolicy.identity(), plan, planned.countSnapshot(), snapshot.freshness());
 	}
 
 	private JourneyProfileExecutionResult classifyRealtimeLastConnection(
@@ -196,7 +204,7 @@ public final class JourneyProfileApplicationService {
 			return failure(JourneyProfileExecutionResult.Reason.RAPTOR_FAILED);
 		}
 		Instant completedAt = clock.instant();
-		if (!postvalid(snapshot.validUntil(), completedAt, prepared)) {
+		if (!postvalid(snapshot.servingValidUntil(), completedAt, prepared)) {
 			return failure(JourneyProfileExecutionResult.Reason.ACTIVE_SNAPSHOT_STALE, prepared.countSnapshot());
 		}
 		JourneyProfileExecutionResult.Reason terminalFailure = terminalFailure(prepared.terminal(),
@@ -287,11 +295,22 @@ public final class JourneyProfileApplicationService {
 			? JourneyProfileExecutionResult.Reason.CANCELLED : notFoundReason;
 	}
 
-	private static boolean fresh(ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot, Instant calculatedAt,
-		Instant freshnessReference) {
-		return snapshot != null && snapshot.fresh()
-			&& snapshot.boundaryReceipt().status() == ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.Status.OBSERVED
-			&& snapshot.validUntil().isAfter(calculatedAt) && snapshot.validUntil().isAfter(freshnessReference);
+	private static boolean fresh(JourneyRaptorQuery query, ActiveJourneySnapshotPort.ActiveJourneySnapshot snapshot,
+		Instant calculatedAt, Instant freshnessReference) {
+		if (snapshot == null
+			|| snapshot.boundaryReceipt().status() != ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.Status.OBSERVED) {
+			return false;
+		}
+		if (query.constraintMode() == JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE) {
+			return snapshot.fresh()
+				&& snapshot.validUntil().isAfter(calculatedAt)
+				&& snapshot.validUntil().isAfter(freshnessReference);
+		}
+		if (!snapshot.fresh() && !snapshot.softStale()) {
+			return false;
+		}
+		Instant validUntil = snapshot.servingValidUntil();
+		return validUntil.isAfter(calculatedAt) && validUntil.isAfter(freshnessReference);
 	}
 
 	private static boolean postvalid(Instant validUntil, Instant completedAt,

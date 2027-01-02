@@ -16,10 +16,20 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class RouteBundleActivationRegistry {
 
 	private final Clock clock;
+	private final RouteBundleServingPolicy servingPolicy;
 	private final AtomicReference<State> state = new AtomicReference<>(new State(0, null, null, null));
 
 	public RouteBundleActivationRegistry(Clock clock) {
+		this(clock, RouteBundleServingPolicy.defaultPolicy());
+	}
+
+	public RouteBundleActivationRegistry(Clock clock, RouteBundleServingPolicy servingPolicy) {
 		this.clock = Objects.requireNonNull(clock, "clock");
+		this.servingPolicy = Objects.requireNonNull(servingPolicy, "servingPolicy");
+	}
+
+	public RouteBundleServingPolicy servingPolicy() {
+		return servingPolicy;
 	}
 
 	public CandidateSnapshot stage(VerifiedRouteBundleCandidate candidate, long expectedGeneration) {
@@ -140,6 +150,37 @@ public final class RouteBundleActivationRegistry {
 		return active;
 	}
 
+	public ServingSnapshot activeSnapshotForServing(RouteBundleServingTier tier) {
+		Objects.requireNonNull(tier, "tier");
+		var active = state.get().active;
+		if (active == null) {
+			throw failure(RouteBundleActivationException.Reason.BUNDLE_UNAVAILABLE);
+		}
+		Instant now = clock.instant();
+		var assessment = servingPolicy.evaluate(active.identity(), now, tier);
+		if (assessment.state() == RouteBundleFreshnessState.HARD_EXPIRED) {
+			throw failure(RouteBundleActivationException.Reason.BUNDLE_STALE);
+		}
+		return new ServingSnapshot(
+			active,
+			assessment.state(),
+			assessment.freshUntil(),
+			assessment.graceUntil(),
+			assessment.staleAgeSeconds(),
+			now);
+	}
+
+	public ServingSnapshot activeSnapshotForServing(
+		String requestId,
+		JourneyRequestMeasurement measurement,
+		RouteBundleServingTier tier) {
+		Objects.requireNonNull(measurement, "measurement");
+		var serving = activeSnapshotForServing(tier);
+		measurement.observeActiveRegistryRead(
+			requestId, serving.snapshot().admissionEvidence().manifestSha256(), serving.snapshot().generation());
+		return serving;
+	}
+
 	private static void requireExpectedGeneration(State state, long expectedGeneration) {
 		if (expectedGeneration < 0 || state.generation != expectedGeneration) {
 			throw failure(RouteBundleActivationException.Reason.ACTIVATION_CONFLICT);
@@ -219,6 +260,28 @@ public final class RouteBundleActivationRegistry {
 			Objects.requireNonNull(runtimeView, "runtimeView");
 			Objects.requireNonNull(verifiedAt, "verifiedAt");
 			Objects.requireNonNull(stagedAt, "stagedAt");
+		}
+	}
+
+	public record ServingSnapshot(
+		ActiveRouteBundleSnapshot snapshot,
+		RouteBundleFreshnessState freshnessState,
+		Instant freshUntil,
+		Instant graceUntil,
+		long staleAgeSeconds,
+		Instant evaluatedAt) {
+		public ServingSnapshot {
+			Objects.requireNonNull(snapshot, "snapshot");
+			Objects.requireNonNull(freshnessState, "freshnessState");
+			if (freshnessState == RouteBundleFreshnessState.HARD_EXPIRED) {
+				throw new IllegalArgumentException("HARD_EXPIRED snapshot cannot be served");
+			}
+			Objects.requireNonNull(freshUntil, "freshUntil");
+			Objects.requireNonNull(graceUntil, "graceUntil");
+			if (staleAgeSeconds < 0) {
+				throw new IllegalArgumentException("staleAgeSeconds must not be negative");
+			}
+			Objects.requireNonNull(evaluatedAt, "evaluatedAt");
 		}
 	}
 }

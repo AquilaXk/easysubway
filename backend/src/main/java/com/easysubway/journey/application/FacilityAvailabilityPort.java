@@ -4,6 +4,10 @@ package com.easysubway.journey.application;
 public interface FacilityAvailabilityPort {
 	FacilityAvailabilityView currentView();
 
+	default FacilityAvailabilityView currentView(JourneyRequest.ConstraintMode constraintMode) {
+		return currentView();
+	}
+
 	static FacilityAvailabilityPort unavailable() {
 		return () -> FacilityAvailabilityView.unavailable();
 	}

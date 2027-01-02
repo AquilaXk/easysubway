@@ -2,6 +2,7 @@ package com.easysubway.journey.bundle;
 
 import com.easysubway.journey.application.ActiveJourneySnapshotPort;
 import com.easysubway.journey.application.ActiveJourneySnapshotPort.ActiveServingEvidence;
+import com.easysubway.journey.application.DataFreshnessMetadata;
 import com.easysubway.journey.application.JourneyExecutionResult;
 import com.easysubway.journey.application.JourneyProfileSnapshotPort;
 import com.easysubway.journey.application.JourneyRaptorQuery;
@@ -39,29 +40,51 @@ public final class RouteBundleActiveJourneySnapshotAdapter
 	public ActiveJourneySnapshot requireActive(JourneyRequest request, Instant effectiveInstant,
 		JourneyRequestMeasurement requestMeasurement) {
 		Objects.requireNonNull(request, "request");
-		return requireActive(request.requestId(), effectiveInstant, requestMeasurement);
+		return requireActive(request.requestId(), effectiveInstant, requestMeasurement, tierFor(request.constraintMode()));
 	}
 
 	@Override
 	public ActiveJourneySnapshot requireActive(JourneyRaptorQuery query, Instant freshnessReference,
 		JourneyRequestMeasurement requestMeasurement) {
 		Objects.requireNonNull(query, "query");
-		return requireActive(query.requestId(), freshnessReference, requestMeasurement);
+		return requireActive(query.requestId(), freshnessReference, requestMeasurement, tierFor(query.constraintMode()));
+	}
+
+	private static RouteBundleServingTier tierFor(JourneyRequest.ConstraintMode constraintMode) {
+		return constraintMode == JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE
+			? RouteBundleServingTier.ACCESSIBILITY_STRICT
+			: RouteBundleServingTier.GENERAL_PACK;
 	}
 
 	private ActiveJourneySnapshot requireActive(String requestId, Instant freshnessReference,
-		JourneyRequestMeasurement requestMeasurement) {
+		JourneyRequestMeasurement requestMeasurement, RouteBundleServingTier tier) {
 		Objects.requireNonNull(freshnessReference, "freshnessReference");
 		Objects.requireNonNull(requestMeasurement, "requestMeasurement");
-		var active = registry.activeSnapshot(requestId, requestMeasurement);
+		var serving = registry.activeSnapshotForServing(requestId, requestMeasurement, tier);
+		var active = serving.snapshot();
 		if (!(active.runtimeView() instanceof JourneyRaptorRuntimeView runtimeView)) {
 			throw new IllegalStateException("active route-bundle runtime is not a Journey RAPTOR runtime");
 		}
 
 		var identity = active.identity();
 		var manifestSha256 = active.admissionEvidence().manifestSha256();
-		var fresh = !freshnessReference.isBefore(identity.activeFromInstant())
-			&& freshnessReference.isBefore(identity.freshUntilInstant());
+		boolean referenceNotBeforeActiveFrom = !freshnessReference.isBefore(identity.activeFromInstant());
+		boolean fresh = serving.freshnessState() == RouteBundleFreshnessState.FRESH
+			&& referenceNotBeforeActiveFrom
+			&& freshnessReference.isBefore(serving.freshUntil());
+		boolean softStale = !fresh
+			&& tier == RouteBundleServingTier.GENERAL_PACK
+			&& serving.freshnessState() == RouteBundleFreshnessState.SOFT_STALE
+			&& referenceNotBeforeActiveFrom
+			&& freshnessReference.isBefore(serving.graceUntil());
+		var freshnessMetadata = softStale
+			? DataFreshnessMetadata.softStale(serving.freshUntil(), serving.graceUntil(), serving.staleAgeSeconds())
+			: DataFreshnessMetadata.fresh(serving.freshUntil());
+		var boundaryReceipt = fresh
+			? ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0)
+			: softStale
+				? ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 1)
+				: ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.unobservable();
 		var measurement = measurement(active, requestId, manifestSha256, fresh, requestMeasurement);
 		return new ActiveJourneySnapshot(
 			manifestSha256 + ":" + active.generation(),
@@ -71,11 +94,12 @@ public final class RouteBundleActiveJourneySnapshotAdapter
 			identity.accessibilitySha256(),
 			active.generation(),
 			runtimeView,
-			identity.freshUntilInstant(),
+			serving.freshUntil(),
 			fresh,
 			projectServingEvidence(active.servingEvidence()),
-			fresh ? ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0)
-				: ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.unobservable(), measurement);
+			boundaryReceipt,
+			measurement,
+			freshnessMetadata);
 	}
 
 	private ActiveJourneySnapshotPort.SnapshotMeasurementReceipt measurement(

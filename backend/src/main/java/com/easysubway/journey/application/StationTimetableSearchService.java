@@ -54,9 +54,8 @@ public final class StationTimetableSearchService {
 		if (snapshot.sourceIdentity() == null || snapshot.sourceIdentity().freshUntil() == null) {
 			throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 		}
-		if (!snapshot.sourceIdentity().freshUntil().isAfter(clock.instant())) {
-			throw failure(Failure.TIMETABLE_STALE);
-		}
+		Instant now = clock.instant();
+		DataFreshnessMetadata freshness = resolveFreshness(snapshot, now);
 		SourceIdentity source = sourceIdentity(snapshot.sourceIdentity());
 		StationTimetableIndex index = snapshot.index();
 		if (snapshot.canonicalStationLines() == null) {
@@ -100,8 +99,32 @@ public final class StationTimetableSearchService {
 		}
 		return new SearchResult(
 			request.stationId(), request.lineId(), request.selector(), resolvedDayType,
-			group(selected), source
+			group(selected), source, freshness
 		);
+	}
+
+	private static DataFreshnessMetadata resolveFreshness(
+		StationTimetableSnapshotPort.StationTimetableSnapshot snapshot,
+		Instant now
+	) {
+		DataFreshnessMetadata freshness = snapshot.freshness();
+		Instant freshUntil = snapshot.sourceIdentity().freshUntil();
+		if (freshness == null) {
+			if (!freshUntil.isAfter(now)) {
+				throw failure(Failure.TIMETABLE_STALE);
+			}
+			return DataFreshnessMetadata.fresh(freshUntil);
+		}
+		if (freshness.isSoftStale()) {
+			if (!freshness.graceUntil().isAfter(now)) {
+				throw failure(Failure.TIMETABLE_STALE);
+			}
+			return freshness;
+		}
+		if (!freshUntil.isAfter(now)) {
+			throw failure(Failure.TIMETABLE_STALE);
+		}
+		return freshness;
 	}
 
 	private static List<DepartureCandidate> departures(
@@ -473,8 +496,20 @@ public final class StationTimetableSearchService {
 		}
 	}
 	public record SearchResult(String stationId, String lineId, Selector selector, DayType resolvedDayType,
-		List<DirectionGroup> directionGroups, SourceIdentity sourceIdentity) {
-		public SearchResult { directionGroups = List.copyOf(directionGroups); }
+		List<DirectionGroup> directionGroups, SourceIdentity sourceIdentity, DataFreshnessMetadata dataFreshness) {
+		public SearchResult {
+			directionGroups = List.copyOf(directionGroups);
+			dataFreshness = dataFreshness == null && sourceIdentity != null && sourceIdentity.freshUntil() != null
+				? DataFreshnessMetadata.fresh(sourceIdentity.freshUntil())
+				: dataFreshness;
+		}
+
+		public SearchResult(String stationId, String lineId, Selector selector, DayType resolvedDayType,
+			List<DirectionGroup> directionGroups, SourceIdentity sourceIdentity) {
+			this(stationId, lineId, selector, resolvedDayType, directionGroups, sourceIdentity,
+				sourceIdentity != null && sourceIdentity.freshUntil() != null
+					? DataFreshnessMetadata.fresh(sourceIdentity.freshUntil()) : null);
+		}
 	}
 	/** 다음 정차역 하나로 묶은 출발. {@code directionName}은 원천 방면 이름이 있을 때만 있고, 없으면 null이다. */
 	public record DirectionGroup(String nextStationId, String directionName, List<Departure> departures) {

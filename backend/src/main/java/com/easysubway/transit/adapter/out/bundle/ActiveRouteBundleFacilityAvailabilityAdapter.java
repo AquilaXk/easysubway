@@ -2,9 +2,11 @@ package com.easysubway.transit.adapter.out.bundle;
 
 import com.easysubway.journey.application.FacilityAvailabilityPort;
 import com.easysubway.journey.application.FacilityAvailabilityView;
+import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.bundle.RouteBundleActivationException;
 import com.easysubway.journey.bundle.RouteBundleActivationRegistry;
 import com.easysubway.journey.bundle.RouteBundleFacilityCatalog;
+import com.easysubway.journey.bundle.RouteBundleServingTier;
 import com.easysubway.transit.adapter.out.persistence.JdbcFacilityOperationalStatusRepository;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.domain.FacilityOperationalState;
@@ -20,7 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,7 +42,7 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 
 	private static final Logger log = LoggerFactory.getLogger(ActiveRouteBundleFacilityAvailabilityAdapter.class);
 
-	private final Supplier<Object> runtimeViewSupplier;
+	private final Function<RouteBundleServingTier, Object> runtimeViewSupplier;
 	private final String bundleScope;
 	private final FacilityOperationalStatusStore statusStore;
 	private final Clock clock;
@@ -61,12 +63,20 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 		Duration cacheTtl
 	) {
 		this(
-			() -> Objects.requireNonNull(registry, "registry").activeSnapshot().runtimeView(),
+			activeRuntimeViewSupplier(Objects.requireNonNull(registry, "registry")),
 			"Active",
 			statusStore,
 			clock,
 			cacheTtl
 		);
+	}
+
+	private static Function<RouteBundleServingTier, Object> activeRuntimeViewSupplier(
+		RouteBundleActivationRegistry registry
+	) {
+		return tier -> tier == RouteBundleServingTier.GENERAL_PACK
+			? registry.activeSnapshotForServing(RouteBundleServingTier.GENERAL_PACK).snapshot().runtimeView()
+			: registry.activeSnapshot().runtimeView();
 	}
 
 	/** 후보(staged) 번들 카나리 검증을 위해 활성 번들과 독립적으로 후보 런타임 뷰를 캐시 없이 조회한다. */
@@ -76,7 +86,7 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 	) {
 		RouteBundleActivationRegistry requiredRegistry = Objects.requireNonNull(registry, "registry");
 		return new ActiveRouteBundleFacilityAvailabilityAdapter(
-			() -> requiredRegistry.candidateExecutionSnapshot().runtimeView(),
+			ignored -> requiredRegistry.candidateExecutionSnapshot().runtimeView(),
 			"Candidate",
 			statusStore,
 			Clock.systemUTC(),
@@ -85,7 +95,7 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 	}
 
 	private ActiveRouteBundleFacilityAvailabilityAdapter(
-		Supplier<Object> runtimeViewSupplier,
+		Function<RouteBundleServingTier, Object> runtimeViewSupplier,
 		String bundleScope,
 		FacilityOperationalStatusStore statusStore,
 		Clock clock,
@@ -108,18 +118,30 @@ public final class ActiveRouteBundleFacilityAvailabilityAdapter implements Facil
 
 	@Override
 	public FacilityAvailabilityView currentView() {
+		return currentViewForTier(RouteBundleServingTier.REALTIME_ELEVATOR);
+	}
+
+	@Override
+	public FacilityAvailabilityView currentView(JourneyRequest.ConstraintMode constraintMode) {
+		RouteBundleServingTier tier = constraintMode == JourneyRequest.ConstraintMode.NONE
+			? RouteBundleServingTier.GENERAL_PACK
+			: RouteBundleServingTier.ACCESSIBILITY_STRICT;
+		return currentViewForTier(tier);
+	}
+
+	private FacilityAvailabilityView currentViewForTier(RouteBundleServingTier tier) {
 		Object runtimeView;
 		try {
-			runtimeView = runtimeViewSupplier.get();
+			runtimeView = runtimeViewSupplier.apply(tier);
 		} catch (RouteBundleActivationException exception) {
 			cachedSnapshot.set(null);
-			log.warn("{} route bundle unavailable for facility availability lookup: reason={}",
-				bundleScope, exception.reason(), exception);
+			log.warn("{} route bundle unavailable for facility availability lookup: tier={}, reason={}",
+				bundleScope, tier, exception.reason(), exception);
 			return FacilityAvailabilityView.unavailable();
 		} catch (RuntimeException exception) {
 			cachedSnapshot.set(null);
-			log.warn("Unexpected failure loading {} route bundle for facility availability lookup",
-				bundleScope, exception);
+			log.warn("Unexpected failure loading {} route bundle for facility availability lookup: tier={}",
+				bundleScope, tier, exception);
 			return FacilityAvailabilityView.unavailable();
 		}
 		if (!(runtimeView instanceof RouteBundleFacilityCatalog catalog)) {

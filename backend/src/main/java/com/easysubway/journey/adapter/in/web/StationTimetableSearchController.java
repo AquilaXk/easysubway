@@ -70,7 +70,11 @@ final class StationTimetableSearchController {
 		sessionService.authorize(requireBearerToken(authorization));
 		StationTimetableSearchService.SearchRequest request = decode(readRequest(servletRequest));
 		try {
-			return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(map(service.search(request)));
+			StationTimetableSearchService.SearchResult result = service.search(request);
+			return DataFreshnessResponseHeaders.apply(
+					ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "private, no-store"),
+					result.dataFreshness())
+				.body(map(result));
 		} catch (FailureException exception) {
 			if (exception.detail() != StationTimetableSearchService.FailureDetail.NONE) {
 				// #476 F2: 같은 공개 코드 안의 원인 구분은 응답 형식을 바꾸지 않고 서버 로그로 남긴다.

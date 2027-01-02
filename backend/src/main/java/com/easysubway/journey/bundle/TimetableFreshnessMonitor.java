@@ -81,12 +81,22 @@ class TimetableFreshnessMonitor implements HealthIndicator {
 		};
 	}
 
-	private static Health.Builder withIdentity(Health.Builder builder, Observation observation) {
+	private Health.Builder withIdentity(Health.Builder builder, Observation observation) {
+		var policy = registry.servingPolicy();
+		var now = clock.instant();
+		var identity = observation.identity();
+		var servingState = now.isBefore(identity.activeFromInstant())
+			? RouteBundleFreshnessState.HARD_EXPIRED
+			: policy.evaluate(identity, now, RouteBundleServingTier.GENERAL_PACK).state();
+		var graceUntil = identity.freshUntilInstant().plus(policy.generalGraceWindow());
 		return builder
 			.withDetail("state", observation.state().name())
-			.withDetail("bundleId", observation.identity().bundleId())
-			.withDetail("releaseSequence", observation.identity().releaseSequence())
-			.withDetail("freshUntil", observation.identity().freshUntil());
+			.withDetail("servingFreshnessState", servingState.name())
+			.withDetail("bundleId", identity.bundleId())
+			.withDetail("releaseSequence", identity.releaseSequence())
+			.withDetail("freshUntil", identity.freshUntil())
+			.withDetail("graceUntil", graceUntil.toString())
+			.withDetail("generalGraceWindowSeconds", policy.generalGraceWindow().toSeconds());
 	}
 
 	private double remainingSeconds() {
