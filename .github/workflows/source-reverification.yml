@@ -204,6 +204,7 @@ jobs:
           node tools/datapack/verify-candidate-input-objects.mjs
           push_out="${RUNNER_TEMP}/source-reverification/${GITHUB_RUN_ID}/safe-bot-push.out"
           : > "${push_out}"
+          # shellcheck disable=SC2016 # --reverify-cmd 내부 변수는 safe-bot-push.mjs가 실행하는 하위 bash에서 평가한다.
           node tools/ci/safe-bot-push.mjs \
             --base-sha "${REVERIFICATION_MAIN_SHA}" \
             --bound-paths "tools/datapack/release/source-snapshots.json,tools/datapack/source-inventory.json,tools/datapack/sources" \
