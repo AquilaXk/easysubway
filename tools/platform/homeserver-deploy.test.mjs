@@ -307,28 +307,54 @@ if (endpoint.includes("/workflows/backend-ci.yml/runs")) {
   assert.match(ownerOverride.output, new RegExp(`^backend_image=${unknownDigest}$`, "m"));
 
   // 7. Default rollback (action=rollback, image_ref=main, backend_image="") resolves previous distinct digest from git history.
-  const rollbackRes = spawnSync("bash", ["-c", resolveScript], {
-    cwd: rootDir,
-    encoding: "utf8",
-    env: {
-      PATH: `${process.execPath.replace(/\/[^/]+$/, "")}:${process.env.PATH}`,
-      GITHUB_REPOSITORY: "AquilaXk/easysubway",
-      GITHUB_SHA: targetSha,
-      GITHUB_OUTPUT: join(tmpdir(), `homeserver-rollback-out-${process.pid}`),
-      RUNNER_TEMP: tmpdir(),
-      TRIGGERING_ACTOR: "AquilaXk",
-      INPUT_ACTION: "rollback",
-      INPUT_IMAGE_REF: "main",
-      INPUT_BACKEND_IMAGE: "",
-    },
-  });
+  // 실제 저장소 이력에 기대지 않는다: CI 얕은 체크아웃(fetch-depth 1)에서는 직전 다이제스트가 없어
+  // GITOPS_ROLLBACK_TARGET_MISSING으로 깨졌다. 다이제스트 2개를 커밋한 임시 git 픽스처로 고정한다.
+  const fixtureDir = mkdtempSync(join(tmpdir(), "homeserver-rollback-fixture-"));
+  const rollbackOutput = join(fixtureDir, "github-output");
   try {
+    const kustomizationRel = join("infra", "gitops", "base", "kustomization.yaml");
+    mkdirSync(join(fixtureDir, "infra", "gitops", "base"), { recursive: true });
+    mkdirSync(join(fixtureDir, "tools", "ci"), { recursive: true });
+    mkdirSync(join(fixtureDir, "tools", "lib"), { recursive: true });
+    cpSync(join(rootDir, "tools/ci/refresh-gitops-journey-runtime.mjs"), join(fixtureDir, "tools/ci/refresh-gitops-journey-runtime.mjs"));
+    cpSync(join(rootDir, "tools/lib/is-main-module.mjs"), join(fixtureDir, "tools/lib/is-main-module.mjs"));
+    const git = (...args) => {
+      const r = spawnSync("git", args, { cwd: fixtureDir, encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+    };
+    git("init", "--quiet");
+    git("config", "user.email", "fixture@example.invalid");
+    git("config", "user.name", "fixture");
+    const writeDigest = (hex) => writeFileSync(join(fixtureDir, kustomizationRel),
+      `images:\n  - name: __BACKEND_IMAGE__\n    newName: ghcr.io/aquilaxk/easysubway-backend\n    digest: sha256:${hex.repeat(64)}\n`, "utf8");
+    writeDigest("3");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "pin previous digest");
+    writeDigest("4");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "pin current digest");
+    writeFileSync(rollbackOutput, "", "utf8");
+    const rollbackRes = spawnSync("bash", ["-c", resolveScript], {
+      cwd: fixtureDir,
+      encoding: "utf8",
+      env: {
+        PATH: `${process.execPath.replace(/\/[^/]+$/, "")}:${process.env.PATH}`,
+        GITHUB_REPOSITORY: "AquilaXk/easysubway",
+        GITHUB_SHA: targetSha,
+        GITHUB_OUTPUT: rollbackOutput,
+        RUNNER_TEMP: fixtureDir,
+        TRIGGERING_ACTOR: "AquilaXk",
+        INPUT_ACTION: "rollback",
+        INPUT_IMAGE_REF: "main",
+        INPUT_BACKEND_IMAGE: "",
+      },
+    });
     assert.equal(rollbackRes.status, 0, rollbackRes.stderr);
-    const rbOut = readFileSync(join(tmpdir(), `homeserver-rollback-out-${process.pid}`), "utf8");
+    const rbOut = readFileSync(rollbackOutput, "utf8");
     assert.match(rbOut, /^deploy_action=rollback$/m);
-    assert.match(rbOut, /^backend_image=ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64}$/m);
+    assert.match(rbOut, new RegExp(`^backend_image=ghcr\\.io/aquilaxk/easysubway-backend@sha256:${"3".repeat(64)}$`, "m"));
   } finally {
-    rmSync(join(tmpdir(), `homeserver-rollback-out-${process.pid}`), { force: true });
+    rmSync(fixtureDir, { recursive: true, force: true });
   }
 });
 
