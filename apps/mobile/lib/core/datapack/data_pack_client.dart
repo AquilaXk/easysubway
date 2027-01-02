@@ -57,6 +57,7 @@ class DataPackClient {
   }
 
   Future<DataPackManifestFetchResult> fetchManifestIfNeeded() async {
+    _ensureReleaseSecurityRequirements();
     final cache = await stateRepository.readManifestCache();
     if (cache != null && stateRepository.isFresh(cache)) {
       return DataPackManifestFetchResult(
@@ -212,6 +213,7 @@ class DataPackClient {
   }
 
   Future<void> saveManifestCache(DataPackManifestFetchResult result) async {
+    _ensureReleaseSecurityRequirements();
     final manifest = result.manifest;
     final checkedAt = result.checkedAt;
     if (manifest == null || checkedAt == null) {
@@ -242,6 +244,24 @@ class DataPackClient {
       throw const DataPackClientException('이동 정보가 만료되었습니다.');
     }
     return expiryTtl < ttl ? expiryTtl : ttl;
+  }
+
+  void _ensureReleaseSecurityRequirements() {
+    if (!isReleaseMode) {
+      return;
+    }
+    final configuredKeys = <DataPackSigningPublicKey>[
+      ...?productionSigningPublicKeys,
+      if (productionSigningPublicKey != null) productionSigningPublicKey!,
+    ];
+    if (configuredKeys.isEmpty ||
+        configuredKeys.any((key) => !key.hasSupportedRsaFormat)) {
+      throw const DataPackClientException('이동 정보 서명 검증 구성이 올바르지 않습니다.');
+    }
+    final minimumSequence = stateRepository.minimumReleaseSequence;
+    if (minimumSequence == null || minimumSequence <= 0) {
+      throw const DataPackClientException('이동 정보 최소 순번 정책이 설정되지 않았습니다.');
+    }
   }
 
   void _ensureExpectedManifestChannel(DataPackManifest manifest) {

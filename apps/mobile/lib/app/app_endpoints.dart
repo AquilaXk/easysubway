@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 import '../core/datapack/data_pack_manifest.dart';
 
 /// production 채널 매니페스트 수락 절대 순번 하한(이슈 #2531).
@@ -61,6 +63,7 @@ class AppEndpoints {
     this.dataPackNextSigningPublicKeyExponent = '',
     this.dataPackNextSigningKeyId = '',
     this.dataPackChannel = 'production',
+    this.isReleaseMode = kReleaseMode,
   });
 
   factory AppEndpoints.fromEnvironment() {
@@ -108,6 +111,7 @@ class AppEndpoints {
   final String dataPackNextSigningPublicKeyExponent;
   final String dataPackNextSigningKeyId;
   final String dataPackChannel;
+  final bool isReleaseMode;
 
   Uri? get dataPackManifestUri {
     final trimmed = dataPackBaseUrl.trim();
@@ -212,7 +216,7 @@ class AppEndpoints {
     if (dataPackManifestUri == null) {
       return DataPackUpdateStartDecision.noManifestEndpoint;
     }
-    if (!declaresProductionDataPackChannel) {
+    if (!isReleaseMode && !declaresProductionDataPackChannel) {
       return DataPackUpdateStartDecision.start;
     }
     return switch (dataPackSigningPublicKeyStatus) {
@@ -227,12 +231,12 @@ class AppEndpoints {
 
   /// 이 빌드에 적용되는 매니페스트 수락 순번 하한. 정책 파일이 선언한 적용 범위와
   /// 같은 조건 — production 서명 공개키가 주입되고 기대 채널이 production인 빌드 —
-  /// 에서만 값이 있고, 개발·테스트 빌드에서는 null이라 기존 동작이 유지된다.
-  ///
-  /// 채널 조건이 필요한 이유: `EASYSUBWAY_DATAPACK_CHANNEL`은 서명 공개키와 독립된
-  /// dart-define이라, 키를 주입하면서 채널만 다르게 준 빌드는 순번 계열이 다른 카탈로그에
-  /// production 하한을 적용하게 된다.
+  /// 에서 값이 있고, 릴리즈 빌드(`isReleaseMode`)에서는 채널·키 구성과 무관하게
+  /// 항상 양수 하한을 적용해 시퀀스 하한 우회를 차단한다.
   int? get dataPackMinimumReleaseSequence {
+    if (isReleaseMode) {
+      return productionDataPackMinimumReleaseSequence;
+    }
     if (productionDataPackSigningPublicKey == null ||
         expectedDataPackChannel != 'production') {
       return null;

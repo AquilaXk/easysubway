@@ -588,6 +588,104 @@ void main() {
       );
     },
   );
+
+  test(
+    'DataPackClient enforces signing keys and positive minimumReleaseSequence in release mode',
+    () async {
+      final userDb = user_db.UserDatabase.memory();
+      addTearDown(userDb.close);
+      final validKey = DataPackSigningPublicKey(
+        modulusBase64Url: base64Url.encode(List<int>.filled(256, 0xab)),
+        exponentBase64Url: 'AQAB',
+        keyId: 'production-v1',
+      );
+      final malformedKey = const DataPackSigningPublicKey(
+        modulusBase64Url: 'short-key',
+        exponentBase64Url: 'AQAB',
+        keyId: 'production-v1',
+      );
+
+      final missingKeyClient = DataPackClient(
+        manifestUri: Uri.parse('https://datapacks.example.test/current.json'),
+        stateRepository: DataPackUpdateStateRepository(
+          userDatabase: userDb,
+          minimumReleaseSequence: 114,
+        ),
+        isReleaseMode: true,
+      );
+      addTearDown(missingKeyClient.close);
+      await expectLater(
+        missingKeyClient.fetchManifestIfNeeded(),
+        throwsA(isA<DataPackClientException>()),
+      );
+
+      final malformedKeyClient = DataPackClient(
+        manifestUri: Uri.parse('https://datapacks.example.test/current.json'),
+        stateRepository: DataPackUpdateStateRepository(
+          userDatabase: userDb,
+          minimumReleaseSequence: 114,
+        ),
+        productionSigningPublicKey: malformedKey,
+        isReleaseMode: true,
+      );
+      addTearDown(malformedKeyClient.close);
+      await expectLater(
+        malformedKeyClient.fetchManifestIfNeeded(),
+        throwsA(isA<DataPackClientException>()),
+      );
+
+      final missingFloorClient = DataPackClient(
+        manifestUri: Uri.parse('https://datapacks.example.test/current.json'),
+        stateRepository: DataPackUpdateStateRepository(userDatabase: userDb),
+        productionSigningPublicKey: validKey,
+        isReleaseMode: true,
+      );
+      addTearDown(missingFloorClient.close);
+      await expectLater(
+        missingFloorClient.fetchManifestIfNeeded(),
+        throwsA(isA<DataPackClientException>()),
+      );
+
+      final zeroFloorClient = DataPackClient(
+        manifestUri: Uri.parse('https://datapacks.example.test/current.json'),
+        stateRepository: DataPackUpdateStateRepository(
+          userDatabase: userDb,
+          minimumReleaseSequence: 0,
+        ),
+        productionSigningPublicKey: validKey,
+        isReleaseMode: true,
+      );
+      addTearDown(zeroFloorClient.close);
+      await expectLater(
+        zeroFloorClient.fetchManifestIfNeeded(),
+        throwsA(isA<DataPackClientException>()),
+      );
+
+      final fixedNow = DateTime.utc(2026, 7, 1, 12);
+      final validStateRepo = DataPackUpdateStateRepository(
+        userDatabase: userDb,
+        minimumReleaseSequence: 114,
+        now: () => fixedNow,
+      );
+      await validStateRepo.saveManifestCache(
+        etag: '"etag-release-114"',
+        checkedAt: fixedNow,
+        ttl: const Duration(hours: 6),
+        expiresAt: DateTime.utc(2026, 7, 20),
+      );
+      final validReleaseClient = DataPackClient(
+        manifestUri: Uri.parse('https://datapacks.example.test/current.json'),
+        stateRepository: validStateRepo,
+        productionSigningPublicKey: validKey,
+        isReleaseMode: true,
+        now: () => fixedNow,
+      );
+      addTearDown(validReleaseClient.close);
+      final cachedResult = await validReleaseClient.fetchManifestIfNeeded();
+      expect(cachedResult.status, DataPackManifestFetchStatus.freshCache);
+      expect(cachedResult.softTtlStage, DataPackSoftTtlStage.fresh);
+    },
+  );
 }
 
 class _StalledDrainHttpClient implements HttpClient {

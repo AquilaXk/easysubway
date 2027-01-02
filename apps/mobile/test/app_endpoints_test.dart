@@ -278,6 +278,55 @@ void main() {
       );
     }
   });
+
+  test('릴리즈 모드에서는 채널이 비어 있거나 staging이어도 서명 공개키와 양수 순번 하한을 강제한다', () {
+    const emptyChannelRelease = AppEndpoints(
+      dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
+      dataPackSigningPublicKeyModulus: '',
+      dataPackSigningPublicKeyExponent: '',
+      dataPackChannel: '',
+      isReleaseMode: true,
+    );
+    const stagingChannelRelease = AppEndpoints(
+      dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
+      dataPackSigningPublicKeyModulus: 'malformed-key',
+      dataPackSigningPublicKeyExponent: 'AQAB',
+      dataPackChannel: 'staging',
+      isReleaseMode: true,
+    );
+    final signedRelease = AppEndpoints(
+      dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
+      dataPackSigningPublicKeyModulus: _rsaModulusBase64Url,
+      dataPackSigningPublicKeyExponent: 'AQAB',
+      dataPackChannel: 'production',
+      isReleaseMode: true,
+    );
+
+    expect(
+      emptyChannelRelease.dataPackUpdateStartDecision,
+      DataPackUpdateStartDecision.missingProductionSigningKey,
+    );
+    expect(
+      emptyChannelRelease.dataPackMinimumReleaseSequence,
+      productionDataPackMinimumReleaseSequence,
+    );
+    expect(
+      stagingChannelRelease.dataPackUpdateStartDecision,
+      DataPackUpdateStartDecision.malformedProductionSigningKey,
+    );
+    expect(
+      stagingChannelRelease.dataPackMinimumReleaseSequence,
+      productionDataPackMinimumReleaseSequence,
+    );
+    expect(
+      signedRelease.dataPackUpdateStartDecision,
+      DataPackUpdateStartDecision.start,
+    );
+    expect(
+      signedRelease.dataPackMinimumReleaseSequence,
+      productionDataPackMinimumReleaseSequence,
+    );
+  });
 }
 
 /// RC 게이트(`tools/ci/validate-store-privacy-env.mjs`)가 요구하는 최소 길이(2048비트)를

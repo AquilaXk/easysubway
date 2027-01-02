@@ -433,6 +433,7 @@ DataPackUpdater? _createDefaultDataPackUpdater({
       productionSigningPublicKeys:
           resolvedEndpoints.productionDataPackSigningPublicKeys,
       expectedManifestChannel: resolvedEndpoints.expectedDataPackChannel,
+      isReleaseMode: resolvedEndpoints.isReleaseMode,
       now: now,
     ),
     installer: DataPackInstaller(
@@ -448,6 +449,7 @@ DataPackUpdater? _createDefaultDataPackUpdater({
     bundledManifestSha256: bundledManifestSha256,
     networkConditionSource: ConnectivityNetworkConditionSource(),
     onCurrentPointerActivated: onCurrentPointerActivated,
+    isReleaseMode: resolvedEndpoints.isReleaseMode,
     now: now,
   );
 }

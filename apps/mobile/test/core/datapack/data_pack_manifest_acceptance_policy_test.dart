@@ -104,17 +104,26 @@ void main() {
       ).minimumReleaseSequence,
       isNull,
     );
+    expect(
+      createDataPackUpdateStateRepository(
+        userDatabase: userDatabase,
+        endpoints: _endpoints(channel: 'staging', isReleaseMode: true),
+      ).minimumReleaseSequence,
+      productionDataPackMinimumReleaseSequence,
+    );
   });
 }
 
 AppEndpoints _endpoints({
   bool keyInjected = false,
   String channel = 'production',
+  bool isReleaseMode = false,
 }) {
   return AppEndpoints(
     dataPackBaseUrl: 'https://datapacks.example.test',
     dataPackSigningPublicKeyModulus: keyInjected ? 'AQ' : '',
     dataPackSigningPublicKeyExponent: keyInjected ? 'AQAB' : '',
     dataPackChannel: channel,
+    isReleaseMode: isReleaseMode,
   );
 }
