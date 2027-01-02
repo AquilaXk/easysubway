@@ -8,11 +8,11 @@ import '../../realtime/realtime_repository.dart';
 import '../domain/realtime_train_coverage.dart';
 import '../domain/realtime_train_projector.dart';
 
-/// 실시간 열차 위치 기본 폴링 주기(서버 캐시 TTL 20초·역 상세 폴링 15초와 정합).
-const Duration kRealtimeTrainPollInterval = Duration(seconds: 15);
+/// 실시간 열차 위치 기본 폴링 주기(서버 TOPIS 일일 한도 보호 + 90초 freshness TTL 정합).
+const Duration kRealtimeTrainPollInterval = Duration(seconds: 30);
 
 /// 동일 노선에 대한 최소 재요청 간격(팬 반복 시 쿼터 보호).
-const Duration kRealtimeTrainLineCooldown = Duration(seconds: 12);
+const Duration kRealtimeTrainLineCooldown = Duration(seconds: 25);
 
 /// 팬/줌 정지 후 신규 노출 노선을 조회하기 전 디바운스 대기 시간.
 const Duration kRealtimeTrainViewportDebounce = Duration(milliseconds: 400);
@@ -21,11 +21,15 @@ const Duration kRealtimeTrainViewportDebounce = Duration(milliseconds: 400);
 const Duration kRealtimeTrainStaleTtl = Duration(seconds: 90);
 
 /// 한 폴링 사이클에서 동시에 조회하는 최대 노선 수(도심 환승 밀집 구간 쿼터 보호).
-const int kRealtimeTrainMaxLinesPerCycle = 6;
+const int kRealtimeTrainMaxLinesPerCycle = 3;
 
 /// 가시 노선이 [kRealtimeTrainMaxLinesPerCycle]을 넘을 때 미조회 잔여 노선을 이어서
 /// 가져오는 후속 배치 대기 시간(동시 버스트 억제 + 2·4·9호선 기아 방지).
 const Duration kRealtimeTrainOverflowBatchDelay = Duration(milliseconds: 1200);
+
+/// 제공기관 쿼터 초과(PROVIDER_QUOTA_EXCEEDED/PROVIDER_RATE_LIMITED) 수신 시
+/// 추가 폴링을 멈추는 백오프 시간(서버 quota 서킷 60초와 정합).
+const Duration kRealtimeTrainQuotaBackoff = Duration(seconds: 60);
 
 /// 이전 관측 위치에서 새 관측 위치로 보간 전환하기 위한 열차 항목.
 class RealtimeTrainTransition {
@@ -102,6 +106,7 @@ class RealtimeTrainController extends ChangeNotifier {
     this.staleTtl = kRealtimeTrainStaleTtl,
     this.maxLinesPerCycle = kRealtimeTrainMaxLinesPerCycle,
     this.overflowBatchDelay = kRealtimeTrainOverflowBatchDelay,
+    this.quotaBackoff = kRealtimeTrainQuotaBackoff,
     Clock? clockOverride,
   }) : _clock = clockOverride ?? clock;
 
@@ -112,12 +117,14 @@ class RealtimeTrainController extends ChangeNotifier {
   final Duration staleTtl;
   final int maxLinesPerCycle;
   final Duration overflowBatchDelay;
+  final Duration quotaBackoff;
   final Clock _clock;
 
   RealtimeTrainProjector? _projector;
   bool _active = true;
   bool _visibleByZoom = false;
   String? _priorityLineId;
+  DateTime? _quotaBackoffUntil;
   List<RealtimeCoveredLine> _visibleLines = const [];
 
   final Map<String, _LineCacheEntry> _lineCache = <String, _LineCacheEntry>{};
@@ -245,6 +252,9 @@ class RealtimeTrainController extends ChangeNotifier {
     }
     final now = _clock.now();
     _evictStaleEntries(now);
+    if (_isInQuotaBackoff(now)) {
+      return;
+    }
 
     final eligible = <RealtimeCoveredLine>[];
     for (final line in _visibleLines) {
@@ -299,6 +309,7 @@ class RealtimeTrainController extends ChangeNotifier {
         !_disposed &&
         _active &&
         _visibleByZoom &&
+        !_isInQuotaBackoff(_clock.now()) &&
         generation == _projectorGeneration) {
       _scheduleOverflowBatchFetch();
     }
@@ -328,6 +339,7 @@ class RealtimeTrainController extends ChangeNotifier {
         _networkFailureLines.remove(line.lineId);
       }
       if (snapshot.status == RealtimeSnapshotStatus.fresh) {
+        _quotaBackoffUntil = null;
         final nowUtc = _clock.now().toUtc();
         DateTime? snapshotObservedAt;
         if (snapshot.receivedAt.trim().isNotEmpty) {
@@ -406,6 +418,10 @@ class RealtimeTrainController extends ChangeNotifier {
       } else if (snapshot.status == RealtimeSnapshotStatus.stale ||
           snapshot.status == RealtimeSnapshotStatus.unsupported) {
         return _lineCache.remove(line.lineId) != null;
+      } else if (_isQuotaLimitedSnapshot(snapshot)) {
+        _quotaBackoffUntil = _clock.now().add(quotaBackoff);
+        _overflowTimer?.cancel();
+        _overflowTimer = null;
       }
       return _pruneExpiredLineEntry(line.lineId, _clock.now().toUtc());
     } on RealtimeException catch (error) {
@@ -468,6 +484,17 @@ class RealtimeTrainController extends ChangeNotifier {
       }
       unawaited(refreshNow());
     });
+  }
+
+  bool _isInQuotaBackoff(DateTime now) {
+    final until = _quotaBackoffUntil;
+    return until != null && now.isBefore(until);
+  }
+
+  static bool _isQuotaLimitedSnapshot(RealtimeTrainPositionSnapshot snapshot) {
+    return snapshot.status == RealtimeSnapshotStatus.unavailable &&
+        (snapshot.fallbackCode == 'PROVIDER_QUOTA_EXCEEDED' ||
+            snapshot.fallbackCode == 'PROVIDER_RATE_LIMITED');
   }
 
   void _stopTimers() {

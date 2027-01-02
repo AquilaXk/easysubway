@@ -1087,6 +1087,45 @@ void main() {
       );
     },
   );
+
+  test(
+    'PROVIDER_QUOTA_EXCEEDED 응답 시 백그라운드 폴링은 quota backoff 동안 중단하고 수동 재시도는 허용한다',
+    () async {
+      var currentTime = DateTime.utc(2026, 12, 20, 9, 0, 0);
+      final realtimeRepo = _ControllableRealtimeRepo((_) async {
+        return const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unavailable,
+          fallbackCode: 'PROVIDER_QUOTA_EXCEEDED',
+          message: '실시간 정보 조회가 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.',
+        );
+      });
+      final controller = StationDetailController(
+        repository: _FakeSearchRepo(),
+        realtimeRepository: realtimeRepo,
+        enableRealtimePolling: true,
+        realtimePollingInterval: const Duration(milliseconds: 20),
+        realtimeQuotaBackoff: const Duration(seconds: 60),
+        now: () => currentTime,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.load('station-sangnoksu');
+      expect(realtimeRepo.callCount, 1);
+
+      // 백오프(60초) 이내에 여러 폴링 주기가 지나도 자동 백그라운드 재호출을 보내지 않는다.
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      expect(realtimeRepo.callCount, 1);
+
+      // 수동 재시도는 백오프를 무시하고 즉시 호출한다.
+      await controller.retryRealtime();
+      expect(realtimeRepo.callCount, 2);
+
+      // 백오프 경과 후에는 백그라운드 폴링이 재개된다.
+      currentTime = currentTime.add(const Duration(seconds: 61));
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+      expect(realtimeRepo.callCount, greaterThan(2));
+    },
+  );
 }
 
 class _ControllableRealtimeRepo implements RealtimeRepository {

@@ -2640,6 +2640,132 @@ class RealtimeGatewayServiceTest {
 		assertThat(arrivalCalls).hasValue(3);
 	}
 
+	@Test
+	@DisplayName("환승역에서 같은 stationQueryName의 여러 호선을 순차·동시 조회해도 원천 TOPIS 도착 API는 1회만 호출한다")
+	void interchangeStationLinesShareSingleStationArrivalFetch() throws Exception {
+		MutableClock clock = new MutableClock(Instant.parse("2026-12-21T12:12:00Z"));
+		AtomicInteger arrivalCalls = new AtomicInteger();
+		CountDownLatch firstEntered = new CountDownLatch(1);
+		CountDownLatch releaseFirst = new CountDownLatch(1);
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				int call = arrivalCalls.incrementAndGet();
+				if (call == 1) {
+					firstEntered.countDown();
+					try {
+						releaseFirst.await(5, TimeUnit.SECONDS);
+					} catch (InterruptedException ignored) {
+						Thread.currentThread().interrupt();
+					}
+				}
+				return List.of(
+					new RealtimeArrival("1002", "강남", "성수", "외선", "2001", 120, "2분 후", "교대", "2026-12-21 21:11:40", "일반"),
+					new RealtimeArrival("1077", "강남", "광교", "하행", "7701", 180, "3분 후", "신논현", "2026-12-21 21:11:50", "일반")
+				);
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				return List.of();
+			}
+		};
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			new InMemoryRealtimeMappingPort(),
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			new SimpleMeterRegistry()
+		);
+		RealtimeQuery gangnamLine2 = new RealtimeQuery("station-gangnam", "seoul-2", "1002", "강남", null);
+		RealtimeQuery gangnamShinbundang = new RealtimeQuery("station-gangnam", "shinbundang", "1077", "강남", null);
+
+		// 1) 동시 요청 병합: 강남 2호선과 신분당선을 동시에 호출해도 원천 호출은 1회다.
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			CompletableFuture<RealtimeArrivalResult> first = CompletableFuture.supplyAsync(
+				() -> service.arrivals(gangnamLine2), executor);
+			assertThat(firstEntered.await(5, TimeUnit.SECONDS)).isTrue();
+			CompletableFuture<RealtimeArrivalResult> second = CompletableFuture.supplyAsync(
+				() -> service.arrivals(gangnamShinbundang), executor);
+			// 두 번째 요청이 single-flight에 합류할 짧은 여유를 둔 뒤 원천 응답을 푼다.
+			Thread.sleep(50);
+			releaseFirst.countDown();
+
+			RealtimeArrivalResult line2Result = first.get(5, TimeUnit.SECONDS);
+			RealtimeArrivalResult shinbundangResult = second.get(5, TimeUnit.SECONDS);
+
+			assertThat(line2Result.status()).isEqualTo(RealtimeStatus.FRESH);
+			assertThat(line2Result.arrivals())
+				.extracting(RealtimeArrival::lineId, RealtimeArrival::trainNo)
+				.containsExactly(org.assertj.core.api.Assertions.tuple("1002", "2001"));
+			assertThat(shinbundangResult.status()).isEqualTo(RealtimeStatus.FRESH);
+			assertThat(shinbundangResult.arrivals())
+				.extracting(RealtimeArrival::lineId, RealtimeArrival::trainNo)
+				.containsExactly(org.assertj.core.api.Assertions.tuple("1077", "7701"));
+		}
+		assertThat(arrivalCalls).hasValue(1);
+
+		// 2) 캐시 TTL 만료 후 순차 요청: 2호선이 원천 1회 호출, 5초 뒤 신분당선은 역 원천 캐시를 재사용한다.
+		clock.instant = Instant.parse("2026-12-21T12:12:25Z");
+		assertThat(service.arrivals(gangnamLine2).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(arrivalCalls).hasValue(2);
+
+		clock.instant = Instant.parse("2026-12-21T12:12:30Z");
+		RealtimeArrivalResult sequentialShinbundang = service.arrivals(gangnamShinbundang);
+		assertThat(sequentialShinbundang.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(sequentialShinbundang.arrivals())
+			.extracting(RealtimeArrival::lineId, RealtimeArrival::trainNo)
+			.containsExactly(org.assertj.core.api.Assertions.tuple("1077", "7701"));
+		assertThat(arrivalCalls).hasValue(2);
+	}
+
+	@Test
+	@DisplayName("열차 위치 일일 예산 상한에 도달하면 trainPositions는 PROVIDER_QUOTA_EXCEEDED로 멈추고 arrivals용 쿼터는 보존하며 KST 자정 후 복구한다")
+	void trainPositionDailyBudgetProtectsArrivalsFromExhaustingSharedQuota() {
+		// 2026-06-26 23:59:00 KST = 2026-06-26T14:59:00Z
+		MutableClock clock = new MutableClock(Instant.parse("2026-06-26T14:59:00Z"));
+		CountingProvider provider = new CountingProvider();
+		provider.providerReceivedAt = clock.instant.toString();
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			InMemoryRealtimeMappingPort.seededFixture(),
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			new SimpleMeterRegistry(),
+			2
+		);
+
+		// 2회 호출해 일일 trainPositions 예산(2)에 도달시킨다.
+		assertThat(service.trainPositions(line4Query()).status()).isEqualTo(RealtimeStatus.FRESH);
+		clock.instant = clock.instant.plusSeconds(25);
+		provider.providerReceivedAt = clock.instant.toString();
+		assertThat(service.trainPositions(line4Query()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(provider.trainPositionCalls).hasValue(2);
+
+		// 예산 도달 후 trainPositions는 원천 호출 없이 PROVIDER_QUOTA_EXCEEDED로 차단된다.
+		clock.instant = clock.instant.plusSeconds(25);
+		provider.providerReceivedAt = clock.instant.toString();
+		RealtimeTrainPositionResult blockedPosition = service.trainPositions(line4Query());
+		assertThat(blockedPosition.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(blockedPosition.fallbackCode()).isEqualTo("PROVIDER_QUOTA_EXCEEDED");
+		assertThat(provider.trainPositionCalls).hasValue(2);
+
+		// 같은 시점에도 arrivals는 보존된 잔여 쿼터로 정상 조회된다.
+		RealtimeArrivalResult arrival = service.arrivals(sangnoksuQuery());
+		assertThat(arrival.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(provider.arrivalCalls).hasValue(1);
+
+		// KST 자정(2026-06-27 00:00:05 KST = 2026-06-26T15:00:05Z) 경과 후 일일 카운터가 리셋되어 trainPositions가 복구된다.
+		clock.instant = Instant.parse("2026-06-26T15:00:05Z");
+		provider.providerReceivedAt = clock.instant.toString();
+		assertThat(service.trainPositions(line4Query()).status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(provider.trainPositionCalls).hasValue(3);
+	}
+
 	private static final class MutableClock extends Clock {
 		private Instant instant;
 
