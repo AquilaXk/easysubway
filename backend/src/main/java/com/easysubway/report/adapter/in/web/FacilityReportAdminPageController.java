@@ -38,6 +38,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -319,6 +321,8 @@ class FacilityReportAdminPageController {
 				);
 				return ResponseEntity.ok()
 					.cacheControl(CacheControl.noStore().cachePrivate())
+					.header("X-Content-Type-Options", "nosniff")
+					.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().build().toString())
 					.contentType(MediaType.parseMediaType(photo.contentType()))
 					.body(photo.bytes());
 			})

@@ -338,12 +338,16 @@ class FacilityReportAdminPageControllerTest {
 				.with(httpBasic("admin-test", "admin-test-password")))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", "no-store, private"))
+			.andExpect(header().string("X-Content-Type-Options", "nosniff"))
+			.andExpect(header().string("Content-Disposition", "inline"))
 			.andExpect(header().string("Content-Type", "image/png"));
 
 		mockMvc.perform(get("/admin/reports/{reportId}/photo/original", reportId)
 				.with(httpBasic("admin-test", "admin-test-password")))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", "no-store, private"))
+			.andExpect(header().string("X-Content-Type-Options", "nosniff"))
+			.andExpect(header().string("Content-Disposition", "inline"))
 			.andExpect(header().string("Content-Type", "image/png"));
 
 		assertThat(auditEventRepository.findRecent(AdminAuditEventType.PRIVACY_READ, 2))
