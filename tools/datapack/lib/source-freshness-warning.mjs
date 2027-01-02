@@ -171,6 +171,30 @@ export function formatSourceFreshnessPrometheusMetrics(evidence) {
     }
     lines.push(`easysubway_source_soft_ttl_count{stage="${escapePrometheusLabelValue(stage)}"} ${count}`);
   }
+  const totalSources = evidence.softTtlSummary.fresh
+    + evidence.softTtlSummary.softExpired
+    + evidence.softTtlSummary.hardExpired;
+  if (totalSources > 0) {
+    lines.push(
+      "# HELP easysubway_source_soft_ttl_ratio Share of source heads in each 3-stage Soft TTL state (0 to 1).",
+      "# TYPE easysubway_source_soft_ttl_ratio gauge",
+    );
+    for (const [stage, count] of stageCounts) {
+      const ratio = Math.round((count / totalSources) * 1_000_000) / 1_000_000;
+      lines.push(`easysubway_source_soft_ttl_ratio{stage="${escapePrometheusLabelValue(stage)}"} ${ratio}`);
+    }
+  }
+  lines.push(
+    "# HELP easysubway_source_layer_soft_stale_active Whether a source volatility layer has entered SOFT_EXPIRED or HARD_EXPIRED (1=active, 0=fresh).",
+    "# TYPE easysubway_source_layer_soft_stale_active gauge",
+  );
+  for (const [layerId, summary] of Object.entries(evidence.layers)) {
+    if (!summary || typeof summary.softTtlStage !== "string") continue;
+    const active = summary.softTtlStage === SOFT_TTL_STAGES.FRESH ? 0 : 1;
+    lines.push(
+      `easysubway_source_layer_soft_stale_active{layer="${escapePrometheusLabelValue(layerId)}"} ${active}`,
+    );
+  }
   return `${lines.join("\n")}\n`;
 }
 
