@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,6 +17,7 @@ import { codepointCompare } from '../lib/codepoint-compare.mjs';
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const POLICY_PATH = 'backend/quality/jacoco-coverage-policy.json';
 const BASELINE_PATH = 'backend/quality/jacoco-coverage-baseline.json';
+const GATE_SCRIPT_PATH = 'tools/ci/backend-coverage-gate.mjs';
 const REPORT_PATH = 'backend/build/reports/jacoco/test/jacocoTestReport.xml';
 const SOURCE_PREFIX = 'backend/src/main/java/com/easysubway/';
 const TEST_SOURCE_PREFIX = 'backend/src/test/java/';
@@ -93,6 +95,31 @@ export function isBackendTestSource(relPath) {
   return normalized.startsWith(TEST_SOURCE_PREFIX) && normalized.endsWith('.java');
 }
 
+export function checkBackendCoverageBaselineSync({ repositoryRoot = REPOSITORY_ROOT } = {}) {
+  const root = path.resolve(repositoryRoot);
+  const baselinePath = path.join(root, BASELINE_PATH);
+  const gatePath = path.join(root, GATE_SCRIPT_PATH);
+  if (!existsSync(baselinePath) || !existsSync(gatePath)) {
+    return {
+      ok: false,
+      detail: `backend coverage baseline or gate script is missing (${BASELINE_PATH}, ${GATE_SCRIPT_PATH})`,
+    };
+  }
+  const actualSha = createHash('sha256').update(readFileSync(baselinePath)).digest('hex');
+  const gateSource = readFileSync(gatePath, 'utf8');
+  const match = /^const BASELINE_SHA256 = '([a-f0-9]{64})';$/mu.exec(gateSource);
+  if (!match) {
+    return { ok: false, detail: `${GATE_SCRIPT_PATH} is missing pinned BASELINE_SHA256 constant` };
+  }
+  if (match[1] !== actualSha) {
+    return {
+      ok: false,
+      detail: `${GATE_SCRIPT_PATH} BASELINE_SHA256 (${match[1]}) does not match ${BASELINE_PATH} (${actualSha})`,
+    };
+  }
+  return { ok: true, summary: `baseline SHA-256 synced (${actualSha.slice(0, 12)})` };
+}
+
 export function checkBackendCriticalCoverageLocal({
   repositoryRoot = REPOSITORY_ROOT,
   changedFiles = null,
@@ -120,6 +147,8 @@ export function checkBackendCriticalCoverageLocal({
   if (critical.length === 0 && changedTests.length === 0) {
     return { ok: true, summary: 'no changed critical backend Java sources' };
   }
+  const baselineByPath = new Map(baseline.sources.map((source) => [source.path, source]));
+  const unregisteredCritical = critical.filter((file) => !baselineByPath.has(file));
   const reportPath = path.join(root, REPORT_PATH);
   if (!existsSync(reportPath) || !statSync(reportPath).isFile()) {
     const changedLabel = critical.length > 0
@@ -129,6 +158,9 @@ export function checkBackendCriticalCoverageLocal({
       ok: false,
       detail: [
         changedLabel,
+        ...(unregisteredCritical.length > 0
+          ? [`unregistered critical source(s) absent from ${BASELINE_PATH}: ${unregisteredCritical.join(', ')}`]
+          : []),
         `local JaCoCo report is missing (${REPORT_PATH}).`,
         REMEDIATION,
       ].join('\n'),
@@ -163,7 +195,6 @@ export function checkBackendCriticalCoverageLocal({
     report.sources.map((source) => [`${source.packageName}/${source.sourceFileName}`, source]),
   );
   const regressions = [];
-  const baselineByPath = new Map(baseline.sources.map((source) => [source.path, source]));
   const targets = changedTests.length > 0
     ? baseline.sources.filter(({ reportPresence }) => reportPresence === 'PRESENT').map(({ path: sourcePath }) => sourcePath)
     : critical;

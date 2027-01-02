@@ -6,6 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  checkBackendCoverageBaselineSync,
   checkBackendCriticalCoverageLocal,
   isBackendTestSource,
   isCriticalBackendSource,
@@ -272,6 +273,31 @@ test('backend test changes validate every reviewed baseline source against local
     assert.equal(missing.ok, false);
     assert.match(missing.detail, /changed backend test source\(s\): backend\/src\/test\/java/);
     assert.match(missing.detail, /local JaCoCo report is missing/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('local guard flags unregistered critical sources and baseline SHA-256 drift fail-closed', () => {
+  const dir = createFixture();
+  try {
+    rmSync(path.join(dir, REPORT_PATH));
+    const newSource = 'backend/src/main/java/com/easysubway/journey/bundle/NewUnregisteredSource.java';
+    const unregistered = checkBackendCriticalCoverageLocal({ repositoryRoot: dir, changedFiles: [newSource] });
+    assert.equal(unregistered.ok, false);
+    assert.match(unregistered.detail, /unregistered critical source\(s\) absent from backend\/quality\/jacoco-coverage-baseline\.json/);
+    assert.match(unregistered.detail, /NewUnregisteredSource\.java/);
+
+    assert.equal(checkBackendCoverageBaselineSync({ repositoryRoot }).ok, true);
+
+    mkdirSync(path.join(dir, 'tools/ci'), { recursive: true });
+    writeFileSync(
+      path.join(dir, 'tools/ci/backend-coverage-gate.mjs'),
+      `const BASELINE_SHA256 = '${'0'.repeat(64)}';\n`,
+    );
+    const drifted = checkBackendCoverageBaselineSync({ repositoryRoot: dir });
+    assert.equal(drifted.ok, false);
+    assert.match(drifted.detail, /BASELINE_SHA256 .* does not match/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -110,6 +110,11 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
+        args: ["tools/ci/openapi-compat-local-guard.mjs", "--base", "origin/main"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
         args: [
           "--test",
           "tools/ci/mobile-gradle-ci.test.mjs",
@@ -194,6 +199,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["platform-observability-contracts", true],
     ["backend-ci-gradle-contracts", true],
     ["backend-critical-coverage", true],
+    ["openapi-compat", true],
     ["mobile-ci-gradle-contracts", true],
     ["workflow-security-contracts", true],
     ["release-governance-contracts", true],
@@ -223,6 +229,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS platform-observability-contracts$/m);
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
   assert.match(text, /^PASS backend-critical-coverage$/m);
+  assert.match(text, /^PASS openapi-compat$/m);
   assert.match(text, /^PASS workflow-security-contracts$/m);
   assert.match(text, /^PASS release-governance-contracts$/m);
   assert.match(text, /^PASS documentation-fragment-sync$/m);
@@ -231,7 +238,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-flutter-analyze$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/23 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/24 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -266,7 +273,7 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/23 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/24 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -302,6 +309,7 @@ test("precheck succeeds only when all checks pass", () => {
     "platform-observability-contracts",
     "backend-ci-gradle-contracts",
     "backend-critical-coverage",
+    "openapi-compat",
     "mobile-ci-gradle-contracts",
     "workflow-security-contracts",
     "release-governance-contracts",
@@ -318,7 +326,7 @@ test("precheck succeeds only when all checks pass", () => {
     "mobile-flutter-analyze",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 23 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 24 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -358,7 +366,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 5\/23 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
+    /^FAILED 5\/24 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
   );
 });
 
@@ -1016,6 +1024,12 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
   assert.ok(
     backendTestScoped.some((c) => c.name === "backend-critical-coverage"),
     "backend-critical-coverage must run when backend Java tests change",
+  );
+
+  const openApiScoped = filterChecksForChangedFiles(checks, ["contracts/api/journey-v3.openapi.yaml"]);
+  assert.ok(
+    openApiScoped.some((c) => c.name === "openapi-compat"),
+    "openapi-compat must run when contracts/api/*.openapi.yaml changes",
   );
 
   const bundleContractScoped = filterChecksForChangedFiles(checks, [

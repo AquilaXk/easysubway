@@ -44,6 +44,7 @@ function setupTempRepoWithRemote() {
     "tools/ci/check-documentation-fragment-sync.mjs",
     "tools/ci/backend-coverage-gate.mjs",
     "tools/ci/backend-coverage-local-guard.mjs",
+    "tools/ci/openapi-compat-local-guard.mjs",
     "tools/lib/codepoint-compare.mjs",
     "tools/lib/git-blob-hash.mjs",
     "backend/quality/jacoco-coverage-policy.json",
@@ -230,6 +231,61 @@ test("runPrePushChecks requires local critical backend coverage evidence for pus
     const failure = result.failures.find((item) => item.name === "backend-critical-coverage");
     assert.ok(failure);
     assert.match(failure.detail, /local JaCoCo report is missing/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("runPrePushChecks blocks breaking OpenAPI additions on closed response schemas before push", async () => {
+  const { base, workDir, git } = setupTempRepoWithRemote();
+  try {
+    mkdirSync(path.join(workDir, "contracts/api"), { recursive: true });
+    const specPath = path.join(workDir, "contracts/api/journey-v3.openapi.yaml");
+    const baseSpec = [
+      "openapi: 3.0.3",
+      "info:",
+      "  title: Fixture",
+      "  version: 1.0.0",
+      "paths:",
+      "  /api/v3/journeys/profile:",
+      "    post:",
+      "      responses:",
+      '        "200":',
+      "          content:",
+      "            application/json:",
+      "              schema:",
+      '                $ref: "#/components/schemas/Summary"',
+      "components:",
+      "  schemas:",
+      "    Summary:",
+      "      type: object",
+      "      additionalProperties: false",
+      "      required: [kind]",
+      "      properties:",
+      "        kind:",
+      "          type: string",
+      "",
+    ].join("\n");
+    writeFileSync(specPath, baseSpec);
+    git(workDir, ["add", "contracts/api/journey-v3.openapi.yaml"]);
+    git(workDir, ["commit", "-m", "chore: add base openapi"]);
+    git(workDir, ["push", "origin", "HEAD:main"]);
+    const remoteSha = git(workDir, ["rev-parse", "HEAD"]).trim();
+
+    writeFileSync(specPath, `${baseSpec}        warningTier:\n          type: string\n`);
+    git(workDir, ["add", "contracts/api/journey-v3.openapi.yaml"]);
+    git(workDir, ["commit", "-m", "feat: add optional field to closed response"]);
+    const localSha = git(workDir, ["rev-parse", "HEAD"]).trim();
+
+    const result = await runPrePushChecks({
+      repoRoot: workDir,
+      refs: [{ localRef: "refs/heads/main", localSha, remoteRef: "refs/heads/main", remoteSha }],
+    });
+    assert.equal(result.ok, false);
+    const failure = result.failures.find((item) => item.name === "openapi-compat");
+    assert.ok(failure);
+    assert.match(failure.detail, /response-optional-property-added/);
+    assert.match(failure.detail, /Summary\.warningTier/);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
