@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createSign, generateKeyPairSync } from "node:crypto";
+import { createHmac, createSign, generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,6 +11,10 @@ import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 
 import { canonicalJson, withoutSignature } from "./lib/manifest-validation.mjs";
+import { verifyReferencedPacks } from "./lib/object-storage-publish.mjs";
+import { canonicalQueryString, parseListObjectsV2Xml } from "./publish-object-storage.mjs";
+import { resolveRollbackStorage } from "./rollback-manifest.mjs";
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -518,4 +522,558 @@ function sign(value) {
 function bytes(value) {
   return Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
 }
+
+// ─── S3 SigV4 / Home MinIO ListObjectsV2 · 페이지네이션 · 오류 · 안전장치 · 런북 계약 테스트 ───
+
+const S3_TEST_BUCKET = "easysubway-datapacks";
+const S3_TEST_REGION = "us-east-1";
+const S3_TEST_ACCESS_KEY = "test-home-minio-access";
+const S3_TEST_SECRET_KEY = "test-home-minio-secret";
+
+function verifySigV4Authorization(req, bodyBuffer, url) {
+  const auth = req.headers.authorization;
+  if (typeof auth !== "string" || !auth.startsWith("AWS4-HMAC-SHA256 ")) {
+    return { ok: false, reason: "missing AWS4-HMAC-SHA256 Authorization header" };
+  }
+  const match = /^AWS4-HMAC-SHA256 Credential=([^/]+)\/(\d{8})\/([^/]+)\/s3\/aws4_request, SignedHeaders=([^,]+), Signature=([a-f0-9]{64})$/u.exec(auth);
+  if (!match) return { ok: false, reason: "malformed Authorization header" };
+  const [, accessKey, dateStamp, region, signedHeaderList, providedSignature] = match;
+  if (accessKey !== S3_TEST_ACCESS_KEY || region !== S3_TEST_REGION) {
+    return { ok: false, reason: "credential or region mismatch" };
+  }
+  const amzDate = req.headers["x-amz-date"];
+  const payloadHash = req.headers["x-amz-content-sha256"];
+  if (!amzDate || !payloadHash) return { ok: false, reason: "missing x-amz-date or x-amz-content-sha256" };
+  const expectedPayloadHash = req.method === "HEAD" ? sha256(Buffer.alloc(0)) : sha256(bodyBuffer);
+  if (payloadHash !== expectedPayloadHash) return { ok: false, reason: "payload hash mismatch" };
+
+  const headerNames = signedHeaderList.split(";");
+  const canonicalHeaders = `${headerNames.map((name) => `${name}:${String(req.headers[name] ?? "").trim().replace(/\s+/g, " ")}`).join("\n")}\n`;
+  const canonicalQuery = canonicalQueryString(url.searchParams);
+  const canonicalReq = [
+    req.method,
+    url.pathname,
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaderList,
+    payloadHash,
+  ].join("\n");
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    scope,
+    sha256(Buffer.from(canonicalReq)),
+  ].join("\n");
+  const hmac = (key, value) => createHmac("sha256", key).update(value).digest();
+  const signingKey = hmac(hmac(hmac(hmac(`AWS4${S3_TEST_SECRET_KEY}`, dateStamp), region), "s3"), "aws4_request");
+  const expectedSignature = hmac(signingKey, stringToSign).toString("hex");
+  if (providedSignature !== expectedSignature) {
+    return { ok: false, reason: `signature mismatch (canonicalQuery=${canonicalQuery})` };
+  }
+  return { ok: true };
+}
+
+function escapeXml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\"", "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+function buildListObjectsV2Xml({ keys, isTruncated, nextContinuationToken, bucket = S3_TEST_BUCKET, prefix = "catalog/releases/" }) {
+  const contents = keys.map((key) => `<Contents><Key>${escapeXml(key)}</Key><ETag>&quot;${sha256(Buffer.from(key)).slice(0, 16)}&quot;</ETag><Size>128</Size></Contents>`).join("");
+  const nextTag = nextContinuationToken !== undefined
+    ? `<NextContinuationToken>${escapeXml(nextContinuationToken)}</NextContinuationToken>`
+    : "";
+  return `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>${escapeXml(bucket)}</Name><Prefix>${escapeXml(prefix)}</Prefix><KeyCount>${keys.length}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>${isTruncated ? "true" : "false"}</IsTruncated>${nextTag}${contents}</ListBucketResult>`;
+}
+
+async function startS3SigV4Storage(seed, { pageSize = 1000 } = {}) {
+  const objects = new Map(seed);
+  const log = [];
+  const state = {
+    objects,
+    log,
+    pageSize,
+    listHandler: null,
+    currentIfMatch: null,
+    verifiedSigV4Requests: 0,
+    putMetaSha256: new Map(),
+  };
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      const bodyBuffer = Buffer.concat(chunks);
+      const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+      const sig = verifySigV4Authorization(req, bodyBuffer, url);
+      if (!sig.ok) {
+        res.statusCode = 403;
+        res.setHeader("content-type", "application/xml");
+        res.end(`<Error><Code>SignatureDoesNotMatch</Code><Message>${escapeXml(sig.reason)}</Message></Error>`);
+        return;
+      }
+      state.verifiedSigV4Requests += 1;
+
+      const bucketPrefix = `/${S3_TEST_BUCKET}`;
+      if (req.method === "GET" && (url.pathname === bucketPrefix || url.pathname === `${bucketPrefix}/`) && url.searchParams.get("list-type") === "2") {
+        log.push(`LIST ${url.search}`);
+        if (state.listHandler) {
+          state.listHandler(url, res, state);
+          return;
+        }
+        const prefix = url.searchParams.get("prefix") ?? "";
+        const token = url.searchParams.get("continuation-token") ?? "";
+        const matching = [...objects.keys()].filter((name) => name.startsWith(prefix)).sort(codepointCompare);
+        let startIndex = 0;
+        if (token) {
+          const parsed = /^tok\/page=(\d+)\+sig=ok$/u.exec(token);
+          if (!parsed) {
+            res.statusCode = 400;
+            res.setHeader("content-type", "application/xml");
+            res.end("<Error><Code>InvalidArgument</Code><Message>bad continuation token</Message></Error>");
+            return;
+          }
+          startIndex = Number(parsed[1]);
+        }
+        const slice = matching.slice(startIndex, startIndex + state.pageSize);
+        const nextIndex = startIndex + slice.length;
+        const isTruncated = nextIndex < matching.length;
+        const nextToken = isTruncated ? `tok/page=${nextIndex}+sig=ok` : undefined;
+        res.statusCode = 200;
+        res.setHeader("content-type", "application/xml");
+        res.end(buildListObjectsV2Xml({ keys: slice, isTruncated, nextContinuationToken: nextToken, prefix }));
+        return;
+      }
+
+      if (!url.pathname.startsWith(`${bucketPrefix}/`)) {
+        res.statusCode = 404;
+        res.setHeader("content-type", "application/xml");
+        res.end("<Error><Code>NoSuchBucket</Code></Error>");
+        return;
+      }
+      const key = decodeURIComponent(url.pathname.slice(bucketPrefix.length + 1));
+      log.push(`${req.method} ${key}`);
+
+      if (req.method === "PUT") {
+        const current = objects.get(key);
+        const expectedEtag = current ? `"${sha256(current.body)}"` : null;
+        const condition = req.headers["if-match"] ?? req.headers["if-none-match"];
+        if (key === "catalog/current.json") state.currentIfMatch = condition?.replaceAll('"', "") ?? null;
+        if (req.headers["if-none-match"] === "*" && current) {
+          res.statusCode = 412;
+          res.end();
+          return;
+        }
+        if (req.headers["if-match"] && req.headers["if-match"] !== expectedEtag) {
+          res.statusCode = 412;
+          res.end();
+          return;
+        }
+        state.putMetaSha256.set(key, req.headers["x-amz-meta-sha256"] ?? null);
+        objects.set(key, { body: bodyBuffer });
+        res.statusCode = 200;
+        res.end();
+        return;
+      }
+
+      const found = objects.get(key);
+      if (!found) {
+        res.statusCode = 404;
+        res.setHeader("content-type", "application/xml");
+        res.end("<Error><Code>NoSuchKey</Code></Error>");
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader("etag", `"${sha256(found.body)}"`);
+      res.end(found.body);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  Object.assign(state, {
+    server,
+    endpoint: `http://127.0.0.1:${server.address().port}`,
+    env: {
+      EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: `http://127.0.0.1:${server.address().port}`,
+      EASYSUBWAY_DATAPACK_BUCKET: S3_TEST_BUCKET,
+      EASYSUBWAY_OBJECT_STORAGE_REGION: S3_TEST_REGION,
+      EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: S3_TEST_ACCESS_KEY,
+      EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: S3_TEST_SECRET_KEY,
+    },
+  });
+  return state;
+}
+
+async function withS3Fixture(callback, { pageSize = 2, channel = "staging", extraSequences = [] } = {}) {
+  const directory = await mkdtemp(path.join(tmpdir(), "rollback-s3-sigv4-test-"));
+  const { pack, packBytes } = await createPack(directory);
+  const makeManifest = (seq) => {
+    const m = manifest(seq, pack);
+    m.channel = channel;
+    resignManifest(m);
+    return m;
+  };
+  const current = makeManifest(115);
+  const knownGood = makeManifest(114);
+  const currentBytes = bytes(current);
+  const seed = [
+    ["catalog/current.json", { body: currentBytes }],
+    ["catalog/releases/114.json", { body: bytes(knownGood) }],
+    ["catalog/releases/115.json", { body: currentBytes }],
+    ...extraSequences.map((seq) => [`catalog/releases/${seq}.json`, { body: bytes(makeManifest(seq)) }]),
+    ["catalog/capital-v1.sqlite.gz", { body: packBytes }],
+  ];
+  const storage = await startS3SigV4Storage(seed, { pageSize });
+  await writeFile(path.join(directory, "approval.json"), `${JSON.stringify({
+    schemaVersion: 1,
+    artifactKind: "datapack-rollback-approval",
+    rollbackApprovalEventId: "release-channel-event-s3-1",
+    targetChannel: channel,
+    failedManifestSha256: sha256(currentBytes),
+    knownGoodManifestSha256: sha256(bytes(knownGood)),
+    approvedBy: "release-approver",
+    approvedByRole: "admin.datapack.rollback",
+    approvedAt: "2026-07-15T00:30:00.000Z",
+    reasonCode: "ADMIN_APPROVED_ROLLBACK",
+  })}\n`);
+  try {
+    await callback({ directory, storage, current, knownGood, currentBytes, packBytes });
+  } finally {
+    await new Promise((resolve) => storage.server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function runS3Rollback(directory, s3Env, { channel = "staging", extraArgs = [] } = {}) {
+  const publishedAt = new Date();
+  const expiresAt = new Date(publishedAt.getTime() + 86_400_000);
+  return execFileAsync("node", [
+    path.join(repoRoot, "tools/datapack/rollback-manifest.mjs"),
+    "--target-sequence", "114",
+    "--failed-sequence", "115",
+    "--channel", channel,
+    "--approval", path.join(directory, "approval.json"),
+    "--published-at", publishedAt.toISOString(),
+    "--expires-at", expiresAt.toISOString(),
+    "--manifest-output", path.join(directory, "rollback-manifest.json"),
+    "--evidence-output", path.join(directory, "rollback-evidence.json"),
+    ...extraArgs,
+  ], {
+    env: {
+      PATH: process.env.PATH,
+      ...s3Env,
+      EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: publicKeyPem,
+      EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM: privateKeyPem,
+    },
+  });
+}
+
+test("S3 SigV4 ListObjectsV2 다중 페이지네이션으로 최대 시퀀스를 계산하고 ETag CAS로 단조 구제를 게시한다", async () => {
+  await withS3Fixture(async ({ directory, storage, knownGood }) => {
+    const result = await runS3Rollback(directory, storage.env, {
+      extraArgs: ["--storage-mode", "s3-sigv4", "--execute"],
+    });
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.rescue.releaseSequence, 121);
+    assert.equal(report.knownGood.releaseSequence, knownGood.releaseSequence);
+    assert.equal(report.manifestLastStatus, "PASS");
+    assert.equal(report.dryRun, false);
+
+    const listCalls = storage.log.filter((entry) => entry.startsWith("LIST "));
+    assert.equal(listCalls.length, 3, "5개 release 객체가 pageSize=2로 3페이지 페이지네이션되어야 한다");
+    assert.ok(listCalls[1].includes("continuation-token=tok%2Fpage%3D2%2Bsig%3Dok"));
+    assert.ok(listCalls[2].includes("continuation-token=tok%2Fpage%3D4%2Bsig%3Dok"));
+
+    const rescueKey = "catalog/releases/121.json";
+    assert.ok(storage.verifiedSigV4Requests >= 8);
+    assert.equal(storage.putMetaSha256.get(rescueKey), report.rescue.manifestSha256);
+    assert.equal(storage.putMetaSha256.get("catalog/current.json"), report.rescue.manifestSha256);
+    assert.deepEqual(storage.objects.get("catalog/current.json").body, storage.objects.get(rescueKey).body);
+    assert.ok(storage.log.indexOf(`PUT ${rescueKey}`) < storage.log.indexOf("PUT catalog/current.json"));
+    const rescue = JSON.parse(storage.objects.get(rescueKey).body.toString("utf8"));
+    assert.equal(rescue.rollbackProvenance.kind, "MONOTONIC_RESCUE");
+  }, { pageSize: 2, extraSequences: [116, 118, 120] });
+});
+
+test("S3 SigV4 dry-run은 ListObjectsV2·팩 검증을 모두 수행하되 스토리지에 아무것도 쓰지 않는다", async () => {
+  await withS3Fixture(async ({ directory, storage, currentBytes }) => {
+    const report = JSON.parse((await runS3Rollback(directory, storage.env, {
+      channel: "production",
+      extraArgs: ["--storage-mode", "s3-sigv4", "--dry-run"],
+    })).stdout);
+    assert.equal(report.dryRun, true);
+    assert.equal(report.manifestLastStatus, "NOT_EXECUTED");
+    assert.equal(report.executionEnvironment, "DRY_RUN");
+    assert.equal(report.rescue.releaseSequence, 121);
+    assert.equal(storage.log.some((entry) => entry.startsWith("PUT ")), false);
+    assert.deepEqual(storage.objects.get("catalog/current.json").body, currentBytes);
+  }, { pageSize: 1, channel: "production", extraSequences: [120] });
+});
+
+test("production 채널은 --dry-run 또는 --execute 명시 없이 실행하면 fail-closed로 거부한다", async () => {
+  await withS3Fixture(async ({ directory, storage, currentBytes }) => {
+    await assert.rejects(
+      runS3Rollback(directory, storage.env, { channel: "production", extraArgs: ["--storage-mode", "s3-sigv4"] }),
+      /production rollback requires explicit --dry-run or --execute/u,
+    );
+    assert.equal(storage.log.length, 0);
+    assert.deepEqual(storage.objects.get("catalog/current.json").body, currentBytes);
+
+    await assert.rejects(
+      runS3Rollback(directory, storage.env, {
+        channel: "production",
+        extraArgs: ["--storage-mode", "s3-sigv4", "--dry-run", "--execute"],
+      }),
+      /--dry-run and --execute are mutually exclusive/u,
+    );
+
+    const executed = JSON.parse((await runS3Rollback(directory, storage.env, {
+      channel: "production",
+      extraArgs: ["--storage-mode", "s3-sigv4", "--execute"],
+    })).stdout);
+    assert.equal(executed.manifestLastStatus, "PASS");
+    assert.equal(executed.rescue.releaseSequence, 116);
+  }, { channel: "production" });
+});
+
+test("S3 SigV4 ListObjectsV2 오류 응답·잘못된 XML·중복 토큰·누락 토큰을 current PUT 전에 fail-closed 차단한다", async (t) => {
+  const cases = [
+    ["HTTP 403 AccessDenied", (url, res) => {
+      res.statusCode = 403;
+      res.setHeader("content-type", "application/xml");
+      res.end("<Error><Code>AccessDenied</Code><Message>denied</Message></Error>");
+    }, /HTTP 403 \(AccessDenied\)/u],
+    ["HTTP 500 InternalError", (url, res) => {
+      res.statusCode = 500;
+      res.setHeader("content-type", "application/xml");
+      res.end("<Error><Code>InternalError</Code></Error>");
+    }, /HTTP 500 \(InternalError\)/u],
+    ["truncated XML without closing ListBucketResult", (url, res) => {
+      res.statusCode = 200;
+      res.setHeader("content-type", "application/xml");
+      res.end("<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>catalog/releases/114.json</Key></Contents>");
+    }, /complete ListBucketResult XML element/u],
+    ["IsTruncated=true without NextContinuationToken", (url, res) => {
+      res.statusCode = 200;
+      res.setHeader("content-type", "application/xml");
+      res.end(buildListObjectsV2Xml({ keys: ["catalog/releases/114.json"], isTruncated: true }));
+    }, /NextContinuationToken is missing/u],
+    ["looping duplicate NextContinuationToken", (url, res) => {
+      res.statusCode = 200;
+      res.setHeader("content-type", "application/xml");
+      res.end(buildListObjectsV2Xml({
+        keys: ["catalog/releases/114.json"],
+        isTruncated: true,
+        nextContinuationToken: "stuck-token",
+      }));
+    }, /pagination did not advance/u],
+  ];
+
+  for (const [name, handler, expected] of cases) {
+    await t.test(name, async () => {
+      await withS3Fixture(async ({ directory, storage, currentBytes }) => {
+        storage.listHandler = handler;
+        await assert.rejects(
+          runS3Rollback(directory, storage.env, { extraArgs: ["--storage-mode", "s3-sigv4", "--execute"] }),
+          expected,
+        );
+        assert.equal(storage.log.some((entry) => entry.startsWith("PUT ")), false);
+        assert.deepEqual(storage.objects.get("catalog/current.json").body, currentBytes);
+      });
+    });
+  }
+});
+
+test("parseListObjectsV2Xml는 XML 엔티티·URL 인코딩을 해석하고 XXE·상한 초과·오류 형식을 거부한다", () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <IsTruncated>true</IsTruncated>
+  <NextContinuationToken>tok&amp;1&lt;next&gt;</NextContinuationToken>
+  <Contents><Key>catalog/releases/114.json</Key><ETag>&quot;abc&quot;</ETag><Size>42</Size></Contents>
+</ListBucketResult>`;
+  const parsed = parseListObjectsV2Xml(Buffer.from(xml));
+  assert.equal(parsed.isTruncated, true);
+  assert.equal(parsed.nextContinuationToken, "tok&1<next>");
+  assert.deepEqual(parsed.objects, [{ key: "catalog/releases/114.json", etag: '"abc"', sizeBytes: 42 }]);
+
+  const urlEncoded = `<ListBucketResult><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><Contents><Key>catalog%2Freleases%2F115.json</Key></Contents></ListBucketResult>`;
+  assert.equal(parseListObjectsV2Xml(Buffer.from(urlEncoded)).objects[0].key, "catalog/releases/115.json");
+
+  assert.throws(
+    () => parseListObjectsV2Xml(Buffer.from("<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>")),
+    /DOCTYPE or ENTITY/u,
+  );
+  assert.throws(
+    () => parseListObjectsV2Xml(Buffer.from("<ListBucketResult><EncodingType>base64</EncodingType><IsTruncated>false</IsTruncated></ListBucketResult>")),
+    /unsupported S3 ListObjectsV2 EncodingType/u,
+  );
+  assert.throws(
+    () => parseListObjectsV2Xml(Buffer.from("<ListBucketResult><Contents><Key>catalog/releases/1.json</Key></Contents></ListBucketResult>")),
+    /IsTruncated is missing/u,
+  );
+  assert.throws(
+    () => parseListObjectsV2Xml(Buffer.from(xml), { maxBytes: 32 }),
+    /exceeds maximum size/u,
+  );
+  assert.throws(
+    () => parseListObjectsV2Xml(Buffer.from(xml), { maxEntries: 0 }),
+    /exceeds maximum entries/u,
+  );
+});
+
+test("resolveRollbackStorage는 home-minio·s3-sigv4·oci-par 경계를 fail-closed로 구분한다", () => {
+  const tailnetEnv = {
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "http://aquila-home.tail1234.ts.net:19000",
+    EASYSUBWAY_DATAPACK_BUCKET: "easysubway-datapacks",
+    EASYSUBWAY_OBJECT_STORAGE_REGION: "us-east-1",
+    EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: "ak",
+    EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: "sk",
+  };
+  const homeAdapter = resolveRollbackStorage(new Map([["storage-mode", "home-minio"]]), tailnetEnv);
+  assert.equal(homeAdapter.mode, "home-minio");
+  assert.equal(homeAdapter.targetUrl.origin, "http://aquila-home.tail1234.ts.net:19000");
+
+  // --base-url이 S3 endpoint와 다른 OCI PAR URL이면 환경 변수에 S3 설정이 있어도 기존 OCI PAR 경로를 유지한다.
+  const parAdapter = resolveRollbackStorage(
+    new Map([["base-url", "https://objectstorage.ap-seoul-1.oraclecloud.com/p/redacted/n/ns/b/bucket/o"]]),
+    tailnetEnv,
+  );
+  assert.equal(parAdapter.mode, "oci-par");
+
+  // home-minio 모드에서 비허용 공개 HTTP endpoint 또는 다른 버킷은 거부한다.
+  assert.throws(
+    () => resolveRollbackStorage(new Map([["storage-mode", "home-minio"]]), {
+      ...tailnetEnv,
+      EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: "https://s3.example.com",
+    }),
+    /valid home MinIO relay/u,
+  );
+  assert.throws(
+    () => resolveRollbackStorage(new Map([["storage-mode", "home-minio"], ["base-url", "http://127.0.0.1:9999"]]), tailnetEnv),
+    /origin does not match/u,
+  );
+  assert.throws(
+    () => resolveRollbackStorage(new Map(), {}),
+    /missing storage target/u,
+  );
+});
+
+test("기존 OCI PAR 다중 페이지(nextStartWith) 목록 조회 회귀를 유지한다", async () => {
+  await withFixture(async ({ directory, storage }) => {
+    storage.objects.set("catalog/releases/118.json", { body: bytes(manifest(118, storage.pack)) });
+    storage.objects.set("catalog/releases/120.json", { body: bytes(manifest(120, storage.pack)) });
+    const paginatedServer = createServer((req, res) => {
+      const url = new URL(req.url, "http://fixture.local");
+      const key = decodeURIComponent(url.pathname.replace(/^\//, ""));
+      if (req.method === "GET" && key === "") {
+        const start = url.searchParams.get("start");
+        res.setHeader("content-type", "application/json");
+        if (!start) {
+          res.end(JSON.stringify({
+            objects: [{ name: "catalog/releases/114.json" }, { name: "catalog/releases/115.json" }],
+            nextStartWith: "page-2",
+          }));
+        } else if (start === "page-2") {
+          res.end(JSON.stringify({
+            objects: [{ name: "catalog/releases/118.json" }, { name: "catalog/releases/120.json" }],
+          }));
+        } else {
+          res.statusCode = 400;
+          res.end("unexpected start");
+        }
+        return;
+      }
+      const found = storage.objects.get(key);
+      if (!found) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader("etag", `"${sha256(found.body)}"`);
+      res.end(found.body);
+    });
+    await new Promise((resolve) => paginatedServer.listen(0, "127.0.0.1", resolve));
+    try {
+      const report = JSON.parse((await runRollback(
+        directory,
+        `http://127.0.0.1:${paginatedServer.address().port}`,
+        ["--storage-mode", "oci-par", "--dry-run"],
+      )).stdout);
+      assert.equal(report.rescue.releaseSequence, 121);
+      assert.equal(report.dryRun, true);
+      assert.equal(report.manifestLastStatus, "NOT_EXECUTED");
+    } finally {
+      await new Promise((resolve) => paginatedServer.close(resolve));
+    }
+  });
+});
+
+test("서버 경로 번들 동시 롤백 런북은 필수 포인터·검증 명령·중단 기준·금지 규칙을 일관되게 정의한다", async () => {
+  const runbookPath = path.join(repoRoot, "contracts/release/datapack-server-bundle-rollback-runbook.json");
+  const raw = await readFile(runbookPath, "utf8");
+  const runbook = JSON.parse(raw);
+  assert.equal(runbook.schemaVersion, "DATAPACK_SERVER_BUNDLE_ROLLBACK_RUNBOOK_V1");
+  assert.equal(runbook.artifactKind, "datapack-server-bundle-rollback-runbook");
+
+  const pointerText = runbook.pointersToSynchronize.map((item) => `${item.layer}:${item.pointer}:${item.rule}`).join("\n");
+  for (const requiredPointer of [
+    "catalog/releases/",
+    "catalog/current.json",
+    "bundleReleaseSequence",
+    "infra/gitops/base/journey-runtime-configmap.yaml",
+    "MONOTONIC_RESCUE",
+    "BUNDLE_STALE",
+  ]) {
+    assert.ok(pointerText.includes(requiredPointer), `missing synchronized pointer: ${requiredPointer}`);
+  }
+
+  const stepIds = runbook.steps.map((step) => step.id);
+  assert.deepEqual(stepIds, [
+    "step-0-preflight",
+    "step-1-datapack-dry-run",
+    "step-2-server-bundle-rollback",
+    "step-3-datapack-execute",
+    "step-4-gitops-sync",
+    "step-5-cross-layer-convergence",
+  ]);
+  for (const step of runbook.steps) {
+    assert.ok(Array.isArray(step.abortIf) && step.abortIf.length > 0, `${step.id} must declare abortIf criteria`);
+  }
+  assert.match(raw, /--storage-mode home-minio --dry-run/u);
+  assert.match(raw, /--storage-mode home-minio --execute/u);
+  assert.match(raw, /route_bundle_descriptor_url/u);
+  assert.match(raw, /gitops-runtime-refresh\.yml/u);
+  assert.match(raw, /412 precondition failed/u);
+  assert.doesNotMatch(raw, /easysubway-data|easysubway-platform|easysubway-mobile/u, "external/split repo names must not appear in runbook");
+});
+
+test("verifyReferencedPacks는 OCI PAR URL과 S3 SigV4 어댑터 모두에서 팩 해시 일치를 검증하고 불일치를 거부한다", async () => {
+  await withS3Fixture(async ({ storage, knownGood, packBytes }) => {
+    const adapter = resolveRollbackStorage(new Map([["storage-mode", "s3-sigv4"]]), storage.env);
+    await verifyReferencedPacks(adapter, knownGood);
+
+    const parServer = await startStorage([["catalog/capital-v1.sqlite.gz", { body: packBytes }]]);
+    try {
+      await verifyReferencedPacks(new URL(parServer.baseUrl), knownGood);
+      parServer.objects.set("catalog/capital-v1.sqlite.gz", { body: Buffer.from("corrupted") });
+      await assert.rejects(
+        () => verifyReferencedPacks(new URL(parServer.baseUrl), knownGood),
+        /sha256 mismatch/u,
+      );
+    } finally {
+      await new Promise((resolve) => parServer.server.close(resolve));
+    }
+
+    storage.objects.set("catalog/capital-v1.sqlite.gz", { body: Buffer.from("tampered") });
+    await assert.rejects(
+      () => verifyReferencedPacks(adapter, knownGood),
+      /sha256 mismatch/u,
+    );
+  });
+});
+
 

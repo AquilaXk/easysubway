@@ -58,7 +58,7 @@ Play Console 실물 화면을 기준으로 확인하고, 확인한 항목은 확
 - [ ] PostgreSQL 백업·복구 리허설과 시설 신고 사진·데이터팩 원천/매니페스트 복구 점검을 수행했다.
 - [ ] 운영 관측성 대시보드·알림 경로·runbook·첫 대응 owner를 확인했다.
 - [ ] 고객지원 수신함·데이터 삭제·장애 공지·비상 데이터팩 대응 절차를 점검했다.
-- [ ] 배포 rollback·canary 중단·staged rollout 절차를 확인했다.
+- [ ] 배포 rollback·canary 중단·staged rollout 절차와 데이터팩·서버 경로 번들 동시 롤백 런북(`contracts/release/datapack-server-bundle-rollback-runbook.json`)을 확인했다.
 
 ## 7. 공개 후 관찰
 

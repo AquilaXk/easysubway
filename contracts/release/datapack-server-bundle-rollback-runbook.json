@@ -1,0 +1,160 @@
+{
+  "schemaVersion": "DATAPACK_SERVER_BUNDLE_ROLLBACK_RUNBOOK_V1",
+  "artifactKind": "datapack-server-bundle-rollback-runbook",
+  "scope": "홈서버 MinIO(S3 SigV4) 데이터팩 매니페스트 단조 구제(MONOTONIC_RESCUE) 롤백과 k3s 백엔드 서버 경로 번들(server-route-bundle)·GitOps 런타임 포인터의 동시 롤백 및 수렴 절차다. 기존 OCI PAR 경로도 동일 안전장치로 유지한다.",
+  "relatedTools": {
+    "manifestRollbackCli": "tools/datapack/rollback-manifest.mjs",
+    "manifestRollbackWorkflow": ".github/workflows/datapack-release.yml",
+    "remoteArtifactValidator": "tools/datapack/validate-remote-datapack-artifact.mjs",
+    "homeserverDeployWorkflow": ".github/workflows/homeserver-deploy.yml",
+    "homeserverDeployScript": "tools/deploy/homeserver-k8s-deploy.sh",
+    "homeserverJourneyHelper": "tools/deploy/homeserver-journey-helper.py",
+    "gitopsRefreshWorkflow": ".github/workflows/gitops-runtime-refresh.yml",
+    "gitopsRefreshCli": "tools/ci/refresh-gitops-journey-runtime.mjs",
+    "k3sAlertRunbooks": "infra/homeserver/k3s/alert-runbooks.json"
+  },
+  "pointersToSynchronize": [
+    {
+      "layer": "object-storage-immutable-history",
+      "pointer": "catalog/releases/<rescueSequence>.json",
+      "storage": "home-minio (S3 SigV4) or oci-par",
+      "rule": "불변(If-None-Match: *, max-age=31536000, immutable). 삭제·덮어쓰기 금지. rescueSequence = max(catalog/releases/*) + 1."
+    },
+    {
+      "layer": "object-storage-public-current",
+      "pointer": "catalog/current.json",
+      "storage": "https://datapack.aquilaxk.site/catalog/current.json",
+      "rule": "ETag CAS(If-Match)로 마지막에 원자 교체(max-age=60). rollbackProvenance.kind=MONOTONIC_RESCUE, knownGoodReleaseSequence=<targetSeq>."
+    },
+    {
+      "layer": "homeserver-k3s-backend-runtime",
+      "pointer": "bundleReleaseSequence (/internal/v1/journey/readiness/active)",
+      "storage": "deployment/backend + immutable Secret backend-env-<12hex> + ${HOME_APP_DIR}/shared/route-bundle-descriptor.json",
+      "rule": "RouteBundleActivationRegistry는 now >= freshUntil이면 BUNDLE_STALE HTTP 503으로 Fail-Closed한다. 대상 known-good 서버 번들 디스크립터는 반드시 activeFrom <= now < freshUntil 창 안에 있어야 한다."
+    },
+    {
+      "layer": "gitops-declarative-runtime",
+      "pointer": "infra/gitops/base/journey-runtime-configmap.yaml & infra/gitops/base/kustomization.yaml",
+      "storage": "main 브랜치 GitOps 매니페스트(Flux 조정 대상)",
+      "rule": "k3s 롤백 후 GitOps ConfigMap(EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64)과 backend 이미지 다이제스트 핀을 맞추지 않으면 Flux 재조정 시 실패 시퀀스로 되돌아간다."
+    }
+  ],
+  "neverRun": [
+    "catalog/releases/<N>.json 삭제 또는 덮어쓰기",
+    "catalog/current.json의 releaseSequence를 failedSequence 이하로 감소시키는 비단조 교체",
+    "If-Match ETag CAS 또는 승인 해시 검증 우회",
+    "freshUntil이 만료된 서버 경로 번들 디스크립터로의 롤백 (만료 시 전방 긴급 패치·재발행으로 전환)",
+    "--dry-run 검증 통과와 관리자 승인 없이 --execute로 운영 롤백 실행",
+    "k3s 롤백 후 infra/gitops/base/ 동기화 생략"
+  ],
+  "preconditions": [
+    "관리자 승인 레코드(datapack-rollback-approval, approvedByRole=admin.datapack.rollback, reasonCode=ADMIN_APPROVED_ROLLBACK)를 확보한다.",
+    "known-good 데이터팩 매니페스트(catalog/releases/<targetSeq>.json)와 참조 팩(.sqlite.gz)이 홈 MinIO에 존재한다.",
+    "known-good 서버 경로 번들 디스크립터(https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/<knownGoodDescriptorSha256>.json)의 manifest.freshUntil이 현재 시각보다 미래이며, 대응 백엔드 불변 이미지 다이제스트(ghcr.io/aquilaxk/easysubway-backend@sha256:...)가 확정돼 있다.",
+    "홈 MinIO 사설 릴레이(loopback 127.0.0.1:19000 또는 Tailscale *.ts.net)와 S3 SigV4 자격증명이 준비돼 있다."
+  ],
+  "steps": [
+    {
+      "id": "step-0-preflight",
+      "title": "현재 공개 매니페스트·백엔드 활성 번들·대상 디스크립터 신선도 읽기 전용 확인",
+      "commands": [
+        "curl -fsS https://datapack.aquilaxk.site/catalog/current.json | jq '{channel, releaseSequence, expiresAt, rollbackProvenance}'",
+        "curl -fsS https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/<knownGoodDescriptorSha256>.json | jq '{descriptorSha256, releaseSequence: .manifest.releaseSequence, activeFrom: .manifest.activeFrom, freshUntil: .manifest.freshUntil}'",
+        "curl -fsS https://easysubway-api.aquilaxk.site/actuator/health/readiness"
+      ],
+      "verification": "failedSequence가 현재 catalog/current.json releaseSequence와 일치하고, targetSeq < failedSequence이며, known-good 서버 번들 디스크립터의 freshUntil > now임을 확인한다.",
+      "abortIf": [
+        "known-good 서버 경로 번들 디스크립터의 freshUntil <= now(만료됨) — 롤백 시 백엔드가 BUNDLE_STALE 503이 되므로 롤백을 중단하고 긴급 전방 재발행으로 전환한다.",
+        "known-good 매니페스트 또는 디스크립터 URL이 HTTP 200이 아니거나 SHA-256이 승인 레코드와 불일치한다."
+      ]
+    },
+    {
+      "id": "step-1-datapack-dry-run",
+      "title": "데이터팩 단조 구제 롤백 Dry-Run 검증 (객체 스토리지 무변경)",
+      "commands": [
+        "node tools/datapack/rollback-manifest.mjs --storage-mode home-minio --dry-run --target-sequence <targetSeq> --failed-sequence <failedSeq> --channel production --approval <approval.json> --published-at <isoNow> --expires-at <isoFuture> --manifest-output /tmp/rollback-manifest.json --evidence-output /tmp/rollback-evidence.json"
+      ],
+      "verification": "출력 JSON에서 status=PASS, validatorStatus=PASS, manifestLastStatus=NOT_EXECUTED, dryRun=true, executionEnvironment=DRY_RUN, rescue.releaseSequence == max(catalog/releases/*) + 1 > failedSeq를 확인한다.",
+      "abortIf": [
+        "S3 ListObjectsV2 목록 조회 실패(HTTP != 200, XML 파싱 오류, 페이지네이션 비진전)가 발생한다.",
+        "known-good 팩 SHA-256, RSA 서명, SQLite quick_check/foreign_key_check/schemaVersion/최소 행 수 검증이 실패한다.",
+        "승인 레코드의 failedManifestSha256·knownGoodManifestSha256·targetChannel 중 하나라도 불일치한다."
+      ]
+    },
+    {
+      "id": "step-2-server-bundle-rollback",
+      "title": "홈서버 k3s 백엔드 서버 경로 번들 롤백 및 활성화 검증",
+      "recommendedPath": {
+        "name": "explicit-descriptor-deploy",
+        "when": "직전 리비전 외 known-good 번들로 되돌리거나 GitOps 런타임 스냅샷(journey-runtime-public.json)까지 일관 갱신할 때 권장한다.",
+        "commands": [
+          "gh workflow run homeserver-deploy.yml -R AquilaXk/easysubway --ref main -f action=deploy -f backend_image=ghcr.io/aquilaxk/easysubway-backend@sha256:<knownGoodImageSha256> -f route_bundle_descriptor_url=https://datapack.aquilaxk.site/server-route-bundle-publication-descriptors/v2/<knownGoodDescriptorSha256>.json"
+        ]
+      },
+      "immediatePreviousRevisionPath": {
+        "name": "k3s-rollout-undo",
+        "when": "직전 k3s 리비전의 불변 backend-env-<12hex> Secret에 담긴 번들이 아직 freshUntil 전이고 즉시 복구가 필요할 때 사용한다.",
+        "commands": [
+          "gh workflow run homeserver-deploy.yml -R AquilaXk/easysubway --ref main -f action=rollback"
+        ],
+        "caveat": "action=rollback은 ${HOME_APP_DIR}/shared/route-bundle-descriptor.json과 journey-runtime-public.json을 갱신하지 않으며 GitOps Refresh artifact도 생성하지 않으므로, Step 4에서 main의 infra/gitops/base/ 커밋을 수동 revert하거나 explicit-descriptor-deploy로 후속 수렴해야 한다."
+      },
+      "verification": "homeserver-k8s-deploy.sh 로그의 verify-active-journey / activate-journey 요약에서 servingReady=true, bundleReleaseSequence=<targetSeq>, freshUntil > now를 확인하고, 공개 /actuator/health/readiness HTTP 200 UP(cache-control: public, max-age=1) 및 차단 경로(/actuator/prometheus, /actuator, /internal/probe) HTTP 404를 확인한다.",
+      "abortIf": [
+        "k3s rollout status 타임아웃 또는 파드 startup/readiness 프로브 실패.",
+        "verify-active-journey가 HTTP 503(BUNDLE_STALE / BUNDLE_UNAVAILABLE)을 반환하거나 bundleReleaseSequence가 <targetSeq>와 다르다.",
+        "차단 경로(/actuator/prometheus, /actuator, /internal/probe) 중 하나라도 HTTP 404가 아니다."
+      ]
+    },
+    {
+      "id": "step-3-datapack-execute",
+      "title": "홈 MinIO 데이터팩 단조 구제 실행(--execute) 및 원격 검증",
+      "workflowCommand": "gh workflow run datapack-release.yml -R AquilaXk/easysubway --ref main -f mode=rollback -f targetChannel=production -f modeArgs='{\"releaseRequestId\":\"<approvalEventId>\",\"rollbackTargetSequence\":\"<targetSeq>\",\"rollbackFailedSequence\":\"<failedSeq>\",\"rollbackPublishedAt\":\"<isoNow>\",\"rollbackExpiresAt\":\"<isoFuture>\"}'",
+      "directCliCommand": "node tools/datapack/rollback-manifest.mjs --storage-mode home-minio --execute --target-sequence <targetSeq> --failed-sequence <failedSeq> --channel production --approval <approval.json> --published-at <isoNow> --expires-at <isoFuture> --manifest-output /tmp/rollback-manifest.json --evidence-output /tmp/rollback-evidence.json",
+      "postVerifyCommands": [
+        "curl -fsS https://datapack.aquilaxk.site/catalog/current.json | jq '{channel, releaseSequence, expiresAt, rollbackProvenance}'",
+        "node tools/datapack/validate-remote-datapack-artifact.mjs --manifest-url https://datapack.aquilaxk.site/catalog/current.json --output /tmp/rollback-remote-validation --require-production"
+      ],
+      "verification": "evidence JSON에서 manifestLastStatus=PASS를 확인한다. 최대 60초(max-age=60) 캐시 만료 후 공개 catalog/current.json의 SHA-256이 rescue.manifestSha256 및 catalog/releases/<rescueSeq>.json과 바이트 일치하고, validate-remote-datapack-artifact.mjs가 종료 코드 0으로 통과해야 한다.",
+      "abortIf": [
+        "412 precondition failed(동시 발행 감지) — 강제 덮어쓰기 없이 현재 catalog/current.json과 catalog/releases/* 상태를 다시 조회해 원인을 판별한다.",
+        "catalog/releases/<rescueSeq>.json immutable collision 또는 byte-identity 검증 실패.",
+        "validate-remote-datapack-artifact.mjs 실패."
+      ]
+    },
+    {
+      "id": "step-4-gitops-sync",
+      "title": "GitOps 선언형 런타임 포인터 동기화 (Flux 역드리프트 차단)",
+      "commands": [
+        "gh workflow run gitops-runtime-refresh.yml -R AquilaXk/easysubway --ref main -f deploy_run_id=<step2DeployRunId>"
+      ],
+      "fallbackWhenRollbackActionUsed": "Step 2에서 action=rollback을 쓴 경우, 실패한 배포의 infra/gitops/base/{journey-runtime-configmap.yaml,kustomization.yaml} 갱신 커밋을 git revert하거나 explicit-descriptor-deploy 실행 후 gitops-runtime-refresh.yml을 실행한다.",
+      "verification": "infra/gitops/base/journey-runtime-configmap.yaml의 EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64를 base64 디코드한 manifest.releaseSequence가 <targetSeq>와 일치하고, infra/gitops/base/kustomization.yaml의 backend 이미지 다이제스트가 실행 중인 deployment/backend 이미지와 일치함을 확인한다.",
+      "abortIf": [
+        "refresh-gitops-journey-runtime.mjs가 GITOPS_RUNTIME_STALE 또는 GITOPS_RUNTIME_INVALID로 실패한다.",
+        "Flux 재조정 후 deployment/backend의 bundleReleaseSequence가 다시 failedSeq로 되돌아간다."
+      ]
+    },
+    {
+      "id": "step-5-cross-layer-convergence",
+      "title": "교차 계층 포인터 최종 일치 및 관측성 확인",
+      "verificationCommands": [
+        "curl -fsS https://datapack.aquilaxk.site/catalog/current.json | jq '{releaseSequence, knownGood: .rollbackProvenance.knownGoodReleaseSequence, kind: .rollbackProvenance.kind}'",
+        "curl -fsS https://datapack.aquilaxk.site/catalog/releases/<rescueSeq>.json | sha256sum",
+        "curl -fsS https://datapack.aquilaxk.site/catalog/current.json | sha256sum",
+        "k3s kubectl -n easysubway get deployment backend -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}{.spec.template.spec.containers[0].envFrom[0].secretRef.name}{\"\\n\"}'",
+        "curl -fsS https://easysubway-api.aquilaxk.site/actuator/health/readiness"
+      ],
+      "checks": [
+        "catalog/current.json과 catalog/releases/<rescueSeq>.json의 SHA-256이 바이트 동일하다.",
+        "catalog/current.json의 rollbackProvenance.kind == MONOTONIC_RESCUE, rollbackProvenance.knownGoodReleaseSequence == <targetSeq>다.",
+        "백엔드 /internal/v1/journey/readiness/active의 servingReady == true, bundleReleaseSequence == <targetSeq>, freshUntil > now다.",
+        "infra/gitops/base/journey-runtime-configmap.yaml의 디스크립터 releaseSequence가 <targetSeq>와 일치한다.",
+        "Prometheus easysubway_timetable_snapshot_fresh == 1이고 Backend5xxBurnRateCritical·MinioS3FiveXxErrors 경보가 해제된다."
+      ],
+      "abortIf": [
+        "4개 포인터(catalog/releases/<rescueSeq>, catalog/current.json, 백엔드 active bundleReleaseSequence, GitOps journey-runtime) 중 하나라도 어긋나면 롤백 완료로 선언하지 않고 불일치 계층을 우선 수렴한다."
+      ]
+    }
+  ]
+}

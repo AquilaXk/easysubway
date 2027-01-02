@@ -1,18 +1,28 @@
 #!/usr/bin/env node
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { buildRescueManifest, validateRollbackApproval } from "./build-rescue-manifest.mjs";
 import { signingPrivateKey } from "./lib/manifest-signing.mjs";
 import { validateManifest } from "./lib/manifest-validation.mjs";
 import {
-  objectUrl,
+  createOciParStorageAdapter,
   putCurrentAndVerify,
   putImmutableAndVerify,
   request,
   validateReferencedPacksForRescue,
 } from "./lib/object-storage-publish.mjs";
+import {
+  homeObjectStorageClientFromEnv,
+  isHomeMinioStorageEnv,
+  objectStorageClient,
+  s3SigV4ConfigFromEnv,
+  signedRequest,
+} from "./publish-object-storage.mjs";
 import { sha256 } from "../lib/hash.mjs";
+
+const ALLOWED_STORAGE_MODES = new Set(["oci-par", "s3-sigv4", "home-minio"]);
 
 async function main() {
   const startedAtMs = Date.now();
@@ -20,22 +30,30 @@ async function main() {
   const targetSequence = positiveInteger(Number(requiredArg(args, "target-sequence")), "--target-sequence");
   const failedSequence = positiveInteger(Number(requiredArg(args, "failed-sequence")), "--failed-sequence");
   const channel = requiredArg(args, "channel");
-  const baseUrl = new URL(requiredArg(args, "base-url"));
+  const dryRun = args.has("dry-run");
+  const execute = args.has("execute");
+  if (dryRun && execute) {
+    throw new Error("--dry-run and --execute are mutually exclusive");
+  }
+  if (channel === "production" && !dryRun && !execute) {
+    throw new Error("production rollback requires explicit --dry-run or --execute");
+  }
+  const storage = resolveRollbackStorage(args, process.env);
+  const baseUrl = storage.targetUrl;
   const approval = validateRollbackApproval(
     JSON.parse(await readFile(path.resolve(requiredArg(args, "approval")), "utf8")),
   );
   const manifestOutput = path.resolve(requiredArg(args, "manifest-output"));
   const evidenceOutput = path.resolve(requiredArg(args, "evidence-output"));
-  const dryRun = args.has("dry-run");
 
-  const currentResponse = await getRequiredObject(baseUrl, "catalog/current.json");
+  const currentResponse = await getRequiredObject(storage, "catalog/current.json");
   const currentBytes = currentResponse.body;
   const current = JSON.parse(currentBytes.toString("utf8"));
   validateManifest(current, { requireProduction: channel === "production" });
   if (current.channel !== channel) throw new Error(`current channel mismatch: ${current.channel} != ${channel}`);
 
   const releaseKey = `catalog/releases/${targetSequence}.json`;
-  const knownGoodResponse = await getRequiredObject(baseUrl, releaseKey);
+  const knownGoodResponse = await getRequiredObject(storage, releaseKey);
   const knownGoodBytes = knownGoodResponse.body;
   const knownGood = JSON.parse(knownGoodBytes.toString("utf8"));
   validateManifest(knownGood, { requireProduction: channel === "production", releasesTarget: true });
@@ -45,8 +63,8 @@ async function main() {
   if (approval.knownGoodManifestSha256 !== sha256(knownGoodBytes)) {
     throw new Error("approval known-good manifest identity mismatch");
   }
-  await validateReferencedPacksForRescue(baseUrl, knownGood);
-  const catalogSequences = await authenticatedCatalogSequences(baseUrl, channel);
+  await validateReferencedPacksForRescue(storage, knownGood);
+  const catalogSequences = await authenticatedCatalogSequences(storage, channel);
 
   if (isSameApprovedRescue(current, approval, targetSequence)) {
     if (approval.failedManifestSha256 !== current.rollbackProvenance.failedManifestSha256) {
@@ -61,7 +79,7 @@ async function main() {
     if (sha256(knownGoodBytes) !== current.rollbackProvenance.knownGoodManifestSha256) {
       throw new Error("idempotent rescue known-good manifest identity mismatch");
     }
-    const immutable = await getRequiredObject(baseUrl, `catalog/releases/${current.releaseSequence}.json`);
+    const immutable = await getRequiredObject(storage, `catalog/releases/${current.releaseSequence}.json`);
     if (sha256(immutable.body) !== sha256(currentBytes)) {
       throw new Error("idempotent rescue immutable/current identity mismatch");
     }
@@ -88,7 +106,7 @@ async function main() {
   if (current.releaseSequence !== failedSequence) {
     throw new Error("failedSequence must match current manifest releaseSequence");
   }
-  const failedResponse = await getRequiredObject(baseUrl, `catalog/releases/${failedSequence}.json`);
+  const failedResponse = await getRequiredObject(storage, `catalog/releases/${failedSequence}.json`);
   const failedBytes = failedResponse.body;
   const failed = JSON.parse(failedBytes.toString("utf8"));
   validateManifest(failed, { requireProduction: channel === "production", releasesTarget: true });
@@ -117,8 +135,8 @@ async function main() {
   let manifestLastStatus = "NOT_EXECUTED";
   if (!dryRun) {
     const rescueKey = `catalog/releases/${result.manifest.releaseSequence}.json`;
-    await putImmutableAndVerify(baseUrl, rescueKey, result.manifestBytes);
-    await putCurrentAndVerify(baseUrl, result.manifestBytes, sha256(currentBytes));
+    await putImmutableAndVerify(storage, rescueKey, result.manifestBytes);
+    await putCurrentAndVerify(storage, result.manifestBytes, sha256(currentBytes));
     manifestLastStatus = "PASS";
   }
   const report = {
@@ -188,13 +206,137 @@ function identity(manifest, bytes) {
   return { channel: manifest.channel, releaseSequence: manifest.releaseSequence, manifestSha256: sha256(bytes) };
 }
 
-async function getRequiredObject(baseUrl, key) {
-  const response = await request(objectUrl(baseUrl, key), "GET");
+export function resolveRollbackStorage(args, env = process.env) {
+  const requestedMode = args.get("storage-mode")?.trim();
+  if (requestedMode !== undefined && !ALLOWED_STORAGE_MODES.has(requestedMode)) {
+    throw new Error(`--storage-mode must be one of: ${[...ALLOWED_STORAGE_MODES].join(", ")}`);
+  }
+  const rawBaseUrl = args.get("base-url")?.trim();
+  const parsedBaseUrl = rawBaseUrl ? new URL(rawBaseUrl) : null;
+
+  if (requestedMode === "oci-par") {
+    if (!parsedBaseUrl) throw new Error("--storage-mode oci-par requires --base-url");
+    return createOciParRollbackStorage(parsedBaseUrl);
+  }
+  if (requestedMode === "home-minio") {
+    if (!isHomeMinioStorageEnv(env)) {
+      throw new Error("--storage-mode home-minio requires valid home MinIO relay S3 SigV4 environment variables");
+    }
+    const config = s3SigV4ConfigFromEnv(env);
+    assertMatchingS3BaseUrl(parsedBaseUrl, config.endpoint);
+    return createS3SigV4RollbackStorage(config, "home-minio", homeObjectStorageClientFromEnv(env));
+  }
+  if (requestedMode === "s3-sigv4") {
+    const config = s3SigV4ConfigFromEnv(env);
+    if (!config) {
+      throw new Error("--storage-mode s3-sigv4 requires S3 SigV4 environment variables");
+    }
+    assertMatchingS3BaseUrl(parsedBaseUrl, config.endpoint);
+    return createS3SigV4RollbackStorage(config, "s3-sigv4", s3ClientForConfig(env, config));
+  }
+
+  // --storage-mode 미지정 시:
+  // (1) --base-url이 주어지고 S3 endpoint origin과 다르면 기존 OCI PAR 경로를 그대로 유지한다.
+  // (2) --base-url이 생략되었거나 S3 endpoint origin과 일치하면 홈 MinIO 또는 일반 S3 SigV4 경로를 선택한다.
+  if (parsedBaseUrl) {
+    const envEndpoint = env?.EASYSUBWAY_OBJECT_STORAGE_ENDPOINT?.trim();
+    let matchesS3Origin = false;
+    if (envEndpoint) {
+      try {
+        matchesS3Origin = new URL(envEndpoint).origin === parsedBaseUrl.origin;
+      } catch {
+        matchesS3Origin = false;
+      }
+    }
+    if (!matchesS3Origin) {
+      return createOciParRollbackStorage(parsedBaseUrl);
+    }
+  }
+  if (isHomeMinioStorageEnv(env)) {
+    const config = s3SigV4ConfigFromEnv(env);
+    return createS3SigV4RollbackStorage(config, "home-minio", homeObjectStorageClientFromEnv(env));
+  }
+  const s3Config = s3SigV4ConfigFromEnv(env);
+  if (s3Config) {
+    return createS3SigV4RollbackStorage(s3Config, "s3-sigv4", s3ClientForConfig(env, s3Config));
+  }
+  throw new Error(
+    "missing storage target: pass --base-url (OCI PAR) or configure S3 SigV4 environment variables",
+  );
+}
+
+function assertMatchingS3BaseUrl(parsedBaseUrl, endpoint) {
+  if (!parsedBaseUrl) return;
+  const endpointUrl = new URL(endpoint);
+  if (parsedBaseUrl.origin !== endpointUrl.origin) {
+    throw new Error("--base-url origin does not match EASYSUBWAY_OBJECT_STORAGE_ENDPOINT");
+  }
+}
+
+function s3ClientForConfig(env, config) {
+  const cleanEnv = {
+    EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: config.endpoint,
+    EASYSUBWAY_DATAPACK_BUCKET: config.bucket,
+    EASYSUBWAY_OBJECT_STORAGE_REGION: config.region,
+    EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY: config.accessKey,
+    EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY: config.secretKey,
+  };
+  return objectStorageClient(cleanEnv);
+}
+
+function createOciParRollbackStorage(baseUrl) {
+  const adapter = createOciParStorageAdapter(baseUrl);
+  return {
+    ...adapter,
+    listObjectNames: (prefix) => listOciParObjectNames(baseUrl, prefix),
+  };
+}
+
+function createS3SigV4RollbackStorage(config, mode, client) {
+  const endpoint = new URL(config.endpoint);
+  return {
+    mode,
+    targetUrl: endpoint,
+    getObject: (key, options = {}) => signedRequest({
+      endpoint,
+      bucket: config.bucket,
+      key,
+      region: config.region,
+      accessKey: config.accessKey,
+      secretKey: config.secretKey,
+      method: "GET",
+      body: Buffer.alloc(0),
+      maxResponseBytes: options.maxResponseBytes,
+    }),
+    putObject: (key, bytes, headers = {}) => signedRequest({
+      endpoint,
+      bucket: config.bucket,
+      key,
+      region: config.region,
+      accessKey: config.accessKey,
+      secretKey: config.secretKey,
+      method: "PUT",
+      body: bytes,
+      headers: {
+        ...headers,
+        "x-amz-meta-sha256": sha256(bytes),
+        "x-amz-meta-size-bytes": String(bytes.length),
+      },
+    }),
+    listObjectNames: async (prefix) => {
+      const objects = await client.listObjects(prefix);
+      return objects.map((entry) => entry.key);
+    },
+  };
+}
+
+async function getRequiredObject(storage, key) {
+  const response = await storage.getObject(key);
   if (response.statusCode !== 200) throw new Error(`${key} not found (HTTP ${response.statusCode})`);
   return response;
 }
 
-async function authenticatedCatalogSequences(baseUrl, channel) {
+async function listOciParObjectNames(baseUrl, prefix) {
   const names = [];
   const starts = new Set();
   let start;
@@ -203,7 +345,7 @@ async function authenticatedCatalogSequences(baseUrl, channel) {
     if (start) starts.add(start);
     if (starts.size > 1_000) throw new Error("immutable catalog pagination exceeds 1000 pages");
     const url = new URL(baseUrl);
-    url.searchParams.set("prefix", "catalog/releases/");
+    url.searchParams.set("prefix", prefix);
     url.searchParams.set("fields", "name,etag");
     if (start) url.searchParams.set("start", start);
     const response = await request(url, "GET");
@@ -230,6 +372,11 @@ async function authenticatedCatalogSequences(baseUrl, channel) {
       throw new Error("immutable catalog nextStartWith is invalid");
     }
   } while (start);
+  return names;
+}
+
+async function authenticatedCatalogSequences(storage, channel) {
+  const names = await storage.listObjectNames("catalog/releases/");
 
   const sequences = names.map((name) => {
     const match = name.match(/^catalog\/releases\/([1-9][0-9]*)\.json$/);
@@ -240,7 +387,7 @@ async function authenticatedCatalogSequences(baseUrl, channel) {
     throw new Error("immutable catalog listing must contain unique release sequences");
   }
   const maximum = Math.max(...sequences);
-  const maximumResponse = await getRequiredObject(baseUrl, `catalog/releases/${maximum}.json`);
+  const maximumResponse = await getRequiredObject(storage, `catalog/releases/${maximum}.json`);
   const maximumManifest = JSON.parse(maximumResponse.body.toString("utf8"));
   validateManifest(maximumManifest, { requireProduction: channel === "production", releasesTarget: true });
   if (maximumManifest.channel !== channel || maximumManifest.releaseSequence !== maximum) {
@@ -273,9 +420,10 @@ function parseArgs(argv) {
   const args = new Map();
   for (let index = 0; index < argv.length; index += 1) {
     const key = argv[index];
-    if (key === "--dry-run") {
-      if (args.has("dry-run")) throw new Error("duplicate argument: --dry-run");
-      args.set("dry-run", "true");
+    if (key === "--dry-run" || key === "--execute") {
+      const name = key.slice(2);
+      if (args.has(name)) throw new Error(`duplicate argument: ${key}`);
+      args.set(name, "true");
       continue;
     }
     const value = argv[index + 1];
@@ -296,7 +444,9 @@ function requiredArg(args, name) {
   return value.trim();
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

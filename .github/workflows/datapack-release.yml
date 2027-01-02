@@ -436,7 +436,7 @@ jobs:
           done
 
       - name: Data Pack Release / Open home object storage relay
-        if: ${{ (steps.release-mode.outputs.mode == 'production-publish' || steps.release-mode.outputs.mode == 'candidate-create') && github.ref == 'refs/heads/main' }}
+        if: ${{ (steps.release-mode.outputs.mode == 'production-publish' || steps.release-mode.outputs.mode == 'candidate-create' || steps.release-mode.outputs.mode == 'rollback') && github.ref == 'refs/heads/main' }}
         uses: ./.github/actions/home-minio-relay
         with:
           tailscale-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -489,6 +489,17 @@ jobs:
             # exploratory는 원격 발행을 쓰지 않는다. env 파일의 홈 MinIO 사설 endpoint를 공개 HTTPS로
             # 요구하지 않고, 유효한 publish env가 있어도 원격 발행을 항상 비활성화한다.
             publish_env_args+=(--disable-remote-publish)
+          elif [[ "${{ steps.release-mode.outputs.mode }}" == "rollback" && -n "${HOME_MINIO_RELAY_ENDPOINT:-}" ]]; then
+            publish_env_args+=(--require-home-minio)
+            env_without_preauth="${RUNNER_TEMP}/easysubway-deploy.home.env"
+            grep -v '^EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL=' "${EASYSUBWAY_ENV_FILE}" \
+              | awk -v endpoint="${HOME_MINIO_RELAY_ENDPOINT}" '
+                  BEGIN { seen = 0 }
+                  /^EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=/ { print "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=" endpoint; seen = 1; next }
+                  { print }
+                  END { if (!seen) print "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT=" endpoint }
+                ' > "${env_without_preauth}"
+            mv "${env_without_preauth}" "${EASYSUBWAY_ENV_FILE}"
           fi
           node tools/datapack/export-publish-env.mjs "${publish_env_args[@]}"
 
@@ -1546,16 +1557,23 @@ jobs:
           ROLLBACK_EXPIRES_AT: ${{ steps.args.outputs.rollbackExpiresAt }}
         run: |
           set -euo pipefail
-          node tools/datapack/rollback-manifest.mjs \
-            --target-sequence "${ROLLBACK_TARGET_SEQUENCE}" \
-            --failed-sequence "${ROLLBACK_FAILED_SEQUENCE}" \
-            --channel "${ROLLBACK_TARGET_CHANNEL}" \
-            --base-url "${EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL}" \
-            --approval "${EASYSUBWAY_DATAPACK_ROLLBACK_APPROVAL}" \
-            --published-at "${ROLLBACK_PUBLISHED_AT}" \
-            --expires-at "${ROLLBACK_EXPIRES_AT}" \
-            --manifest-output "${EASYSUBWAY_DATAPACK_ROLLBACK_MANIFEST}" \
+          rollback_args=(
+            --target-sequence "${ROLLBACK_TARGET_SEQUENCE}"
+            --failed-sequence "${ROLLBACK_FAILED_SEQUENCE}"
+            --channel "${ROLLBACK_TARGET_CHANNEL}"
+            --approval "${EASYSUBWAY_DATAPACK_ROLLBACK_APPROVAL}"
+            --published-at "${ROLLBACK_PUBLISHED_AT}"
+            --expires-at "${ROLLBACK_EXPIRES_AT}"
+            --manifest-output "${EASYSUBWAY_DATAPACK_ROLLBACK_MANIFEST}"
             --evidence-output "${EASYSUBWAY_DATAPACK_ROLLBACK_EVIDENCE}"
+            --execute
+          )
+          if [[ -n "${EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL:-}" ]]; then
+            rollback_args+=(--storage-mode oci-par --base-url "${EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL}")
+          else
+            rollback_args+=(--storage-mode home-minio)
+          fi
+          node tools/datapack/rollback-manifest.mjs "${rollback_args[@]}"
 
       - name: Data Pack Release / Upload rollback rescue evidence
         if: ${{ always() && steps.release-mode.outputs.mode == 'rollback' && steps.release-mode.outputs.mode != 'candidate-create' }}

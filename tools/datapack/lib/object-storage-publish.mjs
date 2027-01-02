@@ -78,16 +78,34 @@ export function objectUrl(baseUrl, key) {
   return url;
 }
 
+export function createOciParStorageAdapter(baseUrl) {
+  const resolvedBaseUrl = baseUrl instanceof URL ? baseUrl : new URL(baseUrl);
+  return {
+    mode: "oci-par",
+    targetUrl: resolvedBaseUrl,
+    getObject: (key, options) => request(objectUrl(resolvedBaseUrl, key), "GET", Buffer.alloc(0), {}, options),
+    putObject: (key, bytes, headers = {}, options) => request(objectUrl(resolvedBaseUrl, key), "PUT", bytes, headers, options),
+  };
+}
+
+function resolveStorageTarget(target) {
+  if (target && typeof target === "object" && typeof target.getObject === "function" && typeof target.putObject === "function") {
+    return target;
+  }
+  return createOciParStorageAdapter(target);
+}
+
 // ─── 참조 팩 존재·sha256 대조 (fail-closed) ──────────────────────────────────
 // preauth(OCI PAR) 대상은 HEAD/meta sha를 신뢰할 수 없어 GET 본문 sha256을 직접 대조한다.
 // 팩이 유실·훼손·교체되면 즉시 throw.
 
-export async function verifyReferencedPacks(baseUrl, manifest) {
+export async function verifyReferencedPacks(target, manifest) {
+  const storage = resolveStorageTarget(target);
   for (const pack of manifest.packs) {
     const packKey = pack.url && !/^https:\/\//.test(pack.url)
       ? pack.url
       : stagedPackPath(pack);
-    const packResponse = await request(objectUrl(baseUrl, packKey), "GET");
+    const packResponse = await storage.getObject(packKey);
     if (packResponse.statusCode !== 200) {
       throw new Error(`referenced pack ${packKey} not found (HTTP ${packResponse.statusCode})`);
     }
@@ -98,14 +116,15 @@ export async function verifyReferencedPacks(baseUrl, manifest) {
   }
 }
 
-export async function validateReferencedPacksForRescue(baseUrl, manifest) {
+export async function validateReferencedPacksForRescue(target, manifest) {
+  const storage = resolveStorageTarget(target);
   const temporaryDir = await mkdtemp(path.join(tmpdir(), "easysubway-rescue-pack-"));
   try {
     for (const pack of manifest.packs) {
       const packKey = pack.url && !pack.url.startsWith("https://")
         ? pack.url
         : stagedPackPath(pack);
-      const response = await request(objectUrl(baseUrl, packKey), "GET");
+      const response = await storage.getObject(packKey);
       if (response.statusCode !== 200) {
         throw new Error(`referenced pack ${packKey} not found (HTTP ${response.statusCode})`);
       }
@@ -208,9 +227,10 @@ function validateRescueSqlite(sqlitePath, pack) {
 // GET으로 이전 sha256를 얻은 뒤 bytes를 PUT하고, 재GET으로 바이트 동일성을 검증한다.
 // 이전 sha256(없으면 null)을 반환한다.
 
-export async function putCurrentAndVerify(baseUrl, bytes, expectedPreviousSha256 = undefined) {
-  const currentUrl = objectUrl(baseUrl, "catalog/current.json");
-  const previous = await request(currentUrl, "GET");
+export async function putCurrentAndVerify(target, bytes, expectedPreviousSha256 = undefined) {
+  const storage = resolveStorageTarget(target);
+  const key = "catalog/current.json";
+  const previous = await storage.getObject(key);
   if (previous.statusCode !== 200 && previous.statusCode !== 404) {
     throw new Error(`current.json GET failed with HTTP ${previous.statusCode}`);
   }
@@ -221,7 +241,7 @@ export async function putCurrentAndVerify(baseUrl, bytes, expectedPreviousSha256
   if (expectedPreviousSha256 !== undefined && previousCurrentSha256 !== expectedPreviousSha256) {
     throw new Error("current manifest changed during rescue");
   }
-  const put = await request(currentUrl, "PUT", bytes, {
+  const put = await storage.putObject(key, bytes, {
     "content-type": "application/json",
     "content-length": String(bytes.length),
     "cache-control": "public, max-age=60",
@@ -234,23 +254,23 @@ export async function putCurrentAndVerify(baseUrl, bytes, expectedPreviousSha256
   if (put.statusCode < 200 || put.statusCode >= 300) {
     throw new Error(`current.json PUT failed with HTTP ${put.statusCode}`);
   }
-  const verify = await request(currentUrl, "GET");
-  if (sha256(verify.body) !== sha256(bytes)) {
+  const verify = await storage.getObject(key);
+  if (verify.statusCode !== 200 || sha256(verify.body) !== sha256(bytes)) {
     throw new Error("current.json byte-identity verification failed");
   }
   return previousCurrentSha256;
 }
 
-export async function putImmutableAndVerify(baseUrl, key, bytes) {
-  const url = objectUrl(baseUrl, key);
+export async function putImmutableAndVerify(target, key, bytes) {
+  const storage = resolveStorageTarget(target);
   const expectedSha256 = sha256(bytes);
-  const existing = await request(url, "GET");
+  const existing = await storage.getObject(key);
   if (existing.statusCode === 200) {
     if (sha256(existing.body) !== expectedSha256) throw new Error(`${key} immutable collision`);
     return { created: false, sha256: expectedSha256 };
   }
   if (existing.statusCode !== 404) throw new Error(`${key} GET failed with HTTP ${existing.statusCode}`);
-  const put = await request(url, "PUT", bytes, {
+  const put = await storage.putObject(key, bytes, {
     "content-type": "application/json",
     "content-length": String(bytes.length),
     "cache-control": "public, max-age=31536000, immutable",
@@ -260,7 +280,7 @@ export async function putImmutableAndVerify(baseUrl, key, bytes) {
   if (put.statusCode < 200 || put.statusCode >= 300) {
     throw new Error(`${key} PUT failed with HTTP ${put.statusCode}`);
   }
-  const verify = await request(url, "GET");
+  const verify = await storage.getObject(key);
   if (verify.statusCode !== 200 || sha256(verify.body) !== expectedSha256) {
     throw new Error(`${key} byte-identity verification failed`);
   }

@@ -49,7 +49,7 @@
         "k3s kubectl -n easysubway describe deploy/backend",
         "k3s kubectl -n easysubway logs deploy/backend --tail=150"
       ],
-      "remediation": "Inspect backend readiness failure cause (DB, MinIO, or route bundle), fix root cause, or roll back via DEPLOY_ACTION=rollback."
+      "remediation": "Inspect backend readiness failure cause (DB, MinIO, or route bundle), fix root cause, or execute coordinated rollback per contracts/release/datapack-server-bundle-rollback-runbook.json (DEPLOY_ACTION=rollback or explicit known-good route_bundle_descriptor_url)."
     },
     "TimetableSnapshotFreshnessExpiringT24h": {
       "severity": "warning",
@@ -76,7 +76,7 @@
         "Verify active route bundle descriptor in ${HOME_APP_DIR}/shared/route-bundle-descriptor.json",
         "k3s kubectl -n easysubway logs deploy/backend --tail=150"
       ],
-      "remediation": "Publish and activate a valid unexpired server route bundle and verify easysubway_timetable_snapshot_fresh returns to 1."
+      "remediation": "Publish and activate a valid unexpired server route bundle and verify easysubway_timetable_snapshot_fresh returns to 1. Never roll back to an expired bundle descriptor (freshUntil <= now); see contracts/release/datapack-server-bundle-rollback-runbook.json."
     },
     "AlertmanagerFailedReload": {
       "severity": "critical",
@@ -174,7 +174,7 @@
         "Open Grafana dashboard easysubway-journey-latency-slo",
         "Check CPU/memory saturation and recent route bundle or backend changes"
       ],
-      "remediation": "Roll back regressed backend image or route bundle if latency SLO burn exceeds 14.4x."
+      "remediation": "Roll back regressed backend image and/or server route bundle together with datapack MONOTONIC_RESCUE and GitOps runtime sync per contracts/release/datapack-server-bundle-rollback-runbook.json if latency SLO burn exceeds 14.4x."
     },
     "BackendJourneyLatencyBurnRateWarning": {
       "severity": "warning",
