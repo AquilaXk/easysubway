@@ -1346,7 +1346,8 @@ test("#929 D3 the RC chain fetches the gate run record only for a bound request 
 test("#931 F1 the chain dispatches RC only for the verified commit and fails when the dispatched run built another commit", async () => {
   const yml = workflowText("datapack-release-candidate-chain.yml");
   const verified = "a".repeat(40);
-  const run = async ({ mainSha, runLine }) => {
+  const otherSha = "c".repeat(40);
+  const run = async ({ mainSha, beforeRuns = [], afterRuns = [] }) => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "rc-dispatch-"));
     try {
       const log = path.join(directory, "gh.log");
@@ -1354,37 +1355,72 @@ test("#931 F1 the chain dispatches RC only for the verified commit and fails whe
       await writeFile(log, "");
       await writeFile(output, "");
       await writeFile(path.join(directory, "release-candidate-mode-args.json"), "{}\n");
+      await writeFile(path.join(directory, "before-runs.json"), JSON.stringify({ workflow_runs: beforeRuns }));
+      await writeFile(path.join(directory, "after-runs.json"), JSON.stringify({ workflow_runs: afterRuns }));
+      await writeFile(path.join(directory, "sleep"), "#!/bin/sh\nexit 0\n");
       await writeFile(path.join(directory, "gh"), [
         "#!/bin/sh",
         'case "$*" in',
         '  *"git/ref/heads/main"*) echo "$MAIN_SHA" ;;',
         '  "workflow run "*) echo "dispatch $*" >> "$LOG" ;;',
-        '  *"actions/workflows/datapack-release.yml/runs"*) echo "$RUN_LINE" ;;',
+        '  *"actions/workflows/datapack-release.yml/runs"*"created="*) cat "$AFTER_RUNS_FILE" ;;',
+        '  *"actions/workflows/datapack-release.yml/runs"*) cat "$BEFORE_RUNS_FILE" ;;',
         '  "run cancel "*) echo "cancel $3" >> "$LOG" ;;',
         '  *) echo "unexpected gh $*" >&2; exit 9 ;;',
         "esac",
         "",
       ].join("\n"));
-      spawnSync("/bin/chmod", ["755", path.join(directory, "gh")]);
+      spawnSync("/bin/chmod", ["755", path.join(directory, "gh"), path.join(directory, "sleep")]);
       const result = runStep(yml, "Dispatch release candidate", { cwd: directory, env: {
         PATH: `${directory}:${process.env.PATH}`, GITHUB_SHA: verified, GITHUB_REPOSITORY: "AquilaXk/easysubway",
-        GH_TOKEN: "test", RUNNER_TEMP: directory, GITHUB_OUTPUT: output, MAIN_SHA: mainSha, RUN_LINE: runLine, LOG: log,
+        GH_TOKEN: "test", RUNNER_TEMP: directory, GITHUB_OUTPUT: output, MAIN_SHA: mainSha,
+        BEFORE_RUNS_FILE: path.join(directory, "before-runs.json"),
+        AFTER_RUNS_FILE: path.join(directory, "after-runs.json"),
+        LOG: log,
       } });
       return { ...result, log: await readFile(log, "utf8"), output: await readFile(output, "utf8") };
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
   };
-  const matched = await run({ mainSha: verified, runLine: `111 ${verified}` });
+  const rcRun = (id, sha, title = "Data Pack Release (release-candidate)") => ({
+    id, head_sha: sha, display_title: title, triggering_actor: { login: "github-actions[bot]" },
+  });
+
+  // Ignores pre-existing RC runs (id <= before_max_id) and concurrent production-publish runs (different display_title).
+  const matched = await run({
+    mainSha: verified,
+    beforeRuns: [rcRun(100, otherSha)],
+    afterRuns: [
+      rcRun(100, otherSha),
+      rcRun(110, otherSha, "Data Pack Release (production-publish)"),
+      rcRun(111, verified),
+    ],
+  });
   assert.equal(matched.status, 0, matched.stderr);
   assert.match(matched.log, /^dispatch workflow run datapack-release\.yml/mu);
   assert.doesNotMatch(matched.log, /cancel/u);
   assert.equal(matched.output, "rc_run_id=111\n");
-  const moved = await run({ mainSha: "b".repeat(40), runLine: `111 ${verified}` });
+
+  // Concurrent production-publish alone must NEVER be misidentified or cancelled as an RC run.
+  const publishOnly = await run({
+    mainSha: verified,
+    beforeRuns: [rcRun(100, verified)],
+    afterRuns: [
+      rcRun(100, verified),
+      rcRun(115, otherSha, "Data Pack Release (production-publish)"),
+    ],
+  });
+  assert.notEqual(publishOnly.status, 0);
+  assert.match(publishOnly.stderr, /dispatched RC run was not found/u);
+  assert.doesNotMatch(publishOnly.log, /cancel/u);
+
+  const moved = await run({ mainSha: "b".repeat(40), afterRuns: [rcRun(111, verified)] });
   assert.notEqual(moved.status, 0);
   assert.match(moved.stderr, /main moved/u);
   assert.equal(moved.log, "");
-  const otherCommit = await run({ mainSha: verified, runLine: `222 ${"c".repeat(40)}` });
+
+  const otherCommit = await run({ mainSha: verified, beforeRuns: [rcRun(100, verified)], afterRuns: [rcRun(222, otherSha)] });
   assert.notEqual(otherCommit.status, 0);
   assert.match(otherCommit.stderr, /not the verified/u);
   assert.match(otherCommit.log, /^cancel 222$/mu);
