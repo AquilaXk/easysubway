@@ -327,6 +327,35 @@ void main() {
       productionDataPackMinimumReleaseSequence,
     );
   });
+
+  test(
+    '비릴리즈 빌드라도 원격 HTTPS 데이터팩 URL에 채널이 비어 있으면 서명 공개키 미주입을 fail-closed 차단한다',
+    () {
+      const remoteHttpsEmptyChannel = AppEndpoints(
+        dataPackBaseUrl: 'https://datapack.aquilaxk.site',
+        dataPackSigningPublicKeyModulus: '',
+        dataPackSigningPublicKeyExponent: '',
+        dataPackChannel: '',
+        isReleaseMode: false,
+      );
+      final remoteHttpsSignedEmptyChannel = AppEndpoints(
+        dataPackBaseUrl: 'https://datapack.aquilaxk.site',
+        dataPackSigningPublicKeyModulus: _rsaModulusBase64Url,
+        dataPackSigningPublicKeyExponent: 'AQAB',
+        dataPackChannel: '',
+        isReleaseMode: false,
+      );
+
+      expect(
+        remoteHttpsEmptyChannel.dataPackUpdateStartDecision,
+        DataPackUpdateStartDecision.missingProductionSigningKey,
+      );
+      expect(
+        remoteHttpsSignedEmptyChannel.dataPackUpdateStartDecision,
+        DataPackUpdateStartDecision.start,
+      );
+    },
+  );
 }
 
 /// RC 게이트(`tools/ci/validate-store-privacy-env.mjs`)가 요구하는 최소 길이(2048비트)를

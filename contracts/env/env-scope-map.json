@@ -47,7 +47,7 @@
     "EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_N": ["mobile-build"],
     "EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_E": ["mobile-build"],
     "EASYSUBWAY_DATAPACK_SIGNING_KEY_ID": ["backend", "mobile-build", "datapack-release"],
-    "EASYSUBWAY_DATAPACK_CHANNEL": ["datapack-release"],
+    "EASYSUBWAY_DATAPACK_CHANNEL": ["mobile-build", "datapack-release"],
     "EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN": ["backend"],
     "EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN": ["backend"],
     "EASYSUBWAY_DATAPACK_CALLBACK_HMAC_KEY": ["backend"],

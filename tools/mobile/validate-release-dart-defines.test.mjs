@@ -110,6 +110,26 @@ test("rejects incomplete or duplicate next rotation key", () => {
   ]);
   assert.notEqual(duplicateId.status, 0);
   assert.match(duplicateId.stderr, /must differ from EASYSUBWAY_DATAPACK_SIGNING_KEY_ID/);
+
+  const badKeyId = runValidator([
+    ...baseDefines,
+    "--dart-define=EASYSUBWAY_DATA_PACK_BASE_URL=https://datapacks.aquilaxk.site/v1",
+    `--dart-define=EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_N=${validModulus}`,
+    "--dart-define=EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_E=AQAB",
+    "--dart-define=EASYSUBWAY_DATAPACK_SIGNING_KEY_ID=../bad-key",
+  ]);
+  assert.notEqual(badKeyId.status, 0);
+  assert.match(badKeyId.stderr, /EASYSUBWAY_DATAPACK_SIGNING_KEY_ID must match/);
+
+  const emptyChannel = runValidator([
+    ...baseDefines,
+    "--dart-define=EASYSUBWAY_DATA_PACK_BASE_URL=https://datapacks.aquilaxk.site/v1",
+    `--dart-define=EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_N=${validModulus}`,
+    "--dart-define=EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_E=AQAB",
+    "--dart-define=EASYSUBWAY_DATAPACK_CHANNEL=",
+  ]);
+  assert.notEqual(emptyChannel.status, 0);
+  assert.match(emptyChannel.stderr, /EASYSUBWAY_DATAPACK_CHANNEL must be production/);
 });
 
 test("rejects zero or below-floor minimumReleaseSequence define and invalid policy JSON", () => {
